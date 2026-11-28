@@ -131,7 +131,7 @@
   "map.admin.whyOffTitle": "Warum aus:",
   "map.admin.whyOff": "Kartenbilder kommen von einem Dienst außerhalb deines Servers. Erst wenn du eine Quelle einträgst, ruft der Kalzit-Server sie ab; Browser der Betrachter sprechen weiter nur mit Kalzit.",
   "map.admin.url": "Adresse der Kartenbilder",
-  "map.admin.urlHint": "Mit den Platzhaltern {z}, {x} und {y}, dazu {key} für den Zugangsschlüssel. Nur https.",
+  "map.admin.urlHint": "Mit den Platzhaltern {z}, {x} und {y}, dazu {key} für den Zugangsschlüssel. Nur https; einfaches http nur für diesen Computer (localhost, 127.0.0.1, ::1).",
   "map.admin.attribution": "Quellenangabe",
   "map.admin.attributionHint": "Pflicht. Steht auf jeder Karte und in jedem Export.",
   "map.admin.maxZoom": "Höchste Zoomstufe",

@@ -131,7 +131,7 @@
   "map.admin.whyOffTitle": "Why off:",
   "map.admin.whyOff": "Map images come from a service outside your server. Only when you enter a source does the Kalzit server fetch them; the browsers of viewers still talk only to Kalzit.",
   "map.admin.url": "Address of the map images",
-  "map.admin.urlHint": "With the placeholders {z}, {x} and {y}, and {key} for the access key. Only https.",
+  "map.admin.urlHint": "With the placeholders {z}, {x} and {y}, and {key} for the access key. Only https; plain http only for this computer (localhost, 127.0.0.1, ::1).",
   "map.admin.attribution": "Attribution",
   "map.admin.attributionHint": "Required. Shown on every map and in every export.",
   "map.admin.maxZoom": "Highest zoom level",
