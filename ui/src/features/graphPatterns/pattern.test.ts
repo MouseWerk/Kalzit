@@ -18,6 +18,7 @@ import {
   sampleVariables,
   textForEditing,
   textParameters,
+  textParts,
   typedSample,
   updateNode,
   warningsOf,
@@ -178,6 +179,21 @@ describe("the way to the text", () => {
     ).toEqual(["kunde"]);
   });
 
+  it("finds the chosen element's part of the text, not its name as a property or parameter", () => {
+    const text = "MATCH (l:Lieferant) WHERE l.name = $l AND p.l = 1 RETURN l";
+    expect(
+      textParts(text, "l")
+        .filter((p) => p.mark)
+        .map((p) => p.text),
+    ).toHaveLength(3);
+    expect(textParts(text, undefined)).toEqual([{ text, mark: false }]);
+    expect(
+      textParts(text, "l")
+        .map((p) => p.text)
+        .join(""),
+    ).toBe(text);
+  });
+
   it("fills a template's title with the values given", () => {
     expect(fillTitle("Kunden von $lieferant", { lieferant: "Nordhandel GmbH" })).toBe(
       "Kunden von Nordhandel GmbH",
@@ -207,6 +223,25 @@ describe("checks before a run", () => {
     ]);
     // Turned around, LIEFERT runs from Lieferant to... Kunde is still not Produkt.
     expect(warningsOf(reverseEdge(p, "e1"), SHOP_SCHEMA, "cypher")).toHaveLength(1);
+  });
+
+  it("names parts without a connection, the optional ones apart (frame 8)", () => {
+    // k and l, as on the board: 5 × 2 combinations, refused.
+    const loose = addNode(addNode({ nodes: [] }, ["Kunde"]).pattern, ["Lieferant"]).pattern;
+    expect(warningsOf(loose, SHOP_SCHEMA, "cypher")).toEqual([
+      { kind: "disconnected", parts: ["k", "l"] },
+    ]);
+    // A node only an optional edge reaches belongs to the optional part.
+    let p = suppliersCustomers();
+    p = addNode(p, ["Kategorie"]).pattern;
+    p = addEdge(p, "p", "k2", ["GEHÖRT_ZU"]).pattern;
+    const optional = {
+      ...p,
+      edges: (p.edges ?? []).map((e) => (e.id === "e3" ? { ...e, optional: true } : e)),
+    };
+    expect(
+      warningsOf(optional, SHOP_SCHEMA, "cypher").filter((w) => w.kind === "disconnected"),
+    ).toEqual([]);
   });
 
   it("holds an optional part in GSQL", () => {

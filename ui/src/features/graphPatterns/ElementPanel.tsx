@@ -7,6 +7,7 @@ import type {
   Match,
   Operand,
   Operator,
+  ParameterType,
   Pattern,
   PatternEdge,
   PatternNode,
@@ -103,7 +104,7 @@ interface ElementPanelProps {
   selection: Exclude<Selection, null>;
   onChange: (pattern: Pattern, select?: Selection, announce?: string) => void;
   /** Opens "Werte einfügen" for a list parameter. */
-  onPaste: (parameter: string) => void;
+  onPaste: (parameter: string, type?: ParameterType) => void;
 }
 
 export function ElementPanel(props: ElementPanelProps) {
@@ -238,6 +239,7 @@ function NodeFields({
         }
         onPaste={onPaste}
       />
+      <IdsField pattern={pattern} node={node} onChange={onChange} onPaste={onPaste} />
       {others.length === 0 && pattern.nodes.length > 0 ? null : (
         <div className="field">
           <label className="field__label" htmlFor={`${id}-edge`}>
@@ -289,6 +291,71 @@ function NodeFields({
         selection={{ kind: "node", id: node.id }}
         onChange={onChange}
       />
+    </div>
+  );
+}
+
+/**
+ * "Nur diese Knoten": the database's own ids of the node (frame 7), pasted into a list variable
+ * of type `idList` that is sent as a parameter.
+ */
+function IdsField({
+  pattern,
+  node,
+  onChange,
+  onPaste,
+}: {
+  pattern: Pattern;
+  node: PatternNode;
+  onChange: (pattern: Pattern, select?: Selection, announce?: string) => void;
+  onPaste: (parameter: string, type?: ParameterType) => void;
+}) {
+  const { t } = useI18n();
+  const param = isParam(node.ids) ? node.ids.param : undefined;
+  return (
+    <div className="field">
+      <span className="field__label">{t("graphPatterns.ids.label")}</span>
+      {param === undefined ? (
+        <button
+          type="button"
+          className="button button--secondary button--small"
+          onClick={() => {
+            const taken = new Set((pattern.parameters ?? []).map((p) => p.name));
+            let name = `${node.id}_ids`;
+            for (let i = 2; taken.has(name) || !isAlias(name); i++) name = `ids${i}`;
+            onChange(updateNode(pattern, node.id, { ids: { param: name } }));
+            onPaste(name, "idList");
+          }}
+        >
+          {t("graphPatterns.ids.paste")}
+        </button>
+      ) : (
+        <div className="pattern-panel__row">
+          <code>${param}</code>
+          <button
+            type="button"
+            className="button button--ghost button--small"
+            onClick={() => onPaste(param, "idList")}
+          >
+            {t("graphPatterns.condition.paste")}
+          </button>
+          <button
+            type="button"
+            className="button button--ghost button--small"
+            onClick={() => {
+              const next = { ...node };
+              delete next.ids;
+              onChange({
+                ...pattern,
+                nodes: pattern.nodes.map((n) => (n.id === node.id ? next : n)),
+              });
+            }}
+          >
+            {t("graphPatterns.ids.remove")}
+          </button>
+        </div>
+      )}
+      <p className="field__hint">{t("graphPatterns.ids.hint")}</p>
     </div>
   );
 }
@@ -562,7 +629,7 @@ function ConditionsFields({
   conditions: Condition[];
   matches: Match;
   onChange: (conditions: Condition[], matches: Match) => void;
-  onPaste: (parameter: string) => void;
+  onPaste: (parameter: string, type?: ParameterType) => void;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -651,7 +718,7 @@ function ConditionRow({
   dialect: PatternDialect;
   onChange: (condition: Condition) => void;
   onRemove: () => void;
-  onPaste: (parameter: string) => void;
+  onPaste: (parameter: string, type?: ParameterType) => void;
 }) {
   const { t } = useI18n();
   const id = useId();

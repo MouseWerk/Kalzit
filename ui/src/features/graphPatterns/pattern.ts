@@ -578,6 +578,8 @@ export type Warning =
   | { kind: "open" }
   | { kind: "edgeNotInSchema"; edge: string; type: string; from: string; to: string }
   | { kind: "gsqlOptional"; edge: string }
+  /** Parts without a connection, named by a node of each. */
+  | { kind: "disconnected"; parts: string[] }
   | { kind: "condition"; element: string; property: string; error: "number" | "empty" | "alias" }
   | { kind: "parameter"; name: string };
 
@@ -632,7 +634,47 @@ export function warningsOf(
       if (edge.optional === true) out.push({ kind: "gsqlOptional", edge: edge.id });
     }
   }
+  const parts = requiredParts(pattern);
+  if (parts.length > 1) {
+    out.push({ kind: "disconnected", parts: parts.map((part) => part[0] ?? "") });
+  }
   return out;
+}
+
+/**
+ * The parts of the required pattern that hang together, by their nodes (optional edges left
+ * out). More than one is refused by the server (`pattern.not_connected`, decision of 28 Nov):
+ * every match of one part would be combined with every match of the other.
+ */
+export function requiredParts(pattern: Pattern): string[][] {
+  const optionalOnly = new Set<string>();
+  const required = edgesOf(pattern).filter((e) => e.optional !== true);
+  // Nodes only an optional edge reaches belong to that optional part, not to the required one.
+  for (const node of pattern.nodes) {
+    const touched = edgesOf(pattern).filter((e) => e.from === node.id || e.to === node.id);
+    if (touched.length > 0 && touched.every((e) => e.optional === true)) optionalOnly.add(node.id);
+  }
+  const seen = new Set<string>();
+  const parts: string[][] = [];
+  for (const node of pattern.nodes) {
+    if (seen.has(node.id) || optionalOnly.has(node.id)) continue;
+    const part: string[] = [];
+    const queue = [node.id];
+    seen.add(node.id);
+    while (queue.length > 0) {
+      const id = queue.shift() as string;
+      part.push(id);
+      for (const e of required) {
+        const other = e.from === id ? e.to : e.to === id ? e.from : undefined;
+        if (other !== undefined && !seen.has(other)) {
+          seen.add(other);
+          queue.push(other);
+        }
+      }
+    }
+    parts.push(part);
+  }
+  return parts;
 }
 
 /** The edge types the schema has between two labels, and the others (frame 3). */
@@ -802,6 +844,26 @@ export function textForEditing(
     );
   }
   return { text: out };
+}
+
+/**
+ * The generated text cut where an element's name stands, so its part can be tinted (frame 9):
+ * the name as a whole word, not as a property (`.name`), a parameter (`$name`) or a label
+ * (`:name`).
+ */
+export function textParts(text: string, id: string | undefined): { text: string; mark: boolean }[] {
+  if (id === undefined || id === "") return [{ text, mark: false }];
+  const out: { text: string; mark: boolean }[] = [];
+  const pattern = new RegExp(`(?<![A-Za-z0-9_.$:\`])${id}(?![A-Za-z0-9_])`, "g");
+  let last = 0;
+  for (const match of text.matchAll(pattern)) {
+    const at = match.index ?? 0;
+    if (at > last) out.push({ text: text.slice(last, at), mark: false });
+    out.push({ text: match[0], mark: true });
+    last = at + match[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last), mark: false });
+  return out;
 }
 
 /** `$name` parameters of a Cypher text (macros `$__x` left out), for a template from the text. */

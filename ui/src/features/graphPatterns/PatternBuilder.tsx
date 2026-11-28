@@ -35,6 +35,7 @@ import {
   type Selection,
   sampleVariables,
   textForEditing,
+  textParts,
   typedSample,
   updateEdge,
   valueKind,
@@ -131,6 +132,8 @@ export function PatternBuilder({
 
   const warnings = warningsOf(pattern, schema, dialect);
   const gsqlOptional = warnings.some((w) => w.kind === "gsqlOptional");
+  // Parts without a connection are refused (owner decision of 28 Nov): the builder says so first.
+  const disconnected = warnings.some((w) => w.kind === "disconnected");
   // Values that do not fit, and parameters without a value, hold the run (frame 6).
   const badConditions = [
     ...pattern.nodes.map((n) => ({
@@ -155,7 +158,7 @@ export function PatternBuilder({
       .map((c) => ({ owner: owner.id, condition: c })),
   );
   const missing = live ? parameters.filter((p) => !(p.name in variables)) : [];
-  const pending = badConditions.length > 0 || missing.length > 0 || gsqlOptional;
+  const pending = badConditions.length > 0 || missing.length > 0 || gsqlOptional || disconnected;
   useEffect(() => {
     onPendingText?.(pending);
   }, [pending, onPendingText]);
@@ -166,7 +169,7 @@ export function PatternBuilder({
     queryKey: [GRAPH_PATTERNS_KEY, orgId, "compile", datasource.id, settled],
     queryFn: ({ signal }) =>
       compilePattern(orgId, datasource.id, settled.pattern, settled.variables, signal),
-    enabled: settled.pattern.nodes.length > 0 && !gsqlOptional,
+    enabled: settled.pattern.nodes.length > 0 && !gsqlOptional && !disconnected,
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
     placeholderData: (previous) => previous,
@@ -438,9 +441,11 @@ export function PatternBuilder({
               dialect={dialect}
               selection={current}
               onChange={change}
-              onPaste={(name) => {
-                const p = parameters.find((x) => x.name === name);
-                if (p !== undefined) setPaste(p);
+              onPaste={(name, type) => {
+                // A list just made (pasted ids) is not in `parameters` until the next render.
+                setPaste(
+                  parameters.find((x) => x.name === name) ?? { name, type: type ?? "stringList" },
+                );
               }}
             />
           )}
@@ -534,7 +539,19 @@ export function PatternBuilder({
             </p>
           ) : (
             <pre className="pattern__text" aria-busy={compiled.isFetching}>
-              {compiled.data?.text ?? t("graphPatterns.query.writing")}
+              {compiled.data === undefined
+                ? t("graphPatterns.query.writing")
+                : // The chosen element's part of the text is tinted, as in the drawing (frame 9).
+                  textParts(compiled.data.text, current?.id).map((part, i) =>
+                    part.mark ? (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one text, in order
+                      <span key={i} className="pattern__part">
+                        {part.text}
+                      </span>
+                    ) : (
+                      part.text
+                    ),
+                  )}
             </pre>
           )}
           <p className="field__hint">{t("graphPatterns.query.hint")}</p>
@@ -726,8 +743,10 @@ function Warnings({
   warnings: ReturnType<typeof warningsOf>;
   onChooseType: () => void;
 }) {
-  const { t } = useI18n();
-  const shown = warnings.filter((w) => w.kind === "open" || w.kind === "edgeNotInSchema");
+  const { t, language } = useI18n();
+  const shown = warnings.filter(
+    (w) => w.kind === "open" || w.kind === "edgeNotInSchema" || w.kind === "disconnected",
+  );
   if (shown.length === 0) return null;
   return (
     <div className="pattern__warnings">
@@ -747,6 +766,14 @@ function Warnings({
           <div key={`edge-${w.edge}`} className="pattern-note" role="note">
             <p>
               {t("graphPatterns.warning.edgeNotInSchema", { type: w.type, from: w.from, to: w.to })}
+            </p>
+          </div>
+        ) : w.kind === "disconnected" ? (
+          <div key="disconnected" className="pattern-note" role="note">
+            <p>
+              {t("graphPatterns.warning.disconnected", {
+                parts: new Intl.ListFormat(language, { type: "conjunction" }).format(w.parts),
+              })}
             </p>
           </div>
         ) : null,

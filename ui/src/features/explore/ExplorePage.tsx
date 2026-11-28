@@ -2028,11 +2028,15 @@ function Explore({
               }}
             />
           ) : null}
-          <SchemaList
-            state={guide}
-            onUse={(value) => applyGuideQuery(value, "run")}
-            searchRef={schemaSearch}
-          />
+          {/* A graph source shows its schema per label in the Schema tab and the builder instead
+              of the flat list (board Graph083, notes). */}
+          {familyOf(datasource.kind) === "cypher" || familyOf(datasource.kind) === "gsql" ? null : (
+            <SchemaList
+              state={guide}
+              onUse={(value) => applyGuideQuery(value, "run")}
+              searchRef={schemaSearch}
+            />
+          )}
           <aside className="explore__aside" aria-label={t("explore.aside")} ref={asideRef}>
             <StepsEditor
               compact

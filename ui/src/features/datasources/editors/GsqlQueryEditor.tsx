@@ -2,10 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { isRecord } from "../../../api/client";
 import { useI18n } from "../../../i18n/i18n";
+import { graphSchemaQuery } from "../../graphPatterns/api";
 import { datasourceQuery, schemaQuery } from "../api";
 import { parseGsqlQuery } from "../queryKinds";
 import { CodeEditor } from "./CodeEditor";
 import { GraphModes } from "./GraphModes";
+import { gsqlCompletions } from "./graphCompletion";
 import type { QueryEditorProps } from "./QueryEditor";
 import "./editors.css";
 import "../../dashboards/ui/shared.css";
@@ -75,6 +77,8 @@ function GsqlTextEditor({ orgId, datasource, query, onChange, onRun, label }: Qu
   const pickId = useId();
   const paramsId = useId();
   const schema = useQuery(schemaQuery(orgId, datasource.id));
+  // Vertex and edge types with directions and attributes, for completion (board Graph083, frame 17).
+  const rich = useQuery(graphSchemaQuery(orgId, datasource.id));
   // The graph name for the template; members who may only query cannot read the settings.
   const settings = useQuery({ ...datasourceQuery(orgId, datasource.id), retry: false });
   const value = parseGsqlQuery(query);
@@ -168,6 +172,9 @@ function GsqlTextEditor({ orgId, datasource, query, onChange, onRun, label }: Qu
             describedBy={hintId}
             value={value.gsql}
             onChange={(gsql) => withParams({ gsql })}
+            complete={(text, cursor, explicit) =>
+              gsqlCompletions(text, cursor, rich.data, explicit)
+            }
             {...(onRun === undefined ? {} : { onRun })}
           />
           <p className="field__hint" id={hintId}>

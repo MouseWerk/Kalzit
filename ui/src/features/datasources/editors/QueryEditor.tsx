@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { LazyPiece, pieceSource } from "../../../components/LazyPiece";
 import { loadArea, type MessageKey, useI18n } from "../../../i18n/i18n";
+import { graphSchemaQuery } from "../../graphPatterns/api";
 import { schemaQuery } from "../api";
 import {
   familyOf,
@@ -25,6 +26,7 @@ import { FileQueryEditor } from "./FileQueryEditor";
 import { GraphiteQueryEditor, RedisQueryEditor } from "./GraphiteRedisQueryEditors";
 import { GraphModes } from "./GraphModes";
 import { GsqlQueryEditor } from "./GsqlQueryEditor";
+import { cypherSchemaCompletions } from "./graphCompletion";
 import { HttpJsonQueryEditor } from "./HttpJsonQueryEditor";
 import { JsonField } from "./JsonField";
 import { MacroHelp } from "./MacroHelp";
@@ -217,6 +219,8 @@ function CypherTextEditor({ orgId, datasource, query, onChange, onRun, label }: 
   const hintId = useId();
   const { schema, failed } = useSchema(orgId, datasource.id);
   const graphSchema = schema?.kind === "graph" ? schema : undefined;
+  // The schema per label (board Graph083, frame 17): which edge types and properties fit where.
+  const rich = useQuery(graphSchemaQuery(orgId, datasource.id));
   const value = parseCypherQuery(query);
 
   return (
@@ -228,6 +232,7 @@ function CypherTextEditor({ orgId, datasource, query, onChange, onRun, label }: 
         value={value.cypher}
         onChange={(cypher) => onChange({ cypher })}
         complete={(text, cursor, explicit) =>
+          cypherSchemaCompletions(text, cursor, rich.data) ??
           cypherCompletions(text, cursor, graphSchema, explicit)
         }
         {...(onRun === undefined ? {} : { onRun })}

@@ -257,6 +257,13 @@
     user-select: text;
   }
 
+  /* The chosen element's part of the generated text: a quiet tint, as in the drawing. */
+  .pattern__part {
+    border-radius: var(--radius-sm);
+    background: var(--bg-active);
+    font-weight: var(--font-weight-semibold);
+  }
+
   .pattern__warnings {
     display: grid;
     gap: var(--space-2);
