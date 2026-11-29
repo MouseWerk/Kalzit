@@ -2,7 +2,7 @@
 //! version on read, one step per version (docs/ARCHITECTURE.md, "Dashboards"); saved models are
 //! migrated the same way and then validated.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -521,6 +521,11 @@ pub struct Panel {
     /// and title stay the panel's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub analysis_id: Option<String>,
+    /// With `analysisId` naming a search template: where each of its inputs comes from, by
+    /// parameter name ("Aus Suchvorlage"). An input left out takes the dashboard variable of the
+    /// same name; the template's fixed values always win.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub template_inputs: BTreeMap<String, TemplateInput>,
     /// What the panel shows, in a sentence or two; the header offers it as a hint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -532,6 +537,61 @@ pub struct Panel {
 fn empty_object() -> Value {
     Value::Object(Default::default())
 }
+
+/// One input of a search template a panel shows: a dashboard variable's value, or a fixed one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TemplateInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variable: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<Value>,
+}
+
+/// The most inputs a panel binds: a template has at most `pattern::MAX_PARAMETERS` parameters.
+const MAX_TEMPLATE_INPUTS: usize = crate::datasources::pattern::MAX_PARAMETERS;
+
+/// A panel's template inputs: only with an analysis, valid names, each either a variable the
+/// dashboard defines or a value (text, number, boolean, or a list of them).
+fn check_template_inputs(at: &str, model: &DashboardModel, p: &Panel) -> Result<(), String> {
+    if p.template_inputs.is_empty() {
+        return Ok(());
+    }
+    if p.analysis_id.is_none() {
+        return Err(format!("{at}.templateInputs needs analysisId: only a search template has inputs"));
+    }
+    if p.template_inputs.len() > MAX_TEMPLATE_INPUTS {
+        return Err(format!("{at}.templateInputs takes at most {MAX_TEMPLATE_INPUTS} entries"));
+    }
+    for (name, input) in &p.template_inputs {
+        let place = format!("{at}.templateInputs.{name}");
+        if !crate::datasources::pattern::is_alias(name) {
+            return Err(format!("{place}: the name must be letters, digits and _, starting with a letter"));
+        }
+        let scalar = |v: &Value| matches!(v, Value::String(_) | Value::Number(_) | Value::Bool(_));
+        match (&input.variable, &input.value) {
+            (Some(variable), None) => {
+                if !model.variables.iter().any(|v| &v.name == variable) {
+                    return Err(format!("{place}.variable: the dashboard has no variable {variable}"));
+                }
+            }
+            (None, Some(value)) => {
+                let fits = scalar(value) || value.as_array().is_some_and(|items| items.iter().all(scalar));
+                if !fits {
+                    return Err(format!("{place}.value must be text, a number, true or false, or a list of them"));
+                }
+                if value.to_string().len() > MAX_TEMPLATE_VALUE_BYTES {
+                    return Err(format!("{place}.value takes at most {MAX_TEMPLATE_VALUE_BYTES} bytes"));
+                }
+            }
+            _ => return Err(format!("{place} needs either variable or value")),
+        }
+    }
+    Ok(())
+}
+
+/// The largest fixed value of a template input, as JSON.
+const MAX_TEMPLATE_VALUE_BYTES: usize = 64 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1033,6 +1093,7 @@ pub fn validate(model: &DashboardModel) -> Result<(), String> {
                 return Err(format!("{at}.transformations must be empty: the analysis holds them"));
             }
         }
+        check_template_inputs(&at, model, p)?;
         check_panel_time(&at, p.time_from.as_deref(), p.time_shift.as_deref())?;
         check_query_options(&at, p)?;
         check_panel_links(&at, &p.links)?;
@@ -1452,6 +1513,33 @@ mod tests {
         ]);
         m["panels"][0]["targets"][1]["datasourceId"] = json!("$quelle");
         m
+    }
+
+    #[test]
+    fn template_inputs_bind_a_dashboard_variable_or_a_value() {
+        let slot = |inputs: Value| {
+            let mut m = sample();
+            m["panels"][1] = json!({ "id": "p2", "type": "graph", "grid": { "x": 12, "y": 0, "w": 12, "h": 8 },
+                "analysisId": "a-1", "templateInputs": inputs });
+            m
+        };
+        let ok = parse(slot(json!({ "lieferant": { "variable": "region" }, "grenze": { "value": 0 } }))).unwrap();
+        assert_eq!(ok.panels[1].template_inputs["lieferant"].variable.as_deref(), Some("region"));
+        assert_eq!(parse(serde_json::to_value(&ok).unwrap()).unwrap(), ok, "round trip");
+        for (inputs, wanted) in [
+            (json!({ "x": { "variable": "fehlt" } }), "has no variable fehlt"),
+            (json!({ "x": { "variable": "region", "value": 1 } }), "needs either variable or value"),
+            (json!({ "x": {} }), "needs either variable or value"),
+            (json!({ "x": { "value": { "a": 1 } } }), "a list of them"),
+            (json!({ "1x": { "value": 1 } }), "letters, digits"),
+        ] {
+            let e = parse(slot(inputs.clone())).unwrap_err();
+            assert!(e.contains(wanted), "{inputs}: {e}");
+        }
+        // Only a slot that shows an analysis has inputs.
+        let mut plain = sample();
+        plain["panels"][1]["templateInputs"] = json!({ "x": { "value": 1 } });
+        assert!(parse(plain).unwrap_err().contains("needs analysisId"));
     }
 
     /// A target on `$name` counts with the variable's saved default wherever saving checks the

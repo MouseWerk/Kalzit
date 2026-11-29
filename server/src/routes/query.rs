@@ -809,7 +809,12 @@ fn mentioned_names(value: &Value) -> BTreeSet<String> {
 
 /// The queries a panel runs, as `expand_all` reads which variables they use.
 pub(crate) fn panel_uses(panel: &model::Panel) -> Value {
-    Value::Array(panel.targets.iter().map(|t| t.query.clone()).collect())
+    let mut uses: Vec<Value> = panel.targets.iter().map(|t| t.query.clone()).collect();
+    // A search template input bound to a variable uses that variable too.
+    uses.extend(
+        panel.template_inputs.values().filter_map(|i| i.variable.as_ref()).map(|v| Value::String(format!("${v}"))),
+    );
+    Value::Array(uses)
 }
 
 /// The error of an options query that "All" needed, naming the variable; the database's own
@@ -1000,7 +1005,8 @@ pub(crate) async fn stored_items(
         if lists.is_empty() { MAX_LIST_VALUES } else { crate::datasources::pattern_max_values(state).await? };
     check_variables_with(variables, &lists, max_list)?;
     big_lists_only_in_patterns(panel.targets.iter().map(|t| &t.query), variables, &lists)?;
-    let (resolved, identifiers) = resolve_variables(model, variables)?;
+    let (mut resolved, identifiers) = resolve_variables(model, variables)?;
+    template_inputs(panel, &mut resolved);
     let filters = adhoc_filters(model, variables)?;
     let read = frames_read(&panel.transformations);
     let runs: Vec<&model::Target> = panel
@@ -1045,6 +1051,23 @@ pub(crate) async fn stored_items(
         })
         .collect::<ApiResult<Vec<_>>>()?;
     Ok(PanelRun { items, variables: resolved, identifiers, unfiltered, limits: PanelLimits::of(panel) })
+}
+
+/// The values of the search template inputs a panel binds (`Panel::template_inputs`): a fixed
+/// value, or the value of the dashboard variable it names (left out when that has none). They
+/// reach the template's queries as typed parameters, never as text.
+fn template_inputs(panel: &model::Panel, resolved: &mut BTreeMap<String, Value>) {
+    for (name, input) in &panel.template_inputs {
+        let value = match (&input.value, &input.variable) {
+            (Some(v), _) => Some(v.clone()),
+            (None, Some(variable)) => resolved.get(variable).cloned(),
+            (None, None) => None,
+        };
+        match value {
+            Some(v) => resolved.insert(name.clone(), v),
+            None => resolved.remove(name),
+        };
+    }
 }
 
 /// The enabled graph and trace steps among `transformations` that read the query `ref_id`, in
@@ -1494,6 +1517,27 @@ mod tests {
 
     fn field(name: &str, field_type: FieldType, values: Vec<Value>) -> Field {
         Field { name: name.into(), field_type, unit: None, values, labels: None }
+    }
+
+    #[test]
+    fn template_inputs_take_a_variable_or_a_fixed_value() {
+        let panel: model::Panel = serde_json::from_value(json!({
+            "id": "p", "type": "graph", "grid": { "x": 0, "y": 0, "w": 6, "h": 4 }, "analysisId": "a",
+            "templateInputs": {
+                "lieferant": { "variable": "firma" },
+                "grenze": { "value": 5 },
+                "land": { "variable": "ohne_wert" }
+            }
+        }))
+        .unwrap();
+        let mut resolved: BTreeMap<String, Value> =
+            [("firma".into(), json!("Nordhandel")), ("land".into(), json!("sent by the browser"))].into();
+        template_inputs(&panel, &mut resolved);
+        assert_eq!(resolved["lieferant"], json!("Nordhandel"));
+        assert_eq!(resolved["grenze"], json!(5));
+        // Bound to a variable without a value: no value, whatever came under the input's name.
+        assert!(!resolved.contains_key("land"));
+        assert_eq!(panel_uses(&panel).as_array().unwrap().len(), 2);
     }
 
     fn limits(points: Option<u32>, interval: Option<&str>, cache: Option<&str>) -> PanelLimits {

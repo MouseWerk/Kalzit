@@ -246,7 +246,7 @@ pub(crate) fn first_values(result: &crate::shapes::QueryResult) -> Vec<Value> {
 }
 
 /// A value of the right type for a parameter that has none yet.
-fn placeholder(ty: pattern::ParameterType) -> Value {
+pub(crate) fn placeholder(ty: pattern::ParameterType) -> Value {
     use pattern::ParameterType as T;
     match ty {
         T::String => Value::String(String::new()),

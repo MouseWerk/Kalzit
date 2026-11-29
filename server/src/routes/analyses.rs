@@ -136,6 +136,9 @@ pub struct AnalysisSummary {
     uses: i64,
     /// When the caller last opened it (`POST .../opens`); `null` when never, and outside lists.
     opened_at: Option<i64>,
+    /// A search template's parameters (`model.parameters` and those of its patterns), so a list
+    /// can tell templates apart and name their inputs; empty for any other analysis.
+    parameters: Vec<crate::datasources::pattern::PatternParameter>,
 }
 
 /// The parts of an answer that come from other tables: data sources and uses, per analysis.
@@ -225,6 +228,8 @@ impl AnalysisSummary {
             may_query,
             uses: extras.uses.get(&r.id).copied().unwrap_or(0),
             opened_at: r.opened_at,
+            // A body this server cannot read has no parameters here; opening it says why.
+            parameters: saved_analyses::stored(&r.body).map(|m| m.template_parameters()).unwrap_or_default(),
         }
     }
 }
@@ -301,8 +306,47 @@ fn stored_value(raw: &str) -> ApiResult<Value> {
     saved_analyses::migrate(value).map_err(|e| ApiError::internal("analyses", e))
 }
 
+/// A model as a request sends it: the query texts next to patterns are the server's own and are
+/// left out (`with_pattern_texts` writes them).
 fn parse_model(raw: Value) -> ApiResult<AnalysisModel> {
-    saved_analyses::parse(raw).map_err(|e| ApiError::validation(e).with_field("model"))
+    saved_analyses::parse(raw)
+        .map(|m| m.without_pattern_texts())
+        .map_err(|e| ApiError::validation(e).with_field("model"))
+}
+
+/// The model with the query text of each pattern target as its source runs it
+/// (`saved_analyses::PATTERN_SHOWN`), so everyone who may run a search template reads what it runs;
+/// parameters stand for themselves (`$name`). A target whose source is gone, is a data source
+/// variable or does not compile gets no text: the reader sees the pattern alone.
+async fn with_pattern_texts(state: &AppState, ctx: &OrgCtx, mut model: AnalysisModel) -> ApiResult<AnalysisModel> {
+    use crate::datasources::pattern::{self, Pattern};
+    for t in &mut model.targets {
+        let Some(Ok(p)) = t.query.get("pattern").map(|v| serde_json::from_value::<Pattern>(v.clone())) else {
+            continue;
+        };
+        let Ok(ds) = crate::datasources::find_in_org(&state.db, &ctx.org_id, &t.datasource_id, false).await else {
+            continue;
+        };
+        let Ok((dialect, graph)) = super::datasources::graph::dialect(&ds) else { continue };
+        let limits = crate::datasources::pattern_limits(state, &ds).await?;
+        let values = p
+            .parameters
+            .iter()
+            .map(|param| (param.name.clone(), super::datasources::graph::placeholder(param.ty)))
+            .collect();
+        if let (Ok(compiled), Some(query)) =
+            (pattern::compile(&p, dialect, graph.as_deref(), &values, &limits), t.query.as_object_mut())
+        {
+            // The literals' values go along; the parameters' values are given when it runs.
+            let values: serde_json::Map<String, Value> = compiled
+                .parameters
+                .into_iter()
+                .filter(|(name, _)| name.starts_with(pattern::RESERVED_PREFIX))
+                .collect();
+            query.insert(saved_analyses::PATTERN_SHOWN.into(), json!({ "text": compiled.text, "values": values }));
+        }
+    }
+    Ok(model)
 }
 
 fn model_text(model: &AnalysisModel) -> ApiResult<String> {
@@ -503,11 +547,18 @@ pub struct ListQuery {
     created_by: Option<String>,
     /// Only analyses this team owns; `none`: only those no team owns.
     owner_team_id: Option<String>,
+    /// `true`: only search templates (an analysis with parameters, its own or a pattern's).
+    templates: Option<bool>,
     #[serde(default)]
     sort: Sort,
     limit: Option<u32>,
     cursor: Option<String>,
 }
+
+/// What the stored body of a search template holds: a parameter list that is not empty, the
+/// analysis's own or a pattern's. The body is the server's compact JSON (`model_text`), where an
+/// empty list is left out or `[]`, and the same words inside a query's text are escaped.
+const TEMPLATE_BODY: &str = r#"%"parameters":[{%"#;
 
 /// Ordered by title or by the last change. Analyses the caller does not see are left out by the
 /// query itself, so every page is full.
@@ -583,6 +634,7 @@ async fn list(
               (SELECT analysis_id FROM analysis_sources WHERE org_id = $1 AND datasource_id = $13)) \
          AND (CAST($14 AS TEXT) IS NULL OR created_by = $14) \
          AND (CAST($15 AS TEXT) IS NULL OR owner_team_id = $15 OR ($15 = 'none' AND owner_team_id IS NULL)) \
+         AND (CAST($17 AS BIGINT) = 0 OR body LIKE $18) \
          ORDER BY {order} LIMIT $10",
         folders::VISIBILITY_CTE,
         folders::scope_cte(11),
@@ -607,6 +659,8 @@ async fn list(
         .bind(q.created_by.as_deref())
         .bind(q.owner_team_id.as_deref())
         .bind(after_opened)
+        .bind(q.templates.unwrap_or(false) as i64)
+        .bind(TEMPLATE_BODY)
         .fetch_all(&mut *conn)
         .await?;
     let more = rows.len() > limit;
@@ -751,6 +805,7 @@ async fn create(
     saved_analyses::check_visualization(state.plugins.panels(), &model, None)?;
     authorize_place(&state, &ctx, body.folder_id.as_deref()).await?;
     saved_analyses::check_sources(&state.db, &ctx, &model, None).await?;
+    let model = with_pattern_texts(&state, &ctx, model).await?;
 
     let id = new_id();
     let text = model_text(&model)?;
@@ -862,6 +917,7 @@ async fn save(
     let stored = saved_analyses::stored(&row.body)?;
     saved_analyses::check_visualization(state.plugins.panels(), &model, Some(&stored))?;
     saved_analyses::check_sources(&state.db, &ctx, &model, Some(&stored)).await?;
+    let model = with_pattern_texts(&state, &ctx, model).await?;
     let new = NewVersion { model: &model, folder_id: folder_id.as_deref(), restored_from: None };
     // Another folder can mean other readers: no answer kept under the old place may stay. Taken
     // before the write, so a client that goes away cannot skip it.
@@ -1320,6 +1376,7 @@ async fn restore_version(
     let current = saved_analyses::stored(&row.body)?;
     saved_analyses::check_visualization(state.plugins.panels(), &model, Some(&current))?;
     saved_analyses::check_sources(&state.db, &ctx, &model, Some(&current)).await?;
+    let model = with_pattern_texts(&state, &ctx, model).await?;
     let new = NewVersion { model: &model, folder_id: row.folder_id.as_deref(), restored_from: Some(summary.version) };
     Ok(Json(write_version(&state, &ctx, &info, &row, new).await?))
 }

@@ -16,7 +16,7 @@ interface AnalysisModel {
   targets: Target[];                             // 1 to 50, as a dashboard panel's targets (refId, datasourceId, query, hide?)
   steps?: Step[];                                // analysis steps (settings-dashboards.md, "Analysis steps")
   visualization: { type: string; options?: object; fieldConfig?: object };  // a panel type with its options
-  parameters?: { name: string; type: ParameterType; label?: string }[];  // a search template's parameters, at most 20
+  parameters?: { name: string; type: ParameterType; label?: string; choices?: Choices; fixed?: unknown }[];  // a search template's parameters, at most 20
 }
 ```
 
@@ -28,7 +28,10 @@ interface AnalysisModel {
   type. `choices: { label, property, refId? }` offers the values of that property
   (`POST /analyses/{analysisId}/parameters/{name}/choices`, docs/api/datasources.md, "Search
   templates"), read from the pattern target that declares the parameter or else the target
-  `refId` names; naming neither is `422` on `model.parameters[i].choices.refId`.
+  `refId` names; naming neither is `422` on `model.parameters[i].choices.refId`. `fixed`
+  ("Fester Wert") stores the value the template always runs with; a value given for it when it
+  runs is replaced by the stored one. It must fit the type (`422` on
+  `model.parameters[i].fixed`), and a fixed parameter offers no choices.
 
 - The model is checked as one panel of a dashboard would be: the same rules for title, time range,
   targets and steps (a step reads the `refId` of a target of this analysis), and for the panel
@@ -93,6 +96,7 @@ interface Analysis {
   mayQuery: boolean;             // the caller holds datasources:query on all of them
   uses: number;                  // dashboards linking it that the caller may read (trashed ones too)
   openedAt: number | null;       // when the caller last opened it; null when never, and outside lists
+  parameters: PatternParameter[]; // a search template's parameters (its own and its patterns'); [] for other analyses
   model: AnalysisModel;          // not in list items
 }
 ```
@@ -133,6 +137,14 @@ analysis, a panel stays linked unless it is added as a copy (then it holds the q
   The panel's `type`, options, field options, title and description are the panel's own: the UI
   starts them from the analysis's visualization, title and description when it links it, and
   the server never replaces them with the analysis's.
+- **Search templates in a panel** ("Aus Suchvorlage"): `templateInputs` names, per parameter of
+  the template, where its value comes from: `{ "variable": "name" }`, a variable the dashboard
+  defines, or `{ "value": ... }`, a fixed text, number, true or false, or a list of them (at most
+  64 KiB). A parameter left out takes the dashboard variable of the same name. The values reach
+  the template's queries as typed parameters, never as text; the template's own fixed values
+  win over the panel's. A variable without a value leaves the parameter without one, and the
+  query says so. `templateInputs` without `analysisId`, an unknown variable or an input with
+  both or neither is `422 validation` on `model`.
 - A new link (one the stored version did not have) needs `analyses:read` on the analysis, which
   must exist and be outside the trash (`422 validation` on `model`, "analysis ... does not
   exist"), and `datasources:query` on its sources: its queries count as the dashboard's own.

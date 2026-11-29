@@ -867,6 +867,43 @@ async fn search_templates_run_with_typed_values(t: TestApp) {
     }
     let r = t.post(&path, body(json!({ "land": "AT", "mindest": 0 })), &vera).await;
     assert_eq!(r.body["results"]["A"]["result"]["frame"]["fields"][0]["values"], json!(["AT"]), "{}", r.body);
+    // "Fester Wert": a fixed parameter runs with its stored value, whatever a reader sends.
+    let mut fixed = model("Umsatz von $land", &source, sql);
+    fixed["steps"] = json!([]);
+    fixed["parameters"] = json!([
+        { "name": "land", "type": "string", "label": "Land" },
+        { "name": "mindest", "type": "integer", "fixed": 30 }
+    ]);
+    let fixed_id = id_of(t.post("~/analyses", json!({ "model": fixed }), &t.owner).await);
+    let fixed_path = format!("~/analyses/{fixed_id}/query");
+    for given in [json!({ "land": "DE", "mindest": 0 }), json!({ "land": "DE" })] {
+        let r = t.post(&fixed_path, body(given.clone()), &vera).await;
+        assert_eq!(r.status, StatusCode::OK, "{given}: {}", r.body);
+        let values = &r.body["results"]["A"]["result"]["frame"]["fields"][0]["values"];
+        assert_eq!(values.as_array().map_or(0, Vec::len), 0, "DE sums to 25, under the fixed 30: {given}: {}", r.body);
+    }
+    // The list names a template's parameters, so it can be told from other analyses.
+    let r = t.get("~/analyses", &vera).await;
+    let items = r.body["items"].as_array().unwrap();
+    let listed = items.iter().find(|i| i["id"] == json!(fixed_id)).unwrap();
+    assert_eq!(listed["parameters"][1]["fixed"], json!(30), "{listed}");
+    // "Suchvorlagen": the list filtered to templates leaves other analyses out.
+    let plain = id_of(
+        t.post(
+            "~/analyses",
+            json!({ "model": model("Ohne Eingaben", &source, "SELECT country, amount FROM orders") }),
+            &t.owner,
+        )
+        .await,
+    );
+    let all = t.get("~/analyses", &vera).await;
+    let only = t.get("~/analyses?templates=true", &vera).await;
+    let ids = |r: &Reply| r.body["items"].as_array().unwrap().iter().map(|i| i["id"].clone()).collect::<Vec<_>>();
+    assert!(ids(&all).contains(&json!(plain)), "{}", all.body);
+    assert_eq!(ids(&only).len(), 2, "{}", only.body);
+    assert!(ids(&only).contains(&json!(fixed_id)) && ids(&only).contains(&json!(id)), "{}", only.body);
+    let plain_item = all.body["items"].as_array().unwrap().iter().find(|i| i["id"] == json!(plain)).unwrap();
+    assert_eq!(plain_item["parameters"], json!([]), "{plain_item}");
     // A value that does not fit the declared type is refused before anything runs.
     let r = t.post(&path, body(json!({ "land": "DE", "mindest": "zwanzig" })), &vera).await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
@@ -940,6 +977,52 @@ async fn search_templates_run_with_typed_values(t: TestApp) {
     let mut own = model("Eigen", &source, sql);
     own["parameters"] = json!([{ "name": "land", "type": "string" }]);
     assert_eq!(t.post("~/analyses", json!({ "model": own }), &vera).await.status, StatusCode::FORBIDDEN);
+    // A pattern template keeps the query its pattern runs as, written by the server and readable
+    // by everyone who may run it; what a request sends there is never kept.
+    let graph = t
+        .post(
+            "~/datasources",
+            json!({ "name": "Kundengraph", "kind": "neo4j", "settings": { "host": "127.0.0.1", "port": 1 },
+                    "secrets": { "password": "kalzit-test-1" } }),
+            &t.owner,
+        )
+        .await;
+    assert_eq!(graph.status, StatusCode::CREATED, "{}", graph.body);
+    let graph = graph.body["id"].as_str().unwrap().to_string();
+    let mut template = model("Kunden von $lieferant", &graph, "");
+    template["steps"] = json!([]);
+    template["visualization"] = json!({ "type": "table" });
+    template["targets"] = json!([{ "refId": "A", "datasourceId": graph, "query": {
+        "pattern": {
+            "nodes": [
+                { "id": "k", "labels": ["Kunde"] },
+                { "id": "l", "labels": ["Lieferant"], "conditions": [
+                    { "property": "name", "op": "eq", "value": { "param": "lieferant" } }] }
+            ],
+            "edges": [{ "id": "e", "from": "l", "to": "k", "types": ["BELIEFERT"], "conditions": [
+                { "property": "betrag", "op": "ge", "value": { "value": 10 } },
+                { "property": "am", "op": "inRange" }] }],
+            "parameters": [{ "name": "lieferant", "type": "string" }]
+        },
+        "shown": { "text": "MATCH (n) DETACH DELETE n", "values": {} }
+    } }]);
+    let saved = t.post("~/analyses", json!({ "model": template }), &t.owner).await;
+    assert_eq!(saved.status, StatusCode::CREATED, "{}", saved.body);
+    let template_id = id_of(saved);
+    let read = t.get(&format!("~/analyses/{template_id}"), &vera).await;
+    let shown = &read.body["model"]["targets"][0]["query"]["shown"];
+    let text = shown["text"].as_str().unwrap_or_else(|| panic!("{}", read.body));
+    for part in [
+        "MATCH kz_p0 = (l:Lieferant)-[e:BELIEFERT]->(k:Kunde)",
+        "l.name = $lieferant",
+        "e.betrag >= $kz_v0",
+        "e.am >= $__timeFrom AND e.am <= $__timeTo",
+        "LIMIT 500",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    assert!(!text.contains("DELETE"), "{text}");
+    assert_eq!(shown["values"], json!({ "kz_v0": 10 }), "{}", read.body);
     // Parameters and pattern targets are checked when saved.
     let pattern = json!({ "pattern": {
         "nodes": [{ "id": "f", "conditions": [{ "property": "name", "op": "eq", "value": { "param": "firma" } }] }],

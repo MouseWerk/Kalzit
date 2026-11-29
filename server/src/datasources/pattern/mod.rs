@@ -328,11 +328,14 @@ pub enum Operator {
     /// No value.
     IsNull,
     IsNotNull,
+    /// No value: within the time range of the run ("Zeitraum des Dashboards"), from and to
+    /// included; Cypher compares with `$__timeFrom` and `$__timeTo`. Not in GSQL.
+    InRange,
 }
 
 impl Operator {
     fn takes_value(self) -> bool {
-        !matches!(self, Operator::IsNull | Operator::IsNotNull)
+        !matches!(self, Operator::IsNull | Operator::IsNotNull | Operator::InRange)
     }
 }
 
@@ -440,6 +443,10 @@ pub struct PatternParameter {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub choices: Option<Choices>,
+    /// "Fester Wert": the template always runs with this value; nobody who runs it gives one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, type = "unknown"))]
+    pub fixed: Option<Value>,
 }
 
 /// Where a template parameter's choices come from: the values of `property` on nodes of `label`.
@@ -1371,7 +1378,7 @@ fn declare_parameters(p: &mut Pattern, types: &BTreeMap<String, ParameterType>) 
         if !is_alias(name) {
             return Err(bad_name("parameter", name));
         }
-        p.parameters.push(PatternParameter { name: name.clone(), ty: *ty, label: None, choices: None });
+        p.parameters.push(PatternParameter { name: name.clone(), ty: *ty, label: None, choices: None, fixed: None });
     }
     Ok(())
 }
