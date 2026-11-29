@@ -526,6 +526,11 @@ pub struct Panel {
     /// same name; the template's fixed values always win.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub template_inputs: BTreeMap<String, TemplateInput>,
+    /// The parameters of the search template a linked panel shows, filled by
+    /// `saved_analyses::linked_panel` and never stored: a run converts the bound values into
+    /// their declared types and never takes them as names (`routes::query::stored_items`).
+    #[serde(skip)]
+    pub template_parameters: Vec<crate::datasources::pattern::PatternParameter>,
     /// What the panel shows, in a sentence or two; the header offers it as a hint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,

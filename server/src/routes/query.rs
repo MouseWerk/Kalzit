@@ -1005,8 +1005,12 @@ pub(crate) async fn stored_items(
         if lists.is_empty() { MAX_LIST_VALUES } else { crate::datasources::pattern_max_values(state).await? };
     check_variables_with(variables, &lists, max_list)?;
     big_lists_only_in_patterns(panel.targets.iter().map(|t| &t.query), variables, &lists)?;
-    let (mut resolved, identifiers) = resolve_variables(model, variables)?;
-    template_inputs(panel, &mut resolved);
+    let (mut resolved, mut identifiers) = resolve_variables(model, variables)?;
+    if !panel.template_parameters.is_empty() || !panel.template_inputs.is_empty() {
+        resolved = template_inputs(panel, &resolved);
+        let max_values = crate::datasources::pattern_max_values(state).await?;
+        typed_template_values(panel, &mut resolved, &mut identifiers, &lists, max_values)?;
+    }
     let filters = adhoc_filters(model, variables)?;
     let read = frames_read(&panel.transformations);
     let runs: Vec<&model::Target> = panel
@@ -1053,10 +1057,11 @@ pub(crate) async fn stored_items(
     Ok(PanelRun { items, variables: resolved, identifiers, unfiltered, limits: PanelLimits::of(panel) })
 }
 
-/// The values of the search template inputs a panel binds (`Panel::template_inputs`): a fixed
-/// value, or the value of the dashboard variable it names (left out when that has none). They
-/// reach the template's queries as typed parameters, never as text.
-fn template_inputs(panel: &model::Panel, resolved: &mut BTreeMap<String, Value>) {
+/// The values with the search template inputs a panel binds (`Panel::template_inputs`): a fixed
+/// value, or the value the dashboard variable it names had before any input was bound (left out
+/// when that has none).
+fn template_inputs(panel: &model::Panel, resolved: &BTreeMap<String, Value>) -> BTreeMap<String, Value> {
+    let mut out = resolved.clone();
     for (name, input) in &panel.template_inputs {
         let value = match (&input.value, &input.variable) {
             (Some(v), _) => Some(v.clone()),
@@ -1064,10 +1069,41 @@ fn template_inputs(panel: &model::Panel, resolved: &mut BTreeMap<String, Value>)
             (None, None) => None,
         };
         match value {
-            Some(v) => resolved.insert(name.clone(), v),
-            None => resolved.remove(name),
+            Some(v) => out.insert(name.clone(), v),
+            None => out.remove(name),
         };
     }
+    out
+}
+
+/// A linked search template's parameters as its queries take them: never a name (out of
+/// `identifiers`, as for the template run alone), bounded like any variable, and each value
+/// converted into the declared type (`pattern::coerce`); a value that does not fit is `422` on
+/// `variables`, as on the template's own route.
+fn typed_template_values(
+    panel: &model::Panel,
+    resolved: &mut BTreeMap<String, Value>,
+    identifiers: &mut BTreeSet<String>,
+    lists: &BTreeSet<String>,
+    max_values: usize,
+) -> ApiResult<()> {
+    let names: BTreeSet<&String> =
+        panel.template_parameters.iter().map(|p| &p.name).chain(panel.template_inputs.keys()).collect();
+    for name in &names {
+        identifiers.remove(name.as_str());
+    }
+    let bound: BTreeMap<String, Value> =
+        resolved.iter().filter(|(k, _)| names.contains(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+    // Only lists of graph patterns may be long, as for values a request sends.
+    check_variables_with(&bound, lists, max_values)?;
+    big_lists_only_in_patterns(panel.targets.iter().map(|t| &t.query), &bound, lists)?;
+    for p in &panel.template_parameters {
+        if let Some(v) = resolved.get_mut(&p.name) {
+            *v = crate::datasources::pattern::coerce(&p.name, p.ty, v, max_values)
+                .map_err(|d| ApiError::validation(d.message).with_field("variables").with_reason(d.reason, d.params))?;
+        }
+    }
+    Ok(())
 }
 
 /// The enabled graph and trace steps among `transformations` that read the query `ref_id`, in
@@ -1530,14 +1566,67 @@ mod tests {
             }
         }))
         .unwrap();
-        let mut resolved: BTreeMap<String, Value> =
+        let resolved: BTreeMap<String, Value> =
             [("firma".into(), json!("Nordhandel")), ("land".into(), json!("sent by the browser"))].into();
-        template_inputs(&panel, &mut resolved);
-        assert_eq!(resolved["lieferant"], json!("Nordhandel"));
-        assert_eq!(resolved["grenze"], json!(5));
+        let bound = template_inputs(&panel, &resolved);
+        assert_eq!(bound["lieferant"], json!("Nordhandel"));
+        assert_eq!(bound["grenze"], json!(5));
         // Bound to a variable without a value: no value, whatever came under the input's name.
-        assert!(!resolved.contains_key("land"));
+        assert!(!bound.contains_key("land"));
         assert_eq!(panel_uses(&panel).as_array().unwrap().len(), 2);
+        // Inputs read the values as they were before any binding, whatever their order.
+        let swap: model::Panel = serde_json::from_value(json!({
+            "id": "p", "type": "graph", "grid": { "x": 0, "y": 0, "w": 6, "h": 4 }, "analysisId": "a",
+            "templateInputs": { "a": { "variable": "b" }, "b": { "variable": "a" } }
+        }))
+        .unwrap();
+        let before: BTreeMap<String, Value> = [("a".into(), json!("A")), ("b".into(), json!("B"))].into();
+        let after = template_inputs(&swap, &before);
+        assert_eq!((after["a"].clone(), after["b"].clone()), (json!("B"), json!("A")));
+    }
+
+    /// A custom variable may be a name in a query (`identifiers`); a template input bound to a
+    /// textbox under that name must not be: its value is typed and bound as a value only.
+    #[test]
+    fn template_parameters_are_typed_values_and_never_names() {
+        let model = crate::dashboards::model::parse(json!({
+            "schemaVersion": 2, "title": "T", "timeRange": { "from": "now-1h", "to": "now" },
+            "variables": [
+                { "name": "spalte", "type": "custom", "options": ["land", "stadt"] },
+                { "name": "frei", "type": "textbox" }
+            ],
+            "panels": []
+        }))
+        .unwrap();
+        let mut panel: model::Panel = serde_json::from_value(json!({
+            "id": "p", "type": "table", "grid": { "x": 0, "y": 0, "w": 6, "h": 4 }, "analysisId": "a",
+            "templateInputs": { "spalte": { "variable": "frei" }, "grenze": { "value": "5" } }
+        }))
+        .unwrap();
+        panel.template_parameters = serde_json::from_value(json!([
+            { "name": "spalte", "type": "string" },
+            { "name": "grenze", "type": "integer" }
+        ]))
+        .unwrap();
+        let sent: BTreeMap<String, Value> =
+            [("spalte".into(), json!("land")), ("frei".into(), json!("x) OR 1=1 --"))].into();
+        let (resolved, mut identifiers) = resolve_variables(&model, &sent).unwrap();
+        assert!(identifiers.contains("spalte"), "a custom variable is an identifier: {identifiers:?}");
+        let mut bound = template_inputs(&panel, &resolved);
+        typed_template_values(&panel, &mut bound, &mut identifiers, &BTreeSet::new(), 100).unwrap();
+        assert!(!identifiers.contains("spalte"), "{identifiers:?}");
+        assert_eq!(bound["spalte"], json!("x) OR 1=1 --"));
+        assert_eq!(bound["grenze"], json!(5), "converted into the declared type");
+        // A value that does not fit the type is refused on `variables`.
+        panel
+            .template_inputs
+            .insert("grenze".into(), model::TemplateInput { variable: None, value: Some(json!("viel")) });
+        let mut bound = template_inputs(&panel, &resolved);
+        let e = typed_template_values(&panel, &mut bound, &mut identifiers, &BTreeSet::new(), 100).unwrap_err();
+        assert_eq!(
+            (e.field, e.reason.map(|r| r.code)),
+            (Some("variables"), Some("pattern.parameter_type".to_string()))
+        );
     }
 
     fn limits(points: Option<u32>, interval: Option<&str>, cache: Option<&str>) -> PanelLimits {

@@ -402,11 +402,65 @@ pub async fn linked_panel(db: &AnyPool, org_id: &str, slot: &model::Panel) -> Ap
 /// slot's (`routes::query::stored_items` applies them).
 fn apply_inputs(analysis: &AnalysisModel, slot: &model::Panel, panel: &mut model::Panel) {
     panel.template_inputs.clone_from(&slot.template_inputs);
-    for p in analysis.template_parameters() {
-        if let Some(fixed) = p.fixed {
-            panel.template_inputs.insert(p.name, model::TemplateInput { variable: None, value: Some(fixed) });
+    panel.template_parameters = analysis.template_parameters();
+    for p in &panel.template_parameters {
+        if let Some(fixed) = &p.fixed {
+            panel
+                .template_inputs
+                .insert(p.name.clone(), model::TemplateInput { variable: None, value: Some(fixed.clone()) });
         }
     }
+}
+
+/// A dashboard's template inputs as a save changes them: each panel whose link or inputs differ
+/// from the stored version names only inputs its search template has, and a fixed value fits the
+/// parameter's type and the server's largest list (`max_values`, the admin's
+/// `datasources.pattern_max_values`). A missing analysis is the reference check's to report.
+pub async fn check_template_inputs(
+    db: &AnyPool,
+    org_id: &str,
+    dashboard: &DashboardModel,
+    previous: Option<&DashboardModel>,
+    max_values: usize,
+) -> ApiResult<()> {
+    for (i, p) in dashboard.panels.iter().enumerate() {
+        let (Some(id), false) = (p.analysis_id.as_deref(), p.template_inputs.is_empty()) else { continue };
+        let before = previous.and_then(|m| m.panels.iter().find(|o| o.id == p.id));
+        if before.is_some_and(|o| o.analysis_id == p.analysis_id && o.template_inputs == p.template_inputs) {
+            continue;
+        }
+        let Some(row) = fetch_link(db, org_id, id).await? else { continue };
+        let parameters = stored(&row.body)?.template_parameters();
+        for (name, input) in &p.template_inputs {
+            let place = format!("model.panels[{i}].templateInputs.{name}");
+            let refuse = |message: String| Err(ApiError::validation(message).with_field("model"));
+            let Some(param) = parameters.iter().find(|x| &x.name == name) else {
+                return refuse(format!("{place}: the search template has no input {name}"));
+            };
+            if let Some(value) = &input.value
+                && let Err(d) = pattern::coerce(name, param.ty, value, max_values)
+            {
+                return refuse(format!("{place}.value: {}", d.message));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The fixed values of a template's parameters within the server's largest list (`max_values`,
+/// the admin's `datasources.pattern_max_values`), checked when it is saved. A maximum lowered
+/// later makes a run refuse the list (`pattern.too_many_values`), never cut it.
+pub fn check_fixed_values(analysis: &AnalysisModel, max_values: usize) -> ApiResult<()> {
+    for (i, p) in analysis.parameters.iter().enumerate() {
+        if let Some(fixed) = &p.fixed {
+            pattern::coerce(&p.name, p.ty, fixed, max_values).map_err(|d| {
+                ApiError::validation(format!("model.parameters[{i}].fixed: {}", d.message))
+                    .with_field("model")
+                    .with_reason(d.reason, d.params)
+            })?;
+        }
+    }
+    Ok(())
 }
 
 /// The analyses `ids` names that exist in the organization, for a dashboard's answer. Reading the
@@ -663,6 +717,17 @@ mod tests {
     }
 
     #[test]
+    fn a_fixed_list_fits_the_servers_largest_list_at_save() {
+        let mut raw = valid();
+        raw["parameters"] = json!([{ "name": "ids", "type": "stringList", "fixed": ["a", "b", "c"] }]);
+        let a = parse(raw).unwrap();
+        assert!(check_fixed_values(&a, 3).is_ok());
+        let e = check_fixed_values(&a, 2).unwrap_err();
+        assert_eq!(e.field, Some("model"));
+        assert_eq!(e.reason.map(|r| r.code), Some("pattern.too_many_values".to_string()));
+    }
+
+    #[test]
     fn a_linked_template_takes_the_slots_inputs_and_its_own_fixed_values() {
         let mut raw = valid();
         raw["parameters"] = json!([
@@ -680,6 +745,8 @@ mod tests {
         apply_inputs(&analysis, &slot, &mut panel);
         assert_eq!(panel.template_inputs["land"].variable.as_deref(), Some("region"));
         assert_eq!(panel.template_inputs["grenze"].value, Some(json!(5)));
+        // The template's parameters go with the panel, so a run types the bound values.
+        assert_eq!(panel.template_parameters.len(), 2);
     }
 
     #[test]
