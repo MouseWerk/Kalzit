@@ -125,6 +125,11 @@ struct TgQuery {
     #[serde(default)]
     params: Map<String, Value>,
     pattern: Option<super::pattern::Pattern>,
+    /// A pattern's query text as a saved search template shows it
+    /// (`saved_analyses::PATTERN_SHOWN`); never run.
+    #[serde(default)]
+    #[allow(dead_code)]
+    shown: Option<Value>,
 }
 
 pub struct TigerGraph;

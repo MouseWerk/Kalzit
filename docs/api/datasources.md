@@ -786,9 +786,12 @@ that text through the same read-only check as a typed query.
   with `max`), `optional` (Cypher only), and `conditions` with `matches` (only on a single edge,
   not a path).
 - Conditions: `property`, `op` (`eq`, `ne`, `lt`, `le`, `gt`, `ge`, `contains`, `startsWith`,
-  `endsWith`, `in`, `isNull`, `isNotNull`) and `value`, a literal `{ "value": ... }` (text, number,
+  `endsWith`, `in`, `isNull`, `isNotNull`, `inRange`) and `value`, a literal `{ "value": ... }` (text, number,
   true or false, or for `in` a list of texts or numbers of one kind; lists of true and false are
-  refused) or a parameter `{ "param": "name" }`. Names (labels, types, properties) have no
+  refused) or a parameter `{ "param": "name" }`. `inRange` ("Zeitraum des Dashboards") takes no
+  value: the property lies within the run's time range, both ends included, written as
+  `x.p >= $__timeFrom AND x.p <= $__timeTo` (Cypher's date and time with a time zone; the way back reads
+  that pair as one condition). Names (labels, types, properties) have no
   control characters and no backslashes.
 - `parameters`: the template parameters with their `type` (`string`, `integer`, `float`,
   `boolean`, `stringList`, `integerList`, `floatList`, `idList`), an optional `label`, and
@@ -846,7 +849,7 @@ the matches starting there are collected, and there is no `pattern.limit_reached
 one per match. TigerGraph refuses with a
 reason what GSQL cannot say: optional edges (`pattern.gsql_optional`), more than one type per
 node (`pattern.gsql_one_type`), ids without a vertex type (`pattern.gsql_ids_type`), and the
-operators `contains`, `startsWith`, `endsWith`, `isNull` and `isNotNull`
+operators `contains`, `startsWith`, `endsWith`, `isNull`, `isNotNull` and `inRange`
 (`pattern.gsql_operator`). In GSQL a path of more than one edge has no edge alias, so its edges
 are not in the result, only its nodes.
 
@@ -3012,7 +3015,7 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `pattern.hops_invalid` | `edge`, `max` | a path length outside 1 to `max` (`datasources.pattern_max_hops`), or the least after the most |
 | `pattern.path_conditions` | `edge` | conditions on an edge that stands for a path |
 | `pattern.value_missing` | `element`, `property` | the operator needs a value |
-| `pattern.value_unexpected` | `element`, `property` | `isNull` or `isNotNull` with a value |
+| `pattern.value_unexpected` | `element`, `property` | `isNull`, `isNotNull` or `inRange` with a value |
 | `pattern.value_invalid` | `want`, `element` | a literal that is not text, a number, true or false, or for `in` not a list of texts or numbers of one kind |
 | `pattern.too_many_values` | `max`, `name` | a list with more than `max` values (`datasources.pattern_max_values`); also `422 validation` on `variables` |
 | `pattern.parameter_undeclared` | `name` | a condition or `ids` uses a parameter not in `parameters` |
@@ -3022,7 +3025,7 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `pattern.optional_unattached` | `edge` | an optional edge touches neither the required pattern nor an earlier optional edge |
 | `pattern.not_representable` | `part` | the way back: the text holds `part`, which a pattern cannot (answered as `representable: false`) |
 | `pattern.gsql_name` | `what`, `name` | TigerGraph: a graph, type or property name that is not plain (letters, digits and `_`) |
-| `pattern.gsql_operator` | `op` | TigerGraph: `contains`, `startsWith`, `endsWith`, `isNull` or `isNotNull` |
+| `pattern.gsql_operator` | `op` | TigerGraph: `contains`, `startsWith`, `endsWith`, `isNull`, `isNotNull` or `inRange` |
 | `pattern.gsql_optional` | `edge` | TigerGraph: an optional edge |
 | `pattern.gsql_one_type` | `node` | TigerGraph: a node with more than one type |
 | `pattern.gsql_ids_type` | `node` or `name` | TigerGraph: ids on a node without a type, or one id parameter for two types |

@@ -1047,7 +1047,7 @@ values: unknown[],
  */
 more: boolean, };
 
-export type Operator = "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "contains" | "startsWith" | "endsWith" | "in" | "isNull" | "isNotNull";
+export type Operator = "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "contains" | "startsWith" | "endsWith" | "in" | "isNull" | "isNotNull" | "inRange";
 
 export type LiteralOperand = { value: unknown, };
 
@@ -1106,7 +1106,11 @@ label?: string,
  * "Auswahl aus Werten": the template offers the values of this property, read with a fixed
  * query of the template (at most `MAX_CHOICES`, with a search), instead of a free field.
  */
-choices?: Choices, };
+choices?: Choices, 
+/**
+ * "Fester Wert": the template always runs with this value; nobody who runs it gives one.
+ */
+fixed?: unknown, };
 
 export type Pattern = { nodes: Array<PatternNode>, edges?: Array<PatternEdge>, 
 /**

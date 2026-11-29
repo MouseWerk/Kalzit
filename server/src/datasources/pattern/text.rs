@@ -31,6 +31,11 @@ impl Tok {
         matches!(self, Tok::Sym(t) if *t == s)
     }
 
+    /// Whether the token is the parameter `$name`.
+    pub fn is_param(&self, name: &str) -> bool {
+        matches!(self, Tok::Param(p) if p == name)
+    }
+
     /// The token as the text it stands for, for messages.
     pub fn show(&self) -> String {
         match self {

@@ -64,6 +64,8 @@ fn op_text(op: Operator) -> &'static str {
         Operator::In => "IN",
         Operator::IsNull => "IS NULL",
         Operator::IsNotNull => "IS NOT NULL",
+        // Written as two comparisons (`Writer::conditions`).
+        Operator::InRange => ">=",
     }
 }
 
@@ -121,6 +123,11 @@ impl Writer<'_> {
                 Some(v) => {
                     let param = self.binder.bind(v, c.op == Operator::In)?;
                     own.push(format!("{left} {} ${param}", op_text(c.op)));
+                }
+                // Both ends of the run's range; `AND` binds before `OR`, so an "any" group keeps it
+                // whole, and the way back reads the two comparisons as one condition.
+                None if c.op == Operator::InRange => {
+                    own.push(format!("{left} >= $__timeFrom AND {left} <= $__timeTo"));
                 }
                 None => own.push(format!("{left} {}", op_text(c.op))),
             }
@@ -542,6 +549,11 @@ impl Reader<'_> {
                 Some(Tok::Sym("<")) => Operator::Lt,
                 Some(Tok::Sym("<=")) => Operator::Le,
                 Some(Tok::Sym(">")) => Operator::Gt,
+                Some(Tok::Sym(">=")) if self.c.peek().is_some_and(|t| t.is_param("__timeFrom")) => {
+                    self.c.i += 1;
+                    self.time_range_end(&alias, &property)?;
+                    return Ok((alias, Item::Condition(Condition { property, op: Operator::InRange, value: None })));
+                }
                 Some(Tok::Sym(">=")) => Operator::Ge,
                 Some(t) if t.is_word("CONTAINS") => Operator::Contains,
                 Some(t) if t.is_word("IN") => Operator::In,
@@ -560,6 +572,22 @@ impl Reader<'_> {
             (op, Some(self.operand(hint, op == Operator::In)?))
         };
         Ok((alias, Item::Condition(Condition { property, op, value })))
+    }
+
+    /// The rest of a time range condition after `x.p >= $__timeFrom`: `AND x.p <= $__timeTo` on
+    /// the same property.
+    fn time_range_end(&mut self, alias: &str, property: &str) -> Result<(), Detail> {
+        let whole = || not_representable("$__timeFrom without the same property's <= $__timeTo after it");
+        if !self.c.eat_word("AND") || self.c.name().ok().as_deref() != Some(alias) || !self.c.eat_sym(".") {
+            return Err(whole());
+        }
+        if self.c.name().ok().as_deref() != Some(property) || !self.c.eat_sym("<=") {
+            return Err(whole());
+        }
+        match self.c.next() {
+            Some(t) if t.is_param("__timeTo") => Ok(()),
+            _ => Err(whole()),
+        }
     }
 
     /// The conditions of `alias`, and whether they are an "any" group.
@@ -893,6 +921,43 @@ mod tests {
             expected.nodes.sort_by(|a, b| a.id.cmp(&b.id));
             assert_eq!(back, expected);
         }
+    }
+
+    #[test]
+    fn a_time_range_condition_compares_with_the_run_range_and_reads_back() {
+        let p = pattern(json!({
+            "nodes": [{ "id": "k", "labels": ["Kunde"] }, { "id": "p", "labels": ["Produkt"] }],
+            "edges": [{ "id": "e", "from": "k", "to": "p", "types": ["KAUFT"], "matches": "any", "conditions": [
+                { "property": "am", "op": "inRange" },
+                { "property": "betrag", "op": "ge", "value": { "value": 10 } }
+            ] }]
+        }));
+        let c = compile_any(&p, Dialect::Neo4j, None, &BTreeMap::new()).unwrap();
+        assert!(
+            c.text.contains("WHERE (e.am >= $__timeFrom AND e.am <= $__timeTo OR e.betrag >= $kz_v0)"),
+            "{}",
+            c.text
+        );
+        // The range is the run's own: the macros, never values in the pattern.
+        assert_eq!(c.parameters.keys().collect::<Vec<_>>(), ["kz_v0"]);
+        let checked = check(&c.text).unwrap();
+        assert!(checked.params.contains("__timeFrom") && checked.params.contains("__timeTo"));
+        let back = parse(&c.text, &c.parameters).unwrap();
+        assert_eq!(back.edges[0].conditions, p.edges[0].conditions);
+        assert_eq!(back.edges[0].matches, Match::Any);
+        // Half a range, or two properties, is no time range condition.
+        for q in [
+            "MATCH (a)-[e]->(b) WHERE e.am >= $__timeFrom RETURN *",
+            "MATCH (a)-[e]->(b) WHERE e.am >= $__timeFrom AND e.bis <= $__timeTo RETURN *",
+        ] {
+            assert!(parse(q, &BTreeMap::new()).is_err(), "{q}");
+        }
+        // A value on it is refused, and GSQL has no time range.
+        let mut valued = p.clone();
+        valued.edges[0].conditions[0].value = Some(Operand::literal(json!(1)));
+        assert_eq!(valued.check().unwrap_err().reason, "pattern.value_unexpected");
+        let gsql = compile_any(&p, Dialect::TigerGraph, Some("G"), &BTreeMap::new()).unwrap_err();
+        assert_eq!(gsql.reason, "pattern.gsql_operator");
     }
 
     #[test]

@@ -164,6 +164,12 @@ struct CypherQuery {
 #[serde(deny_unknown_fields)]
 struct PatternQuery {
     pattern: Pattern,
+    /// The query text and literal values a saved search template shows its readers
+    /// (`saved_analyses::PATTERN_SHOWN`); written by the server, read by people, never run: the
+    /// pattern is compiled again for every run.
+    #[serde(default)]
+    #[allow(dead_code)]
+    shown: Option<Value>,
 }
 
 /// The Cypher of a query and the request it runs with. A pattern's values (its literals and the

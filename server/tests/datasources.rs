@@ -888,7 +888,7 @@ fn graph_settings(url: &str, extra: Value) -> (Value, Value) {
 
 const GRAPH_SETUP: &[&str] = &[
     "MATCH (n:KalzitTest) DETACH DELETE n",
-    "CREATE (a:KalzitTest:Person {name: 'Ana', gross: 9007199254740993, seit: date('2024-01-01')})-[:KENNT {seit: 2020}]->(b:KalzitTest:Person {name: 'Bo'})",
+    "CREATE (a:KalzitTest:Person {name: 'Ana', gross: 9007199254740993, seit: date('2024-01-01')})-[:KENNT {seit: 2020, am: datetime('2024-03-01T12:00:00Z')}]->(b:KalzitTest:Person {name: 'Bo'})",
     // More values than a template offers at once (200), and one list a choice leaves out.
     "MATCH (n:KalzitChoice) DETACH DELETE n",
     "UNWIND range(1, 205) AS i CREATE (:KalzitChoice {name: 'Wert ' + toString(1000 + i)})",
@@ -1006,6 +1006,20 @@ async fn graph_patterns_schema_plans(t: &T, id: &str, kind: &str) {
     }
     let r = t.query_with(id, json!({ "pattern": pattern }), json!({})).await;
     assert_eq!(r["error"]["reason"], "pattern.parameter_missing", "{r}");
+    // "Zeitraum des Dashboards": the edge's time lies in the run's range, and not in another one.
+    let mut in_range = pattern.clone();
+    in_range["edges"][0]["conditions"] = json!([{ "property": "am", "op": "inRange" }]);
+    let r = t.query_with(id, json!({ "pattern": in_range }), json!({ "wer": "Ana" })).await;
+    assert_eq!(r["result"]["graph"]["edges"].as_array().map(Vec::len), Some(1), "{r}");
+    let body = json!({
+        "queries": [{ "refId": "A", "datasourceId": id, "query": { "pattern": in_range } }],
+        "timeRange": { "from": 1_720_000_000_000_i64, "to": 1_800_000_000_000_i64 },
+        "variables": { "wer": "Ana" }
+    });
+    let (status, later) = t.send(Method::POST, "/query", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{later}");
+    let edges = later["results"]["A"]["result"]["graph"]["edges"].as_array().map_or(0, Vec::len);
+    assert_eq!(edges, 0, "{later}");
     // Bulk ids: the database's own, pasted one per line.
     let ana = graph["nodes"].as_array().unwrap().iter().find(|n| n["properties"]["name"] == "Ana").unwrap();
     let by_id = json!({

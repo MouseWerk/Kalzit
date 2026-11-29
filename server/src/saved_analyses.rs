@@ -87,6 +87,12 @@ fn empty_object() -> Value {
     Value::Object(Default::default())
 }
 
+/// What the server writes next to a pattern target of a saved analysis (`{ text, values }`: the
+/// query text and the values of its own literal parameters), so everyone who may run a search
+/// template can read what it runs (owner decision 2026-11-28). Only the server writes it
+/// (`routes::analyses`); it is never run.
+pub const PATTERN_SHOWN: &str = "shown";
+
 /// The graph pattern of a target (`{"pattern": {...}}`), if it is one.
 fn target_pattern(t: &Target) -> Option<Result<Pattern, serde_json::Error>> {
     t.query.get("pattern").map(|p| serde_json::from_value(p.clone()))
@@ -110,8 +116,12 @@ impl AnalysisModel {
 
     /// The given values of the template's parameters in their declared types (pasted lists split);
     /// a value that does not fit is `422` on `variables`.
+    /// A fixed parameter ("Fester Wert") always has its stored value, whatever the run gives.
     pub fn typed_values(&self, variables: &mut BTreeMap<String, Value>, max_values: usize) -> ApiResult<()> {
         for p in self.template_parameters() {
+            if let Some(fixed) = &p.fixed {
+                variables.insert(p.name.clone(), fixed.clone());
+            }
             if let Some(v) = variables.get_mut(&p.name) {
                 *v = pattern::coerce(&p.name, p.ty, v, max_values).map_err(|d| {
                     ApiError::validation(d.message).with_field("variables").with_reason(d.reason, d.params)
@@ -134,6 +144,20 @@ impl AnalysisModel {
             self.targets.iter().find(|t| t.ref_id == ref_id)
         };
         declaring.or_else(named).map(|t| t.datasource_id.as_str())
+    }
+
+    /// The analysis without the query texts of its pattern targets (`PATTERN_SHOWN`): what a save
+    /// is compared by, and what a request may send (the server writes the texts itself).
+    pub fn without_pattern_texts(&self) -> Self {
+        let mut out = self.clone();
+        for t in &mut out.targets {
+            if t.query.get("pattern").is_some()
+                && let Some(query) = t.query.as_object_mut()
+            {
+                query.remove(PATTERN_SHOWN);
+            }
+        }
+        out
     }
 
     /// The analysis as a dashboard with one panel (`PANEL_ID`), for the dashboard's checks and
@@ -234,6 +258,13 @@ fn check_parameters(analysis: &AnalysisModel) -> Result<(), String> {
         if analysis.parameters[..i].iter().any(|o| o.name == p.name) {
             return Err(format!("model.parameters[{i}].name {} is declared twice", p.name));
         }
+        if let Some(fixed) = &p.fixed {
+            if p.choices.is_some() {
+                return Err(format!("model.parameters[{i}] has a fixed value, so it offers no choices"));
+            }
+            pattern::coerce(&p.name, p.ty, fixed, pattern::MAX_VALUES_CEILING)
+                .map_err(|d| format!("model.parameters[{i}].fixed: {}", d.message))?;
+        }
         if let Some(c) = &p.choices {
             c.check().map_err(|d| format!("model.parameters[{i}].choices: {}", d.message))?;
             // The values come from one named source: a pattern target that declares the
@@ -299,8 +330,10 @@ pub async fn check_sources(
     analysis: &AnalysisModel,
     previous: Option<&AnalysisModel>,
 ) -> ApiResult<()> {
-    let previous = previous.map(AnalysisModel::as_dashboard).transpose()?;
-    crate::dashboards::check_dashboard_sources(db, ctx, &analysis.as_dashboard()?, previous.as_ref()).await
+    // The texts next to patterns are the server's own: no change of the queries.
+    let previous = previous.map(|p| p.without_pattern_texts().as_dashboard()).transpose()?;
+    let analysis = analysis.without_pattern_texts().as_dashboard()?;
+    crate::dashboards::check_dashboard_sources(db, ctx, &analysis, previous.as_ref()).await
 }
 
 /// An analysis as a dashboard that links it reads it: enough to draw and run the panel.
@@ -351,7 +384,9 @@ pub fn stored(raw: &str) -> ApiResult<AnalysisModel> {
 pub async fn linked_panel(db: &AnyPool, org_id: &str, slot: &model::Panel) -> ApiResult<model::Panel> {
     let id = slot.analysis_id.as_deref().ok_or_else(ApiError::not_found)?;
     let row = fetch_link(db, org_id, id).await?.ok_or_else(ApiError::not_found)?;
-    let mut panel = stored(&row.body)?.as_panel()?;
+    let analysis = stored(&row.body)?;
+    let mut panel = analysis.as_panel()?;
+    apply_inputs(&analysis, slot, &mut panel);
     panel.id = slot.id.clone();
     panel.grid = slot.grid;
     panel.title = slot.title.clone();
@@ -361,6 +396,17 @@ pub async fn linked_panel(db: &AnyPool, org_id: &str, slot: &model::Panel) -> Ap
     panel.cache_timeout.clone_from(&slot.cache_timeout);
     panel.hide_time_note = slot.hide_time_note;
     Ok(panel)
+}
+
+/// A search template's inputs as the slot binds them; the template's fixed values win over the
+/// slot's (`routes::query::stored_items` applies them).
+fn apply_inputs(analysis: &AnalysisModel, slot: &model::Panel, panel: &mut model::Panel) {
+    panel.template_inputs.clone_from(&slot.template_inputs);
+    for p in analysis.template_parameters() {
+        if let Some(fixed) = p.fixed {
+            panel.template_inputs.insert(p.name, model::TemplateInput { variable: None, value: Some(fixed) });
+        }
+    }
 }
 
 /// The analyses `ids` names that exist in the organization, for a dashboard's answer. Reading the
@@ -589,6 +635,51 @@ mod tests {
             { "refId": "A", "datasourceId": "ds", "query": {} }
         ]);
         assert!(parse(raw).unwrap_err().contains("model.targets[1].refId"));
+    }
+
+    #[test]
+    fn a_fixed_parameter_always_runs_with_its_stored_value() {
+        let mut raw = valid();
+        raw["parameters"] = json!([
+            { "name": "land", "type": "string" },
+            { "name": "mindestbetrag", "type": "integer", "fixed": "10" }
+        ]);
+        let a = parse(raw.clone()).unwrap();
+        let mut given: BTreeMap<String, Value> =
+            [("land".into(), json!("DE")), ("mindestbetrag".into(), json!(99_999))].into();
+        a.typed_values(&mut given, 10).unwrap();
+        assert_eq!(given["mindestbetrag"], json!(10));
+        assert_eq!(given["land"], json!("DE"));
+        // Nothing given: the fixed value is there all the same.
+        let mut none = BTreeMap::new();
+        a.typed_values(&mut none, 10).unwrap();
+        assert_eq!(none, BTreeMap::from([("mindestbetrag".to_string(), json!(10))]));
+        // A fixed value of another type, or one with choices, is refused at save.
+        raw["parameters"][1]["fixed"] = json!("viel");
+        assert!(parse(raw.clone()).unwrap_err().starts_with("model.parameters[1].fixed"));
+        raw["parameters"][1]["fixed"] = json!(1);
+        raw["parameters"][1]["choices"] = json!({ "label": "Kunde", "property": "betrag", "refId": "A" });
+        assert!(parse(raw).unwrap_err().contains("offers no choices"));
+    }
+
+    #[test]
+    fn a_linked_template_takes_the_slots_inputs_and_its_own_fixed_values() {
+        let mut raw = valid();
+        raw["parameters"] = json!([
+            { "name": "land", "type": "string" },
+            { "name": "grenze", "type": "integer", "fixed": 5 }
+        ]);
+        let analysis = parse(raw).unwrap();
+        let mut slot = analysis.as_panel().unwrap();
+        slot.analysis_id = Some("a1".into());
+        slot.template_inputs = BTreeMap::from([
+            ("land".to_string(), model::TemplateInput { variable: Some("region".into()), value: None }),
+            ("grenze".to_string(), model::TemplateInput { variable: None, value: Some(json!(1)) }),
+        ]);
+        let mut panel = analysis.as_panel().unwrap();
+        apply_inputs(&analysis, &slot, &mut panel);
+        assert_eq!(panel.template_inputs["land"].variable.as_deref(), Some("region"));
+        assert_eq!(panel.template_inputs["grenze"].value, Some(json!(5)));
     }
 
     #[test]
