@@ -255,7 +255,7 @@ async fn query(
     let started = std::time::Instant::now();
     let cache = CacheUse::read(wants_refresh(&headers, req.refresh));
     let mut response = if allowed.is_empty() {
-        QueryResponse { results: Default::default() }
+        QueryResponse { panel_options: None, results: Default::default() }
     } else {
         run_queries_cached(
             &state,
@@ -1022,7 +1022,7 @@ pub(crate) async fn run_stored_panel(
     let PanelRun { items, variables, identifiers, unfiltered, limits } =
         stored_items(state, ctx, model, panel, &values, req.limit, &req.cursors).await?;
     if items.is_empty() {
-        return Ok(QueryResponse { results: BTreeMap::new() });
+        return Ok(QueryResponse { panel_options: None, results: BTreeMap::new() });
     }
     check_items(&items)?;
     let (interval_ms, max_data_points) = limits.apply(req.time_range, req.interval_ms, req.max_data_points);
