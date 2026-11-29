@@ -881,6 +881,8 @@ pub enum Linked {
 /// Panel types that draw a graph; without property details (`clickDetails: false`) they show
 /// only the properties their options name.
 const GRAPH_PANELS: &[&str] = &["network", "hierarchy", "path"];
+/// The graph panel that lists paths; it has no node limit of its own.
+const PATH_PANEL: &str = "path";
 /// Options of a graph panel that name a node or edge property (the caption is picked per node,
 /// `caption_of`).
 const PROPERTY_OPTIONS: &[&str] = &["colorProperty", "sizeBy", "edgeWidthBy", "timeProperty", "variableProperty"];
@@ -1084,7 +1086,13 @@ fn shown(
     if GRAPH_PANELS.contains(&panel.kind.as_str()) {
         // The nodes the panel draws, as the page puts them together (`buildGraphModel`): only
         // they and the edges between them go out.
-        let limit = panel.options.get("nodeLimit").and_then(Value::as_u64).unwrap_or(DEFAULT_NODE_LIMIT);
+        // A path panel has no node limit of its own and draws up to `MAX_NODE_LIMIT`
+        // (`ui/src/panels/path/PathPanel.tsx`).
+        let limit = if panel.kind == PATH_PANEL {
+            u64::from(crate::dashboards::panel_options::MAX_NODE_LIMIT)
+        } else {
+            panel.options.get("nodeLimit").and_then(Value::as_u64).unwrap_or(DEFAULT_NODE_LIMIT)
+        };
         let order: Vec<&str> = panel
             .targets
             .iter()
@@ -1140,12 +1148,22 @@ fn shown(
                 }
             }
         }
-        let ids: BTreeSet<&str> = drawn.iter().map(|node| node.id.as_str()).collect();
-        for name in &order {
+        let ids: BTreeSet<String> = drawn.iter().map(|node| node.id.clone()).collect();
+        let cut = {
+            let graphs: Vec<&crate::shapes::GraphSet> = order
+                .iter()
+                .filter_map(|name| match results.get(*name) {
+                    Some(QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. }) => Some(graph),
+                    _ => None,
+                })
+                .collect();
+            Cut::of(&graphs, ids)
+        };
+        for (index, name) in order.iter().enumerate() {
             if let Some(QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. }) =
                 results.get_mut(*name)
             {
-                keep_drawn(graph, &ids);
+                cut.apply(graph, index);
             }
         }
     }
@@ -1229,22 +1247,53 @@ fn prune_graph(
     prune_schema(graph);
 }
 
-/// Leaves out the nodes the panel does not draw (`drawn_nodes`), and the edges, suggested edges
-/// and paths that need one of them; the schema lists only what is left.
-fn keep_drawn(graph: &mut crate::shapes::GraphSet, ids: &BTreeSet<&str>) {
-    graph.nodes.retain(|node| ids.contains(node.id.as_str()));
-    let both = |edge: &crate::shapes::Edge| ids.contains(edge.from.as_str()) && ids.contains(edge.to.as_str());
-    graph.edges.retain(both);
-    if let Some(suggested) = &mut graph.suggested {
-        suggested.retain(both);
+/// What of a graph panel's results the page draws, worked out over all of them as
+/// `buildGraphModel` puts them together: the drawn nodes (`drawn_nodes`), and each edge by id in
+/// its last result (its ends there win) when both ends are drawn.
+struct Cut {
+    drawn: BTreeSet<String>,
+    /// Nodes some result holds that are not drawn.
+    gone_nodes: BTreeSet<String>,
+    /// Each edge id: the result whose copy the page keeps, and whether it is drawn.
+    edges: HashMap<String, (usize, bool)>,
+}
+
+impl Cut {
+    fn of(graphs: &[&crate::shapes::GraphSet], drawn: BTreeSet<String>) -> Self {
+        let mut gone_nodes = BTreeSet::new();
+        let mut edges = HashMap::new();
+        for (index, graph) in graphs.iter().enumerate() {
+            for node in &graph.nodes {
+                if !drawn.contains(&node.id) {
+                    gone_nodes.insert(node.id.clone());
+                }
+            }
+            for edge in &graph.edges {
+                let kept = drawn.contains(&edge.from) && drawn.contains(&edge.to);
+                edges.insert(edge.id.clone(), (index, kept));
+            }
+        }
+        Self { drawn, gone_nodes, edges }
     }
-    let edges: BTreeSet<&str> = graph.edges.iter().map(|e| e.id.as_str()).collect();
-    if let Some(paths) = &mut graph.paths {
-        paths.retain(|p| {
-            p.nodes.iter().all(|n| ids.contains(n.as_str())) && p.edges.iter().all(|e| edges.contains(e.as_str()))
-        });
+
+    /// Leaves out of the result at `index` the nodes the panel does not draw, each edge but its
+    /// drawn last copy, suggested edges with an end not drawn, and the paths that need a node or
+    /// an edge so left out. A path through ids no result holds stays: the page shows them as bare
+    /// ids. The schema lists only what is left.
+    fn apply(&self, graph: &mut crate::shapes::GraphSet, index: usize) {
+        graph.nodes.retain(|node| self.drawn.contains(&node.id));
+        graph.edges.retain(|edge| self.edges.get(&edge.id) == Some(&(index, true)));
+        if let Some(suggested) = &mut graph.suggested {
+            suggested.retain(|edge| self.drawn.contains(&edge.from) && self.drawn.contains(&edge.to));
+        }
+        if let Some(paths) = &mut graph.paths {
+            paths.retain(|p| {
+                !p.nodes.iter().any(|n| self.gone_nodes.contains(n))
+                    && !p.edges.iter().any(|e| self.edges.get(e).is_some_and(|(_, kept)| !kept))
+            });
+        }
+        prune_schema(graph);
     }
-    prune_schema(graph);
 }
 
 /// The schema lists only the property keys a node or an edge still has.
@@ -2537,10 +2586,15 @@ mod tests {
 
     /// The public answer of a network panel with `options` over `results` (query name, graph).
     fn public_graph_answer(options: Value, results: &[(&str, Value)]) -> Value {
+        public_answer_of("network", options, results)
+    }
+
+    /// The public answer of a panel of `kind` with `options` over `results` (query name, graph).
+    fn public_answer_of(kind: &str, options: Value, results: &[(&str, Value)]) -> Value {
         let targets: Vec<Value> =
             results.iter().map(|(name, _)| json!({ "refId": name, "datasourceId": "d", "query": {} })).collect();
         let p = panel(json!({
-            "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+            "id": "p", "type": kind, "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
             "targets": targets, "options": options
         }));
         let results = results.iter().map(|(name, graph)| (name.to_string(), ok(graph.clone()))).collect();
@@ -2622,8 +2676,87 @@ mod tests {
     }
 
     #[test]
+    fn a_path_panel_draws_past_the_default_node_limit() {
+        let count = usize::try_from(DEFAULT_NODE_LIMIT).unwrap() + 1;
+        let nodes: Vec<Value> =
+            (0..count).map(|i| json!({ "id": format!("n{i}"), "labels": [], "properties": {} })).collect();
+        let last = format!("n{}", count - 1);
+        let mut graph = graph_of(Value::Array(nodes), json!([]));
+        graph["graph"]["paths"] = json!([{ "nodes": ["n0"], "edges": [] }, { "nodes": [last], "edges": [] }]);
+        let ids = |answer: &Value| answer["results"]["A"]["result"]["graph"]["nodes"].as_array().unwrap().len();
+        let paths = |answer: &Value| answer["results"]["A"]["result"]["graph"]["paths"].as_array().unwrap().len();
+        let path = public_answer_of("path", json!({ "nodeLimit": 1 }), &[("A", graph.clone())]);
+        assert_eq!((ids(&path), paths(&path)), (count, 2));
+        // A network panel draws the default at most: the last node and its path go.
+        let network = public_answer_of("network", json!({}), &[("A", graph)]);
+        assert_eq!((ids(&network), paths(&network)), (count - 1, 1));
+    }
+
+    #[test]
+    fn paths_and_suggested_edges_go_with_the_nodes_they_need() {
+        for kind in ["hierarchy", "path"] {
+            let options = if kind == "path" { json!({}) } else { json!({ "nodeLimit": 3 }) };
+            // Three nodes are drawn: 2 and 3 with two edges each, then 1; 4 is cut on the hierarchy.
+            let first = graph_of(
+                json!([{ "id": "1", "labels": [], "properties": {} }, { "id": "2", "labels": [], "properties": {} },
+                       { "id": "3", "labels": [], "properties": {} }, { "id": "4", "labels": [], "properties": {} }]),
+                json!([{ "id": "e12", "type": "T", "from": "1", "to": "2", "properties": {} },
+                       { "id": "e34", "type": "T", "from": "3", "to": "4", "properties": {} }]),
+            );
+            let mut first = first;
+            first["graph"]["paths"] = json!([
+                { "nodes": ["1", "2"], "edges": ["e12"] },
+                { "nodes": ["3", "4"], "edges": ["e34"] },
+                { "nodes": ["2", "3"], "edges": ["e23"] },
+                { "nodes": ["1", "geist"], "edges": ["fremd"] }
+            ]);
+            first["graph"]["suggested"] = json!([
+                { "id": "s13", "type": "T", "from": "1", "to": "3", "properties": {} },
+                { "id": "s14", "type": "T", "from": "1", "to": "4", "properties": {} }
+            ]);
+            // The edge of the third path is listed only by the other query.
+            let second =
+                graph_of(json!([]), json!([{ "id": "e23", "type": "T", "from": "2", "to": "3", "properties": {} }]));
+            let answer = public_answer_of(kind, options, &[("A", first), ("B", second)]);
+            let graph = &answer["results"]["A"]["result"]["graph"];
+            let listed = |key: &str, field: &str| -> Vec<Value> {
+                graph[key].as_array().unwrap().iter().map(|v| v[field].clone()).collect()
+            };
+            let paths: Vec<Value> = graph["paths"].as_array().unwrap().iter().map(|p| p["nodes"].clone()).collect();
+            if kind == "path" {
+                // Up to the path panel's limit everything is drawn.
+                assert_eq!(listed("nodes", "id"), json!(["1", "2", "3", "4"]).as_array().unwrap().clone(), "{answer}");
+                assert_eq!(paths.len(), 4, "{answer}");
+                assert_eq!(listed("suggested", "id").len(), 2);
+            } else {
+                assert_eq!(listed("nodes", "id"), json!(["1", "2", "3"]).as_array().unwrap().clone(), "{answer}");
+                // A path through the node not drawn is gone; one of drawn nodes stays, as does one
+                // whose edge another query lists, and one through ids no result holds.
+                assert_eq!(paths, vec![json!(["1", "2"]), json!(["2", "3"]), json!(["1", "geist"])], "{answer}");
+                assert_eq!(listed("edges", "id"), vec![json!("e12")], "{answer}");
+                assert_eq!(listed("suggested", "id"), vec![json!("s13")], "{answer}");
+                assert_eq!(answer["results"]["B"]["result"]["graph"]["edges"][0]["id"], "e23");
+            }
+        }
+    }
+
+    #[test]
+    fn an_edge_repeated_by_id_goes_out_once_as_its_last_copy() {
+        let first = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": {} }, { "id": "2", "labels": [], "properties": {} }]),
+            json!([{ "id": "e", "type": "ALT", "from": "1", "to": "2", "properties": {} }]),
+        );
+        let second =
+            graph_of(json!([]), json!([{ "id": "e", "type": "NEU", "from": "2", "to": "1", "properties": {} }]));
+        let answer = public_graph_answer(json!({}), &[("A", first), ("B", second)]);
+        assert_eq!(answer["results"]["A"]["result"]["graph"]["edges"], json!([]), "{answer}");
+        assert_eq!(answer["results"]["B"]["result"]["graph"]["edges"][0]["type"], "NEU", "{answer}");
+    }
+
+    #[test]
     fn equally_connected_nodes_are_drawn_in_the_order_of_the_results() {
-        // No edges: the first three nodes are drawn, and the place is picked among them.
+        // One edge: its two nodes go first, then the earliest of the rest; the place is picked
+        // among them.
         let graph = graph_of(
             json!([{ "id": "1", "labels": [], "properties": { "name": "Eins", "x": 1, "y": 2 } },
                    { "id": "2", "labels": [], "properties": { "name": "Zwei", "x": 3, "y": 4 } },

@@ -184,8 +184,15 @@ node has its whole place (on the map only on the earth). The answer names the pi
 `panelOptions` (`layoutPoint`, `layoutX`, `layoutY`) when a node has a place, which the page
 lays over the panel's options, so it does not pick again among what is left. Hierarchy and path
 panels and other layouts keep no place. Every graph panel's answers hold only the nodes it
-draws (after `nodeLimit`) and the edges and paths between them. The graph's schema lists only the properties left. A step that fails, or does not even parse,
-answers the neutral error instead of being skipped. Answers keep their shape (`frame`, `documents`, `graph`, `trace`) but lose the
+draws, put together over its queries as the page does (after `nodeLimit` on network and
+hierarchy panels; a path panel has no `nodeLimit` and draws up to 20,000 nodes), each edge once
+(its last copy) when both ends are drawn, suggested edges with both ends drawn, and the paths
+that need no node or edge left out (a path through ids no result holds stays: the page shows
+them as bare ids). As the cut nodes are not sent, a public network or hierarchy panel does not
+say that its node limit cut the result: by design, no counts of what was left out are sent.
+The graph's schema lists only the properties left. A step that fails, or does not even parse,
+answers the neutral error instead of being skipped. Answers keep their shape (`frame`,
+`documents`, `graph`, `trace`) but lose the
 executed statement, paging cursors, notices and step reports; a failed query answers only its
 code (`datasource_error`, also for a failed step, or `query_timeout`) with the message "the
 query failed". Panels repeated per variable value are shown once, with the stored value.
