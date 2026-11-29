@@ -146,6 +146,12 @@ impl AnalysisModel {
         declaring.or_else(named).map(|t| t.datasource_id.as_str())
     }
 
+    /// The list parameters its patterns take: the only lists that may be longer than any
+    /// variable's (`routes::query::MAX_LIST_VALUES`), up to the server's largest list.
+    pub fn pattern_lists(&self) -> BTreeSet<String> {
+        self.targets.iter().flat_map(|t| pattern::list_parameters(&t.query)).collect()
+    }
+
     /// The analysis without the query texts of its pattern targets (`PATTERN_SHOWN`): what a save
     /// is compared by, and what a request may send (the server writes the texts itself).
     pub fn without_pattern_texts(&self) -> Self {
@@ -430,15 +436,23 @@ pub async fn check_template_inputs(
             continue;
         }
         let Some(row) = fetch_link(db, org_id, id).await? else { continue };
-        let parameters = stored(&row.body)?.template_parameters();
+        let analysis = stored(&row.body)?;
+        let parameters = analysis.template_parameters();
+        let pattern_lists = analysis.pattern_lists();
         for (name, input) in &p.template_inputs {
             let place = format!("model.panels[{i}].templateInputs.{name}");
             let refuse = |message: String| Err(ApiError::validation(message).with_field("model"));
             let Some(param) = parameters.iter().find(|x| &x.name == name) else {
                 return refuse(format!("{place}: the search template has no input {name}"));
             };
+            // Only a list a pattern takes may be long, as when it runs.
+            let max = if pattern_lists.contains(name) {
+                max_values
+            } else {
+                max_values.min(crate::routes::query::MAX_LIST_VALUES)
+            };
             if let Some(value) = &input.value
-                && let Err(d) = pattern::coerce(name, param.ty, value, max_values)
+                && let Err(d) = pattern::coerce(name, param.ty, value, max)
             {
                 let message = format!("{place}.value: {}", d.message);
                 return Err(ApiError::validation(message).with_field("model").with_reason(d.reason, d.params));
@@ -454,8 +468,7 @@ pub async fn check_template_inputs(
 pub fn check_fixed_values(analysis: &AnalysisModel, max_values: usize) -> ApiResult<()> {
     // Only a list a pattern takes may be long; every other list holds what any variable may
     // (`routes::query::MAX_LIST_VALUES`), so a save refuses what every run would.
-    let pattern_lists: BTreeSet<String> =
-        analysis.targets.iter().flat_map(|t| pattern::list_parameters(&t.query)).collect();
+    let pattern_lists = analysis.pattern_lists();
     for (i, p) in analysis.parameters.iter().enumerate() {
         if let Some(fixed) = &p.fixed {
             let max = if pattern_lists.contains(&p.name) {

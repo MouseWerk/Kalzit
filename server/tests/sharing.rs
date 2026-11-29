@@ -1245,7 +1245,8 @@ async fn linked_templates_bind_their_inputs_on_dashboards_and_public_links(t: Te
                        "query": { "sql": "SELECT region, amount FROM orders WHERE region = $gebiet AND amount >= $mindest" } } ],
         "steps": [], "visualization": { "type": "table", "options": {} },
         "parameters": [ { "name": "gebiet", "type": "string" },
-                        { "name": "mindest", "type": "integer", "fixed": 100 } ]
+                        { "name": "mindest", "type": "integer", "fixed": 100 },
+                        { "name": "auswahl", "type": "stringList" } ]
     });
     let analysis = t.post("~/analyses", json!({ "model": template }), &t.owner).await;
     let analysis = analysis.ok()["id"].as_str().unwrap().to_string();
@@ -1261,6 +1262,11 @@ async fn linked_templates_bind_their_inputs_on_dashboards_and_public_links(t: Te
     for (bad, wanted) in [
         (json!({ "land": { "value": "Nord" } }), "has no input land"),
         (json!({ "gebiet": { "value": ["Nord", "Süd"] } }), "templateInputs.gebiet.value"),
+        // A list no pattern takes holds what any variable may, as every run would refuse more.
+        (
+            json!({ "auswahl": { "value": (0..1001).map(|i| i.to_string()).collect::<Vec<_>>() } }),
+            "templateInputs.auswahl.value",
+        ),
     ] {
         let r =
             t.post("~/dashboards", json!({ "folderId": null, "model": model(bad.clone(), "Nord") }), &t.owner).await;
