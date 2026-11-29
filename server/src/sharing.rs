@@ -880,9 +880,13 @@ pub enum Linked {
 
 /// Panel types that draw a graph; without property details (`clickDetails: false`) they show
 /// only the properties their options name.
-const GRAPH_PANELS: &[&str] = &["network", "hierarchy", "path"];
+const GRAPH_PANELS: &[&str] = &[crate::map::NETWORK_PANEL, HIERARCHY_PANEL, PATH_PANEL];
+const HIERARCHY_PANEL: &str = "hierarchy";
 /// The graph panel that lists paths; it has no node limit of its own.
 const PATH_PANEL: &str = "path";
+/// The paths a path panel lists at most; it counts the others (`MAX_PATHS` in
+/// `ui/src/panels/path/PathPanel.tsx`).
+const MAX_SHOWN_PATHS: usize = 50;
 /// Options of a graph panel that name a node or edge property (the caption is picked per node,
 /// `caption_of`).
 const PROPERTY_OPTIONS: &[&str] = &["colorProperty", "sizeBy", "edgeWidthBy", "timeProperty", "variableProperty"];
@@ -1157,7 +1161,7 @@ fn shown(
                     _ => None,
                 })
                 .collect();
-            Cut::of(&graphs, ids)
+            Cut::of(&graphs, ids, panel.kind == PATH_PANEL)
         };
         for (index, name) in order.iter().enumerate() {
             if let Some(QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. }) =
@@ -1247,50 +1251,101 @@ fn prune_graph(
     prune_schema(graph);
 }
 
-/// What of a graph panel's results the page draws, worked out over all of them as
-/// `buildGraphModel` puts them together: the drawn nodes (`drawn_nodes`), and each edge by id in
-/// its last result (its ends there win) when both ends are drawn.
+/// What of a graph panel's results the page shows, worked out over all of them as
+/// `buildGraphModel` puts them together: the drawn nodes (`drawn_nodes`), and each edge once, in
+/// the place of its first copy with the content of its last (`Map.set` keeps the first place),
+/// when both ends of the last copy are drawn. A path panel shows only its first
+/// `MAX_SHOWN_PATHS` paths: their nodes and edges and the ends of those edges.
 struct Cut {
-    drawn: BTreeSet<String>,
-    /// Nodes some result holds that are not drawn.
-    gone_nodes: BTreeSet<String>,
-    /// Each edge id: the result whose copy the page keeps, and whether it is drawn.
-    edges: HashMap<String, (usize, bool)>,
+    /// The nodes that go out.
+    nodes: BTreeSet<String>,
+    edges: HashMap<String, EdgeSlot>,
+    /// For a path panel, the paths each result keeps whole; `None` for other panels, which show
+    /// no paths.
+    paths: Option<Vec<usize>>,
+}
+
+/// Where an edge goes out: the place of its first copy (result, position), the content of its
+/// last, and whether it goes out at all.
+struct EdgeSlot {
+    first: (usize, usize),
+    last: crate::shapes::Edge,
+    out: bool,
 }
 
 impl Cut {
-    fn of(graphs: &[&crate::shapes::GraphSet], drawn: BTreeSet<String>) -> Self {
-        let mut gone_nodes = BTreeSet::new();
-        let mut edges = HashMap::new();
+    fn of(graphs: &[&crate::shapes::GraphSet], drawn: BTreeSet<String>, path_panel: bool) -> Self {
+        let mut edges: HashMap<String, EdgeSlot> = HashMap::new();
         for (index, graph) in graphs.iter().enumerate() {
-            for node in &graph.nodes {
-                if !drawn.contains(&node.id) {
-                    gone_nodes.insert(node.id.clone());
-                }
-            }
-            for edge in &graph.edges {
-                let kept = drawn.contains(&edge.from) && drawn.contains(&edge.to);
-                edges.insert(edge.id.clone(), (index, kept));
+            for (position, edge) in graph.edges.iter().enumerate() {
+                edges.entry(edge.id.clone()).and_modify(|slot| slot.last = edge.clone()).or_insert_with(|| EdgeSlot {
+                    first: (index, position),
+                    last: edge.clone(),
+                    out: false,
+                });
             }
         }
-        Self { drawn, gone_nodes, edges }
+        for slot in edges.values_mut() {
+            slot.out = drawn.contains(&slot.last.from) && drawn.contains(&slot.last.to);
+        }
+        if !path_panel {
+            return Self { nodes: drawn, edges, paths: None };
+        }
+        // The shown paths across the results in order; a step of a path the page cannot find
+        // shows as its bare id, so a path is never left out for it.
+        let mut budget = MAX_SHOWN_PATHS;
+        let mut kept = Vec::with_capacity(graphs.len());
+        let mut on_paths: BTreeSet<&str> = BTreeSet::new();
+        let mut path_edges: BTreeSet<&str> = BTreeSet::new();
+        for graph in graphs {
+            let shown = graph.paths.as_deref().unwrap_or_default();
+            let take = shown.len().min(budget);
+            budget -= take;
+            kept.push(take);
+            for path in &shown[..take] {
+                on_paths.extend(path.nodes.iter().map(String::as_str));
+                path_edges.extend(path.edges.iter().map(String::as_str));
+            }
+        }
+        let mut nodes: BTreeSet<String> =
+            on_paths.into_iter().filter(|id| drawn.contains(*id)).map(str::to_string).collect();
+        for (id, slot) in &mut edges {
+            slot.out &= path_edges.contains(id.as_str());
+            if slot.out {
+                // The page reads an edge's direction from its ends.
+                nodes.insert(slot.last.from.clone());
+                nodes.insert(slot.last.to.clone());
+            }
+        }
+        Self { nodes, edges, paths: Some(kept) }
     }
 
-    /// Leaves out of the result at `index` the nodes the panel does not draw, each edge but its
-    /// drawn last copy, suggested edges with an end not drawn, and the paths that need a node or
-    /// an edge so left out. A path through ids no result holds stays: the page shows them as bare
-    /// ids. The schema lists only what is left.
+    /// Leaves out of the result at `index` what the page does not show: other nodes, the copies
+    /// of an edge but the one in its first place (holding its last content), suggested edges
+    /// (no panel draws them), and on a path panel the paths after the shown ones, which stay as
+    /// empty paths so the count of all paths holds; other panels show no paths. The schema lists
+    /// only what is left.
     fn apply(&self, graph: &mut crate::shapes::GraphSet, index: usize) {
-        graph.nodes.retain(|node| self.drawn.contains(&node.id));
-        graph.edges.retain(|edge| self.edges.get(&edge.id) == Some(&(index, true)));
-        if let Some(suggested) = &mut graph.suggested {
-            suggested.retain(|edge| self.drawn.contains(&edge.from) && self.drawn.contains(&edge.to));
-        }
-        if let Some(paths) = &mut graph.paths {
-            paths.retain(|p| {
-                !p.nodes.iter().any(|n| self.gone_nodes.contains(n))
-                    && !p.edges.iter().any(|e| self.edges.get(e).is_some_and(|(_, kept)| !kept))
-            });
+        graph.nodes.retain(|node| self.nodes.contains(&node.id));
+        let edges = std::mem::take(&mut graph.edges);
+        graph.edges = edges
+            .iter()
+            .enumerate()
+            .filter_map(|(position, edge)| {
+                let slot = self.edges.get(&edge.id)?;
+                (slot.out && slot.first == (index, position)).then(|| slot.last.clone())
+            })
+            .collect();
+        graph.suggested = None;
+        match (&self.paths, &mut graph.paths) {
+            (Some(kept), Some(paths)) => {
+                let whole = kept.get(index).copied().unwrap_or_default();
+                for path in paths.iter_mut().skip(whole) {
+                    *path = crate::shapes::GraphPath::new(Vec::new(), Vec::new());
+                }
+            }
+            (None, paths) => *paths = None,
+            _ => {}
         }
         prune_schema(graph);
     }
@@ -2579,7 +2634,9 @@ mod tests {
         for kind in ["hierarchy", "path"] {
             for layout in ["coordinates", "map"] {
                 let options = json!({ "clickDetails": false, "layout": layout, "layoutPoint": "pos" });
-                assert_eq!(Value::Array(public_graph_nodes(kind, options, &graph)), none, "{kind} {layout}");
+                // A path panel sends only the nodes on its paths, and this result lists none.
+                let expected = if kind == "path" { json!([]) } else { none.clone() };
+                assert_eq!(Value::Array(public_graph_nodes(kind, options, &graph)), expected, "{kind} {layout}");
             }
         }
     }
@@ -2683,74 +2740,125 @@ mod tests {
         let last = format!("n{}", count - 1);
         let mut graph = graph_of(Value::Array(nodes), json!([]));
         graph["graph"]["paths"] = json!([{ "nodes": ["n0"], "edges": [] }, { "nodes": [last], "edges": [] }]);
-        let ids = |answer: &Value| answer["results"]["A"]["result"]["graph"]["nodes"].as_array().unwrap().len();
-        let paths = |answer: &Value| answer["results"]["A"]["result"]["graph"]["paths"].as_array().unwrap().len();
+        let ids = |answer: &Value| -> Vec<String> {
+            answer["results"]["A"]["result"]["graph"]["nodes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|n| n["id"].as_str().unwrap().to_string())
+                .collect()
+        };
+        // The path panel draws past the default, and sends only the nodes on its paths.
         let path = public_answer_of("path", json!({ "nodeLimit": 1 }), &[("A", graph.clone())]);
-        assert_eq!((ids(&path), paths(&path)), (count, 2));
-        // A network panel draws the default at most: the last node and its path go.
+        assert_eq!(ids(&path), ["n0".to_string(), last.clone()]);
+        assert_eq!(path["results"]["A"]["result"]["graph"]["paths"].as_array().unwrap().len(), 2);
+        // A network panel draws the default at most, and lists no paths.
         let network = public_answer_of("network", json!({}), &[("A", graph)]);
-        assert_eq!((ids(&network), paths(&network)), (count - 1, 1));
+        assert_eq!(ids(&network).len(), count - 1);
+        assert!(network["results"]["A"]["result"]["graph"].get("paths").is_none(), "paths of a network panel");
+    }
+
+    /// Two results of the same paths: A lists them, B holds an edge of one of them.
+    fn path_results() -> (Value, Value) {
+        let mut first = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": {} }, { "id": "2", "labels": [], "properties": {} },
+                   { "id": "3", "labels": [], "properties": {} }, { "id": "9", "labels": [], "properties": {} }]),
+            json!([{ "id": "e12", "type": "T", "from": "1", "to": "2", "properties": {} },
+                   { "id": "e91", "type": "T", "from": "9", "to": "1", "properties": {} }]),
+        );
+        first["graph"]["paths"] = json!([
+            { "nodes": ["1", "2"], "edges": ["e12"] },
+            { "nodes": ["2", "3"], "edges": ["e23"] },
+            { "nodes": ["1", "geist"], "edges": ["fremd"] }
+        ]);
+        first["graph"]["suggested"] = json!([{ "id": "s13", "type": "T", "from": "1", "to": "3", "properties": {} }]);
+        let second =
+            graph_of(json!([]), json!([{ "id": "e23", "type": "T", "from": "2", "to": "3", "properties": {} }]));
+        (first, second)
     }
 
     #[test]
-    fn paths_and_suggested_edges_go_with_the_nodes_they_need() {
-        for kind in ["hierarchy", "path"] {
-            let options = if kind == "path" { json!({}) } else { json!({ "nodeLimit": 3 }) };
-            // Three nodes are drawn: 2 and 3 with two edges each, then 1; 4 is cut on the hierarchy.
-            let first = graph_of(
-                json!([{ "id": "1", "labels": [], "properties": {} }, { "id": "2", "labels": [], "properties": {} },
-                       { "id": "3", "labels": [], "properties": {} }, { "id": "4", "labels": [], "properties": {} }]),
-                json!([{ "id": "e12", "type": "T", "from": "1", "to": "2", "properties": {} },
-                       { "id": "e34", "type": "T", "from": "3", "to": "4", "properties": {} }]),
-            );
-            let mut first = first;
-            first["graph"]["paths"] = json!([
-                { "nodes": ["1", "2"], "edges": ["e12"] },
-                { "nodes": ["3", "4"], "edges": ["e34"] },
-                { "nodes": ["2", "3"], "edges": ["e23"] },
-                { "nodes": ["1", "geist"], "edges": ["fremd"] }
-            ]);
-            first["graph"]["suggested"] = json!([
-                { "id": "s13", "type": "T", "from": "1", "to": "3", "properties": {} },
-                { "id": "s14", "type": "T", "from": "1", "to": "4", "properties": {} }
-            ]);
-            // The edge of the third path is listed only by the other query.
-            let second =
-                graph_of(json!([]), json!([{ "id": "e23", "type": "T", "from": "2", "to": "3", "properties": {} }]));
-            let answer = public_answer_of(kind, options, &[("A", first), ("B", second)]);
-            let graph = &answer["results"]["A"]["result"]["graph"];
-            let listed = |key: &str, field: &str| -> Vec<Value> {
-                graph[key].as_array().unwrap().iter().map(|v| v[field].clone()).collect()
-            };
-            let paths: Vec<Value> = graph["paths"].as_array().unwrap().iter().map(|p| p["nodes"].clone()).collect();
-            if kind == "path" {
-                // Up to the path panel's limit everything is drawn.
-                assert_eq!(listed("nodes", "id"), json!(["1", "2", "3", "4"]).as_array().unwrap().clone(), "{answer}");
-                assert_eq!(paths.len(), 4, "{answer}");
-                assert_eq!(listed("suggested", "id").len(), 2);
-            } else {
-                assert_eq!(listed("nodes", "id"), json!(["1", "2", "3"]).as_array().unwrap().clone(), "{answer}");
-                // A path through the node not drawn is gone; one of drawn nodes stays, as does one
-                // whose edge another query lists, and one through ids no result holds.
-                assert_eq!(paths, vec![json!(["1", "2"]), json!(["2", "3"]), json!(["1", "geist"])], "{answer}");
-                assert_eq!(listed("edges", "id"), vec![json!("e12")], "{answer}");
-                assert_eq!(listed("suggested", "id"), vec![json!("s13")], "{answer}");
-                assert_eq!(answer["results"]["B"]["result"]["graph"]["edges"][0]["id"], "e23");
-            }
+    fn a_path_panel_sends_what_its_paths_show() {
+        let (first, second) = path_results();
+        let answer = public_answer_of("path", json!({}), &[("A", first), ("B", second)]);
+        let a = &answer["results"]["A"]["result"]["graph"];
+        let ids = |graph: &Value, key: &str| -> Vec<Value> {
+            graph[key].as_array().map(|list| list.iter().map(|v| v["id"].clone()).collect()).unwrap_or_default()
+        };
+        // Every path stays, the one over an edge and a node no result holds too: the page shows
+        // their bare ids. Node 9 is on no path and its edge on none: neither goes out.
+        assert_eq!(a["paths"].as_array().unwrap().len(), 3, "{answer}");
+        assert_eq!(a["paths"][2], json!({ "nodes": ["1", "geist"], "edges": ["fremd"] }));
+        assert_eq!(ids(a, "nodes"), vec![json!("1"), json!("2"), json!("3")], "{answer}");
+        assert_eq!(ids(a, "edges"), vec![json!("e12")], "{answer}");
+        assert_eq!(ids(&answer["results"]["B"]["result"]["graph"], "edges"), vec![json!("e23")]);
+        // No panel draws suggested edges.
+        assert!(a.get("suggested").is_none(), "{answer}");
+    }
+
+    #[test]
+    fn a_path_panel_sends_its_first_fifty_paths_and_counts_the_rest() {
+        let count = MAX_SHOWN_PATHS + 2;
+        let nodes: Vec<Value> =
+            (0..=count).map(|i| json!({ "id": format!("n{i}"), "labels": [], "properties": {} })).collect();
+        let mut first = graph_of(Value::Array(nodes), json!([]));
+        first["graph"]["paths"] =
+            Value::Array((0..count).map(|i| json!({ "nodes": [format!("n{i}")], "edges": [] })).collect());
+        let mut second = graph_of(json!([]), json!([]));
+        second["graph"]["paths"] = json!([{ "nodes": [format!("n{count}")], "edges": [] }]);
+        let answer = public_answer_of("path", json!({}), &[("A", first), ("B", second)]);
+        let a = &answer["results"]["A"]["result"]["graph"];
+        let paths = a["paths"].as_array().unwrap();
+        assert_eq!(paths.len(), count, "the count of all paths holds");
+        assert_eq!(paths[MAX_SHOWN_PATHS - 1], json!({ "nodes": [format!("n{}", MAX_SHOWN_PATHS - 1)], "edges": [] }));
+        let empty = json!({ "nodes": [], "edges": [] });
+        assert_eq!(paths[MAX_SHOWN_PATHS], empty);
+        assert_eq!(answer["results"]["B"]["result"]["graph"]["paths"], json!([empty]));
+        // Only the nodes of the shown paths go out.
+        assert_eq!(a["nodes"].as_array().unwrap().len(), MAX_SHOWN_PATHS);
+    }
+
+    #[test]
+    fn other_graph_panels_send_no_paths_and_no_suggested_edges() {
+        for kind in ["network", "hierarchy"] {
+            let (first, second) = path_results();
+            let answer = public_answer_of(kind, json!({}), &[("A", first), ("B", second)]);
+            let a = &answer["results"]["A"]["result"]["graph"];
+            assert!(a.get("paths").is_none() && a.get("suggested").is_none(), "{kind}: {answer}");
+            // They draw every node and edge.
+            assert_eq!(a["nodes"].as_array().unwrap().len(), 4, "{kind}");
+            assert_eq!(a["edges"].as_array().unwrap().len(), 2, "{kind}");
         }
     }
 
     #[test]
-    fn an_edge_repeated_by_id_goes_out_once_as_its_last_copy() {
+    fn an_edge_repeated_by_id_goes_out_once_in_its_first_place_with_its_last_content() {
+        // Across results: in the first result's place, as the page keeps it, with the later type.
         let first = graph_of(
             json!([{ "id": "1", "labels": [], "properties": {} }, { "id": "2", "labels": [], "properties": {} }]),
-            json!([{ "id": "e", "type": "ALT", "from": "1", "to": "2", "properties": {} }]),
+            json!([{ "id": "e", "type": "ALT", "from": "1", "to": "2", "properties": {} },
+                   { "id": "f", "type": "F", "from": "2", "to": "1", "properties": {} }]),
         );
         let second =
             graph_of(json!([]), json!([{ "id": "e", "type": "NEU", "from": "2", "to": "1", "properties": {} }]));
-        let answer = public_graph_answer(json!({}), &[("A", first), ("B", second)]);
-        assert_eq!(answer["results"]["A"]["result"]["graph"]["edges"], json!([]), "{answer}");
-        assert_eq!(answer["results"]["B"]["result"]["graph"]["edges"][0]["type"], "NEU", "{answer}");
+        let answer = public_graph_answer(json!({}), &[("A", first.clone()), ("B", second)]);
+        let a = &answer["results"]["A"]["result"]["graph"]["edges"];
+        assert_eq!(
+            a.as_array().unwrap().iter().map(|e| e["type"].clone()).collect::<Vec<_>>(),
+            [json!("NEU"), json!("F")]
+        );
+        assert_eq!(answer["results"]["B"]["result"]["graph"]["edges"], json!([]), "{answer}");
+        // Within one result: once.
+        let mut twice = first;
+        twice["graph"]["edges"] = json!([
+            { "id": "e", "type": "ALT", "from": "1", "to": "2", "properties": {} },
+            { "id": "e", "type": "NEU", "from": "2", "to": "1", "properties": {} }
+        ]);
+        let answer = public_graph_answer(json!({}), &[("A", twice)]);
+        assert_eq!(
+            answer["results"]["A"]["result"]["graph"]["edges"],
+            json!([{ "id": "e", "type": "NEU", "from": "2", "to": "1", "properties": {} }])
+        );
     }
 
     #[test]

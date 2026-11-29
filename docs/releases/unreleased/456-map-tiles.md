@@ -11,6 +11,9 @@
 - Graph layout "Map": a network panel can put its nodes on the same map as the map panel, by a
   `point` or by latitude and longitude, with the panel's style rules, selection and search; nodes
   without a place stand in a strip beside the map ([Panels](../../guide/panels.md#map)).
+- Public links and snapshots of graph panels send only what the panel shows: the nodes and edges
+  it draws, a path panel's listed paths, and on the layouts "Coordinates" and "Map" only the
+  coordinates of each node's place.
 
 ## Checklist for Windows (manual)
 

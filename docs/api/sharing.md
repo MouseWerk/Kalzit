@@ -183,14 +183,21 @@ named pair is off the earth, the panel's own choice), as bare numbers or a point
 node has its whole place (on the map only on the earth). The answer names the pick in
 `panelOptions` (`layoutPoint`, `layoutX`, `layoutY`) when a node has a place, which the page
 lays over the panel's options, so it does not pick again among what is left. Hierarchy and path
-panels and other layouts keep no place. Every graph panel's answers hold only the nodes it
-draws, put together over its queries as the page does (after `nodeLimit` on network and
-hierarchy panels; a path panel has no `nodeLimit` and draws up to 20,000 nodes), each edge once
-(its last copy) when both ends are drawn, suggested edges with both ends drawn, and the paths
-that need no node or edge left out (a path through ids no result holds stays: the page shows
-them as bare ids). As the cut nodes are not sent, a public network or hierarchy panel does not
-say that its node limit cut the result: by design, no counts of what was left out are sent.
-The graph's schema lists only the properties left. A step that fails, or does not even parse,
+panels and other layouts keep no place.
+
+Every graph panel's answers hold only what the panel shows, put together over its queries as
+the page does. Network and hierarchy panels: the nodes they draw (cut to `nodeLimit`), each
+edge once when both ends of its last copy are drawn, no paths. A path panel (no `nodeLimit`; it
+draws up to 20,000 nodes) shows its first 50 paths: the nodes and edges on them and both ends of
+those edges; the paths after the 50th stay as empty paths, so the page can say how many there
+are; a step of a shown path no result holds stays, and the page shows its bare id. An edge
+repeated by id goes out once, in the place of its first copy with the content of its last, as
+the page orders it. No panel draws suggested edges, so none go out. As the cut nodes are not
+sent, a public network or hierarchy panel does not say that its node limit cut the result: by
+design, no counts of what was left out are sent. The graph's schema lists only the properties
+left.
+
+A step that fails, or does not even parse,
 answers the neutral error instead of being skipped. Answers keep their shape (`frame`,
 `documents`, `graph`, `trace`) but lose the
 executed statement, paging cursors, notices and step reports; a failed query answers only its
