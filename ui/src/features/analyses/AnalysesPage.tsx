@@ -469,6 +469,7 @@ export function AnalysisList({
       source ?? null,
       mine,
       ownerTeam ?? null,
+      templates,
     ],
     queryFn: ({ signal }) =>
       fetchCounts(
@@ -479,6 +480,7 @@ export function AnalysisList({
           datasourceId: source,
           createdBy: mine ? meId : undefined,
           ownerTeamId: mine ? "none" : ownerTeam,
+          templates,
         },
         signal,
       ),

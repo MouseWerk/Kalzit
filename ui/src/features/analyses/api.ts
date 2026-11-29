@@ -316,12 +316,16 @@ export interface AnalysisCounts {
 /** How many analyses the list shows per folder, with the list's filters. */
 export async function fetchCounts(
   orgId: string,
-  filter: Pick<AnalysisFilter, "q" | "team" | "datasourceId" | "createdBy" | "ownerTeamId">,
+  filter: Pick<
+    AnalysisFilter,
+    "q" | "team" | "datasourceId" | "createdBy" | "ownerTeamId" | "templates"
+  >,
   signal?: AbortSignal,
 ): Promise<AnalysisCounts> {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(filter)) {
     if (typeof value === "string" && value !== "") params.set(name, value);
+    if (value === true) params.set(name, "true");
   }
   const query = params.toString();
   const path = orgPath(orgId, "analyses", "counts") + (query === "" ? "" : `?${query}`);

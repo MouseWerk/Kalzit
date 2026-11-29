@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { storedModel } from "./api";
 import { diffModels } from "./diff";
 import { buildTree } from "./FolderTree";
 import {
@@ -267,7 +268,12 @@ describe("search template inputs of a panel", () => {
   });
 
   it("binds a draft's variables as the server does, in the declared types", () => {
-    const variables = { firma: "Nordhandel", lieferant: "sent anyway", ids: "a, b\nc", menge: "7" };
+    const variables = {
+      firma: "Nordhandel",
+      lieferant: "sent anyway",
+      ids: "a, b\nc\n\nb",
+      menge: "7",
+    };
     expect(
       withTemplateInputs(
         variables,
@@ -299,5 +305,28 @@ describe("search template inputs of a panel", () => {
     });
     // Nothing bound and no template parameters: the variables as they are.
     expect(withTemplateInputs(variables, undefined, [])).toBe(variables);
+  });
+
+  it("keeps a template's parameters out of every stored panel", () => {
+    const linked: PanelModel = {
+      id: "p1",
+      type: "table",
+      title: "T",
+      grid: { x: 0, y: 0, w: 12, h: 8 },
+      targets: [{ refId: "A", datasourceId: "ds", query: {} }],
+      transformations: [],
+      options: {},
+      fieldConfig: {},
+      analysisId: "a1",
+      templateInputs: { land: { variable: "region" } },
+      templateParameters: [{ name: "land", type: "string" }],
+    };
+    const stored = storedModel({ ...emptyModel("D"), panels: [linked] });
+    expect(stored.panels[0]).not.toHaveProperty("templateParameters");
+    expect(stored.panels[0]?.templateInputs).toEqual({ land: { variable: "region" } });
+    // The JSON model as the dialog shows it reads back without it, too.
+    const shown = parseModel(JSON.parse(JSON.stringify(stored)), "D");
+    expect(shown.panels[0]).not.toHaveProperty("templateParameters");
+    expect(shown.panels[0]?.templateInputs).toEqual({ land: { variable: "region" } });
   });
 });

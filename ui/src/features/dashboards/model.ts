@@ -117,7 +117,7 @@ export function templateValue(type: ParameterType, value: unknown): unknown {
         return typeof v === "number" || typeof v === "boolean" ? String(v) : v;
     }
   };
-  if (!type.endsWith("List") && type !== "idList") return scalar(type, value);
+  if (!type.endsWith("List")) return scalar(type, value);
   const item: ParameterType =
     type === "integerList" ? "integer" : type === "floatList" ? "float" : "string";
   const items = Array.isArray(value)
@@ -126,7 +126,8 @@ export function templateValue(type: ParameterType, value: unknown): unknown {
       ? value
           .split(type === "idList" ? /[\n,;\t ]+/ : /[\n,;\t]+/)
           .map((v) => v.trim())
-          .filter((v) => v !== "")
+          // Pasted text loses empty entries and repeats, as the server splits it.
+          .filter((v, i, all) => v !== "" && all.indexOf(v) === i)
       : [value];
   return items.map((v) => scalar(item, v));
 }
