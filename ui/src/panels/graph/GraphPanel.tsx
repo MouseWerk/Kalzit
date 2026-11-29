@@ -670,6 +670,9 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
       } else setEdgeWalk(null);
     },
   );
+  // The quick actions' answer closes before the selection it was asked about (board Graph082,
+  // frame 20): opened after that selection, its layer sits above the one that clears it.
+  useEscapeLayer(focused && quick !== null && quick.state !== null, () => quick?.close());
 
   // The viewer's own pins and selection of this dashboard panel, kept on the server. The panel
   // editor's preview never reads or writes it: there, pins are the panel's own.

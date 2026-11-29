@@ -203,7 +203,10 @@ test.describe("graph algorithms", () => {
         .click();
       // Focus is in the menu; a weight per number on the edges.
       await expect(
-        bar(whole).getByRole("button", { name: t("graphCanvas.quick.path.shortest") }),
+        bar(whole).getByRole("button", {
+          name: t("graphCanvas.quick.path.shortest"),
+          exact: true,
+        }),
       ).toBeFocused();
       await expect(
         bar(whole).getByRole("button", {

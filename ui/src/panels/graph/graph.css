@@ -502,7 +502,9 @@
     gap: var(--space-1) var(--space-2);
   }
 
+  /* A pointer target of at least 24 px in height (WCAG 2.2, 2.5.8), the text on its middle line. */
   .graph-sheet__link {
+    min-block-size: var(--size-target-min);
     padding: 0;
     border: 0;
     background: none;

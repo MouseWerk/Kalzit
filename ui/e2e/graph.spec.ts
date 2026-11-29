@@ -402,7 +402,10 @@ test.describe("Neo4j", () => {
     await page
       .getByRole("searchbox", { name: t("analysis.catalog.search"), exact: true })
       .fill(t("analysis.kind.countLabels"));
-    await expect(catalog.getByRole("option")).toHaveCount(1);
+    // "count" also finds Degree (edges per node), whose keywords hold it; the best hit comes first.
+    await expect(catalog.getByRole("option")).toHaveCount(2);
+    await expect(catalog.getByRole("option").first()).toContainText(t("analysis.kind.countLabels"));
+    await expect(kind("analysis.kind.degree")).toHaveCount(1);
     await kind("analysis.kind.countLabels").click({ timeout: STEP_MS });
     const first = steps.getByRole("listitem", { name: t("analysis.steps.number", { n: 1 }) });
     await expect(

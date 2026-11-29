@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { catalogNames, catalogOption, openCatalog } from "../test/stepCatalog";
-import { type CatalogEntry, matchEntry, searchEntries } from "./StepCatalog";
+import { type CatalogEntry, matchEntry, StepCatalog, searchEntries } from "./StepCatalog";
 import { StepsEditor } from "./StepsEditor";
 import type { NamedFrame, Step } from "./steps";
 
@@ -155,5 +155,45 @@ describe("the step catalog dialog", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Add step" })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add step" }));
+  });
+});
+
+describe("the catalog's shape while the run answers", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  const entries: CatalogEntry[] = [
+    entry("sort", "Sort", "Orders the rows."),
+    { ...entry("countLabels", "Count per label", "Nodes per label."), from: "graph", to: "frame" },
+  ];
+  const view = (shapes: ("frame" | "graph")[]) => (
+    <StepCatalog
+      entries={entries}
+      shapes={shapes}
+      before={{ kind: "none" }}
+      sample={undefined}
+      previewOf={() => ({ kind: "noData" })}
+      onAdd={() => undefined}
+    />
+  );
+  const checked = (dialog: HTMLElement) =>
+    within(dialog)
+      .getAllByRole("radio")
+      .filter((r) => r.getAttribute("aria-checked") === "true")
+      .map((r) => r.textContent);
+
+  it("follows the first shape until the person picks one", async () => {
+    const user = userEvent.setup();
+    // Opened before the run said what the result is: tables are offered first.
+    const { rerender } = render(view(["frame", "graph"]));
+    const dialog = await openCatalog(user);
+    expect(checked(dialog)).toEqual(["Table · 1"]);
+    // The run answers with a graph: the catalog shows the graph steps.
+    rerender(view(["graph", "frame"]));
+    expect(checked(dialog)).toEqual(["Graph · 1"]);
+    expect(catalogNames(dialog)).toEqual(["Count per label"]);
+    // A shape the person picked stays, also when the shapes change again.
+    await user.click(within(dialog).getByRole("radio", { name: "Table · 1" }));
+    rerender(view(["graph", "frame"]));
+    expect(checked(dialog)).toEqual(["Table · 1"]);
   });
 });

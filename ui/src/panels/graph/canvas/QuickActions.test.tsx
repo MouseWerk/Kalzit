@@ -106,7 +106,7 @@ describe("quick actions on the canvas", () => {
     await user.click(screen.getByRole("button", { name: "Shortest path" }));
     expect(request).toHaveBeenCalledWith(
       "POST",
-      "/orgs/o1/graph/actions",
+      "/api/orgs/o1/graph/actions",
       expect.anything(),
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );

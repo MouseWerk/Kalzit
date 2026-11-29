@@ -132,7 +132,7 @@ export function useQuickActions({
     setFailure(null);
     const body = { graph: loadedGraph(model, view, visibility), steps };
     const send = () =>
-      request("POST", `/orgs/${orgId}/graph/actions`, body, {
+      request("POST", `/api/orgs/${orgId}/graph/actions`, body, {
         signal: controller.signal,
       }) as Promise<{ results: ActionAnswer[] }>;
     try {

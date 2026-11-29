@@ -15,7 +15,12 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { ResultUse } from "../../analysis/AlgoOutcome";
-import { namedInputs, runPanelSteps, useAnalysisCalendar } from "../../analysis/panel";
+import {
+  graphStepsByQuery,
+  namedInputs,
+  runPanelSteps,
+  useAnalysisCalendar,
+} from "../../analysis/panel";
 import { StepsEditor } from "../../analysis/StepsEditor";
 import { asSteps, type StepKind, stepFrames, withUnknown } from "../../analysis/steps";
 import { isRecord } from "../../api/client";
@@ -179,6 +184,9 @@ function unlinked(panel: PanelModel): PanelModel {
 type LowerTab = "queries" | "steps";
 const LOWER_TABS: readonly LowerTab[] = ["queries", "steps"];
 
+/** The panels whose drawing takes graph style rules: a step's result may become one of them. */
+const STYLED_GRAPH_PANELS: ReadonlySet<string> = new Set(["network", "hierarchy"]);
+
 /**
  * Edits one panel on a page of its own: the preview on top, its queries and steps in tabs below,
  * the options on the right. State is split so typing stays cheap (docs/design/feel.md section
@@ -293,14 +301,18 @@ export function PanelEditor({
     [datasources.data, permissions],
   );
   const mayQuery = permissions.has("datasources:query") || queryable.length > 0;
-  const unchanged = useMemo(
-    () =>
-      stored !== undefined && JSON.stringify(preview.targets) === JSON.stringify(stored.targets),
-    [stored, preview.targets],
-  );
-
   // The steps run a moment behind typing; the preview and the steps editor share one run.
   const deferredSteps = useDeferredValue(steps);
+  // The stored panel's route runs its stored queries and the stored steps that run with them
+  // (graph, trace and algorithm steps); another query or another such step runs as a draft.
+  const unchanged = useMemo(
+    () =>
+      stored !== undefined &&
+      JSON.stringify(preview.targets) === JSON.stringify(stored.targets) &&
+      JSON.stringify([...graphStepsByQuery(asSteps(deferredSteps))]) ===
+        JSON.stringify([...graphStepsByQuery(asSteps(stored.transformations))]),
+    [stored, preview.targets, deferredSteps],
+  );
   // Only what the drawing reads: typing a title or a link leaves the preview alone.
   const { id, type, options, fieldConfig, grid, maxDataPoints, minInterval } = look;
   const previewPanel = useMemo(
@@ -862,7 +874,7 @@ export function PanelEditor({
             hidden={hiddenKey}
             inputs={inputs}
             run={stepsRun}
-            onUseResult={look.type === "graph" ? useResult : undefined}
+            onUseResult={STYLED_GRAPH_PANELS.has(look.type) ? useResult : undefined}
             kindOf={(refId) => {
               const target = preview.targets.find((x) => x.refId === refId);
               return datasources.data?.find((d) => d.id === target?.datasourceId)?.kind;

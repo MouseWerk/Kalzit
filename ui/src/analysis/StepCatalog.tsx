@@ -218,7 +218,10 @@ function CatalogDialog({
   const { t } = useI18n();
   const id = useId();
   const [query, setQuery] = useState("");
-  const [shape, setShape] = useState<ShapeName>(shapes[0] ?? "frame");
+  // The first shape until the person picks one: the shapes can still change while the run that
+  // opened the catalog answers (tables are offered until it says the result is a graph).
+  const [chosen, setShape] = useState<ShapeName | null>(null);
+  const shape = chosen !== null && shapes.includes(chosen) ? chosen : (shapes[0] ?? "frame");
   const [active, setActive] = useState(0);
   const [recent] = useState(recentSteps);
   const shapeName = (s: ShapeName) => t(`analysis.shape.${s}`);
