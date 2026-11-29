@@ -564,7 +564,15 @@ export function AnalysisList({
     return name ?? t("analyses.list.unknownPerson");
   };
 
-  if (list.isPending) {
+  // A page with nothing to show but a cursor (the server's template filter can end so) is not the
+  // end: the next one is read before the list says it is empty.
+  const nothingYet = list.data?.pages.every((page) => page.items.length === 0) === true;
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = list;
+  useEffect(() => {
+    if (nothingYet && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [nothingYet, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  if (list.isPending || (nothingYet && hasNextPage)) {
     return <p className="loading">{t("common.loading")}</p>;
   }
   if (list.isError) {

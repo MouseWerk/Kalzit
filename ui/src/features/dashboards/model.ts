@@ -123,11 +123,15 @@ export function templateValue(type: ParameterType, value: unknown): unknown {
   const items = Array.isArray(value)
     ? value
     : typeof value === "string"
-      ? value
-          .split(type === "idList" ? /[\n,;\t ]+/ : /[\n,;\t]+/)
-          .map((v) => v.trim())
-          // Pasted text loses empty entries and repeats, as the server splits it.
-          .filter((v, i, all) => v !== "" && all.indexOf(v) === i)
+      ? // Pasted text loses empty entries and repeats, as the server splits it.
+        [
+          ...new Set(
+            value
+              .split(type === "idList" ? /[\n,;\t ]+/ : /[\n,;\t]+/)
+              .map((v) => v.trim())
+              .filter((v) => v !== ""),
+          ),
+        ]
       : [value];
   return items.map((v) => scalar(item, v));
 }

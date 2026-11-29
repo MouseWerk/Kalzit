@@ -50,6 +50,11 @@ export interface FakeAnalysesState {
   saves: { id: string | null; body: Record<string, unknown> }[];
   /** Every run of stored queries. */
   runs: { id: string; body: Record<string, unknown> }[];
+  /**
+   * The first page of the list comes back empty with a cursor, as the server's template filter
+   * can answer when it stops reading; the cursor then gives the list.
+   */
+  emptyFirstPage?: boolean;
 }
 
 let next = 1;
@@ -256,6 +261,9 @@ export function analysesFake(areas: FakeAreaStates): FakeArea<FakeAnalysesState>
         )
         .slice(0, limit)
         .map((a) => answer(a, permissions, false));
+      if (state.emptyFirstPage === true && search.get("cursor") === null) {
+        return json(200, { items: [], nextCursor: "page-2" });
+      }
       return json(200, { items, nextCursor: null });
     }
     if (parts.length === 1 && method === "POST") {

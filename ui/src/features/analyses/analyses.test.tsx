@@ -252,6 +252,19 @@ describe("the list of saved analyses", () => {
     expect(screen.getByText("2 analyses in All analyses")).toBeTruthy();
   });
 
+  it("reads on past a page with nothing in it but a cursor, instead of saying it is empty", async () => {
+    const server = setup();
+    addAnalysis(server.areas.analyses, {
+      title: "Customers",
+      datasourceId: PG_ID,
+      query: { sql: "SELECT 1" },
+    });
+    server.areas.analyses.emptyFirstPage = true;
+    renderApp("/explore/saved");
+    const table = await screen.findByRole("table");
+    expect(within(table).getByRole("link", { name: "Customers" })).toBeTruthy();
+  });
+
   it("writes the search into the address after a pause in typing", async () => {
     const server = setup();
     addAnalysis(server.areas.analyses, { title: "Customers", datasourceId: PG_ID, query: {} });
