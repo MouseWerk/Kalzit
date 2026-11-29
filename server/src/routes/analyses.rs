@@ -557,7 +557,8 @@ pub struct ListQuery {
 
 /// What the stored body of a search template holds: a parameter list that is not empty, the
 /// analysis's own or a pattern's. The body is the server's compact JSON (`model_text`), where an
-/// empty list is left out or `[]`, and the same words inside a query's text are escaped.
+/// empty list is left out or `[]`. Only a narrowing: an HTTP or search query body may hold the same
+/// text, so the list keeps the rows whose parsed model has parameters.
 const TEMPLATE_BODY: &str = r#"%"parameters":[{%"#;
 
 /// Ordered by title or by the last change. Analyses the caller does not see are left out by the
@@ -667,8 +668,9 @@ async fn list(
     let rows = &rows[..rows.len().min(limit)];
     let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
     let extras = Extras::load(&mut conn, &ctx, &index, &ids).await?;
-    let items: Vec<AnalysisSummary> = rows.iter().map(|r| AnalysisSummary::new(r, &index, &extras)).collect();
-    let next_cursor = match items.last() {
+    let read: Vec<AnalysisSummary> = rows.iter().map(|r| AnalysisSummary::new(r, &index, &extras)).collect();
+    // The cursor is the last row read, so a page the template filter thinned still continues.
+    let next_cursor = match read.last() {
         Some(last) if more => Some(match q.sort {
             Sort::Title => encode_cursor(&(&last.title, &last.id)),
             Sort::Updated => encode_cursor(&(last.updated_at, &last.id)),
@@ -676,6 +678,10 @@ async fn list(
         }),
         _ => None,
     };
+    // The text match above only narrows; a template is what the parsed model says it is (an
+    // HTTP or search query body may spell "parameters" too).
+    let items =
+        if q.templates == Some(true) { read.into_iter().filter(|a| !a.parameters.is_empty()).collect() } else { read };
     Ok(Json(Page { items, next_cursor }))
 }
 
@@ -805,6 +811,7 @@ async fn create(
     saved_analyses::check_visualization(state.plugins.panels(), &model, None)?;
     authorize_place(&state, &ctx, body.folder_id.as_deref()).await?;
     saved_analyses::check_sources(&state.db, &ctx, &model, None).await?;
+    saved_analyses::check_fixed_values(&model, crate::datasources::pattern_max_values(&state).await?)?;
     let model = with_pattern_texts(&state, &ctx, model).await?;
 
     let id = new_id();
@@ -917,6 +924,7 @@ async fn save(
     let stored = saved_analyses::stored(&row.body)?;
     saved_analyses::check_visualization(state.plugins.panels(), &model, Some(&stored))?;
     saved_analyses::check_sources(&state.db, &ctx, &model, Some(&stored)).await?;
+    saved_analyses::check_fixed_values(&model, crate::datasources::pattern_max_values(&state).await?)?;
     let model = with_pattern_texts(&state, &ctx, model).await?;
     let new = NewVersion { model: &model, folder_id: folder_id.as_deref(), restored_from: None };
     // Another folder can mean other readers: no answer kept under the old place may stay. Taken
@@ -1376,6 +1384,7 @@ async fn restore_version(
     let current = saved_analyses::stored(&row.body)?;
     saved_analyses::check_visualization(state.plugins.panels(), &model, Some(&current))?;
     saved_analyses::check_sources(&state.db, &ctx, &model, Some(&current)).await?;
+    saved_analyses::check_fixed_values(&model, crate::datasources::pattern_max_values(&state).await?)?;
     let model = with_pattern_texts(&state, &ctx, model).await?;
     let new = NewVersion { model: &model, folder_id: row.folder_id.as_deref(), restored_from: Some(summary.version) };
     Ok(Json(write_version(&state, &ctx, &info, &row, new).await?))
