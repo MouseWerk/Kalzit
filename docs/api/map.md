@@ -22,13 +22,14 @@ reason?, params? } }`).
 - **Fetching** goes through the outbound proxy (`network.proxy_url`) when one is set, with a
   timeout of 10 seconds, without following redirects, and takes only a PNG, JPEG or WebP image
   (recognized by its first bytes) of at most 2 MiB. At most 8 fetches run at once for the whole
-  server. An image the source does not have (`404`, `410`) is answered `404` and drawn as an
-  empty place; it is no failure. Failures of the source as a whole (it cannot be reached, does
-  not answer in time, refuses the key, or answers `5xx`) count per person or public link: after
-  5 in a row the source is left alone for that requester for 30 seconds, so one person cannot
-  pause it for everyone. For 30 seconds after such a failure, until an image loads again,
-  `MapInfo.available` is `false` and maps draw the outlines at once instead of waiting for
-  every image.
+  server, and at most 3 of them for one person or one public link. An image the source does not
+  have (`404`, `410`) is answered `404` and drawn as an empty place; it is no failure. Failures
+  of the source as a whole (it cannot be reached, does not answer in time, refuses the key, or
+  answers `5xx`) count per person or public link: after 5 in a row the source is left alone for
+  that requester for 30 seconds, so one person cannot pause it for everyone. For 30 seconds after
+  such a failure, until an image loads again, `MapInfo.available` is `false` for that requester,
+  and for everyone once the fetches of at least two requesters failed; maps then draw the
+  outlines at once instead of waiting for every image.
 - **Offline**: Kalzit works fully without network access. Map images are optional and off by
   default; without them, or while they fail, maps draw the bundled outlines.
 - **Target rules**: the address is checked like a data source target
@@ -46,12 +47,17 @@ reason?, params? } }`).
   without asking the source.
 - **Rate limit**: one person, or all visitors of one public link together, may make Kalzit fetch
   600 images a minute from the source; images from the cache do not count. Beyond that `429
-  rate_limited` with `Retry-After`.
+  rate_limited` with `Retry-After`. On a public link, map images and map information count in a
+  budget of their own per client address and token (3,000 a minute), not in the visitor's budget
+  for pages and panel answers. A link found to show a map is taken as such for 5 seconds, so a
+  revoked, expired or suspended link stops serving map images within that time.
 - **Cache**: files in `<data dir>/map-tiles/<source>/<z>/<x>/<y>.<ext>`, one folder per source
   address (a hash, never the key). Bounded in size (`cacheMaxMb`, the oldest images go first)
-  and age (`cacheTtlDays`). Each server of a cluster keeps its own. Switching the map images off
-  empties it. A request still holding a source that was replaced meanwhile neither reads nor
-  writes nor deletes anything in the new source's folder.
+  and age (`cacheTtlDays`); a smaller size applies when the cache is next read, not only with the
+  next image kept. Each server of a cluster keeps its own. Switching the map images off empties
+  it; another server empties its own once it finds the setting off. A request still holding a
+  source that was replaced meanwhile neither reads nor writes nor deletes anything in the new
+  source's folder.
 - **Audit**: `map.tiles_changed` for every save and every switch, with the source's host,
   `enabled`, and for a save the zoom and cache limits and whether a key is set or changed;
   never the address's path or query, never the key.
@@ -122,8 +128,9 @@ longitude, else by usual names such as `lat` and `lon`). Both draw the same map:
 `MapInfo.tiles` is true and they load, else the bundled outlines; the attribution always shows.
 A public link reaches the map images when one of its panels is either of these. Of a graph on a
 public map panel a visitor gets only each node's caption and the properties that hold its place;
-on a graph panel without property details (`clickDetails: false`) laid out as a map, the
-properties that hold a node's place are kept besides the named ones.
+on a graph panel without property details (`clickDetails: false`) laid out as a map, a node
+keeps only the coordinates of its place besides the named properties
+([sharing](sharing.md)): never the object around them.
 
 ## Reasons
 

@@ -167,7 +167,8 @@ async fn load_view(state: &AppState) -> ApiResult<AdminView> {
     let cache = match source.as_ref().filter(|s| s.enabled) {
         Some(s) => {
             let dir = map::cache::source_dir(&s.url_template);
-            let place = map::cache::Place { dir: &dir, generation: state.map.generation() };
+            let place =
+                map::cache::Place { dir: &dir, generation: state.map.generation(), max_bytes: s.cache_max_bytes() };
             state.map.cache.usage(&state.config.paths.data_dir, place).await
         }
         None => map::cache::Usage::default(),

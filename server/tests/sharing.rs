@@ -165,6 +165,11 @@ impl TestApp {
         self.send(Method::PATCH, &self.path(path), Some(body), Some(cookie)).await
     }
 
+    /// `visit` of a GET path the caller builds.
+    async fn visit_owned(&self, path: String) -> Reply {
+        self.visit(&path, None).await
+    }
+
     /// A public route, without a session.
     async fn visit(&self, path: &str, body: Option<Value>) -> Reply {
         let method = if body.is_some() { Method::POST } else { Method::GET };
@@ -372,6 +377,8 @@ on_both_databases! {
     map_images_come_through_kalzit_only,
     map_sources_are_checked_and_failures_stay_contained,
     map_images_go_through_the_proxy_and_are_limited_per_viewer,
+    map_images_stop_with_the_link,
+    public_graphs_on_the_map_keep_only_coordinates,
 }
 
 /// A link or snapshot whose values pick another source of a data source variable than its default
@@ -1962,7 +1969,8 @@ async fn map_sources_are_checked_and_failures_stay_contained(t: TestApp) {
     assert_eq!(t.get("/map", &viewer).await.ok()["available"], true);
     assert_eq!(t.get("/map/tiles/3/0/0", &viewer).await.status, StatusCode::OK);
 
-    // A failing source pauses only the one who asked, and tells every map to draw outlines.
+    // A failing source pauses only the one who asked; the maps of everyone draw outlines only
+    // once the fetches of more than one requester failed.
     save_map_source(&t, &format!("http://127.0.0.1:{port}/flaky/{{z}}/{{x}}/{{y}}.png"), None).await.ok();
     for _ in 0..kalzit::map::FAILURES_BEFORE_PAUSE {
         assert_eq!(t.get("/map/tiles/3/2/0", &viewer).await.status, StatusCode::SERVICE_UNAVAILABLE);
@@ -1970,6 +1978,9 @@ async fn map_sources_are_checked_and_failures_stay_contained(t: TestApp) {
     let failed = t.get("/admin/map", &t.owner).await;
     assert_eq!(failed.ok()["lastError"]["reason"], "map.source_status");
     assert_eq!(t.get("/map", &viewer).await.ok()["available"], false);
+    assert_eq!(t.get("/map", &t.owner).await.ok()["available"], true, "one requester alone decides nothing for others");
+    let (_, other) = t.member("Otto", "viewer").await;
+    assert_eq!(t.get("/map/tiles/3/2/1", &other).await.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(t.get("/map", &t.owner).await.ok()["available"], false);
     let hits = tiles.hits.load(SeqCst);
     assert_eq!(t.get("/map/tiles/3/3/0", &viewer).await.status, StatusCode::SERVICE_UNAVAILABLE);
@@ -2034,4 +2045,189 @@ async fn map_images_go_through_the_proxy_and_are_limited_per_viewer(t: TestApp) 
     assert_eq!(t.get("/map/tiles/5/0/0", &viewer).await.status, StatusCode::OK, "a cached image is free");
     assert_eq!(t.get("/map/tiles/5/31/31", &t.owner).await.status, StatusCode::OK, "others keep their share");
     source.task.abort();
+}
+
+/// Every way a public link stops working stops its map images and map information too, answered
+/// like every link that does not work; a snapshot's token is no way to them.
+async fn map_images_stop_with_the_link(t: TestApp) {
+    let tiles = start_tiles().await;
+    save_map_source(&t, &format!("http://127.0.0.1:{}/{{z}}/{{x}}/{{y}}.png", tiles.port), None).await.ok();
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let (_, sql, _) = t.shared_dashboard().await;
+    let dashboard = map_dashboard(&t, &sql, "map", json!({})).await;
+    let (creator_id, creator) = t.member("Ada", "admin").await;
+    let token_of = |body: &Value| body["token"].as_str().unwrap().to_string();
+    let gone = |r: &Reply| r.status == StatusCode::NOT_FOUND && r.reason() == "sharing.unavailable";
+    // A link found to show a map is taken as such for a few seconds; past them each change shows.
+    let later = || t.clock.advance_ms(kalzit::sharing::MAP_LINK_TTL_MS + 1);
+    let tile = |token: &str| t.visit_owned(format!("/dashboards/{token}/map/tiles/3/4/2"));
+    let info = |token: &str| t.visit_owned(format!("/dashboards/{token}/map"));
+
+    let made = t.link(&dashboard, json!({}), &creator).await;
+    let token = token_of(made.ok());
+    assert_eq!(tile(&token).await.status, StatusCode::OK);
+
+    // Suspended: the creator lost `dashboards:public`; back with the right.
+    t.set_role(&creator_id, "editor").await;
+    later();
+    let (r, i) = (tile(&token).await, info(&token).await);
+    assert!(gone(&r) && gone(&i), "{} {}", r.body, i.body);
+    t.set_role(&creator_id, "admin").await;
+    later();
+    assert_eq!(tile(&token).await.status, StatusCode::OK);
+
+    // Revoked.
+    let other = t.link(&dashboard, json!({}), &t.owner).await;
+    let other_token = token_of(other.ok());
+    let other_id = other.body["link"]["id"].as_str().unwrap().to_string();
+    assert_eq!(tile(&other_token).await.status, StatusCode::OK);
+    let r = t.post(&format!("~/public-links/{other_id}/revoke"), json!({}), &t.owner).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    later();
+    let (r, i) = (tile(&other_token).await, info(&other_token).await);
+    assert!(gone(&r) && gone(&i), "{} {}", r.body, i.body);
+
+    // A public snapshot's token is no link: no map images through it.
+    let snapshot = t
+        .post(
+            &format!("~/dashboards/{dashboard}/snapshots"),
+            json!({ "timeRange": { "from": T0 - DAY, "to": T0 }, "public": true }),
+            &t.owner,
+        )
+        .await;
+    let snapshot_token = token_of(snapshot.ok());
+    let (r, i) = (tile(&snapshot_token).await, info(&snapshot_token).await);
+    assert!(gone(&r) && gone(&i), "{} {}", r.body, i.body);
+    let r = t.visit(&format!("/snapshots/{snapshot_token}/map/tiles/3/4/2"), None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // Expired: answers alike.
+    t.clock.advance_ms(30 * DAY);
+    let (r, i) = (tile(&token).await, info(&token).await);
+    assert!(gone(&r) && gone(&i), "{} {}", r.body, i.body);
+    tiles.task.abort();
+}
+
+/// A graph source for one test: every query answers with `GRAPH_ON_A_MAP`.
+struct MapGraphSource;
+
+/// Two warehouses and a customer: places beside data no visitor may see.
+fn graph_on_a_map() -> Value {
+    json!({ "shape": "graph", "graph": {
+        "nodes": [
+            { "id": "1", "labels": ["Lager"], "properties": {
+                "name": "Nord", "lat": 53.55, "lon": 9.99, "umsatz": 12,
+                "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5, "notiz": "Tor 3 geheim" } } },
+            { "id": "2", "labels": ["Kunde"], "properties": {
+                "name": "Anna",
+                "location": { "lat": 52.5, "lon": 13.4, "street": "Hauptstrasse 1", "customer": "Kundin geheim" } } }
+        ],
+        "edges": [ { "id": "e1", "type": "BELIEFERT", "from": "1", "to": "2", "properties": { "rabatt": 5 } } ],
+        "schema": { "labels": ["Lager", "Kunde"], "edgeTypes": ["BELIEFERT"],
+                    "propertyKeys": { "Lager": ["name", "lat", "lon", "umsatz", "pos"], "Kunde": ["name", "location"] } } } })
+}
+
+#[async_trait::async_trait]
+impl kalzit::datasources::DataSourcePlugin for MapGraphSource {
+    fn kind(&self) -> &'static str {
+        "test-map-graph"
+    }
+    fn shapes(&self) -> &'static [kalzit::shapes::Shape] {
+        &[kalzit::shapes::Shape::Graph]
+    }
+    fn check_settings(&self, _: &Value) -> Result<(), kalzit::datasources::FieldError> {
+        Ok(())
+    }
+    async fn health(&self, _: &kalzit::datasources::Connection) -> kalzit::datasources::Health {
+        kalzit::datasources::Health::connected("Test", "1", false)
+    }
+    async fn schema(
+        &self,
+        _: &kalzit::datasources::Connection,
+    ) -> Result<kalzit::datasources::SourceSchema, kalzit::datasources::SourceError> {
+        Ok(kalzit::datasources::SourceSchema::Metrics { metrics: vec![], labels: vec![] })
+    }
+    async fn query(
+        &self,
+        _: &kalzit::datasources::Connection,
+        _: kalzit::datasources::SourceQuery,
+    ) -> Result<kalzit::shapes::QueryResult, kalzit::datasources::SourceError> {
+        Ok(serde_json::from_value(graph_on_a_map()).unwrap())
+    }
+}
+
+/// Public answers of a graph laid out on the map, without details: a node keeps its caption and
+/// the coordinates of its place, never the object around them (a street, a customer's name next
+/// to latitude and longitude) and never anything else; on public links and public snapshots alike.
+async fn public_graphs_on_the_map_keep_only_coordinates(t: TestApp) {
+    let kind = kalzit::datasources::Kind {
+        name: "Test graph",
+        hint_key: "datasources.kinds.test.hint",
+        settings: &[],
+        plugin: Arc::new(MapGraphSource),
+    };
+    let origin = kalzit::datasources::registry::Origin::Plugin { version: "1.0.0".into() };
+    t.state.datasources.registry().register(kind, origin).unwrap();
+    let created = t
+        .post("~/datasources", json!({ "name": "Lieferkette", "kind": "test-map-graph", "settings": {} }), &t.owner)
+        .await;
+    let source = created.ok()["id"].as_str().unwrap().to_string();
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let network = |id: &str, options: Value| {
+        json!({ "id": id, "type": "network", "title": "Lieferkette", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                "options": options, "targets": [ { "refId": "A", "datasourceId": source, "query": { "cypher": "MATCH (n) RETURN n" } } ] })
+    };
+    let dashboard = t
+        .dashboard(json!({
+            "schemaVersion": SCHEMA_VERSION, "title": "Lieferkette", "timeRange": { "from": "now-6h", "to": "now" },
+            "panels": [
+                network("found", json!({ "clickDetails": false, "layout": "map" })),
+                network("named", json!({ "clickDetails": false, "layout": "map", "layoutPoint": "location" })),
+                network("point", json!({ "clickDetails": false, "layout": "map", "layoutPoint": "pos" }))
+            ]
+        }))
+        .await;
+    let expected = |panel: &str| match panel {
+        // Found by the map layout itself: the usual names as numbers and a point in WGS 84.
+        "found" => json!([
+            { "name": "Nord", "lat": 53.55, "lon": 9.99, "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5 } },
+            { "name": "Anna" }
+        ]),
+        // Named by the panel but no point: nothing of it goes out.
+        "named" => json!([{ "name": "Nord" }, { "name": "Anna" }]),
+        // Named and a point: its coordinates only.
+        _ => {
+            json!([{ "name": "Nord", "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5 } }, { "name": "Anna" }])
+        }
+    };
+    let check = |panel: &str, answer: &Value| {
+        let graph = &answer["results"]["A"]["result"]["graph"];
+        let nodes: Vec<Value> = graph["nodes"].as_array().unwrap().iter().map(|n| n["properties"].clone()).collect();
+        assert_eq!(Value::Array(nodes), expected(panel), "{panel}: {answer}");
+        assert_eq!(graph["edges"][0]["properties"], json!({}), "{panel}: {answer}");
+        let text = answer.to_string();
+        for leak in ["geheim", "Hauptstrasse", "street", "customer", "notiz", "umsatz", "rabatt", "location"] {
+            assert!(!text.contains(leak), "{panel}: {leak} in {text}");
+        }
+    };
+
+    let link = t.link(&dashboard, json!({}), &t.owner).await;
+    let token = link.ok()["token"].as_str().unwrap().to_string();
+    for panel in ["found", "named", "point"] {
+        let r = t.visit(&format!("/dashboards/{token}/panels/{panel}/query"), Some(range(T0 - HOUR, T0))).await;
+        check(panel, r.ok());
+    }
+
+    let snapshot = t
+        .post(
+            &format!("~/dashboards/{dashboard}/snapshots"),
+            json!({ "timeRange": { "from": T0 - DAY, "to": T0 }, "public": true }),
+            &t.owner,
+        )
+        .await;
+    let token = snapshot.ok()["token"].as_str().unwrap().to_string();
+    let page = t.visit(&format!("/snapshots/{token}"), None).await;
+    for panel in ["found", "named", "point"] {
+        check(panel, &page.ok()["results"][panel]);
+    }
 }

@@ -53,6 +53,16 @@ pub const MAX_PER_VISITOR: u32 = 600;
 /// further one waits `TOKEN_THROTTLE` first: never refused, so a flood cannot take a link
 /// offline, but slowed.
 pub const SOFT_MAX_PER_TOKEN: u32 = 6_000;
+/// Requests for map images and map information one client address may make to one existing
+/// token in `RATE_WINDOW_SECS`: a bucket of their own, so a map that pans does not use up the
+/// page budget of `MAX_PER_VISITOR`. What reaches the map service is capped per link besides
+/// (`map::MAX_FETCHES_PER_VIEWER`).
+pub const MAX_MAP_PER_VISITOR: u32 = 3_000;
+/// How long a link found to show a map is taken as such without checking it again: map images
+/// come in dozens per view. A revoked or suspended link stops serving them within this time.
+pub const MAP_LINK_TTL_MS: i64 = 5_000;
+/// Links kept as showing a map at once; more start the list afresh.
+const MAX_MAP_LINKS: usize = 10_000;
 pub const TOKEN_THROTTLE: std::time::Duration = std::time::Duration::from_millis(500);
 pub const RATE_WINDOW_SECS: u64 = 60;
 /// How long the answer a visitor got for a panel is reused for the same range.
@@ -100,6 +110,10 @@ const UNAVAILABLE: &str = "this shared dashboard is not available";
 pub struct Sharing {
     unknown: RateLimiter,
     visitors: RateLimiter,
+    /// Map images and map information per address and token (`MAX_MAP_PER_VISITOR`).
+    map_visitors: RateLimiter,
+    /// Links lately found to show a map, by token hash: when and the link's id.
+    map_links: std::sync::Mutex<HashMap<String, (i64, String)>>,
     tokens: RateLimiter,
     shown: std::sync::Mutex<ShownCache>,
     /// Panel steps run for visitors at the same time; further runs wait for a slot.
@@ -154,6 +168,8 @@ impl Default for Sharing {
         Self {
             unknown: RateLimiter::new(MAX_UNKNOWN_PER_ADDRESS, RATE_WINDOW_SECS, Capacity::LARGE),
             visitors: RateLimiter::new(MAX_PER_VISITOR, RATE_WINDOW_SECS, Capacity::LARGE),
+            map_visitors: RateLimiter::new(MAX_MAP_PER_VISITOR, RATE_WINDOW_SECS, Capacity::LARGE),
+            map_links: std::sync::Mutex::default(),
             tokens: RateLimiter::new(SOFT_MAX_PER_TOKEN, RATE_WINDOW_SECS, Capacity::LARGE),
             shown: std::sync::Mutex::default(),
             steps: std::sync::Arc::new(tokio::sync::Semaphore::new(slots.max(1))),
@@ -257,6 +273,32 @@ impl Sharing {
             tokio::time::sleep(TOKEN_THROTTLE).await;
         }
         Ok(())
+    }
+
+    /// `admit_known` for map images and map information: their own bucket per address and token,
+    /// and no part in the token's soft limit (the map service is capped per link besides).
+    pub fn admit_known_map(&self, state: &AppState, info: &RequestInfo, hash: &str) -> ApiResult<()> {
+        let (address, network) = address_keys(info);
+        let key = format!("{address}|{hash}");
+        self.map_visitors.try_count(&key, &network, state.clock.monotonic_ms()).map_err(rate_limited)?;
+        Ok(())
+    }
+
+    /// The link id of a token hash found lately to show a map (`MAP_LINK_TTL_MS`).
+    pub fn map_link(&self, hash: &str, mono_ms: i64) -> Option<String> {
+        let links = self.map_links.lock_or_recover();
+        links.get(hash).filter(|(at, _)| mono_ms - at < MAP_LINK_TTL_MS).map(|(_, id)| id.clone())
+    }
+
+    pub fn remember_map_link(&self, hash: &str, link_id: &str, mono_ms: i64) {
+        let mut links = self.map_links.lock_or_recover();
+        if links.len() >= MAX_MAP_LINKS {
+            links.retain(|_, (at, _)| mono_ms - *at < MAP_LINK_TTL_MS);
+            if links.len() >= MAX_MAP_LINKS {
+                links.clear();
+            }
+        }
+        links.insert(hash.to_string(), (mono_ms, link_id.to_string()));
     }
 
     /// The answer a visitor got for `key` lately, as the JSON text sent, when it was made under
@@ -840,17 +882,12 @@ pub enum Linked {
 /// only the properties their options name.
 const GRAPH_PANELS: &[&str] = &["network", "hierarchy", "path"];
 /// Options of a graph panel that name a node or edge property (the caption is picked per node,
-/// `caption_of`); the layout's own properties included, so a graph keeps its place.
-const PROPERTY_OPTIONS: &[&str] = &[
-    "colorProperty",
-    "sizeBy",
-    "edgeWidthBy",
-    "timeProperty",
-    "variableProperty",
-    "layoutX",
-    "layoutY",
-    "layoutPoint",
-];
+/// `caption_of`).
+const PROPERTY_OPTIONS: &[&str] = &["colorProperty", "sizeBy", "edgeWidthBy", "timeProperty", "variableProperty"];
+/// Options that name the properties a layout places nodes by; they count only on the layouts that
+/// read them (`coordinates` and `map`), so a graph keeps its place and nothing more.
+const LAYOUT_PROPERTY_OPTIONS: &[&str] = &["layoutX", "layoutY", "layoutPoint"];
+const PLACING_LAYOUTS: &[&str] = &["coordinates", "map"];
 /// The properties a node is shown with when its caption property has no text, the first one with
 /// (`CAPTION_KEYS` in `ui/src/panels/graph/adapter.ts`).
 const CAPTION_KEYS: &[&str] = &["name", "title", "label", "displayName", "caption", "id", "key"];
@@ -1033,24 +1070,29 @@ fn shown(
     results.extend(errors);
     results.retain(|name, _| !hidden.contains(name.as_str()));
     if GRAPH_PANELS.contains(&panel.kind.as_str()) && panel.options.get("clickDetails") == Some(&Value::Bool(false)) {
-        let named: BTreeSet<&str> =
-            PROPERTY_OPTIONS.iter().filter_map(|k| panel.options.get(*k)?.as_str()).filter(|v| !v.is_empty()).collect();
+        let layout = panel.options.get("layout").and_then(Value::as_str).unwrap_or_default();
+        let placing = PLACING_LAYOUTS.contains(&layout);
+        let option = |k: &&str| panel.options.get(*k).and_then(Value::as_str).filter(|v| !v.is_empty());
+        let named: BTreeSet<&str> = PROPERTY_OPTIONS.iter().filter_map(option).collect();
+        let layout_named: Vec<&str> = LAYOUT_PROPERTY_OPTIONS.iter().filter_map(option).collect();
         let caption = panel.options.get("caption").and_then(Value::as_str).unwrap_or_default();
-        // On the layout "Karte" a node keeps the properties the map finds its place in when the
-        // panel names none (`mapChoice` in `ui/src/panels/graph/layouts/inputs.ts`).
-        let on_map = crate::map::shows_map(&panel.kind, &panel.options);
-        let auto = map_points_layers(&Value::Object(serde_json::Map::new()));
+        // A node keeps only the coordinates of its place, never the object around them: the
+        // properties the panel names for its layout as a bare number or point, and on the layout
+        // "Karte" without such a name the place the map layout finds by itself (`mapChoice` in
+        // `ui/src/panels/graph/layouts/inputs.ts`).
+        let finds_place = crate::map::shows_map(&panel.kind, &panel.options) && layout_named.is_empty();
         for outcome in results.values_mut() {
             if let QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. } = outcome {
-                let keep_place = |properties: &BTreeMap<String, Value>| -> BTreeSet<String> {
-                    if !on_map {
-                        return BTreeSet::new();
+                let keep_place = |properties: &BTreeMap<String, Value>| -> BTreeMap<String, Value> {
+                    if finds_place {
+                        return map_layout_place(properties);
                     }
-                    // Places only: a caption comes back as text, and the map layout reads no geohash.
-                    map_node_properties(&auto, properties)
-                        .into_iter()
-                        .filter(|(_, v)| !v.is_string())
-                        .map(|(k, _)| k)
+                    if !placing {
+                        return BTreeMap::new();
+                    }
+                    layout_named
+                        .iter()
+                        .filter_map(|k| Some((k.to_string(), layout_value(properties.get(*k)?)?)))
                         .collect()
                 };
                 prune_graph(graph, &named, caption, keep_place);
@@ -1097,13 +1139,16 @@ fn prune_graph(
     graph: &mut crate::shapes::GraphSet,
     named: &BTreeSet<&str>,
     caption: &str,
-    also: impl Fn(&BTreeMap<String, Value>) -> BTreeSet<String>,
+    also: impl Fn(&BTreeMap<String, Value>) -> BTreeMap<String, Value>,
 ) {
     for node in &mut graph.nodes {
         let shown = caption_of(&node.properties, caption).map(str::to_string);
         let extra = also(&node.properties);
-        node.properties
-            .retain(|k, _| named.contains(k.as_str()) || shown.as_deref() == Some(k.as_str()) || extra.contains(k));
+        node.properties.retain(|k, _| named.contains(k.as_str()) || shown.as_deref() == Some(k.as_str()));
+        // What a layout reads in its own form; a value kept above under the same name stays as it is.
+        for (k, v) in extra {
+            node.properties.entry(k).or_insert(v);
+        }
     }
     for edge in &mut graph.edges {
         edge.properties.retain(|k, _| named.contains(k.as_str()));
@@ -1154,6 +1199,67 @@ fn map_number(value: &Value) -> Option<f64> {
 fn map_lat_lon(lat: Option<&Value>, lon: Option<&Value>) -> Option<(f64, f64)> {
     let (lat, lon) = (map_number(lat?)?, map_number(lon?)?);
     (lat.abs() <= 90.0 && lon.abs() <= 180.0).then_some((lat, lon))
+}
+
+/// The place the graph layout "Karte" finds in a node's properties when the panel names none
+/// (`mapChoice` in `ui/src/panels/graph/layouts/inputs.ts`), in its smallest form: every typed
+/// `point` in WGS 84 as `{$type, srid, x, y}`, and the latitude and longitude under their usual
+/// names (`y` and `x` only as a pair, and only without a usual name) as plain numbers when both
+/// are on the earth. Never another object, never a text.
+fn map_layout_place(properties: &BTreeMap<String, Value>) -> BTreeMap<String, Value> {
+    let mut out = BTreeMap::new();
+    for (key, value) in properties {
+        let Some(o) = value.as_object() else { continue };
+        if o.get("$type").and_then(Value::as_str) != Some("point") {
+            continue;
+        }
+        let srid = o.get("srid").and_then(map_number);
+        let (x, y) = (o.get("x").and_then(map_number), o.get("y").and_then(map_number));
+        if let (Some(srid), Some(x), Some(y)) = (srid, x, y)
+            && MAP_GEOGRAPHIC_SRIDS.contains(&srid)
+            && y.abs() <= 90.0
+            && x.abs() <= 180.0
+        {
+            out.insert(key.clone(), serde_json::json!({ "$type": "point", "srid": srid_value(srid), "x": x, "y": y }));
+        }
+    }
+    let number = |key: &str| properties.get(key).and_then(map_number);
+    let pair = match (map_named(properties, MAP_LAT_NAMES), map_named(properties, MAP_LON_NAMES)) {
+        (Some(lat), Some(lon)) => Some((lat, lon)),
+        (None, None) => map_named(properties, &["y"]).zip(map_named(properties, &["x"])),
+        _ => None,
+    };
+    if let Some((lat_key, lon_key)) = pair
+        && let (Some(lat), Some(lon)) = (number(lat_key), number(lon_key))
+        && lat.abs() <= 90.0
+        && lon.abs() <= 180.0
+    {
+        out.insert(lat_key.to_string(), serde_json::json!(lat));
+        out.insert(lon_key.to_string(), serde_json::json!(lon));
+    }
+    out
+}
+
+/// A spatial reference id as the whole number it is (`4326`, not `4326.0`).
+fn srid_value(srid: f64) -> Value {
+    if srid.fract() == 0.0 && srid.abs() < 1e15 { serde_json::json!(srid as i64) } else { serde_json::json!(srid) }
+}
+
+/// A value a layout places a node by, in its smallest form (`readPoint` and `readNumber` in the
+/// UI): a `point` as `{$type, srid?, x, y}`, anything else that reads as a number as that number.
+/// Nothing for every other value, so an object holding a place never goes out whole.
+fn layout_value(value: &Value) -> Option<Value> {
+    if let Some(o) = value.as_object()
+        && o.get("$type").and_then(Value::as_str) == Some("point")
+    {
+        let (x, y) = (o.get("x").and_then(map_number)?, o.get("y").and_then(map_number)?);
+        let mut point = serde_json::json!({ "$type": "point", "x": x, "y": y });
+        if let Some(srid) = o.get("srid").and_then(map_number) {
+            point["srid"] = srid_value(srid);
+        }
+        return Some(point);
+    }
+    map_number(value).map(|n| serde_json::json!(n))
 }
 
 /// The place in one value as the map reads it (`readPoint` there): a typed `point` in WGS 84, a
@@ -2070,12 +2176,18 @@ mod tests {
         let graph = json!({ "shape": "graph", "graph": {
             "nodes": [
                 { "id": "1", "labels": ["Lager"], "properties": {
-                    "name": "Nord", "lat": 53.55, "lon": 9.99, "umsatz": 12, "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5 } } },
-                { "id": "2", "labels": ["Lager"], "properties": { "name": "Sued", "breite": 48.1, "laenge": 11.6, "umsatz": 7 } }
+                    "name": "Nord", "lat": 53.55, "lon": 9.99, "umsatz": 12,
+                    "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5, "notiz": "Tor 3" } } },
+                { "id": "2", "labels": ["Lager"], "properties": { "name": "Sued", "breite": 48.1, "laenge": 11.6, "umsatz": 7 } },
+                { "id": "3", "labels": ["Kunde"], "properties": {
+                    "name": "Anna",
+                    "location": { "lat": 52.5, "lon": 13.4, "street": "Hauptstr. 1", "customer": "geheim" },
+                    "plan": { "$type": "point", "srid": 7203, "x": 3, "y": 4 } } }
             ],
             "edges": [],
-            "schema": { "labels": ["Lager"], "edgeTypes": [],
-                        "propertyKeys": { "Lager": ["name", "lat", "lon", "umsatz", "pos", "breite", "laenge"] } } } });
+            "schema": { "labels": ["Lager", "Kunde"], "edgeTypes": [],
+                        "propertyKeys": { "Lager": ["name", "lat", "lon", "umsatz", "pos", "breite", "laenge"],
+                                          "Kunde": ["name", "location", "plan"] } } } });
         let with = |options: Value| {
             let p = panel(json!({
                 "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
@@ -2087,17 +2199,44 @@ mod tests {
             let nodes = shown["results"]["A"]["result"]["graph"]["nodes"].as_array().unwrap().clone();
             nodes.into_iter().map(|n| n["properties"].clone()).collect::<Vec<_>>()
         };
-        // Found by their names, as the map layout finds them; nothing else beyond the caption.
+        // Found as the map layout finds them, in their smallest form; nothing else beyond the caption.
         let found = with(json!({ "clickDetails": false, "layout": "map" }));
-        assert_eq!(found[0], json!({ "name": "Nord", "lat": 53.55, "lon": 9.99 }));
+        assert_eq!(
+            found[0],
+            json!({ "name": "Nord", "lat": 53.55, "lon": 9.99,
+                    "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5 } })
+        );
         assert_eq!(found[1], json!({ "name": "Sued", "breite": 48.1, "laenge": 11.6 }));
-        // Named by the panel: those are kept, on the map and for the coordinates alike.
-        let named = with(json!({ "clickDetails": false, "layout": "coordinates", "layoutPoint": "pos" }));
-        assert_eq!(named[0]["pos"]["$type"], "point");
-        assert!(named[0].get("umsatz").is_none() && named[0].get("lat").is_none(), "{named:?}");
-        // Another layout keeps no place it does not name.
-        let other = with(json!({ "clickDetails": false, "layout": "grid" }));
-        assert_eq!(other[0], json!({ "name": "Nord" }));
+        // An object that merely holds a place, and a point that is not on the earth, stay out.
+        assert_eq!(found[2], json!({ "name": "Anna" }));
+        // Named by the panel: only those are kept, on the map and for the coordinates alike, and
+        // only as the coordinates themselves.
+        for layout in ["map", "coordinates"] {
+            let named = with(json!({ "clickDetails": false, "layout": layout, "layoutPoint": "pos" }));
+            assert_eq!(
+                named[0],
+                json!({ "name": "Nord", "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5 } })
+            );
+            assert_eq!(named[1], json!({ "name": "Sued" }), "{layout}");
+            // A named object that is no point goes out not at all.
+            let object = with(json!({ "clickDetails": false, "layout": layout, "layoutPoint": "location" }));
+            assert_eq!(object[2], json!({ "name": "Anna" }), "{layout}");
+            let plan = with(json!({ "clickDetails": false, "layout": layout, "layoutPoint": "plan" }));
+            assert_eq!(
+                plan[2],
+                json!({ "name": "Anna", "plan": { "$type": "point", "srid": 7203, "x": 3.0, "y": 4.0 } })
+            );
+        }
+        let pair = with(json!({ "clickDetails": false, "layout": "map", "layoutX": "laenge", "layoutY": "breite" }));
+        assert_eq!(pair[0], json!({ "name": "Nord" }));
+        assert_eq!(pair[1], json!({ "name": "Sued", "breite": 48.1, "laenge": 11.6 }));
+        // Another layout keeps no place, not even one its stored options still name.
+        for options in [
+            json!({ "clickDetails": false, "layout": "grid" }),
+            json!({ "clickDetails": false, "layout": "grid", "layoutPoint": "pos", "layoutX": "lon", "layoutY": "lat" }),
+        ] {
+            assert_eq!(with(options)[0], json!({ "name": "Nord" }));
+        }
     }
 
     /// The properties each node keeps on a public map panel with `options`.

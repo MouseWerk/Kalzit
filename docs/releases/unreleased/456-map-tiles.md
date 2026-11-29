@@ -11,3 +11,11 @@
 - Graph layout "Map": a network panel can put its nodes on the same map as the map panel, by a
   `point` or by latitude and longitude, with the panel's style rules, selection and search; nodes
   without a place stand in a strip beside the map ([Panels](../../guide/panels.md#map)).
+
+## Checklist for Windows (manual)
+
+- Set a map image source under Administration > Map, test and save it, and open a dashboard with
+  a map: the pictures show, and their cache fills `%ProgramData%\Kalzit\data\map-tiles`.
+  Switching map images off empties that folder.
+- With an outbound proxy set under Network, HTTPS and proxy, the test says "through the proxy"
+  and the pictures still load; with the proxy stopped, maps draw the outlines and say so.

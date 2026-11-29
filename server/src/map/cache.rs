@@ -71,12 +71,15 @@ struct Entry {
 }
 
 /// Where a source's images are kept: its folder and the generation of the setting it was read
-/// in (`Map::generation`). A request that still holds an older source never touches the folder
-/// of a newer one.
+/// in (`Map::generation`), with the size the cache may take. A request that still holds an older
+/// source never touches the folder of a newer one.
 #[derive(Clone, Copy, Debug)]
 pub struct Place<'a> {
     pub dir: &'a str,
     pub generation: u64,
+    /// `cacheMaxMb` in bytes: what is on disk beyond it is dropped when the folder is read, so a
+    /// smaller limit applies at once and not only with the next image kept.
+    pub max_bytes: u64,
 }
 
 #[derive(Default)]
@@ -104,6 +107,16 @@ impl Index {
         self.by_age.remove(&(entry.at_ms, id));
         self.total -= entry.size;
         Some(entry)
+    }
+
+    /// Deletes the oldest images until the cache takes at most `max_bytes`.
+    fn trim(&mut self, root: &Path, max_bytes: u64) {
+        while self.total > max_bytes {
+            let Some(&(_, oldest)) = self.by_age.first() else { break };
+            if let Some(gone) = self.remove(oldest) {
+                let _ = std::fs::remove_file(tile_path(root, &self.source, oldest, gone.format));
+            }
+        }
     }
 }
 
@@ -177,9 +190,11 @@ fn scan(root: &Path, source: &str, generation: u64) -> Index {
 
 impl TileCache {
     /// Runs `f` on the index of `source`, reading the folder first when the index is of another
-    /// source or not read yet. `None`, without touching anything, when the index is of a newer
-    /// generation than `place`: the caller holds a source that is no longer in force. Blocking:
-    /// callers are on a blocking thread.
+    /// source or not read yet, and trimming it to the place's size. `None`, without touching
+    /// anything, when the index is of a newer generation than `place`: the caller holds a source
+    /// that is no longer in force. Blocking: callers are on a blocking thread. The folder is read
+    /// under the index's lock on purpose: a read deletes the folders of other sources, and a
+    /// request with an older source must never read (and delete) while a newer one is in force.
     fn with_index<T>(&self, root: &Path, place: Place<'_>, f: impl FnOnce(&mut Index) -> T) -> Option<T> {
         let mut guard = self.index.lock_or_recover();
         let newest = self.newest.fetch_max(place.generation, Ordering::SeqCst).max(place.generation);
@@ -187,7 +202,9 @@ impl TileCache {
             return None;
         }
         if guard.as_ref().is_none_or(|i| i.source != place.dir || i.generation < place.generation) {
-            *guard = Some(scan(root, place.dir, place.generation));
+            let mut index = scan(root, place.dir, place.generation);
+            index.trim(root, place.max_bytes);
+            *guard = Some(index);
         }
         Some(f(guard.as_mut().expect("the index was just set")))
     }
@@ -201,10 +218,10 @@ impl TileCache {
         now_ms: i64,
         ttl_ms: i64,
     ) -> Option<(Vec<u8>, Format)> {
-        let (cache, root, source, generation) =
-            (self.clone(), data_dir.join(DIR), place.dir.to_string(), place.generation);
+        let (cache, root, source, generation, max_bytes) =
+            (self.clone(), data_dir.join(DIR), place.dir.to_string(), place.generation, place.max_bytes);
         tokio::task::spawn_blocking(move || {
-            let place = Place { dir: &source, generation };
+            let place = Place { dir: &source, generation, max_bytes };
             let entry = cache.with_index(&root, place, |index| {
                 let entry = *index.entries.get(&id)?;
                 if now_ms.saturating_sub(entry.at_ms) >= ttl_ms {
@@ -241,6 +258,7 @@ impl TileCache {
         now_ms: i64,
         max_bytes: u64,
     ) {
+        let max_bytes = max_bytes.min(place.max_bytes);
         let size = bytes.len() as u64;
         if size > max_bytes {
             return;
@@ -248,7 +266,7 @@ impl TileCache {
         let (cache, root, source, generation) =
             (self.clone(), data_dir.join(DIR), place.dir.to_string(), place.generation);
         let written = tokio::task::spawn_blocking(move || {
-            let place = Place { dir: &source, generation };
+            let place = Place { dir: &source, generation, max_bytes };
             // A source no longer in force keeps nothing.
             if cache.with_index(&root, place, |_| ()).is_none() {
                 return Ok(());
@@ -270,12 +288,7 @@ impl TileCache {
                     let _ = std::fs::remove_file(tile_path(&root, &source, id, old.format));
                 }
                 index.insert(id, Entry { size, at_ms: now_ms, format });
-                while index.total > max_bytes {
-                    let Some(&(_, oldest)) = index.by_age.first() else { break };
-                    if let Some(gone) = index.remove(oldest) {
-                        let _ = std::fs::remove_file(tile_path(&root, &source, oldest, gone.format));
-                    }
-                }
+                index.trim(&root, max_bytes);
             });
             Ok::<(), std::io::Error>(())
         })
@@ -287,10 +300,10 @@ impl TileCache {
 
     /// What the cache of `source` holds.
     pub async fn usage(self: &std::sync::Arc<Self>, data_dir: &Path, place: Place<'_>) -> Usage {
-        let (cache, root, source, generation) =
-            (self.clone(), data_dir.join(DIR), place.dir.to_string(), place.generation);
+        let (cache, root, source, generation, max_bytes) =
+            (self.clone(), data_dir.join(DIR), place.dir.to_string(), place.generation, place.max_bytes);
         tokio::task::spawn_blocking(move || {
-            let place = Place { dir: &source, generation };
+            let place = Place { dir: &source, generation, max_bytes };
             cache.with_index(&root, place, |index| Usage { bytes: index.total, tiles: index.entries.len() as u64 })
         })
         .await
@@ -324,7 +337,7 @@ mod tests {
     const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 
     fn at(dir: &str, generation: u64) -> Place<'_> {
-        Place { dir, generation }
+        Place { dir, generation, max_bytes: u64::MAX }
     }
 
     fn image(len: usize) -> Vec<u8> {
@@ -419,6 +432,15 @@ mod tests {
         let other = source_dir("b");
         assert_eq!(restarted.usage(dir.path(), at(&other, 1)).await, Usage::default());
         assert!(!dir.path().join(DIR).join(&source).exists());
+
+        // A smaller limit applies when the folder is read, not only with the next image.
+        for i in 0..4u32 {
+            restarted.put(dir.path(), at(&other, 1), (2, i, 0), image(100), Format::Png, i64::from(i), 1 << 20).await;
+        }
+        let fresh = Arc::new(TileCache::default());
+        let smaller = Place { dir: &other, generation: 1, max_bytes: 250 };
+        assert_eq!(fresh.usage(dir.path(), smaller).await, Usage { bytes: 200, tiles: 2 });
+        assert!(!tile_path(&dir.path().join(DIR), &other, (2, 0, 0), Format::Png).exists(), "the oldest went");
 
         restarted.put(dir.path(), at(&other, 1), (0, 0, 0), image(10), Format::Png, 0, 1 << 20).await;
         restarted.clear(dir.path()).await;

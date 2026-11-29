@@ -709,6 +709,25 @@ pub(super) fn public(answer: impl IntoResponse) -> Response {
 /// deleted within 90 days (`share_tombstones`) counts as known, so old links people still open do
 /// not use up their address's budget; it answers `unavailable` too.
 async fn known_token(state: &AppState, info: &RequestInfo, token: &str, sql: &'static str) -> ApiResult<String> {
+    known_token_as(state, info, token, sql, Admission::Page).await
+}
+
+/// Which budget a request to a known token counts against.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Admission {
+    /// Pages and panel answers (`Sharing::admit_known`).
+    Page,
+    /// Map images and map information (`Sharing::admit_known_map`).
+    Map,
+}
+
+async fn known_token_as(
+    state: &AppState,
+    info: &RequestInfo,
+    token: &str,
+    sql: &'static str,
+    admission: Admission,
+) -> ApiResult<String> {
     state.sharing.check_address(state, info)?;
     let found = match sharing::token_hash(token) {
         Some(hash) => {
@@ -725,7 +744,10 @@ async fn known_token(state: &AppState, info: &RequestInfo, token: &str, sql: &'s
         state.sharing.unknown(state, info);
         return Err(unavailable());
     };
-    state.sharing.admit_known(state, info, &hash).await?;
+    match admission {
+        Admission::Page => state.sharing.admit_known(state, info, &hash).await?,
+        Admission::Map => state.sharing.admit_known_map(state, info, &hash)?,
+    }
     if !exists {
         return Err(unavailable());
     }
@@ -739,8 +761,13 @@ const SNAPSHOT_EXISTS: &str = "SELECT COUNT(*) FROM snapshots WHERE token_hash =
 /// reason.
 async fn open_link(state: &AppState, info: &RequestInfo, token: &str) -> ApiResult<(LinkRow, OpenLink)> {
     let hash = known_token(state, info, token, LINK_EXISTS).await?;
+    open_link_by_hash(state, &hash).await
+}
+
+/// The link of a known token's hash when it works now; `unavailable` otherwise.
+async fn open_link_by_hash(state: &AppState, hash: &str) -> ApiResult<(LinkRow, OpenLink)> {
     let row: Option<LinkRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{LINK_COLUMNS} WHERE l.token_hash = $1")))
-        .bind(&hash)
+        .bind(hash)
         .fetch_optional(&state.db)
         .await?;
     let row = row.ok_or_else(unavailable)?;
@@ -752,9 +779,17 @@ async fn open_link(state: &AppState, info: &RequestInfo, token: &str) -> ApiResu
 /// panel with the layout "Karte", `crate::map::shows_map`); `unavailable` otherwise, whatever the
 /// reason. For the map images such a panel loads besides its data (`routes::map`): a link reaches
 /// only what one of its panels needs.
+/// Counted in a budget of its own per address and token (`Sharing::admit_known_map`); a link
+/// found to show a map is taken as such for `sharing::MAP_LINK_TTL_MS` without checking it again.
 pub(super) async fn link_showing_map(state: &AppState, info: &RequestInfo, token: &str) -> ApiResult<String> {
-    let (row, link) = open_link(state, info, token).await?;
+    let hash = known_token_as(state, info, token, LINK_EXISTS, Admission::Map).await?;
+    let now = state.clock.monotonic_ms();
+    if let Some(link_id) = state.sharing.map_link(&hash, now) {
+        return Ok(link_id);
+    }
+    let (row, link) = open_link_by_hash(state, &hash).await?;
     if link.panels.iter().any(|p| crate::map::shows_map(&p.panel.kind, &p.panel.options)) {
+        state.sharing.remember_map_link(&hash, &row.id, now);
         Ok(row.id)
     } else {
         Err(unavailable())

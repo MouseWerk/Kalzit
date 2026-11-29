@@ -53,6 +53,9 @@ pub const MAX_TILE_BYTES: usize = 2 * 1024 * 1024;
 pub const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 /// Fetches from the source running at once, for all people together.
 pub const MAX_FETCHES: usize = 8;
+/// Of those, the fetches one person or the visitors of one public link may have running at once,
+/// so a single map cannot take every place.
+pub const MAX_FETCHES_PER_REQUESTER: usize = 3;
 /// How long a request waits for one of those places before it is refused.
 pub const FETCH_SLOT_WAIT: Duration = Duration::from_secs(5);
 /// Images one person, or the visitors of one public link, may make Kalzit fetch from the source
@@ -63,6 +66,9 @@ pub const RATE_WINDOW_SECS: u64 = 60;
 /// alone for them for `PAUSE_MS`. Per requester, so one person cannot pause it for everyone.
 pub const FAILURES_BEFORE_PAUSE: u32 = 5;
 pub const PAUSE_MS: i64 = 30_000;
+/// Requesters whose fetches failed within `PAUSE_MS` before maps of everyone draw the outlines at
+/// once: the failures of one person alone do not take the map images away from the others.
+pub const FAILED_REQUESTERS_FOR_ALL: usize = 2;
 /// Requesters whose failures are remembered at once; more start the count afresh.
 const MAX_BREAKERS: usize = 10_000;
 
@@ -385,12 +391,14 @@ pub struct Map {
     /// Fetches from the source per public link, all its visitors together.
     pub links: RateLimiter,
     fetches: std::sync::Arc<tokio::sync::Semaphore>,
+    /// The places per requester among `fetches` (`MAX_FETCHES_PER_REQUESTER`), keyed like the
+    /// limits (`user:<id>`, `link:<id>`).
+    requester_fetches: Mutex<HashMap<String, std::sync::Arc<tokio::sync::Semaphore>>>,
     active: Mutex<Option<(i64, Option<Active>)>>,
     last_error: Mutex<Option<LastError>>,
-    /// Failures in a row and the pause per requester (`user:<id>`, `link:<id>`).
+    /// Failures in a row, the last failure and the pause per requester (`user:<id>`,
+    /// `link:<id>`).
     breakers: Mutex<HashMap<String, Breaker>>,
-    /// Monotonic ms of the last fetch that failed for the source as a whole, until one succeeds.
-    last_failure: Mutex<Option<i64>>,
     /// Counts the changes of the setting; the cache keeps the folder of the newest source only.
     generation: AtomicU64,
 }
@@ -400,6 +408,9 @@ struct Breaker {
     failures: u32,
     /// Monotonic ms until which the source is left alone for this requester (0: not paused).
     paused_until: i64,
+    /// Monotonic ms of this requester's last fetch that failed for the source as a whole, until
+    /// a fetch succeeds (0: none).
+    failed_at: i64,
 }
 
 /// Whether the source said that it has no such image: an empty place on the map, not a failure.
@@ -427,10 +438,10 @@ impl Default for Map {
             users: RateLimiter::new(MAX_FETCHES_PER_VIEWER, RATE_WINDOW_SECS, Capacity::LARGE),
             links: RateLimiter::new(MAX_FETCHES_PER_VIEWER, RATE_WINDOW_SECS, Capacity::LARGE),
             fetches: std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_FETCHES)),
+            requester_fetches: Mutex::default(),
             active: Mutex::default(),
             last_error: Mutex::default(),
             breakers: Mutex::default(),
-            last_failure: Mutex::default(),
             generation: AtomicU64::new(0),
         }
     }
@@ -443,16 +454,31 @@ impl Map {
         *self.active.lock_or_recover() = None;
         *self.last_error.lock_or_recover() = None;
         self.breakers.lock_or_recover().clear();
-        *self.last_failure.lock_or_recover() = None;
     }
 
     /// Whether `who` should get map images right now: not while their fetches are paused, nor
-    /// for `PAUSE_MS` after the source as a whole failed (unreachable, too slow, refusing the key,
-    /// 5xx) without a success since. Maps then draw the outlines at once instead of waiting for
-    /// every image to time out.
+    /// for `PAUSE_MS` after the source failed as a whole (unreachable, too slow, refusing the key,
+    /// 5xx) without a success since, for them or for at least `FAILED_REQUESTERS_FOR_ALL`
+    /// requesters. Maps then draw the outlines at once instead of waiting for every image to time
+    /// out; one requester's failures alone take nothing from the others.
     pub fn available(&self, who: &str, mono_ms: i64) -> bool {
-        let failed_lately = self.last_failure.lock_or_recover().is_some_and(|at| mono_ms - at < PAUSE_MS);
-        !failed_lately && !self.paused(who, mono_ms)
+        let breakers = self.breakers.lock_or_recover();
+        let lately = |b: &Breaker| b.failed_at > 0 && mono_ms - b.failed_at < PAUSE_MS;
+        let own = breakers.get(who).is_some_and(|b| lately(b) || mono_ms < b.paused_until);
+        !own && breakers.values().filter(|b| lately(b)).count() < FAILED_REQUESTERS_FOR_ALL
+    }
+
+    /// The places `who` may take among the fetches at once (`MAX_FETCHES_PER_REQUESTER`).
+    fn requester_slots(&self, who: &str) -> std::sync::Arc<tokio::sync::Semaphore> {
+        let mut slots = self.requester_fetches.lock_or_recover();
+        if slots.len() >= MAX_BREAKERS && !slots.contains_key(who) {
+            // Only requesters with no fetch running are let go.
+            slots.retain(|_, s| std::sync::Arc::strong_count(s) > 1);
+        }
+        slots
+            .entry(who.to_string())
+            .or_insert_with(|| std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_FETCHES_PER_REQUESTER)))
+            .clone()
     }
 
     /// The generation of the setting in force (see `forget`).
@@ -481,12 +507,12 @@ impl Map {
         if !counts_as_failure(detail) {
             return;
         }
-        *self.last_failure.lock_or_recover() = Some(mono_ms);
         let mut breakers = self.breakers.lock_or_recover();
         if breakers.len() >= MAX_BREAKERS && !breakers.contains_key(who) {
             breakers.clear();
         }
         let breaker = breakers.entry(who.to_string()).or_default();
+        breaker.failed_at = mono_ms;
         breaker.failures += 1;
         if breaker.failures >= FAILURES_BEFORE_PAUSE {
             breaker.paused_until = mono_ms + PAUSE_MS;
@@ -494,10 +520,15 @@ impl Map {
         }
     }
 
+    /// A fetch worked: the source is there again for everyone, pauses of others run out.
     fn succeeded(&self, who: &str) {
-        self.breakers.lock_or_recover().remove(who);
+        let mut breakers = self.breakers.lock_or_recover();
+        breakers.remove(who);
+        for breaker in breakers.values_mut() {
+            breaker.failed_at = 0;
+        }
+        drop(breakers);
         *self.last_error.lock_or_recover() = None;
-        *self.last_failure.lock_or_recover() = None;
     }
 }
 
@@ -521,6 +552,14 @@ pub async fn active(state: &AppState) -> ApiResult<Option<Active>> {
         None => None,
     };
     *state.map.active.lock_or_recover() = Some((mono, active.clone()));
+    if active.is_none() {
+        // Off means off on every server: one that did not switch it off itself empties its cache
+        // when it finds the setting off.
+        let dir = state.config.paths.data_dir.join(cache::DIR);
+        if tokio::fs::metadata(&dir).await.is_ok() {
+            state.map.cache.clear(&state.config.paths.data_dir).await;
+        }
+    }
     Ok(active)
 }
 
@@ -630,7 +669,8 @@ pub async fn tile(state: &AppState, viewer: Viewer<'_>, id: TileId) -> Result<(V
     }
     let map = &state.map;
     let data_dir = &state.config.paths.data_dir;
-    let place = cache::Place { dir: &active.dir, generation: active.generation };
+    let place =
+        cache::Place { dir: &active.dir, generation: active.generation, max_bytes: active.source.cache_max_bytes() };
     let now = state.clock.now_ms();
     if let Some(hit) = map.cache.get(data_dir, place, id, now, active.source.cache_ttl_ms()).await {
         return Ok(hit);
@@ -644,7 +684,13 @@ pub async fn tile(state: &AppState, viewer: Viewer<'_>, id: TileId) -> Result<(V
         return Err(TileError::Unavailable);
     }
     limiter.try_acquire(&who, &who, mono).map_err(TileError::Limited)?;
-    let Ok(Ok(_slot)) = tokio::time::timeout(FETCH_SLOT_WAIT, map.fetches.clone().acquire_owned()).await else {
+    // A place of the requester's own first, then one of all: one map never takes every place.
+    let slots = async {
+        let own = map.requester_slots(&who).acquire_owned().await.ok()?;
+        let all = map.fetches.clone().acquire_owned().await.ok()?;
+        Some((own, all))
+    };
+    let Ok(Some(_slots)) = tokio::time::timeout(FETCH_SLOT_WAIT, slots).await else {
         return Err(TileError::Unavailable);
     };
     // Someone else may have fetched it while this request waited.
@@ -789,21 +835,38 @@ mod tests {
         assert!(map.paused("user:a", 1_001), "the one whose fetches failed waits");
         assert!(!map.paused("user:b", 1_001), "everyone else still gets images");
         assert!(!map.paused("user:a", 1_000 + PAUSE_MS), "the pause ends");
-        // A source that failed as a whole is not offered to anyone for a while.
-        assert!(!map.available("user:b", 1_001));
-        assert!(map.available("user:b", 1_000 + PAUSE_MS));
+        // One requester's failures take the map images from them only.
+        assert!(!map.available("user:a", 1_001));
+        assert!(map.available("user:b", 1_001), "one requester alone does not decide for all");
+        assert!(map.available("user:a", 1_000 + PAUSE_MS));
         // Images the source does not have do not pause anybody.
         for _ in 0..2 * FAILURES_BEFORE_PAUSE {
             map.failed("user:b", &Detail::new("map.not_an_image", "html"), 0, 1_000);
         }
         assert!(!map.paused("user:b", 1_001));
+        assert!(map.available("user:b", 1_001));
+        // Failures of two requesters: the source is down for everyone for a while.
         map.failed("user:c", &broken, 0, 2_000);
         assert!(!map.available("user:b", 2_001));
+        assert!(map.available("user:b", 1_000 + PAUSE_MS), "the first failure is too old by now");
         map.succeeded("user:b");
         assert!(map.last_error().is_none());
         assert!(map.available("user:b", 2_001), "a success makes the source available again");
+        assert!(map.available("user:c", 2_001));
         map.forget();
         assert!(!map.paused("user:a", 1_001));
+    }
+
+    #[tokio::test]
+    async fn one_requester_takes_only_its_share_of_the_fetches() {
+        let map = Map::default();
+        let mine = map.requester_slots("link:a");
+        let held: Vec<_> = (0..MAX_FETCHES_PER_REQUESTER).map(|_| mine.clone().try_acquire_owned().unwrap()).collect();
+        assert!(mine.clone().try_acquire_owned().is_err(), "the requester's places are taken");
+        assert!(map.requester_slots("user:b").try_acquire_owned().is_ok(), "others still get one");
+        assert!(std::sync::Arc::ptr_eq(&mine, &map.requester_slots("link:a")), "one set of places per requester");
+        drop(held);
+        assert!(mine.try_acquire_owned().is_ok());
     }
 
     #[test]
