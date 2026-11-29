@@ -145,7 +145,7 @@
   "graphPatterns.list.optional": "optional",
   "graphPatterns.warning.open": "This pattern matches anything in the database: no type, no condition. Kalzit still asks for the limit only; give a node a type so the search says something.",
   "graphPatterns.warning.chooseType": "Choose a type",
-  "graphPatterns.warning.disconnected": "The parts around {parts} are not connected. Kalzit does not combine parts without a connection: every match of one with every match of the other. Draw an edge between them or remove a part.",
+  "graphPatterns.warning.disconnected": "The parts around {parts} are not connected. Kalzit does not combine parts without a connection: every match of one with every match of the other. Draw an edge between them (in the list: “Edge from here” on the node) or remove a part.",
   "graphPatterns.warning.edgeNotInSchema": "In the schema there is no edge {type} between {from} and {to}. The pattern finds nothing this way.",
   "graphPatterns.limit.before": "At most",
   "graphPatterns.limit.after": "matches",

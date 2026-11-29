@@ -93,14 +93,11 @@ export function resolvePanel(
       targets: analysis.model.targets,
       transformations: analysis.model.steps,
     };
-    // A search template's fixed values win over the panel's inputs, as on the server.
-    const fixed = Object.fromEntries(
-      templateParameters(analysis.model).flatMap((p) =>
-        p.fixed === undefined ? [] : [[p.name, { value: p.fixed }]],
-      ),
-    );
-    if (Object.keys(fixed).length > 0) {
-      result.templateInputs = { ...panel.templateInputs, ...fixed };
+    // A search template's parameters go with the drawn panel, so a draft run binds and types its
+    // inputs as the server does (`withTemplateInputs`); they are never stored (`storedModel`).
+    const parameters = templateParameters(analysis.model);
+    if (parameters.length > 0) {
+      result.templateParameters = parameters;
     }
     resolvedAnalyses.set(panel, { linked: analysis, panel: result });
     return result;

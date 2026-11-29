@@ -878,7 +878,9 @@ export function textForEditing(
 export function textParts(text: string, id: string | undefined): { text: string; mark: boolean }[] {
   if (id === undefined || id === "") return [{ text, mark: false }];
   const out: { text: string; mark: boolean }[] = [];
-  const pattern = new RegExp(`(?<![A-Za-z0-9_.$:\`])${id}(?![A-Za-z0-9_])`, "g");
+  // An id is checked to be a plain name, but a pattern read from elsewhere may hold any text.
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`(?<![A-Za-z0-9_.$:\`])${escaped}(?![A-Za-z0-9_])`, "g");
   let last = 0;
   for (const match of text.matchAll(pattern)) {
     const at = match.index ?? 0;

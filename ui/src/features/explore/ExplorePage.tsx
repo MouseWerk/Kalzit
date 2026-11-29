@@ -1998,7 +1998,10 @@ function Explore({
                 <ErrorHelp
                   hint={hint}
                   onCheatSheet={(topic) => openCheatSheet(topic)}
-                  onSchema={() => schemaSearch.current?.focus()}
+                  // A graph source has no flat schema list: its schema is the Schema tab.
+                  onSchema={() =>
+                    graphTabs ? setTab("graphSchema") : schemaSearch.current?.focus()
+                  }
                 />
               )}
             </section>

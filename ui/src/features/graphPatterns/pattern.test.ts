@@ -317,3 +317,16 @@ describe("the query a saved template shows", () => {
     expect(shownQuery({ pattern: { nodes: [] } }, "cypher")).toBeUndefined();
   });
 });
+
+describe("the chosen part in the generated text", () => {
+  it("takes an element's name as text, never as a pattern of its own", () => {
+    // "." is a dot here, not "any character": "axb" is not the element "a.b".
+    expect(textParts("MATCH (axb) RETURN a.b", "a.b").filter((p) => p.mark)).toEqual([
+      { text: "a.b", mark: true },
+    ]);
+    expect(() => textParts("MATCH (n) RETURN n", "n(")).not.toThrow();
+    expect(textParts("MATCH (k)-[e]->(p)", "e").filter((p) => p.mark)).toEqual([
+      { text: "e", mark: true },
+    ]);
+  });
+});

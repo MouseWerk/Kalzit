@@ -282,6 +282,7 @@ export function libraryContent(panel: PanelModel): Record<string, unknown> {
     // A library panel holds its own queries: one made from a linked panel keeps a copy.
     analysisId: _analysis,
     templateInputs: _inputs,
+    templateParameters: _parameters,
     ...content
   } = panel;
   return { schemaVersion: SCHEMA_VERSION, ...content };

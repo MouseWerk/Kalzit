@@ -54,6 +54,7 @@ test.describe("Neo4j patterns", () => {
 
   let sourceName = "";
   let templateId = "";
+  let dashboardId = "";
   let viewer = { email: "", password: "" };
 
   test.beforeAll(async () => {
@@ -74,6 +75,53 @@ test.describe("Neo4j patterns", () => {
         targets: [{ refId: "A", datasourceId: sourceId, query: { pattern: ORDERS_OF } }],
         steps: [],
         visualization: { type: "network" },
+      });
+      // "Aus Suchvorlage": a panel showing a template whose customer comes from a dashboard
+      // variable and whose least total is a fixed value of the panel.
+      const ordersOver = await owner.createAnalysis({
+        schemaVersion: 1,
+        title: "Orders of $customer over $least",
+        timeRange: null,
+        targets: [
+          {
+            refId: "A",
+            datasourceId: sourceId,
+            query: {
+              pattern: {
+                ...ORDERS_OF,
+                nodes: [
+                  ORDERS_OF.nodes[0],
+                  {
+                    id: "o",
+                    labels: ["Order"],
+                    conditions: [{ property: "total", op: "ge", value: { param: "least" } }],
+                  },
+                ],
+                parameters: [...ORDERS_OF.parameters, { name: "least", type: "float" }],
+              },
+            },
+          },
+        ],
+        steps: [],
+        visualization: { type: "network" },
+      });
+      dashboardId = await owner.createDashboard({
+        schemaVersion: 2,
+        title: unique("Orders from a template"),
+        timeRange: { from: "now-6h", to: "now" },
+        variables: [
+          { name: "who", label: "Who", type: "custom", options: ["Ana", "Clara"], current: "Ana" },
+        ],
+        panels: [
+          {
+            id: "p1",
+            type: "network",
+            title: "Orders over 100",
+            grid: { x: 0, y: 0, w: 12, h: 10 },
+            analysisId: ordersOver,
+            templateInputs: { customer: { variable: "who" }, least: { value: 100 } },
+          },
+        ],
       });
       viewer = await owner.createMember(unique("Vera Viewer"), "viewer");
     } finally {
@@ -198,6 +246,19 @@ test.describe("Neo4j patterns", () => {
       .filter({ has: page.locator(`a[href$="/explore/saved/${templateId}"]`) });
     await expect(row).toContainText(t("graphPatterns.saved.template"), { timeout: STEP_MS });
     await expect(row).toContainText(t("graphPatterns.saved.inputs", { inputs: "Customer" }));
+  });
+
+  test("a dashboard panel runs a search template with a variable and a fixed value", async ({
+    page,
+  }) => {
+    await signInOwner(page);
+    await page.goto(`/dashboards/${dashboardId}`, { timeout: STEP_MS });
+    // Ana's orders of at least 100: A-1001 (249), not A-1002 (79.8): 2 nodes, 1 edge.
+    const panel = page.getByRole("article", { name: "Orders over 100", exact: true });
+    await expect(panel).toContainText(t("graph.count.edge.one", { count: 1 }), {
+      timeout: STEP_MS,
+    });
+    await expect(panel).toContainText(t("graph.count.node.other", { count: 2 }));
   });
 });
 

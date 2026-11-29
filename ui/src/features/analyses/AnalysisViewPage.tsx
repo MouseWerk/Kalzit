@@ -14,7 +14,7 @@ import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { useCurrentOrg, useOrgPermissions } from "../../org/useOrg";
 import { PanelHostContext } from "../../panels/host";
 import { foldersQuery } from "../dashboards/api";
-import type { PanelModel } from "../dashboards/model";
+import type { PanelModel, Target } from "../dashboards/model";
 import { PanelBody } from "../dashboards/PanelCard";
 import { outcomesOf } from "../dashboards/results";
 import { TimeRangePicker } from "../dashboards/TimeRangePicker";
@@ -205,6 +205,11 @@ function AnalysisView({
     result,
   );
   const place = placeLabel(t, folders.data ?? [], analysis.folderId);
+  const described = aboutTarget(model);
+  const about = {
+    ...described,
+    source: sources.data?.find((s) => s.id === described.target?.datasourceId),
+  };
   return (
     <div className="explore">
       <Breadcrumbs
@@ -324,21 +329,22 @@ function AnalysisView({
             source={ABOUT}
             props={{
               description: model.description,
-              pattern: firstPattern(model),
-              // The query as the server stored it with the pattern, for every reader; a typed
-              // query as it is. Only one kept before that is written on request.
+              pattern: about.pattern,
+              // The query as the server stored it with the pattern, for every reader, in the
+              // language of that target's source; a typed query as it is. Only one kept before
+              // that is written on request.
               query:
-                firstPattern(model) === undefined
-                  ? queryText(model.targets[0]?.query)
+                about.pattern === undefined
+                  ? queryText(about.target?.query)
                   : shownQuery(
-                      model.targets[0]?.query,
-                      source?.kind === "tigergraph" ? "gsql" : "cypher",
+                      about.target?.query,
+                      about.source?.kind === "tigergraph" ? "gsql" : "cypher",
                     ),
               compileOn:
-                analysis.mayQuery && source !== undefined
-                  ? { orgId, datasourceId: source.id }
+                analysis.mayQuery && about.source !== undefined
+                  ? { orgId, datasourceId: about.source.id }
                   : undefined,
-              source: source?.name,
+              source: about.source?.name,
               place,
               // When, and who saved last while that account exists.
               changed: [
@@ -355,10 +361,13 @@ function AnalysisView({
   );
 }
 
-/** The pattern of the template's first target, when it is one. */
-function firstPattern(model: AnalysisModel): Pattern | undefined {
-  const query = model.targets[0]?.query;
-  return isRecord(query) && isRecord(query.pattern) && Array.isArray(query.pattern.nodes)
-    ? (query.pattern as unknown as Pattern)
-    : undefined;
+/** The target "Über diese Suche" describes: the first with a pattern, else the first one. */
+function aboutTarget(model: AnalysisModel): { target: Target | undefined; pattern?: Pattern } {
+  for (const target of model.targets) {
+    const query = target.query;
+    if (isRecord(query) && isRecord(query.pattern) && Array.isArray(query.pattern.nodes)) {
+      return { target, pattern: query.pattern as unknown as Pattern };
+    }
+  }
+  return { target: model.targets[0] };
 }

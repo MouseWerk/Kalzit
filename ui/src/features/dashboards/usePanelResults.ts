@@ -152,7 +152,7 @@ export function panelRequest(
   const variables =
     source === "stored"
       ? storedQueryVariables(input.variables, input.saved ?? [])
-      : withTemplateInputs(input.variables, panel.templateInputs, {});
+      : withTemplateInputs(input.variables, panel.templateInputs, panel.templateParameters ?? []);
   // The panel route runs every stored target, empty ones included, and answers each refId; a
   // draft only sends the targets that can run.
   // Hidden targets run in neither case (the server leaves them out of the panel route too),
@@ -244,7 +244,7 @@ export function panelDistribution(
   const variables =
     source === "stored"
       ? storedQueryVariables(input.variables, input.saved ?? [])
-      : withTemplateInputs(input.variables, panel.templateInputs, {});
+      : withTemplateInputs(input.variables, panel.templateInputs, panel.templateParameters ?? []);
   const identity = JSON.stringify([
     orgId,
     route.kind === "analysis" ? `analysis:${route.analysisId}` : dashboardId,

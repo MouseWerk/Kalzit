@@ -266,16 +266,38 @@ describe("search template inputs of a panel", () => {
     expect(parseTemplateInputs({})).toBeUndefined();
   });
 
-  it("binds a draft preview's variables as the server does", () => {
-    const variables = { firma: "Nordhandel", lieferant: "sent anyway" };
+  it("binds a draft's variables as the server does, in the declared types", () => {
+    const variables = { firma: "Nordhandel", lieferant: "sent anyway", ids: "a, b\nc", menge: "7" };
     expect(
       withTemplateInputs(
         variables,
-        { lieferant: { variable: "firma" }, grenze: { value: 5 }, land: { variable: "fehlt" } },
-        { mindest: 10 },
+        {
+          lieferant: { variable: "firma" },
+          grenze: { value: "5" },
+          land: { variable: "fehlt" },
+          firma: { variable: "lieferant" },
+        },
+        [
+          { name: "lieferant", type: "string" },
+          { name: "grenze", type: "integer" },
+          { name: "mindest", type: "float", fixed: "2.5" },
+          { name: "ids", type: "idList" },
+          { name: "aktiv", type: "boolean", fixed: "true" },
+          { name: "menge", type: "integer", fixed: 3 },
+        ],
       ),
-    ).toEqual({ firma: "Nordhandel", lieferant: "Nordhandel", grenze: "5", mindest: "10" });
-    // Nothing bound and nothing fixed: the variables as they are.
-    expect(withTemplateInputs(variables, undefined, {})).toBe(variables);
+    ).toEqual({
+      // An input reads the variable as it was, before any other input was bound.
+      firma: "sent anyway",
+      lieferant: "Nordhandel",
+      grenze: 5,
+      mindest: 2.5,
+      ids: ["a", "b", "c"],
+      aktiv: true,
+      // The template's fixed value wins over the variable of the same name.
+      menge: 3,
+    });
+    // Nothing bound and no template parameters: the variables as they are.
+    expect(withTemplateInputs(variables, undefined, [])).toBe(variables);
   });
 });

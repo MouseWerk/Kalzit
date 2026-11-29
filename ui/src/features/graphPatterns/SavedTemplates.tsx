@@ -194,6 +194,9 @@ export function TemplatePanelInputs({
                         value={fixedText}
                         onChange={(event) => {
                           const text = event.currentTarget.value;
+                          // A list stays the text as typed (one value per line, or separated
+                          // by commas, semicolons or tabs): the server splits and types it on
+                          // every run, and a draft does the same (`withTemplateInputs`).
                           const typed = isListType(p.type) ? undefined : typedSample(p.type, text);
                           set(p.name, { value: typed ?? text });
                         }}

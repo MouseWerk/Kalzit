@@ -145,7 +145,7 @@
   "graphPatterns.list.optional": "optional",
   "graphPatterns.warning.open": "Dieses Muster passt auf alles in der Datenbank: kein Typ, keine Bedingung. Kalzit fragt trotzdem nur bis zur Begrenzung ab; gib einem Knoten einen Typ, damit die Suche etwas sagt.",
   "graphPatterns.warning.chooseType": "Typ wählen",
-  "graphPatterns.warning.disconnected": "Die Teile um {parts} hängen nicht zusammen. Kalzit kombiniert keine Teile ohne Verbindung, also nicht jeden Treffer des einen mit jedem des anderen. Zieh eine Kante zwischen ihnen oder entferne einen Teil.",
+  "graphPatterns.warning.disconnected": "Die Teile um {parts} hängen nicht zusammen. Kalzit kombiniert keine Teile ohne Verbindung, also nicht jeden Treffer des einen mit jedem des anderen. Zieh eine Kante zwischen ihnen (in der Liste: „Kante von hier“ am Knoten) oder entferne einen Teil.",
   "graphPatterns.warning.edgeNotInSchema": "Zwischen {from} und {to} gibt es im Schema keine Kante {type}. Das Muster findet so nichts.",
   "graphPatterns.limit.before": "Höchstens",
   "graphPatterns.limit.after": "Treffer",

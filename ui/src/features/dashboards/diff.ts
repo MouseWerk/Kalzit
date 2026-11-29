@@ -48,6 +48,8 @@ const PART_OF: Readonly<Record<string, PanelPart | null>> = {
   libraryPanelId: "queries",
   analysisId: "queries",
   templateInputs: "queries",
+  // Drawn from the template, never stored.
+  templateParameters: null,
   maxDataPoints: "queryOptions",
   minInterval: "queryOptions",
   cacheTimeout: "queryOptions",

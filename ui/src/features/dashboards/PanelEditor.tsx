@@ -173,7 +173,12 @@ interface PanelEditorProps {
 
 /** The panel without the link to a saved analysis (and a template's inputs with it). */
 function unlinked(panel: PanelModel): PanelModel {
-  const { analysisId: _analysisId, templateInputs: _inputs, ...rest } = panel;
+  const {
+    analysisId: _analysisId,
+    templateInputs: _inputs,
+    templateParameters: _parameters,
+    ...rest
+  } = panel;
   return rest;
 }
 
@@ -354,12 +359,7 @@ export function PanelEditor({
         : (analyses?.[look.analysisId]?.model ??
           (picked?.id === look.analysisId ? picked.model : undefined));
     if (unchanged || linkedModel === undefined) return variables;
-    const fixed = Object.fromEntries(
-      templateParameters(linkedModel).flatMap((p) =>
-        p.fixed === undefined ? [] : [[p.name, p.fixed]],
-      ),
-    );
-    return withTemplateInputs(variables, look.templateInputs, fixed);
+    return withTemplateInputs(variables, look.templateInputs, templateParameters(linkedModel));
   }, [unchanged, look.analysisId, look.templateInputs, analyses, picked, variables]);
   const previewQuery: PanelQueryInput = {
     orgId,

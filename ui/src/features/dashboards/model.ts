@@ -1,4 +1,5 @@
 import { isRecord } from "../../api/client";
+import type { ParameterType, PatternParameter } from "../../api/generated/shapes";
 import { WEEK_STARTS, type WeekStart } from "../../lib/timeSettings";
 import { decodeFilters, encodeFilter, storedFilters } from "./adhoc";
 
@@ -71,6 +72,11 @@ export interface PanelModel {
    * name ("Aus Suchvorlage"); one left out takes the dashboard variable of its name.
    */
   templateInputs?: Record<string, TemplateInput>;
+  /**
+   * Client only, never stored: the parameters of the linked search template, set where the panel
+   * is drawn from the template (`resolvePanel`), so a draft run types its inputs as the server.
+   */
+  templateParameters?: PatternParameter[];
   /** What the panel shows, up to 1000 characters; the header offers it as a hint. */
   description?: string;
   /** Drawn without the card's surface and border. */
@@ -93,32 +99,66 @@ export function parseTemplateInputs(value: unknown): Record<string, TemplateInpu
   return Object.keys(out).length === 0 ? undefined : out;
 }
 
+/** A value in a template parameter's declared type, as the server converts it; kept as given when
+ * it does not read (the server then refuses it with its reason). */
+export function templateValue(type: ParameterType, value: unknown): unknown {
+  const scalar = (item: ParameterType, v: unknown): unknown => {
+    const text = typeof v === "string" ? v.trim() : v;
+    switch (item) {
+      case "integer":
+        return typeof text === "string" && /^-?\d+$/.test(text) ? Number(text) : v;
+      case "float": {
+        const n = typeof text === "string" && text !== "" ? Number(text) : Number.NaN;
+        return Number.isFinite(n) ? n : v;
+      }
+      case "boolean":
+        return text === "true" ? true : text === "false" ? false : v;
+      default:
+        return typeof v === "number" || typeof v === "boolean" ? String(v) : v;
+    }
+  };
+  if (!type.endsWith("List") && type !== "idList") return scalar(type, value);
+  const item: ParameterType =
+    type === "integerList" ? "integer" : type === "floatList" ? "float" : "string";
+  const items = Array.isArray(value)
+    ? value
+    : typeof value === "string"
+      ? value
+          .split(type === "idList" ? /[\n,;\t ]+/ : /[\n,;\t]+/)
+          .map((v) => v.trim())
+          .filter((v) => v !== "")
+      : [value];
+  return items.map((v) => scalar(item, v));
+}
+
 /**
- * The variables a linked search template runs with in a draft preview, as the server binds them
- * for the stored panel (`templateInputs`): an input's variable or fixed value under the input's
- * name, and the template's own fixed values.
+ * The variables a linked search template runs with in a draft (the editor's preview, a dashboard
+ * not yet saved), as the server binds them for the stored panel: an input's variable (read before
+ * any input is bound) or fixed value under the input's name, the template's own fixed values over
+ * both, and every template parameter's value in its declared type. The values are JSON values of
+ * those types, as the free query route takes them.
  */
 export function withTemplateInputs(
   variables: VariableValues,
   inputs: Record<string, TemplateInput> | undefined,
-  fixed: Readonly<Record<string, unknown>>,
+  parameters: readonly PatternParameter[],
 ): VariableValues {
-  if (inputs === undefined && Object.keys(fixed).length === 0) return variables;
-  // As text, as variables travel; the server reads each in the parameter's declared type.
-  const text = (value: unknown): VariableValue =>
-    Array.isArray(value) ? value.map(String) : String(value);
-  const out: VariableValues = { ...variables };
+  if (inputs === undefined && parameters.length === 0) return variables;
+  const out: Record<string, unknown> = { ...variables };
   for (const [name, input] of Object.entries(inputs ?? {})) {
     if ("value" in input) {
-      out[name] = text(input.value);
+      out[name] = input.value;
     } else {
       const bound = variables[input.variable];
       if (bound === undefined) delete out[name];
       else out[name] = bound;
     }
   }
-  for (const [name, value] of Object.entries(fixed)) out[name] = text(value);
-  return out;
+  for (const p of parameters) {
+    if (p.fixed !== undefined) out[p.name] = p.fixed;
+    if (out[p.name] !== undefined) out[p.name] = templateValue(p.type, out[p.name]);
+  }
+  return out as VariableValues;
 }
 
 export interface PanelRepeat {
