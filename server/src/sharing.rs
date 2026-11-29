@@ -891,10 +891,14 @@ const MAP_LAYOUT: &str = "map";
 /// Number properties tried as a pair when the panel names none (`PAIR_CANDIDATES` in
 /// `ui/src/panels/graph/layouts/inputs.ts`).
 const LAYOUT_PAIR_CANDIDATES: usize = 8;
-/// Typed values a public answer keeps as `{$type, value}`: numbers and points in time, as the
-/// panel reads them for colour, size, width and time (`readNumber`, `readTime` in the UI).
-const SCALAR_TYPES: &[&str] =
-    &["int64", "decimal", "float", "double", "date", "dateTime", "localDateTime", "time", "localTime", "duration"];
+/// Typed values a public answer keeps as `{$type, value}`: the numbers and points in time the
+/// panel reads for colour, size, width and time (`readNumber`: `int64`, `decimal`;
+/// `TEMPORAL_TYPES` of `readTime`: `date`, `dateTime`, `localDateTime`, in
+/// `ui/src/panels/graph/adapter.ts`). Every other typed value is left out.
+const SCALAR_TYPES: &[&str] = &["int64", "decimal", "date", "dateTime", "localDateTime"];
+/// The nodes a graph panel draws at most (`nodeLimit`; `DEFAULT_NODE_LIMIT`, `MAX_NODE_LIMIT` in
+/// `ui/src/panels/graph/options.ts`).
+const DEFAULT_NODE_LIMIT: u64 = 5_000;
 /// The properties a node is shown with when its caption property has no text, the first one with
 /// (`CAPTION_KEYS` in `ui/src/panels/graph/adapter.ts`).
 const CAPTION_KEYS: &[&str] = &["name", "title", "label", "displayName", "caption", "id", "key"];
@@ -1003,7 +1007,7 @@ fn graph_items(response: &QueryResponse) -> usize {
 /// The neutral error for every shown query of `panel`.
 fn failed(panel: &model::Panel) -> QueryResponse {
     let results = panel.targets.iter().filter(|t| !t.hide).map(|t| (t.ref_id.clone(), neutral_failure())).collect();
-    QueryResponse { results }
+    QueryResponse { results, panel_options: None }
 }
 
 fn neutral_failure() -> QueryOutcome {
@@ -1076,6 +1080,7 @@ fn shown(
     }
     results.extend(errors);
     results.retain(|name, _| !hidden.contains(name.as_str()));
+    let mut panel_options = None;
     if GRAPH_PANELS.contains(&panel.kind.as_str()) && panel.options.get("clickDetails") == Some(&Value::Bool(false)) {
         let option = |k: &str| panel.options.get(k).and_then(Value::as_str).unwrap_or_default();
         let named: BTreeSet<&str> = PROPERTY_OPTIONS.iter().map(|k| option(k)).filter(|v| !v.is_empty()).collect();
@@ -1086,30 +1091,39 @@ fn shown(
         // `ui/src/panels/graph/layouts/inputs.ts`), as bare numbers or points.
         let layout = if panel.kind == crate::map::NETWORK_PANEL { option("layout") } else { "" };
         let settings = LayoutSettings { x: option("layoutX"), y: option("layoutY"), point: option("layoutPoint") };
-        let choice = {
-            let mut seen = BTreeSet::new();
-            let nodes: Vec<&BTreeMap<String, Value>> = results
-                .values()
-                .filter_map(|outcome| match outcome {
-                    QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. } => Some(graph),
+        let choice = if layout == COORDINATES_LAYOUT || layout == MAP_LAYOUT {
+            // The nodes the panel draws, as the page puts them together (`buildGraphModel`).
+            let limit = panel.options.get("nodeLimit").and_then(Value::as_u64).unwrap_or(DEFAULT_NODE_LIMIT);
+            let graphs: Vec<&crate::shapes::GraphSet> = panel
+                .targets
+                .iter()
+                .filter(|t| !t.hide)
+                .filter_map(|t| match results.get(&t.ref_id) {
+                    Some(QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. }) => Some(graph),
                     _ => None,
                 })
-                .flat_map(|graph| graph.nodes.iter())
-                .filter(|node| seen.insert(node.id.as_str()))
-                .map(|node| &node.properties)
                 .collect();
-            match layout {
-                COORDINATES_LAYOUT => coordinate_choice(&nodes, &settings),
-                MAP_LAYOUT => map_choice(&nodes, &settings),
-                _ => None,
+            let merged = drawn_nodes(&graphs, limit.clamp(1, crate::dashboards::panel_options::MAX_NODE_LIMIT.into()));
+            let nodes: Vec<&BTreeMap<String, Value>> = merged.iter().collect();
+            if layout == COORDINATES_LAYOUT {
+                coordinate_choice(&nodes, &settings)
+            } else {
+                map_choice(&nodes, &settings)
             }
+        } else {
+            None
         };
+        // The page places the nodes by what was picked here and does not pick again among what
+        // is left (a size property is a number too).
+        if let Some(choice) = &choice {
+            panel_options = Some(choice.options());
+        }
+        let on_map = layout == MAP_LAYOUT;
         for outcome in results.values_mut() {
             if let QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. } = outcome {
                 let keep_place = |properties: &BTreeMap<String, Value>| -> BTreeMap<String, Value> {
-                    choice.as_ref().map(|c| c.place_of(properties)).unwrap_or_default()
+                    choice.as_ref().map(|c| c.place_of(properties, on_map)).unwrap_or_default()
                 };
-                prune_graph(graph, &named, caption, keep_place);
                 prune_graph(graph, &named, caption, keep_place);
             }
         }
@@ -1128,7 +1142,7 @@ fn shown(
             }
         }
     }
-    QueryResponse { results }
+    QueryResponse { results, panel_options }
 }
 
 /// Whether a property shows as text in a caption (`propertyText` in the UI gives no text for
@@ -1254,26 +1268,72 @@ enum PlaceChoice {
 }
 
 impl PlaceChoice {
+    /// The panel options that name the choice (`layoutPoint`, or `layoutX` and `layoutY`).
+    fn options(&self) -> Value {
+        match self {
+            Self::Point(key) => serde_json::json!({ "layoutPoint": key, "layoutX": "", "layoutY": "" }),
+            Self::Pair { x, y } => serde_json::json!({ "layoutPoint": "", "layoutX": x, "layoutY": y }),
+        }
+    }
+
     /// What of a node's properties the choice reads, in its smallest form: the point as
-    /// `{$type, srid?, x, y}`, the pair as two bare numbers when the node has both.
-    fn place_of(&self, properties: &BTreeMap<String, Value>) -> BTreeMap<String, Value> {
+    /// `{$type, srid?, x, y}`, the pair as bare numbers. On the map a
+    /// point counts only on the earth (`isCoordinate` in the app's `planLayout`).
+    fn place_of(&self, properties: &BTreeMap<String, Value>, on_map: bool) -> BTreeMap<String, Value> {
         match self {
             Self::Point(key) => properties
                 .get(key)
-                .filter(|v| layout_point(v).is_some())
+                .filter(|v| layout_point(v).is_some_and(|(x, y)| !on_map || (y.abs() <= 90.0 && x.abs() <= 180.0)))
                 .and_then(layout_value)
                 .map(|v| BTreeMap::from([(key.clone(), v)]))
                 .unwrap_or_default(),
-            Self::Pair { x, y } => {
-                match (properties.get(x).and_then(map_number), properties.get(y).and_then(map_number)) {
-                    (Some(xv), Some(yv)) => {
-                        BTreeMap::from([(x.clone(), serde_json::json!(xv)), (y.clone(), serde_json::json!(yv))])
-                    }
-                    _ => BTreeMap::new(),
+            // Each number on its own: the page puts a node repeated by several queries together.
+            Self::Pair { x, y } => [x, y]
+                .into_iter()
+                .filter_map(|k| Some((k.clone(), serde_json::json!(properties.get(k).and_then(map_number)?))))
+                .collect(),
+        }
+    }
+}
+
+/// The properties of the nodes a graph panel draws, as `buildGraphModel` in
+/// `ui/src/panels/graph/model.ts` puts them together: the results in the order of the panel's
+/// queries, a node repeated by id taking the later properties over the earlier ones, then cut to
+/// the `limit` best connected nodes (ties keep the order of the results).
+fn drawn_nodes(graphs: &[&crate::shapes::GraphSet], limit: u64) -> Vec<BTreeMap<String, Value>> {
+    let mut order: Vec<&str> = Vec::new();
+    let mut nodes: HashMap<&str, BTreeMap<String, Value>> = HashMap::new();
+    let mut edges: HashMap<&str, (&str, &str)> = HashMap::new();
+    for graph in graphs {
+        for node in &graph.nodes {
+            match nodes.get_mut(node.id.as_str()) {
+                Some(known) => known.extend(node.properties.iter().map(|(k, v)| (k.clone(), v.clone()))),
+                None => {
+                    order.push(node.id.as_str());
+                    nodes.insert(node.id.as_str(), node.properties.clone());
                 }
             }
         }
+        for edge in &graph.edges {
+            edges.insert(edge.id.as_str(), (edge.from.as_str(), edge.to.as_str()));
+        }
     }
+    let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+    let mut kept: Vec<usize> = (0..order.len()).collect();
+    if order.len() > limit {
+        let position: HashMap<&str, usize> = order.iter().enumerate().map(|(i, id)| (*id, i)).collect();
+        let mut degree = vec![0u32; order.len()];
+        for (from, to) in edges.values() {
+            if let (Some(&s), Some(&t)) = (position.get(from), position.get(to)) {
+                degree[s] += 1;
+                degree[t] += 1;
+            }
+        }
+        kept.sort_by(|a, b| degree[*b].cmp(&degree[*a]).then(a.cmp(b)));
+        kept.truncate(limit);
+        kept.sort_unstable();
+    }
+    kept.into_iter().filter_map(|i| nodes.remove(order[i])).collect()
 }
 
 /// A `point` value as its two coordinates (`readPoint` in the UI).
@@ -1986,6 +2046,7 @@ pub fn public_dashboard(
 /// executed statement, paging cursors, notices or step reports, errors reduced to their code and
 /// a generic message. No query text, source name or text from the source passes.
 pub fn public_response(response: QueryResponse) -> QueryResponse {
+    let panel_options = response.panel_options;
     let results = response
         .results
         .into_iter()
@@ -2000,7 +2061,7 @@ pub fn public_response(response: QueryResponse) -> QueryResponse {
             (ref_id, outcome)
         })
         .collect();
-    QueryResponse { results }
+    QueryResponse { results, panel_options }
 }
 
 fn neutral_error(error: &ErrorBody) -> ErrorBody {
@@ -2206,6 +2267,7 @@ mod tests {
             retry_after_secs: None,
         };
         let response = QueryResponse {
+            panel_options: None,
             results: BTreeMap::from([
                 ("G".into(), QueryOutcome::Ok { result: graph.clone(), steps: None, cache: None, elapsed_ms: Some(5) }),
                 ("F".into(), QueryOutcome::Ok { result: frame, steps: None, cache: None, elapsed_ms: None }),
@@ -2280,6 +2342,7 @@ mod tests {
             "transformations": [ { "id": "s", "type": "calculate", "frame": "A", "name": "double", "expression": "amount * 2" } ]
         }));
         let response = QueryResponse {
+            panel_options: None,
             results: BTreeMap::from([("A".into(), ok(frame(json!([1, 2])))), ("B".into(), ok(frame(json!([99]))))]),
         };
         let shown = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
@@ -2302,7 +2365,8 @@ mod tests {
                 "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
                 "options": { "clickDetails": details, "caption": caption, "colorProperty": "team", "edgeWidthBy": "since" }
             }));
-            let response = QueryResponse { results: BTreeMap::from([("A".into(), ok(graph.clone()))]) };
+            let response =
+                QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph.clone()))]) };
             serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap()
         };
         // Without a caption of its own the node keeps the first usual name property.
@@ -2330,7 +2394,8 @@ mod tests {
             "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
             "options": options
         }));
-        let response = QueryResponse { results: BTreeMap::from([("A".into(), ok(graph.clone()))]) };
+        let response =
+            QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph.clone()))]) };
         let shown = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
         let nodes = shown["results"]["A"]["result"]["graph"]["nodes"].as_array().unwrap().clone();
         nodes.into_iter().map(|n| n["properties"].clone()).collect()
@@ -2402,6 +2467,125 @@ mod tests {
         }
     }
 
+    /// The public answer of a network panel with `options` over `results` (query name, graph).
+    fn public_graph_answer(options: Value, results: &[(&str, Value)]) -> Value {
+        let targets: Vec<Value> =
+            results.iter().map(|(name, _)| json!({ "refId": name, "datasourceId": "d", "query": {} })).collect();
+        let p = panel(json!({
+            "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+            "targets": targets, "options": options
+        }));
+        let results = results.iter().map(|(name, graph)| (name.to_string(), ok(graph.clone()))).collect();
+        serde_json::to_value(shown(&p, QueryResponse { panel_options: None, results }, 5, Default::default())).unwrap()
+    }
+
+    fn graph_of(nodes: Value, edges: Value) -> Value {
+        json!({ "shape": "graph", "graph": { "nodes": nodes, "edges": edges,
+                "schema": { "labels": [], "edgeTypes": [], "propertyKeys": {} } } })
+    }
+
+    #[test]
+    fn places_are_picked_over_the_nodes_the_panel_draws() {
+        // Two queries repeat node 1: the later one's latitude wins, as on the page, so the pair
+        // lies on the earth and is picked over the point of node 2.
+        let first = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Nord", "lat": 500, "lon": 9.9 } }]),
+            json!([]),
+        );
+        let second = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "lat": 53.5 } },
+                   { "id": "2", "labels": [], "properties": { "name": "Sued",
+                       "pos": { "$type": "point", "srid": 4326, "x": 11.6, "y": 48.1 } } }]),
+            json!([]),
+        );
+        let options = json!({ "clickDetails": false, "layout": "map" });
+        let answer = public_graph_answer(options.clone(), &[("A", first.clone()), ("B", second.clone())]);
+        assert_eq!(
+            answer["panelOptions"],
+            json!({ "layoutPoint": "", "layoutX": "lon", "layoutY": "lat" }),
+            "{answer}"
+        );
+        assert_eq!(answer["results"]["B"]["result"]["graph"]["nodes"][0]["properties"], json!({ "lat": 53.5 }));
+        assert_eq!(answer["results"]["B"]["result"]["graph"]["nodes"][1]["properties"], json!({ "name": "Sued" }));
+        // In the other order the first query's latitude wins: off the earth, so the point is it.
+        let answer = public_graph_answer(options, &[("A", second), ("B", first)]);
+        assert_eq!(answer["panelOptions"], json!({ "layoutPoint": "pos", "layoutX": "", "layoutY": "" }), "{answer}");
+        assert_eq!(
+            answer["results"]["A"]["result"]["graph"]["nodes"][1]["properties"],
+            json!({ "name": "Sued", "pos": { "$type": "point", "srid": 4326, "x": 11.6, "y": 48.1 } })
+        );
+        assert_eq!(answer["results"]["B"]["result"]["graph"]["nodes"][0]["properties"], json!({ "name": "Nord" }));
+
+        // The node limit first: the best connected nodes stay, and the place is picked among them.
+        let graph = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Mitte", "x": 1, "y": 2 } },
+                   { "id": "2", "labels": [], "properties": { "name": "Rand", "a": 3, "b": 4 } },
+                   { "id": "3", "labels": [], "properties": { "name": "Nachbar", "x": 5, "y": 6 } },
+                   { "id": "4", "labels": [], "properties": { "name": "Weit", "a": 7, "b": 8 } }]),
+            json!([{ "id": "e", "type": "T", "from": "1", "to": "3", "properties": {} }]),
+        );
+        let cut = public_graph_answer(
+            json!({ "clickDetails": false, "layout": "coordinates", "nodeLimit": 2 }),
+            &[("A", graph.clone())],
+        );
+        assert_eq!(cut["panelOptions"], json!({ "layoutPoint": "", "layoutX": "x", "layoutY": "y" }), "{cut}");
+        assert_eq!(cut["results"]["A"]["result"]["graph"]["nodes"][1]["properties"], json!({ "name": "Rand" }));
+        // Without the cut the first pair in the list wins, as on the page.
+        let all = public_graph_answer(json!({ "clickDetails": false, "layout": "coordinates" }), &[("A", graph)]);
+        assert_eq!(all["panelOptions"], json!({ "layoutPoint": "", "layoutX": "a", "layoutY": "b" }), "{all}");
+        assert_eq!(
+            all["results"]["A"]["result"]["graph"]["nodes"][1]["properties"],
+            json!({ "name": "Rand", "a": 3.0, "b": 4.0 })
+        );
+        assert_eq!(all["results"]["A"]["result"]["graph"]["nodes"][0]["properties"], json!({ "name": "Mitte" }));
+    }
+
+    #[test]
+    fn the_pick_goes_with_the_answer_so_a_size_property_does_not_change_it() {
+        let graph = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Nord", "tiefe": 500, "umsatz": 12, "gewicht": 9, "rest": 1 } },
+                   { "id": "2", "labels": [], "properties": { "name": "Sued", "tiefe": 300, "umsatz": 7, "gewicht": 4 } }]),
+            json!([]),
+        );
+        // Without names the coordinates take the first pair most nodes carry: gewicht and tiefe.
+        // The size property is a third number: the page must not pick among what is left.
+        let answer = public_graph_answer(
+            json!({ "clickDetails": false, "layout": "coordinates", "sizeBy": "umsatz" }),
+            &[("A", graph)],
+        );
+        assert_eq!(answer["panelOptions"], json!({ "layoutPoint": "", "layoutX": "gewicht", "layoutY": "tiefe" }));
+        assert_eq!(
+            answer["results"]["A"]["result"]["graph"]["nodes"][0]["properties"],
+            json!({ "name": "Nord", "gewicht": 9.0, "tiefe": 500.0, "umsatz": 12 })
+        );
+        // Other layouts and panels with details set nothing.
+        let grid = public_graph_answer(json!({ "clickDetails": false, "layout": "grid" }), &[]);
+        assert!(grid.get("panelOptions").is_none(), "{grid}");
+    }
+
+    #[test]
+    fn a_point_off_the_earth_has_no_place_on_the_map() {
+        let graph = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Raster",
+                       "pos": { "$type": "point", "srid": 7203, "x": 500, "y": 700 } } },
+                   { "id": "2", "labels": [], "properties": { "name": "Nord",
+                       "pos": { "$type": "point", "srid": 7203, "x": 9.9, "y": 53.5 } } }]),
+            json!([]),
+        );
+        let nodes = |layout: &str| {
+            let answer = public_graph_answer(
+                json!({ "clickDetails": false, "layout": layout, "layoutPoint": "pos" }),
+                &[("A", graph.clone())],
+            );
+            answer["results"]["A"]["result"]["graph"]["nodes"].clone()
+        };
+        let map = nodes("map");
+        assert_eq!(map[0]["properties"], json!({ "name": "Raster" }));
+        assert_eq!(map[1]["properties"]["pos"]["x"], 9.9);
+        // The coordinates draw any point.
+        assert_eq!(nodes("coordinates")[0]["properties"]["pos"]["x"], 500.0);
+    }
+
     #[test]
     fn kept_graph_properties_are_scalars_only() {
         let graph = json!({ "shape": "graph", "graph": {
@@ -2409,6 +2593,10 @@ mod tests {
                 "name": { "first": "Ana", "last": "Geheim" },
                 "team": { "code": "A", "budget": 100 },
                 "score": { "$type": "int64", "value": "9007199254740993", "note": "x" },
+                "kennung": { "$type": "objectId", "value": "65f0c1a2b3c4d5e6f7a8b9c0" },
+                "rang": { "$type": "decimal", "value": { "secret": "x" } },
+                "stand": { "$type": "date", "value": ["2024-01-01", "geheim"] },
+                "wert": { "$type": "float", "value": "NaN" },
                 "seit": { "$type": "date", "value": "2024-01-01", "zone": "Europe/Berlin" },
                 "tags": ["a", "b"],
                 "aktiv": true,
@@ -2416,7 +2604,8 @@ mod tests {
             "edges": [ { "id": "e", "type": "KENNT", "from": "1", "to": "1",
                          "properties": { "since": { "year": 2020, "where": "Berlin" } } } ],
             "schema": { "labels": ["Person"], "edgeTypes": ["KENNT"],
-                        "propertyKeys": { "Person": ["name", "team", "score", "seit", "tags", "aktiv", "pos"], "KENNT": ["since"] } } } });
+                        "propertyKeys": { "Person": ["name", "team", "score", "kennung", "rang", "stand", "wert", "seit", "tags", "aktiv", "pos"],
+                                          "KENNT": ["since"] } } } });
         let p = panel(json!({
             "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
             "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
@@ -2424,7 +2613,8 @@ mod tests {
                          "timeProperty": "seit", "variableProperty": "tags", "edgeWidthBy": "since",
                          "layout": "map", "layoutPoint": "pos" }
         }));
-        let response = QueryResponse { results: BTreeMap::from([("A".into(), ok(graph.clone()))]) };
+        let response =
+            QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph.clone()))]) };
         let answer = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
         let g = &answer["results"]["A"]["result"]["graph"];
         // Objects and lists go out not at all, typed numbers and times as `{$type, value}`; a point
@@ -2436,13 +2626,24 @@ mod tests {
                     "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5 } })
         );
         assert_eq!(g["edges"][0]["properties"], json!({}));
+        // A type the panel does not read, and an object or list inside a typed value, go out not at all.
+        let p = panel(json!({
+            "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+            "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
+            "options": { "clickDetails": false, "colorProperty": "kennung", "sizeBy": "rang", "timeProperty": "stand",
+                         "edgeWidthBy": "wert" }
+        }));
+        let response =
+            QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph.clone()))]) };
+        let answer = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
+        assert_eq!(answer["results"]["A"]["result"]["graph"]["nodes"][0]["properties"], json!({}), "{answer}");
         // `pos` named for colour too: the point the layout reads, not the whole value.
         let p = panel(json!({
             "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
             "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
             "options": { "clickDetails": false, "colorProperty": "pos", "layout": "map", "layoutPoint": "pos" }
         }));
-        let response = QueryResponse { results: BTreeMap::from([("A".into(), ok(graph))]) };
+        let response = QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph))]) };
         let again = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
         assert_eq!(
             again["results"]["A"]["result"]["graph"]["nodes"][0]["properties"],
@@ -2467,7 +2668,7 @@ mod tests {
             "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
             "options": options
         }));
-        let response = QueryResponse { results: BTreeMap::from([("A".into(), ok(graph))]) };
+        let response = QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph))]) };
         let shown = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
         let g = &shown["results"]["A"]["result"]["graph"];
         assert_eq!(g["edges"][0]["properties"], json!({}));
@@ -2653,7 +2854,7 @@ mod tests {
             "transformations": [ { "id": "s", "type": "keineSolcheStufe" } ]
         }));
         let frame = json!({ "shape": "frame", "frame": { "fields": [ { "name": "geheim", "type": "number", "values": [1] } ] } });
-        let response = QueryResponse { results: BTreeMap::from([("A".into(), ok(frame))]) };
+        let response = QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(frame))]) };
         let shown = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
         assert!(shown["results"]["A"].get("error").is_some(), "{shown}");
         assert!(!shown.to_string().contains("geheim"), "{shown}");

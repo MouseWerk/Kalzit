@@ -2116,7 +2116,7 @@ fn graph_on_a_map() -> Value {
     json!({ "shape": "graph", "graph": {
         "nodes": [
             { "id": "1", "labels": ["Lager"], "properties": {
-                "name": "Nord", "lat": 53.55, "lon": 9.99, "umsatz": 12, "tiefe": 500,
+                "name": "Nord", "lat": 53.55, "lon": 9.99, "umsatz": 12, "tiefe": 500, "gewicht": 9,
                 "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5, "notiz": "Tor 3 geheim" },
                 "kontakt": { "email": "lager-geheim@example.de", "gruppe": "A" } } },
             { "id": "2", "labels": ["Kunde"], "properties": {
@@ -2127,7 +2127,7 @@ fn graph_on_a_map() -> Value {
         "edges": [ { "id": "e1", "type": "BELIEFERT", "from": "1", "to": "2",
                      "properties": { "rabatt": 5, "vertrag": { "nummer": "V-geheim", "laufzeit": 2 } } } ],
         "schema": { "labels": ["Lager", "Kunde"], "edgeTypes": ["BELIEFERT"],
-                    "propertyKeys": { "Lager": ["name", "lat", "lon", "umsatz", "tiefe", "pos", "kontakt"],
+                    "propertyKeys": { "Lager": ["name", "lat", "lon", "umsatz", "tiefe", "gewicht", "pos", "kontakt"],
                                       "Kunde": ["name", "umsatz", "tiefe", "location", "kontakt"] } } } })
 }
 
@@ -2190,7 +2190,8 @@ async fn public_graphs_on_the_map_keep_only_coordinates(t: TestApp) {
                 network("point", json!({ "clickDetails": false, "layout": "map", "layoutPoint": "pos" })),
                 network("styled", json!({ "clickDetails": false, "layout": "grid", "colorProperty": "kontakt",
                                           "edgeWidthBy": "vertrag" })),
-                network("coords", json!({ "clickDetails": false, "layout": "coordinates" }))
+                network("coords", json!({ "clickDetails": false, "layout": "coordinates" })),
+                network("sized", json!({ "clickDetails": false, "layout": "coordinates", "sizeBy": "gewicht" }))
             ]
         }))
         .await;
@@ -2204,19 +2205,32 @@ async fn public_graphs_on_the_map_keep_only_coordinates(t: TestApp) {
         }
         // A colour property that holds an object goes out not at all; a text stays.
         "styled" => json!([{ "name": "Nord" }, { "name": "Anna", "kontakt": "B" }]),
+        // A size property besides: kept as it is, the pick stays and goes with the answer.
+        "sized" => json!([
+            { "name": "Nord", "tiefe": 500.0, "umsatz": 12.0, "gewicht": 9 },
+            { "name": "Anna", "tiefe": 40.0, "umsatz": 3.0 }
+        ]),
         // The coordinates without names: the pair of numbers every node carries, bare.
         _ => {
             json!([{ "name": "Nord", "tiefe": 500.0, "umsatz": 12.0 }, { "name": "Anna", "tiefe": 40.0, "umsatz": 3.0 }])
         }
     };
+    // What the server picked goes with the answer, so the page does not pick again.
+    let picked = |panel: &str| match panel {
+        "found" | "named" => json!({ "layoutPoint": "", "layoutX": "lon", "layoutY": "lat" }),
+        "point" => json!({ "layoutPoint": "pos", "layoutX": "", "layoutY": "" }),
+        "styled" => Value::Null,
+        _ => json!({ "layoutPoint": "", "layoutX": "tiefe", "layoutY": "umsatz" }),
+    };
     let check = |panel: &str, answer: &Value| {
+        assert_eq!(answer["panelOptions"], picked(panel), "{panel}: {answer}");
         let graph = &answer["results"]["A"]["result"]["graph"];
         let nodes: Vec<Value> = graph["nodes"].as_array().unwrap().iter().map(|n| n["properties"].clone()).collect();
         assert_eq!(Value::Array(nodes), expected(panel), "{panel}: {answer}");
         assert_eq!(graph["edges"][0]["properties"], json!({}), "{panel}: {answer}");
         let text = answer.to_string();
         let mut leaks = vec!["geheim", "Hauptstrasse", "street", "customer", "notiz", "rabatt", "location", "email"];
-        if panel != "coords" {
+        if !["coords", "sized"].contains(&panel) {
             leaks.extend(["umsatz", "tiefe"]);
         }
         for leak in leaks {
@@ -2226,7 +2240,7 @@ async fn public_graphs_on_the_map_keep_only_coordinates(t: TestApp) {
 
     let link = t.link(&dashboard, json!({}), &t.owner).await;
     let token = link.ok()["token"].as_str().unwrap().to_string();
-    for panel in ["found", "named", "point", "styled", "coords"] {
+    for panel in ["found", "named", "point", "styled", "coords", "sized"] {
         let r = t.visit(&format!("/dashboards/{token}/panels/{panel}/query"), Some(range(T0 - HOUR, T0))).await;
         check(panel, r.ok());
     }
@@ -2240,7 +2254,7 @@ async fn public_graphs_on_the_map_keep_only_coordinates(t: TestApp) {
         .await;
     let token = snapshot.ok()["token"].as_str().unwrap().to_string();
     let page = t.visit(&format!("/snapshots/{token}"), None).await;
-    for panel in ["found", "named", "point", "styled", "coords"] {
+    for panel in ["found", "named", "point", "styled", "coords", "sized"] {
         check(panel, &page.ok()["results"][panel]);
     }
 }

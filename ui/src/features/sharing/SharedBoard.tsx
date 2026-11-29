@@ -1,4 +1,5 @@
 import { type ReactNode, useId, useRef, useState } from "react";
+import { isRecord } from "../../api/client";
 import type {
   PublicDashboard,
   PublicPanel,
@@ -199,7 +200,7 @@ export function SharedPanelBody({
   }
   return (
     <PanelBody
-      panel={model}
+      panel={withAnswerOptions(model, response)}
       title={model.title}
       range={range}
       pending={pending}
@@ -209,6 +210,20 @@ export function SharedPanelBody({
       reader
     />
   );
+}
+
+/**
+ * The panel with the options its public answer sets laid over its own: the properties the server
+ * picked for a graph layout, so the page places nodes by them and does not pick again among what
+ * the answer kept.
+ */
+export function withAnswerOptions(
+  model: PanelModel,
+  response: QueryResponse | undefined,
+): PanelModel {
+  const set = response?.panelOptions;
+  if (set === undefined) return model;
+  return { ...model, options: { ...(isRecord(model.options) ? model.options : {}), ...set } };
 }
 
 /** The fixed variable values of a shared dashboard: readable, not changeable. */

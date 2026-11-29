@@ -171,13 +171,18 @@ property details are off (`clickDetails: false`) keeps only the node and edge pr
 options name (colour, size, edge width, time, variable) and the one each node is shown with:
 the panel's `caption` property when it has text, else the first of `name`, `title`, `label`,
 `displayName`, `caption`, `id` and `key` with text, as the panel picks it. Those properties
-keep only texts, numbers and yes/no, typed numbers and points in time as `{$type, value}`; an
-object or a list under such a name is left out. On the network panel's layouts `coordinates`
-and `map` a node also keeps the coordinates of its place and nothing around them: the
-properties the layout reads, picked for the whole result as the panel picks them (the named
-`layoutPoint`, `layoutX` and `layoutY`, else, as on the map when the named pair is off the
-earth, the panel's own choice), as bare numbers or a point `{$type, srid, x, y}`. Hierarchy and
-path panels and other layouts keep no place. The graph's schema lists only the properties left. A step that fails, or does not even parse,
+keep only texts, numbers and yes/no, and the typed values the panel reads (`int64`, `decimal`,
+`date`, `dateTime`, `localDateTime`) as `{$type, value}`; an object or a list, another typed
+value, or a typed value holding an object or list, is left out. On the network panel's layouts
+`coordinates` and `map` a node also keeps the coordinates of its place and nothing around them:
+the properties the layout reads, picked as the panel picks them over the nodes it draws (the
+results in the order of the queries, a repeated node taking the later values, cut to
+`nodeLimit`; the named `layoutPoint`, `layoutX` and `layoutY`, else, as on the map when the
+named pair is off the earth, the panel's own choice), as bare numbers or a point
+`{$type, srid?, x, y}`; on the map only a point on the earth. The answer names the pick in
+`panelOptions` (`layoutPoint`, `layoutX`, `layoutY`), which the page lays over the panel's
+options, so it does not pick again among what is left. Hierarchy and path panels and other
+layouts keep no place. The graph's schema lists only the properties left. A step that fails, or does not even parse,
 answers the neutral error instead of being skipped. Answers keep their shape (`frame`, `documents`, `graph`, `trace`) but lose the
 executed statement, paging cursors, notices and step reports; a failed query answers only its
 code (`datasource_error`, also for a failed step, or `query_timeout`) with the message "the

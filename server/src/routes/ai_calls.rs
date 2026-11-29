@@ -378,7 +378,7 @@ async fn summarize_run(state: &AppState, ctx: &OrgCtx, caller: &Caller, run: Sum
     let order: Vec<String> = run.items.iter().map(|i| i.ref_id.clone()).collect();
     let queries: BTreeMap<String, (String, Value)> =
         run.items.iter().map(|i| (i.ref_id.clone(), (i.datasource_id.clone(), i.query.clone()))).collect();
-    let QueryResponse { mut results } = run_queries_with(
+    let QueryResponse { mut results, .. } = run_queries_with(
         state,
         ctx,
         run.items,

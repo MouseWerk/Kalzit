@@ -29,6 +29,7 @@ import {
   toDateInput,
   windowMargin,
 } from "./model";
+import { withAnswerOptions } from "./SharedBoard";
 import { FAKE_TOKEN, fakeLink, fakePublicDashboard, fakeSnapshot } from "./test/fakeSharing";
 
 const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
@@ -92,6 +93,29 @@ beforeAll(async () => {
 });
 
 describe("sharing model", () => {
+  it("lays the options a public answer sets over the panel's own", () => {
+    const panel = {
+      id: "p",
+      type: "network",
+      title: "Lager",
+      options: { layout: "coordinates", sizeBy: "gewicht", layoutX: "alt" },
+    } as unknown as PanelModel;
+    expect(withAnswerOptions(panel, undefined)).toBe(panel);
+    expect(withAnswerOptions(panel, { results: {} })).toBe(panel);
+    const set = withAnswerOptions(panel, {
+      results: {},
+      panelOptions: { layoutPoint: "", layoutX: "tiefe", layoutY: "umsatz" },
+    });
+    expect(set.options).toEqual({
+      layout: "coordinates",
+      sizeBy: "gewicht",
+      layoutPoint: "",
+      layoutX: "tiefe",
+      layoutY: "umsatz",
+    });
+    expect(panel.options).toEqual({ layout: "coordinates", sizeBy: "gewicht", layoutX: "alt" });
+  });
+
   it("offers expiries within the server's longest, which is always a choice", () => {
     expect(expiryChoices(365)).toEqual([1, 7, 30, 90, 180, 365]);
     expect(expiryChoices(14)).toEqual([1, 7, 14]);

@@ -736,7 +736,7 @@ async fn run_query(scope: &ToolScope<'_>, args: &Value) -> ApiResult<ToolRecord>
     };
     let items = vec![item];
     crate::datasources::check_items(&items)?;
-    let QueryResponse { mut results } = run_queries_cached(
+    let QueryResponse { mut results, .. } = run_queries_cached(
         scope.state,
         scope.ctx,
         items,
@@ -971,7 +971,7 @@ async fn run_panel(scope: &ToolScope<'_>, args: &Value) -> ApiResult<ToolRecord>
     };
     // The panel's query options bound the run as every run of the panel (`query::PanelLimits`).
     let (interval_ms, max_data_points) = run.limits.apply(range, None, None);
-    let QueryResponse { mut results } = run_queries_cached(
+    let QueryResponse { mut results, .. } = run_queries_cached(
         scope.state,
         scope.ctx,
         items,

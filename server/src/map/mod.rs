@@ -886,6 +886,10 @@ mod tests {
         }
         assert_eq!(held.len(), MAX_FETCHES - FETCHES_KEPT_FOR_USERS, "links take only their share");
         assert_eq!(map.fetches.available_permits(), FETCHES_KEPT_FOR_USERS);
+        // The next link waited in vain and gave its own place back.
+        assert_eq!(map.link_fetches.available_permits(), 0);
+        let next = format!("link:{}", MAX_FETCHES - FETCHES_KEPT_FOR_USERS);
+        assert_eq!(map.requester_slots(&next).available_permits(), MAX_FETCHES_PER_REQUESTER);
         // Signed-in people still get the places kept for them.
         let mut users = Vec::new();
         for user in 0..FETCHES_KEPT_FOR_USERS {
