@@ -4,6 +4,7 @@ import { isApiError, request } from "../../../api/client";
 import { errorReason, reasonText } from "../../../features/datasources/reasons";
 import { useI18n } from "../../../i18n/i18n";
 import { isComposingKey } from "../../../lib/ime";
+import { useEscapeLayer } from "../../../lib/layers";
 import { readPreference, writePreference } from "../../../lib/storage";
 import { shortcutSpoken } from "../../../shortcuts/registry";
 import type { Emphasis } from "../drawing";
@@ -402,6 +403,15 @@ function PathMenu({
       </label>
     </div>
   );
+}
+
+/**
+ * Escape closes the answer while the panel has the focus (board Graph082, frame 20). Opened after
+ * the selection it was asked about, its layer sits above the one that clears that selection, so
+ * the first Escape closes the answer and the second clears the selection.
+ */
+export function useAnswerEscape(focused: boolean, quick: QuickActions | null): void {
+  useEscapeLayer(focused && quick !== null && quick.state !== null, () => quick?.close());
 }
 
 /** The buttons that start a quick action, by what is chosen (board Graph082, frame 8). */

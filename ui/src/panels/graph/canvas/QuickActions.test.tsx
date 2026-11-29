@@ -1,12 +1,14 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../api/client";
 import type { GraphSet } from "../../../api/generated/shapes";
 import { loadAreas } from "../../../i18n/i18n";
+import { useEscapeLayer } from "../../../lib/layers";
 import { buildGraphModel } from "../model";
 import { allVisible, buildView } from "../view";
-import { QuickBar, QuickSheet, useQuickActions } from "./QuickActions";
+import { QuickBar, QuickSheet, useAnswerEscape, useQuickActions } from "./QuickActions";
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock("../../../api/client", async (original) => ({
@@ -291,5 +293,65 @@ describe("quick actions on the canvas", () => {
         screen.getByText("The analysis did not come through. Try again in a moment."),
       ).toBeTruthy(),
     );
+  });
+});
+
+/** The canvas with a selection that Escape clears, as the graph panel has it (GraphPanel.tsx). */
+function SelectingCanvas() {
+  const model = buildGraphModel([GRAPH], { nodeLimit: 100, caption: "name" });
+  const view = buildView(model, {
+    sizes: new Float32Array(3).fill(10),
+    widths: new Float32Array(2).fill(1),
+    groups: new Int32Array(3),
+    cluster: false,
+    open: new Set(),
+    clusterCaption: (label) => label,
+    unlabelled: "",
+  });
+  const [chosen, setChosen] = useState(["a", "b"]);
+  const quick = useQuickActions({
+    orgId: "o1",
+    model,
+    view,
+    visibility: allVisible(view),
+    announce: () => undefined,
+  });
+  useEscapeLayer(chosen.length > 0, () => setChosen([]), { blocking: false });
+  useAnswerEscape(true, quick);
+  if (quick === null) return null;
+  return (
+    <>
+      <QuickBar quick={quick} chosen={chosen} caption={(id) => id} />
+      <QuickSheet quick={quick} model={model} onSelect={() => undefined} onOnly={() => undefined} />
+      <output data-testid="chosen">{chosen.join(",")}</output>
+    </>
+  );
+}
+
+describe("Escape with an answer open", () => {
+  it("closes the answer first and clears the selection with the second press", async () => {
+    request.mockResolvedValueOnce({
+      results: [
+        {
+          id: "path",
+          ranIn: "server",
+          paths: [{ nodes: ["a", "c", "b"], edges: ["e1", "e2"] }],
+          summary: {
+            key: "analysis.summary.paths",
+            values: { paths: 1, edges: 2, from: "Anna", to: "Ben" },
+          },
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<SelectingCanvas />);
+    await user.click(screen.getByRole("button", { name: "Find path" }));
+    await user.click(screen.getByRole("button", { name: "Shortest path" }));
+    expect(await screen.findByText(/1 paths, the first with 2 edges/)).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByText(/1 paths, the first with 2 edges/)).toBeNull());
+    expect(screen.getByTestId("chosen").textContent).toBe("a,b");
+    await user.keyboard("{Escape}");
+    expect(screen.getByTestId("chosen").textContent).toBe("");
   });
 });

@@ -54,7 +54,7 @@ import {
   MINIMAP_WIDTH,
   Minimap,
 } from "./canvas/Minimap";
-import { QuickBar, QuickSheet, useQuickActions } from "./canvas/QuickActions";
+import { QuickBar, QuickSheet, useAnswerEscape, useQuickActions } from "./canvas/QuickActions";
 import { adopted, topProperty, topStep } from "./canvas/quickSteps";
 import { SearchBox } from "./canvas/SearchBox";
 import { DEFAULT_SCOPE, type SearchHit, type SearchScope, searchGraph } from "./canvas/search";
@@ -670,9 +670,8 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
       } else setEdgeWalk(null);
     },
   );
-  // The quick actions' answer closes before the selection it was asked about (board Graph082,
-  // frame 20): opened after that selection, its layer sits above the one that clears it.
-  useEscapeLayer(focused && quick !== null && quick.state !== null, () => quick?.close());
+  // The quick actions' answer closes before the selection it was asked about.
+  useAnswerEscape(focused, quick);
 
   // The viewer's own pins and selection of this dashboard panel, kept on the server. The panel
   // editor's preview never reads or writes it: there, pins are the panel's own.

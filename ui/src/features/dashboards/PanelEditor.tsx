@@ -15,12 +15,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { ResultUse } from "../../analysis/AlgoOutcome";
-import {
-  graphStepsByQuery,
-  namedInputs,
-  runPanelSteps,
-  useAnalysisCalendar,
-} from "../../analysis/panel";
+import { namedInputs, runPanelSteps, useAnalysisCalendar } from "../../analysis/panel";
 import { StepsEditor } from "../../analysis/StepsEditor";
 import { asSteps, type StepKind, stepFrames, withUnknown } from "../../analysis/steps";
 import { isRecord } from "../../api/client";
@@ -100,6 +95,7 @@ import {
 } from "./model";
 import { PanelBody } from "./PanelCard";
 import { PanelExtras, type PanelExtrasPart, panelExtrasProblem } from "./PanelExtras";
+import { previewRoute, serverStepsKey } from "./previewRoute";
 import { QueryOptions } from "./QueryOptions";
 import { queryStats } from "./queryStats";
 import { documentsOf, type TargetOutcome } from "./results";
@@ -305,14 +301,30 @@ export function PanelEditor({
   const deferredSteps = useDeferredValue(steps);
   // The stored panel's route runs its stored queries and the stored steps that run with them
   // (graph, trace and algorithm steps); another query or another such step runs as a draft.
-  const unchanged = useMemo(
+  const storedSide = useMemo(
     () =>
-      stored !== undefined &&
-      JSON.stringify(preview.targets) === JSON.stringify(stored.targets) &&
-      JSON.stringify([...graphStepsByQuery(asSteps(deferredSteps))]) ===
-        JSON.stringify([...graphStepsByQuery(asSteps(stored.transformations))]),
-    [stored, preview.targets, deferredSteps],
+      stored === undefined
+        ? undefined
+        : { targets: stored.targets, stepsKey: serverStepsKey(stored.transformations) },
+    [stored],
   );
+  // A draft runs on the free route, which needs query rights on every source of its queries.
+  const mayRunDraft = useMemo(
+    () =>
+      preview.targets.every((target) => {
+        const source = datasources.data?.find((d) => d.id === target.datasourceId);
+        return source === undefined
+          ? permissions.has("datasources:query")
+          : sourceAccess(source.access, permissions).query;
+      }),
+    [preview.targets, datasources.data, permissions],
+  );
+  const route = useMemo(
+    () => previewRoute(storedSide, { targets: preview.targets, steps: deferredSteps }, mayRunDraft),
+    [storedSide, preview.targets, deferredSteps, mayRunDraft],
+  );
+  const unchanged = route.source === "stored";
+  const stepsAfterSave = route.afterSave;
   // Only what the drawing reads: typing a title or a link leaves the preview alone.
   const { id, type, options, fieldConfig, grid, maxDataPoints, minInterval } = look;
   const previewPanel = useMemo(
@@ -874,6 +886,7 @@ export function PanelEditor({
             hidden={hiddenKey}
             inputs={inputs}
             run={stepsRun}
+            afterSave={stepsAfterSave}
             onUseResult={STYLED_GRAPH_PANELS.has(look.type) ? useResult : undefined}
             kindOf={(refId) => {
               const target = preview.targets.find((x) => x.refId === refId);
@@ -1091,9 +1104,12 @@ function StepsTab({
   inputs,
   run,
   kindOf,
+  afterSave = false,
   onUseResult,
 }: {
   steps: unknown[];
+  /** New server steps that only run once the panel is saved (no query rights for a draft). */
+  afterSave?: boolean;
   /** The hidden queries' refIds, one per line. */
   hidden: string;
   onChange: (steps: ReturnType<typeof asSteps>) => void;
@@ -1114,6 +1130,11 @@ function StepsTab({
           {t("dashboards.editor.stepsReadHidden", { refIds: reading.join(", ") })}
         </p>
       )}
+      {afterSave ? (
+        <p className="field__hint panel-editor__note" role="status">
+          {t("dashboards.editor.stepsAfterSave")}
+        </p>
+      ) : null}
       <StepsEditor
         steps={list}
         onChange={onChange}
