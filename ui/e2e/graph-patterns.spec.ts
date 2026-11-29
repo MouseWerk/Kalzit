@@ -11,6 +11,18 @@ import { expect, signIn, signInOwner, test } from "./support/test";
  * of the graph spec (e2e/fixtures/graph-shop.cypher): 5 customers, 8 orders, 4 products.
  */
 
+/**
+ * What Chromium's software WebGL reports while Sigma draws a result (as in graph.spec.ts): a
+ * performance note of the driver, not an error; everything else on the console still fails.
+ */
+const SIGMA_WEBGL_NOTICES = [
+  /^warning: \[\.WebGL-0x[0-9a-f]+\]GL Driver Message \(OpenGL, Performance, GL_CLOSE_PATH_NV, High\): GPU stall due to ReadPixels/,
+];
+
+test.beforeEach(({ consoleGuard }) => {
+  for (const notice of SIGMA_WEBGL_NOTICES) consoleGuard.allow(notice);
+});
+
 /** Each step gets its own limit, so a failure names the step instead of the test's timeout. */
 const STEP_MS = 15_000;
 
@@ -160,12 +172,12 @@ test.describe("Neo4j patterns", () => {
     await expect(page.getByText(t("graphPatterns.template.first"))).toBeVisible({
       timeout: STEP_MS,
     });
-    await page.getByRole("button", { name: t("graphPatterns.template.run") }).click();
+    await page.getByRole("button", { name: t("graphPatterns.template.run"), exact: true }).click();
     await expect(
       page.getByText(t("graphPatterns.template.missing", { name: "Customer" })),
     ).toBeVisible();
     await page.getByRole("textbox", { name: "Customer" }).fill("Ana");
-    await page.getByRole("button", { name: t("graphPatterns.template.run") }).click();
+    await page.getByRole("button", { name: t("graphPatterns.template.run"), exact: true }).click();
     await expect(page.getByRole("heading", { name: "Orders of Ana" })).toBeVisible({
       timeout: STEP_MS,
     });
@@ -180,7 +192,10 @@ test.describe("Neo4j patterns", () => {
     expect(await seriousViolations(page)).toEqual([]);
     // "Gespeichert" lists search templates on their own, with what they ask for.
     await page.goto("/explore/saved?templates=true", { timeout: STEP_MS });
-    const row = page.getByRole("row", { name: /Orders of \$customer/ });
+    // This worker's template (each worker saves its own in beforeAll).
+    const row = page
+      .getByRole("row")
+      .filter({ has: page.locator(`a[href$="/explore/saved/${templateId}"]`) });
     await expect(row).toContainText(t("graphPatterns.saved.template"), { timeout: STEP_MS });
     await expect(row).toContainText(t("graphPatterns.saved.inputs", { inputs: "Customer" }));
   });

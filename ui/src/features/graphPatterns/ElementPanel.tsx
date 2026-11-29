@@ -242,45 +242,44 @@ function NodeFields({
         onPaste={onPaste}
       />
       <IdsField pattern={pattern} node={node} onChange={onChange} onPaste={onPaste} />
-      {others.length === 0 && pattern.nodes.length > 0 ? null : (
-        <div className="field">
-          <label className="field__label" htmlFor={`${id}-edge`}>
-            {t("graphPatterns.panel.addEdge")}
-          </label>
-          <div className="pattern-panel__row">
-            <Select id={`${id}-edge`} value={target} onChange={setTarget}>
-              <option value="">{t("graphPatterns.panel.toNewNode")}</option>
-              {others.map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.id}
-                </option>
-              ))}
-            </Select>
-            <button
-              type="button"
-              className="button button--secondary button--small"
-              onClick={() => {
-                let next = pattern;
-                let to = target;
-                if (to === "" || nodeById(next, to) === undefined) {
-                  const added = addNode(next);
-                  next = added.pattern;
-                  to = added.id;
-                }
-                const edge = addEdge(next, node.id, to);
-                onChange(
-                  edge.pattern,
-                  { kind: "edge", id: edge.id },
-                  t("graphPatterns.announce.edgeAdded", { id: edge.id, from: node.id, to }),
-                );
-                setTarget("");
-              }}
-            >
-              {t("graphPatterns.panel.addEdgeButton")}
-            </button>
-          </div>
+      {/* Always there: with no other node yet, the edge goes to a new one. */}
+      <div className="field">
+        <label className="field__label" htmlFor={`${id}-edge`}>
+          {t("graphPatterns.panel.addEdge")}
+        </label>
+        <div className="pattern-panel__row">
+          <Select id={`${id}-edge`} value={target} onChange={setTarget}>
+            <option value="">{t("graphPatterns.panel.toNewNode")}</option>
+            {others.map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.id}
+              </option>
+            ))}
+          </Select>
+          <button
+            type="button"
+            className="button button--secondary button--small"
+            onClick={() => {
+              let next = pattern;
+              let to = target;
+              if (to === "" || nodeById(next, to) === undefined) {
+                const added = addNode(next);
+                next = added.pattern;
+                to = added.id;
+              }
+              const edge = addEdge(next, node.id, to);
+              onChange(
+                edge.pattern,
+                { kind: "edge", id: edge.id },
+                t("graphPatterns.announce.edgeAdded", { id: edge.id, from: node.id, to }),
+              );
+              setTarget("");
+            }}
+          >
+            {t("graphPatterns.panel.addEdgeButton")}
+          </button>
         </div>
-      )}
+      </div>
       <NameField
         pattern={pattern}
         current={node.id}
