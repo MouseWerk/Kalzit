@@ -53,6 +53,16 @@ pub const MAX_PER_VISITOR: u32 = 600;
 /// further one waits `TOKEN_THROTTLE` first: never refused, so a flood cannot take a link
 /// offline, but slowed.
 pub const SOFT_MAX_PER_TOKEN: u32 = 6_000;
+/// Requests for map images and map information one client address may make to one existing
+/// token in `RATE_WINDOW_SECS`: a bucket of their own, so a map that pans does not use up the
+/// page budget of `MAX_PER_VISITOR`. What reaches the map service is capped per link besides
+/// (`map::MAX_FETCHES_PER_VIEWER`).
+pub const MAX_MAP_PER_VISITOR: u32 = 3_000;
+/// How long a link found to show a map is taken as such without checking it again: map images
+/// come in dozens per view. A revoked or suspended link stops serving them within this time.
+pub const MAP_LINK_TTL_MS: i64 = 5_000;
+/// Links kept as showing a map at once; more start the list afresh.
+const MAX_MAP_LINKS: usize = 10_000;
 pub const TOKEN_THROTTLE: std::time::Duration = std::time::Duration::from_millis(500);
 pub const RATE_WINDOW_SECS: u64 = 60;
 /// How long the answer a visitor got for a panel is reused for the same range.
@@ -100,6 +110,10 @@ const UNAVAILABLE: &str = "this shared dashboard is not available";
 pub struct Sharing {
     unknown: RateLimiter,
     visitors: RateLimiter,
+    /// Map images and map information per address and token (`MAX_MAP_PER_VISITOR`).
+    map_visitors: RateLimiter,
+    /// Links lately found to show a map, by token hash: when and the link's id.
+    map_links: std::sync::Mutex<HashMap<String, (i64, String)>>,
     tokens: RateLimiter,
     shown: std::sync::Mutex<ShownCache>,
     /// Panel steps run for visitors at the same time; further runs wait for a slot.
@@ -154,6 +168,8 @@ impl Default for Sharing {
         Self {
             unknown: RateLimiter::new(MAX_UNKNOWN_PER_ADDRESS, RATE_WINDOW_SECS, Capacity::LARGE),
             visitors: RateLimiter::new(MAX_PER_VISITOR, RATE_WINDOW_SECS, Capacity::LARGE),
+            map_visitors: RateLimiter::new(MAX_MAP_PER_VISITOR, RATE_WINDOW_SECS, Capacity::LARGE),
+            map_links: std::sync::Mutex::default(),
             tokens: RateLimiter::new(SOFT_MAX_PER_TOKEN, RATE_WINDOW_SECS, Capacity::LARGE),
             shown: std::sync::Mutex::default(),
             steps: std::sync::Arc::new(tokio::sync::Semaphore::new(slots.max(1))),
@@ -257,6 +273,32 @@ impl Sharing {
             tokio::time::sleep(TOKEN_THROTTLE).await;
         }
         Ok(())
+    }
+
+    /// `admit_known` for map images and map information: their own bucket per address and token,
+    /// and no part in the token's soft limit (the map service is capped per link besides).
+    pub fn admit_known_map(&self, state: &AppState, info: &RequestInfo, hash: &str) -> ApiResult<()> {
+        let (address, network) = address_keys(info);
+        let key = format!("{address}|{hash}");
+        self.map_visitors.try_count(&key, &network, state.clock.monotonic_ms()).map_err(rate_limited)?;
+        Ok(())
+    }
+
+    /// The link id of a token hash found lately to show a map (`MAP_LINK_TTL_MS`).
+    pub fn map_link(&self, hash: &str, mono_ms: i64) -> Option<String> {
+        let links = self.map_links.lock_or_recover();
+        links.get(hash).filter(|(at, _)| mono_ms - at < MAP_LINK_TTL_MS).map(|(_, id)| id.clone())
+    }
+
+    pub fn remember_map_link(&self, hash: &str, link_id: &str, mono_ms: i64) {
+        let mut links = self.map_links.lock_or_recover();
+        if links.len() >= MAX_MAP_LINKS {
+            links.retain(|_, (at, _)| mono_ms - *at < MAP_LINK_TTL_MS);
+            if links.len() >= MAX_MAP_LINKS {
+                links.clear();
+            }
+        }
+        links.insert(hash.to_string(), (mono_ms, link_id.to_string()));
     }
 
     /// The answer a visitor got for `key` lately, as the JSON text sent, when it was made under
@@ -836,12 +878,35 @@ pub enum Linked {
     Analysis,
 }
 
-/// Panel types that draw a graph; without property details (`clickDetails: false`) they show
-/// only the properties their options name.
-const GRAPH_PANELS: &[&str] = &["network", "hierarchy", "path"];
+/// Panel types that draw a graph; their public answers hold only what they draw (`Cut`). Network
+/// and hierarchy panels without property details (`clickDetails: false`) show only the properties
+/// their options name; a path panel has no such option and shows its nodes' and edges'
+/// properties (`PathPanel`), so it is not pruned by it.
+const GRAPH_PANELS: &[&str] = &[crate::map::NETWORK_PANEL, HIERARCHY_PANEL, PATH_PANEL];
+const HIERARCHY_PANEL: &str = "hierarchy";
+/// The graph panel that lists paths; it has no node limit of its own.
+const PATH_PANEL: &str = "path";
+/// The paths a path panel lists at most; it counts the others (`MAX_PATHS` in
+/// `ui/src/panels/path/PathPanel.tsx`).
+const MAX_SHOWN_PATHS: usize = 50;
 /// Options of a graph panel that name a node or edge property (the caption is picked per node,
 /// `caption_of`).
 const PROPERTY_OPTIONS: &[&str] = &["colorProperty", "sizeBy", "edgeWidthBy", "timeProperty", "variableProperty"];
+/// The layouts of the network panel that place nodes by their own values (`layoutX`, `layoutY`,
+/// `layoutPoint`, else a choice of their own); no other layout or panel keeps a place.
+const COORDINATES_LAYOUT: &str = "coordinates";
+const MAP_LAYOUT: &str = "map";
+/// Number properties tried as a pair when the panel names none (`PAIR_CANDIDATES` in
+/// `ui/src/panels/graph/layouts/inputs.ts`).
+const LAYOUT_PAIR_CANDIDATES: usize = 8;
+/// Typed values a public answer keeps as `{$type, value}`: the numbers and points in time the
+/// panel reads for colour, size, width and time (`readNumber`: `int64`, `decimal`;
+/// `TEMPORAL_TYPES` of `readTime`: `date`, `dateTime`, `localDateTime`, in
+/// `ui/src/panels/graph/adapter.ts`). Every other typed value is left out.
+const SCALAR_TYPES: &[&str] = &["int64", "decimal", "date", "dateTime", "localDateTime"];
+/// The nodes a graph panel draws at most (`nodeLimit`; `DEFAULT_NODE_LIMIT`, `MAX_NODE_LIMIT` in
+/// `ui/src/panels/graph/options.ts`).
+const DEFAULT_NODE_LIMIT: u64 = 5_000;
 /// The properties a node is shown with when its caption property has no text, the first one with
 /// (`CAPTION_KEYS` in `ui/src/panels/graph/adapter.ts`).
 const CAPTION_KEYS: &[&str] = &["name", "title", "label", "displayName", "caption", "id", "key"];
@@ -950,7 +1015,7 @@ fn graph_items(response: &QueryResponse) -> usize {
 /// The neutral error for every shown query of `panel`.
 fn failed(panel: &model::Panel) -> QueryResponse {
     let results = panel.targets.iter().filter(|t| !t.hide).map(|t| (t.ref_id.clone(), neutral_failure())).collect();
-    QueryResponse { results }
+    QueryResponse { results, panel_options: None }
 }
 
 fn neutral_failure() -> QueryOutcome {
@@ -1023,13 +1088,88 @@ fn shown(
     }
     results.extend(errors);
     results.retain(|name, _| !hidden.contains(name.as_str()));
-    if GRAPH_PANELS.contains(&panel.kind.as_str()) && panel.options.get("clickDetails") == Some(&Value::Bool(false)) {
-        let named: BTreeSet<&str> =
-            PROPERTY_OPTIONS.iter().filter_map(|k| panel.options.get(*k)?.as_str()).filter(|v| !v.is_empty()).collect();
-        let caption = panel.options.get("caption").and_then(Value::as_str).unwrap_or_default();
-        for outcome in results.values_mut() {
-            if let QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. } = outcome {
-                prune_graph(graph, &named, caption);
+    let mut panel_options = None;
+    if GRAPH_PANELS.contains(&panel.kind.as_str()) {
+        // The nodes the panel draws, as the page puts them together (`buildGraphModel`): only
+        // they and the edges between them go out.
+        // A path panel has no node limit of its own and draws up to `MAX_NODE_LIMIT`
+        // (`ui/src/panels/path/PathPanel.tsx`).
+        let limit = if panel.kind == PATH_PANEL {
+            u64::from(crate::dashboards::panel_options::MAX_NODE_LIMIT)
+        } else {
+            panel.options.get("nodeLimit").and_then(Value::as_u64).unwrap_or(DEFAULT_NODE_LIMIT)
+        };
+        let order: Vec<&str> = panel
+            .targets
+            .iter()
+            .filter(|t| {
+                matches!(
+                    results.get(&t.ref_id),
+                    Some(QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { .. }, .. })
+                )
+            })
+            .map(|t| t.ref_id.as_str())
+            .collect();
+        let drawn = {
+            let graphs: Vec<&crate::shapes::GraphSet> = order
+                .iter()
+                .filter_map(|name| match results.get(*name) {
+                    Some(QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. }) => Some(graph),
+                    _ => None,
+                })
+                .collect();
+            drawn_nodes(&graphs, usize::try_from(limit).unwrap_or(usize::MAX))
+        };
+        let mut plan: HashMap<(usize, String), BTreeMap<String, Value>> = HashMap::new();
+        if panel.kind != PATH_PANEL && panel.options.get("clickDetails") == Some(&Value::Bool(false)) {
+            let option = |k: &str| panel.options.get(k).and_then(Value::as_str).unwrap_or_default();
+            let named: BTreeSet<&str> = PROPERTY_OPTIONS.iter().map(|k| option(k)).filter(|v| !v.is_empty()).collect();
+            let caption = option("caption");
+            // A node keeps only the coordinates of its place, never the object around them: on
+            // the network panel's layouts that place nodes by their values, the properties the
+            // layout reads as the app picks them (`coordinateChoice`, `mapChoice` in
+            // `ui/src/panels/graph/layouts/inputs.ts`), as bare numbers or points.
+            let layout = if panel.kind == crate::map::NETWORK_PANEL { option("layout") } else { "" };
+            let settings = LayoutSettings { x: option("layoutX"), y: option("layoutY"), point: option("layoutPoint") };
+            let nodes: Vec<&BTreeMap<String, Value>> = drawn.iter().map(|node| &node.properties).collect();
+            let choice = match layout {
+                COORDINATES_LAYOUT => coordinate_choice(&nodes, &settings),
+                MAP_LAYOUT => map_choice(&nodes, &settings),
+                _ => None,
+            };
+            if let Some(choice) = &choice {
+                plan = choice.plan(&drawn, layout == MAP_LAYOUT);
+                // The page places the nodes by what was picked here and does not pick again among
+                // what is left (a size property is a number too); nothing when no node has a place.
+                if !plan.is_empty() {
+                    panel_options = Some(choice.options());
+                }
+            }
+            for (index, name) in order.iter().enumerate() {
+                if let Some(QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. }) =
+                    results.get_mut(*name)
+                {
+                    let keep_place = |id: &str| plan.get(&(index, id.to_string())).cloned().unwrap_or_default();
+                    prune_graph(graph, &named, caption, keep_place);
+                }
+            }
+        }
+        let ids: BTreeSet<String> = drawn.iter().map(|node| node.id.clone()).collect();
+        let cut = {
+            let graphs: Vec<&crate::shapes::GraphSet> = order
+                .iter()
+                .filter_map(|name| match results.get(*name) {
+                    Some(QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. }) => Some(graph),
+                    _ => None,
+                })
+                .collect();
+            Cut::of(&graphs, ids, panel.kind == PATH_PANEL)
+        };
+        for (index, name) in order.iter().enumerate() {
+            if let Some(QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. }) =
+                results.get_mut(*name)
+            {
+                cut.apply(graph, index);
             }
         }
     }
@@ -1047,7 +1187,7 @@ fn shown(
             }
         }
     }
-    QueryResponse { results }
+    QueryResponse { results, panel_options }
 }
 
 /// Whether a property shows as text in a caption (`propertyText` in the UI gives no text for
@@ -1067,17 +1207,154 @@ fn caption_of<'a>(properties: &'a BTreeMap<String, Value>, caption: &str) -> Opt
         .or_else(|| CAPTION_KEYS.iter().find_map(|k| with_text(k)))
 }
 
-/// Keeps the properties `named` and the one each node is shown with (`caption_of`); the schema
-/// lists only what is left.
-fn prune_graph(graph: &mut crate::shapes::GraphSet, named: &BTreeSet<&str>, caption: &str) {
+/// Reduces kept properties to what a panel reads from them: texts, numbers and yes/no as they
+/// are, typed numbers and points in time (`SCALAR_TYPES`) as `{$type, value}`; an object or a
+/// list (a name made of parts, a whole address) is left out.
+fn keep_scalars(properties: &mut BTreeMap<String, Value>) {
+    properties.retain(|_, v| match v {
+        Value::String(_) | Value::Number(_) | Value::Bool(_) => true,
+        Value::Object(o) => {
+            let typed = o.get("$type").and_then(Value::as_str).filter(|t| SCALAR_TYPES.contains(t)).map(str::to_string);
+            match (typed, o.get("value").cloned()) {
+                (Some(t), Some(value @ (Value::String(_) | Value::Number(_)))) => {
+                    *v = serde_json::json!({ "$type": t, "value": value });
+                    true
+                }
+                _ => false,
+            }
+        }
+        _ => false,
+    });
+}
+
+/// Keeps the properties `named` and the one each node is shown with (`caption_of`) as scalars
+/// (`keep_scalars`), plus what `also` gives; the schema lists only what is left.
+fn prune_graph(
+    graph: &mut crate::shapes::GraphSet,
+    named: &BTreeSet<&str>,
+    caption: &str,
+    also: impl Fn(&str) -> BTreeMap<String, Value>,
+) {
     for node in &mut graph.nodes {
         let shown = caption_of(&node.properties, caption).map(str::to_string);
+        let extra = also(&node.id);
         node.properties.retain(|k, _| named.contains(k.as_str()) || shown.as_deref() == Some(k.as_str()));
+        keep_scalars(&mut node.properties);
+        // What a layout reads in its own form; a value kept above under the same name is a
+        // scalar by now and stays as it is.
+        for (k, v) in extra {
+            node.properties.entry(k).or_insert(v);
+        }
     }
     for edge in &mut graph.edges {
         edge.properties.retain(|k, _| named.contains(k.as_str()));
+        keep_scalars(&mut edge.properties);
     }
     prune_schema(graph);
+}
+
+/// What of a graph panel's results the page shows, worked out over all of them as
+/// `buildGraphModel` puts them together: the drawn nodes (`drawn_nodes`), and each edge once, in
+/// the place of its first copy with the content of its last (`Map.set` keeps the first place),
+/// when both ends of the last copy are drawn. A path panel shows only its first
+/// `MAX_SHOWN_PATHS` paths: their nodes and edges and the ends of those edges.
+struct Cut {
+    /// The nodes that go out.
+    nodes: BTreeSet<String>,
+    edges: HashMap<String, EdgeSlot>,
+    /// For a path panel, the paths each result keeps whole; `None` for other panels, which show
+    /// no paths.
+    paths: Option<Vec<usize>>,
+}
+
+/// Where an edge goes out: the place of its first copy (result, position), the content of its
+/// last, and whether it goes out at all.
+struct EdgeSlot {
+    first: (usize, usize),
+    last: crate::shapes::Edge,
+    out: bool,
+}
+
+impl Cut {
+    fn of(graphs: &[&crate::shapes::GraphSet], drawn: BTreeSet<String>, path_panel: bool) -> Self {
+        let mut edges: HashMap<String, EdgeSlot> = HashMap::new();
+        for (index, graph) in graphs.iter().enumerate() {
+            for (position, edge) in graph.edges.iter().enumerate() {
+                edges.entry(edge.id.clone()).and_modify(|slot| slot.last = edge.clone()).or_insert_with(|| EdgeSlot {
+                    first: (index, position),
+                    last: edge.clone(),
+                    out: false,
+                });
+            }
+        }
+        for slot in edges.values_mut() {
+            slot.out = drawn.contains(&slot.last.from) && drawn.contains(&slot.last.to);
+        }
+        if !path_panel {
+            return Self { nodes: drawn, edges, paths: None };
+        }
+        // The shown paths across the results in order; a step of a path the page cannot find
+        // shows as its bare id, so a path is never left out for it.
+        let mut budget = MAX_SHOWN_PATHS;
+        let mut kept = Vec::with_capacity(graphs.len());
+        let mut on_paths: BTreeSet<&str> = BTreeSet::new();
+        let mut path_edges: BTreeSet<&str> = BTreeSet::new();
+        for graph in graphs {
+            let shown = graph.paths.as_deref().unwrap_or_default();
+            let take = shown.len().min(budget);
+            budget -= take;
+            kept.push(take);
+            for path in &shown[..take] {
+                on_paths.extend(path.nodes.iter().map(String::as_str));
+                path_edges.extend(path.edges.iter().map(String::as_str));
+            }
+        }
+        let mut nodes: BTreeSet<String> =
+            on_paths.into_iter().filter(|id| drawn.contains(*id)).map(str::to_string).collect();
+        for (id, slot) in &mut edges {
+            slot.out &= path_edges.contains(id.as_str());
+            if slot.out {
+                // The page reads an edge's direction from its ends.
+                nodes.insert(slot.last.from.clone());
+                nodes.insert(slot.last.to.clone());
+            }
+        }
+        Self { nodes, edges, paths: Some(kept) }
+    }
+
+    /// Leaves out of the result at `index` what the page does not show: other nodes, the copies
+    /// of an edge but the one in its first place (holding its last content), suggested edges
+    /// (no panel draws them), and on a path panel the paths after the shown ones, which stay as
+    /// empty paths so the count of all paths holds; other panels show no paths. The schema lists
+    /// only what is left.
+    fn apply(&self, graph: &mut crate::shapes::GraphSet, index: usize) {
+        graph.nodes.retain(|node| self.nodes.contains(&node.id));
+        let edges = std::mem::take(&mut graph.edges);
+        graph.edges = edges
+            .iter()
+            .enumerate()
+            .filter_map(|(position, edge)| {
+                let slot = self.edges.get(&edge.id)?;
+                (slot.out && slot.first == (index, position)).then(|| slot.last.clone())
+            })
+            .collect();
+        graph.suggested = None;
+        match (&self.paths, &mut graph.paths) {
+            (Some(kept), Some(paths)) => {
+                let whole = kept.get(index).copied().unwrap_or_default();
+                // The page lists no values a step computed along a path.
+                for path in paths.iter_mut().take(whole) {
+                    path.values = None;
+                }
+                for path in paths.iter_mut().skip(whole) {
+                    *path = crate::shapes::GraphPath::new(Vec::new(), Vec::new());
+                }
+            }
+            (None, paths) => *paths = None,
+            _ => {}
+        }
+        prune_schema(graph);
+    }
 }
 
 /// The schema lists only the property keys a node or an edge still has.
@@ -1123,6 +1400,256 @@ fn map_number(value: &Value) -> Option<f64> {
 fn map_lat_lon(lat: Option<&Value>, lon: Option<&Value>) -> Option<(f64, f64)> {
     let (lat, lon) = (map_number(lat?)?, map_number(lon?)?);
     (lat.abs() <= 90.0 && lon.abs() <= 180.0).then_some((lat, lon))
+}
+
+/// The panel's names for the properties a layout reads (`layoutX`, `layoutY`, `layoutPoint`).
+struct LayoutSettings<'a> {
+    x: &'a str,
+    y: &'a str,
+    point: &'a str,
+}
+
+/// Where a layout reads every node's place: one `point` property, or two number properties
+/// (`x` and `y`; on the map `y` is the latitude and `x` the longitude).
+enum PlaceChoice {
+    Point(String),
+    Pair { x: String, y: String },
+}
+
+impl PlaceChoice {
+    /// The panel options that name the choice (`layoutPoint`, or `layoutX` and `layoutY`).
+    fn options(&self) -> Value {
+        match self {
+            Self::Point(key) => serde_json::json!({ "layoutPoint": key, "layoutX": "", "layoutY": "" }),
+            Self::Pair { x, y } => serde_json::json!({ "layoutPoint": "", "layoutX": x, "layoutY": y }),
+        }
+    }
+
+    /// What each result keeps of the place of each drawn node, by result (in the panel's order)
+    /// and node id, decided over the node as the page puts it together: a key goes only into the
+    /// last result that carries it (its value wins on the page), in its smallest form, the point
+    /// as `{$type, srid?, x, y}`, the pair as bare numbers and only when the node has both. On the
+    /// map a place counts only on the earth (`isCoordinate` in the app's `planLayout`).
+    fn plan(&self, drawn: &[DrawnNode], on_map: bool) -> HashMap<(usize, String), BTreeMap<String, Value>> {
+        let on_earth = |x: f64, y: f64| !on_map || (y.abs() <= 90.0 && x.abs() <= 180.0);
+        let mut plan: HashMap<(usize, String), BTreeMap<String, Value>> = HashMap::new();
+        for node in drawn {
+            let mut keep = |key: &str, value: Value| {
+                if let Some(&index) = node.last.get(key) {
+                    plan.entry((index, node.id.clone())).or_default().insert(key.to_string(), value);
+                }
+            };
+            match self {
+                Self::Point(key) => {
+                    if let Some(value) = node.properties.get(key)
+                        && layout_point(value).is_some_and(|(x, y)| on_earth(x, y))
+                        && let Some(point) = layout_value(value)
+                    {
+                        keep(key, point);
+                    }
+                }
+                Self::Pair { x, y } => {
+                    let number = |k: &str| node.properties.get(k).and_then(map_number);
+                    if let (Some(xv), Some(yv)) = (number(x), number(y))
+                        && on_earth(xv, yv)
+                    {
+                        keep(x, serde_json::json!(xv));
+                        keep(y, serde_json::json!(yv));
+                    }
+                }
+            }
+        }
+        plan
+    }
+}
+
+/// A node a graph panel draws, put together from the results that hold it.
+struct DrawnNode {
+    id: String,
+    properties: BTreeMap<String, Value>,
+    /// For each property, the result (by its place in the panel's order) whose value it is.
+    last: BTreeMap<String, usize>,
+}
+
+/// The properties of the nodes a graph panel draws, as `buildGraphModel` in
+/// `ui/src/panels/graph/model.ts` puts them together: the results in the order of the panel's
+/// queries, a node repeated by id taking the later properties over the earlier ones, then cut to
+/// the `limit` best connected nodes (ties keep the order of the results); `limit` is taken within
+/// 1 and `MAX_NODE_LIMIT`, as the panel takes it.
+fn drawn_nodes(graphs: &[&crate::shapes::GraphSet], limit: usize) -> Vec<DrawnNode> {
+    let max = usize::try_from(crate::dashboards::panel_options::MAX_NODE_LIMIT).unwrap_or(usize::MAX);
+    let limit = limit.clamp(1, max);
+    let mut order: Vec<&str> = Vec::new();
+    let mut nodes: HashMap<&str, DrawnNode> = HashMap::new();
+    let mut edges: HashMap<&str, (&str, &str)> = HashMap::new();
+    for (index, graph) in graphs.iter().enumerate() {
+        for node in &graph.nodes {
+            let drawn = nodes.entry(node.id.as_str()).or_insert_with(|| {
+                order.push(node.id.as_str());
+                DrawnNode { id: node.id.clone(), properties: BTreeMap::new(), last: BTreeMap::new() }
+            });
+            for (k, v) in &node.properties {
+                drawn.properties.insert(k.clone(), v.clone());
+                drawn.last.insert(k.clone(), index);
+            }
+        }
+        for edge in &graph.edges {
+            edges.insert(edge.id.as_str(), (edge.from.as_str(), edge.to.as_str()));
+        }
+    }
+    let mut kept: Vec<usize> = (0..order.len()).collect();
+    if order.len() > limit {
+        let position: HashMap<&str, usize> = order.iter().enumerate().map(|(i, id)| (*id, i)).collect();
+        let mut degree = vec![0u32; order.len()];
+        for (from, to) in edges.values() {
+            if let (Some(&s), Some(&t)) = (position.get(from), position.get(to)) {
+                degree[s] += 1;
+                degree[t] += 1;
+            }
+        }
+        kept.sort_by(|a, b| degree[*b].cmp(&degree[*a]).then(a.cmp(b)));
+        kept.truncate(limit);
+        kept.sort_unstable();
+    }
+    kept.into_iter().filter_map(|i| nodes.remove(order[i])).collect()
+}
+
+/// A `point` value as its two coordinates (`readPoint` in the UI).
+fn layout_point(value: &Value) -> Option<(f64, f64)> {
+    let o = value.as_object()?;
+    if o.get("$type").and_then(Value::as_str) != Some("point") {
+        return None;
+    }
+    Some((o.get("x").and_then(map_number)?, o.get("y").and_then(map_number)?))
+}
+
+/// The number and point properties of a result, the most widely used first, then by name
+/// (`layoutProperties` in `ui/src/panels/graph/layouts/inputs.ts`; a point in time is neither).
+fn layout_properties(nodes: &[&BTreeMap<String, Value>]) -> (Vec<String>, Vec<String>) {
+    let mut numbers: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut points: BTreeMap<&str, usize> = BTreeMap::new();
+    for properties in nodes {
+        for (key, value) in properties.iter() {
+            if layout_point(value).is_some() {
+                *points.entry(key).or_default() += 1;
+            } else if map_number(value).is_some() {
+                *numbers.entry(key).or_default() += 1;
+            }
+        }
+    }
+    let ranked = |counts: BTreeMap<&str, usize>| {
+        let mut list: Vec<(&str, usize)> = counts.into_iter().collect();
+        list.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        list.into_iter().map(|(k, _)| k.to_string()).collect::<Vec<_>>()
+    };
+    (ranked(numbers), ranked(points))
+}
+
+/// Nodes that have both numbers.
+fn layout_pair_count(nodes: &[&BTreeMap<String, Value>], x: &str, y: &str) -> usize {
+    nodes.iter().filter(|p| p.get(x).and_then(map_number).is_some() && p.get(y).and_then(map_number).is_some()).count()
+}
+
+/// Which properties the coordinates read (`coordinateChoice` in the UI): the panel's point, else
+/// its two numbers, else the pair of numbers most nodes carry both of, else the most used point.
+fn coordinate_choice(nodes: &[&BTreeMap<String, Value>], settings: &LayoutSettings<'_>) -> Option<PlaceChoice> {
+    let (numbers, points) = layout_properties(nodes);
+    let has = |list: &[String], key: &str| !key.is_empty() && list.iter().any(|k| k == key);
+    if has(&points, settings.point) {
+        return Some(PlaceChoice::Point(settings.point.to_string()));
+    }
+    let x = has(&numbers, settings.x).then_some(settings.x);
+    let y = has(&numbers, settings.y).then_some(settings.y);
+    if let (Some(x), Some(y)) = (x, y) {
+        return Some(PlaceChoice::Pair { x: x.to_string(), y: y.to_string() });
+    }
+    let candidates: Vec<&str> = numbers.iter().take(LAYOUT_PAIR_CANDIDATES).map(String::as_str).collect();
+    let at = |k: &str| candidates.iter().position(|c| *c == k);
+    let mut best: Option<(&str, &str, usize)> = None;
+    for a in x.map_or_else(|| candidates.clone(), |x| vec![x]) {
+        for b in y.map_or_else(|| candidates.clone(), |y| vec![y]) {
+            // Without a choice of the panel, each pair is tried once, in the order of the list.
+            if a == b || (x.is_none() && y.is_none() && at(a) > at(b)) {
+                continue;
+            }
+            let count = layout_pair_count(nodes, a, b);
+            if count > 0 && best.is_none_or(|(_, _, c)| count > c) {
+                best = Some((a, b, count));
+            }
+        }
+    }
+    if let Some((x, y, _)) = best {
+        return Some(PlaceChoice::Pair { x: x.to_string(), y: y.to_string() });
+    }
+    points.into_iter().next().map(PlaceChoice::Point)
+}
+
+/// Whether every node with both values has them in the range of latitude and longitude, and one
+/// node at least has both (`onEarth` in the UI).
+fn layout_on_earth(nodes: &[&BTreeMap<String, Value>], lat: &str, lon: &str) -> bool {
+    let mut any = false;
+    for p in nodes {
+        let (Some(la), Some(lo)) = (p.get(lat).and_then(map_number), p.get(lon).and_then(map_number)) else {
+            continue;
+        };
+        if la.abs() > 90.0 || lo.abs() > 180.0 {
+            return false;
+        }
+        any = true;
+    }
+    any
+}
+
+/// The first of `keys` that has one of `names`, the earliest name first (`named` in the UI).
+fn layout_named<'a>(keys: &'a [String], names: &[&str]) -> Option<&'a str> {
+    names.iter().find_map(|name| keys.iter().find(|k| k.to_lowercase() == *name).map(String::as_str))
+}
+
+/// Which properties the map layout reads (`mapChoice` in the UI): the panel's point, else its two
+/// numbers when they lie on the earth, else the two numbers with the usual names of latitude and
+/// longitude (`y` and `x` only as a pair, without a usual name), else the most used point.
+fn map_choice(nodes: &[&BTreeMap<String, Value>], settings: &LayoutSettings<'_>) -> Option<PlaceChoice> {
+    let (numbers, points) = layout_properties(nodes);
+    let has = |list: &[String], key: &str| !key.is_empty() && list.iter().any(|k| k == key);
+    if has(&points, settings.point) {
+        return Some(PlaceChoice::Point(settings.point.to_string()));
+    }
+    if has(&numbers, settings.x) && has(&numbers, settings.y) && layout_on_earth(nodes, settings.y, settings.x) {
+        return Some(PlaceChoice::Pair { x: settings.x.to_string(), y: settings.y.to_string() });
+    }
+    let pair = match (layout_named(&numbers, MAP_LAT_NAMES), layout_named(&numbers, MAP_LON_NAMES)) {
+        (Some(lat), Some(lon)) => Some((lat, lon)),
+        (None, None) => layout_named(&numbers, &["y"]).zip(layout_named(&numbers, &["x"])),
+        _ => None,
+    };
+    if let Some((lat, lon)) = pair
+        && layout_on_earth(nodes, lat, lon)
+    {
+        return Some(PlaceChoice::Pair { x: lon.to_string(), y: lat.to_string() });
+    }
+    points.into_iter().next().map(PlaceChoice::Point)
+}
+
+/// A spatial reference id as the whole number it is (`4326`, not `4326.0`).
+fn srid_value(srid: f64) -> Value {
+    if srid.fract() == 0.0 && srid.abs() < 1e15 { serde_json::json!(srid as i64) } else { serde_json::json!(srid) }
+}
+
+/// A value a layout places a node by, in its smallest form (`readPoint` and `readNumber` in the
+/// UI): a `point` as `{$type, srid?, x, y}`, anything else that reads as a number as that number.
+/// Nothing for every other value, so an object holding a place never goes out whole.
+fn layout_value(value: &Value) -> Option<Value> {
+    if let Some(o) = value.as_object()
+        && o.get("$type").and_then(Value::as_str) == Some("point")
+    {
+        let (x, y) = (o.get("x").and_then(map_number)?, o.get("y").and_then(map_number)?);
+        let mut point = serde_json::json!({ "$type": "point", "x": x, "y": y });
+        if let Some(srid) = o.get("srid").and_then(map_number) {
+            point["srid"] = srid_value(srid);
+        }
+        return Some(point);
+    }
+    map_number(value).map(|n| serde_json::json!(n))
 }
 
 /// The place in one value as the map reads it (`readPoint` there): a typed `point` in WGS 84, a
@@ -1697,6 +2224,7 @@ pub fn public_dashboard(
 /// executed statement, paging cursors, notices or step reports, errors reduced to their code and
 /// a generic message. No query text, source name or text from the source passes.
 pub fn public_response(response: QueryResponse) -> QueryResponse {
+    let panel_options = response.panel_options;
     let results = response
         .results
         .into_iter()
@@ -1711,7 +2239,7 @@ pub fn public_response(response: QueryResponse) -> QueryResponse {
             (ref_id, outcome)
         })
         .collect();
-    QueryResponse { results }
+    QueryResponse { results, panel_options }
 }
 
 fn neutral_error(error: &ErrorBody) -> ErrorBody {
@@ -1917,6 +2445,7 @@ mod tests {
             retry_after_secs: None,
         };
         let response = QueryResponse {
+            panel_options: None,
             results: BTreeMap::from([
                 ("G".into(), QueryOutcome::Ok { result: graph.clone(), steps: None, cache: None, elapsed_ms: Some(5) }),
                 ("F".into(), QueryOutcome::Ok { result: frame, steps: None, cache: None, elapsed_ms: None }),
@@ -1991,6 +2520,7 @@ mod tests {
             "transformations": [ { "id": "s", "type": "calculate", "frame": "A", "name": "double", "expression": "amount * 2" } ]
         }));
         let response = QueryResponse {
+            panel_options: None,
             results: BTreeMap::from([("A".into(), ok(frame(json!([1, 2])))), ("B".into(), ok(frame(json!([99]))))]),
         };
         let shown = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
@@ -2013,7 +2543,8 @@ mod tests {
                 "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
                 "options": { "clickDetails": details, "caption": caption, "colorProperty": "team", "edgeWidthBy": "since" }
             }));
-            let response = QueryResponse { results: BTreeMap::from([("A".into(), ok(graph.clone()))]) };
+            let response =
+                QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph.clone()))]) };
             serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap()
         };
         // Without a caption of its own the node keeps the first usual name property.
@@ -2034,6 +2565,498 @@ mod tests {
         assert_eq!(full["results"]["A"]["result"]["graph"]["nodes"][0]["properties"]["salary"], 9000);
     }
 
+    /// The node properties a network panel's public answer keeps with `options`.
+    fn public_graph_nodes(kind: &str, options: Value, graph: &Value) -> Vec<Value> {
+        let p = panel(json!({
+            "id": "p", "type": kind, "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+            "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
+            "options": options
+        }));
+        let response =
+            QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph.clone()))]) };
+        let shown = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
+        let nodes = shown["results"]["A"]["result"]["graph"]["nodes"].as_array().unwrap().clone();
+        nodes.into_iter().map(|n| n["properties"].clone()).collect()
+    }
+
+    #[test]
+    fn graphs_on_the_map_layout_without_details_keep_their_place() {
+        let graph = json!({ "shape": "graph", "graph": {
+            "nodes": [
+                { "id": "1", "labels": ["Lager"], "properties": {
+                    "name": "Nord", "lat": 53.55, "lon": 9.99, "umsatz": 12, "tiefe": 500,
+                    "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5, "notiz": "Tor 3" } } },
+                { "id": "2", "labels": ["Lager"], "properties": {
+                    "name": "Sued", "breite": 48.1, "laenge": 11.6, "umsatz": 7, "tiefe": 300 } },
+                { "id": "3", "labels": ["Kunde"], "properties": {
+                    "name": "Anna",
+                    "location": { "lat": 52.5, "lon": 13.4, "street": "Hauptstr. 1", "customer": "geheim" },
+                    "plan": { "$type": "point", "srid": 7203, "x": 3, "y": 4 } } }
+            ],
+            "edges": [],
+            "schema": { "labels": ["Lager", "Kunde"], "edgeTypes": [],
+                        "propertyKeys": { "Lager": ["name", "lat", "lon", "umsatz", "tiefe", "pos", "breite", "laenge"],
+                                          "Kunde": ["name", "location", "plan"] } } } });
+        let with = |options: Value| public_graph_nodes("network", options, &graph);
+        let pos = json!({ "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5 });
+        // The map picks for the whole result as the app does: latitude and longitude by their
+        // usual names, as bare numbers. A node with other names stands beside the map, in the app
+        // as here, and nothing else comes along.
+        let found = json!([{ "name": "Nord", "lat": 53.55, "lon": 9.99 }, { "name": "Sued" }, { "name": "Anna" }]);
+        assert_eq!(Value::Array(with(json!({ "clickDetails": false, "layout": "map" }))), found);
+        // A named pair off the earth, and a named property that is no point, fall back alike.
+        for options in [
+            json!({ "clickDetails": false, "layout": "map", "layoutX": "umsatz", "layoutY": "tiefe" }),
+            json!({ "clickDetails": false, "layout": "map", "layoutPoint": "location" }),
+        ] {
+            assert_eq!(Value::Array(with(options.clone())), found, "{options}");
+        }
+        // A named point: its coordinates only, without what else the value holds.
+        for layout in ["map", "coordinates"] {
+            let named = with(json!({ "clickDetails": false, "layout": layout, "layoutPoint": "pos" }));
+            assert_eq!(
+                Value::Array(named),
+                json!([{ "name": "Nord", "pos": pos }, { "name": "Sued" }, { "name": "Anna" }])
+            );
+        }
+        let pair = with(json!({ "clickDetails": false, "layout": "map", "layoutX": "laenge", "layoutY": "breite" }));
+        assert_eq!(
+            Value::Array(pair),
+            json!([{ "name": "Nord" }, { "name": "Sued", "breite": 48.1, "laenge": 11.6 }, { "name": "Anna" }])
+        );
+        // The coordinates without names: the pair of numbers most nodes carry, as in the app.
+        let auto = with(json!({ "clickDetails": false, "layout": "coordinates" }));
+        assert_eq!(
+            Value::Array(auto),
+            json!([{ "name": "Nord", "tiefe": 500.0, "umsatz": 12.0 }, { "name": "Sued", "tiefe": 300.0, "umsatz": 7.0 }, { "name": "Anna" }])
+        );
+        let plan = with(json!({ "clickDetails": false, "layout": "coordinates", "layoutPoint": "plan" }));
+        assert_eq!(plan[2], json!({ "name": "Anna", "plan": { "$type": "point", "srid": 7203, "x": 3.0, "y": 4.0 } }));
+        // Another layout keeps no place, not even one its stored options still name; nor does a
+        // hierarchy or path panel whose stored options say "coordinates" or "map".
+        let none = json!([{ "name": "Nord" }, { "name": "Sued" }, { "name": "Anna" }]);
+        let stale = json!({ "clickDetails": false, "layout": "grid", "layoutPoint": "pos", "layoutX": "lon", "layoutY": "lat" });
+        assert_eq!(Value::Array(with(stale)), none);
+        for kind in ["hierarchy", "path"] {
+            for layout in ["coordinates", "map"] {
+                let options = json!({ "clickDetails": false, "layout": layout, "layoutPoint": "pos" });
+                // A path panel sends only the nodes on its paths, and this result lists none.
+                let expected = if kind == "path" { json!([]) } else { none.clone() };
+                assert_eq!(Value::Array(public_graph_nodes(kind, options, &graph)), expected, "{kind} {layout}");
+            }
+        }
+    }
+
+    /// The public answer of a network panel with `options` over `results` (query name, graph).
+    fn public_graph_answer(options: Value, results: &[(&str, Value)]) -> Value {
+        public_answer_of("network", options, results)
+    }
+
+    /// The public answer of a panel of `kind` with `options` over `results` (query name, graph).
+    fn public_answer_of(kind: &str, options: Value, results: &[(&str, Value)]) -> Value {
+        let targets: Vec<Value> =
+            results.iter().map(|(name, _)| json!({ "refId": name, "datasourceId": "d", "query": {} })).collect();
+        let p = panel(json!({
+            "id": "p", "type": kind, "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+            "targets": targets, "options": options
+        }));
+        let results = results.iter().map(|(name, graph)| (name.to_string(), ok(graph.clone()))).collect();
+        serde_json::to_value(shown(&p, QueryResponse { panel_options: None, results }, 5, Default::default())).unwrap()
+    }
+
+    fn graph_of(nodes: Value, edges: Value) -> Value {
+        json!({ "shape": "graph", "graph": { "nodes": nodes, "edges": edges,
+                "schema": { "labels": [], "edgeTypes": [], "propertyKeys": {} } } })
+    }
+
+    #[test]
+    fn places_are_picked_over_the_nodes_the_panel_draws() {
+        // Two queries repeat node 1: the later one's latitude wins, as on the page, so the pair
+        // lies on the earth and is picked over the point of node 2.
+        let first = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Nord", "lat": 500, "lon": 9.9 } }]),
+            json!([]),
+        );
+        let second = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "lat": 53.5 } },
+                   { "id": "2", "labels": [], "properties": { "name": "Sued",
+                       "pos": { "$type": "point", "srid": 4326, "x": 11.6, "y": 48.1 } } }]),
+            json!([]),
+        );
+        let options = json!({ "clickDetails": false, "layout": "map" });
+        let answer = public_graph_answer(options.clone(), &[("A", first.clone()), ("B", second.clone())]);
+        assert_eq!(
+            answer["panelOptions"],
+            json!({ "layoutPoint": "", "layoutX": "lon", "layoutY": "lat" }),
+            "{answer}"
+        );
+        // Each number goes only into the last result that carries it: its value wins on the page.
+        assert_eq!(
+            answer["results"]["A"]["result"]["graph"]["nodes"][0]["properties"],
+            json!({ "name": "Nord", "lon": 9.9 })
+        );
+        assert_eq!(answer["results"]["B"]["result"]["graph"]["nodes"][0]["properties"], json!({ "lat": 53.5 }));
+        assert_eq!(answer["results"]["B"]["result"]["graph"]["nodes"][1]["properties"], json!({ "name": "Sued" }));
+        // In the other order the first query's latitude wins: off the earth, so the point is it.
+        let answer = public_graph_answer(options, &[("A", second), ("B", first)]);
+        assert_eq!(answer["panelOptions"], json!({ "layoutPoint": "pos", "layoutX": "", "layoutY": "" }), "{answer}");
+        assert_eq!(
+            answer["results"]["A"]["result"]["graph"]["nodes"][1]["properties"],
+            json!({ "name": "Sued", "pos": { "$type": "point", "srid": 4326, "x": 11.6, "y": 48.1 } })
+        );
+        assert_eq!(answer["results"]["B"]["result"]["graph"]["nodes"][0]["properties"], json!({ "name": "Nord" }));
+
+        // The node limit first: the best connected nodes stay, and the place is picked among them.
+        let graph = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Mitte", "x": 1, "y": 2 } },
+                   { "id": "2", "labels": [], "properties": { "name": "Rand", "a": 3, "b": 4 } },
+                   { "id": "3", "labels": [], "properties": { "name": "Nachbar", "x": 5, "y": 6 } },
+                   { "id": "4", "labels": [], "properties": { "name": "Weit", "a": 7, "b": 8 } }]),
+            json!([{ "id": "e", "type": "T", "from": "1", "to": "3", "properties": {} }]),
+        );
+        let cut = public_graph_answer(
+            json!({ "clickDetails": false, "layout": "coordinates", "nodeLimit": 2 }),
+            &[("A", graph.clone())],
+        );
+        assert_eq!(cut["panelOptions"], json!({ "layoutPoint": "", "layoutX": "x", "layoutY": "y" }), "{cut}");
+        // Nodes the panel does not draw go out not at all.
+        let kept = &cut["results"]["A"]["result"]["graph"];
+        assert_eq!(
+            kept["nodes"],
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Mitte", "x": 1.0, "y": 2.0 } },
+                   { "id": "3", "labels": [], "properties": { "name": "Nachbar", "x": 5.0, "y": 6.0 } }]),
+            "{cut}"
+        );
+        assert_eq!(kept["edges"].as_array().unwrap().len(), 1);
+        // Without the cut the first pair in the list wins, as on the page.
+        let all = public_graph_answer(json!({ "clickDetails": false, "layout": "coordinates" }), &[("A", graph)]);
+        assert_eq!(all["panelOptions"], json!({ "layoutPoint": "", "layoutX": "a", "layoutY": "b" }), "{all}");
+        assert_eq!(
+            all["results"]["A"]["result"]["graph"]["nodes"][1]["properties"],
+            json!({ "name": "Rand", "a": 3.0, "b": 4.0 })
+        );
+        assert_eq!(all["results"]["A"]["result"]["graph"]["nodes"][0]["properties"], json!({ "name": "Mitte" }));
+    }
+
+    #[test]
+    fn a_path_panel_draws_past_the_default_node_limit() {
+        let count = usize::try_from(DEFAULT_NODE_LIMIT).unwrap() + 1;
+        let nodes: Vec<Value> =
+            (0..count).map(|i| json!({ "id": format!("n{i}"), "labels": [], "properties": {} })).collect();
+        let last = format!("n{}", count - 1);
+        let mut graph = graph_of(Value::Array(nodes), json!([]));
+        graph["graph"]["paths"] = json!([{ "nodes": ["n0"], "edges": [] }, { "nodes": [last], "edges": [] }]);
+        let ids = |answer: &Value| -> Vec<String> {
+            answer["results"]["A"]["result"]["graph"]["nodes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|n| n["id"].as_str().unwrap().to_string())
+                .collect()
+        };
+        // The path panel draws past the default, and sends only the nodes on its paths.
+        let path = public_answer_of("path", json!({ "nodeLimit": 1 }), &[("A", graph.clone())]);
+        assert_eq!(ids(&path), ["n0".to_string(), last.clone()]);
+        assert_eq!(path["results"]["A"]["result"]["graph"]["paths"].as_array().unwrap().len(), 2);
+        // A network panel draws the default at most, and lists no paths.
+        let network = public_answer_of("network", json!({}), &[("A", graph)]);
+        assert_eq!(ids(&network).len(), count - 1);
+        assert!(network["results"]["A"]["result"]["graph"].get("paths").is_none(), "paths of a network panel");
+    }
+
+    /// Two results of the same paths: A lists them, B holds an edge of one of them.
+    fn path_results() -> (Value, Value) {
+        let mut first = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": {} }, { "id": "2", "labels": [], "properties": {} },
+                   { "id": "3", "labels": [], "properties": {} }, { "id": "9", "labels": [], "properties": {} }]),
+            json!([{ "id": "e12", "type": "T", "from": "1", "to": "2", "properties": {} },
+                   { "id": "e91", "type": "T", "from": "9", "to": "1", "properties": {} }]),
+        );
+        first["graph"]["paths"] = json!([
+            { "nodes": ["1", "2"], "edges": ["e12"], "values": { "kosten": 3, "geheim": "x" } },
+            { "nodes": ["2", "3"], "edges": ["e23"] },
+            { "nodes": ["1", "geist"], "edges": ["fremd"] }
+        ]);
+        first["graph"]["suggested"] = json!([{ "id": "s13", "type": "T", "from": "1", "to": "3", "properties": {} }]);
+        let second =
+            graph_of(json!([]), json!([{ "id": "e23", "type": "T", "from": "2", "to": "3", "properties": {} }]));
+        (first, second)
+    }
+
+    #[test]
+    fn a_path_panel_sends_what_its_paths_show() {
+        let (first, second) = path_results();
+        let answer = public_answer_of("path", json!({}), &[("A", first), ("B", second)]);
+        let a = &answer["results"]["A"]["result"]["graph"];
+        let ids = |graph: &Value, key: &str| -> Vec<Value> {
+            graph[key].as_array().map(|list| list.iter().map(|v| v["id"].clone()).collect()).unwrap_or_default()
+        };
+        // Every path stays, the one over an edge and a node no result holds too: the page shows
+        // their bare ids. Node 9 is on no path and its edge on none: neither goes out.
+        assert_eq!(a["paths"].as_array().unwrap().len(), 3, "{answer}");
+        // The page lists no values computed along a path.
+        assert_eq!(a["paths"][0], json!({ "nodes": ["1", "2"], "edges": ["e12"] }), "{answer}");
+        assert_eq!(a["paths"][2], json!({ "nodes": ["1", "geist"], "edges": ["fremd"] }));
+        assert_eq!(ids(a, "nodes"), vec![json!("1"), json!("2"), json!("3")], "{answer}");
+        assert_eq!(ids(a, "edges"), vec![json!("e12")], "{answer}");
+        assert_eq!(ids(&answer["results"]["B"]["result"]["graph"], "edges"), vec![json!("e23")]);
+        // No panel draws suggested edges.
+        assert!(a.get("suggested").is_none(), "{answer}");
+    }
+
+    #[test]
+    fn a_path_panel_keeps_the_properties_it_shows_whatever_its_stored_options_say() {
+        let mut graph = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Nord", "ort": "Hamburg" } },
+                   { "id": "2", "labels": [], "properties": { "name": "Sued", "ort": "Muenchen" } }]),
+            json!([{ "id": "e", "type": "T", "from": "1", "to": "2", "properties": { "kosten": 4, "notiz": "A7" } }]),
+        );
+        graph["graph"]["paths"] = json!([{ "nodes": ["1", "2"], "edges": ["e"] }]);
+        // A path panel has no `clickDetails`; a stored one changes nothing it shows.
+        let answer = public_answer_of("path", json!({ "clickDetails": false }), &[("A", graph)]);
+        let a = &answer["results"]["A"]["result"]["graph"];
+        assert_eq!(a["nodes"][0]["properties"], json!({ "name": "Nord", "ort": "Hamburg" }), "{answer}");
+        assert_eq!(a["edges"][0]["properties"], json!({ "kosten": 4, "notiz": "A7" }), "{answer}");
+    }
+
+    #[test]
+    fn a_path_panel_sends_its_first_fifty_paths_and_counts_the_rest() {
+        let count = MAX_SHOWN_PATHS + 2;
+        let nodes: Vec<Value> =
+            (0..=count).map(|i| json!({ "id": format!("n{i}"), "labels": [], "properties": {} })).collect();
+        let mut first = graph_of(Value::Array(nodes), json!([]));
+        first["graph"]["paths"] =
+            Value::Array((0..count).map(|i| json!({ "nodes": [format!("n{i}")], "edges": [] })).collect());
+        let mut second = graph_of(json!([]), json!([]));
+        second["graph"]["paths"] = json!([{ "nodes": [format!("n{count}")], "edges": [] }]);
+        let answer = public_answer_of("path", json!({}), &[("A", first), ("B", second)]);
+        let a = &answer["results"]["A"]["result"]["graph"];
+        let paths = a["paths"].as_array().unwrap();
+        assert_eq!(paths.len(), count, "the count of all paths holds");
+        assert_eq!(paths[MAX_SHOWN_PATHS - 1], json!({ "nodes": [format!("n{}", MAX_SHOWN_PATHS - 1)], "edges": [] }));
+        let empty = json!({ "nodes": [], "edges": [] });
+        assert_eq!(paths[MAX_SHOWN_PATHS], empty);
+        assert_eq!(answer["results"]["B"]["result"]["graph"]["paths"], json!([empty]));
+        // Only the nodes of the shown paths go out.
+        assert_eq!(a["nodes"].as_array().unwrap().len(), MAX_SHOWN_PATHS);
+    }
+
+    #[test]
+    fn other_graph_panels_send_no_paths_and_no_suggested_edges() {
+        for kind in ["network", "hierarchy"] {
+            let (first, second) = path_results();
+            let answer = public_answer_of(kind, json!({}), &[("A", first), ("B", second)]);
+            let a = &answer["results"]["A"]["result"]["graph"];
+            assert!(a.get("paths").is_none() && a.get("suggested").is_none(), "{kind}: {answer}");
+            // They draw every node and edge.
+            assert_eq!(a["nodes"].as_array().unwrap().len(), 4, "{kind}");
+            assert_eq!(a["edges"].as_array().unwrap().len(), 2, "{kind}");
+        }
+    }
+
+    #[test]
+    fn an_edge_repeated_by_id_goes_out_once_in_its_first_place_with_its_last_content() {
+        // Across results: in the first result's place, as the page keeps it, with the later type.
+        let first = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": {} }, { "id": "2", "labels": [], "properties": {} }]),
+            json!([{ "id": "e", "type": "ALT", "from": "1", "to": "2", "properties": {} },
+                   { "id": "f", "type": "F", "from": "2", "to": "1", "properties": {} }]),
+        );
+        let second =
+            graph_of(json!([]), json!([{ "id": "e", "type": "NEU", "from": "2", "to": "1", "properties": {} }]));
+        let answer = public_graph_answer(json!({}), &[("A", first.clone()), ("B", second)]);
+        let a = &answer["results"]["A"]["result"]["graph"]["edges"];
+        assert_eq!(
+            a.as_array().unwrap().iter().map(|e| e["type"].clone()).collect::<Vec<_>>(),
+            [json!("NEU"), json!("F")]
+        );
+        assert_eq!(answer["results"]["B"]["result"]["graph"]["edges"], json!([]), "{answer}");
+        // Within one result: once.
+        let mut twice = first;
+        twice["graph"]["edges"] = json!([
+            { "id": "e", "type": "ALT", "from": "1", "to": "2", "properties": {} },
+            { "id": "e", "type": "NEU", "from": "2", "to": "1", "properties": {} }
+        ]);
+        let answer = public_graph_answer(json!({}), &[("A", twice)]);
+        assert_eq!(
+            answer["results"]["A"]["result"]["graph"]["edges"],
+            json!([{ "id": "e", "type": "NEU", "from": "2", "to": "1", "properties": {} }])
+        );
+    }
+
+    #[test]
+    fn equally_connected_nodes_are_drawn_in_the_order_of_the_results() {
+        // One edge: its two nodes go first, then the earliest of the rest; the place is picked
+        // among them.
+        let graph = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Eins", "x": 1, "y": 2 } },
+                   { "id": "2", "labels": [], "properties": { "name": "Zwei", "x": 3, "y": 4 } },
+                   { "id": "3", "labels": [], "properties": { "name": "Drei", "a": 5, "b": 6 } },
+                   { "id": "4", "labels": [], "properties": { "name": "Vier", "a": 7, "b": 8 } },
+                   { "id": "5", "labels": [], "properties": { "name": "Fuenf", "a": 9, "b": 10 } }]),
+            json!([{ "id": "e", "type": "T", "from": "3", "to": "4", "properties": {} }]),
+        );
+        let answer = public_graph_answer(
+            json!({ "clickDetails": false, "layout": "coordinates", "nodeLimit": 3 }),
+            &[("A", graph.clone())],
+        );
+        let nodes = &answer["results"]["A"]["result"]["graph"]["nodes"];
+        let ids: Vec<&str> = nodes.as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
+        // 3 and 4 carry an edge, so they go first; then the earliest of the rest.
+        assert_eq!(ids, ["1", "3", "4"], "{answer}");
+        assert_eq!(answer["panelOptions"], json!({ "layoutPoint": "", "layoutX": "a", "layoutY": "b" }));
+        assert_eq!(answer["results"]["A"]["result"]["graph"]["edges"].as_array().unwrap().len(), 1);
+        let ties = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Eins", "x": 1, "y": 2 } },
+                   { "id": "2", "labels": [], "properties": { "name": "Zwei", "x": 3, "y": 4 } },
+                   { "id": "3", "labels": [], "properties": { "name": "Drei", "a": 5, "b": 6 } },
+                   { "id": "4", "labels": [], "properties": { "name": "Vier", "a": 7, "b": 8 } },
+                   { "id": "5", "labels": [], "properties": { "name": "Fuenf", "a": 9, "b": 10 } }]),
+            json!([]),
+        );
+        let answer = public_graph_answer(
+            json!({ "clickDetails": false, "layout": "coordinates", "nodeLimit": 3 }),
+            &[("A", ties.clone())],
+        );
+        let nodes = &answer["results"]["A"]["result"]["graph"]["nodes"];
+        let ids: Vec<&str> = nodes.as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["1", "2", "3"], "{answer}");
+        assert_eq!(answer["panelOptions"], json!({ "layoutPoint": "", "layoutX": "x", "layoutY": "y" }));
+        // All five drawn: a and b are the more common pair.
+        let all = public_graph_answer(json!({ "clickDetails": false, "layout": "coordinates" }), &[("A", ties)]);
+        assert_eq!(all["panelOptions"], json!({ "layoutPoint": "", "layoutX": "a", "layoutY": "b" }));
+    }
+
+    #[test]
+    fn no_pick_goes_out_without_a_placed_node_or_with_details() {
+        // An unnamed point, off the earth on every node: no node has a place on the map.
+        let graph = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Raster", "raster": { "$type": "point", "srid": 7203, "x": 500, "y": 700 } } },
+                   { "id": "2", "labels": [], "properties": { "name": "Feld", "raster": { "$type": "point", "srid": 7203, "x": -400, "y": 0 } } }]),
+            json!([]),
+        );
+        let answer = public_graph_answer(json!({ "clickDetails": false, "layout": "map" }), &[("A", graph.clone())]);
+        assert!(answer.get("panelOptions").is_none(), "{answer}");
+        assert!(!answer.to_string().contains("raster"), "{answer}");
+        // With details the page has every property and picks itself: the answer sets nothing.
+        for layout in ["coordinates", "map"] {
+            let shown = public_graph_answer(json!({ "clickDetails": true, "layout": layout }), &[("A", graph.clone())]);
+            assert!(shown.get("panelOptions").is_none(), "{layout}: {shown}");
+            assert_eq!(shown["results"]["A"]["result"]["graph"]["nodes"][0]["properties"]["raster"]["x"], 500);
+        }
+    }
+
+    #[test]
+    fn the_pick_goes_with_the_answer_so_a_size_property_does_not_change_it() {
+        let graph = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Nord", "tiefe": 500, "umsatz": 12, "gewicht": 9, "rest": 1 } },
+                   { "id": "2", "labels": [], "properties": { "name": "Sued", "tiefe": 300, "umsatz": 7, "gewicht": 4 } }]),
+            json!([]),
+        );
+        // Without names the coordinates take the first pair most nodes carry: gewicht and tiefe.
+        // The size property is a third number: the page must not pick among what is left.
+        let answer = public_graph_answer(
+            json!({ "clickDetails": false, "layout": "coordinates", "sizeBy": "umsatz" }),
+            &[("A", graph)],
+        );
+        assert_eq!(answer["panelOptions"], json!({ "layoutPoint": "", "layoutX": "gewicht", "layoutY": "tiefe" }));
+        assert_eq!(
+            answer["results"]["A"]["result"]["graph"]["nodes"][0]["properties"],
+            json!({ "name": "Nord", "gewicht": 9.0, "tiefe": 500.0, "umsatz": 12 })
+        );
+        // Other layouts and panels with details set nothing.
+        let grid = public_graph_answer(json!({ "clickDetails": false, "layout": "grid" }), &[]);
+        assert!(grid.get("panelOptions").is_none(), "{grid}");
+    }
+
+    #[test]
+    fn a_point_off_the_earth_has_no_place_on_the_map() {
+        let graph = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Raster",
+                       "pos": { "$type": "point", "srid": 7203, "x": 500, "y": 700 } } },
+                   { "id": "2", "labels": [], "properties": { "name": "Nord",
+                       "pos": { "$type": "point", "srid": 7203, "x": 9.9, "y": 53.5 } } }]),
+            json!([]),
+        );
+        let nodes = |layout: &str| {
+            let answer = public_graph_answer(
+                json!({ "clickDetails": false, "layout": layout, "layoutPoint": "pos" }),
+                &[("A", graph.clone())],
+            );
+            answer["results"]["A"]["result"]["graph"]["nodes"].clone()
+        };
+        let map = nodes("map");
+        assert_eq!(map[0]["properties"], json!({ "name": "Raster" }));
+        assert_eq!(map[1]["properties"]["pos"]["x"], 9.9);
+        // The coordinates draw any point.
+        assert_eq!(nodes("coordinates")[0]["properties"]["pos"]["x"], 500.0);
+    }
+
+    #[test]
+    fn kept_graph_properties_are_scalars_only() {
+        let graph = json!({ "shape": "graph", "graph": {
+            "nodes": [ { "id": "1", "labels": ["Person"], "properties": {
+                "name": { "first": "Ana", "last": "Geheim" },
+                "team": { "code": "A", "budget": 100 },
+                "score": { "$type": "int64", "value": "9007199254740993", "note": "x" },
+                "kennung": { "$type": "objectId", "value": "65f0c1a2b3c4d5e6f7a8b9c0" },
+                "rang": { "$type": "decimal", "value": { "secret": "x" } },
+                "stand": { "$type": "date", "value": ["2024-01-01", "geheim"] },
+                "wert": { "$type": "float", "value": "NaN" },
+                "seit": { "$type": "date", "value": "2024-01-01", "zone": "Europe/Berlin" },
+                "tags": ["a", "b"],
+                "aktiv": true,
+                "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5, "notiz": "Tor 3" } } } ],
+            "edges": [ { "id": "e", "type": "KENNT", "from": "1", "to": "1",
+                         "properties": { "since": { "year": 2020, "where": "Berlin" } } } ],
+            "schema": { "labels": ["Person"], "edgeTypes": ["KENNT"],
+                        "propertyKeys": { "Person": ["name", "team", "score", "kennung", "rang", "stand", "wert", "seit", "tags", "aktiv", "pos"],
+                                          "KENNT": ["since"] } } } });
+        let p = panel(json!({
+            "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+            "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
+            "options": { "clickDetails": false, "caption": "name", "colorProperty": "team", "sizeBy": "score",
+                         "timeProperty": "seit", "variableProperty": "tags", "edgeWidthBy": "since",
+                         "layout": "map", "layoutPoint": "pos" }
+        }));
+        let response =
+            QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph.clone()))]) };
+        let answer = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
+        let g = &answer["results"]["A"]["result"]["graph"];
+        // Objects and lists go out not at all, typed numbers and times as `{$type, value}`; a point
+        // the layout reads comes back in its smallest form even under a name kept for colour.
+        assert_eq!(
+            g["nodes"][0]["properties"],
+            json!({ "score": { "$type": "int64", "value": "9007199254740993" },
+                    "seit": { "$type": "date", "value": "2024-01-01" },
+                    "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5 } })
+        );
+        assert_eq!(g["edges"][0]["properties"], json!({}));
+        // A type the panel does not read, and an object or list inside a typed value, go out not at all.
+        let p = panel(json!({
+            "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+            "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
+            "options": { "clickDetails": false, "colorProperty": "kennung", "sizeBy": "rang", "timeProperty": "stand",
+                         "edgeWidthBy": "wert" }
+        }));
+        let response =
+            QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph.clone()))]) };
+        let answer = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
+        assert_eq!(answer["results"]["A"]["result"]["graph"]["nodes"][0]["properties"], json!({}), "{answer}");
+        // `pos` named for colour too: the point the layout reads, not the whole value.
+        let p = panel(json!({
+            "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+            "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
+            "options": { "clickDetails": false, "colorProperty": "pos", "layout": "map", "layoutPoint": "pos" }
+        }));
+        let response = QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph))]) };
+        let again = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
+        assert_eq!(
+            again["results"]["A"]["result"]["graph"]["nodes"][0]["properties"],
+            json!({ "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5 } })
+        );
+    }
+
     /// The properties each node keeps on a public map panel with `options`.
     fn on_public_map(options: Value, nodes: Vec<Value>) -> Vec<Value> {
         let nodes: Vec<Value> = nodes
@@ -2051,7 +3074,7 @@ mod tests {
             "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
             "options": options
         }));
-        let response = QueryResponse { results: BTreeMap::from([("A".into(), ok(graph))]) };
+        let response = QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph))]) };
         let shown = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
         let g = &shown["results"]["A"]["result"]["graph"];
         assert_eq!(g["edges"][0]["properties"], json!({}));
@@ -2237,7 +3260,7 @@ mod tests {
             "transformations": [ { "id": "s", "type": "keineSolcheStufe" } ]
         }));
         let frame = json!({ "shape": "frame", "frame": { "fields": [ { "name": "geheim", "type": "number", "values": [1] } ] } });
-        let response = QueryResponse { results: BTreeMap::from([("A".into(), ok(frame))]) };
+        let response = QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(frame))]) };
         let shown = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
         assert!(shown["results"]["A"].get("error").is_some(), "{shown}");
         assert!(!shown.to_string().contains("geheim"), "{shown}");
