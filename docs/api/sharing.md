@@ -166,7 +166,7 @@ Variables come with their fixed value.
 
 Answers hold only what the panel shows (owner decision D2), worked out on the server for links
 and snapshots alike: the panel's enabled steps run there (the page draws the answers without
-steps), answers of hidden queries are left out, and a network, hierarchy or path panel whose
+steps), answers of hidden queries are left out, and a network or hierarchy panel whose
 property details are off (`clickDetails: false`) keeps only the node and edge properties its
 options name (colour, size, edge width, time, variable) and the one each node is shown with:
 the panel's `caption` property when it has text, else the first of `name`, `title`, `label`,
@@ -190,19 +190,20 @@ the page does. Network and hierarchy panels: the nodes they draw (cut to `nodeLi
 edge once when both ends of its last copy are drawn, no paths. A path panel (no `nodeLimit`; it
 draws up to 20,000 nodes) shows its first 50 paths: the nodes and edges on them and both ends of
 those edges; the paths after the 50th stay as empty paths, so the page can say how many there
-are; a step of a shown path no result holds stays, and the page shows its bare id. An edge
+are; a step of a shown path no result holds stays, and the page shows its bare id. A path panel
+has no `clickDetails`: its nodes and edges keep their properties, and values a step computed
+along a path are left out, as the page lists none. An edge
 repeated by id goes out once, in the place of its first copy with the content of its last, as
 the page orders it. No panel draws suggested edges, so none go out. As the cut nodes are not
 sent, a public network or hierarchy panel does not say that its node limit cut the result: by
 design, no counts of what was left out are sent. The graph's schema lists only the properties
 left.
 
-A step that fails, or does not even parse,
-answers the neutral error instead of being skipped. Answers keep their shape (`frame`,
-`documents`, `graph`, `trace`) but lose the
-executed statement, paging cursors, notices and step reports; a failed query answers only its
-code (`datasource_error`, also for a failed step, or `query_timeout`) with the message "the
-query failed". Panels repeated per variable value are shown once, with the stored value.
+A step that fails, or does not even parse, answers the neutral error instead of being skipped.
+Answers keep their shape (`frame`, `documents`, `graph`, `trace`) but lose the executed
+statement, paging cursors, notices and step reports; a failed query answers only its code
+(`datasource_error`, also for a failed step, or `query_timeout`) with the message "the query
+failed". Panels repeated per variable value are shown once, with the stored value.
 
 Known limitation: documents and trace answers are not trimmed to the fields their panel
 displays yet, and frames keep every field after the steps, since no panel setting hides one

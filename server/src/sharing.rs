@@ -878,8 +878,10 @@ pub enum Linked {
     Analysis,
 }
 
-/// Panel types that draw a graph; without property details (`clickDetails: false`) they show
-/// only the properties their options name.
+/// Panel types that draw a graph; their public answers hold only what they draw (`Cut`). Network
+/// and hierarchy panels without property details (`clickDetails: false`) show only the properties
+/// their options name; a path panel has no such option and shows its nodes' and edges'
+/// properties (`PathPanel`), so it is not pruned by it.
 const GRAPH_PANELS: &[&str] = &[crate::map::NETWORK_PANEL, HIERARCHY_PANEL, PATH_PANEL];
 const HIERARCHY_PANEL: &str = "hierarchy";
 /// The graph panel that lists paths; it has no node limit of its own.
@@ -1119,7 +1121,7 @@ fn shown(
             drawn_nodes(&graphs, usize::try_from(limit).unwrap_or(usize::MAX))
         };
         let mut plan: HashMap<(usize, String), BTreeMap<String, Value>> = HashMap::new();
-        if panel.options.get("clickDetails") == Some(&Value::Bool(false)) {
+        if panel.kind != PATH_PANEL && panel.options.get("clickDetails") == Some(&Value::Bool(false)) {
             let option = |k: &str| panel.options.get(k).and_then(Value::as_str).unwrap_or_default();
             let named: BTreeSet<&str> = PROPERTY_OPTIONS.iter().map(|k| option(k)).filter(|v| !v.is_empty()).collect();
             let caption = option("caption");
@@ -1340,6 +1342,10 @@ impl Cut {
         match (&self.paths, &mut graph.paths) {
             (Some(kept), Some(paths)) => {
                 let whole = kept.get(index).copied().unwrap_or_default();
+                // The page lists no values a step computed along a path.
+                for path in paths.iter_mut().take(whole) {
+                    path.values = None;
+                }
                 for path in paths.iter_mut().skip(whole) {
                     *path = crate::shapes::GraphPath::new(Vec::new(), Vec::new());
                 }
@@ -2767,7 +2773,7 @@ mod tests {
                    { "id": "e91", "type": "T", "from": "9", "to": "1", "properties": {} }]),
         );
         first["graph"]["paths"] = json!([
-            { "nodes": ["1", "2"], "edges": ["e12"] },
+            { "nodes": ["1", "2"], "edges": ["e12"], "values": { "kosten": 3, "geheim": "x" } },
             { "nodes": ["2", "3"], "edges": ["e23"] },
             { "nodes": ["1", "geist"], "edges": ["fremd"] }
         ]);
@@ -2788,12 +2794,29 @@ mod tests {
         // Every path stays, the one over an edge and a node no result holds too: the page shows
         // their bare ids. Node 9 is on no path and its edge on none: neither goes out.
         assert_eq!(a["paths"].as_array().unwrap().len(), 3, "{answer}");
+        // The page lists no values computed along a path.
+        assert_eq!(a["paths"][0], json!({ "nodes": ["1", "2"], "edges": ["e12"] }), "{answer}");
         assert_eq!(a["paths"][2], json!({ "nodes": ["1", "geist"], "edges": ["fremd"] }));
         assert_eq!(ids(a, "nodes"), vec![json!("1"), json!("2"), json!("3")], "{answer}");
         assert_eq!(ids(a, "edges"), vec![json!("e12")], "{answer}");
         assert_eq!(ids(&answer["results"]["B"]["result"]["graph"], "edges"), vec![json!("e23")]);
         // No panel draws suggested edges.
         assert!(a.get("suggested").is_none(), "{answer}");
+    }
+
+    #[test]
+    fn a_path_panel_keeps_the_properties_it_shows_whatever_its_stored_options_say() {
+        let mut graph = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Nord", "ort": "Hamburg" } },
+                   { "id": "2", "labels": [], "properties": { "name": "Sued", "ort": "Muenchen" } }]),
+            json!([{ "id": "e", "type": "T", "from": "1", "to": "2", "properties": { "kosten": 4, "notiz": "A7" } }]),
+        );
+        graph["graph"]["paths"] = json!([{ "nodes": ["1", "2"], "edges": ["e"] }]);
+        // A path panel has no `clickDetails`; a stored one changes nothing it shows.
+        let answer = public_answer_of("path", json!({ "clickDetails": false }), &[("A", graph)]);
+        let a = &answer["results"]["A"]["result"]["graph"];
+        assert_eq!(a["nodes"][0]["properties"], json!({ "name": "Nord", "ort": "Hamburg" }), "{answer}");
+        assert_eq!(a["edges"][0]["properties"], json!({ "kosten": 4, "notiz": "A7" }), "{answer}");
     }
 
     #[test]
