@@ -17,7 +17,7 @@
 //! Dashboards may link an analysis (`saved_analyses`); while any does (trashed dashboards
 //! included), the analysis stays out of the trash and out of other teams' reach.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, Method, StatusCode};
@@ -677,23 +677,26 @@ async fn list(
             .await?;
         let more = rows.len() > limit;
         let rows = &rows[..rows.len().min(limit)];
-        let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
-        let extras = Extras::load(&mut conn, &ctx, &index, &ids).await?;
-        let read: Vec<AnalysisSummary> = rows.iter().map(|r| AnalysisSummary::new(r, &index, &extras)).collect();
-        let count = read.len();
+        let count = rows.len();
+        // The rows this page takes, up to the one that fills it; the template filter is decided
+        // on the parsed model before anything else is read for a row.
         let mut last: Option<(String, i64, Option<i64>, String)> = None;
         let mut full_at = None;
-        for (i, a) in read.into_iter().enumerate() {
-            last = Some((a.title.clone(), a.updated_at, a.opened_at, a.id.clone()));
-            if templates && a.parameters.is_empty() {
+        let mut taken: Vec<&AnalysisRow> = Vec::new();
+        for (i, r) in rows.iter().enumerate() {
+            last = Some((r.title.clone(), r.updated_at, r.opened_at, r.id.clone()));
+            if templates && saved_analyses::stored(&r.body).map_or(true, |m| m.template_parameters().is_empty()) {
                 continue;
             }
-            items.push(a);
-            if items.len() == limit {
+            taken.push(r);
+            if items.len() + taken.len() == limit {
                 full_at = Some(i);
                 break;
             }
         }
+        let ids: Vec<&str> = taken.iter().map(|r| r.id.as_str()).collect();
+        let extras = Extras::load(&mut conn, &ctx, &index, &ids).await?;
+        items.extend(taken.iter().map(|r| AnalysisSummary::new(r, &index, &extras)));
         let cursor = |(title, updated, opened, id): &(String, i64, Option<i64>, String)| match q.sort {
             Sort::Title => encode_cursor(&(title, id)),
             Sort::Updated => encode_cursor(&(updated, id)),
@@ -777,11 +780,24 @@ async fn counts(
     super::team_context::check_team(&mut conn, &ctx, q.team.as_deref()).await?;
     let pattern = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(|s| like_contains(&s.to_lowercase()));
     let templates = q.templates == Some(true);
-    // Per row, so search templates can be told by their parsed model (as the list does): the
-    // folder, whether it is hidden, whether in the trash, and the body only when it is needed.
+    // Grouped in the database; with the template filter per row, so search templates are told by
+    // their parsed model, as the list does (the text match only narrows).
+    let (select, group) = if templates {
+        (
+            "CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END, CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END, body",
+            "AND body LIKE $10",
+        )
+    } else {
+        // `$10` named all the same: PostgreSQL wants every bound parameter in the statement.
+        (
+            "SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END), SUM(CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END), \
+             '' AS body",
+            "AND CAST($10 AS TEXT) IS NOT NULL GROUP BY folder_id, hidden",
+        )
+    };
     let sql = format!(
         "{}{} SELECT folder_id, CASE WHEN folder_id IN (SELECT id FROM hidden_folders) THEN 1 ELSE 0 END AS hidden, \
-         CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END AS live, CASE WHEN CAST($10 AS BIGINT) = 1 THEN body ELSE '' END \
+         {select} \
          FROM analyses WHERE org_id = $1 \
          AND (CAST($5 AS TEXT) IS NULL OR search_title LIKE $5 ESCAPE '\\') \
          AND {} \
@@ -791,13 +807,13 @@ async fn counts(
               (SELECT analysis_id FROM analysis_sources WHERE org_id = $1 AND datasource_id = $7)) \
          AND (CAST($8 AS TEXT) IS NULL OR created_by = $8) \
          AND (CAST($9 AS TEXT) IS NULL OR owner_team_id = $9 OR ($9 = 'none' AND owner_team_id IS NULL)) \
-         AND (CAST($10 AS BIGINT) = 0 OR body LIKE $11)",
+         {group}",
         folders::VISIBILITY_CTE,
         folders::scope_cte(6),
         folders::analysis_visible("analyses"),
     );
     // Built from constants and parameter numbers only, so nothing from the request reaches the SQL.
-    let rows: Vec<(Option<String>, i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+    let rows: Vec<(Option<String>, i64, i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(&ctx.org_id)
         .bind(&ctx.user.id)
         .bind(&ctx.role)
@@ -807,33 +823,26 @@ async fn counts(
         .bind(q.datasource_id.as_deref())
         .bind(q.created_by.as_deref())
         .bind(q.owner_team_id.as_deref())
-        .bind(templates as i64)
         .bind(TEMPLATE_BODY)
         .fetch_all(&mut *conn)
         .await?;
     let mut total = 0;
     let mut trashed = 0;
-    let mut per_folder: Vec<FolderCount> = Vec::new();
-    for (folder_id, hidden, live, body) in rows {
+    let mut per_folder: BTreeMap<Option<String>, i64> = BTreeMap::new();
+    for (folder_id, hidden, live, gone, body) in rows {
         if templates && saved_analyses::stored(&body).map_or(true, |m| m.template_parameters().is_empty()) {
             continue;
         }
-        if live == 0 {
-            trashed += 1;
-            continue;
-        }
-        total += 1;
+        total += live;
+        trashed += gone;
         // An analysis reached through a grant inside a hidden folder counts in all, but its folder
         // is not named: the caller does not see it.
-        if hidden != 0 {
-            continue;
-        }
-        match per_folder.iter_mut().find(|f| f.folder_id == folder_id) {
-            Some(f) => f.count += 1,
-            None => per_folder.push(FolderCount { folder_id, count: 1 }),
+        if live > 0 && hidden == 0 {
+            *per_folder.entry(folder_id).or_default() += live;
         }
     }
-    Ok(Json(Counts { total, folders: per_folder, trashed }))
+    let folders = per_folder.into_iter().map(|(folder_id, count)| FolderCount { folder_id, count }).collect();
+    Ok(Json(Counts { total, folders, trashed }))
 }
 
 /// Records that the caller opened an analysis they may read, for their "last opened" order.
