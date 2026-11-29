@@ -21,6 +21,7 @@ import { isRecord } from "../../api/client";
 import type { FieldType, Shape, TimeRange } from "../../api/generated/shapes";
 import { Breadcrumbs, type Crumb } from "../../components/Breadcrumbs";
 import { Icon } from "../../components/Icon";
+import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { Splitter } from "../../components/Splitter";
 import { useEllipsisTitle } from "../../components/useEllipsisTitle";
 import { ProjectionEditor } from "../../documents/ProjectionEditor";
@@ -34,7 +35,7 @@ import {
   withProjection,
 } from "../../documents/projection";
 import { schemaOf } from "../../documents/schema";
-import { useI18n } from "../../i18n/i18n";
+import { loadArea, useI18n } from "../../i18n/i18n";
 import { openLayerCount } from "../../lib/layers";
 import { tabForKey } from "../../lib/tabKeys";
 import { useOrgPermissions } from "../../org/useOrg";
@@ -67,7 +68,7 @@ import { useElementSize } from "../../panels/useElementSize";
 import { KEYS_SLOT, KeysInText } from "../../shortcuts/Keys";
 import { shortcutAria, shortcutText } from "../../shortcuts/registry";
 import { AnalysisPicker, type ApplyMode } from "../analyses/AnalysisPicker";
-import type { Analysis } from "../analyses/api";
+import { type Analysis, type AnalysisModel, templateParameters } from "../analyses/api";
 import {
   LinkedQueryHeader,
   PanelCopyPicker,
@@ -79,6 +80,7 @@ import type { PreviewRun } from "../datasources/editors/MongoQueryEditor";
 import { QueryEditor } from "../datasources/editors/QueryEditor";
 import { addMatch, isMongoQuery, parseMongoQuery } from "../datasources/mongoQuery";
 import { emptyQuery, familyOf, queryText } from "../datasources/queryKinds";
+import type { TemplatePanelInputs } from "../graphPatterns/SavedTemplates";
 import type { LinkedAnalysis } from "./api";
 import { type EditorLayout, readEditorLayout, writeEditorLayout } from "./editorLayout";
 import {
@@ -90,6 +92,7 @@ import {
   type VariableModel,
   type VariableValues,
   variableTexts,
+  withTemplateInputs,
 } from "./model";
 import { PanelBody } from "./PanelCard";
 import { PanelExtras, type PanelExtrasPart, panelExtrasProblem } from "./PanelExtras";
@@ -168,11 +171,18 @@ interface PanelEditorProps {
   onLinkAnalysis?: ((linked: LinkedAnalysis) => void) | undefined;
 }
 
-/** The panel without the link to a saved analysis. */
+/** The panel without the link to a saved analysis (and a template's inputs with it). */
 function unlinked(panel: PanelModel): PanelModel {
-  const { analysisId: _analysisId, ...rest } = panel;
+  const { analysisId: _analysisId, templateInputs: _inputs, ...rest } = panel;
   return rest;
 }
+
+// "Aus Suchvorlage": a linked search template's inputs load with the texts of graph patterns.
+const TEMPLATE_INPUTS = pieceSource<ComponentProps<typeof TemplatePanelInputs>>(() =>
+  loadArea("graphPatterns")
+    .then(() => import("../graphPatterns/SavedTemplates"))
+    .then((module) => ({ default: module.TemplatePanelInputs })),
+);
 
 type LowerTab = "queries" | "steps";
 const LOWER_TABS: readonly LowerTab[] = ["queries", "steps"];
@@ -236,7 +246,12 @@ export function PanelEditor({
     isNew && opened.targets.length === 0 && opened.analysisId === undefined ? "new" : null,
   );
   // The analysis linked in this editor, until the dashboard lists it after the save.
-  const [picked, setPicked] = useState<{ id: string; title: string; version: number } | null>(null);
+  const [picked, setPicked] = useState<{
+    id: string;
+    title: string;
+    version: number;
+    model?: AnalysisModel | undefined;
+  } | null>(null);
   // Bumped when queries are replaced at once, so their editors start over with the new text.
   const [loads, setLoads] = useState(0);
   const [tab, setTab] = useState<LowerTab>("queries");
@@ -293,8 +308,10 @@ export function PanelEditor({
   const mayQuery = permissions.has("datasources:query") || queryable.length > 0;
   const unchanged = useMemo(
     () =>
-      stored !== undefined && JSON.stringify(preview.targets) === JSON.stringify(stored.targets),
-    [stored, preview.targets],
+      stored !== undefined &&
+      JSON.stringify(preview.targets) === JSON.stringify(stored.targets) &&
+      JSON.stringify(look.templateInputs ?? null) === JSON.stringify(stored.templateInputs ?? null),
+    [stored, preview.targets, look.templateInputs],
   );
 
   // The steps run a moment behind typing; the preview and the steps editor share one run.
@@ -328,12 +345,28 @@ export function PanelEditor({
       minInterval,
     ],
   );
+  // A draft of a linked search template runs on the free route: its inputs are bound here as the
+  // server binds them for the stored panel.
+  const previewVariables = useMemo(() => {
+    const linkedModel =
+      look.analysisId === undefined
+        ? undefined
+        : (analyses?.[look.analysisId]?.model ??
+          (picked?.id === look.analysisId ? picked.model : undefined));
+    if (unchanged || linkedModel === undefined) return variables;
+    const fixed = Object.fromEntries(
+      templateParameters(linkedModel).flatMap((p) =>
+        p.fixed === undefined ? [] : [[p.name, p.fixed]],
+      ),
+    );
+    return withTemplateInputs(variables, look.templateInputs, fixed);
+  }, [unchanged, look.analysisId, look.templateInputs, analyses, picked, variables]);
   const previewQuery: PanelQueryInput = {
     orgId,
     dashboardId,
     panel: previewPanel,
     range,
-    variables,
+    variables: previewVariables,
     saved: savedVariables,
     source: unchanged ? "stored" : "draft",
     run: preview.run + refresh,
@@ -500,7 +533,7 @@ export function PanelEditor({
           dashboardId,
           panel: previewPanel,
           range,
-          variables,
+          variables: previewVariables,
           saved: savedVariables,
           source: distributionSource,
           // A run in the editor, or its Refresh, asks again.
@@ -513,7 +546,7 @@ export function PanelEditor({
       dashboardId,
       previewPanel,
       range,
-      variables,
+      previewVariables,
       savedVariables,
       distributionSource,
       distributionRuns,
@@ -709,7 +742,7 @@ export function PanelEditor({
     });
     setPicked(
       mode === "linked"
-        ? { id: analysis.id, title: analysis.title, version: analysis.version }
+        ? { id: analysis.id, title: analysis.title, version: analysis.version, model }
         : null,
     );
     if (mode === "linked") {
@@ -727,6 +760,9 @@ export function PanelEditor({
     linkedId === undefined
       ? undefined
       : (analyses?.[linkedId] ?? (picked?.id === linkedId ? picked : undefined));
+  // A linked search template's inputs ("Aus Suchvorlage", board Graph083 frame 13).
+  const linkedModel = linkedInfo?.model;
+  const linkedParameters = linkedModel === undefined ? [] : templateParameters(linkedModel);
 
   function back() {
     if (blocked || panelExtrasProblem(look) !== null) {
@@ -766,79 +802,98 @@ export function PanelEditor({
       counts={{ queries: targets.length, steps: stepCount }}
       queryOptions={<QueryOptions panel={look} range={range} onChange={setLook} />}
       queries={
-        linkedId !== undefined ? (
-          <LinkedQueryHeader
-            orgId={orgId}
-            analysisId={linkedId}
-            title={linkedInfo?.title ?? look.title}
-            version={linkedInfo?.version}
-            refIds={targets.map((target) => target.refId)}
-            datasourceId={targets[0]?.datasourceId}
-            onUnlink={() => {
-              // The queries and steps stay, now the panel's own.
-              setLook(unlinked);
-              setLoads((n) => n + 1);
-            }}
-            onRemove={() => {
-              setLook(unlinked);
-              targetsRef.current = [];
-              setTargets([]);
-              setSteps([]);
-              setLoads((n) => n + 1);
-              addTarget();
-              if (isNew) {
-                setStart("new");
-              }
-            }}
-          />
-        ) : (
-          <>
-            {start === null ? null : (
-              <PanelStartChoice
-                value={start}
-                onChange={setStart}
-                withPanels={otherPanels.length > 0}
-              />
-            )}
-            {start === "analysis" ? (
-              <AnalysisPicker
-                orgId={orgId}
-                meId={userId}
-                team={dashboardTeam}
-                range={range}
-                onApply={applyAnalysis}
-              />
-            ) : start === "panel" ? (
-              <PanelCopyPicker
-                panels={otherPanels}
-                onApply={(other) => takeOver({ ...other, id: look.id, grid: look.grid })}
-              />
-            ) : (
-              <TargetList
-                key={loads}
-                orgId={orgId}
-                targets={targets}
-                queryable={queryable}
-                mayQuery={mayQuery}
-                noSources={mayQuery && datasources.data?.length === 0}
-                canAdd={datasources.data !== undefined && queryable.length > 0}
-                onAdd={addTarget}
-                onChange={changeTarget}
-                onRemove={removeTarget}
-                onRun={run}
-                runBlocked={runBlocked}
-                onLeave={runIfChanged}
-                onDuplicate={duplicateTarget}
-                steps={steps}
-                fields={fieldsByRef}
-                onProjection={changeProjection}
-                onPendingText={markPending}
-                previewRun={previewRun}
-                outcomes={outcomes}
-              />
-            )}
-          </>
-        )
+        <>
+          {linkedId !== undefined ? (
+            <LinkedQueryHeader
+              orgId={orgId}
+              analysisId={linkedId}
+              title={linkedInfo?.title ?? look.title}
+              version={linkedInfo?.version}
+              refIds={targets.map((target) => target.refId)}
+              datasourceId={targets[0]?.datasourceId}
+              onUnlink={() => {
+                // The queries and steps stay, now the panel's own.
+                setLook(unlinked);
+                setLoads((n) => n + 1);
+              }}
+              onRemove={() => {
+                setLook(unlinked);
+                targetsRef.current = [];
+                setTargets([]);
+                setSteps([]);
+                setLoads((n) => n + 1);
+                addTarget();
+                if (isNew) {
+                  setStart("new");
+                }
+              }}
+            />
+          ) : null}
+          {linkedId !== undefined && linkedParameters.length > 0 ? (
+            <LazyPiece
+              source={TEMPLATE_INPUTS}
+              props={{
+                parameters: linkedParameters,
+                variables: dashboardVariables,
+                inputs: look.templateInputs,
+                onChange: (inputs) => {
+                  setLook(({ templateInputs: _old, ...p }) =>
+                    inputs === undefined ? p : { ...p, templateInputs: inputs },
+                  );
+                  setPreview((current) => ({ ...current, run: current.run + 1 }));
+                },
+              }}
+            />
+          ) : null}
+          {linkedId !== undefined ? null : (
+            <>
+              {start === null ? null : (
+                <PanelStartChoice
+                  value={start}
+                  onChange={setStart}
+                  withPanels={otherPanels.length > 0}
+                />
+              )}
+              {start === "analysis" ? (
+                <AnalysisPicker
+                  orgId={orgId}
+                  meId={userId}
+                  team={dashboardTeam}
+                  range={range}
+                  onApply={applyAnalysis}
+                />
+              ) : start === "panel" ? (
+                <PanelCopyPicker
+                  panels={otherPanels}
+                  onApply={(other) => takeOver({ ...other, id: look.id, grid: look.grid })}
+                />
+              ) : (
+                <TargetList
+                  key={loads}
+                  orgId={orgId}
+                  targets={targets}
+                  queryable={queryable}
+                  mayQuery={mayQuery}
+                  noSources={mayQuery && datasources.data?.length === 0}
+                  canAdd={datasources.data !== undefined && queryable.length > 0}
+                  onAdd={addTarget}
+                  onChange={changeTarget}
+                  onRemove={removeTarget}
+                  onRun={run}
+                  runBlocked={runBlocked}
+                  onLeave={runIfChanged}
+                  onDuplicate={duplicateTarget}
+                  steps={steps}
+                  fields={fieldsByRef}
+                  onProjection={changeProjection}
+                  onPendingText={markPending}
+                  previewRun={previewRun}
+                  outcomes={outcomes}
+                />
+              )}
+            </>
+          )}
+        </>
       }
       steps={
         linkedId !== undefined ? (

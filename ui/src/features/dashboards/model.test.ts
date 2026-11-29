@@ -9,10 +9,12 @@ import {
   nextRefId,
   type PanelModel,
   parseModel,
+  parseTemplateInputs,
   placePanel,
   readingOrder,
   refIdAt,
   type VariableModel,
+  withTemplateInputs,
 } from "./model";
 import { createLimiter } from "./queryQueue";
 import { initialVariables } from "./Variables";
@@ -252,5 +254,28 @@ describe("variables a panel click may set", () => {
     expect(targets.accepts("region", "asia")).toBe(false);
     // A variable holding several values is not turned into one string.
     expect(targets.accepts("regions", "eu")).toBe(false);
+  });
+});
+
+describe("search template inputs of a panel", () => {
+  it("reads only well-formed inputs", () => {
+    expect(
+      parseTemplateInputs({ a: { variable: "firma" }, b: { value: 3 }, c: {}, d: "x" }),
+    ).toEqual({ a: { variable: "firma" }, b: { value: 3 } });
+    expect(parseTemplateInputs([])).toBeUndefined();
+    expect(parseTemplateInputs({})).toBeUndefined();
+  });
+
+  it("binds a draft preview's variables as the server does", () => {
+    const variables = { firma: "Nordhandel", lieferant: "sent anyway" };
+    expect(
+      withTemplateInputs(
+        variables,
+        { lieferant: { variable: "firma" }, grenze: { value: 5 }, land: { variable: "fehlt" } },
+        { mindest: 10 },
+      ),
+    ).toEqual({ firma: "Nordhandel", lieferant: "Nordhandel", grenze: "5", mindest: "10" });
+    // Nothing bound and nothing fixed: the variables as they are.
+    expect(withTemplateInputs(variables, undefined, {})).toBe(variables);
   });
 });

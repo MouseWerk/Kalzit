@@ -72,6 +72,8 @@ export interface Analysis {
   uses: number;
   /** When the caller last opened it; `null` when never, and outside lists. */
   openedAt: number | null;
+  /** A search template's parameters (its own and its patterns'); empty for other analyses. */
+  parameters: PatternParameter[];
   /** Absent in list items. */
   model?: AnalysisModel | undefined;
 }
@@ -229,6 +231,12 @@ function parseAnalysis(value: unknown): Analysis | null {
     mayQuery: value.mayQuery === true,
     uses: num(value.uses),
     openedAt: nullableNum(value.openedAt),
+    parameters: Array.isArray(value.parameters)
+      ? value.parameters.filter(
+          (p): p is PatternParameter =>
+            isRecord(p) && typeof p.name === "string" && typeof p.type === "string",
+        )
+      : [],
     model: value.model === undefined ? undefined : parseAnalysisModel(value.model),
   };
 }
@@ -264,6 +272,8 @@ export interface AnalysisFilter {
   datasourceId?: string | undefined;
   createdBy?: string | undefined;
   ownerTeamId?: string | undefined;
+  /** Only search templates ("Suchvorlagen"). */
+  templates?: boolean | undefined;
   sort?: AnalysisSort | undefined;
   limit?: number | undefined;
   cursor?: string | undefined;
@@ -285,6 +295,7 @@ export async function fetchAnalyses(
   set("datasourceId", filter.datasourceId);
   set("createdBy", filter.createdBy);
   set("ownerTeamId", filter.ownerTeamId);
+  if (filter.templates === true) params.set("templates", "true");
   set("sort", filter.sort);
   set("limit", filter.limit === undefined ? undefined : String(filter.limit));
   set("cursor", filter.cursor);

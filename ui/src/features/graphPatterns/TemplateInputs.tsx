@@ -18,8 +18,18 @@ import "./patterns.css";
  * are typed parameters (docs/api/analyses.md, "parameters").
  */
 
-/** How a person gives a value (frame 11, "Eingabe je Variable"). */
-type InputKind = "free" | "choices";
+/**
+ * How a person gives a value (frame 11, "Eingabe je Variable"); "fixed" ("Fester Wert") asks
+ * nobody: the template always runs with the stored value.
+ */
+type InputKind = "free" | "choices" | "fixed";
+
+/** The text a fixed value is edited as. */
+function fixedText(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  if (Array.isArray(value)) return value.map(String).join("\n");
+  return String(value);
+}
 
 const SINGLE: ParameterType[] = ["string", "integer", "float", "boolean"];
 
@@ -60,6 +70,8 @@ export function TemplateInputsEditor({
         for (const key of ["label", "choices"]) {
           if (next[key] === undefined || next[key] === "") delete next[key];
         }
+        // A fixed value may be empty while it is typed; only "free" or a choice takes it away.
+        if (next.fixed === undefined) delete next.fixed;
         return next as unknown as PatternParameter;
       }),
     );
@@ -78,7 +90,12 @@ export function TemplateInputsEditor({
         </thead>
         <tbody>
           {parameters.map((p) => {
-            const kind: InputKind = p.choices === undefined ? "free" : "choices";
+            const kind: InputKind =
+              p.fixed !== undefined ? "fixed" : p.choices === undefined ? "free" : "choices";
+            const fixedWrong =
+              p.fixed !== undefined &&
+              p.type !== "boolean" &&
+              typedSample(p.type, isListType(p.type) ? fixedText(p.fixed) : p.fixed) === undefined;
             const canChoose = p.type === "string" || p.type === "integer" || p.type === "float";
             const labels = schema.data?.labels ?? [];
             const label = labels.find((l) => l.name === p.choices?.label);
@@ -120,39 +137,54 @@ export function TemplateInputsEditor({
                         ))}
                       </Select>
                     ) : null}
-                    {canChoose ? (
-                      <Select
-                        aria-label={t("graphPatterns.template.inputOf", { name: p.name })}
-                        value={kind}
-                        onChange={(next) =>
-                          set(
-                            p.name,
-                            next === "free"
-                              ? { choices: undefined }
+                    <Select
+                      aria-label={t("graphPatterns.template.inputOf", { name: p.name })}
+                      value={kind}
+                      onChange={(next) =>
+                        set(
+                          p.name,
+                          next === "free"
+                            ? { choices: undefined, fixed: undefined }
+                            : next === "fixed"
+                              ? {
+                                  choices: undefined,
+                                  fixed:
+                                    p.type === "boolean" ? false : isListType(p.type) ? [] : "",
+                                }
                               : {
+                                  fixed: undefined,
                                   choices: {
                                     label: labels[0]?.name ?? "",
                                     property: labels[0]?.properties[0]?.name ?? "",
                                     ...(typesEditable ? { refId } : {}),
                                   },
                                 },
-                          )
-                        }
-                      >
-                        <option value="free">{t("graphPatterns.template.free")}</option>
+                        )
+                      }
+                    >
+                      <option value="free">
+                        {t(
+                          canChoose
+                            ? "graphPatterns.template.free"
+                            : p.type === "boolean"
+                              ? "graphPatterns.template.switch"
+                              : "graphPatterns.template.list",
+                        )}
+                      </option>
+                      {canChoose ? (
                         <option value="choices" disabled={labels.length === 0}>
                           {t("graphPatterns.template.choices")}
                         </option>
-                      </Select>
-                    ) : (
-                      <span>
-                        {t(
-                          p.type === "boolean"
-                            ? "graphPatterns.template.switch"
-                            : "graphPatterns.template.list",
-                        )}
-                      </span>
-                    )}
+                      ) : null}
+                      <option value="fixed">{t("graphPatterns.template.fixed")}</option>
+                    </Select>
+                    {kind === "fixed" ? (
+                      <FixedValue
+                        parameter={p}
+                        wrong={fixedWrong}
+                        onChange={(fixed) => set(p.name, { fixed })}
+                      />
+                    ) : null}
                     {p.choices === undefined ? null : (
                       <>
                         <Select
@@ -203,6 +235,79 @@ export function TemplateInputsEditor({
       <p className="field__hint">{t("graphPatterns.template.what")}</p>
     </section>
   );
+}
+
+/**
+ * "Fester Wert": the value the template always runs with. Values that read in their type are
+ * stored typed; text that does not fit stays as typed and says so (the server refuses it).
+ */
+function FixedValue({
+  parameter: p,
+  wrong,
+  onChange,
+}: {
+  parameter: PatternParameter;
+  wrong: boolean;
+  onChange: (fixed: unknown) => void;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  const label = t("graphPatterns.template.fixedOf", { name: p.name });
+  const hint = wrong
+    ? t("graphPatterns.template.fixedWrong", { name: p.name, type: t(TYPE_TEXT[p.type]) })
+    : t("graphPatterns.template.fixedHint");
+  if (p.type === "boolean") {
+    return (
+      <>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={p.fixed === true}
+            aria-describedby={`${id}-hint`}
+            onChange={(event) => onChange(event.currentTarget.checked)}
+          />
+          {label}
+        </label>
+        <p className="field__hint" id={`${id}-hint`}>
+          {hint}
+        </p>
+      </>
+    );
+  }
+  const read = (raw: string): unknown => typedSample(p.type, raw) ?? raw;
+  const field = {
+    "aria-label": label,
+    value: fixedText(p.fixed),
+    "aria-invalid": wrong ? true : undefined,
+    "aria-describedby": `${id}-hint`,
+  } as const;
+  return (
+    <>
+      {isListType(p.type) ? (
+        <textarea
+          {...field}
+          className="input input--mono"
+          rows={2}
+          onChange={(event) => onChange(read(event.currentTarget.value))}
+        />
+      ) : (
+        <input
+          {...field}
+          className="input"
+          inputMode={p.type === "integer" || p.type === "float" ? "decimal" : undefined}
+          onChange={(event) => onChange(read(event.currentTarget.value))}
+        />
+      )}
+      <p className={wrong ? "field__error" : "field__hint"} id={`${id}-hint`}>
+        {hint}
+      </p>
+    </>
+  );
+}
+
+/** The inputs a person gives when the template runs: all but the fixed ones. */
+export function askedInputs(parameters: readonly PatternParameter[]): PatternParameter[] {
+  return parameters.filter((p) => p.fixed === undefined);
 }
 
 /** The values a person gave, typed; `missing` and `wrong` name the inputs that hold the run. */

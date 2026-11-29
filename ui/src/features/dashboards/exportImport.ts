@@ -76,7 +76,7 @@ export function inlineAnalyses(
         // Not readable here (purged, or hidden): the link stays, and the export says so.
         return panel;
       }
-      const { analysisId: _id, ...rest } = panel;
+      const { analysisId: _id, templateInputs: _inputs, ...rest } = panel;
       return { ...rest, targets: linked.model.targets, transformations: linked.model.steps };
     }),
   };

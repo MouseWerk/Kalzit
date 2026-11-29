@@ -66,10 +66,59 @@ export interface PanelModel {
    * stored panel keeps no queries of its own (docs/api/analyses.md, "Linked panels").
    */
   analysisId?: string;
+  /**
+   * With `analysisId` naming a search template: where each input gets its value, by parameter
+   * name ("Aus Suchvorlage"); one left out takes the dashboard variable of its name.
+   */
+  templateInputs?: Record<string, TemplateInput>;
   /** What the panel shows, up to 1000 characters; the header offers it as a hint. */
   description?: string;
   /** Drawn without the card's surface and border. */
   transparent?: boolean;
+}
+
+/** One input of a search template a panel shows: a dashboard variable's value, or a fixed one. */
+export type TemplateInput = { variable: string } | { value: unknown };
+
+/** A panel's template inputs as stored, odd entries left out; `undefined` when none. */
+export function parseTemplateInputs(value: unknown): Record<string, TemplateInput> | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const out: Record<string, TemplateInput> = {};
+  for (const [name, input] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof input !== "object" || input === null) continue;
+    const record = input as Record<string, unknown>;
+    if (typeof record.variable === "string") out[name] = { variable: record.variable };
+    else if ("value" in record) out[name] = { value: record.value };
+  }
+  return Object.keys(out).length === 0 ? undefined : out;
+}
+
+/**
+ * The variables a linked search template runs with in a draft preview, as the server binds them
+ * for the stored panel (`templateInputs`): an input's variable or fixed value under the input's
+ * name, and the template's own fixed values.
+ */
+export function withTemplateInputs(
+  variables: VariableValues,
+  inputs: Record<string, TemplateInput> | undefined,
+  fixed: Readonly<Record<string, unknown>>,
+): VariableValues {
+  if (inputs === undefined && Object.keys(fixed).length === 0) return variables;
+  // As text, as variables travel; the server reads each in the parameter's declared type.
+  const text = (value: unknown): VariableValue =>
+    Array.isArray(value) ? value.map(String) : String(value);
+  const out: VariableValues = { ...variables };
+  for (const [name, input] of Object.entries(inputs ?? {})) {
+    if ("value" in input) {
+      out[name] = text(input.value);
+    } else {
+      const bound = variables[input.variable];
+      if (bound === undefined) delete out[name];
+      else out[name] = bound;
+    }
+  }
+  for (const [name, value] of Object.entries(fixed)) out[name] = text(value);
+  return out;
 }
 
 export interface PanelRepeat {
@@ -637,6 +686,10 @@ function parsePanel(value: unknown, index: number): PanelModel | null {
   }
   if (value.hideTimeNote === true) {
     panel.hideTimeNote = true;
+  }
+  const inputs = parseTemplateInputs(value.templateInputs);
+  if (inputs !== undefined && panel.analysisId !== undefined) {
+    panel.templateInputs = inputs;
   }
   if (isRecord(value.repeat) && typeof value.repeat.variable === "string") {
     panel.repeat = {

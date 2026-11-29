@@ -174,9 +174,15 @@ test.describe("Neo4j patterns", () => {
     await expect(result).toContainText(t("graph.count.edge.other", { count: 2 }), {
       timeout: STEP_MS,
     });
-    // What the search does, to read.
+    // What the search does, to read: the query Kalzit stored with it, also for a viewer.
     await expect(page.getByRole("heading", { name: t("graphPatterns.about.title") })).toBeVisible();
+    await expect(page.locator(".pattern-about .pattern__text")).toContainText("PLACED");
     expect(await seriousViolations(page)).toEqual([]);
+    // "Gespeichert" lists search templates on their own, with what they ask for.
+    await page.goto("/explore/saved?templates=true", { timeout: STEP_MS });
+    const row = page.getByRole("row", { name: /Orders of \$customer/ });
+    await expect(row).toContainText(t("graphPatterns.saved.template"), { timeout: STEP_MS });
+    await expect(row).toContainText(t("graphPatterns.saved.inputs", { inputs: "Customer" }));
   });
 });
 

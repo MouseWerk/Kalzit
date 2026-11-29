@@ -7,6 +7,7 @@ import {
   json,
 } from "../../../test/fakeServer";
 import { answerQuery } from "../../datasources/test/fakeDatasources";
+import { parseAnalysisModel, templateParameters } from "../api";
 
 /**
  * Fake routes of docs/api/analyses.md: list (filters, sort), read, create, save with the version
@@ -195,6 +196,7 @@ export function analysesFake(areas: FakeAreaStates): FakeArea<FakeAnalysesState>
       mayQuery: permissions.has("datasources:query") && !state.noQuery.has(analysis.id),
       uses: (state.uses[analysis.id] ?? []).length,
       openedAt: analysis.openedAt,
+      parameters: templateParameters(parseAnalysisModel(model)),
     };
     if (withModel) {
       body.model = model;
@@ -215,7 +217,9 @@ export function analysesFake(areas: FakeAreaStates): FakeArea<FakeAnalysesState>
     const source = search.get("datasourceId");
     const createdBy = search.get("createdBy");
     const ownerTeamId = search.get("ownerTeamId");
+    const templates = search.get("templates") === "true";
     const matches = (a: StoredAnalysis) =>
+      (!templates || templateParameters(parseAnalysisModel(newestOf(a).model)).length > 0) &&
       (createdBy === null || a.createdBy === createdBy) &&
       (ownerTeamId === null ||
         (ownerTeamId === "none" ? a.ownerTeam === null : a.ownerTeam?.id === ownerTeamId)) &&

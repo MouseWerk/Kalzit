@@ -30,7 +30,7 @@ import { panelDistribution } from "../dashboards/usePanelResults";
 import { datasourcesQuery } from "../datasources/api";
 import { KindMark } from "../datasources/kindMarks";
 import { queryText } from "../datasources/queryKinds";
-import { fillTitle } from "../graphPatterns/pattern";
+import { fillTitle, shownQuery } from "../graphPatterns/pattern";
 import type { AboutTemplate, TemplateRunInputs } from "../graphPatterns/TemplateInputs";
 import {
   ANALYSES_KEY,
@@ -146,9 +146,14 @@ function AnalysisView({
       resolved: resolveRange(next, Date.now()),
     }));
   const refIds = model.targets.filter((target) => target.hide !== true).map((t) => t.refId);
-  // A search template (board Graph083, frame 12) runs once its inputs are given, with them alone.
-  const inputs = templateParameters(model);
+  // A search template (board Graph083, frame 12) runs once its inputs are given, with them alone;
+  // fixed ones ("Fester Wert") ask nobody, the server runs them with their stored value.
+  const parameters = templateParameters(model);
+  const inputs = parameters.filter((p) => p.fixed === undefined);
   const template = inputs.length > 0;
+  const fixedValues = Object.fromEntries(
+    parameters.flatMap((p) => (p.fixed === undefined ? [] : [[p.name, p.fixed]])),
+  );
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [given, setGiven] = useState<Record<string, unknown> | null>(null);
   const result = useQuery({
@@ -277,7 +282,9 @@ function AnalysisView({
           aria-busy={result.isFetching}
         >
           {template && given !== null ? (
-            <h2 className="analysis-template__title">{fillTitle(analysis.title, given)}</h2>
+            <h2 className="analysis-template__title">
+              {fillTitle(analysis.title, { ...fixedValues, ...given })}
+            </h2>
           ) : null}
           <div className="explore__panel">
             {timeRange === null || (template && given === null) ? null : (
@@ -312,14 +319,21 @@ function AnalysisView({
             )}
           </div>
         </section>
-        {template ? (
+        {parameters.length > 0 ? (
           <LazyPiece
             source={ABOUT}
             props={{
               description: model.description,
               pattern: firstPattern(model),
+              // The query as the server stored it with the pattern, for every reader; a typed
+              // query as it is. Only one kept before that is written on request.
               query:
-                firstPattern(model) === undefined ? queryText(model.targets[0]?.query) : undefined,
+                firstPattern(model) === undefined
+                  ? queryText(model.targets[0]?.query)
+                  : shownQuery(
+                      model.targets[0]?.query,
+                      source?.kind === "tigergraph" ? "gsql" : "cypher",
+                    ),
               compileOn:
                 analysis.mayQuery && source !== undefined
                   ? { orgId, datasourceId: source.id }

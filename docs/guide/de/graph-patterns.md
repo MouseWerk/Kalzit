@@ -22,7 +22,10 @@ an; ein Klick fügt einen Knoten hinzu. Dann:
   Teile: der Baukasten sagt es an der Kante und bietet an, den Teil fest zu machen.
 - **Bedingungen**: Property, Vergleich und Wert. Die Vergleiche richten sich nach dem Datentyp aus
   dem Schema; ein Wert, der nicht passt, ist markiert, bevor etwas läuft. Mehrere Bedingungen an
-  einem Element gelten alle oder eine davon; zwischen Elementen gilt immer „und“.
+  einem Element gelten alle oder eine davon; zwischen Elementen gilt immer „und“. Ein Zeitpunkt
+  (Datum und Uhrzeit mit Zeitzone) kann **im Zeitraum des Dashboards** liegen: die Suche nimmt dann
+  den Zeitraum, mit dem sie läuft (im Dashboard den des Dashboards, in Explore den gewählten). Das
+  geht in Cypher, nicht in GSQL.
 - **Nur diese Knoten**: die eigenen Ids der Datenbank als Liste einfügen.
 - **Name im Muster**: so heißt das Element in der Abfrage.
 
@@ -54,11 +57,18 @@ dem Lauf, wie viele der Werte es in der Quelle gibt.
 
 **Als Suchvorlage speichern** im Baukasten (oder das Speichern einer Cypher-Abfrage mit `$namen`)
 fragt, was Personen eingeben: eine Beschriftung je Eingabe und für Text und Zahlen auf Wunsch eine
-Auswahl aus den Werten einer Property (höchstens 200, mit Suche). Die Vorlage liegt bei den
+Auswahl aus den Werten einer Property (höchstens 200, mit Suche). Ein **fester Wert** fragt
+niemanden: die Vorlage läuft immer mit dem gespeicherten Wert. Die Vorlage liegt bei den
 Auswertungen und folgt ihren Ablagen und Rechten. Alle mit Leserecht, auch Betrachter, öffnen sie
-unter **Gespeichert**, geben die Eingaben ein und führen sie aus; sie führen genau die gespeicherte
-Abfrage aus und ändern nur die Eingaben. **Über diese Suche** zeigt, was sie tut: den Satz, das
-Muster, die Abfrage und wann sie geändert wurde.
+unter **Gespeichert** (die Art **Suchvorlagen** zeigt nur sie, mit ihren Eingaben), geben die
+Eingaben ein und führen sie aus; sie führen genau die gespeicherte Abfrage aus und ändern nur die
+Eingaben. **Über diese Suche** zeigt, was sie tut: den Satz, das Muster, die Abfrage, wie Kalzit
+sie beim Speichern geschrieben hat, und wann sie geändert wurde.
+
+Ein Panel kann eine Suchvorlage als Abfrage nehmen: im Panel-Editor **Aus gespeicherter Auswertung**
+wählen und die Vorlage verknüpfen. Unter **Aus Suchvorlage** steht dann je Eingabe, woher ihr Wert
+kommt: aus der Dashboard-Variable gleichen Namens, aus einer anderen Dashboard-Variable oder als
+fester Wert. Ändert jemand die Vorlage, folgt das Panel.
 
 ## Das Schema lesen
 

@@ -22,6 +22,7 @@ import {
   targetSource,
   type VariableModel,
   type VariableValues,
+  withTemplateInputs,
 } from "./model";
 import { queryLimits } from "./queryLimits";
 import { panelQueries } from "./queryQueue";
@@ -146,10 +147,12 @@ export function panelRequest(
   kindOf: (datasourceId: string) => string | undefined,
 ) {
   const { orgId, dashboardId, panel, range, source, run } = input;
+  // A draft of a panel showing a search template binds its inputs here, as the server does for
+  // the stored panel (`templateInputs`).
   const variables =
     source === "stored"
       ? storedQueryVariables(input.variables, input.saved ?? [])
-      : input.variables;
+      : withTemplateInputs(input.variables, panel.templateInputs, {});
   // The panel route runs every stored target, empty ones included, and answers each refId; a
   // draft only sends the targets that can run.
   // Hidden targets run in neither case (the server leaves them out of the panel route too),
@@ -236,10 +239,12 @@ export function panelDistribution(
 ): TargetDistribution {
   const { orgId, dashboardId, panel, range, source } = input;
   const route = input.route ?? { kind: "panel" };
+  // A draft of a panel showing a search template binds its inputs here, as the server does for
+  // the stored panel (`templateInputs`).
   const variables =
     source === "stored"
       ? storedQueryVariables(input.variables, input.saved ?? [])
-      : input.variables;
+      : withTemplateInputs(input.variables, panel.templateInputs, {});
   const identity = JSON.stringify([
     orgId,
     route.kind === "analysis" ? `analysis:${route.analysisId}` : dashboardId,

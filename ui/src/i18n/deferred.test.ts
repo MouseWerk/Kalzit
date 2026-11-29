@@ -212,6 +212,7 @@ describe("keys of a deferred area", () => {
       "features/graphPatterns/GraphSchemaView.tsx",
       "features/graphPatterns/PlanView.tsx",
       "features/graphPatterns/TemplateInputs.tsx",
+      "features/graphPatterns/SavedTemplates.tsx",
       "features/graphPatterns/sentence.ts",
     ],
   };
@@ -237,8 +238,9 @@ describe("keys of a deferred area", () => {
     map: 2,
     // The builder and the stale pattern in the query editor, schema and plan in Explore, a
     // template's inputs and "Über diese Suche", and the inputs in the save dialog.
-    // (and the help on the way back into the builder)
-    graphPatterns: 8,
+    // (and the help on the way back into the builder); the kind filter and a template's mark in
+    // the list, and a linked template's inputs in the panel editor.
+    graphPatterns: 11,
   };
 
   const files = sources(SRC).map((path) => ({

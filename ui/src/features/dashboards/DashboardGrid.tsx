@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useI18n } from "../../i18n/i18n";
+import { templateParameters } from "../analyses/api";
 import type { LinkedAnalysis, LinkedPanel } from "./api";
 import { layoutSections, type PlacedPanel, panelValues, type Section } from "./layout";
 import {
@@ -87,11 +88,20 @@ export function resolvePanel(
     if (known !== undefined && known.linked === analysis) {
       return known.panel;
     }
-    const result = {
+    const result: PanelModel = {
       ...panel,
       targets: analysis.model.targets,
       transformations: analysis.model.steps,
     };
+    // A search template's fixed values win over the panel's inputs, as on the server.
+    const fixed = Object.fromEntries(
+      templateParameters(analysis.model).flatMap((p) =>
+        p.fixed === undefined ? [] : [[p.name, { value: p.fixed }]],
+      ),
+    );
+    if (Object.keys(fixed).length > 0) {
+      result.templateInputs = { ...panel.templateInputs, ...fixed };
+    }
     resolvedAnalyses.set(panel, { linked: analysis, panel: result });
     return result;
   }

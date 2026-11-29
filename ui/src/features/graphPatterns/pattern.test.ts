@@ -5,6 +5,7 @@ import { hasQuery } from "../datasources/queryKinds";
 import {
   addEdge,
   addNode,
+  conditionOperators,
   elementOrder,
   fillTitle,
   isAlias,
@@ -16,6 +17,8 @@ import {
   renameElement,
   reverseEdge,
   sampleVariables,
+  shownQuery,
+  takesValue,
   textForEditing,
   textParameters,
   textParts,
@@ -107,6 +110,13 @@ describe("building a pattern", () => {
     expect(operatorsFor("text", "gsql")).not.toContain("isNull");
     expect(operatorsFor("number", "cypher")).toContain("ge");
     expect(operatorsFor("boolean", "cypher")).toEqual(["eq", "isNotNull", "isNull"]);
+    // "Zeitraum des Dashboards": a date and time with a time zone, in Cypher; no value.
+    expect(conditionOperators(["dateTime"], "cypher")).toContain("inRange");
+    expect(conditionOperators(["date"], "cypher")).not.toContain("inRange");
+    expect(conditionOperators(["localDateTime"], "cypher")).not.toContain("inRange");
+    expect(conditionOperators(undefined, "cypher")).toContain("inRange");
+    expect(conditionOperators(["dateTime"], "gsql")).not.toContain("inRange");
+    expect(takesValue("inRange")).toBe(false);
   });
 });
 
@@ -289,5 +299,21 @@ describe("drawing and reading", () => {
     expect(patternSentence(en, "en", suppliersCustomers())).toBe(
       "Find Kunde k, Produkt p, and Lieferant l. k has an edge KAUFT to p. l has an edge LIEFERT to p. For l: name is $lieferant. At most 500 matches.",
     );
+  });
+});
+
+describe("the query a saved template shows", () => {
+  it("writes Kalzit's own literals back and keeps the template's parameters", () => {
+    const query = {
+      pattern: { nodes: [{ id: "k" }] },
+      shown: {
+        text: "MATCH kz_p0 = (k:Kunde)\nWHERE k.name = $kunde AND k.alter > $kz_v0\nRETURN kz_p0",
+        values: { kz_v0: 18 },
+      },
+    };
+    expect(shownQuery(query, "cypher")).toBe(
+      "MATCH kz_p0 = (k:Kunde)\nWHERE k.name = $kunde AND k.alter > 18\nRETURN kz_p0",
+    );
+    expect(shownQuery({ pattern: { nodes: [] } }, "cypher")).toBeUndefined();
   });
 });

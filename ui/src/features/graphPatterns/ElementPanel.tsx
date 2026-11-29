@@ -18,6 +18,7 @@ import { isComposingKey } from "../../lib/ime";
 import {
   addEdge,
   addNode,
+  conditionOperators,
   DEFAULT_PATH,
   edgeById,
   edgeTypeChoices,
@@ -68,6 +69,7 @@ const OP_LABEL: Record<Operator, MessageKey> = {
   in: "graphPatterns.op.in",
   isNull: "graphPatterns.op.isNull",
   isNotNull: "graphPatterns.op.isNotNull",
+  inRange: "graphPatterns.op.inRange",
 };
 
 /**
@@ -724,7 +726,7 @@ function ConditionRow({
   const id = useId();
   const known = properties.find((p) => p.name === condition.property);
   const kind = valueKind(known?.types);
-  const ops = operatorsFor(kind, dialect);
+  const ops = conditionOperators(known?.types, dialect);
   // A boolean property says "is true" and "is false" instead of a value.
   const boolean = kind === "boolean";
   const opValue =
@@ -766,8 +768,10 @@ function ConditionRow({
             aria-label={t("graphPatterns.condition.property")}
             value={condition.property}
             onChange={(property) => {
-              const nextKind = valueKind(properties.find((p) => p.name === property)?.types);
-              const nextOps = operatorsFor(nextKind, dialect);
+              const nextOps = conditionOperators(
+                properties.find((p) => p.name === property)?.types,
+                dialect,
+              );
               const op = nextOps.includes(condition.op) ? condition.op : (nextOps[0] ?? "eq");
               onChange({ ...condition, property, op });
             }}
@@ -870,7 +874,11 @@ function ConditionRow({
       ) : null}
       {errorText === undefined ? (
         <p className="field__hint" id={`${id}-hint`}>
-          {t("graphPatterns.condition.hint")}
+          {t(
+            condition.op === "inRange"
+              ? "graphPatterns.condition.inRangeHint"
+              : "graphPatterns.condition.hint",
+          )}
         </p>
       ) : (
         <p className="field__error" id={`${id}-error`}>

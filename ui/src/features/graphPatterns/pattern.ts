@@ -274,7 +274,7 @@ export function operatorsFor(kind: ValueKind, dialect: PatternDialect): Operator
   const all: Record<ValueKind, Operator[]> = {
     text: ["eq", "ne", "contains", "startsWith", "endsWith", "in", "isNotNull", "isNull"],
     number: ["eq", "ne", "lt", "le", "gt", "ge", "in", "isNotNull", "isNull"],
-    date: ["lt", "gt", "le", "ge", "isNotNull", "isNull"],
+    date: ["lt", "gt", "le", "ge", "inRange", "isNotNull", "isNull"],
     boolean: ["eq", "isNotNull", "isNull"],
     list: ["isNotNull", "isNull"],
     unknown: [
@@ -288,17 +288,41 @@ export function operatorsFor(kind: ValueKind, dialect: PatternDialect): Operator
       "startsWith",
       "endsWith",
       "in",
+      "inRange",
       "isNotNull",
       "isNull",
     ],
   };
-  // GSQL has no text search and no test for a missing value (`pattern.gsql_operator`).
-  const gsqlLacks: Operator[] = ["contains", "startsWith", "endsWith", "isNull", "isNotNull"];
+  // GSQL has no text search, no test for a missing value and no time range macros
+  // (`pattern.gsql_operator`).
+  const gsqlLacks: Operator[] = [
+    "contains",
+    "startsWith",
+    "endsWith",
+    "isNull",
+    "isNotNull",
+    "inRange",
+  ];
   return dialect === "gsql" ? all[kind].filter((op) => !gsqlLacks.includes(op)) : all[kind];
 }
 
+/**
+ * The comparisons a condition on a property with these schema types offers. "Zeitraum des
+ * Dashboards" compares with the run's range, a date and time with a time zone
+ * (`$__timeFrom`), so only properties of that type, or of none the schema knows, offer it.
+ */
+export function conditionOperators(
+  types: readonly string[] | undefined,
+  dialect: PatternDialect,
+): Operator[] {
+  const ops = operatorsFor(valueKind(types), dialect);
+  const zoned = types === undefined || types.length === 0 || types.includes("dateTime");
+  return zoned ? ops : ops.filter((op) => op !== "inRange");
+}
+
+/** "Zeitraum des Dashboards" (`inRange`) takes the run's range, not a value of its own. */
 export function takesValue(op: Operator): boolean {
-  return op !== "isNull" && op !== "isNotNull";
+  return op !== "isNull" && op !== "isNotNull" && op !== "inRange";
 }
 
 export function isParam(operand: Operand | undefined): operand is { param: string } {
@@ -891,4 +915,17 @@ export function fillTitle(title: string, values: Readonly<Record<string, unknown
     if (value === undefined || value === null || value === "") return whole;
     return Array.isArray(value) ? value.join(", ") : String(value);
   });
+}
+
+/**
+ * The query a saved pattern target runs as, as the server stored it next to the pattern
+ * (`shown`: its text and the values of Kalzit's own literals), so everyone who may run a search
+ * template reads it; literals written back as in the text editor. `undefined` when none is kept.
+ */
+export function shownQuery(query: unknown, dialect: PatternDialect): string | undefined {
+  if (!isRecord(query) || !isRecord(query.shown) || typeof query.shown.text !== "string") {
+    return undefined;
+  }
+  const values = isRecord(query.shown.values) ? query.shown.values : {};
+  return textForEditing(query.shown.text, values, dialect).text;
 }

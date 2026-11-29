@@ -22,7 +22,10 @@ counts; one click adds a node. Then:
   builder says so at the edge and offers to make it required.
 - **Conditions**: property, comparison and value. The comparisons follow the property's data type
   from the schema; a value that does not fit is marked before anything runs. Several conditions on
-  one element hold all or any one of them; between elements "and" always holds.
+  one element hold all or any one of them; between elements "and" always holds. A point in time
+  (date and time with a time zone) can lie **in the dashboard's time range**: the search then takes
+  the range it runs with (on a dashboard the dashboard's, in Explore the one chosen there). Cypher
+  has it, GSQL does not.
 - **Only these nodes**: paste the database's own ids into a list.
 - **Name in the pattern**: what the element is called in the query.
 
@@ -56,7 +59,14 @@ people enter: a label per input, and for text and numbers optionally a choice fr
 one property (at most 200, with a search). The template lives with the saved analyses and follows
 their places and rights. Everyone who may read it, viewers too, opens it under **Saved**, enters
 the inputs and runs it; they run exactly the saved query and change only the inputs. **About this
-search** shows what it does: the sentence, the pattern, the query and when it was changed.
+search** shows what it does: the sentence, the pattern, the query as Kalzit wrote it when it was
+saved, and when it was changed. A **fixed value** asks nobody: the template always runs with the
+stored value. The kind **Search templates** in **Saved** lists only templates, with their inputs.
+
+A panel can take a search template as its query: in the panel editor choose **From saved
+analysis** and link the template. **From a search template** then says, per input, where its value
+comes from: the dashboard variable of the same name, another dashboard variable, or a fixed value.
+When someone changes the template, the panel follows.
 
 ## Reading the schema
 

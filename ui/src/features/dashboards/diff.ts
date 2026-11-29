@@ -47,6 +47,7 @@ const PART_OF: Readonly<Record<string, PanelPart | null>> = {
   targets: "queries",
   libraryPanelId: "queries",
   analysisId: "queries",
+  templateInputs: "queries",
   maxDataPoints: "queryOptions",
   minInterval: "queryOptions",
   cacheTimeout: "queryOptions",

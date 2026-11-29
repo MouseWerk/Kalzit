@@ -27,6 +27,7 @@ export const OPERATOR_TEXT: Record<Operator, MessageKey> = {
   in: "graphPatterns.opText.in",
   isNull: "graphPatterns.opText.isNull",
   isNotNull: "graphPatterns.opText.isNotNull",
+  inRange: "graphPatterns.opText.inRange",
 };
 
 export const TYPE_TEXT: Record<ParameterType, MessageKey> = {

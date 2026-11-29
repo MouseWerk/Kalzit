@@ -2,7 +2,13 @@ import { QueryClient, QueryClientProvider, queryOptions } from "@tanstack/react-
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { GraphSourceSchema, PlanOperator, QueryPlan } from "../../api/generated/shapes";
+import type {
+  GraphSourceSchema,
+  PatternParameter,
+  PlanOperator,
+  QueryPlan,
+} from "../../api/generated/shapes";
+import type { TemplateInput, VariableModel } from "../dashboards/model";
 import { SHOP_SCHEMA, t } from "./test/fixtures";
 
 const api = vi.hoisted(() => ({
@@ -33,6 +39,7 @@ vi.mock("./api", () => ({
 const { GraphSchemaView } = await import("./GraphSchemaView");
 const { PlanView, planHints, planRows } = await import("./PlanView");
 const { readInputs, TemplateInputsEditor, TemplateRunInputs } = await import("./TemplateInputs");
+const { TemplateKindFilter, TemplatePanelInputs } = await import("./SavedTemplates");
 
 /** Frame 12: "Kunden von $lieferant" with a choice of suppliers and a least amount. */
 const TEMPLATE_INPUTS = [
@@ -337,5 +344,117 @@ describe("search templates", () => {
     expect(onChange).toHaveBeenLastCalledWith([
       { name: "lieferant", type: "string", choices: { label: "Kunde", property: "name" } },
     ]);
+  });
+});
+
+/** Picks an option of one of Kalzit's selects by its value. */
+function pick(select: HTMLElement, value: string) {
+  fireEvent.click(select);
+  const option = document
+    .getElementById(select.getAttribute("aria-controls") ?? "")
+    ?.querySelector<HTMLElement>(`[data-value="${value}"]`);
+  fireEvent.click(option as HTMLElement);
+}
+
+/** A template editor that keeps what it is given, as the save dialog does. */
+function FixedEditor({ onChange }: { onChange: (p: unknown) => void }) {
+  const [parameters, setParameters] = useState<PatternParameter[]>([
+    { name: "mindest", type: "integer" },
+  ]);
+  return (
+    <TemplateInputsEditor
+      orgId="org"
+      datasourceId="ds"
+      parameters={parameters}
+      typesEditable={false}
+      refId="A"
+      onChange={(next) => {
+        setParameters(next);
+        onChange(next);
+      }}
+    />
+  );
+}
+
+/** "Aus Suchvorlage" keeping its inputs, as the panel editor does. */
+function Slot({ onChange }: { onChange: (inputs: unknown) => void }) {
+  const [inputs, setInputs] = useState<Record<string, TemplateInput> | undefined>(undefined);
+  return (
+    <TemplatePanelInputs
+      parameters={[
+        { name: "lieferant", type: "string", label: "Lieferant" },
+        { name: "grenze", type: "integer", label: "Grenze", fixed: 5 },
+      ]}
+      variables={[{ name: "firma", type: "textbox" } as VariableModel]}
+      inputs={inputs}
+      onChange={(next) => {
+        setInputs(next);
+        onChange(next);
+      }}
+    />
+  );
+}
+
+describe("fixed values, the list and panels", () => {
+  it("stores a fixed value in the parameter's type and says when it does not fit", () => {
+    const onChange = vi.fn();
+    wrap(<FixedEditor onChange={onChange} />);
+    pick(
+      screen.getByRole("combobox", {
+        name: t("graphPatterns.template.inputOf", { name: "mindest" }),
+      }),
+      "fixed",
+    );
+    const value = screen.getByRole("textbox", {
+      name: t("graphPatterns.template.fixedOf", { name: "mindest" }),
+    });
+    fireEvent.change(value, { target: { value: "500" } });
+    expect(onChange).toHaveBeenLastCalledWith([{ name: "mindest", type: "integer", fixed: 500 }]);
+    expect(screen.getByText(t("graphPatterns.template.fixedHint"))).toBeTruthy();
+    fireEvent.change(value, { target: { value: "viel" } });
+    expect(onChange).toHaveBeenLastCalledWith([
+      { name: "mindest", type: "integer", fixed: "viel" },
+    ]);
+    expect(
+      screen.getByText(
+        t("graphPatterns.template.fixedWrong", {
+          name: "mindest",
+          type: t("graphPatterns.type.integer"),
+        }),
+      ),
+    ).toBeTruthy();
+  });
+
+  it("filters the list by kind", () => {
+    const onChange = vi.fn();
+    render(<TemplateKindFilter templates={false} onChange={onChange} />);
+    pick(screen.getByRole("combobox", { name: t("graphPatterns.saved.kind") }), "templates");
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+
+  it("binds a template's inputs in a panel to a dashboard variable or a fixed value", () => {
+    const onChange = vi.fn();
+    render(<Slot onChange={onChange} />);
+    // No dashboard variable of the input's name: said before anything runs.
+    expect(
+      screen.getByText(t("graphPatterns.slot.noVariable", { name: "lieferant" })),
+    ).toBeTruthy();
+    // The template's own fixed value is shown, not offered.
+    expect(screen.getByText(t("graphPatterns.slot.byTemplate", { value: "5" }))).toBeTruthy();
+    const from = screen.getByRole("combobox", {
+      name: t("graphPatterns.slot.fromOf", { name: "Lieferant" }),
+    });
+    pick(from, "var:firma");
+    expect(onChange).toHaveBeenLastCalledWith({ lieferant: { variable: "firma" } });
+    pick(from, "fixed");
+    fireEvent.change(
+      screen.getByRole("textbox", {
+        name: t("graphPatterns.slot.valueOf", { name: "Lieferant" }),
+      }),
+      { target: { value: "Nordhandel GmbH" } },
+    );
+    expect(onChange).toHaveBeenLastCalledWith({ lieferant: { value: "Nordhandel GmbH" } });
+    pick(from, "");
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
   });
 });
