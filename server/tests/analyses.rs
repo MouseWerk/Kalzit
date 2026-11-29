@@ -904,6 +904,18 @@ async fn search_templates_run_with_typed_values(t: TestApp) {
     assert!(ids(&only).contains(&json!(fixed_id)) && ids(&only).contains(&json!(id)), "{}", only.body);
     let plain_item = all.body["items"].as_array().unwrap().iter().find(|i| i["id"] == json!(plain)).unwrap();
     assert_eq!(plain_item["parameters"], json!([]), "{plain_item}");
+    // A page of templates is filled from the rows after a non-template one, never left empty
+    // while more exist: the newest analysis is no template, the next ones are.
+    let first = t.get("~/analyses?templates=true&limit=1&sort=updated", &vera).await;
+    assert_eq!(ids(&first), vec![json!(fixed_id)], "{}", first.body);
+    let cursor = first.body["nextCursor"].as_str().unwrap_or_else(|| panic!("{}", first.body)).to_string();
+    let second = t.get(&format!("~/analyses?templates=true&limit=1&sort=updated&cursor={cursor}"), &vera).await;
+    assert_eq!(ids(&second), vec![json!(id)], "{}", second.body);
+    // The counts follow the same filter, so an empty search says the right thing.
+    let counted = t.get("~/analyses/counts?templates=true", &vera).await;
+    assert_eq!(counted.body["total"], json!(2), "{}", counted.body);
+    let all_counted = t.get("~/analyses/counts", &vera).await;
+    assert_eq!(all_counted.body["total"], json!(3), "{}", all_counted.body);
     // A value that does not fit the declared type is refused before anything runs.
     let r = t.post(&path, body(json!({ "land": "DE", "mindest": "zwanzig" })), &vera).await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
