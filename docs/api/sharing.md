@@ -170,12 +170,14 @@ steps), answers of hidden queries are left out, and a network, hierarchy or path
 property details are off (`clickDetails: false`) keeps only the node and edge properties its
 options name (colour, size, edge width, time, variable) and the one each node is shown with:
 the panel's `caption` property when it has text, else the first of `name`, `title`, `label`,
-`displayName`, `caption`, `id` and `key` with text, as the panel picks it. On the layouts
-`coordinates` and `map` a node also keeps the coordinates of its place and nothing around them:
-the properties named in `layoutX`, `layoutY` and `layoutPoint` as a bare number or point
-(`{$type, srid, x, y}`), and on `map` without such names the place the layout finds by itself
-(a `point` in WGS 84, or latitude and longitude under their usual names); an object that holds a
-place among other values is left out. The graph's schema lists only the properties left. A step that fails, or does not even parse,
+`displayName`, `caption`, `id` and `key` with text, as the panel picks it. Those properties
+keep only texts, numbers and yes/no, typed numbers and points in time as `{$type, value}`; an
+object or a list under such a name is left out. On the network panel's layouts `coordinates`
+and `map` a node also keeps the coordinates of its place and nothing around them: the
+properties the layout reads, picked for the whole result as the panel picks them (the named
+`layoutPoint`, `layoutX` and `layoutY`, else, as on the map when the named pair is off the
+earth, the panel's own choice), as bare numbers or a point `{$type, srid, x, y}`. Hierarchy and
+path panels and other layouts keep no place. The graph's schema lists only the properties left. A step that fails, or does not even parse,
 answers the neutral error instead of being skipped. Answers keep their shape (`frame`, `documents`, `graph`, `trace`) but lose the
 executed statement, paging cursors, notices and step reports; a failed query answers only its
 code (`datasource_error`, also for a failed step, or `query_timeout`) with the message "the

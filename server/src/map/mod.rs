@@ -56,6 +56,9 @@ pub const MAX_FETCHES: usize = 8;
 /// Of those, the fetches one person or the visitors of one public link may have running at once,
 /// so a single map cannot take every place.
 pub const MAX_FETCHES_PER_REQUESTER: usize = 3;
+/// Of those, the places kept for signed-in people: public links together take at most the rest,
+/// so the visitors of many links cannot leave the people of the organization without images.
+pub const FETCHES_KEPT_FOR_USERS: usize = 2;
 /// How long a request waits for one of those places before it is refused.
 pub const FETCH_SLOT_WAIT: Duration = Duration::from_secs(5);
 /// Images one person, or the visitors of one public link, may make Kalzit fetch from the source
@@ -391,6 +394,9 @@ pub struct Map {
     /// Fetches from the source per public link, all its visitors together.
     pub links: RateLimiter,
     fetches: std::sync::Arc<tokio::sync::Semaphore>,
+    /// The places among `fetches` public links may take, all together
+    /// (`MAX_FETCHES - FETCHES_KEPT_FOR_USERS`).
+    link_fetches: std::sync::Arc<tokio::sync::Semaphore>,
     /// The places per requester among `fetches` (`MAX_FETCHES_PER_REQUESTER`), keyed like the
     /// limits (`user:<id>`, `link:<id>`).
     requester_fetches: Mutex<HashMap<String, std::sync::Arc<tokio::sync::Semaphore>>>,
@@ -438,6 +444,7 @@ impl Default for Map {
             users: RateLimiter::new(MAX_FETCHES_PER_VIEWER, RATE_WINDOW_SECS, Capacity::LARGE),
             links: RateLimiter::new(MAX_FETCHES_PER_VIEWER, RATE_WINDOW_SECS, Capacity::LARGE),
             fetches: std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_FETCHES)),
+            link_fetches: std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_FETCHES - FETCHES_KEPT_FOR_USERS)),
             requester_fetches: Mutex::default(),
             active: Mutex::default(),
             last_error: Mutex::default(),
@@ -466,6 +473,17 @@ impl Map {
         let lately = |b: &Breaker| b.failed_at > 0 && mono_ms - b.failed_at < PAUSE_MS;
         let own = breakers.get(who).is_some_and(|b| lately(b) || mono_ms < b.paused_until);
         !own && breakers.values().filter(|b| lately(b)).count() < FAILED_REQUESTERS_FOR_ALL
+    }
+
+    /// Waits for the places a fetch of `who` needs: one of their own, for a public link one of
+    /// the links' share (`FETCHES_KEPT_FOR_USERS`), and one of all.
+    async fn fetch_slots(&self, who: &str, link: bool) -> Option<Vec<tokio::sync::OwnedSemaphorePermit>> {
+        let mut held = vec![self.requester_slots(who).acquire_owned().await.ok()?];
+        if link {
+            held.push(self.link_fetches.clone().acquire_owned().await.ok()?);
+        }
+        held.push(self.fetches.clone().acquire_owned().await.ok()?);
+        Some(held)
     }
 
     /// The places `who` may take among the fetches at once (`MAX_FETCHES_PER_REQUESTER`).
@@ -675,21 +693,18 @@ pub async fn tile(state: &AppState, viewer: Viewer<'_>, id: TileId) -> Result<(V
     if let Some(hit) = map.cache.get(data_dir, place, id, now, active.source.cache_ttl_ms()).await {
         return Ok(hit);
     }
-    let (limiter, who) = match viewer {
-        Viewer::User(id) => (&map.users, format!("user:{id}")),
-        Viewer::Link(id) => (&map.links, format!("link:{id}")),
+    let (limiter, who, link) = match viewer {
+        Viewer::User(id) => (&map.users, format!("user:{id}"), false),
+        Viewer::Link(id) => (&map.links, format!("link:{id}"), true),
     };
     let mono = state.clock.monotonic_ms();
     if map.paused(&who, mono) {
         return Err(TileError::Unavailable);
     }
     limiter.try_acquire(&who, &who, mono).map_err(TileError::Limited)?;
-    // A place of the requester's own first, then one of all: one map never takes every place.
-    let slots = async {
-        let own = map.requester_slots(&who).acquire_owned().await.ok()?;
-        let all = map.fetches.clone().acquire_owned().await.ok()?;
-        Some((own, all))
-    };
+    // A place of the requester's own first, for a public link then one of the links' share,
+    // then one of all: one map never takes every place, and links leave some to signed-in people.
+    let slots = map.fetch_slots(&who, link);
     let Ok(Some(_slots)) = tokio::time::timeout(FETCH_SLOT_WAIT, slots).await else {
         return Err(TileError::Unavailable);
     };
@@ -855,6 +870,33 @@ mod tests {
         assert!(map.available("user:c", 2_001));
         map.forget();
         assert!(!map.paused("user:a", 1_001));
+    }
+
+    #[tokio::test]
+    async fn public_links_leave_places_to_signed_in_people() {
+        let map = Map::default();
+        // Many public links, each within its own share, fill what links may take.
+        let mut held = Vec::new();
+        for link in 0..MAX_FETCHES {
+            let who = format!("link:{link}");
+            match tokio::time::timeout(Duration::from_millis(50), map.fetch_slots(&who, true)).await {
+                Ok(Some(slots)) => held.push(slots),
+                _ => break,
+            }
+        }
+        assert_eq!(held.len(), MAX_FETCHES - FETCHES_KEPT_FOR_USERS, "links take only their share");
+        assert_eq!(map.fetches.available_permits(), FETCHES_KEPT_FOR_USERS);
+        // Signed-in people still get the places kept for them.
+        let mut users = Vec::new();
+        for user in 0..FETCHES_KEPT_FOR_USERS {
+            let who = format!("user:{user}");
+            let got = tokio::time::timeout(Duration::from_millis(50), map.fetch_slots(&who, false)).await;
+            users.push(got.expect("a place kept for people").expect("open"));
+        }
+        assert_eq!(map.fetches.available_permits(), 0);
+        drop(held);
+        assert_eq!(map.fetches.available_permits(), MAX_FETCHES - FETCHES_KEPT_FOR_USERS);
+        drop(users);
     }
 
     #[tokio::test]

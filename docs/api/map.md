@@ -22,7 +22,8 @@ reason?, params? } }`).
 - **Fetching** goes through the outbound proxy (`network.proxy_url`) when one is set, with a
   timeout of 10 seconds, without following redirects, and takes only a PNG, JPEG or WebP image
   (recognized by its first bytes) of at most 2 MiB. At most 8 fetches run at once for the whole
-  server, and at most 3 of them for one person or one public link. An image the source does not
+  server, at most 3 of them for one person or one public link, and 2 of them are kept for
+  signed-in people (public links together take at most 6). An image the source does not
   have (`404`, `410`) is answered `404` and drawn as an empty place; it is no failure. Failures
   of the source as a whole (it cannot be reached, does not answer in time, refuses the key, or
   answers `5xx`) count per person or public link: after 5 in a row the source is left alone for

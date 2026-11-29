@@ -2116,15 +2116,19 @@ fn graph_on_a_map() -> Value {
     json!({ "shape": "graph", "graph": {
         "nodes": [
             { "id": "1", "labels": ["Lager"], "properties": {
-                "name": "Nord", "lat": 53.55, "lon": 9.99, "umsatz": 12,
-                "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5, "notiz": "Tor 3 geheim" } } },
+                "name": "Nord", "lat": 53.55, "lon": 9.99, "umsatz": 12, "tiefe": 500,
+                "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5, "notiz": "Tor 3 geheim" },
+                "kontakt": { "email": "lager-geheim@example.de", "gruppe": "A" } } },
             { "id": "2", "labels": ["Kunde"], "properties": {
-                "name": "Anna",
-                "location": { "lat": 52.5, "lon": 13.4, "street": "Hauptstrasse 1", "customer": "Kundin geheim" } } }
+                "name": "Anna", "umsatz": 3, "tiefe": 40,
+                "location": { "lat": 52.5, "lon": 13.4, "street": "Hauptstrasse 1", "customer": "Kundin geheim" },
+                "kontakt": "B" } }
         ],
-        "edges": [ { "id": "e1", "type": "BELIEFERT", "from": "1", "to": "2", "properties": { "rabatt": 5 } } ],
+        "edges": [ { "id": "e1", "type": "BELIEFERT", "from": "1", "to": "2",
+                     "properties": { "rabatt": 5, "vertrag": { "nummer": "V-geheim", "laufzeit": 2 } } } ],
         "schema": { "labels": ["Lager", "Kunde"], "edgeTypes": ["BELIEFERT"],
-                    "propertyKeys": { "Lager": ["name", "lat", "lon", "umsatz", "pos"], "Kunde": ["name", "location"] } } } })
+                    "propertyKeys": { "Lager": ["name", "lat", "lon", "umsatz", "tiefe", "pos", "kontakt"],
+                                      "Kunde": ["name", "umsatz", "tiefe", "location", "kontakt"] } } } })
 }
 
 #[async_trait::async_trait]
@@ -2183,21 +2187,26 @@ async fn public_graphs_on_the_map_keep_only_coordinates(t: TestApp) {
             "panels": [
                 network("found", json!({ "clickDetails": false, "layout": "map" })),
                 network("named", json!({ "clickDetails": false, "layout": "map", "layoutPoint": "location" })),
-                network("point", json!({ "clickDetails": false, "layout": "map", "layoutPoint": "pos" }))
+                network("point", json!({ "clickDetails": false, "layout": "map", "layoutPoint": "pos" })),
+                network("styled", json!({ "clickDetails": false, "layout": "grid", "colorProperty": "kontakt",
+                                          "edgeWidthBy": "vertrag" })),
+                network("coords", json!({ "clickDetails": false, "layout": "coordinates" }))
             ]
         }))
         .await;
     let expected = |panel: &str| match panel {
-        // Found by the map layout itself: the usual names as numbers and a point in WGS 84.
-        "found" => json!([
-            { "name": "Nord", "lat": 53.55, "lon": 9.99, "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5 } },
-            { "name": "Anna" }
-        ]),
-        // Named by the panel but no point: nothing of it goes out.
-        "named" => json!([{ "name": "Nord" }, { "name": "Anna" }]),
+        // Picked by the map layout as in the app: latitude and longitude by their usual names, as
+        // bare numbers. A named property that is no point falls back to the same.
+        "found" | "named" => json!([{ "name": "Nord", "lat": 53.55, "lon": 9.99 }, { "name": "Anna" }]),
         // Named and a point: its coordinates only.
-        _ => {
+        "point" => {
             json!([{ "name": "Nord", "pos": { "$type": "point", "srid": 4326, "x": 9.9, "y": 53.5 } }, { "name": "Anna" }])
+        }
+        // A colour property that holds an object goes out not at all; a text stays.
+        "styled" => json!([{ "name": "Nord" }, { "name": "Anna", "kontakt": "B" }]),
+        // The coordinates without names: the pair of numbers every node carries, bare.
+        _ => {
+            json!([{ "name": "Nord", "tiefe": 500.0, "umsatz": 12.0 }, { "name": "Anna", "tiefe": 40.0, "umsatz": 3.0 }])
         }
     };
     let check = |panel: &str, answer: &Value| {
@@ -2206,14 +2215,18 @@ async fn public_graphs_on_the_map_keep_only_coordinates(t: TestApp) {
         assert_eq!(Value::Array(nodes), expected(panel), "{panel}: {answer}");
         assert_eq!(graph["edges"][0]["properties"], json!({}), "{panel}: {answer}");
         let text = answer.to_string();
-        for leak in ["geheim", "Hauptstrasse", "street", "customer", "notiz", "umsatz", "rabatt", "location"] {
+        let mut leaks = vec!["geheim", "Hauptstrasse", "street", "customer", "notiz", "rabatt", "location", "email"];
+        if panel != "coords" {
+            leaks.extend(["umsatz", "tiefe"]);
+        }
+        for leak in leaks {
             assert!(!text.contains(leak), "{panel}: {leak} in {text}");
         }
     };
 
     let link = t.link(&dashboard, json!({}), &t.owner).await;
     let token = link.ok()["token"].as_str().unwrap().to_string();
-    for panel in ["found", "named", "point"] {
+    for panel in ["found", "named", "point", "styled", "coords"] {
         let r = t.visit(&format!("/dashboards/{token}/panels/{panel}/query"), Some(range(T0 - HOUR, T0))).await;
         check(panel, r.ok());
     }
@@ -2227,7 +2240,7 @@ async fn public_graphs_on_the_map_keep_only_coordinates(t: TestApp) {
         .await;
     let token = snapshot.ok()["token"].as_str().unwrap().to_string();
     let page = t.visit(&format!("/snapshots/{token}"), None).await;
-    for panel in ["found", "named", "point"] {
+    for panel in ["found", "named", "point", "styled", "coords"] {
         check(panel, &page.ok()["results"][panel]);
     }
 }
