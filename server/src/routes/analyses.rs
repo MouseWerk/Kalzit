@@ -561,6 +561,9 @@ pub struct ListQuery {
 /// text, so the list keeps the rows whose parsed model has parameters.
 const TEMPLATE_BODY: &str = r#"%"parameters":[{%"#;
 
+/// The most pages of rows one list request reads to fill a page of search templates.
+const TEMPLATE_READS: usize = 20;
+
 /// Ordered by title or by the last change. Analyses the caller does not see are left out by the
 /// query itself, so every page is full.
 async fn list(
@@ -571,7 +574,7 @@ async fn list(
     let limit = page_limit(q.limit)? as usize;
     // The cursor is the last row's (title, id), (updated time, id) or (opened time, updated
     // time, id), by the sort; a never opened row counts as opened at 0.
-    let (after_title, after_time, after_opened, after_id) = match q.sort {
+    let (mut after_title, mut after_time, mut after_opened, mut after_id) = match q.sort {
         Sort::Title => {
             let after: Option<(String, String)> = decode_cursor(q.cursor.as_deref())?;
             let (t, i) = after.unzip();
@@ -641,47 +644,87 @@ async fn list(
         folders::scope_cte(11),
         folders::analysis_visible("analyses"),
     );
-    // Built from constants and parameter numbers only, so nothing from the request reaches the SQL.
-    let rows: Vec<AnalysisRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-        .bind(&ctx.org_id)
-        .bind(&ctx.user.id)
-        .bind(&ctx.role)
-        .bind(folders::sees_every_folder(&ctx))
-        .bind(q.trashed.unwrap_or(false) as i64)
-        .bind(q.folder_id.as_deref())
-        .bind(pattern.as_deref())
-        // The cursor names the last title; the database compares its sort key (`collation`).
-        .bind(after_title.as_deref().map(collation::key))
-        .bind(after_id.as_deref())
-        .bind(limit as i64 + 1)
-        .bind(q.team.as_deref())
-        .bind(after_time)
-        .bind(q.datasource_id.as_deref())
-        .bind(q.created_by.as_deref())
-        .bind(q.owner_team_id.as_deref())
-        .bind(after_opened)
-        .bind(q.templates.unwrap_or(false) as i64)
-        .bind(TEMPLATE_BODY)
-        .fetch_all(&mut *conn)
-        .await?;
-    let more = rows.len() > limit;
-    let rows = &rows[..rows.len().min(limit)];
-    let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
-    let extras = Extras::load(&mut conn, &ctx, &index, &ids).await?;
-    let read: Vec<AnalysisSummary> = rows.iter().map(|r| AnalysisSummary::new(r, &index, &extras)).collect();
-    // The cursor is the last row read, so a page the template filter thinned still continues.
-    let next_cursor = match read.last() {
-        Some(last) if more => Some(match q.sort {
-            Sort::Title => encode_cursor(&(&last.title, &last.id)),
-            Sort::Updated => encode_cursor(&(last.updated_at, &last.id)),
-            Sort::Opened => encode_cursor(&(last.opened_at.unwrap_or(0), last.updated_at, &last.id)),
-        }),
-        _ => None,
-    };
-    // The text match above only narrows; a template is what the parsed model says it is (an
-    // HTTP or search query body may spell "parameters" too).
-    let items =
-        if q.templates == Some(true) { read.into_iter().filter(|a| !a.parameters.is_empty()).collect() } else { read };
+    let templates = q.templates == Some(true);
+    let mut items: Vec<AnalysisSummary> = Vec::new();
+    let mut next_cursor = None;
+    // With the template filter the text match only narrows (an HTTP or search query body may
+    // spell "parameters" too): reading goes on, a page at a time, until `limit` templates or the
+    // end, so a page is never thinned to nothing while more exist. At most `TEMPLATE_READS` pages
+    // are read per request; past that the answer is shorter and its cursor goes on.
+    for round in 0..TEMPLATE_READS {
+        // Built from constants and parameter numbers only, so nothing from the request reaches the SQL.
+        let rows: Vec<AnalysisRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql.clone()))
+            .bind(&ctx.org_id)
+            .bind(&ctx.user.id)
+            .bind(&ctx.role)
+            .bind(folders::sees_every_folder(&ctx))
+            .bind(q.trashed.unwrap_or(false) as i64)
+            .bind(q.folder_id.as_deref())
+            .bind(pattern.as_deref())
+            // The cursor names the last title; the database compares its sort key (`collation`).
+            .bind(after_title.as_deref().map(collation::key))
+            .bind(after_id.as_deref())
+            .bind(limit as i64 + 1)
+            .bind(q.team.as_deref())
+            .bind(after_time)
+            .bind(q.datasource_id.as_deref())
+            .bind(q.created_by.as_deref())
+            .bind(q.owner_team_id.as_deref())
+            .bind(after_opened)
+            .bind(templates as i64)
+            .bind(TEMPLATE_BODY)
+            .fetch_all(&mut *conn)
+            .await?;
+        let more = rows.len() > limit;
+        let rows = &rows[..rows.len().min(limit)];
+        let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
+        let extras = Extras::load(&mut conn, &ctx, &index, &ids).await?;
+        let read: Vec<AnalysisSummary> = rows.iter().map(|r| AnalysisSummary::new(r, &index, &extras)).collect();
+        let count = read.len();
+        let mut last: Option<(String, i64, Option<i64>, String)> = None;
+        let mut full_at = None;
+        for (i, a) in read.into_iter().enumerate() {
+            last = Some((a.title.clone(), a.updated_at, a.opened_at, a.id.clone()));
+            if templates && a.parameters.is_empty() {
+                continue;
+            }
+            items.push(a);
+            if items.len() == limit {
+                full_at = Some(i);
+                break;
+            }
+        }
+        let cursor = |(title, updated, opened, id): &(String, i64, Option<i64>, String)| match q.sort {
+            Sort::Title => encode_cursor(&(title, id)),
+            Sort::Updated => encode_cursor(&(updated, id)),
+            Sort::Opened => encode_cursor(&(opened.unwrap_or(0), updated, id)),
+        };
+        // Full: the cursor is the last item, when anything follows it.
+        if let Some(i) = full_at {
+            if more || i + 1 < count {
+                next_cursor = last.as_ref().map(cursor);
+            }
+            break;
+        }
+        // The end, or the last round: the cursor is the last row read.
+        if !more || round + 1 == TEMPLATE_READS {
+            if more {
+                next_cursor = last.as_ref().map(cursor);
+            }
+            break;
+        }
+        // Thinned by the template filter: read on after the last row.
+        let Some((title, updated, opened, id)) = last else { break };
+        match q.sort {
+            Sort::Title => after_title = Some(title),
+            Sort::Updated => after_time = Some(updated),
+            Sort::Opened => {
+                after_opened = Some(opened.unwrap_or(0));
+                after_time = Some(updated);
+            }
+        }
+        after_id = Some(id);
+    }
     Ok(Json(Page { items, next_cursor }))
 }
 
@@ -699,6 +742,8 @@ pub struct CountQuery {
     datasource_id: Option<String>,
     created_by: Option<String>,
     owner_team_id: Option<String>,
+    /// `true`: only search templates, as the list counts them.
+    templates: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -731,9 +776,12 @@ async fn counts(
     let mut conn = state.db.acquire().await?;
     super::team_context::check_team(&mut conn, &ctx, q.team.as_deref()).await?;
     let pattern = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(|s| like_contains(&s.to_lowercase()));
+    let templates = q.templates == Some(true);
+    // Per row, so search templates can be told by their parsed model (as the list does): the
+    // folder, whether it is hidden, whether in the trash, and the body only when it is needed.
     let sql = format!(
         "{}{} SELECT folder_id, CASE WHEN folder_id IN (SELECT id FROM hidden_folders) THEN 1 ELSE 0 END AS hidden, \
-         SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END), SUM(CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END) \
+         CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END AS live, CASE WHEN CAST($10 AS BIGINT) = 1 THEN body ELSE '' END \
          FROM analyses WHERE org_id = $1 \
          AND (CAST($5 AS TEXT) IS NULL OR search_title LIKE $5 ESCAPE '\\') \
          AND {} \
@@ -743,13 +791,13 @@ async fn counts(
               (SELECT analysis_id FROM analysis_sources WHERE org_id = $1 AND datasource_id = $7)) \
          AND (CAST($8 AS TEXT) IS NULL OR created_by = $8) \
          AND (CAST($9 AS TEXT) IS NULL OR owner_team_id = $9 OR ($9 = 'none' AND owner_team_id IS NULL)) \
-         GROUP BY folder_id, hidden",
+         AND (CAST($10 AS BIGINT) = 0 OR body LIKE $11)",
         folders::VISIBILITY_CTE,
         folders::scope_cte(6),
         folders::analysis_visible("analyses"),
     );
     // Built from constants and parameter numbers only, so nothing from the request reaches the SQL.
-    let rows: Vec<(Option<String>, i64, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+    let rows: Vec<(Option<String>, i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(&ctx.org_id)
         .bind(&ctx.user.id)
         .bind(&ctx.role)
@@ -759,18 +807,33 @@ async fn counts(
         .bind(q.datasource_id.as_deref())
         .bind(q.created_by.as_deref())
         .bind(q.owner_team_id.as_deref())
+        .bind(templates as i64)
+        .bind(TEMPLATE_BODY)
         .fetch_all(&mut *conn)
         .await?;
-    let total = rows.iter().map(|(_, _, live, _)| live).sum();
-    let trashed = rows.iter().map(|(_, _, _, gone)| gone).sum();
-    // An analysis reached through a grant inside a hidden folder counts in all, but its folder
-    // is not named: the caller does not see it.
-    let folders = rows
-        .into_iter()
-        .filter(|(_, hidden, live, _)| *live > 0 && *hidden == 0)
-        .map(|(folder_id, _, count, _)| FolderCount { folder_id, count })
-        .collect();
-    Ok(Json(Counts { total, folders, trashed }))
+    let mut total = 0;
+    let mut trashed = 0;
+    let mut per_folder: Vec<FolderCount> = Vec::new();
+    for (folder_id, hidden, live, body) in rows {
+        if templates && saved_analyses::stored(&body).map_or(true, |m| m.template_parameters().is_empty()) {
+            continue;
+        }
+        if live == 0 {
+            trashed += 1;
+            continue;
+        }
+        total += 1;
+        // An analysis reached through a grant inside a hidden folder counts in all, but its folder
+        // is not named: the caller does not see it.
+        if hidden != 0 {
+            continue;
+        }
+        match per_folder.iter_mut().find(|f| f.folder_id == folder_id) {
+            Some(f) => f.count += 1,
+            None => per_folder.push(FolderCount { folder_id, count: 1 }),
+        }
+    }
+    Ok(Json(Counts { total, folders: per_folder, trashed }))
 }
 
 /// Records that the caller opened an analysis they may read, for their "last opened" order.

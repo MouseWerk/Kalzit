@@ -440,7 +440,8 @@ pub async fn check_template_inputs(
             if let Some(value) = &input.value
                 && let Err(d) = pattern::coerce(name, param.ty, value, max_values)
             {
-                return refuse(format!("{place}.value: {}", d.message));
+                let message = format!("{place}.value: {}", d.message);
+                return Err(ApiError::validation(message).with_field("model").with_reason(d.reason, d.params));
             }
         }
     }
@@ -451,9 +452,18 @@ pub async fn check_template_inputs(
 /// the admin's `datasources.pattern_max_values`), checked when it is saved. A maximum lowered
 /// later makes a run refuse the list (`pattern.too_many_values`), never cut it.
 pub fn check_fixed_values(analysis: &AnalysisModel, max_values: usize) -> ApiResult<()> {
+    // Only a list a pattern takes may be long; every other list holds what any variable may
+    // (`routes::query::MAX_LIST_VALUES`), so a save refuses what every run would.
+    let pattern_lists: BTreeSet<String> =
+        analysis.targets.iter().flat_map(|t| pattern::list_parameters(&t.query)).collect();
     for (i, p) in analysis.parameters.iter().enumerate() {
         if let Some(fixed) = &p.fixed {
-            pattern::coerce(&p.name, p.ty, fixed, max_values).map_err(|d| {
+            let max = if pattern_lists.contains(&p.name) {
+                max_values
+            } else {
+                max_values.min(crate::routes::query::MAX_LIST_VALUES)
+            };
+            pattern::coerce(&p.name, p.ty, fixed, max).map_err(|d| {
                 ApiError::validation(format!("model.parameters[{i}].fixed: {}", d.message))
                     .with_field("model")
                     .with_reason(d.reason, d.params)
@@ -725,6 +735,23 @@ mod tests {
         let e = check_fixed_values(&a, 2).unwrap_err();
         assert_eq!(e.field, Some("model"));
         assert_eq!(e.reason.map(|r| r.code), Some("pattern.too_many_values".to_string()));
+        // A list no pattern takes holds what any variable may, however large the server's.
+        let many: Vec<String> = (0..1001).map(|i| i.to_string()).collect();
+        let mut raw = valid();
+        raw["parameters"] = json!([{ "name": "ids", "type": "stringList", "fixed": many }]);
+        let text = parse(raw).unwrap();
+        let e = check_fixed_values(&text, 100_000).unwrap_err();
+        assert_eq!(e.reason.map(|r| r.code), Some("pattern.too_many_values".to_string()));
+        // The same list in a pattern's list parameter may be as long as the server allows.
+        let mut raw = valid();
+        raw["targets"][0]["query"] = json!({ "pattern": {
+            "nodes": [{ "id": "n", "ids": { "param": "ids" } }],
+            "parameters": [{ "name": "ids", "type": "idList" }]
+        } });
+        raw["parameters"] =
+            json!([{ "name": "ids", "type": "idList", "fixed": (0..1001).map(|i| i.to_string()).collect::<Vec<_>>() }]);
+        raw["steps"] = json!([]);
+        assert!(check_fixed_values(&parse(raw).unwrap(), 100_000).is_ok());
     }
 
     #[test]
