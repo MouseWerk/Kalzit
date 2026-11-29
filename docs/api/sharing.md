@@ -179,10 +179,12 @@ the properties the layout reads, picked as the panel picks them over the nodes i
 results in the order of the queries, a repeated node taking the later values, cut to
 `nodeLimit`; the named `layoutPoint`, `layoutX` and `layoutY`, else, as on the map when the
 named pair is off the earth, the panel's own choice), as bare numbers or a point
-`{$type, srid?, x, y}`; on the map only a point on the earth. The answer names the pick in
-`panelOptions` (`layoutPoint`, `layoutX`, `layoutY`), which the page lays over the panel's
-options, so it does not pick again among what is left. Hierarchy and path panels and other
-layouts keep no place. The graph's schema lists only the properties left. A step that fails, or does not even parse,
+`{$type, srid?, x, y}`, each value only in the last result that carries it and only when the
+node has its whole place (on the map only on the earth). The answer names the pick in
+`panelOptions` (`layoutPoint`, `layoutX`, `layoutY`) when a node has a place, which the page
+lays over the panel's options, so it does not pick again among what is left. Hierarchy and path
+panels and other layouts keep no place. Every graph panel's answers hold only the nodes it
+draws (after `nodeLimit`) and the edges and paths between them. The graph's schema lists only the properties left. A step that fails, or does not even parse,
 answers the neutral error instead of being skipped. Answers keep their shape (`frame`, `documents`, `graph`, `trace`) but lose the
 executed statement, paging cursors, notices and step reports; a failed query answers only its
 code (`datasource_error`, also for a failed step, or `query_timeout`) with the message "the

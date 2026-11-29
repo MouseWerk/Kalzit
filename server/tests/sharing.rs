@@ -2191,7 +2191,8 @@ async fn public_graphs_on_the_map_keep_only_coordinates(t: TestApp) {
                 network("styled", json!({ "clickDetails": false, "layout": "grid", "colorProperty": "kontakt",
                                           "edgeWidthBy": "vertrag" })),
                 network("coords", json!({ "clickDetails": false, "layout": "coordinates" })),
-                network("sized", json!({ "clickDetails": false, "layout": "coordinates", "sizeBy": "gewicht" }))
+                network("sized", json!({ "clickDetails": false, "layout": "coordinates", "sizeBy": "gewicht" })),
+                network("limited", json!({ "clickDetails": true, "layout": "map", "nodeLimit": 1 }))
             ]
         }))
         .await;
@@ -2244,6 +2245,18 @@ async fn public_graphs_on_the_map_keep_only_coordinates(t: TestApp) {
         let r = t.visit(&format!("/dashboards/{token}/panels/{panel}/query"), Some(range(T0 - HOUR, T0))).await;
         check(panel, r.ok());
     }
+    // Only the nodes the panel draws go out, and the edges between them; with details the page
+    // has what it needs to pick a place itself, so the answer sets nothing.
+    let limited = |answer: &Value| {
+        let graph = &answer["results"]["A"]["result"]["graph"];
+        let ids: Vec<&str> = graph["nodes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["1"], "{answer}");
+        assert_eq!(graph["edges"], json!([]), "{answer}");
+        assert!(!answer.to_string().contains("Anna"), "{answer}");
+        assert!(answer.get("panelOptions").is_none(), "{answer}");
+    };
+    let r = t.visit(&format!("/dashboards/{token}/panels/limited/query"), Some(range(T0 - HOUR, T0))).await;
+    limited(r.ok());
 
     let snapshot = t
         .post(
@@ -2257,4 +2270,5 @@ async fn public_graphs_on_the_map_keep_only_coordinates(t: TestApp) {
     for panel in ["found", "named", "point", "styled", "coords", "sized"] {
         check(panel, &page.ok()["results"][panel]);
     }
+    limited(&page.ok()["results"]["limited"]);
 }

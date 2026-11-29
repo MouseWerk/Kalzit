@@ -1081,50 +1081,71 @@ fn shown(
     results.extend(errors);
     results.retain(|name, _| !hidden.contains(name.as_str()));
     let mut panel_options = None;
-    if GRAPH_PANELS.contains(&panel.kind.as_str()) && panel.options.get("clickDetails") == Some(&Value::Bool(false)) {
-        let option = |k: &str| panel.options.get(k).and_then(Value::as_str).unwrap_or_default();
-        let named: BTreeSet<&str> = PROPERTY_OPTIONS.iter().map(|k| option(k)).filter(|v| !v.is_empty()).collect();
-        let caption = option("caption");
-        // A node keeps only the coordinates of its place, never the object around them: on the
-        // network panel's layouts that place nodes by their values, the properties the layout
-        // reads as the app picks them (`coordinateChoice`, `mapChoice` in
-        // `ui/src/panels/graph/layouts/inputs.ts`), as bare numbers or points.
-        let layout = if panel.kind == crate::map::NETWORK_PANEL { option("layout") } else { "" };
-        let settings = LayoutSettings { x: option("layoutX"), y: option("layoutY"), point: option("layoutPoint") };
-        let choice = if layout == COORDINATES_LAYOUT || layout == MAP_LAYOUT {
-            // The nodes the panel draws, as the page puts them together (`buildGraphModel`).
-            let limit = panel.options.get("nodeLimit").and_then(Value::as_u64).unwrap_or(DEFAULT_NODE_LIMIT);
-            let graphs: Vec<&crate::shapes::GraphSet> = panel
-                .targets
+    if GRAPH_PANELS.contains(&panel.kind.as_str()) {
+        // The nodes the panel draws, as the page puts them together (`buildGraphModel`): only
+        // they and the edges between them go out.
+        let limit = panel.options.get("nodeLimit").and_then(Value::as_u64).unwrap_or(DEFAULT_NODE_LIMIT);
+        let order: Vec<&str> = panel
+            .targets
+            .iter()
+            .filter(|t| {
+                matches!(
+                    results.get(&t.ref_id),
+                    Some(QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { .. }, .. })
+                )
+            })
+            .map(|t| t.ref_id.as_str())
+            .collect();
+        let drawn = {
+            let graphs: Vec<&crate::shapes::GraphSet> = order
                 .iter()
-                .filter(|t| !t.hide)
-                .filter_map(|t| match results.get(&t.ref_id) {
+                .filter_map(|name| match results.get(*name) {
                     Some(QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. }) => Some(graph),
                     _ => None,
                 })
                 .collect();
-            let merged = drawn_nodes(&graphs, limit.clamp(1, crate::dashboards::panel_options::MAX_NODE_LIMIT.into()));
-            let nodes: Vec<&BTreeMap<String, Value>> = merged.iter().collect();
-            if layout == COORDINATES_LAYOUT {
-                coordinate_choice(&nodes, &settings)
-            } else {
-                map_choice(&nodes, &settings)
-            }
-        } else {
-            None
+            drawn_nodes(&graphs, usize::try_from(limit).unwrap_or(usize::MAX))
         };
-        // The page places the nodes by what was picked here and does not pick again among what
-        // is left (a size property is a number too).
-        if let Some(choice) = &choice {
-            panel_options = Some(choice.options());
+        let mut plan: HashMap<(usize, String), BTreeMap<String, Value>> = HashMap::new();
+        if panel.options.get("clickDetails") == Some(&Value::Bool(false)) {
+            let option = |k: &str| panel.options.get(k).and_then(Value::as_str).unwrap_or_default();
+            let named: BTreeSet<&str> = PROPERTY_OPTIONS.iter().map(|k| option(k)).filter(|v| !v.is_empty()).collect();
+            let caption = option("caption");
+            // A node keeps only the coordinates of its place, never the object around them: on
+            // the network panel's layouts that place nodes by their values, the properties the
+            // layout reads as the app picks them (`coordinateChoice`, `mapChoice` in
+            // `ui/src/panels/graph/layouts/inputs.ts`), as bare numbers or points.
+            let layout = if panel.kind == crate::map::NETWORK_PANEL { option("layout") } else { "" };
+            let settings = LayoutSettings { x: option("layoutX"), y: option("layoutY"), point: option("layoutPoint") };
+            let nodes: Vec<&BTreeMap<String, Value>> = drawn.iter().map(|node| &node.properties).collect();
+            let choice = match layout {
+                COORDINATES_LAYOUT => coordinate_choice(&nodes, &settings),
+                MAP_LAYOUT => map_choice(&nodes, &settings),
+                _ => None,
+            };
+            if let Some(choice) = &choice {
+                plan = choice.plan(&drawn, layout == MAP_LAYOUT);
+                // The page places the nodes by what was picked here and does not pick again among
+                // what is left (a size property is a number too); nothing when no node has a place.
+                if !plan.is_empty() {
+                    panel_options = Some(choice.options());
+                }
+            }
+            for (index, name) in order.iter().enumerate() {
+                if let Some(QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. }) =
+                    results.get_mut(*name)
+                {
+                    let keep_place = |id: &str| plan.get(&(index, id.to_string())).cloned().unwrap_or_default();
+                    prune_graph(graph, &named, caption, keep_place);
+                }
+            }
         }
-        let on_map = layout == MAP_LAYOUT;
-        for outcome in results.values_mut() {
-            if let QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. } = outcome {
-                let keep_place = |properties: &BTreeMap<String, Value>| -> BTreeMap<String, Value> {
-                    choice.as_ref().map(|c| c.place_of(properties, on_map)).unwrap_or_default()
-                };
-                prune_graph(graph, &named, caption, keep_place);
+        let ids: BTreeSet<&str> = drawn.iter().map(|node| node.id.as_str()).collect();
+        for name in &order {
+            if let Some(QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. }) =
+                results.get_mut(*name)
+            {
+                keep_drawn(graph, &ids);
             }
         }
     }
@@ -1188,11 +1209,11 @@ fn prune_graph(
     graph: &mut crate::shapes::GraphSet,
     named: &BTreeSet<&str>,
     caption: &str,
-    also: impl Fn(&BTreeMap<String, Value>) -> BTreeMap<String, Value>,
+    also: impl Fn(&str) -> BTreeMap<String, Value>,
 ) {
     for node in &mut graph.nodes {
         let shown = caption_of(&node.properties, caption).map(str::to_string);
-        let extra = also(&node.properties);
+        let extra = also(&node.id);
         node.properties.retain(|k, _| named.contains(k.as_str()) || shown.as_deref() == Some(k.as_str()));
         keep_scalars(&mut node.properties);
         // What a layout reads in its own form; a value kept above under the same name is a
@@ -1204,6 +1225,24 @@ fn prune_graph(
     for edge in &mut graph.edges {
         edge.properties.retain(|k, _| named.contains(k.as_str()));
         keep_scalars(&mut edge.properties);
+    }
+    prune_schema(graph);
+}
+
+/// Leaves out the nodes the panel does not draw (`drawn_nodes`), and the edges, suggested edges
+/// and paths that need one of them; the schema lists only what is left.
+fn keep_drawn(graph: &mut crate::shapes::GraphSet, ids: &BTreeSet<&str>) {
+    graph.nodes.retain(|node| ids.contains(node.id.as_str()));
+    let both = |edge: &crate::shapes::Edge| ids.contains(edge.from.as_str()) && ids.contains(edge.to.as_str());
+    graph.edges.retain(both);
+    if let Some(suggested) = &mut graph.suggested {
+        suggested.retain(both);
+    }
+    let edges: BTreeSet<&str> = graph.edges.iter().map(|e| e.id.as_str()).collect();
+    if let Some(paths) = &mut graph.paths {
+        paths.retain(|p| {
+            p.nodes.iter().all(|n| ids.contains(n.as_str())) && p.edges.iter().all(|e| edges.contains(e.as_str()))
+        });
     }
     prune_schema(graph);
 }
@@ -1276,49 +1315,78 @@ impl PlaceChoice {
         }
     }
 
-    /// What of a node's properties the choice reads, in its smallest form: the point as
-    /// `{$type, srid?, x, y}`, the pair as bare numbers. On the map a
-    /// point counts only on the earth (`isCoordinate` in the app's `planLayout`).
-    fn place_of(&self, properties: &BTreeMap<String, Value>, on_map: bool) -> BTreeMap<String, Value> {
-        match self {
-            Self::Point(key) => properties
-                .get(key)
-                .filter(|v| layout_point(v).is_some_and(|(x, y)| !on_map || (y.abs() <= 90.0 && x.abs() <= 180.0)))
-                .and_then(layout_value)
-                .map(|v| BTreeMap::from([(key.clone(), v)]))
-                .unwrap_or_default(),
-            // Each number on its own: the page puts a node repeated by several queries together.
-            Self::Pair { x, y } => [x, y]
-                .into_iter()
-                .filter_map(|k| Some((k.clone(), serde_json::json!(properties.get(k).and_then(map_number)?))))
-                .collect(),
+    /// What each result keeps of the place of each drawn node, by result (in the panel's order)
+    /// and node id, decided over the node as the page puts it together: a key goes only into the
+    /// last result that carries it (its value wins on the page), in its smallest form, the point
+    /// as `{$type, srid?, x, y}`, the pair as bare numbers and only when the node has both. On the
+    /// map a place counts only on the earth (`isCoordinate` in the app's `planLayout`).
+    fn plan(&self, drawn: &[DrawnNode], on_map: bool) -> HashMap<(usize, String), BTreeMap<String, Value>> {
+        let on_earth = |x: f64, y: f64| !on_map || (y.abs() <= 90.0 && x.abs() <= 180.0);
+        let mut plan: HashMap<(usize, String), BTreeMap<String, Value>> = HashMap::new();
+        for node in drawn {
+            let mut keep = |key: &str, value: Value| {
+                if let Some(&index) = node.last.get(key) {
+                    plan.entry((index, node.id.clone())).or_default().insert(key.to_string(), value);
+                }
+            };
+            match self {
+                Self::Point(key) => {
+                    if let Some(value) = node.properties.get(key)
+                        && layout_point(value).is_some_and(|(x, y)| on_earth(x, y))
+                        && let Some(point) = layout_value(value)
+                    {
+                        keep(key, point);
+                    }
+                }
+                Self::Pair { x, y } => {
+                    let number = |k: &str| node.properties.get(k).and_then(map_number);
+                    if let (Some(xv), Some(yv)) = (number(x), number(y))
+                        && on_earth(xv, yv)
+                    {
+                        keep(x, serde_json::json!(xv));
+                        keep(y, serde_json::json!(yv));
+                    }
+                }
+            }
         }
+        plan
     }
+}
+
+/// A node a graph panel draws, put together from the results that hold it.
+struct DrawnNode {
+    id: String,
+    properties: BTreeMap<String, Value>,
+    /// For each property, the result (by its place in the panel's order) whose value it is.
+    last: BTreeMap<String, usize>,
 }
 
 /// The properties of the nodes a graph panel draws, as `buildGraphModel` in
 /// `ui/src/panels/graph/model.ts` puts them together: the results in the order of the panel's
 /// queries, a node repeated by id taking the later properties over the earlier ones, then cut to
-/// the `limit` best connected nodes (ties keep the order of the results).
-fn drawn_nodes(graphs: &[&crate::shapes::GraphSet], limit: u64) -> Vec<BTreeMap<String, Value>> {
+/// the `limit` best connected nodes (ties keep the order of the results); `limit` is taken within
+/// 1 and `MAX_NODE_LIMIT`, as the panel takes it.
+fn drawn_nodes(graphs: &[&crate::shapes::GraphSet], limit: usize) -> Vec<DrawnNode> {
+    let max = usize::try_from(crate::dashboards::panel_options::MAX_NODE_LIMIT).unwrap_or(usize::MAX);
+    let limit = limit.clamp(1, max);
     let mut order: Vec<&str> = Vec::new();
-    let mut nodes: HashMap<&str, BTreeMap<String, Value>> = HashMap::new();
+    let mut nodes: HashMap<&str, DrawnNode> = HashMap::new();
     let mut edges: HashMap<&str, (&str, &str)> = HashMap::new();
-    for graph in graphs {
+    for (index, graph) in graphs.iter().enumerate() {
         for node in &graph.nodes {
-            match nodes.get_mut(node.id.as_str()) {
-                Some(known) => known.extend(node.properties.iter().map(|(k, v)| (k.clone(), v.clone()))),
-                None => {
-                    order.push(node.id.as_str());
-                    nodes.insert(node.id.as_str(), node.properties.clone());
-                }
+            let drawn = nodes.entry(node.id.as_str()).or_insert_with(|| {
+                order.push(node.id.as_str());
+                DrawnNode { id: node.id.clone(), properties: BTreeMap::new(), last: BTreeMap::new() }
+            });
+            for (k, v) in &node.properties {
+                drawn.properties.insert(k.clone(), v.clone());
+                drawn.last.insert(k.clone(), index);
             }
         }
         for edge in &graph.edges {
             edges.insert(edge.id.as_str(), (edge.from.as_str(), edge.to.as_str()));
         }
     }
-    let limit = usize::try_from(limit).unwrap_or(usize::MAX);
     let mut kept: Vec<usize> = (0..order.len()).collect();
     if order.len() > limit {
         let position: HashMap<&str, usize> = order.iter().enumerate().map(|(i, id)| (*id, i)).collect();
@@ -2505,6 +2573,11 @@ mod tests {
             json!({ "layoutPoint": "", "layoutX": "lon", "layoutY": "lat" }),
             "{answer}"
         );
+        // Each number goes only into the last result that carries it: its value wins on the page.
+        assert_eq!(
+            answer["results"]["A"]["result"]["graph"]["nodes"][0]["properties"],
+            json!({ "name": "Nord", "lon": 9.9 })
+        );
         assert_eq!(answer["results"]["B"]["result"]["graph"]["nodes"][0]["properties"], json!({ "lat": 53.5 }));
         assert_eq!(answer["results"]["B"]["result"]["graph"]["nodes"][1]["properties"], json!({ "name": "Sued" }));
         // In the other order the first query's latitude wins: off the earth, so the point is it.
@@ -2529,7 +2602,15 @@ mod tests {
             &[("A", graph.clone())],
         );
         assert_eq!(cut["panelOptions"], json!({ "layoutPoint": "", "layoutX": "x", "layoutY": "y" }), "{cut}");
-        assert_eq!(cut["results"]["A"]["result"]["graph"]["nodes"][1]["properties"], json!({ "name": "Rand" }));
+        // Nodes the panel does not draw go out not at all.
+        let kept = &cut["results"]["A"]["result"]["graph"];
+        assert_eq!(
+            kept["nodes"],
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Mitte", "x": 1.0, "y": 2.0 } },
+                   { "id": "3", "labels": [], "properties": { "name": "Nachbar", "x": 5.0, "y": 6.0 } }]),
+            "{cut}"
+        );
+        assert_eq!(kept["edges"].as_array().unwrap().len(), 1);
         // Without the cut the first pair in the list wins, as on the page.
         let all = public_graph_answer(json!({ "clickDetails": false, "layout": "coordinates" }), &[("A", graph)]);
         assert_eq!(all["panelOptions"], json!({ "layoutPoint": "", "layoutX": "a", "layoutY": "b" }), "{all}");
@@ -2538,6 +2619,67 @@ mod tests {
             json!({ "name": "Rand", "a": 3.0, "b": 4.0 })
         );
         assert_eq!(all["results"]["A"]["result"]["graph"]["nodes"][0]["properties"], json!({ "name": "Mitte" }));
+    }
+
+    #[test]
+    fn equally_connected_nodes_are_drawn_in_the_order_of_the_results() {
+        // No edges: the first three nodes are drawn, and the place is picked among them.
+        let graph = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Eins", "x": 1, "y": 2 } },
+                   { "id": "2", "labels": [], "properties": { "name": "Zwei", "x": 3, "y": 4 } },
+                   { "id": "3", "labels": [], "properties": { "name": "Drei", "a": 5, "b": 6 } },
+                   { "id": "4", "labels": [], "properties": { "name": "Vier", "a": 7, "b": 8 } },
+                   { "id": "5", "labels": [], "properties": { "name": "Fuenf", "a": 9, "b": 10 } }]),
+            json!([{ "id": "e", "type": "T", "from": "3", "to": "4", "properties": {} }]),
+        );
+        let answer = public_graph_answer(
+            json!({ "clickDetails": false, "layout": "coordinates", "nodeLimit": 3 }),
+            &[("A", graph.clone())],
+        );
+        let nodes = &answer["results"]["A"]["result"]["graph"]["nodes"];
+        let ids: Vec<&str> = nodes.as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
+        // 3 and 4 carry an edge, so they go first; then the earliest of the rest.
+        assert_eq!(ids, ["1", "3", "4"], "{answer}");
+        assert_eq!(answer["panelOptions"], json!({ "layoutPoint": "", "layoutX": "a", "layoutY": "b" }));
+        assert_eq!(answer["results"]["A"]["result"]["graph"]["edges"].as_array().unwrap().len(), 1);
+        let ties = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Eins", "x": 1, "y": 2 } },
+                   { "id": "2", "labels": [], "properties": { "name": "Zwei", "x": 3, "y": 4 } },
+                   { "id": "3", "labels": [], "properties": { "name": "Drei", "a": 5, "b": 6 } },
+                   { "id": "4", "labels": [], "properties": { "name": "Vier", "a": 7, "b": 8 } },
+                   { "id": "5", "labels": [], "properties": { "name": "Fuenf", "a": 9, "b": 10 } }]),
+            json!([]),
+        );
+        let answer = public_graph_answer(
+            json!({ "clickDetails": false, "layout": "coordinates", "nodeLimit": 3 }),
+            &[("A", ties.clone())],
+        );
+        let nodes = &answer["results"]["A"]["result"]["graph"]["nodes"];
+        let ids: Vec<&str> = nodes.as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["1", "2", "3"], "{answer}");
+        assert_eq!(answer["panelOptions"], json!({ "layoutPoint": "", "layoutX": "x", "layoutY": "y" }));
+        // All five drawn: a and b are the more common pair.
+        let all = public_graph_answer(json!({ "clickDetails": false, "layout": "coordinates" }), &[("A", ties)]);
+        assert_eq!(all["panelOptions"], json!({ "layoutPoint": "", "layoutX": "a", "layoutY": "b" }));
+    }
+
+    #[test]
+    fn no_pick_goes_out_without_a_placed_node_or_with_details() {
+        // An unnamed point, off the earth on every node: no node has a place on the map.
+        let graph = graph_of(
+            json!([{ "id": "1", "labels": [], "properties": { "name": "Raster", "raster": { "$type": "point", "srid": 7203, "x": 500, "y": 700 } } },
+                   { "id": "2", "labels": [], "properties": { "name": "Feld", "raster": { "$type": "point", "srid": 7203, "x": -400, "y": 0 } } }]),
+            json!([]),
+        );
+        let answer = public_graph_answer(json!({ "clickDetails": false, "layout": "map" }), &[("A", graph.clone())]);
+        assert!(answer.get("panelOptions").is_none(), "{answer}");
+        assert!(!answer.to_string().contains("raster"), "{answer}");
+        // With details the page has every property and picks itself: the answer sets nothing.
+        for layout in ["coordinates", "map"] {
+            let shown = public_graph_answer(json!({ "clickDetails": true, "layout": layout }), &[("A", graph.clone())]);
+            assert!(shown.get("panelOptions").is_none(), "{layout}: {shown}");
+            assert_eq!(shown["results"]["A"]["result"]["graph"]["nodes"][0]["properties"]["raster"]["x"], 500);
+        }
     }
 
     #[test]

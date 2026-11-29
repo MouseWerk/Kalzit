@@ -221,8 +221,8 @@ export function withAnswerOptions(
   model: PanelModel,
   response: QueryResponse | undefined,
 ): PanelModel {
-  const set = response?.panelOptions;
-  if (set === undefined) return model;
+  const set: unknown = response?.panelOptions;
+  if (!isRecord(set)) return model;
   return { ...model, options: { ...(isRecord(model.options) ? model.options : {}), ...set } };
 }
 

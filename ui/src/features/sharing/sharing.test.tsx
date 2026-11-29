@@ -102,6 +102,11 @@ describe("sharing model", () => {
     } as unknown as PanelModel;
     expect(withAnswerOptions(panel, undefined)).toBe(panel);
     expect(withAnswerOptions(panel, { results: {} })).toBe(panel);
+    // Only an object of options is laid over; anything else leaves the panel as it is.
+    const odd = { results: {}, panelOptions: ["layoutX"] } as unknown as Parameters<
+      typeof withAnswerOptions
+    >[1];
+    expect(withAnswerOptions(panel, odd)).toBe(panel);
     const set = withAnswerOptions(panel, {
       results: {},
       panelOptions: { layoutPoint: "", layoutX: "tiefe", layoutY: "umsatz" },
