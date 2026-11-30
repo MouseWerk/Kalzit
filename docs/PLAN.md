@@ -600,14 +600,16 @@ Jeder Fix mit Test, der ohne den Fix fehlschlägt; keine übersprungenen Tests; 
      Regeln zum Ein- und Ausblenden, XY- und Karten-Panel (GeoJSON), Prognose- und
      Ausreißer-Schritte, Drill-down ohne Abfrage je Ergebnisform.
    - Graph-Analyse zuerst (Entscheidung des Inhabers vom 20.11.2026, Ziel in Abschnitt 15):
-     Stufen 0.8.1 bis 0.8.6; die übrigen Punkte von M8 folgen ab 0.8.7 oder laufen nebenher.
+     Stufen 0.8.1 bis 0.8.4, dann 0.8.5 als Feinschliff der ganzen Oberfläche (Entscheidung
+     des Inhabers vom 30.11.2026), danach die Graph-Stufen 0.8.6 und 0.8.7; die übrigen Punkte von
+     M8 folgen ab 0.8.8 oder laufen nebenher.
    - KI: ein MCP-Server, über den andere KI-Werkzeuge Kalzit mit den Rechten einer Person nur lesend
      nutzen.
    - Performance und Tempo: gemessene Beschleunigung über die Performance-Prüfung in M6 hinaus:
      Startzeit und Größe der Binärdatei, erste Darstellung und Bundle-Größe der Oberfläche, Laden
      von Dashboards mit vielen Panels (parallele Abfragen, Ergebnisse als Stream), große Ergebnisse
      (virtualisierte Tabellen und Dokumentbäume, Graph-Darstellung über 20.000 Knoten mit
-     Detailstufen, für Graphen in 0.8.5), Abfrage-Cache pro Panel mit TTL, Speicher und CPU des
+     Detailstufen, für Graphen in 0.8.6), Abfrage-Cache pro Panel mit TTL, Speicher und CPU des
      Servers unter Last; dazu eine Benchmark-Suite in der CI, die bei Verschlechterungen
      fehlschlägt.
    - Nachzügler aus M6: Erweiterungen aus den Reviews in M6, die keine Fehlerbehebungen sind: Liste
@@ -1161,7 +1163,8 @@ Getroffen (stehen auch in `CLAUDE.md`):
     Organisations-Admins); Auswertung mit einer Dienstidentität der
     Organisation und nur auf freigegebenen Quellen; Einzelheiten in Abschnitt 13.
 16. Graph-Analyse in M8 (Entscheidung vom 20.11.2026): Ziel und Stufen in Abschnitt 15;
-    Reihenfolge „Zeichenfläche zuerst“ (0.8.1 bis 0.8.6); Algorithmen laufen in der Bibliothek der
+    Reihenfolge „Zeichenfläche zuerst“ (0.8.1 bis 0.8.4, 0.8.6 und 0.8.7; 0.8.5 ist der
+    Feinschliff der Oberfläche); Algorithmen laufen in der Bibliothek der
     Datenbank, wo es eine gibt, sonst in Kalzit selbst, mit gleichwertigem Ergebnis
     (Konformitätsfälle mit festgelegter Toleranz); große Graphen mit Sigma, Zusammenfassung auf dem
     Server, Detailstufen und Streaming statt eigener GPU-Engine; Graph-Alerts gehören zu M8. Kein
@@ -1323,7 +1326,25 @@ Algorithmen und Pfade im Einzelnen:
   Dashboards, Auswahl in Diagramm oder Tabelle markiert Knoten; Aktionen an Knoten (Seite oder
   Dashboard mit Parametern öffnen).
 
-### 0.8.5 Größe und Tempo für Graphen
+### 0.8.5 Feinschliff der ganzen Oberfläche
+
+Entscheidung des Inhabers vom 30.11.2026: 0.8.5 ist eine reine Fix-und-Feinschliff-Version wie
+M6, ohne neue Funktionen; die folgenden Stufen rücken eine Version nach hinten. Ziel ist ein gutes
+Gefühl bei jeder Bedienung.
+
+- Jeder Bildschirm wird durchgegangen, auch die Graph-Zeichenfläche: jeder Hover, jede
+  Schaltfläche, jeder Fokus, leere, ladende, fehlerhafte und rechtelose Zustände, Menüs, Dialoge,
+  Tastatur und Bewegung.
+- Ergebnisse nutzen den verfügbaren Platz (zum Beispiel füllt ein Graph in Explore die Seite nach
+  unten); schwebende Listen, Legenden und die Minikarte überdecken sich nie.
+- Breiten vom Telefon bis Ultrawide, alle Themes, Deutsch und Englisch.
+- Funde stehen in Funddateien `docs/quality/ui/<bereich>.md` (Id, Ort, Schwere, Vorschlag,
+  behoben mit Commit oder verschoben mit Grund), Behebungen als PRs je Bereich, abgesichert über
+  die Bildvergleiche je Bildschirm, Theme und Breite. Dazu kommen die offenen Funde RO-1, RO-2
+  (ResizeObserver) und IC-1 (Icons) und die Bereinigung der deutschen Texte.
+- Freigabe, wenn kein Fund der Schwere „major“ oder höher offen ist.
+
+### 0.8.6 Größe und Tempo für Graphen
 
 - Mit dem Datensatz aus Abschnitt 11 (100.000 Knoten, 500.000 Kanten) bleibt die Ansicht
   bedienbar (Zusammenfassung, Detailstufen); 20.000 sichtbare Knoten in unter einer Sekunde.
@@ -1333,7 +1354,7 @@ Algorithmen und Pfade im Einzelnen:
 - Benchmarks in der CI (Darstellung, Layout, Server-Algorithmen, Streaming), die bei
   Verschlechterung fehlschlagen.
 
-### 0.8.6 Graph-Alerts und KI
+### 0.8.7 Graph-Alerts und KI
 
 - Alert-Regeln auf Graph-Ergebnissen über den bestehenden Reduzier-Schritt (Abschnitt 13) und die
   neuen Algorithmus- und Pfad-Schritte: Pfad vorhanden oder Anzahl Pfade, Anzahl Communities,
@@ -1350,6 +1371,6 @@ Algorithmen und Pfade im Einzelnen:
 ### Danach in M8
 
 Die übrigen Punkte von M8 (Explore und Variablen, Dashboard-Tabs, XY-Panel, Prognose und
-Ausreißer, MCP-Server, allgemeine Performance, Nachzügler aus M6, Einstellungslücken) ab 0.8.7;
+Ausreißer, MCP-Server, allgemeine Performance, Nachzügler aus M6, Einstellungslücken) ab 0.8.8;
 was davon den Graph-Stufen hilft, wird vorgezogen (das Karten-Panel in 0.8.1). Über das
 Parity-Programm kamen schon mit 0.8.1 das XY-Panel und Teile der tieferen Variablen.
