@@ -143,7 +143,8 @@ skip or weaken a test.
 ### Milestones
 
 - M8 "Analysis depth": graph analysis first (0.8.1-0.8.4, UI polish 0.8.5, scale 0.8.6, graph
-  alerts and AI 0.8.7; PLAN section 15), then deeper Explore and variables, dashboard tabs, XY and map panels, forecast and outlier steps, MCP server, plus
+  alerts and AI 0.8.7; PLAN section 15), then deeper Explore and variables, dashboard tabs, XY
+  and map panels, forecast and outlier steps, MCP server, plus
   "Performance und Tempo" (measured speed-ups, CI benchmarks) and the Grafana settings parity gaps
   and feature follow-ups deferred from M6 reviews.
 - M9: the community plugin store (registry repo `MouseWerk/kalzit-plugins`, website store pages
