@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { APIRequestContext, Page, Response } from "@playwright/test";
@@ -96,9 +96,14 @@ const NEVER_DUE = Date.UTC(2100, 0, 1);
  * its reason, instead of a picture later.
  */
 async function reportNeverDue(request: APIRequestContext, orgId: string, reportId: string) {
-  const db = new DatabaseSync(join(process.env.KALZIT_E2E_DATA_DIR ?? "", "kalzit.db"), {
-    timeout: 10_000,
-  });
+  const dataDir = process.env.KALZIT_E2E_DATA_DIR;
+  const file = dataDir === undefined || dataDir === "" ? undefined : join(dataDir, "kalzit.db");
+  if (file === undefined || !existsSync(file)) {
+    throw new Error(
+      `the server's database was not found (KALZIT_E2E_DATA_DIR=${dataDir ?? "unset"}); the global setup sets it`,
+    );
+  }
+  const db = new DatabaseSync(file, { timeout: 10_000 });
   try {
     const moved = db
       .prepare("UPDATE reports SET next_run_at = ? WHERE id = ? AND paused = 0")
