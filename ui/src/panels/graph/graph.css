@@ -50,7 +50,9 @@
     flex-wrap: nowrap;
   }
 
-  .graph__toolbar:has(.graph__row-tools):not([data-wrap]) > * {
+  /* The controls keep their width whether the row wraps or not, so the measured widths hold and
+     the decision does not flip between the two. */
+  .graph__toolbar:has(.graph__row-tools) > * {
     flex-shrink: 0;
   }
 

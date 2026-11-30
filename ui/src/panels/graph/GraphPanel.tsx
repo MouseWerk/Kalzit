@@ -1810,10 +1810,14 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
   const minimapOpen = minimap ?? !minimapSmall;
   const toolsSize = useBoxSize();
   const minimapSize = useBoxSize();
-  // The folded minimap's button, for the corner kept free; the open minimap has its fixed size,
-  // so its measurement never lays the graph out again.
+  // The folded minimap's button, for the corner kept free: in a small panel it sits in the corner
+  // itself, otherwise at the top of the minimap's place. The open minimap has its fixed size.
   const foldedWidth = minimapOpen ? 0 : minimapSize.width;
-  const foldedHeight = minimapOpen ? 0 : minimapSize.height;
+  const foldedHeight = minimapOpen
+    ? 0
+    : minimapSmall
+      ? minimapSize.height
+      : Math.max(minimapSize.height, MINIMAP_HEIGHT);
   // No node is placed under the open search box (top left) or the minimap, open or folded to its
   // button (bottom right).
   const keepOut = useMemo<KeepOut[]>(

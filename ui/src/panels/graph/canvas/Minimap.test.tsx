@@ -30,7 +30,7 @@ describe("the minimap's own fold button", () => {
     const { container } = render(
       <Minimap canvas={createRef<CanvasHandle>()} ready={false} open={false} onToggle={onToggle} />,
     );
-    const show = screen.getByRole("button", { name: /^Minimap: show/ });
+    const show = screen.getByRole("button", { name: /^Show minimap/ });
     expect(show.textContent).toBe("Minimap");
     expect(show.getAttribute("aria-expanded")).toBe("false");
     expect(container.querySelector(".graph-minimap__canvas")).toBeNull();

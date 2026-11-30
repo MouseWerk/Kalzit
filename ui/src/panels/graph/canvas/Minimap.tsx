@@ -87,7 +87,7 @@ export function Minimap({
   open: boolean;
   /** A small panel: folded, the button sits in the corner itself. */
   small?: boolean;
-  /** Measures the minimap or its button, for the corner kept free of nodes. */
+  /** Measures the folded minimap's button, for the corner kept free of nodes. */
   measure?: ((element: HTMLElement | null) => void) | undefined;
   onToggle: () => void;
 }) {
@@ -155,7 +155,6 @@ export function Minimap({
   return (
     <div
       className="graph-minimap"
-      ref={measure}
       data-open={open ? "" : undefined}
       data-small={small ? "" : undefined}
     >
@@ -192,6 +191,7 @@ export function Minimap({
         />
       ) : (
         <IconButton
+          {...(measure === undefined ? {} : { ref: measure })}
           className="graph-minimap__show"
           icon="minimap"
           text={t("graphCanvas.minimap.folded")}

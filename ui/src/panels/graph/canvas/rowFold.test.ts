@@ -29,4 +29,21 @@ describe("how far the canvas tools fold", () => {
   it("shows every tool before the row is laid out", () => {
     expect(foldLevel(row(0, 0), "tight")).toEqual({ level: "full", wrap: false });
   });
+
+  it("stays at the full level when the room is exactly zero", () => {
+    const exact = 600 + tools.rule + tools.full;
+    expect(foldLevel(row(exact, 600), "full")).toEqual({ level: "full", wrap: false });
+  });
+
+  it("unfolds from tight to narrow only with the slack to spare", () => {
+    const exact = 600 + tools.rule + tools.narrow;
+    expect(foldLevel(row(exact, 600), "tight").level).toBe("tight");
+    expect(foldLevel(row(exact + FOLD_SLACK_PX - 1, 600), "tight").level).toBe("tight");
+    expect(foldLevel(row(exact + FOLD_SLACK_PX, 600), "tight").level).toBe("narrow");
+  });
+
+  it("does not wrap when the tight tools fit exactly", () => {
+    const exact = 600 + tools.rule + tools.tight;
+    expect(foldLevel(row(exact, 600), "tight")).toEqual({ level: "tight", wrap: false });
+  });
 });

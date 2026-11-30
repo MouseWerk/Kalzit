@@ -59,7 +59,7 @@
   "graphCanvas.search.listed": "The list shows the first {shown} of {count} hits. Enter moves on through all of them.",
   "graphCanvas.search.hidden": "hidden",
   "graphCanvas.search.inGroup": "in group {name}",
-  "graphCanvas.minimap.show": "Minimap: show",
+  "graphCanvas.minimap.show": "Show minimap",
   "graphCanvas.minimap.hide": "Hide minimap",
   "graphCanvas.minimap.folded": "Minimap",
   "graphCanvas.menu.canvas": "Canvas",
