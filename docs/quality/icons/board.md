@@ -4,12 +4,12 @@ Follow-up found during 0.8.2. File references are on `origin/main` at `441cd7f4`
 
 | Id | Severity | Status |
 |---|---|---|
-| IC-1 | low | not fixed, moves to 0.8.3 |
+| IC-1 | polish | not fixed, moves to 0.8.3 |
 
 ## IC-1 Four icons are missing from the board's inventory
 
 - **Where:** `ui/src/components/Icon.tsx` (`mapPin`, `layers`, `forecast`, `outlier`, around
-  lines 182-189 and their facets at 273-275) against the inventory in
+  lines 182-189; the facets of `mapPin`, `layers` and `outlier` at 273-275) against the inventory in
   `docs/design/blueprint/Icons.dc.html` (frame 1, "Bestand"), which names none of the four.
 - **Problem:** the four were drawn after the inventory was taken (`outlier` and `forecast` stand
   for the XY and Trend panels in `ui/src/features/dashboards/panelIcons.ts`; `mapPin` and `layers`
