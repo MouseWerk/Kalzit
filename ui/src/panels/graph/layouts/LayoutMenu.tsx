@@ -71,35 +71,37 @@ export function layoutAbout(
   const { reason, placed, total } = props.availability[mode];
   const limit = number.format(HIERARCHY_NODE_LIMIT);
   if (reason === "tooLarge") {
-    return t("graph.layout.reason.tooLarge", { limit, count: number.format(total) });
+    return t("graphCanvas.layout.reason.tooLarge", { limit, count: number.format(total) });
   }
-  if (reason !== null) return t(`graph.layout.reason.${reason}`);
-  const order = t(`graph.layout.order.${props.settings.order}`);
+  if (reason !== null) return t(`graphCanvas.layout.reason.${reason}`);
+  const order = t(`graphCanvas.layout.order.${props.settings.order}`);
   switch (mode) {
     case "force":
-      return t("graph.layout.about.force");
+      return t("graphCanvas.layout.about.force");
     case "hierarchy":
-      return t("graph.layout.about.hierarchy", { limit });
+      return t("graphCanvas.layout.about.hierarchy", { limit });
     case "radial": {
       const [first] = props.selection;
-      if (first === undefined) return t("graph.layout.about.radial.none");
+      if (first === undefined) return t("graphCanvas.layout.about.radial.none");
       return props.selection.length === 1
-        ? t("graph.layout.about.radial.one", { name: first })
-        : t("graph.layout.about.radial.many", { count: number.format(props.selection.length) });
+        ? t("graphCanvas.layout.about.radial.one", { name: first })
+        : t("graphCanvas.layout.about.radial.many", {
+            count: number.format(props.selection.length),
+          });
     }
     case "circular":
-      return t("graph.layout.about.circular", { order });
+      return t("graphCanvas.layout.about.circular", { order });
     case "grid":
-      return t("graph.layout.about.grid", { order });
+      return t("graphCanvas.layout.about.grid", { order });
     case "coordinates":
-      return t("graph.layout.about.coordinates");
+      return t("graphCanvas.layout.about.coordinates");
     case "map":
-      return t("graph.layout.about.map", {
+      return t("graphCanvas.layout.about.map", {
         placed: number.format(placed),
         count: number.format(total),
       });
     case "timeline":
-      return t("graph.layout.about.timeline", {
+      return t("graphCanvas.layout.about.timeline", {
         placed: number.format(placed),
         count: number.format(total),
       });
@@ -214,7 +216,7 @@ export function LayoutMenu(props: LayoutMenuProps) {
     next?.focus();
   }
 
-  const name = t(`graph.layout.${settings.mode}`);
+  const name = t(`graphCanvas.layout.${settings.mode}`);
   return (
     <span className="menu-anchor graph-layouts" ref={anchorRef}>
       <button
@@ -224,7 +226,7 @@ export function LayoutMenu(props: LayoutMenuProps) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? popupId : undefined}
-        aria-label={t("graph.layout.button", { name })}
+        aria-label={t("graphCanvas.layout.button", { name })}
         onClick={(event) => (open ? close(false) : show(event.currentTarget))}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -246,7 +248,7 @@ export function LayoutMenu(props: LayoutMenuProps) {
               className="menu toolbar-menu__list graph-layouts__popup"
               onKeyDown={onPopupKey}
             >
-              <div ref={menuRef} role="menu" aria-label={t("graph.layout.label")}>
+              <div ref={menuRef} role="menu" aria-label={t("graphCanvas.layout.label")}>
                 {LAYOUT_MODES.map((mode) => {
                   const unavailable = availability[mode].reason !== null;
                   const checked = mode === settings.mode;
@@ -268,7 +270,9 @@ export function LayoutMenu(props: LayoutMenuProps) {
                     >
                       <LayoutGlyph mode={mode} />
                       <span className="graph-layouts__text">
-                        <span className="graph-layouts__name">{t(`graph.layout.${mode}`)}</span>
+                        <span className="graph-layouts__name">
+                          {t(`graphCanvas.layout.${mode}`)}
+                        </span>
                         <span className="graph-layouts__about">
                           {layoutAbout(t, number, mode, props)}
                         </span>
@@ -295,7 +299,7 @@ export function LayoutMenu(props: LayoutMenuProps) {
                     }}
                   >
                     <Icon name="refresh" />
-                    <span className="toolbar-menu__label">{t("graph.layout.rearrange")}</span>
+                    <span className="toolbar-menu__label">{t("graphCanvas.layout.rearrange")}</span>
                     <Keys id="graph.rearrange" className="toolbar-menu__key" />
                   </button>
                 )}
@@ -312,9 +316,14 @@ export function LayoutMenu(props: LayoutMenuProps) {
                   >
                     <Icon name="pin" />
                     <span className="toolbar-menu__label">
-                      {t(pinned === 1 ? "graph.layout.release.one" : "graph.layout.release.other", {
-                        count: number.format(pinned),
-                      })}
+                      {t(
+                        pinned === 1
+                          ? "graphCanvas.layout.release.one"
+                          : "graphCanvas.layout.release.other",
+                        {
+                          count: number.format(pinned),
+                        },
+                      )}
                     </span>
                   </button>
                 ) : null}
@@ -345,35 +354,35 @@ function LayoutOptions(props: LayoutMenuProps) {
   const { settings, properties, resolved, labels, centers, onChange } = props;
   const { t, language } = useI18n();
   const number = new Intl.NumberFormat(language);
-  const name = t(`graph.layout.${settings.mode}`);
+  const name = t(`graphCanvas.layout.${settings.mode}`);
   let fields: ReactNode = null;
   let hint: string | null = null;
   switch (settings.mode) {
     case "force":
       return null;
     case "hierarchy":
-      hint = t("graph.layout.hint.hierarchy", { limit: number.format(HIERARCHY_NODE_LIMIT) });
+      hint = t("graphCanvas.layout.hint.hierarchy", { limit: number.format(HIERARCHY_NODE_LIMIT) });
       break;
     case "radial": {
       const [first] = centers;
       fields = (
         <p className="graph-layouts__fact">
-          <span className="graph-layouts__label">{t("graph.layout.option.center")}</span>
+          <span className="graph-layouts__label">{t("graphCanvas.layout.option.center")}</span>
           {first === undefined
-            ? t("graph.layout.center.best")
+            ? t("graphCanvas.layout.center.best")
             : centers.length === 1
-              ? t("graph.layout.center.one", { name: first })
-              : t("graph.layout.center.many", { count: number.format(centers.length) })}
+              ? t("graphCanvas.layout.center.one", { name: first })
+              : t("graphCanvas.layout.center.many", { count: number.format(centers.length) })}
         </p>
       );
-      hint = t("graph.layout.hint.radial");
+      hint = t("graphCanvas.layout.hint.radial");
       break;
     }
     case "circular":
     case "grid":
       fields = (
         <>
-          <Field label={t("graph.layout.option.order")}>
+          <Field label={t("graphCanvas.layout.option.order")}>
             {(id) => (
               <Select
                 id={id}
@@ -382,21 +391,21 @@ function LayoutOptions(props: LayoutMenuProps) {
               >
                 {LAYOUT_ORDERS.map((order) => (
                   <option key={order} value={order}>
-                    {t(`graph.layout.order.${order}`)}
+                    {t(`graphCanvas.layout.order.${order}`)}
                   </option>
                 ))}
               </Select>
             )}
           </Field>
-          <Field label={t("graph.layout.option.direction")}>
+          <Field label={t("graphCanvas.layout.option.direction")}>
             {(id) => (
               <Select
                 id={id}
                 value={settings.descending ? "desc" : "asc"}
                 onChange={(direction) => onChange({ descending: direction === "desc" })}
               >
-                <option value="asc">{t("graph.layout.direction.asc")}</option>
-                <option value="desc">{t("graph.layout.direction.desc")}</option>
+                <option value="asc">{t("graphCanvas.layout.direction.asc")}</option>
+                <option value="desc">{t("graphCanvas.layout.direction.desc")}</option>
               </Select>
             )}
           </Field>
@@ -406,7 +415,7 @@ function LayoutOptions(props: LayoutMenuProps) {
     case "coordinates": {
       const choice = resolved.coordinates;
       const axis = (which: "x" | "y") => (
-        <Field label={t(`graph.layout.option.${which}`)}>
+        <Field label={t(`graphCanvas.layout.option.${which}`)}>
           {(id) => (
             <Select
               id={id}
@@ -423,7 +432,7 @@ function LayoutOptions(props: LayoutMenuProps) {
               }
             >
               <option value="" hidden>
-                {t("graph.layout.option.none")}
+                {t("graphCanvas.layout.option.none")}
               </option>
               {properties.numbers.map((property) => (
                 <option key={property.key} value={property.key}>
@@ -438,7 +447,7 @@ function LayoutOptions(props: LayoutMenuProps) {
         <>
           {axis("x")}
           {axis("y")}
-          <Field label={t("graph.layout.option.point")}>
+          <Field label={t("graphCanvas.layout.option.point")}>
             {(id) => (
               <Select
                 id={id}
@@ -446,36 +455,36 @@ function LayoutOptions(props: LayoutMenuProps) {
                 disabled={properties.points.length === 0}
                 onChange={(point) => onChange({ point })}
               >
-                <option value="">{t("graph.layout.option.none")}</option>
+                <option value="">{t("graphCanvas.layout.option.none")}</option>
                 {properties.points.map((property) => (
                   <option key={property.key} value={property.key}>
-                    {t("graph.layout.option.pointName", { name: property.key })}
+                    {t("graphCanvas.layout.option.pointName", { name: property.key })}
                   </option>
                 ))}
               </Select>
             )}
           </Field>
-          <Field label={t("graph.layout.option.axes")}>
+          <Field label={t("graphCanvas.layout.option.axes")}>
             {(id) => (
               <Select
                 id={id}
                 value={settings.axes ? "show" : "hide"}
                 onChange={(axes) => onChange({ axes: axes === "show" })}
               >
-                <option value="show">{t("graph.layout.axes.show")}</option>
-                <option value="hide">{t("graph.layout.axes.hide")}</option>
+                <option value="show">{t("graphCanvas.layout.axes.show")}</option>
+                <option value="hide">{t("graphCanvas.layout.axes.hide")}</option>
               </Select>
             )}
           </Field>
         </>
       );
-      hint = t("graph.layout.hint.coordinates");
+      hint = t("graphCanvas.layout.hint.coordinates");
       break;
     }
     case "map": {
       const choice = resolved.map;
       const pick = (which: "lat" | "lon") => (
-        <Field label={t(`graph.layout.option.${which}`)}>
+        <Field label={t(`graphCanvas.layout.option.${which}`)}>
           {(id) => (
             <Select
               id={id}
@@ -493,7 +502,7 @@ function LayoutOptions(props: LayoutMenuProps) {
               }}
             >
               <option value="" hidden>
-                {t("graph.layout.option.none")}
+                {t("graphCanvas.layout.option.none")}
               </option>
               {properties.numbers.map((property) => (
                 <option key={property.key} value={property.key}>
@@ -508,7 +517,7 @@ function LayoutOptions(props: LayoutMenuProps) {
         <>
           {pick("lat")}
           {pick("lon")}
-          <Field label={t("graph.layout.option.point")}>
+          <Field label={t("graphCanvas.layout.option.point")}>
             {(id) => (
               <Select
                 id={id}
@@ -516,10 +525,10 @@ function LayoutOptions(props: LayoutMenuProps) {
                 disabled={properties.points.length === 0}
                 onChange={(point) => onChange({ point })}
               >
-                <option value="">{t("graph.layout.option.none")}</option>
+                <option value="">{t("graphCanvas.layout.option.none")}</option>
                 {properties.points.map((property) => (
                   <option key={property.key} value={property.key}>
-                    {t("graph.layout.option.pointName", { name: property.key })}
+                    {t("graphCanvas.layout.option.pointName", { name: property.key })}
                   </option>
                 ))}
               </Select>
@@ -527,7 +536,7 @@ function LayoutOptions(props: LayoutMenuProps) {
           </Field>
         </>
       );
-      hint = t("graph.layout.hint.map");
+      hint = t("graphCanvas.layout.hint.map");
       break;
     }
     case "timeline":
@@ -538,7 +547,7 @@ function LayoutOptions(props: LayoutMenuProps) {
             .map(([label, list]) => (
               <Field
                 key={label}
-                label={t("graph.layout.option.time", {
+                label={t("graphCanvas.layout.option.time", {
                   label: labels[label] ?? t("graph.cluster.unlabelled"),
                 })}
               >
@@ -561,7 +570,7 @@ function LayoutOptions(props: LayoutMenuProps) {
                 )}
               </Field>
             ))}
-          <Field label={t("graph.layout.option.lanes")}>
+          <Field label={t("graphCanvas.layout.option.lanes")}>
             {(id) => (
               <Select
                 id={id}
@@ -570,7 +579,7 @@ function LayoutOptions(props: LayoutMenuProps) {
               >
                 {LAYOUT_LANES.map((lanes) => (
                   <option key={lanes} value={lanes}>
-                    {t(`graph.layout.lanes.${lanes}`)}
+                    {t(`graphCanvas.layout.lanes.${lanes}`)}
                   </option>
                 ))}
               </Select>
@@ -578,7 +587,7 @@ function LayoutOptions(props: LayoutMenuProps) {
           </Field>
         </>
       );
-      hint = t("graph.layout.hint.timeline");
+      hint = t("graphCanvas.layout.hint.timeline");
       break;
   }
   return (
@@ -586,7 +595,7 @@ function LayoutOptions(props: LayoutMenuProps) {
     <div
       className="graph-layouts__options"
       role="group"
-      aria-label={t("graph.layout.options", { name })}
+      aria-label={t("graphCanvas.layout.options", { name })}
     >
       <p className="menu__label graph-layouts__options-title">{name}</p>
       {fields === null ? null : <div className="graph-layouts__fields">{fields}</div>}

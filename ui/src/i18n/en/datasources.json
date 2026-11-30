@@ -1595,5 +1595,8 @@
   "datasources.reason.graph.schema_unsupported": "No graph schema.",
   "datasources.reason.plan.not_available_gsql": "GSQL has no query plan.",
   "datasources.reason.plan.unsupported": "No query plan.",
-  "datasources.reason.plan.empty": "The database sent no plan."
+  "datasources.reason.plan.empty": "The database sent no plan.",
+  "datasources.reason.graph_actions.busy": "Many analyses are running on the server right now. Try again in a moment.",
+  "datasources.reason.graph_actions.user_busy": "Your previous analysis is still running. Wait until it is done.",
+  "datasources.reason.graph_actions.too_large": "The canvas holds more than an analysis reads: at most {maxNodes} nodes and {maxEdges} edges. Hide parts or narrow the query."
 }

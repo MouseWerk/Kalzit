@@ -402,7 +402,10 @@ test.describe("Neo4j", () => {
     await page
       .getByRole("searchbox", { name: t("analysis.catalog.search"), exact: true })
       .fill(t("analysis.kind.countLabels"));
-    await expect(catalog.getByRole("option")).toHaveCount(1);
+    // "count" also finds Degree (edges per node), whose keywords hold it; the best hit comes first.
+    await expect(catalog.getByRole("option")).toHaveCount(2);
+    await expect(catalog.getByRole("option").first()).toContainText(t("analysis.kind.countLabels"));
+    await expect(kind("analysis.kind.degree")).toHaveCount(1);
     await kind("analysis.kind.countLabels").click({ timeout: STEP_MS });
     const first = steps.getByRole("listitem", { name: t("analysis.steps.number", { n: 1 }) });
     await expect(
@@ -695,12 +698,22 @@ test.describe("Neo4j canvas interaction", () => {
     await expect(drawing.or(noWebgl)).toBeVisible({ timeout: STEP_MS });
     test.skip(await noWebgl.isVisible(), "this browser cannot draw graphs");
 
-    // The canvas tools lie on the canvas (Graph 0.8.1 board, decision 1).
-    const tools = customers.getByRole("group", {
+    // The canvas tools stand in the panel's one toolbar row (owner decision 2026-11-30), not on
+    // the canvas; the pointer is always there, the rest folds into "More" as the row narrows.
+    const row = customers.getByRole("group", {
+      name: t("graph.toolbar", { title: PANELS.customers }),
+      exact: true,
+    });
+    const tools = row.getByRole("group", {
       name: t("graphCanvas.tools", { title: PANELS.customers }),
       exact: true,
     });
-    await expect(tools.getByRole("button", { name: t("graph.zoomIn"), exact: true })).toBeVisible();
+    await expect(
+      tools.getByRole("button", { name: new RegExp(`^${t("graphCanvas.tool.pointer")}`) }),
+    ).toBeVisible();
+    await expect(
+      drawing.getByRole("group", { name: t("graphCanvas.tools", { title: PANELS.customers }) }),
+    ).toHaveCount(0);
 
     // Dragging Clara pins her where she is dropped; the server keeps it for this viewer.
     const clara = await drawnNode(customers, "Clara");
@@ -1092,10 +1105,10 @@ test("a hierarchy with ELK loads it on demand and lays the graph out left to rig
   test.skip(await noWebgl.isVisible(), "this browser cannot draw graphs");
 
   await elkWorker;
-  await expect(panel.getByText(t("graph.layout.elkRunning"), { exact: true })).toBeHidden({
+  await expect(panel.getByText(t("graphCanvas.layout.elkRunning"), { exact: true })).toBeHidden({
     timeout: STEP_MS,
   });
-  await expect(panel.getByText(t("graph.layout.elkFailed"), { exact: true })).toBeHidden();
+  await expect(panel.getByText(t("graphCanvas.layout.elkFailed"), { exact: true })).toBeHidden();
   const a = await drawnNode(panel, "a");
   const b = await drawnNode(panel, "b");
   expect(a.x).toBeLessThan(b.x);

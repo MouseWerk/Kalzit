@@ -294,6 +294,18 @@ describe("catalogs", () => {
       "Level",
       "Info",
       "Debug",
+      // Graph algorithms keep the names of the literature (board Graph082.dc.html, frame 2).
+      "PageRank",
+      "Betweenness",
+      "Closeness",
+      "Harmonic",
+      "Louvain",
+      "Leiden",
+      "Jaccard",
+      "Overlap",
+      "Adamic-Adar",
+      "Communities",
+      "Property",
       // The map's term for a place given as a geohash cell (board XYMapTrend.dc.html).
       "Geohash",
     ]);

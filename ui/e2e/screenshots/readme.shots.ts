@@ -1037,7 +1037,7 @@ for (const scheme of ["light", "dark"] as const) {
     await exploreBen(page.getByRole("article", { name: "Around Ben", exact: true }));
     // Network, hierarchy and explorer draw; the path panel lists its paths.
     await expect(page.getByRole("application")).toHaveCount(3);
-    await expect(page.getByText(t("graph.layout.settling"))).toHaveCount(0);
+    await expect(page.getByText(t("graphCanvas.layout.settling"))).toHaveCount(0);
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
     await shoot(page, `graph-panels-${scheme}`);
     if (scheme === "dark") {
@@ -1073,7 +1073,7 @@ test("graph node details and explorer, dark", async ({ browser }) => {
   await expect(
     shop.getByRole("region", { name: t("graph.details", { name: "Ana" }) }),
   ).toBeVisible();
-  await expect(page.getByText(t("graph.layout.settling"))).toHaveCount(0);
+  await expect(page.getByText(t("graphCanvas.layout.settling"))).toHaveCount(0);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await shop.screenshot({
     path: join(OUT, "graph-inspector-dark.png"),
@@ -1082,7 +1082,7 @@ test("graph node details and explorer, dark", async ({ browser }) => {
   });
   const around = page.getByRole("article", { name: "Around Ben", exact: true });
   await exploreBen(around);
-  await expect(page.getByText(t("graph.layout.settling"))).toHaveCount(0);
+  await expect(page.getByText(t("graphCanvas.layout.settling"))).toHaveCount(0);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await around.screenshot({
     path: join(OUT, "graph-explorer-dark.png"),

@@ -1595,5 +1595,8 @@
   "datasources.reason.graph.schema_unsupported": "Kein Graph-Schema.",
   "datasources.reason.plan.not_available_gsql": "GSQL hat keinen Abfrageplan.",
   "datasources.reason.plan.unsupported": "Kein Abfrageplan.",
-  "datasources.reason.plan.empty": "Die Datenbank hat keinen Plan geschickt."
+  "datasources.reason.plan.empty": "Die Datenbank hat keinen Plan geschickt.",
+  "datasources.reason.graph_actions.busy": "Gerade laufen viele Auswertungen auf dem Server. Versuch es gleich noch einmal.",
+  "datasources.reason.graph_actions.user_busy": "Deine vorige Auswertung läuft noch. Warte, bis sie fertig ist.",
+  "datasources.reason.graph_actions.too_large": "Die Zeichenfläche hält mehr, als eine Auswertung liest: höchstens {maxNodes} Knoten und {maxEdges} Kanten. Blende Teile aus oder grenze die Abfrage ein."
 }

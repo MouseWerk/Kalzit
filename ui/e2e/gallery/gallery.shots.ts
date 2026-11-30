@@ -252,7 +252,7 @@ async function noEmptyPanels(page: Page): Promise<void> {
 /** Waits until a graph panel has drawn and its layout has settled. */
 async function graphDrawn(scope: Locator, title: string): Promise<void> {
   await expect(scope.getByRole("application", { name: title, exact: true })).toBeVisible();
-  await expect(scope.getByText(t("graph.layout.settling"))).toHaveCount(0);
+  await expect(scope.getByText(t("graphCanvas.layout.settling"))).toHaveCount(0);
 }
 
 /** Selects a node through the panel's table and switches back to the drawing. */

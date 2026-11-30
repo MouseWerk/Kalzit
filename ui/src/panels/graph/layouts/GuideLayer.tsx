@@ -170,7 +170,7 @@ export const GuideLayer = memo(function GuideLayer({
               height={Math.abs(b.y - a.y)}
             />
             <text className="graph-guides__text" x={x} y={y - LABEL_GAP}>
-              {t(`graph.layout.strip.${guide.reason}`, { count: number.format(guide.count) })}
+              {t(`graphCanvas.layout.strip.${guide.reason}`, { count: number.format(guide.count) })}
             </text>
           </g>
         );

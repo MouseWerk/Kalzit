@@ -48,6 +48,8 @@ mod tests {
     /// The namespaces reason codes live in.
     const NAMESPACES: &[&str] = &[
         "request",
+        // The quick actions of the graph canvas (docs/api/settings-dashboards.md).
+        "graph_actions",
         // Reports (docs/api/reports.md).
         "reports",
         // The password sign-in (docs/api/access.md, "Sign-in rate limits").
@@ -124,6 +126,8 @@ mod tests {
         "map",
         // The second factor of a sign-in (docs/api/access.md).
         "second_factor",
+        // Signing in with a passkey alone (docs/api/access.md, "Passkey sign-in").
+        "passkey_sign_in",
         // Members joining and leaving organizations (docs/api/access.md).
         "members",
         // Single sign-on (docs/api/sso.md), with the causes it records in the audit log.

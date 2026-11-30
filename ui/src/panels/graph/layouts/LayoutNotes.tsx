@@ -45,18 +45,18 @@ export function LayoutWork({
     }, WORK_NOTE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [working]);
-  const name = t(`graph.layout.${mode}`);
+  const name = t(`graphCanvas.layout.${mode}`);
   return (
     <>
       <p className="visually-hidden" role="status">
         {spoken === ""
           ? ""
-          : t(`graph.layout.working${spoken === "start" ? "Start" : "Done"}`, { name })}
+          : t(`graphCanvas.layout.working${spoken === "start" ? "Start" : "Done"}`, { name })}
       </p>
       {work === null || !late ? null : (
         <div className="graph-layouts__work">
           <p className="graph-layouts__work-text" aria-hidden="true">
-            {t("graph.layout.working", {
+            {t("graphCanvas.layout.working", {
               name,
               done: number.format(work.done),
               count: number.format(work.total),
@@ -68,7 +68,7 @@ export function LayoutWork({
               className="button button--secondary button--small"
               onClick={onCancel}
             >
-              {t("graph.layout.cancel")}
+              {t("graphCanvas.layout.cancel")}
             </button>
           )}
         </div>
@@ -90,7 +90,7 @@ export function placedText(
 ): string | null {
   if (plan.reason !== null || plan.placed >= plan.total) return null;
   if (mode !== "coordinates" && mode !== "map" && mode !== "timeline") return null;
-  return t(`graph.layout.placed.${mode}`, {
+  return t(`graphCanvas.layout.placed.${mode}`, {
     placed: number.format(plan.placed),
     count: number.format(plan.total),
     rest: number.format(plan.total - plan.placed),
@@ -113,12 +113,12 @@ export function refusedText(
   if (plan.reason === null) return null;
   const reason =
     plan.reason === "tooLarge"
-      ? t("graph.layout.refused.tooLarge", {
-          layout: t(`graph.layout.${chosen}`),
+      ? t("graphCanvas.layout.refused.tooLarge", {
+          layout: t(`graphCanvas.layout.${chosen}`),
           limit: number.format(HIERARCHY_NODE_LIMIT),
           count: number.format(plan.total),
           panelLimit: number.format(panelLimit),
         })
-      : t(`graph.layout.reason.${plan.reason}`);
-  return t("graph.layout.refused", { reason, name: t(`graph.layout.${shown}`) });
+      : t(`graphCanvas.layout.reason.${plan.reason}`);
+  return t("graphCanvas.layout.refused", { reason, name: t(`graphCanvas.layout.${shown}`) });
 }

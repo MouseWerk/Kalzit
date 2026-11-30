@@ -181,6 +181,8 @@ const PATHS = {
   report: "M6 3.5h8l4 4v13H6zM14 3.5v4h4M9 17v-3M12 17v-5M15 17v-2",
   mapPin: "M12 21 6.5 13.5V9l2-3.5 3.5-2 3.5 2 2 3.5v4.5zM12 7L14 9L12 11L10 9z",
   layers: "M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4",
+  // The overview of a drawing: a frame with cut corners and the visible part lit inside it.
+  minimap: "M5.5 5h13L20 6.5v11L18.5 19h-13L4 17.5v-11zM7.5 8.5h5.5v4.5H7.5z",
   // A series that goes on as a dashed guess.
   forecast: "M4 16l4-4.5 3 2.5 2.5-3.5M15.25 8.75l1.25-1.25M18.25 5.75l1.25-1.25M4 19h16",
   // Points along a baseline and one far above them.
@@ -225,6 +227,7 @@ const FILLS: Partial<Record<IconName, readonly string[]>> = {
  * rests on it.
  */
 const FACETS: Partial<Record<IconName, string>> = {
+  minimap: "M7.5 8.5h5.5v4.5H7.5z",
   home: "M10 14h4v6h-4z",
   dashboards: "M13 4h5l2 2v3h-7z",
   explore: "M15.75 8.25 13.2 13.2 10.8 10.8z",

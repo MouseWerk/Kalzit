@@ -168,6 +168,27 @@ describe("label picking", () => {
   });
 });
 
+describe("a killed renderer", () => {
+  it("does nothing when something still holding it refreshes it or moves its camera", () => {
+    // Sigma refreshes a moment after a drag ends (a timeout kill() does not clear), and the
+    // camera's own listener refreshes the labels; a renderer killed in between must not throw.
+    const view = bigView(10);
+    const live = { current: { ratioBucket: 0, props: canvasProps(view, { current: null }) } };
+    const handover = handOver(view, live.current.props.positions, (graph) =>
+      createRenderer(graph, host(), live),
+    );
+    const renderer = handover.renderer;
+    const camera = renderer.getCamera();
+    const nodes = renderer.getGraph().nodes();
+    renderer.kill();
+    expect(renderer.refresh()).toBe(renderer);
+    expect(() =>
+      renderer.scheduleRefresh({ partialGraph: { nodes }, skipIndexation: true }),
+    ).not.toThrow();
+    expect(() => camera.setState({ ratio: 0.05 })).not.toThrow();
+  });
+});
+
 describe("the camera between views", () => {
   it("keeps zoom and centre when a view with other nodes draws in a new canvas", async () => {
     // jsdom has no layout; the stage reports a size so the renderer starts.

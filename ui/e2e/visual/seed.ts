@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { APIRequestContext, Page, Response } from "@playwright/test";
 import { Api } from "../support/api";
 import { createWorld, type World } from "../support/test";
@@ -79,6 +80,49 @@ async function ruleEvaluated(request: APIRequestContext, orgId: string, ruleId: 
     await new Promise((done) => setTimeout(done, 1000));
   }
   throw new Error("the alert rule was not evaluated within 5 minutes");
+}
+
+/** Far after any run; the pages show the held next run (stage.ts, HELD), never this. */
+const NEVER_DUE = Date.UTC(2100, 0, 1);
+
+/**
+ * Moves the seeded report's next run beyond any run, so the server's report worker never runs it
+ * while the pictures are taken. Its schedule (weekly, Mon, Wed and Fri at 07:00) stays as the
+ * pictures show it; before, a run that spanned such a time ran the report for real, and the list
+ * and the runs page showed that run (waiting for a second attempt) instead of "No run yet",
+ * depending on the weekday and the time of day of the run. The API has no way to set a report's
+ * next run, so it is written into the server's own database (SQLite, as the setup starts it).
+ * A run the worker started in the seconds since the report was made fails the setup here, with
+ * its reason, instead of a picture later.
+ */
+async function reportNeverDue(request: APIRequestContext, orgId: string, reportId: string) {
+  const dataDir = process.env.KALZIT_E2E_DATA_DIR;
+  const file = dataDir === undefined || dataDir === "" ? undefined : join(dataDir, "kalzit.db");
+  if (file === undefined || !existsSync(file)) {
+    throw new Error(
+      `the server's database was not found (KALZIT_E2E_DATA_DIR=${dataDir ?? "unset"}); the global setup sets it`,
+    );
+  }
+  const db = new DatabaseSync(file, { timeout: 10_000 });
+  try {
+    const moved = db
+      .prepare("UPDATE reports SET next_run_at = ? WHERE id = ? AND paused = 0")
+      .run(NEVER_DUE, reportId);
+    if (moved.changes !== 1) {
+      throw new Error(`the seeded report ${reportId} was not found in the server's database`);
+    }
+  } finally {
+    db.close();
+  }
+  const runs = await ok<{ items: unknown[] }>(
+    await request.get(`/api/orgs/${orgId}/reports/${reportId}/runs`),
+    "read the report's runs",
+  );
+  if (runs.items.length > 0) {
+    throw new Error(
+      `the report worker ran the seeded report before its next run was moved: ${JSON.stringify(runs.items)}`,
+    );
+  }
 }
 
 /** Waits until the server wrote its first usage counts (`since` is the oldest written one). */
@@ -202,6 +246,7 @@ export async function seedVisual(page: Page): Promise<Seed> {
     await owner.dispose();
   }
   const orgId = owner.orgId;
+  await reportNeverDue(request, orgId, extras.reportId);
   // The dashboard was opened once: Start lists it under the recent ones.
   const viewed = await request.post(`/api/orgs/${orgId}/dashboards/${world.dashboardId}/views`);
   if (viewed.status() !== 204) {

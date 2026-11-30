@@ -321,10 +321,13 @@
     font-style: italic;
   }
 
+  /* The checkbox stands in the middle of a 24 px target, clear of its neighbours (WCAG 2.2, 2.5.8). */
   .graph-style-rule__switch {
     display: inline-flex;
     flex: none;
     align-items: center;
+    justify-content: center;
+    min-inline-size: var(--size-target-min);
   }
 
   .graph-style-rule__note {

@@ -388,7 +388,8 @@ always (the **Always** mode) and the labels of selected nodes are drawn whatever
 may lie over each other. A selection gives a multi-value variable at most 100 values and says so; a
 click on a node whose neighbours cannot be loaded opens its details instead.
 
-The tools on the canvas (top left) choose how the pointer selects (**Pointer** V, **Rectangle** R,
+The canvas tools in the panel's toolbar row (after the divider, before Export; in a narrow panel
+some of them sit under **More tools**) choose how the pointer selects (**Pointer** V, **Rectangle** R,
 **Lasso** L; Shift adds to the selection, Alt takes out, a double click keeps the tool), open the
 **Search** (F) and hold **Undo** and **Redo** with the history of this view, and zoom. Dragging a
 node moves it and pins it where you drop it; **Release** (P) lets the layout place it again.
