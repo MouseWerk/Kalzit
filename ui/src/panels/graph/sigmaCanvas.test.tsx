@@ -181,7 +181,7 @@ describe("a killed renderer", () => {
     const camera = renderer.getCamera();
     const nodes = renderer.getGraph().nodes();
     renderer.kill();
-    expect(() => renderer.refresh()).not.toThrow();
+    expect(renderer.refresh()).toBe(renderer);
     expect(() =>
       renderer.scheduleRefresh({ partialGraph: { nodes }, skipIndexation: true }),
     ).not.toThrow();

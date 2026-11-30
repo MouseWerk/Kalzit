@@ -661,7 +661,8 @@ export function createRenderer(
     // Sigma's own pointer handling refreshes the renderer a moment after a drag ends
     // (setTimeout in its mouse captor, which kill() does not clear), and so may anything else
     // still holding it: a killed renderer has no programs left and would throw. Drawing on it
-    // does nothing from now on.
+    // does nothing from now on. `render` itself (private in sigma's types) stays live on the
+    // killed instance: nothing in Kalzit may call it directly, only through these.
     const done = () => renderer;
     renderer.refresh = done;
     renderer.scheduleRefresh = done;

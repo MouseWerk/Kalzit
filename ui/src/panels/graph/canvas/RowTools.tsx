@@ -138,6 +138,8 @@ export function RowTools(props: RowToolsProps) {
     () => () => {
       if (wrapRef.current) {
         // Mounted again (StrictMode, Fast Refresh), the tools then measure from an unwrapped row.
+        // The level needs no reset: it is this component's own state, kept with levelRef across
+        // such a remount, and the panel holds none of it.
         wrapRef.current = false;
         latest.current.onWrap(false);
       }
