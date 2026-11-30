@@ -1,10 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { useI18n } from "../../i18n/i18n";
 import type { PanelModel } from "../dashboards/model";
-import { datasourcesQuery } from "../datasources/api";
-import { KindMark, kindSummary } from "../datasources/kindMarks";
 import { visualizationName } from "./visualization";
 import "./analyses.css";
 
@@ -96,71 +92,5 @@ export function PanelCopyPicker({
         </button>
       </div>
     </section>
-  );
-}
-
-/**
- * The queries tab of a linked panel: the analysis named, its queries read-only, and the ways to
- * change them (in Explore, or by unlinking into a copy).
- */
-export function LinkedQueryHeader({
-  orgId,
-  analysisId,
-  title,
-  version,
-  refIds,
-  datasourceId,
-  onUnlink,
-  onRemove,
-}: {
-  orgId: string;
-  analysisId: string;
-  title: string;
-  version: number | undefined;
-  refIds: readonly string[];
-  datasourceId: string | undefined;
-  onUnlink: () => void;
-  onRemove: () => void;
-}) {
-  const { t } = useI18n();
-  const sources = useQuery(datasourcesQuery(orgId));
-  const source = sources.data?.find((s) => s.id === datasourceId);
-  const sourceText =
-    source === undefined ? "" : `${source.name} (${kindSummary(t, source.kind) ?? source.kind})`;
-  return (
-    <article className="linked-query" aria-label={t("analyses.linked.label", { title })}>
-      <header className="linked-query__head">
-        <span className="linked-query__refs">{refIds.join(", ")}</span>
-        {source === undefined ? null : <KindMark kind={source.kind} small />}
-        <span className="analysis-row__title">
-          <span className="linked-query__title">{title}</span>
-          <span className="analysis-row__detail">
-            {version === undefined
-              ? sourceText
-              : t("analyses.linked.detail", { source: sourceText, version })}
-          </span>
-        </span>
-        <span className="linked-query__actions">
-          <Link
-            to="/explore"
-            search={{ analysis: analysisId }}
-            className="button button--secondary button--small"
-          >
-            {t("analyses.linked.edit")}
-          </Link>
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            onClick={onUnlink}
-          >
-            {t("analyses.linked.unlink")}
-          </button>
-          <button type="button" className="button button--ghost button--small" onClick={onRemove}>
-            {t("analyses.linked.remove")}
-          </button>
-        </span>
-      </header>
-      <p className="linked-query__note">{t("analyses.linked.note")}</p>
-    </article>
   );
 }

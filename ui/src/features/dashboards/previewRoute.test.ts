@@ -40,6 +40,29 @@ describe("the panel editor's preview route", () => {
     });
   });
 
+  it("runs other template inputs as a draft when the person may query", () => {
+    const year = { year: { variable: "jahr" } };
+    const saved = storedSide({ targets, transformations: [], templateInputs: year });
+    expect(previewRoute(saved, { targets, steps: [], inputs: { ...year } }, true).source).toBe(
+      "stored",
+    );
+    expect(
+      previewRoute(saved, { targets, steps: [], inputs: { year: { value: 2024 } } }, true),
+    ).toMatchObject({ source: "draft", afterSave: false });
+    expect(previewRoute(saved, { targets, steps: [] }, true).source).toBe("draft");
+  });
+
+  it("keeps the stored panel for other template inputs until the save without query rights", () => {
+    const inputs = { year: { value: 2024 } };
+    const route = previewRoute(stored([pageRank]), { targets, steps: [pageRank], inputs }, false);
+    expect(route).toMatchObject({ source: "stored", afterSave: true });
+    expect([...route.stale]).toEqual([]);
+    expect(previewRoute(stored([]), { targets, steps: [], inputs }, null)).toMatchObject({
+      source: "stored",
+      afterSave: false,
+    });
+  });
+
   it("runs a draft for changed queries and for a new panel", () => {
     const changed = [{ ...targets[0], query: { cypher: "MATCH (n) RETURN n" } }];
     expect(previewRoute(stored([]), { targets: changed, steps: [] }, true).source).toBe("draft");

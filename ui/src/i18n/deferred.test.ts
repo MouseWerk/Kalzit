@@ -256,10 +256,10 @@ describe("keys of a deferred area", () => {
     // The map's panel and its editor, the map under the graph layout "Karte" and Verwaltung >
     // Karte.
     map: 4,
-    // The builder and the stale pattern in the query editor, schema and plan in Explore, a
-    // template's inputs and "Über diese Suche", and the inputs in the save dialog.
-    // (and the help on the way back into the builder); the kind filter and a template's mark in
-    // the list, and a linked template's inputs in the panel editor.
+    // The pattern builder, its help and the stale pattern in the query editor; schema and plan in
+    // Explore; a template's inputs, "Über diese Suche" and the inputs in the save dialog; the kind
+    // filter and a template's mark in the analyses list; a linked template's inputs in the panel
+    // editor.
     graphPatterns: 11,
     // The graph algorithm steps: their catalog, form and outcome.
     graphSteps: 1,

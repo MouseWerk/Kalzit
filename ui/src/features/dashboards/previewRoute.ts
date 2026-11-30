@@ -14,14 +14,23 @@ export interface StoredSide {
   targetsKey: string;
   stepsKey: string;
   steps: readonly unknown[];
+  /** A linked search template's inputs (`templateInputs`). */
+  inputsKey: string;
 }
 
 export function storedSide(
-  stored: { targets: unknown; transformations?: readonly unknown[] } | undefined,
+  stored:
+    | { targets: unknown; transformations?: readonly unknown[]; templateInputs?: unknown }
+    | undefined,
 ): StoredSide | undefined {
   if (stored === undefined) return undefined;
   const steps = stored.transformations ?? [];
-  return { targetsKey: JSON.stringify(stored.targets), stepsKey: serverStepsKey(steps), steps };
+  return {
+    targetsKey: JSON.stringify(stored.targets),
+    stepsKey: serverStepsKey(steps),
+    steps,
+    inputsKey: JSON.stringify(stored.templateInputs ?? null),
+  };
 }
 
 /**
@@ -66,16 +75,19 @@ const NONE: ReadonlySet<string> = new Set();
  * and the stored server steps; other queries or other server steps run as a draft on the free
  * route, which needs query rights on every source. Without them the stored panel keeps showing,
  * its server answers count only up to the first changed step, and the rest wait for the save.
+ * Other inputs of a linked search template ask other questions: they run as a draft, or without
+ * the rights wait for the save the same way.
  */
 export function previewRoute(
   stored: StoredSide | undefined,
-  draft: { targets: unknown; steps: readonly unknown[] },
+  draft: { targets: unknown; steps: readonly unknown[]; inputs?: unknown },
   mayDraft: boolean | null,
 ): PreviewRoute {
   if (stored === undefined) return { source: "draft", afterSave: false, stale: NONE };
   const targetsUnchanged = JSON.stringify(draft.targets) === stored.targetsKey;
   if (!targetsUnchanged) return { source: "draft", afterSave: false, stale: NONE };
-  if (serverStepsKey(draft.steps) === stored.stepsKey) {
+  const inputsUnchanged = JSON.stringify(draft.inputs ?? null) === stored.inputsKey;
+  if (inputsUnchanged && serverStepsKey(draft.steps) === stored.stepsKey) {
     return { source: "stored", afterSave: false, stale: NONE };
   }
   if (mayDraft === true) return { source: "draft", afterSave: false, stale: NONE };
