@@ -129,14 +129,18 @@ export function runPanelSteps(
    * results (Explore runs both); without them, `outcomes` are the answers with the steps.
    */
   stepped?: readonly TargetOutcome[],
+  /** Server steps whose answer is not theirs any more; they wait (`ServerSteps.stale`). */
+  stale?: ReadonlySet<string>,
 ): StepsRun {
-  const server: ServerSteps =
-    stepped === undefined
+  const server: ServerSteps = {
+    ...(stepped === undefined
       ? { ran: serverRan(outcomes) }
       : {
           ran: serverRan(stepped),
           results: new Map(namedInputs(stepped).map((input) => [input.name, input])),
-        };
+        }),
+    ...(stale === undefined || stale.size === 0 ? {} : { stale }),
+  };
   const run = runSteps(asSteps(transformations), namedInputs(outcomes), { calendar, server });
   // Panels receive bare frames; the query's reference id stays findable for series names.
   for (const { name, frame } of run.frames) {

@@ -316,7 +316,7 @@ function SelectingCanvas() {
     visibility: allVisible(view),
     announce: () => undefined,
   });
-  useEscapeLayer(chosen.length > 0, () => setChosen([]), { blocking: false });
+  useEscapeLayer(chosen.length > 0, () => setChosen([]), { blocking: false, base: true });
   useAnswerEscape(true, quick);
   if (quick === null) return null;
   return (
@@ -324,6 +324,12 @@ function SelectingCanvas() {
       <QuickBar quick={quick} chosen={chosen} caption={(id) => id} />
       <QuickSheet quick={quick} model={model} onSelect={() => undefined} onOnly={() => undefined} />
       <output data-testid="chosen">{chosen.join(",")}</output>
+      <button type="button" onClick={() => setChosen([])}>
+        Clear
+      </button>
+      <button type="button" onClick={() => setChosen(["a", "b"])}>
+        Pick again
+      </button>
     </>
   );
 }
@@ -353,5 +359,32 @@ describe("Escape with an answer open", () => {
     expect(screen.getByTestId("chosen").textContent).toBe("a,b");
     await user.keyboard("{Escape}");
     expect(screen.getByTestId("chosen").textContent).toBe("");
+  });
+
+  it("closes the answer first also when the selection came back after it opened", async () => {
+    request.mockResolvedValueOnce({
+      results: [
+        {
+          id: "path",
+          ranIn: "server",
+          paths: [{ nodes: ["a", "c", "b"], edges: ["e1", "e2"] }],
+          summary: {
+            key: "analysis.summary.paths",
+            values: { paths: 1, edges: 2, from: "Anna", to: "Ben" },
+          },
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<SelectingCanvas />);
+    await user.click(screen.getByRole("button", { name: "Find path" }));
+    await user.click(screen.getByRole("button", { name: "Shortest path" }));
+    expect(await screen.findByText(/1 paths, the first with 2 edges/)).toBeTruthy();
+    // The selection's layer goes and comes back (as when the search closes): it stays below.
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await user.click(screen.getByRole("button", { name: "Pick again" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByText(/1 paths, the first with 2 edges/)).toBeNull());
+    expect(screen.getByTestId("chosen").textContent).toBe("a,b");
   });
 });

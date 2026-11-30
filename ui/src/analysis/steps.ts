@@ -373,6 +373,12 @@ export interface ServerStep {
 export interface ServerSteps {
   ran: ReadonlyMap<string, ServerStep>;
   results?: ReadonlyMap<string, NamedInput>;
+  /**
+   * Steps that run with the query whose answer from the server belongs to another version of
+   * them (changed in the editor, not saved, and no draft may run): they wait, and their result
+   * passes on unchanged.
+   */
+  stale?: ReadonlySet<string>;
 }
 
 /** The frames each step reads. */
@@ -481,7 +487,12 @@ export function runSteps(
   // The last step the server ran per query: where its result for that query stands.
   const lastRan = new Map<string, string>();
   for (const step of steps) {
-    if (step.disabled !== true && runsWithQuery(step) && server?.ran.has(step.id) === true) {
+    if (
+      step.disabled !== true &&
+      runsWithQuery(step) &&
+      server?.ran.has(step.id) === true &&
+      server.stale?.has(step.id) !== true
+    ) {
       lastRan.set(step.frame, step.id);
     }
   }
@@ -501,8 +512,12 @@ export function runSteps(
       outcomes.push({ id: step.id, skipped: true });
       return;
     }
-    const ran = runsWithQuery(step) ? server?.ran.get(step.id) : undefined;
     const target = stepFrames(step)[0] ?? "";
+    if (runsWithQuery(step) && server?.stale?.has(step.id) === true) {
+      outcomes.push({ id: step.id, skipped: false, waiting: true });
+      return;
+    }
+    const ran = runsWithQuery(step) ? server?.ran.get(step.id) : undefined;
     try {
       if (ran !== undefined) {
         const result = server?.results?.get(target);

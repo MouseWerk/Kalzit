@@ -95,7 +95,7 @@ import {
 } from "./model";
 import { PanelBody } from "./PanelCard";
 import { PanelExtras, type PanelExtrasPart, panelExtrasProblem } from "./PanelExtras";
-import { previewRoute, serverStepsKey } from "./previewRoute";
+import { mayRunDraft, previewRoute, storedSide } from "./previewRoute";
 import { QueryOptions } from "./QueryOptions";
 import { queryStats } from "./queryStats";
 import { documentsOf, type TargetOutcome } from "./results";
@@ -300,28 +300,20 @@ export function PanelEditor({
   // The steps run a moment behind typing; the preview and the steps editor share one run.
   const deferredSteps = useDeferredValue(steps);
   // The stored panel's route runs its stored queries and the stored steps that run with them
-  // (graph, trace and algorithm steps); another query or another such step runs as a draft.
-  const storedSide = useMemo(
+  // (graph, trace and algorithm steps); another query or another such step runs as a draft,
+  // which needs query rights on every source (previewRoute.ts).
+  const storedPanel = useMemo(() => storedSide(stored), [stored]);
+  const mayDraft = useMemo(
     () =>
-      stored === undefined
-        ? undefined
-        : { targets: stored.targets, stepsKey: serverStepsKey(stored.transformations) },
-    [stored],
-  );
-  // A draft runs on the free route, which needs query rights on every source of its queries.
-  const mayRunDraft = useMemo(
-    () =>
-      preview.targets.every((target) => {
-        const source = datasources.data?.find((d) => d.id === target.datasourceId);
-        return source === undefined
-          ? permissions.has("datasources:query")
-          : sourceAccess(source.access, permissions).query;
+      mayRunDraft(preview.targets, datasources.data, permissions, {
+        values: variables,
+        saved: savedVariables,
       }),
-    [preview.targets, datasources.data, permissions],
+    [preview.targets, datasources.data, permissions, variables, savedVariables],
   );
   const route = useMemo(
-    () => previewRoute(storedSide, { targets: preview.targets, steps: deferredSteps }, mayRunDraft),
-    [storedSide, preview.targets, deferredSteps, mayRunDraft],
+    () => previewRoute(storedPanel, { targets: preview.targets, steps: deferredSteps }, mayDraft),
+    [storedPanel, preview.targets, deferredSteps, mayDraft],
   );
   const unchanged = route.source === "stored";
   const stepsAfterSave = route.afterSave;
@@ -371,8 +363,8 @@ export function PanelEditor({
   const outcomes = paged.outcomes;
   const calendar = useAnalysisCalendar();
   const stepsRun = useMemo(
-    () => runPanelSteps(deferredSteps, outcomes, calendar),
-    [deferredSteps, outcomes, calendar],
+    () => runPanelSteps(deferredSteps, outcomes, calendar, undefined, route.stale),
+    [deferredSteps, outcomes, calendar, route.stale],
   );
   const inputs = useMemo(() => namedInputs(outcomes), [outcomes]);
   // Node labels of the graph results with their counts, for the graph panels' colors per label.

@@ -653,7 +653,9 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
   useEscapeLayer(
     focused && search === null && (selected.size > 0 || selectedEdges.size > 0),
     () => clearSelection(),
-    { blocking: false },
+    // Under every other layer however late it comes back (after the search closes, or a new
+    // selection while an answer is open): the answer, sheet or search close first.
+    { blocking: false, base: true },
   );
   // The info card, the search, a selection tool and the walk along edges close before the
   // selection does.
