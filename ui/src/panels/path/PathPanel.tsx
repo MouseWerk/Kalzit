@@ -323,12 +323,16 @@ export function PathEditor({ options, onChange }: PanelEditorProps<PathOptions>)
   const variableId = useId();
   return (
     <>
-      <OptionField label={t("graph.options.caption")} value={options.caption} className="field">
+      <OptionField
+        label={t("graphCanvas.options.caption")}
+        value={options.caption}
+        className="field"
+      >
         <label className="field__label" htmlFor={captionId}>
-          {t("graph.options.caption")}
+          {t("graphCanvas.options.caption")}
         </label>
         <p className="field__hint" id={`${captionId}-hint`}>
-          {t("graph.options.captionHint")}
+          {t("graphCanvas.options.captionHint")}
         </p>
         <input
           id={captionId}

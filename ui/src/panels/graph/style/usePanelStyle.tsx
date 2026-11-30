@@ -140,7 +140,7 @@ export function basisText(
   const color =
     options.colorBy === "property"
       ? t("graphStyle.basis.byProperty", { name: options.colorProperty })
-      : t(`graph.options.colorBy.${options.colorBy}`);
+      : t(`graphCanvas.options.colorBy.${options.colorBy}`);
   const size =
     options.sizeBy === ""
       ? t("graphStyle.basis.sameSize")

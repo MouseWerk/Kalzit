@@ -1105,10 +1105,10 @@ test("a hierarchy with ELK loads it on demand and lays the graph out left to rig
   test.skip(await noWebgl.isVisible(), "this browser cannot draw graphs");
 
   await elkWorker;
-  await expect(panel.getByText(t("graph.layout.elkRunning"), { exact: true })).toBeHidden({
+  await expect(panel.getByText(t("graphCanvas.layout.elkRunning"), { exact: true })).toBeHidden({
     timeout: STEP_MS,
   });
-  await expect(panel.getByText(t("graph.layout.elkFailed"), { exact: true })).toBeHidden();
+  await expect(panel.getByText(t("graphCanvas.layout.elkFailed"), { exact: true })).toBeHidden();
   const a = await drawnNode(panel, "a");
   const b = await drawnNode(panel, "b");
   expect(a.x).toBeLessThan(b.x);

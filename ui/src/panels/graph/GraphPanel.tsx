@@ -1437,7 +1437,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     const after = { ...before, ...patch };
     // Each change of the layout is a step of the view's history (canvas/history.ts).
     history.record(
-      t("graphCanvas.step.layout", { name: t(`graph.layout.${after.mode}`) }),
+      t("graphCanvas.step.layout", { name: t(`graphCanvas.layout.${after.mode}`) }),
       () => choice.change(before),
       () => choice.change(after),
     );
@@ -1450,7 +1450,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     // A change of layout releases the pinned nodes and says so (Graph081 board, frame 14).
     const released = pinnedNodes.positions.size;
     if (released > 0) pinnedNodes.release?.();
-    const name = t(`graph.layout.${next}`);
+    const name = t(`graphCanvas.layout.${next}`);
     setAnnouncement(
       released > 0
         ? t("graph.announce.layoutReleased", { name, count: number.format(released) })
@@ -1468,7 +1468,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
   function cancelLayout() {
     choice.back();
     setAnnouncement(
-      t("graph.announce.layoutCancelled", { name: t(`graph.layout.${drawnLayout}`) }),
+      t("graph.announce.layoutCancelled", { name: t(`graphCanvas.layout.${drawnLayout}`) }),
     );
   }
 
@@ -2317,7 +2317,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
           ? [
               {
                 key: "rearrange",
-                label: t("graph.layout.rearrange"),
+                label: t("graphCanvas.layout.rearrange"),
                 shortcut: "graph.rearrange" as const,
                 onSelect: rearrange,
               },
@@ -3084,14 +3084,14 @@ function LayoutNotes({
   const number = new Intl.NumberFormat(language);
   const lines: string[] = [];
   if (layout.engine === "elk" && layout.running) {
-    lines.push(t("graph.layout.elkRunning"));
+    lines.push(t("graphCanvas.layout.elkRunning"));
   } else if (settling) {
-    lines.push(t("graph.layout.settling"));
+    lines.push(t("graphCanvas.layout.settling"));
   }
-  if (layout.notice === "elkFailed") lines.push(t("graph.layout.elkFailed"));
-  if (layout.notice === "elkNoWorker") lines.push(t("graph.layout.elkNoWorker"));
+  if (layout.notice === "elkFailed") lines.push(t("graphCanvas.layout.elkFailed"));
+  if (layout.notice === "elkNoWorker") lines.push(t("graphCanvas.layout.elkNoWorker"));
   if (layout.notice === "elkAboveLimit") {
-    lines.push(t("graph.layout.elkAboveLimit", { limit: number.format(ELK_NODE_LIMIT) }));
+    lines.push(t("graphCanvas.layout.elkAboveLimit", { limit: number.format(ELK_NODE_LIMIT) }));
   }
   if (hierarchy && layout.reversed > 0) {
     lines.push(t("graph.notice.cycles", { count: number.format(layout.reversed) }));

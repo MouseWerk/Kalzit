@@ -87,7 +87,7 @@ export function GraphToolbar({
           >
             {direction.choices.map((choice) => (
               <option key={choice} value={choice}>
-                {t(`graph.options.elkDirection.${choice}`)}
+                {t(`graphCanvas.options.elkDirection.${choice}`)}
               </option>
             ))}
           </Select>

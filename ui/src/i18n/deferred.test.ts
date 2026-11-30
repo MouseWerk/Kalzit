@@ -203,6 +203,11 @@ describe("keys of a deferred area", () => {
       "panels/graph/canvas/ToolStrip.tsx",
       "panels/graph/canvas/RowTools.tsx",
       "panels/graph/canvas/QuickActions.tsx",
+      // The layouts' menu, notes and guides (their texts moved here from the main catalog).
+      "panels/graph/layouts/LayoutMenu.tsx",
+      "panels/graph/layouts/LayoutNotes.tsx",
+      "panels/graph/layouts/GuideLayer.tsx",
+      "panels/graph/GraphToolbar.tsx",
     ],
     graphSteps: [
       "analysis/graphCatalog.ts",

@@ -262,19 +262,19 @@ export function GraphEditor({
 
   return (
     <>
-      <Group title={t("graph.options.group.nodes")}>
+      <Group title={t("graphCanvas.options.group.nodes")}>
         <TextOption
-          label={t("graph.options.caption")}
-          hint={t("graph.options.captionHint")}
+          label={t("graphCanvas.options.caption")}
+          hint={t("graphCanvas.options.captionHint")}
           value={options.caption}
           onChange={(caption) => set({ caption })}
         />
         <ChoiceOption
-          label={t("graph.options.colorBy")}
-          hint={t("graph.options.colorByHint", { limit: number.format(COMMUNITY_LIMIT) })}
+          label={t("graphCanvas.options.colorBy")}
+          hint={t("graphCanvas.options.colorByHint", { limit: number.format(COMMUNITY_LIMIT) })}
           value={options.colorBy}
           choices={COLOR_BY}
-          text={(mode) => t(`graph.options.colorBy.${mode}`)}
+          text={(mode) => t(`graphCanvas.options.colorBy.${mode}`)}
           onChange={(colorBy) => set({ colorBy })}
         />
         {labels.length > 0 ? (
@@ -296,37 +296,37 @@ export function GraphEditor({
         {options.colorBy === "property" ? (
           <>
             <TextOption
-              label={t("graph.options.colorProperty")}
+              label={t("graphCanvas.options.colorProperty")}
               value={options.colorProperty}
               required
               onChange={(colorProperty) => set({ colorProperty })}
             />
             <ChoiceOption
-              label={t("graph.options.colorScheme")}
-              hint={t("graph.options.colorSchemeHint")}
+              label={t("graphCanvas.options.colorScheme")}
+              hint={t("graphCanvas.options.colorSchemeHint")}
               value={options.colorScheme}
               choices={COLOR_SCHEMES}
-              text={(scheme) => t(`graph.options.colorScheme.${scheme}`)}
+              text={(scheme) => t(`graphCanvas.options.colorScheme.${scheme}`)}
               onChange={(colorScheme) => set({ colorScheme })}
             />
             {options.colorScheme === "values" ? null : (
               <>
                 <ChoiceOption
-                  label={t("graph.options.colorRange")}
+                  label={t("graphCanvas.options.colorRange")}
                   value={options.colorRange}
                   choices={COLOR_RANGES}
-                  text={(range) => t(`graph.options.colorRange.${range}`)}
+                  text={(range) => t(`graphCanvas.options.colorRange.${range}`)}
                   onChange={(colorRange) => set({ colorRange })}
                 />
                 {options.colorRange === "fixed" ? (
                   <div className="graph-options__pair">
                     <OptionalNumber
-                      label={t("graph.options.colorMin")}
+                      label={t("graphCanvas.options.colorMin")}
                       value={options.colorMin}
                       onChange={(colorMin) => set({ colorMin })}
                     />
                     <OptionalNumber
-                      label={t("graph.options.colorMax")}
+                      label={t("graphCanvas.options.colorMax")}
                       value={options.colorMax}
                       onChange={(colorMax) => set({ colorMax })}
                     />
@@ -337,17 +337,17 @@ export function GraphEditor({
           </>
         ) : null}
         <ChoiceOption
-          label={t("graph.options.sizeBy")}
+          label={t("graphCanvas.options.sizeBy")}
           value={sizeMode}
           choices={["degree", "property", "same"] as const}
-          text={(mode) => t(`graph.options.sizeBy.${mode}`)}
+          text={(mode) => t(`graphCanvas.options.sizeBy.${mode}`)}
           onChange={(mode) =>
             set({ sizeBy: mode === "degree" ? "degree" : mode === "same" ? "" : "size" })
           }
         />
         {sizeMode === "property" ? (
           <TextOption
-            label={t("graph.options.sizeProperty")}
+            label={t("graphCanvas.options.sizeProperty")}
             value={options.sizeBy}
             required
             onChange={(sizeBy) => set({ sizeBy })}
@@ -355,8 +355,8 @@ export function GraphEditor({
         ) : null}
         <div className="graph-options__pair">
           <NumberOption
-            label={t("graph.options.sizeMin")}
-            hint={t("graph.options.sizeHint", {
+            label={t("graphCanvas.options.sizeMin")}
+            hint={t("graphCanvas.options.sizeHint", {
               min: number.format(MIN_SIZE),
               max: number.format(MAX_SIZE),
             })}
@@ -365,33 +365,33 @@ export function GraphEditor({
             onChange={(sizeMin) => set({ sizeMin: Math.max(MIN_SIZE, sizeMin) })}
           />
           <NumberOption
-            label={t("graph.options.sizeMax")}
-            hint={t("graph.options.sizeMaxHint")}
+            label={t("graphCanvas.options.sizeMax")}
+            hint={t("graphCanvas.options.sizeMaxHint")}
             value={options.sizeMax}
             max={MAX_SIZE}
             onChange={(sizeMax) => set({ sizeMax: Math.max(MIN_SIZE, sizeMax) })}
           />
         </div>
       </Group>
-      <Group title={t("graph.options.group.edges")}>
+      <Group title={t("graphCanvas.options.group.edges")}>
         <TextOption
-          label={t("graph.options.edgeWidthBy")}
-          hint={t("graph.options.edgeWidthByHint")}
+          label={t("graphCanvas.options.edgeWidthBy")}
+          hint={t("graphCanvas.options.edgeWidthByHint")}
           value={options.edgeWidthBy}
           onChange={(edgeWidthBy) => set({ edgeWidthBy })}
         />
         <ChoiceOption
-          label={t("graph.options.arrows")}
+          label={t("graphCanvas.options.arrows")}
           value={options.arrows}
           choices={SHOW_WHEN}
-          text={(when) => t(`graph.options.when.${when}`)}
+          text={(when) => t(`graphCanvas.options.when.${when}`)}
           onChange={(arrows) => set({ arrows })}
         />
         <ChoiceOption
-          label={t("graph.options.edgeLabels")}
+          label={t("graphCanvas.options.edgeLabels")}
           value={options.edgeLabels}
           choices={SHOW_WHEN}
-          text={(when) => t(`graph.options.when.${when}`)}
+          text={(when) => t(`graphCanvas.options.when.${when}`)}
           onChange={(edgeLabels) => set({ edgeLabels })}
         />
       </Group>
@@ -402,18 +402,18 @@ export function GraphEditor({
           basis={basisText(t, options)}
         />
       </Group>
-      <Group title={t("graph.options.group.labels")}>
+      <Group title={t("graphCanvas.options.group.labels")}>
         <ChoiceOption
-          label={t("graph.options.labels")}
+          label={t("graphCanvas.options.labels")}
           value={options.labels}
           choices={LABEL_MODES}
-          text={(mode) => t(`graph.options.labels.${mode}`)}
+          text={(mode) => t(`graphCanvas.options.labels.${mode}`)}
           onChange={(labels) => set({ labels })}
         />
         {options.labels === "zoom" ? (
           <NumberOption
-            label={t("graph.options.labelTop")}
-            hint={t("graph.options.labelTopHint", { max: number.format(MAX_LABEL_TOP) })}
+            label={t("graphCanvas.options.labelTop")}
+            hint={t("graphCanvas.options.labelTopHint", { max: number.format(MAX_LABEL_TOP) })}
             value={options.labelTop}
             min={0}
             max={MAX_LABEL_TOP}
@@ -421,13 +421,13 @@ export function GraphEditor({
           />
         ) : null}
       </Group>
-      <Group title={t("graph.options.group.click")}>
+      <Group title={t("graphCanvas.options.group.click")}>
         <ChoiceOption
-          label={t("graph.options.clickAction")}
-          hint={t("graph.options.clickActionHint")}
+          label={t("graphCanvas.options.clickAction")}
+          hint={t("graphCanvas.options.clickActionHint")}
           value={options.clickAction}
           choices={CLICK_ACTIONS}
-          text={(action) => t(`graph.options.clickAction.${action}`)}
+          text={(action) => t(`graphCanvas.options.clickAction.${action}`)}
           onChange={(clickAction) => set({ clickAction })}
         />
         <VariableOptions
@@ -437,7 +437,7 @@ export function GraphEditor({
           onChange={(patch) => set(patch)}
         />
         {options.clickAction === "details" ? null : (
-          <OptionField label={t("graph.options.clickDetails")} value={options.clickDetails}>
+          <OptionField label={t("graphCanvas.options.clickDetails")} value={options.clickDetails}>
             <label className="checkbox" htmlFor={detailsId}>
               <input
                 id={detailsId}
@@ -445,13 +445,13 @@ export function GraphEditor({
                 checked={options.clickDetails}
                 onChange={(event) => set({ clickDetails: event.currentTarget.checked })}
               />
-              {t("graph.options.clickDetails")}
+              {t("graphCanvas.options.clickDetails")}
             </label>
           </OptionField>
         )}
       </Group>
-      <Group title={t("graph.options.group.explorer")}>
-        <OptionField label={t("graph.options.explorer")} value={options.explorer}>
+      <Group title={t("graphCanvas.options.group.explorer")}>
+        <OptionField label={t("graphCanvas.options.explorer")} value={options.explorer}>
           <label className="checkbox" htmlFor={explorerId}>
             <input
               id={explorerId}
@@ -459,40 +459,40 @@ export function GraphEditor({
               checked={options.explorer}
               onChange={(event) => set({ explorer: event.currentTarget.checked })}
             />
-            {t("graph.options.explorer")}
+            {t("graphCanvas.options.explorer")}
           </label>
         </OptionField>
         <NumberOption
-          label={t("graph.options.expandLimit")}
-          hint={t("graph.options.expandLimitHint", { max: number.format(MAX_EXPAND_LIMIT) })}
+          label={t("graphCanvas.options.expandLimit")}
+          hint={t("graphCanvas.options.expandLimitHint", { max: number.format(MAX_EXPAND_LIMIT) })}
           value={options.expandLimit}
           max={MAX_EXPAND_LIMIT}
           onChange={(expandLimit) => set({ expandLimit })}
         />
       </Group>
       {network ? null : (
-        <Group title={t("graph.options.group.layout")}>
+        <Group title={t("graphCanvas.options.group.layout")}>
           <ChoiceOption
-            label={t("graph.options.hierarchyLayout")}
-            hint={t("graph.options.hierarchyLayoutHint")}
+            label={t("graphCanvas.options.hierarchyLayout")}
+            hint={t("graphCanvas.options.hierarchyLayoutHint")}
             value={options.hierarchyLayout}
             choices={HIERARCHY_LAYOUTS}
-            text={(layout) => t(`graph.options.hierarchyLayout.${layout}`)}
+            text={(layout) => t(`graphCanvas.options.hierarchyLayout.${layout}`)}
             onChange={(hierarchyLayout) => set({ hierarchyLayout })}
           />
           {options.hierarchyLayout === "elk" ? (
             <>
               <ChoiceOption
-                label={t("graph.options.elkDirection")}
+                label={t("graphCanvas.options.elkDirection")}
                 value={options.elkDirection}
                 choices={ELK_DIRECTIONS}
-                text={(direction) => t(`graph.options.elkDirection.${direction}`)}
+                text={(direction) => t(`graphCanvas.options.elkDirection.${direction}`)}
                 onChange={(elkDirection) => set({ elkDirection })}
               />
               <div className="graph-options__pair">
                 <NumberOption
-                  label={t("graph.options.elkNodeSpacing")}
-                  hint={t("graph.options.elkSpacingHint", {
+                  label={t("graphCanvas.options.elkNodeSpacing")}
+                  hint={t("graphCanvas.options.elkSpacingHint", {
                     min: number.format(ELK_NODE_SPACING.min),
                     max: number.format(ELK_NODE_SPACING.max),
                   })}
@@ -502,8 +502,8 @@ export function GraphEditor({
                   onChange={(elkNodeSpacing) => set({ elkNodeSpacing })}
                 />
                 <NumberOption
-                  label={t("graph.options.elkLayerSpacing")}
-                  hint={t("graph.options.elkSpacingHint", {
+                  label={t("graphCanvas.options.elkLayerSpacing")}
+                  hint={t("graphCanvas.options.elkSpacingHint", {
                     min: number.format(ELK_LAYER_SPACING.min),
                     max: number.format(ELK_LAYER_SPACING.max),
                   })}
@@ -514,39 +514,39 @@ export function GraphEditor({
                 />
               </div>
               <ChoiceOption
-                label={t("graph.options.elkEdgeRouting")}
-                hint={t("graph.options.elkEdgeRoutingHint")}
+                label={t("graphCanvas.options.elkEdgeRouting")}
+                hint={t("graphCanvas.options.elkEdgeRoutingHint")}
                 value={options.elkEdgeRouting}
                 choices={ELK_EDGE_ROUTINGS}
-                text={(routing) => t(`graph.options.elkEdgeRouting.${routing}`)}
+                text={(routing) => t(`graphCanvas.options.elkEdgeRouting.${routing}`)}
                 onChange={(elkEdgeRouting) => set({ elkEdgeRouting })}
               />
             </>
           ) : null}
         </Group>
       )}
-      <Group title={t("graph.options.group.limits")}>
+      <Group title={t("graphCanvas.options.group.limits")}>
         <NumberOption
-          label={t("graph.options.nodeLimit")}
-          hint={t("graph.options.nodeLimitHint", { max: number.format(MAX_NODE_LIMIT) })}
+          label={t("graphCanvas.options.nodeLimit")}
+          hint={t("graphCanvas.options.nodeLimitHint", { max: number.format(MAX_NODE_LIMIT) })}
           value={options.nodeLimit}
           max={MAX_NODE_LIMIT}
           onChange={(nodeLimit) => set({ nodeLimit })}
         />
         {network ? (
           <ChoiceOption
-            label={t("graph.options.cluster")}
+            label={t("graphCanvas.options.cluster")}
             value={options.cluster}
             choices={CLUSTER_MODES}
-            text={(mode) => t(`graph.options.cluster.${mode}`)}
+            text={(mode) => t(`graphCanvas.options.cluster.${mode}`)}
             onChange={(cluster) => set({ cluster })}
           />
         ) : null}
       </Group>
-      <Group title={t("graph.options.group.time")}>
+      <Group title={t("graphCanvas.options.group.time")}>
         <TextOption
-          label={t("graph.options.timeProperty")}
-          hint={t("graph.options.timePropertyHint")}
+          label={t("graphCanvas.options.timeProperty")}
+          hint={t("graphCanvas.options.timePropertyHint")}
           value={options.timeProperty}
           onChange={(timeProperty) => set({ timeProperty })}
         />
@@ -587,10 +587,14 @@ function LabelStyles({
   return (
     <fieldset className="graph-options__labels">
       <legend className="field__label">
-        {colors === null ? t("graph.options.labelShapes") : t("graph.options.labelStyles")}
+        {colors === null
+          ? t("graphCanvas.options.labelShapes")
+          : t("graphCanvas.options.labelStyles")}
       </legend>
-      {colors === null ? null : <p className="field__hint">{t("graph.options.labelColorsHint")}</p>}
-      <p className="field__hint">{t("graph.options.labelShapesHint")}</p>
+      {colors === null ? null : (
+        <p className="field__hint">{t("graphCanvas.options.labelColorsHint")}</p>
+      )}
+      <p className="field__hint">{t("graphCanvas.options.labelShapesHint")}</p>
       {labels.map(({ label, count }) => (
         <div
           key={label}
@@ -604,30 +608,30 @@ function LabelStyles({
           </span>
           {colors === null ? null : (
             <Select
-              aria-label={t("graph.options.labelColorFor", { name: label })}
+              aria-label={t("graphCanvas.options.labelColorFor", { name: label })}
               value={ownEntry(colors, label) ?? ""}
               onChange={(next) => {
                 const tone = LABEL_TONES.find((x) => x === next);
                 onColors(withEntry(colors, label, tone));
               }}
             >
-              <option value="">{t("graph.options.labelColorAuto")}</option>
+              <option value="">{t("graphCanvas.options.labelColorAuto")}</option>
               {LABEL_TONES.map((tone, n) => (
                 <option key={tone} value={tone}>
-                  {t("graph.options.labelColor", { number: number.format(n + 1) })}
+                  {t("graphCanvas.options.labelColor", { number: number.format(n + 1) })}
                 </option>
               ))}
             </Select>
           )}
           <Select
-            aria-label={t("graph.options.labelShapeFor", { name: label })}
+            aria-label={t("graphCanvas.options.labelShapeFor", { name: label })}
             value={ownEntry(shapes, label) ?? ""}
             onChange={(next) => {
               const shape = NODE_SHAPES.find((x) => x === next);
               onShapes(withEntry(shapes, label, shape));
             }}
           >
-            <option value="">{t("graph.options.labelShapeAuto")}</option>
+            <option value="">{t("graphCanvas.options.labelShapeAuto")}</option>
             {NODE_SHAPES.map((shape) => (
               <option key={shape} value={shape}>
                 {t(`graph.shape.${shape}`)}
@@ -660,12 +664,12 @@ export function VariableOptions({
       variable={options.variable}
       source={options.variableProperty}
       texts={{
-        trigger: t("graph.options.variable"),
-        hint: t("graph.options.variableHint"),
-        none: t("graph.options.variableNone"),
-        off: t("graph.options.variableOff"),
-        source: t("graph.options.variableProperty"),
-        sourceHint: t("graph.options.variablePropertyHint"),
+        trigger: t("graphCanvas.options.variable"),
+        hint: t("graphCanvas.options.variableHint"),
+        none: t("graphCanvas.options.variableNone"),
+        off: t("graphCanvas.options.variableOff"),
+        source: t("graphCanvas.options.variableProperty"),
+        sourceHint: t("graphCanvas.options.variablePropertyHint"),
       }}
       onChange={(patch) =>
         onChange(
