@@ -48,6 +48,8 @@ mod tests {
     /// The namespaces reason codes live in.
     const NAMESPACES: &[&str] = &[
         "request",
+        // The quick actions of the graph canvas (docs/api/settings-dashboards.md).
+        "graph_actions",
         // Reports (docs/api/reports.md).
         "reports",
         // The password sign-in (docs/api/access.md, "Sign-in rate limits").
@@ -117,8 +119,12 @@ mod tests {
         "acme",
         // The mail server, invitations and password links (docs/api/mail.md).
         "mail",
+        // Map images (docs/api/map.md).
+        "map",
         // The second factor of a sign-in (docs/api/access.md).
         "second_factor",
+        // Signing in with a passkey alone (docs/api/access.md, "Passkey sign-in").
+        "passkey_sign_in",
         // Members joining and leaving organizations (docs/api/access.md).
         "members",
         // Single sign-on (docs/api/sso.md), with the causes it records in the audit log.
@@ -279,6 +285,9 @@ mod tests {
         "backup.target_changed",
         // The zip a backup is made in before it is encrypted.
         "backup.zip",
+        // The stored source of the map images and its audit action.
+        "map.tiles",
+        "map.tiles_changed",
     ];
 
     /// Calls whose arguments name a reason. A `"x.y"` literal in their arguments must be in one of
@@ -429,6 +438,7 @@ mod tests {
             "provisioning.md",
             "reports.md",
             "sharing.md",
+            "map.md",
         ] {
             let doc = std::fs::read_to_string(root.join("../docs/api").join(file)).unwrap().replace("\r\n", "\n");
             docs.extend(reasons_in_docs(&doc));

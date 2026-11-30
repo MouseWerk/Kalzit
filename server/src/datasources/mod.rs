@@ -1939,7 +1939,7 @@ pub async fn run_queries_cached(
         Err(e) => {
             let error = api_error_body(e);
             let results = items.into_iter().map(|i| (i.ref_id, QueryOutcome::Err { error: error.clone() })).collect();
-            return QueryResponse { results };
+            return QueryResponse { results, panel_options: None };
         }
     };
     // The server-wide switch and limit, read once per request; when they cannot be read, the
@@ -1975,7 +1975,7 @@ pub async fn run_queries_cached(
             (ref_id, outcome)
         }
     });
-    QueryResponse { results: futures_util::future::join_all(runs).await.into_iter().collect() }
+    QueryResponse { panel_options: None, results: futures_util::future::join_all(runs).await.into_iter().collect() }
 }
 
 /// The parts of a request every one of its queries runs with.

@@ -388,6 +388,12 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
     "path": "M9 4L12.03 5.75L12.03 9.25L9 11L5.97 9.25L5.97 5.75zM3.5 20l1.25-4L7 14.5h4l2.25 1.5L14.5 20M15.5 4.5 18 6v3.5l-2.5 1.5M17.5 14.5l2 1.5.75 4",
     "small": null,
   },
+  "minimap": {
+    "facet": "M7.5 8.5h5.5v4.5H7.5z",
+    "fills": [],
+    "path": "M5.5 5h13L20 6.5v11L18.5 19h-13L4 17.5v-11zM7.5 8.5h5.5v4.5H7.5z",
+    "small": null,
+  },
   "minus": {
     "facet": null,
     "fills": [],

@@ -68,6 +68,10 @@ pub struct AppState {
     pub setup_all_limiter: Arc<RateLimiter>,
     /// Connection tests of unsaved data source settings (`routes::datasources`).
     pub probe_limiter: Arc<RateLimiter>,
+    /// Started passkey dialogs of the sign-in page per client address (`routes::passkey_sign_in`).
+    pub passkey_start_limiter: Arc<RateLimiter>,
+    /// Replacements of a browser's live passkey dialog per client address.
+    pub passkey_renew_limiter: Arc<RateLimiter>,
     pub setup: Arc<SetupGate>,
     pub secrets: Arc<Keyring>,
     pub datasources: Arc<DataSources>,
@@ -117,6 +121,8 @@ pub struct AppState {
     pub backups: Arc<crate::backups::Backups>,
     /// The rate limits of public links and snapshots (`sharing`).
     pub sharing: Arc<crate::sharing::Sharing>,
+    /// Map images: their cache, the limits of fetching them and the state of their source (`map`).
+    pub map: Arc<crate::map::Map>,
 }
 
 impl AppState {
@@ -198,6 +204,16 @@ impl AppState {
                 crate::routes::datasources::PROBE_WINDOW_SECS,
                 Capacity::SMALL,
             )),
+            passkey_start_limiter: Arc::new(RateLimiter::new(
+                crate::routes::passkey_sign_in::STARTS_PER_ADDRESS,
+                crate::routes::passkey_sign_in::STARTS_WINDOW_SECS,
+                Capacity::SMALL,
+            )),
+            passkey_renew_limiter: Arc::new(RateLimiter::new(
+                crate::routes::passkey_sign_in::RENEWALS_PER_ADDRESS,
+                crate::routes::passkey_sign_in::STARTS_WINDOW_SECS,
+                Capacity::SMALL,
+            )),
             setup: Arc::new(setup),
             secrets,
             datasources,
@@ -222,6 +238,7 @@ impl AppState {
             registration: Arc::default(),
             backups: Arc::default(),
             sharing: Arc::default(),
+            map: Arc::default(),
         };
         // The connector reads data sources and server settings as they are at each connect;
         // `close` lets go of the state again.

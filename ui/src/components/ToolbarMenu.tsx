@@ -28,6 +28,7 @@ export type ToolbarMenuEntry =
       note?: string | undefined;
     }
   | { kind: "radio"; key: string; label: string; checked: boolean; onSelect: () => void }
+  | { kind: "checkbox"; key: string; label: string; checked: boolean; onSelect: () => void }
   | { kind: "separator"; key: string }
   | { kind: "heading"; key: string; label: string };
 
@@ -141,6 +142,25 @@ export function ToolbarMenu({
                         key={entry.key}
                         type="button"
                         role="menuitemradio"
+                        aria-checked={entry.checked}
+                        className="menu__item"
+                        onClick={() => {
+                          closeMenu(true);
+                          entry.onSelect();
+                        }}
+                      >
+                        <span className="toolbar-menu__check" aria-hidden="true">
+                          {entry.checked ? <Icon name="check" /> : null}
+                        </span>
+                        {entry.label}
+                      </button>
+                    );
+                  case "checkbox":
+                    return (
+                      <button
+                        key={entry.key}
+                        type="button"
+                        role="menuitemcheckbox"
                         aria-checked={entry.checked}
                         className="menu__item"
                         onClick={() => {

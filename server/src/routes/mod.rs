@@ -22,6 +22,7 @@ pub mod explore_history;
 pub mod export;
 pub mod folders;
 pub mod grants;
+pub mod graph_actions;
 pub mod health;
 pub mod home;
 pub mod instances;
@@ -32,12 +33,14 @@ pub mod live;
 #[cfg(test)]
 mod live_tests;
 pub mod mail;
+pub mod map;
 pub mod me;
 pub mod members;
 pub mod orgs;
 pub mod outbound_proxy;
 pub mod panel_plugins;
 pub mod panel_state;
+pub mod passkey_sign_in;
 pub mod password_reset;
 pub mod playlists;
 pub mod plugins;
@@ -78,6 +81,7 @@ pub fn all() -> Vec<table::RouteDef> {
         ldap::routes(),
         saml::routes(),
         second_factor::routes(),
+        passkey_sign_in::routes(),
         security::routes(),
         orgs::routes(),
         admin_settings::routes(),
@@ -98,6 +102,7 @@ pub fn all() -> Vec<table::RouteDef> {
         explore_history::routes(),
         live::routes(),
         export::routes(),
+        graph_actions::routes(),
         members::routes(),
         service_accounts::routes(),
         teams::routes(),
@@ -133,6 +138,8 @@ pub fn all() -> Vec<table::RouteDef> {
         usage::routes(),
         // Public links and snapshots (docs/api/sharing.md).
         sharing::routes(),
+        // Map images for map panels and graphs laid out on a map (docs/api/map.md).
+        map::routes(),
     ]
     .into_iter()
     .flatten()
@@ -435,6 +442,10 @@ mod access_guard {
         "POST /auth/second-factor/setup",
         // The account's password after a provider linked its identity by email (`second_factor`).
         "POST /auth/second-factor/password",
+        // Signing in with a passkey alone (`passkey_sign_in`): starts are limited per address and
+        // keep a row for five minutes; answers count against the address's sign-in budget.
+        "POST /auth/passkey/options",
+        "POST /auth/passkey",
         // What the sign-in page shows anyway: product name, logo, sign-in texts and default look.
         "GET /branding",
         "GET /branding/logo",
@@ -448,6 +459,9 @@ mod access_guard {
         // and every token that does not work answers alike.
         "GET /public/dashboards/{token}",
         "POST /public/dashboards/{token}/panels/{panelId}/query",
+        // Map images for a public link that shows a map (`routes::map`).
+        "GET /public/dashboards/{token}/map",
+        "GET /public/dashboards/{token}/map/tiles/{z}/{x}/{y}",
         "GET /public/snapshots/{token}",
         "GET /auth/password-reset",
         "POST /auth/password-reset",
@@ -467,6 +481,9 @@ mod access_guard {
     /// Routes for any signed-in user, regardless of organization.
     const AUTHENTICATED: &[&str] = &[
         "GET /about",
+        // Whether map images are on, and the images themselves (`routes::map`).
+        "GET /map",
+        "GET /map/tiles/{z}/{x}/{y}",
         "GET /me",
         "PATCH /me",
         "POST /me/password",

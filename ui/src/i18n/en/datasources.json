@@ -1589,5 +1589,8 @@
   "datasources.reason.algorithm.subgraph_differs": "Computed on the server: the database has other edges between these nodes than the result.",
   "datasources.reason.tigergraph.install_changed_query": "{name} was changed in the database since Kalzit installed it. Confirm replacing it to install.",
   "datasources.reason.tigergraph.install_busy": "Kalzit is already installing or removing the algorithm queries of this data source. Try again when it is done.",
-  "datasources.reason.algorithm.busy": "Computed on the server: Kalzit is installing or removing the database’s algorithm queries right now."
+  "datasources.reason.algorithm.busy": "Computed on the server: Kalzit is installing or removing the database’s algorithm queries right now.",
+  "datasources.reason.graph_actions.busy": "Many analyses are running on the server right now. Try again in a moment.",
+  "datasources.reason.graph_actions.user_busy": "Your previous analysis is still running. Wait until it is done.",
+  "datasources.reason.graph_actions.too_large": "The canvas holds more than an analysis reads: at most {maxNodes} nodes and {maxEdges} edges. Hide parts or narrow the query."
 }

@@ -1339,6 +1339,12 @@ pub struct TimeRange {
 pub struct QueryResponse {
     /// One entry per `refId`; one failing query does not fail the others.
     pub results: BTreeMap<String, QueryOutcome>,
+    /// Only in public answers: panel options the server set for what it shows, laid over the
+    /// panel's own (the properties a graph layout places nodes by, `sharing::shown`), so the page
+    /// does not pick them again among what is left.
+    #[serde(rename = "panelOptions", default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, type = "Record<string, unknown>"))]
+    pub panel_options: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
