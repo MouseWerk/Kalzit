@@ -855,9 +855,10 @@ async fn patterns_run_as_checked_interpreted_queries_with_typed_parameters() {
     // The schema as a graph from the catalog, without counts.
     let s = TigerGraph.graph_schema(&conn).await.unwrap();
     assert_eq!(s.source, crate::datasources::graph_schema::GraphSchemaSource::Catalog);
-    assert_eq!(s.labels.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["Person"]);
-    assert!(s.labels[0].count.is_none());
-    assert_eq!(s.edge_types[0].properties[0].name, "since");
+    assert_eq!(s.labels.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["Ort", "Person"]);
+    assert!(s.labels.iter().all(|l| l.count.is_none()));
+    let friend = s.edge_types.iter().find(|e| e.name == "Friend").expect("Friend");
+    assert_eq!(friend.properties[0].name, "since");
     // No plan for GSQL, said plainly.
     let mode = crate::datasources::plan::PlanMode::Explain;
     let plan = TigerGraph.plan(&conn, req(json!({ "gsql": "x" }), json!({})), mode).await.unwrap();
