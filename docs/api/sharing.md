@@ -166,16 +166,44 @@ Variables come with their fixed value.
 
 Answers hold only what the panel shows (owner decision D2), worked out on the server for links
 and snapshots alike: the panel's enabled steps run there (the page draws the answers without
-steps), answers of hidden queries are left out, and a network, hierarchy or path panel whose
+steps), answers of hidden queries are left out, and a network or hierarchy panel whose
 property details are off (`clickDetails: false`) keeps only the node and edge properties its
 options name (colour, size, edge width, time, variable) and the one each node is shown with:
 the panel's `caption` property when it has text, else the first of `name`, `title`, `label`,
-`displayName`, `caption`, `id` and `key` with text, as the panel picks it; the graph's schema lists
-only the properties left. A step that fails, or does not even parse,
-answers the neutral error instead of being skipped. Answers keep their shape (`frame`, `documents`, `graph`, `trace`) but lose the
-executed statement, paging cursors, notices and step reports; a failed query answers only its
-code (`datasource_error`, also for a failed step, or `query_timeout`) with the message "the
-query failed". Panels repeated per variable value are shown once, with the stored value.
+`displayName`, `caption`, `id` and `key` with text, as the panel picks it. Those properties
+keep only texts, numbers and yes/no, and the typed values the panel reads (`int64`, `decimal`,
+`date`, `dateTime`, `localDateTime`) as `{$type, value}`; an object or a list, another typed
+value, or a typed value holding an object or list, is left out. On the network panel's layouts
+`coordinates` and `map` a node also keeps the coordinates of its place and nothing around them:
+the properties the layout reads, picked as the panel picks them over the nodes it draws (the
+results in the order of the queries, a repeated node taking the later values, cut to
+`nodeLimit`; the named `layoutPoint`, `layoutX` and `layoutY`, else, as on the map when the
+named pair is off the earth, the panel's own choice), as bare numbers or a point
+`{$type, srid?, x, y}`, each value only in the last result that carries it and only when the
+node has its whole place (on the map only on the earth). The answer names the pick in
+`panelOptions` (`layoutPoint`, `layoutX`, `layoutY`) when a node has a place, which the page
+lays over the panel's options, so it does not pick again among what is left. Hierarchy and path
+panels and other layouts keep no place.
+
+Every graph panel's answers hold only what the panel shows, put together over its queries as
+the page does. Network and hierarchy panels: the nodes they draw (cut to `nodeLimit`), each
+edge once when both ends of its last copy are drawn, no paths. A path panel (no `nodeLimit`; it
+draws up to 20,000 nodes) shows its first 50 paths: the nodes and edges on them and both ends of
+those edges; the paths after the 50th stay as empty paths, so the page can say how many there
+are; a step of a shown path no result holds stays, and the page shows its bare id. A path panel
+has no `clickDetails`: its nodes and edges keep their properties, and values a step computed
+along a path are left out, as the page lists none. An edge
+repeated by id goes out once, in the place of its first copy with the content of its last, as
+the page orders it. No panel draws suggested edges, so none go out. As the cut nodes are not
+sent, a public network or hierarchy panel does not say that its node limit cut the result: by
+design, no counts of what was left out are sent. The graph's schema lists only the properties
+left.
+
+A step that fails, or does not even parse, answers the neutral error instead of being skipped.
+Answers keep their shape (`frame`, `documents`, `graph`, `trace`) but lose the executed
+statement, paging cursors, notices and step reports; a failed query answers only its code
+(`datasource_error`, also for a failed step, or `query_timeout`) with the message "the query
+failed". Panels repeated per variable value are shown once, with the stored value.
 
 Known limitation: documents and trace answers are not trimmed to the fields their panel
 displays yet, and frames keep every field after the steps, since no panel setting hides one

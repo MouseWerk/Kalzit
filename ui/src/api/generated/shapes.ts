@@ -305,7 +305,13 @@ export type QueryResponse = {
 /**
  * One entry per `refId`; one failing query does not fail the others.
  */
-results: { [key in string]: QueryOutcome }, };
+results: { [key in string]: QueryOutcome }, 
+/**
+ * Only in public answers: panel options the server set for what it shows, laid over the
+ * panel's own (the properties a graph layout places nodes by, `sharing::shown`), so the page
+ * does not pick them again among what is left.
+ */
+panelOptions?: Record<string, unknown>, };
 
 export type QueryOutcome = { result: QueryResult, 
 /**
