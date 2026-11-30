@@ -156,6 +156,7 @@ export function useBrandingSync(): Branding | undefined {
     if (branding.data !== undefined) {
       applyBranding(branding.data);
       setLook(lookFrom(branding.data));
+      // A cached server fact, not a choice of the person: the storage helper only keeps it safe.
       writePreference(SIGN_IN_PICTURE_KEY, branding.data.signIn.backdrop ? "on" : "off");
       // Before sign-in there are no account preferences: the server's default theme and its
       // variants stand in for a visitor who chose none in this browser. The language stays the
