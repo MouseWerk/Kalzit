@@ -1,10 +1,49 @@
 @layer components {
-  /* The page is the container the rail's place is measured by, not the window. */
+  /*
+   * The page is the container the rail's place is measured by, not the window.
+   *
+   * A column: the result takes what the window leaves below the heading, the tools and the query,
+   * down to the bottom of the main area (or of the rail beside it, if that is longer), so a graph,
+   * a chart or a table is as tall as the room it has, never less than --size-result, below which
+   * the page scrolls. On a phone the document scrolls and the result keeps that least height.
+   */
   .explore {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     gap: var(--space-4);
     container: explore / inline-size;
+  }
+
+  /*
+   * Desktop: the main area is a column, so the page below the top bar is at least as tall as the
+   * room left in the window; the page's heading keeps its own height and Explore takes the rest.
+   * Taller content grows the page and the main area scrolls, as before.
+   */
+  @media screen and (width > 48rem) {
+    .shell__main:has(> .shell__content > .page > .explore) {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* The top bar keeps its height when the page is taller than the window. */
+    .shell__main:has(> .shell__content > .page > .explore) > :not(.shell__content) {
+      flex: none;
+    }
+
+    .shell__content:has(> .page > .explore) {
+      display: flex;
+      flex: 1 0 auto;
+      flex-direction: column;
+    }
+
+    .shell__content > .page:has(> .explore) {
+      flex: 1 0 auto;
+      grid-template-rows: auto 1fr;
+    }
+  }
+
+  .explore__body {
+    flex: 1 0 auto;
   }
 
   /*
@@ -53,10 +92,18 @@
     font-size: var(--font-size-xs);
   }
 
-  .explore__body,
-  .explore__main {
+  /* The main column's row takes the body's height; the rail, when it moves below, its own. */
+  .explore__body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .explore__main {
+    display: flex;
+    flex-direction: column;
     gap: var(--space-4);
     min-width: 0;
   }
@@ -88,6 +135,10 @@
     .explore__body {
       grid-template-columns: minmax(0, 1fr) var(--size-explore-rail);
       align-items: start;
+    }
+
+    .explore__main {
+      align-self: stretch;
     }
   }
 
@@ -127,13 +178,21 @@
     color: var(--text-muted);
   }
 
+  /* The result grows to the bottom of the page (in Explore's main column and on a saved analysis). */
   .explore__result {
-    display: grid;
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
     gap: var(--space-3);
   }
 
+  /*
+   * The result's box takes the rest of the result's height, never less than --size-result; what
+   * is taller (a long table) scrolls inside it.
+   */
   .explore__panel {
-    height: var(--size-result);
+    flex: 1 1 0;
+    min-height: var(--size-result);
     padding: var(--space-3);
     border: var(--border-width) solid var(--border);
     border-radius: var(--radius-md);
@@ -143,13 +202,13 @@
 
   /* A trace needs room for its waterfall and the span beside it. */
   .explore__panel:has(> .panel-content .trace, > .trace) {
-    height: 42rem;
-    max-height: calc(100dvh - var(--space-16));
+    min-height: min(42rem, calc(100dvh - var(--space-16)));
   }
 
   /* A result that is only an error is as tall as the message, not an empty chart's frame. */
   .explore__panel:has(> .panel-error:only-child) {
-    height: auto;
+    flex: none;
+    min-height: 0;
   }
 
   /* History and steps stack in one rail beside the result. */

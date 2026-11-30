@@ -34,16 +34,42 @@
     pointer-events: auto;
   }
 
+  /*
+   * The hidden list, the floating bar and the minimap side by side. The outer columns keep at
+   * least their content's width, so the bar in the middle can never push the minimap or its fold
+   * button under itself; in a narrow panel the bar takes a row of its own above the other two.
+   */
   .graph-canvas__bottom {
     position: absolute;
     inset-inline: var(--space-2);
     inset-block-end: var(--space-2);
     z-index: var(--z-sticky);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
     align-items: end;
     gap: var(--space-2);
     pointer-events: none;
+  }
+
+  @container (max-width: 40rem) {
+    .graph-canvas__bottom {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .graph-canvas__bottom > .graph-canvas__middle {
+      grid-row: 1;
+      grid-column: 1 / -1;
+    }
+
+    .graph-canvas__bottom > .graph-hidden {
+      grid-row: 2;
+      grid-column: 1;
+    }
+
+    .graph-canvas__bottom > .graph-minimap {
+      grid-row: 2;
+      grid-column: 2;
+    }
   }
 
   .graph-canvas__bottom > * {
@@ -264,7 +290,6 @@
 
   /* The bar under a selection of two or more. */
   .graph-selbar {
-    grid-column: 2;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -394,6 +419,21 @@
   .graph-selbar__count {
     padding-inline-end: var(--space-1);
     font-weight: var(--font-weight-medium);
+  }
+
+  /* Inside the selection bar the quick actions are part of its row, not a box of their own. */
+  .graph-selbar > .graph-quick {
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .graph-selbar__divider {
+    align-self: stretch;
+    inline-size: var(--border-width);
+    margin-block: var(--space-half);
+    background: var(--border);
   }
 
   /* What the person hid: a quiet button bottom left, with the list above it. */

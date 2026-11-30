@@ -181,7 +181,11 @@
     min-height: 0;
   }
 
-  .graph__stage:focus-visible {
+  /*
+   * The keyboard's focus ring, neutral; it goes once the pointer works on the drawing (and comes
+   * back with the next key), so it never stays as a bright frame around a drawing in use.
+   */
+  .graph__stage:focus-visible:not([data-pointer]) {
     outline: var(--focus-outline);
     outline-offset: var(--focus-ring-offset);
   }
@@ -1002,6 +1006,21 @@
       z-index: var(--z-sticky);
       width: min(var(--size-column), 100%);
       box-shadow: var(--shadow-menu);
+    }
+
+    /*
+     * The sheet over the drawing never covers the minimap, its fold button or the floating bar:
+     * while it is open they keep to the part of the drawing left of it.
+     */
+    .graph__body:has(> .graph__details) .graph-canvas__bottom {
+      inset-inline-end: calc(min(var(--size-column), 100%) + var(--space-2));
+    }
+  }
+
+  /* Too narrow for both: the sheet's own actions stand in for the bar until it closes. */
+  @container (max-width: 28rem) {
+    .graph__body:has(> .graph__details) .graph-canvas__bottom {
+      visibility: hidden;
     }
   }
 

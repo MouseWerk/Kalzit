@@ -1476,6 +1476,8 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
   const timeKeys = useRef(timeSequence());
 
   function onStageKey(event: KeyboardEvent<HTMLDivElement>) {
+    // Back on the keyboard: the focus ring shows again (graph.css, `data-pointer`).
+    delete event.currentTarget.dataset.pointer;
     if (isComposingKey(event)) return;
     // The quick actions' keys (board Graph082, frame 20); Escape closes their answer first.
     if (quick !== null) {
@@ -2336,6 +2338,19 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     };
   }
 
+  // The quick actions: inside the selection bar while two or more are chosen, alone otherwise.
+  const quickBar =
+    quick === null ? null : (
+      <QuickBar
+        quick={quick}
+        chosen={chosenIds}
+        caption={(id) => {
+          const at = model.index.get(id);
+          return at === undefined ? id : (model.nodes[at]?.caption ?? id);
+        }}
+      />
+    );
+
   return (
     <div className="graph" ref={rootRef}>
       <GraphToolbar
@@ -2626,6 +2641,11 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
               aria-describedby={hintId}
               aria-busy={(explorer?.pending ?? null) !== null}
               onKeyDown={onStageKey}
+              // Working with the pointer on the drawing hides the keyboard's focus ring, which
+              // otherwise stayed around the drawing after a key such as Escape.
+              onPointerDown={(event) => {
+                event.currentTarget.dataset.pointer = "";
+              }}
             >
               <Probes />
               {palette === null ? null : (
@@ -2724,25 +2744,18 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
                 onShowAll={() => showItems()}
               />
               <div className="graph-canvas__middle">
-                {quick === null ? null : (
-                  <QuickBar
-                    quick={quick}
-                    chosen={chosenIds}
-                    caption={(id) => {
-                      const at = model.index.get(id);
-                      return at === undefined ? id : (model.nodes[at]?.caption ?? id);
-                    }}
-                  />
-                )}
                 {selectedList.length >= 2 ? (
                   <SelectionBar
                     text={selectionText(selected, selectedEdges.size)}
                     only={only}
+                    quick={quickBar}
                     onInvert={invertSelection}
                     onHide={hideSelection}
                     onOnly={toggleOnly}
                   />
-                ) : null}
+                ) : (
+                  quickBar
+                )}
               </div>
               <Minimap
                 canvas={canvasRef}

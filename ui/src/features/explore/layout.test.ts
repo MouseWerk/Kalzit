@@ -33,9 +33,14 @@ describe("panel body layout outside dashboards", () => {
   });
 
   it("gives Explore's result a height for the chart to fill", () => {
-    expect(declarations("features/explore/explore.css", ".explore__panel")).toContainEqual({
-      property: "height",
-      value: "var(--size-result)",
+    // The box takes the rest of the result's column (a flex basis of 0 is a definite height for
+    // the chart inside), never less than the result's least height.
+    const panel = declarations("features/explore/explore.css", ".explore__panel");
+    expect(panel).toContainEqual({ property: "flex", value: "1 1 0" });
+    expect(panel).toContainEqual({ property: "min-height", value: "var(--size-result)" });
+    expect(declarations("features/explore/explore.css", ".explore__result")).toContainEqual({
+      property: "flex-direction",
+      value: "column",
     });
   });
 });
