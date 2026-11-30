@@ -201,6 +201,18 @@ describe("keys of a deferred area", () => {
       "panels/graph/canvas/Minimap.tsx",
       "panels/graph/canvas/SearchBox.tsx",
       "panels/graph/canvas/ToolStrip.tsx",
+      "panels/graph/canvas/RowTools.tsx",
+      "panels/graph/canvas/QuickActions.tsx",
+      // The layouts' menu, notes and guides (their texts moved here from the main catalog).
+      "panels/graph/layouts/LayoutMenu.tsx",
+      "panels/graph/layouts/LayoutNotes.tsx",
+      "panels/graph/layouts/GuideLayer.tsx",
+      "panels/graph/GraphToolbar.tsx",
+    ],
+    graphSteps: [
+      "analysis/graphCatalog.ts",
+      "analysis/AlgoStepForm.tsx",
+      "analysis/AlgoOutcome.tsx",
     ],
     handbook: ["handbook/HandbookPage.tsx", "handbook/HandbookSearch.tsx", "handbook/Article.tsx"],
     map: [
@@ -233,6 +245,8 @@ describe("keys of a deferred area", () => {
     // The map's panel and its editor, the map under the graph layout "Karte" and Verwaltung >
     // Karte.
     map: 4,
+    // The graph algorithm steps: their catalog, form and outcome.
+    graphSteps: 1,
   };
 
   const files = sources(SRC).map((path) => ({

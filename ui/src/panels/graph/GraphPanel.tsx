@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import type { CameraState } from "sigma/types";
+import type { StepKind } from "../../analysis/steps";
 import type { GraphSet } from "../../api/generated/shapes";
 import { noticeText } from "../../features/datasources/reasons";
 import { translate, useI18n } from "../../i18n/i18n";
@@ -53,6 +54,9 @@ import {
   MINIMAP_WIDTH,
   Minimap,
 } from "./canvas/Minimap";
+import { QuickBar, QuickSheet, useAnswerEscape, useQuickActions } from "./canvas/QuickActions";
+import { adopted, topProperty, topStep } from "./canvas/quickSteps";
+import { RowTools } from "./canvas/RowTools";
 import { SearchBox } from "./canvas/SearchBox";
 import { DEFAULT_SCOPE, type SearchHit, type SearchScope, searchGraph } from "./canvas/search";
 import {
@@ -66,13 +70,12 @@ import {
   shownCounts,
   withoutHidden,
 } from "./canvas/selection";
-import { NARROW_CANVAS_PX, ToolStrip } from "./canvas/ToolStrip";
 import { useBoxSize } from "./canvas/useBoxSize";
 import { useHistory } from "./canvas/useHistory";
 import { useViewEdits } from "./canvas/useViewEdits";
 import { type GraphPalette, prefersReducedMotion, readPalette, useThemeVersion } from "./colors";
 import { hierarchyElk, useViewDirection } from "./direction";
-import type { DrawStyle } from "./drawing";
+import type { DrawStyle, Emphasis } from "./drawing";
 import { ExplorerBar } from "./ExplorerBar";
 import { type ExportOpen, GraphExport } from "./export/GraphExport";
 import { GraphState } from "./GraphState";
@@ -560,6 +563,41 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     const shown = withoutHidden(view, unhidden, hidden.nodes, hidden.edges);
     return only && selected.size > 0 ? onlySelection(view, shown, selected) : shown;
   }, [view, unhidden, hidden, only, selected]);
+  // The quick actions of the canvas (board Graph082, frames 8 to 10): none without an
+  // organization, so none on a public link or snapshot.
+  const quick = useQuickActions({
+    orgId: host.orgId,
+    model,
+    view,
+    visibility,
+    announce: setAnnouncement,
+  });
+  const chosenIds = useMemo(
+    () =>
+      selectedList.flatMap((i) => {
+        const at = view.nodes[i]?.node ?? -1;
+        const node = at >= 0 ? model.nodes[at] : undefined;
+        return node === undefined ? [] : [node.id];
+      }),
+    [selectedList, view, model],
+  );
+  // Suggested edges of a link prediction step, drawn apart from the graph's edges.
+  const suggestedView = useMemo(
+    () =>
+      model.suggested.flatMap((s) => {
+        const source = view.nodeOf[s.source] ?? -1;
+        const target = view.nodeOf[s.target] ?? -1;
+        return source >= 0 &&
+          target >= 0 &&
+          source !== target &&
+          (view.nodes[source]?.node ?? -1) >= 0 &&
+          (view.nodes[target]?.node ?? -1) >= 0
+          ? [{ source, target }]
+          : [];
+      }),
+    [model, view],
+  );
+  const [showSuggested, setShowSuggested] = useState(true);
   // Pinned nodes with a place, by view index: the canvas holds them there.
   const fixed = useMemo(
     () => fixedIndexes(model, view, viewEdits.places),
@@ -615,7 +653,9 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
   useEscapeLayer(
     focused && search === null && (selected.size > 0 || selectedEdges.size > 0),
     () => clearSelection(),
-    { blocking: false },
+    // Under every other layer however late it comes back (after the search closes, or a new
+    // selection while an answer is open): the answer, sheet or search close first.
+    { blocking: false, base: true },
   );
   // The info card, the search, a selection tool and the walk along edges close before the
   // selection does.
@@ -632,6 +672,8 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
       } else setEdgeWalk(null);
     },
   );
+  // The quick actions' answer closes before the selection it was asked about.
+  useAnswerEscape(focused, quick);
 
   // The viewer's own pins and selection of this dashboard panel, kept on the server. The panel
   // editor's preview never reads or writes it: there, pins are the panel's own.
@@ -1254,6 +1296,39 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     return true;
   }
 
+  /** Shows or hides the suggested edges and says which (key U, the summary's button). */
+  function toggleSuggestions() {
+    const next = !showSuggested;
+    setShowSuggested(next);
+    setAnnouncement(
+      next
+        ? t("graphCanvas.quick.suggestionsShown", { count: number.format(suggestedView.length) })
+        : t("graphCanvas.quick.suggestionsHidden"),
+    );
+  }
+
+  /** The view indexes of nodes by their model ids. */
+  function viewNodes(ids: readonly string[]): number[] {
+    return ids.flatMap((id) => {
+      const at = model.index.get(id);
+      const v = at === undefined ? -1 : (view.nodeOf[at] ?? -1);
+      return v >= 0 ? [v] : [];
+    });
+  }
+
+  /** "Nur Pfad zeigen", "Nur diese zeigen": these nodes become the selection, shown alone. */
+  function onlyThese(ids: readonly string[]) {
+    selectMany(viewNodes(ids));
+    if (!only) {
+      setOnly(true);
+      history.record(
+        t("graphCanvas.step.only"),
+        () => setOnly(false),
+        () => setOnly(true),
+      );
+    }
+  }
+
   function toggleOnly() {
     if (selected.size === 0 && !only) return;
     const next = !only;
@@ -1362,7 +1437,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     const after = { ...before, ...patch };
     // Each change of the layout is a step of the view's history (canvas/history.ts).
     history.record(
-      t("graphCanvas.step.layout", { name: t(`graph.layout.${after.mode}`) }),
+      t("graphCanvas.step.layout", { name: t(`graphCanvas.layout.${after.mode}`) }),
       () => choice.change(before),
       () => choice.change(after),
     );
@@ -1375,7 +1450,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     // A change of layout releases the pinned nodes and says so (Graph081 board, frame 14).
     const released = pinnedNodes.positions.size;
     if (released > 0) pinnedNodes.release?.();
-    const name = t(`graph.layout.${next}`);
+    const name = t(`graphCanvas.layout.${next}`);
     setAnnouncement(
       released > 0
         ? t("graph.announce.layoutReleased", { name, count: number.format(released) })
@@ -1393,7 +1468,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
   function cancelLayout() {
     choice.back();
     setAnnouncement(
-      t("graph.announce.layoutCancelled", { name: t(`graph.layout.${drawnLayout}`) }),
+      t("graph.announce.layoutCancelled", { name: t(`graphCanvas.layout.${drawnLayout}`) }),
     );
   }
 
@@ -1402,6 +1477,44 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
 
   function onStageKey(event: KeyboardEvent<HTMLDivElement>) {
     if (isComposingKey(event)) return;
+    // The quick actions' keys (board Graph082, frame 20); Escape closes their answer first.
+    if (quick !== null) {
+      if (event.key === "Escape" && quick.state !== null) {
+        event.preventDefault();
+        quick.close();
+        return;
+      }
+      if (matchesShortcut("graph.path", event) && chosenIds.length >= 2) {
+        event.preventDefault();
+        if (chosenIds.length === 2) {
+          quick.path("shortest", chosenIds[0] as string, chosenIds[1] as string);
+        } else {
+          quick.connect(chosenIds);
+        }
+        return;
+      }
+      if (matchesShortcut("graph.previousPath", event) && quick.state?.kind === "path") {
+        event.preventDefault();
+        quick.step(-1);
+        return;
+      }
+      if (matchesShortcut("graph.nextPath", event) && quick.state?.kind === "path") {
+        event.preventDefault();
+        quick.step(1);
+        return;
+      }
+      if (matchesShortcut("graph.top", event)) {
+        event.preventDefault();
+        if (quick.state?.kind === "top") quick.close();
+        else quick.top("pageRank");
+        return;
+      }
+    }
+    if (matchesShortcut("graph.suggestions", event) && suggestedView.length > 0) {
+      event.preventDefault();
+      toggleSuggestions();
+      return;
+    }
     // The second key of a "t" sequence belongs to the time range (timeShortcuts.ts).
     if (timeKeys.current({ ...pressOf(event), timeStamp: event.timeStamp })) return;
     const action = canvasKey(pressOf(event), {
@@ -1687,24 +1800,36 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     hoverTimer.current = setTimeout(() => setCard(target), CARD_DELAY_MS);
   }
 
+  // The panel's one toolbar row, which the canvas tools fold into as far as it needs (RowTools).
+  const [row, setRow] = useState<HTMLElement | null>(null);
+  const [rowWrap, setRowWrap] = useState(false);
   // The minimap starts folded in small panels (frame 6); M and its button switch it.
-  const narrow = stageSize.width > 0 && stageSize.width < NARROW_CANVAS_PX;
-  const minimapOpen =
-    minimap ??
-    !(
-      stageSize.width > 0 &&
-      (stageSize.width < MINIMAP_MIN_WIDTH || stageSize.height < MINIMAP_MIN_HEIGHT)
-    );
+  const minimapSmall =
+    stageSize.width > 0 &&
+    (stageSize.width < MINIMAP_MIN_WIDTH || stageSize.height < MINIMAP_MIN_HEIGHT);
+  const minimapOpen = minimap ?? !minimapSmall;
   const toolsSize = useBoxSize();
-  // No node is placed under the canvas tools (top left) or the open minimap (bottom right).
+  const minimapSize = useBoxSize();
+  // The folded minimap's button, for the corner kept free: in a small panel it sits in the corner
+  // itself, otherwise at the top of the minimap's place. The open minimap has its fixed size.
+  const foldedWidth = minimapOpen ? 0 : minimapSize.width;
+  const foldedHeight = minimapOpen
+    ? 0
+    : minimapSmall
+      ? minimapSize.height
+      : Math.max(minimapSize.height, MINIMAP_HEIGHT);
+  // No node is placed under the open search box (top left) or the minimap, open or folded to its
+  // button (bottom right).
   const keepOut = useMemo<KeepOut[]>(
     () => [
       { corner: "topLeft", width: toolsSize.width, height: toolsSize.height },
       ...(minimapOpen
         ? [{ corner: "bottomRight" as const, width: MINIMAP_WIDTH, height: MINIMAP_HEIGHT }]
-        : []),
+        : foldedWidth > 0
+          ? [{ corner: "bottomRight" as const, width: foldedWidth, height: foldedHeight }]
+          : []),
     ],
-    [toolsSize.width, toolsSize.height, minimapOpen],
+    [toolsSize.width, toolsSize.height, minimapOpen, foldedWidth, foldedHeight],
   );
   // The pinned nodes as the layouts read them (pinned.ts): a change of layout releases them.
   const releaseRef = useRef(releaseAll);
@@ -2192,7 +2317,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
           ? [
               {
                 key: "rearrange",
-                label: t("graph.layout.rearrange"),
+                label: t("graphCanvas.layout.rearrange"),
                 shortcut: "graph.rearrange" as const,
                 onSelect: rearrange,
               },
@@ -2252,7 +2377,31 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
         }
         onCloseGroups={open.size > 0 ? closeGroups : null}
         styleRules={panelStyle.button}
+        measure={setRow}
+        wrap={rowWrap}
       >
+        {drawn ? (
+          <RowTools
+            row={row}
+            onWrap={setRowWrap}
+            title={title}
+            tool={tool.name}
+            locked={tool.locked}
+            onTool={chooseTool}
+            searching={search !== null}
+            onSearch={() => (search === null ? openSearch() : setSearch(null))}
+            history={history.history}
+            onUndo={() => undo()}
+            onRedo={() => redo()}
+            onGoTo={(done) => {
+              history.goTo(done);
+              setAnnouncement(t("graphCanvas.announce.restored"));
+            }}
+            onZoom={(factor) => canvasRef.current?.zoom(factor)}
+            onFit={() => canvasRef.current?.reset()}
+            disabled={palette === null}
+          />
+        ) : null}
         <GraphExport
           title={title}
           scene={drawn ? () => canvasRef.current?.scene() ?? null : null}
@@ -2300,6 +2449,19 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
                   communities: countText(t, language, "community", found.count),
                 })}
         {pins.length > 0 ? ` ${pinnedText} ` : null}
+        {suggestedView.length > 0 ? (
+          <>
+            {` ${t("graphCanvas.quick.suggested", { count: number.format(suggestedView.length) })} `}
+            <button
+              type="button"
+              className="button button--ghost button--small"
+              aria-pressed={showSuggested}
+              onClick={toggleSuggestions}
+            >
+              {t("graphCanvas.quick.suggestionsToggle")}
+            </button>{" "}
+          </>
+        ) : null}
         {selectedList.length === 0 && selectedEdges.size === 0 ? null : (
           <span className="graph__summary-hint">
             {" "}
@@ -2491,6 +2653,9 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
                     draggable={drawnLayout !== "map"}
                     drawStyle={style}
                     styled={panelStyle.styled}
+                    emphasis={quick?.emphasis ?? null}
+                    suggested={suggestedView}
+                    showSuggested={showSuggested}
                     onPick={(index, additive) => {
                       setEdgeWalk(null);
                       pick(index, additive);
@@ -2534,25 +2699,6 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
               </div>
             ) : null}
             <div className="graph-canvas__tools" ref={toolsSize.measure}>
-              <ToolStrip
-                title={title}
-                tool={tool.name}
-                locked={tool.locked}
-                onTool={chooseTool}
-                searching={search !== null}
-                onSearch={() => (search === null ? openSearch() : setSearch(null))}
-                history={history.history}
-                onUndo={() => undo()}
-                onRedo={() => redo()}
-                onGoTo={(done) => {
-                  history.goTo(done);
-                  setAnnouncement(t("graphCanvas.announce.restored"));
-                }}
-                onZoom={(factor) => canvasRef.current?.zoom(factor)}
-                onFit={() => canvasRef.current?.reset()}
-                narrow={narrow}
-                disabled={palette === null}
-              />
               {search === null ? null : (
                 <SearchBox
                   query={search.query}
@@ -2577,19 +2723,33 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
                 onShow={(id) => showItems([id])}
                 onShowAll={() => showItems()}
               />
-              {selectedList.length >= 2 ? (
-                <SelectionBar
-                  text={selectionText(selected, selectedEdges.size)}
-                  only={only}
-                  onInvert={invertSelection}
-                  onHide={hideSelection}
-                  onOnly={toggleOnly}
-                />
-              ) : null}
+              <div className="graph-canvas__middle">
+                {quick === null ? null : (
+                  <QuickBar
+                    quick={quick}
+                    chosen={chosenIds}
+                    caption={(id) => {
+                      const at = model.index.get(id);
+                      return at === undefined ? id : (model.nodes[at]?.caption ?? id);
+                    }}
+                  />
+                )}
+                {selectedList.length >= 2 ? (
+                  <SelectionBar
+                    text={selectionText(selected, selectedEdges.size)}
+                    only={only}
+                    onInvert={invertSelection}
+                    onHide={hideSelection}
+                    onOnly={toggleOnly}
+                  />
+                ) : null}
+              </div>
               <Minimap
                 canvas={canvasRef}
                 ready={canvasReady}
                 open={minimapOpen}
+                small={minimapSmall}
+                measure={minimapSize.measure}
                 onToggle={() => setMinimap(!minimapOpen)}
               />
             </div>
@@ -2630,10 +2790,43 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
             onRowMenu={(row, at) => openMenu({ ...row, x: at.x, y: at.y, reach: 0 }, at)}
           />
         )}
-        {panelStyle.sheet}
-        {panelStyle.sheet !== null ? null : sheetEdgeIndex !== null &&
-          sheetOpen &&
-          selectedEdges.has(sheetEdgeIndex) ? (
+        {/* One sheet at a time: a quick action's answer wins while it is open (board, frame 9). */}
+        {quick !== null && quick.state !== null ? (
+          <QuickSheet
+            quick={quick}
+            model={model}
+            onSelect={(ids: readonly string[]) => selectMany(viewNodes(ids))}
+            onOnly={onlyThese}
+            onSize={
+              host.addStep === undefined
+                ? undefined
+                : (measure) => {
+                    host.addStep?.(
+                      adopted(topStep(measure, false), graphs[0]?.refId ?? "A") as StepKind,
+                    );
+                    const n = panelStyle.addRule("size", topProperty(measure));
+                    setAnnouncement(
+                      t("graphCanvas.quick.ruleAdded", {
+                        n: String(n),
+                        property: topProperty(measure),
+                      }),
+                    );
+                  }
+            }
+            onAdopt={
+              host.addStep === undefined
+                ? undefined
+                : (steps) => {
+                    for (const step of steps) {
+                      host.addStep?.(adopted(step, graphs[0]?.refId ?? "A") as StepKind);
+                    }
+                    quick.close();
+                  }
+            }
+          />
+        ) : panelStyle.sheet !== null ? (
+          panelStyle.sheet
+        ) : sheetEdgeIndex !== null && sheetOpen && selectedEdges.has(sheetEdgeIndex) ? (
           <EdgeSheet
             model={model}
             view={view}
@@ -2799,6 +2992,11 @@ interface DrawnGraphProps {
   drawStyle: DrawStyle;
   /** What the style rules set, by view index; null without rules. */
   styled: StyledView | null;
+  /** A quick action's answer held up, the rest dimmed (drawing.ts). */
+  emphasis: Emphasis | null;
+  /** Suggested edges by view node indexes (canvas/suggestions.ts). */
+  suggested: readonly { source: number; target: number }[];
+  showSuggested: boolean;
   onPick: (node: number | null, additive: boolean) => void;
   onPickEdge: (edge: number, additive: boolean) => void;
   onMove: (moves: readonly NodeMove[]) => void;
@@ -2886,14 +3084,14 @@ function LayoutNotes({
   const number = new Intl.NumberFormat(language);
   const lines: string[] = [];
   if (layout.engine === "elk" && layout.running) {
-    lines.push(t("graph.layout.elkRunning"));
+    lines.push(t("graphCanvas.layout.elkRunning"));
   } else if (settling) {
-    lines.push(t("graph.layout.settling"));
+    lines.push(t("graphCanvas.layout.settling"));
   }
-  if (layout.notice === "elkFailed") lines.push(t("graph.layout.elkFailed"));
-  if (layout.notice === "elkNoWorker") lines.push(t("graph.layout.elkNoWorker"));
+  if (layout.notice === "elkFailed") lines.push(t("graphCanvas.layout.elkFailed"));
+  if (layout.notice === "elkNoWorker") lines.push(t("graphCanvas.layout.elkNoWorker"));
   if (layout.notice === "elkAboveLimit") {
-    lines.push(t("graph.layout.elkAboveLimit", { limit: number.format(ELK_NODE_LIMIT) }));
+    lines.push(t("graphCanvas.layout.elkAboveLimit", { limit: number.format(ELK_NODE_LIMIT) }));
   }
   if (hierarchy && layout.reversed > 0) {
     lines.push(t("graph.notice.cycles", { count: number.format(layout.reversed) }));

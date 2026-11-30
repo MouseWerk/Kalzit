@@ -308,10 +308,12 @@ test("the graph layout Karte puts the customers on the same map, the orders besi
 
   // The five customers have a place, the eight orders stand in the strip beside the map.
   await expect(
-    panel.getByText(t("graph.layout.placed.map", { placed: 5, count: 13, rest: 8 })),
+    panel.getByText(t("graphCanvas.layout.placed.map", { placed: 5, count: 13, rest: 8 })),
   ).toBeVisible();
   await expect(
-    panel.getByRole("button", { name: t("graph.layout.button", { name: t("graph.layout.map") }) }),
+    panel.getByRole("button", {
+      name: t("graphCanvas.layout.button", { name: t("graphCanvas.layout.map") }),
+    }),
   ).toBeVisible();
   const map = panel.getByTestId("graph-map");
   await expect(map.getByTestId("map-tiles").locator("image").first()).toBeAttached();
@@ -329,9 +331,13 @@ test("the graph layout Karte puts the customers on the same map, the orders besi
   await expect(panel.getByTestId("graph-map").getByText(t("map.outlines.note"))).toBeVisible();
   // The layout menu says how many have a place, and offers the latitude and longitude.
   await panel
-    .getByRole("button", { name: t("graph.layout.button", { name: t("graph.layout.map") }) })
+    .getByRole("button", {
+      name: t("graphCanvas.layout.button", { name: t("graphCanvas.layout.map") }),
+    })
     .click();
-  await expect(page.getByText(t("graph.layout.about.map", { placed: 5, count: 13 }))).toBeVisible();
-  await expect(page.getByLabel(t("graph.layout.option.lat"))).toBeVisible();
+  await expect(
+    page.getByText(t("graphCanvas.layout.about.map", { placed: 5, count: 13 })),
+  ).toBeVisible();
+  await expect(page.getByLabel(t("graphCanvas.layout.option.lat"))).toBeVisible();
   expect(await seriousViolations(page)).toEqual([]);
 });
