@@ -456,10 +456,14 @@
     touch-action: none;
   }
 
-  .graph-minimap__fold {
+  /* The fold button's tooltip anchor sits in the minimap's top right corner. */
+  .graph-minimap > .tip-anchor:has(> .graph-minimap__fold) {
     position: absolute;
     inset-block-start: var(--space-half);
     inset-inline-end: var(--space-half);
+  }
+
+  .graph-minimap__fold {
     min-inline-size: var(--size-target-min);
     min-block-size: var(--size-target-min);
     padding: 0;
@@ -475,10 +479,13 @@
     pointer-events: none;
   }
 
+  .graph-minimap > .tip-anchor {
+    pointer-events: auto;
+  }
+
   .graph-minimap__show {
     border: var(--border-width) solid var(--border);
     background: var(--bg-surface);
-    pointer-events: auto;
   }
 
   /* The info card of a hovered node or edge. */

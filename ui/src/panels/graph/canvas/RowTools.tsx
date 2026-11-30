@@ -20,6 +20,7 @@ export function RowTools({
 }) {
   const [level, setLevel] = useState<FoldLevel>("full");
   const levelRef = useRef<FoldLevel>("full");
+  const wrapRef = useRef(false);
   const wrapper = useRef<HTMLSpanElement>(null);
   const shown = useRef<HTMLSpanElement>(null);
   const probes = {
@@ -54,9 +55,15 @@ export function RowTools({
       },
       levelRef.current,
     );
-    levelRef.current = decided.level;
-    setLevel(decided.level);
-    onWrap(decided.wrap);
+    // Only a change is passed on: an unchanged answer must not render the panel again.
+    if (decided.level !== levelRef.current) {
+      levelRef.current = decided.level;
+      setLevel(decided.level);
+    }
+    if (decided.wrap !== wrapRef.current) {
+      wrapRef.current = decided.wrap;
+      onWrap(decided.wrap);
+    }
   });
 
   // A change of the row's size lays the tools out again.
