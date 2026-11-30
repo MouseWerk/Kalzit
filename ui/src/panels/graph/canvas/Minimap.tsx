@@ -144,6 +144,8 @@ export function Minimap({
     canvas.current?.panTo(x, y);
   }
 
+  // Folding sits in the minimap's top right corner; folded, a short "Overview" button takes that
+  // same place (owner decision 2026-11-30). M does the same from the drawing.
   return (
     <div className="graph-minimap" data-open={open ? "" : undefined}>
       {open ? (
@@ -168,14 +170,26 @@ export function Minimap({
           }}
         />
       ) : null}
-      <IconButton
-        className="graph-minimap__toggle"
-        icon={open ? "chevronDown" : "chevronUp"}
-        label={open ? t("graphCanvas.minimap.hide") : t("graphCanvas.minimap.show")}
-        shortcut="graph.minimap"
-        aria-expanded={open}
-        onClick={onToggle}
-      />
+      {open ? (
+        <IconButton
+          className="graph-minimap__fold"
+          icon="chevronDown"
+          label={t("graphCanvas.minimap.hide")}
+          shortcut="graph.minimap"
+          aria-expanded
+          onClick={onToggle}
+        />
+      ) : (
+        <IconButton
+          className="graph-minimap__show"
+          icon="minimap"
+          text={t("graphCanvas.minimap.folded")}
+          label={t("graphCanvas.minimap.show")}
+          shortcut="graph.minimap"
+          aria-expanded={false}
+          onClick={onToggle}
+        />
+      )}
     </div>
   );
 }
