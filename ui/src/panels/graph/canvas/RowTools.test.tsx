@@ -1,4 +1,6 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadAreas } from "../../../i18n/i18n";
 import { EMPTY_HISTORY } from "./history";
@@ -75,5 +77,38 @@ describe("the canvas tools in the toolbar row", () => {
     expect(onWrap).toHaveBeenLastCalledWith(true);
     view.unmount();
     expect(onWrap).toHaveBeenLastCalledWith(false);
+  });
+
+  it("runs the panel's latest callback when only a callback changed", async () => {
+    const user = userEvent.setup();
+    const { props } = setup();
+    const history: RowToolsProps["history"] = {
+      steps: [{ id: 1, label: "Moved: Anna", at: 0, undo: () => undefined, redo: () => undefined }],
+      done: 1,
+    };
+    const first = vi.fn();
+    const second = vi.fn();
+    const view = render(<RowTools {...props} history={history} onUndo={first} />);
+    view.rerender(<RowTools {...props} history={history} onUndo={second} />);
+    const shown = view.container.querySelector(".graph__row-tools-shown") as HTMLElement;
+    await user.click(
+      Array.from(shown.querySelectorAll("button")).find((b) =>
+        (b.getAttribute("aria-label") ?? "").startsWith("Undo"),
+      ) as HTMLElement,
+    );
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("group", { name: "Canvas tools: Shop" })).toHaveLength(1);
+  });
+
+  it("ends with the row wrapped under StrictMode when it needs to wrap", () => {
+    layout();
+    const { onWrap, props } = setup();
+    render(
+      <StrictMode>
+        <RowTools {...props} />
+      </StrictMode>,
+    );
+    expect(onWrap).toHaveBeenLastCalledWith(true);
   });
 });

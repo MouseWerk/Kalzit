@@ -20,21 +20,12 @@ const widthOf = (element: Element) => element.getBoundingClientRect().width;
 /**
  * The canvas tools in the panel's one toolbar row, after a divider (owner decision 2026-11-30).
  * They fold into "More" only as far as the row needs: hidden copies at the full, narrow and tight
- * levels give their widths, the row's other controls the rest (rowFold.ts). They measure again
- * only when a size in the row changes or their own content does, never on every render of the
- * panel: the panel's callbacks are read from a ref, and only the data props count for `memo`.
+ * levels give their widths, the row's other controls the rest (rowFold.ts). They render with the
+ * panel and always reach its latest callbacks (through a ref, so the strips keep stable ones), but
+ * they measure only when a size in the row changes or their own content does, and the hidden
+ * copies render only when what they show changes.
  */
-export const RowTools = memo(RowToolsInner, sameData);
-
-function sameData(before: RowToolsProps, after: RowToolsProps): boolean {
-  for (const key of Object.keys(after) as (keyof RowToolsProps)[]) {
-    if (typeof after[key] === "function") continue;
-    if (!Object.is(before[key], after[key])) return false;
-  }
-  return Object.keys(before).length === Object.keys(after).length;
-}
-
-function RowToolsInner(props: RowToolsProps) {
+export function RowTools(props: RowToolsProps) {
   const { row, title, tool, locked, searching, history, disabled } = props;
   const latest = useRef(props);
   useLayoutEffect(() => {
@@ -145,7 +136,11 @@ function RowToolsInner(props: RowToolsProps) {
   // Gone from the row (the table view), the tools leave it unwrapped.
   useEffect(
     () => () => {
-      if (wrapRef.current) latest.current.onWrap(false);
+      if (wrapRef.current) {
+        // Mounted again (StrictMode, Fast Refresh), the tools then measure from an unwrapped row.
+        wrapRef.current = false;
+        latest.current.onWrap(false);
+      }
     },
     [],
   );

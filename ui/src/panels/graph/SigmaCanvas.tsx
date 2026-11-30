@@ -639,20 +639,8 @@ export function createRenderer(
   renderer.on("resize", check);
   const project = (x: number, y: number) => renderer.graphToViewport({ x, y });
   renderer.on("afterRender", () => live.current.props.onFrame?.(project));
-  renderer.on("kill", () => {
-    killed = true;
-    clearTimeout(settle);
-    removeBadges();
-    removeSuggestions();
-  });
-  // Labels measured in a fallback font while the web font loaded are measured again.
-  if (typeof document !== "undefined" && document.fonts?.status === "loading") {
-    void document.fonts.ready.then(() => {
-      if (!killed) check();
-    });
-  }
   // Labels by zoom level: refresh the reducers when the camera crosses into another level.
-  renderer.getCamera().on("updated", ({ ratio }) => {
+  const onCamera = ({ ratio }: { ratio: number }) => {
     const bucket = Math.round(Math.log2(Math.max(ratio, 1e-3)) * 2);
     if (bucket !== live.current.ratioBucket) {
       live.current.ratioBucket = bucket;
@@ -662,7 +650,29 @@ export function createRenderer(
         skipIndexation: true,
       });
     }
+  };
+  renderer.getCamera().on("updated", onCamera);
+  renderer.on("kill", () => {
+    killed = true;
+    clearTimeout(settle);
+    removeBadges();
+    removeSuggestions();
+    renderer.getCamera().off("updated", onCamera);
+    // Sigma's own pointer handling refreshes the renderer a moment after a drag ends
+    // (setTimeout in its mouse captor, which kill() does not clear), and so may anything else
+    // still holding it: a killed renderer has no programs left and would throw. Drawing on it
+    // does nothing from now on.
+    const done = () => renderer;
+    renderer.refresh = done;
+    renderer.scheduleRefresh = done;
+    renderer.scheduleRender = done;
   });
+  // Labels measured in a fallback font while the web font loaded are measured again.
+  if (typeof document !== "undefined" && document.fonts?.status === "loading") {
+    void document.fonts.ready.then(() => {
+      if (!killed) check();
+    });
+  }
   return renderer;
 }
 
