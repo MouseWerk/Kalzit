@@ -1297,5 +1297,11 @@
   "admin.settings.datasources.pattern_max_values.label": "Höchstens Werte je eingefügter Liste",
   "admin.settings.datasources.pattern_max_values.description": "In Graph-Mustern, etwa eingefügte Ids. Doppelte und leere Einträge werden vorher entfernt. Höchstens 100.000.",
   "admin.settings.datasources.pattern_max_hops.label": "Längster Pfad im Muster (Kanten)",
-  "admin.settings.datasources.pattern_max_hops.description": "So viele Schritte darf eine Kante eines Graph-Musters höchstens umfassen. Höchstens 20."
+  "admin.settings.datasources.pattern_max_hops.description": "So viele Schritte darf eine Kante eines Graph-Musters höchstens umfassen. Höchstens 20.",
+  "admin.auditAction.datasource.algorithms_installed": "TigerGraph-Algorithmus-Abfragen installiert",
+  "admin.auditAction.datasource.algorithms_updated": "TigerGraph-Algorithmus-Abfragen aktualisiert",
+  "admin.auditAction.datasource.algorithms_removed": "TigerGraph-Algorithmus-Abfragen entfernt",
+  "admin.auditAction.datasource.install_access_stored": "Installations-Zugang gespeichert",
+  "admin.auditAction.datasource.install_switch_on": "Installieren von Algorithmus-Abfragen eingeschaltet",
+  "admin.auditAction.datasource.install_switch_off": "Installieren von Algorithmus-Abfragen ausgeschaltet"
 }
