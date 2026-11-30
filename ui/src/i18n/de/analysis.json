@@ -18,6 +18,7 @@
   "analysis.steps.status.rows": "{rows} Zeilen, {fields} Felder",
   "analysis.steps.status.off": "Ausgeschaltet",
   "analysis.steps.status.notRun": "Nicht ausgeführt, ein Schritt davor ist fehlgeschlagen",
+  "analysis.steps.status.afterSave": "Läuft nach dem Speichern",
   "analysis.steps.status.noData": "Führe die Abfrage aus, um das Ergebnis dieses Schritts zu sehen.",
   "analysis.steps.failed": "Schritt {n}: {message}",
   "analysis.preview.input": "Ergebnis der Abfragen",

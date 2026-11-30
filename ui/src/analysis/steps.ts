@@ -424,6 +424,11 @@ export interface StepOutcome {
   traces?: NamedTrace[];
   /** A trace step the server has not answered yet: its result is not known here. */
   waiting?: boolean;
+  /**
+   * A server step that only runs once the panel is saved: changed or new in the editor while no
+   * draft may run (`ServerSteps.stale`). It also waits.
+   */
+  afterSave?: boolean;
   /** Where a graph step ran on the server's side; absent: in the browser, as a preview. */
   ranIn?: RanIn;
   /** What a graph algorithm step found (the server's summary). */
@@ -514,7 +519,7 @@ export function runSteps(
     }
     const target = stepFrames(step)[0] ?? "";
     if (runsWithQuery(step) && server?.stale?.has(step.id) === true) {
-      outcomes.push({ id: step.id, skipped: false, waiting: true });
+      outcomes.push({ id: step.id, skipped: false, waiting: true, afterSave: true });
       return;
     }
     const ran = runsWithQuery(step) ? server?.ran.get(step.id) : undefined;

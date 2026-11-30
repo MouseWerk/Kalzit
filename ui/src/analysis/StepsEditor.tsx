@@ -708,6 +708,8 @@ export function StepsEditor({
             status = t("analysis.steps.status.noData");
           } else if (outcome?.skipped === true) {
             status = t("analysis.steps.status.notRun");
+          } else if (outcome?.afterSave === true) {
+            status = t("analysis.steps.status.afterSave");
           } else if (outcome?.waiting === true) {
             status = isAlgoStep(step)
               ? (words?.running(t) ?? t("analysis.chain.unknown"))

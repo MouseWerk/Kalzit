@@ -183,6 +183,9 @@ const LOWER_TABS: readonly LowerTab[] = ["queries", "steps"];
 /** The panels whose drawing takes graph style rules: a step's result may become one of them. */
 const STYLED_GRAPH_PANELS: ReadonlySet<string> = new Set(["network", "hierarchy"]);
 
+/** The default of `savedVariables`: one array, so the memos that read it stay put. */
+const NO_VARIABLES: readonly VariableModel[] = [];
+
 /**
  * Edits one panel on a page of its own: the preview on top, its queries and steps in tabs below,
  * the options on the right. State is split so typing stays cheap (docs/design/feel.md section
@@ -204,7 +207,7 @@ export function PanelEditor({
   range,
   variables,
   stored,
-  savedVariables = [],
+  savedVariables = NO_VARIABLES,
   crumbs,
   onSnapshot,
   onApply,

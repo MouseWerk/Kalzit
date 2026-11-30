@@ -59,6 +59,11 @@ describe("the panel editor's preview route", () => {
     ]);
     // Swapped: every server step from the first place on waits.
     expect([...staleServerSteps(before, [louvain, pageRank])]).toEqual(["s3", "s1"]);
+    // A changed table step before them makes both wait: the comparison counts any step.
+    const limit = { id: "s0", type: "limit", frame: "A", count: 10 };
+    expect([
+      ...staleServerSteps([limit, ...before], [{ ...limit, count: 5 }, pageRank, louvain]),
+    ]).toEqual(["s1", "s3"]);
     // A table step after them is no server step.
     expect([...staleServerSteps(before, [pageRank, louvain, sort])]).toEqual([]);
   });
@@ -100,7 +105,12 @@ describe("an edited stored algorithm step without query rights", () => {
     const route = previewRoute(stored([pageRank]), { targets, steps: [edited] }, false);
     expect(route).toMatchObject({ source: "stored", afterSave: true });
     const run = runPanelSteps([edited], outcomes, UTC_CALENDAR, undefined, route.stale);
-    expect(run.steps[0]).toMatchObject({ id: "s1", waiting: true, skipped: false });
+    expect(run.steps[0]).toMatchObject({
+      id: "s1",
+      waiting: true,
+      afterSave: true,
+      skipped: false,
+    });
     expect(run.steps[0]?.ranIn).toBeUndefined();
     expect(run.steps[0]?.summary).toBeUndefined();
   });

@@ -83,7 +83,12 @@ export function previewRoute(
   return { source: "stored", afterSave: true, stale: staleServerSteps(stored.steps, draft.steps) };
 }
 
-/** The ids of the server steps of `draft` from the first step that differs from `stored` on. */
+/**
+ * The ids of the server steps of `draft` from the first step that differs from `stored` on, any
+ * step counted (a changed table step before a server step makes it wait too). A removed or
+ * disabled last stored step leaves nothing here, yet its effect stays in the stored answer and
+ * shapes the preview until the panel is saved; the editor's note says so.
+ */
 export function staleServerSteps(
   stored: readonly unknown[],
   draft: readonly unknown[],
