@@ -363,5 +363,6 @@
   "graphPatterns.slot.fixed": "Fixed value",
   "graphPatterns.slot.valueOf": "Fixed value of {name}",
   "graphPatterns.slot.byTemplate": "Fixed in the template: {value}",
-  "graphPatterns.slot.noVariable": "The dashboard has no variable ${name}. Add it or choose a fixed value, or the search lacks this value."
+  "graphPatterns.slot.noVariable": "The dashboard has no variable ${name}. Add it or choose a fixed value, or the search lacks this value.",
+  "graphPatterns.slot.afterSave": "New inputs run once the panel is saved: you may not run queries on its data source here."
 }

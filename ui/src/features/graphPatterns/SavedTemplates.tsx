@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { PatternParameter } from "../../api/generated/shapes";
 import { Select } from "../../components/Select";
 import { useI18n } from "../../i18n/i18n";
@@ -87,15 +87,21 @@ export function TemplatePanelInputs({
   variables,
   inputs,
   onChange,
+  afterSave = false,
 }: {
   parameters: readonly PatternParameter[];
   variables: readonly VariableModel[];
   inputs: PanelModel["templateInputs"];
   onChange: (inputs: Record<string, TemplateInput> | undefined) => void;
+  /** Other inputs than the stored ones only run once the panel is saved (no query rights). */
+  afterSave?: boolean;
 }) {
   const { t } = useI18n();
   const id = useId();
   const current = inputs ?? {};
+  // The text of a fixed value as typed while its field has focus: "2." stays as typed on the way
+  // to "2.5", though the value kept is the typed number 2.
+  const [typing, setTyping] = useState<{ name: string; text: string } | null>(null);
   const set = (name: string, input: TemplateInput | undefined) => {
     const next: Record<string, TemplateInput> = { ...current };
     if (input === undefined) delete next[name];
@@ -191,9 +197,11 @@ export function TemplatePanelInputs({
                         aria-label={t("graphPatterns.slot.valueOf", { name })}
                         aria-invalid={wrong ? true : undefined}
                         aria-describedby={hintId}
-                        value={fixedText}
+                        value={typing?.name === p.name ? typing.text : fixedText}
+                        onBlur={() => setTyping(null)}
                         onChange={(event) => {
                           const text = event.currentTarget.value;
+                          setTyping({ name: p.name, text });
                           // A list stays the text as typed (one value per line, or separated
                           // by commas, semicolons or tabs): the server splits and types it on
                           // every run, and a draft does the same (`withTemplateInputs`).
@@ -222,6 +230,11 @@ export function TemplatePanelInputs({
           })}
         </tbody>
       </table>
+      {afterSave ? (
+        <p className="field__hint panel-editor__note" role="status">
+          {t("graphPatterns.slot.afterSave")}
+        </p>
+      ) : null}
     </section>
   );
 }

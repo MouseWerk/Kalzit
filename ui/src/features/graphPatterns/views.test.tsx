@@ -395,6 +395,24 @@ function Slot({ onChange }: { onChange: (inputs: unknown) => void }) {
   );
 }
 
+/** A float input given as a fixed value, keeping its inputs as the panel editor does. */
+function Typed({ onChange }: { onChange: (inputs: unknown) => void }) {
+  const [inputs, setInputs] = useState<Record<string, TemplateInput> | undefined>({
+    mindest: { value: "" },
+  });
+  return (
+    <TemplatePanelInputs
+      parameters={[{ name: "mindest", type: "float" }]}
+      variables={[]}
+      inputs={inputs}
+      onChange={(next) => {
+        setInputs(next);
+        onChange(next);
+      }}
+    />
+  );
+}
+
 describe("fixed values, the list and panels", () => {
   it("stores a fixed value in the parameter's type and says when it does not fit", () => {
     const onChange = vi.fn();
@@ -423,6 +441,41 @@ describe("fixed values, the list and panels", () => {
         }),
       ),
     ).toBeTruthy();
+  });
+
+  it("says calmly when other inputs wait for the save", () => {
+    const parameters = [{ name: "lieferant", type: "string" as const }];
+    const { rerender } = render(
+      <TemplatePanelInputs
+        parameters={parameters}
+        variables={[]}
+        inputs={undefined}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText(t("graphPatterns.slot.afterSave"))).toBeNull();
+    rerender(
+      <TemplatePanelInputs
+        parameters={parameters}
+        variables={[]}
+        inputs={undefined}
+        onChange={vi.fn()}
+        afterSave
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toBe(t("graphPatterns.slot.afterSave"));
+  });
+
+  it("keeps a decimal as typed on its way, with the value in the parameter's type", () => {
+    const onChange = vi.fn();
+    render(<Typed onChange={onChange} />);
+    const value = screen.getByRole("textbox", {
+      name: t("graphPatterns.slot.valueOf", { name: "mindest" }),
+    });
+    fireEvent.change(value, { target: { value: "2." } });
+    expect(value).toHaveProperty("value", "2.");
+    fireEvent.change(value, { target: { value: "2.5" } });
+    expect(onChange).toHaveBeenLastCalledWith({ mindest: { value: 2.5 } });
   });
 
   it("filters the list by kind", () => {

@@ -363,5 +363,6 @@
   "graphPatterns.slot.fixed": "Fester Wert",
   "graphPatterns.slot.valueOf": "Fester Wert von {name}",
   "graphPatterns.slot.byTemplate": "In der Vorlage fest: {value}",
-  "graphPatterns.slot.noVariable": "Das Dashboard hat keine Variable ${name}. Leg sie an oder wähl einen festen Wert, sonst fehlt der Suche dieser Wert."
+  "graphPatterns.slot.noVariable": "Das Dashboard hat keine Variable ${name}. Leg sie an oder wähl einen festen Wert, sonst fehlt der Suche dieser Wert.",
+  "graphPatterns.slot.afterSave": "Neue Eingaben laufen erst nach dem Speichern: Abfragen auf dieser Datenquelle darfst du hier nicht ausführen."
 }

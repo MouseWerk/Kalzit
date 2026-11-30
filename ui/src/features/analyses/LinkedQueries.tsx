@@ -27,6 +27,7 @@ export function LinkedQueries({
   variables,
   inputs,
   onInputs,
+  inputsAfterSave,
   ...header
 }: ComponentProps<typeof LinkedQueryHeader> & {
   /** The linked search template's parameters; none for another analysis. */
@@ -34,6 +35,8 @@ export function LinkedQueries({
   variables: readonly VariableModel[];
   inputs: PanelModel["templateInputs"];
   onInputs: (inputs: PanelModel["templateInputs"]) => void;
+  /** Other inputs than the stored ones only run once the panel is saved (no query rights). */
+  inputsAfterSave: boolean;
 }) {
   return (
     <>
@@ -41,7 +44,7 @@ export function LinkedQueries({
       {parameters === undefined ? null : (
         <LazyPiece
           source={TEMPLATE_INPUTS}
-          props={{ parameters, variables, inputs, onChange: onInputs }}
+          props={{ parameters, variables, inputs, onChange: onInputs, afterSave: inputsAfterSave }}
         />
       )}
     </>

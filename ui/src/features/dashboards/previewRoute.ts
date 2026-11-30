@@ -9,6 +9,16 @@ export function serverStepsKey(steps: readonly unknown[]): string {
   return JSON.stringify([...graphStepsByQuery(asSteps(steps))]);
 }
 
+/**
+ * A search template's inputs as a key that does not depend on the order they were set in: the
+ * entries sorted by name.
+ */
+export function inputsKey(inputs: unknown): string {
+  if (inputs === null || typeof inputs !== "object") return "null";
+  const entries = Object.entries(inputs).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return entries.length === 0 ? "null" : JSON.stringify(entries);
+}
+
 /** The stored panel's side of the comparison, computed once per stored panel. */
 export interface StoredSide {
   targetsKey: string;
@@ -29,7 +39,7 @@ export function storedSide(
     targetsKey: JSON.stringify(stored.targets),
     stepsKey: serverStepsKey(steps),
     steps,
-    inputsKey: JSON.stringify(stored.templateInputs ?? null),
+    inputsKey: inputsKey(stored.templateInputs),
   };
 }
 
@@ -66,6 +76,10 @@ export interface PreviewRoute {
    * differs from the stored one at its place on. They wait until the panel is saved.
    */
   stale: ReadonlySet<string>;
+  /** Of what waits for the save: other template inputs than the stored ones. */
+  inputsAfterSave?: boolean;
+  /** Of what waits for the save: changed or new server steps. */
+  stepsAfterSave?: boolean;
 }
 
 const NONE: ReadonlySet<string> = new Set();
@@ -86,13 +100,20 @@ export function previewRoute(
   if (stored === undefined) return { source: "draft", afterSave: false, stale: NONE };
   const targetsUnchanged = JSON.stringify(draft.targets) === stored.targetsKey;
   if (!targetsUnchanged) return { source: "draft", afterSave: false, stale: NONE };
-  const inputsUnchanged = JSON.stringify(draft.inputs ?? null) === stored.inputsKey;
-  if (inputsUnchanged && serverStepsKey(draft.steps) === stored.stepsKey) {
+  const inputsUnchanged = inputsKey(draft.inputs) === stored.inputsKey;
+  const stepsUnchanged = serverStepsKey(draft.steps) === stored.stepsKey;
+  if (inputsUnchanged && stepsUnchanged) {
     return { source: "stored", afterSave: false, stale: NONE };
   }
   if (mayDraft === true) return { source: "draft", afterSave: false, stale: NONE };
   if (mayDraft === null) return { source: "stored", afterSave: false, stale: NONE };
-  return { source: "stored", afterSave: true, stale: staleServerSteps(stored.steps, draft.steps) };
+  return {
+    source: "stored",
+    afterSave: true,
+    stale: staleServerSteps(stored.steps, draft.steps),
+    inputsAfterSave: !inputsUnchanged,
+    stepsAfterSave: !stepsUnchanged,
+  };
 }
 
 /**

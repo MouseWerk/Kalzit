@@ -657,6 +657,48 @@ describe("a panel from a saved analysis", () => {
     expect(added).toMatchObject({ analysisId: analysis.id, targets: [], transformations: [] });
   });
 
+  it("links a search template with its inputs, and a draft binds and types them", async () => {
+    const server = setup();
+    addDashboard(server.areas.dashboards, "d-main", {
+      ...emptyModel("Main"),
+      panels: [panel("p1", "Orders")],
+    });
+    addAnalysis(server.areas.analyses, {
+      title: "Orders over $least",
+      datasourceId: PG_ID,
+      query: {
+        pattern: {
+          nodes: [{ id: "o", labels: ["Order"] }],
+          edges: [],
+          parameters: [{ name: "least", type: "float" }],
+        },
+      },
+    });
+    const { user } = renderApp("/dashboards/d-main");
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
+    await user.click(
+      within(screen.getByRole("complementary", { name: "Dashboard tools" })).getByRole("button", {
+        name: "Add",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "All" }));
+    const editor = await screen.findByRole("region", { name: "New panel" });
+    await user.click(within(editor).getByRole("radio", { name: /From saved analysis/ }));
+    const picker = await within(editor).findByRole("region", { name: "Choose a saved analysis" });
+    await within(picker).findByRole("option", { name: /Orders over/ });
+    await user.click(within(picker).getByRole("button", { name: "Use analysis" }));
+
+    // The template's inputs show under the linked analysis.
+    await within(editor).findByRole("article", { name: "Linked analysis Orders over $least" });
+    const from = await within(editor).findByRole("combobox", { name: "Value of least from" });
+    await pickOption(user, from, "Fixed value");
+    await user.type(within(editor).getByRole("textbox", { name: "Fixed value of least" }), "2.5");
+    // The draft runs the template with the input bound under its name, in its declared type.
+    await waitFor(() =>
+      expect(server.areas.datasources.queries.at(-1)?.variables).toMatchObject({ least: 2.5 }),
+    );
+  });
+
   it("takes a copy instead, with the queries in the panel", async () => {
     const server = setup();
     const stored = addDashboard(server.areas.dashboards, "d-main", {

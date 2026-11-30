@@ -18,11 +18,11 @@ import type { ResultUse } from "../../analysis/AlgoOutcome";
 import { namedInputs, runPanelSteps, useAnalysisCalendar } from "../../analysis/panel";
 import { StepsEditor } from "../../analysis/StepsEditor";
 import { asSteps, type StepKind, stepFrames, withUnknown } from "../../analysis/steps";
-import { isRecord } from "../../api/client";
+import { ApiError, isRecord } from "../../api/client";
 import type { FieldType, Shape, TimeRange } from "../../api/generated/shapes";
 import { Breadcrumbs, type Crumb } from "../../components/Breadcrumbs";
 import { Icon } from "../../components/Icon";
-import { LazyPiece, pieceSource } from "../../components/LazyPiece";
+import { LazyPiece, type PieceSource, pieceSource } from "../../components/LazyPiece";
 import { Splitter } from "../../components/Splitter";
 import { useEllipsisTitle } from "../../components/useEllipsisTitle";
 import { ProjectionEditor } from "../../documents/ProjectionEditor";
@@ -69,6 +69,7 @@ import type { PanelField, TableColumn } from "../../panels/types";
 import { useElementSize } from "../../panels/useElementSize";
 import { KEYS_SLOT, KeysInText } from "../../shortcuts/Keys";
 import { shortcutAria, shortcutText } from "../../shortcuts/registry";
+import { errorText } from "../admin/errors";
 import { AnalysisPicker, type ApplyMode } from "../analyses/AnalysisPicker";
 import { type Analysis, templateParameters } from "../analyses/api";
 import type { LinkedQueries } from "../analyses/LinkedQueries";
@@ -183,6 +184,38 @@ function unlinked(panel: PanelModel): PanelModel {
 const LINKED_QUERIES = pieceSource<ComponentProps<typeof LinkedQueries>>(() =>
   import("../analyses/LinkedQueries").then((module) => ({ default: module.LinkedQueries })),
 );
+
+/**
+ * The queries tab of a linked panel as it loads: a calm line meanwhile, and in its place, when its
+ * code did not arrive, the connection error with a way to try again.
+ */
+export function LinkedQueriesPiece({
+  source = LINKED_QUERIES,
+  ...props
+}: ComponentProps<typeof LinkedQueries> & {
+  source?: PieceSource<ComponentProps<typeof LinkedQueries>>;
+}) {
+  const { t } = useI18n();
+  return (
+    <LazyPiece
+      source={source}
+      props={props}
+      pending={
+        <p className="loading" role="status">
+          {t("common.loading")}
+        </p>
+      }
+      failed={(retry) => (
+        <div className="notice notice--danger" role="alert">
+          <p>{errorText(t, new ApiError("network", 0, "chunk failed to load"))}</p>
+          <button type="button" className="button button--secondary button--small" onClick={retry}>
+            {t("common.retry")}
+          </button>
+        </div>
+      )}
+    />
+  );
+}
 
 type LowerTab = "queries" | "steps";
 const LOWER_TABS: readonly LowerTab[] = ["queries", "steps"];
@@ -331,7 +364,7 @@ export function PanelEditor({
     [storedPanel, preview.targets, deferredSteps, look.templateInputs, mayDraft],
   );
   const unchanged = route.source === "stored";
-  const stepsAfterSave = route.afterSave;
+  const stepsAfterSave = route.afterSave && route.stepsAfterSave !== false;
   // Only what the drawing reads: typing a title or a link leaves the preview alone.
   const { id, type, options, fieldConfig, grid, maxDataPoints, minInterval } = look;
   // A linked search template's inputs go with the preview: a draft binds them as the server binds
@@ -732,6 +765,9 @@ export function PanelEditor({
       };
       if (next.description !== undefined) taken.description = next.description;
       if (next.analysisId !== undefined) taken.analysisId = next.analysisId;
+      if (next.templateParameters !== undefined) {
+        taken.templateParameters = next.templateParameters;
+      }
       return taken;
     });
     setStart(null);
@@ -739,6 +775,13 @@ export function PanelEditor({
     setFilterError(null);
     setPreview((current) => ({ targets: nextTargets, run: current.run + 1 }));
   }
+
+  // A saved analysis is about to be linked: its queries tab loads meanwhile.
+  useEffect(() => {
+    if (start === "analysis") {
+      LINKED_QUERIES.load().catch(() => undefined);
+    }
+  }, [start]);
 
   const changeInputs = useCallback(
     (inputs: PanelModel["templateInputs"]) => {
@@ -828,36 +871,34 @@ export function PanelEditor({
       queryOptions={<QueryOptions panel={look} range={range} onChange={setLook} />}
       queries={
         linkedId !== undefined ? (
-          <LazyPiece
-            source={LINKED_QUERIES}
-            props={{
-              orgId,
-              analysisId: linkedId,
-              title: linkedInfo?.title ?? look.title,
-              version: linkedInfo?.version,
-              refIds: targets.map((target) => target.refId),
-              datasourceId: targets[0]?.datasourceId,
-              onUnlink: () => {
-                // The queries and steps stay, now the panel's own.
-                setLook(unlinked);
-                setLoads((n) => n + 1);
-              },
-              onRemove: () => {
-                setLook(unlinked);
-                targetsRef.current = [];
-                setTargets([]);
-                setSteps([]);
-                setLoads((n) => n + 1);
-                addTarget();
-                if (isNew) {
-                  setStart("new");
-                }
-              },
-              parameters,
-              variables: dashboardVariables,
-              inputs: templateInputs,
-              onInputs: changeInputs,
+          <LinkedQueriesPiece
+            orgId={orgId}
+            analysisId={linkedId}
+            title={linkedInfo?.title ?? look.title}
+            version={linkedInfo?.version}
+            refIds={targets.map((target) => target.refId)}
+            datasourceId={targets[0]?.datasourceId}
+            onUnlink={() => {
+              // The queries and steps stay, now the panel's own.
+              setLook(unlinked);
+              setLoads((n) => n + 1);
             }}
+            onRemove={() => {
+              setLook(unlinked);
+              targetsRef.current = [];
+              setTargets([]);
+              setSteps([]);
+              setLoads((n) => n + 1);
+              addTarget();
+              if (isNew) {
+                setStart("new");
+              }
+            }}
+            parameters={parameters}
+            variables={dashboardVariables}
+            inputs={templateInputs}
+            onInputs={changeInputs}
+            inputsAfterSave={route.inputsAfterSave === true}
           />
         ) : (
           <>
