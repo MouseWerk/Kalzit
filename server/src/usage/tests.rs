@@ -87,20 +87,20 @@ fn a_panel_run_sums_its_queries() {
     let mut results = BTreeMap::new();
     results.insert("A".to_string(), ok(3, Some(CacheStatus::Hit)));
     results.insert("B".to_string(), ok(2, Some(CacheStatus::Hit)));
-    let run = PanelRun::of(&QueryResponse { results: results.clone() }, 12);
+    let run = PanelRun::of(&QueryResponse { panel_options: None, results: results.clone() }, 12);
     assert_eq!((run.rows, run.error, run.cache), (5, false, Cache::Hit));
 
     results.insert("C".to_string(), ok(1, Some(CacheStatus::Miss)));
-    assert_eq!(PanelRun::of(&QueryResponse { results: results.clone() }, 12).cache, Cache::Miss);
+    assert_eq!(PanelRun::of(&QueryResponse { panel_options: None, results: results.clone() }, 12).cache, Cache::Miss);
 
     results.insert("D".to_string(), err("datasource_error"));
-    let run = PanelRun::of(&QueryResponse { results: results.clone() }, 12);
+    let run = PanelRun::of(&QueryResponse { panel_options: None, results: results.clone() }, 12);
     assert!(run.error);
     // Some answers from the cache and one without it is no hit.
     let mut mixed = BTreeMap::new();
     mixed.insert("A".to_string(), ok(1, Some(CacheStatus::Hit)));
     mixed.insert("B".to_string(), ok(1, None));
-    assert_eq!(PanelRun::of(&QueryResponse { results: mixed }, 1).cache, Cache::NotUsed);
+    assert_eq!(PanelRun::of(&QueryResponse { panel_options: None, results: mixed }, 1).cache, Cache::NotUsed);
 }
 
 #[test]
@@ -291,9 +291,9 @@ fn refused_items_are_no_panel_errors() {
     let mut results = BTreeMap::new();
     results.insert("A".to_string(), ok(1, None));
     results.insert("B".to_string(), err("validation"));
-    assert!(!PanelRun::of(&QueryResponse { results: results.clone() }, 1).error);
+    assert!(!PanelRun::of(&QueryResponse { panel_options: None, results: results.clone() }, 1).error);
     results.insert("C".to_string(), err("query_timeout"));
-    assert!(PanelRun::of(&QueryResponse { results }, 1).error);
+    assert!(PanelRun::of(&QueryResponse { results, panel_options: None }, 1).error);
     assert!(ran("datasource_error") && ran("query_timeout") && ran("query_rejected"));
 }
 
@@ -303,7 +303,7 @@ fn refused_items_are_no_panel_errors() {
 fn not_found_fails_a_panel_but_is_no_source_query() {
     let mut results = BTreeMap::new();
     results.insert("A".to_string(), err("not_found"));
-    assert!(PanelRun::of(&QueryResponse { results }, 1).error);
+    assert!(PanelRun::of(&QueryResponse { results, panel_options: None }, 1).error);
     for code in ["validation", "not_found", "busy", "internal"] {
         assert!(!ran(code), "{code}");
     }

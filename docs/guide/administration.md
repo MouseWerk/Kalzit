@@ -230,11 +230,22 @@ size, start page, time zone and week start or follow the server (**Like the serv
 The **Sign-in page** can show your own **Welcome text** (up to 280 characters) and a **Notice**
 (up to 2000), with bold, italic and links.
 
+On screens from 1024 px wide, a panel stands next to the sign-in form. It shows a picture: a
+calcite crystal with the lines of a table, a document and a graph, which are faint behind the
+crystal and clear and double inside it, the way calcite shows what lies behind it twice. The
+picture is drawn in the text color of the theme, stands still, and is part of Kalzit itself, so
+nothing is loaded from elsewhere. After a successful sign-in a light runs over the crystal's edges
+once; with reduced motion set in the operating system, nothing moves. **Picture next to the
+sign-in form** turns the picture off; the panel then stays a plain surface with your notice or
+the line about the product. The change applies at once and can be undone. On a server with its
+own product name or logo the picture is drawn fainter. Narrow screens, the high-contrast theme and
+the forced colors of the operating system never show it.
+
 ### Outbound proxy
 
 Under **Network, HTTPS and proxy**, **Outbound proxy** sends Kalzit's own requests to the internet
 through an HTTP or HTTPS proxy, such as `http://proxy.example.com:3128`: the plugin catalog,
-update checks and downloads, Let's Encrypt (ACME), the AI providers and alert webhooks.
+update checks and downloads, Let's Encrypt (ACME), the AI providers, alert webhooks and map images.
 **Without proxy** lists hosts, domains (`.example.com`), addresses and networks that are reached
 directly; put webhook receivers in your own network there, since the proxy refuses private
 addresses (see below). If the proxy
@@ -276,6 +287,25 @@ proxy, or for receivers listed under **Without proxy**, Kalzit connects to the c
 itself and this gap does not exist.
 
 Details: [settings and dashboards](../api/settings-dashboards.md#outbound-proxy).
+
+### Map
+
+**Map** sets the source of map images for every map on the server: the map panel and graphs laid
+out as **Map**. It is off after installation; then maps draw their places on country and region
+outlines that ship with Kalzit, and nothing is asked of a map service. Switching it on opens one
+form: **Address of the map images** (an `https://` address with `{z}`, `{x}` and `{y}`, and
+`{key}` where the service wants an access key; plain `http` only to this computer),
+**Attribution** (required, shown on every map), **Highest zoom level**, an optional **Access
+key** (stored encrypted, never sent to a browser), and the size and duration of the cache.
+**Test map images** loads one picture; **Save** tests again and stores only when that picture
+loaded. Switching off applies at once, with undo, and empties the cache.
+
+Browsers only ever ask Kalzit (`/api/map/tiles/{z}/{x}/{y}`), with a session or a working public
+link that shows a map; the Kalzit server checks the numbers against the highest zoom level, takes
+the picture from its cache or fetches it, through the [outbound proxy](#outbound-proxy) when one
+is set, and limits how many pictures one person or one public link may make it fetch. When the
+source fails, maps draw the outlines and say so, and this page shows the last failure. Details:
+[map images](../api/map.md).
 
 ### Export and import settings
 
