@@ -72,6 +72,7 @@ export const HANDBOOK_PAGES: readonly CatalogPage[] = [
   guide("saved-analyses", "data"),
   guide("graph-patterns", "data", { en: "Graph patterns", de: "Graph-Muster" }),
   guide("calculated-fields", "data"),
+  guide("graph-algorithms", "data"),
   guide("traces", "data"),
   guide("export", "data"),
   guide("performance", "data"),
@@ -122,6 +123,7 @@ export type HandbookSlug =
   | "saved-analyses"
   | "graph-patterns"
   | "calculated-fields"
+  | "graph-algorithms"
   | "traces"
   | "export"
   | "performance"

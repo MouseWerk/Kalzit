@@ -425,7 +425,8 @@ können. Eine Auswahl gibt einer Variablen mit mehreren Werten höchstens 100 We
 ein Klick auf einen Knoten, dessen Nachbarn sich nicht laden lassen, öffnet stattdessen seine
 Details.
 
-Die Werkzeuge auf der Zeichenfläche (oben links) bestimmen, wie der Zeiger wählt (**Zeiger** V,
+Die Werkzeuge der Zeichenfläche in der Kopfzeile des Panels (nach dem Trenner, vor Export; in
+einem schmalen Panel stehen manche unter **Weitere Werkzeuge**) bestimmen, wie der Zeiger wählt (**Zeiger** V,
 **Rechteck** R, **Lasso** L; Umschalt nimmt dazu, Alt nimmt weg, ein Doppelklick hält das
 Werkzeug fest), öffnen die **Suche** (F), tragen **Rückgängig** und **Wiederholen** mit dem
 Verlauf dieser Ansicht und zoomen. Einen Knoten zu ziehen verschiebt ihn und heftet ihn dort an,

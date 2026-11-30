@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import type { ResultUse } from "../../analysis/AlgoOutcome";
 import { namedInputs, runPanelSteps, useAnalysisCalendar } from "../../analysis/panel";
 import { StepsEditor } from "../../analysis/StepsEditor";
 import { asSteps, type StepKind, stepFrames, withUnknown } from "../../analysis/steps";
@@ -47,6 +48,7 @@ import {
 } from "../../panels/fieldConfig/fieldConfig";
 import { upgradePanel } from "../../panels/fieldConfig/upgrade";
 import { isNumeric, seriesName } from "../../panels/frame";
+import { withResultRule } from "../../panels/graph/style/fromResult";
 import { parseGraphStyle, ruleCount } from "../../panels/graph/style/schema";
 import { PanelHostContext, usePanelHost } from "../../panels/host";
 import {
@@ -96,6 +98,7 @@ import {
 } from "./model";
 import { PanelBody } from "./PanelCard";
 import { PanelExtras, type PanelExtrasPart, panelExtrasProblem } from "./PanelExtras";
+import { mayRunDraft, previewRoute, storedSide } from "./previewRoute";
 import { QueryOptions } from "./QueryOptions";
 import { queryStats } from "./queryStats";
 import { documentsOf, type TargetOutcome } from "./results";
@@ -192,6 +195,12 @@ const TEMPLATE_INPUTS = pieceSource<ComponentProps<typeof TemplatePanelInputs>>(
 type LowerTab = "queries" | "steps";
 const LOWER_TABS: readonly LowerTab[] = ["queries", "steps"];
 
+/** The panels whose drawing takes graph style rules: a step's result may become one of them. */
+const STYLED_GRAPH_PANELS: ReadonlySet<string> = new Set(["network", "hierarchy"]);
+
+/** The default of `savedVariables`: one array, so the memos that read it stay put. */
+const NO_VARIABLES: readonly VariableModel[] = [];
+
 /**
  * Edits one panel on a page of its own: the preview on top, its queries and steps in tabs below,
  * the options on the right. State is split so typing stays cheap (docs/design/feel.md section
@@ -213,7 +222,7 @@ export function PanelEditor({
   range,
   variables,
   stored,
-  savedVariables = [],
+  savedVariables = NO_VARIABLES,
   crumbs,
   onSnapshot,
   onApply,
@@ -311,16 +320,35 @@ export function PanelEditor({
     [datasources.data, permissions],
   );
   const mayQuery = permissions.has("datasources:query") || queryable.length > 0;
-  const unchanged = useMemo(
-    () =>
-      stored !== undefined &&
-      JSON.stringify(preview.targets) === JSON.stringify(stored.targets) &&
-      JSON.stringify(look.templateInputs ?? null) === JSON.stringify(stored.templateInputs ?? null),
-    [stored, preview.targets, look.templateInputs],
-  );
-
   // The steps run a moment behind typing; the preview and the steps editor share one run.
   const deferredSteps = useDeferredValue(steps);
+  // The stored panel's route runs its stored queries and the stored steps that run with them
+  // (graph, trace and algorithm steps); another query or another such step runs as a draft,
+  // which needs query rights on every source (previewRoute.ts).
+  // Other template inputs ask other questions: the stored answer is not theirs, so they run as a
+  // draft.
+  const storedPanel = useMemo(
+    () =>
+      stored !== undefined &&
+      JSON.stringify(look.templateInputs ?? null) === JSON.stringify(stored.templateInputs ?? null)
+        ? storedSide(stored)
+        : undefined,
+    [stored, look.templateInputs],
+  );
+  const mayDraft = useMemo(
+    () =>
+      mayRunDraft(preview.targets, datasources.data, permissions, {
+        values: variables,
+        saved: savedVariables,
+      }),
+    [preview.targets, datasources.data, permissions, variables, savedVariables],
+  );
+  const route = useMemo(
+    () => previewRoute(storedPanel, { targets: preview.targets, steps: deferredSteps }, mayDraft),
+    [storedPanel, preview.targets, deferredSteps, mayDraft],
+  );
+  const unchanged = route.source === "stored";
+  const stepsAfterSave = route.afterSave;
   // Only what the drawing reads: typing a title or a link leaves the preview alone.
   const { id, type, options, fieldConfig, grid, maxDataPoints, minInterval } = look;
   const previewPanel = useMemo(
@@ -378,8 +406,8 @@ export function PanelEditor({
   const outcomes = paged.outcomes;
   const calendar = useAnalysisCalendar();
   const stepsRun = useMemo(
-    () => runPanelSteps(deferredSteps, outcomes, calendar),
-    [deferredSteps, outcomes, calendar],
+    () => runPanelSteps(deferredSteps, outcomes, calendar, undefined, route.stale),
+    [deferredSteps, outcomes, calendar, route.stale],
   );
   const inputs = useMemo(() => namedInputs(outcomes), [outcomes]);
   // Node labels of the graph results with their counts, for the graph panels' colors per label.
@@ -651,6 +679,15 @@ export function PanelEditor({
     setSteps((current) => [...current, { id: crypto.randomUUID(), ...step }]);
     setTab("steps");
   }, []);
+  // A graph step's result shown on the canvas (board Graph082, frames 5 and 6): a rule for the
+  // size or the color by value, or a color per community.
+  const useResult = useCallback((use: ResultUse, property: string) => {
+    setLook((p) => {
+      const options = p.options as Record<string, unknown>;
+      const next = withResultRule(parseGraphStyle(options.style), use, property);
+      return { ...p, options: { ...options, style: next.style } };
+    });
+  }, []);
   // Switching the type keeps the old type's options for a way back.
   const changeType = useCallback(
     (next: string) =>
@@ -906,6 +943,8 @@ export function PanelEditor({
             hidden={hiddenKey}
             inputs={inputs}
             run={stepsRun}
+            afterSave={stepsAfterSave}
+            onUseResult={STYLED_GRAPH_PANELS.has(look.type) ? useResult : undefined}
             kindOf={(refId) => {
               const target = preview.targets.find((x) => x.refId === refId);
               return datasources.data?.find((d) => d.id === target?.datasourceId)?.kind;
@@ -1122,8 +1161,12 @@ function StepsTab({
   inputs,
   run,
   kindOf,
+  afterSave = false,
+  onUseResult,
 }: {
   steps: unknown[];
+  /** New server steps that only run once the panel is saved (no query rights for a draft). */
+  afterSave?: boolean;
   /** The hidden queries' refIds, one per line. */
   hidden: string;
   onChange: (steps: ReturnType<typeof asSteps>) => void;
@@ -1131,6 +1174,7 @@ function StepsTab({
   inputs: ComponentProps<typeof StepsEditor>["inputs"];
   run: ComponentProps<typeof StepsEditor>["run"];
   kindOf: ComponentProps<typeof StepsEditor>["kindOf"];
+  onUseResult?: ComponentProps<typeof StepsEditor>["onUseResult"];
 }) {
   const { t } = useI18n();
   const list = useMemo(() => asSteps(steps), [steps]);
@@ -1143,6 +1187,11 @@ function StepsTab({
           {t("dashboards.editor.stepsReadHidden", { refIds: reading.join(", ") })}
         </p>
       )}
+      {afterSave ? (
+        <p className="field__hint panel-editor__note" role="status">
+          {t("dashboards.editor.stepsAfterSave")}
+        </p>
+      ) : null}
       <StepsEditor
         steps={list}
         onChange={onChange}
@@ -1150,6 +1199,7 @@ function StepsTab({
         inputs={inputs}
         run={run}
         kindOf={kindOf}
+        onUseResult={onUseResult}
       />
     </>
   );

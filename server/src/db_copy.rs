@@ -31,7 +31,7 @@ use crate::secrets::{Blob, Keyring};
 #[rustfmt::skip]
 pub const TABLES: &[&str] = &[
     "acme_challenges", "acme_shared", "audit_events", "branding_logo", "cluster_events", "cluster_instances",
-    "cluster_jobs", "cluster_leader", "cluster_versions", "orgs", "plugin_catalog", "plugin_handovers",
+    "cluster_jobs", "cluster_leader", "cluster_versions", "orgs", "passkey_sign_ins", "plugin_catalog", "plugin_handovers",
     "plugin_host", "plugin_keys", "plugin_packages", "plugin_tombstones", "plugins", "saml_assertions",
     "server_secrets", "server_settings", "setup_lock", "sort_key_state", "sso_providers", "sso_sign_ins",
     "users", "ai_chats", "ai_providers", "ai_usage", "datasources", "email_confirmations",
@@ -42,7 +42,7 @@ pub const TABLES: &[&str] = &[
     "team_contexts", "teams", "usage_dashboard_views", "usage_panel_runs", "usage_source_queries",
     "user_passkeys", "user_preferences", "user_recovery_codes", "user_totp", "ai_chat_messages",
     "ai_chat_feedback", "ai_datasource_access", "ai_notice_acks", "ai_provider_secrets", "api_tokens",
-    "datasource_health",
+    "datasource_health", "tigergraph_installed_queries",
     "datasource_secrets", "explore_history", "folders", "invitations", "role_permissions",
     "scim_group_members", "sso_group_mappings", "sso_identity_groups", "team_members", "team_roles",
     "analyses", "dashboards", "library_panels", "analysis_sources", "analysis_uses", "analysis_versions", "analysis_opens",

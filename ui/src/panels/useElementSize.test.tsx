@@ -3,6 +3,19 @@ import { type RefObject, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useElementSize } from "./useElementSize";
 
+/** Counts the observer's flushSync calls; each one also commits whatever React still has pending. */
+const flushes = vi.hoisted(() => ({ count: 0 }));
+vi.mock("react-dom", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-dom")>();
+  return {
+    ...actual,
+    flushSync: <R,>(work: () => R): R => {
+      flushes.count += 1;
+      return actual.flushSync(work);
+    },
+  };
+});
+
 function Probe({ name }: { name: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const { width, height } = useElementSize(ref);
@@ -117,6 +130,28 @@ describe("useElementSize", () => {
     // Read at once, with no await: a deferred render would still show the old sizes here.
     expect(screen.getByRole("status", { name: "a" }).textContent).toBe("321x123");
     expect(screen.getByRole("status", { name: "b" }).textContent).toBe("200x100");
+  });
+
+  it("renders nothing for a report of the size it already shows", () => {
+    const { container } = render(<Probe name="d" />);
+    const box = container.querySelector('[data-probe="d"]') as HTMLElement;
+    scope.IS_REACT_ACT_ENVIRONMENT = false;
+    deliver([{ target: box, contentRect: { width: 300, height: 150 } }]);
+    expect(screen.getByRole("status", { name: "d" }).textContent).toBe("300x150");
+    // The observer's first report of a new box, a box that moved by less than a pixel and a box
+    // without width yet all carry the size shown. A flushSync for them would run the effects
+    // React has pending and commit what they set inside the observer's callback, where a
+    // changed size of another observed box is a "ResizeObserver loop" (the panel editor's
+    // variables, committed with the first report of the preview's new table).
+    const before = flushes.count;
+    deliver([{ target: box, contentRect: { width: 300, height: 150 } }]);
+    deliver([{ target: box, contentRect: { width: 300.4, height: 150.2 } }]);
+    deliver([{ target: box, contentRect: { width: 0, height: 150 } }]);
+    expect(flushes.count).toBe(before);
+    // A real change still renders before the browser paints.
+    deliver([{ target: box, contentRect: { width: 280, height: 150 } }]);
+    expect(flushes.count).toBe(before + 1);
+    expect(screen.getByRole("status", { name: "d" }).textContent).toBe("280x150");
   });
 
   it("counts a box a layout unit short of a whole pixel as that pixel", () => {

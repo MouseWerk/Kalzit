@@ -70,6 +70,7 @@ describe("the handbook's content", () => {
       "saved-analyses": true,
       "graph-patterns": true,
       "calculated-fields": true,
+      "graph-algorithms": true,
       traces: true,
       export: true,
       performance: true,

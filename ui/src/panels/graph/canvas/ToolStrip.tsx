@@ -13,9 +13,6 @@ import "./canvas.css";
 
 /** A press on "Undo" held this long opens the history instead of taking a step back, in ms. */
 export const LONG_PRESS_MS = 500;
-/** Below this canvas width rectangle, lasso, redo and zoom move into "More" (frame 7). */
-export const NARROW_CANVAS_PX = 640;
-
 export interface ToolStripProps {
   /** The accessible name's panel title. */
   title: string;
@@ -32,17 +29,20 @@ export interface ToolStripProps {
   onGoTo: (done: number) => void;
   onZoom: (factor: number) => void;
   onFit: () => void;
-  /** A narrow panel: rectangle, lasso, redo and zoom move into "More". */
+  /** A narrow row: rectangle, lasso, redo and zoom move into "More" (rowFold.ts). */
   narrow: boolean;
+  /** A tight row: the search moves into "More" as well; undo and its history stay. */
+  tight?: boolean;
   /** Before the result is there the tools are shown without function. */
   disabled?: boolean;
 }
 
 /**
- * The tools on the canvas, top left (Graph 0.8.1 board, frame 1 and decision 1): the selection
- * tool (pointer, rectangle, lasso), the search, undo and redo with the history, and zoom. What
- * concerns only the canvas lies on it; the panel head keeps layout, style, view, explorer and
- * export. A group of buttons, each its own Tab stop; the pressed tool is a quiet neutral tint.
+ * The tools of the canvas (Graph 0.8.1 board, frame 1): the selection tool (pointer, rectangle,
+ * lasso), the search, undo and redo with the history, and zoom. Since the owner decision of
+ * 2026-11-30 they stand in the panel's one toolbar row, after a divider and before Export; only
+ * the selection bar still floats on the canvas. A group of buttons, each its own Tab stop; the
+ * pressed tool is a quiet neutral tint.
  */
 export function ToolStrip({
   title,
@@ -58,6 +58,7 @@ export function ToolStrip({
   onZoom,
   onFit,
   narrow,
+  tight = false,
   disabled = false,
 }: ToolStripProps) {
   const { t } = useI18n();
@@ -85,7 +86,20 @@ export function ToolStrip({
       onDoubleClick={() => onTool(name, name !== "pointer")}
     />
   );
+  const tightEntries: ToolbarMenuEntry[] = tight
+    ? [
+        {
+          kind: "checkbox",
+          key: "search",
+          label: t("graphCanvas.search.open"),
+          checked: searching,
+          onSelect: onSearch,
+        },
+        { kind: "separator", key: "s0" },
+      ]
+    : [];
   const more: ToolbarMenuEntry[] = [
+    ...tightEntries,
     {
       kind: "radio",
       key: "rect",
@@ -105,6 +119,7 @@ export function ToolStrip({
       key: "redo",
       label: t("graphCanvas.history.redo"),
       icon: "redo",
+      shortcut: "graph.redo",
       disabled: !canRedo,
       onSelect: onRedo,
     },
@@ -137,15 +152,19 @@ export function ToolStrip({
       {toolButton("pointer", "pointer", "graph.toolPointer")}
       {narrow ? null : toolButton("rect", "selectRect", "graph.toolRect")}
       {narrow ? null : toolButton("lasso", "lasso", "graph.toolLasso")}
-      <span className="graph-tools__rule" aria-hidden="true" />
-      <IconButton
-        icon="search"
-        label={t("graphCanvas.search.open")}
-        shortcut="graph.search"
-        aria-pressed={searching}
-        disabled={disabled}
-        onClick={onSearch}
-      />
+      {tight ? null : (
+        <>
+          <span className="graph-tools__rule" aria-hidden="true" />
+          <IconButton
+            icon="search"
+            label={t("graphCanvas.search.open")}
+            shortcut="graph.search"
+            aria-pressed={searching}
+            disabled={disabled}
+            onClick={onSearch}
+          />
+        </>
+      )}
       <span className="graph-tools__rule" aria-hidden="true" />
       <HistoryButton
         history={history}
@@ -163,7 +182,7 @@ export function ToolStrip({
           onClick={onRedo}
         />
       )}
-      {narrow ? (
+      {narrow || tight ? (
         disabled ? null : (
           <ToolbarMenu label={t("graphCanvas.tools.more")} icon="more" entries={more} />
         )

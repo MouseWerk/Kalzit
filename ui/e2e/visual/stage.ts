@@ -79,7 +79,8 @@ export function shiftTimes(
  *   of hours away (the seeded weekly report at 07:00 runs 10 hours after a run at 20:00 and 14
  *   hours after one at 16:00), so moving it to whole days from the fixed moment gave a different
  *   day depending on the time of day and the weekday of the run. It is held one day after the
- *   fixed moment, as the approved pictures show it.
+ *   fixed moment, as the approved pictures show it. The server's own next run lies far after
+ *   the run (seed.ts, reportNeverDue), so the report worker never runs it during the pictures.
  */
 const HELD: readonly { path: RegExp; keys: Readonly<Record<string, unknown>> }[] = [
   {
