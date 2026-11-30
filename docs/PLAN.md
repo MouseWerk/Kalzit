@@ -1164,8 +1164,7 @@ Getroffen (stehen auch in `CLAUDE.md`):
     Organisation und nur auf freigegebenen Quellen; Einzelheiten in Abschnitt 13.
 16. Graph-Analyse in M8 (Entscheidung vom 20.11.2026): Ziel und Stufen in Abschnitt 15;
     Reihenfolge „Zeichenfläche zuerst“ (0.8.1 bis 0.8.4, 0.8.6 und 0.8.7; 0.8.5 ist der
-    Feinschliff der Oberfläche); Algorithmen laufen in der Bibliothek der
-    Datenbank, wo es eine gibt, sonst in Kalzit selbst, mit gleichwertigem Ergebnis
+    Feinschliff der Oberfläche); Algorithmen laufen in der Bibliothek der Datenbank, wo es eine gibt, sonst in Kalzit selbst, mit gleichwertigem Ergebnis
     (Konformitätsfälle mit festgelegter Toleranz); große Graphen mit Sigma, Zusammenfassung auf dem
     Server, Detailstufen und Streaming statt eigener GPU-Engine; Graph-Alerts gehören zu M8. Kein
     Zurückschreiben von Ergebnissen in die Quelle.
