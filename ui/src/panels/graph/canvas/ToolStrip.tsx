@@ -13,14 +13,6 @@ import "./canvas.css";
 
 /** A press on "Undo" held this long opens the history instead of taking a step back, in ms. */
 export const LONG_PRESS_MS = 500;
-/**
- * The tools sit in the panel's one toolbar row (owner decision 2026-11-30). Below this width of
- * the row, rectangle, lasso, redo and zoom move into "More" (frame 7)...
- */
-export const NARROW_ROW_PX = 960;
-/** ...and below this one, the search and undo too: the row never wraps for them. */
-export const TIGHT_ROW_PX = 640;
-
 export interface ToolStripProps {
   /** The accessible name's panel title. */
   title: string;
@@ -37,9 +29,9 @@ export interface ToolStripProps {
   onGoTo: (done: number) => void;
   onZoom: (factor: number) => void;
   onFit: () => void;
-  /** A narrow panel: rectangle, lasso, redo and zoom move into "More". */
+  /** A narrow row: rectangle, lasso, redo and zoom move into "More" (rowFold.ts). */
   narrow: boolean;
-  /** A tight panel: the search and undo move into "More" as well. */
+  /** A tight row: the search moves into "More" as well; undo and its history stay. */
   tight?: boolean;
   /** Before the result is there the tools are shown without function. */
   disabled?: boolean;
@@ -97,19 +89,11 @@ export function ToolStrip({
   const tightEntries: ToolbarMenuEntry[] = tight
     ? [
         {
+          kind: "checkbox",
           key: "search",
           label: t("graphCanvas.search.open"),
-          icon: "search",
-          shortcut: "graph.search",
+          checked: searching,
           onSelect: onSearch,
-        },
-        {
-          key: "undo",
-          label: t("graphCanvas.history.undo"),
-          icon: "undo",
-          shortcut: "graph.undo",
-          disabled: !canUndo,
-          onSelect: onUndo,
         },
         { kind: "separator", key: "s0" },
       ]
@@ -135,6 +119,7 @@ export function ToolStrip({
       key: "redo",
       label: t("graphCanvas.history.redo"),
       icon: "redo",
+      shortcut: "graph.redo",
       disabled: !canRedo,
       onSelect: onRedo,
     },
@@ -178,16 +163,16 @@ export function ToolStrip({
             disabled={disabled}
             onClick={onSearch}
           />
-          <span className="graph-tools__rule" aria-hidden="true" />
-          <HistoryButton
-            history={history}
-            canUndo={canUndo}
-            disabled={disabled}
-            onUndo={onUndo}
-            onGoTo={onGoTo}
-          />
         </>
       )}
+      <span className="graph-tools__rule" aria-hidden="true" />
+      <HistoryButton
+        history={history}
+        canUndo={canUndo}
+        disabled={disabled}
+        onUndo={onUndo}
+        onGoTo={onGoTo}
+      />
       {narrow ? null : (
         <IconButton
           icon="redo"

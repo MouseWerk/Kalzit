@@ -19,6 +19,12 @@
   hidden.
 - "Calculate degree" is now called "Degree" and sits under centrality.
 - New guide page: Graph algorithms and paths.
+- A graph panel has one toolbar row: the canvas tools (pointer, rectangle, lasso, search, undo
+  with the history, redo, zoom) stand in it next to layout, style and export, and fold into
+  "More tools" only as far as the row needs. Only the selection bar and the quick actions float
+  on the canvas.
+- The minimap folds from a small button in its own corner ("Hide minimap", M); folded, a short
+  "Minimap" button brings it back.
 
 ## Checklist for Windows (manual)
 

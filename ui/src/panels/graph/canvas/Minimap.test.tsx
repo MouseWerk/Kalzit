@@ -15,7 +15,7 @@ describe("the minimap's own fold button", () => {
     const { container } = render(
       <Minimap canvas={createRef<CanvasHandle>()} ready={false} open onToggle={onToggle} />,
     );
-    const fold = screen.getByRole("button", { name: /^Hide overview/ });
+    const fold = screen.getByRole("button", { name: /^Hide minimap/ });
     expect(fold.getAttribute("aria-expanded")).toBe("true");
     expect(fold.getAttribute("aria-keyshortcuts")).toBe("M");
     expect(fold.closest(".graph-minimap")?.querySelector(".graph-minimap__canvas")).toBeTruthy();
@@ -24,14 +24,14 @@ describe("the minimap's own fold button", () => {
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
-  it("folded, leaves a short Overview button in the same place and no drawing", async () => {
+  it("folded, leaves a short Minimap button in the same place and no drawing", async () => {
     const onToggle = vi.fn();
     const user = userEvent.setup();
     const { container } = render(
       <Minimap canvas={createRef<CanvasHandle>()} ready={false} open={false} onToggle={onToggle} />,
     );
-    const show = screen.getByRole("button", { name: /^Show overview/ });
-    expect(show.textContent).toBe("Overview");
+    const show = screen.getByRole("button", { name: /^Minimap: show/ });
+    expect(show.textContent).toBe("Minimap");
     expect(show.getAttribute("aria-expanded")).toBe("false");
     expect(container.querySelector(".graph-minimap__canvas")).toBeNull();
     expect(container.querySelector(".graph-minimap")?.hasAttribute("data-open")).toBe(false);

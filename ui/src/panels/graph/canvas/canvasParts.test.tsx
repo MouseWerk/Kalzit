@@ -81,15 +81,18 @@ describe("canvas tool strip", () => {
     expect(props.onGoTo).toHaveBeenLastCalledWith(1);
   });
 
-  it("moves the search and undo into More too in a tight row, keeping the pointer", async () => {
+  it("moves the search into More too in a tight row; pointer, undo and its history stay", async () => {
     const user = userEvent.setup();
-    const props = strip({ narrow: true, tight: true });
+    const props = strip({ narrow: true, tight: true, searching: true });
     const tools = screen.getByRole("group", { name: "Canvas tools: Shop" });
     expect(within(tools).getByRole("button", { name: /^Pointer/ })).toBeTruthy();
+    expect(within(tools).getByRole("button", { name: /^Undo/ })).toBeTruthy();
+    expect(within(tools).getByRole("button", { name: "Open the history" })).toBeTruthy();
     expect(within(tools).queryByRole("button", { name: /^Search/ })).toBeNull();
-    expect(within(tools).queryByRole("button", { name: /^Undo/ })).toBeNull();
     await user.click(within(tools).getByRole("button", { name: "More tools" }));
-    await user.click(screen.getByRole("menuitem", { name: /^Search/ }));
+    const search = screen.getByRole("menuitemcheckbox", { name: /^Search/ });
+    expect(search.getAttribute("aria-checked")).toBe("true");
+    await user.click(search);
     expect(props.onSearch).toHaveBeenCalled();
   });
 

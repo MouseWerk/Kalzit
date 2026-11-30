@@ -77,12 +77,18 @@ export function Minimap({
   canvas,
   ready,
   open,
+  small = false,
+  measure,
   onToggle,
 }: {
   canvas: RefObject<CanvasHandle | null>;
   /** Whether the canvas is there (it loads lazily); the minimap follows it from then on. */
   ready: boolean;
   open: boolean;
+  /** A small panel: folded, the button sits in the corner itself. */
+  small?: boolean;
+  /** Measures the minimap or its button, for the corner kept free of nodes. */
+  measure?: ((element: HTMLElement | null) => void) | undefined;
   onToggle: () => void;
 }) {
   const { t } = useI18n();
@@ -144,10 +150,15 @@ export function Minimap({
     canvas.current?.panTo(x, y);
   }
 
-  // Folding sits in the minimap's top right corner; folded, a short "Overview" button takes that
-  // same place (owner decision 2026-11-30). M does the same from the drawing.
+  // Folding sits in the minimap's top right corner; folded, a short "Minimap" button takes that
+  // place, in a small panel the corner itself (owner decision 2026-11-30). M does the same.
   return (
-    <div className="graph-minimap" data-open={open ? "" : undefined}>
+    <div
+      className="graph-minimap"
+      ref={measure}
+      data-open={open ? "" : undefined}
+      data-small={small ? "" : undefined}
+    >
       {open ? (
         <canvas
           ref={ref}

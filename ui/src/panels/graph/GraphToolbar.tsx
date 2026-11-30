@@ -33,8 +33,10 @@ export interface GraphToolbarProps {
   styleRules?: { count: number; open: boolean; toggle: () => void } | undefined;
   /** Tools after the others: the canvas tools and the export menu. */
   children?: ReactNode;
-  /** Measures the row, so the canvas tools in it can fold into "More" as it narrows. */
+  /** The row's element, so the canvas tools in it can fold into "More" as it narrows. */
   measure?: ((element: HTMLElement | null) => void) | undefined;
+  /** Even folded, the canvas tools do not fit: the row wraps as the last resort. */
+  wrap?: boolean;
 }
 
 /**
@@ -56,6 +58,7 @@ export function GraphToolbar({
   styleRules,
   children,
   measure,
+  wrap = false,
 }: GraphToolbarProps) {
   const { t } = useI18n();
   const directionId = useId();
@@ -68,6 +71,7 @@ export function GraphToolbar({
       role="group"
       aria-label={t("graph.toolbar", { title })}
       ref={measure}
+      data-wrap={wrap ? "" : undefined}
     >
       {drawable && layout !== null ? <LayoutMenu {...layout} /> : null}
       {drawable && direction !== null ? (

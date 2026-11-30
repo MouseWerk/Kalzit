@@ -201,6 +201,7 @@ describe("keys of a deferred area", () => {
       "panels/graph/canvas/Minimap.tsx",
       "panels/graph/canvas/SearchBox.tsx",
       "panels/graph/canvas/ToolStrip.tsx",
+      "panels/graph/canvas/RowTools.tsx",
       "panels/graph/canvas/QuickActions.tsx",
     ],
     graphSteps: [

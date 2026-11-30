@@ -56,6 +56,7 @@ import {
 } from "./canvas/Minimap";
 import { QuickBar, QuickSheet, useAnswerEscape, useQuickActions } from "./canvas/QuickActions";
 import { adopted, topProperty, topStep } from "./canvas/quickSteps";
+import { RowTools } from "./canvas/RowTools";
 import { SearchBox } from "./canvas/SearchBox";
 import { DEFAULT_SCOPE, type SearchHit, type SearchScope, searchGraph } from "./canvas/search";
 import {
@@ -69,7 +70,6 @@ import {
   shownCounts,
   withoutHidden,
 } from "./canvas/selection";
-import { NARROW_ROW_PX, TIGHT_ROW_PX, ToolStrip } from "./canvas/ToolStrip";
 import { useBoxSize } from "./canvas/useBoxSize";
 import { useHistory } from "./canvas/useHistory";
 import { useViewEdits } from "./canvas/useViewEdits";
@@ -1800,27 +1800,32 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     hoverTimer.current = setTimeout(() => setCard(target), CARD_DELAY_MS);
   }
 
+  // The panel's one toolbar row, which the canvas tools fold into as far as it needs (RowTools).
+  const [row, setRow] = useState<HTMLElement | null>(null);
+  const [rowWrap, setRowWrap] = useState(false);
   // The minimap starts folded in small panels (frame 6); M and its button switch it.
-  // The canvas tools share the panel's one toolbar row; as it narrows they move into "More".
-  const rowSize = useBoxSize();
-  const rowNarrow = rowSize.width > 0 && rowSize.width < NARROW_ROW_PX;
-  const rowTight = rowSize.width > 0 && rowSize.width < TIGHT_ROW_PX;
-  const minimapOpen =
-    minimap ??
-    !(
-      stageSize.width > 0 &&
-      (stageSize.width < MINIMAP_MIN_WIDTH || stageSize.height < MINIMAP_MIN_HEIGHT)
-    );
+  const minimapSmall =
+    stageSize.width > 0 &&
+    (stageSize.width < MINIMAP_MIN_WIDTH || stageSize.height < MINIMAP_MIN_HEIGHT);
+  const minimapOpen = minimap ?? !minimapSmall;
   const toolsSize = useBoxSize();
-  // No node is placed under the canvas tools (top left) or the open minimap (bottom right).
+  const minimapSize = useBoxSize();
+  // The folded minimap's button, for the corner kept free; the open minimap has its fixed size,
+  // so its measurement never lays the graph out again.
+  const foldedWidth = minimapOpen ? 0 : minimapSize.width;
+  const foldedHeight = minimapOpen ? 0 : minimapSize.height;
+  // No node is placed under the open search box (top left) or the minimap, open or folded to its
+  // button (bottom right).
   const keepOut = useMemo<KeepOut[]>(
     () => [
       { corner: "topLeft", width: toolsSize.width, height: toolsSize.height },
       ...(minimapOpen
         ? [{ corner: "bottomRight" as const, width: MINIMAP_WIDTH, height: MINIMAP_HEIGHT }]
-        : []),
+        : foldedWidth > 0
+          ? [{ corner: "bottomRight" as const, width: foldedWidth, height: foldedHeight }]
+          : []),
     ],
-    [toolsSize.width, toolsSize.height, minimapOpen],
+    [toolsSize.width, toolsSize.height, minimapOpen, foldedWidth, foldedHeight],
   );
   // The pinned nodes as the layouts read them (pinned.ts): a change of layout releases them.
   const releaseRef = useRef(releaseAll);
@@ -2368,32 +2373,30 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
         }
         onCloseGroups={open.size > 0 ? closeGroups : null}
         styleRules={panelStyle.button}
-        measure={rowSize.measure}
+        measure={setRow}
+        wrap={rowWrap}
       >
         {drawn ? (
-          <>
-            <span className="graph__toolbar-rule" aria-hidden="true" />
-            <ToolStrip
-              title={title}
-              tool={tool.name}
-              locked={tool.locked}
-              onTool={chooseTool}
-              searching={search !== null}
-              onSearch={() => (search === null ? openSearch() : setSearch(null))}
-              history={history.history}
-              onUndo={() => undo()}
-              onRedo={() => redo()}
-              onGoTo={(done) => {
-                history.goTo(done);
-                setAnnouncement(t("graphCanvas.announce.restored"));
-              }}
-              onZoom={(factor) => canvasRef.current?.zoom(factor)}
-              onFit={() => canvasRef.current?.reset()}
-              narrow={rowNarrow}
-              tight={rowTight}
-              disabled={palette === null}
-            />
-          </>
+          <RowTools
+            row={row}
+            onWrap={setRowWrap}
+            title={title}
+            tool={tool.name}
+            locked={tool.locked}
+            onTool={chooseTool}
+            searching={search !== null}
+            onSearch={() => (search === null ? openSearch() : setSearch(null))}
+            history={history.history}
+            onUndo={() => undo()}
+            onRedo={() => redo()}
+            onGoTo={(done) => {
+              history.goTo(done);
+              setAnnouncement(t("graphCanvas.announce.restored"));
+            }}
+            onZoom={(factor) => canvasRef.current?.zoom(factor)}
+            onFit={() => canvasRef.current?.reset()}
+            disabled={palette === null}
+          />
         ) : null}
         <GraphExport
           title={title}
@@ -2740,6 +2743,8 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
                 canvas={canvasRef}
                 ready={canvasReady}
                 open={minimapOpen}
+                small={minimapSmall}
+                measure={minimapSize.measure}
                 onToggle={() => setMinimap(!minimapOpen)}
               />
             </div>

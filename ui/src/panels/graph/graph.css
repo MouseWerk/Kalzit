@@ -19,6 +19,41 @@
     margin-inline-start: var(--space-ghost-pull);
   }
 
+  /* The canvas tools in the panel's toolbar row (RowTools.tsx); the hidden copies give only
+     their widths and never take room or scroll. */
+  .graph__row-tools {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .graph__row-tools-probe {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: 0;
+    block-size: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .graph__row-tools-probe > span {
+    display: block;
+    inline-size: max-content;
+  }
+
+  /* With the canvas tools the row stays one row: they fold into "More" instead; it wraps only
+     when even the folded tools do not fit. */
+  .graph__toolbar:has(.graph__row-tools):not([data-wrap]) {
+    flex-wrap: nowrap;
+  }
+
+  .graph__toolbar:has(.graph__row-tools):not([data-wrap]) > * {
+    flex-shrink: 0;
+  }
+
   /* A tool with an icon before its text: "Show all", "Explorer". */
   .graph__tool {
     display: inline-flex;
