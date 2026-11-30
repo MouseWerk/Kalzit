@@ -698,12 +698,22 @@ test.describe("Neo4j canvas interaction", () => {
     await expect(drawing.or(noWebgl)).toBeVisible({ timeout: STEP_MS });
     test.skip(await noWebgl.isVisible(), "this browser cannot draw graphs");
 
-    // The canvas tools lie on the canvas (Graph 0.8.1 board, decision 1).
-    const tools = customers.getByRole("group", {
+    // The canvas tools stand in the panel's one toolbar row (owner decision 2026-11-30), not on
+    // the canvas; the pointer is always there, the rest folds into "More" as the row narrows.
+    const row = customers.getByRole("group", {
+      name: t("graph.toolbar", { title: PANELS.customers }),
+      exact: true,
+    });
+    const tools = row.getByRole("group", {
       name: t("graphCanvas.tools", { title: PANELS.customers }),
       exact: true,
     });
-    await expect(tools.getByRole("button", { name: t("graph.zoomIn"), exact: true })).toBeVisible();
+    await expect(
+      tools.getByRole("button", { name: new RegExp(`^${t("graphCanvas.tool.pointer")}`) }),
+    ).toBeVisible();
+    await expect(
+      drawing.getByRole("group", { name: t("graphCanvas.tools", { title: PANELS.customers }) }),
+    ).toHaveCount(0);
 
     // Dragging Clara pins her where she is dropped; the server keeps it for this viewer.
     const clara = await drawnNode(customers, "Clara");

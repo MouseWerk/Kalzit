@@ -69,7 +69,7 @@ import {
   shownCounts,
   withoutHidden,
 } from "./canvas/selection";
-import { NARROW_CANVAS_PX, ToolStrip } from "./canvas/ToolStrip";
+import { NARROW_ROW_PX, TIGHT_ROW_PX, ToolStrip } from "./canvas/ToolStrip";
 import { useBoxSize } from "./canvas/useBoxSize";
 import { useHistory } from "./canvas/useHistory";
 import { useViewEdits } from "./canvas/useViewEdits";
@@ -1801,7 +1801,10 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
   }
 
   // The minimap starts folded in small panels (frame 6); M and its button switch it.
-  const narrow = stageSize.width > 0 && stageSize.width < NARROW_CANVAS_PX;
+  // The canvas tools share the panel's one toolbar row; as it narrows they move into "More".
+  const rowSize = useBoxSize();
+  const rowNarrow = rowSize.width > 0 && rowSize.width < NARROW_ROW_PX;
+  const rowTight = rowSize.width > 0 && rowSize.width < TIGHT_ROW_PX;
   const minimapOpen =
     minimap ??
     !(
@@ -2365,7 +2368,33 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
         }
         onCloseGroups={open.size > 0 ? closeGroups : null}
         styleRules={panelStyle.button}
+        measure={rowSize.measure}
       >
+        {drawn ? (
+          <>
+            <span className="graph__toolbar-rule" aria-hidden="true" />
+            <ToolStrip
+              title={title}
+              tool={tool.name}
+              locked={tool.locked}
+              onTool={chooseTool}
+              searching={search !== null}
+              onSearch={() => (search === null ? openSearch() : setSearch(null))}
+              history={history.history}
+              onUndo={() => undo()}
+              onRedo={() => redo()}
+              onGoTo={(done) => {
+                history.goTo(done);
+                setAnnouncement(t("graphCanvas.announce.restored"));
+              }}
+              onZoom={(factor) => canvasRef.current?.zoom(factor)}
+              onFit={() => canvasRef.current?.reset()}
+              narrow={rowNarrow}
+              tight={rowTight}
+              disabled={palette === null}
+            />
+          </>
+        ) : null}
         <GraphExport
           title={title}
           scene={drawn ? () => canvasRef.current?.scene() ?? null : null}
@@ -2662,25 +2691,6 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
               </div>
             ) : null}
             <div className="graph-canvas__tools" ref={toolsSize.measure}>
-              <ToolStrip
-                title={title}
-                tool={tool.name}
-                locked={tool.locked}
-                onTool={chooseTool}
-                searching={search !== null}
-                onSearch={() => (search === null ? openSearch() : setSearch(null))}
-                history={history.history}
-                onUndo={() => undo()}
-                onRedo={() => redo()}
-                onGoTo={(done) => {
-                  history.goTo(done);
-                  setAnnouncement(t("graphCanvas.announce.restored"));
-                }}
-                onZoom={(factor) => canvasRef.current?.zoom(factor)}
-                onFit={() => canvasRef.current?.reset()}
-                narrow={narrow}
-                disabled={palette === null}
-              />
               {search === null ? null : (
                 <SearchBox
                   query={search.query}

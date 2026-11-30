@@ -72,6 +72,14 @@
     background: var(--bg-surface);
   }
 
+  /* In the panel's toolbar row: part of the row, not a box of its own, and never wrapping. */
+  .graph__toolbar .graph-tools {
+    flex-wrap: nowrap;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
   .graph-tools .button[aria-pressed="true"] {
     background: var(--bg-active);
     color: var(--text);

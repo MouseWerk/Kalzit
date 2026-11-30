@@ -31,16 +31,18 @@ export interface GraphToolbarProps {
   onCloseGroups: (() => void) | null;
   /** The button "Stil" of the style rules (style/StyleSheet.tsx); absent where there is none. */
   styleRules?: { count: number; open: boolean; toggle: () => void } | undefined;
-  /** Tools after the others: the export menu. */
+  /** Tools after the others: the canvas tools and the export menu. */
   children?: ReactNode;
+  /** Measures the row, so the canvas tools in it can fold into "More" as it narrows. */
+  measure?: ((element: HTMLElement | null) => void) | undefined;
 }
 
 /**
  * The head of a graph panel (Graph board, frames 1 and 3; Graph 0.8.1 board, decision 1): the
  * layout as a button with a menu (network; Graph081 board, frame 12) or the direction
- * (hierarchy), Graph and Table as one segmented choice, and the explorer's switch. Zoom and
- * "Show all" lie on the canvas with the other canvas tools (canvas/ToolStrip.tsx). Pressed states
- * are a quiet neutral tint, never an accent.
+ * (hierarchy), Graph and Table as one segmented choice, and the explorer's switch; then, after a
+ * divider, the canvas tools (canvas/ToolStrip.tsx) and Export: one row (owner decision
+ * 2026-11-30). Pressed states are a quiet neutral tint, never an accent.
  */
 export function GraphToolbar({
   title,
@@ -53,6 +55,7 @@ export function GraphToolbar({
   onCloseGroups,
   styleRules,
   children,
+  measure,
 }: GraphToolbarProps) {
   const { t } = useI18n();
   const directionId = useId();
@@ -60,7 +63,12 @@ export function GraphToolbar({
     // A group, not role="toolbar" (which promises one Tab stop with arrow keys inside): each
     // control is its own Tab stop, as in the rest of the panel.
     // biome-ignore lint/a11y/useSemanticElements: a group of controls, not a field set
-    <div className="graph__toolbar" role="group" aria-label={t("graph.toolbar", { title })}>
+    <div
+      className="graph__toolbar"
+      role="group"
+      aria-label={t("graph.toolbar", { title })}
+      ref={measure}
+    >
       {drawable && layout !== null ? <LayoutMenu {...layout} /> : null}
       {drawable && direction !== null ? (
         <span className="graph__layout">
