@@ -197,10 +197,10 @@ export async function stagePage(page: Page): Promise<void> {
 }
 
 /**
- * Waits until the page stopped changing: requests done, fonts in, no busy region, and the
- * document quiet for a moment. The comparison itself then waits for two equal pictures.
+ * Waits until the page stopped changing: requests done, fonts in, and the document quiet for a
+ * moment.
  */
-export async function settle(page: Page): Promise<void> {
+export async function loaded(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle");
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -224,6 +224,16 @@ export async function settle(page: Page): Promise<void> {
         done();
       }
     });
+  });
+}
+
+/**
+ * Waits until the page stopped changing (loaded) and brings its scroll positions to whole pixels
+ * away from the end. The comparison itself then waits for two equal pictures.
+ */
+export async function settle(page: Page): Promise<void> {
+  await loaded(page);
+  await page.evaluate(() => {
     // Whole pixels for every scroll position: a page scrolled to a fraction of a pixel (a result
     // scrolled into view) drew fixed and sticky parts a pixel apart from run to run.
     for (const element of [document.scrollingElement, ...document.querySelectorAll("*")]) {
