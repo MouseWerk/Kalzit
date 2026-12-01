@@ -1476,8 +1476,6 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
   const timeKeys = useRef(timeSequence());
 
   function onStageKey(event: KeyboardEvent<HTMLDivElement>) {
-    // Back on the keyboard: the focus ring shows again (graph.css, `data-pointer`).
-    delete event.currentTarget.dataset.pointer;
     if (isComposingKey(event)) return;
     // The quick actions' keys (board Graph082, frame 20); Escape closes their answer first.
     if (quick !== null) {
@@ -2641,10 +2639,16 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
               aria-describedby={hintId}
               aria-busy={(explorer?.pending ?? null) !== null}
               onKeyDown={onStageKey}
-              // Working with the pointer on the drawing hides the keyboard's focus ring, which
-              // otherwise stayed around the drawing after a key such as Escape.
+              // A drawing focused with the pointer shows no focus ring, also after a key such as
+              // Escape, which made it a bright frame around the drawing in use; the ring comes
+              // back once the focus left the drawing and returns from the keyboard (graph.css).
               onPointerDown={(event) => {
                 event.currentTarget.dataset.pointer = "";
+              }}
+              onBlur={(event) => {
+                const next = event.relatedTarget;
+                if (next instanceof Node && event.currentTarget.contains(next)) return;
+                delete event.currentTarget.dataset.pointer;
               }}
             >
               <Probes />

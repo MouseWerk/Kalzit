@@ -212,5 +212,9 @@ test.describe("Explore result height and the graph's floating parts", () => {
     await page.mouse.click(box.x + 15, box.y + box.height - 15);
     await expect(stage).toBeFocused();
     await expect.poll(() => stage.evaluate((s) => getComputedStyle(s).outlineStyle)).toBe("none");
+    // A key after the click (Escape clears the selection) brings no bright frame back.
+    await page.keyboard.press("Escape");
+    await expect(stage).toBeFocused();
+    await expect.poll(() => stage.evaluate((s) => getComputedStyle(s).outlineStyle)).toBe("none");
   });
 });

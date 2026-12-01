@@ -182,12 +182,18 @@
   }
 
   /*
-   * The keyboard's focus ring, neutral; it goes once the pointer works on the drawing (and comes
-   * back with the next key), so it never stays as a bright frame around a drawing in use.
+   * The keyboard's focus ring, neutral and drawn inside the drawing, so the result's box never
+   * cuts it into lines along its edges. A drawing focused with the pointer shows none, also after
+   * a key such as Escape (Chromium then counts the focus as visible); it comes back when the focus
+   * reaches the drawing from the keyboard again (`data-pointer`, GraphPanel).
    */
-  .graph__stage:focus-visible:not([data-pointer]) {
+  .graph__stage:focus-visible {
     outline: var(--focus-outline);
-    outline-offset: var(--focus-ring-offset);
+    outline-offset: calc(var(--focus-ring-width) * -1);
+  }
+
+  .graph__stage[data-pointer]:focus-visible {
+    outline: none;
   }
 
   .graph__canvas {

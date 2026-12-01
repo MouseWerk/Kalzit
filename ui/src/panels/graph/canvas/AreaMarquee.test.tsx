@@ -84,6 +84,25 @@ describe("AreaMarquee", () => {
     expect(m.onFinish).not.toHaveBeenCalled();
   });
 
+  it("ends without selecting when the pointer leaves without a capture, and goes on with one", () => {
+    const m = marquee();
+    m.svg.hasPointerCapture = () => false;
+    m.drag([120, 90]);
+    fireEvent.pointerLeave(m.svg, { pointerId: 1, clientX: 450, clientY: 90 });
+    expect(m.frames()).toBe(0);
+    // The release outside arrives nowhere; a later move brings no frame back.
+    fireEvent.pointerMove(m.svg, { pointerId: 1, clientX: 100, clientY: 100 });
+    expect(m.frames()).toBe(0);
+
+    m.svg.hasPointerCapture = () => true;
+    m.drag([120, 90]);
+    fireEvent.pointerLeave(m.svg, { pointerId: 1, clientX: 450, clientY: 90 });
+    expect(m.frames()).toBe(1);
+    fireEvent.pointerUp(m.svg, { pointerId: 1, clientX: 450, clientY: 90 });
+    expect(m.frames()).toBe(0);
+    expect(m.onFinish).toHaveBeenCalledTimes(1);
+  });
+
   it("removes the lasso when it is released", () => {
     const m = marquee("lasso");
     m.drag([60, 60]);

@@ -4,8 +4,8 @@ import type { Area, AreaMode, Point } from "./selection";
 /**
  * The rectangle and the lasso drawn over the canvas, which gets no pointer meanwhile. The frame
  * exists only while a drag runs: it goes when the button is released (the area then selects),
- * and without selecting on Escape, when the pointer is cancelled or loses its capture, and when
- * the window loses the focus. Points stay inside the canvas, so the frame never reaches past it.
+ * and without selecting on Escape, when the pointer is cancelled or loses its capture, when it
+ * leaves the canvas without a capture, and when the window loses the focus. Points stay inside the canvas, so the frame never reaches past it.
  */
 export function AreaMarquee({
   tool,
@@ -105,6 +105,16 @@ export function AreaMarquee({
         onFinish(now.area, event.shiftKey ? "add" : event.altKey ? "remove" : "replace");
       }}
       onPointerCancel={() => {
+        drag.current = null;
+        setArea(null);
+      }}
+      onPointerLeave={(event) => {
+        // With the capture the drag goes on outside (the frame stays inside the canvas, above);
+        // without it (a browser that refused it) the release outside would never arrive here, so
+        // the drag ends without selecting when the pointer leaves.
+        const now = drag.current;
+        if (now === null || now.pointer !== event.pointerId) return;
+        if (event.currentTarget.hasPointerCapture?.(event.pointerId) === true) return;
         drag.current = null;
         setArea(null);
       }}
