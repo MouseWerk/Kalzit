@@ -46,7 +46,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
-    "@babel/core": "7.29.7",
+    "@babel/core": "8.1.4",
     "@biomejs/biome": "2.6.8",
     "@fontsource-variable/noto-sans": "5.2.10",
     "@fontsource-variable/noto-sans-mono": "5.2.10",
