@@ -26,6 +26,7 @@ The whole guide is also available [in German](de/README.md).
 | [Explore](explore.md) | Free queries per source kind (Cypher and GSQL included), the three result shapes, steps and graph steps, add to dashboard |
 | [Query languages for beginners](query-languages.md) | What each source holds, small read-only example queries per language (SQL, PromQL, Flux and InfluxQL, LogQL, Lucene and Query DSL, MongoDB pipelines, Cypher, GSQL), files and HTTP JSON, and how the time range and variables apply |
 | [Saved analyses](saved-analyses.md) | Saving Explore queries, the list under Explore, linked dashboard panels, versions and conflicts |
+| [Graph patterns](graph-patterns.md) | The pattern builder for Neo4j, Memgraph and TigerGraph, variables and pasted values, search templates, the schema as a graph and the query plan |
 | [Calculated fields and statistics](calculated-fields.md) | Analysis steps, the expression language, statistics, graph steps, with examples |
 | [Export](export.md) | CSV, JSON and Excel files, and their limits |
 | [Alerting](alerting.md) | Rules (stored query, reduce step, condition), the states, contact points (mail, webhook, Slack, Teams), notification policies with grouping, times and escalation, silences, history, the permissions and what people without access to a source see |

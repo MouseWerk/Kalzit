@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useI18n } from "../../i18n/i18n";
+import { templateParameters } from "../analyses/api";
 import type { LinkedAnalysis, LinkedPanel } from "./api";
 import { layoutSections, type PlacedPanel, panelValues, type Section } from "./layout";
 import {
@@ -87,11 +88,17 @@ export function resolvePanel(
     if (known !== undefined && known.linked === analysis) {
       return known.panel;
     }
-    const result = {
+    const result: PanelModel = {
       ...panel,
       targets: analysis.model.targets,
       transformations: analysis.model.steps,
     };
+    // A search template's parameters go with the drawn panel, so a draft run binds and types its
+    // inputs as the server does (`withTemplateInputs`); they are never stored (`storedModel`).
+    const parameters = templateParameters(analysis.model);
+    if (parameters.length > 0) {
+      result.templateParameters = parameters;
+    }
     resolvedAnalyses.set(panel, { linked: analysis, panel: result });
     return result;
   }

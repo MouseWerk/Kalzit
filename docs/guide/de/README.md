@@ -25,6 +25,7 @@ Bezeichnungen sind so geschrieben, wie die deutsche Oberfläche sie zeigt.
 | [Explore](explore.md) | Freie Abfragen je Datenquellen-Typ (auch Cypher und GSQL), die drei Datenformen, Schritte und Graph-Schritte, zum Dashboard hinzufügen |
 | [Abfragesprachen für Einsteiger](query-languages.md) | Was jede Datenquelle enthält, kleine lesende Beispielabfragen je Sprache (SQL, PromQL, Flux und InfluxQL, LogQL, Lucene und JSON-DSL, MongoDB-Pipelines, Cypher, GSQL), Dateien und HTTP-JSON, und wie Zeitraum und Variablen wirken |
 | [Auswertungen](saved-analyses.md) | Abfragen aus Explore speichern, die Liste unter Explore, verknüpfte Dashboard-Panels, Versionen und Konflikte |
+| [Graph-Muster](graph-patterns.md) | Der Muster-Baukasten für Neo4j, Memgraph und TigerGraph, Variablen und eingefügte Werte, Suchvorlagen, das Schema als Graph und der Abfrageplan |
 | [Berechnete Felder und Statistik](calculated-fields.md) | Auswertungsschritte, die Ausdruckssprache, Statistik, Graph-Schritte, mit Beispielen |
 | [Export](export.md) | CSV-, JSON- und Excel-Dateien und ihre Grenzen |
 | [Alerting](alerting.md) | Regeln (gespeicherte Abfrage, Reduzieren, Bedingung), die Zustände, Kontaktpunkte (Mail, Webhook, Slack, Teams), Richtlinien mit Gruppieren, Zeiten und Eskalation, Stummschaltungen, Verlauf, die Rechte und was Personen ohne Zugriff auf eine Quelle sehen |

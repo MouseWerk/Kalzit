@@ -6,6 +6,7 @@
 import { de as deStart } from "./de";
 import deApps from "./de/apps.json";
 import deGraphCanvas from "./de/graphCanvas.json";
+import deGraphPatterns from "./de/graphPatterns.json";
 import deGraphSteps from "./de/graphSteps.json";
 import deGraphStyle from "./de/graphStyle.json";
 import deHandbook from "./de/handbook.json";
@@ -18,6 +19,7 @@ import deTraces from "./de/traces.json";
 import { en as enStart } from "./en";
 import enApps from "./en/apps.json";
 import enGraphCanvas from "./en/graphCanvas.json";
+import enGraphPatterns from "./en/graphPatterns.json";
 import enGraphSteps from "./en/graphSteps.json";
 import enGraphStyle from "./en/graphStyle.json";
 import enHandbook from "./en/handbook.json";
@@ -41,6 +43,7 @@ export const de = {
   ...deGraphSteps,
   ...deHandbook,
   ...deMap,
+  ...deGraphPatterns,
 };
 export const en = {
   ...enStart,
@@ -55,4 +58,5 @@ export const en = {
   ...enGraphSteps,
   ...enHandbook,
   ...enMap,
+  ...enGraphPatterns,
 };
