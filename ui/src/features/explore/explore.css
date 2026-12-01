@@ -178,7 +178,7 @@
     color: var(--text-muted);
   }
 
-  /* The result grows to the bottom of the page (in Explore's main column and on a saved analysis). */
+  /* The result grows to the bottom of Explore's main column (on a desktop, the page's bottom). */
   .explore__result {
     display: flex;
     flex: 1 0 auto;

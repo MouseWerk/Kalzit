@@ -3,9 +3,11 @@
    * The canvas of a graph panel with its tools (Graph 0.8.1 board, frames 1 to 7): the drawing,
    * the tool strip top left, the hidden list, the selection bar and the minimap at the bottom.
    * Everything over the drawing is a quiet raised surface; pressed and selected states are a
-   * neutral tint with text weight, never an accent, a ring or a bar.
+   * neutral tint with text weight, never an accent, a ring or a bar. The canvas is a container
+   * of its own, so the bottom row follows the drawing's width, also beside a details sheet.
    */
   .graph-canvas {
+    container: graph-canvas / inline-size;
     position: relative;
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -51,7 +53,7 @@
     pointer-events: none;
   }
 
-  @container (max-width: 40rem) {
+  @container graph-canvas (max-width: 40rem) {
     .graph-canvas__bottom {
       grid-template-columns: minmax(0, 1fr) auto;
     }

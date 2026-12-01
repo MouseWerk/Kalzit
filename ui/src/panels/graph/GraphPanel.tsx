@@ -54,6 +54,7 @@ import {
   MINIMAP_WIDTH,
   Minimap,
 } from "./canvas/Minimap";
+import { usePointerFocusMark } from "./canvas/pointerFocus";
 import { QuickBar, QuickSheet, useAnswerEscape, useQuickActions } from "./canvas/QuickActions";
 import { adopted, topProperty, topStep } from "./canvas/quickSteps";
 import { RowTools } from "./canvas/RowTools";
@@ -1474,6 +1475,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
 
   // Follows "t" sequences, so their second key reaches the time range (keys.ts).
   const timeKeys = useRef(timeSequence());
+  const pointerFocus = usePointerFocusMark();
 
   function onStageKey(event: KeyboardEvent<HTMLDivElement>) {
     if (isComposingKey(event)) return;
@@ -2640,16 +2642,8 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
               aria-busy={(explorer?.pending ?? null) !== null}
               onKeyDown={onStageKey}
               // A drawing focused with the pointer shows no focus ring, also after a key such as
-              // Escape, which made it a bright frame around the drawing in use; the ring comes
-              // back once the focus left the drawing and returns from the keyboard (graph.css).
-              onPointerDown={(event) => {
-                event.currentTarget.dataset.pointer = "";
-              }}
-              onBlur={(event) => {
-                const next = event.relatedTarget;
-                if (next instanceof Node && event.currentTarget.contains(next)) return;
-                delete event.currentTarget.dataset.pointer;
-              }}
+              // Escape; from the keyboard it shows the ring (canvas/pointerFocus.ts).
+              {...pointerFocus}
             >
               <Probes />
               {palette === null ? null : (

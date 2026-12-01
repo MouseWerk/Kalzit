@@ -40,9 +40,11 @@ export function AreaMarquee({
     setArea(next);
   };
 
-  // Escape and a window that loses the focus end the drag without selecting.
+  // Escape and a window that loses the focus end the drag without selecting; the listeners are
+  // added once per drag, not on every move.
+  const active = area !== null;
   useEffect(() => {
-    if (area === null) return;
+    if (!active) return;
     const cancel = () => {
       drag.current = null;
       setArea(null);
@@ -59,7 +61,7 @@ export function AreaMarquee({
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("blur", cancel);
     };
-  }, [area]);
+  }, [active]);
 
   const clamped = (event: PointerEvent<SVGSVGElement>): Point => {
     const [x, y] = pointOf(event);

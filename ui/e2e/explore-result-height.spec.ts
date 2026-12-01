@@ -220,4 +220,45 @@ test.describe("Explore result height and the graph's floating parts", () => {
     await expect(stage).toBeFocused();
     await expect.poll(() => stage.evaluate((s) => getComputedStyle(s).outlineStyle)).toBe("none");
   });
+
+  test("the keyboard brings the drawing's neutral ring back, inside its edges, and buttons inside keep theirs", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await signInOwner(page);
+    const { result, stage } = await drawnResult(page, sourceName);
+    await stage.scrollIntoViewIfNeeded();
+    const ring = (target: Locator) =>
+      target.evaluate((s) => {
+        const style = getComputedStyle(s);
+        return { style: style.outlineStyle, offset: Number.parseFloat(style.outlineOffset) };
+      });
+    const tabUntil = async (target: Locator, key: "Tab" | "Shift+Tab") => {
+      for (let i = 0; i < 40; i += 1) {
+        if (await target.evaluate((s) => s === document.activeElement)) return;
+        await page.keyboard.press(key);
+      }
+      throw new Error(`${key} never reached the element`);
+    };
+
+    // Tab from the graph's tools into the drawing: the neutral ring, drawn inside its edges.
+    const rect = result.getByRole("button", { name: t("graphCanvas.tool.rect"), exact: true });
+    await rect.focus();
+    await tabUntil(stage, "Tab");
+    await expect.poll(() => ring(stage)).toEqual({ style: "solid", offset: expect.any(Number) });
+    expect((await ring(stage)).offset).toBeLessThan(0);
+
+    // A click hides it; Tab away and Shift+Tab back brings it again.
+    const box = await boxOf(stage);
+    await page.mouse.click(box.x + 15, box.y + box.height - 15);
+    await expect(stage).toBeFocused();
+    await expect.poll(async () => (await ring(stage)).style).toBe("none");
+    await page.keyboard.press("Tab");
+    await expect(stage).not.toBeFocused();
+    // The next stop, a button inside the drawing (the minimap's fold) or after it, has its ring.
+    const next = page.locator(":focus");
+    await expect.poll(async () => (await ring(next)).style).toBe("solid");
+    await tabUntil(stage, "Shift+Tab");
+    await expect.poll(async () => (await ring(stage)).style).toBe("solid");
+  });
 });

@@ -1,8 +1,9 @@
 @layer components {
   /* Graph panels: network, hierarchy and path. */
 
+  /* Named: the canvas is a container of its own (canvas.css), so these queries name this one. */
   .graph {
-    container-type: inline-size;
+    container: graph / inline-size;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -184,17 +185,13 @@
   /*
    * The keyboard's focus ring, neutral and drawn inside the drawing, so the result's box never
    * cuts it into lines along its edges. A drawing focused with the pointer shows none, also after
-   * a key such as Escape (Chromium then counts the focus as visible); it comes back when the focus
-   * reaches the drawing from the keyboard again (`data-pointer`, GraphPanel).
+   * a key such as Escape (Chromium then counts the focus as visible): it carries
+   * `data-pointer-focus` (canvas/pointerFocus.ts), which the base focus rule leaves out as well.
+   * The mark sits on the drawing alone, so the buttons inside it keep their ring.
    */
-  .graph__stage:focus-visible {
+  .graph__stage:focus-visible:not([data-pointer-focus]) {
     outline: var(--focus-outline);
     outline-offset: calc(var(--focus-ring-width) * -1);
-  }
-
-  /* The ring is the focus token's own; on a drawing in pointer use that token draws nothing. */
-  .graph__stage[data-pointer] {
-    --focus-outline: none;
   }
 
   .graph__canvas {
@@ -1000,7 +997,7 @@
   }
 
   /* Below 640 px of panel width the sheet lies over the drawing instead of beside it. */
-  @container (max-width: 40rem) {
+  @container graph (max-width: 40rem) {
     .graph__body {
       position: relative;
       grid-template-columns: minmax(0, 1fr);
@@ -1025,7 +1022,7 @@
   }
 
   /* Too narrow for both: the sheet's own actions stand in for the bar until it closes. */
-  @container (max-width: 28rem) {
+  @container graph (max-width: 28rem) {
     .graph__body:has(> .graph__details) .graph-canvas__bottom {
       visibility: hidden;
     }
