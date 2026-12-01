@@ -102,7 +102,8 @@ test.describe("Explore result height and the graph's floating parts", () => {
       await page.setViewportSize(viewport);
       await signInOwner(page);
       const { result, stage } = await drawnResult(page, sourceName);
-      const panel = result.getByRole("tabpanel").filter({ has: stage });
+      // The result tab's box (the Inspect tab's is hidden and has no role then).
+      const panel = result.getByRole("tabpanel");
       // The page fits the window: nothing to scroll, and the result's box ends at the main area's
       // bottom padding instead of after a fixed 24rem.
       const main = page.locator("#main");
@@ -146,10 +147,12 @@ test.describe("Explore result height and the graph's floating parts", () => {
       await stage.scrollIntoViewIfNeeded();
 
       // The quick actions sit inside the selection bar (board Graph082, frame 8).
-      const selection = result.getByRole("group", {
-        name: t("graphCanvas.selection.bar"),
-        exact: true,
-      });
+      // The floating bar, not the selection's section in the side sheet (same name).
+      const selection = result
+        .getByRole("group", { name: t("graphCanvas.selection.bar"), exact: true })
+        .filter({
+          has: page.getByRole("group", { name: t("graphCanvas.quick.bar"), exact: true }),
+        });
       await expect(selection).toBeVisible();
       const quick = selection.getByRole("group", { name: t("graphCanvas.quick.bar"), exact: true });
       await expect(
