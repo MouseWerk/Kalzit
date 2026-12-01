@@ -670,6 +670,11 @@
     gap: var(--space-1);
   }
 
+  /* The note after saving, below the template's inputs in the panel editor. */
+  .pattern-template__note {
+    margin: 0 0 var(--space-3);
+  }
+
   .pattern-about {
     display: grid;
     align-content: start;

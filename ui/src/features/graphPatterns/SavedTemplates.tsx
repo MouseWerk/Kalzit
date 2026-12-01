@@ -231,7 +231,7 @@ export function TemplatePanelInputs({
         </tbody>
       </table>
       {afterSave ? (
-        <p className="field__hint panel-editor__note" role="status">
+        <p className="field__hint pattern-template__note" role="status">
           {t("graphPatterns.slot.afterSave")}
         </p>
       ) : null}
