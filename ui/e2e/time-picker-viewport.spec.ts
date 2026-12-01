@@ -53,7 +53,11 @@ async function checkWidths(page: Page, language: Language) {
 
 /** The open picker's box, its button's top and bottom, and the window's size. */
 function measure(page: Page) {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
+    // After two frames: the picker's placement follows its button within them.
+    await new Promise<void>((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => done())),
+    );
     const rect = document.querySelector(".time-picker")?.getBoundingClientRect();
     const anchor = document.querySelector(".time-picker__button")?.getBoundingClientRect();
     return {
@@ -82,14 +86,29 @@ async function checkHeightChange(page: Page, language: Language) {
   await page.setViewportSize({ width: 1024, height: 200 });
   await expect(dialog).toBeVisible();
   // The page settles after the resize (the dashboard's header gets compact and moves the
-  // button up); the picker follows within two frames.
+  // button up); the picker follows within two frames. Settled: two samples in a row alike, and
+  // the picker in the window, beside its button.
+  let previous = "";
+  let settled: Awaited<ReturnType<typeof measure>> | null = null;
   await expect
-    .poll(async () => {
-      const now = await measure(page);
-      return now.bottom <= now.buttonTop || now.top >= now.buttonBottom;
-    })
-    .toBe(true);
-  const boxes = await measure(page);
+    .poll(
+      async () => {
+        const now = await measure(page);
+        const same = JSON.stringify(now) === previous;
+        previous = JSON.stringify(now);
+        const fits =
+          now.top >= 0 &&
+          now.bottom <= now.height &&
+          now.left >= 0 &&
+          now.right <= now.width &&
+          (now.bottom <= now.buttonTop || now.top >= now.buttonBottom);
+        settled = same && fits ? now : null;
+        return settled === null ? `not settled: ${previous}` : "settled";
+      },
+      { message: "the picker settles inside the window, beside its button" },
+    )
+    .toBe("settled");
+  const boxes = settled ?? (await measure(page));
   const at = `open, 1024x768 to 1024x200: ${JSON.stringify(boxes)}`;
   test.info().annotations.push({ type: "768 to 200", description: JSON.stringify(boxes) });
   expect(boxes.top, at).toBeGreaterThanOrEqual(0);
