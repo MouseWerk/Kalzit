@@ -1,6 +1,5 @@
 import type { Page } from "@playwright/test";
-import { t } from "./support/i18n";
-import { selectOption } from "./support/select";
+import { type Language, t } from "./support/i18n";
 import { expect, signInOwner, test } from "./support/test";
 
 /**
@@ -17,9 +16,9 @@ const VIEWPORTS = [
 ];
 
 /** Opens the picker at each width and checks it lies in the window with its search usable. */
-async function checkWidths(page: Page) {
+async function checkWidths(page: Page, language: Language) {
   const button = page.locator(".time-picker__button").first();
-  const dialog = page.getByRole("dialog", { name: t("dashboards.time.title") });
+  const dialog = page.getByRole("dialog", { name: t("dashboards.time.title", {}, language) });
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
     await expect(button).toBeVisible();
@@ -41,7 +40,7 @@ async function checkWidths(page: Page) {
     expect(box.top, at).toBeGreaterThanOrEqual(0);
     expect(box.right, at).toBeLessThanOrEqual(box.width);
     expect(box.bottom, at).toBeLessThanOrEqual(box.height);
-    const search = dialog.getByRole("searchbox", { name: t("toolbar.time.search") });
+    const search = dialog.getByRole("searchbox", { name: t("toolbar.time.search", {}, language) });
     await expect(search).toBeInViewport({ ratio: 1 });
     await search.focus();
     await expect(search).toBeFocused();
@@ -52,25 +51,35 @@ async function checkWidths(page: Page) {
   }
 }
 
-for (const colorScheme of ["light", "dark"] as const) {
-  test.describe(`${colorScheme} theme`, () => {
-    test.use({ colorScheme });
+// Both themes in both languages: the longer German labels move the button further left.
+const VARIANTS = [
+  { colorScheme: "light", locale: "en-US", language: "en" },
+  { colorScheme: "dark", locale: "de-DE", language: "de" },
+  { colorScheme: "light", locale: "de-DE", language: "de" },
+  { colorScheme: "dark", locale: "en-US", language: "en" },
+] as const;
+
+for (const variant of VARIANTS) {
+  test.describe(`${variant.colorScheme} theme, ${variant.language}`, () => {
+    test.use({ colorScheme: variant.colorScheme, locale: variant.locale });
 
     test("the time range picker stays inside the window on a dashboard", async ({
       page,
       world,
     }) => {
-      await signInOwner(page);
+      await signInOwner(page, variant.language);
       await page.goto(`/dashboards/${world.dashboardId}`);
       await expect(page.getByRole("group", { name: "Sales" })).toBeVisible();
-      await checkWidths(page);
+      await checkWidths(page, variant.language);
     });
 
     test("the time range picker stays inside the window in Explore", async ({ page, world }) => {
-      await signInOwner(page);
-      await page.goto("/explore");
-      await selectOption(page.getByLabel(t("explore.datasource")), { label: world.sourceName });
-      await checkWidths(page);
+      await signInOwner(page, variant.language);
+      await page.goto(`/explore?source=${world.sourceId}`);
+      await expect(
+        page.getByLabel(t("explore.datasource", {}, variant.language)).first(),
+      ).toBeVisible();
+      await checkWidths(page, variant.language);
     });
   });
 }
