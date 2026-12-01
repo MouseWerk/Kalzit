@@ -1243,7 +1243,7 @@ export function PanelBody({
   }
   const failed = stepsRun.failed;
   return (
-    <div className="panel-content">
+    <div className="panel-content" data-sizing={plugin.sizing}>
       {errorList}
       {failed === undefined ? null : (
         <p className="panel-error panel-error--partial">

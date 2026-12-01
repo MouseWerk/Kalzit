@@ -278,6 +278,7 @@ function CardEditor({ options, onChange }: PanelEditorProps<CardOptions>) {
 
 export const documentCardPanel: PanelPlugin<CardOptions> = {
   type: "document",
+  sizing: "content",
   name: "documents.panels.card",
   description: "documents.describe.card",
   Preview: DocumentCardPreview,

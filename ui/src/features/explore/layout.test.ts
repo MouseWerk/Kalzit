@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { PANELS } from "../../panels/registry";
 import { parseCss } from "../../test/cssParse";
 
 /**
@@ -42,5 +43,18 @@ describe("panel body layout outside dashboards", () => {
       property: "flex-direction",
       value: "column",
     });
+  });
+
+  it("sizes the results that list their content by that content, and drawings by the room", () => {
+    // Content-sized panels end their box after the content (no empty frame below a short table);
+    // the others draw into the room and fill it.
+    const content = PANELS.filter((panel) => panel.sizing === "content").map((p) => p.type);
+    expect(content.sort()).toEqual(["document", "documents", "table", "text", "trace"]);
+    expect(read("features/dashboards/PanelCard.tsx")).toContain(
+      'className="panel-content" data-sizing={plugin.sizing}',
+    );
+    const css = read("features/explore/explore.css");
+    expect(css).toContain('.panel-content[data-sizing="content"]');
+    expect(css).toContain("contain: size;");
   });
 });

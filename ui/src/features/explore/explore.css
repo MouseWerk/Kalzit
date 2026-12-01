@@ -178,7 +178,17 @@
     color: var(--text-muted);
   }
 
-  /* The result grows to the bottom of Explore's main column (on a desktop, the page's bottom). */
+  /*
+   * The result takes the room left in Explore's main column or on a saved analysis, down to the
+   * page's bottom on a desktop, never less than --size-result (below that the page scrolls). How
+   * its box uses that room depends on what it shows:
+   * - a drawing (a graph, a chart, a map, XY: any panel that draws into the room it gets) fills
+   *   it;
+   * - a result sized by its content (a table, documents, a trace, text, logs, the inspector, a
+   *   message) is as tall as that content, at most the room, and scrolls inside beyond it: no
+   *   empty frame below a short table;
+   * - a result that is only an error is as tall as the message.
+   */
   .explore__result {
     display: flex;
     flex: 1 0 auto;
@@ -186,10 +196,6 @@
     gap: var(--space-3);
   }
 
-  /*
-   * The result's box takes the rest of the result's height, never less than --size-result; what
-   * is taller (a long table) scrolls inside it.
-   */
   .explore__panel {
     flex: 1 1 0;
     min-height: var(--size-result);
@@ -200,9 +206,56 @@
     overflow: auto;
   }
 
-  /* A trace needs room for its waterfall and the span beside it. */
-  .explore__panel:has(> .panel-content .trace, > .trace) {
+  /*
+   * Sized by its content. The result takes exactly the room: its own content never counts toward
+   * the page's height (size containment), so a long table does not grow the page. The box keeps to
+   * its content within that room; the column down to the table's own scroller shrinks with it,
+   * so the table renders only the rows in view and scrolls inside.
+   */
+  .explore__result:has(
+      > .explore__panel:not([hidden]) > .panel-content[data-sizing="content"],
+      > .explore__panel:not([hidden]) > :is(.text-panel, .logs, .inspect, .explore__project)
+    ) {
+    flex: 1 1 0;
+    min-height: var(--size-result);
+    contain: size;
+  }
+
+  /* A trace may take more room than a table: its waterfall and the span beside it. */
+  .explore__result:has(> .explore__panel:not([hidden]) > .panel-content .trace) {
     min-height: min(42rem, calc(100dvh - var(--space-16)));
+  }
+
+  .explore__panel:has(
+      > .panel-content[data-sizing="content"],
+      > :is(.text-panel, .logs, .inspect, .explore__project)
+    ) {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .explore__panel > .panel-content[data-sizing="content"],
+  .explore__panel > .panel-content[data-sizing="content"] > .panel-content__viz,
+  .explore__panel > .panel-content[data-sizing="content"] > .panel-content__viz > * {
+    flex: 0 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+
+  .explore__panel > .panel-content[data-sizing="content"] > .panel-content__viz {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /*
+   * A trace's parts share a dashboard panel's height from a basis of 0; here they take their
+   * content's height, so the waterfall shows all its rows (and the span beside it) up to the
+   * room, then the trace scrolls inside.
+   */
+  .explore__panel > .panel-content[data-sizing="content"] :is(.trace-body, .trace-main, .trace-grid) {
+    flex-basis: auto;
   }
 
   /* A result that is only an error is as tall as the message, not an empty chart's frame. */

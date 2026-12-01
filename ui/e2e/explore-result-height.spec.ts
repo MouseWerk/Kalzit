@@ -8,7 +8,9 @@ import { fillQuery } from "./support/ui";
 
 /**
  * Explore's result takes the room the window leaves below the query, down to the bottom of the
- * main area, instead of a fixed 24rem box; and the graph's floating parts (the selection bar with
+ * main area, instead of a fixed 24rem box: a drawing (the graph) fills it, a result sized by its
+ * content (a table) is as tall as its content, at most that room, and scrolls inside beyond it.
+ * The graph's floating parts (the selection bar with
  * its quick actions, the minimap, the answer of "Most important nodes") never cover each other.
  */
 
@@ -260,5 +262,113 @@ test.describe("Explore result height and the graph's floating parts", () => {
     await expect.poll(async () => (await ring(next)).style).toBe("solid");
     await tabUntil(stage, "Shift+Tab");
     await expect.poll(async () => (await ring(stage)).style).toBe("solid");
+  });
+});
+
+/**
+ * How far the result's box reaches past its content: its padding and border, and nothing more
+ * (no empty frame below a short table).
+ */
+async function slack(panel: Locator): Promise<number> {
+  return panel.evaluate((box) => {
+    const content = box.querySelector(".panel-content");
+    const style = getComputedStyle(box);
+    const frame =
+      Number.parseFloat(style.paddingTop) +
+      Number.parseFloat(style.paddingBottom) +
+      Number.parseFloat(style.borderTopWidth) +
+      Number.parseFloat(style.borderBottomWidth);
+    const inner = content === null ? 0 : content.getBoundingClientRect().height;
+    return box.getBoundingClientRect().height - inner - frame;
+  });
+}
+
+const SHORT_TABLE =
+  "SELECT region, ROUND(SUM(amount)) AS total FROM sales WHERE $__timeFilter(ts) GROUP BY region ORDER BY region";
+const LONG_TABLE = "SELECT ts, region, amount FROM sales WHERE $__timeFilter(ts) ORDER BY ts";
+
+test.describe("a result sized by its content", () => {
+  async function analysis(sourceId: string, sql: string): Promise<string> {
+    const owner = await Api.owner();
+    try {
+      return await owner.createAnalysis({
+        schemaVersion: 1,
+        title: unique("Umsatz je Region"),
+        timeRange: { from: "now-6h", to: "now" },
+        targets: [{ refId: "A", datasourceId: sourceId, query: { sql } }],
+        steps: [],
+        visualization: { type: "table", options: {} },
+      });
+    } finally {
+      await owner.dispose();
+    }
+  }
+
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 2560, height: 1440 },
+  ]) {
+    test(`a short table's box ends after its rows, in Explore and on a saved analysis, at ${viewport.width}x${viewport.height}`, async ({
+      page,
+      world,
+    }) => {
+      await page.setViewportSize(viewport);
+      await signInOwner(page);
+
+      // Explore: four rows of a table, no empty frame below them.
+      await page.goto("/explore", { timeout: STEP_MS });
+      await selectOption(
+        page.getByLabel(t("explore.datasource")),
+        { label: world.sourceName },
+        { timeout: STEP_MS },
+      );
+      await fillQuery(page, SHORT_TABLE.replace(" WHERE $__timeFilter(ts)", ""));
+      await page.getByRole("button", { name: t("explore.run") }).click();
+      let result = page.getByRole("region", { name: t("explore.result") });
+      await expect(result.getByText("West", { exact: true }).first()).toBeVisible({
+        timeout: STEP_MS,
+      });
+      let panel = result.getByRole("tabpanel");
+      await expect.poll(() => slack(panel)).toBeLessThanOrEqual(2);
+
+      // A saved analysis of the same table.
+      const id = await analysis(world.sourceId, SHORT_TABLE);
+      await page.goto(`/explore/saved/${id}`, { timeout: STEP_MS });
+      result = page.getByRole("region", { name: t("explore.result") });
+      await expect(result.getByText("West", { exact: true }).first()).toBeVisible({
+        timeout: STEP_MS,
+      });
+      panel = result.locator(".explore__panel");
+      await expect.poll(() => slack(panel)).toBeLessThanOrEqual(2);
+    });
+  }
+
+  test("a long table is capped at the room there is and scrolls inside", async ({
+    page,
+    world,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await signInOwner(page);
+    const id = await analysis(world.sourceId, LONG_TABLE);
+    await page.goto(`/explore/saved/${id}`, { timeout: STEP_MS });
+    const result = page.getByRole("region", { name: t("explore.result") });
+    await expect(result.getByRole("table")).toBeVisible({ timeout: STEP_MS });
+    const panel = result.locator(".explore__panel");
+    const main = page.locator("#main");
+    // The page does not grow with the rows: the box ends within the main area, which does not
+    // scroll, and the table scrolls inside it with only the rows in view drawn.
+    await expect
+      .poll(async () => {
+        const [box, area] = await Promise.all([boxOf(panel), boxOf(main)]);
+        return area.y + area.height - (box.y + box.height);
+      })
+      .toBeGreaterThanOrEqual(0);
+    expect(await main.evaluate((m) => m.scrollHeight <= m.clientHeight + 1)).toBe(true);
+    // The table's own scroller (panels/table: `.vt`).
+    const scroller = result.locator(".vt");
+    expect(
+      await scroller.evaluate((s) => ({ scrolls: s.scrollHeight > s.clientHeight + 1 })),
+    ).toEqual({ scrolls: true });
+    expect(await result.getByRole("row").count()).toBeLessThan(100);
   });
 });
