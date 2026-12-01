@@ -6,6 +6,7 @@ import { baselineDir } from "./baselines";
 import { SCREENS, type Screen } from "./screens";
 import { readSeed, type Seed } from "./seed";
 import {
+  loaded,
   noteUnplaced,
   STATE_FILE,
   settle,
@@ -65,6 +66,11 @@ async function shoot(screen: Screen, page: Page, seed: Seed) {
     await screen.prepare?.(tab);
     await tab.emulateMedia({ colorScheme: theme });
     await tab.goto(screen.path(seed));
+    // The page loads completely before the screen's steps: a click scrolls its target into view,
+    // and on a page still growing below it (a list or settings card not yet loaded) that scroll
+    // stops at the end the page had at that moment, so the picture showed a different part of
+    // the page from run to run. Nothing scrolls the page back once the rest has loaded.
+    await loaded(tab);
     await screen.ready(tab, seed, "en");
     await settle(tab);
     noteUnplaced(
