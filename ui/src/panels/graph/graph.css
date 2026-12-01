@@ -186,12 +186,18 @@
    * The keyboard's focus ring, neutral and drawn inside the drawing, so the result's box never
    * cuts it into lines along its edges. A drawing focused with the pointer shows none, also after
    * a key such as Escape (Chromium then counts the focus as visible): it carries
-   * `data-pointer-focus` (canvas/pointerFocus.ts), which the base focus rule leaves out as well.
-   * The mark sits on the drawing alone, so the buttons inside it keep their ring.
+   * `data-pointer-focus` (canvas/pointerFocus.ts), and the focus token draws nothing on it. The
+   * token changes only while the drawing itself has the focus, so no button inside it inherits
+   * that; the mark goes when the focus leaves the drawing.
    */
-  .graph__stage:focus-visible:not([data-pointer-focus]) {
+  .graph__stage:focus-visible {
     outline: var(--focus-outline);
     outline-offset: calc(var(--focus-ring-width) * -1);
+  }
+
+  .graph__stage[data-pointer-focus]:focus-visible {
+    --focus-outline: none;
+    outline: var(--focus-outline);
   }
 
   .graph__canvas {
