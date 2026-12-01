@@ -192,8 +192,9 @@
     outline-offset: calc(var(--focus-ring-width) * -1);
   }
 
-  .graph__stage[data-pointer]:focus-visible {
-    outline: none;
+  /* The ring is the focus token's own; on a drawing in pointer use that token draws nothing. */
+  .graph__stage[data-pointer] {
+    --focus-outline: none;
   }
 
   .graph__canvas {

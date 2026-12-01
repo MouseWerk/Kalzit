@@ -1,5 +1,7 @@
 import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { isComposingKey } from "../../../lib/ime";
 import type { Area, AreaMode, Point } from "./selection";
+import "./canvas.css";
 
 /**
  * The rectangle and the lasso drawn over the canvas, which gets no pointer meanwhile. The frame
@@ -46,7 +48,7 @@ export function AreaMarquee({
       setArea(null);
     };
     const key = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (isComposingKey(event) || event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
       cancel();
