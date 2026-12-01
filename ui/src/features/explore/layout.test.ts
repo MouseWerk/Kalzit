@@ -49,12 +49,34 @@ describe("panel body layout outside dashboards", () => {
     // Content-sized panels end their box after the content (no empty frame below a short table);
     // the others draw into the room and fill it.
     const content = PANELS.filter((panel) => panel.sizing === "content").map((p) => p.type);
-    expect(content.sort()).toEqual(["document", "documents", "table", "text", "trace"]);
+    expect(content.sort()).toEqual([
+      "document",
+      "documents",
+      "path",
+      "schema",
+      "table",
+      "text",
+      "trace",
+    ]);
     expect(read("features/dashboards/PanelCard.tsx")).toContain(
       'className="panel-content" data-sizing={plugin.sizing}',
     );
     const css = read("features/explore/explore.css");
     expect(css).toContain('.panel-content[data-sizing="content"]');
     expect(css).toContain("contain: size;");
+    // The tab panels sit in a box of their own, beside the bar and the summary, on both pages.
+    expect(read("features/explore/ExplorePage.tsx")).toContain('className="explore__panels"');
+    expect(read("features/analyses/AnalysisViewPage.tsx")).toContain('className="explore__panels"');
+    // The cap and the containment hold on a desktop only; on a phone the page scrolls.
+    const desktop = css.slice(
+      css.indexOf("@media screen and (width > 48rem) {", css.indexOf(".explore__panel {")),
+    );
+    expect(desktop).toContain("contain: size;");
+    expect(
+      css.slice(
+        0,
+        css.indexOf("@media screen and (width > 48rem) {", css.indexOf(".explore__panel {")),
+      ),
+    ).not.toContain("contain: size;");
   });
 });

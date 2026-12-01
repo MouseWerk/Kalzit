@@ -1622,184 +1622,192 @@ function Explore({
                 ) : null}
               </div>
               {summary.card}
-              {/* Every tab's panel exists, so every aria-controls points at an element. */}
-              {tabNames
-                .filter((name) => name !== "inspect")
-                .map((name) => (
-                  <div
-                    key={name}
-                    className="explore__panel"
-                    role="tabpanel"
-                    id={`${tabsId}-${name}`}
-                    aria-labelledby={`${tabsId}-${name}-tab`}
-                    hidden={view !== name}
-                  >
-                    {view !== name ? null : name === "logs" && logDocuments !== undefined ? (
-                      <LogsView
-                        key={submitted.datasourceId}
-                        kind={submittedKind ?? ""}
-                        datasourceId={submitted.datasourceId}
-                        documents={logDocuments}
-                        range={{ from: submitted.from, to: submitted.to }}
-                        volume={logsVolume.answer}
-                        query={submitted.datasourceId === datasource.id ? query : submitted.query}
-                        timeField={timeFieldOf(submitted.query)}
-                        draftPending={pendingText[submitted.datasourceId] === true}
-                        onQuery={
-                          submitted.datasourceId === datasource.id
-                            ? (next) => {
-                                // The filter joins the query in the editor, visibly, and runs.
-                                setFilterError(null);
-                                setQueries((all) => ({ ...all, [datasource.id]: next }));
-                                run(range, next);
-                              }
-                            : undefined
-                        }
-                        onOrder={
-                          submittedKind === "loki" && submitted.datasourceId === datasource.id
-                            ? (order) => {
-                                // More lines than loaded: Loki answers the oldest going forward.
-                                // Built from the query that was run, never from an unrun draft.
-                                const { direction: _old, ...rest } = parseLokiQuery(
-                                  submitted.query,
-                                );
-                                const next =
-                                  order === "oldest"
-                                    ? { ...rest, direction: "forward" as const }
-                                    : rest;
-                                setQueries((all) => ({ ...all, [datasource.id]: next }));
-                                setRange(submitted.range);
-                                run(submitted.range, next);
-                              }
-                            : undefined
-                        }
-                        sourceOrder={
-                          submittedKind === "loki" &&
-                          parseLokiQuery(submitted.query).direction === "forward"
-                            ? "oldest"
-                            : "newest"
-                        }
-                        onRange={(from, to) => {
-                          const next = {
-                            from: new Date(from).toISOString(),
-                            to: new Date(to).toISOString(),
-                          };
-                          setRange(next);
-                          run(next);
-                        }}
-                      />
-                    ) : tableWaits ? (
-                      <div className="explore__project">
-                        <p>{t("explore.table.lead")}</p>
-                        <button
-                          type="button"
-                          className="button button--secondary"
-                          disabled={topFields.length === 0}
-                          onClick={() =>
-                            setSteps((all) =>
-                              asSteps(
-                                withProjection(all, REF_ID, {
-                                  columns: topFields.map((path) => ({ path })),
-                                }),
-                              ),
-                            )
-                          }
-                        >
-                          {t("explore.table.project")}
-                        </button>
-                      </div>
-                    ) : (
-                      <PanelHostContext
-                        value={traceHost === undefined ? { orgId } : { orgId, traces: traceHost }}
-                      >
-                        <PanelBody
-                          panel={viewPanel}
-                          title={t("explore.result")}
-                          range={
-                            moving && live.at !== undefined && live.at > submitted.to
-                              ? { from: live.at - length, to: live.at }
-                              : { from: submitted.from, to: submitted.to }
-                          }
-                          pending={result.isPending}
-                          error={result.error}
-                          onRetry={() => void result.refetch()}
-                          fetching={result.isFetching}
-                          outcomes={outcomes}
-                          revision={`${submitted.run}:${current.pages.length}:${result.dataUpdatedAt}`}
-                          onFilter={
-                            isMongoQuery(submitted.query) &&
+              {/*
+                The tab panels in a box of their own: the bar, the summary, "load more" and the
+                hints above and below take their natural height, the box the rest (explore.css).
+              */}
+              <div className="explore__panels">
+                {/* Every tab's panel exists, so every aria-controls points at an element. */}
+                {tabNames
+                  .filter((name) => name !== "inspect")
+                  .map((name) => (
+                    <div
+                      key={name}
+                      className="explore__panel"
+                      role="tabpanel"
+                      id={`${tabsId}-${name}`}
+                      aria-labelledby={`${tabsId}-${name}-tab`}
+                      hidden={view !== name}
+                    >
+                      {view !== name ? null : name === "logs" && logDocuments !== undefined ? (
+                        <LogsView
+                          key={submitted.datasourceId}
+                          kind={submittedKind ?? ""}
+                          datasourceId={submitted.datasourceId}
+                          documents={logDocuments}
+                          range={{ from: submitted.from, to: submitted.to }}
+                          volume={logsVolume.answer}
+                          query={submitted.datasourceId === datasource.id ? query : submitted.query}
+                          timeField={timeFieldOf(submitted.query)}
+                          draftPending={pendingText[submitted.datasourceId] === true}
+                          onQuery={
                             submitted.datasourceId === datasource.id
-                              ? (_refId, path, value) => {
-                                  // The filter joins the query in the editor (the one that gave this
-                                  // result, or the draft typed since) as a visible $match stage, and runs.
-                                  // Text that does not parse, in the query or still in a field, is never
-                                  // replaced: the filter waits for it.
-                                  if (pendingText[datasource.id] === true) {
-                                    setFilterError(t("documents.filter.refused.draft"));
-                                    return;
-                                  }
-                                  const added = addMatch(parseMongoQuery(query), path, value);
-                                  if ("refused" in added) {
-                                    setFilterError(t(`documents.filter.refused.${added.refused}`));
-                                    return;
-                                  }
+                              ? (next) => {
+                                  // The filter joins the query in the editor, visibly, and runs.
                                   setFilterError(null);
-                                  setQueries((current) => ({
-                                    ...current,
-                                    [datasource.id]: added.query,
-                                  }));
-                                  run(range, added.query);
+                                  setQueries((all) => ({ ...all, [datasource.id]: next }));
+                                  run(range, next);
                                 }
                               : undefined
                           }
-                          distribution={{
-                            // Over the whole result of the run shown, in the database; each run
-                            // asks again, loading more pages does not.
-                            identity: JSON.stringify([
-                              submitted.datasourceId,
-                              submitted.query,
-                              submitted.range,
-                            ]),
-                            manual: submitted.run,
-                            run: (_refId, ask, signal) => {
-                              const timeRange = { from: submitted.from, to: submitted.to };
-                              return fetchDistribution(
-                                orgId,
-                                {
-                                  datasourceId: submitted.datasourceId,
-                                  query: submitted.query,
-                                  timeRange,
-                                  intervalMs: intervalFor(timeRange),
-                                  variables: {},
-                                  ...ask,
-                                },
-                                signal,
-                              );
-                            },
+                          onOrder={
+                            submittedKind === "loki" && submitted.datasourceId === datasource.id
+                              ? (order) => {
+                                  // More lines than loaded: Loki answers the oldest going forward.
+                                  // Built from the query that was run, never from an unrun draft.
+                                  const { direction: _old, ...rest } = parseLokiQuery(
+                                    submitted.query,
+                                  );
+                                  const next =
+                                    order === "oldest"
+                                      ? { ...rest, direction: "forward" as const }
+                                      : rest;
+                                  setQueries((all) => ({ ...all, [datasource.id]: next }));
+                                  setRange(submitted.range);
+                                  run(submitted.range, next);
+                                }
+                              : undefined
+                          }
+                          sourceOrder={
+                            submittedKind === "loki" &&
+                            parseLokiQuery(submitted.query).direction === "forward"
+                              ? "oldest"
+                              : "newest"
+                          }
+                          onRange={(from, to) => {
+                            const next = {
+                              from: new Date(from).toISOString(),
+                              to: new Date(to).toISOString(),
+                            };
+                            setRange(next);
+                            run(next);
                           }}
-                          stepsRun={viewPanel === panel ? stepsRun : undefined}
-                          kindOf={(id) => list.find((source) => source.id === id)?.kind}
                         />
-                      </PanelHostContext>
-                    )}
-                  </div>
-                ))}
-              <div
-                className="explore__panel"
-                role="tabpanel"
-                id={`${tabsId}-inspect`}
-                aria-labelledby={`${tabsId}-inspect-tab`}
-                hidden={view !== "inspect"}
-              >
-                {view === "inspect" ? (
-                  <Inspect
-                    outcomes={
-                      logsVolume.outcome === undefined
-                        ? outcomes
-                        : [...outcomes, logsVolume.outcome]
-                    }
-                  />
-                ) : null}
+                      ) : tableWaits ? (
+                        <div className="explore__project">
+                          <p>{t("explore.table.lead")}</p>
+                          <button
+                            type="button"
+                            className="button button--secondary"
+                            disabled={topFields.length === 0}
+                            onClick={() =>
+                              setSteps((all) =>
+                                asSteps(
+                                  withProjection(all, REF_ID, {
+                                    columns: topFields.map((path) => ({ path })),
+                                  }),
+                                ),
+                              )
+                            }
+                          >
+                            {t("explore.table.project")}
+                          </button>
+                        </div>
+                      ) : (
+                        <PanelHostContext
+                          value={traceHost === undefined ? { orgId } : { orgId, traces: traceHost }}
+                        >
+                          <PanelBody
+                            panel={viewPanel}
+                            title={t("explore.result")}
+                            range={
+                              moving && live.at !== undefined && live.at > submitted.to
+                                ? { from: live.at - length, to: live.at }
+                                : { from: submitted.from, to: submitted.to }
+                            }
+                            pending={result.isPending}
+                            error={result.error}
+                            onRetry={() => void result.refetch()}
+                            fetching={result.isFetching}
+                            outcomes={outcomes}
+                            revision={`${submitted.run}:${current.pages.length}:${result.dataUpdatedAt}`}
+                            onFilter={
+                              isMongoQuery(submitted.query) &&
+                              submitted.datasourceId === datasource.id
+                                ? (_refId, path, value) => {
+                                    // The filter joins the query in the editor (the one that gave this
+                                    // result, or the draft typed since) as a visible $match stage, and runs.
+                                    // Text that does not parse, in the query or still in a field, is never
+                                    // replaced: the filter waits for it.
+                                    if (pendingText[datasource.id] === true) {
+                                      setFilterError(t("documents.filter.refused.draft"));
+                                      return;
+                                    }
+                                    const added = addMatch(parseMongoQuery(query), path, value);
+                                    if ("refused" in added) {
+                                      setFilterError(
+                                        t(`documents.filter.refused.${added.refused}`),
+                                      );
+                                      return;
+                                    }
+                                    setFilterError(null);
+                                    setQueries((current) => ({
+                                      ...current,
+                                      [datasource.id]: added.query,
+                                    }));
+                                    run(range, added.query);
+                                  }
+                                : undefined
+                            }
+                            distribution={{
+                              // Over the whole result of the run shown, in the database; each run
+                              // asks again, loading more pages does not.
+                              identity: JSON.stringify([
+                                submitted.datasourceId,
+                                submitted.query,
+                                submitted.range,
+                              ]),
+                              manual: submitted.run,
+                              run: (_refId, ask, signal) => {
+                                const timeRange = { from: submitted.from, to: submitted.to };
+                                return fetchDistribution(
+                                  orgId,
+                                  {
+                                    datasourceId: submitted.datasourceId,
+                                    query: submitted.query,
+                                    timeRange,
+                                    intervalMs: intervalFor(timeRange),
+                                    variables: {},
+                                    ...ask,
+                                  },
+                                  signal,
+                                );
+                              },
+                            }}
+                            stepsRun={viewPanel === panel ? stepsRun : undefined}
+                            kindOf={(id) => list.find((source) => source.id === id)?.kind}
+                          />
+                        </PanelHostContext>
+                      )}
+                    </div>
+                  ))}
+                <div
+                  className="explore__panel"
+                  role="tabpanel"
+                  id={`${tabsId}-inspect`}
+                  aria-labelledby={`${tabsId}-inspect-tab`}
+                  hidden={view !== "inspect"}
+                >
+                  {view === "inspect" ? (
+                    <Inspect
+                      outcomes={
+                        logsVolume.outcome === undefined
+                          ? outcomes
+                          : [...outcomes, logsVolume.outcome]
+                      }
+                    />
+                  ) : null}
+                </div>
               </div>
               {nextCursor === undefined ? null : (
                 <div className="explore__more">

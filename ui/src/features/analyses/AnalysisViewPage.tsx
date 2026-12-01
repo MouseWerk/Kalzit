@@ -231,37 +231,39 @@ function AnalysisView({
         aria-label={t("explore.result")}
         aria-busy={result.isFetching}
       >
-        <div className="explore__panel">
-          {timeRange === null ? null : (
-            <PanelHostContext value={{ orgId }}>
-              <PanelBody
-                panel={panel}
-                title={analysis.title}
-                range={timeRange}
-                pending={result.isPending}
-                error={result.error}
-                onRetry={() => void result.refetch()}
-                fetching={result.isFetching}
-                outcomes={paged.outcomes}
-                revision={`${result.dataUpdatedAt}:${paged.pageCount}`}
-                more={paged.more}
-                kindOf={kindOf}
-                distribution={panelDistribution(
-                  {
-                    orgId,
-                    dashboardId: "",
-                    panel,
-                    range: timeRange,
-                    variables: {},
-                    source: "stored",
-                    manual: run,
-                    route: { kind: "analysis", analysisId: analysis.id },
-                  },
-                  kindOf,
-                )}
-              />
-            </PanelHostContext>
-          )}
+        <div className="explore__panels">
+          <div className="explore__panel">
+            {timeRange === null ? null : (
+              <PanelHostContext value={{ orgId }}>
+                <PanelBody
+                  panel={panel}
+                  title={analysis.title}
+                  range={timeRange}
+                  pending={result.isPending}
+                  error={result.error}
+                  onRetry={() => void result.refetch()}
+                  fetching={result.isFetching}
+                  outcomes={paged.outcomes}
+                  revision={`${result.dataUpdatedAt}:${paged.pageCount}`}
+                  more={paged.more}
+                  kindOf={kindOf}
+                  distribution={panelDistribution(
+                    {
+                      orgId,
+                      dashboardId: "",
+                      panel,
+                      range: timeRange,
+                      variables: {},
+                      source: "stored",
+                      manual: run,
+                      route: { kind: "analysis", analysisId: analysis.id },
+                    },
+                    kindOf,
+                  )}
+                />
+              </PanelHostContext>
+            )}
+          </div>
         </div>
       </section>
     </div>

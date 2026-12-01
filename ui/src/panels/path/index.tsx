@@ -27,6 +27,7 @@ export function parsePathOptions(stored: unknown): PathOptions {
 /** Shortest paths and other paths as readable sequences (docs/PLAN.md, "Pfad-Panel"). */
 export const pathPanel: PanelPlugin<PathOptions> = {
   type: "path",
+  sizing: "content",
   name: "graph.panels.path",
   description: "panels.describe.path",
   shapes: ["graph"],

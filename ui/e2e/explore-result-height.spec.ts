@@ -1,4 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
+import type { Span } from "../src/api/generated/shapes";
+import { checkoutSpans, TRACE_ID, TRACE_START } from "../src/panels/trace/test/fixture";
 import { Api, unique } from "./support/api";
 import { t } from "./support/i18n";
 import { selectOption } from "./support/select";
@@ -304,9 +306,33 @@ test.describe("a result sized by its content", () => {
     }
   }
 
+  /** Runs a SQL query on the fixture's source in Explore and waits for the table. */
+  async function exploreTable(page: Page, sourceName: string, sql: string): Promise<Locator> {
+    await page.goto("/explore", { timeout: STEP_MS });
+    await selectOption(
+      page.getByLabel(t("explore.datasource")),
+      { label: sourceName },
+      { timeout: STEP_MS },
+    );
+    await fillQuery(page, sql);
+    await page.getByRole("button", { name: t("explore.run") }).click();
+    const result = page.getByRole("region", { name: t("explore.result") });
+    await expect(result.locator(".vt")).toBeVisible({ timeout: STEP_MS });
+    return result;
+  }
+
+  /** Whether the table's own scroller (panels/table: `.vt`) scrolls, and how many rows it drew. */
+  async function tableScroll(result: Locator): Promise<{ scrolls: boolean; rows: number }> {
+    return result.locator(".vt").evaluate((s) => ({
+      scrolls: s.scrollHeight > s.clientHeight + 1,
+      rows: s.querySelectorAll("tr").length,
+    }));
+  }
+
   for (const viewport of [
     { width: 1280, height: 720 },
     { width: 2560, height: 1440 },
+    { width: 375, height: 812 },
   ]) {
     test(`a short table's box ends after its rows, in Explore and on a saved analysis, at ${viewport.width}x${viewport.height}`, async ({
       page,
@@ -315,21 +341,16 @@ test.describe("a result sized by its content", () => {
       await page.setViewportSize(viewport);
       await signInOwner(page);
 
-      // Explore: four rows of a table, no empty frame below them.
-      await page.goto("/explore", { timeout: STEP_MS });
-      await selectOption(
-        page.getByLabel(t("explore.datasource")),
-        { label: world.sourceName },
-        { timeout: STEP_MS },
+      // Explore: four rows of a table, all drawn, no empty frame below them.
+      let result = await exploreTable(
+        page,
+        world.sourceName,
+        SHORT_TABLE.replace(" WHERE $__timeFilter(ts)", ""),
       );
-      await fillQuery(page, SHORT_TABLE.replace(" WHERE $__timeFilter(ts)", ""));
-      await page.getByRole("button", { name: t("explore.run") }).click();
-      let result = page.getByRole("region", { name: t("explore.result") });
-      await expect(result.getByText("West", { exact: true }).first()).toBeVisible({
-        timeout: STEP_MS,
-      });
+      await expect(result.getByText("West", { exact: true }).first()).toBeVisible();
       let panel = result.getByRole("tabpanel");
       await expect.poll(() => slack(panel)).toBeLessThanOrEqual(2);
+      expect((await tableScroll(result)).scrolls).toBe(false);
 
       // A saved analysis of the same table.
       const id = await analysis(world.sourceId, SHORT_TABLE);
@@ -340,21 +361,22 @@ test.describe("a result sized by its content", () => {
       });
       panel = result.locator(".explore__panel");
       await expect.poll(() => slack(panel)).toBeLessThanOrEqual(2);
+      expect((await tableScroll(result)).scrolls).toBe(false);
     });
   }
 
-  test("a long table is capped at the room there is and scrolls inside", async ({
+  test("a long table is capped at the room there is and scrolls inside, on a saved analysis and in Explore", async ({
     page,
     world,
   }) => {
     await page.setViewportSize({ width: 1600, height: 1000 });
     await signInOwner(page);
+    const main = page.locator("#main");
     const id = await analysis(world.sourceId, LONG_TABLE);
     await page.goto(`/explore/saved/${id}`, { timeout: STEP_MS });
-    const result = page.getByRole("region", { name: t("explore.result") });
-    await expect(result.getByRole("table")).toBeVisible({ timeout: STEP_MS });
+    let result = page.getByRole("region", { name: t("explore.result") });
+    await expect(result.locator(".vt")).toBeVisible({ timeout: STEP_MS });
     const panel = result.locator(".explore__panel");
-    const main = page.locator("#main");
     // The page does not grow with the rows: the box ends within the main area, which does not
     // scroll, and the table scrolls inside it with only the rows in view drawn.
     await expect
@@ -364,11 +386,138 @@ test.describe("a result sized by its content", () => {
       })
       .toBeGreaterThanOrEqual(0);
     expect(await main.evaluate((m) => m.scrollHeight <= m.clientHeight + 1)).toBe(true);
-    // The table's own scroller (panels/table: `.vt`).
-    const scroller = result.locator(".vt");
-    expect(
-      await scroller.evaluate((s) => ({ scrolls: s.scrollHeight > s.clientHeight + 1 })),
-    ).toEqual({ scrolls: true });
-    expect(await result.getByRole("row").count()).toBeLessThan(100);
+    let scroll = await tableScroll(result);
+    expect(scroll.scrolls).toBe(true);
+    expect(scroll.rows).toBeLessThan(100);
+
+    // Explore: the same, below the query.
+    result = await exploreTable(
+      page,
+      world.sourceName,
+      LONG_TABLE.replace(" WHERE $__timeFilter(ts)", ""),
+    );
+    scroll = await tableScroll(result);
+    expect(scroll.scrolls).toBe(true);
+    expect(scroll.rows).toBeLessThan(100);
+
+    // Something tall above the box (an AI summary takes its own height there; a stand-in in the
+    // same place here) leaves the box its least height, and nothing covers it.
+    const remPx = await page.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+    );
+    await page.evaluate(() => {
+      const panels = document.querySelector(".explore__panels");
+      const card = document.createElement("section");
+      card.className = "card";
+      card.dataset.testid = "summary-stand-in";
+      card.style.blockSize = "40rem";
+      panels?.parentElement?.insertBefore(card, panels);
+    });
+    const tab = result.getByRole("tabpanel");
+    await expect.poll(async () => (await boxOf(tab)).height).toBeGreaterThanOrEqual(24 * remPx - 1);
+    const [card, box] = await Promise.all([
+      boxOf(page.locator("[data-testid=summary-stand-in]")),
+      boxOf(tab),
+    ]);
+    expect(card.y + card.height).toBeLessThanOrEqual(box.y + 1);
+    expect((await tableScroll(result)).scrolls).toBe(true);
+  });
+
+  test("on a phone a long table keeps its natural height up to one screen, and the page scrolls", async ({
+    page,
+    world,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signInOwner(page);
+    const result = await exploreTable(
+      page,
+      world.sourceName,
+      LONG_TABLE.replace(" WHERE $__timeFilter(ts)", ""),
+    );
+    const tab = result.getByRole("tabpanel");
+    const remPx = await page.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+    );
+    await expect.poll(async () => (await boxOf(tab)).height).toBeLessThanOrEqual(812);
+    // Not the least height of a desktop result: about one screen tall.
+    expect((await boxOf(tab)).height).toBeGreaterThan(24 * remPx);
+    const scroll = await tableScroll(result);
+    expect(scroll.scrolls).toBe(true);
+    expect(scroll.rows).toBeLessThan(100);
+    const pageScrolls = await page.evaluate(() => {
+      const root = document.scrollingElement;
+      return root !== null && root.scrollHeight > window.innerHeight + 1;
+    });
+    expect(pageScrolls).toBe(true);
+  });
+
+  test("a trace of hundreds of spans scrolls in its waterfall, drawing only the rows in view", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await signInOwner(page);
+    const owner = await Api.owner();
+    let sourceId: string;
+    try {
+      sourceId = await owner.createSource(unique("Tempo"), "tempo", {
+        url: "http://127.0.0.1:3200",
+      });
+    } finally {
+      await owner.dispose();
+    }
+    // The source has no Tempo behind it: the page gets a trace of 612 spans.
+    const spans: Span[] = checkoutSpans();
+    const root = spans[0]?.spanId ?? "";
+    const template = spans[2] as Span;
+    for (let i = 0; i < 600; i += 1) {
+      spans.push({
+        ...template,
+        spanId: (i + 1).toString(16).padStart(16, "0"),
+        parentSpanId: root,
+        operation: `step ${i}`,
+        start: TRACE_START + i * 1000,
+        duration: 900,
+      });
+    }
+    await page.route(/\/api\/orgs\/[^/]+\/query$/, (route) => {
+      const body = route.request().postDataJSON() as { queries: { refId: string }[] };
+      const refId = body.queries[0]?.refId ?? "A";
+      const trace = { traceId: TRACE_ID, spans };
+      return route.fulfill({
+        json: { results: { [refId]: { result: { shape: "trace", trace } } } },
+      });
+    });
+    await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
+    await page
+      .getByRole("group", { name: t("traces.query.mode") })
+      .getByRole("button", { name: t("traces.query.traceId"), exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: t("traces.query.traceId"), exact: true })
+      .fill(TRACE_ID);
+    await page.getByRole("button", { name: t("explore.run") }).click();
+    const grid = page.getByRole("treegrid", { name: t("explore.result") });
+    await expect(grid.getByRole("row").nth(3)).toBeVisible({ timeout: STEP_MS });
+
+    // The waterfall is the scroller, not the trace around it, and draws a window of rows.
+    const state = await page.locator(".trace-grid").evaluate((g) => ({
+      scrolls: g.scrollHeight > g.clientHeight + 1,
+      rows: g.querySelectorAll(".trace-row").length,
+    }));
+    expect(state.scrolls).toBe(true);
+    expect(state.rows).toBeLessThan(200);
+
+    // The keyboard walks past the fold: the waterfall follows the focused row.
+    await grid.getByRole("row").nth(2).focus();
+    for (let i = 0; i < 40; i += 1) await page.keyboard.press("ArrowDown");
+    const inView = await page.evaluate(() => {
+      const row = document.activeElement;
+      const scroller = document.querySelector(".trace-grid");
+      if (row === null || scroller === null || !scroller.contains(row)) return false;
+      const r = row.getBoundingClientRect();
+      const g = scroller.getBoundingClientRect();
+      return r.top >= g.top - 1 && r.bottom <= g.bottom + 1 && scroller.scrollTop > 0;
+    });
+    expect(inView).toBe(true);
   });
 });
