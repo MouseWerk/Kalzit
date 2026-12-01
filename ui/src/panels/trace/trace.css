@@ -10,6 +10,9 @@
    * back by the margin, leaves the focus rings of the controls at its edges their room.
    */
   .trace {
+    /* The waterfall body's least height: the overview and a few rows (also in explore.css). */
+    --trace-body-least: 9rem;
+
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -373,7 +376,7 @@
   .trace-body {
     container-type: inline-size;
     display: flex;
-    flex: 1 0 9rem;
+    flex: 1 0 var(--trace-body-least);
     gap: var(--space-3);
     min-height: 0;
     position: relative;

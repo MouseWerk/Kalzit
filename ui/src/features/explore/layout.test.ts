@@ -72,6 +72,13 @@ describe("panel body layout outside dashboards", () => {
       css.indexOf("@media screen and (width > 48rem) {", css.indexOf(".explore__panel {")),
     );
     expect(desktop).toContain("contain: size;");
+    // On the tab panels' box, not on the whole result (its bar and summary keep their height).
+    const box = desktop.indexOf(".explore__panels:has(");
+    expect(box).toBeGreaterThanOrEqual(0);
+    expect(box).toBeLessThan(desktop.indexOf("contain: size;"));
+    expect(desktop.slice(0, desktop.indexOf("contain: size;"))).not.toContain(
+      ".explore__result:has(",
+    );
     expect(
       css.slice(
         0,

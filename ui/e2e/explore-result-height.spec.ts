@@ -445,77 +445,93 @@ test.describe("a result sized by its content", () => {
     expect(pageScrolls).toBe(true);
   });
 
-  test("a trace of hundreds of spans scrolls in its waterfall, drawing only the rows in view", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1600, height: 1000 });
-    await signInOwner(page);
-    const owner = await Api.owner();
-    let sourceId: string;
-    try {
-      sourceId = await owner.createSource(unique("Tempo"), "tempo", {
-        url: "http://127.0.0.1:3200",
+  for (const viewport of [
+    { width: 1600, height: 1000 },
+    { width: 375, height: 812 },
+  ]) {
+    test(`a trace of hundreds of spans scrolls in its waterfall, drawing only the rows in view, at ${viewport.width}x${viewport.height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await signInOwner(page);
+      const owner = await Api.owner();
+      let sourceId: string;
+      try {
+        sourceId = await owner.createSource(unique("Tempo"), "tempo", {
+          url: "http://127.0.0.1:3200",
+        });
+      } finally {
+        await owner.dispose();
+      }
+      // The source has no Tempo behind it: the page gets a trace of 612 spans.
+      const spans: Span[] = checkoutSpans();
+      const root = spans[0]?.spanId ?? "";
+      const template = spans[2] as Span;
+      for (let i = 0; i < 600; i += 1) {
+        spans.push({
+          ...template,
+          spanId: (i + 1).toString(16).padStart(16, "0"),
+          parentSpanId: root,
+          operation: `step ${i}`,
+          start: TRACE_START + i * 1000,
+          duration: 900,
+        });
+      }
+      await page.route(/\/api\/orgs\/[^/]+\/query$/, (route) => {
+        const body = route.request().postDataJSON() as { queries: { refId: string }[] };
+        const refId = body.queries[0]?.refId ?? "A";
+        const trace = { traceId: TRACE_ID, spans };
+        return route.fulfill({
+          json: { results: { [refId]: { result: { shape: "trace", trace } } } },
+        });
       });
-    } finally {
-      await owner.dispose();
-    }
-    // The source has no Tempo behind it: the page gets a trace of 612 spans.
-    const spans: Span[] = checkoutSpans();
-    const root = spans[0]?.spanId ?? "";
-    const template = spans[2] as Span;
-    for (let i = 0; i < 600; i += 1) {
-      spans.push({
-        ...template,
-        spanId: (i + 1).toString(16).padStart(16, "0"),
-        parentSpanId: root,
-        operation: `step ${i}`,
-        start: TRACE_START + i * 1000,
-        duration: 900,
-      });
-    }
-    await page.route(/\/api\/orgs\/[^/]+\/query$/, (route) => {
-      const body = route.request().postDataJSON() as { queries: { refId: string }[] };
-      const refId = body.queries[0]?.refId ?? "A";
-      const trace = { traceId: TRACE_ID, spans };
-      return route.fulfill({
-        json: { results: { [refId]: { result: { shape: "trace", trace } } } },
-      });
-    });
-    // Its schema (the labels a search offers), also answered here.
-    await page.route(/\/api\/orgs\/[^/]+\/datasources\/[^/]+\/schema$/, (route) =>
-      route.fulfill({ json: { kind: "labels", labels: ["resource.service.name"], values: {} } }),
-    );
-    await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
-    await page
-      .getByRole("group", { name: t("traces.query.mode") })
-      .getByRole("button", { name: t("traces.query.traceId"), exact: true })
-      .click();
-    await page
-      .getByRole("textbox", { name: t("traces.query.traceId"), exact: true })
-      .fill(TRACE_ID);
-    await page.getByRole("button", { name: t("explore.run") }).click();
-    const grid = page.getByRole("treegrid", { name: t("explore.result") });
-    await expect(grid.getByRole("row").nth(3)).toBeVisible({ timeout: STEP_MS });
+      // Its schema (the labels a search offers), also answered here.
+      await page.route(/\/api\/orgs\/[^/]+\/datasources\/[^/]+\/schema$/, (route) =>
+        route.fulfill({ json: { kind: "labels", labels: ["resource.service.name"], values: {} } }),
+      );
+      await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
+      await page
+        .getByRole("group", { name: t("traces.query.mode") })
+        .getByRole("button", { name: t("traces.query.traceId"), exact: true })
+        .click();
+      await page
+        .getByRole("textbox", { name: t("traces.query.traceId"), exact: true })
+        .fill(TRACE_ID);
+      await page.getByRole("button", { name: t("explore.run") }).click();
+      const grid = page.getByRole("treegrid", { name: t("explore.result") });
+      await expect(grid.getByRole("row").nth(3)).toBeVisible({ timeout: STEP_MS });
 
-    // The waterfall is the scroller, not the trace around it, and draws a window of rows.
-    const state = await page.locator(".trace-grid").evaluate((g) => ({
-      scrolls: g.scrollHeight > g.clientHeight + 1,
-      rows: g.querySelectorAll(".trace-row").length,
-    }));
-    expect(state.scrolls).toBe(true);
-    expect(state.rows).toBeLessThan(200);
+      // The waterfall is the scroller, not the trace around it, and draws a window of rows.
+      const state = await page.locator(".trace-grid").evaluate((g) => ({
+        scrolls: g.scrollHeight > g.clientHeight + 1,
+        rows: g.querySelectorAll(".trace-row").length,
+      }));
+      expect(state.scrolls).toBe(true);
+      expect(state.rows).toBeLessThan(200);
 
-    // The keyboard walks past the fold: the waterfall follows the focused row.
-    await grid.getByRole("row").nth(2).focus();
-    for (let i = 0; i < 40; i += 1) await page.keyboard.press("ArrowDown");
-    const inView = await page.evaluate(() => {
-      const row = document.activeElement;
-      const scroller = document.querySelector(".trace-grid");
-      if (row === null || scroller === null || !scroller.contains(row)) return false;
-      const r = row.getBoundingClientRect();
-      const g = scroller.getBoundingClientRect();
-      return r.top >= g.top - 1 && r.bottom <= g.bottom + 1 && scroller.scrollTop > 0;
+      // The trace's box is at most the window's height; on a phone the page scrolls past it.
+      const tab = page.getByRole("region", { name: t("explore.result") }).getByRole("tabpanel");
+      expect((await boxOf(tab)).height).toBeLessThanOrEqual(viewport.height);
+      if (viewport.width < 768) {
+        const pageScrolls = await page.evaluate(() => {
+          const root = document.scrollingElement;
+          return root !== null && root.scrollHeight > window.innerHeight + 1;
+        });
+        expect(pageScrolls).toBe(true);
+      }
+
+      // The keyboard walks past the fold: the waterfall follows the focused row.
+      await grid.getByRole("row").nth(2).focus();
+      for (let i = 0; i < 40; i += 1) await page.keyboard.press("ArrowDown");
+      const inView = await page.evaluate(() => {
+        const row = document.activeElement;
+        const scroller = document.querySelector(".trace-grid");
+        if (row === null || scroller === null || !scroller.contains(row)) return false;
+        const r = row.getBoundingClientRect();
+        const g = scroller.getBoundingClientRect();
+        return r.top >= g.top - 1 && r.bottom <= g.bottom + 1 && scroller.scrollTop > 0;
+      });
+      expect(inView).toBe(true);
     });
-    expect(inView).toBe(true);
-  });
+  }
 });

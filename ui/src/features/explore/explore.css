@@ -251,11 +251,7 @@
   }
 
   .explore__panel > .panel-content[data-sizing="content"] .trace-body {
-    min-height: 9rem;
-  }
-
-  .explore__panel > .panel-content[data-sizing="content"] .trace-grid {
-    min-height: 6rem;
+    min-height: var(--trace-body-least);
   }
 
   /* Phone: the natural height, up to one screen; the page scrolls past it. */
