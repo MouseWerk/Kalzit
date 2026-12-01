@@ -812,6 +812,9 @@ pub async fn shared_panels(state: &AppState, org_id: &str, model: &DashboardMode
                 targets: content.targets,
                 transformations: content.transformations,
                 analysis_id: None,
+                // A search template's inputs as the slot binds them, with its fixed values.
+                template_inputs: content.template_inputs,
+                template_parameters: content.template_parameters,
                 ..slot.clone()
             },
         };

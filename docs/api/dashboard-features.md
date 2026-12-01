@@ -38,6 +38,7 @@ interface Panel {                                // in addition to version 1
   links?: { title: string; url: string; newTab?: boolean }[];  // up to 20; data links
   libraryPanelId?: string;                       // shows that library panel; targets must be empty
   analysisId?: string;                           // shows that saved analysis (docs/api/analyses.md, "Linked panels"); targets must be empty
+  templateInputs?: Record<string, { variable: string } | { value: unknown }>;  // with analysisId: a search template's inputs (docs/api/analyses.md, "Linked panels")
   description?: string;                          // 1 to 1000 characters, line breaks allowed, not only white space
   transparent?: boolean;                         // drawn without the card's surface and border; true or absent
 }

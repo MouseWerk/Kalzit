@@ -361,6 +361,7 @@ on_both_databases! {
     saving_what_a_live_link_shows_needs_the_permission,
     visitors_get_only_what_the_panel_shows,
     restores_and_analyses_behind_live_links_need_the_permission,
+    linked_templates_bind_their_inputs_on_dashboards_and_public_links,
     public_pages_are_not_indexed,
     a_flood_of_visitors_is_slowed_never_refused,
     lists_show_ended_links_without_checking_their_creator,
@@ -1239,6 +1240,68 @@ async fn restores_and_analyses_behind_live_links_need_the_permission(t: TestApp)
     t.post(&format!("~/public-links/{link_id}/revoke"), json!({}), &t.owner).await;
     let r = t.post(&format!("~/dashboards/{dashboard}/versions/1/restore"), json!({}), &editor).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+}
+
+/// A panel showing a search template ("Aus Suchvorlage"): one input from a dashboard variable,
+/// one from a fixed value of the panel, which the template's own fixed value overrides, as does
+/// it a value sent under the same name. Values are converted into the declared types and bound;
+/// the same holds on a public link. An input the template does not have is refused at save.
+async fn linked_templates_bind_their_inputs_on_dashboards_and_public_links(t: TestApp) {
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let sql = t.sql_source().await;
+    let template = json!({
+        "schemaVersion": 1, "title": "Umsatz in $gebiet", "timeRange": null,
+        "targets": [ { "refId": "A", "datasourceId": sql,
+                       "query": { "sql": "SELECT region, amount FROM orders WHERE region = $gebiet AND amount >= $mindest" } } ],
+        "steps": [], "visualization": { "type": "table", "options": {} },
+        "parameters": [ { "name": "gebiet", "type": "string" },
+                        { "name": "mindest", "type": "integer", "fixed": 100 },
+                        { "name": "auswahl", "type": "stringList" } ]
+    });
+    let analysis = t.post("~/analyses", json!({ "model": template }), &t.owner).await;
+    let analysis = analysis.ok()["id"].as_str().unwrap().to_string();
+    let model = |inputs: Value, current: &str| {
+        json!({ "schemaVersion": SCHEMA_VERSION, "title": "Vorlage im Panel", "timeRange": { "from": "now-6h", "to": "now" },
+                "variables": [ { "name": "region", "type": "custom", "options": ["Nord", "Süd"], "current": current },
+                               { "name": "mindest", "type": "textbox" } ],
+                "panels": [ { "id": "p1", "type": "table", "title": "Umsatz", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                              "analysisId": analysis, "templateInputs": inputs } ] })
+    };
+    let inputs = json!({ "gebiet": { "variable": "region" }, "mindest": { "value": 0 } });
+    // An input the template does not have, or a value that does not fit, is refused at save.
+    for (bad, wanted) in [
+        (json!({ "land": { "value": "Nord" } }), "has no input land"),
+        (json!({ "gebiet": { "value": ["Nord", "Süd"] } }), "templateInputs.gebiet.value"),
+        // A list no pattern takes holds what any variable may, as every run would refuse more.
+        (
+            json!({ "auswahl": { "value": (0..1001).map(|i| i.to_string()).collect::<Vec<_>>() } }),
+            "templateInputs.auswahl.value",
+        ),
+    ] {
+        let r =
+            t.post("~/dashboards", json!({ "folderId": null, "model": model(bad.clone(), "Nord") }), &t.owner).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}: {}", r.body);
+        assert!(r.body["error"]["message"].as_str().unwrap().contains(wanted), "{bad}: {}", r.body);
+    }
+    let dashboard = t.dashboard(model(inputs, "Nord")).await;
+    let app = &t;
+    let run = |variables: Value| {
+        let path = format!("~/dashboards/{dashboard}/panels/p1/query");
+        let body = json!({ "timeRange": { "from": T0 - DAY, "to": T0 }, "variables": variables });
+        async move { app.post(&path, body, &app.owner).await }
+    };
+    let values = |r: &Reply| r.body["results"]["A"]["result"]["frame"]["fields"][1]["values"].clone();
+    let r = run(json!({ "region": "Nord" })).await;
+    assert_eq!(values(&r), json!(["120"]), "{}", r.body);
+    // The template's fixed 100 wins over the panel's 0 and the dashboard's own "mindest".
+    let r = run(json!({ "region": "Süd", "mindest": "0" })).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(values(&r), json!([]), "{}", r.body);
+    // The same binding on a public link, with the shared value of the variable.
+    let link = t.link(&dashboard, json!({}), &t.owner).await;
+    let token = link.ok()["token"].as_str().unwrap().to_string();
+    let frame = t.visit(&format!("/dashboards/{token}/panels/p1/query"), Some(range(T0 - HOUR, T0))).await;
+    assert_eq!(frame.ok()["results"]["A"]["result"]["frame"]["fields"][1]["values"], json!(["120"]), "{}", frame.body);
 }
 
 async fn public_pages_are_not_indexed(t: TestApp) {
@@ -2181,10 +2244,24 @@ async fn public_graphs_on_the_map_keep_only_coordinates(t: TestApp) {
         json!({ "id": id, "type": "network", "title": "Lieferkette", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
                 "options": options, "targets": [ { "refId": "A", "datasourceId": source, "query": { "cypher": "MATCH (n) RETURN n" } } ] })
     };
+    // A search template on the same source, shown by a panel of its own ("Aus Suchvorlage"):
+    // its public answer is cut to what that panel draws, as any other panel's.
+    let template = json!({
+        "schemaVersion": 1, "title": "Lieferkette von $lager", "timeRange": null,
+        "targets": [ { "refId": "A", "datasourceId": source, "query": { "cypher": "MATCH (n) WHERE n.name = $lager RETURN n" } } ],
+        "steps": [], "visualization": { "type": "network", "options": {} },
+        "parameters": [ { "name": "lager", "type": "string" } ]
+    });
+    let template = t.post("~/analyses", json!({ "model": template }), &t.owner).await;
+    let template = template.ok()["id"].as_str().unwrap().to_string();
     let dashboard = t
         .dashboard(json!({
             "schemaVersion": SCHEMA_VERSION, "title": "Lieferkette", "timeRange": { "from": "now-6h", "to": "now" },
             "panels": [
+                { "id": "fromTemplate", "type": "network", "title": "Aus Suchvorlage",
+                  "grid": { "x": 0, "y": 8, "w": 12, "h": 8 },
+                  "options": { "clickDetails": true, "layout": "map", "nodeLimit": 1 },
+                  "analysisId": template, "templateInputs": { "lager": { "value": "Nord" } } },
                 network("found", json!({ "clickDetails": false, "layout": "map" })),
                 network("named", json!({ "clickDetails": false, "layout": "map", "layoutPoint": "location" })),
                 network("point", json!({ "clickDetails": false, "layout": "map", "layoutPoint": "pos" })),
@@ -2257,6 +2334,8 @@ async fn public_graphs_on_the_map_keep_only_coordinates(t: TestApp) {
     };
     let r = t.visit(&format!("/dashboards/{token}/panels/limited/query"), Some(range(T0 - HOUR, T0))).await;
     limited(r.ok());
+    let r = t.visit(&format!("/dashboards/{token}/panels/fromTemplate/query"), Some(range(T0 - HOUR, T0))).await;
+    limited(r.ok());
 
     let snapshot = t
         .post(
@@ -2271,4 +2350,5 @@ async fn public_graphs_on_the_map_keep_only_coordinates(t: TestApp) {
         check(panel, &page.ok()["results"][panel]);
     }
     limited(&page.ok()["results"]["limited"]);
+    limited(&page.ok()["results"]["fromTemplate"]);
 }

@@ -12,6 +12,15 @@
 //! visualization and title, and reading the dashboard authorizes running them. Whoever adds a link must be able to read the
 //! analysis and query its sources (its queries count as the dashboard's own). An analysis that
 //! dashboards link cannot go to the trash (`409`, reason `analysis.in_use`).
+//!
+//! An analysis with `parameters` is a search template ("Kunden von $firma"): whoever may read it
+//! runs it with their own values for those parameters and nothing else. Each value takes the
+//! declared type first (`pattern::coerce`) and then reaches the queries as any variable does in
+//! that query language: as a bound parameter in SQL, Cypher, GSQL and graph patterns, and as
+//! escaped text where a language has no parameters (PromQL, LogQL; docs/api/datasources.md,
+//! "Variables"). The parameters of a graph pattern target count as declared too. A parameter
+//! may offer its choices ("Auswahl aus Werten", `pattern::Choices`): the values of one property,
+//! read with a fixed query of the template, at most `pattern::MAX_CHOICES`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,6 +30,7 @@ use sqlx::AnyPool;
 
 use crate::authz::{self, OrgCtx, Permission, Resource};
 use crate::dashboards::model::{self, DashboardModel, Target, TimeRange};
+use crate::datasources::pattern::{self, Pattern, PatternParameter};
 use crate::error::{ApiError, ApiResult};
 
 /// The model version this server writes. Version 1 holds the steps in the form of dashboard model
@@ -56,6 +66,9 @@ pub struct AnalysisModel {
     #[serde(default)]
     pub steps: Vec<Value>,
     pub visualization: Visualization,
+    /// The parameters of a search template, asked for when it runs (`$name` in its queries).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parameters: Vec<PatternParameter>,
 }
 
 /// How the result is shown: a panel type with its options and field options.
@@ -74,7 +87,85 @@ fn empty_object() -> Value {
     Value::Object(Default::default())
 }
 
+/// What the server writes next to a pattern target of a saved analysis (`{ text, values }`: the
+/// query text and the values of its own literal parameters), so everyone who may run a search
+/// template can read what it runs (owner decision 2026-11-28). Only the server writes it
+/// (`routes::analyses`); it is never run.
+pub const PATTERN_SHOWN: &str = "shown";
+
+/// The graph pattern of a target (`{"pattern": {...}}`), if it is one.
+fn target_pattern(t: &Target) -> Option<Result<Pattern, serde_json::Error>> {
+    t.query.get("pattern").map(|p| serde_json::from_value(p.clone()))
+}
+
 impl AnalysisModel {
+    /// The template's parameters: those declared, then those of its pattern targets not declared.
+    pub fn template_parameters(&self) -> Vec<PatternParameter> {
+        let mut out = self.parameters.clone();
+        for t in &self.targets {
+            if let Some(Ok(p)) = target_pattern(t) {
+                for param in p.parameters {
+                    if !out.iter().any(|o| o.name == param.name) {
+                        out.push(param);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The given values of the template's parameters in their declared types (pasted lists split);
+    /// a value that does not fit is `422` on `variables`.
+    /// A fixed parameter ("Fester Wert") always has its stored value, whatever the run gives.
+    pub fn typed_values(&self, variables: &mut BTreeMap<String, Value>, max_values: usize) -> ApiResult<()> {
+        for p in self.template_parameters() {
+            if let Some(fixed) = &p.fixed {
+                variables.insert(p.name.clone(), fixed.clone());
+            }
+            if let Some(v) = variables.get_mut(&p.name) {
+                *v = pattern::coerce(&p.name, p.ty, v, max_values).map_err(|d| {
+                    ApiError::validation(d.message).with_field("variables").with_reason(d.reason, d.params)
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The data source a parameter's choices are read from: the pattern target that declares the
+    /// parameter, else the target its `choices.refId` names. Never a guess.
+    pub fn choices_source(&self, name: &str) -> Option<&str> {
+        let declaring = self
+            .targets
+            .iter()
+            .find(|t| matches!(target_pattern(t), Some(Ok(p)) if p.parameters.iter().any(|p| p.name == name)));
+        let named = || {
+            let p = self.parameters.iter().find(|p| p.name == name)?;
+            let ref_id = p.choices.as_ref()?.ref_id.as_deref()?;
+            self.targets.iter().find(|t| t.ref_id == ref_id)
+        };
+        declaring.or_else(named).map(|t| t.datasource_id.as_str())
+    }
+
+    /// The list parameters its patterns take: the only lists that may be longer than any
+    /// variable's (`routes::query::MAX_LIST_VALUES`), up to the server's largest list.
+    pub fn pattern_lists(&self) -> BTreeSet<String> {
+        self.targets.iter().flat_map(|t| pattern::list_parameters(&t.query)).collect()
+    }
+
+    /// The analysis without the query texts of its pattern targets (`PATTERN_SHOWN`): what a save
+    /// is compared by, and what a request may send (the server writes the texts itself).
+    pub fn without_pattern_texts(&self) -> Self {
+        let mut out = self.clone();
+        for t in &mut out.targets {
+            if t.query.get("pattern").is_some()
+                && let Some(query) = t.query.as_object_mut()
+            {
+                query.remove(PATTERN_SHOWN);
+            }
+        }
+        out
+    }
+
     /// The analysis as a dashboard with one panel (`PANEL_ID`), for the dashboard's checks and
     /// query routes.
     pub fn as_dashboard(&self) -> ApiResult<DashboardModel> {
@@ -104,11 +195,24 @@ impl AnalysisModel {
         if let Some(description) = &self.description {
             panel["description"] = json!(description);
         }
+        // The template's parameters are free values (text boxes): bound, never names.
+        let variables: Vec<Value> = self
+            .template_parameters()
+            .into_iter()
+            .map(|p| {
+                let mut v = json!({ "name": p.name, "type": "textbox" });
+                if let Some(label) = p.label {
+                    v["label"] = json!(label);
+                }
+                v
+            })
+            .collect();
         json!({
             "schemaVersion": model::SCHEMA_VERSION,
             "title": self.title,
             // Without a range of its own the checks need one; it is never stored or run.
             "timeRange": self.time_range.clone().unwrap_or(TimeRange { from: "now-6h".into(), to: "now".into() }),
+            "variables": variables,
             "panels": [panel],
         })
     }
@@ -140,8 +244,61 @@ pub fn parse(raw: Value) -> Result<AnalysisModel, String> {
     if analysis.targets.len() < MIN_TARGETS {
         return Err("model.targets needs at least one query".into());
     }
+    check_parameters(&analysis)?;
     model::parse(analysis.dashboard_json()).map_err(rename)?;
     Ok(analysis)
+}
+
+/// Template parameters: valid, distinct names, at most `pattern::MAX_PARAMETERS`; every pattern
+/// target valid, its parameters of the type the analysis declares for them.
+fn check_parameters(analysis: &AnalysisModel) -> Result<(), String> {
+    if analysis.parameters.len() > pattern::MAX_PARAMETERS {
+        return Err(format!("model.parameters has more than {} entries", pattern::MAX_PARAMETERS));
+    }
+    for (i, p) in analysis.parameters.iter().enumerate() {
+        if !pattern::is_alias(&p.name) {
+            return Err(format!(
+                "model.parameters[{i}].name must be letters, digits and _, starting with a letter, not a keyword"
+            ));
+        }
+        if analysis.parameters[..i].iter().any(|o| o.name == p.name) {
+            return Err(format!("model.parameters[{i}].name {} is declared twice", p.name));
+        }
+        if let Some(fixed) = &p.fixed {
+            if p.choices.is_some() {
+                return Err(format!("model.parameters[{i}] has a fixed value, so it offers no choices"));
+            }
+            pattern::coerce(&p.name, p.ty, fixed, pattern::MAX_VALUES_CEILING)
+                .map_err(|d| format!("model.parameters[{i}].fixed: {}", d.message))?;
+        }
+        if let Some(c) = &p.choices {
+            c.check().map_err(|d| format!("model.parameters[{i}].choices: {}", d.message))?;
+            // The values come from one named source: a pattern target that declares the
+            // parameter, or the target `refId` names.
+            let declared = analysis
+                .targets
+                .iter()
+                .any(|t| matches!(target_pattern(t), Some(Ok(pat)) if pat.parameters.iter().any(|x| x.name == p.name)));
+            let named = c.ref_id.as_deref().is_some_and(|r| analysis.targets.iter().any(|t| t.ref_id == r));
+            if !declared && !named {
+                return Err(format!(
+                    "model.parameters[{i}].choices.refId must name the target whose data source holds the values"
+                ));
+            }
+        }
+    }
+    for (i, t) in analysis.targets.iter().enumerate() {
+        let Some(parsed) = target_pattern(t) else { continue };
+        let place = format!("model.targets[{i}].query.pattern");
+        let p = parsed.map_err(|e| format!("{place}: {e}"))?;
+        p.check().map_err(|d| format!("{place}: {}", d.message))?;
+        for param in &p.parameters {
+            if analysis.parameters.iter().any(|o| o.name == param.name && o.ty != param.ty) {
+                return Err(format!("{place}: the parameter {} has another type in model.parameters", param.name));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Checks the visualization's options and field options, unless they are the same as in
@@ -179,8 +336,10 @@ pub async fn check_sources(
     analysis: &AnalysisModel,
     previous: Option<&AnalysisModel>,
 ) -> ApiResult<()> {
-    let previous = previous.map(AnalysisModel::as_dashboard).transpose()?;
-    crate::dashboards::check_dashboard_sources(db, ctx, &analysis.as_dashboard()?, previous.as_ref()).await
+    // The texts next to patterns are the server's own: no change of the queries.
+    let previous = previous.map(|p| p.without_pattern_texts().as_dashboard()).transpose()?;
+    let analysis = analysis.without_pattern_texts().as_dashboard()?;
+    crate::dashboards::check_dashboard_sources(db, ctx, &analysis, previous.as_ref()).await
 }
 
 /// An analysis as a dashboard that links it reads it: enough to draw and run the panel.
@@ -231,7 +390,9 @@ pub fn stored(raw: &str) -> ApiResult<AnalysisModel> {
 pub async fn linked_panel(db: &AnyPool, org_id: &str, slot: &model::Panel) -> ApiResult<model::Panel> {
     let id = slot.analysis_id.as_deref().ok_or_else(ApiError::not_found)?;
     let row = fetch_link(db, org_id, id).await?.ok_or_else(ApiError::not_found)?;
-    let mut panel = stored(&row.body)?.as_panel()?;
+    let analysis = stored(&row.body)?;
+    let mut panel = analysis.as_panel()?;
+    apply_inputs(&analysis, slot, &mut panel);
     panel.id = slot.id.clone();
     panel.grid = slot.grid;
     panel.title = slot.title.clone();
@@ -241,6 +402,88 @@ pub async fn linked_panel(db: &AnyPool, org_id: &str, slot: &model::Panel) -> Ap
     panel.cache_timeout.clone_from(&slot.cache_timeout);
     panel.hide_time_note = slot.hide_time_note;
     Ok(panel)
+}
+
+/// A search template's inputs as the slot binds them; the template's fixed values win over the
+/// slot's (`routes::query::stored_items` applies them).
+fn apply_inputs(analysis: &AnalysisModel, slot: &model::Panel, panel: &mut model::Panel) {
+    panel.template_inputs.clone_from(&slot.template_inputs);
+    panel.template_parameters = analysis.template_parameters();
+    for p in &panel.template_parameters {
+        if let Some(fixed) = &p.fixed {
+            panel
+                .template_inputs
+                .insert(p.name.clone(), model::TemplateInput { variable: None, value: Some(fixed.clone()) });
+        }
+    }
+}
+
+/// A dashboard's template inputs as a save changes them: each panel whose link or inputs differ
+/// from the stored version names only inputs its search template has, and a fixed value fits the
+/// parameter's type and the server's largest list (`max_values`, the admin's
+/// `datasources.pattern_max_values`). A missing analysis is the reference check's to report.
+pub async fn check_template_inputs(
+    db: &AnyPool,
+    org_id: &str,
+    dashboard: &DashboardModel,
+    previous: Option<&DashboardModel>,
+    max_values: usize,
+) -> ApiResult<()> {
+    for (i, p) in dashboard.panels.iter().enumerate() {
+        let (Some(id), false) = (p.analysis_id.as_deref(), p.template_inputs.is_empty()) else { continue };
+        let before = previous.and_then(|m| m.panels.iter().find(|o| o.id == p.id));
+        if before.is_some_and(|o| o.analysis_id == p.analysis_id && o.template_inputs == p.template_inputs) {
+            continue;
+        }
+        let Some(row) = fetch_link(db, org_id, id).await? else { continue };
+        let analysis = stored(&row.body)?;
+        let parameters = analysis.template_parameters();
+        let pattern_lists = analysis.pattern_lists();
+        for (name, input) in &p.template_inputs {
+            let place = format!("model.panels[{i}].templateInputs.{name}");
+            let refuse = |message: String| Err(ApiError::validation(message).with_field("model"));
+            let Some(param) = parameters.iter().find(|x| &x.name == name) else {
+                return refuse(format!("{place}: the search template has no input {name}"));
+            };
+            // Only a list a pattern takes may be long, as when it runs.
+            let max = if pattern_lists.contains(name) {
+                max_values
+            } else {
+                max_values.min(crate::routes::query::MAX_LIST_VALUES)
+            };
+            if let Some(value) = &input.value
+                && let Err(d) = pattern::coerce(name, param.ty, value, max)
+            {
+                let message = format!("{place}.value: {}", d.message);
+                return Err(ApiError::validation(message).with_field("model").with_reason(d.reason, d.params));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The fixed values of a template's parameters within the server's largest list (`max_values`,
+/// the admin's `datasources.pattern_max_values`), checked when it is saved. A maximum lowered
+/// later makes a run refuse the list (`pattern.too_many_values`), never cut it.
+pub fn check_fixed_values(analysis: &AnalysisModel, max_values: usize) -> ApiResult<()> {
+    // Only a list a pattern takes may be long; every other list holds what any variable may
+    // (`routes::query::MAX_LIST_VALUES`), so a save refuses what every run would.
+    let pattern_lists = analysis.pattern_lists();
+    for (i, p) in analysis.parameters.iter().enumerate() {
+        if let Some(fixed) = &p.fixed {
+            let max = if pattern_lists.contains(&p.name) {
+                max_values
+            } else {
+                max_values.min(crate::routes::query::MAX_LIST_VALUES)
+            };
+            pattern::coerce(&p.name, p.ty, fixed, max).map_err(|d| {
+                ApiError::validation(format!("model.parameters[{i}].fixed: {}", d.message))
+                    .with_field("model")
+                    .with_reason(d.reason, d.params)
+            })?;
+        }
+    }
+    Ok(())
 }
 
 /// The analyses `ids` names that exist in the organization, for a dashboard's answer. Reading the
@@ -469,6 +712,81 @@ mod tests {
             { "refId": "A", "datasourceId": "ds", "query": {} }
         ]);
         assert!(parse(raw).unwrap_err().contains("model.targets[1].refId"));
+    }
+
+    #[test]
+    fn a_fixed_parameter_always_runs_with_its_stored_value() {
+        let mut raw = valid();
+        raw["parameters"] = json!([
+            { "name": "land", "type": "string" },
+            { "name": "mindestbetrag", "type": "integer", "fixed": "10" }
+        ]);
+        let a = parse(raw.clone()).unwrap();
+        let mut given: BTreeMap<String, Value> =
+            [("land".into(), json!("DE")), ("mindestbetrag".into(), json!(99_999))].into();
+        a.typed_values(&mut given, 10).unwrap();
+        assert_eq!(given["mindestbetrag"], json!(10));
+        assert_eq!(given["land"], json!("DE"));
+        // Nothing given: the fixed value is there all the same.
+        let mut none = BTreeMap::new();
+        a.typed_values(&mut none, 10).unwrap();
+        assert_eq!(none, BTreeMap::from([("mindestbetrag".to_string(), json!(10))]));
+        // A fixed value of another type, or one with choices, is refused at save.
+        raw["parameters"][1]["fixed"] = json!("viel");
+        assert!(parse(raw.clone()).unwrap_err().starts_with("model.parameters[1].fixed"));
+        raw["parameters"][1]["fixed"] = json!(1);
+        raw["parameters"][1]["choices"] = json!({ "label": "Kunde", "property": "betrag", "refId": "A" });
+        assert!(parse(raw).unwrap_err().contains("offers no choices"));
+    }
+
+    #[test]
+    fn a_fixed_list_fits_the_servers_largest_list_at_save() {
+        let mut raw = valid();
+        raw["parameters"] = json!([{ "name": "ids", "type": "stringList", "fixed": ["a", "b", "c"] }]);
+        let a = parse(raw).unwrap();
+        assert!(check_fixed_values(&a, 3).is_ok());
+        let e = check_fixed_values(&a, 2).unwrap_err();
+        assert_eq!(e.field, Some("model"));
+        assert_eq!(e.reason.map(|r| r.code), Some("pattern.too_many_values".to_string()));
+        // A list no pattern takes holds what any variable may, however large the server's.
+        let many: Vec<String> = (0..1001).map(|i| i.to_string()).collect();
+        let mut raw = valid();
+        raw["parameters"] = json!([{ "name": "ids", "type": "stringList", "fixed": many }]);
+        let text = parse(raw).unwrap();
+        let e = check_fixed_values(&text, 100_000).unwrap_err();
+        assert_eq!(e.reason.map(|r| r.code), Some("pattern.too_many_values".to_string()));
+        // The same list in a pattern's list parameter may be as long as the server allows.
+        let mut raw = valid();
+        raw["targets"][0]["query"] = json!({ "pattern": {
+            "nodes": [{ "id": "n", "ids": { "param": "ids" } }],
+            "parameters": [{ "name": "ids", "type": "idList" }]
+        } });
+        raw["parameters"] =
+            json!([{ "name": "ids", "type": "idList", "fixed": (0..1001).map(|i| i.to_string()).collect::<Vec<_>>() }]);
+        raw["steps"] = json!([]);
+        assert!(check_fixed_values(&parse(raw).unwrap(), 100_000).is_ok());
+    }
+
+    #[test]
+    fn a_linked_template_takes_the_slots_inputs_and_its_own_fixed_values() {
+        let mut raw = valid();
+        raw["parameters"] = json!([
+            { "name": "land", "type": "string" },
+            { "name": "grenze", "type": "integer", "fixed": 5 }
+        ]);
+        let analysis = parse(raw).unwrap();
+        let mut slot = analysis.as_panel().unwrap();
+        slot.analysis_id = Some("a1".into());
+        slot.template_inputs = BTreeMap::from([
+            ("land".to_string(), model::TemplateInput { variable: Some("region".into()), value: None }),
+            ("grenze".to_string(), model::TemplateInput { variable: None, value: Some(json!(1)) }),
+        ]);
+        let mut panel = analysis.as_panel().unwrap();
+        apply_inputs(&analysis, &slot, &mut panel);
+        assert_eq!(panel.template_inputs["land"].variable.as_deref(), Some("region"));
+        assert_eq!(panel.template_inputs["grenze"].value, Some(json!(5)));
+        // The template's parameters go with the panel, so a run types the bound values.
+        assert_eq!(panel.template_parameters.len(), 2);
     }
 
     #[test]

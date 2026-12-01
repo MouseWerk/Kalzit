@@ -309,6 +309,8 @@ on_both_databases! {
     team_spaces_and_team_ownership,
     saving_rechecks_the_query_right,
     readers_run_the_stored_queries_only,
+    search_templates_run_with_typed_values,
+    graph_routes_need_the_query_right,
     distributions_follow_the_stored_query_rule,
     folder_trash_takes_analyses_along,
     other_organizations_see_nothing,
@@ -833,6 +835,292 @@ async fn readers_run_the_stored_queries_only(t: TestApp) {
     // Running records nothing in the Explore history.
     let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM explore_history").fetch_one(&t.state.db).await.unwrap();
     assert_eq!(n, 0);
+}
+
+/// A search template ("Umsatz von $land"): readers run the stored query with their own values for
+/// its declared parameters only, converted to the declared type and bound, never written into
+/// the query; they still cannot run the query as a free query.
+async fn search_templates_run_with_typed_values(t: TestApp) {
+    let source = t.source("shop").await;
+    let sql = "SELECT country, SUM(amount) AS amount FROM orders WHERE country = $land GROUP BY country \
+               HAVING SUM(amount) >= $mindest ORDER BY country";
+    let mut m = model("Umsatz von $land", &source, sql);
+    m["steps"] = json!([]);
+    m["parameters"] = json!([
+        { "name": "land", "type": "string", "label": "Land" },
+        { "name": "mindest", "type": "integer" }
+    ]);
+    let id = id_of(t.post("~/analyses", json!({ "model": m }), &t.owner).await);
+    let (_, vera) = t.member("Vera", "viewer").await;
+    let path = format!("~/analyses/{id}/query");
+    let body = |variables: Value| json!({ "timeRange": { "from": T0 - DAY, "to": T0 }, "variables": variables });
+    let r = t.post(&path, body(json!({ "land": "DE", "mindest": "20" })), &vera).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let fields = &r.body["results"]["A"]["result"]["frame"]["fields"];
+    assert_eq!(fields[0]["values"], json!(["DE"]), "{}", r.body);
+    // A value written to break out of the query stays one value and matches nothing.
+    for attack in ["DE' OR '1'='1", "DE\" OR 1=1 --", "DE'; DROP TABLE orders; --"] {
+        let r = t.post(&path, body(json!({ "land": attack, "mindest": 0 })), &vera).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+        let values = &r.body["results"]["A"]["result"]["frame"]["fields"][0]["values"];
+        assert_eq!(values.as_array().map_or(0, Vec::len), 0, "{attack}: {}", r.body);
+    }
+    let r = t.post(&path, body(json!({ "land": "AT", "mindest": 0 })), &vera).await;
+    assert_eq!(r.body["results"]["A"]["result"]["frame"]["fields"][0]["values"], json!(["AT"]), "{}", r.body);
+    // "Fester Wert": a fixed parameter runs with its stored value, whatever a reader sends.
+    let mut fixed = model("Umsatz von $land", &source, sql);
+    fixed["steps"] = json!([]);
+    fixed["parameters"] = json!([
+        { "name": "land", "type": "string", "label": "Land" },
+        { "name": "mindest", "type": "integer", "fixed": 30 }
+    ]);
+    let fixed_id = id_of(t.post("~/analyses", json!({ "model": fixed }), &t.owner).await);
+    let fixed_path = format!("~/analyses/{fixed_id}/query");
+    for given in [json!({ "land": "DE", "mindest": 0 }), json!({ "land": "DE" })] {
+        let r = t.post(&fixed_path, body(given.clone()), &vera).await;
+        assert_eq!(r.status, StatusCode::OK, "{given}: {}", r.body);
+        let values = &r.body["results"]["A"]["result"]["frame"]["fields"][0]["values"];
+        assert_eq!(values.as_array().map_or(0, Vec::len), 0, "DE sums to 25, under the fixed 30: {given}: {}", r.body);
+    }
+    // The list names a template's parameters, so it can be told from other analyses.
+    let r = t.get("~/analyses", &vera).await;
+    let items = r.body["items"].as_array().unwrap();
+    let listed = items.iter().find(|i| i["id"] == json!(fixed_id)).unwrap();
+    assert_eq!(listed["parameters"][1]["fixed"], json!(30), "{listed}");
+    // "Suchvorlagen": the list filtered to templates leaves other analyses out.
+    let plain = id_of(
+        t.post(
+            "~/analyses",
+            json!({ "model": model("Ohne Eingaben", &source, "SELECT country, amount FROM orders") }),
+            &t.owner,
+        )
+        .await,
+    );
+    let all = t.get("~/analyses", &vera).await;
+    let only = t.get("~/analyses?templates=true", &vera).await;
+    let ids = |r: &Reply| r.body["items"].as_array().unwrap().iter().map(|i| i["id"].clone()).collect::<Vec<_>>();
+    assert!(ids(&all).contains(&json!(plain)), "{}", all.body);
+    assert_eq!(ids(&only).len(), 2, "{}", only.body);
+    assert!(ids(&only).contains(&json!(fixed_id)) && ids(&only).contains(&json!(id)), "{}", only.body);
+    let plain_item = all.body["items"].as_array().unwrap().iter().find(|i| i["id"] == json!(plain)).unwrap();
+    assert_eq!(plain_item["parameters"], json!([]), "{plain_item}");
+    // A page of templates is filled from the rows after a non-template one, never left empty
+    // while more exist: the newest analysis is no template, the next ones are.
+    let first = t.get("~/analyses?templates=true&limit=1&sort=updated", &vera).await;
+    assert_eq!(ids(&first), vec![json!(fixed_id)], "{}", first.body);
+    let cursor = first.body["nextCursor"].as_str().unwrap_or_else(|| panic!("{}", first.body)).to_string();
+    let second = t.get(&format!("~/analyses?templates=true&limit=1&sort=updated&cursor={cursor}"), &vera).await;
+    assert_eq!(ids(&second), vec![json!(id)], "{}", second.body);
+    // The counts follow the same filter, so an empty search says the right thing.
+    let counted = t.get("~/analyses/counts?templates=true", &vera).await;
+    assert_eq!(counted.body["total"], json!(2), "{}", counted.body);
+    let all_counted = t.get("~/analyses/counts", &vera).await;
+    assert_eq!(all_counted.body["total"], json!(3), "{}", all_counted.body);
+    // A value that does not fit the declared type is refused before anything runs.
+    let r = t.post(&path, body(json!({ "land": "DE", "mindest": "zwanzig" })), &vera).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "pattern.parameter_type", "{}", r.body);
+    assert_eq!(r.body["error"]["field"], "variables", "{}", r.body);
+    // Only the template's parameters may be sent: no other variable, none of Kalzit's own names.
+    for extra in [json!({ "tabelle": "orders" }), json!({ "kz_v0": "x" }), json!({ "__timeFrom": 1 })] {
+        let mut variables = json!({ "land": "DE", "mindest": 1 });
+        variables.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        let r = t.post(&path, body(variables), &vera).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{extra}: {}", r.body);
+    }
+    // The field distribution of a template takes the same typed values.
+    let dist = |mindest: Value| {
+        json!({ "refId": "A", "path": ["country"], "timeRange": { "from": T0 - DAY, "to": T0 },
+                "variables": { "land": "DE", "mindest": mindest } })
+    };
+    let r = t.post(&format!("~/analyses/{id}/distribution"), dist(json!("zwanzig")), &vera).await;
+    assert_eq!(
+        (r.status, r.body["error"]["reason"].clone()),
+        (StatusCode::UNPROCESSABLE_ENTITY, json!("pattern.parameter_type")),
+        "{}",
+        r.body
+    );
+    let r = t.post(&format!("~/analyses/{id}/distribution"), dist(json!("5")), &vera).await;
+    assert_ne!(r.body["error"]["reason"], "pattern.parameter_type", "{}", r.body);
+    // The same query as a free query is not the viewer's to run.
+    let free = json!({
+        "queries": [{ "refId": "A", "datasourceId": source, "query": { "sql": sql } }],
+        "timeRange": { "from": T0 - DAY, "to": T0 }, "variables": { "land": "DE", "mindest": 0 }
+    });
+    let r = t.post("~/query", free, &vera).await;
+    let code = r.body["results"]["A"]["error"]["code"].as_str();
+    assert!(matches!(code, Some("forbidden" | "not_found")), "{}", r.body);
+    // Choices: the template names the target their values come from; a reader may ask for them
+    // without any right on the data source (here a SQLite source, which has no graph to read them
+    // from, refused past the rights), an unknown parameter or one without choices is not found,
+    // and so is a template the caller may not read.
+    let mut m = model("Umsatz von $land", &source, sql);
+    m["steps"] = json!([]);
+    m["parameters"] = json!([
+        { "name": "land", "type": "string", "choices": { "label": "Land", "property": "code", "refId": "A" } },
+        { "name": "mindest", "type": "integer" }
+    ]);
+    let with_choices = id_of(t.post("~/analyses", json!({ "model": m.clone() }), &t.owner).await);
+    let choices = |name: &str| format!("~/analyses/{with_choices}/parameters/{name}/choices");
+    let r = t.post(&choices("land"), json!({ "search": "a" }), &vera).await;
+    assert_eq!(
+        (r.status, r.body["error"]["reason"].clone()),
+        (StatusCode::UNPROCESSABLE_ENTITY, json!("pattern.unsupported_source")),
+        "{}",
+        r.body
+    );
+    assert_eq!(t.post(&choices("mindest"), json!({}), &vera).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.post(&choices("gibtsnicht"), json!({}), &vera).await.status, StatusCode::NOT_FOUND);
+    let secret = t.folder("Geheim", true).await;
+    let hidden = t.post("~/analyses", json!({ "folderId": secret, "model": m.clone() }), &t.owner).await;
+    let hidden = id_of(hidden);
+    let r = t.post(&format!("~/analyses/{hidden}/parameters/land/choices"), json!({}), &vera).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.body);
+    // Without a pattern target that declares the parameter, `refId` must name a target.
+    m["parameters"][0]["choices"]["refId"] = json!("Z");
+    let r = t.post("~/analyses", json!({ "model": m }), &t.owner).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert!(
+        r.body["error"]["message"].as_str().unwrap().starts_with("model.parameters[0].choices.refId"),
+        "{}",
+        r.body
+    );
+    // Nor may the viewer save a template of their own.
+    let mut own = model("Eigen", &source, sql);
+    own["parameters"] = json!([{ "name": "land", "type": "string" }]);
+    assert_eq!(t.post("~/analyses", json!({ "model": own }), &vera).await.status, StatusCode::FORBIDDEN);
+    // A pattern template keeps the query its pattern runs as, written by the server and readable
+    // by everyone who may run it; what a request sends there is never kept.
+    let graph = t
+        .post(
+            "~/datasources",
+            json!({ "name": "Kundengraph", "kind": "neo4j", "settings": { "host": "127.0.0.1", "port": 1 },
+                    "secrets": { "password": "kalzit-test-1" } }),
+            &t.owner,
+        )
+        .await;
+    assert_eq!(graph.status, StatusCode::CREATED, "{}", graph.body);
+    let graph = graph.body["id"].as_str().unwrap().to_string();
+    let mut template = model("Kunden von $lieferant", &graph, "");
+    template["steps"] = json!([]);
+    template["visualization"] = json!({ "type": "table" });
+    template["targets"] = json!([{ "refId": "A", "datasourceId": graph, "query": {
+        "pattern": {
+            "nodes": [
+                { "id": "k", "labels": ["Kunde"] },
+                { "id": "l", "labels": ["Lieferant"], "conditions": [
+                    { "property": "name", "op": "eq", "value": { "param": "lieferant" } }] }
+            ],
+            "edges": [{ "id": "e", "from": "l", "to": "k", "types": ["BELIEFERT"], "conditions": [
+                { "property": "betrag", "op": "ge", "value": { "value": 10 } },
+                { "property": "am", "op": "inRange" }] }],
+            "parameters": [{ "name": "lieferant", "type": "string" }]
+        },
+        "shown": { "text": "MATCH (n) DETACH DELETE n", "values": {} }
+    } }]);
+    let saved = t.post("~/analyses", json!({ "model": template }), &t.owner).await;
+    assert_eq!(saved.status, StatusCode::CREATED, "{}", saved.body);
+    let template_id = id_of(saved);
+    let read = t.get(&format!("~/analyses/{template_id}"), &vera).await;
+    let shown = &read.body["model"]["targets"][0]["query"]["shown"];
+    let text = shown["text"].as_str().unwrap_or_else(|| panic!("{}", read.body));
+    for part in [
+        "MATCH kz_p0 = (l:Lieferant)-[e:BELIEFERT]->(k:Kunde)",
+        "l.name = $lieferant",
+        "e.betrag >= $kz_v0",
+        "e.am >= $__timeFrom AND e.am <= $__timeTo",
+        "LIMIT 500",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    assert!(!text.contains("DELETE"), "{text}");
+    assert_eq!(shown["values"], json!({ "kz_v0": 10 }), "{}", read.body);
+    // Parameters and pattern targets are checked when saved.
+    let pattern = json!({ "pattern": {
+        "nodes": [{ "id": "f", "conditions": [{ "property": "name", "op": "eq", "value": { "param": "firma" } }] }],
+        "parameters": [{ "name": "firma", "type": "string" }]
+    } });
+    for (parameters, query, place) in [
+        (json!([{ "name": "1land", "type": "string" }]), json!({ "sql": sql }), "model.parameters[0].name"),
+        (
+            json!([{ "name": "land", "type": "string" }, { "name": "land", "type": "integer" }]),
+            json!({ "sql": sql }),
+            "model.parameters[1].name",
+        ),
+        (json!([]), json!({ "pattern": { "nodes": [] } }), "model.targets[0].query.pattern"),
+        (json!([{ "name": "firma", "type": "integer" }]), pattern, "model.targets[0].query.pattern"),
+    ] {
+        let mut m = model("Falsch", &source, sql);
+        m["parameters"] = parameters;
+        m["targets"][0]["query"] = query;
+        m["steps"] = json!([]);
+        let r = t.post("~/analyses", json!({ "model": m }), &t.owner).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{place}: {}", r.body);
+        let message = r.body["error"]["message"].as_str().unwrap();
+        assert!(message.starts_with(place), "{place}: {message}");
+    }
+}
+
+/// The graph routes of a data source (schema as a graph, counts, plans, patterns) need the right
+/// to query it, as its schema and free queries do: a viewer is refused, a query grant on the
+/// source lets them in, and another organization's source is not found. A SQLite source answers
+/// past the check that it has no graph schema, plan or patterns.
+async fn graph_routes_need_the_query_right(t: TestApp) {
+    let source = t.source("shop").await;
+    let (vera_id, vera) = t.member("Vera", "viewer").await;
+    let pattern = json!({ "nodes": [{ "id": "a" }] });
+    let routes = [
+        ("GET", "graph-schema".to_string(), Value::Null),
+        ("POST", "graph-schema/count".to_string(), json!({ "label": "Kunde" })),
+        ("POST", "plan".to_string(), json!({ "query": { "sql": SQL }, "mode": "explain" })),
+        ("POST", "patterns/compile".to_string(), json!({ "pattern": pattern })),
+        ("POST", "patterns/parse".to_string(), json!({ "text": "MATCH (a) RETURN a" })),
+    ];
+    let app = &t;
+    let call = |method: &'static str, route: String, body: Value, org: String, cookie: String| {
+        let path = format!("/orgs/{org}/datasources/{source}/{route}");
+        async move { if method == "GET" { app.get(&path, &cookie).await } else { app.post(&path, body, &cookie).await } }
+    };
+    for (method, route, body) in routes.clone() {
+        // A viewer may not query the source, which is hidden from them: refused as not found.
+        let r = call(method, route.clone(), body, t.org.clone(), vera.clone()).await;
+        assert!(matches!(r.status, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND), "{route}: {}", r.body);
+        assert!(r.body["error"].is_object() && r.body["available"].is_null(), "{route}: {}", r.body);
+    }
+    t.grant("user", &vera_id, "datasource", &source, "query").await;
+    let expected = [
+        (StatusCode::UNPROCESSABLE_ENTITY, "graph.schema_unsupported"),
+        (StatusCode::UNPROCESSABLE_ENTITY, "pattern.unsupported_source"),
+        (StatusCode::OK, ""),
+        (StatusCode::UNPROCESSABLE_ENTITY, "pattern.unsupported_source"),
+        (StatusCode::UNPROCESSABLE_ENTITY, "pattern.unsupported_source"),
+    ];
+    for ((method, route, body), (status, reason)) in routes.clone().into_iter().zip(expected) {
+        let r = call(method, route.clone(), body, t.org.clone(), vera.clone()).await;
+        assert_eq!(r.status, status, "{route}: {}", r.body);
+        if reason.is_empty() {
+            assert_eq!(
+                (r.body["available"].clone(), r.body["reason"].clone()),
+                (json!(false), json!("plan.unsupported"))
+            );
+        } else {
+            assert_eq!(r.body["error"]["reason"], reason, "{route}: {}", r.body);
+        }
+    }
+    // Another organization's member reaches nothing here, through their own organization either.
+    let (stranger_id, stranger) = t.member("Fremd", "admin").await;
+    let other =
+        id_of(t.post("/admin/orgs", json!({ "name": "Andere GmbH", "ownerUserId": stranger_id }), &t.owner).await);
+    sqlx::query("DELETE FROM org_members WHERE org_id = $1 AND user_id = $2")
+        .bind(&t.org)
+        .bind(&stranger_id)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    for (method, route, body) in routes {
+        let r = call(method, route.clone(), body, other.clone(), stranger.clone()).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{route}: {}", r.body);
+    }
 }
 
 /// Field distributions of an analysis follow its query route: readers ask for the stored
