@@ -137,22 +137,32 @@ describe("a popover with its right edge on its button's", () => {
 });
 
 describe("a length token in pixels", () => {
-  it("reads px and rem values", () => {
+  it("reads px, rem and em values, and counts a missing token or another unit as 0", () => {
     const element = document.createElement("div");
     element.style.setProperty("--a", "4px");
     element.style.setProperty("--b", "1rem");
     element.style.setProperty("--c", "auto");
+    element.style.setProperty("--d", "0.5em");
+    element.style.setProperty("--e", "2vw");
+    element.style.setProperty("--f", "0");
+    element.style.setProperty("--g", "calc(1rem + 2px)");
     document.body.append(element);
     vi.spyOn(window, "getComputedStyle").mockImplementation((target) => {
       const style = (target as HTMLElement).style;
       return {
-        fontSize: "16px",
+        // The root at 16 px, the element itself at 20 px: rem and em differ.
+        fontSize: target === document.documentElement ? "16px" : "20px",
         getPropertyValue: (name: string) => style.getPropertyValue(name),
       } as CSSStyleDeclaration;
     });
     expect(tokenPx(element, "--a")).toBe(4);
     expect(tokenPx(element, "--b")).toBe(16);
     expect(tokenPx(element, "--c")).toBe(0);
+    expect(tokenPx(element, "--d")).toBe(10);
+    expect(tokenPx(element, "--e")).toBe(0);
+    expect(tokenPx(element, "--f")).toBe(0);
+    expect(tokenPx(element, "--g")).toBe(0);
+    expect(tokenPx(element, "--missing")).toBe(0);
     element.remove();
   });
 });

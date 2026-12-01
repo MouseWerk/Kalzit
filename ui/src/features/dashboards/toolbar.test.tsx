@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getTimeSettings } from "../../lib/timeSettings";
 import { bindingsOf, shortcutsOf } from "../../shortcuts/registry";
 import { installFakeServer, TEST_USER } from "../../test/fakeServer";
@@ -161,6 +161,42 @@ describe("time picker", () => {
     expect(within(picker).getByText("No quick range matches.")).toBeTruthy();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Time range" })).toBeNull();
+  });
+
+  it("is placed again when only the window's height changes, and closes when its width does", async () => {
+    setup("viewer");
+    const { user } = renderApp("/dashboards/d-main");
+    const button = await screen.findByRole("button", { name: /^Time range: Last 6 hours/ });
+    // The button near the bottom of a tall window: the picker opens below it.
+    vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(400, 500, 200, 32));
+    const height = vi.spyOn(document.documentElement, "clientHeight", "get");
+    height.mockReturnValue(1000);
+    await user.click(button);
+    const picker = await screen.findByRole("dialog", { name: "Time range" });
+    // The content's height; the spacing tokens are not loaded here, so gutter and gap are 0.
+    vi.spyOn(picker, "scrollHeight", "get").mockReturnValue(400);
+    window.dispatchEvent(new Event("resize"));
+    expect(picker.style.getPropertyValue("--popover-top")).toBe("532px");
+    expect(picker.style.getPropertyValue("--popover-bottom")).toBe("auto");
+    expect(picker.style.getPropertyValue("--popover-max")).toBe("468px");
+    // Shorter (a phone's soft keyboard): still open, now above its button with the room there.
+    height.mockReturnValue(700);
+    window.dispatchEvent(new Event("resize"));
+    expect(screen.getByRole("dialog", { name: "Time range" })).toBe(picker);
+    expect(picker.style.getPropertyValue("--popover-top")).toBe("auto");
+    expect(picker.style.getPropertyValue("--popover-bottom")).toBe("200px");
+    expect(picker.style.getPropertyValue("--popover-max")).toBe("500px");
+    // Taller again: back below, limited to the new room.
+    height.mockReturnValue(1200);
+    window.dispatchEvent(new Event("resize"));
+    expect(picker.style.getPropertyValue("--popover-top")).toBe("532px");
+    expect(picker.style.getPropertyValue("--popover-max")).toBe("668px");
+    // Another width closes it.
+    const width = window.innerWidth;
+    vi.spyOn(window, "innerWidth", "get").mockReturnValue(width + 100);
+    window.dispatchEvent(new Event("resize"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Time range" })).toBeNull());
+    vi.restoreAllMocks();
   });
 
   it("remembers ranges this account applied and picks days on the calendar", async () => {

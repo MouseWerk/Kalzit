@@ -96,16 +96,33 @@ export function placeUnderButton(
   return { left, bottom: view.height - button.top + gap, maxHeight: above };
 }
 
-/** A length token ("1rem", "4px") in pixels, as the element's computed style gives it. */
+/** A font size in pixels, or the browser default when it cannot be read. */
+function fontPx(element: Element): number {
+  const size = Number.parseFloat(getComputedStyle(element).fontSize);
+  return Number.isFinite(size) ? size : 16;
+}
+
+/**
+ * A length token ("1rem", "0.5em", "4px", "0") in pixels, as the element's computed style gives
+ * it. A missing token, or one in another unit ("2vw", a calc()), counts as 0: the spacing tokens
+ * are rem.
+ */
 export function tokenPx(element: Element, name: string): number {
   const value = getComputedStyle(element).getPropertyValue(name).trim();
-  const number = Number.parseFloat(value);
-  if (!Number.isFinite(number)) {
+  const match = /^(-?\d*\.?\d+)(px|rem|em)?$/.exec(value);
+  if (match === null) {
     return 0;
   }
-  if (value.endsWith("rem")) {
-    const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-    return number * (Number.isFinite(root) ? root : 16);
+  const number = Number.parseFloat(match[1] ?? "");
+  switch (match[2]) {
+    case "rem":
+      return number * fontPx(document.documentElement);
+    case "em":
+      return number * fontPx(element);
+    case "px":
+      return number;
+    default:
+      // A bare number is no length in CSS, except 0.
+      return 0;
   }
-  return number;
 }

@@ -51,6 +51,46 @@ async function checkWidths(page: Page, language: Language) {
   }
 }
 
+/**
+ * A window so low that the room above the button is larger than below it: the picker opens
+ * above the button, inside the window, never over the button, and its search stays usable.
+ */
+async function checkShortWindow(page: Page, language: Language) {
+  await page.setViewportSize({ width: 1024, height: 200 });
+  const button = page.locator(".time-picker__button").first();
+  const dialog = page.getByRole("dialog", { name: t("dashboards.time.title", {}, language) });
+  await button.click();
+  await expect(dialog).toBeVisible();
+  const boxes = await dialog.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const anchor = document.querySelector(".time-picker__button")?.getBoundingClientRect();
+    return {
+      top: rect.top,
+      bottom: rect.bottom,
+      left: rect.left,
+      right: rect.right,
+      buttonTop: anchor?.top ?? Number.NaN,
+      buttonBottom: anchor?.bottom ?? Number.NaN,
+      width: document.documentElement.clientWidth,
+      height: document.documentElement.clientHeight,
+    };
+  });
+  const at = `at 1024x200: ${JSON.stringify(boxes)}`;
+  // The layout this case relies on: more room above the button than below it.
+  expect(boxes.buttonTop, at).toBeGreaterThan(boxes.height - boxes.buttonBottom);
+  expect(boxes.top, at).toBeGreaterThanOrEqual(0);
+  expect(boxes.left, at).toBeGreaterThanOrEqual(0);
+  expect(boxes.right, at).toBeLessThanOrEqual(boxes.width);
+  // Above the button, not over it.
+  expect(boxes.bottom, at).toBeLessThanOrEqual(boxes.buttonTop);
+  const search = dialog.getByRole("searchbox", { name: t("toolbar.time.search", {}, language) });
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await search.focus();
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+}
+
 // Both themes in both languages: the longer German labels move the button further left.
 const VARIANTS = [
   { colorScheme: "light", locale: "en-US", language: "en" },
@@ -71,6 +111,7 @@ for (const variant of VARIANTS) {
       await page.goto(`/dashboards/${world.dashboardId}`);
       await expect(page.getByRole("group", { name: "Sales" })).toBeVisible();
       await checkWidths(page, variant.language);
+      await checkShortWindow(page, variant.language);
     });
 
     test("the time range picker stays inside the window in Explore", async ({ page, world }) => {
@@ -80,6 +121,7 @@ for (const variant of VARIANTS) {
         page.getByLabel(t("explore.datasource", {}, variant.language)).first(),
       ).toBeVisible();
       await checkWidths(page, variant.language);
+      await checkShortWindow(page, variant.language);
     });
   });
 }
