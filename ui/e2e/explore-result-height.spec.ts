@@ -288,6 +288,8 @@ async function slack(panel: Locator): Promise<number> {
 const SHORT_TABLE =
   "SELECT region, ROUND(SUM(amount)) AS total FROM sales WHERE $__timeFilter(ts) GROUP BY region ORDER BY region";
 const LONG_TABLE = "SELECT ts, region, amount FROM sales WHERE $__timeFilter(ts) ORDER BY ts";
+/** The same rows as text, so Explore picks a table (a time column would pick a chart). */
+const LONG_LABELS = "SELECT region || ' ' || ts AS label, region FROM sales ORDER BY ts";
 
 test.describe("a result sized by its content", () => {
   async function analysis(sourceId: string, sql: string): Promise<string> {
@@ -391,11 +393,7 @@ test.describe("a result sized by its content", () => {
     expect(scroll.rows).toBeLessThan(100);
 
     // Explore: the same, below the query.
-    result = await exploreTable(
-      page,
-      world.sourceName,
-      LONG_TABLE.replace(" WHERE $__timeFilter(ts)", ""),
-    );
+    result = await exploreTable(page, world.sourceName, LONG_LABELS);
     scroll = await tableScroll(result);
     expect(scroll.scrolls).toBe(true);
     expect(scroll.rows).toBeLessThan(100);
@@ -429,11 +427,7 @@ test.describe("a result sized by its content", () => {
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await signInOwner(page);
-    const result = await exploreTable(
-      page,
-      world.sourceName,
-      LONG_TABLE.replace(" WHERE $__timeFilter(ts)", ""),
-    );
+    const result = await exploreTable(page, world.sourceName, LONG_LABELS);
     const tab = result.getByRole("tabpanel");
     const remPx = await page.evaluate(() =>
       Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
@@ -487,6 +481,10 @@ test.describe("a result sized by its content", () => {
         json: { results: { [refId]: { result: { shape: "trace", trace } } } },
       });
     });
+    // Its schema (the labels a search offers), also answered here.
+    await page.route(/\/api\/orgs\/[^/]+\/datasources\/[^/]+\/schema$/, (route) =>
+      route.fulfill({ json: { kind: "labels", labels: ["resource.service.name"], values: {} } }),
+    );
     await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
     await page
       .getByRole("group", { name: t("traces.query.mode") })
