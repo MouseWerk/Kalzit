@@ -393,7 +393,7 @@
   .panel-menu,
   .panel-menu.menu {
     position: fixed;
-    inset: var(--menu-top, 0) var(--menu-right, 0) auto auto;
+    inset: var(--menu-top, 0) auto auto var(--menu-left, 0);
     width: max-content;
     min-width: var(--size-field);
     max-width: var(--size-menu-max);

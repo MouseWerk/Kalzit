@@ -48,3 +48,64 @@ export function placeMenu(
   list.style.setProperty("--menu-left", `${Math.max(Math.min(left, maxLeft), EDGE_PX)}px`);
   list.style.setProperty("--menu-top", `${Math.max(Math.min(top, maxTop), EDGE_PX)}px`);
 }
+
+/**
+ * The left edge of a popover whose right edge sits on its button's, moved sideways to stay
+ * inside the window, a gutter from each edge: a button near the left edge does not push it out
+ * on the left. A popover wider than the room starts at the gutter.
+ */
+export function endAlignedLeft(
+  buttonRight: number,
+  width: number,
+  viewWidth: number,
+  gutter: number,
+): number {
+  return Math.max(gutter, Math.min(buttonRight - width, viewWidth - gutter - width));
+}
+
+/** A popover's place in the window: under its button (top) or above it (bottom). */
+export interface PopoverPlace {
+  left: number;
+  /** Distance of the popover's top from the window's top edge, when it opens downwards. */
+  top?: number;
+  /** Distance of the popover's bottom from the window's bottom edge, when it opens upwards. */
+  bottom?: number;
+  /** The height it may take before it scrolls in itself. */
+  maxHeight: number;
+}
+
+/**
+ * Where a popover with its right edge on its button's goes (the time range picker): under the
+ * button, or above it when the room below is too short for it and there is more room above;
+ * sideways as endAlignedLeft. Above its button it is anchored by its bottom, so content that
+ * grows later (the calendar) never covers the button.
+ */
+export function placeUnderButton(
+  button: { top: number; bottom: number; right: number },
+  popover: { width: number; height: number },
+  view: { width: number; height: number },
+  gutter: number,
+  gap: number,
+): PopoverPlace {
+  const left = endAlignedLeft(button.right, popover.width, view.width, gutter);
+  const below = Math.max(0, view.height - button.bottom - gap - gutter);
+  const above = Math.max(0, button.top - gap - gutter);
+  if (popover.height <= below || below >= above) {
+    return { left, top: button.bottom + gap, maxHeight: below };
+  }
+  return { left, bottom: view.height - button.top + gap, maxHeight: above };
+}
+
+/** A length token ("1rem", "4px") in pixels, as the element's computed style gives it. */
+export function tokenPx(element: Element, name: string): number {
+  const value = getComputedStyle(element).getPropertyValue(name).trim();
+  const number = Number.parseFloat(value);
+  if (!Number.isFinite(number)) {
+    return 0;
+  }
+  if (value.endsWith("rem")) {
+    const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return number * (Number.isFinite(root) ? root : 16);
+  }
+  return number;
+}

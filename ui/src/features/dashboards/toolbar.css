@@ -486,15 +486,19 @@
    * it spans the width under the toolbar, the quick ranges first.
    */
 
+  /*
+   * Placed in the window by RangePopover (--popover-left, --popover-top or --popover-bottom,
+   * --popover-max): under its button or above it, moved sideways to keep a --space-4 gutter to
+   * both edges. The width is the window's without the scroll bar (100% of the viewport box).
+   */
   .time-picker {
     position: fixed;
-    inset: var(--popover-top, 0) var(--popover-right, 0) auto auto;
+    inset: var(--popover-top, auto) auto var(--popover-bottom, auto) var(--popover-left, auto);
     z-index: var(--z-menu);
     display: grid;
     gap: var(--space-2);
-    width: min(var(--size-time-picker), 100vw - 2 * var(--space-4));
-    max-height: calc(100dvh - var(--popover-top, 0px) - var(--space-4));
-    margin-block-start: var(--space-1);
+    width: min(var(--size-time-picker), 100% - 2 * var(--space-4));
+    max-height: var(--popover-max, calc(100dvh - 2 * var(--space-4)));
     overflow-y: auto;
     padding: var(--space-3);
     border: var(--border-width) solid var(--border);

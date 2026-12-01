@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../components/Icon";
+import { endAlignedLeft, tokenPx } from "../../components/menuPlacement";
 import { useI18n } from "../../i18n/i18n";
 import { useMenuButton } from "../../shell/useMenuButton";
 import "./dashboardTools.css";
@@ -66,7 +67,11 @@ export function PanelMenu({
     } else {
       list.style.setProperty("--menu-top", `${box.bottom}px`);
     }
-    list.style.setProperty("--menu-right", `${window.innerWidth - box.right}px`);
+    // Its right edge on the button's, moved right when a button near the left edge (a narrow
+    // panel at the left) would push it out of the window.
+    const viewWidth = document.documentElement.clientWidth || window.innerWidth;
+    const left = endAlignedLeft(box.right, list.offsetWidth, viewWidth, tokenPx(list, "--space-3"));
+    list.style.setProperty("--menu-left", `${left}px`);
   }, [open, buttonRef, menuRef]);
 
   // The menu stands in the window, at its button: scrolling the page or resizing closes it

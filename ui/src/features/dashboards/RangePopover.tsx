@@ -12,6 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../components/Icon";
+import { placeUnderButton, tokenPx } from "../../components/menuPlacement";
 import { IconButton } from "../../components/IconButton";
 import { useI18n } from "../../i18n/i18n";
 import { isComposingKey } from "../../lib/ime";
@@ -114,7 +115,9 @@ export function RangePopover({
 
   useEscapeLayer(true, () => onClose(true));
 
-  // Under the button, its right edge on the button's; on a phone across the width.
+  // Under the button, its right edge on the button's, moved sideways to stay inside the window
+  // (a button near the left edge would push it out on the left); above the button when there is
+  // more room there. On a phone across the width.
   useLayoutEffect(() => {
     const button = anchor.current;
     const popover = ref.current;
@@ -122,8 +125,26 @@ export function RangePopover({
       return;
     }
     const box = button.getBoundingClientRect();
-    popover.style.setProperty("--popover-top", `${box.bottom}px`);
-    popover.style.setProperty("--popover-right", `${Math.max(window.innerWidth - box.right, 0)}px`);
+    const { width } = popover.getBoundingClientRect();
+    // The whole content's height, not what an earlier limit lets show.
+    const height = popover.scrollHeight + popover.offsetHeight - popover.clientHeight;
+    const place = placeUnderButton(
+      box,
+      { width, height },
+      {
+        width: document.documentElement.clientWidth || window.innerWidth,
+        height: document.documentElement.clientHeight || window.innerHeight,
+      },
+      tokenPx(popover, "--space-4"),
+      tokenPx(popover, "--space-1"),
+    );
+    popover.style.setProperty("--popover-left", `${place.left}px`);
+    popover.style.setProperty("--popover-top", place.top === undefined ? "auto" : `${place.top}px`);
+    popover.style.setProperty(
+      "--popover-bottom",
+      place.bottom === undefined ? "auto" : `${place.bottom}px`,
+    );
+    popover.style.setProperty("--popover-max", `${place.maxHeight}px`);
   }, [anchor]);
 
   // The search takes focus, except on a touch screen, where it would open the soft keyboard over
