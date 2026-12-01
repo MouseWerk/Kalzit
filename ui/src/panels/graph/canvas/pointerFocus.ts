@@ -1,6 +1,6 @@
 import { type FocusEvent, type PointerEvent, useRef } from "react";
 
-/** The attribute that marks a drawing focused with the pointer (graph.css, styles/base.css). */
+/** The attribute that marks a drawing focused with the pointer (graph.css). */
 export const POINTER_FOCUS = "data-pointer-focus";
 
 /**
@@ -8,8 +8,9 @@ export const POINTER_FOCUS = "data-pointer-focus";
  * focus as visible after the first key (Escape to clear a selection), which drew the keyboard's
  * ring around the whole drawing in use; the marked drawing shows none. The mark is set only when
  * a pointer press leads to the drawing's own focus (a touch that Sigma keeps from focusing sets
- * nothing), and goes when the drawing itself gets the focus from the keyboard or loses it, so the
- * next Tab into the drawing shows the ring again. Buttons inside the drawing are never marked.
+ * nothing), and goes when the drawing itself gets the focus from the keyboard or loses it within
+ * the page, so the next Tab into the drawing shows the ring again. Switching to another window and
+ * back keeps it. Buttons inside the drawing are never marked.
  */
 export function usePointerFocusMark(): {
   onPointerDown: (event: PointerEvent<HTMLElement>) => void;
@@ -41,12 +42,16 @@ export function usePointerFocusMark(): {
       if (event.target !== event.currentTarget) return;
       if (fromPointer) {
         event.currentTarget.setAttribute(POINTER_FOCUS, "");
-      } else {
-        event.currentTarget.removeAttribute(POINTER_FOCUS);
+        return;
       }
+      // Back from another window (no element gave the focus): the mark the drawing kept stays.
+      if (event.relatedTarget === null && event.currentTarget.hasAttribute(POINTER_FOCUS)) return;
+      event.currentTarget.removeAttribute(POINTER_FOCUS);
     },
     onBlur: (event) => {
-      // The drawing itself loses the focus (to a button inside it or anywhere else).
+      // The drawing itself loses the focus within the page (to a button inside it or anywhere
+      // else); a switch to another window keeps the mark for the way back.
+      if (!document.hasFocus()) return;
       if (event.target === event.currentTarget) {
         event.currentTarget.removeAttribute(POINTER_FOCUS);
       }

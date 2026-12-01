@@ -1,5 +1,5 @@
 import { act, fireEvent, render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { POINTER_FOCUS, usePointerFocusMark } from "./pointerFocus";
 
 function Drawing() {
@@ -31,6 +31,15 @@ function setup() {
 }
 
 describe("usePointerFocusMark", () => {
+  // jsdom's page never has the focus; here it has, as in a browser window in use.
+  let pageFocus: MockInstance<() => boolean>;
+  beforeEach(() => {
+    pageFocus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("marks the drawing focused with the pointer, and keeps the mark after a key", () => {
     const d = setup();
     d.click();
@@ -83,6 +92,36 @@ describe("usePointerFocusMark", () => {
     fireEvent.pointerDown(d.stage);
     fireEvent.pointerUp(d.stage);
     expect(d.marked()).toBe(true);
+  });
+
+  it("keeps the mark when the window loses the focus and gets it back", () => {
+    const d = setup();
+    d.click();
+    // Another window takes the focus: the page no longer has it when the drawing blurs.
+    pageFocus.mockReturnValue(false);
+    act(() => d.stage.blur());
+    expect(d.marked()).toBe(true);
+    // Back again: the focus returns to the drawing with no element giving it.
+    pageFocus.mockReturnValue(true);
+    act(() => d.stage.focus());
+    expect(d.marked()).toBe(true);
+    fireEvent.keyDown(d.stage, { key: "Escape" });
+    expect(d.marked()).toBe(true);
+  });
+
+  it("still clears the mark for the keyboard's focus from inside the page after a window switch", () => {
+    const d = setup();
+    d.click();
+    pageFocus.mockReturnValue(false);
+    act(() => d.stage.blur());
+    pageFocus.mockReturnValue(true);
+    act(() => d.stage.focus());
+    expect(d.marked()).toBe(true);
+    // Tab away within the page and back: the ring shows again.
+    act(() => d.before.focus());
+    expect(d.marked()).toBe(false);
+    act(() => d.stage.focus());
+    expect(d.marked()).toBe(false);
   });
 
   it("does not mark the drawing when a press focuses a button inside it", () => {
