@@ -953,6 +953,8 @@ async fn create_dashboard(
     check_dashboard_sources(&state.db, ctx, &model, None).await?;
     library::check_references(&state.db, ctx, &model, None).await?;
     saved_analyses::check_references(&state.db, ctx, &model, None).await?;
+    let max_values = crate::datasources::pattern_max_values(state).await?;
+    saved_analyses::check_template_inputs(&state.db, &ctx.org_id, &model, None, max_values).await?;
 
     let id = new_id();
     let keep = version_retention(state).await?;
@@ -1401,6 +1403,8 @@ async fn save(
     check_dashboard_sources(&state.db, &ctx, &model, Some(&stored)).await?;
     library::check_references(&state.db, &ctx, &model, Some(&stored)).await?;
     saved_analyses::check_references(&state.db, &ctx, &model, Some(&stored)).await?;
+    let max_values = crate::datasources::pattern_max_values(&state).await?;
+    saved_analyses::check_template_inputs(&state.db, &ctx.org_id, &model, Some(&stored), max_values).await?;
     let new = NewVersion {
         model: &model,
         message: &message,
@@ -1785,6 +1789,8 @@ async fn restore_version(
     check_dashboard_sources(&state.db, &ctx, &model, Some(&current)).await?;
     library::check_references(&state.db, &ctx, &model, Some(&current)).await?;
     saved_analyses::check_references(&state.db, &ctx, &model, Some(&current)).await?;
+    let max_values = crate::datasources::pattern_max_values(&state).await?;
+    saved_analyses::check_template_inputs(&state.db, &ctx.org_id, &model, Some(&current), max_values).await?;
     let new = NewVersion {
         model: &model,
         message: "",

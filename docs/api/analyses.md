@@ -16,8 +16,26 @@ interface AnalysisModel {
   targets: Target[];                             // 1 to 50, as a dashboard panel's targets (refId, datasourceId, query, hide?)
   steps?: Step[];                                // analysis steps (settings-dashboards.md, "Analysis steps")
   visualization: { type: string; options?: object; fieldConfig?: object };  // a panel type with its options
+  parameters?: { name: string; type: ParameterType; label?: string; choices?: Choices; fixed?: unknown }[];  // a search template's parameters, at most 20
 }
 ```
+
+- `parameters` make the analysis a search template ("Kunden von $firma"): each is a value asked
+  for when it runs, of type `string`, `integer`, `float`, `boolean`, `stringList`, `integerList`,
+  `floatList` or `idList` (docs/api/datasources.md, "Graph patterns"). Names are letters, digits
+  and `_`, starting with a letter. A graph pattern target (`{"pattern": {...}}`) is checked when
+  saved, and its own parameters count as declared; one declared here too must have the same
+  type. `choices: { label, property, refId? }` offers the values of that property
+  (`POST /analyses/{analysisId}/parameters/{name}/choices`, docs/api/datasources.md, "Search
+  templates"), read from the pattern target that declares the parameter or else the target
+  `refId` names; naming neither is `422` on `model.parameters[i].choices.refId`. `fixed`
+  ("Fester Wert") stores the value the template always runs with; a value given for it when it
+  runs is replaced by the stored one. It must fit the type and, for a list, the server's largest
+  list at the time of the save (`datasources.pattern_max_values` for a list a pattern of the
+  template takes, otherwise the 1,000 values of any variable; `422` on `model`, message
+  starting `model.parameters[i].fixed`), and a fixed parameter offers no choices. An admin who
+  lowers the largest list later makes runs of a template with a longer fixed list fail with
+  `pattern.too_many_values` (`max`), never cut the list; saving the template again says the same.
 
 - The model is checked as one panel of a dashboard would be: the same rules for title, time range,
   targets and steps (a step reads the `refId` of a target of this analysis), and for the panel
@@ -82,6 +100,7 @@ interface Analysis {
   mayQuery: boolean;             // the caller holds datasources:query on all of them
   uses: number;                  // dashboards linking it that the caller may read (trashed ones too)
   openedAt: number | null;       // when the caller last opened it; null when never, and outside lists
+  parameters: PatternParameter[]; // a search template's parameters (its own and its patterns'); [] for other analyses
   model: AnalysisModel;          // not in list items
 }
 ```
@@ -90,8 +109,8 @@ interface Analysis {
 
 | Route | Answer |
 |---|---|
-| `GET /analyses?folderId=&q=&trashed=&team=&datasourceId=&createdBy=&ownerTeamId=&sort=&limit=&cursor=` | `200 Page<Analysis>` without `model`. `q` matches part of the title in any case; `team` is a team context as for dashboards; `ownerTeamId=none` lists only what no team owns; `sort` is `title` (default, then id), `updated` (newest change first, then id) or `opened` (what the caller opened last first, then the never opened ones by newest change, then id; only the caller's own opens count). Needs `analyses:read` org-wide |
-| `GET /analyses/counts?q=&team=&datasourceId=&createdBy=&ownerTeamId=` | `{"total", "folders": [{"folderId", "count"}], "trashed"}`: how many analyses the list shows with these filters, outside the trash in all and per folder (`null`: the top level; folders without any, and folders hidden from the caller, are left out, while their analyses reached through grants still count in `total`), and how many are in the trash. Same visibility as the list. Needs `analyses:read` org-wide |
+| `GET /analyses?folderId=&q=&trashed=&team=&datasourceId=&createdBy=&ownerTeamId=&templates=&sort=&limit=&cursor=` | `200 Page<Analysis>` without `model`. `q` matches part of the title in any case; `team` is a team context as for dashboards; `ownerTeamId=none` lists only what no team owns; `templates=true` lists only search templates (an analysis whose model has parameters): the server reads on until `limit` templates or the end (at most 20 pages of rows per request; past that a shorter page with `nextCursor`); `sort` is `title` (default, then id), `updated` (newest change first, then id) or `opened` (what the caller opened last first, then the never opened ones by newest change, then id; only the caller's own opens count). Needs `analyses:read` org-wide |
+| `GET /analyses/counts?q=&team=&datasourceId=&createdBy=&ownerTeamId=&templates=` | `{"total", "folders": [{"folderId", "count"}], "trashed"}`: how many analyses the list shows with these filters, outside the trash in all and per folder (`null`: the top level; folders without any, and folders hidden from the caller, are left out, while their analyses reached through grants still count in `total`), and how many are in the trash. Same visibility as the list. Needs `analyses:read` org-wide |
 | `POST /analyses` | `{"model", "folderId"?}`: `201` the analysis, version 1 |
 | `GET /analyses/{analysisId}` | the analysis; one in the trash too |
 | `PUT /analyses/{analysisId}` | `{"model", "version", "folderId"?}`: `200` the analysis with the next version. `version` is the one the caller started from; a newer stored one is `409 version_conflict` with the stored analysis as `current`. To overwrite, send again with `current.version`: that needs only the right to save, and the overwritten version stays in the history. `folderId` moves it (`null`: the top level); a folder hidden from the caller reads as `null`, and sending that back is no move. `409 conflict` while in the trash; `409`, reason `analysis.in_use`, for a move that a linking dashboard's audience does not allow (see "Linked panels") |
@@ -104,7 +123,7 @@ interface Analysis {
 | `GET /analyses/{analysisId}/versions?limit=&cursor=` | `Page<{version, authorId, authorName, restoredFrom, createdAt}>`, newest first |
 | `GET /analyses/{analysisId}/versions/{version}` | one version with its `model` |
 | `POST /analyses/{analysisId}/versions/{version}/restore?expectedVersion=` | saves that version's model as a new version (it must pass today's rules, including the query right); `409 version_conflict` when `expectedVersion` is not the current one |
-| `POST /analyses/{analysisId}/query` | runs the stored queries: body as a panel query (`timeRange`, `intervalMs`?, `maxDataPoints`?, `limit`?, `cursors`?); an analysis has no variables, so sending any is `422`. Answers `QueryResponse` by `refId`; the steps run in the browser. A trashed analysis is `404` |
+| `POST /analyses/{analysisId}/query` | runs the stored queries: body as a panel query (`timeRange`, `intervalMs`?, `maxDataPoints`?, `limit`?, `cursors`?); `variables` only for the template's parameters (any other is `422`, `variables.unknown`), each converted to its type (`422` with `field: variables`, `pattern.parameter_type`) and bound, never written into the query; readers run a template with their own values. Answers `QueryResponse` by `refId`; the steps run in the browser. A trashed analysis is `404` |
 | `POST /analyses/{analysisId}/distribution` | the field distribution of one stored query over its whole result, computed in the database (docs/api/datasources.md, "Field distribution"): body `PanelDistributionRequest` (`refId`, `timeRange`, `intervalMs`?, `path`, `top`?, `bins`?). Same rights as the query route (`analyses:read` on the analysis; the caller needs no right on the data source) and no variables (`422`). A `refId` the query route does not run (unknown, or hidden without a step reading it) and a trashed analysis are `404`; a source that cannot count in the database is `422 query_rejected` with `distribution.unsupported`. Answers `FieldDistribution` |
 
 The history keeps every save; how many versions are kept per analysis follows the dashboards'
@@ -122,6 +141,20 @@ analysis, a panel stays linked unless it is added as a copy (then it holds the q
   The panel's `type`, options, field options, title and description are the panel's own: the UI
   starts them from the analysis's visualization, title and description when it links it, and
   the server never replaces them with the analysis's.
+- **Search templates in a panel** ("Aus Suchvorlage"): `templateInputs` names, per parameter of
+  the template, where its value comes from: `{ "variable": "name" }`, a variable the dashboard
+  defines, or `{ "value": ... }`, a fixed text, number, true or false, or a list of them (at most
+  64 KiB). A parameter left out takes the dashboard variable of the same name. Every run of the
+  stored panel (the dashboard, a public link, a report) converts each value into the type the
+  template declares, as the template's own route does (a value that does not fit is `422` on
+  `variables`, `pattern.parameter_type`), and binds it as a parameter, never as text and never
+  as a name (`${name:...}` identifier forms do not take it); the template's own fixed values win
+  over the panel's and over a dashboard variable of the same name. A variable without a value
+  leaves the parameter without one, and the query says so. `templateInputs` without
+  `analysisId`, an unknown variable or an input with both or neither is `422 validation` on
+  `model`; when a save adds or changes inputs, an input the template does not have, or a fixed
+  value that does not fit its type or the largest list, is `422` on `model` too
+  (`model.panels[i].templateInputs.<name>`).
 - A new link (one the stored version did not have) needs `analyses:read` on the analysis, which
   must exist and be outside the trash (`422 validation` on `model`, "analysis ... does not
   exist"), and `datasources:query` on its sources: its queries count as the dashboard's own.

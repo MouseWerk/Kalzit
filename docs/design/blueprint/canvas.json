@@ -321,6 +321,14 @@
       "w": 1440,
       "x": 45600,
       "y": 0
+    },
+    "Graph084.dc.html": {
+      "expand": "fill",
+      "h": 22900,
+      "title": "Graph: time, filters, explorations, interplay (M8, 0.8.4)",
+      "w": 1440,
+      "x": 47120,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -381,7 +389,8 @@
     "Panels.dc.html",
     "SettingsRedesign.dc.html",
     "Graph082.dc.html",
-    "Graph083.dc.html"
+    "Graph083.dc.html",
+    "Graph084.dc.html"
   ],
   "pages": [],
   "title": "Kalzit Design Blueprint"

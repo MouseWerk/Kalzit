@@ -17,7 +17,7 @@
 //! Dashboards may link an analysis (`saved_analyses`); while any does (trashed dashboards
 //! included), the analysis stays out of the trash and out of other teams' reach.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, Method, StatusCode};
@@ -70,6 +70,9 @@ pub fn routes() -> Vec<RouteDef> {
         // `analyses:read` on the analysis decides, checked in the handler.
         route(Method::POST, "/orgs/{orgId}/analyses/{analysisId}/query", OrgMember, run),
         route(Method::POST, "/orgs/{orgId}/analyses/{analysisId}/distribution", OrgMember, distribution),
+        // A template parameter's choices: a fixed query of the template, for whoever may read it.
+        route(Method::POST, "/orgs/{orgId}/analyses/{analysisId}/parameters/{name}/choices", OrgMember, choices)
+            .long_running(),
     ]
 }
 
@@ -133,6 +136,9 @@ pub struct AnalysisSummary {
     uses: i64,
     /// When the caller last opened it (`POST .../opens`); `null` when never, and outside lists.
     opened_at: Option<i64>,
+    /// A search template's parameters (`model.parameters` and those of its patterns), so a list
+    /// can tell templates apart and name their inputs; empty for any other analysis.
+    parameters: Vec<crate::datasources::pattern::PatternParameter>,
 }
 
 /// The parts of an answer that come from other tables: data sources and uses, per analysis.
@@ -222,6 +228,8 @@ impl AnalysisSummary {
             may_query,
             uses: extras.uses.get(&r.id).copied().unwrap_or(0),
             opened_at: r.opened_at,
+            // A body this server cannot read has no parameters here; opening it says why.
+            parameters: saved_analyses::stored(&r.body).map(|m| m.template_parameters()).unwrap_or_default(),
         }
     }
 }
@@ -298,8 +306,47 @@ fn stored_value(raw: &str) -> ApiResult<Value> {
     saved_analyses::migrate(value).map_err(|e| ApiError::internal("analyses", e))
 }
 
+/// A model as a request sends it: the query texts next to patterns are the server's own and are
+/// left out (`with_pattern_texts` writes them).
 fn parse_model(raw: Value) -> ApiResult<AnalysisModel> {
-    saved_analyses::parse(raw).map_err(|e| ApiError::validation(e).with_field("model"))
+    saved_analyses::parse(raw)
+        .map(|m| m.without_pattern_texts())
+        .map_err(|e| ApiError::validation(e).with_field("model"))
+}
+
+/// The model with the query text of each pattern target as its source runs it
+/// (`saved_analyses::PATTERN_SHOWN`), so everyone who may run a search template reads what it runs;
+/// parameters stand for themselves (`$name`). A target whose source is gone, is a data source
+/// variable or does not compile gets no text: the reader sees the pattern alone.
+async fn with_pattern_texts(state: &AppState, ctx: &OrgCtx, mut model: AnalysisModel) -> ApiResult<AnalysisModel> {
+    use crate::datasources::pattern::{self, Pattern};
+    for t in &mut model.targets {
+        let Some(Ok(p)) = t.query.get("pattern").map(|v| serde_json::from_value::<Pattern>(v.clone())) else {
+            continue;
+        };
+        let Ok(ds) = crate::datasources::find_in_org(&state.db, &ctx.org_id, &t.datasource_id, false).await else {
+            continue;
+        };
+        let Ok((dialect, graph)) = super::datasources::graph::dialect(&ds) else { continue };
+        let limits = crate::datasources::pattern_limits(state, &ds).await?;
+        let values = p
+            .parameters
+            .iter()
+            .map(|param| (param.name.clone(), super::datasources::graph::placeholder(param.ty)))
+            .collect();
+        if let (Ok(compiled), Some(query)) =
+            (pattern::compile(&p, dialect, graph.as_deref(), &values, &limits), t.query.as_object_mut())
+        {
+            // The literals' values go along; the parameters' values are given when it runs.
+            let values: serde_json::Map<String, Value> = compiled
+                .parameters
+                .into_iter()
+                .filter(|(name, _)| name.starts_with(pattern::RESERVED_PREFIX))
+                .collect();
+            query.insert(saved_analyses::PATTERN_SHOWN.into(), json!({ "text": compiled.text, "values": values }));
+        }
+    }
+    Ok(model)
 }
 
 fn model_text(model: &AnalysisModel) -> ApiResult<String> {
@@ -500,11 +547,22 @@ pub struct ListQuery {
     created_by: Option<String>,
     /// Only analyses this team owns; `none`: only those no team owns.
     owner_team_id: Option<String>,
+    /// `true`: only search templates (an analysis with parameters, its own or a pattern's).
+    templates: Option<bool>,
     #[serde(default)]
     sort: Sort,
     limit: Option<u32>,
     cursor: Option<String>,
 }
+
+/// What the stored body of a search template holds: a parameter list that is not empty, the
+/// analysis's own or a pattern's. The body is the server's compact JSON (`model_text`), where an
+/// empty list is left out or `[]`. Only a narrowing: an HTTP or search query body may hold the same
+/// text, so the list keeps the rows whose parsed model has parameters.
+const TEMPLATE_BODY: &str = r#"%"parameters":[{%"#;
+
+/// The most pages of rows one list request reads to fill a page of search templates.
+const TEMPLATE_READS: usize = 20;
 
 /// Ordered by title or by the last change. Analyses the caller does not see are left out by the
 /// query itself, so every page is full.
@@ -516,7 +574,7 @@ async fn list(
     let limit = page_limit(q.limit)? as usize;
     // The cursor is the last row's (title, id), (updated time, id) or (opened time, updated
     // time, id), by the sort; a never opened row counts as opened at 0.
-    let (after_title, after_time, after_opened, after_id) = match q.sort {
+    let (mut after_title, mut after_time, mut after_opened, mut after_id) = match q.sort {
         Sort::Title => {
             let after: Option<(String, String)> = decode_cursor(q.cursor.as_deref())?;
             let (t, i) = after.unzip();
@@ -580,45 +638,96 @@ async fn list(
               (SELECT analysis_id FROM analysis_sources WHERE org_id = $1 AND datasource_id = $13)) \
          AND (CAST($14 AS TEXT) IS NULL OR created_by = $14) \
          AND (CAST($15 AS TEXT) IS NULL OR owner_team_id = $15 OR ($15 = 'none' AND owner_team_id IS NULL)) \
+         AND (CAST($17 AS BIGINT) = 0 OR body LIKE $18) \
          ORDER BY {order} LIMIT $10",
         folders::VISIBILITY_CTE,
         folders::scope_cte(11),
         folders::analysis_visible("analyses"),
     );
-    // Built from constants and parameter numbers only, so nothing from the request reaches the SQL.
-    let rows: Vec<AnalysisRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-        .bind(&ctx.org_id)
-        .bind(&ctx.user.id)
-        .bind(&ctx.role)
-        .bind(folders::sees_every_folder(&ctx))
-        .bind(q.trashed.unwrap_or(false) as i64)
-        .bind(q.folder_id.as_deref())
-        .bind(pattern.as_deref())
-        // The cursor names the last title; the database compares its sort key (`collation`).
-        .bind(after_title.as_deref().map(collation::key))
-        .bind(after_id.as_deref())
-        .bind(limit as i64 + 1)
-        .bind(q.team.as_deref())
-        .bind(after_time)
-        .bind(q.datasource_id.as_deref())
-        .bind(q.created_by.as_deref())
-        .bind(q.owner_team_id.as_deref())
-        .bind(after_opened)
-        .fetch_all(&mut *conn)
-        .await?;
-    let more = rows.len() > limit;
-    let rows = &rows[..rows.len().min(limit)];
-    let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
-    let extras = Extras::load(&mut conn, &ctx, &index, &ids).await?;
-    let items: Vec<AnalysisSummary> = rows.iter().map(|r| AnalysisSummary::new(r, &index, &extras)).collect();
-    let next_cursor = match items.last() {
-        Some(last) if more => Some(match q.sort {
-            Sort::Title => encode_cursor(&(&last.title, &last.id)),
-            Sort::Updated => encode_cursor(&(last.updated_at, &last.id)),
-            Sort::Opened => encode_cursor(&(last.opened_at.unwrap_or(0), last.updated_at, &last.id)),
-        }),
-        _ => None,
-    };
+    let templates = q.templates == Some(true);
+    let mut items: Vec<AnalysisSummary> = Vec::new();
+    let mut next_cursor = None;
+    // With the template filter the text match only narrows (an HTTP or search query body may
+    // spell "parameters" too): reading goes on, a page at a time, until `limit` templates or the
+    // end, so a page is never thinned to nothing while more exist. At most `TEMPLATE_READS` pages
+    // are read per request; past that the answer is shorter and its cursor goes on.
+    for round in 0..TEMPLATE_READS {
+        // Built from constants and parameter numbers only, so nothing from the request reaches the SQL.
+        let rows: Vec<AnalysisRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql.clone()))
+            .bind(&ctx.org_id)
+            .bind(&ctx.user.id)
+            .bind(&ctx.role)
+            .bind(folders::sees_every_folder(&ctx))
+            .bind(q.trashed.unwrap_or(false) as i64)
+            .bind(q.folder_id.as_deref())
+            .bind(pattern.as_deref())
+            // The cursor names the last title; the database compares its sort key (`collation`).
+            .bind(after_title.as_deref().map(collation::key))
+            .bind(after_id.as_deref())
+            .bind(limit as i64 + 1)
+            .bind(q.team.as_deref())
+            .bind(after_time)
+            .bind(q.datasource_id.as_deref())
+            .bind(q.created_by.as_deref())
+            .bind(q.owner_team_id.as_deref())
+            .bind(after_opened)
+            .bind(templates as i64)
+            .bind(TEMPLATE_BODY)
+            .fetch_all(&mut *conn)
+            .await?;
+        let more = rows.len() > limit;
+        let rows = &rows[..rows.len().min(limit)];
+        let count = rows.len();
+        // The rows this page takes, up to the one that fills it; the template filter is decided
+        // on the parsed model before anything else is read for a row.
+        let mut last: Option<(String, i64, Option<i64>, String)> = None;
+        let mut full_at = None;
+        let mut taken: Vec<&AnalysisRow> = Vec::new();
+        for (i, r) in rows.iter().enumerate() {
+            last = Some((r.title.clone(), r.updated_at, r.opened_at, r.id.clone()));
+            if templates && saved_analyses::stored(&r.body).map_or(true, |m| m.template_parameters().is_empty()) {
+                continue;
+            }
+            taken.push(r);
+            if items.len() + taken.len() == limit {
+                full_at = Some(i);
+                break;
+            }
+        }
+        let ids: Vec<&str> = taken.iter().map(|r| r.id.as_str()).collect();
+        let extras = Extras::load(&mut conn, &ctx, &index, &ids).await?;
+        items.extend(taken.iter().map(|r| AnalysisSummary::new(r, &index, &extras)));
+        let cursor = |(title, updated, opened, id): &(String, i64, Option<i64>, String)| match q.sort {
+            Sort::Title => encode_cursor(&(title, id)),
+            Sort::Updated => encode_cursor(&(updated, id)),
+            Sort::Opened => encode_cursor(&(opened.unwrap_or(0), updated, id)),
+        };
+        // Full: the cursor is the last item, when anything follows it.
+        if let Some(i) = full_at {
+            if more || i + 1 < count {
+                next_cursor = last.as_ref().map(cursor);
+            }
+            break;
+        }
+        // The end, or the last round: the cursor is the last row read.
+        if !more || round + 1 == TEMPLATE_READS {
+            if more {
+                next_cursor = last.as_ref().map(cursor);
+            }
+            break;
+        }
+        // Thinned by the template filter: read on after the last row.
+        let Some((title, updated, opened, id)) = last else { break };
+        match q.sort {
+            Sort::Title => after_title = Some(title),
+            Sort::Updated => after_time = Some(updated),
+            Sort::Opened => {
+                after_opened = Some(opened.unwrap_or(0));
+                after_time = Some(updated);
+            }
+        }
+        after_id = Some(id);
+    }
     Ok(Json(Page { items, next_cursor }))
 }
 
@@ -636,6 +745,8 @@ pub struct CountQuery {
     datasource_id: Option<String>,
     created_by: Option<String>,
     owner_team_id: Option<String>,
+    /// `true`: only search templates, as the list counts them.
+    templates: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -668,9 +779,25 @@ async fn counts(
     let mut conn = state.db.acquire().await?;
     super::team_context::check_team(&mut conn, &ctx, q.team.as_deref()).await?;
     let pattern = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(|s| like_contains(&s.to_lowercase()));
+    let templates = q.templates == Some(true);
+    // Grouped in the database; with the template filter per row, so search templates are told by
+    // their parsed model, as the list does (the text match only narrows).
+    let (select, group) = if templates {
+        (
+            "CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END, CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END, body",
+            "AND body LIKE $10",
+        )
+    } else {
+        // `$10` named all the same: PostgreSQL wants every bound parameter in the statement.
+        (
+            "SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END), SUM(CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END), \
+             '' AS body",
+            "AND CAST($10 AS TEXT) IS NOT NULL GROUP BY folder_id, hidden",
+        )
+    };
     let sql = format!(
         "{}{} SELECT folder_id, CASE WHEN folder_id IN (SELECT id FROM hidden_folders) THEN 1 ELSE 0 END AS hidden, \
-         SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END), SUM(CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END) \
+         {select} \
          FROM analyses WHERE org_id = $1 \
          AND (CAST($5 AS TEXT) IS NULL OR search_title LIKE $5 ESCAPE '\\') \
          AND {} \
@@ -680,13 +807,13 @@ async fn counts(
               (SELECT analysis_id FROM analysis_sources WHERE org_id = $1 AND datasource_id = $7)) \
          AND (CAST($8 AS TEXT) IS NULL OR created_by = $8) \
          AND (CAST($9 AS TEXT) IS NULL OR owner_team_id = $9 OR ($9 = 'none' AND owner_team_id IS NULL)) \
-         GROUP BY folder_id, hidden",
+         {group}",
         folders::VISIBILITY_CTE,
         folders::scope_cte(6),
         folders::analysis_visible("analyses"),
     );
     // Built from constants and parameter numbers only, so nothing from the request reaches the SQL.
-    let rows: Vec<(Option<String>, i64, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+    let rows: Vec<(Option<String>, i64, i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(&ctx.org_id)
         .bind(&ctx.user.id)
         .bind(&ctx.role)
@@ -696,17 +823,25 @@ async fn counts(
         .bind(q.datasource_id.as_deref())
         .bind(q.created_by.as_deref())
         .bind(q.owner_team_id.as_deref())
+        .bind(TEMPLATE_BODY)
         .fetch_all(&mut *conn)
         .await?;
-    let total = rows.iter().map(|(_, _, live, _)| live).sum();
-    let trashed = rows.iter().map(|(_, _, _, gone)| gone).sum();
-    // An analysis reached through a grant inside a hidden folder counts in all, but its folder
-    // is not named: the caller does not see it.
-    let folders = rows
-        .into_iter()
-        .filter(|(_, hidden, live, _)| *live > 0 && *hidden == 0)
-        .map(|(folder_id, _, count, _)| FolderCount { folder_id, count })
-        .collect();
+    let mut total = 0;
+    let mut trashed = 0;
+    let mut per_folder: BTreeMap<Option<String>, i64> = BTreeMap::new();
+    for (folder_id, hidden, live, gone, body) in rows {
+        if templates && saved_analyses::stored(&body).map_or(true, |m| m.template_parameters().is_empty()) {
+            continue;
+        }
+        total += live;
+        trashed += gone;
+        // An analysis reached through a grant inside a hidden folder counts in all, but its folder
+        // is not named: the caller does not see it.
+        if live > 0 && hidden == 0 {
+            *per_folder.entry(folder_id).or_default() += live;
+        }
+    }
+    let folders = per_folder.into_iter().map(|(folder_id, count)| FolderCount { folder_id, count }).collect();
     Ok(Json(Counts { total, folders, trashed }))
 }
 
@@ -748,6 +883,8 @@ async fn create(
     saved_analyses::check_visualization(state.plugins.panels(), &model, None)?;
     authorize_place(&state, &ctx, body.folder_id.as_deref()).await?;
     saved_analyses::check_sources(&state.db, &ctx, &model, None).await?;
+    saved_analyses::check_fixed_values(&model, crate::datasources::pattern_max_values(&state).await?)?;
+    let model = with_pattern_texts(&state, &ctx, model).await?;
 
     let id = new_id();
     let text = model_text(&model)?;
@@ -859,6 +996,8 @@ async fn save(
     let stored = saved_analyses::stored(&row.body)?;
     saved_analyses::check_visualization(state.plugins.panels(), &model, Some(&stored))?;
     saved_analyses::check_sources(&state.db, &ctx, &model, Some(&stored)).await?;
+    saved_analyses::check_fixed_values(&model, crate::datasources::pattern_max_values(&state).await?)?;
+    let model = with_pattern_texts(&state, &ctx, model).await?;
     let new = NewVersion { model: &model, folder_id: folder_id.as_deref(), restored_from: None };
     // Another folder can mean other readers: no answer kept under the old place may stay. Taken
     // before the write, so a client that goes away cannot skip it.
@@ -1317,13 +1456,16 @@ async fn restore_version(
     let current = saved_analyses::stored(&row.body)?;
     saved_analyses::check_visualization(state.plugins.panels(), &model, Some(&current))?;
     saved_analyses::check_sources(&state.db, &ctx, &model, Some(&current)).await?;
+    saved_analyses::check_fixed_values(&model, crate::datasources::pattern_max_values(&state).await?)?;
+    let model = with_pattern_texts(&state, &ctx, model).await?;
     let new = NewVersion { model: &model, folder_id: row.folder_id.as_deref(), restored_from: Some(summary.version) };
     Ok(Json(write_version(&state, &ctx, &info, &row, new).await?))
 }
 
 /// Runs the analysis's stored queries for whoever may read it, as a dashboard panel's stored
-/// queries run for its readers. The request adds the time range and limits; an analysis has no
-/// variables, so sending any is refused. The steps run in the browser, as for a panel.
+/// queries run for its readers. The request adds the time range and limits, and values for a
+/// search template's parameters only (any other variable is refused), in their declared types.
+/// The steps run in the browser, as for a panel.
 async fn run(
     State(state): State<AppState>,
     Extension(ctx): Extension<OrgCtx>,
@@ -1336,7 +1478,10 @@ async fn run(
     if row.deleted_at.is_some() {
         return Err(ApiError::not_found());
     }
-    let model = saved_analyses::stored(&row.body)?.as_dashboard()?;
+    let analysis = saved_analyses::stored(&row.body)?;
+    // A search template's values in their declared types (`saved_analyses::AnalysisModel`).
+    analysis.typed_values(&mut req.variables, crate::datasources::pattern_max_values(&state).await?)?;
+    let model = analysis.as_dashboard()?;
     let panel = model.panels.first().ok_or_else(|| ApiError::internal("analyses", "the analysis has no panel"))?;
     req.refresh = Some(super::query::wants_refresh(&headers, req.refresh));
     Ok(super::query::answer(
@@ -1351,13 +1496,15 @@ async fn distribution(
     State(state): State<AppState>,
     Extension(ctx): Extension<OrgCtx>,
     Path((_, id)): Path<(String, String)>,
-    JsonBody(req): JsonBody<PanelDistributionRequest>,
+    JsonBody(mut req): JsonBody<PanelDistributionRequest>,
 ) -> ApiResult<Json<FieldDistribution>> {
     let row = load(&state, &ctx, &id, Permission::AnalysesRead).await?;
     if row.deleted_at.is_some() {
         return Err(ApiError::not_found());
     }
-    let model = saved_analyses::stored(&row.body)?.as_dashboard()?;
+    let analysis = saved_analyses::stored(&row.body)?;
+    analysis.typed_values(&mut req.variables, crate::datasources::pattern_max_values(&state).await?)?;
+    let model = analysis.as_dashboard()?;
     let panel = model.panels.first().ok_or_else(|| ApiError::internal("analyses", "the analysis has no panel"))?;
     crate::datasources::check_range(req.time_range)?;
     crate::datasources::check_interval(req.interval_ms)?;
@@ -1367,4 +1514,106 @@ async fn distribution(
     let d = super::query::stored_distribution(&state, &ctx, run, &req.ref_id, req.time_range, req.interval_ms, &spec)
         .await?;
     Ok(Json(d))
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChoicesRequest {
+    /// Only values that contain this text, without regard to case.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub search: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ChoicesAnswer {
+    /// At most `pattern::MAX_CHOICES`, in order.
+    #[cfg_attr(test, ts(type = "unknown[]"))]
+    pub values: Vec<Value>,
+    /// More values match than are listed; a search narrows them.
+    pub more: bool,
+}
+
+/// Whether a source refused a query because it has no function `valueType` ("Unknown function
+/// 'valueType'" in Neo4j, "Function 'valueType' doesn't exist" in Memgraph).
+fn lacks_value_type(message: &str) -> bool {
+    let m = message.to_ascii_lowercase();
+    m.contains("valuetype")
+        && (m.contains("unknown function")
+            || m.contains("doesn't exist")
+            || m.contains("does not exist")
+            || m.contains("not defined"))
+}
+
+/// The longest search text for choices.
+const MAX_SEARCH: usize = 200;
+
+/// "Auswahl aus Werten": the values of the property a template parameter offers, read with the
+/// template's fixed query on its source. Reading the analysis authorizes it, as it authorizes the
+/// template's stored queries; readers see the values of this one property only.
+async fn choices(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<OrgCtx>,
+    Path((_, id, name)): Path<(String, String, String)>,
+    JsonBody(req): JsonBody<ChoicesRequest>,
+) -> ApiResult<Json<ChoicesAnswer>> {
+    use crate::datasources::pattern;
+    let row = load(&state, &ctx, &id, Permission::AnalysesRead).await?;
+    if row.deleted_at.is_some() {
+        return Err(ApiError::not_found());
+    }
+    let analysis = saved_analyses::stored(&row.body)?;
+    let param = analysis.template_parameters().into_iter().find(|p| p.name == name).ok_or_else(ApiError::not_found)?;
+    let choices = param.choices.ok_or_else(ApiError::not_found)?;
+    let search = req.search.unwrap_or_default();
+    if search.chars().count() > MAX_SEARCH {
+        return Err(ApiError::validation(format!("search is longer than {MAX_SEARCH} characters")).with_field("search"));
+    }
+    let source = analysis.choices_source(&name).ok_or_else(ApiError::not_found)?;
+    let ds = crate::datasources::find_in_org(&state.db, &ctx.org_id, source, false).await?;
+    let (dialect, graph) = super::datasources::graph::dialect(&ds)?;
+    let query = |typed: bool| {
+        pattern::choices_query(dialect, graph.as_deref(), &choices, typed)
+            .map_err(|d| ApiError::validation(d.message).with_field("choices").with_reason(d.reason, d.params))
+    };
+    let variables =
+        std::collections::BTreeMap::from([("kz_search".to_string(), pattern::choices_search(dialect, &search))]);
+    let run = |query: Value| super::datasources::graph::run_one(&state, &ctx, &ds, query, variables.clone());
+    let result = match run(query(true)?).await {
+        // A server without `valueType` (Neo4j before 5.13): once more without the list filter.
+        Err(e) if lacks_value_type(&e.message) => run(query(false)?).await?,
+        other => other?,
+    };
+    // Cypher already searched and sorted; the same here keeps every engine alike.
+    let needle = search.to_lowercase();
+    let text = |v: &Value| match v {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    };
+    let mut seen = BTreeSet::new();
+    let mut values: Vec<Value> = super::datasources::graph::first_values(&result)
+        .into_iter()
+        .filter(|v| !v.is_null() && text(v).to_lowercase().contains(&needle))
+        .filter(|v| seen.insert(text(v)))
+        .collect();
+    values.sort_by_key(text);
+    let more = values.len() > pattern::MAX_CHOICES;
+    values.truncate(pattern::MAX_CHOICES);
+    Ok(Json(ChoicesAnswer { values, more }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_value_type_function_is_told_apart() {
+        assert!(lacks_value_type("Unknown function 'valueType' (line 1, column 60)"));
+        assert!(lacks_value_type("Function 'valueType' doesn't exist."));
+        assert!(!lacks_value_type("'toString' argument at position 1 must be either 'null', 'string'"));
+        assert!(!lacks_value_type("Unknown function 'toLower'"));
+    }
 }
