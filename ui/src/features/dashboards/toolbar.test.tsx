@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getTimeSettings } from "../../lib/timeSettings";
 import { bindingsOf, shortcutsOf } from "../../shortcuts/registry";
 import { installFakeServer, TEST_USER } from "../../test/fakeServer";
@@ -15,6 +15,11 @@ import { addDashboard, latest } from "./test/fakeDashboards";
  * time controls and their shortcuts, the refresh menu, quick range search, recent ranges, the
  * calendar, copy and paste, and the dashboard's own time options.
  */
+
+// Spies on boxes and the window's size never outlive their test, failed or not.
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function asRole(role: string) {
   return { ...TEST_USER, isServerAdmin: false, orgs: [{ id: "o1", name: "Org", role }] };
@@ -167,8 +172,16 @@ describe("time picker", () => {
     setup("viewer");
     const { user } = renderApp("/dashboards/d-main");
     const button = await screen.findByRole("button", { name: /^Time range: Last 6 hours/ });
-    // The button near the bottom of a tall window: the picker opens below it.
-    vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(400, 500, 200, 32));
+    // The button near the bottom of a tall window: the picker opens below it. On the prototype,
+    // so the box holds for whichever element the toolbar renders as the button by then.
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("time-picker__button")
+        ? new DOMRect(400, 500, 200, 32)
+        : original.call(this);
+    });
     const height = vi.spyOn(document.documentElement, "clientHeight", "get");
     height.mockReturnValue(1000);
     await user.click(button);
@@ -196,7 +209,6 @@ describe("time picker", () => {
     vi.spyOn(window, "innerWidth", "get").mockReturnValue(width + 100);
     window.dispatchEvent(new Event("resize"));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Time range" })).toBeNull());
-    vi.restoreAllMocks();
   });
 
   it("remembers ranges this account applied and picks days on the calendar", async () => {

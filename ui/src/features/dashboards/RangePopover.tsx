@@ -162,8 +162,19 @@ export function RangePopover({
 
   // A click outside closes it without pulling focus back; so does a change of the window's width.
   // A change of its height alone (a phone's soft keyboard) leaves it open and places it again, so
-  // it neither runs past the lower edge nor, opened above its button, grows over it.
+  // it neither runs past the lower edge nor, opened above its button, grows over it. The page may
+  // move the button only after the resize (a header that gets compact in a low window), and a
+  // scroll outside the popover can move it too: it is placed again over the next two frames.
   useEffect(() => {
+    let frame = 0;
+    const place = () => placePopover(anchor.current, ref.current);
+    const follow = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        place();
+        frame = requestAnimationFrame(place);
+      });
+    };
     function onPointerDown(event: PointerEvent) {
       const target = event.target;
       if (
@@ -180,14 +191,24 @@ export function RangePopover({
         width = window.innerWidth;
         onClose(false);
       } else {
-        placePopover(anchor.current, ref.current);
+        place();
+        follow();
+      }
+    };
+    // Scrolling in the popover's own lists moves nothing outside it.
+    const onScroll = (event: Event) => {
+      if (!(event.target instanceof Node && ref.current?.contains(event.target) === true)) {
+        follow();
       }
     };
     document.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("resize", onResize);
+    document.addEventListener("scroll", onScroll, true);
     return () => {
+      cancelAnimationFrame(frame);
       document.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("resize", onResize);
+      document.removeEventListener("scroll", onScroll, true);
     };
   }, [anchor, onClose]);
 
