@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { placeMenu } from "./menuPlacement";
+import { endAlignedLeft, placeMenu, placeUnderButton, tokenPx } from "./menuPlacement";
 
 /** An element whose box is the given rectangle. */
 function boxed(x: number, y: number, width: number, height: number): HTMLElement {
@@ -62,5 +62,107 @@ describe("placing a menu next to its button", () => {
     // No room on either side of a button in the middle of a phone: below it instead.
     placeMenu(boxed(160, 600, 30, 30), list, "beside");
     expect(placed(list)).toEqual({ left: 8, top: 496 });
+  });
+});
+
+describe("a popover with its right edge on its button's", () => {
+  const GUTTER = 16;
+  const GAP = 4;
+  // The time range picker: 44rem wide.
+  const picker = { width: 704, height: 480 };
+
+  it("keeps the right edges aligned when there is room on the left", () => {
+    expect(endAlignedLeft(1400, 704, 1440, GUTTER)).toBe(696);
+  });
+
+  it("moves right, a gutter from the left edge, when the button is near the left edge", () => {
+    // The dashboard toolbar at 1440: the picker's button ends at 541.5 (the UI test kit's -162.5).
+    expect(endAlignedLeft(541.5, 704, 1440, GUTTER)).toBe(GUTTER);
+    expect(endAlignedLeft(10, 200, 1024, GUTTER)).toBe(GUTTER);
+  });
+
+  it("moves left, a gutter from the right edge, when the button reaches past it", () => {
+    expect(endAlignedLeft(1030, 200, 1024, GUTTER)).toBe(808);
+  });
+
+  it("starts at the gutter when it is as wide as the room", () => {
+    expect(endAlignedLeft(300, 328, 360, GUTTER)).toBe(GUTTER);
+  });
+
+  it("opens under the button with room below, limited to the room down to the gutter", () => {
+    const place = placeUnderButton(
+      { top: 60, bottom: 92, right: 541.5 },
+      picker,
+      { width: 1024, height: 768 },
+      GUTTER,
+      GAP,
+    );
+    expect(place).toEqual({ left: GUTTER, top: 96, maxHeight: 768 - 92 - GAP - GUTTER });
+  });
+
+  it("stays under the button when the room below is short but larger than above", () => {
+    const place = placeUnderButton(
+      { top: 60, bottom: 92, right: 900 },
+      picker,
+      { width: 1024, height: 400 },
+      GUTTER,
+      GAP,
+    );
+    expect(place.top).toBe(96);
+    expect(place.bottom).toBeUndefined();
+    expect(place.maxHeight).toBe(400 - 92 - GAP - GUTTER);
+  });
+
+  it("opens above the button, anchored by its bottom, when there is more room there", () => {
+    const place = placeUnderButton(
+      { top: 700, bottom: 732, right: 900 },
+      picker,
+      { width: 1440, height: 800 },
+      GUTTER,
+      GAP,
+    );
+    expect(place).toEqual({ left: 196, bottom: 800 - 700 + GAP, maxHeight: 700 - GAP - GUTTER });
+  });
+
+  it("stays inside every width from a phone to an ultrawide screen", () => {
+    for (const width of [360, 390, 768, 1024, 1440, 1920, 2560, 3440]) {
+      const shown = Math.min(704, width - 2 * GUTTER);
+      for (const right of [0, 40, 541.5, width / 2, width - 10, width + 20]) {
+        const left = endAlignedLeft(right, shown, width, GUTTER);
+        expect(left).toBeGreaterThanOrEqual(GUTTER);
+        expect(left + shown).toBeLessThanOrEqual(width - GUTTER);
+      }
+    }
+  });
+});
+
+describe("a length token in pixels", () => {
+  it("reads px, rem and em values, and counts a missing token or another unit as 0", () => {
+    const element = document.createElement("div");
+    element.style.setProperty("--a", "4px");
+    element.style.setProperty("--b", "1rem");
+    element.style.setProperty("--c", "auto");
+    element.style.setProperty("--d", "0.5em");
+    element.style.setProperty("--e", "2vw");
+    element.style.setProperty("--f", "0");
+    element.style.setProperty("--g", "calc(1rem + 2px)");
+    document.body.append(element);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((target) => {
+      const style = (target as HTMLElement).style;
+      return {
+        // The root at 16 px, the element itself at 20 px: rem and em differ.
+        fontSize: target === document.documentElement ? "16px" : "20px",
+        getPropertyValue: (name: string) => style.getPropertyValue(name),
+      } as CSSStyleDeclaration;
+    });
+    expect(tokenPx(element, "--a")).toBe(4);
+    expect(tokenPx(element, "--b")).toBe(16);
+    expect(tokenPx(element, "--c")).toBe(0);
+    expect(tokenPx(element, "--d")).toBe(10);
+    expect(tokenPx(element, "--e")).toBe(0);
+    expect(tokenPx(element, "--f")).toBe(0);
+    expect(tokenPx(element, "--g")).toBe(0);
+    expect(tokenPx(element, "--missing")).toBe(0);
+    element.remove();
   });
 });
