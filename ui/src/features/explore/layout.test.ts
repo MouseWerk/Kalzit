@@ -103,7 +103,7 @@ describe("panel body layout outside dashboards", () => {
         "features/explore/explore.css",
         '.explore__panel:has(> .panel-content[data-sizing="content"] .span-detail)',
       ),
-    ).toEqual([{ property: "flex-grow", value: "1" }]);
+    ).toEqual([{ property: "min-height", value: "min(42rem, calc(100dvh - var(--space-16)))" }]);
   });
 
   it("sizes the graph schema and the query plan tabs by the same rule", () => {

@@ -494,58 +494,65 @@ test.describe("a result sized by its content", () => {
     expect(pageScrolls).toBe(true);
   });
 
-  test("a short trace with a span open takes the trace's least room, so the span's details are not cut off", async ({
-    page,
-  }) => {
-    // 1280 wide: the details lie over the waterfall of 12 spans, which alone is shorter.
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await signInOwner(page);
-    const owner = await Api.owner();
-    let sourceId: string;
-    try {
-      sourceId = await owner.createSource(unique("Tempo"), "tempo", {
-        url: "http://127.0.0.1:3200",
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 2560, height: 1440 },
+  ]) {
+    test(`a short trace with a span open keeps the room kept for a trace, so the span's details are not cut off, at ${viewport.width}x${viewport.height}`, async ({
+      page,
+    }) => {
+      // At 1280 the details lie over the waterfall of 12 spans, which alone is shorter; at 2560
+      // they sit beside it.
+      await page.setViewportSize(viewport);
+      await signInOwner(page);
+      const owner = await Api.owner();
+      let sourceId: string;
+      try {
+        sourceId = await owner.createSource(unique("Tempo"), "tempo", {
+          url: "http://127.0.0.1:3200",
+        });
+      } finally {
+        await owner.dispose();
+      }
+      const spans: Span[] = checkoutSpans();
+      await page.route(/\/api\/orgs\/[^/]+\/query$/, (route) => {
+        const body = route.request().postDataJSON() as { queries: { refId: string }[] };
+        const refId = body.queries[0]?.refId ?? "A";
+        const trace = { traceId: TRACE_ID, spans };
+        return route.fulfill({
+          json: { results: { [refId]: { result: { shape: "trace", trace } } } },
+        });
       });
-    } finally {
-      await owner.dispose();
-    }
-    const spans: Span[] = checkoutSpans();
-    await page.route(/\/api\/orgs\/[^/]+\/query$/, (route) => {
-      const body = route.request().postDataJSON() as { queries: { refId: string }[] };
-      const refId = body.queries[0]?.refId ?? "A";
-      const trace = { traceId: TRACE_ID, spans };
-      return route.fulfill({
-        json: { results: { [refId]: { result: { shape: "trace", trace } } } },
-      });
-    });
-    await page.route(/\/api\/orgs\/[^/]+\/datasources\/[^/]+\/schema$/, (route) =>
-      route.fulfill({ json: { kind: "labels", labels: ["resource.service.name"], values: {} } }),
-    );
-    await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
-    await page
-      .getByRole("group", { name: t("traces.query.mode") })
-      .getByRole("button", { name: t("traces.query.traceId"), exact: true })
-      .click();
-    await page
-      .getByRole("textbox", { name: t("traces.query.traceId"), exact: true })
-      .fill(TRACE_ID);
-    await page.getByRole("button", { name: t("explore.run") }).click();
-    const grid = page.getByRole("treegrid", { name: t("explore.result") });
-    await expect(grid.getByRole("row")).toHaveCount(13, { timeout: STEP_MS });
-    await grid.locator('[data-span="00f067aa0ba902b7"]').click();
-    const detail = page.getByRole("complementary", { name: t("traces.span") });
-    await expect(detail.getByText("A-2026-118204")).toBeAttached();
+      await page.route(/\/api\/orgs\/[^/]+\/datasources\/[^/]+\/schema$/, (route) =>
+        route.fulfill({ json: { kind: "labels", labels: ["resource.service.name"], values: {} } }),
+      );
+      await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
+      await page
+        .getByRole("group", { name: t("traces.query.mode") })
+        .getByRole("button", { name: t("traces.query.traceId"), exact: true })
+        .click();
+      await page
+        .getByRole("textbox", { name: t("traces.query.traceId"), exact: true })
+        .fill(TRACE_ID);
+      await page.getByRole("button", { name: t("explore.run") }).click();
+      const grid = page.getByRole("treegrid", { name: t("explore.result") });
+      await expect(grid.getByRole("row")).toHaveCount(13, { timeout: STEP_MS });
+      await grid.locator('[data-span="00f067aa0ba902b7"]').click();
+      const detail = page.getByRole("complementary", { name: t("traces.span") });
+      await expect(detail.getByText("A-2026-118204")).toBeAttached();
 
-    // The trace's box reaches the bottom of the room kept for it, and the details fit inside.
-    // The result's tab panel (the span's details have tab panels of their own).
-    const tab = page.locator(".explore__panel:not([hidden])");
-    const [tabBox, roomBox] = await Promise.all([
-      boxOf(tab),
-      boxOf(page.locator(".explore__panels")),
-    ]);
-    expect(roomBox.y + roomBox.height - (tabBox.y + tabBox.height)).toBeLessThanOrEqual(1);
-    expect(await detail.evaluate((d) => d.scrollHeight <= d.clientHeight + 1)).toBe(true);
-  });
+      // The trace's box is as tall as the room kept for a trace (42rem, at most the window less
+      // 4rem), not more: no empty waterfall below; and the details fit inside.
+      // The result's tab panel (the span's details have tab panels of their own).
+      const tab = page.locator(".explore__panel:not([hidden])");
+      const remPx = await page.evaluate(() =>
+        Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+      );
+      const kept = Math.min(42 * remPx, viewport.height - 4 * remPx);
+      expect(Math.abs((await boxOf(tab)).height - kept)).toBeLessThanOrEqual(1);
+      expect(await detail.evaluate((d) => d.scrollHeight <= d.clientHeight + 1)).toBe(true);
+    });
+  }
 
   for (const viewport of [
     { width: 1600, height: 1000 },

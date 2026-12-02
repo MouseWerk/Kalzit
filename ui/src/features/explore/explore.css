@@ -346,11 +346,12 @@
     }
 
     /*
-     * A trace with a span open takes the trace's least room: in a narrow body the span's details
-     * lie over the waterfall and would otherwise end at the height of a short waterfall.
+     * A trace with a span open is at least as tall as the room kept for a trace (and grows with
+     * its content beyond it): in a narrow body the span's details lie over the waterfall and
+     * would otherwise end at the height of a short waterfall.
      */
     .explore__panel:has(> .panel-content[data-sizing="content"] .span-detail) {
-      flex-grow: 1;
+      min-height: min(42rem, calc(100dvh - var(--space-16)));
     }
 
     .explore__panel > .panel-content[data-sizing="content"]:has(.span-detail),
