@@ -219,9 +219,9 @@
 
   /* Sized by its content: the box is as tall as what it holds. */
   .explore__panel:has(
-      > .panel-content[data-sizing="content"],
-      > :is(.text-panel, .logs, .inspect, .explore__project)
-    ) {
+    > .panel-content[data-sizing="content"],
+    > :is(.text-panel, .logs, .inspect, .explore__project)
+  ) {
     display: flex;
     flex: none;
     flex-direction: column;
