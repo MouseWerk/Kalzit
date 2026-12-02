@@ -184,10 +184,11 @@
    * height; the tab panels' box (`explore__panels`) takes the rest, never less than
    * --size-result (below that the page scrolls). How the result's box uses that room depends on
    * what it shows:
-   * - a drawing (a graph, a chart, a map, XY: any panel that draws into the room it gets) fills
-   *   it;
+   * - a drawing (a graph, a chart, a map, XY: any panel that draws into the room it gets, and
+   *   the graph schema drawn as a graph) fills it;
    * - a result sized by its content (a table, documents, a schema, paths, a trace, text, logs,
-   *   the inspector, a message) is as tall as that content, at most the room, and scrolls inside
+   *   the inspector, the graph schema as a list, the query plan's tree, a message) is as tall as
+   *   that content, at most the room, and scrolls inside
    *   beyond it: no empty frame below a short table. On a phone it keeps its natural height,
    *   up to one screen (so a long table or trace still draws only the rows in view), and the
    *   page scrolls;
@@ -220,7 +221,14 @@
   /* Sized by its content: the box is as tall as what it holds. */
   .explore__panel:has(
     > .panel-content[data-sizing="content"],
-    > :is(.text-panel, .logs, .inspect, .explore__project)
+    > :is(
+        .text-panel,
+        .logs,
+        .inspect,
+        .explore__project,
+        .pattern-plan,
+        .pattern-schema[data-sizing="content"]
+      )
   ) {
     display: flex;
     flex: none;
@@ -254,11 +262,41 @@
     min-height: var(--trace-body-least);
   }
 
+  /*
+   * Desktop: the graph schema drawn as a graph fills the box like a graph result; the drawing
+   * takes the room below the schema's bar and notes, beside the chosen label's details. On a
+   * phone it keeps its own height above the details.
+   */
+  @media screen and (width > 48rem) {
+    .explore__panel > .pattern-schema:not([data-sizing="content"]) {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    .explore__panel > .pattern-schema:not([data-sizing="content"]) > .pattern-schema__body {
+      flex: 1 1 0;
+      min-height: 0;
+    }
+
+    .explore__panel > .pattern-schema:not([data-sizing="content"]) .pattern-schema__drawing {
+      height: 100%;
+      max-height: none;
+    }
+  }
+
   /* Phone: the natural height, up to one screen; the page scrolls past it. */
   @media screen and (width <= 48rem) {
     .explore__panel:has(
         > .panel-content[data-sizing="content"],
-        > :is(.text-panel, .logs, .inspect, .explore__project)
+        > :is(
+            .text-panel,
+            .logs,
+            .inspect,
+            .explore__project,
+            .pattern-plan,
+            .pattern-schema[data-sizing="content"]
+          )
       ) {
       max-height: calc(100dvh - var(--space-16));
     }
@@ -273,7 +311,15 @@
   @media screen and (width > 48rem) {
     .explore__panels:has(
         > .explore__panel:not([hidden]) > .panel-content[data-sizing="content"],
-        > .explore__panel:not([hidden]) > :is(.text-panel, .logs, .inspect, .explore__project)
+        > .explore__panel:not([hidden])
+          > :is(
+            .text-panel,
+            .logs,
+            .inspect,
+            .explore__project,
+            .pattern-plan,
+            .pattern-schema[data-sizing="content"]
+          )
       ) {
       flex: 1 1 0;
       min-height: var(--size-result);
@@ -287,7 +333,14 @@
 
     .explore__panel:has(
         > .panel-content[data-sizing="content"],
-        > :is(.text-panel, .logs, .inspect, .explore__project)
+        > :is(
+            .text-panel,
+            .logs,
+            .inspect,
+            .explore__project,
+            .pattern-plan,
+            .pattern-schema[data-sizing="content"]
+          )
       ) {
       flex: 0 1 auto;
     }

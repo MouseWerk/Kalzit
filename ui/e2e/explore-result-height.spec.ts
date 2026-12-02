@@ -136,6 +136,55 @@ test.describe("Explore result height and the graph's floating parts", () => {
     });
   }
 
+  test("the schema drawn as a graph fills the room; the schema as a list and the plan are as tall as their content", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 1400 });
+    await signInOwner(page);
+    const { result } = await drawnResult(page, sourceName);
+    const main = page.locator("#main");
+    /** The room left below a tab's box, down to the main area's bottom. */
+    const below = async (panel: Locator) => {
+      const [panelBox, mainBox] = await Promise.all([boxOf(panel), boxOf(main)]);
+      return mainBox.y + mainBox.height - (panelBox.y + panelBox.height);
+    };
+
+    await test.step("the schema's drawing takes the room down to the bottom", async () => {
+      await result.getByRole("tab", { name: t("explore.tab.schema") }).click();
+      const schema = result.getByRole("tabpanel", { name: t("explore.tab.schema") });
+      const drawing = schema.locator(".pattern-schema__drawing");
+      await expect(drawing).toBeVisible({ timeout: STEP_MS });
+      await expect.poll(() => below(schema)).toBeLessThanOrEqual(64);
+      const remPx = await page.evaluate(() =>
+        Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+      );
+      // Taller than the drawing's own cap of 28rem: it follows the box.
+      expect((await boxOf(drawing)).height).toBeGreaterThan(28 * remPx);
+      expect(await schema.evaluate((s) => s.scrollHeight <= s.clientHeight + 1)).toBe(true);
+    });
+
+    await test.step("the schema as a list ends after its rows", async () => {
+      const schema = result.getByRole("tabpanel", { name: t("explore.tab.schema") });
+      await schema
+        .getByRole("button", { name: t("graphPatterns.schema.list"), exact: true })
+        .click();
+      await expect(schema.getByRole("button", { name: /^Customer/ })).toBeVisible();
+      await expect.poll(() => below(schema)).toBeGreaterThan(200);
+      expect(await schema.evaluate((s) => s.scrollHeight <= s.clientHeight + 1)).toBe(true);
+    });
+
+    await test.step("the plan's tree ends after its rows", async () => {
+      await result.getByRole("tab", { name: t("explore.tab.plan") }).click();
+      const plan = result.getByRole("tabpanel", { name: t("explore.tab.plan") });
+      await plan.getByRole("button", { name: t("graphPatterns.plan.explain") }).click();
+      await expect(plan.getByRole("table", { name: t("graphPatterns.plan.caption") })).toBeVisible({
+        timeout: STEP_MS,
+      });
+      await expect.poll(() => below(plan)).toBeGreaterThan(200);
+      expect(await plan.evaluate((p) => p.scrollHeight <= p.clientHeight + 1)).toBe(true);
+    });
+  });
+
   for (const viewport of [
     { width: 2000, height: 736 },
     { width: 1280, height: 720 },

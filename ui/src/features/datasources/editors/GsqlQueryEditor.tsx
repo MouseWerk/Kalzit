@@ -2,9 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { isRecord } from "../../../api/client";
 import { useI18n } from "../../../i18n/i18n";
+import { graphSchemaQuery } from "../../graphPatterns/api";
 import { datasourceQuery, schemaQuery } from "../api";
 import { parseGsqlQuery } from "../queryKinds";
 import { CodeEditor } from "./CodeEditor";
+import { GraphModes } from "./GraphModes";
+import { gsqlCompletions } from "./graphCompletion";
 import type { QueryEditorProps } from "./QueryEditor";
 import "./editors.css";
 import "../../dashboards/ui/shared.css";
@@ -42,24 +45,40 @@ export function parseParams(text: string): { params?: Record<string, unknown>; e
 }
 
 /**
+ * TigerGraph: the GSQL editor, or a pattern drawn in the builder (GraphModes), which writes an
+ * interpreted GSQL query. An installed query has no way back into a pattern.
+ */
+export function GsqlQueryEditor(props: QueryEditorProps) {
+  const value = parseGsqlQuery(props.query);
+  const installed = "installed" in value;
+  return (
+    <GraphModes
+      {...props}
+      language="GSQL"
+      text={installed ? "" : value.gsql}
+      textQuery={(gsql, params) => (params === undefined ? { gsql } : { gsql, params })}
+      textParams={value.params}
+      drawable={!installed}
+    >
+      <GsqlTextEditor {...props} />
+    </GraphModes>
+  );
+}
+
+/**
  * TigerGraph (docs/api/datasources.md, "TigerGraph"): an interpreted GSQL query, written as one
  * `INTERPRET QUERY (...) FOR GRAPH <graph> { ... }`, or an installed query picked from the
  * source's schema, each with parameters as a JSON object.
  */
-export function GsqlQueryEditor({
-  orgId,
-  datasource,
-  query,
-  onChange,
-  onRun,
-  label,
-}: QueryEditorProps) {
+function GsqlTextEditor({ orgId, datasource, query, onChange, onRun, label }: QueryEditorProps) {
   const { t } = useI18n();
   const hintId = useId();
   const modeName = useId();
   const pickId = useId();
   const paramsId = useId();
   const schema = useQuery(schemaQuery(orgId, datasource.id));
+  // Vertex and edge types with directions and attributes, for completion (board Graph083, frame 17).
+  const rich = useQuery(graphSchemaQuery(orgId, datasource.id));
   // The graph name for the template; members who may only query cannot read the settings.
   const settings = useQuery({ ...datasourceQuery(orgId, datasource.id), retry: false });
   const value = parseGsqlQuery(query);
@@ -153,6 +172,9 @@ export function GsqlQueryEditor({
             describedBy={hintId}
             value={value.gsql}
             onChange={(gsql) => withParams({ gsql })}
+            complete={(text, cursor, explicit) =>
+              gsqlCompletions(text, cursor, rich.data, explicit)
+            }
             {...(onRun === undefined ? {} : { onRun })}
           />
           <p className="field__hint" id={hintId}>

@@ -165,9 +165,12 @@ export function storedModel(model: DashboardModel): DashboardModel {
   }
   return {
     ...model,
-    panels: model.panels.map((panel) =>
-      panel.analysisId === undefined ? panel : { ...panel, targets: [], transformations: [] },
-    ),
+    panels: model.panels.map((panel) => {
+      if (panel.analysisId === undefined) return panel;
+      // The template's parameters are the client's, drawn from the analysis.
+      const { templateParameters: _parameters, ...slot } = panel;
+      return { ...slot, targets: [], transformations: [] };
+    }),
   };
 }
 

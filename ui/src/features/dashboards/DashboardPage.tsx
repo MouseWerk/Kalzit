@@ -73,6 +73,7 @@ import {
   type LinkedPanel,
   restoreDashboard,
   saveDashboard,
+  storedModel,
 } from "./api";
 import { PanelInspector } from "./PanelInspector";
 import { OwnerDialog } from "./TeamDialogs";
@@ -1121,9 +1122,12 @@ function DashboardView({
   }
 
   function applyPanel(applied: PanelModel, isNew: boolean) {
-    // A panel linking a saved analysis keeps no queries or steps of its own in the model.
-    const panel =
-      applied.analysisId === undefined ? applied : { ...applied, targets: [], transformations: [] };
+    // A panel linking a saved analysis keeps no queries or steps of its own in the model, and a
+    // search template's parameters (drawn from the template) are never part of the draft, so
+    // duplicates, copies, the kept draft and the JSON model never carry them.
+    const { templateParameters: _parameters, ...slot } = applied;
+    const panel: PanelModel =
+      slot.analysisId === undefined ? slot : { ...slot, targets: [], transformations: [] };
     changeDraft((m) => {
       let panels = isNew
         ? [...m.panels, panel]
@@ -2368,7 +2372,8 @@ function DashboardView({
       {dialog?.kind === "json" ? (
         <JsonModelDialog
           orgId={orgId}
-          model={dialog.model ?? model}
+          // As the server stores it: linked panels as slots, nothing drawn from what they link.
+          model={storedModel(dialog.model ?? model)}
           readOnly={dialog.readOnly || (draft === null && dialog.model === undefined)}
           onApply={(next) => {
             // From the settings page in view mode, applying the JSON starts edit mode.

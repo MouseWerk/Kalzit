@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { storedModel } from "./api";
 import { diffModels } from "./diff";
 import { buildTree } from "./FolderTree";
 import {
@@ -9,10 +10,12 @@ import {
   nextRefId,
   type PanelModel,
   parseModel,
+  parseTemplateInputs,
   placePanel,
   readingOrder,
   refIdAt,
   type VariableModel,
+  withTemplateInputs,
 } from "./model";
 import { createLimiter } from "./queryQueue";
 import { initialVariables } from "./Variables";
@@ -252,5 +255,78 @@ describe("variables a panel click may set", () => {
     expect(targets.accepts("region", "asia")).toBe(false);
     // A variable holding several values is not turned into one string.
     expect(targets.accepts("regions", "eu")).toBe(false);
+  });
+});
+
+describe("search template inputs of a panel", () => {
+  it("reads only well-formed inputs", () => {
+    expect(
+      parseTemplateInputs({ a: { variable: "firma" }, b: { value: 3 }, c: {}, d: "x" }),
+    ).toEqual({ a: { variable: "firma" }, b: { value: 3 } });
+    expect(parseTemplateInputs([])).toBeUndefined();
+    expect(parseTemplateInputs({})).toBeUndefined();
+  });
+
+  it("binds a draft's variables as the server does, in the declared types", () => {
+    const variables = {
+      firma: "Nordhandel",
+      lieferant: "sent anyway",
+      ids: "a, b\nc\n\nb",
+      menge: "7",
+    };
+    expect(
+      withTemplateInputs(
+        variables,
+        {
+          lieferant: { variable: "firma" },
+          grenze: { value: "5" },
+          land: { variable: "fehlt" },
+          firma: { variable: "lieferant" },
+        },
+        [
+          { name: "lieferant", type: "string" },
+          { name: "grenze", type: "integer" },
+          { name: "mindest", type: "float", fixed: "2.5" },
+          { name: "ids", type: "idList" },
+          { name: "aktiv", type: "boolean", fixed: "true" },
+          { name: "menge", type: "integer", fixed: 3 },
+        ],
+      ),
+    ).toEqual({
+      // An input reads the variable as it was, before any other input was bound.
+      firma: "sent anyway",
+      lieferant: "Nordhandel",
+      grenze: 5,
+      mindest: 2.5,
+      ids: ["a", "b", "c"],
+      aktiv: true,
+      // The template's fixed value wins over the variable of the same name.
+      menge: 3,
+    });
+    // Nothing bound and no template parameters: the variables as they are.
+    expect(withTemplateInputs(variables, undefined, [])).toBe(variables);
+  });
+
+  it("keeps a template's parameters out of every stored panel", () => {
+    const linked: PanelModel = {
+      id: "p1",
+      type: "table",
+      title: "T",
+      grid: { x: 0, y: 0, w: 12, h: 8 },
+      targets: [{ refId: "A", datasourceId: "ds", query: {} }],
+      transformations: [],
+      options: {},
+      fieldConfig: {},
+      analysisId: "a1",
+      templateInputs: { land: { variable: "region" } },
+      templateParameters: [{ name: "land", type: "string" }],
+    };
+    const stored = storedModel({ ...emptyModel("D"), panels: [linked] });
+    expect(stored.panels[0]).not.toHaveProperty("templateParameters");
+    expect(stored.panels[0]?.templateInputs).toEqual({ land: { variable: "region" } });
+    // The JSON model as the dialog shows it reads back without it, too.
+    const shown = parseModel(JSON.parse(JSON.stringify(stored)), "D");
+    expect(shown.panels[0]).not.toHaveProperty("templateParameters");
+    expect(shown.panels[0]?.templateInputs).toEqual({ land: { variable: "region" } });
   });
 });

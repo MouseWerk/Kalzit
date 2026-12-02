@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { LazyPiece, pieceSource } from "../../../components/LazyPiece";
 import { loadArea, type MessageKey, useI18n } from "../../../i18n/i18n";
+import { graphSchemaQuery } from "../../graphPatterns/api";
 import { schemaQuery } from "../api";
 import {
   familyOf,
@@ -23,7 +24,9 @@ import {
 } from "./completion";
 import { FileQueryEditor } from "./FileQueryEditor";
 import { GraphiteQueryEditor, RedisQueryEditor } from "./GraphiteRedisQueryEditors";
+import { GraphModes } from "./GraphModes";
 import { GsqlQueryEditor } from "./GsqlQueryEditor";
+import { cypherSchemaCompletions } from "./graphCompletion";
 import { HttpJsonQueryEditor } from "./HttpJsonQueryEditor";
 import { JsonField } from "./JsonField";
 import { MacroHelp } from "./MacroHelp";
@@ -59,6 +62,14 @@ export interface QueryEditorProps {
    * outside (a filter by click) would replace that text, and waits instead.
    */
   onPendingText?: ((pending: boolean) => void) | undefined;
+  /**
+   * Graph patterns in Explore: a sample value per pattern parameter, sent with the run. Without
+   * them (the panel editor) a parameter takes the dashboard variable of the same name.
+   */
+  samples?: Readonly<Record<string, unknown>> | undefined;
+  onSamples?: ((samples: Record<string, unknown>) => void) | undefined;
+  /** "Als Suchvorlage speichern" in the pattern builder, where the page can save. */
+  onSaveTemplate?: (() => void) | undefined;
 }
 
 /** The editor for a data source's query form, chosen by the data source kind. */
@@ -184,12 +195,32 @@ function SqlQueryEditor({ orgId, datasource, query, onChange, onRun, label }: Qu
   );
 }
 
-/** Cypher for Neo4j and Memgraph, completed from the labels, edge types and keys of the source. */
-function CypherQueryEditor({ orgId, datasource, query, onChange, onRun, label }: QueryEditorProps) {
+/**
+ * Cypher for Neo4j and Memgraph, completed from the labels, edge types and keys of the source;
+ * or a pattern drawn in the builder (GraphModes).
+ */
+function CypherQueryEditor(props: QueryEditorProps) {
+  const value = parseCypherQuery(props.query);
+  return (
+    <GraphModes
+      {...props}
+      language="Cypher"
+      text={value.cypher}
+      textQuery={(cypher) => ({ cypher })}
+      drawable
+    >
+      <CypherTextEditor {...props} />
+    </GraphModes>
+  );
+}
+
+function CypherTextEditor({ orgId, datasource, query, onChange, onRun, label }: QueryEditorProps) {
   const { t } = useI18n();
   const hintId = useId();
   const { schema, failed } = useSchema(orgId, datasource.id);
   const graphSchema = schema?.kind === "graph" ? schema : undefined;
+  // The schema per label (board Graph083, frame 17): which edge types and properties fit where.
+  const rich = useQuery(graphSchemaQuery(orgId, datasource.id));
   const value = parseCypherQuery(query);
 
   return (
@@ -201,6 +232,7 @@ function CypherQueryEditor({ orgId, datasource, query, onChange, onRun, label }:
         value={value.cypher}
         onChange={(cypher) => onChange({ cypher })}
         complete={(text, cursor, explicit) =>
+          cypherSchemaCompletions(text, cursor, rich.data) ??
           cypherCompletions(text, cursor, graphSchema, explicit)
         }
         {...(onRun === undefined ? {} : { onRun })}

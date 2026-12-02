@@ -86,4 +86,35 @@ describe("panel body layout outside dashboards", () => {
       ),
     ).not.toContain("contain: size;");
   });
+
+  it("sizes the graph schema and the query plan tabs by the same rule", () => {
+    // The plan's tree and the schema as a list are content-sized; the schema drawn as a graph,
+    // like a graph result, fills the room.
+    const css = read("features/explore/explore.css");
+    const content =
+      ':is(.text-panel,.logs,.inspect,.explore__project,.pattern-plan,.pattern-schema[data-sizing="content"])';
+    const flat = css.replace(/\s+/g, "");
+    // The box, the phone's cap, the desktop's containment and the desktop's shrink: all four.
+    expect(flat.split(content).length - 1).toBe(4);
+    const schema = read("features/graphPatterns/GraphSchemaView.tsx");
+    expect(schema).toContain('data-sizing={view === "list" ? "content" : undefined}');
+    // Loading, failure and an empty schema are messages, content-sized too.
+    expect(schema.match(/className="pattern-schema" data-sizing="content"/g)?.length).toBe(3);
+    expect(read("features/graphPatterns/PlanView.tsx")).toContain('className="pattern-plan"');
+    expect(read("features/explore/ExplorePage.tsx")).toContain('name === "graphSchema"');
+    // The drawing takes the room on a desktop only; on a phone it keeps its own height.
+    const desktop = css.slice(css.indexOf("Desktop: the graph schema drawn as a graph fills"));
+    expect(desktop.indexOf("@media screen and (width > 48rem) {")).toBeLessThan(
+      desktop.indexOf('.pattern-schema:not([data-sizing="content"]) .pattern-schema__drawing'),
+    );
+    expect(
+      declarations(
+        "features/explore/explore.css",
+        '.explore__panel > .pattern-schema:not([data-sizing="content"]) .pattern-schema__drawing',
+      ),
+    ).toEqual([
+      { property: "height", value: "100%" },
+      { property: "max-height", value: "none" },
+    ]);
+  });
 });
