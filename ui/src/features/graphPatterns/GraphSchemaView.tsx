@@ -76,7 +76,7 @@ export function GraphSchemaView({ orgId, datasource, onUseLabel }: GraphSchemaVi
 
   if (schema.isPending) {
     return (
-      <div className="pattern-schema" role="status">
+      <div className="pattern-schema" data-sizing="content" role="status">
         <p>{t("graphPatterns.schema.loading")}</p>
         <p className="field__hint">{t("graphPatterns.schema.loadingHint")}</p>
       </div>
@@ -84,7 +84,7 @@ export function GraphSchemaView({ orgId, datasource, onUseLabel }: GraphSchemaVi
   }
   if (schema.isError) {
     return (
-      <div className="pattern-schema">
+      <div className="pattern-schema" data-sizing="content">
         <div className="pattern-note" role="alert">
           <p>{t("graphPatterns.schema.failed")}</p>
           <div className="pattern-note__actions">
@@ -135,7 +135,7 @@ export function GraphSchemaView({ orgId, datasource, onUseLabel }: GraphSchemaVi
   );
   if (data.labels.length === 0) {
     return (
-      <div className="pattern-schema">
+      <div className="pattern-schema" data-sizing="content">
         <p>{t("graphPatterns.schema.empty")}</p>
         {footer}
       </div>
@@ -150,7 +150,8 @@ export function GraphSchemaView({ orgId, datasource, onUseLabel }: GraphSchemaVi
   ];
   const selected = data.labels.find((l) => l.name === chosen);
   return (
-    <div className="pattern-schema">
+    // A list is as tall as its content in Explore; the drawing fills the room (explore.css).
+    <div className="pattern-schema" data-sizing={view === "list" ? "content" : undefined}>
       <div className="pattern-schema__bar">
         {/* biome-ignore lint/a11y/useSemanticElements: two toggle buttons, not a field set */}
         <div className="pattern-segmented" role="group" aria-label={t("graphPatterns.schema.view")}>

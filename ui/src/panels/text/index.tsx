@@ -77,6 +77,7 @@ function TextEditor({ options, onChange }: PanelEditorProps<TextOptions>) {
 
 export const textPanel: PanelPlugin<TextOptions> = {
   type: "text",
+  sizing: "content",
   name: "panels.type.text",
   description: "panels.describe.text",
   shapes: [],

@@ -15,6 +15,7 @@ import type { CameraState } from "sigma/types";
 import { IMAGE_REDRAW } from "../image";
 import { labelWidth } from "../measure";
 import { applyPositionsTo } from "./applyPositions";
+import { AreaMarquee } from "./canvas/AreaMarquee";
 import { type Area, type AreaMode, nodesInArea, type Point } from "./canvas/selection";
 import { installSuggestions } from "./canvas/suggestions";
 import type { GraphPalette } from "./colors";
@@ -698,10 +699,9 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
   const tool = props.tool ?? "pointer";
   const draggable = props.draggable === true;
   const hostRef = useRef<CanvasHost>(null);
-  // Where a dragged node stood, the area being drawn with the pointer, and the rectangle drawn
-  // with the keyboard (its moving corner, and the first corner once Enter set it).
+  // Where a dragged node stood, and the rectangle drawn with the keyboard (its moving corner,
+  // and the first corner once Enter set it). The pointer's area is AreaMarquee's own.
   const [ghost, setGhost] = useState<Ghost | null>(null);
-  const [area, setArea] = useState<Area | null>(null);
   const [keyArea, setKeyArea] = useState<{ cursor: Point; anchor: Point | null } | null>(null);
   const listeners = useRef(new Set<() => void>());
   const shownFixed = useRef(fixed);
@@ -785,7 +785,6 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
   useEffect(() => {
     sigmaRef.current?.setSetting("enableNodeDrag", draggable && tool === "pointer");
     if (tool !== "rect") setKeyArea(null);
-    if (tool === "pointer") setArea(null);
   }, [draggable, tool]);
 
   // Pinned, released or moved back: the nodes are placed again, in the box they are framed in.
@@ -1131,11 +1130,9 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
 
   const corner = keyArea?.cursor ?? null;
   const drawnRect =
-    area?.kind === "rect"
-      ? area
-      : keyArea !== null && keyArea.anchor !== null
-        ? { from: keyArea.anchor, to: keyArea.cursor }
-        : null;
+    keyArea !== null && keyArea.anchor !== null
+      ? { from: keyArea.anchor, to: keyArea.cursor }
+      : null;
   // `data-image-redraw` (IMAGE_REDRAW_ATTRIBUTE): sent IMAGE_REDRAW before a panel image is made.
   return (
     <>
@@ -1147,64 +1144,14 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
         </svg>
       )}
       {tool === "pointer" ? null : (
-        // The rectangle and the lasso: drawn over the canvas, which gets no pointer meanwhile.
-        <svg
-          className="graph__marquee"
-          aria-hidden="true"
-          data-tool={tool}
-          onPointerDown={(event) => {
-            if (event.button !== 0) return;
-            event.currentTarget.setPointerCapture?.(event.pointerId);
-            const at = pointOf(event);
-            setKeyArea(null);
-            setArea(
-              tool === "rect"
-                ? { kind: "rect", from: at, to: at }
-                : { kind: "lasso", points: [at] },
-            );
-          }}
-          onPointerMove={(event) => {
-            if (area === null) return;
-            const at = pointOf(event);
-            if (area.kind === "rect") {
-              setArea({ ...area, to: at });
-              return;
-            }
-            const last = area.points.at(-1) as Point;
-            // A point every few px is enough for a lasso.
-            if (Math.hypot(at[0] - last[0], at[1] - last[1]) >= 3) {
-              setArea({ kind: "lasso", points: [...area.points, at] });
-            }
-          }}
-          onPointerUp={(event) => {
-            if (area === null) return;
-            setArea(null);
-            finishArea(area, event.shiftKey ? "add" : event.altKey ? "remove" : "replace");
-          }}
-          onPointerCancel={() => setArea(null)}
-        >
-          {drawnRect === null ? null : (
-            <rect
-              className="graph__area"
-              x={Math.min(drawnRect.from[0], drawnRect.to[0])}
-              y={Math.min(drawnRect.from[1], drawnRect.to[1])}
-              width={Math.abs(drawnRect.to[0] - drawnRect.from[0])}
-              height={Math.abs(drawnRect.to[1] - drawnRect.from[1])}
-            />
-          )}
-          {area?.kind === "lasso" && area.points.length > 1 ? (
-            <polygon
-              className="graph__area"
-              points={area.points.map((point) => `${point[0]},${point[1]}`).join(" ")}
-            />
-          ) : null}
-          {corner === null ? null : (
-            <path
-              className="graph__area-corner"
-              d={`M${corner[0] - 6} ${corner[1]}h12M${corner[0]} ${corner[1] - 6}v12`}
-            />
-          )}
-        </svg>
+        <AreaMarquee
+          tool={tool}
+          keyRect={drawnRect}
+          corner={corner}
+          pointOf={pointOf}
+          onStart={() => setKeyArea(null)}
+          onFinish={finishArea}
+        />
       )}
     </>
   );

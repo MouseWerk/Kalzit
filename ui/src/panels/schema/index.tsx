@@ -191,6 +191,7 @@ function SchemaEditor(_: PanelEditorProps<SchemaOptions>) {
 
 export const schemaPanel: PanelPlugin<SchemaOptions> = {
   type: "schema",
+  sizing: "content",
   name: "documents.panels.schema",
   description: "documents.describe.schema",
   Preview: SchemaPreview,

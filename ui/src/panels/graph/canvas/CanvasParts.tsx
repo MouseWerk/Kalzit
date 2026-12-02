@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useId, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useId, useState } from "react";
 import { Icon } from "../../../components/Icon";
 import { useI18n } from "../../../i18n/i18n";
 import { Keys } from "../../../shortcuts/Keys";
@@ -13,11 +13,14 @@ export const HIDDEN_LISTED = 50;
 
 /**
  * The bar under a selection of two or more elements (Graph 0.8.1 board, frame 4), at the bottom
- * of the canvas: what is selected and the same actions as the context menu.
+ * of the canvas: what is selected and the same actions as the context menu. The quick actions
+ * for the selection sit in the same bar, after the count (Graph082 board, frame 8): one floating
+ * group, not two boxes.
  */
 export function SelectionBar({
   text,
   only,
+  quick,
   onInvert,
   onHide,
   onOnly,
@@ -25,6 +28,8 @@ export function SelectionBar({
   /** "5 nodes, 4 edges". */
   text: string;
   only: boolean;
+  /** The quick actions for this selection (QuickBar), if any. */
+  quick?: ReactNode;
   onInvert: () => void;
   onHide: () => void;
   onOnly: () => void;
@@ -34,6 +39,13 @@ export function SelectionBar({
     // biome-ignore lint/a11y/useSemanticElements: a group of controls, not a field set
     <div className="graph-selbar" role="group" aria-label={t("graphCanvas.selection.bar")}>
       <span className="graph-selbar__count">{text}</span>
+      {quick === undefined || quick === null ? null : (
+        <>
+          <span className="graph-selbar__divider" aria-hidden="true" />
+          {quick}
+          <span className="graph-selbar__divider" aria-hidden="true" />
+        </>
+      )}
       <button type="button" className="button button--ghost button--small" onClick={onInvert}>
         {t("graphCanvas.selection.invertShort")}
       </button>

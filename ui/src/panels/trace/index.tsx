@@ -10,6 +10,7 @@ import { parseTraceOptions, type TracePanelOptions } from "./options";
  */
 export const tracePanel: PanelPlugin<TracePanelOptions> = {
   type: "trace",
+  sizing: "content",
   name: "analysis.shape.trace",
   description: "panels.describe.trace",
   shapes: ["trace"],
