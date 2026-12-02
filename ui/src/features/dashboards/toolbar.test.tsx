@@ -1,5 +1,5 @@
-import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getTimeSettings } from "../../lib/timeSettings";
 import { bindingsOf, shortcutsOf } from "../../shortcuts/registry";
 import { installFakeServer, TEST_USER } from "../../test/fakeServer";
@@ -15,6 +15,11 @@ import { addDashboard, latest } from "./test/fakeDashboards";
  * time controls and their shortcuts, the refresh menu, quick range search, recent ranges, the
  * calendar, copy and paste, and the dashboard's own time options.
  */
+
+// Spies on boxes and the window's size never outlive their test, failed or not.
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function asRole(role: string) {
   return { ...TEST_USER, isServerAdmin: false, orgs: [{ id: "o1", name: "Org", role }] };
@@ -161,6 +166,97 @@ describe("time picker", () => {
     expect(within(picker).getByText("No quick range matches.")).toBeTruthy();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Time range" })).toBeNull();
+  });
+
+  /**
+   * Opens the picker with its button at 500 to 532 px in a window 1000 px high and the picker's
+   * content 400 px high. The spacing tokens are not loaded here, so gutter and gap are 0.
+   */
+  async function openPlaced() {
+    setup("viewer");
+    const { user } = renderApp("/dashboards/d-main");
+    const button = await screen.findByRole("button", { name: /^Time range: Last 6 hours/ });
+    // On the prototype, so the box holds for whichever element the toolbar renders as the button.
+    const box = { top: 500 };
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("time-picker__button")
+        ? new DOMRect(400, box.top, 200, 32)
+        : original.call(this);
+    });
+    const height = vi.spyOn(document.documentElement, "clientHeight", "get");
+    height.mockReturnValue(1000);
+    await user.click(button);
+    const picker = await screen.findByRole("dialog", { name: "Time range" });
+    vi.spyOn(picker, "scrollHeight", "get").mockReturnValue(400);
+    window.dispatchEvent(new Event("resize"));
+    expect(picker.style.getPropertyValue("--popover-top")).toBe("532px");
+    return { picker, height, box };
+  }
+
+  /** Two animation frames, the most the picker takes to follow its button. */
+  const twoFrames = () =>
+    new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+
+  it("follows its button after a scroll outside it, not after one inside it", async () => {
+    const { picker, box } = await openPlaced();
+    // The page scrolls and takes the button up by 100 px: placed again within the next frames.
+    box.top = 400;
+    fireEvent.scroll(document);
+    await waitFor(() => expect(picker.style.getPropertyValue("--popover-top")).toBe("432px"));
+    // Its second frame of following passes too.
+    await twoFrames();
+    // A scroll in the picker's own list moves nothing outside it: no new placement.
+    box.top = 300;
+    const list = picker.querySelector(".time-picker__presets");
+    expect(list).not.toBeNull();
+    fireEvent.scroll(list as Element);
+    await twoFrames();
+    await twoFrames();
+    expect(picker.style.getPropertyValue("--popover-top")).toBe("432px");
+  });
+
+  it("leaves no frame behind when it closes with a placement pending", async () => {
+    const { box } = await openPlaced();
+    const request = vi.spyOn(window, "requestAnimationFrame");
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    box.top = 400;
+    fireEvent.scroll(document);
+    const pending = request.mock.results.at(-1)?.value as number | undefined;
+    expect(pending).toBeDefined();
+    // Escape closes it at once, before the frame runs.
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Time range" })).toBeNull();
+    expect(cancel).toHaveBeenCalledWith(pending);
+    // The frames pass without a placement on the removed picker, and without an error.
+    await twoFrames();
+    expect(screen.queryByRole("dialog", { name: "Time range" })).toBeNull();
+  });
+
+  it("is placed again when only the window's height changes, and closes when its width does", async () => {
+    const { picker, height } = await openPlaced();
+    expect(picker.style.getPropertyValue("--popover-top")).toBe("532px");
+    expect(picker.style.getPropertyValue("--popover-bottom")).toBe("auto");
+    expect(picker.style.getPropertyValue("--popover-max")).toBe("468px");
+    // Shorter (a phone's soft keyboard): still open, now above its button with the room there.
+    height.mockReturnValue(700);
+    window.dispatchEvent(new Event("resize"));
+    expect(screen.getByRole("dialog", { name: "Time range" })).toBe(picker);
+    expect(picker.style.getPropertyValue("--popover-top")).toBe("auto");
+    expect(picker.style.getPropertyValue("--popover-bottom")).toBe("200px");
+    expect(picker.style.getPropertyValue("--popover-max")).toBe("500px");
+    // Taller again: back below, limited to the new room.
+    height.mockReturnValue(1200);
+    window.dispatchEvent(new Event("resize"));
+    expect(picker.style.getPropertyValue("--popover-top")).toBe("532px");
+    expect(picker.style.getPropertyValue("--popover-max")).toBe("668px");
+    // Another width closes it.
+    const width = window.innerWidth;
+    vi.spyOn(window, "innerWidth", "get").mockReturnValue(width + 100);
+    window.dispatchEvent(new Event("resize"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Time range" })).toBeNull());
   });
 
   it("remembers ranges this account applied and picks days on the calendar", async () => {

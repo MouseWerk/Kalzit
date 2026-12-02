@@ -129,3 +129,48 @@ test.describe("a window too low for the menu", () => {
     await expect(menu).toBeHidden();
   });
 });
+
+test.describe("a narrow panel at the left edge", () => {
+  const WINDOW = { width: 1024, height: 768 };
+  test.use({ viewport: WINDOW });
+
+  test("keeps the panel's menu inside the window on the left", async ({ page, world }) => {
+    const owner = await Api.owner();
+    const title = "Schmal";
+    let dashboardId: string;
+    try {
+      dashboardId = await owner.createDashboard({
+        schemaVersion: 1,
+        title: unique("Schmales Panel links"),
+        timeRange: { from: "now-6h", to: "now" },
+        variables: [],
+        panels: [
+          {
+            id: "p1",
+            type: "timeseries",
+            title,
+            grid: { x: 0, y: 0, w: 2, h: 8 },
+            targets: [{ refId: "A", datasourceId: world.sourceId, query: { sql: SQL.series } }],
+          },
+        ],
+      });
+    } finally {
+      await owner.dispose();
+    }
+    await signInOwner(page, "en");
+    await page.goto(`/dashboards/${dashboardId}`);
+    const panel = page.getByRole("article", { name: title, exact: true });
+    await expect(panel).toBeVisible();
+    const button = panel.getByRole("button", { name: t("dashboards.panel.menuNamed", { title }) });
+    await button.focus();
+    await button.press("Enter");
+    const menu = page.getByRole("menu", { name: t("dashboards.panel.menuNamed", { title }) });
+    await expect(menu.getByRole("menuitem").first()).toBeVisible();
+    const box = await menu.evaluate((list) => {
+      const rect = list.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, width: document.documentElement.clientWidth };
+    });
+    expect(box.left, JSON.stringify(box)).toBeGreaterThanOrEqual(0);
+    expect(box.right, JSON.stringify(box)).toBeLessThanOrEqual(box.width);
+  });
+});
