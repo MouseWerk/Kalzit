@@ -1,10 +1,49 @@
 @layer components {
-  /* The page is the container the rail's place is measured by, not the window. */
+  /*
+   * The page is the container the rail's place is measured by, not the window.
+   *
+   * A column: the result takes what the window leaves below the heading, the tools and the query,
+   * down to the bottom of the main area (or of the rail beside it, if that is longer), so a graph,
+   * a chart or a table is as tall as the room it has, never less than --size-result, below which
+   * the page scrolls. On a phone the document scrolls and the result keeps that least height.
+   */
   .explore {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     gap: var(--space-4);
     container: explore / inline-size;
+  }
+
+  /*
+   * Desktop: the main area is a column, so the page below the top bar is at least as tall as the
+   * room left in the window; the page's heading keeps its own height and Explore takes the rest.
+   * Taller content grows the page and the main area scrolls, as before.
+   */
+  @media screen and (width > 48rem) {
+    .shell__main:has(> .shell__content > .page > .explore) {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* The top bar keeps its height when the page is taller than the window. */
+    .shell__main:has(> .shell__content > .page > .explore) > :not(.shell__content) {
+      flex: none;
+    }
+
+    .shell__content:has(> .page > .explore) {
+      display: flex;
+      flex: 1 0 auto;
+      flex-direction: column;
+    }
+
+    .shell__content > .page:has(> .explore) {
+      flex: 1 0 auto;
+      grid-template-rows: auto 1fr;
+    }
+  }
+
+  .explore__body {
+    flex: 1 0 auto;
   }
 
   /*
@@ -53,10 +92,18 @@
     font-size: var(--font-size-xs);
   }
 
-  .explore__body,
-  .explore__main {
+  /* The main column's row takes the body's height; the rail, when it moves below, its own. */
+  .explore__body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .explore__main {
+    display: flex;
+    flex-direction: column;
     gap: var(--space-4);
     min-width: 0;
   }
@@ -88,6 +135,10 @@
     .explore__body {
       grid-template-columns: minmax(0, 1fr) var(--size-explore-rail);
       align-items: start;
+    }
+
+    .explore__main {
+      align-self: stretch;
     }
   }
 
@@ -127,13 +178,39 @@
     color: var(--text-muted);
   }
 
+  /*
+   * The result takes the room left in Explore's main column or on a saved analysis, down to the
+   * page's bottom on a desktop. Its bar, an AI summary, "load more" and hints take their natural
+   * height; the tab panels' box (`explore__panels`) takes the rest, never less than
+   * --size-result (below that the page scrolls). How the result's box uses that room depends on
+   * what it shows:
+   * - a drawing (a graph, a chart, a map, XY: any panel that draws into the room it gets, and
+   *   the graph schema drawn as a graph) fills it;
+   * - a result sized by its content (a table, documents, a schema, paths, a trace, text, logs,
+   *   the inspector, the graph schema as a list, the query plan's tree, a message) is as tall as
+   *   that content, at most the room, and scrolls inside
+   *   beyond it: no empty frame below a short table. On a phone it keeps its natural height,
+   *   up to one screen (so a long table or trace still draws only the rows in view), and the
+   *   page scrolls;
+   * - a result that is only an error is as tall as the message.
+   */
   .explore__result {
-    display: grid;
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
     gap: var(--space-3);
   }
 
+  .explore__panels {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    min-width: 0;
+  }
+
   .explore__panel {
-    height: var(--size-result);
+    flex: 1 1 0;
+    min-height: var(--size-result);
     padding: var(--space-3);
     border: var(--border-width) solid var(--border);
     border-radius: var(--radius-md);
@@ -141,15 +218,161 @@
     overflow: auto;
   }
 
-  /* A trace needs room for its waterfall and the span beside it. */
-  .explore__panel:has(> .panel-content .trace, > .trace) {
-    height: 42rem;
-    max-height: calc(100dvh - var(--space-16));
+  /* Nothing to show yet (a search template before its first run): the least height, no more. */
+  .explore__panel:empty {
+    flex: none;
+  }
+
+  /* Sized by its content: the box is as tall as what it holds. */
+  .explore__panel:has(
+    > .panel-content[data-sizing="content"],
+    > :is(
+        .text-panel,
+        .logs,
+        .inspect,
+        .explore__project,
+        .pattern-plan,
+        .pattern-schema[data-sizing="content"]
+      )
+  ) {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .explore__panel > .panel-content[data-sizing="content"],
+  .explore__panel > .panel-content[data-sizing="content"] > .panel-content__viz,
+  .explore__panel > .panel-content[data-sizing="content"] > .panel-content__viz > * {
+    flex: 0 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+
+  .explore__panel > .panel-content[data-sizing="content"] > .panel-content__viz {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /*
+   * Parts that share a dashboard panel's height from a basis of 0 take their content's height
+   * here, and shrink with the box: the paths' list and the trace's body and waterfall stay the
+   * scrollers (the waterfall draws only the rows in view), above their least heights.
+   */
+  .explore__panel > .panel-content[data-sizing="content"] :is(.paths, .trace-body, .trace-grid) {
+    flex: 1 1 auto;
+  }
+
+  .explore__panel > .panel-content[data-sizing="content"] .trace-body {
+    min-height: var(--size-trace-body-least);
+  }
+
+  /*
+   * Desktop: the graph schema drawn as a graph fills the box like a graph result; the drawing
+   * takes the room below the schema's bar and notes, beside the chosen label's details. On a
+   * phone it keeps its own height above the details.
+   */
+  @media screen and (width > 48rem) {
+    .explore__panel > .pattern-schema:not([data-sizing="content"]) {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    .explore__panel > .pattern-schema:not([data-sizing="content"]) > .pattern-schema__body {
+      flex: 1 1 0;
+      min-height: 0;
+    }
+
+    .explore__panel > .pattern-schema:not([data-sizing="content"]) .pattern-schema__drawing {
+      height: 100%;
+      max-height: none;
+    }
+  }
+
+  /* Phone: the natural height, up to one screen; the page scrolls past it. */
+  @media screen and (width <= 48rem) {
+    .explore__panel:has(
+        > .panel-content[data-sizing="content"],
+        > :is(
+            .text-panel,
+            .logs,
+            .inspect,
+            .explore__project,
+            .pattern-plan,
+            .pattern-schema[data-sizing="content"]
+          )
+      ) {
+      max-height: calc(100dvh - var(--space-16));
+    }
+  }
+
+  /*
+   * Desktop: the tab panels' box takes exactly the room left, and what it holds never counts
+   * toward the page's height (size containment), so a long table does not grow the page. The
+   * result's box keeps to its content within that room; the column down to the table's own
+   * scroller shrinks with it, so the table renders only the rows in view and scrolls inside.
+   */
+  @media screen and (width > 48rem) {
+    .explore__panels:has(
+        > .explore__panel:not([hidden]) > .panel-content[data-sizing="content"],
+        > .explore__panel:not([hidden])
+          > :is(
+            .text-panel,
+            .logs,
+            .inspect,
+            .explore__project,
+            .pattern-plan,
+            .pattern-schema[data-sizing="content"]
+          )
+      ) {
+      flex: 1 1 0;
+      min-height: var(--size-result);
+      contain: size;
+    }
+
+    /* A trace may take more room than a table: its waterfall and the span beside it. */
+    .explore__panels:has(> .explore__panel:not([hidden]) > .panel-content .trace) {
+      min-height: min(var(--size-trace-result), calc(100dvh - var(--space-16)));
+    }
+
+    .explore__panel:has(
+        > .panel-content[data-sizing="content"],
+        > :is(
+            .text-panel,
+            .logs,
+            .inspect,
+            .explore__project,
+            .pattern-plan,
+            .pattern-schema[data-sizing="content"]
+          )
+      ) {
+      flex: 0 1 auto;
+    }
+
+    /*
+     * A trace with a span open is at least as tall as the room kept for a trace (and grows with
+     * its content beyond it): in a narrow body the span's details lie over the waterfall and
+     * would otherwise end at the height of a short waterfall.
+     */
+    .explore__panel:has(> .panel-content[data-sizing="content"] .span-detail) {
+      min-height: min(var(--size-trace-result), calc(100dvh - var(--space-16)));
+    }
+
+    .explore__panel > .panel-content[data-sizing="content"]:has(.span-detail),
+    .explore__panel > .panel-content[data-sizing="content"]:has(.span-detail) > .panel-content__viz,
+    .explore__panel
+      > .panel-content[data-sizing="content"]:has(.span-detail)
+      > .panel-content__viz
+      > * {
+      flex-grow: 1;
+    }
   }
 
   /* A result that is only an error is as tall as the message, not an empty chart's frame. */
   .explore__panel:has(> .panel-error:only-child) {
-    height: auto;
+    flex: none;
+    min-height: 0;
   }
 
   /* History and steps stack in one rail beside the result. */

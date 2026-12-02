@@ -267,6 +267,7 @@ function ExplorerEditor({ options, onChange }: PanelEditorProps<ExplorerOptions>
 
 export const documentsPanel: PanelPlugin<ExplorerOptions> = {
   type: "documents",
+  sizing: "content",
   name: "documents.panels.explorer",
   description: "documents.describe.documents",
   Preview: DocumentsPreview,

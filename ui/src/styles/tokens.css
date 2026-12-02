@@ -538,6 +538,10 @@
     --size-legend-max: 4.5rem;
     --size-preview: 18rem;
     --size-result: 24rem;
+    /* A trace's result outside dashboards: its waterfall and the span beside it (at most the window less 4rem). */
+    --size-trace-result: 42rem;
+    /* The least height of a trace's waterfall body: the overview and a few rows. */
+    --size-trace-body-least: 9rem;
     --offset-overlay-top: 9vh;
   }
 }
@@ -588,6 +592,17 @@
 @layer tokens {
   :root {
     --size-explore-rail: 20rem;
+  }
+}
+
+/* The pattern builder (Graph083 board, frame 1): the fields of the chosen element beside the
+   drawing, the drawing's highest, and the short number fields (path length, limit). */
+@layer tokens {
+  :root {
+    --size-pattern-side: 22rem;
+    --size-pattern-side-min: 14rem;
+    --size-pattern-drawing: 28rem;
+    --size-pattern-number: 5rem;
   }
 }
 

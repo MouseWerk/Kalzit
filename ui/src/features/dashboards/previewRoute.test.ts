@@ -4,7 +4,7 @@ import { runPanelSteps } from "../../analysis/panel";
 import type { GraphSet, Permission } from "../../api/generated/shapes";
 import type { DatasourceAccess } from "../datasources/api";
 import type { VariableModel } from "./model";
-import { mayRunDraft, previewRoute, staleServerSteps, storedSide } from "./previewRoute";
+import { inputsKey, mayRunDraft, previewRoute, staleServerSteps, storedSide } from "./previewRoute";
 import type { TargetOutcome } from "./results";
 
 const targets = [{ refId: "A", datasourceId: "neo", query: { cypher: "MATCH p=()--() RETURN p" } }];
@@ -29,12 +29,58 @@ describe("the panel editor's preview route", () => {
 
   it("keeps the stored panel and says the step runs after saving without query rights", () => {
     const route = previewRoute(stored([]), { targets, steps: [pageRank] }, false);
-    expect(route).toMatchObject({ source: "stored", afterSave: true });
+    expect(route).toMatchObject({
+      source: "stored",
+      afterSave: true,
+      inputsAfterSave: false,
+      stepsAfterSave: true,
+    });
     expect([...route.stale]).toEqual(["s1"]);
   });
 
   it("decides nothing while the sources are still loading", () => {
     expect(previewRoute(stored([]), { targets, steps: [pageRank] }, null)).toMatchObject({
+      source: "stored",
+      afterSave: false,
+    });
+  });
+
+  it("runs other template inputs as a draft when the person may query", () => {
+    const year = { year: { variable: "jahr" } };
+    const saved = storedSide({ targets, transformations: [], templateInputs: year });
+    expect(previewRoute(saved, { targets, steps: [], inputs: { ...year } }, true).source).toBe(
+      "stored",
+    );
+    expect(
+      previewRoute(saved, { targets, steps: [], inputs: { year: { value: 2024 } } }, true),
+    ).toMatchObject({ source: "draft", afterSave: false });
+    expect(previewRoute(saved, { targets, steps: [] }, true).source).toBe("draft");
+  });
+
+  it("keeps the stored panel for other template inputs until the save without query rights", () => {
+    const inputs = { year: { value: 2024 } };
+    const route = previewRoute(stored([pageRank]), { targets, steps: [pageRank], inputs }, false);
+    expect(route).toMatchObject({
+      source: "stored",
+      afterSave: true,
+      inputsAfterSave: true,
+      stepsAfterSave: false,
+    });
+    expect([...route.stale]).toEqual([]);
+    expect(previewRoute(stored([]), { targets, steps: [], inputs }, null)).toMatchObject({
+      source: "stored",
+      afterSave: false,
+    });
+  });
+
+  it("compares template inputs regardless of the order they were set in", () => {
+    const a = { customer: { variable: "who" }, least: { value: 100 } };
+    const b = { least: { value: 100 }, customer: { variable: "who" } };
+    expect(inputsKey(a)).toBe(inputsKey(b));
+    expect(inputsKey({})).toBe(inputsKey(undefined));
+    expect(inputsKey({ least: { value: 200 } })).not.toBe(inputsKey({ least: { value: 100 } }));
+    const saved = storedSide({ targets, transformations: [], templateInputs: a });
+    expect(previewRoute(saved, { targets, steps: [], inputs: b }, false)).toMatchObject({
       source: "stored",
       afterSave: false,
     });

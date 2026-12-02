@@ -68,6 +68,7 @@ describe("the handbook's content", () => {
       panels: true,
       explore: true,
       "saved-analyses": true,
+      "graph-patterns": true,
       "calculated-fields": true,
       "graph-algorithms": true,
       traces: true,

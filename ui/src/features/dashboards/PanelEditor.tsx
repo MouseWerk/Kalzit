@@ -18,10 +18,11 @@ import type { ResultUse } from "../../analysis/AlgoOutcome";
 import { namedInputs, runPanelSteps, useAnalysisCalendar } from "../../analysis/panel";
 import { StepsEditor } from "../../analysis/StepsEditor";
 import { asSteps, type StepKind, stepFrames, withUnknown } from "../../analysis/steps";
-import { isRecord } from "../../api/client";
+import { ApiError, isRecord } from "../../api/client";
 import type { FieldType, Shape, TimeRange } from "../../api/generated/shapes";
 import { Breadcrumbs, type Crumb } from "../../components/Breadcrumbs";
 import { Icon } from "../../components/Icon";
+import { LazyPiece, type PieceSource, pieceSource } from "../../components/LazyPiece";
 import { Splitter } from "../../components/Splitter";
 import { useEllipsisTitle } from "../../components/useEllipsisTitle";
 import { ProjectionEditor } from "../../documents/ProjectionEditor";
@@ -68,14 +69,11 @@ import type { PanelField, TableColumn } from "../../panels/types";
 import { useElementSize } from "../../panels/useElementSize";
 import { KEYS_SLOT, KeysInText } from "../../shortcuts/Keys";
 import { shortcutAria, shortcutText } from "../../shortcuts/registry";
+import { errorText } from "../admin/errors";
 import { AnalysisPicker, type ApplyMode } from "../analyses/AnalysisPicker";
-import type { Analysis } from "../analyses/api";
-import {
-  LinkedQueryHeader,
-  PanelCopyPicker,
-  type PanelStart,
-  PanelStartChoice,
-} from "../analyses/PanelSources";
+import { type Analysis, templateParameters } from "../analyses/api";
+import type { LinkedQueries } from "../analyses/LinkedQueries";
+import { PanelCopyPicker, type PanelStart, PanelStartChoice } from "../analyses/PanelSources";
 import { datasourcesQuery, kindsQuery, preferredSource, sourceAccess } from "../datasources/api";
 import type { PreviewRun } from "../datasources/editors/MongoQueryEditor";
 import { QueryEditor } from "../datasources/editors/QueryEditor";
@@ -171,10 +169,52 @@ interface PanelEditorProps {
   onLinkAnalysis?: ((linked: LinkedAnalysis) => void) | undefined;
 }
 
-/** The panel without the link to a saved analysis. */
+/** The panel without the link to a saved analysis (and a template's inputs with it). */
 function unlinked(panel: PanelModel): PanelModel {
-  const { analysisId: _analysisId, ...rest } = panel;
+  const {
+    analysisId: _analysisId,
+    templateInputs: _inputs,
+    templateParameters: _parameters,
+    ...rest
+  } = panel;
   return rest;
+}
+
+// The queries tab of a panel linked to a saved analysis, and a search template's inputs.
+const LINKED_QUERIES = pieceSource<ComponentProps<typeof LinkedQueries>>(() =>
+  import("../analyses/LinkedQueries").then((module) => ({ default: module.LinkedQueries })),
+);
+
+/**
+ * The queries tab of a linked panel as it loads: a calm line meanwhile, and in its place, when its
+ * code did not arrive, the connection error with a way to try again.
+ */
+export function LinkedQueriesPiece({
+  source = LINKED_QUERIES,
+  ...props
+}: ComponentProps<typeof LinkedQueries> & {
+  source?: PieceSource<ComponentProps<typeof LinkedQueries>>;
+}) {
+  const { t } = useI18n();
+  return (
+    <LazyPiece
+      source={source}
+      props={props}
+      pending={
+        <p className="loading" role="status">
+          {t("common.loading")}
+        </p>
+      }
+      failed={(retry) => (
+        <div className="notice notice--danger" role="alert">
+          <p>{errorText(t, new ApiError("network", 0, "chunk failed to load"))}</p>
+          <button type="button" className="button button--secondary button--small" onClick={retry}>
+            {t("common.retry")}
+          </button>
+        </div>
+      )}
+    />
+  );
 }
 
 type LowerTab = "queries" | "steps";
@@ -315,13 +355,21 @@ export function PanelEditor({
     [preview.targets, datasources.data, permissions, variables, savedVariables],
   );
   const route = useMemo(
-    () => previewRoute(storedPanel, { targets: preview.targets, steps: deferredSteps }, mayDraft),
-    [storedPanel, preview.targets, deferredSteps, mayDraft],
+    () =>
+      previewRoute(
+        storedPanel,
+        { targets: preview.targets, steps: deferredSteps, inputs: look.templateInputs },
+        mayDraft,
+      ),
+    [storedPanel, preview.targets, deferredSteps, look.templateInputs, mayDraft],
   );
   const unchanged = route.source === "stored";
-  const stepsAfterSave = route.afterSave;
+  const stepsAfterSave = route.afterSave && route.stepsAfterSave !== false;
   // Only what the drawing reads: typing a title or a link leaves the preview alone.
   const { id, type, options, fieldConfig, grid, maxDataPoints, minInterval } = look;
+  // A linked search template's inputs go with the preview: a draft binds them as the server binds
+  // them for the stored panel (usePanelResults).
+  const { templateInputs, templateParameters: parameters } = look;
   const previewPanel = useMemo(
     (): PanelModel => ({
       id,
@@ -335,8 +383,12 @@ export function PanelEditor({
       // The query options shape the preview's runs as they shape the dashboard's.
       ...(maxDataPoints === undefined ? {} : { maxDataPoints }),
       ...(minInterval === undefined ? {} : { minInterval }),
+      ...(parameters === undefined ? {} : { templateParameters: parameters }),
+      ...(templateInputs === undefined ? {} : { templateInputs }),
     }),
     [
+      parameters,
+      templateInputs,
       id,
       type,
       tableView,
@@ -713,6 +765,9 @@ export function PanelEditor({
       };
       if (next.description !== undefined) taken.description = next.description;
       if (next.analysisId !== undefined) taken.analysisId = next.analysisId;
+      if (next.templateParameters !== undefined) {
+        taken.templateParameters = next.templateParameters;
+      }
       return taken;
     });
     setStart(null);
@@ -721,13 +776,31 @@ export function PanelEditor({
     setPreview((current) => ({ targets: nextTargets, run: current.run + 1 }));
   }
 
+  // A saved analysis is about to be linked: its queries tab loads meanwhile.
+  useEffect(() => {
+    if (start === "analysis") {
+      LINKED_QUERIES.load().catch(() => undefined);
+    }
+  }, [start]);
+
+  const changeInputs = useCallback(
+    (inputs: PanelModel["templateInputs"]) => {
+      setLook(({ templateInputs: _old, ...panel }) =>
+        inputs === undefined ? panel : { ...panel, templateInputs: inputs },
+      );
+      run();
+    },
+    [run],
+  );
+
   function applyAnalysis(analysis: Analysis, mode: ApplyMode) {
     const model = analysis.model;
     if (model === undefined) {
       return;
     }
+    const parameters = mode === "linked" ? templateParameters(model) : [];
     takeOver({
-      ...look,
+      ...unlinked(look),
       type: model.visualization.type,
       title: analysis.title,
       targets: model.targets,
@@ -736,6 +809,7 @@ export function PanelEditor({
       fieldConfig: model.visualization.fieldConfig ?? {},
       ...(model.description === undefined ? {} : { description: model.description }),
       ...(mode === "linked" ? { analysisId: analysis.id } : {}),
+      ...(parameters.length === 0 ? {} : { templateParameters: parameters }),
     });
     setPicked(
       mode === "linked"
@@ -797,7 +871,7 @@ export function PanelEditor({
       queryOptions={<QueryOptions panel={look} range={range} onChange={setLook} />}
       queries={
         linkedId !== undefined ? (
-          <LinkedQueryHeader
+          <LinkedQueriesPiece
             orgId={orgId}
             analysisId={linkedId}
             title={linkedInfo?.title ?? look.title}
@@ -820,6 +894,11 @@ export function PanelEditor({
                 setStart("new");
               }
             }}
+            parameters={parameters}
+            variables={dashboardVariables}
+            inputs={templateInputs}
+            onInputs={changeInputs}
+            inputsAfterSave={route.inputsAfterSave === true}
           />
         ) : (
           <>

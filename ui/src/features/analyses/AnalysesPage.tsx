@@ -6,15 +6,24 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
+import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { Page, PageActions } from "../../components/Page";
 import { STACK_ROLES } from "../../components/stackTable";
 import { ToolbarMenu, type ToolbarMenuEntry } from "../../components/ToolbarMenu";
-import { useI18n } from "../../i18n/i18n";
+import { loadArea, useI18n } from "../../i18n/i18n";
 import { writeClipboard } from "../../lib/clipboard";
 import { openLayerCount } from "../../lib/layers";
 import { stillOnRoute } from "../../lib/stillOnRoute";
@@ -33,6 +42,7 @@ import { errorMessage } from "../dashboards/ui/errors";
 import { datasourcesQuery } from "../datasources/api";
 import { KindMark, kindSummary } from "../datasources/kindMarks";
 import { AddToDashboardDialog } from "../explore/AddToDashboardDialog";
+import type { TemplateKindFilter, TemplateMark } from "../graphPatterns/SavedTemplates";
 import {
   ANALYSES_KEY,
   type Analysis,
@@ -54,6 +64,18 @@ import { Select } from "../../components/Select";
 import { withBase } from "../../lib/basePath";
 
 const listRoute = getRouteApi("/_app/explore/saved");
+
+// Search templates in the list (board Graph083, frame 13) load with the texts of graph patterns.
+const KIND_FILTER = pieceSource<ComponentProps<typeof TemplateKindFilter>>(() =>
+  loadArea("graphPatterns")
+    .then(() => import("../graphPatterns/SavedTemplates"))
+    .then((module) => ({ default: module.TemplateKindFilter })),
+);
+const TEMPLATE_MARK = pieceSource<ComponentProps<typeof TemplateMark>>(() =>
+  loadArea("graphPatterns")
+    .then(() => import("../graphPatterns/SavedTemplates"))
+    .then((module) => ({ default: module.TemplateMark })),
+);
 const appRoute = getRouteApi("/_app");
 
 /** Pause in typing after which the search runs. */
@@ -179,7 +201,8 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
     search.q !== undefined ||
     search.source !== undefined ||
     search.mine === true ||
-    search.ownerTeam !== undefined;
+    search.ownerTeam !== undefined ||
+    search.templates === true;
   // The owner filter: everyone, the caller, or one of the caller's teams.
   const myTeams = teams.context.teams.filter((team) => team.member);
 
@@ -291,6 +314,17 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
                 ))}
               </Select>
             </div>
+            <LazyPiece
+              source={KIND_FILTER}
+              props={{
+                templates: search.templates === true,
+                onChange: (templates: boolean) =>
+                  void navigate({
+                    search: (prev) => ({ ...prev, templates: templates ? true : undefined }),
+                    replace: true,
+                  }),
+              }}
+            />
             <div className="preference analysis-filters__sort">
               <label htmlFor={`${searchId}-sort`}>{t("analyses.list.sort")}</label>
               <Select
@@ -318,6 +352,7 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
             source={search.source}
             mine={search.mine === true}
             ownerTeam={search.ownerTeam}
+            templates={search.templates === true}
             sort={search.sort ?? "updated"}
             team={teams.scope}
             enabled={teams.settled}
@@ -348,6 +383,8 @@ interface AnalysisListProps {
   mine: boolean;
   /** Only analyses this team owns. */
   ownerTeam: string | undefined;
+  /** Only search templates. */
+  templates?: boolean | undefined;
   sort: AnalysisSort;
   team: string | undefined;
   enabled: boolean;
@@ -367,6 +404,7 @@ export function AnalysisList({
   source,
   mine,
   ownerTeam,
+  templates = false,
   sort,
   team,
   enabled,
@@ -391,6 +429,7 @@ export function AnalysisList({
       source ?? null,
       mine,
       ownerTeam ?? null,
+      templates,
       sort,
       team ?? null,
     ],
@@ -404,6 +443,7 @@ export function AnalysisList({
           createdBy: mine ? meId : undefined,
           // "Me" is what the caller created and no team owns.
           ownerTeamId: mine ? "none" : ownerTeam,
+          templates,
           sort,
           team,
           cursor: pageParam,
@@ -429,6 +469,7 @@ export function AnalysisList({
       source ?? null,
       mine,
       ownerTeam ?? null,
+      templates,
     ],
     queryFn: ({ signal }) =>
       fetchCounts(
@@ -439,6 +480,7 @@ export function AnalysisList({
           datasourceId: source,
           createdBy: mine ? meId : undefined,
           ownerTeamId: mine ? "none" : ownerTeam,
+          templates,
         },
         signal,
       ),
@@ -522,7 +564,15 @@ export function AnalysisList({
     return name ?? t("analyses.list.unknownPerson");
   };
 
-  if (list.isPending) {
+  // A page with nothing to show but a cursor (the server's template filter can end so) is not the
+  // end: the next one is read before the list says it is empty.
+  const nothingYet = list.data?.pages.every((page) => page.items.length === 0) === true;
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = list;
+  useEffect(() => {
+    if (nothingYet && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [nothingYet, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  if (list.isPending || (nothingYet && hasNextPage)) {
     return <p className="loading">{t("common.loading")}</p>;
   }
   if (list.isError) {
@@ -792,6 +842,12 @@ export function AnalysisList({
                         ? ""
                         : ` · ${t(item.teamOnly ? "analyses.list.teamOnly" : "analyses.list.ownedBy", { team: item.ownerTeam.name })}`}
                     </span>
+                    {item.parameters.length === 0 ? null : (
+                      <LazyPiece
+                        source={TEMPLATE_MARK}
+                        props={{ analysisId: item.id, parameters: item.parameters }}
+                      />
+                    )}
                   </div>
                 </td>
                 <td {...STACK_ROLES.cell} data-label={t("analyses.column.source")}>

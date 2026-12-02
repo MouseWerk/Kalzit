@@ -54,6 +54,7 @@ import {
   MINIMAP_WIDTH,
   Minimap,
 } from "./canvas/Minimap";
+import { usePointerFocusMark } from "./canvas/pointerFocus";
 import { QuickBar, QuickSheet, useAnswerEscape, useQuickActions } from "./canvas/QuickActions";
 import { adopted, topProperty, topStep } from "./canvas/quickSteps";
 import { RowTools } from "./canvas/RowTools";
@@ -1474,6 +1475,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
 
   // Follows "t" sequences, so their second key reaches the time range (keys.ts).
   const timeKeys = useRef(timeSequence());
+  const pointerFocus = usePointerFocusMark();
 
   function onStageKey(event: KeyboardEvent<HTMLDivElement>) {
     if (isComposingKey(event)) return;
@@ -2336,6 +2338,19 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     };
   }
 
+  // The quick actions: inside the selection bar while two or more are chosen, alone otherwise.
+  const quickBar =
+    quick === null ? null : (
+      <QuickBar
+        quick={quick}
+        chosen={chosenIds}
+        caption={(id) => {
+          const at = model.index.get(id);
+          return at === undefined ? id : (model.nodes[at]?.caption ?? id);
+        }}
+      />
+    );
+
   return (
     <div className="graph" ref={rootRef}>
       <GraphToolbar
@@ -2626,6 +2641,9 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
               aria-describedby={hintId}
               aria-busy={(explorer?.pending ?? null) !== null}
               onKeyDown={onStageKey}
+              // A drawing focused with the pointer shows no focus ring, also after a key such as
+              // Escape; from the keyboard it shows the ring (canvas/pointerFocus.ts).
+              {...pointerFocus}
             >
               <Probes />
               {palette === null ? null : (
@@ -2724,25 +2742,18 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
                 onShowAll={() => showItems()}
               />
               <div className="graph-canvas__middle">
-                {quick === null ? null : (
-                  <QuickBar
-                    quick={quick}
-                    chosen={chosenIds}
-                    caption={(id) => {
-                      const at = model.index.get(id);
-                      return at === undefined ? id : (model.nodes[at]?.caption ?? id);
-                    }}
-                  />
-                )}
                 {selectedList.length >= 2 ? (
                   <SelectionBar
                     text={selectionText(selected, selectedEdges.size)}
                     only={only}
+                    quick={quickBar}
                     onInvert={invertSelection}
                     onHide={hideSelection}
                     onOnly={toggleOnly}
                   />
-                ) : null}
+                ) : (
+                  quickBar
+                )}
               </div>
               <Minimap
                 canvas={canvasRef}
