@@ -405,6 +405,12 @@ Not Kalzit problems. Kit bugs go to `MouseWerk/ui-testkit` as issues; false posi
   the pointer elsewhere the rail is 56 px wide, and in focus mode the sidebar sits at -240 px with
   `visibility: hidden`. Fix: park the pointer outside interactive edges (bottom right, or off the
   page with `mouse.move(-1, -1)` where allowed).
+- **K6, no HTML report for a large run.** A second owner run of 904 tests stayed under the size
+  cap and still wrote no `index.html`: the HTML reporter stopped with "RangeError: Invalid string
+  length". The findings and screenshots are attached with a body (in memory), and the report for
+  this many tests grows past the longest string Node can build. Fix: attach findings and
+  screenshots as files (`path`), or split the HTML report per route. Worked around by running
+  the owner states again in chunks of 12 states, each with its own HTML report.
 
 ### Kit false positives
 
@@ -467,7 +473,7 @@ Combinations: owner 2 576 (179 without a finding, 4 aborted), viewer 136 (8 with
 signed out 120 (84 without a finding).
 
 Triaged findings per severity: blocker 0, major 3, minor 11, polish 8; plus 18 known items seen
-again, 5 kit bugs and 8 kinds of false positives.
+again, 6 kit bugs and 8 kinds of false positives.
 
 ## Inventory
 
@@ -821,4 +827,6 @@ Planned 274 states (owner 246, viewer 14, signed out 14), reached 274; `g-two-se
 On the machine that ran it, in `C:/Users/klein/kz-ci/ui-testkit/kalzit-interactions-2026-12-01/`:
 the kit config with every state's setup (`ui-testkit.config.ts`), the seed (`seed/`), the scripts
 above, the three `summary.json` and `summary.md`, the grouped patterns, and the HTML reports
-(one trace per state where the size allowed it).
+(1.96 GB): viewer and signed out in one report each; owner from a second run in 21 reports of 12
+states each (K1, K6), with one trace per state for the first 84 states (chunks 01 to 07) and
+none for the rest, to stay under 2 GB. The findings above come from the first owner run.
