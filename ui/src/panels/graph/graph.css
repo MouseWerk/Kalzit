@@ -1,8 +1,9 @@
 @layer components {
   /* Graph panels: network, hierarchy and path. */
 
+  /* Named: the canvas is a container of its own (canvas.css), so these queries name this one. */
   .graph {
-    container-type: inline-size;
+    container: graph / inline-size;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -181,9 +182,22 @@
     min-height: 0;
   }
 
+  /*
+   * The keyboard's focus ring, neutral and drawn inside the drawing, so the result's box never
+   * cuts it into lines along its edges. A drawing focused with the pointer shows none, also after
+   * a key such as Escape (Chromium then counts the focus as visible): it carries
+   * `data-pointer-focus` (canvas/pointerFocus.ts), and the focus token draws nothing on it. The
+   * token changes only while the drawing itself has the focus, so no button inside it inherits
+   * that; the mark goes when the focus leaves the drawing.
+   */
   .graph__stage:focus-visible {
     outline: var(--focus-outline);
-    outline-offset: var(--focus-ring-offset);
+    outline-offset: calc(var(--focus-ring-width) * -1);
+  }
+
+  .graph__stage[data-pointer-focus]:focus-visible {
+    --focus-outline: none;
+    outline: var(--focus-outline);
   }
 
   .graph__canvas {
@@ -989,7 +1003,7 @@
   }
 
   /* Below 640 px of panel width the sheet lies over the drawing instead of beside it. */
-  @container (max-width: 40rem) {
+  @container graph (max-width: 40rem) {
     .graph__body {
       position: relative;
       grid-template-columns: minmax(0, 1fr);
@@ -1002,6 +1016,21 @@
       z-index: var(--z-sticky);
       width: min(var(--size-column), 100%);
       box-shadow: var(--shadow-menu);
+    }
+
+    /*
+     * The sheet over the drawing never covers the minimap, its fold button or the floating bar:
+     * while it is open they keep to the part of the drawing left of it.
+     */
+    .graph__body:has(> .graph__details) .graph-canvas__bottom {
+      inset-inline-end: calc(min(var(--size-column), 100%) + var(--space-2));
+    }
+  }
+
+  /* Too narrow for both: the sheet's own actions stand in for the bar until it closes. */
+  @container graph (max-width: 28rem) {
+    .graph__body:has(> .graph__details) .graph-canvas__bottom {
+      visibility: hidden;
     }
   }
 

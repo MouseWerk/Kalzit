@@ -373,7 +373,8 @@
   .trace-body {
     container-type: inline-size;
     display: flex;
-    flex: 1 0 9rem;
+    /* The overview and a few rows at least (also in explore.css). */
+    flex: 1 0 var(--size-trace-body-least);
     gap: var(--space-3);
     min-height: 0;
     position: relative;

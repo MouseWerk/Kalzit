@@ -280,7 +280,9 @@ function AnalysisView({
           pending={<p className="loading">{t("common.loading")}</p>}
         />
       ) : null}
-      <div className={template ? "analysis-template" : undefined}>
+      <div
+        className={template ? "analysis-view__result analysis-template" : "analysis-view__result"}
+      >
         <section
           className="explore__result"
           aria-label={t("explore.result")}
@@ -291,37 +293,39 @@ function AnalysisView({
               {fillTitle(analysis.title, { ...fixedValues, ...given })}
             </h2>
           ) : null}
-          <div className="explore__panel">
-            {timeRange === null || (template && given === null) ? null : (
-              <PanelHostContext value={{ orgId }}>
-                <PanelBody
-                  panel={panel}
-                  title={analysis.title}
-                  range={timeRange}
-                  pending={result.isPending}
-                  error={result.error}
-                  onRetry={() => void result.refetch()}
-                  fetching={result.isFetching}
-                  outcomes={paged.outcomes}
-                  revision={`${result.dataUpdatedAt}:${paged.pageCount}`}
-                  more={paged.more}
-                  kindOf={kindOf}
-                  distribution={panelDistribution(
-                    {
-                      orgId,
-                      dashboardId: "",
-                      panel,
-                      range: timeRange,
-                      variables: {},
-                      source: "stored",
-                      manual: run,
-                      route: { kind: "analysis", analysisId: analysis.id },
-                    },
-                    kindOf,
-                  )}
-                />
-              </PanelHostContext>
-            )}
+          <div className="explore__panels">
+            <div className="explore__panel">
+              {timeRange === null || (template && given === null) ? null : (
+                <PanelHostContext value={{ orgId }}>
+                  <PanelBody
+                    panel={panel}
+                    title={analysis.title}
+                    range={timeRange}
+                    pending={result.isPending}
+                    error={result.error}
+                    onRetry={() => void result.refetch()}
+                    fetching={result.isFetching}
+                    outcomes={paged.outcomes}
+                    revision={`${result.dataUpdatedAt}:${paged.pageCount}`}
+                    more={paged.more}
+                    kindOf={kindOf}
+                    distribution={panelDistribution(
+                      {
+                        orgId,
+                        dashboardId: "",
+                        panel,
+                        range: timeRange,
+                        variables: {},
+                        source: "stored",
+                        manual: run,
+                        route: { kind: "analysis", analysisId: analysis.id },
+                      },
+                      kindOf,
+                    )}
+                  />
+                </PanelHostContext>
+              )}
+            </div>
           </div>
         </section>
         {parameters.length > 0 ? (

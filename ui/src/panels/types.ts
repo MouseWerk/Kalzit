@@ -36,6 +36,13 @@ export interface PanelPlugin<Options = Record<string, unknown>> {
   fieldOptions?: readonly FieldOptionGroup[];
   /** The panel draws without a query (text); it gets no frames. */
   standalone?: boolean;
+  /**
+   * The panel is as tall as its content (a table, a list, a document, text): outside dashboards
+   * (Explore, a saved analysis) its box ends after the content, up to the room there is, and
+   * scrolls inside beyond that. Absent: the panel draws into the room it gets (a chart, a graph,
+   * a map), which fills the column.
+   */
+  sizing?: "content";
   /** A small drawing for the panel picker, made of palette classes only. */
   Preview?: () => ReactNode;
   /**

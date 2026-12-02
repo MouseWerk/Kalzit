@@ -1087,6 +1087,7 @@ function TableEditor({ options, onChange, tableColumns = [] }: PanelEditorProps<
 
 export const tablePanel: PanelPlugin<TableOptions> = {
   type: "table",
+  sizing: "content",
   name: "dashboards.panels.table",
   description: "panels.describe.table",
   shapes: ["frame"],
