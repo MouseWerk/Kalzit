@@ -87,6 +87,25 @@ describe("panel body layout outside dashboards", () => {
     ).not.toContain("contain: size;");
   });
 
+  it("lets a trace with a span open take the trace's least room on a desktop", () => {
+    // In a narrow body the span's details lie over the waterfall; a short waterfall alone would
+    // cut them off.
+    const css = read("features/explore/explore.css");
+    const rule = css.indexOf(
+      '.explore__panel:has(> .panel-content[data-sizing="content"] .span-detail)',
+    );
+    expect(rule).toBeGreaterThan(css.lastIndexOf("@media screen and (width > 48rem) {", rule));
+    expect(css.lastIndexOf("@media screen and (width > 48rem) {", rule)).toBeGreaterThan(
+      css.lastIndexOf("@media screen and (width <= 48rem) {", rule),
+    );
+    expect(
+      declarations(
+        "features/explore/explore.css",
+        '.explore__panel:has(> .panel-content[data-sizing="content"] .span-detail)',
+      ),
+    ).toEqual([{ property: "flex-grow", value: "1" }]);
+  });
+
   it("sizes the graph schema and the query plan tabs by the same rule", () => {
     // The plan's tree and the schema as a list are content-sized; the schema drawn as a graph,
     // like a graph result, fills the room.

@@ -344,6 +344,23 @@
       ) {
       flex: 0 1 auto;
     }
+
+    /*
+     * A trace with a span open takes the trace's least room: in a narrow body the span's details
+     * lie over the waterfall and would otherwise end at the height of a short waterfall.
+     */
+    .explore__panel:has(> .panel-content[data-sizing="content"] .span-detail) {
+      flex-grow: 1;
+    }
+
+    .explore__panel > .panel-content[data-sizing="content"]:has(.span-detail),
+    .explore__panel > .panel-content[data-sizing="content"]:has(.span-detail) > .panel-content__viz,
+    .explore__panel
+      > .panel-content[data-sizing="content"]:has(.span-detail)
+      > .panel-content__viz
+      > * {
+      flex-grow: 1;
+    }
   }
 
   /* A result that is only an error is as tall as the message, not an empty chart's frame. */
