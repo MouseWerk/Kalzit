@@ -7,7 +7,8 @@ editor tab, result shape, form with its field errors and each empty, loading, er
 state is one named state, and the kit runs all its checks on that state. An audit only: nothing
 is fixed here. Each finding is fixed in its own pull request and then marked fixed (with the
 commit) or not fixed (with the reason or the release it moves to). File references are on
-`791aaf6d` (`origin/main`).
+`791aaf6d` (`origin/main`). #477 (`af42fa50`) and #464 (`0d5a75ca`) landed after that commit, so
+some cited lines have moved and the items they fix are marked for a re-check.
 
 ## How it ran
 
@@ -105,11 +106,22 @@ blocker.
 
 - Where: Berichte > a report > "Vorschau", 360 and 390, both themes. State `rep-preview`. Checks:
   horizontal-scroll, overlay.
-- Problem: the preview dialog runs 94 px past the right edge: the file name
-  ("Wochenbericht-Vertrieb-Nord-und-S-d-….pdf") does not wrap or shrink, so the title, the file
-  row and the buttons "Herunterladen" and "In neuem Tab öffnen" are cut off (screenshot checked).
-- Proposed fix: `min-width: 0` on the file row and `overflow-wrap: anywhere` (or an ellipsis
-  with the full name in `title`) on the file name; let the dialog's buttons wrap.
+- Problem: the whole dialog is 94 px wider than the window, so its title, the file row and the
+  buttons "Herunterladen" and "In neuem Tab öffnen" are cut off at the right (screenshot
+  checked). The file name itself is already handled (`.report-file__name` has `min-width: 0`,
+  an ellipsis and `title`, `ui/src/features/reports/reports.css:385-392`,
+  `PreviewDialog.tsx:93`; `.report-file` and `.admin-dialog__footer` wrap). The cause is the
+  dialog's size: `.admin-dialog__backdrop` is a grid with one implicit `auto` column and
+  `place-items: center` (`ui/src/features/admin/admin.css:507-515`), and `.admin-dialog` has
+  `width: min(32rem, 100%)` (`admin.css:517-528`). The percentage cannot resolve against an
+  `auto` track that is itself sized from the content, so the column takes the dialog's
+  min-content width, and that includes the full width of the `nowrap` file name (an ellipsis
+  does not lower a min-content contribution). With the long name of this report the dialog grows
+  past 358 px. Diagnosed from the CSS and the screenshot; confirm in the browser before the fix.
+- Proposed fix: give the backdrop a definite column, `grid-template-columns: minmax(0, 32rem)`
+  (and `minmax(0, 44rem)` for `--wide`), or set `.admin-dialog` to
+  `width: min(32rem, 100vw - 2 * var(--space-4))` with `min-width: 0`; this covers every
+  `admin-dialog`, not only the preview. Check with a long report name at 360.
 - Status: not fixed; target 0.8.5
 
 ### UI-3 Graph canvas search scrolls sideways (major)
@@ -129,11 +141,13 @@ blocker.
 
 - Where: dashboard in edit mode, panel menu, 390 (menu) and 360/390 (header), both themes. State
   `dash-panel-menu-edit`. Checks: horizontal-scroll, overlay.
-- Problem: the panel menu reaches 422 px in a 390 px window; its right edge is cut off. The edit
-  header (drag handle, size "12 × 8", "Bearbeiten", menu) does not fit and the menu button is cut
-  at the panel's edge (screenshot checked).
-- Proposed fix: clamp the menu to the window (flip to right-aligned or shift left by the
-  overflow), and hide the size badge or move "Bearbeiten" into the menu below 48rem.
+- Problem: the edit header (drag handle, size "12 × 8", "Bearbeiten", menu) does not fit at 360
+  and 390, and the menu button is cut at the panel's edge (screenshot checked); this half is the
+  open finding. The menu itself reached 422 px in a 390 px window in this run; #477 since places
+  menus with `endAlignedLeft` (`ui/src/components/menuPlacement.ts:57-64`), which clamps them to
+  the window, so that half is to re-check after `af42fa50`.
+- Proposed fix: hide the size badge or move "Bearbeiten" into the panel menu below 48rem, so the
+  header fits; re-check the menu's placement at 390 on main.
 - Status: not fixed; target 0.8.5
 
 ### UI-5 Long dialogs keep their actions at the end of the scroll (minor)
@@ -232,8 +246,8 @@ blocker.
   canvas, and focused toolbar buttons lie under the details sheet; the style panel does the same
   (screenshots checked). The selection can only be seen by closing the details.
 - Proposed fix: below 48rem show the details as a bottom sheet with a peek height (title and
-  type, expandable), and keep the toolbar above it. Re-check after #464, which reworks the
-  floating bar.
+  type, expandable), and keep the toolbar above it. Re-check on main after `0d5a75ca` (#464
+  reworks the floating bar and the list over the minimap).
 - Status: not fixed; target 0.8.5
 
 ### UI-13 Focus rings cut at more places (minor)
@@ -267,10 +281,12 @@ blocker.
 
 - Where: trace waterfall in Explore and on a dashboard, 360 to 1440, both themes. States
   `ex-trace-waterfall`, `ex-trace-span-events`, `ex-trace-dashboard`. Check: truncation.
-- Problem: in `span.trace-row__name` the flag "Fehler" is cut (11 % hidden;
-  `ui/src/panels/trace/trace.css:641`), so the one red marker of an error span can be missed.
-- Proposed fix: keep the flag outside the truncating name (`flex: none` after the name), so the
-  name shortens first.
+- Problem: the flag "Fehler" is cut (11 % hidden), so the one red marker of an error span can be
+  missed. The flag already has `flex: none` (`ui/src/panels/trace/trace.css:641-642`), but it
+  sits inside the truncating `span.trace-row__name` (`ui/src/panels/trace/Waterfall.tsx:411`),
+  so it is clipped together with the name.
+- Proposed fix: move the flag out of `.trace-row__name` (a sibling after it), or let
+  `.trace-row__operation` shrink with `min-width: 0` and an ellipsis so the flag keeps its room.
 - Status: not fixed; target 0.8.5
 
 ### UI-16 Share dialog: the link field shows only part of the link (polish)
@@ -346,12 +362,12 @@ Not repeated above; the run confirms them in the interaction states too.
 
 | Item | Seen in | Status |
 |---|---|---|
-| UT-1 Time picker clipped on the left at 1024 and 1440 | `dash-time-picker*`, `ex-time-picker` | in #477 |
-| UT-21 Time picker on phones: apply below the fold; calendar days out of the window at 360 to 768 | `dash-time-picker-calendar` | in #477 |
+| UT-1 Time picker clipped on the left at 1024 and 1440 | `dash-time-picker*`, `ex-time-picker` | fixed in af42fa50 (re-check) |
+| UT-21 Time picker on phones: apply below the fold; calendar days out of the window at 360 to 768 | `dash-time-picker-calendar` | fixed in af42fa50 (re-check) |
 | UT-2 Panel editor query options scroll sideways (62 px) | all `pe-*` states, 360 to 1024 | not fixed; target 0.8.5 |
 | UT-3 Scroll areas in panels without keyboard access | `dash-graph-panels` | not fixed; target 0.8.5 |
 | UT-4 Policy rows' names | `al-policy-row-menu`, `viewer-policies` | not fixed; target 0.8.5 |
-| UT-5 Minimap toggle and "Wichtigste Knoten" overlap on phones; path controls over "Graph" at 390 and 768 | `g-*` | not fixed; with #464 (split floating bar) |
+| UT-5 Minimap toggle and "Wichtigste Knoten" overlap on phones; path controls over "Graph" at 390 and 768 | `g-*` | not fixed; re-check on main after 0d5a75ca |
 | UT-6 Explore layout shift on load | all `ex-*` and `g-*` states, 768 to 1440 | not fixed; target 0.8.5 |
 | UT-8 Account layout shift | `acc-*` | not fixed; target 0.8.5 |
 | UT-9 Handbook layout shift | `handbook-*` | not fixed; target 0.8.5 |
@@ -363,7 +379,7 @@ Not repeated above; the run confirms them in the interaction states too.
 | UT-17 Sticky side panels under the top bar | `al-rule-datasource-select`, `al-policy-edit`, handbook | not fixed; target 0.8.5 |
 | UT-18 Touch targets below 44 px on phones | every state at 360 and 390 (8 014 raw), sign-in, public time picker | not fixed; target 0.8.5 |
 | UT-19 Truncated addresses and summaries | `ds-list-selected`, `admin` | not fixed; target 0.8.5 |
-| #464 Explore result height, split floating bar, content-sized tables and traces | graph and trace states | in progress in #464 |
+| #464 Explore result height, split floating bar, content-sized tables and traces | graph and trace states | fixed in 0d5a75ca |
 
 ## Kit false positives and kit bugs
 
@@ -444,7 +460,7 @@ Not Kalzit problems. Kit bugs go to `MouseWerk/ui-testkit` as issues; false posi
 All 274 planned states were reached. Two graph states could not be reached at 360: in
 `g-two-selected-path` and `g-three-selected-how` the setup's click on "Pfad finden" or "Wie
 hängen diese zusammen?" in the group "Auswerten" timed out at 360 (reached at all other widths).
-The buttons are in the floating bar that #464 reworks; re-check there. Not covered: AI (off),
+The buttons are in the floating bar that #464 reworked; re-check on main after 0d5a75ca. Not covered: AI (off),
 app plugins, the Grafana import, pattern builder, graph schema view and query plan (server only
 on main, UI not yet merged), touch gestures, and the `visual` check.
 
