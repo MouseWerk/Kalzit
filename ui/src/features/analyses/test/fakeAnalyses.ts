@@ -7,6 +7,7 @@ import {
   json,
 } from "../../../test/fakeServer";
 import { answerQuery } from "../../datasources/test/fakeDatasources";
+import { parseAnalysisModel, templateParameters } from "../api";
 
 /**
  * Fake routes of docs/api/analyses.md: list (filters, sort), read, create, save with the version
@@ -49,6 +50,11 @@ export interface FakeAnalysesState {
   saves: { id: string | null; body: Record<string, unknown> }[];
   /** Every run of stored queries. */
   runs: { id: string; body: Record<string, unknown> }[];
+  /**
+   * The first page of the list comes back empty with a cursor, as the server's template filter
+   * can answer when it stops reading; the cursor then gives the list.
+   */
+  emptyFirstPage?: boolean;
 }
 
 let next = 1;
@@ -195,6 +201,7 @@ export function analysesFake(areas: FakeAreaStates): FakeArea<FakeAnalysesState>
       mayQuery: permissions.has("datasources:query") && !state.noQuery.has(analysis.id),
       uses: (state.uses[analysis.id] ?? []).length,
       openedAt: analysis.openedAt,
+      parameters: templateParameters(parseAnalysisModel(model)),
     };
     if (withModel) {
       body.model = model;
@@ -215,7 +222,9 @@ export function analysesFake(areas: FakeAreaStates): FakeArea<FakeAnalysesState>
     const source = search.get("datasourceId");
     const createdBy = search.get("createdBy");
     const ownerTeamId = search.get("ownerTeamId");
+    const templates = search.get("templates") === "true";
     const matches = (a: StoredAnalysis) =>
+      (!templates || templateParameters(parseAnalysisModel(newestOf(a).model)).length > 0) &&
       (createdBy === null || a.createdBy === createdBy) &&
       (ownerTeamId === null ||
         (ownerTeamId === "none" ? a.ownerTeam === null : a.ownerTeam?.id === ownerTeamId)) &&
@@ -252,6 +261,9 @@ export function analysesFake(areas: FakeAreaStates): FakeArea<FakeAnalysesState>
         )
         .slice(0, limit)
         .map((a) => answer(a, permissions, false));
+      if (state.emptyFirstPage === true && search.get("cursor") === null) {
+        return json(200, { items: [], nextCursor: "page-2" });
+      }
       return json(200, { items, nextCursor: null });
     }
     if (parts.length === 1 && method === "POST") {
