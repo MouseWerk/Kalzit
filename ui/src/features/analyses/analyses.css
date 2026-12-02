@@ -518,7 +518,6 @@
     font-size: var(--font-size-sm);
   }
 
-  /* A search template (Graph083 board, frame 12): the result, and beside it what the search does. */
   /*
    * The result's column on a saved analysis takes the room left down to the page's bottom, as
    * in Explore (explore.css): a drawing fills it, a long table stops there and scrolls inside.
@@ -530,6 +529,7 @@
     min-height: 0;
   }
 
+  /* A search template (Graph083 board, frame 12): the result, and beside it what the search does. */
   .analysis-template {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(
