@@ -94,16 +94,34 @@ describe("panel body layout outside dashboards", () => {
     const rule = css.indexOf(
       '.explore__panel:has(> .panel-content[data-sizing="content"] .span-detail)',
     );
-    expect(rule).toBeGreaterThan(css.lastIndexOf("@media screen and (width > 48rem) {", rule));
-    expect(css.lastIndexOf("@media screen and (width > 48rem) {", rule)).toBeGreaterThan(
-      css.lastIndexOf("@media screen and (width <= 48rem) {", rule),
-    );
+    expect(rule).toBeGreaterThanOrEqual(0);
+    // Inside the desktop block: the block opened before the rule closes after it.
+    const desktop = css.lastIndexOf("@media screen and (width > 48rem) {", rule);
+    expect(desktop).toBeGreaterThanOrEqual(0);
+    let depth = 0;
+    let end = -1;
+    for (let i = css.indexOf("{", desktop); i < css.length; i += 1) {
+      if (css[i] === "{") depth += 1;
+      if (css[i] === "}") depth -= 1;
+      if (depth === 0) {
+        end = i;
+        break;
+      }
+    }
+    expect(end).toBeGreaterThan(rule);
+    // The same room a trace keeps, from the tokens.
     expect(
       declarations(
         "features/explore/explore.css",
         '.explore__panel:has(> .panel-content[data-sizing="content"] .span-detail)',
       ),
-    ).toEqual([{ property: "min-height", value: "min(42rem, calc(100dvh - var(--space-16)))" }]);
+    ).toEqual([
+      {
+        property: "min-height",
+        value: "min(var(--size-trace-result), calc(100dvh - var(--space-16)))",
+      },
+    ]);
+    expect(read("styles/tokens.css")).toContain("--size-trace-result: 42rem;");
   });
 
   it("sizes the graph schema and the query plan tabs by the same rule", () => {

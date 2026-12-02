@@ -280,7 +280,9 @@ function AnalysisView({
           pending={<p className="loading">{t("common.loading")}</p>}
         />
       ) : null}
-      <div className={template ? "analysis-template" : undefined}>
+      <div
+        className={template ? "analysis-view__result analysis-template" : "analysis-view__result"}
+      >
         <section
           className="explore__result"
           aria-label={t("explore.result")}

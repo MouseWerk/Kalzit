@@ -218,6 +218,11 @@
     overflow: auto;
   }
 
+  /* Nothing to show yet (a search template before its first run): the least height, no more. */
+  .explore__panel:empty {
+    flex: none;
+  }
+
   /* Sized by its content: the box is as tall as what it holds. */
   .explore__panel:has(
     > .panel-content[data-sizing="content"],
@@ -259,7 +264,7 @@
   }
 
   .explore__panel > .panel-content[data-sizing="content"] .trace-body {
-    min-height: var(--trace-body-least);
+    min-height: var(--size-trace-body-least);
   }
 
   /*
@@ -328,7 +333,7 @@
 
     /* A trace may take more room than a table: its waterfall and the span beside it. */
     .explore__panels:has(> .explore__panel:not([hidden]) > .panel-content .trace) {
-      min-height: min(42rem, calc(100dvh - var(--space-16)));
+      min-height: min(var(--size-trace-result), calc(100dvh - var(--space-16)));
     }
 
     .explore__panel:has(
@@ -351,7 +356,7 @@
      * would otherwise end at the height of a short waterfall.
      */
     .explore__panel:has(> .panel-content[data-sizing="content"] .span-detail) {
-      min-height: min(42rem, calc(100dvh - var(--space-16)));
+      min-height: min(var(--size-trace-result), calc(100dvh - var(--space-16)));
     }
 
     .explore__panel > .panel-content[data-sizing="content"]:has(.span-detail),

@@ -519,6 +519,17 @@
   }
 
   /* A search template (Graph083 board, frame 12): the result, and beside it what the search does. */
+  /*
+   * The result's column on a saved analysis takes the room left down to the page's bottom, as
+   * in Explore (explore.css): a drawing fills it, a long table stops there and scrolls inside.
+   */
+  .analysis-view__result {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
   .analysis-template {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(
@@ -532,6 +543,17 @@
   @media (width < 48rem) {
     .analysis-template {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* Desktop: the result beside the template's inputs is as tall as the room; the inputs keep theirs. */
+  @media screen and (width > 48rem) {
+    .analysis-template {
+      align-items: stretch;
+    }
+
+    .analysis-template > :not(.explore__result) {
+      align-self: start;
     }
   }
 

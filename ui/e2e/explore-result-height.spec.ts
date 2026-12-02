@@ -79,21 +79,96 @@ async function choose(result: Locator, names: readonly string[]): Promise<void> 
 
 test.describe("Explore result height and the graph's floating parts", () => {
   let sourceName = "";
+  let graphAnalysis = "";
+  let graphTemplate = "";
 
   test.beforeAll(async () => {
     const address = serviceAddress("KALZIT_E2E_NEO4J");
     sourceName = unique("Shop graph for the result height");
     const owner = await Api.owner();
     try {
-      await owner.createSource(
+      const sourceId = await owner.createSource(
         sourceName,
         "neo4j",
         { ...boltTarget(address), user: GRAPH_FIXTURE.neo4jUser },
         { password: GRAPH_FIXTURE.neo4jPassword },
       );
+      graphAnalysis = await owner.createAnalysis({
+        schemaVersion: 1,
+        title: unique("Shop graph"),
+        timeRange: null,
+        targets: [{ refId: "A", datasourceId: sourceId, query: { cypher: SHOP } }],
+        steps: [],
+        visualization: { type: "network" },
+      });
+      // A search template: the orders of one customer, asked for on the page.
+      graphTemplate = await owner.createAnalysis({
+        schemaVersion: 1,
+        title: "Orders of $customer",
+        timeRange: null,
+        targets: [
+          {
+            refId: "A",
+            datasourceId: sourceId,
+            query: {
+              pattern: {
+                nodes: [
+                  {
+                    id: "c",
+                    labels: ["Customer"],
+                    conditions: [{ property: "name", op: "eq", value: { param: "customer" } }],
+                  },
+                  { id: "o", labels: ["Order"] },
+                ],
+                edges: [{ id: "e1", from: "c", to: "o", types: ["PLACED"], direction: "out" }],
+                parameters: [{ name: "customer", type: "string", label: "Customer" }],
+              },
+            },
+          },
+        ],
+        steps: [],
+        visualization: { type: "network" },
+      });
     } finally {
       await owner.dispose();
     }
+  });
+
+  test("a graph on a saved analysis fills the page down to the bottom, also as a search template", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await signInOwner(page);
+    const main = page.locator("#main");
+    /** The room left below the result's box, down to the main area's bottom. */
+    const below = async () => {
+      const [box, area] = await Promise.all([boxOf(page.locator(".explore__panel")), boxOf(main)]);
+      return area.y + area.height - (box.y + box.height);
+    };
+    const remPx = await page.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+    );
+    const result = page.getByRole("region", { name: t("explore.result") });
+    // The drawing, named after the analysis.
+    const stage = result.getByRole("application");
+    const noWebgl = result.getByText(t("graph.notice.noWebgl"), { exact: true });
+
+    await page.goto(`/explore/saved/${graphAnalysis}`, { timeout: STEP_MS });
+    await expect(stage.or(noWebgl)).toBeVisible({ timeout: STEP_MS });
+    test.skip(await noWebgl.isVisible(), "this browser cannot draw graphs");
+    await expect.poll(below).toBeLessThanOrEqual(64);
+    expect((await boxOf(stage)).height).toBeGreaterThan(24 * remPx);
+    expect(await main.evaluate((m) => m.scrollHeight <= m.clientHeight + 1)).toBe(true);
+
+    // The template: its inputs above, what it does beside; the drawing still reaches the bottom.
+    await page.goto(`/explore/saved/${graphTemplate}`, { timeout: STEP_MS });
+    await page.getByRole("textbox", { name: "Customer" }).fill("Ana", { timeout: STEP_MS });
+    await page.getByRole("button", { name: t("graphPatterns.template.run"), exact: true }).click();
+    await expect(stage).toBeVisible({ timeout: STEP_MS });
+    await expect.poll(below).toBeLessThanOrEqual(64);
+    expect((await boxOf(stage)).height).toBeGreaterThan(24 * remPx);
+    // What the search does stays beside the result.
+    await expect(page.getByRole("heading", { name: t("graphPatterns.about.title") })).toBeVisible();
   });
 
   for (const viewport of [
@@ -428,14 +503,18 @@ test.describe("a result sized by its content", () => {
     let result = page.getByRole("region", { name: t("explore.result") });
     await expect(result.locator(".vt")).toBeVisible({ timeout: STEP_MS });
     const panel = result.locator(".explore__panel");
-    // The page does not grow with the rows: the box ends within the main area, which does not
-    // scroll, and the table scrolls inside it with only the rows in view drawn.
-    await expect
-      .poll(async () => {
-        const [box, area] = await Promise.all([boxOf(panel), boxOf(main)]);
-        return area.y + area.height - (box.y + box.height);
-      })
-      .toBeGreaterThanOrEqual(0);
+    // The page does not grow with the rows: the box ends at the main area's bottom (its padding
+    // below), which does not scroll, and the table scrolls inside it with only the rows in view
+    // drawn.
+    const below = async () => {
+      const [box, area] = await Promise.all([boxOf(panel), boxOf(main)]);
+      return area.y + area.height - (box.y + box.height);
+    };
+    const padding = await main.evaluate((m) =>
+      Number.parseFloat(getComputedStyle(m).paddingBottom),
+    );
+    await expect.poll(below).toBeGreaterThanOrEqual(0);
+    expect(Math.abs((await below()) - padding)).toBeLessThanOrEqual(2);
     expect(await main.evaluate((m) => m.scrollHeight <= m.clientHeight + 1)).toBe(true);
     let scroll = await tableScroll(result);
     expect(scroll.scrolls).toBe(true);
