@@ -108,7 +108,7 @@ toml = "1.1.8"
 hmac = "0.13.0"
 sha1 = "0.11.0"
 data-encoding = "2.11.1"
-qrcode = { version = "=0.14.1", default-features = false }
+qrcode = { version = "=0.15.0", default-features = false }
 webauthn-rs = { version = "=0.6.2", default-features = false, features = ["danger-allow-state-serialisation", "conditional-ui"] }
 tower = { version = "0.5.3", features = ["util"] }
 unicode-normalization = "0.1.26"
