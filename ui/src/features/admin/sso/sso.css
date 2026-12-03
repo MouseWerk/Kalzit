@@ -119,11 +119,11 @@
   }
 
   .sso-table thead th:first-child {
-    border-start-start-radius: var(--radius-lg);
+    border-start-start-radius: var(--radius-lg-inner);
   }
 
   .sso-table thead th:last-child {
-    border-start-end-radius: var(--radius-lg);
+    border-start-end-radius: var(--radius-lg-inner);
   }
 
   .sso-table tbody tr:last-child td {

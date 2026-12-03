@@ -286,7 +286,7 @@
   .s75-runs {
     width: 100%;
     border: 0;
-    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    border-radius: 0 0 var(--radius-lg-inner) var(--radius-lg-inner);
     font-variant-numeric: tabular-nums;
   }
 

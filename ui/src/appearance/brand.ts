@@ -15,7 +15,6 @@ export interface Brand {
 
 export const DEFAULT_PRODUCT_NAME = "Kalzit";
 const BRAND_STORAGE_KEY = "kalzit.brand";
-const DEFAULT_FAVICON = "/favicon.svg";
 
 function stored(): Brand {
   try {
@@ -38,21 +37,122 @@ function stored(): Brand {
 let current: Brand = stored();
 const listeners = new Set<() => void>();
 
-function applyFavicon(brand: Brand): void {
-  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-  if (link === null) {
+/** The side of the square tab icon made from a logo, in pixels (enough for 2x and 3x screens). */
+export const FAVICON_SIZE = 64;
+
+/**
+ * A logo's size centred in a square of `side`, keeping its aspect ratio: browsers squeeze a tab
+ * icon into a square, so a wide or tall logo would come out stretched.
+ */
+export function squareFit(
+  width: number,
+  height: number,
+  side: number,
+): { x: number; y: number; width: number; height: number } {
+  const scale = side / Math.max(width, height, 1);
+  const w = Math.max(1, Math.round(width * scale));
+  const h = Math.max(1, Math.round(height * scale));
+  return { x: Math.round((side - w) / 2), y: Math.round((side - h) / 2), width: w, height: h };
+}
+
+/**
+ * The page's tab icons (index.html has an ICO and an SVG one; a proxy's page may use the old
+ * "shortcut icon"); the Apple touch icon stays.
+ */
+function iconLinks(): HTMLLinkElement[] {
+  return Array.from(
+    document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]'),
+  );
+}
+
+/** Remembers a tab icon's own attributes, so removing the logo brings the Kalzit icons back. */
+function keepDefault(link: HTMLLinkElement): void {
+  if (link.dataset.defaultHref !== undefined) {
     return;
   }
-  const href = withBase(brand.logoUrl ?? DEFAULT_FAVICON);
-  if (link.getAttribute("href") !== href) {
-    link.setAttribute("href", href);
-    // The logo is PNG, JPEG or WebP; the browser reads its type from the answer.
-    if (brand.logoUrl === null) {
-      link.setAttribute("type", "image/svg+xml");
+  link.dataset.defaultHref = link.getAttribute("href") ?? "";
+  link.dataset.defaultType = link.getAttribute("type") ?? "";
+  link.dataset.defaultSizes = link.getAttribute("sizes") ?? "";
+}
+
+function restoreDefault(link: HTMLLinkElement): void {
+  link.setAttribute("href", link.dataset.defaultHref ?? "");
+  for (const [name, value] of [
+    ["type", link.dataset.defaultType],
+    ["sizes", link.dataset.defaultSizes],
+  ] as const) {
+    if (value === undefined || value === "") {
+      link.removeAttribute(name);
     } else {
-      link.removeAttribute("type");
+      link.setAttribute(name, value);
     }
   }
+}
+
+/** Replaces the tab icons with a square copy of a non-square logo once it has loaded. */
+function squareFavicon(links: readonly HTMLLinkElement[], href: string): void {
+  const image = new Image();
+  image.onload = () => {
+    const still = links.filter((link) => link.dataset.logo === href);
+    if (still.length === 0 || image.naturalWidth === 0) {
+      return;
+    }
+    if (image.naturalWidth === image.naturalHeight) {
+      return;
+    }
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = FAVICON_SIZE;
+      canvas.height = FAVICON_SIZE;
+      const context = canvas.getContext("2d");
+      if (context === null) {
+        return;
+      }
+      const fit = squareFit(image.naturalWidth, image.naturalHeight, FAVICON_SIZE);
+      context.drawImage(image, fit.x, fit.y, fit.width, fit.height);
+      const square = canvas.toDataURL("image/png");
+      for (const link of still) {
+        link.setAttribute("href", square);
+      }
+    } catch {
+      // The logo as it is stays the icon.
+    }
+  };
+  image.src = href;
+}
+
+/**
+ * The logo as every tab icon (a browser picks one of several, so one left as the Kalzit mark
+ * would win), or the page's own icons again without a logo. Before, only the first icon (the
+ * ICO) changed, and it turned into the SVG even without a logo.
+ */
+function applyFavicon(brand: Brand): void {
+  const links = iconLinks();
+  for (const link of links) {
+    keepDefault(link);
+  }
+  if (brand.logoUrl === null) {
+    for (const link of links) {
+      if (link.dataset.logo !== undefined) {
+        delete link.dataset.logo;
+        restoreDefault(link);
+      }
+    }
+    return;
+  }
+  const href = withBase(brand.logoUrl);
+  const changed = links.filter((link) => link.dataset.logo !== href);
+  if (changed.length === 0) {
+    return;
+  }
+  for (const link of changed) {
+    link.dataset.logo = href;
+    link.setAttribute("href", href);
+    // The logo is PNG, JPEG or WebP at any size; the browser reads its type from the answer.
+    link.removeAttribute("type");
+    link.removeAttribute("sizes");
+  }
+  squareFavicon(changed, href);
 }
 
 applyFavicon(current);
