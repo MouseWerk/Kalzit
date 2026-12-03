@@ -475,8 +475,8 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "plus": {
     "facet": null,
     "fills": [],
-    "path": "M12 5v14M5 12h14",
-    "small": null,
+    "path": "M11.25 4.5v13.5M4.5 11.25h13.5",
+    "small": "M11 5v12M5 11h12",
   },
   "plusSquare": {
     "facet": null,

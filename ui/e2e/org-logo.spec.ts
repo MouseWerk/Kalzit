@@ -185,14 +185,37 @@ test.describe("a logo that would vanish on its tile", () => {
     });
   }
 
-  test("a mark that reads on the tile keeps the tile's own surface", async ({ page }) => {
-    await page.emulateMedia({ colorScheme: "dark" });
-    await serveLogo(page, markPng(256, 256, [250, 250, 250, 255]));
-    await page.goto("/login");
-    const tile = page.locator(".access__mark");
-    await expect(tile.locator("img")).toHaveAttribute("data-tone", "light");
-    expect(await backgroundLuminance(tile)).toBeLessThan(0.1);
-  });
+  const KEPT = [
+    { name: "a coloured mark", tone: "mixed", image: () => markPng(256, 256, BLUE) },
+    {
+      name: "a logo on its own ground",
+      tone: "opaque",
+      image: () => markPng(256, 256, BLUE, WHITE),
+    },
+  ] as const;
+
+  for (const scheme of ["light", "dark"] as const) {
+    for (const item of KEPT) {
+      test(`${item.name} keeps the tile's own surface in ${scheme}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: scheme });
+        await serveLogo(page, item.image());
+        await page.goto("/login");
+        const tile = page.locator(".access__mark");
+        await expect(tile.locator("img")).toHaveAttribute("data-tone", item.tone);
+        const surface = await tile.evaluate((element) => {
+          const probe = document.createElement("span");
+          probe.style.background = "var(--bg-raised)";
+          element.parentElement?.append(probe);
+          const color = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return color;
+        });
+        expect(await tile.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(
+          surface,
+        );
+      });
+    }
+  }
 });
 
 test("a logo that cannot be loaded leaves the Kalzit mark, not a broken image", async ({

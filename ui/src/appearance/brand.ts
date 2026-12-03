@@ -55,9 +55,14 @@ export function squareFit(
   return { x: Math.round((side - w) / 2), y: Math.round((side - h) / 2), width: w, height: h };
 }
 
-/** The page's tab icons (index.html has an ICO and an SVG one); the Apple touch icon stays. */
+/**
+ * The page's tab icons (index.html has an ICO and an SVG one; a proxy's page may use the old
+ * "shortcut icon"); the Apple touch icon stays.
+ */
 function iconLinks(): HTMLLinkElement[] {
-  return Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]'));
+  return Array.from(
+    document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]'),
+  );
 }
 
 /** Remembers a tab icon's own attributes, so removing the logo brings the Kalzit icons back. */

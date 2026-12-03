@@ -19,7 +19,7 @@
     background: var(--logo-plate-dark);
   }
 
-  /* An uploaded logo fills the tile the Kalzit mark stands on, whatever its size and aspect ratio. */
+  /* An uploaded logo fills the tile the Kalzit mark stands on, whatever its size and shape. */
   .brand-mark__img {
     display: block;
     width: 100%;

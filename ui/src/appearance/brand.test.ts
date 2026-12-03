@@ -59,6 +59,21 @@ describe("the tab icons", () => {
     expect(svg?.getAttribute("type")).toBe("image/svg+xml");
   });
 
+  it("include an old-style shortcut icon", () => {
+    const shortcut = document.createElement("link");
+    shortcut.rel = "shortcut icon";
+    shortcut.setAttribute("href", "/favicon.ico");
+    document.head.append(shortcut);
+    try {
+      setBrand({ productName: "Kalzit", logoUrl: "/api/branding/logo?v=0123456789abcdef" });
+      expect(shortcut.getAttribute("href")).toBe("/api/branding/logo?v=0123456789abcdef");
+      setBrand({ productName: "Kalzit", logoUrl: null });
+      expect(shortcut.getAttribute("href")).toBe("/favicon.ico");
+    } finally {
+      shortcut.remove();
+    }
+  });
+
   it("stay as they are without a logo", () => {
     const [ico, svg] = addIcons();
     setBrand({ productName: "Other", logoUrl: null });

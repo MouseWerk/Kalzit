@@ -83,6 +83,9 @@ export function measureTone(image: HTMLImageElement): LogoTone | null {
     canvas.height = SAMPLE_SIZE;
     const context = canvas.getContext("2d", { willReadFrequently: true });
     if (context !== null && image.naturalWidth > 0 && image.naturalHeight > 0) {
+      // A large logo shrinks to the sample through all its pixels, not a few picked ones.
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
       context.drawImage(image, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
       tone = toneOf(context.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data);
     }

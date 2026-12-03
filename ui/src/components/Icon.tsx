@@ -36,10 +36,11 @@ const PATHS = {
   sidebar: "M6 4.5L18 4.5L19.5 6L19.5 18L18 19.5L6 19.5L4.5 18L4.5 6zM9.5 4.5v15",
   star: "M12 3.5l2.6 5.3 5.9.85-4.25 4.15 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.65l5.9-.85z",
   starFilled: "M12 3.5l2.6 5.3 5.9.85-4.25 4.15 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.65l5.9-.85z",
-  // Both shafts cross at the middle of their arms and at the centre the quarter turn rotates
-  // around (12,12): a cross off its centre (shafts at 11.25 on arms from 5 to 19) looked
-  // lopsided and jumped sideways as it turned.
-  plus: "M12 5v14M5 12h14",
+  // Shafts on pixel centres at 16 px (11.25 units: 7.5 px, 15 px at 2x), so they stay crisp, and
+  // arms of equal length around that point, which is also the point the quarter turn rotates
+  // about (PIXEL_ORIGINS). Shafts at 11.25 on arms from 5 to 19 looked lopsided and jumped
+  // sideways as they turned about 12,12; shafts at 12 straddle two pixels and blur.
+  plus: "M11.25 4.5v13.5M4.5 11.25h13.5",
   // A push pin: the head, the collar and the needle.
   pin: "M9 4h6M10 4v5.5L7 13h10l-3-3.5V4M12 13v7",
   arrowUp: "M12 19V5M6 11l6-6 6 6",
@@ -285,6 +286,8 @@ const SMALL: Partial<Record<IconName, string>> = {
   chevronDown: "M6 9.5l6 6 6-6",
   chevronUp: "M6 14.5l6-6 6 6",
   close: "M6.5 6.5l11 11M17.5 6.5l-11 11",
+  // Shafts on pixel centres at 12 px (11 units: 5.5 px), arms of equal length around them.
+  plus: "M11 5v12M5 11h12",
   minus: "M5 12h14",
   arrowUp: "M12 19V5M6 11l6-6 6 6",
   arrowDown: "M12 5v14M6 13l6 6 6-6",
@@ -300,6 +303,22 @@ export function iconFills(name: IconName): readonly string[] {
 /** The lit facet of an icon, if it has one (for the tests). */
 export function iconFacet(name: IconName): string | undefined {
   return FACETS[name];
+}
+
+/**
+ * Icons drawn on pixel centres instead of the grid's centre: thin straight strokes that would
+ * straddle two pixels at 12,12. Each is centred on, and turns about, the point given here for
+ * its 16 px drawing and its 12 px one (components.css, `data-origin="pixel"`); half a pixel off
+ * the grid's centre at most.
+ */
+const PIXEL_ORIGINS: Partial<Record<IconName, { normal: number; small: number }>> = {
+  plus: { normal: 11.25, small: 11 },
+};
+
+/** The point an icon's drawing is centred on and turns about (for the tests). */
+export function iconOrigin(name: IconName, small = false): number {
+  const origin = PIXEL_ORIGINS[name];
+  return origin === undefined ? 12 : small ? origin.small : origin.normal;
 }
 
 /** The 12 px drawing of an icon, if it has one (for the tests). */
@@ -523,6 +542,7 @@ export function Icon({
       aria-hidden="true"
       focusable="false"
       data-motion={spec?.motion}
+      data-origin={PIXEL_ORIGINS[name] === undefined ? undefined : "pixel"}
       data-play={playing ? "" : undefined}
       ref={svgRef}
     >

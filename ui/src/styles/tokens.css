@@ -40,6 +40,7 @@
      * The plate behind an uploaded logo that would vanish on its tile (appearance.css): the
      * raised surface of the other scheme, so a near-black mark stays visible in dark and a
      * near-white one in light.
+     * They resolve on <html>, so they follow its data-light / data-dark theme variant.
      */
     --logo-plate-light: var(--light-bg-raised);
     --logo-plate-dark: var(--dark-bg-raised);
