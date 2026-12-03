@@ -227,12 +227,18 @@ describe("dashboard view", () => {
     await waitFor(() =>
       within(panelOf("Slow")).getByText(/The query took too long and was stopped/),
     );
-    // One failing query in a panel shows its error next to the data of the other.
+    // One failing query in a panel: the header names it, its error is behind the marker, and
+    // the data of the other is drawn.
     const mixed = panelOf("Mixed");
-    await waitFor(() =>
-      within(mixed).getByText(/Query B: .*rejected because it could change data/),
-    );
+    const marker = await within(mixed).findByRole("button", {
+      name: "Problem in “Mixed”: show details",
+    });
+    expect(marker.textContent).toBe("Query B missing");
     expect(within(mixed).getByText("Ada")).toBeTruthy();
+    fireEvent.click(marker);
+    const details = await screen.findByRole("dialog", { name: /Problem in “Mixed”/ });
+    expect(details.textContent).toMatch(/Query B.*Kalzit did not run this query/);
+    expect(details.textContent).toContain("rejected because it could change data");
 
     const calls = server.calls.filter((c) => c.path.includes("/panels/"));
     expect(calls.map((c) => c.path.split("/").at(-2)).sort()).toEqual([
@@ -564,7 +570,7 @@ describe("dashboard view", () => {
   });
 
   it.each([
-    [403, "forbidden", "You do not have permission for this."],
+    [403, "forbidden", "You may not run this query."],
     [500, "internal", /Something went wrong on the server/],
   ] as const)(
     "shows a failed panel request (%i) as an error, not as a panel without a query",
@@ -575,6 +581,7 @@ describe("dashboard view", () => {
       await screen.findByRole("heading", { level: 1, name: "Sales" });
       const orders = await waitFor(() => panelOf("Orders"));
       expect(await within(orders).findByText(text)).toBeTruthy();
+      expect(within(orders).getByText("The query failed")).toBeTruthy();
       expect(within(orders).queryByText("This panel has no query yet.")).toBeNull();
     },
   );
@@ -590,8 +597,14 @@ describe("dashboard view", () => {
     setup("viewer", [panel]);
     renderApp("/dashboards/d-sales");
     const two = await waitFor(() => panelOf("Two"));
-    expect(await within(two).findByText(/Query B: .*rejected/)).toBeTruthy();
+    const marker = await within(two).findByRole("button", {
+      name: "Problem in “Two”: show details",
+    });
+    expect(marker.textContent).toBe("Query B missing");
     expect(within(two).getByText("Ada")).toBeTruthy();
+    fireEvent.click(marker);
+    const details = await screen.findByRole("dialog", { name: /Problem in “Two”/ });
+    expect(details.textContent).toContain("rejected because it could change data");
   });
 
   it("draws a panel after its stored steps and names a failing step", async () => {

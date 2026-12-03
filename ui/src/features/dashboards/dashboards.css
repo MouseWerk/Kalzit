@@ -924,6 +924,175 @@
     display: block;
   }
 
+  /*
+   * A panel's error marker (Panels.dc.html, frame 3): the sign and a short word in the header,
+   * the state colour only there, never on the card. Its details open in the window, beside it.
+   */
+  .panel-problem__anchor {
+    display: inline-flex;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .panel-problem__marker {
+    display: inline-flex;
+    min-width: 0;
+    max-width: 100%;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-half) var(--space-1);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--warning-text);
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .panel-problem__marker:hover,
+  .panel-problem__marker[aria-expanded="true"] {
+    background: var(--bg-hover);
+  }
+
+  .panel-problem__marker:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  .panel-problem__label {
+    min-width: 0;
+  }
+
+  .panel-problem {
+    position: fixed;
+    inset: var(--problem-top, 0) auto auto var(--problem-left, 0);
+    z-index: var(--z-popover);
+    display: grid;
+    width: min(var(--size-text-max), calc(100vw - 2 * var(--space-3)));
+    max-height: var(--problem-max, 60dvh);
+    gap: var(--space-2);
+    overflow-y: auto;
+    padding: var(--space-3);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-raised);
+    box-shadow: var(--shadow-menu);
+    color: var(--text);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-tight);
+  }
+
+  .panel-problem__head {
+    margin: 0;
+    font-weight: var(--font-weight-medium);
+  }
+
+  .panel-problem__list {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    color: var(--text-muted);
+    list-style: none;
+  }
+
+  .panel-problem__ref {
+    margin-inline-end: var(--space-1);
+    color: var(--text);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .panel-problem__details > summary {
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    cursor: pointer;
+  }
+
+  .panel-problem__details > summary:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  .panel-problem__detail {
+    max-height: var(--size-preview);
+    margin: var(--space-1) 0 0;
+    overflow: auto;
+    padding: var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    font-variant-ligatures: none;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .panel-problem__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .panel-problem__help {
+    margin-inline-start: auto;
+    font-size: var(--font-size-xs);
+  }
+
+  .panel-problem__copied {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .panel-problem__copied:empty {
+    display: none;
+  }
+
+  /*
+   * A state in the panel's body (frame 3): the sign, one sentence heading, one sentence, at most
+   * two actions, centred and calm; no coloured box.
+   */
+  .panel-state {
+    display: flex;
+    height: 100%;
+    max-width: var(--size-panel-message);
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    margin-inline: auto;
+    padding: var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-tight);
+    text-align: center;
+  }
+
+  .panel-state > .icon {
+    color: var(--text-muted);
+  }
+
+  .panel-state__title {
+    margin: var(--space-1) 0 0;
+    color: var(--text);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .panel-state__text {
+    margin: 0;
+  }
+
+  .panel-state__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-1);
+    margin-block-start: var(--space-2);
+  }
+
   /* Option groups of the panel editor and the dashboard settings */
 
   .panel-editor__types,
