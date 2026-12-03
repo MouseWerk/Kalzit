@@ -1,0 +1,445 @@
+@layer components {
+  /* The filter bar of a graph panel (board Graph084, frames 8 to 10, 25 to 27). */
+
+  .graph-filterbar {
+    display: grid;
+    gap: var(--space-1);
+    font-size: var(--font-size-sm);
+  }
+
+  .graph-filterbar__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .graph-filterbar__chips {
+    display: contents;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* A chip: its text opens the card, the cross removes it. A quiet neutral surface, no colour. */
+  .graph-filterbar__chip {
+    display: inline-flex;
+    align-items: center;
+    max-inline-size: var(--size-graph-filter-chip);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--bg-surface);
+  }
+
+  .graph-filterbar__chip-open {
+    display: inline-flex;
+    flex: 1;
+    align-items: baseline;
+    gap: var(--space-2);
+    min-inline-size: 0;
+    min-block-size: var(--size-target-min);
+    padding-block: var(--space-half);
+    padding-inline: var(--space-3) var(--space-1);
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .graph-filterbar__chip-open:hover,
+  .graph-filterbar__chip-open[aria-expanded="true"] {
+    background: var(--bg-hover);
+  }
+
+  .graph-filterbar__chip-open:focus-visible,
+  .graph-filterbar__entry:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: calc(-1 * var(--focus-ring-offset));
+  }
+
+  .graph-filterbar__chip-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .graph-filterbar__chip-count {
+    flex: none;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A filter whose property is not in the result: struck through, muted; it rests. */
+  .graph-filterbar__chip[data-state="missing"] .graph-filterbar__chip-text,
+  .graph-filterbar__chip[data-state="open"] .graph-filterbar__chip-text {
+    color: var(--text-muted);
+  }
+
+  .graph-filterbar__chip-remove {
+    flex: none;
+    border-radius: var(--radius-pill);
+  }
+
+  .graph-filterbar__add {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .graph-filterbar__add[aria-disabled="true"] {
+    color: var(--text-muted);
+  }
+
+  .graph-filterbar__end {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-inline-start: auto;
+  }
+
+  .graph-filterbar__count {
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .graph-filterbar__empty,
+  .graph-filterbar__nothing,
+  .graph-filterbar__note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .graph-filterbar__empty {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .graph-filterbar__nothing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--text);
+  }
+
+  /* The property list and the cards: wider than a plain menu, for the histogram and the lists. */
+  .graph-filterbar__popup,
+  .graph-filterbar__popup.menu {
+    display: grid;
+    gap: var(--space-2);
+    inline-size: var(--size-graph-filter-card);
+    max-inline-size: calc(100vw - var(--space-4));
+    padding: var(--space-3);
+    font-size: var(--font-size-sm);
+  }
+
+  .graph-filterbar__add-list,
+  .graph-filterbar__card {
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .graph-filterbar__search,
+  .graph-filterbar__end-input {
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  .graph-filterbar__groups {
+    display: grid;
+    gap: var(--space-2);
+    max-block-size: var(--size-graph-filter-values);
+    overflow-y: auto;
+  }
+
+  .graph-filterbar__group {
+    display: grid;
+  }
+
+  .graph-filterbar__group-title {
+    margin: 0;
+    padding-block: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .graph-filterbar__entry {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-block-size: var(--size-target-min);
+    padding: var(--space-1) var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .graph-filterbar__entry:hover {
+    background: var(--bg-hover);
+  }
+
+  .graph-filterbar__entry-name,
+  .graph-filterbar__card-name {
+    overflow: hidden;
+    font-weight: var(--font-weight-medium);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .graph-filterbar__entry-kind {
+    flex: none;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .graph-filterbar__card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin: 0;
+    min-inline-size: 0;
+  }
+
+  .graph-filterbar__card-foot {
+    display: flex;
+    justify-content: end;
+    margin: 0;
+  }
+
+  /* The histogram: bars inside the range in the first chart colour, outside it neutral. */
+  .graph-filterbar__histogram {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .graph-filterbar__bars {
+    display: flex;
+    align-items: end;
+    gap: var(--space-px);
+    block-size: var(--size-graph-filter-histogram);
+  }
+
+  .graph-filterbar__bar {
+    flex: 1;
+    min-block-size: var(--space-px);
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    background: var(--border);
+  }
+
+  .graph-filterbar__bar[data-in] {
+    background: var(--chart-1);
+  }
+
+  /* Two sliders on one track: each takes pointer events only on its own handle. */
+  .graph-filterbar__handles {
+    position: relative;
+    block-size: var(--size-target-min);
+  }
+
+  .graph-filterbar__handle {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    margin: 0;
+    background: none;
+    pointer-events: none;
+    appearance: none;
+  }
+
+  .graph-filterbar__handle::-webkit-slider-runnable-track {
+    block-size: var(--border-width-strong);
+    background: var(--border);
+  }
+
+  .graph-filterbar__handle::-moz-range-track {
+    block-size: var(--border-width-strong);
+    background: var(--border);
+  }
+
+  .graph-filterbar__handle::-webkit-slider-thumb {
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
+    margin-block-start: calc((var(--border-width-strong) - var(--space-4)) / 2);
+    border: var(--border-width) solid var(--border-strong);
+    border-radius: var(--radius-pill);
+    background: var(--bg-raised);
+    pointer-events: auto;
+    cursor: grab;
+    appearance: none;
+  }
+
+  .graph-filterbar__handle::-moz-range-thumb {
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
+    border: var(--border-width) solid var(--border-strong);
+    border-radius: var(--radius-pill);
+    background: var(--bg-raised);
+    pointer-events: auto;
+    cursor: grab;
+  }
+
+  .graph-filterbar__handle:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  .graph-filterbar__ends {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    align-items: end;
+    gap: var(--space-2);
+  }
+
+  .graph-filterbar__end-field {
+    display: grid;
+    gap: var(--space-half);
+    min-inline-size: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .graph-filterbar__table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .graph-filterbar__table th,
+  .graph-filterbar__table td {
+    padding: var(--space-half) var(--space-1);
+    border-block-end: var(--border-width) solid var(--border);
+    text-align: start;
+  }
+
+  .graph-filterbar__table th {
+    color: var(--text-muted);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .graph-filterbar__table tr:not([data-in]) td {
+    color: var(--text-muted);
+  }
+
+  .graph-filterbar__values {
+    display: grid;
+    max-block-size: var(--size-graph-filter-values);
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  .graph-filterbar__value label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: var(--size-target-min);
+    padding-inline: var(--space-1);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+
+  .graph-filterbar__value label:hover {
+    background: var(--bg-hover);
+  }
+
+  .graph-filterbar__value-text {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .graph-filterbar__value-count {
+    flex: none;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .graph-filterbar__value-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin: 0;
+  }
+
+  .graph-filterbar__keep {
+    display: flex;
+    align-items: start;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--font-size-xs);
+  }
+
+  /*
+   * A phone (frame 27): the chips in one row that scrolls sideways, the card as a sheet from the
+   * bottom, and every target at least the touch size.
+   */
+  @media (max-width: 48rem) {
+    .graph-filterbar__row {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: thin;
+    }
+
+    .graph-filterbar__row > *,
+    .graph-filterbar__chip {
+      flex: none;
+    }
+
+    .graph-filterbar__end {
+      margin-inline-start: 0;
+      flex-wrap: nowrap;
+    }
+
+    .graph-filterbar__empty {
+      flex-wrap: nowrap;
+      white-space: nowrap;
+    }
+
+    .graph-filterbar__chip-open,
+    .graph-filterbar__chip-remove,
+    .graph-filterbar__add,
+    .graph-filterbar__entry,
+    .graph-filterbar__value label,
+    .graph-filterbar .graph__segment,
+    .graph-filterbar .button,
+    .graph-filterbar__popup .button {
+      min-block-size: var(--size-graph-filter-touch);
+    }
+
+    .graph-filterbar__chip-remove {
+      min-inline-size: var(--size-graph-filter-touch);
+    }
+
+    .graph-filterbar__popup,
+    .graph-filterbar__popup.menu {
+      position: fixed;
+      inset: auto 0 0;
+      inline-size: auto;
+      max-inline-size: none;
+      max-block-size: 80dvh;
+      overflow-y: auto;
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+    }
+  }
+}

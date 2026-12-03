@@ -3,6 +3,7 @@ import { clipChars } from "../../lib/chars";
 import { type DataLink, parseDataLinks } from "../dataLinks";
 import { MAX_EXPAND_LIMIT } from "./adapter";
 import type { PinnedPlace } from "./canvas/edits";
+import { type GraphFilterSet, readFilterSet } from "./filters/model";
 import { type GraphStyle, parseGraphStyle } from "./style/schema";
 
 /** Properties per label on a node's info card (`MAX_INFO_CARD_PROPERTIES` on the server). */
@@ -205,6 +206,11 @@ export interface GraphPanelOptions {
   pinned: PinnedPlace[];
   /** Up to four properties per node label on the info card, instead of the first ones. */
   infoCard: Record<string, string[]>;
+  /**
+   * The panel's filter bar, for everyone (board Graph084, decision 10; filters/model.ts); only
+   * where the panel keeps one, so panels without filters store nothing new.
+   */
+  filters?: GraphFilterSet;
 }
 
 /** Longest caption, property key or variable name the graph panels store. */
@@ -387,7 +393,14 @@ export function parseGraphOptions(stored: unknown): GraphPanelOptions {
     style: parseGraphStyle(value.style),
     pinned: pinnedPlaces(value.pinned),
     infoCard: namesPerLabel(value.infoCard, MAX_CARD_LABELS, CARD_PROPERTIES),
+    ...filtersOf(value.filters),
   };
+}
+
+/** The panel's stored filters, as `{ filters }` where it keeps a set, else nothing. */
+function filtersOf(value: unknown): { filters?: GraphFilterSet } {
+  const set = readFilterSet(value);
+  return set === null ? {} : { filters: set };
 }
 
 /** The ELK settings of a panel's hierarchy; null when it keeps Kalzit's own layout. */

@@ -71,6 +71,7 @@ describe("the handbook's content", () => {
       "graph-patterns": true,
       "calculated-fields": true,
       "graph-algorithms": true,
+      "graph-filters": true,
       traces: true,
       export: true,
       performance: true,

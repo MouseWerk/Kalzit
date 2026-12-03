@@ -74,6 +74,11 @@ export interface PanelHost {
    */
   editOptions?: (options: Record<string, unknown>) => void;
   /**
+   * In Explore: keeps options a panel's view sets itself (a graph's filter bar) with the analysis
+   * on screen, so saving the analysis stores them. Absent elsewhere.
+   */
+  keepViewOptions?: (patch: Record<string, unknown>) => void;
+  /**
    * In the panel editor: puts an analysis step at the end of the panel's steps, where it shows
    * and can be turned off (a panel's hint offering the step that makes the data fit). Absent
    * while viewing: no panel changes data by itself.
