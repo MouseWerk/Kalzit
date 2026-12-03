@@ -976,37 +976,73 @@ jobs:
           WINDOWS_SIGNING: ${{ needs.windows-sign-exe.outputs.mode }}
         run: |
           set -euo pipefail
+          # GitHub's list of releases can lag for minutes behind a release or draft made a moment
+          # ago, so nothing here depends on it alone: the draft's id comes from the call that
+          # creates it, and the files go up by that id.
           # One release per tag: a draft left by an earlier run is deleted by hand first, so the
-          # run never adds to files nobody checked.
+          # run never adds to files nobody checked. It is looked for in the list and by its tag
+          # (`gh release view` finds drafts too); any answer but "release not found" stops the run.
           # The tag goes to jq as a value (--arg), never into the filter text.
           releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100")
           before=$(jq -r --arg tag "$GITHUB_REF_NAME" '.[] | select(.tag_name == $tag) | .id' <<< "$releases" | wc -l)
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json databaseId > /dev/null 2> "$RUNNER_TEMP/view.err"; then
+            before=$((before + 1))
+          elif ! grep -qxF "release not found" "$RUNNER_TEMP/view.err"; then
+            echo "::error::could not check for a release of $GITHUB_REF_NAME: $(tr '\n' ' ' < "$RUNNER_TEMP/view.err")"
+            exit 1
+          fi
           if [ "$before" -ne 0 ]; then
             echo "::error::a release or draft for $GITHUB_REF_NAME exists already; delete the draft by hand to run again"
             exit 1
           fi
+          # The tag that started this run must exist; the release never makes one.
+          gh api --silent "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME"
           version="${GITHUB_REF_NAME#v}"
-          prerelease=""
-          case "$version" in *-*) prerelease="--prerelease" ;; esac
+          prerelease=false
+          case "$version" in *-*) prerelease=true ;; esac
           notes="$RUNNER_TEMP/notes.md"
           cp "docs/releases/v$version.md" "$notes"
           if [ "$WINDOWS_SIGNING" = "none" ]; then
             printf '\n%s\n' "> The Windows program and installer of this release are not code-signed, so Windows SmartScreen may warn before it runs them. Compare their SHA-256 with \`kalzit-$version-manifest.json\`, which is signed with Kalzit's release key." >> "$notes"
           fi
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Kalzit $version" \
-            --notes-file "$notes" \
-            --draft \
-            --verify-tag $prerelease
-          # A draft has no address by tag yet; the later jobs find it by its id.
-          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100")
-          ids=$(jq -r --arg tag "$GITHUB_REF_NAME" '.[] | select(.draft and .tag_name == $tag) | .id' <<< "$releases")
-          if [ "$(printf '%s\n' "$ids" | grep -c .)" -ne 1 ]; then
-            echo "::error::expected exactly one draft for $GITHUB_REF_NAME, found: $ids"
+          # A draft has no address by tag; this job and the later ones use its id.
+          id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
+            -f tag_name="$GITHUB_REF_NAME" \
+            -f name="Kalzit $version" \
+            -F body=@"$notes" \
+            -F draft=true \
+            -F prerelease="$prerelease" \
+            --jq .id)
+          [[ "$id" =~ ^[0-9]+$ ]]
+          echo "draft release $id for $GITHUB_REF_NAME"
+          state=$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '"\(.draft) \(.tag_name)"')
+          if [ "$state" != "true $GITHUB_REF_NAME" ]; then
+            echo "::error::release $id is not the draft for $GITHUB_REF_NAME ($state)"
             exit 1
           fi
-          echo "release-id=$ids" >> "$GITHUB_OUTPUT"
+          # Every file in dist, uploaded by the draft's id, with the media types GitHub's CLI gave
+          # them before. The name goes into the address URL-encoded.
+          for path in dist/*; do
+            name="${path##*/}"
+            case "$name" in
+              *.zip) type=application/zip ;;
+              *.deb) type=application/x-debian-package ;;
+              *.rpm) type=application/x-rpm ;;
+              *.msi) type=application/x-msi ;;
+              *.json) type=application/json ;;
+              *.sig) type=application/pgp-signature ;;
+              *) type=application/octet-stream ;;
+            esac
+            encoded=$(jq -rn --arg n "$name" '$n | @uri')
+            curl --fail-with-body --silent --show-error --retry 3 \
+              -X POST -T "$path" \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: $type" \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$encoded" > /dev/null
+            echo "$name added to the draft"
+          done
+          echo "release-id=$id" >> "$GITHUB_OUTPUT"
 
   # The container image for linux/amd64 and linux/arm64, pushed to ghcr.io/mousewerk/kalzit once
   # the draft release holds the binaries, under the tag <version> only. The tags that move
@@ -1496,9 +1532,23 @@ jobs:
           releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100")
           stable=$(jq -r '.[] | select((.draft | not) and (.prerelease | not)) | .tag_name' <<< "$releases" |
             sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true)
-          if ! grep -qxF "$version" <<< "$stable"; then
-            echo "::error::$GITHUB_REF_NAME is not a published stable release"
+          # The list can lag for minutes behind the release `release-publish` published a moment
+          # ago, so this release is read by its tag (a published release has that address; tried
+          # for up to two minutes) and added to the list when the list does not show it yet.
+          this=""
+          for _ in $(seq 1 12); do
+            if this=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq '"\(.draft) \(.prerelease)"'); then
+              break
+            fi
+            this=""
+            sleep 10
+          done
+          if [ "$this" != "false false" ]; then
+            echo "::error::$GITHUB_REF_NAME is not a published stable release (${this:-not found by its tag})"
             exit 1
+          fi
+          if ! grep -qxF "$version" <<< "$stable"; then
+            stable=$(printf '%s\n%s\n' "$stable" "$version" | grep .)
           fi
           line=$(cut -d. -f1,2 <<< "$version")
           moving=()
