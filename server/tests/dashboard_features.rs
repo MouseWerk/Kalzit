@@ -259,6 +259,7 @@ on_both_databases! {
     pins_keep_their_order_limit_and_access,
     panel_view_state_is_personal_and_follows_the_dashboard_access,
     graph_filters_are_kept_within_the_limits,
+    library_panel_filters_meet_the_org_limits,
     panel_descriptions_and_transparency_are_stored_and_checked,
     name_lists_follow_the_language_order,
 }
@@ -1108,6 +1109,42 @@ async fn graph_filters_are_kept_within_the_limits(t: TestApp) {
     renamed["panels"][0]["options"]["filters"] = graph_filters(3, 0);
     let changed = t.put(&format!("~/dashboards/{board}"), json!({ "model": renamed, "version": 2 }), &t.owner).await;
     assert_eq!((changed.code(), changed.field()), ("validation", "model"), "{}", changed.body);
+}
+
+async fn library_panel_filters_meet_the_org_limits(t: TestApp) {
+    let content = |filters: Value| {
+        json!({ "schemaVersion": SCHEMA_VERSION, "type": "network", "title": "Kunden",
+                "options": { "filters": filters },
+                "targets": [ { "refId": "A", "datasourceId": "ds-1", "query": { "cypher": "MATCH (n) RETURN n" } } ] })
+    };
+    let lib =
+        t.post("~/library-panels", json!({ "name": "Netz", "model": content(graph_filters(3, 3)) }), &t.owner).await;
+    assert!(lib.status.is_success(), "{}", lib.body);
+    let lib = lib.id();
+    // The organization lowers the limits below what the library panel holds.
+    let org = t.patch("~/settings/graph.max_filters", json!({ "value": 2, "version": 0 }), &t.owner).await;
+    assert_eq!(org.status, StatusCode::OK, "{}", org.body);
+    let org = t.patch("~/settings/graph.max_filter_values", json!({ "value": 2, "version": 0 }), &t.owner).await;
+    assert_eq!(org.status, StatusCode::OK, "{}", org.body);
+    for bad in [graph_filters(3, 0), graph_filters(1, 3)] {
+        let refused =
+            t.post("~/library-panels", json!({ "name": "Neu", "model": content(bad.clone()) }), &t.owner).await;
+        assert_eq!((refused.code(), refused.field()), ("validation", "model"), "{bad}: {}", refused.body);
+    }
+    let path = format!("~/library-panels/{lib}");
+    // Unchanged filters stay, above the lowered limits too; changed ones meet them.
+    let same = t
+        .put(&path, json!({ "version": 1, "name": "Netz neu", "model": content(graph_filters(3, 3)) }), &t.owner)
+        .await;
+    assert!(same.status.is_success(), "unchanged filters stay: {}", same.body);
+    let changed = t
+        .put(&path, json!({ "version": 2, "name": "Netz neu", "model": content(graph_filters(3, 1)) }), &t.owner)
+        .await;
+    assert_eq!((changed.code(), changed.field()), ("validation", "model"), "{}", changed.body);
+    let within = t
+        .put(&path, json!({ "version": 2, "name": "Netz neu", "model": content(graph_filters(1, 2)) }), &t.owner)
+        .await;
+    assert!(within.status.is_success(), "{}", within.body);
 }
 
 async fn annotations_follow_the_dashboard_access(t: TestApp) {

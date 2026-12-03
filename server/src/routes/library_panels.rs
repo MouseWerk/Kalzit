@@ -16,7 +16,7 @@ use crate::app::AppState;
 use crate::authz::{self, Access, AccessIndex, OrgCtx, Permission, Resource};
 use crate::collation;
 use crate::dashboards::library::{self, LIBRARY_COLUMNS, LibraryRow, check_place};
-use crate::dashboards::{check_dashboard_sources, model};
+use crate::dashboards::{check_dashboard_sources, graph_filters, model};
 use crate::error::{ApiError, ApiResult};
 use crate::extract::JsonBody;
 use crate::folders::{self, Tree};
@@ -186,6 +186,15 @@ fn check_options(state: &AppState, content: &Value, previous: Option<&Value>, na
     })
 }
 
+/// The graph filters of the panel (`options.filters`) within the organization's limits, as
+/// dashboards check them: only when new or changed against the `previous` content.
+async fn check_filters(state: &AppState, org_id: &str, content: &Value, previous: Option<&Value>) -> ApiResult<()> {
+    let model = as_dashboard(content)?;
+    let previous = previous.map(as_dashboard).transpose()?;
+    let limits = graph_filters::Limits::load(state, org_id).await?;
+    graph_filters::check_dashboard(&model, previous.as_ref(), limits)
+}
+
 fn parse_content(raw: Value) -> ApiResult<Value> {
     model::parse_library_panel(raw).map_err(|e| ApiError::validation(e).with_field("model"))
 }
@@ -295,6 +304,7 @@ async fn create(
     let name = clean_name(&body.name, "name").map_err(|e| e.with_field("name"))?;
     let content = parse_content(body.model)?;
     check_options(&state, &content, None, &name)?;
+    check_filters(&state, &ctx.org_id, &content, None).await?;
     check_place(&state.db, &ctx, Permission::DashboardsWrite, body.folder_id.as_deref()).await?;
     check_dashboard_sources(&state.db, &ctx, &as_dashboard(&content)?, None).await?;
     let id = new_id();
@@ -393,6 +403,7 @@ async fn save(
     }
     let previous = library::stored_content(&row.model)?;
     check_options(&state, &content, Some(&previous), &name)?;
+    check_filters(&state, &ctx.org_id, &content, Some(&previous)).await?;
     check_dashboard_sources(&state.db, &ctx, &as_dashboard(&content)?, Some(&as_dashboard(&previous)?)).await?;
     let text = serde_json::to_string(&content).map_err(|e| ApiError::internal("library panels", e))?;
     let now = state.clock.now_ms();

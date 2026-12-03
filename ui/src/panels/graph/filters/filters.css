@@ -239,7 +239,7 @@
   }
 
   .graph-filterbar__bar[data-in] {
-    fill: var(--chart-1);
+    fill: var(--text-muted);
   }
 
   /* Two sliders on one track: each takes pointer events only on its own handle. */

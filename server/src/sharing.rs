@@ -895,6 +895,18 @@ const MAX_SHOWN_PATHS: usize = 50;
 /// Options of a graph panel that name a node or edge property (the caption is picked per node,
 /// `caption_of`).
 const PROPERTY_OPTIONS: &[&str] = &["colorProperty", "sizeBy", "edgeWidthBy", "timeProperty", "variableProperty"];
+
+/// The properties the panel's saved filters read (`options.filters.filters[].property`), without
+/// the derived ones (`@label`, `@type`, `@degree`) the page works out itself.
+fn filter_properties(options: &Value) -> impl Iterator<Item = &str> {
+    options
+        .pointer("/filters/filters")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|filter| filter.get("property").and_then(Value::as_str))
+        .filter(|property| !property.is_empty() && !property.starts_with('@'))
+}
 /// The layouts of the network panel that place nodes by their own values (`layoutX`, `layoutY`,
 /// `layoutPoint`, else a choice of their own); no other layout or panel keeps a place.
 const COORDINATES_LAYOUT: &str = "coordinates";
@@ -1126,7 +1138,11 @@ fn shown(
         let mut plan: HashMap<(usize, String), BTreeMap<String, Value>> = HashMap::new();
         if panel.kind != PATH_PANEL && panel.options.get("clickDetails") == Some(&Value::Bool(false)) {
             let option = |k: &str| panel.options.get(k).and_then(Value::as_str).unwrap_or_default();
-            let named: BTreeSet<&str> = PROPERTY_OPTIONS.iter().map(|k| option(k)).filter(|v| !v.is_empty()).collect();
+            let mut named: BTreeSet<&str> =
+                PROPERTY_OPTIONS.iter().map(|k| option(k)).filter(|v| !v.is_empty()).collect();
+            // The panel's saved filters (`options.filters`, docs/api/dashboard-features.md) run on
+            // the page and read their properties there: without them a hidden node would show.
+            named.extend(filter_properties(&panel.options));
             let caption = option("caption");
             // A node keeps only the coordinates of its place, never the object around them: on
             // the network panel's layouts that place nodes by their values, the properties the
@@ -2566,6 +2582,37 @@ mod tests {
         assert_eq!(g["nodes"][0]["properties"], json!({ "name": "Ana", "team": "A" }));
         let full = with(true, "");
         assert_eq!(full["results"]["A"]["result"]["graph"]["nodes"][0]["properties"]["salary"], 9000);
+    }
+
+    #[test]
+    fn graph_panels_without_details_keep_what_their_filters_read() {
+        let graph = json!({ "shape": "graph", "graph": {
+            "nodes": [ { "id": "1", "labels": ["Person"], "properties": { "name": "Ana", "salary": 9000, "city": "Kiel", "secret": "x" } },
+                       { "id": "2", "labels": ["Person"], "properties": { "name": "Ben", "salary": 100, "city": "Bonn", "secret": "y" } } ],
+            "edges": [ { "id": "e", "type": "KENNT", "from": "1", "to": "2", "properties": { "since": 2020, "note": "x" } } ],
+            "schema": { "labels": ["Person"], "edgeTypes": ["KENNT"],
+                        "propertyKeys": { "Person": ["name", "salary", "city", "secret"], "KENNT": ["since", "note"] } } } });
+        let p = panel(json!({
+            "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+            "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
+            "options": { "clickDetails": false, "filters": { "mode": "hide", "filters": [
+                { "id": "a", "target": { "kind": "node", "label": "Person" }, "property": "salary",
+                  "condition": { "kind": "range", "min": 1000 } },
+                { "id": "b", "target": { "kind": "node" }, "property": "city",
+                  "condition": { "kind": "values", "values": ["Kiel"] } },
+                { "id": "c", "target": { "kind": "edge" }, "property": "since",
+                  "condition": { "kind": "range", "max": 2021 } },
+                { "id": "d", "target": { "kind": "node" }, "property": "@degree",
+                  "condition": { "kind": "range", "min": 1 } } ] } }
+        }));
+        let response = QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph))]) };
+        let shown = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
+        let g = &shown["results"]["A"]["result"]["graph"];
+        // The page filters the same values as the panel: the properties the filters read stay,
+        // what nothing reads still goes.
+        assert_eq!(g["nodes"][0]["properties"], json!({ "name": "Ana", "salary": 9000, "city": "Kiel" }), "{shown}");
+        assert_eq!(g["nodes"][1]["properties"], json!({ "name": "Ben", "salary": 100, "city": "Bonn" }), "{shown}");
+        assert_eq!(g["edges"][0]["properties"], json!({ "since": 2020 }), "{shown}");
     }
 
     /// The node properties a network panel's public answer keeps with `options`.

@@ -729,9 +729,14 @@ function RangeCard({
   const { t, language } = useI18n();
   const number = new Intl.NumberFormat(language);
   const time = condition.kind === "time";
+  // Counted again only when the filter reads another property, not on every move of an end.
+  const { target, property } = filter;
   const values = useMemo(
-    () => filterValues(model, filter, time ? "time" : "number").map((v) => v.value as number),
-    [model, filter, time],
+    () =>
+      filterValues(model, { target, property }, time ? "time" : "number").map(
+        (v) => v.value as number,
+      ),
+    [model, target, property, time],
   );
   const bins = useMemo(() => histogram(values, CARD_BINS), [values]);
   const [table, setTable] = useState(false);
@@ -978,15 +983,33 @@ function ValuesCard({
   const number = new Intl.NumberFormat(language);
   const [search, setSearch] = useState("");
   const searchId = useId();
-  const counts = useMemo(() => valueCounts(filterValues(model, filter, "text")), [model, filter]);
-  const { shown, total } = shownValues(counts, condition.values, search, limits.maxFilterValues);
+  const unusableId = useId();
+  const { target, property } = filter;
+  const counts = useMemo(
+    () => valueCounts(filterValues(model, { target, property }, "text")),
+    [model, target, property],
+  );
+  const usable = counts.filter((c) => c.usable).map((c) => c.value);
+  const unusable = counts.length - usable.length;
+  const { shown, total, more } = shownValues(
+    counts,
+    condition.values,
+    search,
+    limits.maxFilterValues,
+  );
   const chosen = new Set(condition.values);
   const full = condition.values.length >= limits.maxFilterValues;
+  // "All" or "Invert" past the limit changes nothing and says why (never a silent cut).
+  const [tooMany, setTooMany] = useState<number | null>(null);
 
   function choose(values: readonly string[]) {
-    onUpdate({
-      condition: { kind: "values", values: [...new Set(values)].slice(0, limits.maxFilterValues) },
-    });
+    const next = [...new Set(values)];
+    if (next.length > limits.maxFilterValues) {
+      setTooMany(next.length);
+      return;
+    }
+    setTooMany(null);
+    onUpdate({ condition: { kind: "values", values: next } });
   }
 
   return (
@@ -1013,7 +1036,8 @@ function ValuesCard({
                 <input
                   type="checkbox"
                   checked={checked}
-                  disabled={!checked && full}
+                  disabled={!checked && (full || !item.usable)}
+                  aria-describedby={item.usable ? undefined : unusableId}
                   onChange={() =>
                     choose(
                       checked
@@ -1037,11 +1061,21 @@ function ValuesCard({
           })}
         </p>
       ) : null}
+      {more ? (
+        <p className="graph-filterbar__note">
+          {t("graphCanvas.filter.refineSearch", { shown: number.format(shown.length) })}
+        </p>
+      ) : null}
+      {unusable > 0 ? (
+        <p className="graph-filterbar__note" id={unusableId}>
+          {t("graphCanvas.filter.valuesUnusable", { count: number.format(unusable) })}
+        </p>
+      ) : null}
       <p className="graph-filterbar__value-tools">
         <button
           type="button"
           className="button button--ghost button--small"
-          onClick={() => choose(counts.map((c) => c.value))}
+          onClick={() => choose(usable)}
         >
           {t("graphCanvas.filter.all")}
         </button>
@@ -1055,11 +1089,19 @@ function ValuesCard({
         <button
           type="button"
           className="button button--ghost button--small"
-          onClick={() => choose(counts.map((c) => c.value).filter((v) => !chosen.has(v)))}
+          onClick={() => choose(usable.filter((v) => !chosen.has(v)))}
         >
           {t("graphCanvas.filter.invert")}
         </button>
       </p>
+      {tooMany === null ? null : (
+        <p className="graph-filterbar__note" role="alert">
+          {t("graphCanvas.filter.valuesTooMany", {
+            count: number.format(tooMany),
+            limit: number.format(limits.maxFilterValues),
+          })}
+        </p>
+      )}
       <p className="graph-filterbar__note">
         {condition.values.length === 0
           ? t("graphCanvas.filter.valuesOpen")

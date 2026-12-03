@@ -163,6 +163,21 @@ describe("filter model", () => {
     });
   });
 
+  it("drops a filter whose label or type the server refuses instead of widening it to all", () => {
+    const read = readFilterSet({
+      filters: [
+        filter({
+          id: "a",
+          target: { kind: "node", label: "x".repeat(201) },
+          condition: { kind: "range" },
+        }),
+        filter({ id: "b", target: { kind: "edge", type: "a\nb" }, condition: { kind: "range" } }),
+        filter({ id: "c", target: { kind: "node" }, condition: { kind: "range" } }),
+      ],
+    });
+    expect(read?.filters.map((f) => f.id)).toEqual(["c"]);
+  });
+
   it("cuts a set to the limits", () => {
     const many = {
       filters: Array.from({ length: 30 }, (_, i) =>
@@ -413,8 +428,49 @@ describe("the filter bar's lists", () => {
     expect(counts.map((c) => c.value)).toEqual(["c", "b", "a", "d"]);
     expect(shownValues(counts, ["d"], "", 2).shown.map((c) => c.value)).toEqual(["d", "c"]);
     expect(shownValues(counts, [], "A", 2)).toEqual({
-      shown: [{ value: "a", count: 1 }],
+      shown: [{ value: "a", count: 1, usable: true }],
       total: 4,
+      more: false,
     });
+  });
+
+  it("caps the hits of a search and says there are more", () => {
+    const counts = valueCounts(
+      Array.from({ length: 50 }, (_, i) => ({ kind: "text" as const, value: `ort ${i}` })),
+    );
+    const found = shownValues(counts, [], "ort", 10);
+    expect(found.shown).toHaveLength(10);
+    expect(found.more).toBe(true);
+    expect(shownValues(counts, [], "ort 4", 10).more).toBe(true);
+    expect(shownValues(counts, [], "ort 49", 10)).toMatchObject({ more: false });
+  });
+
+  it("marks values a list may not hold, and offers no key, label or type the server refuses", () => {
+    const long = "x".repeat(201);
+    const counts = valueCounts([
+      { kind: "text", value: "ok" },
+      { kind: "text", value: long },
+      { kind: "text", value: "zeile\nzwei" },
+    ]);
+    expect(counts.map((c) => [c.value, c.usable])).toEqual([
+      ["ok", true],
+      [long, false],
+      ["zeile\nzwei", false],
+    ]);
+    const entries = filterCatalog(
+      model({
+        nodes: [
+          { id: "a", labels: [long], properties: { name: "A" } },
+          { id: "b", labels: ["Ort"], properties: { [long]: 1, "x\ty": 2, name: "B" } },
+        ],
+        edges: [{ id: "e", type: long, from: "a", to: "b", properties: { w: 1 } }],
+        schema: { labels: [], edgeTypes: [], propertyKeys: {} },
+      }),
+    );
+    expect(entries.map((e) => e.key)).not.toEqual(
+      expect.arrayContaining([expect.stringContaining(long)]),
+    );
+    expect(entries.some((e) => e.property === "x\ty")).toBe(false);
+    expect(entries.some((e) => e.key === "n:Ort|name")).toBe(true);
   });
 });

@@ -9,6 +9,7 @@ import {
   filterKey,
   type GraphFilter,
   type GraphFilterSet,
+  keepableText,
   LABEL_PROPERTY,
   narrows,
   TYPE_PROPERTY,
@@ -130,8 +131,20 @@ function passes(condition: FilterCondition, value: ReadValue): boolean {
         (condition.to === undefined || value.value <= condition.to)
       );
     case "values":
-      return value.kind === "text" && condition.values.includes(value.value);
+      return value.kind === "text" && chosenOf(condition).has(value.value);
   }
+}
+
+/** The chosen values of a list as a set, made once per condition (lists hold up to 10,000). */
+const chosenSets = new WeakMap<FilterCondition, ReadonlySet<string>>();
+
+function chosenOf(condition: Extract<FilterCondition, { kind: "values" }>): ReadonlySet<string> {
+  let set = chosenSets.get(condition);
+  if (set === undefined) {
+    set = new Set(condition.values);
+    chosenSets.set(condition, set);
+  }
+  return set;
 }
 
 /** One element against one filter: "in" (has a value and passes), "out", or "missing". */
@@ -408,7 +421,8 @@ function entry(
 function keysOf(items: readonly { properties: Record<string, unknown> }[]): string[] {
   const keys = new Set<string>();
   for (const item of items) for (const key of Object.keys(item.properties)) keys.add(key);
-  return [...keys];
+  // A key the server would refuse in a filter (too long, control characters) is not offered.
+  return [...keys].filter(keepableText);
 }
 
 /**
@@ -418,7 +432,8 @@ function keysOf(items: readonly { properties: Record<string, unknown> }[]): stri
  */
 export function filterCatalog(model: GraphModel): CatalogEntry[] {
   const out: CatalogEntry[] = [];
-  for (const label of model.labels) {
+  // Labels and types the server would refuse in a filter's target are not offered either.
+  for (const label of model.labels.filter(keepableText)) {
     const indexes = model.nodes.flatMap((node, i) => (node.labels.includes(label) ? [i] : []));
     const target: FilterTarget = { kind: "node", label };
     const items = indexes.map((i) => model.nodes[i] as GraphModel["nodes"][number]);
@@ -427,7 +442,7 @@ export function filterCatalog(model: GraphModel): CatalogEntry[] {
       if (found !== null) out.push(found);
     }
   }
-  for (const type of model.edgeTypes) {
+  for (const type of model.edgeTypes.filter(keepableText)) {
     const indexes = model.edges.flatMap((edge, i) => (edge.type === type ? [i] : []));
     const target: FilterTarget = { kind: "edge", type };
     const items = indexes.map((i) => model.edges[i] as GraphModel["edges"][number]);
@@ -502,6 +517,8 @@ export function histogram(values: readonly number[], bins = MAX_BINS): Bin[] {
 export interface ValueCount {
   value: string;
   count: number;
+  /** Whether a list may hold it: the server refuses longer texts and control characters. */
+  usable: boolean;
 }
 
 /** The text values of a target's property, the most frequent first (then by name). */
@@ -511,30 +528,42 @@ export function valueCounts(values: readonly ReadValue[]): ValueCount[] {
     if (v.kind === "text") counts.set(v.value, (counts.get(v.value) ?? 0) + 1);
   }
   return [...counts]
-    .map(([value, count]) => ({ value, count }))
+    .map(([value, count]) => ({ value, count, usable: keepableText(value) }))
     .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
 }
 
 /**
  * What a value list shows: the chosen values first, then the most frequent up to `limit`; with a
- * search, every value that contains it (case does not matter). `total` counts all values.
+ * search, the values that contain it (case does not matter), also up to `limit`, and `more` when
+ * the search finds more than that. `total` counts all values.
  */
 export function shownValues(
   counts: readonly ValueCount[],
   chosen: readonly string[],
   search: string,
   limit: number,
-): { shown: ValueCount[]; total: number } {
+): { shown: ValueCount[]; total: number; more: boolean } {
   const needle = search.trim().toLocaleLowerCase();
   const picked = new Set(chosen);
-  const first = chosen.map((value) => counts.find((c) => c.value === value) ?? { value, count: 0 });
+  const known = new Map(counts.map((c) => [c.value, c]));
+  const first = chosen.map((value) => known.get(value) ?? { value, count: 0, usable: true });
   const rest = counts.filter((c) => !picked.has(c.value));
   if (needle !== "") {
-    const hits = [...first, ...rest].filter((c) => c.value.toLocaleLowerCase().includes(needle));
-    return { shown: hits, total: counts.length };
+    const hits: ValueCount[] = [];
+    let more = false;
+    for (const c of [...first, ...rest]) {
+      if (!c.value.toLocaleLowerCase().includes(needle)) continue;
+      if (hits.length >= limit) {
+        more = true;
+        break;
+      }
+      hits.push(c);
+    }
+    return { shown: hits, total: counts.length, more };
   }
   return {
     shown: [...first, ...rest.slice(0, Math.max(0, limit - first.length))],
     total: counts.length,
+    more: false,
   };
 }

@@ -226,6 +226,23 @@ describe("filter bar", () => {
     );
   });
 
+  it("refuses 'All' past the value limit and says so, instead of cutting the list", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Harness limits={{ maxFilters: 20, maxFilterValues: 1 }} onChange={onChange} />);
+    await user.click(screen.getByRole("button", { name: "Add a filter" }));
+    const list = screen.getByRole("dialog", { name: "Add a filter" });
+    await user.click(within(list).getByRole("button", { name: /region/ }));
+    const card = screen.getByRole("dialog", { name: "Filter Product · region" });
+    onChange.mockClear();
+    await user.click(within(card).getByRole("button", { name: "All" }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(within(card).getByRole("alert").textContent).toBe(
+      "That would be 2 values; a list holds at most 1. Choose fewer, or search and pick them one by one.",
+    );
+    expect(within(card).getByRole("checkbox", { name: /Nord/ })).toHaveProperty("checked", false);
+  });
+
   it("speaks German with du", async () => {
     setLanguage("de");
     render(<Harness />);

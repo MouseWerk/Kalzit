@@ -225,6 +225,23 @@ pub fn check_dashboard(
     previous: Option<&super::model::DashboardModel>,
     limits: Limits,
 ) -> crate::error::ApiResult<()> {
+    match refusal(model, previous, limits) {
+        None => Ok(()),
+        Some((name, detail)) => Err(crate::error::ApiError::validation(detail.clone())
+            .with_field("model")
+            .because("dashboards.panel_options")
+            .param("panel", name)
+            .param("detail", detail)),
+    }
+}
+
+/// The first graph panel whose new or changed filters break `limits`, as (panel title or id,
+/// detail); `check_dashboard` and provisioning word it each in their own way.
+pub fn refusal(
+    model: &super::model::DashboardModel,
+    previous: Option<&super::model::DashboardModel>,
+    limits: Limits,
+) -> Option<(String, String)> {
     for (i, panel) in model.panels.iter().enumerate() {
         if panel.kind != "network" && panel.kind != "hierarchy" {
             continue;
@@ -238,14 +255,10 @@ pub fn check_dashboard(
         }
         if let Err(detail) = filters.check(&format!("model.panels[{i}].options.filters"), limits) {
             let name = if panel.title.trim().is_empty() { panel.id.clone() } else { panel.title.clone() };
-            return Err(crate::error::ApiError::validation(detail.clone())
-                .with_field("model")
-                .because("dashboards.panel_options")
-                .param("panel", name)
-                .param("detail", detail));
+            return Some((name, detail));
         }
     }
-    Ok(())
+    None
 }
 
 #[cfg(test)]

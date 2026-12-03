@@ -366,8 +366,9 @@ interface GraphFilter {
 Texts (property, label, type, one value) take 1 to 200 characters without control characters;
 numbers are finite; unknown fields are refused. The admin's limits `graph.max_filters` and
 `graph.max_filter_values` (an organization may only lower them) apply to filters that are new or
-changed against the stored version: saving a dashboard, a dashboard version restored, a saved
-analysis and a viewer's view state. Filters kept before a limit was lowered stay readable and can
+changed against the stored version: saving a dashboard, a dashboard version restored, a library
+panel, a saved analysis, a viewer's view state, and dashboards in provisioning files (plan and
+apply). Filters kept before a limit was lowered stay readable and can
 be saved again unchanged. Above the limits, or malformed, is `422 validation` with the field
 `model` (dashboards, analyses) or `filters` (view state).
 

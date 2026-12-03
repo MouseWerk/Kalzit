@@ -79,7 +79,7 @@ export const DEFAULT_LIMITS: FilterLimits = {
 export const EMPTY_FILTERS: GraphFilterSet = { mode: "dim", filters: [] };
 
 /** A text the server keeps: 1 to MAX_FILTER_TEXT characters, not blank, no control characters. */
-function keepableText(value: unknown): value is string {
+export function keepableText(value: unknown): value is string {
   return (
     typeof value === "string" &&
     value.trim() !== "" &&
@@ -104,11 +104,14 @@ function ends(
 
 function readTarget(value: unknown): FilterTarget | null {
   if (!isRecord(value)) return null;
+  // A label or type the server would refuse drops the filter: read as "all", it would widen.
   if (value.kind === "node") {
-    return keepableText(value.label) ? { kind: "node", label: value.label } : { kind: "node" };
+    if (value.label === undefined || value.label === null) return { kind: "node" };
+    return keepableText(value.label) ? { kind: "node", label: value.label } : null;
   }
   if (value.kind === "edge") {
-    return keepableText(value.type) ? { kind: "edge", type: value.type } : { kind: "edge" };
+    if (value.type === undefined || value.type === null) return { kind: "edge" };
+    return keepableText(value.type) ? { kind: "edge", type: value.type } : null;
   }
   return null;
 }
