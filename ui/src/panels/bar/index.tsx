@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { isRecord } from "../../api/client";
 import type { Field, Frame } from "../../api/generated/shapes";
 import { useI18n } from "../../i18n/i18n";
@@ -158,6 +158,16 @@ function BarPanel({
   const interplay = useInterplay(() => setChosen(NO_BARS));
   const source = frames.find((f) => valueFields(f).length > 0);
   const give = interplay.give;
+  // What these bars gave is taken back once their rows are gone.
+  const takeBack = useEffectEvent(() => {
+    if (chosen.size > 0) give?.(null);
+  });
+  // A new answer has other bars: what was chosen goes, and so does what it gave.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the frame only triggers the reset
+  useEffect(() => {
+    takeBack();
+    setChosen(NO_BARS);
+  }, [source]);
   const onPick =
     give === null || source === undefined
       ? undefined

@@ -5,6 +5,8 @@ import {
   actionProblem,
   edgeActions,
   isActionUrl,
+  MAX_ACTIONS,
+  missingText,
   type NodeAction,
   nodeActions,
   openAction,
@@ -87,6 +89,21 @@ describe("data links stored before actions", () => {
         leaves: "maps.example",
       },
     ]);
+  });
+
+  it("are not complete when the field written out makes the address too long", () => {
+    const field = "ä".repeat(100);
+    const link = {
+      field,
+      title: "Lang",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the placeholder data links knew
+      url: `/explore?${"${__field}&".repeat(4)}`,
+      newTab: false,
+    };
+    const made = actionFromLink(link);
+    expect([...(made.url ?? "")].length).toBeGreaterThan(2048);
+    expect(actionProblem(made)).toBe("url");
+    expect(MAX_ACTIONS).toBe(20);
   });
 
   it("give way to actions once a panel has them", () => {
@@ -190,6 +207,30 @@ describe("opening an action for a node", () => {
     ).toMatchObject({ href: "/explore?x=1&from=1&to=2", leaves: null });
   });
 
+  it("puts the time range into the query, before a fragment, replacing one already there", () => {
+    const context = { values: {}, range: { from: "now-1h", to: "now" } };
+    const page = (url: string) =>
+      openAction(action({ target: "page", url, keepTime: true }), ADA, context);
+    expect(page("/explore#panel-2")).toMatchObject({ href: "/explore?from=now-1h&to=now#panel-2" });
+    expect(page("/d/x?from=now-7d&y=1#top")).toMatchObject({
+      href: "/d/x?from=now-1h&y=1&to=now#top",
+    });
+  });
+
+  it("says in words what a node lacks: a property, a variable's value or its name", () => {
+    const t = (key: string, params?: Readonly<Record<string, string | number>>) =>
+      `${key}${params === undefined ? "" : JSON.stringify(params)}`;
+    expect(missingText(t, { from: "property", name: "ort" })).toBe(
+      'graph.actions.missing{"property":"ort"}',
+    );
+    expect(missingText(t, { from: "variable", name: "region" })).toBe(
+      'graph.actions.missingVariable{"name":"region"}',
+    );
+    expect(missingText(t, { from: "caption", name: "" })).toBe(
+      'graph.actions.missingFrom{"what":"graph.actions.from.caption"}',
+    );
+  });
+
   it("names the property a node lacks, and offers an action only for its label", () => {
     const actions = [
       action({ title: "Für Kunden", label: "Kunde" }),
@@ -199,8 +240,8 @@ describe("opening an action for a node", () => {
     ];
     expect(nodeActions(actions, ADA, { values: {} })).toEqual([
       { title: "Für Kunden", href: "https://crm.example/k", newTab: true, leaves: "crm.example" },
-      { title: "Ort", missing: "ort" },
-      { title: "Region", missing: "$region" },
+      { title: "Ort", missing: { from: "property", name: "ort" } },
+      { title: "Region", missing: { from: "variable", name: "region" } },
     ]);
   });
 

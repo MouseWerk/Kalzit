@@ -2201,8 +2201,13 @@ fn public_actions(mut options: Value) -> Value {
 /// interplay keys carry and those its public actions fill in. They belong to the public answer
 /// (Graph084 board, frames 20 and 21).
 fn interplay_and_action_properties(panel: &model::Panel) -> BTreeSet<String> {
-    let mut out: BTreeSet<String> =
-        panel.interplay.iter().flat_map(|i| i.keys.iter().map(|k| k.property.clone())).collect();
+    // Keys only while the panel gives or takes: switched off, they reach no one (D2).
+    let mut out: BTreeSet<String> = panel
+        .interplay
+        .iter()
+        .filter(|i| i.give || i.take)
+        .flat_map(|i| i.keys.iter().map(|k| k.property.clone()))
+        .collect();
     if let Some(Value::Array(actions)) = panel.options.get("actions") {
         for action in actions.iter().filter(|a| is_public_action(a)) {
             if let Some(Value::Array(params)) = action.get("params") {
@@ -2690,7 +2695,17 @@ mod tests {
             nodes(json!({ "give": true, "keys": [{ "label": "Kunde", "property": "kundennr", "key": "kundennr" }] })),
             json!({ "name": "Ana", "kundennr": "K-1", "crm": "c-9" })
         );
+        assert_eq!(
+            nodes(json!({ "take": true, "keys": [{ "label": "Kunde", "property": "kundennr", "key": "kundennr" }] })),
+            json!({ "name": "Ana", "kundennr": "K-1", "crm": "c-9" })
+        );
         assert_eq!(nodes(json!({})), json!({ "name": "Ana", "crm": "c-9" }));
+        // Keys of a panel that neither gives nor takes stay out.
+        assert_eq!(
+            nodes(json!({ "give": false, "take": false,
+                          "keys": [{ "label": "Kunde", "property": "kundennr", "key": "kundennr" }] })),
+            json!({ "name": "Ana", "crm": "c-9" })
+        );
     }
 
     /// The node properties a network panel's public answer keeps with `options`.

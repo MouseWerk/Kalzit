@@ -130,7 +130,10 @@ export interface Selection {
   count: number;
   what: "nodes" | "rows" | "bars" | "slices";
   values: Readonly<Record<string, readonly string[]>>;
-  /** Values left out above MAX_SELECTION_VALUES, over all keys. */
+  /**
+   * Values left out above MAX_SELECTION_VALUES: each value once, for the key that leaves out the
+   * most (each key keeps its first MAX_SELECTION_VALUES).
+   */
   capped: number;
 }
 
@@ -140,7 +143,8 @@ export function selectionValues(pairs: Iterable<readonly [string, string]>): {
   capped: number;
 } {
   const sets = new Map<string, Set<string>>();
-  let capped = 0;
+  // The values left out per key, each once.
+  const out = new Map<string, Set<string>>();
   for (const [key, value] of pairs) {
     if (value === "") continue;
     let set = sets.get(key);
@@ -150,11 +154,18 @@ export function selectionValues(pairs: Iterable<readonly [string, string]>): {
     }
     if (set.has(value)) continue;
     if (set.size >= MAX_SELECTION_VALUES) {
-      capped += 1;
+      let left = out.get(key);
+      if (left === undefined) {
+        left = new Set();
+        out.set(key, left);
+      }
+      left.add(value);
       continue;
     }
     set.add(value);
   }
+  let capped = 0;
+  for (const left of out.values()) capped = Math.max(capped, left.size);
   return { values: Object.fromEntries([...sets].map(([k, s]) => [k, [...s]])), capped };
 }
 

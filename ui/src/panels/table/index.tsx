@@ -684,9 +684,14 @@ function FrameTable({
       Object.keys(values).length === 0 ? null : { count: rows.size, what: "rows", values, capped },
     );
   });
+  // What this table gave is taken back once its rows are gone.
+  const takeBack = useEffectEvent(() => {
+    if (chosen.size > 0) interplay.give?.(null);
+  });
   // A new answer has other rows: what was chosen goes, and so does what it gave.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the frame only triggers the reset
   useEffect(() => {
+    takeBack();
     setChosen(NO_ROWS);
     setAnchor(null);
   }, [frame]);

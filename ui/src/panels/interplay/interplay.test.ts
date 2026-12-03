@@ -104,6 +104,15 @@ describe("a selection's values", () => {
     expect(capped).toBe(5);
   });
 
+  it("counts a value left out once, and the key that leaves out the most", () => {
+    const pairs: [string, string][] = [];
+    for (let i = 0; i < MAX_SELECTION_VALUES + 3; i++) pairs.push(["a", String(i)]);
+    // The same values again: nothing new is left out.
+    for (let i = 0; i < MAX_SELECTION_VALUES + 3; i++) pairs.push(["a", String(i)]);
+    for (let i = 0; i < MAX_SELECTION_VALUES + 2; i++) pairs.push(["b", String(i)]);
+    expect(selectionValues(pairs).capped).toBe(3);
+  });
+
   it("reads rows by fields of the key's name and by mappings", () => {
     const known = new Set(["kundennr"]);
     expect(rowPairs(ORDERS, [0, 3], ON, known)).toEqual([["kundennr", "42"]]);

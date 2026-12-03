@@ -16,6 +16,7 @@ import {
   isParamName,
   MAX_ACTION_PARAMS,
   MAX_ACTIONS,
+  missingText,
   type NodeAction,
   type OpenAction,
   PARAM_PLACEHOLDER,
@@ -45,9 +46,7 @@ export function ActionList({ actions, label }: { actions: readonly OpenAction[];
           {"missing" in action ? (
             <span className="graph-actions__missing">
               <span>{action.title}</span>
-              <span className="graph-actions__note">
-                {t("graph.actions.missing", { property: action.missing })}
-              </span>
+              <span className="graph-actions__note">{missingText(t, action.missing)}</span>
             </span>
           ) : (
             <a

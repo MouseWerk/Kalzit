@@ -1,6 +1,7 @@
 import { isRecord } from "../../api/client";
 import { fillVariables } from "../../features/dashboards/links";
 import type { VariableValues } from "../../features/dashboards/model";
+import type { Translate } from "../../i18n/i18n";
 import { clipChars } from "../../lib/chars";
 import {
   type DataLink,
@@ -167,7 +168,11 @@ export function actionProblem(
   if (action.title.trim() === "") return "title";
   if (action.target === "dashboard") {
     if ((action.dashboardId ?? "") === "") return "dashboard";
-  } else if (!isActionUrl(action.target, action.url ?? "")) {
+  } else if (
+    !isActionUrl(action.target, action.url ?? "") ||
+    // A data link's `${__field}` written out may have made its address longer than allowed.
+    [...(action.url ?? "")].length > MAX_DATA_LINK_URL
+  ) {
     return "url";
   }
   const names = new Set<string>();
@@ -208,8 +213,26 @@ export type OpenAction =
       /** The host or address an action leaving Kalzit opens; null for one inside Kalzit. */
       leaves: string | null;
     }
-  | { title: string; missing: string };
+  | { title: string; missing: MissingParam };
 
+/** What a node lacks for an action: a property, a variable's value, or its name, label or id. */
+export interface MissingParam {
+  from: ParamSource;
+  /** The property or variable; empty for the other sources. */
+  name: string;
+}
+
+/** What a node lacks for an action, in words: the property, the variable or the source. */
+export function missingText(t: Translate, missing: MissingParam): string {
+  switch (missing.from) {
+    case "property":
+      return t("graph.actions.missing", { property: missing.name });
+    case "variable":
+      return t("graph.actions.missingVariable", { name: missing.name });
+    default:
+      return t("graph.actions.missingFrom", { what: t(`graph.actions.from.${missing.from}`) });
+  }
+}
 /** Whether an action is offered for a node: every node, or those with its label. */
 export function offeredFor(action: NodeAction, labels: readonly string[]): boolean {
   return action.label === "" || labels.includes(action.label);
@@ -238,6 +261,9 @@ function paramValue(param: ActionParam, node: ActionNode, context: ActionContext
   }
 }
 
+/** Only for reading a page's path, query and fragment; never part of an address. */
+const PAGE_BASE = "http://kalzit.invalid";
+
 /** Marks an edge read like a node: it has no labels and no id fallback for `id`. */
 const EDGE_LABELS: readonly string[] = [];
 
@@ -265,15 +291,17 @@ export function openAction(
   for (const param of action.params) {
     const value = paramValue(param, node, context);
     if (value === null || value === "") {
-      return {
-        title: action.title,
-        missing:
-          param.from === "variable" ? `$${param.variable ?? ""}` : (param.property ?? param.from),
-      };
+      const name =
+        param.from === "variable"
+          ? (param.variable ?? "")
+          : param.from === "property"
+            ? (param.property ?? "")
+            : "";
+      return { title: action.title, missing: { from: param.from, name } };
     }
     values[param.name] = value;
   }
-  const time =
+  const time: [string, string][] =
     action.keepTime && context.range !== undefined
       ? [
           ["from", context.range.from],
@@ -290,12 +318,14 @@ export function openAction(
   }
   const template = action.url ?? "";
   let filled = fillVariables(template, context.values, values);
-  if (action.target === "page" && time.length > 0) {
-    const extra = new URLSearchParams(time).toString();
-    filled += `${filled.includes("?") ? "&" : "?"}${extra}`;
-  }
   if (!isActionUrl(action.target, filled) || (action.target === "url" && !isSafeHref(filled))) {
     return null;
+  }
+  if (action.target === "page" && time.length > 0) {
+    // Into the query, never after a `#fragment`; a time range already there is replaced.
+    const page = new URL(filled, PAGE_BASE);
+    for (const [name, value] of time) page.searchParams.set(name, value);
+    filled = `${page.pathname}${page.search}${page.hash}`;
   }
   if (action.target === "page") {
     return { title: action.title, href: filled, newTab: action.newTab, leaves: null };

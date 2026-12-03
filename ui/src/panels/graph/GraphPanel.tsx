@@ -30,7 +30,7 @@ import {
 } from "../interplay/model";
 import { useInterplay } from "../interplay/useInterplay";
 import type { PanelGraph, PanelProps } from "../types";
-import { edgeActions, nodeActions, runAction } from "./actions";
+import { edgeActions, missingText, nodeActions, runAction } from "./actions";
 import { explorationQuery, MAX_QUERY_NODES, propertyText } from "./adapter";
 import { HiddenList, PinMarks, SelectionBar } from "./canvas/CanvasParts";
 import { type CanvasMenu, type CanvasMenuEntry, ContextMenu } from "./canvas/ContextMenu";
@@ -2319,7 +2319,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
               return {
                 key: `action-${at}`,
                 label: action.title,
-                unavailable: t("graph.actions.missing", { property: action.missing }),
+                unavailable: missingText(t, action.missing),
                 onSelect: () => {},
               };
             }
