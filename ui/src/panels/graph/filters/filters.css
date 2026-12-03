@@ -229,21 +229,17 @@
   }
 
   .graph-filterbar__bars {
-    display: flex;
-    align-items: end;
-    gap: var(--space-px);
+    display: block;
+    inline-size: 100%;
     block-size: var(--size-graph-filter-histogram);
   }
 
   .graph-filterbar__bar {
-    flex: 1;
-    min-block-size: var(--space-px);
-    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-    background: var(--border);
+    fill: var(--border);
   }
 
   .graph-filterbar__bar[data-in] {
-    background: var(--chart-1);
+    fill: var(--chart-1);
   }
 
   /* Two sliders on one track: each takes pointer events only on its own handle. */
@@ -275,7 +271,8 @@
   .graph-filterbar__handle::-webkit-slider-thumb {
     inline-size: var(--space-4);
     block-size: var(--space-4);
-    margin-block-start: calc((var(--border-width-strong) - var(--space-4)) / 2);
+    /* Centred on the thin track. */
+    translate: 0 calc((var(--border-width-strong) - var(--space-4)) / 2);
     border: var(--border-width) solid var(--border-strong);
     border-radius: var(--radius-pill);
     background: var(--bg-raised);

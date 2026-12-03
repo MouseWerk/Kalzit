@@ -2524,7 +2524,11 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
           set={filters.set}
           outcome={filterOutcome}
           limits={filterLimits}
-          onChange={filters.change}
+          onChange={(next, step) => {
+            // A change made in the bar keeps it open, also when it removes the last filter.
+            setFilterBarOpen(true);
+            filters.change(next, step);
+          }}
           announce={setAnnouncement}
           focusSignal={filterFocus}
           help={<FilterHelp />}

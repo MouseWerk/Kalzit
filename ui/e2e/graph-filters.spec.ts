@@ -198,6 +198,7 @@ test.describe("graph filter bar", () => {
 
   test("filters set in the panel editor are saved with the panel for everyone", async ({
     page,
+    browser,
   }) => {
     await signInOwner(page);
     await page.goto(`/dashboards/${dashboardId}`, { timeout: STEP_MS });
@@ -219,15 +220,21 @@ test.describe("graph filter bar", () => {
     await expect(save).toBeHidden();
 
     if (viewer === null) throw new Error("no viewer");
-    await page.context().clearCookies();
-    await signIn(page, viewer.email, viewer.password);
-    await page.goto(`/dashboards/${dashboardId}`, { timeout: STEP_MS });
-    const saved = bar(card(page, PANELS.editor));
-    await expect(saved).toBeVisible({ timeout: STEP_MS });
-    await expect(saved).toContainText("Order · total: from 200");
-    await expect(
-      saved.getByRole("button", { name: t("graphCanvas.filter.dim"), exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+    // The viewer in a browser of their own: the owner's page keeps its session meanwhile.
+    const other = await browser.newContext();
+    try {
+      const second = await other.newPage();
+      await signIn(second, viewer.email, viewer.password);
+      await second.goto(`/dashboards/${dashboardId}`, { timeout: STEP_MS });
+      const saved = bar(card(second, PANELS.editor));
+      await expect(saved).toBeVisible({ timeout: STEP_MS });
+      await expect(saved).toContainText("Order · total: from 200");
+      await expect(
+        saved.getByRole("button", { name: t("graphCanvas.filter.dim"), exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
+    } finally {
+      await other.close();
+    }
   });
 });
 

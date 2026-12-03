@@ -14,6 +14,7 @@ import { Icon } from "../../../components/Icon";
 import { placeMenu } from "../../../components/menuPlacement";
 import { isInsideSelectPopup } from "../../../components/Select";
 import { type Translate, useI18n } from "../../../i18n/i18n";
+import { isComposingKey } from "../../../lib/ime";
 import { useEscapeLayer } from "../../../lib/layers";
 import { matchesShortcut } from "../../../shortcuts/registry";
 import type { GraphModel } from "../model";
@@ -800,16 +801,28 @@ function RangeCard({
         </table>
       ) : (
         <div className="graph-filterbar__histogram">
-          <div className="graph-filterbar__bars" aria-hidden="true">
-            {bins.map((bin) => (
-              <span
-                key={bin.from}
-                className="graph-filterbar__bar"
-                data-in={inRange(bin.from, bin.to) ? "" : undefined}
-                style={{ blockSize: `${(bin.count / most) * 100}%` }}
-              />
-            ))}
-          </div>
+          <svg
+            className="graph-filterbar__bars"
+            viewBox={`0 0 ${bins.length} 100`}
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            {bins.map((bin, index) => {
+              // At least a sliver, so an empty bin still shows where it lies.
+              const height = Math.max((bin.count / most) * 100, 2);
+              return (
+                <rect
+                  key={bin.from}
+                  className="graph-filterbar__bar"
+                  data-in={inRange(bin.from, bin.to) ? "" : undefined}
+                  x={index + 0.05}
+                  y={100 - height}
+                  width={0.9}
+                  height={height}
+                />
+              );
+            })}
+          </svg>
           {domainMax > domainMin ? (
             <div className="graph-filterbar__handles">
               <input
@@ -945,7 +958,7 @@ function EndInput({
       value={draft ?? shown}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => {
-        if (event.key === "Enter") commit();
+        if (event.key === "Enter" && !isComposingKey(event)) commit();
       }}
       onBlur={commit}
     />
