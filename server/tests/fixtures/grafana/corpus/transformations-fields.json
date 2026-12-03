@@ -1,0 +1,83 @@
+{
+  "title": "Audit: transformations, field config and overrides",
+  "uid": "audit-transform",
+  "schemaVersion": 41,
+  "time": { "from": "now-24h", "to": "now" },
+  "templating": { "list": [] },
+  "annotations": { "list": [] },
+  "panels": [
+    { "id": 1, "type": "table", "title": "Common transformations", "gridPos": { "x": 0, "y": 0, "w": 24, "h": 9 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "shop-pg" },
+      "targets": [
+        { "refId": "A", "format": "table", "rawSql": "SELECT region, product, quantity, amount, created_at FROM orders WHERE $__timeFilter(created_at) LIMIT 200" },
+        { "refId": "B", "format": "table", "rawSql": "SELECT region, count(*) AS customers FROM customers c JOIN orders o ON o.customer_id = c.id GROUP BY 1" }
+      ],
+      "transformations": [
+        { "id": "joinByField", "options": { "byField": "region", "mode": "outer" } },
+        { "id": "calculateField", "options": { "mode": "binary", "binary": { "left": "amount", "operator": "/", "right": "quantity" }, "alias": "unit_price", "replaceFields": false } },
+        { "id": "groupBy", "options": { "fields": { "region": { "operation": "groupby", "aggregations": [] }, "amount": { "operation": "aggregate", "aggregations": ["sum", "mean"] } } } },
+        { "id": "sortBy", "options": { "sort": [ { "field": "amount (sum)", "desc": true } ] } },
+        { "id": "renameByRegex", "options": { "regex": "(.*) \\(sum\\)", "renamePattern": "$1 total" } },
+        { "id": "organize", "options": { "excludeByName": { "created_at": true }, "indexByName": {}, "renameByName": { "region": "Region" }, "includeByName": {} } },
+        { "id": "filterFieldsByName", "options": { "byVariable": true, "include": { "variable": "$fields" } } },
+        { "id": "limit", "options": { "limitField": "$rows" } }
+      ] },
+    { "id": 2, "type": "timeseries", "title": "Labels, extract, partition", "gridPos": { "x": 0, "y": 9, "w": 12, "h": 8 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [ { "refId": "A", "expr": "{env=\"demo\"}" } ],
+      "transformations": [
+        { "id": "extractFields", "options": { "source": "Line", "format": "kvp" } },
+        { "id": "labelsToFields", "options": { "mode": "columns", "valueLabel": "level" } },
+        { "id": "partitionByValues", "options": { "fields": ["app"] } },
+        { "id": "prepareTimeSeries", "options": { "format": "multi" } },
+        { "id": "concatenate", "options": {} },
+        { "id": "configFromQuery", "options": {} },
+        { "id": "reduce", "options": { "reducers": ["max", "allValues", "uniqueValues", "changeCount"], "mode": "seriesToRows", "includeTimeField": false } }
+      ] },
+    { "id": 3, "type": "timeseries", "title": "Field config and overrides", "gridPos": { "x": 12, "y": 9, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "targets": [ { "refId": "A", "expr": "rate(node_cpu_seconds_total{mode=~\"user|system\"}[5m])", "legendFormat": "{{mode}} {{cpu}}" },
+                   { "refId": "B", "expr": "node_load1", "legendFormat": "load" } ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit", "decimals": 2, "min": 0, "max": 1, "displayName": "${__field.labels.mode}", "noValue": "-",
+          "color": { "mode": "palette-classic-by-name" },
+          "thresholds": { "mode": "percentage", "steps": [ { "color": "green", "value": null }, { "color": "#EAB839", "value": 50 }, { "color": "dark-red", "value": 90 } ] },
+          "mappings": [
+            { "type": "special", "options": { "match": "null", "result": { "text": "n/a", "color": "gray" } } },
+            { "type": "range", "options": { "from": 0.9, "to": 1, "result": { "text": "hot", "color": "red" } } },
+            { "type": "regex", "options": { "pattern": "^idle$", "result": { "text": "resting" } } }
+          ],
+          "links": [ { "title": "Open in Explore", "url": "/explore?left=${__url_time_range}&var-mode=${__field.labels.mode}", "targetBlank": true } ],
+          "custom": { "drawStyle": "bars", "barAlignment": 0, "lineInterpolation": "smooth", "lineWidth": 1, "fillOpacity": 30,
+                      "gradientMode": "opacity", "spanNulls": 300000, "insertNulls": false, "showPoints": "never", "pointSize": 4,
+                      "stacking": { "mode": "percent", "group": "A" }, "axisPlacement": "auto", "axisLabel": "share",
+                      "axisSoftMin": 0, "scaleDistribution": { "type": "log", "log": 2 }, "thresholdsStyle": { "mode": "dashed+area" },
+                      "hideFrom": { "legend": false, "tooltip": false, "viz": false } }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "load" }, "properties": [
+            { "id": "unit", "value": "none" }, { "id": "custom.axisPlacement", "value": "right" },
+            { "id": "color", "value": { "mode": "fixed", "fixedColor": "purple" } }, { "id": "custom.drawStyle", "value": "line" } ] },
+          { "matcher": { "id": "byRegexp", "options": "/system.*/" }, "properties": [ { "id": "custom.transform", "value": "negative-Y" } ] },
+          { "matcher": { "id": "byType", "options": "number" }, "properties": [ { "id": "decimals", "value": 1 } ] },
+          { "matcher": { "id": "byFrameRefID", "options": "B" }, "properties": [ { "id": "custom.lineStyle", "value": { "fill": "dash", "dash": [10, 10] } } ] },
+          { "matcher": { "id": "byValue", "options": { "reducer": "allValues", "op": "gte", "value": 0.5 } }, "properties": [ { "id": "custom.hideFrom", "value": { "legend": true, "tooltip": true, "viz": true } } ] },
+          { "__systemRef": "hideSeriesFrom", "matcher": { "id": "byNames", "options": { "mode": "exclude", "names": ["load"], "prefix": "All except:", "readOnly": true } },
+            "properties": [ { "id": "custom.hideFrom", "value": { "legend": false, "tooltip": false, "viz": true } } ] }
+        ]
+      } },
+    { "id": 4, "type": "stat", "title": "Stat over all values with field pick", "gridPos": { "x": 0, "y": 17, "w": 12, "h": 6 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "shop-pg" },
+      "targets": [ { "refId": "A", "format": "table", "rawSql": "SELECT region, sum(amount) AS revenue, count(*) AS orders FROM orders WHERE $__timeFilter(created_at) GROUP BY 1" } ],
+      "options": { "reduceOptions": { "values": true, "calcs": [], "fields": "/^revenue$/", "limit": 3 }, "textMode": "value_and_name", "colorMode": "background_solid" },
+      "fieldConfig": { "defaults": { "unit": "currencyUSD", "color": { "mode": "thresholds" },
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "transparent", "value": null }, { "color": "semi-dark-blue", "value": 1000 } ] } }, "overrides": [] } },
+    { "id": 5, "type": "bargauge", "title": "Units and mapping edge cases", "gridPos": { "x": 12, "y": 17, "w": 12, "h": 6 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "targets": [ { "refId": "A", "expr": "process_resident_memory_bytes", "legendFormat": "{{job}}" } ],
+      "fieldConfig": { "defaults": { "unit": "kbytes", "mappings": [ { "type": "value", "options": { "NaN": { "text": "not a number" }, "true": { "text": "yes" } } } ] },
+        "overrides": [ { "matcher": { "id": "byName", "options": "prometheus" }, "properties": [ { "id": "unit", "value": "dateTimeFromNow" }, { "id": "custom.width", "value": 120 } ] } ] },
+      "options": { "reduceOptions": { "calcs": ["diff"] }, "displayMode": "basic" } }
+  ]
+}

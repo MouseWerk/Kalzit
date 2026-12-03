@@ -1,0 +1,18 @@
+{
+  "meta": { "type": "db", "canSave": true, "slug": "audit-api-wrapper", "url": "/d/audit-api/audit-api-wrapper", "folderUid": "ops", "folderTitle": "Ops", "version": 7 },
+  "dashboard": {
+    "id": 42,
+    "uid": "audit-api",
+    "title": "Audit: API answer with meta",
+    "schemaVersion": 41,
+    "version": 7,
+    "time": { "from": "now-1h", "to": "now" },
+    "templating": { "list": [] },
+    "annotations": { "list": [] },
+    "panels": [
+      { "id": 1, "type": "stat", "title": "Targets", "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+        "datasource": { "type": "prometheus", "uid": "prom" },
+        "targets": [{ "refId": "A", "expr": "count(up)" }] }
+    ]
+  }
+}
