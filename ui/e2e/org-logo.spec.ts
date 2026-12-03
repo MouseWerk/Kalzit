@@ -220,9 +220,12 @@ test("a logo that cannot be loaded leaves the Kalzit mark, not a broken image", 
 test("a wide logo becomes a square tab icon instead of a stretched one", async ({ page }) => {
   await serveLogo(page, markPng(480, 40, BLUE));
   await page.goto("/login");
-  const icon = page.locator('link[rel="icon"]');
-  await expect(icon).toHaveAttribute("href", /^data:image\/png/);
-  const size = await icon.evaluate(async (link: HTMLLinkElement) => {
+  // index.html has two tab icons (ICO and SVG); a browser picks one, so both carry the logo.
+  const icons = page.locator('link[rel="icon"]');
+  await expect(icons).toHaveCount(2);
+  await expect(icons.nth(0)).toHaveAttribute("href", /^data:image\/png/);
+  await expect(icons.nth(1)).toHaveAttribute("href", /^data:image\/png/);
+  const size = await icons.first().evaluate(async (link: HTMLLinkElement) => {
     const image = new Image();
     image.src = link.href;
     await image.decode();
