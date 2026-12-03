@@ -6,6 +6,8 @@
   "common.retry": "Try again",
   "common.undo": "Undo",
   "common.dialog.backKept": "Back and {keys} keep what you typed. Choose Cancel to discard it.",
+  "common.dialog.close": "Close",
+  "common.dialog.cancel": "Cancel",
   "common.select.search": "Search options",
   "common.select.noMatches": "No matching options",
   "common.dismiss": "Dismiss",

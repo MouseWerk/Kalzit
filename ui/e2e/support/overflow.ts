@@ -9,7 +9,7 @@ export interface Overflow {
 }
 
 /** The scrolling body of each dialog kind; it scrolls vertically, never sideways. */
-export const DIALOG_BODIES = ".dialog__body, .admin-dialog__body";
+export const DIALOG_BODIES = ".dialog__body";
 
 /**
  * The app's main area: next to the sidebar it is the page's scroll container instead of the

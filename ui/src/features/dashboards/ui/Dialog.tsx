@@ -1,24 +1,11 @@
-import { type KeyboardEvent, type ReactNode, useId, useLayoutEffect, useRef } from "react";
-import { createPortal } from "react-dom";
-import { Button } from "../../../components/Button";
-import { IconButton } from "../../../components/IconButton";
-import { Notice } from "../../../components/Notice";
-import { useI18n } from "../../../i18n/i18n";
-import { useEscapeLayer } from "../../../lib/layers";
-import { showToast } from "../../../lib/toasts";
-import { useBackGuard, useTypedInput } from "../../../lib/useBackGuard";
-import { shortcutText } from "../../../shortcuts/registry";
+import type { ReactNode } from "react";
+import { ConfirmDialog as KitConfirmDialog, Dialog as KitDialog } from "../../../components/Dialog";
 import "./shared.css";
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/** What Tab reaches in `root`: not disabled, and not inside a hidden or inert part (a tab panel). */
-function focusables(root: HTMLElement): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (element) => element.closest("[hidden], [inert]") === null,
-  );
-}
+/*
+ * The dashboards' names for the kit dialog (components/Dialog.tsx): one look and one behaviour
+ * for every dialog. New code imports the kit directly.
+ */
 
 interface DialogProps {
   title: string;
@@ -40,103 +27,8 @@ interface DialogProps {
   alert?: boolean;
 }
 
-/**
- * A modal dialog: Escape closes it (only when it is the topmost layer), Tab stays inside, and
- * focus returns to where it was when the dialog closes. Escape and the Back button keep what was
- * typed (and say so); Cancel and the close button discard it.
- */
-export function Dialog({
-  title,
-  onClose,
-  children,
-  actions,
-  size = "small",
-  describedBy,
-  backGuard = true,
-  escapeKeepsInput = true,
-  alert = false,
-}: DialogProps) {
-  const { t, language } = useI18n();
-  const titleId = useId();
-  const ref = useRef<HTMLDivElement>(null);
-
-  const typed = useTypedInput();
-  const keep = () =>
-    showToast({
-      message: t("common.dialog.backKept", { keys: shortcutText("layer.close", language) }),
-    });
-
-  useEscapeLayer(true, () => (backGuard && escapeKeepsInput && typed.has() ? keep() : onClose()));
-  // The Back button closes the dialog (or keeps typed input) rather than leaving the page.
-  useBackGuard(backGuard, { onClose, hasInput: typed.has, onKept: keep });
-
-  useLayoutEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const dialog = ref.current;
-    if (dialog !== null) {
-      const target =
-        dialog.querySelector<HTMLElement>("[data-autofocus]") ?? focusables(dialog)[0] ?? dialog;
-      target.focus();
-    }
-    return () => opener?.focus();
-  }, []);
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key !== "Tab" || ref.current === null) {
-      return;
-    }
-    const items = focusables(ref.current);
-    const first = items[0];
-    const last = items.at(-1);
-    if (first === undefined || last === undefined) {
-      event.preventDefault();
-      return;
-    }
-    // Focus on the dialog itself (after a click on its background) counts as before the first.
-    if (
-      event.shiftKey &&
-      (document.activeElement === first || document.activeElement === ref.current)
-    ) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
-
-  return createPortal(
-    <div className="dialog-backdrop">
-      {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: both roles are dialogs and take aria-modal */}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: a dialog in either role, which keeps Tab inside */}
-      <div
-        ref={ref}
-        className={`dialog dialog--${size}`}
-        role={alert ? "alertdialog" : "dialog"}
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={describedBy}
-        tabIndex={-1}
-        onKeyDown={onKeyDown}
-        onInput={typed.onInput}
-      >
-        <div className="dialog__header">
-          <h2 className="dialog__title" id={titleId}>
-            {title}
-          </h2>
-          <IconButton
-            icon="close"
-            label={t("dashboards.dialog.close")}
-            className="dialog__close"
-            onClick={onClose}
-          />
-        </div>
-        <div className="dialog__body">{children}</div>
-        {actions === undefined ? null : <div className="dialog__actions">{actions}</div>}
-      </div>
-    </div>,
-    document.body,
-  );
+export function Dialog({ actions, ...rest }: DialogProps) {
+  return <KitDialog {...rest} footer={actions} />;
 }
 
 interface ConfirmDialogProps {
@@ -159,50 +51,6 @@ interface ConfirmDialogProps {
 }
 
 /** Confirmation for a destructive action. Focus starts on Cancel, so Enter does not confirm. */
-export function ConfirmDialog({
-  title,
-  children,
-  confirmLabel,
-  onConfirm,
-  onCancel,
-  busy = false,
-  error,
-  backGuard = true,
-  cancelLabel,
-  alert = false,
-  primary,
-}: ConfirmDialogProps) {
-  const { t } = useI18n();
-  const textId = useId();
-  return (
-    <Dialog
-      title={title}
-      onClose={onCancel}
-      describedBy={textId}
-      backGuard={backGuard}
-      alert={alert}
-      actions={
-        <>
-          <Button onClick={onCancel} data-autofocus>
-            {cancelLabel ?? t("dashboards.dialog.cancel")}
-          </Button>
-          <Button variant="danger" onClick={onConfirm} aria-disabled={busy} disabled={busy}>
-            {confirmLabel}
-          </Button>
-          {primary === undefined ? null : (
-            <Button variant="primary" onClick={primary.onClick} disabled={busy}>
-              {primary.label}
-            </Button>
-          )}
-        </>
-      }
-    >
-      <p id={textId}>{children}</p>
-      {error === undefined ? null : (
-        <Notice tone="danger" role="alert">
-          {error}
-        </Notice>
-      )}
-    </Dialog>
-  );
+export function ConfirmDialog(props: ConfirmDialogProps) {
+  return <KitConfirmDialog {...props} />;
 }

@@ -443,8 +443,7 @@
 
   /* Long names in pickers must not push the page wider than a phone (360 px). */
   .admin-filters .select,
-  .admin-section .field .select,
-  .admin-dialog .field .select {
+  .admin-section .field .select {
     min-width: 0;
     max-width: 100%;
   }
@@ -508,55 +507,6 @@
   /* It reads as a link, so it answers the pointer as one: a stronger line, no box around it. */
   .admin-link-button:hover {
     text-decoration-thickness: var(--link-underline-hover);
-  }
-
-  /* Dialogs */
-
-  .admin-dialog__backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: var(--z-dialog);
-    display: grid;
-    place-items: center;
-    padding: var(--space-4);
-    background: var(--shadow-color);
-  }
-
-  .admin-dialog {
-    display: grid;
-    width: min(32rem, 100%);
-    max-height: calc(100dvh - var(--space-8));
-    gap: var(--space-4);
-    overflow-y: auto;
-    padding: var(--space-5);
-    border: var(--border-width) solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg-raised);
-    box-shadow: var(--shadow-menu);
-  }
-
-  .admin-dialog--wide {
-    width: min(44rem, 100%);
-  }
-
-  .admin-dialog__title {
-    overflow-wrap: anywhere;
-  }
-
-  .admin-dialog__body {
-    display: grid;
-    gap: var(--space-4);
-  }
-
-  .admin-dialog__text {
-    color: var(--text-muted);
-  }
-
-  .admin-dialog__footer {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-3);
   }
 
   /* Settings */

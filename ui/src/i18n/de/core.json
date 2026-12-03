@@ -6,6 +6,8 @@
   "common.retry": "Erneut versuchen",
   "common.undo": "Rückgängig",
   "common.dialog.backKept": "Zurück und {keys} behalten deine Eingaben. Wähle Abbrechen, um sie zu verwerfen.",
+  "common.dialog.close": "Schließen",
+  "common.dialog.cancel": "Abbrechen",
   "common.select.search": "Optionen durchsuchen",
   "common.select.noMatches": "Keine passenden Optionen",
   "common.dismiss": "Ausblenden",
