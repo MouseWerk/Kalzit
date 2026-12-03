@@ -105,15 +105,18 @@ async fn create(
         .bind(now)
         .execute(&mut *tx)
         .await?;
-    sqlx::query(
-        "INSERT INTO org_members (org_id, user_id, role, created_at, joined_by) VALUES ($1, $2, $3, $4, 'creator')",
-    )
-    .bind(&id)
-    .bind(&req.owner_user_id)
-    .bind(BuiltinRole::Owner.as_str())
-    .bind(now)
-    .execute(&mut *tx)
-    .await?;
+    // A first owner the server admin chose did not consent themselves (`authz::CONSENTED_JOINS`):
+    // the organization's sign-in rules apply to them on entering it, not at the sign-in. A server
+    // admin who makes themselves the owner created it.
+    let joined_by = if req.owner_user_id == admin.id { "creator" } else { "server_admin" };
+    sqlx::query("INSERT INTO org_members (org_id, user_id, role, created_at, joined_by) VALUES ($1, $2, $3, $4, $5)")
+        .bind(&id)
+        .bind(&req.owner_user_id)
+        .bind(BuiltinRole::Owner.as_str())
+        .bind(now)
+        .bind(joined_by)
+        .execute(&mut *tx)
+        .await?;
     // Owner of another organization now: no SCIM owns the account any more.
     crate::scim::release(&mut tx, &req.owner_user_id, Some(&id)).await?;
     let actor = Actor { user_id: &admin.id, info: &info, at_ms: now };

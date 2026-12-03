@@ -38,10 +38,12 @@ pub fn routes() -> Vec<RouteDef> {
     use Permission::UsersInvite;
     vec![
         route(Method::GET, "/orgs/{orgId}/invitations", Access::Org(UsersInvite), list),
-        route(Method::POST, "/orgs/{orgId}/invitations", Access::Org(UsersInvite), create),
-        route(Method::GET, "/orgs/{orgId}/invitations/{invitationId}/link", Access::Org(UsersInvite), copy_link),
-        route(Method::POST, "/orgs/{orgId}/invitations/{invitationId}/resend", Access::Org(UsersInvite), resend),
-        route(Method::DELETE, "/orgs/{orgId}/invitations/{invitationId}", Access::Org(UsersInvite), revoke),
+        route(Method::POST, "/orgs/{orgId}/invitations", Access::Org(UsersInvite), create).rights(),
+        route(Method::GET, "/orgs/{orgId}/invitations/{invitationId}/link", Access::Org(UsersInvite), copy_link)
+            .rights(),
+        route(Method::POST, "/orgs/{orgId}/invitations/{invitationId}/resend", Access::Org(UsersInvite), resend)
+            .rights(),
+        route(Method::DELETE, "/orgs/{orgId}/invitations/{invitationId}", Access::Org(UsersInvite), revoke).rights(),
         route(Method::POST, "/auth/invitation", Access::Public, inspect),
         route(Method::POST, "/auth/invitation/accept", Access::Public, accept),
     ]

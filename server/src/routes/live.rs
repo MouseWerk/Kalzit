@@ -260,7 +260,9 @@ impl Connection {
             Ok(ctx) => Ok(ctx),
             Err(e) if e.code == "not_found" => Err(CtxError::Ended(no_longer_member())),
             // The organization's sign-in rules no longer let this session in.
-            Err(e) if crate::auth::org_gate::is_gate_error(&e) => Err(CtxError::Ended(close_with(CLOSE_FORBIDDEN, e))),
+            Err(e) if crate::auth::org_gate::is_gate_error(&e) || crate::auth::server_admin::is_reach_error(&e) => {
+                Err(CtxError::Ended(close_with(CLOSE_FORBIDDEN, e)))
+            }
             Err(e) => Err(CtxError::Failed(e)),
         }
     }

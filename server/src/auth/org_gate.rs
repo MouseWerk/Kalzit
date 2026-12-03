@@ -16,9 +16,12 @@
 //!
 //! Only the organization is refused. The person's other organizations, their account, the setup
 //! of a second factor, leaving the organization (`DELETE /me/orgs/{orgId}`) and signing out stay
-//! open, since none of them are routes of the organization. Server admins are members like
-//! everyone else here; server administration answers to the server's rules alone. API tokens of
-//! service accounts have no session and no second factor and are not gated.
+//! open, since none of them are routes of the organization. A server admin who is a member meets
+//! these rules through the membership; a server admin acting through server-admin reach (no
+//! membership, or one these rules refuse) meets the reach's own rule instead, a second factor
+//! proved in the session (`auth::server_admin`), and these rules do not apply on top. Server
+//! administration answers to the server's rules alone. API tokens of service accounts have no
+//! session and no second factor and are not gated.
 //!
 //! The sign-in time rules for memberships the person consented to (`authz::CONSENTED_JOINS`) stay
 //! as they were: they make the person set up a second factor during the sign-in, or refuse the
@@ -84,6 +87,13 @@ async fn proved_second_factor(state: &AppState, session: &Session) -> ApiResult<
             .fetch_one(&state.read_db)
             .await?;
     Ok(trusted > 0)
+}
+
+/// Whether the session `session_hash` proved a second factor (`proved_second_factor`): what
+/// server-admin reach into an organization needs once per session (`auth::server_admin`).
+pub async fn session_proved_second_factor(state: &AppState, session_hash: &str) -> ApiResult<bool> {
+    let session = session_of(state, session_hash).await?;
+    proved_second_factor(state, &session).await
 }
 
 /// Whether the organization's rules let this session in; `session_hash` names the session

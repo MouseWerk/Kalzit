@@ -161,13 +161,20 @@ pub struct Me {
     /// until its owner confirms the address (`routes::email_confirmation`).
     pub email_confirmed: bool,
     pub orgs: Vec<OrgMembership>,
+    /// For server admins: the organizations they opened last through server-admin reach without
+    /// being a member there, newest first (`auth::server_admin::recent_orgs`); empty otherwise.
+    pub server_admin_orgs: Vec<crate::auth::server_admin::RecentOrg>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
 pub struct OrgMembership {
     pub id: String,
     pub name: String,
+    /// A built-in role name or a custom role id.
     pub role: String,
+    /// The role's display name: a custom role's name, the key of a built-in one.
+    pub role_name: String,
 }
 
 /// Reads through `db`: a pooled connection, or, after a change, the change's transaction before
@@ -176,12 +183,19 @@ pub async fn me(db: &mut sqlx::AnyConnection, user: SessionUser) -> ApiResult<Me
     let (confirmed,): (i64,) =
         sqlx::query_as("SELECT email_confirmed FROM users WHERE id = $1").bind(&user.id).fetch_one(&mut *db).await?;
     let mut orgs: Vec<OrgMembership> = sqlx::query_as(
-        "SELECT o.id, o.name, m.role FROM org_members m JOIN orgs o ON o.id = m.org_id WHERE m.user_id = $1",
+        "SELECT o.id, o.name, m.role, COALESCE(r.name, m.role) AS role_name FROM org_members m \
+         JOIN orgs o ON o.id = m.org_id LEFT JOIN roles r ON r.org_id = m.org_id AND r.id = m.role \
+         WHERE m.user_id = $1",
     )
     .bind(&user.id)
     .fetch_all(&mut *db)
     .await?;
     orgs.sort_by(|a, b| crate::collation::compare(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
+    let server_admin_orgs = if user.is_server_admin != 0 {
+        crate::auth::server_admin::recent_orgs(&mut *db, &user.id).await?
+    } else {
+        Vec::new()
+    };
     Ok(Me {
         id: user.id,
         email: user.email,
@@ -189,6 +203,7 @@ pub async fn me(db: &mut sqlx::AnyConnection, user: SessionUser) -> ApiResult<Me
         is_server_admin: user.is_server_admin != 0,
         email_confirmed: confirmed != 0,
         orgs,
+        server_admin_orgs,
     })
 }
 

@@ -888,8 +888,11 @@ async fn server_admins_create_and_rename_organizations() {
         (me.body["orgs"][0]["id"].as_str(), me.body["orgs"][0]["role"].as_str()),
         (Some(org.as_str()), Some("owner"))
     );
-    // The admin who created it is not a member.
-    assert_eq!(t.get(&format!("/api/orgs/{org}"), &admin).await.status, StatusCode::NOT_FOUND);
+    // The admin who created it is not a member; their reach into it waits for a second factor
+    // (tests/server_admin_reach.rs).
+    let r = t.get(&format!("/api/orgs/{org}"), &admin).await;
+    assert_eq!((r.status, r.code()), (StatusCode::FORBIDDEN, "server_admin_second_factor_required"), "{}", r.body);
+    assert_eq!(t.get(&format!("/api/orgs/{}", uuid()), &admin).await.status, StatusCode::NOT_FOUND);
 
     let r = t.post("/api/admin/orgs", json!({ "name": "X", "ownerUserId": uuid() }), &admin).await;
     assert_eq!(r.field(), "ownerUserId");

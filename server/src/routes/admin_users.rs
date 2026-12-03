@@ -102,6 +102,11 @@ struct CreateRequest {
     is_server_admin: bool,
 }
 
+/// Audit actions of giving and taking the server-admin flag (docs/api/access.md, "Server
+/// administration").
+const SERVER_ADMIN_GRANTED: &str = "user.server_admin_granted";
+const SERVER_ADMIN_REVOKED: &str = "user.server_admin_revoked";
+
 fn email_taken() -> ApiError {
     conflict("an account with this email exists already").with_field("email")
 }
@@ -142,6 +147,9 @@ async fn create(
     let actor = Actor { user_id: &admin.id, info: &info, at_ms: now };
     let summary = json!({ "userId": id, "isServerAdmin": req.is_server_admin });
     audit(&mut tx, &actor, None, "user.created", ("user", &id), summary).await?;
+    if req.is_server_admin {
+        audit(&mut tx, &actor, None, SERVER_ADMIN_GRANTED, ("user", &id), json!({ "userId": id })).await?;
+    }
     let user = load(&mut *tx, &id).await?;
     crate::db::commit(tx).await?;
     Ok((StatusCode::CREATED, Json(user)))
@@ -202,7 +210,10 @@ async fn update(
             // A server admin's account is out of SCIM's hands for good (docs/api/scim.md).
             crate::scim::release(&mut tx, &user_id, None).await?;
         }
-        fields.push("isServerAdmin");
+        // The strongest change of rights there is gets an action of its own, so it can be found.
+        let action = if is_admin { SERVER_ADMIN_GRANTED } else { SERVER_ADMIN_REVOKED };
+        let actor = Actor { user_id: &admin.id, info: &info, at_ms: state.clock.now_ms() };
+        audit(&mut tx, &actor, None, action, ("user", &user_id), json!({ "userId": user_id })).await?;
     }
     if req.disabled.is_some() {
         // An admin decided whether the account is locked: a later SCIM reactivation must not undo

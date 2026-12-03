@@ -61,6 +61,8 @@ pub struct AuditExportRequest {
     to: Option<i64>,
     /// Server export only: one organization.
     org_id: Option<String>,
+    /// Only entries written through server-admin reach (`true`), or only the others (`false`).
+    via_server_admin: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +85,7 @@ impl AuditExportRequest {
             limit: None,
             cursor: None,
             org_id: None,
+            via_server_admin: self.via_server_admin,
         }
     }
 
@@ -98,6 +101,7 @@ impl AuditExportRequest {
             ("from", self.from.map(|v| json!(v))),
             ("to", self.to.map(|v| json!(v))),
             ("orgId", self.org_id.as_ref().map(|v| json!(v))),
+            ("viaServerAdmin", self.via_server_admin.map(|v| json!(v))),
         ];
         for (key, value) in filters {
             if let Some(value) = value {
@@ -326,7 +330,7 @@ async fn collect(
 }
 
 /// The columns of the CSV file, named as the API names the fields.
-const CSV_COLUMNS: [&str; 12] = [
+const CSV_COLUMNS: [&str; 13] = [
     "createdAt",
     "id",
     "orgId",
@@ -335,6 +339,7 @@ const CSV_COLUMNS: [&str; 12] = [
     "actorAddress",
     "actorTokenId",
     "actorTokenPrefix",
+    "viaServerAdmin",
     "action",
     "resourceType",
     "resourceId",
@@ -428,6 +433,7 @@ impl AuditWriter {
             text(&e.actor_address),
             text(&e.actor_token_id),
             text(&e.actor_token_prefix),
+            self.cell(if e.via_server_admin { "true" } else { "false" }),
             self.cell(&e.action),
             text(&e.resource_type),
             text(&e.resource_id),
@@ -465,6 +471,8 @@ pub struct AuditQuery {
     cursor: Option<String>,
     /// Server view only: one organization.
     org_id: Option<String>,
+    /// `true`: only entries written through server-admin reach; `false`: only the others.
+    via_server_admin: Option<bool>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -476,6 +484,7 @@ struct AuditRow {
     actor_address: Option<String>,
     actor_token_id: Option<String>,
     actor_token_prefix: Option<String>,
+    via_server_admin: i64,
     action: String,
     resource_type: Option<String>,
     resource_id: Option<String>,
@@ -494,6 +503,9 @@ pub struct AuditItem {
     actor_address: Option<String>,
     actor_token_id: Option<String>,
     actor_token_prefix: Option<String>,
+    /// Written through a server admin's reach into the organization (docs/api/access.md, "Server
+    /// admins in every organization").
+    via_server_admin: bool,
     action: String,
     resource_type: Option<String>,
     resource_id: Option<String>,
@@ -776,6 +788,7 @@ async fn fetch(
             actor_address: r.actor_address,
             actor_token_id: r.actor_token_id,
             actor_token_prefix: r.actor_token_prefix,
+            via_server_admin: r.via_server_admin != 0,
             action: r.action,
             resource_type: r.resource_type,
             resource_id: r.resource_id,
@@ -844,6 +857,9 @@ fn list_sql<'a>(viewer: &Viewer<'a>, q: &'a AuditQuery, paging: &'a Paging) -> (
     if let Some(to) = q.to {
         add(&mut args, "e.created_at < $?", Arg::Int(to));
     }
+    if let Some(via) = q.via_server_admin {
+        add(&mut args, "e.via_server_admin = $?", Arg::Int(i64::from(via)));
+    }
     args.push(Arg::Int(paging.before_time()));
     args.push(Arg::Text(Some(paging.before_id())));
     let (t, i) = (args.len() - 1, args.len());
@@ -870,7 +886,7 @@ fn list_sql<'a>(viewer: &Viewer<'a>, q: &'a AuditQuery, paging: &'a Paging) -> (
     let limit = args.len();
     let sql = format!(
         "{} SELECT e.id, e.org_id, e.actor_user_id, u.name AS actor_name, e.actor_address, e.actor_token_id, \
-         e.actor_token_prefix, e.action, e.resource_type, \
+         e.actor_token_prefix, e.via_server_admin, e.action, e.resource_type, \
          e.resource_id, e.summary, e.created_at \
          FROM audit_events e LEFT JOIN users u ON u.id = e.actor_user_id \
          WHERE {} ORDER BY e.created_at DESC, e.id DESC LIMIT ${limit}",
@@ -1119,6 +1135,7 @@ mod tests {
             actor_address: None,
             actor_token_id: None,
             actor_token_prefix: None,
+            via_server_admin: false,
             action: format!("{kind}.saved"),
             resource_type: Some(kind.into()),
             resource_id: Some(resource.into()),
@@ -1139,6 +1156,8 @@ mod tests {
             role: crate::authz::BuiltinRole::Admin.as_str().into(),
             permissions: crate::authz::BuiltinRole::Admin.permissions(),
             at_ms: 0,
+            via: crate::authz::AccessVia::Member,
+            member: true,
         };
         let names = |items: Vec<AuditItem>| items.into_iter().map(|e| e.resource_name).collect::<Vec<_>>();
 
@@ -1174,6 +1193,7 @@ mod tests {
             actor_address: None,
             actor_token_id: None,
             actor_token_prefix: None,
+            via_server_admin: false,
             action: format!("{kind}.created"),
             resource_type: Some(kind.into()),
             resource_id: Some(format!("share-{id}")),
@@ -1202,6 +1222,8 @@ mod tests {
             role: role.as_str().into(),
             permissions: role.permissions(),
             at_ms: 0,
+            via: crate::authz::AccessVia::Member,
+            member: true,
         };
         let names = |items: Vec<AuditItem>| items.into_iter().map(|e| e.resource_name).collect::<Vec<_>>();
         let open = || Some("Open".to_owned());

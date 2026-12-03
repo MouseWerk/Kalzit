@@ -113,22 +113,21 @@ fn session_hash(headers: &HeaderMap, info: &RequestInfo) -> ApiResult<String> {
     Ok(crate::auth::session::hash_token(&token))
 }
 
-/// The user's membership in `org_id` as a context for resource checks, or `None` when they are
-/// not a member or the organization's sign-in rules refuse the session `session`.
+/// The user in `org_id` as a context for resource checks, as a request of the session `session`
+/// into the organization would have it (a membership, or a server admin's reach), or `None` when
+/// they reach no organization of that id or its sign-in rules refuse the session.
 async fn member_ctx(state: &AppState, user: &SessionUser, session: &str, org_id: &str) -> ApiResult<Option<OrgCtx>> {
-    let role: Option<(String,)> = sqlx::query_as("SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2")
-        .bind(org_id)
-        .bind(&user.id)
-        .fetch_optional(&state.db)
-        .await?;
-    let Some((role,)) = role else { return Ok(None) };
-    match crate::auth::org_gate::check(state, user, session, org_id, &role).await {
-        Ok(()) => {}
-        Err(e) if crate::auth::org_gate::is_gate_error(&e) => return Ok(None),
-        Err(e) => return Err(e),
+    match super::table::session_org_ctx_for(state, user.clone(), org_id.to_string(), session, None).await {
+        Ok(ctx) => Ok(Some(ctx)),
+        Err(e)
+            if e.code == "not_found"
+                || crate::auth::org_gate::is_gate_error(&e)
+                || crate::auth::server_admin::is_reach_error(&e) =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(e),
     }
-    let permissions = authz::effective_permissions(&state.db, &user.id, org_id, &role).await?;
-    Ok(Some(OrgCtx { user: user.clone(), org_id: org_id.to_string(), role, permissions, at_ms: state.clock.now_ms() }))
 }
 
 /// The title of the dashboard if the user may read it and it is not in the trash.

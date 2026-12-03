@@ -29,6 +29,19 @@ pub struct ActingToken {
 
 tokio::task_local! {
     static TOKEN: ActingToken;
+    static SERVER_ADMIN: ();
+}
+
+/// Runs a request made through a server admin's reach into an organization they reach by their
+/// flag (`authz::AccessVia::ServerAdmin`): every entry `record` writes meanwhile is marked
+/// `via_server_admin`, with `viaServerAdmin: true` in its summary.
+pub async fn as_server_admin<F: Future>(f: F) -> F::Output {
+    SERVER_ADMIN.scope((), f).await
+}
+
+/// Whether the request being handled runs through server-admin reach.
+pub fn acting_as_server_admin() -> bool {
+    SERVER_ADMIN.try_with(|_| ()).is_ok()
 }
 
 /// Runs a request made with an API token: every entry `record` writes meanwhile names the token
@@ -73,9 +86,15 @@ pub async fn record_with_id(
     event: &AuditEvent<'_>,
 ) -> Result<(), sqlx::Error> {
     let token = acting_token();
+    let via_server_admin = acting_as_server_admin();
+    let mut summary = event.summary.clone();
+    if via_server_admin && let Some(fields) = summary.as_object_mut() {
+        fields.insert("viaServerAdmin".into(), Value::Bool(true));
+    }
     sqlx::query(
         "INSERT INTO audit_events (id, org_id, actor_user_id, actor_address, action, resource_type, resource_id, \
-         summary, created_at, actor_token_id, actor_token_prefix) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+         summary, created_at, actor_token_id, actor_token_prefix, via_server_admin) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
     )
     .bind(id)
     .bind(event.org_id)
@@ -84,10 +103,11 @@ pub async fn record_with_id(
     .bind(event.action)
     .bind(event.resource_type)
     .bind(event.resource_id)
-    .bind(event.summary.to_string())
+    .bind(summary.to_string())
     .bind(event.at_ms)
     .bind(token.as_ref().map(|t| t.id.clone()))
     .bind(token.as_ref().map(|t| t.prefix.clone()))
+    .bind(i64::from(via_server_admin))
     .execute(conn)
     .await?;
     Ok(())
