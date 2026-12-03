@@ -732,9 +732,14 @@ export type PublicPanel = { id: string, type: string, title: string, description
  */
 targets: Array<PublicTarget>, 
 /**
- * The panel's options and field settings without links (`dataLinks`, cell `link`).
+ * The panel's options and field settings without links (`dataLinks`, cell `link`); of a
+ * graph panel's actions only those marked for public links that leave Kalzit.
  */
-options: unknown, fieldConfig: unknown, };
+options: unknown, fieldConfig: unknown, 
+/**
+ * The panel's part in the interplay, which runs in the visitor's browser.
+ */
+interplay?: unknown, };
 
 export type PublicGrid = { x: number, y: number, w: number, h: number, };
 

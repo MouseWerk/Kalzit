@@ -1,6 +1,7 @@
 import { isRecord } from "../../api/client";
 import type { ParameterType, PatternParameter } from "../../api/generated/shapes";
 import { WEEK_STARTS, type WeekStart } from "../../lib/timeSettings";
+import { type PanelInterplay, parseInterplay } from "../../panels/interplay/model";
 import { decodeFilters, encodeFilter, storedFilters } from "./adhoc";
 
 /**
@@ -81,6 +82,11 @@ export interface PanelModel {
   description?: string;
   /** Drawn without the card's surface and border. */
   transparent?: boolean;
+  /**
+   * How the panel takes part in the dashboard's interplay: gives its selection, takes others',
+   * through shared keys (panels/interplay/model.ts). Absent: it takes no part.
+   */
+  interplay?: PanelInterplay;
 }
 
 /** One input of a search template a panel shows: a dashboard variable's value, or a fixed one. */
@@ -751,6 +757,10 @@ function parsePanel(value: unknown, index: number): PanelModel | null {
   }
   if (value.transparent === true) {
     panel.transparent = true;
+  }
+  const interplay = parseInterplay(value.interplay);
+  if (interplay !== undefined) {
+    panel.interplay = interplay;
   }
   return panel;
 }

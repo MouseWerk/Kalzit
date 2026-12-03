@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { isRecord } from "../../api/client";
 import type {
   PublicDashboard,
@@ -9,6 +9,9 @@ import type {
 import { Icon } from "../../components/Icon";
 import { Skeleton } from "../../components/Skeleton";
 import { useI18n } from "../../i18n/i18n";
+import { InterplayChip } from "../../panels/interplay/InterplayChip";
+import { dashboardKeys, parseInterplay } from "../../panels/interplay/model";
+import { createInterplayStore, InterplayContext } from "../../panels/interplay/store";
 import { useStyleVars } from "../../panels/styleVars";
 import { ALL_VALUE, type PanelModel } from "../dashboards/model";
 import { PanelBody } from "../dashboards/PanelCard";
@@ -26,7 +29,10 @@ import "./sharing.css";
 
 /** The panel as the drawing code takes it; the queries are known by their reference id only. */
 export function panelModel(panel: PublicPanel): PanelModel {
+  // The interplay runs in the visitor's browser, on what the panels show (Graph084, frame 20).
+  const interplay = parseInterplay(panel.interplay);
   return {
+    ...(interplay === undefined ? {} : { interplay }),
     id: panel.id,
     type: panel.type,
     title: panel.title,
@@ -70,39 +76,47 @@ export function SharedBoard({ dashboard, body }: { dashboard: PublicDashboard; b
   const sections = sectionsOf(dashboard);
   // Rows open as the dashboard stores them; a reader may fold and unfold them.
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  // The panels' shared selection, as on the dashboard: in this page only.
+  const interplay = useMemo(
+    () => createInterplayStore(dashboardKeys(dashboard.panels.map(panelModel))),
+    [dashboard.panels],
+  );
   if (dashboard.panels.length === 0) {
     return <p className="share-board__empty">{t("sharing.viewer.noPanels")}</p>;
   }
   return (
-    <div className="share-board">
-      {sections.map((section) => {
-        const row = section.row;
-        const shown = row === null || (open[row.id] ?? !row.collapsed);
-        return (
-          <section key={row?.id ?? "top"} className="share-board__section">
-            {row === null ? null : (
-              <div className="dash-row">
-                <button
-                  type="button"
-                  className="dash-row__toggle"
-                  aria-expanded={shown}
-                  onClick={() => setOpen((current) => ({ ...current, [row.id]: !shown }))}
-                >
-                  <Icon name={shown ? "chevronDown" : "chevron"} className="dash-row__chevron" />
-                  <span className="dash-row__title truncate" title={row.title}>
-                    {row.title}
-                  </span>
-                  <span className="dash-row__count">{section.panels.length}</span>
-                </button>
-              </div>
-            )}
-            {shown && section.panels.length > 0 ? (
-              <BoardGrid panels={section.panels} body={body} />
-            ) : null}
-          </section>
-        );
-      })}
-    </div>
+    <InterplayContext value={interplay}>
+      <InterplayChip />
+      <div className="share-board">
+        {sections.map((section) => {
+          const row = section.row;
+          const shown = row === null || (open[row.id] ?? !row.collapsed);
+          return (
+            <section key={row?.id ?? "top"} className="share-board__section">
+              {row === null ? null : (
+                <div className="dash-row">
+                  <button
+                    type="button"
+                    className="dash-row__toggle"
+                    aria-expanded={shown}
+                    onClick={() => setOpen((current) => ({ ...current, [row.id]: !shown }))}
+                  >
+                    <Icon name={shown ? "chevronDown" : "chevron"} className="dash-row__chevron" />
+                    <span className="dash-row__title truncate" title={row.title}>
+                      {row.title}
+                    </span>
+                    <span className="dash-row__count">{section.panels.length}</span>
+                  </button>
+                </div>
+              )}
+              {shown && section.panels.length > 0 ? (
+                <BoardGrid panels={section.panels} body={body} />
+              ) : null}
+            </section>
+          );
+        })}
+      </div>
+    </InterplayContext>
   );
 }
 

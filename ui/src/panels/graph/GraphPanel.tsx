@@ -21,9 +21,16 @@ import { isComposingKey } from "../../lib/ime";
 import { useEscapeLayer } from "../../lib/layers";
 import { matchesShortcut, shortcutSpoken } from "../../shortcuts/registry";
 import { useLinkValues } from "../DataLinkViews";
-import { graphValue, linksForRecord } from "../dataLinks";
 import { isMultiVariable, setVariableFromClick, setVariableValues, usePanelHost } from "../host";
+import {
+  selectionValues as interplayValues,
+  MAX_SELECTION_VALUES,
+  markedNodes,
+  nodeKeyPairs,
+} from "../interplay/model";
+import { useInterplay } from "../interplay/useInterplay";
 import type { PanelGraph, PanelProps } from "../types";
+import { edgeActions, missingText, nodeActions, runAction } from "./actions";
 import { explorationQuery, MAX_QUERY_NODES, propertyText } from "./adapter";
 import { HiddenList, PinMarks, SelectionBar } from "./canvas/CanvasParts";
 import { type CanvasMenu, type CanvasMenuEntry, ContextMenu } from "./canvas/ContextMenu";
@@ -619,6 +626,65 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     }
     return set;
   }, [view, selected]);
+
+  // The dashboard's interplay (Graph084 board, frames 18 to 20). The selection goes to the
+  // panels that take it, under the keys of the selected nodes' labels; another panel's
+  // selection marks the nodes that carry one of its values: held up, the rest dimmed, the own
+  // selection kept.
+  const interplay = useInterplay(() => clearSelection());
+  const giveSelection = useEffectEvent((ids: readonly string[]) => {
+    if (interplay.give === null) return;
+    const pairs = ids.flatMap((id) => {
+      const at = model.index.get(id);
+      const node = at === undefined ? undefined : model.nodes[at];
+      return node === undefined ? [] : nodeKeyPairs(node, interplay.settings, interplay.keys);
+    });
+    const { values, capped } = interplayValues(pairs);
+    interplay.give(
+      Object.keys(values).length === 0
+        ? null
+        : { count: ids.length, what: "nodes", values, capped },
+    );
+  });
+  const givenIds = chosenIds.join("\n");
+  // The ids' text stands for the list: a new selection, not a new array, passes it on.
+  useEffect(() => {
+    giveSelection(givenIds === "" ? [] : givenIds.split("\n"));
+  }, [givenIds]);
+  const taken = interplay.taken;
+  const marked = useMemo(() => {
+    if (taken === null) return null;
+    const found = markedNodes(model.nodes, taken, interplay.settings);
+    const nodes = new Set<number>();
+    for (const at of found.nodes) {
+      const index = view.nodeOf[at] ?? -1;
+      if (index >= 0) nodes.add(index);
+    }
+    const edges = new Set<number>();
+    view.edges.forEach((edge, index) => {
+      if (nodes.has(edge.source) && nodes.has(edge.target)) edges.add(index);
+    });
+    // The own selection stays lit next to what is marked.
+    const lit = new Set([...nodes, ...selected]);
+    return {
+      nodes: [...nodes],
+      edges: edges.size,
+      missing: found.missing,
+      emphasis: { nodes: lit, edges, strong: new Set<number>() } satisfies Emphasis,
+    };
+  }, [taken, model, view, interplay.settings, selected]);
+  const markedText =
+    marked === null || taken === null
+      ? null
+      : t("graph.interplay.marked", {
+          nodes: countText(t, language, "node", marked.nodes.length),
+          edges: countText(t, language, "edge", marked.edges),
+          title: taken.title,
+        });
+  // Said once per new marking, not on every redraw.
+  useEffect(() => {
+    if (markedText !== null) setAnnouncement(markedText);
+  }, [markedText]);
 
   const style = useMemo<DrawStyle>(
     () => ({
@@ -1890,22 +1956,19 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
   const primaryModel = primary === null ? null : modelIndex(primary);
   const primaryData = primaryModel === null ? undefined : model.nodes[primaryModel];
   const primaryStep = primaryData === undefined ? undefined : lastStepOf(primaryData.id);
-  const primaryLinks =
-    primaryData === undefined
-      ? []
-      : linksForRecord(
-          options.dataLinks,
-          (field) => graphValue(primaryData.properties, field, primaryData.id),
-          linkValues,
-        );
+  // The node actions (Graph084 board, frame 21), with the dashboard's values and time range.
+  const actionContext = { values: linkValues, range: host.linkRange };
+  const actionsOf = (at: number | null) => {
+    const data = at === null ? undefined : model.nodes[at];
+    return data === undefined ? [] : nodeActions(options.actions, data, actionContext);
+  };
+  const primaryLinks = actionsOf(primaryModel);
   const edgeLinksOf = (edge: number) => {
     const data = model.edges[edge];
     return data === undefined
       ? []
-      : linksForRecord(
-          options.dataLinks,
-          (field) => graphValue(data.properties, field),
-          linkValues,
+      : edgeActions(options.actions, data, actionContext).flatMap((a) =>
+          "href" in a ? [{ title: a.title, href: a.href, newTab: a.newTab }] : [],
         );
   };
   const expandText =
@@ -2246,6 +2309,33 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
           onSelect: () => openInExplore(explorer?.datasourceId ?? "", { cypher: openOne }),
         });
       }
+      const actions = actionsOf(m);
+      if (actions.length > 0) {
+        entries.push(
+          { kind: "separator", key: "sa" },
+          { kind: "group", key: "actions", label: t("graph.actions.group") },
+          ...actions.map((action, at): CanvasMenuEntry => {
+            if ("missing" in action) {
+              return {
+                key: `action-${at}`,
+                label: action.title,
+                unavailable: missingText(t, action.missing),
+                onSelect: () => {},
+              };
+            }
+            return {
+              key: `action-${at}`,
+              label: action.title,
+              icon: action.leaves === null ? "dashboards" : "external",
+              note:
+                action.leaves === null
+                  ? undefined
+                  : t("graph.actions.leaves", { host: action.leaves }),
+              onSelect: () => runAction(action),
+            };
+          }),
+        );
+      }
       if (data !== undefined) {
         entries.push(
           { kind: "separator", key: "s2" },
@@ -2513,6 +2603,40 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
             : null}
         </p>
       ) : null}
+      {marked === null || markedText === null ? null : (
+        <p className="graph__summary graph__marked">
+          {markedText}{" "}
+          {marked.nodes.length > 0 ? (
+            <button
+              type="button"
+              className="button button--ghost button--small"
+              onClick={() => selectMany(marked.nodes)}
+            >
+              {t("graph.interplay.selectMarked")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="button button--ghost button--small"
+            onClick={interplay.clear}
+          >
+            {t("graph.interplay.clear")}
+          </button>
+          {marked.missing > 0 ? (
+            <span className="graph__marked-missing">
+              {t("graph.interplay.missing", { count: number.format(marked.missing) })}
+            </span>
+          ) : null}
+          {taken !== null && taken.capped > 0 ? (
+            <span className="graph__marked-missing">
+              {t("graph.interplay.capped", {
+                count: number.format(MAX_SELECTION_VALUES),
+                total: number.format(MAX_SELECTION_VALUES + taken.capped),
+              })}
+            </span>
+          ) : null}
+        </p>
+      )}
       {only && selected.size > 0 ? (
         <p className="graph__summary">
           {t("graph.selection.onlySummary", {
@@ -2671,7 +2795,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
                     draggable={drawnLayout !== "map"}
                     drawStyle={style}
                     styled={panelStyle.styled}
-                    emphasis={quick?.emphasis ?? null}
+                    emphasis={quick?.emphasis ?? marked?.emphasis ?? null}
                     suggested={suggestedView}
                     showSuggested={showSuggested}
                     onPick={(index, additive) => {

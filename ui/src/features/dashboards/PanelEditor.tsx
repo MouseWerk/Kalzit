@@ -51,6 +51,8 @@ import { isNumeric, seriesName } from "../../panels/frame";
 import { withResultRule } from "../../panels/graph/style/fromResult";
 import { parseGraphStyle, ruleCount } from "../../panels/graph/style/schema";
 import { PanelHostContext, usePanelHost } from "../../panels/host";
+import { InterplayEditor } from "../../panels/interplay/InterplayEditor";
+import { dashboardKeys } from "../../panels/interplay/model";
 import {
   DefaultsCollector,
   isFiltering,
@@ -434,6 +436,8 @@ export function PanelEditor({
     }
     return [...counts].map(([label, count]) => ({ label, count }));
   }, [outcomes]);
+  // The keys the other panels pass on or take, for the interplay group (Graph084, frame 20).
+  const interplayKeys = useMemo(() => dashboardKeys(otherPanels), [otherPanels]);
   // The preview's graphs and the other panels' style rules, for the editor of style rules.
   const styleSources = useMemo<StyleSources>(
     () => ({
@@ -1031,6 +1035,7 @@ export function PanelEditor({
         libraryName={look.libraryPanelId === undefined ? undefined : libraryName}
         seriesNames={seriesNames}
         graphLabels={graphLabels}
+        interplayKeys={interplayKeys}
         fields={fieldChoices}
         tableColumns={tableColumns}
         onLook={setLook}
@@ -1484,6 +1489,7 @@ function OptionsPane({
   libraryName,
   seriesNames,
   graphLabels,
+  interplayKeys,
   fields,
   tableColumns,
   onLook,
@@ -1501,6 +1507,8 @@ function OptionsPane({
   libraryName: string | undefined;
   seriesNames: readonly string[];
   graphLabels: readonly { label: string; count: number }[];
+  /** The interplay keys the dashboard's other panels name. */
+  interplayKeys: ReadonlySet<string>;
   fields: readonly PanelField[];
   tableColumns: readonly TableColumn[];
   onLook: (change: (panel: PanelModel) => PanelModel) => void;
@@ -1573,6 +1581,7 @@ function OptionsPane({
                 libraryName={undefined}
                 seriesNames={seriesNames}
                 graphLabels={graphLabels}
+                interplayKeys={interplayKeys}
                 fields={fields}
                 tableColumns={tableColumns}
                 onLook={ignoreChange}
@@ -1637,6 +1646,7 @@ function OptionsPane({
             libraryName={libraryName}
             seriesNames={seriesNames}
             graphLabels={graphLabels}
+            interplayKeys={interplayKeys}
             fields={fields}
             tableColumns={tableColumns}
             onLook={onLook}
@@ -1665,6 +1675,7 @@ function OptionGroups({
   libraryName,
   seriesNames,
   graphLabels,
+  interplayKeys,
   fields,
   tableColumns,
   onLook,
@@ -1678,6 +1689,7 @@ function OptionGroups({
   libraryName: string | undefined;
   seriesNames: readonly string[];
   graphLabels: readonly { label: string; count: number }[];
+  interplayKeys: ReadonlySet<string>;
   fields: readonly PanelField[];
   tableColumns: readonly TableColumn[];
   onLook: (change: (panel: PanelModel) => PanelModel) => void;
@@ -1770,6 +1782,38 @@ function OptionGroups({
             graphLabels={graphLabels}
             fields={fields}
             tableColumns={tableColumns}
+          />
+        </OptionGroup>
+      )}
+      {plugin === undefined ||
+      !(STYLED_GRAPH_PANELS.has(look.type) || plugin.shapes.includes("frame")) ? null : (
+        <OptionGroup
+          id={`${titleId}-interplay`}
+          title={t("panels.interplay.editor.title")}
+          open={look.interplay !== undefined}
+        >
+          <InterplayEditor
+            value={look.interplay}
+            graph={STYLED_GRAPH_PANELS.has(look.type)}
+            labels={graphLabels.map((l) => l.label).filter((l) => l !== "")}
+            fields={fields.map((f) => f.name)}
+            dashboardKeys={interplayKeys}
+            onChange={(interplay) =>
+              onLook((p) => {
+                const next = { ...p };
+                if (
+                  !interplay.give &&
+                  !interplay.take &&
+                  interplay.keys.length === 0 &&
+                  interplay.fields.length === 0
+                ) {
+                  delete next.interplay;
+                } else {
+                  next.interplay = interplay;
+                }
+                return next;
+              })
+            }
           />
         </OptionGroup>
       )}
