@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { expect, request, test } from "@playwright/test";
 import { OUTPUT_DIR, serverEnv, stop, waitForAddress } from "./global-setup";
 import { t } from "./support/i18n";
+import { markPng } from "./support/png";
 
 /**
  * Kalzit behind a reverse proxy under a sub-path (`server.base_path`, docs/guide/reverse-proxy.md):
@@ -88,6 +89,33 @@ test("the app works below its sub-path and asks for nothing outside it", async (
   await expect(page).toHaveURL(new RegExp(`^${origin}${BASE}/explore`));
   await page.reload();
   await expect(nav).toBeVisible();
+
+  // An uploaded logo loads below the prefix on every tile, the settings preview included.
+  const api = await request.newContext({ baseURL: origin });
+  try {
+    const login = await api.post(`${BASE}/api/auth/login`, { data: OWNER });
+    expect(login.ok(), await login.text()).toBe(true);
+    const upload = await api.put(`${BASE}/api/admin/branding/logo`, {
+      data: {
+        contentType: "image/png",
+        data: markPng(64, 64, [30, 90, 200, 255]).toString("base64"),
+      },
+    });
+    expect(upload.ok(), await upload.text()).toBe(true);
+  } finally {
+    await api.dispose();
+  }
+  await page.goto(`${origin}${BASE}/settings/appearance`);
+  for (const image of [
+    page.getByRole("img", { name: t("settings.logo.current", {}, "en") }),
+    page.locator(".org-switcher__mark img"),
+  ]) {
+    await expect
+      .poll(() =>
+        image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth),
+      )
+      .toBe(64);
+  }
 
   expect(outside).toEqual([]);
 });

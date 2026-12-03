@@ -36,6 +36,14 @@
      * never the browser's own grey, which falls below 4.5:1 on the dark and the sunken surfaces.
      */
     --text-placeholder: var(--text-muted);
+    /*
+     * The plate behind an uploaded logo that would vanish on its tile (appearance.css): the
+     * raised surface of the other scheme, so a near-black mark stays visible in dark and a
+     * near-white one in light.
+     * They resolve on <html>, so they follow its data-light / data-dark theme variant.
+     */
+    --logo-plate-light: var(--light-bg-raised);
+    --logo-plate-dark: var(--dark-bg-raised);
 
     /*
      * Accent: sunstone, the warm copper of calcite in low light. Primary actions and links only,

@@ -3,11 +3,13 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { useId, useRef, useState } from "react";
 import { isApiError } from "../../api/client";
 import { brandingQuery } from "../../appearance/api";
+import { LogoImage } from "../../appearance/BrandMark";
 import { logoUrlFor } from "../../appearance/brand";
 import { isAccentName } from "../../appearance/contrast";
 import { LimitedMarkdown } from "../../appearance/LimitedMarkdown";
 import { applyLook, lookFrom } from "../../appearance/look";
 import { useI18n } from "../../i18n/i18n";
+import { withBase } from "../../lib/basePath";
 import { preferencesQuery } from "../../preferences/preferences";
 import type { Setting } from "../admin/api";
 import { Dialog } from "../admin/components/Dialog";
@@ -233,12 +235,8 @@ function LogoRow({ found }: { found: boolean }) {
     >
       <div className="settings-logo">
         {logo === null ? null : (
-          <span className="settings-logo__tile">
-            <img
-              className="brand-mark__img"
-              src={logoUrlFor(logo.sha256)}
-              alt={t("settings.logo.current")}
-            />
+          <span className="settings-logo__tile brand-tile">
+            <LogoImage src={withBase(logoUrlFor(logo.sha256))} alt={t("settings.logo.current")} />
           </span>
         )}
         <input
