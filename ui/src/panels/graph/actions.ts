@@ -69,13 +69,26 @@ function text(value: unknown, max: number): string {
 }
 
 /**
+ * Whether a page's path has a `.` or `..` segment, written out or percent-encoded (`%2e`): the
+ * browser resolves them, and `/..//host` would leave Kalzit. Refused before and after filling in,
+ * so no node value makes one either.
+ */
+function hasDotSegment(url: string): boolean {
+  const path = url.split(/[?#]/)[0] ?? "";
+  return path.split("/").some((segment) => {
+    const plain = segment.toLowerCase().replaceAll("%2e", ".");
+    return plain === "." || plain === "..";
+  });
+}
+
+/**
  * The address rule of an action, before filling in: a path of this server for a page; for an
  * address `http://` or `https://` with the host written out (no `$` in it), or `mailto:` with
  * the address written out. No backslash, no control character, no spaces at the ends.
  */
 export function isActionUrl(target: ActionTarget, url: string): boolean {
   if (url === "" || url !== url.trim() || url.includes("\\") || /\p{Cc}/u.test(url)) return false;
-  if (target === "page") return url.startsWith("/") && !url.startsWith("//");
+  if (target === "page") return url.startsWith("/") && !url.startsWith("//") && !hasDotSegment(url);
   if (target !== "url") return false;
   const lower = url.toLowerCase();
   if (lower.startsWith("mailto:")) {
@@ -261,9 +274,6 @@ function paramValue(param: ActionParam, node: ActionNode, context: ActionContext
   }
 }
 
-/** Only for reading a page's path, query and fragment; never part of an address. */
-const PAGE_BASE = "http://kalzit.invalid";
-
 /** Marks an edge read like a node: it has no labels and no id fallback for `id`. */
 const EDGE_LABELS: readonly string[] = [];
 
@@ -322,10 +332,17 @@ export function openAction(
     return null;
   }
   if (action.target === "page" && time.length > 0) {
-    // Into the query, never after a `#fragment`; a time range already there is replaced.
-    const page = new URL(filled, PAGE_BASE);
-    for (const [name, value] of time) page.searchParams.set(name, value);
-    filled = `${page.pathname}${page.search}${page.hash}`;
+    // Into the query, never after a `#fragment`; a time range already there is replaced. The
+    // path stays as written: nothing here resolves or rewrites it.
+    const hashAt = filled.indexOf("#");
+    const beforeHash = hashAt < 0 ? filled : filled.slice(0, hashAt);
+    const hash = hashAt < 0 ? "" : filled.slice(hashAt);
+    const queryAt = beforeHash.indexOf("?");
+    const path = queryAt < 0 ? beforeHash : beforeHash.slice(0, queryAt);
+    const query = new URLSearchParams(queryAt < 0 ? "" : beforeHash.slice(queryAt + 1));
+    for (const [name, value] of time) query.set(name, value);
+    filled = `${path}?${query.toString()}${hash}`;
+    if (!isActionUrl("page", filled)) return null;
   }
   if (action.target === "page") {
     return { title: action.title, href: filled, newTab: action.newTab, leaves: null };

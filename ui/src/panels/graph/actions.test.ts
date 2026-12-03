@@ -217,6 +217,48 @@ describe("opening an action for a node", () => {
     });
   });
 
+  it("never leaves Kalzit through dot segments, written, encoded or from a value", () => {
+    // `${name}` as people type it, built here so it is not read as a template.
+    const p = (name: string) => `$\{${name}}`;
+    const node = { ...ADA, properties: { ...ADA.properties, p: "..", r: "." } };
+    const range = { from: "now-1h", to: "now" };
+    for (const url of [
+      "/..//evil.com",
+      "/a/%2e%2e//evil.com",
+      "/a/%2E./b",
+      "/a/./b",
+      `/a/${p("p")}//evil.com`,
+      `/a/.${p("r")}//evil.com`,
+    ]) {
+      for (const keepTime of [false, true]) {
+        const open = openAction(
+          action({
+            target: "page",
+            url,
+            keepTime,
+            params: [
+              { name: "p", from: "property", property: "p" },
+              { name: "r", from: "property", property: "r" },
+            ],
+          }),
+          node,
+          { values: {}, range },
+        );
+        const href = open !== null && "href" in open ? open.href : null;
+        expect(href, `${url} keepTime=${keepTime}`).toBeNull();
+      }
+    }
+    expect(isActionUrl("page", "/..//evil.com")).toBe(false);
+    expect(isActionUrl("page", "/a/%2e%2e//evil.com")).toBe(false);
+    // Dots inside a segment are fine; a double slash further on stays a path of Kalzit.
+    expect(
+      openAction(action({ target: "page", url: "/a/v1.2//b", keepTime: true }), ADA, {
+        values: {},
+        range,
+      }),
+    ).toMatchObject({ href: "/a/v1.2//b?from=now-1h&to=now" });
+  });
+
   it("says in words what a node lacks: a property, a variable's value or its name", () => {
     const t = (key: string, params?: Readonly<Record<string, string | number>>) =>
       `${key}${params === undefined ? "" : JSON.stringify(params)}`;

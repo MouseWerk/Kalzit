@@ -952,7 +952,7 @@ fn is_action_url(target: ActionTarget, url: &str) -> bool {
         return false;
     }
     match target {
-        ActionTarget::Page => url.starts_with('/') && !url.starts_with("//"),
+        ActionTarget::Page => url.starts_with('/') && !url.starts_with("//") && !has_dot_segment(url),
         ActionTarget::Url => {
             let lower = url.to_ascii_lowercase();
             if let Some(rest) = lower.strip_prefix("mailto:") {
@@ -963,6 +963,16 @@ fn is_action_url(target: ActionTarget, url: &str) -> bool {
         }
         ActionTarget::Dashboard => false,
     }
+}
+
+/// Whether a page's path has a `.` or `..` segment, written out or percent-encoded (`%2e`): the
+/// browser resolves them, and `/..//host` would leave this server.
+fn has_dot_segment(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or_default();
+    path.split('/').any(|segment| {
+        let plain = segment.to_ascii_lowercase().replace("%2e", ".");
+        plain == "." || plain == ".."
+    })
 }
 
 fn check_actions(actions: Option<&Vec<NodeAction>>) -> Result<(), String> {
@@ -1967,6 +1977,10 @@ mod tests {
             (action(json!({ "url": "/x" })), "actions[0].url"),
             (action(json!({ "url": "mailto:${to}" })), "actions[0].url"),
             (action(json!({ "target": "page", "url": "https://a.example" })), "actions[0].url"),
+            (action(json!({ "target": "page", "url": "/..//evil.example" })), "actions[0].url"),
+            (action(json!({ "target": "page", "url": "/a/%2e%2e//evil.example" })), "actions[0].url"),
+            (action(json!({ "target": "page", "url": "/a/%2E./b?x=1" })), "actions[0].url"),
+            (action(json!({ "target": "page", "url": "/a/./b" })), "actions[0].url"),
             (action(json!({ "target": "page", "url": "/x", "public": true })), "actions[0].public"),
             (
                 json!({ "actions": [{ "title": "t", "target": "dashboard", "dashboardId": "d", "public": true }] }),
