@@ -46,7 +46,9 @@ Alerts, Benutzer, Datenquellen und anderer Inhalt aus Grafana werden nicht impor
   Kalzit bindet Werte von Variablen als Parameter. Eine SQL-Variable, die Grafana in
   Anführungszeichen braucht (`host = '$host'`), verliert sie, denn ein gebundener Wert braucht
   keine; ein Text in Anführungszeichen um eine Variable (`'%$host%'`) wird zu einer Verkettung,
-  und der Bericht nennt jede Änderung. Eine SQL-Zeitreihe in der langen Form wird über einen
+  und ein Vergleich mit einer Variable, die mehrere Werte haben kann (Mehrfachauswahl oder
+  „Alle“), wird zu einem Listentest (`channel = $channel` zu `channel IN ($channel)`); der
+  Bericht nennt jede Änderung. Eine SQL-Zeitreihe in der langen Form wird über einen
   Pivot-Schritt zu einer Reihe je Metrik.
 - **PromQL und LogQL**: Eine Variable außerhalb eines Label-Werts in Anführungszeichen
   (`[$interval]`, `topk($n, ...)`, `offset $shift`) läuft nur aus einer Intervall-, Konstanten-

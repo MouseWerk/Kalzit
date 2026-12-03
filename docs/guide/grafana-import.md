@@ -42,7 +42,9 @@ data sources and other Grafana content are not imported.
   builders without text are skipped. `[[name]]` becomes `$name`; formats such as `${name:csv}`
   are dropped, since Kalzit binds variable values as parameters. A SQL variable Grafana needs in
   quotes (`host = '$host'`) loses them, since a bound value needs none; a quoted text around a
-  variable (`'%$host%'`) becomes a concatenation, and the report names each change. A SQL time
+  variable (`'%$host%'`) becomes a concatenation, and a comparison with a variable that may
+  hold several values (multi-value or with "All") becomes a list test (`channel = $channel` to
+  `channel IN ($channel)`); the report names each change. A SQL time
   series answer in the long form becomes one series per metric through a Pivot step.
 - **PromQL and LogQL**: a variable outside a quoted label value (`[$interval]`, `topk($n, ...)`,
   `offset $shift`) runs only from an interval, constant or custom variable whose values are all

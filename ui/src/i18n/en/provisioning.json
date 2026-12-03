@@ -328,6 +328,8 @@
   "provisioning.note.sql_quoted_variable": "The quoted variable {literal} became a bound value: Kalzit binds variables, so they need no quotes.",
   "provisioning.note.sql_quoted_variable_part": "The text {literal} became a concatenation around the bound variable; check that it still matches.",
   "provisioning.note.sql_identifier_variable": "The quoted name {literal} became a checked name variable.",
+  "provisioning.note.sql_list_comparison": "{variable} may hold several values, so its comparison became a list test (IN). For one value it matches the same rows.",
+  "provisioning.note.variable_multi_for_repeat": "It takes several values in Kalzit, so the panels that repeat over it keep repeating.",
   "provisioning.note.promql_macro": "{macro} has no counterpart in Kalzit. Rewrite that part of the query before it runs.",
   "provisioning.note.promql_variable_position": "{variable} stands outside a quoted label value. Kalzit takes it there only from an interval, constant or custom variable whose values are durations or numbers.",
   "provisioning.note.trace_query_type": "Tempo’s {type} query has no counterpart in Kalzit.",

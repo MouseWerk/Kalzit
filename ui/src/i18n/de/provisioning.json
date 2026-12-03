@@ -328,6 +328,8 @@
   "provisioning.note.sql_quoted_variable": "Die Variable in Anführungszeichen {literal} ist ein gebundener Wert geworden: Kalzit bindet Variablen, sie brauchen keine Anführungszeichen.",
   "provisioning.note.sql_quoted_variable_part": "Der Text {literal} ist eine Verkettung um die gebundene Variable geworden; prüf, ob er noch passt.",
   "provisioning.note.sql_identifier_variable": "Der Name in Anführungszeichen {literal} ist eine geprüfte Namensvariable geworden.",
+  "provisioning.note.sql_list_comparison": "{variable} kann mehrere Werte haben, deshalb ist der Vergleich ein Listentest (IN) geworden. Bei einem Wert trifft er dieselben Zeilen.",
+  "provisioning.note.variable_multi_for_repeat": "In Kalzit nimmt diese Variable mehrere Werte an, damit die Panels, die sich über sie wiederholen, das weiter tun.",
   "provisioning.note.promql_macro": "{macro} hat in Kalzit kein Gegenstück. Schreib diesen Teil der Abfrage um, bevor sie läuft.",
   "provisioning.note.promql_variable_position": "{variable} steht außerhalb eines Label-Werts in Anführungszeichen. Dort nimmt Kalzit sie nur aus einer Intervall-, Konstanten- oder eigenen Variable, deren Werte Dauern oder Zahlen sind.",
   "provisioning.note.trace_query_type": "Die Tempo-Abfrage vom Typ {type} hat in Kalzit kein Gegenstück.",

@@ -360,6 +360,11 @@ struct Converter<'a> {
     report: Report,
     /// Variables converted, with whether they take several values.
     variables: BTreeMap<String, bool>,
+    /// Converted variables whose value may be a list (multi-value, or with "All"); SQL compares
+    /// them with `IN`.
+    lists: BTreeSet<String>,
+    /// Variables a panel or row of the file repeats over.
+    repeated: BTreeSet<String>,
     /// Converted variables that write their value into query text checked (interval, constant
     /// and custom), with their values, for the PromQL and LogQL positions Kalzit allows them in.
     checked_values: BTreeMap<String, Vec<String>>,
@@ -609,6 +614,80 @@ fn quoted_sql_variables(sql: &str, kind: &str, notes: &mut Vec<ImportNote>) -> S
     out
 }
 
+/// A variable that may hold several values (multi-value, or one with "All") becomes one bound
+/// parameter per value, so `channel = $channel` turns into `channel = $1, $2` and the statement
+/// no longer parses. Grafana's repeats hide this, since every copy holds one value. A comparison
+/// with such a variable becomes a list test (`IN ($channel)`, `NOT IN` for `<>` and `!=`), which
+/// is the same for one value; each rewrite adds a note. Literals and comments are left alone, and
+/// so is a variable that is part of a longer expression (`= $x || 'a'`).
+fn list_comparisons(sql: &str, lists: &BTreeSet<String>, notes: &mut Vec<ImportNote>) -> String {
+    if lists.is_empty() {
+        return sql.to_string();
+    }
+    let mut out = String::with_capacity(sql.len() + 16);
+    let mut rewritten = BTreeSet::new();
+    let bytes = sql.as_bytes();
+    let mut i = 0;
+    while i < sql.len() {
+        let rest = &sql[i..];
+        let skip = if rest.starts_with("--") {
+            Some(rest.find('\n').unwrap_or(rest.len()))
+        } else if let Some(body) = rest.strip_prefix("/*") {
+            Some(body.find("*/").map_or(rest.len(), |p| p + 4))
+        } else if matches!(bytes[i], b'\'' | b'"' | b'`') {
+            let q = bytes[i];
+            let mut j = i + 1;
+            while j < sql.len() && !(bytes[j] == q && bytes.get(j + 1) != Some(&q)) {
+                j += if bytes[j] == q { 2 } else { 1 };
+            }
+            Some((j + 1).min(sql.len()) - i)
+        } else {
+            None
+        };
+        if let Some(n) = skip {
+            out.push_str(&rest[..n]);
+            i += n;
+            continue;
+        }
+        if let Some((name, len)) = variable_at(rest)
+            && lists.contains(name)
+        {
+            let reference = &rest[..len];
+            let after = rest[len..].trim_start();
+            let alone = !after.starts_with(['|', '+', '-', '*', '/', '%', '.', ':', '[', '(', '=', '<', '>', '!']);
+            let before = out.trim_end();
+            let negated = before.ends_with("<>") || before.ends_with("!=");
+            let equal =
+                !negated && before.ends_with('=') && !before[..before.len() - 1].ends_with(['<', '>', '!', ':', '=']);
+            if alone && (negated || equal) {
+                let keep = before.len() - if negated { 2 } else { 1 };
+                out.truncate(keep);
+                let trimmed = out.trim_end().len();
+                out.truncate(trimmed);
+                out.push_str(if negated { " NOT IN (" } else { " IN (" });
+                out.push_str(reference);
+                out.push(')');
+                rewritten.insert(name.to_string());
+                i += len;
+                continue;
+            }
+        }
+        let ch = rest.chars().next().expect("on a char boundary");
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    for name in rewritten {
+        notes.push(
+            note(
+                "sql_list_comparison",
+                format!("${name} may hold several values, so its comparison became a list test (IN)"),
+            )
+            .with("variable", format!("${name}")),
+        );
+    }
+    out
+}
+
 /// Macros of PromQL and LogQL that Kalzit expands.
 const PROMQL_MACROS: &[&str] = &[
     "__interval",
@@ -819,7 +898,8 @@ impl Converter<'_> {
                 let sql = raw("rawSql").or_else(|| raw("query")).ok_or_else(|| {
                     note("query_builder_sql", "built with Grafana's query builder; no SQL text to take over")
                 })?;
-                Ok(json!({ "sql": sql_query(&sql, kind, notes) }))
+                let sql = sql_query(&sql, kind, notes);
+                Ok(json!({ "sql": list_comparisons(&sql, &self.lists, notes) }))
             }
             "elasticsearch" => Ok(es_query(t, notes)),
             "influxdb" => {
@@ -2072,10 +2152,23 @@ impl Converter<'_> {
             }
         }
         let multi_ok = matches!(out["type"].as_str(), Some("query" | "custom"));
+        let include_all = multi_ok && v.get("includeAll").and_then(Value::as_bool) == Some(true);
+        // Grafana repeats over a single-value variable with "All" (every value then); Kalzit's
+        // repeats need a multi-value variable, so it becomes one and the repeat carries over.
+        let for_repeat = !multi && include_all && self.repeated.contains(&name);
+        if for_repeat {
+            notes.push(
+                note(
+                    "variable_multi_for_repeat",
+                    "it takes several values in Kalzit, so the panels that repeat over it keep repeating",
+                )
+                .with("variable", &name),
+            );
+        }
+        let multi = multi || for_repeat;
         if multi && multi_ok {
             out["multi"] = json!(true);
         }
-        let include_all = multi_ok && v.get("includeAll").and_then(Value::as_bool) == Some(true);
         if include_all {
             out["includeAll"] = json!(true);
             match text(v, "allValue") {
@@ -2118,6 +2211,9 @@ impl Converter<'_> {
         };
         if let Some(values) = values {
             self.checked_values.insert(name.clone(), values);
+        }
+        if multi_ok && (multi || include_all) {
+            self.lists.insert(name.clone());
         }
         self.variables.insert(name, multi && multi_ok);
         self.report.add(ItemKind::Variable, label, notes, false);
@@ -3808,11 +3904,23 @@ pub fn convert_with(
             library.insert(text(&element, "uid").unwrap_or(key), model.clone());
         }
     }
+    // What the panels and rows repeat over, rows' own panels included.
+    let mut repeated = BTreeSet::new();
+    for p in dash.get("panels").and_then(Value::as_array).into_iter().flatten() {
+        let nested = p.get("panels").and_then(Value::as_array).into_iter().flatten();
+        for q in std::iter::once(p).chain(nested) {
+            if let Some(r) = text(q, "repeat") {
+                repeated.insert(r);
+            }
+        }
+    }
     let mut c = Converter {
         sources,
         inputs,
         report: Report { items: Vec::new() },
         variables: BTreeMap::new(),
+        lists: BTreeSet::new(),
+        repeated,
         checked_values: BTreeMap::new(),
         source_variables: BTreeMap::new(),
         library,
@@ -4131,6 +4239,75 @@ mod tests {
         m.insert("Postgres".into(), SourceTarget { id: "ds-pg".into(), kind: "postgres".into() });
         m.insert("DS_PROMETHEUS".into(), SourceTarget { id: "ds-prom".into(), kind: "prometheus".into() });
         m
+    }
+
+    #[test]
+    fn comparisons_with_list_variables_become_list_tests() {
+        let lists: BTreeSet<String> = ["channel".to_string(), "region".to_string()].into();
+        let run = |sql: &str| {
+            let mut notes = Vec::new();
+            let out = list_comparisons(sql, &lists, &mut notes);
+            (out, notes.into_iter().map(|n| n.params["variable"].clone()).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            run("SELECT count(*) FROM orders WHERE channel = $channel AND $__timeFilter(created_at)"),
+            (
+                "SELECT count(*) FROM orders WHERE channel IN ($channel) AND $__timeFilter(created_at)".into(),
+                vec!["$channel".to_string()]
+            )
+        );
+        assert_eq!(
+            run("WHERE region<>${region} OR channel != $channel").0,
+            "WHERE region NOT IN (${region}) OR channel NOT IN ($channel)"
+        );
+        // Single values, other operators, longer expressions, literals and comments stay.
+        for same in [
+            "WHERE host = $host",
+            "WHERE n >= $region",
+            "WHERE channel IN ($channel)",
+            "WHERE c = $channel || 'x'",
+            "WHERE c = '$channel' -- c = $channel",
+            "WHERE c = /* = $channel */ 1",
+        ] {
+            assert_eq!(run(same), (same.to_string(), Vec::<String>::new()), "{same}");
+        }
+    }
+
+    /// The repeated stat "Orders via $channel" of the corpus: Grafana repeats it once per
+    /// channel, so `channel = $channel` saw one value there. Imported, the variable keeps its
+    /// repeat and the comparison takes a list, so the statement passes the read-only check with
+    /// "All" picked as well as with one value.
+    #[test]
+    fn a_repeated_panel_over_a_variable_with_all_still_runs() {
+        let input: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/grafana/corpus/rows-repeats.json")).unwrap();
+        let mut sources = BTreeMap::new();
+        sources.insert("shop-pg".into(), SourceTarget { id: "ds-pg".into(), kind: "postgres".into() });
+        sources.insert("prom".into(), SourceTarget { id: "ds-prom".into(), kind: "prometheus".into() });
+        let c = convert(&input, &sources).unwrap();
+        let channel = c.model["variables"].as_array().unwrap().iter().find(|v| v["name"] == "channel").unwrap();
+        assert_eq!((channel["multi"].clone(), channel["includeAll"].clone()), (json!(true), json!(true)), "{channel}");
+        let panel = c.model["panels"].as_array().unwrap().iter().find(|p| p["title"] == "Orders via $channel").unwrap();
+        assert_eq!(panel["repeat"]["variable"], "channel", "{panel}");
+        let sql = panel["targets"][0]["query"]["sql"].as_str().unwrap();
+        assert_eq!(sql, "SELECT count(*) FROM orders WHERE channel IN ($channel) AND $__timeFilter(created_at)");
+        for value in [json!(["web", "shop", "phone"]), json!("web")] {
+            let variables: BTreeMap<String, Value> = [("channel".to_string(), value.clone())].into();
+            let ctx = crate::datasources::sql::Context {
+                range: crate::shapes::TimeRange { from: 0, to: 1 },
+                interval_ms: 1,
+                variables: &variables,
+                identifiers: None,
+                identifier_variables: None,
+                filters: &[],
+                column_types: None,
+            };
+            let prepared = crate::datasources::sql::prepare(sql, crate::datasources::sql::Engine::Postgres, &ctx);
+            assert!(prepared.is_ok(), "{value}: {:?}", prepared.err().map(|e| e.reason));
+        }
+        // The region panel compares a quoted multi-value variable; it takes a list too.
+        let region = c.model["panels"].as_array().unwrap().iter().find(|p| p["title"] == "Revenue in $region").unwrap();
+        assert!(region["targets"][0]["query"]["sql"].as_str().unwrap().contains("region IN ($region)"), "{region}");
     }
 
     fn item<'a>(r: &'a ImportReport, name: &str) -> &'a ImportItem {
