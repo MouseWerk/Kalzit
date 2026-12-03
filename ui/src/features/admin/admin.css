@@ -84,7 +84,7 @@
   }
 
   /* The icon's tile and the state's pill step up a shade, so they stay visible on the tint. */
-  .admin-rows .admin-row:hover :is(.admin-row__icon, .admin-row__status) {
+  .admin-rows .admin-row:is(:hover, :focus-visible) :is(.admin-row__icon, .admin-row__status) {
     background: var(--bg-active);
   }
 

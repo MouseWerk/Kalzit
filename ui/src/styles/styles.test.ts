@@ -154,10 +154,11 @@ describe("tokens only", () => {
 
   /*
    * The first and last row of a bordered card or list round with the card's inner radius: with
-   * the card's own radius a tint on the row leaves a sliver of the card in each corner.
+   * the card's own radius a tint on the row leaves a sliver of the card in each corner. Edge rows
+   * are :first-child, :last-child, :only-child and :nth-child(1) / :nth-last-child(1).
    */
   it("rounds the edge rows of a card with the inner radius", () => {
-    const EDGE_ROW = /:(first|last)-child\b/;
+    const EDGE_ROW = /:(first|last|only)-child\b|:nth-(last-)?child\(\s*1\s*\)/;
     const RADIUS = /^border(-[\w-]+)?-radius$/;
     const found = allRules({ exceptTokens: true }).flatMap((rule) =>
       EDGE_ROW.test(rule.selector)
