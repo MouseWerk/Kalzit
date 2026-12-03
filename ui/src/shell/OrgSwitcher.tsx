@@ -94,7 +94,7 @@ export function OrgSwitcher({ me, rail }: { me: Me; rail: boolean }) {
 
   const content = (
     <>
-      <span className="org-switcher__mark" aria-hidden="true">
+      <span className="org-switcher__mark brand-tile" aria-hidden="true">
         <BrandMark />
       </span>
       <span className="org-switcher__text">

@@ -10,6 +10,7 @@ import {
   iconFacet,
   iconFills,
   iconMotion,
+  iconOrigin,
   iconPath,
   iconSmallPath,
   subpaths,
@@ -177,13 +178,64 @@ describe("the icon set", () => {
   });
 
   it("centers every drawing on the grid, so icons line up next to each other and to text", () => {
+    // A drawing on pixel centres (the plus) sits exactly on its own origin, which is at most half
+    // a pixel off the grid's centre at 16 px (0.75 units).
     const offCenter = ICON_NAMES.flatMap((name) => {
       const b = box(iconPath(name));
-      return Math.abs(b.cx - 12) > 0.6 || Math.abs(b.cy - 12) > 0.6
+      const origin = iconOrigin(name);
+      const near = origin === 12 ? 0.6 : 0.01;
+      return Math.abs(origin - 12) > 0.75 ||
+        Math.abs(b.cx - origin) > near ||
+        Math.abs(b.cy - origin) > near
         ? [`${name} ${b.cx.toFixed(2)},${b.cy.toFixed(2)}`]
         : [];
     });
     expect(offCenter).toEqual([]);
+  });
+
+  it("draws the plus on pixel centres at 16 and 12 px, so its shafts stay crisp", () => {
+    // 1.5 units are 1 px at 16 px and 2 units 1 px at 12 px: a shaft is crisp when its middle
+    // falls on a pixel's middle (x.5 px); on 2x screens the 2 px shaft covers whole pixels.
+    for (const [size, small] of [
+      [16, false],
+      [12, true],
+    ] as const) {
+      const origin = iconOrigin("plus", small);
+      expect(((origin * size) / 24) % 1).toBeCloseTo(0.5, 6);
+      expect(((origin * size * 2) / 24) % 1).toBeCloseTo(0, 6);
+    }
+  });
+
+  it("turns each quarter-turn icon about its own centre, so it does not jump as it turns", () => {
+    // The motion rotates about the icon's origin (components.css: 12,12, or the plus's pixel
+    // origin); every stroke of a cross must be centred there, or the cross is lopsided at rest
+    // and shifts while it turns (the plus once had shafts at 11.25 on arms from 5 to 19).
+    const quarter = ICON_NAMES.filter((name) => iconMotion(name)?.motion === "quarter");
+    expect(quarter).toContain("plus");
+    const lopsided = quarter.flatMap((name) =>
+      [false, true].flatMap((small) => {
+        const d = small ? iconSmallPath(name) : iconPath(name);
+        const origin = iconOrigin(name, small);
+        return d === undefined
+          ? []
+          : subpaths(d).flatMap((part) => {
+              const b = box(part);
+              const off = Math.abs(b.cx - origin) > 0.01 || Math.abs(b.cy - origin) > 0.01;
+              return off ? [`${name} ${part}`] : [];
+            });
+      }),
+    );
+    expect(lopsided).toEqual([]);
+  });
+
+  it("turns a drawing on pixel centres about that point (components.css)", () => {
+    const css = readFileSync(resolve(import.meta.dirname, "../styles/components.css"), "utf8");
+    const rule = (selector: string, origin: number) =>
+      `${selector} :is(.icon__body, .icon__part) {\n    transform-origin: ${origin}px ${origin}px;`;
+    expect(css).toContain(rule('.icon[data-origin="pixel"]', iconOrigin("plus")));
+    expect(css).toContain(rule('.icon--small[data-origin="pixel"]', iconOrigin("plus", true)));
+    const { container } = render(<Icon name="plus" />);
+    expect(container.querySelector("svg")?.getAttribute("data-origin")).toBe("pixel");
   });
 
   it("draws each picture once (the filled star is the outlined one, filled)", () => {
@@ -225,13 +277,18 @@ describe("the icon set", () => {
       const small = iconSmallPath(name);
       if (small === undefined) return [];
       const b = box(small);
+      // A drawing on pixel centres sits exactly on its origin, at most half a pixel (1 unit at
+      // 12 px) off the grid's centre.
+      const origin = iconOrigin(name, true);
+      const near = origin === 12 ? 0.6 : 0.01;
       const ok =
         b.x0 >= 2.9 &&
         b.y0 >= 2.9 &&
         b.x1 <= 21.1 &&
         b.y1 <= 21.1 &&
-        Math.abs(b.cx - 12) <= 0.6 &&
-        Math.abs(b.cy - 12) <= 0.6;
+        Math.abs(origin - 12) <= 1 &&
+        Math.abs(b.cx - origin) <= near &&
+        Math.abs(b.cy - origin) <= near;
       return ok ? [] : [name];
     });
     expect(offGrid).toEqual([]);

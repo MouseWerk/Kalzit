@@ -50,6 +50,15 @@
     transform-origin: 12px 12px;
   }
 
+  /* Drawn on pixel centres (Icon.tsx, PIXEL_ORIGINS): the turn stays about the drawing's middle. */
+  .icon[data-origin="pixel"] :is(.icon__body, .icon__part) {
+    transform-origin: 11.25px 11.25px;
+  }
+
+  .icon--small[data-origin="pixel"] :is(.icon__body, .icon__part) {
+    transform-origin: 11px 11px;
+  }
+
   .icon__part {
     animation-duration: var(--icon-duration, var(--duration-icon));
     animation-timing-function: var(--icon-easing, var(--easing-icon-return));
