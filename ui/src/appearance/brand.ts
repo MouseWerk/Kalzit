@@ -38,19 +38,69 @@ function stored(): Brand {
 let current: Brand = stored();
 const listeners = new Set<() => void>();
 
+/** The side of the square tab icon made from a logo, in pixels (enough for 2x and 3x screens). */
+export const FAVICON_SIZE = 64;
+
+/**
+ * A logo's size centred in a square of `side`, keeping its aspect ratio: browsers squeeze a tab
+ * icon into a square, so a wide or tall logo would come out stretched.
+ */
+export function squareFit(
+  width: number,
+  height: number,
+  side: number,
+): { x: number; y: number; width: number; height: number } {
+  const scale = side / Math.max(width, height, 1);
+  const w = Math.max(1, Math.round(width * scale));
+  const h = Math.max(1, Math.round(height * scale));
+  return { x: Math.round((side - w) / 2), y: Math.round((side - h) / 2), width: w, height: h };
+}
+
+/** Replaces the tab icon with a square copy of the logo once it has loaded. */
+function squareFavicon(link: HTMLLinkElement, href: string): void {
+  const image = new Image();
+  image.onload = () => {
+    if (link.getAttribute("href") !== href || image.naturalWidth === 0) {
+      return;
+    }
+    if (image.naturalWidth === image.naturalHeight) {
+      return;
+    }
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = FAVICON_SIZE;
+      canvas.height = FAVICON_SIZE;
+      const context = canvas.getContext("2d");
+      if (context === null) {
+        return;
+      }
+      const fit = squareFit(image.naturalWidth, image.naturalHeight, FAVICON_SIZE);
+      context.drawImage(image, fit.x, fit.y, fit.width, fit.height);
+      link.setAttribute("href", canvas.toDataURL("image/png"));
+      link.dataset.logo = href;
+    } catch {
+      // The logo as it is stays the icon.
+    }
+  };
+  image.src = href;
+}
+
 function applyFavicon(brand: Brand): void {
   const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (link === null) {
     return;
   }
   const href = withBase(brand.logoUrl ?? DEFAULT_FAVICON);
-  if (link.getAttribute("href") !== href) {
+  // A square copy made from this logo is already in place.
+  if (link.getAttribute("href") !== href && link.dataset.logo !== href) {
     link.setAttribute("href", href);
+    delete link.dataset.logo;
     // The logo is PNG, JPEG or WebP; the browser reads its type from the answer.
     if (brand.logoUrl === null) {
       link.setAttribute("type", "image/svg+xml");
     } else {
       link.removeAttribute("type");
+      squareFavicon(link, href);
     }
   }
 }

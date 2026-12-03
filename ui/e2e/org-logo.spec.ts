@@ -216,3 +216,17 @@ test("a logo that cannot be loaded leaves the Kalzit mark, not a broken image", 
   await expect(tile.locator("svg")).toBeVisible();
   await expect(tile.locator("img")).toHaveCount(0);
 });
+
+test("a wide logo becomes a square tab icon instead of a stretched one", async ({ page }) => {
+  await serveLogo(page, markPng(480, 40, BLUE));
+  await page.goto("/login");
+  const icon = page.locator('link[rel="icon"]');
+  await expect(icon).toHaveAttribute("href", /^data:image\/png/);
+  const size = await icon.evaluate(async (link: HTMLLinkElement) => {
+    const image = new Image();
+    image.src = link.href;
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  });
+  expect(size[0]).toBe(size[1]);
+});
