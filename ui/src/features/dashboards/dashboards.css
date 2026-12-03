@@ -935,7 +935,7 @@
   }
 
   /* Right after the title, as the board draws it; what follows keeps its place on the right. */
-  .panel-card__title:has(+ .panel-problem__anchor) {
+  .panel-card .panel-card__header > .panel-card__title:has(+ .panel-problem__anchor) {
     flex: 0 1 auto;
   }
 
