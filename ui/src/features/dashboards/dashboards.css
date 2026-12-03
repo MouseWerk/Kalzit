@@ -934,6 +934,15 @@
     min-width: 0;
   }
 
+  /* Right after the title, as the board draws it; what follows keeps its place on the right. */
+  .panel-card__title:has(+ .panel-problem__anchor) {
+    flex: 0 1 auto;
+  }
+
+  .panel-card__title + .panel-problem__anchor {
+    margin-inline-end: auto;
+  }
+
   .panel-problem__marker {
     display: inline-flex;
     min-width: 0;

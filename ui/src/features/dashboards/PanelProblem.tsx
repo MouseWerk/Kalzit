@@ -211,7 +211,11 @@ export function PanelProblemMarker({
         }}
       >
         <Icon name="alert" size="small" />
-        {label === null ? null : <span className="panel-problem__label truncate">{label}</span>}
+        {label === null ? null : (
+          <span className="panel-problem__label truncate" title={label}>
+            {label}
+          </span>
+        )}
       </button>
       {open
         ? createPortal(

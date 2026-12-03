@@ -126,7 +126,7 @@ test("a failed refresh keeps the last result and says since when", async ({ page
       }),
     }),
   );
-  await page.getByRole("button", { name: "Refresh" }).click();
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
 
   const marker = markerOf(page, GOOD);
   await expect(marker).toContainText(/^As of \d{1,2}:\d{2}/);
