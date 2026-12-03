@@ -18,8 +18,9 @@
 #                                 suite=gate), posted as `passed gate tree ...` like run.sh's gate;
 #                                 enough for merge.sh, as a local gate is
 #
-# It waits for the run (at most 8 hours) and deletes the branch afterwards. No checkout is
-# touched: the merges are made with git merge-tree in the repository's object store.
+# It waits for the run (at most 8 hours) and deletes the branch afterwards; only when GitHub does
+# not list the run within ten minutes is the branch kept, with a note how to find the run. No
+# checkout is touched: the merges are made with git merge-tree in the repository's object store.
 #
 # On GitHub the pushed commit's own ci.yml runs, so a batch that changes .github/ or
 # tools/local-ci would be judged by its own rules: it is refused (run it locally) unless
@@ -104,16 +105,43 @@ status() {
 git push --quiet origin "$cur:refs/heads/$branch"
 trap 'git push --quiet origin --delete "$branch" 2> /dev/null || true' EXIT
 gh workflow run ci.yml --repo "$REPO_SLUG" --ref "$branch" -f suite="$suite" > /dev/null
+# The run of exactly the pushed commit on exactly this branch. GitHub's run list filtered by branch
+# (`gh run list --branch`, `?branch=`) can lag for minutes behind a fresh run, while the unfiltered
+# list shows it within seconds: so the newest dispatched runs of ci.yml are read without a branch
+# filter and matched here on branch and commit (the branch name carries the time, the commit is the
+# merged tree, so no other run matches). A query by commit is the second source. A failed call is
+# tried again; the search gives up after ten minutes.
 run=""
-for _ in $(seq 1 30); do
+waited=0
+while [ "$waited" -lt 600 ]; do
   sleep 5
-  # The run of exactly the pushed commit, not an older one on a branch of the same name; a failed
-  # call is tried again.
-  run="$(gh run list --repo "$REPO_SLUG" --workflow ci.yml --branch "$branch" --event workflow_dispatch \
-    --json databaseId,headSha --jq "[.[] | select(.headSha == \"$cur\")][0].databaseId // empty" || true)"
+  waited=$((waited + 5))
+  run="$(gh run list --repo "$REPO_SLUG" --workflow ci.yml --event workflow_dispatch -L 20 \
+    --json databaseId,headBranch,headSha \
+    --jq "[.[] | select(.headBranch == \"$branch\" and .headSha == \"$cur\")][0].databaseId // empty" \
+    2> /dev/null || true)"
   [ -n "$run" ] && break
+  run="$(gh api "repos/$REPO_SLUG/actions/workflows/ci.yml/runs?event=workflow_dispatch&head_sha=$cur&per_page=20" \
+    --jq "[.workflow_runs[] | select(.head_branch == \"$branch\" and .head_sha == \"$cur\")][0].id // empty" \
+    2> /dev/null || true)"
+  [ -n "$run" ] && break
+  if [ $((waited % 60)) -eq 0 ]; then
+    echo "GitHub does not list the run on $branch yet after $waited s; still looking (up to 10 min)" >&2
+  fi
 done
-[ -n "$run" ] || { echo "the GitHub run did not start" >&2; exit 1; }
+if [ -z "$run" ]; then
+  # The dispatch was accepted, so a run may still show up later. The branch stays: deleting it
+  # would leave such a run without anyone waiting for it or posting its result. Nothing is posted.
+  trap - EXIT
+  {
+    echo "No GitHub run found for $branch (commit ${cur:0:12}) after 10 minutes."
+    echo "The branch is kept, since a run may still start. Look for it with"
+    echo "  gh run list --repo $REPO_SLUG --workflow ci.yml --event workflow_dispatch -L 50 --json databaseId,headBranch,headSha,status --jq '.[] | select(.headBranch == \"$branch\")'"
+    echo "then cancel it (gh run cancel <id> --repo $REPO_SLUG) or let it finish, and delete the branch:"
+    echo "  git push origin --delete $branch"
+  } | tee -a "$logs/github.txt" >&2
+  exit 1
+fi
 url="https://github.com/$REPO_SLUG/actions/runs/$run"
 echo "GitHub run $run for ${all[*]} (tree ${tree:0:12} on main ${main:0:9}): $url" | tee "$logs/github.txt"
 status pending "running $base, GitHub run $run"

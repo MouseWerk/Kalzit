@@ -76,7 +76,10 @@ has merged, main plus the second list is exactly that tree, so the second list m
 another run. On GitHub the pushed commit's own `ci.yml` runs, so `gh-run.sh` refuses a batch that
 changes `.github/` or `tools/local-ci` (it would be judged by its own rules) unless
 `GH_RUN_ALLOW_CI_CHANGES=1` says those changes were reviewed; run such a batch locally. It
-follows the run of exactly the pushed commit. Only a failed run posts `failure`; a run that is
+follows the run of exactly the pushed commit and branch, found in the unfiltered list of
+dispatched runs (GitHub's list filtered by branch can lag for minutes behind a fresh run). If no
+run shows up within ten minutes, it posts nothing, keeps the branch (a run may still start) and
+prints how to find and cancel the run and delete the branch. Only a failed run posts `failure`; a run that is
 cancelled, times out, ends otherwise without a result or has not finished after 8 hours (it is
 cancelled then) posts `error` (`no result for ...`), so `merge.sh` runs the CI again instead of
 stopping.
