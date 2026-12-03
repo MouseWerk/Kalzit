@@ -1252,7 +1252,6 @@
   }
 
   .top-bar__new {
-    flex: none;
     gap: var(--space-1);
     border-color: var(--border);
   }
@@ -1288,6 +1287,11 @@
     flex: 0 1 auto;
     align-items: center;
     gap: var(--space-1);
+  }
+
+  /* The menus (New, Help) never shrink; only the search gives way. */
+  .top-bar__tools > .toolbar-menu {
+    flex: none;
   }
 
   .top-bar__search {
