@@ -95,7 +95,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   published migration and add what it moves); above the newest known version, convert anyway with
   a dashboard note "schema N is newer than the import knows; check the report" instead of refusing.
   Keep the lower bound.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import").
 
 **GI-2** (blocker) Grafana 13's default export (v2 resource) is refused; the v1 resource is refused as "v2"
 - Where: `grafana.rs:2552-2562`; `ui/src/features/provisioning/grafana.ts:117-123`.
@@ -112,7 +112,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   places and rows, `QueryGroup` to targets, `vizConfig.group` to the panel type, `variables`
   and `timeSettings`), see decision D1. Until then the refusal names the exact menu path
   ("Export > Export as code > Advanced options > Classic").
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"); the UI reads both resources too.
 
 ### Queries
 
@@ -133,7 +133,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   concatenation (`'%' || $x || '%'`, `CONCAT(...)` on MySQL, `+` on SQL Server) or, where that is
   not safe, report it as approximated with a note naming the literal. Same for double-quoted
   identifiers (`"$metric"`): `${metric:identifier}` (GI-14).
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): quotes removed per dialect, concatenation for text around a variable, quoted names become identifier variables, each noted.
 
 **GI-5** (major) PromQL and LogQL variables outside quoted label values fail at run time
 - Where: `grafana.rs:374-391`; `server/src/datasources/prometheus.rs:695-730` (`promql.variable_outside_string`, `promql.macro_unknown`).
@@ -150,7 +150,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   expects a duration or number, validated against a strict pattern. Import: scan PromQL/LogQL like
   `sql_query` scans SQL and report what still will not run (`promql_variable_position`,
   `promql_macro`) as approximated, naming the variable.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): checked interval, constant and custom values pass outside quotes where a duration or number fits; the converter notes every other place.
 
 **GI-7** (major) Logs and traces panels and Tempo/Jaeger queries are skipped
 - Where: `grafana.rs:1156-1206` (no `logs`, `traces`), `grafana.rs:369-435` (no `tempo`,
@@ -166,7 +166,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   its options, the rest noted); `traces` becomes the trace panel; Tempo `traceql` queries keep
   their text (`queryType` `traceql`, `limit`), `serviceMap` becomes a TraceQL search with a
   visible Trace → Graph (service map) step; Jaeger by service and operation.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): logs as documents, traces as trace panels, Tempo and Jaeger queries.
 
 **GI-12** (major) Elasticsearch metric panels lose their aggregations and show documents
 - Where: `grafana.rs:404-418`.
@@ -179,7 +179,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   to Kalzit's Elasticsearch aggregation form if the source has one, else add a visible Group step
   over the documents (time bucket + aggregation); treat `logs`/`raw_data`/`raw_document` metrics
   as plain document queries without a note.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import") for date histograms with an optional terms bucket and avg, sum, min, max, cardinality or count; a Lucene query with variables keeps documents with the note `aggregations` (other aggregations: not fixed; moved to the follow-up import PR (0.8.4)).
 
 **GI-13** (major) SQL `time_series` format with a `metric` column becomes one series
 - Where: `grafana.rs:396-401`.
@@ -191,7 +191,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: when `format` is `time_series` and the SQL selects a column named (or aliased)
   `metric`, add a visible Pivot step (row = time column, column = `metric`, value = the other
   number column, op `last`) and report it as approximated with a note naming the step.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): a Pivot step per long SQL answer.
 
 **GI-14** (minor) Variable formats are all dropped, including those Kalzit has
 - Where: `grafana.rs:298-331`; Kalzit SQL knows `${x:identifier}` (`sql.rs:985-1000`).
@@ -205,7 +205,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   `${x:identifier}`; `:sqlstring`, `:singlequote`, `:csv` inside `IN (...)` become `$x` without a
   note (Kalzit expands lists there); `:regex` in PromQL becomes `$x` in a `=~` matcher; the rest
   keep the note, naming each format.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4).
 
 **GI-19** (minor) OpenSearch and the old ClickHouse plugin are offered but never converted
 - Where: `ui/src/features/provisioning/grafana.ts:208-210` (`vertamedia-clickhouse-datasource`,
@@ -217,7 +217,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: any panel on `{ "type": "grafana-opensearch-datasource" }`.
 - Proposed fix: one shared table of plugin ids to kinds (generated into the UI, as the shapes
   are); OpenSearch handled as Elasticsearch.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): OpenSearch maps to the Elasticsearch source, the old ClickHouse plugin to ClickHouse.
 
 **GI-25** (minor) Query options per target are dropped without a note
 - Where: `grafana.rs:374-383`, `grafana.rs:439-498`.
@@ -228,7 +228,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: carry `queryType: instant` (Loki) like `instant` (Prometheus); per-target
   `interval` becomes the panel's `minInterval` when the panel has none; the rest get one note
   `query_options` naming them.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4).
 
 **GI-38** (major) A panel that lost queries is still reported as "converted"
 - Where: `grafana.rs:1208-1210` and `grafana.rs:1346` (the panel's notes do not include its
@@ -240,7 +240,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/queries-sources.json` panels 13 (mixed) and 18 (expression).
 - Proposed fix: every skipped query of a panel adds a note `query_skipped` (with its refId) to the
   panel, which makes it approximated; the report groups query lines under their panel.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): the panel is approximated with `query_skipped`.
 
 ### Data sources and mapping
 
@@ -258,7 +258,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: when a target or variable names `$x`/`${x}` and `x` is a converted data source
   variable, write `datasourceId: "$x"` and convert the query in the variable's kind; the UI does
   not list such references in the mapping step; drop the outdated hint.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): targets keep `$ds`; the UI maps only the variable's starting source.
 
 **GI-9** (major) Wrong-kind mappings pass; the default source is taken without a kind check
 - Where: `server/src/routes/dashboards.rs:1058-1078`; `grafana.rs:466-495`;
@@ -277,7 +277,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   unmapped with a clear note "the organization's default is a PostgreSQL source; this query is
   PromQL"); the UI groups the select by kind, shows matching kinds first and marks the others,
   and leaves out sources without query rights.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): kind checked per query (`source_kind_mismatch`, `default_kind`); the UI groups the select by kind and leaves out sources without query rights.
 
 **GI-16** (major) Ad hoc variables' sources are not in the mapping step
 - Where: `ui/src/features/provisioning/grafana.ts:167-169` (only `query` variables count).
@@ -289,7 +289,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   "Deploys (Grafana tags)".
 - Proposed fix: count `adhoc` variables (and every variable or annotation with a `datasource`)
   in `readGrafana`; for special sources use the `grafana_source` note, not `no_mapping`.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): ad hoc (and data source) variables count in the mapping step; special sources say `grafana_source`.
 
 **GI-26** (minor) Constant inputs of an external export are not filled in
 - Where: `grafana.rs:2574-2579` (only data source inputs), `grafana.rs:1485-1488`.
@@ -299,7 +299,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/library-panels-export.json` variable `site`.
 - Proposed fix: replace `${VAR_X}` by the input's `value`; in the UI let people edit those
   values next to the mapping.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): constant inputs are filled in from `__inputs`; editing them in the UI: not fixed; moved to the follow-up import PR (0.8.4).
 
 **GI-45** (minor) A panel without a data source (Grafana's default) is skipped
 - Where: `server/src/routes/dashboards.rs:1067-1078`; `grafana.rs:193-232`.
@@ -310,7 +310,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: list "Grafana's default source" as its own entry in the mapping step (UI and
   `--map default=...`) whenever a panel, variable or annotation relies on it; combine with the kind
   check of GI-9.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4) (the default is mapped when the organization has one of a fitting kind; its own row in the mapping step is not done).
 
 ### Panels and layout
 
@@ -327,7 +327,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   `id`, `title`), convert it like a panel and note "library panel X became a normal panel"; or
   create a Kalzit library panel (decision D3). Skip only when the element is missing; say in the
   hint which export setting includes them.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import") (decision D3): models from `__elements` become normal panels with `library_panel_converted`.
 
 **GI-11** (minor) Repeats over single-value variables with "All" are dropped
 - Where: `grafana.rs:1309-1321`, `grafana.rs:2618-2624`, `grafana.rs:1545`.
@@ -338,7 +338,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/rows-repeats.json` panel 4 (`channel`).
 - Proposed fix: record `include_all` with the variable and allow the repeat when it is multi or
   includes All; check what Kalzit's repeat does with a single value and with All.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2a999850 (PR "Grafana import: v2 dashboards, safer variables, re-import"): such a variable becomes multi-value when a panel or row repeats over it (`variable_multi_for_repeat`), and SQL comparisons with variables that may hold several values become `IN` (`sql_list_comparison`); before, the panel ran `channel = $1, $2, $3` and failed the read-only check.
 
 **GI-17** (major) Saved repeat clones are imported as extra panels and rows
 - Where: `grafana.rs:2603-2647` (no check of `repeatPanelId`, `repeatIteration`, `scopedVars`).
@@ -350,7 +350,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: leave out panels and rows with `repeatPanelId` (or `repeatIteration`) whose source
   panel is in the file, with one dashboard note "N repeated copies were left out; Kalzit repeats
   them itself".
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): saved repeat clones (`repeatPanelId`, rows after a repeated row) are left out with `repeat_copies`.
 
 **GI-18** (minor) Silent caps and silently dropped settings
 - Where: `grafana.rs:2594` (variables `take(100)`), `grafana.rs:2692` (annotations `< 20`),
@@ -364,7 +364,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: one skipped item per capped item (or one per kind with the count); keep
   `now/d`-style panel times (`model::is_time` accepts them); a non-numeric limit is skipped with
   `step_dropped`-like note.
-- Status: not fixed; target 0.8.4.
+- Status: partly fixed in 2f111650: variables and annotations past their caps are reported, a variable-driven limit or name filter is reported (`step_by_variable`); the link caps and `now/d` panel times: not fixed; moved to the follow-up import PR (0.8.4).
 
 **GI-21** (minor) Stat, gauge and pie chart: "all values" and the field pick are dropped silently
 - Where: `grafana.rs:563-580`, `grafana.rs:833-906`.
@@ -378,7 +378,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: note `values: true` and `fields` (or, for stat, map them if Kalzit's stat gains
   "one per row"); widen `Reducer` to the CALCS the stat can compute; one mapping table for all
   calculation names.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4).
 
 **GI-22** (minor) Old graph and singlestat panels lose their unit, thresholds and legend switch silently
 - Where: `grafana.rs:1158-1168`, legend `grafana.rs:664-735`.
@@ -390,7 +390,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: map `yaxes[0]` (format, min, max, decimals), `legend.show`, singlestat `format`,
   `thresholds`+`colors`, `valueMaps`, `valueName` (reducer), `prefix`/`postfix` (suffix unit) the
   way Grafana's own panel migration does; note the rest by name.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4).
 
 **GI-24** (minor) Old rows layout: row repeats and panel heights are dropped silently
 - Where: `grafana.rs:2648-2686`.
@@ -399,7 +399,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/legacy-rows-schema-12.json` row 2, panel 2, `sharedCrosshair`.
 - Proposed fix: read row `repeat` as in the `gridPos` path; panel `height` sets its `h`; map
   `sharedCrosshair: true` to `sharedCursor: "crosshair"`.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4).
 
 **GI-27** (minor) Panels without `gridPos` or with a duplicate id
 - Where: `grafana.rs:2606-2608`, `grafana.rs:1116-1126`.
@@ -408,7 +408,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/rows-repeats.json` panels 13, 14 and the second 13.
 - Proposed fix: a panel without a place gets Grafana's defaults (`w` 12, `h` 8, placed after the
   previous panel).
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): a panel without `gridPos` gets 12 by 8 below the others.
 
 **GI-39** (minor) Series name templates only reach time series panels
 - Where: `grafana.rs:486-490` (legend templates collected for Prometheus and Loki),
@@ -421,7 +421,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   `05-kalzit-panels-all-types-top.jpg`.
 - Proposed fix: write `seriesName` for every panel kind whose Kalzit options have it; where a kind
   has none, add the note `legend_format` naming the template.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4).
 
 **GI-40** (minor) HTML text panels show their markup
 - Where: `grafana.rs:950-965` (`html` becomes `plain` with the note `html_text`).
@@ -432,7 +432,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: convert the common tags (`b`, `strong`, `i`, `em`, `a`, `ul`/`ol`/`li`, `h1`-`h6`,
   `p`, `br`, `code`, `pre`) to Markdown and drop all others (scripts and styles with their content),
   keeping the note when anything was dropped.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4).
 
 **GI-41** (minor) Geomap lookup by country name finds nothing, without a note
 - Where: `grafana.rs:1809-1825`.
@@ -443,7 +443,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   `06-kalzit-panels-geomap-timeline.jpg`.
 - Proposed fix: let Kalzit's lookup also accept English country names; until then always add the
   note "Kalzit looks up ISO country codes" for lookup layers.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4).
 
 **GI-42** (polish) Old `[[var]]` syntax stays in row and panel titles
 - Where: `grafana.rs:1137-1145` (titles are taken as they are), `grafana.rs:277-290`
@@ -452,7 +452,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   the brackets and shows them literally.
 - Repro: `corpus/legacy-rows-schema-12.json` (row and panel titles).
 - Proposed fix: run titles, descriptions and links through the same rewrite.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): `[[name]]` in titles becomes `$name`.
 
 **GI-43** (polish) Skipped panels leave holes in the grid
 - Where: `grafana.rs:2603-2647`.
@@ -462,7 +462,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   `04-kalzit-templating-all.jpg`.
 - Proposed fix: either a text panel in the same place ("Not imported: logs panel 'Errors'. See the
   import report.") or move the following panels up; decision D7.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import") (decision D7): a skipped panel leaves a text placeholder in the caller's language.
 
 ### Transformations and field config
 
@@ -478,7 +478,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   outer/inner); `groupBy` → Group (`groupby` fields as `by`, aggregations mapped by `reducer()`);
   `sortBy` → Sort. Others (`renameByRegex`, `labelsToFields`, `extractFields`,
   `partitionByValues`, `concatenate`, `prepareTimeSeries`) stay noted.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): Calculate, Join, Group and Sort steps.
 
 **GI-23** (minor) Transformations with a variable option silently change
 - Where: `grafana.rs:2308-2348` (`byVariable`), `grafana.rs:2363-2367` (limit).
@@ -486,7 +486,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   nothing Kalzit could take over" (true but unhelpful); see GI-18 for `limitField` as a variable.
 - Repro: `corpus/transformations-fields.json` panel 1.
 - Proposed fix: a dedicated note "driven by the variable $fields; Kalzit steps take fixed names".
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): the step is left out with `step_by_variable` instead of a silent default.
 
 **GI-28** (minor) Hidden series from the legend click are reported as a hidden-series loss
 - Where: `server/src/provisioning/grafana/fields.rs:704-708`, overrides `fields.rs:942-1027`.
@@ -498,7 +498,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/transformations-fields.json` panel 3 (last override).
 - Proposed fix: skip overrides with `__systemRef: hideSeriesFrom` silently; for `byNames` read
   `mode` and drop (with a note) the exclude form.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4).
 
 ### Variables
 
@@ -510,7 +510,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/templating-all.json` variable `app`.
 - Proposed fix: Loki `type` 0/1 → Kalzit's Loki label names/values helper (or the LogQL text from
   `definition`); fall back to `definition` for other kinds with a note.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4).
 
 **GI-29** (minor) Custom variables: escaped commas and hidden variables
 - Where: `grafana.rs:1470-1484`; model `server/src/dashboards/model.rs:341-410` (no hide).
@@ -519,7 +519,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   None of this is in the report.
 - Repro: `corpus/templating-all.json` variables `quoted`, `env`, `hidden_label`.
 - Proposed fix: split on unescaped commas; note `hide` until Kalzit can hide a variable (D4).
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): escaped commas stay in one value; `hide` is kept (decision D4, new variable field `hide`). The description: not fixed; moved to the follow-up import PR (0.8.4).
 
 **GI-30** (minor) Interval variables lose "auto" and their current value may break the import
 - Where: `grafana.rs:1495-1508`, current at `grafana.rs:1534-1544`.
@@ -529,7 +529,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/templating-all.json` variable `bucket`.
 - Proposed fix: with `auto`, take the first option (or Kalzit's automatic interval if there is
   one) as current; never copy a `$__auto_interval_*` value.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import") through GI-37's check: a current value outside the options becomes the first option (`current_reset`).
 
 **GI-37** (major) One variable with an invalid current value makes every panel fail
 - Where: `grafana.rs:1534-1544` (the stored current value is copied without checking it against
@@ -544,7 +544,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   variable takes custom values), otherwise take the first option with a note `current_reset`; at
   run time, an invalid value of a variable a query does not use must not fail that query (check
   what the dashboard run validates and limit it to the variables the query uses).
-- Status: not fixed; target 0.8.4.
+- Status: converter part fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import") (`current_reset`); the run-time part (validate only the variables a query uses): not fixed; moved to the follow-up import PR (0.8.4).
 
 ### Annotations and links
 
@@ -556,7 +556,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/annotations-links-time.json` "Restarts (Prometheus)", "Errors (Loki)", "Refunds".
 - Proposed fix: carry what Kalzit's annotation query has (colour, title/text templates, tags);
   note the rest by name so the item is approximated.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4).
 
 **GI-32** (polish) Link options dropped without a note
 - Where: `grafana.rs:1692-1750`, `grafana.rs:1322-1339`.
@@ -566,7 +566,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/annotations-links-time.json` links and panel 1 links.
 - Proposed fix: map `keepTime`/`includeVars` if Kalzit links have them, else note; rewrite the
   data link variables Kalzit knows (`${__value...}`, `${__field...}`) and note the others.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4).
 
 **GI-44** (minor) Relative dashboard links and untitled links are refused
 - Where: `grafana.rs:1724-1732` (`link_invalid`).
@@ -576,7 +576,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/annotations-links-time.json` (the `d/...` link and the untitled link).
 - Proposed fix: treat `d/...` as `/d/...` (Kalzit resolves `/d/<uid>` for imported dashboards,
   see GI-33); an untitled link gets its URL as title with a note.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4).
 
 ### Import flow, re-import and rights
 
@@ -592,7 +592,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   report step shows "already imported as <link>" with the choice "Replace (new version of that
   dashboard)" or "Import as a copy"; the API takes `replace: <dashboardId>`, saving a new version
   with the report (decision D5).
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import") (decision D5): `previous` in the answer, `replace` in the request and `--replace` on the command line; the board Provisioning.dc.html has no frame for it yet.
 
 **GI-20** (major) The UI hides why a file is refused
 - Where: `ui/src/features/provisioning/GrafanaImportPage.tsx:170-175`;
@@ -606,7 +606,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: give the conversion errors codes (`schema_too_new`, `resource_v2`,
   `model_check`) with params and word them; for `model_check` say it is a Kalzit problem and show
   the detail.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): `problem` codes with params, worded per code in the UI.
 
 **GI-33** (minor) The Grafana uid is not kept for the `{ dashboard, meta }` form
 - Where: `server/src/routes/dashboards.rs:1123` (reads `uid` at the top level of the file).
@@ -614,7 +614,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   the imported dashboard; nothing says so.
 - Repro: `corpus/api-wrapper-meta.json`, then open `/d/audit-api`.
 - Proposed fix: take the uid from the same object `convert` reads (return it from `convert`).
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): the uid is read from `dashboard.uid` of the wrapper (corpus test).
 
 **GI-34** (minor) The command line maps only by id and cannot list what to map
 - Where: `server/src/provisioning/cli.rs:756-796`, `server/src/main.rs:215-230`.
@@ -624,7 +624,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: accept a Kalzit source name or id on the right side (`--map prom=Prometheus`); a
   `--list-sources` (or the dry run's first lines) prints each Grafana source with its uses and the
   suggested Kalzit source, as the UI's step 2 does.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4).
 
 **GI-35** (polish) Texts and docs out of step with the screens
 - Where: `docs/guide/grafana-import.md` ("three steps", the UI has four; "6 to 41"; the
@@ -634,7 +634,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   not have, so people follow advice that does not match the screens.
 - Repro: read `docs/guide/grafana-import.md` next to the import screens with any corpus file.
 - Proposed fix: correct with the fixes above.
-- Status: not fixed; target 0.8.4.
+- Status: fixed in 2f111650 (PR "Grafana import: v2 dashboards, safer variables, re-import"): the guide, the API docs, the step count and the library panel, variable and rights hints match the screens.
 
 **GI-36** (polish) Grafana's folder is not offered as the target folder
 - Where: `GrafanaImportPage.tsx` (folder starts empty or from `?folder`).
@@ -642,7 +642,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   the Kalzit folder of that name.
 - Repro: `corpus/api-wrapper-meta.json`.
 - Proposed fix: preselect a folder with the same name when the importer may write there.
-- Status: not fixed; target 0.8.4.
+- Status: not fixed; moved to the follow-up import PR (0.8.4).
 
 ## Live results
 
