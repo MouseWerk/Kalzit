@@ -153,20 +153,31 @@ for (const viewport of [
   test.describe(`linked panels and node actions (${viewport.name})`, () => {
     test.use({ viewport: { width: viewport.width, height: viewport.height } });
 
-    let dashboardId = "";
+    let sourceId = "";
     let detailId = "";
+    let dashboardId = "";
 
     test.beforeAll(async () => {
       const address = serviceAddress("KALZIT_E2E_NEO4J");
       const owner = await Api.owner();
       try {
-        const sourceId = await owner.createSource(
+        sourceId = await owner.createSource(
           unique("Shop graph for linked panels"),
           "neo4j",
           { ...boltTarget(address), user: GRAPH_FIXTURE.neo4jUser },
           { password: GRAPH_FIXTURE.neo4jPassword },
         );
         detailId = await owner.createDashboard(detailDashboard());
+      } finally {
+        await owner.dispose();
+      }
+    });
+
+    // A dashboard per test: the viewer's graph selection is kept on the server per panel, so a
+    // selection one test leaves behind must not be where the next one starts.
+    test.beforeEach(async () => {
+      const owner = await Api.owner();
+      try {
         dashboardId = await owner.createDashboard(dashboards(sourceId, detailId));
       } finally {
         await owner.dispose();
@@ -229,11 +240,10 @@ for (const viewport of [
         await expect(
           chip(page, PANELS.orders, t("panels.interplay.what.rows.other", { count: 3 })),
         ).toBeVisible({ timeout: STEP_MS });
-        await expect(
-          customers.getByText(
-            t("graph.interplay.marked", { nodes: nodes(2), edges: edges(0), title: PANELS.orders }),
-          ),
-        ).toBeVisible();
+        // The visible line; a live region says the same to screen readers.
+        await expect(customers.locator(".graph__marked")).toContainText(
+          t("graph.interplay.marked", { nodes: nodes(2), edges: edges(0), title: PANELS.orders }),
+        );
         // The table that gave the selection is not filtered by it.
         await expect(dataRows(orders)).toHaveCount(8);
       });
