@@ -1,6 +1,11 @@
-import { usePanelHost } from "../host";
+import { useContext } from "react";
 import { NO_INTERPLAY, type PanelInterplay, type Selection } from "./model";
-import { useClearedFromOutside, useInterplayStore, useSharedSelection } from "./store";
+import {
+  PanelPartContext,
+  useClearedFromOutside,
+  useInterplayStore,
+  useSharedSelection,
+} from "./store";
 
 /** What a selection passes on, before the store adds where it comes from. */
 export type GivenSelection = Omit<Selection, "source" | "title">;
@@ -24,10 +29,10 @@ const NO_KEYS: ReadonlySet<string> = new Set();
  * gave is lifted from outside (the chip's cross), so its own selection goes with it.
  */
 export function useInterplay(onCleared: () => void = () => undefined): PanelInterplayState {
-  const host = usePanelHost();
+  const own = useContext(PanelPartContext);
   const store = useInterplayStore();
   const shared = useSharedSelection();
-  const part = store === null ? undefined : host.interplay;
+  const part = store === null || own === null ? undefined : own;
   useClearedFromOutside(part?.source ?? "", onCleared);
   if (part === undefined || store === null) {
     return { settings: NO_INTERPLAY, keys: NO_KEYS, give: null, taken: null, clear: () => {} };

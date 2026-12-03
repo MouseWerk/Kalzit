@@ -14,6 +14,7 @@ import {
 } from "./model";
 import "./interplay.css";
 import "../../features/dashboards/dashboardTools.css";
+import "../../features/dashboards/ui/shared.css";
 
 /** Whether a name may be stored: not empty, no spaces at the ends (the server's rule). */
 function nameProblem(value: string): boolean {

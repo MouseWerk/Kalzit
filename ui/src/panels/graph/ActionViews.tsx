@@ -23,6 +23,7 @@ import {
   type ParamSource,
 } from "./actions";
 import "../dataLinks.css";
+import "./graph.css";
 import "../../features/dashboards/dashboardTools.css";
 
 /**

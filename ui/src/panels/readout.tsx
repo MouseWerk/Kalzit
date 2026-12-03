@@ -9,6 +9,7 @@ import {
 } from "react";
 import { FloatingTooltip, type FloatingTooltipHandle } from "../components/FloatingTooltip";
 import { useI18n } from "../i18n/i18n";
+import { isComposingKey } from "../lib/ime";
 import { useEscapeLayer } from "../lib/layers";
 import { POINTER_GAP_PX, type TooltipAnchor, visibleBox } from "../lib/tooltipPlace";
 import { shortcutSpoken } from "../shortcuts/registry";
@@ -103,7 +104,12 @@ export function Readout({ title, items, tooltip, className, onPick, children }: 
       Home: 0,
       End: last,
     };
-    if (onPick !== undefined && active !== null && (event.key === "Enter" || event.key === " ")) {
+    if (
+      onPick !== undefined &&
+      active !== null &&
+      (event.key === "Enter" || event.key === " ") &&
+      !isComposingKey(event)
+    ) {
       event.preventDefault();
       onPick(active, event.ctrlKey || event.metaKey ? "toggle" : "only");
       return;

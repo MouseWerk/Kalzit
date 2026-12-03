@@ -29,7 +29,12 @@ import { useOrgPermissions } from "../../org/useOrg";
 import { parseFieldConfig, shownFieldConfig } from "../../panels/fieldConfig/fieldConfig";
 import { usePatternEngine, usesPatterns } from "../../panels/fieldConfig/pattern";
 import { cutFrames, isActive } from "../../panels/interplay/model";
-import { useInterplayStore, useSharedSelection } from "../../panels/interplay/store";
+import {
+  type PanelPart,
+  PanelPartContext,
+  useInterplayStore,
+  useSharedSelection,
+} from "../../panels/interplay/store";
 import "../../panels/interplay/interplay.css";
 import { getPanel, isTraceList, useExternalPanels } from "../../panels/registry";
 import { inline } from "../../panels/text/markdown";
@@ -1092,7 +1097,6 @@ export function PanelBody({
   const plugin = getPanel(panel.type, plugins);
   // The dashboard's interplay (Graph084 board, frames 18 to 20): a panel that takes another
   // panel's selection shows the loaded rows that carry one of its values, without a query.
-  const host = usePanelHost();
   const interplayStore = useInterplayStore();
   const shared = useSharedSelection();
   const interplay = interplayStore === null ? undefined : panel.interplay;
@@ -1107,12 +1111,9 @@ export function PanelBody({
     [ownFrames, taken, interplay],
   );
   const frames = cut?.frames ?? ownFrames;
-  const interplayHost = useMemo<PanelHost | null>(
-    () =>
-      isActive(interplay)
-        ? { ...host, interplay: { settings: interplay, source: panel.id, title } }
-        : null,
-    [host, interplay, panel.id, title],
+  const part = useMemo<PanelPart | null>(
+    () => (isActive(interplay) ? { settings: interplay, source: panel.id, title } : null),
+    [interplay, panel.id, title],
   );
   // Parsed once per change of the stored options, for the same reason.
   const stored = panel.options;
@@ -1301,7 +1302,7 @@ export function PanelBody({
               patterns,
             ]}
           >
-            <PanelHostContext value={interplayHost ?? host}>
+            <PanelPartContext value={part}>
               <Panel
                 key={patterns}
                 frames={frames}
@@ -1346,7 +1347,7 @@ export function PanelBody({
                   ? { series: pluginSeries(stepsRun, documents, graphs, errors) }
                   : {})}
               />
-            </PanelHostContext>
+            </PanelPartContext>
           </PanelErrorBoundary>
         </div>
       ) : note === null ? (

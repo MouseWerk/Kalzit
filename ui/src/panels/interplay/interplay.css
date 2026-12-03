@@ -99,6 +99,7 @@
   .interplay-editor__key {
     color: var(--text);
     font-family: var(--font-mono);
+    font-variant-ligatures: none;
     font-weight: var(--font-weight-medium);
   }
 

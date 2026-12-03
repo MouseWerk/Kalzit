@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from "react";
-import type { Selection } from "./model";
+import type { PanelInterplay, Selection } from "./model";
 
 /**
  * The selection a dashboard's panels share (Graph084 board, frames 18 and 19): one at a time,
@@ -54,6 +54,20 @@ export function createInterplayStore(keys: ReadonlySet<string>): InterplayStore 
 }
 
 export const InterplayContext = createContext<InterplayStore | null>(null);
+
+/**
+ * One panel's part in the interplay: its settings, the name it gives its selection under, and
+ * its title for the chip. Absent outside a dashboard and for panels that take no part. A context
+ * of its own, not the page's host, so the panel cards never read the host and a change of it
+ * draws no panel again.
+ */
+export interface PanelPart {
+  settings: PanelInterplay;
+  source: string;
+  title: string;
+}
+
+export const PanelPartContext = createContext<PanelPart | null>(null);
 
 const subscribeNothing = () => () => undefined;
 const getNothing = () => null;
