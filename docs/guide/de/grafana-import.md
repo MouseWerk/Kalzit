@@ -9,37 +9,67 @@ Alerts, Benutzer, Datenquellen und anderer Inhalt aus Grafana werden nicht impor
 
 ## Was gelesen wird
 
-- Das klassische Dashboard-JSON, `schemaVersion` 6 bis 41: Das alte Layout mit `rows` und Breiten
-  in Zwölfteln (vor 16) wird auf das Raster mit 24 Spalten gelegt, das `gridPos`-Layout wird
-  übernommen, wie es ist. Ein Export, der das Dashboard einpackt
-  (`{ "dashboard": ..., "meta": ... }`), geht auch. Grafanas neueres Schema (v2, `elements` und
-  `layouts`) wird mit einer Meldung abgelehnt; exportiere das Dashboard in Grafana stattdessen als
-  klassisches JSON.
+- Das klassische Dashboard-JSON ab `schemaVersion` 6 (42 ist die von Grafana 13; eine neuere wird
+  gelesen, und der Bericht sagt es): Das alte Layout mit `rows` und Breiten in Zwölfteln (vor 16)
+  wird auf das Raster mit 24 Spalten gelegt, das `gridPos`-Layout wird übernommen, wie es ist. Ein
+  Export, der das Dashboard einpackt (`{ "dashboard": ..., "meta": ... }`), geht auch, ebenso die
+  Ressourcen aus „Export as code“ von Grafana 12 und 13: die v1-Ressource (das klassische JSON in
+  `spec`) und die v2-Ressource (`elements` und `layout`, Grafana 13s Standard). Aus v2 werden
+  Raster- und Zeilen-Layouts übernommen, Tabs werden zu Zeilen nacheinander, und das automatische
+  Raster wird in festen Spalten angeordnet; der Bericht sagt es.
 - **Panels** mit Gegenstück in Kalzit: Zeitreihe (auch das alte Graph-Panel), Stat (auch das alte
   Singlestat), Gauge, Balken-Gauge, Tabelle (auch die alte Tabelle), Tortendiagramm,
   Balkendiagramm, Heatmap, Histogramm, XY-Diagramm (seine erste Serien-Zuordnung: X-, Y-, Größen-
   und Farbfeld, Punkte oder Linien), Trend (mit seinem X-Feld), Zustands-Zeitleiste,
-  Statusverlauf, Text, Node Graph (als Netzwerk-Panel) und Geomap (als Karte). Andere Panel-Arten
-  und Bibliotheks-Panels werden ausgelassen, und ausgelassene Panels fehlen, sie bleiben nicht als leere Plätze stehen. Ein
-  Panel, von dessen Abfragen keine umgewandelt werden konnte, wird ebenfalls ausgelassen.
+  Statusverlauf, Text, Node Graph (als Netzwerk-Panel), Geomap (als Karte), Logs (als
+  Dokumente-Panel) und Traces (als Trace-Panel). Ein Panel, von dessen Abfragen keine umgewandelt
+  werden konnte, wird ausgelassen; eins, das einen Teil seiner Abfragen verloren hat, ist
+  angenähert. Ein ausgelassenes Panel hinterlässt an seinem Platz ein Text-Panel, das es nennt und
+  auf den Bericht verweist, damit die Lücken im Layout sichtbar bleiben.
+- **Bibliotheks-Panels**: Ein Export mit „Export for sharing externally“ bringt sie mit
+  (`__elements`); sie werden normale Panels des Dashboards, und der Bericht sagt es. Ein
+  Bibliotheks-Panel, auf das die Datei nur verweist, wird ausgelassen und hinterlässt ein
+  Text-Panel. Kopien, die eine Wiederholung in der Datei gespeichert hat, fallen weg: Kalzit
+  wiederholt das Panel selbst.
 - **Geomap**: Marker-Ebenen werden Punkt-Ebenen mit ihrem Ort (Koordinaten, Geohash oder
   Nachschlagen eines Ländercodes), Größenfeld, Größen und Abfrage; die Grundkarte wird zu den
   mitgelieferten Umrissen. Heatmap-, Routen-, GeoJSON- und andere Ebenen, andere
   Nachschlagelisten als Länder und ein fester Ausschnitt stehen im Bericht.
 - **Abfragen** für Prometheus (PromQL), Loki (LogQL), PostgreSQL, MySQL, SQL Server, SQLite und
   ClickHouse (der SQL-Text; `$__timeFilter`, `$__timeFrom`, `$__timeTo` und `$__interval`
-  funktionieren in Kalzit, andere Makros werden gemeldet), Elasticsearch (die Lucene-Abfrage;
-  Aggregationen werden gemeldet) und InfluxDB (InfluxQL- oder Flux-Text). Abfragen aus Grafanas
-  Abfrage-Baukasten ohne Text werden ausgelassen. `[[name]]` wird zu `$name`; Formate wie
-  `${name:csv}` fallen weg, denn Kalzit bindet Werte von Variablen als Parameter.
+  funktionieren in Kalzit, andere Makros werden gemeldet), Elasticsearch und OpenSearch (die
+  Lucene-Abfrage; ein Datums-Histogramm mit einem Terms-Bucket und Mittelwert, Summe, Minimum,
+  Maximum, Anzahl verschiedener Werte oder Anzahl wird dieselbe Aggregation, andere werden
+  gemeldet), InfluxDB (InfluxQL- oder Flux-Text), Tempo (TraceQL oder eine Trace-ID) und Jaeger
+  (Dienst und Operation oder eine Trace-ID). Abfragen aus Grafanas Abfrage-Baukasten ohne Text
+  werden ausgelassen. `[[name]]` wird zu `$name`; Formate wie `${name:csv}` fallen weg, denn
+  Kalzit bindet Werte von Variablen als Parameter. Eine SQL-Variable, die Grafana in
+  Anführungszeichen braucht (`host = '$host'`), verliert sie, denn ein gebundener Wert braucht
+  keine; ein Text in Anführungszeichen um eine Variable (`'%$host%'`) wird zu einer Verkettung,
+  und der Bericht nennt jede Änderung. Eine SQL-Zeitreihe in der langen Form wird über einen
+  Pivot-Schritt zu einer Reihe je Metrik.
+- **PromQL und LogQL**: Eine Variable außerhalb eines Label-Werts in Anführungszeichen
+  (`[$interval]`, `topk($n, ...)`, `offset $shift`) läuft nur aus einer Intervall-, Konstanten-
+  oder eigenen Variable, deren Werte alle Dauern oder Zahlen sind; der Bericht nennt jede solche
+  Stelle. `$__range_s`, `$__range_ms` und `$__auto` funktionieren in Kalzit; andere Makros werden
+  gemeldet.
+- **Datenquellen**: Eine Zuordnung muss zur Abfrage passen. Eine Abfrage für eine andere Art
+  (etwa PromQL auf einer SQL-Quelle) wird mit dem Grund ausgelassen, auch wenn Grafanas
+  Standardquelle zur Standardquelle der Organisation von anderer Art wird.
 - **Variablen**: eigene Werte, Abfrage (mit der Abfrage in der Sprache der zugeordneten Quelle),
   Konstante, Textfeld und Intervall, mit „Alle“ (`includeAll`, sein eigener Wert und eine
   gespeicherte Auswahl von „Alle“), getippten Werten (`allowCustomValue`) und bei
   Abfrage-Variablen dem regulären Ausdruck, der Sortierung (natürliche Sortierung wird zur
   Sortierung nach Namen) und wann die Werte neu gelesen werden. Ein regulärer Ausdruck, den Kalzit
-  nicht ausführen kann (Lookaround, Rückverweise), fällt weg und wird gemeldet. Variablen, die
-  eine Datenquelle wählen, Ad-hoc-Filter und Grafanas Hilfsfunktionen (`label_values(...)`)
-  werden ausgelassen.
+  nicht ausführen kann (Lookaround, Rückverweise), fällt weg und wird gemeldet. Auf
+  Prometheus-Quellen werden Grafanas Hilfsfunktionen (`label_values(...)` und andere) zu den
+  Hilfsformen von Kalzit. **Datenquellen-Variablen** behalten ihre Art von Quelle; Panels auf
+  `${ds}` folgen der Variable, daher braucht nur die Quelle, mit der sie beginnt, eine Zuordnung.
+  **Ad-hoc-Variablen** behalten ihre Quelle, wenn sie filtern kann, und die Filter, deren
+  Vergleich die Quelle kennt. Ein gespeicherter Wert, der nicht zu den Werten einer Variable
+  gehört, wird durch ihren ersten Wert ersetzt, und der Bericht sagt es. Ausgeblendete Variablen
+  (Grafanas `hide`) bleiben ausgeblendet: nur der Name oder die ganze Variable, deren Wert
+  weiter gilt.
 - **Zeilen** mit Titel, eingeklapptem Zustand und Wiederholung, **Wiederholungen** von Panels,
   **Annotations-Abfragen** (nicht Grafanas eingebaute), **Links**, **Tags** und die
   **Zeiteinstellungen**: Zeitraum, Aktualisierung, Zeitzone, Wochenbeginn, Geschäftsjahr,
@@ -48,8 +78,12 @@ Alerts, Benutzer, Datenquellen und anderer Inhalt aus Grafana werden nicht impor
   Kalzit-Panels sie zeigt; ein importiertes Panel enthält nichts, was seine Optionen nicht zeigen.
 - **Transformationen** mit einem Kalzit-Schritt: organize (Felder ordnen und umbenennen), filter
   fields by name, filter data by values (Zeilen filtern), limit, convert field type, reduce, merge
-  (als „Untereinander stellen“: Zeilen mit gleichen Werten werden nicht zusammengefasst) und series
-  to rows. Schritte für eine Tabelle wirken auf die erste Abfrage, bis ein merge oder series to
+  (als „Untereinander stellen“: Zeilen mit gleichen Werten werden nicht zusammengefasst), series
+  to rows, add field from calculation (Rechnungen mit zwei Werten und Zeilensumme, -mittelwert,
+  -minimum und -maximum, als Berechnen-Schritt), join by field (als Verbinden-Schritte), group by
+  (als Gruppieren-Schritt) und sort by (als Sortieren-Schritt). Ein Schritt, den eine Variable
+  steuert, wird weggelassen und gemeldet, denn Schritte in Kalzit nehmen feste Namen und Zahlen.
+  Schritte für eine Tabelle wirken auf die erste Abfrage, bis ein merge oder series to
   rows die Abfragen zusammenführt; der Bericht sagt das. Andere Transformationen sowie
   Berechnungen und Bedingungen ohne Gegenstück werden weggelassen und gemeldet. Ein Namensmuster
   ohne Schrägstriche muss wie in Grafana auf den ganzen Namen passen. Ein regulärer Ausdruck, den
@@ -85,19 +119,30 @@ abzufragen.
 
 ## In der Oberfläche
 
-**Dashboards > Aus Grafana importieren** führt durch drei Schritte. Zuerst die Datei: hochladen
+**Dashboards > Aus Grafana importieren** führt durch vier Schritte; der letzte, Fertig, öffnet das Dashboard. Zuerst die Datei: hochladen
 oder ihr JSON einfügen, das Dashboard benennen und seinen Ordner wählen. Dann die Datenquellen:
 Jede Quelle der Datei bekommt eine von Kalzit, vorgeschlagen nach Name und Art (Grafanas
 Standardquelle: die Standard-Datenquelle der Organisation), oder wird weggelassen; ihre Panels entfallen dann. Zuletzt der Bericht, bevor etwas angelegt ist;
 **Importieren** legt das Dashboard an und öffnet es mit einer Zeile, die zurück zum Bericht
-führt (die Adresse des Dashboards mit `/import-report`).
+führt (die Adresse des Dashboards mit `/import-report`). Kann der Import die Datei nicht lesen,
+sagt der erste Schritt, warum: eine andere Art von Grafana-Ressource, ein zu altes Schema oder ein
+Fehler des Imports selbst.
+
+Importierst du dasselbe Grafana-Dashboard noch einmal (dieselbe `uid`), zeigt der Bericht den
+früheren Import mit der Wahl **Ersetzen** (eine neue Version dieses Dashboards, die seine Links,
+Freigaben und seinen Verlauf behält; vorausgewählt, wenn du es ändern darfst) oder **Als Kopie
+importieren**.
 
 ## Über die Kommandozeile
 
 ```text
 kalzit provision import-grafana lager.json --server https://kalzit.example.com --org ID \
-  --map '${DS_LAGER}=0199...' --map prom-uid=0199... [--folder-id ID] [--dry-run] [--output json]
+  --map '${DS_LAGER}=0199...' --map prom-uid=0199... [--folder-id ID | --replace DASHBOARD_ID] \
+  [--dry-run] [--output json]
 ```
+
+`--replace` speichert den Import als neue Version eines früheren Imports desselben Dashboards;
+der Befehl nennt einen solchen früheren Import, wenn er einen findet.
 
 `kalzit import grafana` ist derselbe Befehl. `--map` ordnet eine Grafana-Datenquelle der ID einer Kalzit-Datenquelle zu: über ihre uid, ihren
 Namen, die Eingabe `${DS_X}` eines Exports oder `default` für Panels ohne Quelle (fehlt
@@ -107,8 +152,9 @@ beim [Provisioning](provisioning.md); die Rolle braucht `dashboards:write` dort,
 hinkommt, und `datasources:query` auf den zugeordneten Quellen.
 
 Die API-Route ist `POST /api/orgs/{orgId}/dashboards/import/grafana` mit
-`{ dashboard, datasources: { <grafana>: <Kalzit-ID> }, folderId?, dryRun? }`; sie antwortet mit dem
-Bericht, dem umgewandelten Modell und dem gespeicherten Dashboard.
+`{ dashboard, datasources: { <grafana>: <Kalzit-ID> }, folderId?, dryRun?, replace?, placeholder? }`;
+sie antwortet mit dem Bericht, dem umgewandelten Modell, dem gespeicherten Dashboard und dem
+früheren Import, falls es einen gibt ([API](../../api/provisioning.md#grafana-import)).
 
 Um ein importiertes Dashboard als Code zu führen, exportiere es danach mit
 `kalzit provision export`.

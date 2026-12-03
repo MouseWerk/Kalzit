@@ -309,7 +309,16 @@ export interface VariableModel {
   staticOptions?: StaticOption[];
   /** Custom and query: values outside the list may be typed in. */
   allowCustom?: boolean;
+  /**
+   * What the variable bar leaves out: the label only, or the whole variable (its value still
+   * applies). Absent shows both.
+   */
+  hide?: VariableHide | undefined;
 }
+
+/** What the variable bar hides of a variable. */
+export const VARIABLE_HIDE = ["label", "variable"] as const;
+export type VariableHide = (typeof VARIABLE_HIDE)[number];
 
 /** Whether a value is the selection of "All". */
 export function isAll(value: VariableValue | undefined): boolean {
@@ -871,6 +880,8 @@ function parseVariable(value: unknown): VariableModel | null {
     if (options.length > 0) variable.staticOptions = options;
   }
   if (value.allowCustom === true) variable.allowCustom = true;
+  const hide = VARIABLE_HIDE.find((h) => h === value.hide);
+  if (hide !== undefined) variable.hide = hide;
   return variable;
 }
 
@@ -909,6 +920,7 @@ export function cleanVariable(variable: VariableModel): VariableModel {
   }
   if (clean.allValue === "") delete clean.allValue;
   if (!choice || clean.allowCustom !== true) delete clean.allowCustom;
+  if (clean.hide === undefined) delete clean.hide;
   if (clean.type !== "query" && clean.type !== "datasource") delete clean.regex;
   if (clean.type !== "query") {
     delete clean.sort;

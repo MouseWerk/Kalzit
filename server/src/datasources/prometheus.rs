@@ -655,13 +655,61 @@ fn read_name(expr: &str, i: usize) -> Option<(&str, usize)> {
     (len > 0 && !rest.starts_with(|c: char| c.is_ascii_digit())).then(|| (&rest[..len], i + 1 + len))
 }
 
-/// Expands macros everywhere and variables inside quoted strings.
+/// What a value outside quotes is: a duration (`5m`, `1h30m`, `250ms`) or a plain number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Bare {
+    Duration,
+    Number,
+}
+
+/// Whether a value may stand outside a quoted label value, and as what: a duration of one to
+/// six digits per unit (`ms s m h d w y`, units in falling order, each once) or a number of at
+/// most 15 digits before and after the point. Nothing else, so no value can add PromQL.
+pub(crate) fn bare_value(value: &str) -> Option<Bare> {
+    let digits = |s: &str| !s.is_empty() && s.len() <= 15 && s.bytes().all(|b| b.is_ascii_digit());
+    let unsigned = value.strip_prefix('-').unwrap_or(value);
+    let number = match unsigned.split_once('.') {
+        Some((a, b)) => digits(a) && digits(b),
+        None => digits(unsigned),
+    };
+    if number {
+        return Some(Bare::Number);
+    }
+    const UNITS: [&str; 7] = ["y", "w", "d", "h", "m", "s", "ms"];
+    let mut rest = value;
+    let mut last = None;
+    while !rest.is_empty() {
+        let n = rest.bytes().take_while(u8::is_ascii_digit).count();
+        if !(1..=6).contains(&n) {
+            return None;
+        }
+        rest = &rest[n..];
+        // `ms` before `m`, so "5ms" is milliseconds.
+        let unit = ["ms", "y", "w", "d", "h", "m", "s"].into_iter().find(|u| rest.starts_with(u))?;
+        let rank = UNITS.iter().position(|u| *u == unit)?;
+        if last.is_some_and(|l| rank <= l) {
+            return None;
+        }
+        last = Some(rank);
+        rest = &rest[unit.len()..];
+    }
+    last.map(|_| Bare::Duration)
+}
+
+/// Expands macros everywhere and variables inside quoted strings. Outside quotes a variable is
+/// taken only where PromQL and LogQL expect a duration (in `[...]` or after `offset`) or a number
+/// (outside label matchers), only when its value is checked (an interval, constant or custom
+/// variable's own value; owner decision D2 of the Grafana import audit) and only when that value
+/// is such a duration or number (`bare_value`).
 pub(crate) fn expand(expr: &str, req: &SourceQuery) -> Result<String, SourceError> {
     let interval = req.interval_ms as i64;
+    let range = req.range.to.saturating_sub(req.range.from).max(1);
     let mut out = String::with_capacity(expr.len());
     let mut quote: Option<char> = None;
     // Whether the open string is the value of a regex matcher (`=~` or `!~`).
     let mut in_regex = false;
+    // Open `[` (ranges, subqueries) and `{` (label matchers) outside strings.
+    let (mut squares, mut braces) = (0i32, 0i32);
     let mut i = 0;
     while i < expr.len() {
         let c = expr[i..].chars().next().expect("i is on a char boundary");
@@ -678,6 +726,10 @@ pub(crate) fn expand(expr: &str, req: &SourceQuery) -> Result<String, SourceErro
                 let before = out.trim_end();
                 in_regex = before.ends_with("=~") || before.ends_with("!~") || before.ends_with("|~");
             }
+            None if c == '[' => squares += 1,
+            None if c == ']' => squares -= 1,
+            None if c == '{' => braces += 1,
+            None if c == '}' => braces -= 1,
             None if c == '#' => {
                 // A comment runs to the end of the line; nothing in it is expanded.
                 let end = expr[i..].find('\n').map_or(expr.len(), |p| i + p);
@@ -702,7 +754,11 @@ pub(crate) fn expand(expr: &str, req: &SourceQuery) -> Result<String, SourceErro
             "__interval_ms" => interval.to_string(),
             // Four intervals and at least a minute, so rate() always sees two scrapes.
             "__rate_interval" => duration(interval.saturating_mul(4).max(60_000)),
-            "__range" => duration(req.range.to.saturating_sub(req.range.from).max(1)),
+            "__range" => duration(range),
+            // Grafana's names for the range in whole seconds and milliseconds, and for the step.
+            "__range_s" => (range / 1000).to_string(),
+            "__range_ms" => range.to_string(),
+            "__auto" => duration(interval),
             "__timeFrom" => seconds(req.range.from),
             "__timeTo" => seconds(req.range.to),
             m if m.starts_with("__") => {
@@ -712,11 +768,34 @@ pub(crate) fn expand(expr: &str, req: &SourceQuery) -> Result<String, SourceErro
             }
             name => {
                 let Some(q) = quote else {
-                    return Err(SourceError::rejected(
-                        "promql.variable_outside_string",
-                        format!("variable {name} must be inside a quoted label value, such as job=\"${name}\""),
-                    )
-                    .with("name", name));
+                    let outside = || {
+                        SourceError::rejected(
+                            "promql.variable_outside_string",
+                            format!(
+                                "variable {name} must be inside a quoted label value, such as job=\"${name}\"; outside \
+                                 one only an interval, constant or custom variable whose value is a length or a number"
+                            ),
+                        )
+                        .with("name", name)
+                    };
+                    let checked = req.identifier_variables.as_ref().is_none_or(|c| c.contains(name));
+                    let text = match req.variables.get(name) {
+                        Some(Value::String(s)) => s.clone(),
+                        Some(Value::Number(n)) => n.to_string(),
+                        _ => return Err(outside()),
+                    };
+                    let duration_place = squares > 0 || out.trim_end().ends_with("offset");
+                    let fits = match bare_value(&text) {
+                        Some(Bare::Duration) => duration_place,
+                        Some(Bare::Number) => braces == 0 && !duration_place,
+                        None => false,
+                    };
+                    if !checked || !fits {
+                        return Err(outside());
+                    }
+                    out.push_str(&text);
+                    i = end;
+                    continue;
                 };
                 let value = req.variables.get(name).ok_or_else(|| {
                     SourceError::rejected("promql.variable_missing", format!("variable {name} has no value"))
@@ -1203,6 +1282,35 @@ mod tests {
         assert_eq!(param(&call, "query"), Some("topk(3, up{job=\"api\"})"));
         assert_eq!(param(&call, "time"), Some("1800003600.000"));
         assert!(call.lines);
+    }
+
+    /// A checked variable's single value may stand outside a string where it fits: a duration in a
+    /// range or after `offset`, a number elsewhere outside braces (Grafana's `[$interval]`,
+    /// `topk($n, ...)`); every other variable there is refused.
+    #[test]
+    fn checked_variables_fit_outside_strings_only_where_their_value_does() {
+        let values: BTreeMap<String, Value> = serde_json::from_value(json!({
+            "win": "5m", "n": "10", "shift": "1h30m", "free": "5m", "evil": "5m]) or up[5m", "list": ["5m", "1h"]
+        }))
+        .unwrap();
+        let checked: BTreeSet<String> = ["win", "n", "shift", "evil", "list"].into_iter().map(String::from).collect();
+        let run = |expr: &str| expand_for_test(expr, &values, &checked);
+        assert_eq!(run("rate(x[$win])").unwrap(), "rate(x[5m])");
+        assert_eq!(run("topk($n, up)").unwrap(), "topk(10, up)");
+        assert_eq!(run("up offset $shift").unwrap(), "up offset 1h30m");
+        // A free value, one that is no duration or number, a list, and a value in the wrong place.
+        for expr in ["rate(x[$free])", "rate(x[$evil])", "rate(x[$list])", "topk($win, up)", "rate(x[$n])"] {
+            let err = run(expr).unwrap_err();
+            assert_eq!(err.detail().reason, "promql.variable_outside_string", "{expr}");
+        }
+        assert_eq!(bare_value("1h30m"), Some(Bare::Duration));
+        assert_eq!(bare_value("30m1h"), None);
+        assert_eq!(bare_value("2.5"), Some(Bare::Number));
+        assert_eq!(bare_value("5m]"), None);
+        // Grafana's range and auto macros.
+        let r = req(json!({}));
+        assert_eq!(expand("$__range_s $__range_ms", &r).unwrap(), "3600 3600000");
+        assert_eq!(expand("rate(x[$__auto])", &r).unwrap(), "rate(x[15s])");
     }
 
     /// Names are checked, a filter stays a list of matchers, values stay inside their strings,

@@ -563,6 +563,35 @@
     gap: var(--space-2);
   }
 
+  /* Importing the same Grafana dashboard again: replace the earlier import or add a copy. */
+  .prov-again {
+    display: grid;
+    gap: var(--space-2);
+    max-width: var(--size-settings-main);
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+  }
+
+  .prov-again__title {
+    padding: 0;
+    font-weight: var(--font-weight-medium);
+  }
+
+  .prov-again__lead {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .prov-again__choice {
+    display: flex;
+    gap: var(--space-2);
+    align-items: baseline;
+  }
+
   .prov-found__title {
     color: var(--text-muted);
     font-size: var(--font-size-xs);

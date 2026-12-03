@@ -32,7 +32,7 @@ may not read.
 | `POST /provisioning/apply` | `provisioning:write` | `SetRequest` | `200 ApplyResult` |
 | `GET /provisioning/export?set=` | `provisioning:read` | | `200 Export` |
 | `POST /provisioning/resources/{kind}/{uid}/unlock` | `provisioning:write` | | `200 Provisioned` |
-| `POST /dashboards/import/grafana` | member; `dashboards:write` where it goes | `GrafanaImportRequest` | `200 { report, model, dashboard \| null }` |
+| `POST /dashboards/import/grafana` | member; `dashboards:write` where it goes, or on the dashboard it replaces | `GrafanaImportRequest` | `200 { report, model, dashboard \| null, previous \| null }` |
 | `GET /dashboards/{dashboardId}/import-report` | member; `dashboards:read` on it | | `200 { source, sourceVersion, report, createdAt, createdBy }` |
 | `GET /dashboards/by-uid/{uid}` | member; `dashboards:read` on the dashboard | | `200 { id }` for the live dashboard the uid names, in this order: a dashboard id, the uid of a provisioned dashboard, the Grafana `uid` of the newest import; `404` when none is live, the caller may not read it, or the uid is `.` or `..`. An import keeps no Grafana uid that already names a dashboard or a provisioned uid (its report notes `uid_not_kept`) |
 
@@ -87,6 +87,33 @@ interface SetRequest {
   Outside the files, and so free to change: pausing and resuming a rule, silences, and a data
   source's AI access.
 
+### Grafana import
+
+```ts
+interface GrafanaImportRequest {
+  dashboard: unknown;                 // classic JSON (schema 6 and newer), { dashboard, meta },
+                                      // or a v1 or v2 dashboard resource
+  datasources: Record<string, string>; // Grafana reference (uid, name, "${DS_X}", "default") -> Kalzit id
+  folderId?: string;
+  dryRun: boolean;
+  replace?: string;                   // save as a new version of this earlier import
+  placeholder?: string;               // text left where a skipped panel was, with {title} and {type}
+}
+```
+
+- The answer's `previous` names the newest earlier import of the same Grafana dashboard (its
+  `uid`) the caller may read: `{ dashboardId, title, folderId, version, importedAt, canReplace }`.
+  `replace` takes its id and saves a new version with the new report (the checks of
+  `PUT /dashboards/{id}`; the dashboard keeps its id, folder, links and shares); without it the
+  import makes a new dashboard.
+- A skipped panel leaves a text panel in its place, written from `placeholder` (English when
+  absent, at most 500 characters; `{title}` and `{type}` are filled in and escaped).
+- A Grafana schema newer than the import knows (42) converts with the note `schema_newer`. Data
+  source variables stay variables: a target on `$ds` keeps `datasourceId: "$ds"`, and only the
+  source the variable starts with needs a mapping. A mapping whose Kalzit kind does not fit the
+  query is refused for that query with the note `source_kind_mismatch` (`default_kind` for the
+  organization's default).
+
 ## Reasons
 
 | Reason | Params | When |
@@ -99,4 +126,5 @@ The organization's default data source is a setting outside the files: `PUT /dat
 ([data sources](datasources.md#default-data-source)) also works on a data source a set manages, and an
 apply does not set it (a source an apply prunes to the trash loses it, as any source in the trash).
 | `datasource.connection_failed` | | In `ApplyResult.warnings`: the connection test after the apply failed |
-| `dashboards.import_unreadable` | | `422 validation`: the Grafana JSON is not a dashboard the import reads |
+| `dashboards.import_unreadable` | `problem` and its own | `422 validation`: the Grafana JSON is not a dashboard the import reads. `problem` is `not_object`, `resource_kind` (`kind`), `schema_too_old` (`version`, `min`), `no_panels` or `model_check` (`detail`: the converted dashboard fails Kalzit's checks, a fault of the import) |
+| `dashboards.import_replace_invalid` | | `422 validation` on `replace`: the dashboard was not made by an import |

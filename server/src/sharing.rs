@@ -2185,7 +2185,10 @@ pub fn public_dashboard(
         variables: model
             .variables
             .iter()
-            .filter(|v| v.kind != VariableType::Constant)
+            // A hidden variable stays out of the public page as out of the bar.
+            .filter(|v| {
+                v.kind != VariableType::Constant && v.hide != Some(crate::dashboards::model::VariableHide::Variable)
+            })
             .map(|v| PublicVariable {
                 name: v.name.clone(),
                 kind: enum_text(&v.kind).unwrap_or_default(),

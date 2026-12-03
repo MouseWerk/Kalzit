@@ -21,6 +21,10 @@ export interface FakeProvisioningState {
   reports: Record<string, Record<string, unknown>>;
   /** Grafana uids the server knows, with the dashboard each names (`GET /dashboards/by-uid/{uid}`). */
   uids: Record<string, string>;
+  /** The earlier import of the same Grafana dashboard an import answers with, or null. */
+  previous: Record<string, unknown> | null;
+  /** When set, the import refuses every file as unreadable with these params. */
+  refusal: Record<string, string> | null;
   /** The bodies of import and unlock requests, for checking what was sent. */
   requests: { method: string; route: string; body: Record<string, unknown> }[];
 }
@@ -101,6 +105,8 @@ export function provisioningFake(_areas: FakeAreaStates): FakeArea<FakeProvision
     importedId: "d-imported",
     reports: {},
     uids: {},
+    previous: null,
+    refusal: null,
     requests: [],
   };
 
@@ -130,26 +136,43 @@ export function provisioningFake(_areas: FakeAreaStates): FakeArea<FakeProvision
     if (tail === "/dashboards/import/grafana" && method === "POST") {
       state.requests.push({ method, route, body });
       const dashboard = body.dashboard as Record<string, unknown> | null | undefined;
-      if (dashboard === null || typeof dashboard !== "object" || dashboard.panels === undefined) {
+      if (
+        state.refusal !== null ||
+        dashboard === null ||
+        typeof dashboard !== "object" ||
+        dashboard.panels === undefined
+      ) {
         return json(422, {
           error: {
             code: "validation",
             message: "the JSON is not a dashboard",
             reason: "dashboards.import_unreadable",
+            params: state.refusal ?? { problem: "no_panels" },
           },
         });
       }
       if (body.dryRun === true) {
-        return json(200, { report: state.report, model: {}, dashboard: null });
+        return json(200, {
+          report: state.report,
+          model: {},
+          dashboard: null,
+          previous: state.previous,
+        });
       }
-      state.reports[state.importedId] = {
+      const id = typeof body.replace === "string" ? body.replace : state.importedId;
+      state.reports[id] = {
         source: "grafana",
         sourceVersion: 39,
         report: state.report,
         createdAt: Date.now(),
         createdBy: "u1",
       };
-      return json(200, { report: state.report, model: {}, dashboard: { id: state.importedId } });
+      return json(200, {
+        report: state.report,
+        model: {},
+        dashboard: { id },
+        previous: state.previous,
+      });
     }
     const byUid = /^\/dashboards\/by-uid\/([^/]+)$/.exec(tail);
     if (byUid !== null && method === "GET") {

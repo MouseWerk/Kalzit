@@ -398,6 +398,18 @@ pub struct Variable {
     /// Switches: the value sent when off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub off_value: Option<String>,
+    /// What the variable bar leaves out: the label only, or the whole variable (its value still
+    /// applies). Absent shows both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hide: Option<VariableHide>,
+}
+
+/// What the variable bar hides of a variable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VariableHide {
+    Label,
+    Variable,
 }
 
 /// The order of a query variable's options.

@@ -9,7 +9,7 @@ import { emptyModel, type PanelModel } from "../dashboards/model";
 import { addDashboard } from "../dashboards/test/fakeDashboards";
 import { errorMessage } from "../dashboards/ui/errors";
 import { PG_ID } from "../datasources/test/fakeDatasources";
-import { readGrafana, suggestSource, withTitle } from "./grafana";
+import { kindOf, readGrafana, suggestSource, withTitle } from "./grafana";
 import { itemTitle, noteText } from "./ImportReport";
 import { noticeKey, parseNotice } from "./importNotice";
 import { isLocked } from "./Managed";
@@ -62,7 +62,8 @@ const GRAFANA = {
   templating: {
     list: [
       { name: "host", type: "query", datasource: { type: "prometheus", uid: DS_PROM } },
-      { name: "ds", type: "datasource" },
+      { name: "ds", type: "datasource", query: "prometheus", current: { value: "prom-b" } },
+      { name: "f", type: "adhoc", datasource: { type: "postgres", uid: "pg-filters" } },
     ],
   },
   annotations: { list: [{ builtIn: 1, name: "Annotations & Alerts" }] },
@@ -126,16 +127,105 @@ describe("reading a Grafana file", () => {
       schemaVersion: 39,
       panels: 5,
       rows: 1,
-      variables: 2,
+      variables: 3,
       annotations: 0,
     });
     expect(file.sources).toEqual([
       // An export's input: keyed as written, shown by its label; one use per panel and variable.
       { key: DS_PROM, label: "Prometheus Main", type: "prometheus", uses: 2, variable: false },
       { key: "pg-lager", label: "pg-lager", type: "postgres", uses: 2, variable: false },
-      // A variable that picks the source becomes a fixed one.
-      { key: DS_VARIABLE, label: DS_VARIABLE, type: "prometheus", uses: 1, variable: true },
+      // A data source variable stays one: its panels follow the pick and need no mapping, the
+      // source it starts with does. An ad hoc variable's source counts too.
+      { key: "prom-b", label: "prom-b", type: "prometheus", uses: 1, variable: false },
+      { key: "pg-filters", label: "pg-filters", type: "postgres", uses: 1, variable: false },
     ]);
+    expect(file.sources.some((source) => source.key === DS_VARIABLE)).toBe(false);
+  });
+
+  it("reads Grafana's v1 and v2 resources and library panels the file carries", () => {
+    const v1 = {
+      apiVersion: "dashboard.grafana.app/v1beta1",
+      kind: "Dashboard",
+      metadata: { name: "lager" },
+      spec: GRAFANA,
+    };
+    const fromV1 = readGrafana(JSON.stringify(v1));
+    if (typeof fromV1 === "string") throw new Error(fromV1);
+    expect(fromV1.title).toBe("Lager");
+    expect(withTitle(v1, "Neu")).toMatchObject({ kind: "Dashboard", spec: { title: "Neu" } });
+
+    const v2 = {
+      apiVersion: "dashboard.grafana.app/v2beta1",
+      kind: "Dashboard",
+      metadata: { name: "shop" },
+      spec: {
+        title: "Shop",
+        elements: {
+          "panel-1": {
+            kind: "Panel",
+            spec: {
+              vizConfig: { group: "timeseries" },
+              data: {
+                kind: "QueryGroup",
+                spec: {
+                  queries: [
+                    {
+                      kind: "PanelQuery",
+                      spec: {
+                        query: {
+                          kind: "DataQuery",
+                          group: "prometheus",
+                          datasource: { name: "prom" },
+                          spec: { expr: "up" },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+        layout: {
+          kind: "RowsLayout",
+          spec: { rows: [{ kind: "RowsLayoutRow", spec: { title: "A", layout: {} } }] },
+        },
+        variables: [],
+      },
+    };
+    const fromV2 = readGrafana(JSON.stringify(v2));
+    if (typeof fromV2 === "string") throw new Error(fromV2);
+    expect(fromV2).toMatchObject({ title: "Shop", panels: 1, rows: 1 });
+    expect(fromV2.sources).toEqual([
+      { key: "prom", label: "prom", type: "prometheus", uses: 1, variable: false },
+    ]);
+    // Other resources are no dashboards.
+    expect(readGrafana(JSON.stringify({ ...v1, kind: "Folder" }))).toBe("notDashboard");
+
+    // A library panel in `__elements` counts with its queries; one only referenced stays counted.
+    const shared = {
+      title: "Geteilt",
+      __elements: {
+        lib1: {
+          kind: 1,
+          uid: "lib1",
+          model: {
+            type: "stat",
+            datasource: { type: "postgres", uid: "pg-lager" },
+            targets: [{ refId: "A", rawSql: "SELECT 1" }],
+          },
+        },
+      },
+      panels: [
+        { id: 1, libraryPanel: { uid: "lib1", name: "Bestand" } },
+        { id: 2, libraryPanel: { uid: "gone", name: "Fehlt" } },
+      ],
+    };
+    const library = readGrafana(JSON.stringify(shared));
+    if (typeof library === "string") throw new Error(library);
+    expect(library.libraryPanels).toBe(1);
+    expect(library.sources.map((source) => source.key)).toEqual(["pg-lager"]);
+    expect(kindOf("grafana-opensearch-datasource")).toBe("elasticsearch");
   });
 
   it("reads a wrapped export and renames the dashboard inside it", () => {
@@ -546,8 +636,10 @@ describe("the Grafana import", () => {
     expect(document.activeElement).toBe(heading);
     expect(within(steps).getByText("File").closest("li")?.textContent).toContain("done");
     expect(screen.getByRole("row", { name: /Prometheus Main/ })).toBeTruthy();
-    expect(screen.getByRole("row", { name: /\$\{ds\}/ }).textContent).toMatch(
-      /no fitting source|is left out|becomes fixed|proposed/,
+    // The data source variable keeps choosing; only the source it starts with is mapped.
+    expect(screen.queryByRole("row", { name: /\$\{ds\}/ })).toBeNull();
+    expect(screen.getByRole("row", { name: /prom-b/ }).textContent).toMatch(
+      /no fitting source|is left out|proposed/,
     );
     expect(server.areas.provisioning.requests).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "See what changes" }));
@@ -575,12 +667,112 @@ describe("the Grafana import", () => {
     await user.click(screen.getByRole("button", { name: "Import" }));
     await waitFor(() => expect(location().pathname).toBe("/dashboards/d-imported"));
     expect(server.areas.provisioning.requests.at(-1)?.body.dryRun).toBe(false);
+    // Skipped panels leave a note in the language of the person importing.
+    expect(server.areas.provisioning.requests.at(-1)?.body.placeholder).toBe(
+      t("provisioning.import.placeholder"),
+    );
     // The new dashboard keeps a line that leads to the report, until it is put away.
     expect(parseNotice(window.localStorage.getItem(noticeKey("d-imported")))).toMatchObject({
       converted: 1,
       approximated: 1,
       skipped: 1,
     });
+  });
+
+  async function toReport(user: Awaited<ReturnType<typeof openAdmin>>["user"]) {
+    await user.click(await screen.findByRole("radio", { name: "Paste JSON" }));
+    const json = screen.getByRole("textbox", { name: "JSON text" });
+    await user.click(json);
+    await user.paste(JSON.stringify(GRAFANA));
+    await user.click(screen.getByRole("button", { name: "Read JSON" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(await screen.findByRole("button", { name: "See what changes" }));
+  }
+
+  it("offers to replace an earlier import of the same dashboard, or to add a copy", async () => {
+    const { user, server, location } = await openAdmin("/dashboards/import/grafana", {
+      permissions: ADMIN,
+      setupServer: (server) => {
+        server.areas.provisioning.previous = {
+          dashboardId: "d-old",
+          title: "Lager alt",
+          folderId: null,
+          version: 3,
+          importedAt: 1,
+          canReplace: true,
+        };
+      },
+    });
+    await toReport(user);
+    const again = await screen.findByRole("group", { name: "Already imported as “Lager alt”" });
+    const replace = within(again).getByRole("radio", { name: /^Replace it/ }) as HTMLInputElement;
+    expect(replace.checked).toBe(true);
+    expect(screen.getByText("Panels in the new version of “Lager alt”: 2")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    await waitFor(() => expect(location().pathname).toBe("/dashboards/d-old"));
+    expect(server.areas.provisioning.requests.at(-1)?.body.replace).toBe("d-old");
+  });
+
+  it("imports a copy when asked", async () => {
+    const previous = {
+      dashboardId: "d-old",
+      title: "Lager alt",
+      folderId: null,
+      version: 3,
+      importedAt: 1,
+      canReplace: true,
+    };
+    const { user, server, location } = await openAdmin("/dashboards/import/grafana", {
+      permissions: ADMIN,
+      setupServer: (server) => {
+        server.areas.provisioning.previous = previous;
+      },
+    });
+    await toReport(user);
+    await user.click(await screen.findByRole("radio", { name: /^Import as a copy/ }));
+    await user.click(screen.getByRole("button", { name: "Import" }));
+    await waitFor(() => expect(location().pathname).toBe("/dashboards/d-imported"));
+    expect(server.areas.provisioning.requests.at(-1)?.body.replace).toBeUndefined();
+  });
+
+  it("makes a copy when the earlier import may not be changed", async () => {
+    const { user } = await openAdmin("/dashboards/import/grafana", {
+      permissions: ADMIN,
+      setupServer: (server) => {
+        server.areas.provisioning.previous = {
+          dashboardId: "d-old",
+          title: "Lager alt",
+          folderId: null,
+          version: 3,
+          importedAt: 1,
+          canReplace: false,
+        };
+      },
+    });
+    await toReport(user);
+    expect(await screen.findByText(t("provisioning.import.againCopyOnly"))).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /^Replace it/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Import" })).toBeTruthy();
+  });
+
+  it("says why the server could not read the file", async () => {
+    const { user, server } = await openAdmin("/dashboards/import/grafana", {
+      permissions: ADMIN,
+      setupServer: (server) => {
+        server.areas.provisioning.refusal = {
+          problem: "schema_too_old",
+          version: "4",
+          min: "6",
+        };
+      },
+    });
+    await toReport(user);
+    expect(
+      await screen.findByText(
+        t("provisioning.import.problem.schema_too_old", { version: "4", min: "6" }),
+      ),
+    ).toBeTruthy();
+    expect(server.areas.provisioning.requests.at(-1)?.body.dryRun).toBe(true);
   });
 
   it("shows the line on the imported dashboard, which leads to the kept report", async () => {

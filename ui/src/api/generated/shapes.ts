@@ -984,7 +984,27 @@ export type GrafanaImportRequest = { dashboard: unknown, datasources: { [key in 
 /**
  * Converts and reports without saving.
  */
-dryRun: boolean, };
+dryRun: boolean, 
+/**
+ * Saves the import as a new version of this dashboard (an earlier import of the same
+ * Grafana dashboard) instead of a new dashboard; it keeps its id, folder, links and shares.
+ */
+replace?: string, 
+/**
+ * The text of the panel left where a skipped panel was, in the caller's language, with
+ * `{title}` and `{type}` (`grafana::ConvertOptions`); English when absent.
+ */
+placeholder?: string, };
+
+export type PreviousImport = { dashboardId: string, title: string, 
+/**
+ * The folder as the caller sees it; `null` at the top level or when hidden from them.
+ */
+folderId: string | null, version: number, importedAt: number, 
+/**
+ * Whether the caller may replace it (`dashboards:write` on it, not managed by files).
+ */
+canReplace: boolean, };
 
 export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
 

@@ -9,28 +9,48 @@ data sources and other Grafana content are not imported.
 
 ## What is read
 
-- The classic dashboard JSON, `schemaVersion` 6 to 41: the old layout with `rows` and widths in
-  twelfths (before 16) is laid out on the 24-column grid, the `gridPos` layout is taken over as
-  it is. An export that wraps the dashboard (`{ "dashboard": ..., "meta": ... }`) works too.
-  Grafana's newer schema (v2, `elements` and `layouts`) is refused with a message; export the
-  dashboard as classic JSON in Grafana instead.
+- The classic dashboard JSON from `schemaVersion` 6 on (42 is Grafana 13's; a newer one is read
+  and the report says so): the old layout with `rows` and widths in twelfths (before 16) is laid
+  out on the 24-column grid, the `gridPos` layout is taken over as it is. An export that wraps
+  the dashboard (`{ "dashboard": ..., "meta": ... }`) works too, and so do Grafana 12 and 13's
+  "Export as code" resources: the v1 resource (the classic JSON in `spec`) and the v2 resource
+  (`elements` and `layout`, Grafana 13's default). From v2, grid and rows layouts are taken over,
+  tabs become rows one after the other and the automatic grid is laid out in fixed columns; the
+  report says so.
 - **Panels** with a Kalzit counterpart: time series (also the old graph panel), stat (also the
   old singlestat), gauge, bar gauge, table (also the old table), pie chart, bar chart, heatmap,
   histogram, XY chart (its first series mapping: X, Y, size and colour fields, points or lines),
   trend (with its X field), state timeline, status history, text, node graph (as a network
-  panel) and geomap (as a map). Other panel types and library panels are skipped, and skipped
-  panels are left out, not kept as empty places. A panel none of whose queries could be
-  converted is skipped too.
+  panel), geomap (as a map), logs (as a documents panel) and traces (as a trace panel). A panel
+  none of whose queries could be converted is skipped, and one that lost some of its queries is
+  approximated. A skipped panel leaves a text panel in its place that names it and points to the
+  report, so the layout keeps its gaps visible.
+- **Library panels**: an export made with "Export for sharing externally" carries them
+  (`__elements`); they become normal panels of the dashboard, and the report says so. A library
+  panel the file only refers to is skipped and leaves a text panel. Copies a repeat saved in the
+  file are left out: Kalzit repeats the panel itself.
 - **Geomap**: marker layers become point layers with their place (coordinates, geohash or a
   country code lookup), size field, sizes and query; the base map becomes the bundled outlines.
   Heatmap, route, GeoJSON and other layers, lookup lists other than countries and a fixed view
   are named in the report.
 - **Queries** for Prometheus (PromQL), Loki (LogQL), PostgreSQL, MySQL, SQL Server, SQLite and
   ClickHouse (the SQL text; `$__timeFilter`, `$__timeFrom`, `$__timeTo` and `$__interval` work in
-  Kalzit, other macros are reported), Elasticsearch (the Lucene query; aggregations are reported)
-  and InfluxDB (InfluxQL or Flux text). Queries made with Grafana's query builders without text
-  are skipped. `[[name]]` becomes `$name`; formats such as `${name:csv}` are dropped, since Kalzit
-  binds variable values as parameters.
+  Kalzit, other macros are reported), Elasticsearch and OpenSearch (the Lucene query; a date
+  histogram with a terms bucket and average, sum, min, max, unique count or count becomes the
+  same aggregation, others are reported), InfluxDB (InfluxQL or Flux text), Tempo (TraceQL or a
+  trace id) and Jaeger (service and operation, or a trace id). Queries made with Grafana's query
+  builders without text are skipped. `[[name]]` becomes `$name`; formats such as `${name:csv}`
+  are dropped, since Kalzit binds variable values as parameters. A SQL variable Grafana needs in
+  quotes (`host = '$host'`) loses them, since a bound value needs none; a quoted text around a
+  variable (`'%$host%'`) becomes a concatenation, and the report names each change. A SQL time
+  series answer in the long form becomes one series per metric through a Pivot step.
+- **PromQL and LogQL**: a variable outside a quoted label value (`[$interval]`, `topk($n, ...)`,
+  `offset $shift`) runs only from an interval, constant or custom variable whose values are all
+  durations or numbers; the report names every such place. `$__range_s`, `$__range_ms` and
+  `$__auto` work in Kalzit; other macros are reported.
+- **Data sources**: a mapping must fit the query. A query for another kind (PromQL on a SQL
+  source, for example) is skipped with the reason, also when Grafana's default source becomes
+  the organization's default of another kind.
 - **Variables**: custom, query (with the query in the mapped source's language), constant,
   textbox and interval, with "All" (`includeAll`, its custom value and a saved selection of
   "All"), typed values (`allowCustomValue`), and for query variables the regex, the sort order
@@ -40,7 +60,10 @@ data sources and other Grafana content are not imported.
   `query_result(...)` become Kalzit's helper forms (one that cannot be read is skipped and
   reported); on other sources they are skipped. **Data source** variables keep their type of
   source and regex, with a mapped source of that type as the default (the current pick when it
-  is mapped). **Ad hoc** variables keep their source, if it can apply filters, and those of their
+  is mapped); panels on `${ds}` follow the variable, so only the source it starts with needs a
+  mapping. A stored value that is not among a variable's values is replaced by its first value,
+  and the report says so. Hidden variables (Grafana's `hide`) stay hidden: the label only, or the
+  whole variable, whose value still applies. **Ad hoc** variables keep their source, if it can apply filters, and those of their
   filters whose comparison the source applies: `=`, `!=`, `=~` and `!~` for Prometheus and Loki,
   all of these plus `<` and `>` for Elasticsearch, `=`, `!=`, `<` and `>` for SQL sources. A
   dashboard holds at most 20 filters over all its ad hoc variables. Filters left out are counted
@@ -55,7 +78,10 @@ data sources and other Grafana content are not imported.
   shows it, so an imported panel holds nothing its options do not show.
 - **Transformations** that have a Kalzit step: organize (arrange and rename fields), filter fields
   by name, filter data by values (filter rows), limit, convert field type, reduce, merge (as stack
-  tables: rows with equal values are not combined) and series to rows. Steps that work on one
+  tables: rows with equal values are not combined), series to rows, add field from calculation
+  (binary operations and row sums, means, minimums and maximums, as a Calculate step), join by
+  field (as Join steps), group by (as a Group step) and sort by (as a Sort step). A step driven by
+  a variable is left out and reported, since Kalzit steps take fixed names and numbers. Steps that work on one
   table work on the first query until a merge or series to rows put the queries together; the
   report says so. Other transformations, calculations and conditions without a counterpart are
   left out and reported. A name pattern without slashes matches the whole name, as in Grafana. A
@@ -90,19 +116,29 @@ through the same checks as every save, including the right to query each mapped 
 
 ## In the interface
 
-**Dashboards > Import from Grafana** leads through three steps. First the file: upload it or
+**Dashboards > Import from Grafana** leads through four steps; the last, Done, opens the dashboard. First the file: upload it or
 paste its JSON, name the dashboard and choose its folder. Then the data sources: each one the
 file names gets one of Kalzit's, proposed by name and kind (Grafana's default source: the
 organization's [default data source](data-sources.md#default-data-source)), or is left out, which skips its
 panels. Last the report, before anything exists; **Import** creates the dashboard and opens it
 with a line that leads back to the report (the dashboard's address with `/import-report`).
+When the file cannot be read, the first step says why: another kind of Grafana resource, a
+schema that is too old, or a fault of the import itself.
+
+Importing the same Grafana dashboard again (the same `uid`) shows the earlier import in the
+report step, with the choice **Replace it** (a new version of that dashboard, which keeps its
+links, shares and history; the default when you may change it) or **Import as a copy**.
 
 ## From the command line
 
 ```text
 kalzit provision import-grafana lager.json --server https://kalzit.example.com --org ID \
-  --map '${DS_LAGER}=0199...' --map prom-uid=0199... [--folder-id ID] [--dry-run] [--output json]
+  --map '${DS_LAGER}=0199...' --map prom-uid=0199... [--folder-id ID | --replace DASHBOARD_ID] \
+  [--dry-run] [--output json]
 ```
+
+`--replace` saves the import as a new version of an earlier import of the same dashboard; the
+command names such an earlier import when it finds one.
 
 `kalzit import grafana` is the same command. `--map` maps a Grafana data source to the id of a Kalzit data source: by its uid, its name, the
 `${DS_X}` input of an export, or `default` for panels without one (left out, `default` is the
@@ -112,8 +148,9 @@ the report without saving. The token comes from `KALZIT_API_TOKEN`, as for
 `datasources:query` on the mapped sources.
 
 The API route is `POST /api/orgs/{orgId}/dashboards/import/grafana` with
-`{ dashboard, datasources: { <grafana>: <kalzit id> }, folderId?, dryRun? }`; it answers the
-report, the converted model and the saved dashboard.
+`{ dashboard, datasources: { <grafana>: <kalzit id> }, folderId?, dryRun?, replace?, placeholder? }`;
+it answers the report, the converted model, the saved dashboard and the earlier import, if any
+([API](../api/provisioning.md#grafana-import)).
 
 To keep an imported dashboard as code, export it with `kalzit provision export` afterwards.
 
