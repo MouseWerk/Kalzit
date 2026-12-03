@@ -36,8 +36,10 @@ const PATHS = {
   sidebar: "M6 4.5L18 4.5L19.5 6L19.5 18L18 19.5L6 19.5L4.5 18L4.5 6zM9.5 4.5v15",
   star: "M12 3.5l2.6 5.3 5.9.85-4.25 4.15 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.65l5.9-.85z",
   starFilled: "M12 3.5l2.6 5.3 5.9.85-4.25 4.15 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.65l5.9-.85z",
-  // Shafts on pixel centers at 16 px (11.25 units), so they stay crisp.
-  plus: "M11.25 5v14M5 11.25h14",
+  // Both shafts cross at the middle of their arms and at the centre the quarter turn rotates
+  // around (12,12): a cross off its centre (shafts at 11.25 on arms from 5 to 19) looked
+  // lopsided and jumped sideways as it turned.
+  plus: "M12 5v14M5 12h14",
   // A push pin: the head, the collar and the needle.
   pin: "M9 4h6M10 4v5.5L7 13h10l-3-3.5V4M12 13v7",
   arrowUp: "M12 19V5M6 11l6-6 6 6",
@@ -283,7 +285,6 @@ const SMALL: Partial<Record<IconName, string>> = {
   chevronDown: "M6 9.5l6 6 6-6",
   chevronUp: "M6 14.5l6-6 6 6",
   close: "M6.5 6.5l11 11M17.5 6.5l-11 11",
-  plus: "M11 5v14M5 11h14",
   minus: "M5 12h14",
   arrowUp: "M12 19V5M6 11l6-6 6 6",
   arrowDown: "M12 5v14M6 13l6 6 6-6",

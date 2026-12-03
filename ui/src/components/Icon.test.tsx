@@ -186,6 +186,24 @@ describe("the icon set", () => {
     expect(offCenter).toEqual([]);
   });
 
+  it("turns each quarter-turn icon about its own centre, so it does not jump as it turns", () => {
+    // The motion rotates about 12,12 (components.css); every stroke of a cross must be centred
+    // there, or the cross is lopsided at rest and shifts while it turns (the plus at 11.25).
+    const quarter = ICON_NAMES.filter((name) => iconMotion(name)?.motion === "quarter");
+    expect(quarter).toContain("plus");
+    const lopsided = quarter.flatMap((name) =>
+      [iconPath(name), iconSmallPath(name)].flatMap((d) =>
+        d === undefined
+          ? []
+          : subpaths(d).flatMap((part) => {
+              const b = box(part);
+              return Math.abs(b.cx - 12) > 0.01 || Math.abs(b.cy - 12) > 0.01 ? [`${name} ${part}`] : [];
+            }),
+      ),
+    );
+    expect(lopsided).toEqual([]);
+  });
+
   it("draws each picture once (the filled star is the outlined one, filled)", () => {
     const seen = new Map<string, string>();
     const duplicates: string[] = [];
