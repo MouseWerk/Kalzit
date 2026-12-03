@@ -210,7 +210,8 @@ liefert die Form, die ihr Datenmodell hat; relationale und Zeitreihen-Quellen si
   - *Organisations-Ebene*: Eigentümer, Admin, Bearbeiter, Betrachter als feste Rollen, dazu
     **eigene Rollen** aus feingranularen Rechten.
 - **Reichweite des Server-Admins** (Entscheidung des Owners vom 03.12.2026, ab 0.8.4; Board
-  `Access084.dc.html`, Audit `docs/quality/rights/audit-2026-12-03.md`):
+  `Access084.dc.html`, am 03.12.2026 mit allen Empfehlungen freigegeben, Entscheidungen D1 bis
+  D15; Audit `docs/quality/rights/audit-2026-12-03.md`):
   - Ein Server-Admin hat in **jeder** Organisation vollen Zugriff, ohne ihr beizutreten:
     Einstellungen, Mitglieder, Teams, Rollen, Dashboards, Datenquellen und Daten, eingeschränkte
     Ordner und Team-Bereiche eingeschlossen, ebenso das Löschen der Organisation (mit getipptem
@@ -221,18 +222,50 @@ liefert die Form, die ihr Datenmodell hat; relationale und Zeitreihen-Quellen si
     entfernen. Ist ein Server-Admin zusätzlich Mitglied, lässt sich diese Mitgliedschaft ändern
     wie jede andere; der volle Zugriff hängt nicht an ihr, und Gruppen-Zuordnungen fassen sie
     nicht an.
-  - Er gilt nur für angemeldete Sitzungen, nie für API-Tokens oder Dienstkonten.
-  - In der Oberfläche: Verwaltung > Server > Organisationen mit Detailseite je Organisation,
-    "Organisation öffnen" und "Alle Organisationen" im Organisationswechsler. Solange jemand so
-    arbeitet, steht ein ruhiger, dauerhafter Hinweis "Server-Admin-Zugriff" da.
-  - Jede Handlung über diesen Zugriff steht im Audit-Log der betroffenen Organisation, markiert
-    mit "als Server-Admin"; das Öffnen einer Organisation einmal je Sitzung, das Lesen von Daten
-    höchstens alle 10 Minuten. Vergabe und Entzug der Server-Admin-Rolle sind eigene Einträge im
-    Audit-Log des Servers.
+  - Er gilt nur für angemeldete Sitzungen, nie für API-Tokens oder Dienstkonten, und verlangt
+    immer einen zweiten Faktor; die Anmelderegeln der Organisation gelten nicht zusätzlich (D5).
+  - In der Oberfläche an beiden Stellen (D11): Verwaltung > Server > Organisationen mit
+    Detailseite je Organisation (Mitglieder, Teams, Rollen, Einstellungen, Kontingente,
+    Audit-Log, Löschen), und "Organisation öffnen" sowie "Alle Organisationen" im
+    Organisationswechsler für die Arbeit in der Organisation.
+  - Der Hinweis (D14): Solange jemand so arbeitet, steht unter der Kopfleiste ein ruhiges Band
+    "Server-Admin-Zugriff", ohne Akzentfarbe. Es lässt sich zu einem Feld in der Kopfleiste
+    einklappen, aber nicht abschalten.
+  - Audit: Jede Änderung über diesen Zugriff steht einzeln im Audit-Log der betroffenen
+    Organisation, markiert mit "als Server-Admin" und dort filterbar; das Öffnen einer
+    Organisation einmal je Sitzung und Organisation, das Lesen von Daten höchstens alle
+    10 Minuten. Vergabe und Entzug der Server-Admin-Rolle sind eigene Einträge im Audit-Log des
+    Servers, mit Mail an die anderen Server-Admins.
   - "Warum darf ich das?" nennt "Server-Admin" als Quelle.
-  - Offene Einzelfragen (zweiter Faktor für diesen Zugriff, was mit dort angelegten Berichten,
-    Links und Alert-Regeln geschieht, direktes Hinzufügen vorhandener Konten) stehen als D3 bis
-    D15 im Board und gelten erst nach der Freigabe.
+  - Was über diesen Zugriff angelegt wird (Berichte, öffentliche Links, Schnappschüsse,
+    Alert-Regeln), läuft, solange die Person Server-Admin und nicht gesperrt ist, und ruht
+    danach wie bei verlorenen Rechten; am Eintrag steht "erstellt durch Server-Admin" (D12).
+  - Ein Server-Admin setzt ein vorhandenes Konto direkt in eine weitere Organisation, mit der
+    Herkunft "vom Server-Admin hinzugefügt"; die Anmelderegeln der Organisation gelten beim
+    Betreten, die Person bekommt eine Mail (D4).
+- **Organisationen löschen**: Server-Admins und Eigentümer, mit getipptem Namen und frischer
+  Bestätigung des zweiten Faktors (höchstens 10 Minuten alt). Die Organisation ruht 30 Tage im
+  Papierkorb (Vorgabe, einstellbar) und wird dann endgültig entfernt. Auch die letzte
+  Organisation darf gelöscht werden (D3). Organisationen legen nur Server-Admins an (D10).
+- **Kontingente je Organisation**: Mitglieder, Dashboards, Datenquellen, Dienstkonten,
+  API-Tokens. Vorgabe des Servers 100, 500, 25, 10 und ohne Grenze; der Server-Admin setzt sie je
+  Organisation, Organisationen dürfen nur senken.
+- **Mitglieder und Teams lesen** (D6): Wer `users:read` oder `teams:read` hat, aber nicht
+  verwalten darf, bekommt Leseseiten außerhalb der Verwaltung, erreichbar über das Menü der
+  Organisation.
+- **Team-Admin** (D13) ersetzt den "Betreuer": Mitglieder, Name und Einstellungen des Teams,
+  Inhalt des Team-Bereichs und Team-Rollen bis zu den eigenen Rechten. Das ist der Bereich "ein
+  Team" des Rechte-Katalogs; einzeln auf ein Team begrenzbare Rechte gibt es nicht.
+- **Gruppen je Team** (D7): Org-Admins verknüpfen ein Team mit Gruppen der Anbieter, die der
+  Server-Admin für die Organisation freigegeben hat; nur ins Team, nie in eine Rolle der
+  Organisation.
+- **Von Hand geht vor Gruppe** (D15): Entfernt oder stuft eine Organisation jemanden von Hand
+  herab, bleibt das, bis sich die Gruppenzugehörigkeit ändert. "IdP entscheidet" bleibt gesperrt
+  und verwaltet nur Mitgliedschaften, die es selbst angelegt hat.
+- **SCIM und Tokens**: Ein SCIM-Token arbeitet weiter, wenn sein Ersteller kein Admin mehr ist;
+  die Karte nennt den Ersteller, Admins und Eigentümer bekommen eine Mail (D8). API-Tokens ändern
+  keine Rechte, außer das Dienstkonto hat `rights:automate`; Provisioning bleibt der Weg dafür
+  (D9).
 - **Rechte-Katalog** (Aktion:Ressource, mit Bereich): `dashboards:read|write|delete|share|public`,
   `folders:read|write|permissions`, `datasources:query|read|write|permissions`,
   `analyses:read|write`, `data:export`, `teams:read|write|members`, `users:read|invite|write`,
