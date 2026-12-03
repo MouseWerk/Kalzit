@@ -4,6 +4,15 @@ import type { Me } from "../api/auth";
 import { BrandMark } from "../appearance/BrandMark";
 import { useBrand } from "../appearance/brand";
 import { Icon } from "../components/Icon";
+import {
+  Menu,
+  MenuAccount,
+  MenuGroup,
+  MenuItem,
+  MenuItemContent,
+  MenuSeparator,
+  menuItemClass,
+} from "../components/Menu";
 import { type MessageKey, useI18n } from "../i18n/i18n";
 import { setTeamContext, teamContextQuery, useTeamContext } from "../org/teamContext";
 import { currentOrgOf, switchOrg, useOrgPermissions } from "../org/useOrg";
@@ -131,99 +140,74 @@ export function OrgSwitcher({ me, rail }: { me: Me; rail: boolean }) {
         <Icon name="chevronUpDown" className="org-switcher__chevron" />
       </button>
       {menu.open ? (
-        <div
+        <Menu
           ref={menu.menuRef}
           id={menu.menuId}
-          role="menu"
-          aria-label={t("shell.org.menu")}
-          className="menu menu--down"
+          label={t("shell.org.menu")}
+          className="menu--down"
           onKeyDown={menu.onMenuKeyDown}
         >
-          <div className="menu__account">
-            <span className="menu__account-name">{name}</span>
-            {roleName === null ? null : (
-              <span className="menu__account-email">{t("shell.org.role", { role: roleName })}</span>
-            )}
-          </div>
-          <hr className="menu__separator" />
+          <MenuAccount
+            name={name}
+            detail={roleName === null ? null : t("shell.org.role", { role: roleName })}
+          />
+          <MenuSeparator />
           {others ? (
-            // biome-ignore lint/a11y/useSemanticElements: a fieldset is not allowed inside role="menu"; the ARIA menu pattern groups radio items with role="group".
-            <div role="group" aria-labelledby={`${menu.menuId}-orgs`} className="menu__group">
-              <div className="menu__label" id={`${menu.menuId}-orgs`}>
-                {t("shell.org.switch")}
-              </div>
+            <MenuGroup labelId={`${menu.menuId}-orgs`} label={t("shell.org.switch")}>
               {me.orgs.map((option) => (
-                <button
+                <MenuItem
                   key={option.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={option.id === org?.id}
-                  tabIndex={-1}
-                  className="menu__item"
-                  onClick={() => {
+                  kind="radio"
+                  checked={option.id === org?.id}
+                  label={option.name}
+                  truncate
+                  onSelect={() => {
                     menu.closeMenu(true);
                     if (option.id !== org?.id) void switchTo(option.id);
                   }}
-                >
-                  <Icon name="check" className="menu__check" />
-                  <span className="truncate" title={option.name}>
-                    {option.name}
-                  </span>
-                </button>
+                />
               ))}
-            </div>
+            </MenuGroup>
           ) : null}
           {switchesTeams ? (
             <>
-              {others ? <hr className="menu__separator" /> : null}
-              {/* biome-ignore lint/a11y/useSemanticElements: a fieldset is not allowed inside role="menu"; the ARIA menu pattern groups radio items with role="group". */}
-              <div role="group" aria-labelledby={`${menu.menuId}-teams`} className="menu__group">
-                <div className="menu__label" id={`${menu.menuId}-teams`}>
-                  {t("shell.org.team.label")}
-                </div>
+              {others ? <MenuSeparator /> : null}
+              <MenuGroup labelId={`${menu.menuId}-teams`} label={t("shell.org.team.label")}>
                 {[
                   ...context.teams.map((option) => ({ id: option.id, name: option.name })),
                   null,
                 ].map((option) => (
-                  <button
+                  <MenuItem
                     key={option?.id ?? "all"}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={(option?.id ?? null) === context.teamId}
-                    tabIndex={-1}
-                    className="menu__item"
-                    onClick={() => {
+                    kind="radio"
+                    checked={(option?.id ?? null) === context.teamId}
+                    label={option?.name ?? t("shell.org.team.allAreas")}
+                    truncate
+                    onSelect={() => {
                       menu.closeMenu(true);
                       if ((option?.id ?? null) !== context.teamId) {
                         chooseTeam.mutate(option?.id ?? null);
                       }
                     }}
-                  >
-                    <Icon name="check" className="menu__check" />
-                    <span className="truncate" title={option?.name ?? t("shell.org.team.allAreas")}>
-                      {option?.name ?? t("shell.org.team.allAreas")}
-                    </span>
-                  </button>
+                  />
                 ))}
-              </div>
+              </MenuGroup>
             </>
           ) : null}
-          {(others || switchesTeams) && links.length > 0 ? (
-            <hr className="menu__separator" />
-          ) : null}
+          {(others || switchesTeams) && links.length > 0 ? <MenuSeparator /> : null}
           {links.map((link) => (
             <Link
               key={link.to}
               to={link.to}
               role="menuitem"
               tabIndex={-1}
-              className="menu__item"
+              className={menuItemClass()}
               onClick={() => menu.closeMenu(true)}
             >
-              {t(link.label)}
+              <MenuItemContent label={t(link.label)} />
             </Link>
           ))}
-        </div>
+        </Menu>
       ) : null}
     </div>
   );

@@ -10,7 +10,10 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "../components/Button";
+import { NativeSelect } from "../components/Field";
 import { Icon } from "../components/Icon";
+import { IconButton } from "../components/IconButton";
 import { type Language, useI18n } from "../i18n/i18n";
 import { useEscapeLayer } from "../lib/layers";
 import { Keys } from "../shortcuts/Keys";
@@ -391,15 +394,7 @@ export function ShortcutsHelp({ onClose }: { onClose: () => void }) {
             <h2 id={titleId} className="shortcuts-help__title">
               {t("shortcuts.title")}
             </h2>
-            <button
-              type="button"
-              className="button button--ghost icon-button"
-              aria-label={t("shortcuts.close")}
-              title={t("shortcuts.close")}
-              onClick={onClose}
-            >
-              <Icon name="close" />
-            </button>
+            <IconButton icon="close" label={t("shortcuts.close")} onClick={onClose} />
           </div>
           <div className="shortcuts-help__search">
             <Icon name="search" />
@@ -451,10 +446,9 @@ export function ShortcutsHelp({ onClose }: { onClose: () => void }) {
                 </Fragment>
               ))}
             </ul>
-            <label className="shortcuts-help__pick">
-              <span className="visually-hidden">{t("shortcuts.area")}</span>
-              <select
-                className="select"
+            <div className="shortcuts-help__pick">
+              <NativeSelect
+                aria-label={t("shortcuts.area")}
                 value={shownCurrent ?? ""}
                 onChange={(event) => jumpTo(event.currentTarget.value)}
               >
@@ -465,8 +459,8 @@ export function ShortcutsHelp({ onClose }: { onClose: () => void }) {
                       : t(group.area.title)}
                   </option>
                 ))}
-              </select>
-            </label>
+              </NativeSelect>
+            </div>
           </nav>
           <section
             ref={listRef}
@@ -480,25 +474,22 @@ export function ShortcutsHelp({ onClose }: { onClose: () => void }) {
                 <p className="shortcuts-help__empty-title">{t("shortcuts.none", { query })}</p>
                 <p>{t("shortcuts.noneText")}</p>
                 <div className="shortcuts-help__empty-actions">
-                  <button
-                    type="button"
-                    className="button button--secondary"
+                  <Button
                     onClick={() => {
                       setQuery("");
                       searchRef.current?.focus();
                     }}
                   >
                     {t("shortcuts.clearSearch")}
-                  </button>
-                  <button
-                    type="button"
-                    className="button button--ghost"
+                  </Button>
+                  <Button
+                    variant="ghost"
                     aria-keyshortcuts={shortcutAria("palette.open")}
                     onClick={() => setOverlay("palette")}
                   >
                     {t("shortcuts.searchPalette")}
                     <Keys id="palette.open" />
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : (

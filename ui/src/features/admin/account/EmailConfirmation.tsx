@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { expectShape, request } from "../../../api/client";
+import { Button } from "../../../components/Button";
 import { useI18n } from "../../../i18n/i18n";
 import { errorReason, reasonText } from "../../datasources/reasons";
 import { errorText } from "../errors";
@@ -35,16 +36,14 @@ export function EmailConfirmation({ email }: { email: string }) {
     <div className="field">
       <p className="field__hint">{t("admin.account.unconfirmed")}</p>
       <div>
-        <button
-          type="button"
-          className="button button--secondary"
+        <Button
           aria-disabled={send.isPending}
           onClick={() => {
             if (!send.isPending) send.mutate();
           }}
         >
           {t("admin.account.confirmSend")}
-        </button>
+        </Button>
       </div>
       <p className={send.error === null ? "field__hint" : "field__error"} role="status">
         {status}

@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { Icon } from "../../../components/Icon";
+import { Button } from "../../../components/Button";
+import { Notice as KitNotice } from "../../../components/Notice";
 import { useI18n } from "../../../i18n/i18n";
 import { dismissToast, showToast } from "../../../lib/toasts";
 import "../admin.css";
@@ -77,26 +78,32 @@ export function Notice({
   }
   const body =
     notice === null ? null : (
-      <div className={notice.error === true ? "notice notice--danger" : "notice"}>
-        <Icon name={notice.error === true ? "alert" : "check"} play />
-        <div className="admin-notice__text">{notice.message}</div>
-        {notice.undo === undefined ? null : (
-          <button
-            type="button"
-            className="admin-link-button"
-            onClick={() => {
-              const undo = notice.undo;
-              onDismiss();
-              undo?.();
-            }}
-          >
-            {t("common.undo")}
-          </button>
-        )}
-        <button type="button" className="admin-link-button" onClick={onDismiss}>
-          {t("common.dismiss")}
-        </button>
-      </div>
+      <KitNotice
+        tone={notice.error === true ? "danger" : "info"}
+        icon={notice.error === true ? "alert" : "check"}
+        playIcon
+        actions={
+          <>
+            {notice.undo === undefined ? null : (
+              <Button
+                variant="link"
+                onClick={() => {
+                  const undo = notice.undo;
+                  onDismiss();
+                  undo?.();
+                }}
+              >
+                {t("common.undo")}
+              </Button>
+            )}
+            <Button variant="link" onClick={onDismiss}>
+              {t("common.dismiss")}
+            </Button>
+          </>
+        }
+      >
+        {notice.message}
+      </KitNotice>
     );
   return (
     <div className="admin-notice">

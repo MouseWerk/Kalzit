@@ -1,4 +1,5 @@
 import { type ReactNode, type Ref, useId, useState } from "react";
+import { Button, LinkButton } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
@@ -84,9 +85,7 @@ export function QrImage({ setup }: { setup: TotpSetup }) {
 function CopyButton({ text, label, done }: { text: string; label: string; done: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <button
-      type="button"
-      className="button button--secondary"
+    <Button
       onClick={() => {
         void navigator.clipboard?.writeText(text).then(() => {
           setCopied(true);
@@ -96,7 +95,7 @@ function CopyButton({ text, label, done }: { text: string; label: string; done: 
     >
       <Icon name={copied ? "check" : "copy"} />
       <span aria-live="polite">{copied ? done : label}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -144,9 +143,9 @@ export function TotpSetupPanel({
           done={t("security.totp.copied")}
         />
         {/* On a phone the app can take the key straight from the link. */}
-        <a className="button button--ghost" href={setup.uri}>
+        <LinkButton variant="ghost" href={setup.uri}>
           {t("security.totp.open")}
-        </a>
+        </LinkButton>
       </div>
       <p className="totp-setup__step">{t("security.totp.codeStep")}</p>
       <CodeField
@@ -207,22 +206,16 @@ export function RecoveryCodesPanel({
         ))}
       </ol>
       <div className="recovery-codes__actions">
-        <button
-          type="button"
-          className="button button--secondary"
-          onClick={() => download(codes, t("security.codes.fileHeader", { account }))}
-        >
+        <Button onClick={() => download(codes, t("security.codes.fileHeader", { account }))}>
           <Icon name="download" />
           {t("security.codes.download")}
-        </button>
+        </Button>
         <CopyButton
           text={codes.join("\n")}
           label={t("security.codes.copy")}
           done={t("security.codes.copied")}
         />
-        <button type="button" className="button button--secondary" onClick={() => window.print()}>
-          {t("security.codes.print")}
-        </button>
+        <Button onClick={() => window.print()}>{t("security.codes.print")}</Button>
       </div>
       <p className="recovery-codes__note">{t("security.codes.note")}</p>
       <label className="recovery-codes__saved">

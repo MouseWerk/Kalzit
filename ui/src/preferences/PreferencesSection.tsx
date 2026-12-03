@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useId } from "react";
+import { Button } from "../components/Button";
+import { Field } from "../components/Field";
 import { FormAlert } from "../components/FormAlert";
 import { LANGUAGES, type Translate, useI18n } from "../i18n/i18n";
 import { browserZone, timeZones } from "../lib/timeSettings";
@@ -212,16 +214,15 @@ function PreferenceFields({
       />
       {preferences.showTips && preferences.seenTips.length > 0 ? (
         <div>
-          <button
-            type="button"
-            className="button button--secondary button--small"
+          <Button
+            size="small"
             aria-disabled={busy}
             onClick={() => {
               if (!busy) onChange({ seenTips: null });
             }}
           >
             {t("shell.preferences.resetTips")}
-          </button>
+          </Button>
         </div>
       ) : null}
     </div>
@@ -243,17 +244,11 @@ function Choice({
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
-  const id = useId();
   return (
-    <div className="field">
-      <label className="field__label" htmlFor={id}>
-        {label}
-      </label>
+    <Field label={label} hint={hint}>
       <Select
-        id={id}
         className="preferences__select"
         value={value}
-        aria-describedby={hint === undefined ? undefined : `${id}-hint`}
         aria-disabled={disabled}
         onChange={(next) => {
           if (!disabled) {
@@ -267,11 +262,6 @@ function Choice({
           </option>
         ))}
       </Select>
-      {hint === undefined ? null : (
-        <span className="field__hint" id={`${id}-hint`}>
-          {hint}
-        </span>
-      )}
-    </div>
+    </Field>
   );
 }

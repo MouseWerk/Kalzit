@@ -40,6 +40,8 @@ import { RecentSignIns } from "./RecentSignIns";
 import { createPasskey, isPasskeyCancelled, passkeysAvailable } from "./webauthn";
 import "../settings/settings.css";
 import "./security.css";
+import { Button, buttonClass } from "../../components/Button";
+import { Input } from "../../components/Field";
 import { withBase, withoutBase } from "../../lib/basePath";
 import { leavePage } from "../../lib/leavePage";
 
@@ -140,14 +142,13 @@ export function SecuritySection({ email }: { email: string }) {
           <Icon name="shieldCheck" />
           <p>{t("security.account.protect")}</p>
           {s.allowed.passkey || s.allowed.totp ? (
-            <button
-              type="button"
-              className="button button--secondary button--small"
+            <Button
+              size="small"
               aria-label={t("security.account.setUpFactor")}
               onClick={() => setOpen(firstMethod)}
             >
               {t("security.account.setUp")}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
@@ -204,7 +205,7 @@ export function SecuritySection({ email }: { email: string }) {
                 <Link
                   to="/settings/$section"
                   params={{ section: "profile" }}
-                  className="button button--secondary button--small"
+                  className={buttonClass({ size: "small" })}
                 >
                   {t("security.account.changePassword")}
                 </Link>
@@ -242,22 +243,19 @@ export function SecuritySection({ email }: { email: string }) {
               </div>
               <div className="security-row__actions">
                 {s.allowed.totp ? (
-                  <button
-                    type="button"
-                    className="button button--secondary button--small"
-                    onClick={() => setOpen({ kind: "totp" })}
-                  >
+                  <Button size="small" onClick={() => setOpen({ kind: "totp" })}>
                     {s.totp === null ? t("security.account.setUp") : t("security.account.redo")}
-                  </button>
+                  </Button>
                 ) : null}
                 {s.totp === null ? null : (
-                  <button
-                    type="button"
-                    className="button button--ghost button--small security-remove"
+                  <Button
+                    variant="ghost-danger"
+                    size="small"
+                    className="security-remove"
                     onClick={() => askRemove({ kind: "removeTotp" }, t("security.setup.app"))}
                   >
                     {t("security.account.remove")}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -273,14 +271,10 @@ export function SecuritySection({ email }: { email: string }) {
                   <p className="security-row__meta">{t("security.account.passkeysLead")}</p>
                 </div>
                 {s.allowed.passkey ? (
-                  <button
-                    type="button"
-                    className="button button--secondary button--small"
-                    onClick={() => setOpen({ kind: "passkey" })}
-                  >
+                  <Button size="small" onClick={() => setOpen({ kind: "passkey" })}>
                     <Icon name="plus" />
                     {t("security.account.addPasskey")}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
               {s.passkeys.length === 0 ? null : (
@@ -338,19 +332,20 @@ export function SecuritySection({ email }: { email: string }) {
                             </td>
                             <td>
                               <div className="security-passkeys__actions">
-                                <button
-                                  type="button"
-                                  className="button button--ghost button--small"
+                                <Button
+                                  variant="ghost"
+                                  size="small"
                                   aria-label={t("security.account.renameNamed", {
                                     name: passkey.name,
                                   })}
                                   onClick={() => setRenaming(passkey.id)}
                                 >
                                   {t("security.account.rename")}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="button button--ghost button--small security-remove"
+                                </Button>
+                                <Button
+                                  variant="ghost-danger"
+                                  size="small"
+                                  className="security-remove"
                                   aria-label={t("security.account.removeNamed", {
                                     name: passkey.name,
                                   })}
@@ -359,7 +354,7 @@ export function SecuritySection({ email }: { email: string }) {
                                   }
                                 >
                                   {t("security.account.remove")}
-                                </button>
+                                </Button>
                               </div>
                             </td>
                           </tr>
@@ -388,13 +383,9 @@ export function SecuritySection({ email }: { email: string }) {
                 </p>
               </div>
               {count === 0 ? null : (
-                <button
-                  type="button"
-                  className="button button--secondary button--small"
-                  onClick={() => setOpen({ kind: "regenerate" })}
-                >
+                <Button size="small" onClick={() => setOpen({ kind: "regenerate" })}>
                   {t("security.account.regenerate")}
-                </button>
+                </Button>
               )}
             </div>
           </section>
@@ -434,12 +425,8 @@ export function SecuritySection({ email }: { email: string }) {
           onClose={close}
           footer={
             <>
-              <button type="button" className="button button--secondary" onClick={close}>
-                {t("security.dialog.close")}
-              </button>
-              <button type="button" className="button button--secondary" disabled>
-                {t("security.dialog.lastRemove")}
-              </button>
+              <Button onClick={close}>{t("security.dialog.close")}</Button>
+              <Button disabled>{t("security.dialog.lastRemove")}</Button>
             </>
           }
         >
@@ -527,27 +514,23 @@ function RenameField({
   }
   return (
     <div className="security-rename">
-      <input
-        className="input security-rename__input"
+      <Input
+        className="security-rename__input"
         aria-label={t("security.account.renameLabel", { name: passkey.name })}
         aria-describedby={hintId}
         value={name}
         maxLength={60}
-        // biome-ignore lint/a11y/noAutofocus: the field replaces the row the person chose to rename.
+        // Focus moves in: the field replaces the row the person chose to rename.
         autoFocus
         onChange={(event) => setName(event.currentTarget.value)}
         onKeyDown={onKeyDown}
       />
-      <button type="button" className="button button--secondary button--small" onClick={save}>
+      <Button size="small" onClick={save}>
         {t("security.account.renameSave")}
-      </button>
-      <button
-        type="button"
-        className="button button--ghost button--small"
-        onClick={() => onDone(null)}
-      >
+      </Button>
+      <Button variant="ghost" size="small" onClick={() => onDone(null)}>
         {t("security.dialog.cancel")}
-      </button>
+      </Button>
       <span className="security-rename__hint" id={hintId}>
         <KeysInText
           text={t("security.account.renameHint", {
@@ -690,9 +673,8 @@ function ConfirmAtProvider({ provider }: { provider: string }) {
         </p>
       ) : null}
       <div className="admin-dialog__footer">
-        <button
-          type="button"
-          className="button button--primary"
+        <Button
+          variant="primary"
           aria-disabled={start.isPending}
           onClick={() => {
             if (!start.isPending) {
@@ -701,7 +683,7 @@ function ConfirmAtProvider({ provider }: { provider: string }) {
           }}
         >
           {t("security.dialog.reauth", { provider })}
-        </button>
+        </Button>
       </div>
     </>
   );
@@ -733,9 +715,8 @@ function SignInAgain() {
         </p>
       ) : null}
       <div className="admin-dialog__footer">
-        <button
-          type="button"
-          className="button button--primary"
+        <Button
+          variant="primary"
           aria-disabled={signIn.isPending}
           onClick={() => {
             if (!signIn.isPending) {
@@ -744,7 +725,7 @@ function SignInAgain() {
           }}
         >
           {t("security.dialog.signInAgain")}
-        </button>
+        </Button>
       </div>
     </>
   );
@@ -806,9 +787,9 @@ function ConfirmPasswordFirst({ onConfirmed }: { onConfirmed: () => void }) {
         readOnly={busy}
       />
       <div className="admin-dialog__footer">
-        <button type="submit" className="button button--primary" aria-disabled={busy}>
+        <Button variant="primary" type="submit" aria-disabled={busy}>
           {t("security.factor.confirm")}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -928,12 +909,10 @@ function TotpDialog({
             </p>
           )}
           <div className="admin-dialog__footer">
-            <button type="button" className="button button--secondary" onClick={onClose}>
-              {t("security.dialog.cancel")}
-            </button>
-            <button type="submit" className="button button--primary" aria-disabled={busy}>
+            <Button onClick={onClose}>{t("security.dialog.cancel")}</Button>
+            <Button variant="primary" type="submit" aria-disabled={busy}>
               {t("security.dialog.appSave")}
-            </button>
+            </Button>
           </div>
         </form>
       )}
@@ -1015,12 +994,10 @@ function PasskeyDialog({
             </p>
           )}
           <div className="admin-dialog__footer">
-            <button type="button" className="button button--secondary" onClick={onClose}>
-              {t("security.dialog.cancel")}
-            </button>
-            <button type="submit" className="button button--primary" aria-disabled={busy}>
+            <Button onClick={onClose}>{t("security.dialog.cancel")}</Button>
+            <Button variant="primary" type="submit" aria-disabled={busy}>
               {busy ? t("security.setup.passkeyCreating") : t("security.dialog.passkeyCreate")}
-            </button>
+            </Button>
           </div>
         </form>
       )}
@@ -1051,9 +1028,8 @@ function CodesDialog({
       }}
       wide
       footer={
-        <button
-          type="button"
-          className="button button--primary"
+        <Button
+          variant="primary"
           aria-disabled={!saved}
           onClick={() => {
             if (saved) {
@@ -1062,7 +1038,7 @@ function CodesDialog({
           }}
         >
           {t("security.setup.done")}
-        </button>
+        </Button>
       }
     >
       <p className="admin-dialog__text">{t("security.codes.lead")}</p>

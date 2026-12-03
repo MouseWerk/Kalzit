@@ -1,11 +1,19 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { type ReactNode, useId } from "react";
+import { useId } from "react";
 import { flushSync } from "react-dom";
 import { forgetAccountData, logout, type Me, meQuery } from "../api/auth";
 import { isApiError } from "../api/client";
 import { FormAlert } from "../components/FormAlert";
-import { Icon } from "../components/Icon";
+import {
+  Menu,
+  MenuAccount,
+  MenuGroup,
+  MenuItem,
+  MenuItemContent,
+  MenuSeparator,
+  menuItemClass,
+} from "../components/Menu";
 import { LANGUAGES, useI18n } from "../i18n/i18n";
 import { clearChoice } from "../lib/localChoice";
 import { showErrorToast } from "../lib/toasts";
@@ -138,131 +146,66 @@ export function UserMenu({
         </button>
 
         {open ? (
-          <div
+          <Menu
             ref={menuRef}
             id={menuId}
-            role="menu"
-            aria-label={t("userMenu.label")}
-            className="menu"
+            label={t("userMenu.label")}
             onKeyDown={menu.onMenuKeyDown}
           >
             {/* Who is signed in; the button shows only the initial on small screens. */}
-            <div className="menu__account">
-              <span className="menu__account-name">{me.name}</span>
-              <span className="menu__account-email">{me.email}</span>
-            </div>
-            <hr className="menu__separator" />
+            <MenuAccount name={me.name} detail={me.email} />
+            <MenuSeparator />
             <MenuGroup labelId={themeLabelId} label={t("theme.label")}>
               {THEMES.map((option) => (
-                <RadioItem
+                <MenuItem
                   key={option}
+                  kind="radio"
                   checked={theme === option}
+                  label={t(`theme.${option}`)}
                   onSelect={() => choose(() => change.mutate({ theme: option }))}
-                >
-                  {t(`theme.${option}`)}
-                </RadioItem>
+                />
               ))}
             </MenuGroup>
-            <hr className="menu__separator" />
+            <MenuSeparator />
             <MenuGroup labelId={languageLabelId} label={t("language.label")}>
               {LANGUAGES.map((option) => (
-                <RadioItem
+                <MenuItem
                   key={option}
+                  kind="radio"
                   checked={language === option}
                   lang={option}
+                  label={t(`language.${option}`)}
                   onSelect={() => choose(() => change.mutate({ language: option }))}
-                >
-                  {t(`language.${option}`)}
-                </RadioItem>
+                />
               ))}
             </MenuGroup>
-            <hr className="menu__separator" />
+            <MenuSeparator />
             {/* The own account: name, password, sessions (settings, "Profile and language"). */}
             <Link
               to="/settings/$section"
               params={{ section: "profile" }}
               role="menuitem"
               tabIndex={-1}
-              className="menu__item"
+              className={menuItemClass()}
               onClick={() => closeMenu(true)}
             >
-              {/* An empty icon slot, so the label lines up with the other items. */}
-              <Icon name="check" className="menu__check" />
-              {t("admin.account.title")}
+              <MenuItemContent label={t("admin.account.title")} />
             </Link>
-            <button
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              className="menu__item"
-              onClick={() => void startSignOut(false)}
-            >
-              <Icon name="signOut" />
-              {t("userMenu.signOut")}
-            </button>
+            <MenuItem
+              icon="signOut"
+              label={t("userMenu.signOut")}
+              onSelect={() => void startSignOut(false)}
+            />
             {/* A shared browser: it is no longer a known device of the account either. */}
-            <button
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              className="menu__item"
-              onClick={() => void startSignOut(true)}
-            >
-              <Icon name="check" className="menu__check" />
-              {t("userMenu.signOutForget")}
-            </button>
-          </div>
+            <MenuItem
+              label={t("userMenu.signOutForget")}
+              onSelect={() => void startSignOut(true)}
+            />
+          </Menu>
         ) : null}
       </div>
       {/* Outside the anchor, so a message never pushes the account button onto its own row. */}
       <FormAlert className="shell__alert">{signOutError}</FormAlert>
     </>
-  );
-}
-
-function MenuGroup({
-  labelId,
-  label,
-  children,
-}: {
-  labelId: string;
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: a fieldset is not allowed inside role="menu"; the ARIA menu pattern groups radio items with role="group".
-    <div role="group" aria-labelledby={labelId} className="menu__group">
-      <div id={labelId} className="menu__label">
-        {label}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function RadioItem({
-  checked,
-  lang,
-  onSelect,
-  children,
-}: {
-  checked: boolean;
-  lang?: string;
-  onSelect: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role="menuitemradio"
-      aria-checked={checked}
-      tabIndex={-1}
-      className="menu__item"
-      lang={lang}
-      onClick={onSelect}
-    >
-      <Icon name="check" className="menu__check" />
-      {children}
-    </button>
   );
 }

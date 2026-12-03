@@ -16,6 +16,7 @@ import { createPortal } from "react-dom";
 import { useI18n } from "../i18n/i18n";
 import { isComposingKey } from "../lib/ime";
 import { useEscapeLayer } from "../lib/layers";
+import { useFieldControl } from "./Field";
 import { Icon } from "./Icon";
 import { useEllipsisTitle } from "./useEllipsisTitle";
 import "./select.css";
@@ -147,6 +148,8 @@ export function Select({
   ...rest
 }: SelectProps) {
   const { t } = useI18n();
+  // Inside a Field: its label names the control, its hint and error describe it.
+  const field = useFieldControl();
   const value = String(rawValue);
   const options = readOptions(children);
   const listId = useId();
@@ -479,7 +482,13 @@ export function Select({
   return (
     <>
       <button
+        {...field}
         {...rest}
+        id={rest.id ?? field?.id}
+        aria-describedby={
+          [field?.["aria-describedby"], rest["aria-describedby"]].filter(Boolean).join(" ") ||
+          undefined
+        }
         ref={setTrigger}
         type="button"
         role="combobox"

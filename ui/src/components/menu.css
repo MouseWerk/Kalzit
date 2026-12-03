@@ -116,8 +116,10 @@
     width: var(--icon-size);
   }
 
+  /* It may shrink, so a long name is cut instead of widening the menu past the window. */
   .toolbar-menu__label {
     flex: 1;
+    min-width: 0;
   }
 
   /* A second line under an entry's label, saying what it does. */

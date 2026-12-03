@@ -103,10 +103,12 @@
     color: var(--text);
     font-weight: var(--font-weight-medium);
     text-decoration: underline;
+    text-decoration-thickness: var(--link-underline);
     text-underline-offset: 0.2em;
   }
 
+  /* It reads as a link, so it answers the pointer as one: a stronger line, no box around it. */
   .link-button:hover {
-    background: var(--bg-active);
+    text-decoration-thickness: var(--link-underline-hover);
   }
 }

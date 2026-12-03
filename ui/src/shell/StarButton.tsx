@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Icon } from "../components/Icon";
+import { Button } from "../components/Button";
 import { IconButton } from "../components/IconButton";
 import { useI18n } from "../i18n/i18n";
 import { showErrorToast } from "../lib/toasts";
@@ -63,15 +63,15 @@ export function StarButton({
     );
   }
   return (
-    <button
-      type="button"
-      className="button button--secondary star-button"
+    <Button
+      className="star-button"
+      icon={on ? "starFilled" : "star"}
+      playIcon={play}
       aria-pressed={on}
       onClick={click}
     >
-      <Icon name={on ? "starFilled" : "star"} play={play} />
       {t("shell.start.starToggle")}
-    </button>
+    </Button>
   );
 }
 

@@ -51,6 +51,11 @@ interface MenuItemContentProps {
   shortcut?: ShortcutId | undefined;
   /** A quiet word at the end of the item instead of keys: what a disabled item needs. */
   note?: ReactNode;
+  /**
+   * A name of any length (an organization, a team): cut to one line with an ellipsis, the whole
+   * name as its tooltip.
+   */
+  truncate?: boolean | undefined;
 }
 
 /** What an item shows: the icon or check slot, the label and description, and its keys or note. */
@@ -61,6 +66,7 @@ export function MenuItemContent({
   description,
   shortcut,
   note,
+  truncate = false,
 }: MenuItemContentProps) {
   const slot = checked === true ? "check" : checked === false ? undefined : icon;
   return (
@@ -68,7 +74,10 @@ export function MenuItemContent({
       <span className="toolbar-menu__check" aria-hidden="true">
         {slot === undefined ? null : <Icon name={slot} />}
       </span>
-      <span className="toolbar-menu__label">
+      <span
+        className={truncate ? "toolbar-menu__label truncate" : "toolbar-menu__label"}
+        title={truncate && typeof label === "string" ? label : undefined}
+      >
         {label}
         {description === undefined || description === null ? null : (
           <span className="toolbar-menu__description">{description}</span>

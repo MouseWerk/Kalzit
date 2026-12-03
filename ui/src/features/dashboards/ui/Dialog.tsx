@@ -1,5 +1,8 @@
 import { type KeyboardEvent, type ReactNode, useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "../../../components/Button";
+import { IconButton } from "../../../components/IconButton";
+import { Notice } from "../../../components/Notice";
 import { useI18n } from "../../../i18n/i18n";
 import { useEscapeLayer } from "../../../lib/layers";
 import { showToast } from "../../../lib/toasts";
@@ -121,15 +124,12 @@ export function Dialog({
           <h2 className="dialog__title" id={titleId}>
             {title}
           </h2>
-          <button
-            type="button"
-            className="button button--ghost dialog__close"
+          <IconButton
+            icon="close"
+            label={t("dashboards.dialog.close")}
+            className="dialog__close"
             onClick={onClose}
-            aria-label={t("dashboards.dialog.close")}
-            title={t("dashboards.dialog.close")}
-          >
-            <span aria-hidden="true">×</span>
-          </button>
+          />
         </div>
         <div className="dialog__body">{children}</div>
         {actions === undefined ? null : <div className="dialog__actions">{actions}</div>}
@@ -183,41 +183,25 @@ export function ConfirmDialog({
       alert={alert}
       actions={
         <>
-          <button
-            type="button"
-            className="button button--secondary"
-            onClick={onCancel}
-            data-autofocus
-          >
+          <Button onClick={onCancel} data-autofocus>
             {cancelLabel ?? t("dashboards.dialog.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--danger"
-            onClick={onConfirm}
-            aria-disabled={busy}
-            disabled={busy}
-          >
+          </Button>
+          <Button variant="danger" onClick={onConfirm} aria-disabled={busy} disabled={busy}>
             {confirmLabel}
-          </button>
+          </Button>
           {primary === undefined ? null : (
-            <button
-              type="button"
-              className="button button--primary"
-              onClick={primary.onClick}
-              disabled={busy}
-            >
+            <Button variant="primary" onClick={primary.onClick} disabled={busy}>
               {primary.label}
-            </button>
+            </Button>
           )}
         </>
       }
     >
       <p id={textId}>{children}</p>
       {error === undefined ? null : (
-        <p className="notice notice--danger" role="alert">
+        <Notice tone="danger" role="alert">
           {error}
-        </p>
+        </Notice>
       )}
     </Dialog>
   );

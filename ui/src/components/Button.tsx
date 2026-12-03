@@ -53,15 +53,23 @@ interface ContentProps {
   icon?: IconName | undefined;
   /** An icon after the text, such as the chevron of a menu named in words. */
   iconEnd?: IconName | undefined;
+  /** The leading icon plays its motion once: a change of state the person just caused. */
+  playIcon?: boolean | undefined;
   children?: ReactNode;
 }
 
-function Content({ icon, iconEnd, children, loading }: ContentProps & { loading: boolean }) {
+function Content({
+  icon,
+  iconEnd,
+  playIcon = false,
+  children,
+  loading,
+}: ContentProps & { loading: boolean }) {
   // While busy the leading icon turns into the refresh icon, which spins (components.css).
   const lead = loading ? "refresh" : icon;
   return (
     <>
-      {lead === undefined ? null : <Icon name={lead} />}
+      {lead === undefined ? null : <Icon name={lead} play={playIcon && !loading} />}
       {children}
       {iconEnd === undefined ? null : <Icon name={iconEnd} />}
     </>
@@ -91,6 +99,7 @@ export function Button({
   className,
   icon,
   iconEnd,
+  playIcon,
   loading = false,
   children,
   type = "button",
@@ -114,7 +123,7 @@ export function Button({
         onClick?.(event);
       }}
     >
-      <Content icon={icon} iconEnd={iconEnd} loading={loading}>
+      <Content icon={icon} iconEnd={iconEnd} playIcon={playIcon} loading={loading}>
         {children}
       </Content>
     </button>
@@ -140,13 +149,14 @@ export function LinkButton({
   className,
   icon,
   iconEnd,
+  playIcon,
   children,
   ref,
   ...rest
 }: LinkButtonProps) {
   return (
     <a ref={ref} className={buttonClass({ variant, size, block, className })} {...rest}>
-      <Content icon={icon} iconEnd={iconEnd} loading={false}>
+      <Content icon={icon} iconEnd={iconEnd} playIcon={playIcon} loading={false}>
         {children}
       </Content>
     </a>

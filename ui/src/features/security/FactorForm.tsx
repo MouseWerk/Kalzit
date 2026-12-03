@@ -2,6 +2,7 @@ import { type FormEvent, useRef, useState } from "react";
 import { isApiError } from "../../api/client";
 import { AccessNotice } from "../../auth/AccessLayout";
 import { formatWait, useCountdown } from "../../auth/countdown";
+import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
@@ -273,15 +274,11 @@ export function FactorForm({
             }}
             error={codeError}
           />
-          <button
-            type="submit"
-            className="button button--primary button--block"
-            aria-disabled={busy || locked}
-          >
+          <Button variant="primary" block type="submit" aria-disabled={busy || locked}>
             {locked
               ? t("security.factor.retryIn", { time: formatWait(left) })
               : (submitLabel ?? t("security.factor.confirm"))}
-          </button>
+          </Button>
         </form>
       )}
       <div className="factor__links">
