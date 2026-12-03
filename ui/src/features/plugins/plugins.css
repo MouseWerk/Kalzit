@@ -125,8 +125,9 @@
     color: var(--text);
   }
 
+  /* The chosen filter a shade above the hover tint, as tabs and segmented choices do. */
   .plugins-filter[aria-pressed="true"] {
-    background: var(--bg-hover);
+    background: var(--bg-active);
     color: var(--text);
     font-weight: var(--font-weight-medium);
   }

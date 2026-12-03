@@ -298,12 +298,18 @@
     border-top: var(--border-width) solid var(--border);
   }
 
+  /*
+   * A tint on a row (found, focused) follows the card's inner corners; a card of one row keeps
+   * all four, so the corners are set one by one rather than the last rule undoing the first.
+   */
   .settings-row:first-child {
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    border-start-start-radius: var(--radius-lg-inner);
+    border-start-end-radius: var(--radius-lg-inner);
   }
 
   .settings-row:last-child {
-    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    border-end-start-radius: var(--radius-lg-inner);
+    border-end-end-radius: var(--radius-lg-inner);
   }
 
   /* A row reached through the search or a link: a quiet tint for a moment, never a frame. */
