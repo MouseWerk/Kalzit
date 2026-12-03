@@ -209,6 +209,30 @@ liefert die Form, die ihr Datenmodell hat; relationale und Zeitreihen-Quellen si
     Lizenz- und Systeminfo) und normale Benutzer.
   - *Organisations-Ebene*: Eigentümer, Admin, Bearbeiter, Betrachter als feste Rollen, dazu
     **eigene Rollen** aus feingranularen Rechten.
+- **Reichweite des Server-Admins** (Entscheidung des Owners vom 03.12.2026, ab 0.8.4; Board
+  `Access084.dc.html`, Audit `docs/quality/rights/audit-2026-12-03.md`):
+  - Ein Server-Admin hat in **jeder** Organisation vollen Zugriff, ohne ihr beizutreten:
+    Einstellungen, Mitglieder, Teams, Rollen, Dashboards, Datenquellen und Daten, eingeschränkte
+    Ordner und Team-Bereiche eingeschlossen, ebenso das Löschen der Organisation (mit getipptem
+    Namen).
+  - Der Zugriff kommt allein vom Schalter "Server-Admin" am Konto. Es gibt dafür keine
+    Mitgliedschaft: Der Server-Admin steht in keiner Mitgliederliste, in keiner Personen-Auswahl
+    und in keinem Team der Organisation, und die Organisation kann den Zugriff weder ändern noch
+    entfernen. Ist ein Server-Admin zusätzlich Mitglied, lässt sich diese Mitgliedschaft ändern
+    wie jede andere; der volle Zugriff hängt nicht an ihr, und Gruppen-Zuordnungen fassen sie
+    nicht an.
+  - Er gilt nur für angemeldete Sitzungen, nie für API-Tokens oder Dienstkonten.
+  - In der Oberfläche: Verwaltung > Server > Organisationen mit Detailseite je Organisation,
+    "Organisation öffnen" und "Alle Organisationen" im Organisationswechsler. Solange jemand so
+    arbeitet, steht ein ruhiger, dauerhafter Hinweis "Server-Admin-Zugriff" da.
+  - Jede Handlung über diesen Zugriff steht im Audit-Log der betroffenen Organisation, markiert
+    mit "als Server-Admin"; das Öffnen einer Organisation einmal je Sitzung, das Lesen von Daten
+    höchstens alle 10 Minuten. Vergabe und Entzug der Server-Admin-Rolle sind eigene Einträge im
+    Audit-Log des Servers.
+  - "Warum darf ich das?" nennt "Server-Admin" als Quelle.
+  - Offene Einzelfragen (zweiter Faktor für diesen Zugriff, was mit dort angelegten Berichten,
+    Links und Alert-Regeln geschieht, direktes Hinzufügen vorhandener Konten) stehen als D3 bis
+    D15 im Board und gelten erst nach der Freigabe.
 - **Rechte-Katalog** (Aktion:Ressource, mit Bereich): `dashboards:read|write|delete|share|public`,
   `folders:read|write|permissions`, `datasources:query|read|write|permissions`,
   `analyses:read|write`, `data:export`, `teams:read|write|members`, `users:read|invite|write`,
@@ -216,13 +240,14 @@ liefert die Form, die ihr Datenmodell hat; relationale und Zeitreihen-Quellen si
   `plugins:install|configure`, `settings:read|write`. Bereich: alle, ein Ordner, eine Datenquelle,
   ein Team.
 - **Zuweisung** an Benutzer, Teams und Dienstkonten; effektive Rechte sind die Vereinigung aus
-  Rolle, Team-Rollen und direkten Freigaben. Ein "Warum darf ich das?"-Dialog zeigt die Herkunft
-  jedes Rechts.
+  Rolle, Team-Rollen und direkten Freigaben; für Server-Admins kommt die Reichweite von oben
+  dazu. Ein "Warum darf ich das?"-Dialog zeigt die Herkunft jedes Rechts.
 - **Vererbung**: Rechte an Ordnern gelten für Unterordner und enthaltene Dashboards; Rechte pro
   Datenquelle (wer darf abfragen, wer darf bearbeiten). Kein Recht ohne Grundlage: Standard ist
   "kein Zugriff".
 - **Schutzregeln**: der letzte Eigentümer einer Organisation und der letzte Server-Admin können
   nicht entfernt oder herabgestuft werden; niemand kann sich selbst mehr Rechte geben, als er hat.
+  Eine Organisation ohne Server-Admin unter ihren Mitgliedern bleibt für Server-Admins erreichbar.
 - **Prüfung immer auf dem Server**, pro Anfrage und pro Ressource (Guideline: nie nur im UI). Ein
   Guard-Test stellt sicher, dass jede Route eine Rechteprüfung deklariert.
 - **Anmeldung**: lokale Benutzer (Argon2id), OIDC (Entra ID, Keycloak, Google, Authentik), LDAP
