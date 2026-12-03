@@ -1,0 +1,50 @@
+{
+  "__inputs": [
+    { "name": "DS_PROMETHEUS", "label": "Prometheus", "description": "", "type": "datasource", "pluginId": "prometheus", "pluginName": "Prometheus" },
+    { "name": "DS_SHOP_(POSTGRESQL)", "label": "Shop (PostgreSQL)", "description": "", "type": "datasource", "pluginId": "grafana-postgresql-datasource", "pluginName": "PostgreSQL" },
+    { "name": "VAR_SITE", "type": "constant", "label": "Site", "value": "werk-1", "description": "" }
+  ],
+  "__elements": {
+    "lib-cpu": {
+      "name": "Shared CPU panel", "uid": "lib-cpu", "kind": 1, "type": "timeseries",
+      "model": {
+        "type": "timeseries", "title": "Shared CPU",
+        "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+        "targets": [{ "refId": "A", "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[$__rate_interval])))", "legendFormat": "busy" }],
+        "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 }, "overrides": [] },
+        "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "single" } }
+      }
+    },
+    "lib-orders": {
+      "name": "Shared orders stat", "uid": "lib-orders", "kind": 1, "type": "stat",
+      "model": {
+        "type": "stat", "title": "Orders",
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_SHOP_(POSTGRESQL)}" },
+        "targets": [{ "refId": "A", "format": "table", "rawSql": "SELECT count(*) FROM orders WHERE $__timeFilter(created_at)" }],
+        "options": { "reduceOptions": { "calcs": ["lastNotNull"] } }
+      }
+    }
+  },
+  "__requires": [
+    { "type": "grafana", "id": "grafana", "name": "Grafana", "version": "13.0.0" },
+    { "type": "datasource", "id": "prometheus", "name": "Prometheus", "version": "1.0.0" },
+    { "type": "panel", "id": "timeseries", "name": "Time series", "version": "" }
+  ],
+  "title": "Audit: library panels (exported for sharing externally)",
+  "uid": "audit-library",
+  "schemaVersion": 41,
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": { "list": [
+    { "name": "site", "type": "constant", "query": "${VAR_SITE}", "hide": 2,
+      "current": { "value": "${VAR_SITE}", "text": "${VAR_SITE}" } }
+  ] },
+  "annotations": { "list": [] },
+  "panels": [
+    { "id": 1, "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 }, "libraryPanel": { "uid": "lib-cpu", "name": "Shared CPU panel" } },
+    { "id": 2, "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 }, "libraryPanel": { "uid": "lib-orders", "name": "Shared orders stat" } },
+    { "id": 3, "gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 }, "libraryPanel": { "uid": "lib-missing", "name": "Not in the file" } },
+    { "id": 4, "type": "timeseries", "title": "Own panel", "gridPos": { "x": 0, "y": 8, "w": 24, "h": 6 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [{ "refId": "A", "expr": "up", "legendFormat": "{{job}}" }] }
+  ]
+}
