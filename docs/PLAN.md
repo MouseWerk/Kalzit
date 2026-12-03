@@ -224,6 +224,11 @@ liefert die Form, die ihr Datenmodell hat; relationale und Zeitreihen-Quellen si
     nicht an.
   - Er gilt nur für angemeldete Sitzungen, nie für API-Tokens oder Dienstkonten, und verlangt
     immer einen zweiten Faktor; die Anmelderegeln der Organisation gelten nicht zusätzlich (D5).
+    Der zweite Faktor muss in der Sitzung bestätigt sein: Hatte die Anmeldung keinen (SSO ohne
+    zweiten Faktor, nur Passwort), fragt „Organisation öffnen“ einmal danach, und das gilt für die
+    Sitzung; wer keinen eingerichtet hat, wird zuerst nach Konto > Anmeldung und Sicherheit geführt
+    und öffnet bis dahin keine fremde Organisation. Die frische Bestätigung (10 Minuten) bleibt den
+    gefährlichen Aktionen vorbehalten.
   - In der Oberfläche an beiden Stellen (D11): Verwaltung > Server > Organisationen mit
     Detailseite je Organisation (Mitglieder, Teams, Rollen, Einstellungen, Kontingente,
     Audit-Log, Löschen), und "Organisation öffnen" sowie "Alle Organisationen" im
