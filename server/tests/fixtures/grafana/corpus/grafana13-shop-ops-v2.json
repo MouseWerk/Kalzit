@@ -3,13 +3,7 @@
  "apiVersion": "dashboard.grafana.app/v2",
  "metadata": {
   "name": "shop-ops",
-  "namespace": "default",
-  "labels": {
-   "grafana.app/deprecatedInternalID": "3800927940890624"
-  },
-  "annotations": {
-   "grafana.app/createdBy": "user:ag57kayelei2of"
-  }
+  "namespace": "default"
  },
  "spec": {
   "annotations": [

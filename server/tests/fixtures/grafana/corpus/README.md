@@ -22,3 +22,8 @@ reproduces there. They use the data source uids of the comparison setup (`prom`,
 | `grafana13-shop-ops-classic.json` | Grafana 13.0.2's classic export of the comparison dashboard "Shop operations" (`schemaVersion` 42) |
 | `grafana13-shop-ops-v1beta1.json` | The same dashboard from Grafana 13's v1beta1 resource API (metadata trimmed) |
 | `grafana13-shop-ops-v2.json` | The same dashboard as Grafana 13's default export, the v2 resource (metadata trimmed) |
+
+The three `grafana13-*` files are exports of "Shop operations", a test dashboard written for
+Kalzit's comparison instance, not one of Grafana's sample dashboards. In the resource files the
+`metadata` keeps only `name` and `namespace`; Grafana's internal ids and user references are
+removed.

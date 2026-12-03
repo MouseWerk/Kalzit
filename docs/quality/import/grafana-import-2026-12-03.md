@@ -630,6 +630,9 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Where: `docs/guide/grafana-import.md` ("three steps", the UI has four; "6 to 41"; the
   library panel advice); `ui/src/i18n/en/provisioning.json:116` ("For folders managed by files
   there is kalzit provision import-grafana": the command goes through the same API and rights).
+- Problem: the guide and the hints describe steps, versions and a workaround that the import does
+  not have, so people follow advice that does not match the screens.
+- Repro: read `docs/guide/grafana-import.md` next to the import screens with any corpus file.
 - Proposed fix: correct with the fixes above.
 - Status: not fixed; target 0.8.4.
 
@@ -673,29 +676,33 @@ The command line was not run against the instance (it needs a service-account to
 the file and mapping to the same API, so the results above apply to it, and GI-34 comes from the
 code.
 
-## Open decisions
+## Decisions
 
-Each with the recommended option first.
+Decided by the owner on 3 Dec 2026: the recommended option (a) in every case. The options not
+chosen stay listed for the record.
 
-- **D1 Grafana's v2 resource (default export of Grafana 13).** (a) Recommended: convert v2 in the
-  server (same converter behind a v2-to-classic reader, so one report and one set of tests); (b)
-  refuse v2 with exact export instructions only; (c) ask the user to paste the classic JSON.
-- **D2 PromQL/LogQL variables outside label values.** (a) Recommended: allow checked variables
-  (interval, constant, custom) and `$__range_s`/`$__range_ms`/`$__auto` in duration and number
-  positions in the Prometheus and Loki expanders, strictly validated; the import reports the
-  rest. (b) Keep the rule; the import rewrites nothing and reports every such query as
-  approximated with a note. (c) Keep the rule and skip such queries.
-- **D3 Library panels from `__elements`.** (a) Recommended: import them as normal panels with a
-  note (simple, no new shared state); (b) create Kalzit library panels from them, matched by
-  uid on a later import; (c) keep skipping.
-- **D4 Hidden variables.** (a) Recommended: add `hide` (label / variable) to Kalzit's variable
-  model, small and used by many Grafana dashboards (constants); (b) note them in the report only.
-- **D5 Importing again.** (a) Recommended: detect an earlier import of the same Grafana uid and
-  offer "Replace" (new version, keeps the dashboard id, links and shares) or "Import as a copy";
-  (b) always a copy with a warning; (c) always replace.
-- **D6 Quoted SQL variables (GI-3).** (a) Recommended: rewrite exact `'$x'` literals to `$x` and
-  partial ones to the engine's concatenation, with a note; (b) only note them; (c) make Kalzit's
-  SQL expand variables inside string literals (changes the binding guarantee; not recommended).
-- **D7 Skipped panels in the grid (GI-43).** (a) Recommended: put a small text panel in the
-  skipped panel's place that names what was not imported and points to the report; (b) close the
-  gap by moving later panels up; (c) leave the hole.
+- **D1 Grafana's v2 resource (default export of Grafana 13).** Decided (a): convert v2 in the
+  server (same converter behind a v2-to-classic reader, so one report and one set of tests). Not
+  chosen: (b) refuse v2 with exact export instructions only; (c) ask the user to paste the
+  classic JSON.
+- **D2 PromQL/LogQL variables outside label values.** Decided (a): allow variables written into
+  the query text outside label values only for checked interval, constant and custom variables
+  whose values are validated by a strict pattern, plus `$__range_s`/`$__range_ms`/`$__auto`, and
+  only in duration and number positions in the Prometheus and Loki expanders; the import reports
+  the rest. Not chosen: (b) keep the rule; the import rewrites nothing and reports every such
+  query as approximated with a note; (c) keep the rule and skip such queries.
+- **D3 Library panels from `__elements`.** Decided (a): import them as normal panels with a note
+  (simple, no new shared state). Not chosen: (b) create Kalzit library panels from them, matched
+  by uid on a later import; (c) keep skipping.
+- **D4 Hidden variables.** Decided (a): add `hide` (label / variable) to Kalzit's variable model,
+  small and used by many Grafana dashboards (constants). Not chosen: (b) note them in the report
+  only.
+- **D5 Importing again.** Decided (a): detect an earlier import of the same Grafana uid and offer
+  "Replace" (new version, keeps the dashboard id, links and shares) or "Import as a copy". Not
+  chosen: (b) always a copy with a warning; (c) always replace.
+- **D6 Quoted SQL variables (GI-3).** Decided (a): rewrite exact `'$x'` literals to `$x` and
+  partial ones to the engine's concatenation, with a note. Not chosen: (b) only note them; (c)
+  make Kalzit's SQL expand variables inside string literals (changes the binding guarantee).
+- **D7 Skipped panels in the grid (GI-43).** Decided (a): put a small text panel in the skipped
+  panel's place that names what was not imported and points to the report. Not chosen: (b) close
+  the gap by moving later panels up; (c) leave the hole.
