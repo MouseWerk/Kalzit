@@ -78,8 +78,14 @@
     transition: background-color var(--duration-fast) var(--easing);
   }
 
-  .admin-row:hover {
+  /* An overview row is a link as a whole: the tint covers the row from edge to edge. */
+  .admin-rows .admin-row:hover {
     background: var(--bg-hover);
+  }
+
+  /* The icon's tile and the state's pill step up a shade, so they stay visible on the tint. */
+  .admin-rows .admin-row:hover :is(.admin-row__icon, .admin-row__status) {
+    background: var(--bg-active);
   }
 
   /* Inside the rounded list, which clips: the ring is drawn inward. */
@@ -236,7 +242,11 @@
     list-style: none;
   }
 
-  /* Rows as in the tables: at least 36 px, a neutral tint on hover. */
+  /*
+   * Rows as in the tables: at least 36 px. A row of a list is a record, not a link: only its
+   * own controls react to the pointer, so the row takes no tint on hover (keyboard focus tints
+   * it, below). A tint runs from edge to edge and rounds with the list's inner corners.
+   */
   .admin-row {
     display: flex;
     flex-wrap: wrap;
@@ -247,22 +257,18 @@
     transition: background-color var(--duration-fast) var(--easing);
   }
 
-  .admin-row:not(.admin-row--setting):hover {
-    background: var(--bg-hover);
-  }
-
-  .admin-row + .admin-row {
+  .admin-list > .admin-row + .admin-row {
     border-block-start: var(--border-width) solid var(--border);
   }
 
-  .admin-row:first-child {
-    border-start-start-radius: var(--radius-lg);
-    border-start-end-radius: var(--radius-lg);
+  .admin-list > .admin-row:first-child {
+    border-start-start-radius: var(--radius-lg-inner);
+    border-start-end-radius: var(--radius-lg-inner);
   }
 
-  .admin-row:last-child {
-    border-end-start-radius: var(--radius-lg);
-    border-end-end-radius: var(--radius-lg);
+  .admin-list > .admin-row:last-child {
+    border-end-start-radius: var(--radius-lg-inner);
+    border-end-end-radius: var(--radius-lg-inner);
   }
 
   /* The list draws its own frame, so the ring goes inside the row. */
@@ -495,11 +501,13 @@
     color: var(--text);
     font-weight: var(--font-weight-medium);
     text-decoration: underline;
+    text-decoration-thickness: var(--link-underline);
     text-underline-offset: 0.2em;
   }
 
+  /* It reads as a link, so it answers the pointer as one: a stronger line, no box around it. */
   .admin-link-button:hover {
-    background: var(--bg-active);
+    text-decoration-thickness: var(--link-underline-hover);
   }
 
   /* Dialogs */

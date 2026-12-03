@@ -152,6 +152,25 @@ describe("tokens only", () => {
     }
   });
 
+  /*
+   * The first and last row of a bordered card or list round with the card's inner radius: with
+   * the card's own radius a tint on the row leaves a sliver of the card in each corner.
+   */
+  it("rounds the edge rows of a card with the inner radius", () => {
+    const EDGE_ROW = /:(first|last)-child\b/;
+    const RADIUS = /^border(-[\w-]+)?-radius$/;
+    const found = allRules({ exceptTokens: true }).flatMap((rule) =>
+      EDGE_ROW.test(rule.selector)
+        ? rule.declarations
+            .filter(
+              ({ property, value }) => RADIUS.test(property) && /var\(--radius-lg\)/.test(value),
+            )
+            .map(({ property, value }) => where(rule, `${property}: ${value}`))
+        : [],
+    );
+    expect(found).toEqual([]);
+  });
+
   it("takes spacing from tokens", () => {
     const SPACING = /^(margin|padding|gap|row-gap|column-gap)(-[\w-]+)?$/;
     const part = /^(0|auto|var\(--space-[\w-]+\)|calc\(.*var\(--space-[\w-]+\).*\))$/;
