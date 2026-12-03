@@ -1416,15 +1416,19 @@ impl Cut {
 
 /// The schema lists only the property keys a node or an edge still has.
 fn prune_schema(graph: &mut crate::shapes::GraphSet) {
-    let kept: BTreeSet<String> = graph
-        .nodes
-        .iter()
-        .flat_map(|n| n.properties.keys())
-        .chain(graph.edges.iter().flat_map(|e| e.properties.keys()))
-        .cloned()
-        .collect();
-    for keys in graph.schema.property_keys.values_mut() {
-        keys.retain(|k| kept.contains(k));
+    // Per label and edge type: a key kept on the nodes of one label (or the edges of one type) is
+    // not listed for another.
+    let mut kept: HashMap<String, BTreeSet<String>> = HashMap::new();
+    for node in &graph.nodes {
+        for label in &node.labels {
+            kept.entry(label.clone()).or_default().extend(node.properties.keys().cloned());
+        }
+    }
+    for edge in &graph.edges {
+        kept.entry(edge.edge_type.clone()).or_default().extend(edge.properties.keys().cloned());
+    }
+    for (name, keys) in &mut graph.schema.property_keys {
+        keys.retain(|k| kept.get(name).is_some_and(|held| held.contains(k)));
     }
 }
 
@@ -2663,6 +2667,13 @@ mod tests {
         assert_eq!(find("edges", "e"), json!({ "since": 2020, "weight": 2 }), "{shown}");
         // The since filter is about KENNT, the weight filter about every edge.
         assert_eq!(find("edges", "w"), json!({ "weight": 3 }), "{shown}");
+        // The schema lists per label and type only what is left there.
+        assert_eq!(
+            g["schema"]["propertyKeys"],
+            json!({ "Person": ["name", "salary", "city"], "Company": ["name", "city"],
+                    "KENNT": ["since", "weight"], "ARBEITET": ["weight"] }),
+            "{shown}"
+        );
     }
 
     /// The node properties a network panel's public answer keeps with `options`.
