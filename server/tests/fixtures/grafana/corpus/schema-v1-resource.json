@@ -1,0 +1,22 @@
+{
+  "apiVersion": "dashboard.grafana.app/v1beta1",
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "audit-v1-resource",
+    "annotations": { "grafana.app/folder": "" },
+    "labels": {}
+  },
+  "spec": {
+    "title": "Audit: v1 resource export",
+    "uid": "audit-v1-resource",
+    "schemaVersion": 41,
+    "time": { "from": "now-6h", "to": "now" },
+    "templating": { "list": [] },
+    "annotations": { "list": [] },
+    "panels": [
+      { "id": 1, "type": "timeseries", "title": "Up", "gridPos": { "x": 0, "y": 0, "w": 24, "h": 8 },
+        "datasource": { "type": "prometheus", "uid": "prom" },
+        "targets": [{ "refId": "A", "expr": "up", "legendFormat": "{{job}}" }] }
+    ]
+  }
+}

@@ -1,0 +1,458 @@
+{
+ "title": "Audit: annotations, links and time settings",
+ "uid": "audit-annotations",
+ "schemaVersion": 41,
+ "time": {
+  "from": "now/d",
+  "to": "now/d"
+ },
+ "timezone": "",
+ "weekStart": "",
+ "fiscalYearStartMonth": 0,
+ "refresh": "1m",
+ "liveNow": true,
+ "editable": true,
+ "graphTooltip": 2,
+ "timepicker": {
+  "hidden": true,
+  "refresh_intervals": [
+   "5s",
+   "10s",
+   "30s",
+   "1m",
+   "5m",
+   "15m",
+   "30m",
+   "1h",
+   "2h",
+   "1d"
+  ],
+  "nowDelay": "30s",
+  "time_options": [
+   "5m",
+   "15m"
+  ]
+ },
+ "description": "A dashboard description that Grafana shows in the dashboard settings.",
+ "tags": [
+  "audit",
+  "Audit",
+  "team:payments"
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "env",
+    "type": "constant",
+    "query": "demo",
+    "hide": 2
+   }
+  ]
+ },
+ "annotations": {
+  "list": [
+   {
+    "builtIn": 1,
+    "datasource": {
+     "type": "grafana",
+     "uid": "-- Grafana --"
+    },
+    "enable": true,
+    "hide": true,
+    "iconColor": "rgba(0, 211, 255, 1)",
+    "name": "Annotations & Alerts",
+    "type": "dashboard"
+   },
+   {
+    "name": "Deploys (Grafana tags)",
+    "datasource": {
+     "type": "datasource",
+     "uid": "grafana"
+    },
+    "enable": true,
+    "iconColor": "blue",
+    "target": {
+     "type": "tags",
+     "tags": [
+      "deploy",
+      "$env"
+     ],
+     "matchAny": true,
+     "limit": 100
+    }
+   },
+   {
+    "name": "Restarts (Prometheus)",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": true,
+    "iconColor": "orange",
+    "expr": "changes(process_start_time_seconds[5m]) > 0",
+    "step": "60s",
+    "titleFormat": "Restart of {{job}}",
+    "tagKeys": "job,instance",
+    "textFormat": "{{instance}} restarted",
+    "useValueForTime": false
+   },
+   {
+    "name": "Errors (Loki)",
+    "datasource": {
+     "type": "loki",
+     "uid": "loki"
+    },
+    "enable": true,
+    "iconColor": "red",
+    "target": {
+     "expr": "{env=\"demo\", level=\"error\"}",
+     "refId": "Anno"
+    },
+    "instant": false,
+    "tagKeys": "app",
+    "titleFormat": "{{app}}",
+    "textFormat": "{{__line__}}"
+   },
+   {
+    "name": "Refunds (PostgreSQL)",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "shop-pg"
+    },
+    "enable": false,
+    "iconColor": "purple",
+    "filter": {
+     "exclude": true,
+     "ids": [
+      3,
+      5
+     ]
+    },
+    "target": {
+     "format": "table",
+     "rawSql": "SELECT created_at AS time, created_at + interval '5 minutes' AS timeend, 'Refund ' || amount AS text, region AS tags FROM orders WHERE status = 'refunded' AND $__timeFilter(created_at)",
+     "refId": "Anno"
+    }
+   },
+   {
+    "name": "Bulk 1",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 2",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 3",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 4",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 5",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 6",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 7",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 8",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 9",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 10",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 11",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 12",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 13",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 14",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 15",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 16",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 17",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 18",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 19",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 20",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 21",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   },
+   {
+    "name": "Bulk 22",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prom"
+    },
+    "enable": false,
+    "iconColor": "green",
+    "expr": "up == 0"
+   }
+  ]
+ },
+ "links": [
+  {
+   "title": "Related",
+   "type": "dashboards",
+   "tags": [
+    "shop"
+   ],
+   "asDropdown": true,
+   "includeVars": true,
+   "keepTime": true,
+   "targetBlank": false,
+   "icon": "external link"
+  },
+  {
+   "title": "Runbook for $env",
+   "type": "link",
+   "url": "https://example.com/runbook?env=$env",
+   "includeVars": true,
+   "keepTime": true,
+   "targetBlank": true,
+   "tooltip": "Open the runbook",
+   "icon": "doc"
+  },
+  {
+   "title": "",
+   "type": "link",
+   "url": "https://example.com/untitled"
+  },
+  {
+   "title": "Relative",
+   "type": "link",
+   "url": "d/audit-panels/audit-every-panel-type?orgId=1"
+  }
+ ],
+ "panels": [
+  {
+   "id": 1,
+   "type": "timeseries",
+   "title": "Panel with its own time",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prom"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "up"
+    }
+   ],
+   "timeFrom": "now/d",
+   "timeShift": "1d/d",
+   "hideTimeOverride": false,
+   "interval": "1m",
+   "maxDataPoints": 500,
+   "cacheTimeout": "60",
+   "links": [
+    {
+     "title": "Details for ${__field.name}",
+     "url": "/d/audit-vars?var-job=${__value.text}&${__url_time_range}",
+     "targetBlank": true
+    },
+    {
+     "title": "Search",
+     "url": "https://example.com/search?q=${__series.name}"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "type": "timeseries",
+   "title": "Panel with a relative time",
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prom"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "up"
+    }
+   ],
+   "timeFrom": "2h",
+   "timeShift": "1h",
+   "interval": "$__interval",
+   "maxDataPoints": 100000
+  }
+ ]
+}
