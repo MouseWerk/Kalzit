@@ -329,6 +329,14 @@
       "w": 1440,
       "x": 47120,
       "y": 0
+    },
+    "Access084.dc.html": {
+      "expand": "fill",
+      "h": 32440,
+      "title": "Organizations, teams, people and rights (0.8.4)",
+      "w": 1440,
+      "x": 48640,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -390,7 +398,8 @@
     "SettingsRedesign.dc.html",
     "Graph082.dc.html",
     "Graph083.dc.html",
-    "Graph084.dc.html"
+    "Graph084.dc.html",
+    "Access084.dc.html"
   ],
   "pages": [],
   "title": "Kalzit Design Blueprint"
