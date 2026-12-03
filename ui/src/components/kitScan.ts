@@ -1,0 +1,82 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { relative, resolve } from "node:path";
+
+/**
+ * Finds kit classes written by hand in the source (kit.test.ts). Plain Node, so the baseline can
+ * be written again with `npm run kit:baseline` (scripts/kit-baseline.mjs) after a migration step.
+ */
+
+/** Kit classes that must not be written by hand any more, and their families. */
+const RAW_FAMILIES =
+  /^(button|button--[\w-]+|link-button|field|field__[\w-]+|input|input--[\w-]+|notice|notice--[\w-]+|menu__(item|separator|label|group|account)|admin-(row|list|badge)|admin-row--[\w-]+|settings-(row|card|badge)|settings-row--[\w-]+|settings-card--[\w-]+|security-(row|card|chip))$/;
+
+/** One-word values that are no class unless they stand in a className (`type="button"`). */
+const AMBIGUOUS = new Set(["button", "field", "input", "notice"]);
+
+/** The modules of the kit itself, which write its classes by design. */
+export const KIT_MODULES = new Set([
+  "components/Badge.tsx",
+  "components/Button.tsx",
+  "components/Card.tsx",
+  "components/Field.tsx",
+  "components/FormAlert.tsx",
+  "components/List.tsx",
+  "components/Menu.tsx",
+  "components/Notice.tsx",
+]);
+
+/** Comment lines and JSX comments, whose quotes are prose. */
+function withoutComments(source: string): string {
+  return source
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "");
+}
+
+/**
+ * Counts the string literals (double quotes or backticks) of a module that write a kit class by
+ * hand. A literal counts once, however many kit classes it holds. A literal of one ambiguous word
+ * counts only as the direct value of `className`.
+ */
+export function rawKitUses(source: string): number {
+  const code = withoutComments(source);
+  let count = 0;
+  for (const match of code.matchAll(/(["`])((?:(?!\1)[^\n\\])*)\1/g)) {
+    const words = (match[2] ?? "")
+      .replace(/\$\{[^}]*\}/g, " ")
+      .split(/\s+/)
+      .filter((word) => word !== "");
+    if (!words.some((word) => RAW_FAMILIES.test(word))) {
+      continue;
+    }
+    if (words.length === 1 && AMBIGUOUS.has(words[0] ?? "")) {
+      const before = code.slice(Math.max(0, (match.index ?? 0) - 12), match.index);
+      if (!/className=\{?\s*$/.test(before)) {
+        continue;
+      }
+    }
+    count += 1;
+  }
+  return count;
+}
+
+function modules(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = resolve(dir, name);
+    if (statSync(path).isDirectory()) {
+      return name === "test" ? [] : modules(path);
+    }
+    return /\.tsx$/.test(name) && !/\.test\.tsx$/.test(name) ? [path] : [];
+  });
+}
+
+/** Per module below `src` (paths relative to it), its count of raw kit classes, where above 0. */
+export function scanRawKitUses(src: string): Record<string, number> {
+  const entries = modules(src)
+    .map((path) => [relative(src, path).replaceAll("\\", "/"), path] as const)
+    .filter(([name]) => !KIT_MODULES.has(name))
+    .map(([name, path]) => [name, rawKitUses(readFileSync(path, "utf8"))] as const)
+    .filter(([, count]) => count > 0)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return Object.fromEntries(entries);
+}

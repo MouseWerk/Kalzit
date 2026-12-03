@@ -1,5 +1,5 @@
-import { type InputHTMLAttributes, type Ref, useId } from "react";
-import { Icon } from "./Icon";
+import type { InputHTMLAttributes, Ref } from "react";
+import { Field, Input } from "./Field";
 
 type NativeInputProps = Omit<
   InputHTMLAttributes<HTMLInputElement>,
@@ -21,8 +21,9 @@ interface TextFieldProps extends NativeInputProps {
 }
 
 /**
- * A labelled input. Hint and error are linked through aria-describedby, so a screen reader reads
- * the rule and the problem together with the field when it receives focus.
+ * A labelled input: a `<Field>` around an `<Input>`. Hint and error are linked through
+ * aria-describedby, so a screen reader reads the rule and the problem together with the field
+ * when it receives focus.
  */
 export function TextField({
   label,
@@ -34,39 +35,15 @@ export function TextField({
   ref,
   ...inputProps
 }: TextFieldProps) {
-  const id = useId();
-  const hintId = `${id}-hint`;
-  const errorId = `${id}-error`;
-  const describedBy = [error === undefined ? null : errorId, hint === undefined ? null : hintId]
-    .filter((part) => part !== null)
-    .join(" ");
-
   return (
-    <div className="field">
-      <label className="field__label" htmlFor={id}>
-        {label}
-      </label>
-      <input
+    <Field label={label} hint={hint} error={error}>
+      <Input
         {...inputProps}
         ref={ref}
-        id={id}
-        className={mono ? "input input--mono" : "input"}
+        mono={mono}
         value={value}
         onChange={(event) => onValueChange(event.currentTarget.value)}
-        aria-invalid={error === undefined ? undefined : true}
-        aria-describedby={describedBy === "" ? undefined : describedBy}
       />
-      {hint === undefined ? null : (
-        <p className="field__hint" id={hintId}>
-          {hint}
-        </p>
-      )}
-      {error === undefined ? null : (
-        <p className="field__error" id={errorId}>
-          <Icon name="alert" />
-          <span>{error}</span>
-        </p>
-      )}
-    </div>
+    </Field>
   );
 }

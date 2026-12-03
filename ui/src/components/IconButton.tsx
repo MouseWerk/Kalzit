@@ -3,6 +3,7 @@ import { useI18n } from "../i18n/i18n";
 import { type TooltipAnchor, visibleBox } from "../lib/tooltipPlace";
 import { Keys } from "../shortcuts/Keys";
 import { nameWithShortcut, type ShortcutId, shortcutProps } from "../shortcuts/registry";
+import { buttonClass } from "./Button";
 import { FloatingTooltip } from "./FloatingTooltip";
 import { Icon, type IconName } from "./Icon";
 import { useTip } from "./useTip";
@@ -99,11 +100,10 @@ export function IconButton({
       <button
         ref={ref}
         type="button"
-        className={
-          className === undefined
-            ? "button button--ghost icon-button"
-            : `button button--ghost icon-button ${className}`
-        }
+        className={buttonClass({
+          variant: "ghost",
+          className: className === undefined ? "icon-button" : `icon-button ${className}`,
+        })}
         aria-label={shortcut === undefined ? label : nameWithShortcut(label, shortcut, language)}
         {...(shortcut === undefined ? {} : shortcutProps(shortcut))}
         {...rest}

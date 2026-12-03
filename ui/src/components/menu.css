@@ -1,0 +1,149 @@
+/*
+ * Menus (Menu.tsx, ToolbarMenu.tsx, the account and organization menus): the list, its items,
+ * groups, labels and separators. The one place their look is defined; a menu's place (fixed
+ * next to a toolbar button, the sidebar's width) comes from the selector of the place it opens
+ * in (kit.test.ts, "keeps the kit in its own files").
+ */
+@layer components {
+  .menu-anchor {
+    position: relative;
+  }
+
+  .menu {
+    position: absolute;
+    inset-block-end: calc(100% + var(--space-1));
+    inset-inline-start: 0;
+    z-index: var(--z-menu);
+    width: max(100%, var(--size-menu-min));
+    max-height: calc(100dvh - var(--space-16));
+    overflow-y: auto;
+    padding: var(--space-1);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+    box-shadow: var(--shadow-menu);
+    font-size: var(--font-size-sm);
+  }
+
+  @media (max-width: 48rem) {
+    .menu-anchor {
+      order: 2;
+    }
+
+    .menu {
+      inset-block: calc(100% + var(--space-1)) auto;
+      inset-inline: auto 0;
+      width: var(--size-menu-min);
+    }
+  }
+
+  /* Who a menu is about (the signed-in person, the organization), above its items. */
+  .menu__account {
+    display: grid;
+    padding: var(--space-2);
+    overflow-wrap: anywhere;
+  }
+
+  .menu__account-name {
+    font-weight: var(--font-weight-medium);
+  }
+
+  .menu__account-email {
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .menu__group {
+    display: grid;
+    padding-block: var(--space-1);
+  }
+
+  .menu__label {
+    padding: var(--space-1) var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .menu__item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    gap: var(--space-2);
+    min-height: var(--control-height);
+    padding: var(--space-1) var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    text-align: start;
+    /* An item that is a link looks like the other items. */
+    text-decoration: none;
+  }
+
+  /* Deletes or discards: the label in the danger text color. */
+  .menu__item.toolbar-menu__item--danger {
+    color: var(--danger-text);
+  }
+
+  .menu__item:hover,
+  .menu__item:focus-visible {
+    background: var(--bg-hover);
+  }
+
+  /* The menu scrolls, so an outer ring would be clipped; draw it inside the item instead. */
+  .menu__item:focus-visible {
+    outline-offset: calc(var(--focus-ring-width) * -1);
+  }
+
+  .menu__item[aria-disabled="true"] {
+    color: var(--text-muted);
+    cursor: not-allowed;
+  }
+
+  .menu__item[aria-disabled="true"]:hover {
+    background: transparent;
+  }
+
+  .menu__item[aria-checked="true"] {
+    font-weight: var(--font-weight-semibold);
+  }
+
+  /* The slot before an item's label: its icon, the check of a chosen item, or nothing. */
+  .toolbar-menu__check {
+    display: inline-flex;
+    flex: none;
+    width: var(--icon-size);
+  }
+
+  .toolbar-menu__label {
+    flex: 1;
+  }
+
+  /* A second line under an entry's label, saying what it does. */
+  .toolbar-menu__description {
+    display: block;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-regular);
+  }
+
+  .toolbar-menu__key {
+    margin-inline-start: auto;
+  }
+
+  .toolbar-menu__note {
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  /* A line, not a fill, so it stays visible with forced colors. */
+  .menu__separator,
+  .toolbar-menu__separator {
+    height: 0;
+    margin-block: var(--space-1);
+    margin-inline: 0;
+    border: 0;
+    border-block-start: var(--border-width) solid var(--border);
+  }
+}

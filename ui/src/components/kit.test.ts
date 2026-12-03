@@ -1,0 +1,154 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { listCssFiles, parseCss } from "../test/cssParse";
+import baseline from "./kitBaseline.json";
+import { KIT_MODULES, rawKitUses, scanRawKitUses } from "./kitScan";
+
+/**
+ * Guards of the UI kit (docs/quality/ui/components-2026-12-03.md). Screens are built from the
+ * kit's components, so a glitch fixed once (a hover, a corner, a spacing) stays fixed on every
+ * screen. Two rules keep it that way:
+ *
+ * 1. The kit's look lives in its own stylesheets. Another sheet may place a kit element in its
+ *    context (`.toolbar .button`, `.toolbar-menu__list.menu`), but never restyle a kit class on
+ *    its own (`.button--danger { ... }` in an area's sheet): such a rule ties with the kit's own,
+ *    and which one wins would depend on which sheet happened to load last.
+ * 2. Raw kit classes written by hand (`className="button button--primary"`) may not grow. Each
+ *    file's count of today is the baseline; a file may only go down, until the migration to the
+ *    components has removed them all. A new file starts at zero.
+ */
+
+const SRC = resolve(import.meta.dirname, "..");
+
+/** The kit's stylesheets. */
+const KIT_SHEETS = [
+  "components/button.css",
+  "components/field.css",
+  "components/menu.css",
+  "components/list.css",
+  "components/card.css",
+  "components/badge.css",
+  "components/notice.css",
+];
+
+function classesOf(selector: string): string[] {
+  return [...selector.matchAll(/\.([a-zA-Z][\w-]*)/g)].map(([, name]) => name ?? "");
+}
+
+/** A selector part without the conditions in :not(), :is(), :where(), :has() and [attributes]. */
+function withoutConditions(part: string): string {
+  return part
+    .replace(/:(not|is|where|has)\((?:[^()]|\([^()]*\))*\)/g, "")
+    .replace(/\[[^\]]*\]/g, "")
+    .trim();
+}
+
+const splitList = (selector: string) => selector.split(/,(?![^()]*\))/).map((part) => part.trim());
+
+/**
+ * The kit's own classes: those its rules style, the first step of each selector (`.icon` in
+ * `.field__error .icon` belongs to the icons, which the field only sizes).
+ */
+const kitClasses = new Set(
+  KIT_SHEETS.flatMap((file) =>
+    parseCss(readFileSync(resolve(SRC, file), "utf8")).flatMap((rule) =>
+      splitList(rule.selector).flatMap((part) =>
+        classesOf(withoutConditions(part).split(/[\s>+~]+/)[0] ?? ""),
+      ),
+    ),
+  ),
+);
+
+/**
+ * Whether one part of a selector list restyles kit classes on their own: a single compound
+ * (no descendant or child step) whose classes are all the kit's. States (`:hover`,
+ * `[aria-disabled]`, `:not(...)`) do not count as context; another class, an element or an
+ * ancestor (`:root[data-theme] .menu__item`) does.
+ */
+function restylesKit(part: string): boolean {
+  const bare = withoutConditions(part);
+  if (/[\s>+~]/.test(bare)) {
+    return false;
+  }
+  const compound = bare.replace(/::?[\w-]+/g, "");
+  if (/^[a-z]/i.test(compound)) {
+    // An element (`a.button`) is a context of its own.
+    return false;
+  }
+  const names = classesOf(compound);
+  return names.length > 0 && names.every((name) => kitClasses.has(name));
+}
+
+describe("the kit's stylesheets", () => {
+  it("finds the kit's classes", () => {
+    for (const name of ["button", "button--primary", "field__hint", "menu__item", "list__row"]) {
+      expect(kitClasses.has(name), name).toBe(true);
+    }
+  });
+
+  it("tells a restyled kit class from one placed in context", () => {
+    expect(restylesKit(".button--danger")).toBe(true);
+    expect(restylesKit('.button--danger:hover:not(:disabled, [aria-disabled="true"])')).toBe(true);
+    expect(restylesKit(".menu__item.toolbar-menu__item--danger")).toBe(true);
+    expect(restylesKit(".toolbar .button")).toBe(false);
+    expect(restylesKit(".toolbar-menu__list.menu")).toBe(false);
+    expect(restylesKit(".steps__add > .button")).toBe(false);
+    expect(restylesKit(":root[data-theme] .menu__item")).toBe(false);
+  });
+
+  it("keeps the kit in its own files: no other sheet restyles a kit class on its own", () => {
+    const offenders = listCssFiles(SRC)
+      .filter((file) => !KIT_SHEETS.includes(file))
+      .flatMap((file) =>
+        parseCss(readFileSync(resolve(SRC, file), "utf8")).flatMap((rule) =>
+          rule.selector
+            .split(/,(?![^()]*\))/)
+            .map((part) => part.trim())
+            .filter(restylesKit)
+            .map((part) => `${file}: ${part}`),
+        ),
+      );
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe("raw kit classes", () => {
+  it("counts what a hand-written class looks like, and nothing else", () => {
+    expect(rawKitUses('<button type="button" className="button button--primary">')).toBe(1);
+    expect(rawKitUses('<div className="field"><span className="field__hint">')).toBe(2);
+    expect(rawKitUses('const look = "button button--ghost icon-button";')).toBe(1);
+    // One template literal with a literal inside it counts once.
+    expect(rawKitUses("className={`button $" + '{primary ? "button--primary" : ""}`}')).toBe(1);
+    expect(rawKitUses('<li className="admin-row" role="button" data-kind="field">')).toBe(1);
+    expect(rawKitUses('<input type="button" name="input" />')).toBe(0);
+    expect(rawKitUses('<div className="settings-row__text">')).toBe(0);
+    expect(rawKitUses('// The "button button--primary" of the form\n{/* a "field" */}')).toBe(0);
+  });
+
+  const counts = scanRawKitUses(SRC);
+  const recorded: Record<string, number> = baseline;
+
+  it("does not grow: no module writes more kit classes by hand than its baseline", () => {
+    const grown = Object.entries(counts)
+      .filter(([file, count]) => count > (recorded[file] ?? 0))
+      .map(([file, count]) => `${file}: ${count} (baseline ${recorded[file] ?? 0})`);
+    expect(
+      grown,
+      "Use the kit's components (Button, Field, Menu, List, Card, Badge, Notice) instead",
+    ).toEqual([]);
+  });
+
+  it("keeps the baseline tight, so a module that moved to the kit cannot slide back", () => {
+    const shrunk = Object.entries(recorded)
+      .filter(([file, count]) => (counts[file] ?? 0) < count)
+      .map(([file, count]) => `${file}: ${counts[file] ?? 0} (baseline ${count})`);
+    expect(shrunk, "Run `npm run kit:baseline` to lower these counts").toEqual([]);
+  });
+
+  it("leaves the kit's own modules out", () => {
+    for (const module of KIT_MODULES) {
+      expect(counts[module], module).toBeUndefined();
+    }
+  });
+});
