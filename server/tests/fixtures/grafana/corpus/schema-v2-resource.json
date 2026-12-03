@@ -1,0 +1,34 @@
+{
+  "apiVersion": "dashboard.grafana.app/v2beta1",
+  "kind": "Dashboard",
+  "metadata": { "name": "audit-v2-resource" },
+  "spec": {
+    "title": "Audit: v2 resource export",
+    "cursorSync": "Off",
+    "editable": true,
+    "liveNow": false,
+    "preload": false,
+    "tags": [],
+    "links": [],
+    "annotations": [],
+    "variables": [],
+    "timeSettings": { "from": "now-6h", "to": "now", "timezone": "browser", "autoRefresh": "", "autoRefreshIntervals": ["5s", "1m"], "hideTimepicker": false, "fiscalYearStartMonth": 0, "weekStart": "" },
+    "elements": {
+      "panel-1": {
+        "kind": "Panel",
+        "spec": {
+          "id": 1, "title": "Up", "description": "", "links": [],
+          "data": { "kind": "QueryGroup", "spec": {
+            "queries": [ { "kind": "PanelQuery", "spec": { "refId": "A", "hidden": false,
+              "query": { "kind": "DataQuery", "group": "prometheus", "version": "v0", "datasource": { "name": "prom" }, "spec": { "expr": "up", "legendFormat": "{{job}}" } } } } ],
+            "transformations": [], "queryOptions": {} } },
+          "vizConfig": { "kind": "VizConfig", "group": "timeseries", "version": "13.0.0", "spec": { "options": {}, "fieldConfig": { "defaults": {}, "overrides": [] } } }
+        }
+      }
+    },
+    "layout": {
+      "kind": "GridLayout",
+      "spec": { "items": [ { "kind": "GridLayoutItem", "spec": { "x": 0, "y": 0, "width": 24, "height": 8, "element": { "kind": "ElementReference", "name": "panel-1" } } } ] }
+    }
+  }
+}

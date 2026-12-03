@@ -1,0 +1,1761 @@
+{
+ "kind": "Dashboard",
+ "apiVersion": "dashboard.grafana.app/v2",
+ "metadata": {
+  "name": "shop-ops",
+  "namespace": "default"
+ },
+ "spec": {
+  "annotations": [
+   {
+    "kind": "AnnotationQuery",
+    "spec": {
+     "query": {
+      "kind": "DataQuery",
+      "group": "grafana",
+      "version": "v0",
+      "datasource": {
+       "name": "-- Grafana --"
+      },
+      "spec": {}
+     },
+     "enable": true,
+     "hide": true,
+     "iconColor": "rgba(0, 211, 255, 1)",
+     "name": "Annotations & Alerts",
+     "builtIn": true,
+     "legacyOptions": {
+      "type": "dashboard"
+     }
+    }
+   },
+   {
+    "kind": "AnnotationQuery",
+    "spec": {
+     "query": {
+      "kind": "DataQuery",
+      "group": "grafana-postgresql-datasource",
+      "version": "v0",
+      "datasource": {
+       "name": "shop-pg"
+      },
+      "spec": {
+       "format": "table",
+       "rawSql": "SELECT created_at AS time, 'Refund ' || amount || ' (' || product || ')' AS text, region AS tags FROM orders WHERE status = 'refunded' AND amount > 140 AND $__timeFilter(created_at)",
+       "refId": "Anno"
+      }
+     },
+     "enable": true,
+     "hide": false,
+     "iconColor": "red",
+     "name": "Refunds over 100"
+    }
+   }
+  ],
+  "cursorSync": "Crosshair",
+  "editable": true,
+  "elements": {
+   "panel-1": {
+    "kind": "Panel",
+    "spec": {
+     "id": 1,
+     "title": "Revenue",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "grafana-postgresql-datasource",
+           "version": "v0",
+           "datasource": {
+            "name": "shop-pg"
+           },
+           "spec": {
+            "editorMode": "code",
+            "format": "time_series",
+            "rawQuery": true,
+            "rawSql": "SELECT $__timeGroupAlias(created_at, $bucket), sum(amount) AS revenue FROM orders WHERE $__timeFilter(created_at) AND region IN ($region) AND product IN ($product) AND status IN ('paid','shipped') GROUP BY 1 ORDER BY 1"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "stat",
+      "version": "",
+      "spec": {
+       "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "reduceOptions": {
+         "calcs": [
+          "sum"
+         ]
+        },
+        "textMode": "value_and_name"
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "currencyEUR",
+         "decimals": 0,
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "value": null,
+            "color": "red"
+           },
+           {
+            "value": 50000,
+            "color": "orange"
+           },
+           {
+            "value": 100000,
+            "color": "green"
+           }
+          ]
+         },
+         "color": {
+          "mode": "thresholds"
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-10": {
+    "kind": "Panel",
+    "spec": {
+     "id": 10,
+     "title": "Latency distribution",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "grafana-postgresql-datasource",
+           "version": "v0",
+           "datasource": {
+            "name": "shop-pg"
+           },
+           "spec": {
+            "editorMode": "code",
+            "format": "time_series",
+            "rawQuery": true,
+            "rawSql": "SELECT $__timeGroupAlias(ts, '1h'), (width_bucket(latency_ms, 0, 500, 10) * 50)::text AS metric, count(*) AS value FROM server_metrics WHERE $__timeFilter(ts) AND host IN ($host) GROUP BY 1, 2 ORDER BY 1"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "heatmap",
+      "version": "",
+      "spec": {
+       "options": {
+        "calculate": false,
+        "color": {
+         "mode": "scheme",
+         "scheme": "Oranges"
+        },
+        "yAxis": {
+         "unit": "ms"
+        }
+       },
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-11": {
+    "kind": "Panel",
+    "spec": {
+     "id": 11,
+     "title": "Errors per host",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "grafana-postgresql-datasource",
+           "version": "v0",
+           "datasource": {
+            "name": "shop-pg"
+           },
+           "spec": {
+            "editorMode": "code",
+            "format": "time_series",
+            "rawQuery": true,
+            "rawSql": "SELECT $__timeGroupAlias(ts, '2h'), host AS metric, sum(errors) AS value FROM server_metrics WHERE $__timeFilter(ts) AND host IN ($host) GROUP BY 1, 2 ORDER BY 1"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "state-timeline",
+      "version": "",
+      "spec": {
+       "options": {},
+       "fieldConfig": {
+        "defaults": {
+         "mappings": [
+          {
+           "type": "range",
+           "options": {
+            "from": 0,
+            "to": 0,
+            "result": {
+             "text": "OK",
+             "color": "green"
+            }
+           }
+          }
+         ],
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "value": null,
+            "color": "green"
+           },
+           {
+            "value": 10,
+            "color": "orange"
+           },
+           {
+            "value": 40,
+            "color": "red"
+           }
+          ]
+         },
+         "color": {
+          "mode": "thresholds"
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-12": {
+    "kind": "Panel",
+    "spec": {
+     "id": 12,
+     "title": "Memory now",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "grafana-postgresql-datasource",
+           "version": "v0",
+           "datasource": {
+            "name": "shop-pg"
+           },
+           "spec": {
+            "editorMode": "code",
+            "format": "table",
+            "rawQuery": true,
+            "rawSql": "SELECT DISTINCT ON (host) host, memory FROM server_metrics WHERE host IN ($host) ORDER BY host, ts DESC"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "bargauge",
+      "version": "",
+      "spec": {
+       "options": {
+        "displayMode": "lcd",
+        "orientation": "horizontal",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "values": true
+        }
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percent",
+         "min": 0,
+         "max": 100,
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "value": null,
+            "color": "green"
+           },
+           {
+            "value": 60,
+            "color": "orange"
+           },
+           {
+            "value": 70,
+            "color": "red"
+           }
+          ]
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-13": {
+    "kind": "Panel",
+    "spec": {
+     "id": 13,
+     "title": "Node CPU busy",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "prom"
+           },
+           "spec": {
+            "expr": "100 * (1 - avg by (mode) (rate(node_cpu_seconds_total{mode=\"idle\"}[$__rate_interval])))",
+            "legendFormat": "busy"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        },
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "prom"
+           },
+           "spec": {
+            "expr": "100 * avg by (mode) (rate(node_cpu_seconds_total{mode=~\"user|system|iowait\"}[$__rate_interval]))",
+            "legendFormat": "{{mode}}"
+           }
+          },
+          "refId": "B",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "timeseries",
+      "version": "",
+      "spec": {
+       "options": {},
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percent",
+         "custom": {
+          "fillOpacity": 10
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-14": {
+    "kind": "Panel",
+    "spec": {
+     "id": 14,
+     "title": "Scrape targets ($job)",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "prom"
+           },
+           "spec": {
+            "expr": "up",
+            "legendFormat": "{{job}}"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "status-history",
+      "version": "",
+      "spec": {
+       "options": {},
+       "fieldConfig": {
+        "defaults": {
+         "mappings": [
+          {
+           "type": "value",
+           "options": {
+            "0": {
+             "text": "Down",
+             "color": "red"
+            },
+            "1": {
+             "text": "Up",
+             "color": "green"
+            }
+           }
+          }
+         ]
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-15": {
+    "kind": "Panel",
+    "spec": {
+     "id": 15,
+     "title": "Log lines per level",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "loki",
+           "version": "v0",
+           "datasource": {
+            "name": "loki"
+           },
+           "spec": {
+            "expr": "sum by (level) (count_over_time({env=\"demo\"}[1m]))",
+            "legendFormat": "{{level}}"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "timeseries",
+      "version": "",
+      "spec": {
+       "options": {},
+       "fieldConfig": {
+        "defaults": {
+         "custom": {
+          "drawStyle": "bars",
+          "fillOpacity": 80,
+          "stacking": {
+           "mode": "normal"
+          }
+         }
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "error"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "fixedColor": "red",
+             "mode": "fixed"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   "panel-16": {
+    "kind": "Panel",
+    "spec": {
+     "id": 16,
+     "title": "Errors and warnings",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "loki",
+           "version": "v0",
+           "datasource": {
+            "name": "loki"
+           },
+           "spec": {
+            "expr": "{env=\"demo\", level=~\"error|warn\"}"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "logs",
+      "version": "",
+      "spec": {
+       "options": {
+        "enableLogDetails": true,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+       },
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-2": {
+    "kind": "Panel",
+    "spec": {
+     "id": 2,
+     "title": "Orders",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "grafana-postgresql-datasource",
+           "version": "v0",
+           "datasource": {
+            "name": "shop-pg"
+           },
+           "spec": {
+            "editorMode": "code",
+            "format": "table",
+            "rawQuery": true,
+            "rawSql": "SELECT count(*) AS orders, count(*) FILTER (WHERE status = 'refunded') AS refunds FROM orders WHERE $__timeFilter(created_at) AND region IN ($region) AND product IN ($product)"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "stat",
+      "version": "",
+      "spec": {
+       "options": {
+        "colorMode": "value",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": ""
+        },
+        "textMode": "value_and_name"
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short"
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "refunds"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "fixedColor": "red",
+             "mode": "fixed"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   "panel-3": {
+    "kind": "Panel",
+    "spec": {
+     "id": 3,
+     "title": "Refund rate",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "grafana-postgresql-datasource",
+           "version": "v0",
+           "datasource": {
+            "name": "shop-pg"
+           },
+           "spec": {
+            "editorMode": "code",
+            "format": "table",
+            "rawQuery": true,
+            "rawSql": "SELECT 100.0 * count(*) FILTER (WHERE status = 'refunded') / greatest(count(*), 1) AS refund_rate FROM orders WHERE $__timeFilter(created_at) AND region IN ($region)"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "gauge",
+      "version": "",
+      "spec": {
+       "options": {},
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percent",
+         "decimals": 1,
+         "min": 0,
+         "max": 25,
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "value": null,
+            "color": "green"
+           },
+           {
+            "value": 12,
+            "color": "orange"
+           },
+           {
+            "value": 15,
+            "color": "red"
+           }
+          ]
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-4": {
+    "kind": "Panel",
+    "spec": {
+     "id": 4,
+     "title": "About",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "text",
+      "version": "",
+      "spec": {
+       "options": {
+        "content": "**Shop operations** for $region.\n\nSales from PostgreSQL, servers from PostgreSQL and Prometheus, logs from Loki.",
+        "mode": "markdown"
+       },
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-5": {
+    "kind": "Panel",
+    "spec": {
+     "id": 5,
+     "title": "Revenue per region",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "grafana-postgresql-datasource",
+           "version": "v0",
+           "datasource": {
+            "name": "shop-pg"
+           },
+           "spec": {
+            "editorMode": "code",
+            "format": "time_series",
+            "rawQuery": true,
+            "rawSql": "SELECT $__timeGroupAlias(created_at, $bucket), region AS metric, sum(amount) AS value FROM orders WHERE $__timeFilter(created_at) AND region IN ($region) AND product IN ($product) GROUP BY 1, 2 ORDER BY 1"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "timeseries",
+      "version": "",
+      "spec": {
+       "options": {
+        "legend": {
+         "calcs": [
+          "sum",
+          "mean",
+          "max"
+         ],
+         "displayMode": "table",
+         "placement": "right"
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "currencyEUR",
+         "custom": {
+          "drawStyle": "line",
+          "fillOpacity": 25,
+          "lineInterpolation": "smooth",
+          "stacking": {
+           "mode": "normal"
+          }
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-6": {
+    "kind": "Panel",
+    "spec": {
+     "id": 6,
+     "title": "Revenue per product",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "grafana-postgresql-datasource",
+           "version": "v0",
+           "datasource": {
+            "name": "shop-pg"
+           },
+           "spec": {
+            "editorMode": "code",
+            "format": "table",
+            "rawQuery": true,
+            "rawSql": "SELECT product, sum(amount) AS revenue FROM orders WHERE $__timeFilter(created_at) AND region IN ($region) GROUP BY 1 ORDER BY 2 DESC"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "barchart",
+      "version": "",
+      "spec": {
+       "options": {
+        "orientation": "horizontal",
+        "showValue": "always",
+        "xField": "product"
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "currencyEUR",
+         "color": {
+          "mode": "continuous-GrYlRd"
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-7": {
+    "kind": "Panel",
+    "spec": {
+     "id": 7,
+     "title": "Orders per channel",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "grafana-postgresql-datasource",
+           "version": "v0",
+           "datasource": {
+            "name": "shop-pg"
+           },
+           "spec": {
+            "editorMode": "code",
+            "format": "table",
+            "rawQuery": true,
+            "rawSql": "SELECT channel, count(*) AS orders FROM orders WHERE $__timeFilter(created_at) AND region IN ($region) GROUP BY 1"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "piechart",
+      "version": "",
+      "spec": {
+       "options": {
+        "legend": {
+         "displayMode": "table",
+         "placement": "right",
+         "values": [
+          "value",
+          "percent"
+         ]
+        },
+        "pieType": "donut",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "values": true
+        }
+       },
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-8": {
+    "kind": "Panel",
+    "spec": {
+     "id": 8,
+     "title": "Top customers",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "grafana-postgresql-datasource",
+           "version": "v0",
+           "datasource": {
+            "name": "shop-pg"
+           },
+           "spec": {
+            "editorMode": "code",
+            "format": "table",
+            "rawQuery": true,
+            "rawSql": "SELECT c.name AS customer, c.country, c.segment, count(o.id) AS orders, sum(o.amount) AS revenue, max(o.status) FILTER (WHERE o.created_at = (SELECT max(created_at) FROM orders o2 WHERE o2.customer_id = c.id)) AS last_status FROM orders o JOIN customers c ON c.id = o.customer_id WHERE $__timeFilter(o.created_at) AND o.region IN ($region) GROUP BY c.id ORDER BY revenue DESC LIMIT 50"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [
+        {
+         "kind": "Transformation",
+         "group": "organize",
+         "spec": {
+          "options": {
+           "renameByName": {
+            "country": "Country",
+            "customer": "Customer",
+            "last_status": "Last order",
+            "orders": "Orders",
+            "revenue": "Revenue",
+            "segment": "Segment"
+           }
+          }
+         }
+        }
+       ],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "table",
+      "version": "",
+      "spec": {
+       "options": {
+        "footer": {
+         "fields": [
+          "Orders",
+          "Revenue"
+         ],
+         "reducer": [
+          "sum"
+         ],
+         "show": true
+        },
+        "showHeader": true,
+        "sortBy": [
+         {
+          "desc": true,
+          "displayName": "Revenue"
+         }
+        ]
+       },
+       "fieldConfig": {
+        "defaults": {
+         "custom": {
+          "cellOptions": {
+           "type": "auto"
+          },
+          "filterable": true
+         }
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "Revenue"
+          },
+          "properties": [
+           {
+            "id": "unit",
+            "value": "currencyEUR"
+           },
+           {
+            "id": "custom.cellOptions",
+            "value": {
+             "mode": "gradient",
+             "type": "gauge"
+            }
+           },
+           {
+            "id": "max",
+            "value": 3000
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "Last order"
+          },
+          "properties": [
+           {
+            "id": "custom.cellOptions",
+            "value": {
+             "type": "color-background"
+            }
+           },
+           {
+            "id": "mappings",
+            "value": [
+             {
+              "options": {
+               "cancelled": {
+                "color": "red",
+                "index": 3,
+                "text": "Cancelled"
+               },
+               "paid": {
+                "color": "green",
+                "index": 0,
+                "text": "Paid"
+               },
+               "refunded": {
+                "color": "orange",
+                "index": 2,
+                "text": "Refunded"
+               },
+               "shipped": {
+                "color": "blue",
+                "index": 1,
+                "text": "Shipped"
+               }
+              },
+              "type": "value"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "Customer"
+          },
+          "properties": [
+           {
+            "id": "links",
+            "value": [
+             {
+              "title": "Orders of ${__value.raw}",
+              "url": "/explore?left={\"queries\":[{\"refId\":\"A\",\"rawSql\":\"SELECT * FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.name='${__value.raw}'\"}]}"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   "panel-9": {
+    "kind": "Panel",
+    "spec": {
+     "id": 9,
+     "title": "CPU per host",
+     "description": "",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "grafana-postgresql-datasource",
+           "version": "v0",
+           "datasource": {
+            "name": "shop-pg"
+           },
+           "spec": {
+            "editorMode": "code",
+            "format": "time_series",
+            "rawQuery": true,
+            "rawSql": "SELECT $__timeGroupAlias(ts, '30m'), host AS metric, avg(cpu) AS value FROM server_metrics WHERE $__timeFilter(ts) AND host IN ($host) GROUP BY 1, 2 ORDER BY 1"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "timeseries",
+      "version": "",
+      "spec": {
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percent",
+         "min": 0,
+         "max": 100,
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "value": null,
+            "color": "transparent"
+           },
+           {
+            "value": 80,
+            "color": "red"
+           }
+          ]
+         },
+         "custom": {
+          "thresholdsStyle": {
+           "mode": "line+area"
+          }
+         }
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "db-1"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "fixedColor": "purple",
+             "mode": "fixed"
+            }
+           },
+           {
+            "id": "custom.lineWidth",
+            "value": 3
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "layout": {
+   "kind": "RowsLayout",
+   "spec": {
+    "rows": [
+     {
+      "kind": "RowsLayoutRow",
+      "spec": {
+       "title": "Sales",
+       "collapse": false,
+       "layout": {
+        "kind": "GridLayout",
+        "spec": {
+         "items": [
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 4,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-1"
+            }
+           }
+          },
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 6,
+            "y": 0,
+            "width": 6,
+            "height": 4,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-2"
+            }
+           }
+          },
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 12,
+            "y": 0,
+            "width": 6,
+            "height": 4,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-3"
+            }
+           }
+          },
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 18,
+            "y": 0,
+            "width": 6,
+            "height": 4,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-4"
+            }
+           }
+          },
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 0,
+            "y": 4,
+            "width": 12,
+            "height": 8,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-5"
+            }
+           }
+          },
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 12,
+            "y": 4,
+            "width": 6,
+            "height": 8,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-6"
+            }
+           }
+          },
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 18,
+            "y": 4,
+            "width": 6,
+            "height": 8,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-7"
+            }
+           }
+          },
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 0,
+            "y": 12,
+            "width": 24,
+            "height": 9,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-8"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     {
+      "kind": "RowsLayoutRow",
+      "spec": {
+       "title": "Servers",
+       "collapse": false,
+       "layout": {
+        "kind": "GridLayout",
+        "spec": {
+         "items": [
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 8,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-9"
+            }
+           }
+          },
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 12,
+            "y": 0,
+            "width": 12,
+            "height": 8,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-10"
+            }
+           }
+          },
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 6,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-11"
+            }
+           }
+          },
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 12,
+            "y": 8,
+            "width": 12,
+            "height": 6,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-12"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     {
+      "kind": "RowsLayoutRow",
+      "spec": {
+       "title": "Infrastructure",
+       "collapse": false,
+       "layout": {
+        "kind": "GridLayout",
+        "spec": {
+         "items": [
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 8,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-13"
+            }
+           }
+          },
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 12,
+            "y": 0,
+            "width": 12,
+            "height": 8,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-14"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     {
+      "kind": "RowsLayoutRow",
+      "spec": {
+       "title": "Logs",
+       "collapse": true,
+       "layout": {
+        "kind": "GridLayout",
+        "spec": {
+         "items": [
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 8,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-15"
+            }
+           }
+          },
+          {
+           "kind": "GridLayoutItem",
+           "spec": {
+            "x": 12,
+            "y": 0,
+            "width": 12,
+            "height": 8,
+            "element": {
+             "kind": "ElementReference",
+             "name": "panel-16"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  "links": [
+   {
+    "title": "Explore orders",
+    "type": "link",
+    "icon": "external link",
+    "tooltip": "",
+    "url": "/explore",
+    "tags": [],
+    "asDropdown": false,
+    "targetBlank": false,
+    "includeVars": false,
+    "keepTime": false
+   }
+  ],
+  "liveNow": false,
+  "preload": false,
+  "tags": [
+   "comparison",
+   "shop"
+  ],
+  "timeSettings": {
+   "timezone": "browser",
+   "from": "now-7d",
+   "to": "now",
+   "autoRefresh": "30s",
+   "autoRefreshIntervals": [
+    "5s",
+    "10s",
+    "30s",
+    "1m",
+    "5m",
+    "15m",
+    "30m",
+    "1h",
+    "2h",
+    "1d"
+   ],
+   "hideTimepicker": false,
+   "fiscalYearStartMonth": 0
+  },
+  "title": "Shop operations",
+  "variables": [
+   {
+    "kind": "QueryVariable",
+    "spec": {
+     "name": "region",
+     "current": {
+      "text": [
+       "All"
+      ],
+      "value": [
+       "$__all"
+      ]
+     },
+     "label": "Region",
+     "hide": "dontHide",
+     "refresh": "onDashboardLoad",
+     "skipUrlSync": false,
+     "query": {
+      "kind": "DataQuery",
+      "group": "grafana-postgresql-datasource",
+      "version": "v0",
+      "datasource": {
+       "name": "shop-pg"
+      },
+      "spec": {
+       "__legacyStringValue": "SELECT DISTINCT region FROM orders ORDER BY 1"
+      }
+     },
+     "regex": "",
+     "sort": "disabled",
+     "options": [],
+     "multi": true,
+     "includeAll": true,
+     "allowCustomValue": true
+    }
+   },
+   {
+    "kind": "QueryVariable",
+    "spec": {
+     "name": "product",
+     "current": {
+      "text": [
+       "All"
+      ],
+      "value": [
+       "$__all"
+      ]
+     },
+     "label": "Product",
+     "hide": "dontHide",
+     "refresh": "onTimeRangeChanged",
+     "skipUrlSync": false,
+     "query": {
+      "kind": "DataQuery",
+      "group": "grafana-postgresql-datasource",
+      "version": "v0",
+      "datasource": {
+       "name": "shop-pg"
+      },
+      "spec": {
+       "__legacyStringValue": "SELECT DISTINCT product FROM orders WHERE region IN ($region) ORDER BY 1"
+      }
+     },
+     "regex": "",
+     "sort": "disabled",
+     "options": [],
+     "multi": true,
+     "includeAll": true,
+     "allowCustomValue": true
+    }
+   },
+   {
+    "kind": "CustomVariable",
+    "spec": {
+     "name": "host",
+     "query": "web-1,web-2,api-1,api-2,db-1",
+     "current": {
+      "text": [
+       "All"
+      ],
+      "value": [
+       "$__all"
+      ]
+     },
+     "options": [],
+     "multi": true,
+     "includeAll": true,
+     "label": "Host",
+     "hide": "dontHide",
+     "skipUrlSync": false,
+     "allowCustomValue": true
+    }
+   },
+   {
+    "kind": "IntervalVariable",
+    "spec": {
+     "name": "bucket",
+     "query": "1h,6h,12h,1d",
+     "current": {
+      "text": "6h",
+      "value": "6h"
+     },
+     "options": [],
+     "auto": false,
+     "auto_min": "",
+     "auto_count": 0,
+     "refresh": "onTimeRangeChanged",
+     "label": "Interval",
+     "hide": "dontHide",
+     "skipUrlSync": false
+    }
+   },
+   {
+    "kind": "QueryVariable",
+    "spec": {
+     "name": "job",
+     "current": {
+      "text": "",
+      "value": ""
+     },
+     "label": "Job",
+     "hide": "dontHide",
+     "refresh": "onDashboardLoad",
+     "skipUrlSync": false,
+     "query": {
+      "kind": "DataQuery",
+      "group": "prometheus",
+      "version": "v0",
+      "datasource": {
+       "name": "prom"
+      },
+      "spec": {
+       "qryType": 1,
+       "query": "label_values(up, job)",
+       "refId": "PrometheusVariableQueryEditor-VariableQuery"
+      }
+     },
+     "regex": "",
+     "sort": "disabled",
+     "options": [],
+     "multi": false,
+     "includeAll": false,
+     "allowCustomValue": true
+    }
+   }
+  ]
+ },
+ "status": {
+  "conversion": {
+   "failed": false,
+   "storedVersion": "v0alpha1"
+  }
+ }
+}
