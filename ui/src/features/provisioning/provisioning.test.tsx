@@ -710,7 +710,54 @@ describe("the Grafana import", () => {
     expect(screen.getByText("Panels in the new version of “Lager alt”: 2")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Replace" }));
     await waitFor(() => expect(location().pathname).toBe("/dashboards/d-old"));
-    expect(server.areas.provisioning.requests.at(-1)?.body.replace).toBe("d-old");
+    const sent = server.areas.provisioning.requests.at(-1)?.body;
+    expect(sent?.replace).toBe("d-old");
+    expect(sent?.replaceVersion).toBe(3);
+    expect(sent?.folderId).toBeUndefined();
+  });
+
+  it("says so when the earlier import was saved since the file was read", async () => {
+    const { user, server } = await openAdmin("/dashboards/import/grafana", {
+      permissions: ADMIN,
+      setupServer: (server) => {
+        server.areas.provisioning.previous = {
+          dashboardId: "d-old",
+          title: "Lager alt",
+          folderId: null,
+          version: 3,
+          importedAt: 1,
+          canReplace: true,
+        };
+      },
+    });
+    await toReport(user);
+    await screen.findByRole("group", { name: "Already imported as “Lager alt”" });
+    if (server.areas.provisioning.previous !== null) server.areas.provisioning.previous.version = 4;
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    expect(await screen.findByText(t("provisioning.import.replaceConflict"))).toBeTruthy();
+  });
+
+  it("keeps the folder of the dashboard it replaces", async () => {
+    const { user } = await openAdmin("/dashboards/import/grafana", {
+      permissions: ADMIN,
+      setupServer: (server) => {
+        server.areas.provisioning.previous = {
+          dashboardId: "d-old",
+          title: "Lager alt",
+          folderId: null,
+          version: 3,
+          importedAt: 1,
+          canReplace: true,
+        };
+      },
+    });
+    await toReport(user);
+    await screen.findByRole("group", { name: "Already imported as “Lager alt”" });
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(await screen.findByRole("button", { name: "Back" }));
+    expect(
+      await screen.findByText(t("provisioning.import.folderKept", { title: "Lager alt" })),
+    ).toBeTruthy();
   });
 
   it("imports a copy when asked", async () => {

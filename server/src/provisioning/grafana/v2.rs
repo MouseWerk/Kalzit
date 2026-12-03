@@ -10,9 +10,14 @@
 //! `cursorSync`. Layouts the classic grid has no counterpart of (automatic grids, tabs, rows
 //! inside rows) are laid out on the grid with a dashboard note.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value, json};
 
-use super::{ImportNote, note, text};
+use super::{ImportNote, MAX_EXPANDED_BYTES, MAX_IMPORT_PANELS, note, panels_capped, text};
+
+/// The largest grid number (place or size) read from a file; Kalzit's grid ends well before.
+const MAX_GRID: i64 = 10_000;
 
 /// Height of a panel in an automatic grid, in grid rows, as Grafana's "standard" row height.
 const AUTO_GRID_HEIGHT: i64 = 9;
@@ -21,10 +26,23 @@ const AUTO_GRID_COLUMNS: i64 = 3;
 
 /// The classic dashboard JSON for a v2 `spec`, and the notes for what the grid had to approximate.
 pub(super) fn to_classic(spec: &Value) -> (Value, Vec<ImportNote>) {
-    let mut out = Layout { elements: spec.get("elements"), panels: Vec::new(), y: 0, next_id: 1, notes: Vec::new() };
-    out.next_id = out.highest_id() + 1;
+    let mut out = Layout {
+        elements: spec.get("elements"),
+        sizes: BTreeMap::new(),
+        placed: 0,
+        bytes: 0,
+        left_out: 0,
+        panels: Vec::new(),
+        y: 0,
+        next_id: 1,
+        notes: Vec::new(),
+    };
+    out.next_id = out.highest_id().saturating_add(1);
     if let Some(layout) = spec.get("layout") {
         out.top(layout);
+    }
+    if out.left_out > 0 {
+        out.notes.push(panels_capped(out.left_out));
     }
     let mut dash = Map::new();
     for key in ["title", "description", "tags", "links", "editable", "liveNow", "uid"] {
@@ -74,6 +92,14 @@ pub(super) fn to_classic(spec: &Value) -> (Value, Vec<ImportNote>) {
 
 struct Layout<'a> {
     elements: Option<&'a Value>,
+    /// The size in bytes of each element placed so far, by name.
+    sizes: BTreeMap<String, usize>,
+    /// Panels placed and the bytes their elements were copied with: layout items may name one
+    /// element many times, so both are capped (`MAX_IMPORT_PANELS`, `MAX_EXPANDED_BYTES`).
+    placed: usize,
+    bytes: usize,
+    /// Items left out past those caps.
+    left_out: usize,
     panels: Vec<Value>,
     /// The first grid row below everything placed so far.
     y: i64,
@@ -128,7 +154,7 @@ impl Layout<'_> {
         let top = self.y;
         let collapsed = spec.get("collapse").and_then(Value::as_bool).unwrap_or(false);
         let id = self.next_id;
-        self.next_id += 1;
+        self.next_id = self.next_id.saturating_add(1);
         let mut row = json!({
             "id": id,
             "type": "row",
@@ -140,7 +166,7 @@ impl Layout<'_> {
         if let Some(variable) = spec.pointer("/repeat/value").and_then(Value::as_str) {
             row["repeat"] = json!(variable);
         }
-        self.y = top + 1;
+        self.y = top.saturating_add(1);
         let layout = spec.get("layout").unwrap_or(&Value::Null);
         let mut placed = Vec::new();
         let mut inner_rows = Vec::new();
@@ -183,9 +209,10 @@ impl Layout<'_> {
                 let items = layout.pointer("/spec/items").and_then(Value::as_array).cloned().unwrap_or_default();
                 for (i, item) in items.iter().enumerate() {
                     let i = i as i64;
-                    let (x, y) = ((i % columns) * w, top + (i / columns) * AUTO_GRID_HEIGHT);
+                    let (x, y) =
+                        ((i % columns) * w, top.saturating_add((i / columns).saturating_mul(AUTO_GRID_HEIGHT)));
                     if let Some(p) = self.place(item.get("spec").unwrap_or(&Value::Null), x, y, w, AUTO_GRID_HEIGHT) {
-                        bottom = bottom.max(y + AUTO_GRID_HEIGHT);
+                        bottom = bottom.max(y.saturating_add(AUTO_GRID_HEIGHT));
                         out.push(p);
                     }
                 }
@@ -206,8 +233,10 @@ impl Layout<'_> {
                         bottom = self.y;
                         continue;
                     }
-                    let num = |k: &str| spec.get(k).and_then(Value::as_i64).unwrap_or(0);
-                    let (x, y, w, h) = (num("x"), top + num("y"), num("width"), num("height"));
+                    // Far past the grid's own limits, a number is out of reach anyway; clamped,
+                    // sums below cannot overflow.
+                    let num = |k: &str| spec.get(k).and_then(Value::as_i64).unwrap_or(0).clamp(0, MAX_GRID);
+                    let (x, y, w, h) = (num("x"), top.saturating_add(num("y")), num("width"), num("height"));
                     if let Some(mut p) = self.place(spec, x, y, w, h) {
                         if let Some(variable) = spec.pointer("/repeat/value").and_then(Value::as_str) {
                             p["repeat"] = json!(variable);
@@ -218,7 +247,7 @@ impl Layout<'_> {
                                 p["maxPerRow"] = n.clone();
                             }
                         }
-                        bottom = bottom.max(y + h.max(1));
+                        bottom = bottom.max(y.saturating_add(h.max(1)));
                         out.push(p);
                     }
                 }
@@ -228,9 +257,19 @@ impl Layout<'_> {
     }
 
     /// The classic panel an item's element names, at its place.
-    fn place(&self, item: &Value, x: i64, y: i64, w: i64, h: i64) -> Option<Value> {
+    fn place(&mut self, item: &Value, x: i64, y: i64, w: i64, h: i64) -> Option<Value> {
         let name = item.pointer("/element/name").and_then(Value::as_str)?;
         let element = self.elements?.get(name)?;
+        let size = *self
+            .sizes
+            .entry(name.to_string())
+            .or_insert_with(|| serde_json::to_string(element).map_or(usize::MAX, |s| s.len()));
+        if self.placed >= MAX_IMPORT_PANELS || self.bytes.saturating_add(size) > MAX_EXPANDED_BYTES {
+            self.left_out += 1;
+            return None;
+        }
+        self.placed += 1;
+        self.bytes += size;
         let mut p = panel(element);
         p["gridPos"] = json!({ "x": x, "y": y, "w": w, "h": h });
         Some(p)

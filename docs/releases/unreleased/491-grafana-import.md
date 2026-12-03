@@ -5,7 +5,8 @@
   ([Grafana import](../../guide/grafana-import.md)).
 - Importing the same Grafana dashboard again offers to replace the earlier import with a new
   version, keeping its links, shares and history, or to import a copy; on the command line with
-  `--replace`.
+  `--replace`. Replacing stays in the dashboard's folder, takes only the same Grafana dashboard,
+  and says so when someone saved the dashboard in the meantime.
 - Library panels carried in an "Export for sharing externally" file become normal panels, and a
   skipped panel leaves a text panel in its place that points to the import report.
 - Logs and traces panels, Tempo and Jaeger queries, OpenSearch sources and Elasticsearch date

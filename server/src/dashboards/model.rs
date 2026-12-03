@@ -113,7 +113,7 @@ fn v1_projection(step: &Value) -> Option<Value> {
 pub const GRID_COLUMNS: u32 = 24;
 const MAX_GRID_Y: u32 = 10_000;
 const MAX_PANEL_HEIGHT: u32 = 200;
-const MAX_PANELS: usize = 500;
+pub const MAX_PANELS: usize = 500;
 const MAX_TARGETS: usize = 50;
 /// The stored model, serialized. Every save keeps a copy in the history, so this bounds the
 /// history's growth too; real dashboards stay far below it.

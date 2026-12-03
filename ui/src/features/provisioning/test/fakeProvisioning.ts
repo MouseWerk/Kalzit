@@ -159,6 +159,14 @@ export function provisioningFake(_areas: FakeAreaStates): FakeArea<FakeProvision
           previous: state.previous,
         });
       }
+      // A replacement over a version saved since answers like `PUT /dashboards/{id}`.
+      if (
+        typeof body.replace === "string" &&
+        state.previous !== null &&
+        body.replaceVersion !== state.previous.version
+      ) {
+        return json(409, { error: { code: "version_conflict", message: "newer" }, current: {} });
+      }
       const id = typeof body.replace === "string" ? body.replace : state.importedId;
       state.reports[id] = {
         source: "grafana",

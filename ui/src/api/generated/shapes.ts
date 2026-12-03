@@ -991,6 +991,11 @@ dryRun: boolean,
  */
 replace?: string, 
 /**
+ * With `replace`: the version of that dashboard the caller saw (`previous.version`); one
+ * saved since answers `version_conflict` like `PUT /dashboards/{id}`.
+ */
+replaceVersion?: number, 
+/**
  * The text of the panel left where a skipped panel was, in the caller's language, with
  * `{title}` and `{type}` (`grafana::ConvertOptions`); English when absent.
  */
@@ -1002,7 +1007,8 @@ export type PreviousImport = { dashboardId: string, title: string,
  */
 folderId: string | null, version: number, importedAt: number, 
 /**
- * Whether the caller may replace it (`dashboards:write` on it, not managed by files).
+ * Whether the caller may replace it: `dashboards:write` on it, not managed by files, and
+ * `dashboards:public` when it has active public links (owner decision D1).
  */
 canReplace: boolean, };
 

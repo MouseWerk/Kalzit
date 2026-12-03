@@ -370,8 +370,14 @@ struct Converter<'a> {
     checked_values: BTreeMap<String, Vec<String>>,
     /// Converted data source variables: the Kalzit kind they offer and their default source.
     source_variables: BTreeMap<String, SourceTarget>,
-    /// Library panels the file carries (`__elements`), by uid.
-    library: BTreeMap<String, Value>,
+    /// Library panels the file carries (`__elements`), by uid, with their size in bytes.
+    library: BTreeMap<String, (Value, usize)>,
+    /// Panels converted so far, and the bytes library panels were copied with: a file that
+    /// references one large library panel many times would otherwise grow far past its own size.
+    panels_seen: usize,
+    expanded_bytes: usize,
+    /// Panels left out past `MAX_IMPORT_PANELS` or `MAX_EXPANDED_BYTES`.
+    panels_left_out: usize,
     /// Constant inputs of an external export (`VAR_SITE`) with the value they stand for.
     constants: BTreeMap<String, String>,
     panel_ids: BTreeSet<String>,
@@ -489,6 +495,7 @@ fn quoted_sql_variables(sql: &str, kind: &str, notes: &mut Vec<ImportNote>) -> S
     let mut whole = BTreeSet::new();
     let mut parts = BTreeSet::new();
     let mut identifiers = BTreeSet::new();
+    let mut prefixed = BTreeSet::new();
     while i < sql.len() {
         let rest = &sql[i..];
         if rest.starts_with("--") {
@@ -531,6 +538,15 @@ fn quoted_sql_variables(sql: &str, kind: &str, notes: &mut Vec<ImportNote>) -> S
         let literal = &sql[i..=end];
         let body = &sql[i + 1..end];
         i = end + 1;
+        // A literal with a prefix (`N'..'`, `E'..'`, `U&'..'`) reads its content its own way;
+        // it stays as it is, and one holding a variable is named in the report.
+        if out.ends_with(|ch: char| ch.is_ascii_alphanumeric() || ch == '_' || ch == '&') {
+            if (0..body.len()).any(|k| body.is_char_boundary(k) && variable_at(&body[k..]).is_some()) {
+                prefixed.insert(format!("{}{literal}", prefix_of(&out)));
+            }
+            out.push_str(literal);
+            continue;
+        }
         // MySQL reads double quotes as text; elsewhere they quote names.
         let text_quote = c == b'\'' || (c == b'"' && kind == "mysql");
         if !text_quote {
@@ -611,7 +627,24 @@ fn quoted_sql_variables(sql: &str, kind: &str, notes: &mut Vec<ImportNote>) -> S
                 .with("literal", &literal),
         );
     }
+    for literal in prefixed {
+        notes.push(
+            note(
+                "sql_prefixed_variable",
+                format!(
+                    "the variable in {literal} stays as text: Kalzit binds variables, so rewrite it without the quotes"
+                ),
+            )
+            .with("literal", &literal),
+        );
+    }
     out
+}
+
+/// The word right before the end of `sql`: the prefix of a literal such as `N` or `U&`.
+fn prefix_of(sql: &str) -> &str {
+    let start = sql.rfind(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '&')).map_or(0, |p| p + 1);
+    &sql[start..]
 }
 
 /// A variable that may hold several values (multi-value, or one with "All") becomes one bound
@@ -626,6 +659,7 @@ fn list_comparisons(sql: &str, lists: &BTreeSet<String>, notes: &mut Vec<ImportN
     }
     let mut out = String::with_capacity(sql.len() + 16);
     let mut rewritten = BTreeSet::new();
+    let mut after_comment = false;
     let bytes = sql.as_bytes();
     let mut i = 0;
     while i < sql.len() {
@@ -645,12 +679,15 @@ fn list_comparisons(sql: &str, lists: &BTreeSet<String>, notes: &mut Vec<ImportN
             None
         };
         if let Some(n) = skip {
+            // An operator before a comment is not this variable's: `-- a =` then `$x`.
+            after_comment = !matches!(bytes[i], b'\'' | b'"' | b'`');
             out.push_str(&rest[..n]);
             i += n;
             continue;
         }
         if let Some((name, len)) = variable_at(rest)
             && lists.contains(name)
+            && !after_comment
         {
             let reference = &rest[..len];
             let after = rest[len..].trim_start();
@@ -673,6 +710,9 @@ fn list_comparisons(sql: &str, lists: &BTreeSet<String>, notes: &mut Vec<ImportN
             }
         }
         let ch = rest.chars().next().expect("on a char boundary");
+        if !ch.is_whitespace() {
+            after_comment = false;
+        }
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -704,9 +744,11 @@ const PROMQL_MACROS: &[&str] = &[
 /// Whether a value may stand in PromQL or LogQL outside a quoted label value: a duration
 /// (`5m`, `1h30m`) or a plain number, the same strict pattern the expander checks
 /// (`datasources::prometheus::bare_value`).
-fn bare_promql_value(value: &str) -> bool {
-    crate::datasources::prometheus::bare_value(value).is_some()
+fn bare_promql_value(value: &str) -> Option<Bare> {
+    crate::datasources::prometheus::bare_value(value)
 }
+
+use crate::datasources::prometheus::Bare;
 
 /// Reports what of a PromQL or LogQL expression will not run in Kalzit (owner decision D2):
 /// macros Kalzit lacks, and variables outside quoted label values unless they are checked
@@ -714,7 +756,7 @@ fn bare_promql_value(value: &str) -> bool {
 /// label matchers. The text stays as it is.
 fn promql_notes(expr: &str, checked: &BTreeMap<String, Vec<String>>, notes: &mut Vec<ImportNote>) {
     let mut quote: Option<char> = None;
-    let mut braces = 0i32;
+    let (mut braces, mut squares) = (0i32, 0i32);
     let mut macros = BTreeSet::new();
     let mut variables = BTreeSet::new();
     let mut chars = expr.char_indices().peekable();
@@ -730,6 +772,8 @@ fn promql_notes(expr: &str, checked: &BTreeMap<String, Vec<String>>, notes: &mut
                 '"' | '\'' | '`' => quote = Some(c),
                 '{' => braces += 1,
                 '}' => braces -= 1,
+                '[' => squares += 1,
+                ']' => squares -= 1,
                 '#' => {
                     while chars.peek().is_some_and(|(_, c)| *c != '\n') {
                         chars.next();
@@ -748,10 +792,17 @@ fn promql_notes(expr: &str, checked: &BTreeMap<String, Vec<String>>, notes: &mut
                             macros.insert(name.to_string());
                         }
                     } else {
-                        let fits = braces == 0
-                            && checked.get(name).is_some_and(|values| {
-                                !values.is_empty() && values.iter().all(|v| bare_promql_value(v))
-                            });
+                        // The expander's rule: a duration in `[...]` or after `offset`, a number
+                        // elsewhere outside label matchers; every value the variable may take.
+                        let duration_place = squares > 0 || expr[..i].trim_end().ends_with("offset");
+                        let fits = checked.get(name).is_some_and(|values| {
+                            !values.is_empty()
+                                && values.iter().all(|v| match bare_promql_value(v) {
+                                    Some(Bare::Duration) => duration_place,
+                                    Some(Bare::Number) => braces == 0 && !duration_place,
+                                    None => false,
+                                })
+                        });
                         if !fits {
                             variables.insert(name.to_string());
                         }
@@ -1675,6 +1726,12 @@ impl Converter<'_> {
         grid: (i64, i64, i64, i64),
         row_id: Option<&str>,
     ) -> Option<Value> {
+        // A dashboard holds at most `MAX_IMPORT_PANELS`; the rest is counted, not converted.
+        if self.panels_seen >= MAX_IMPORT_PANELS {
+            self.panels_left_out += 1;
+            return None;
+        }
+        self.panels_seen += 1;
         let title_text = text(panel, "title").unwrap_or_default();
         let id_text = panel.get("id").map_or_else(|| index.to_string(), ToString::to_string);
         let item_name =
@@ -1688,7 +1745,13 @@ impl Converter<'_> {
             Some(reference) => {
                 let uid = text(reference, "uid").unwrap_or_default();
                 let lib_name = text(reference, "name").unwrap_or_else(|| uid.clone());
-                let Some(model) = self.library.get(&uid).cloned() else {
+                let size = self.library.get(&uid).map_or(0, |(_, size)| *size);
+                if self.expanded_bytes.saturating_add(size) > MAX_EXPANDED_BYTES {
+                    self.panels_left_out += 1;
+                    return None;
+                }
+                self.expanded_bytes += size;
+                let Some(model) = self.library.get(&uid).map(|(model, _)| model.clone()) else {
                     self.report.add(
                         ItemKind::Panel,
                         name,
@@ -2209,10 +2272,12 @@ impl Converter<'_> {
             Some("custom") if !allow_custom => Some(option_texts(&out["options"])),
             _ => None,
         };
-        if let Some(values) = values {
+        // A list (several values, or "All") never stands outside quotes in PromQL or LogQL.
+        let list = multi_ok && (multi || include_all);
+        if let Some(values) = values.filter(|_| !list) {
             self.checked_values.insert(name.clone(), values);
         }
-        if multi_ok && (multi || include_all) {
+        if list {
             self.lists.insert(name.clone());
         }
         self.variables.insert(name, multi && multi_ok);
@@ -3740,6 +3805,22 @@ fn options_default(detail: &str) -> ImportNote {
     }
 }
 
+/// Panels an import converts at most: as many as a dashboard holds (`model::MAX_PANELS`).
+pub(super) const MAX_IMPORT_PANELS: usize = model::MAX_PANELS;
+/// Bytes an import may copy library panels and v2 elements with, across all their uses; a
+/// dashboard holds at most `model::MAX_MODEL_BYTES`, so more could never be saved.
+pub(super) const MAX_EXPANDED_BYTES: usize = 4 * model::MAX_MODEL_BYTES;
+
+/// Panels left out past the import's caps (`MAX_IMPORT_PANELS`, `MAX_EXPANDED_BYTES`).
+pub(super) fn panels_capped(count: usize) -> ImportNote {
+    note(
+        "panels_capped",
+        format!("{count} panels past the first {MAX_IMPORT_PANELS}, or past the size a dashboard holds, were left out"),
+    )
+    .with("count", count)
+    .with("max", MAX_IMPORT_PANELS)
+}
+
 /// A panel's or row's repeat over a variable that does not take several values.
 fn repeat_dropped(repeat: &str) -> ImportNote {
     note(
@@ -3816,7 +3897,7 @@ fn dashboard_of(input: &Value) -> Result<(Value, Option<String>, Vec<ImportNote>
 }
 
 /// The place of a panel in the `gridPos` layout; a panel without one gets Grafana's default
-/// size (12 by 8).
+/// size (12 by 8). Numbers are clamped to `0..=MAX_GRID_READ`, so sums over them cannot overflow.
 fn grid_pos(p: &Value, key: &str) -> i64 {
     let fallback = match key {
         "w" => 12,
@@ -3824,10 +3905,13 @@ fn grid_pos(p: &Value, key: &str) -> i64 {
         _ => 0,
     };
     match p.get("gridPos") {
-        Some(g) if g.is_object() => g.get(key).and_then(Value::as_i64).unwrap_or(0),
+        Some(g) if g.is_object() => g.get(key).and_then(Value::as_i64).unwrap_or(0).clamp(0, MAX_GRID_READ),
         _ => fallback,
     }
 }
+
+/// The largest grid number read from a file; Kalzit's grid ends well before (y at 10,000).
+const MAX_GRID_READ: i64 = 100_000;
 
 /// Grafana's old `[[name]]` syntax in a title, as `$name`.
 fn plain_title(title: &str) -> String {
@@ -3901,7 +3985,8 @@ pub fn convert_with(
         if element.get("kind").and_then(Value::as_i64).is_none_or(|k| k == 1)
             && let Some(model) = element.get("model").filter(|m| m.is_object())
         {
-            library.insert(text(&element, "uid").unwrap_or(key), model.clone());
+            let size = serde_json::to_string(model).map_or(usize::MAX, |s| s.len());
+            library.insert(text(&element, "uid").unwrap_or(key), (model.clone(), size));
         }
     }
     // What the panels and rows repeat over, rows' own panels included.
@@ -3926,6 +4011,9 @@ pub fn convert_with(
         library,
         constants,
         panel_ids: BTreeSet::new(),
+        panels_seen: 0,
+        expanded_bytes: 0,
+        panels_left_out: 0,
         adhoc_filters_left: MAX_ADHOC_FILTERS,
         options,
     };
@@ -4068,6 +4156,9 @@ pub fn convert_with(
                 x += w;
             }
         }
+    }
+    if c.panels_left_out > 0 {
+        dashboard_notes.push(panels_capped(c.panels_left_out));
     }
     if clones > 0 {
         dashboard_notes.push(
@@ -4268,6 +4359,9 @@ mod tests {
             "WHERE c = $channel || 'x'",
             "WHERE c = '$channel' -- c = $channel",
             "WHERE c = /* = $channel */ 1",
+            // An operator in a comment before the variable is not its comparison.
+            "SELECT 1 -- a =\n$channel",
+            "WHERE c = /* x */ $channel",
         ] {
             assert_eq!(run(same), (same.to_string(), Vec::<String>::new()), "{same}");
         }
@@ -4308,6 +4402,131 @@ mod tests {
         // The region panel compares a quoted multi-value variable; it takes a list too.
         let region = c.model["panels"].as_array().unwrap().iter().find(|p| p["title"] == "Revenue in $region").unwrap();
         assert!(region["targets"][0]["query"]["sql"].as_str().unwrap().contains("region IN ($region)"), "{region}");
+    }
+
+    #[test]
+    fn prefixed_literals_stay_as_they_are_with_a_note() {
+        for (sql, kind, literal) in [
+            ("WHERE h = N'$host'", "mssql", "N'$host'"),
+            ("WHERE h = E'%${host}%'", "postgres", "E'%${host}%'"),
+            ("WHERE h = U&'$host'", "postgres", "U&'$host'"),
+        ] {
+            let mut notes = Vec::new();
+            assert_eq!(quoted_sql_variables(sql, kind, &mut notes), sql);
+            assert_eq!(notes.len(), 1, "{sql}: {notes:?}");
+            assert_eq!(
+                (notes[0].code.as_str(), notes[0].params["literal"].as_str()),
+                ("sql_prefixed_variable", literal)
+            );
+        }
+        // Without a variable a prefixed literal is simply kept.
+        let mut notes = Vec::new();
+        assert_eq!(quoted_sql_variables("WHERE h = N'web'", "mssql", &mut notes), "WHERE h = N'web'");
+        assert!(notes.is_empty());
+    }
+
+    /// The report says "converted" only where the run-time expander takes the value.
+    #[test]
+    fn promql_notes_follow_the_expanders_places() {
+        let checked: BTreeMap<String, Vec<String>> =
+            [("win".to_string(), vec!["5m".to_string()]), ("n".to_string(), vec!["5".to_string()])].into();
+        let flagged = |expr: &str| {
+            let mut notes = Vec::new();
+            promql_notes(expr, &checked, &mut notes);
+            notes.iter().any(|n| n.code == "promql_variable_position")
+        };
+        for fine in ["rate(up[$win])", "up offset $win", "topk($n, up)", "up > $n", "up{job=\"$n\"}"] {
+            assert!(!flagged(fine), "{fine}");
+        }
+        for fails in ["topk($win, up)", "rate(up[$n])", "up offset $n", "up{job=$n}", "rate(up[$other])"] {
+            assert!(flagged(fails), "{fails}");
+        }
+        // A custom variable with several values or "All" is a list and never fits outside quotes.
+        let dash = json!({
+            "schemaVersion": 39,
+            "templating": { "list": [
+                { "name": "win", "type": "custom", "query": "5m,10m", "multi": true },
+                { "name": "one", "type": "custom", "query": "5m,10m" }
+            ] },
+            "panels": [{ "id": 1, "type": "timeseries", "title": "a", "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                "datasource": { "uid": "prom-uid", "type": "prometheus" },
+                "targets": [{ "refId": "A", "expr": "rate(up[$win]) + rate(up[$one])" }] }]
+        });
+        let c = convert(&dash, &sources()).unwrap();
+        let notes = &item(&c.report, "query A of panel").notes;
+        let named: Vec<&str> = notes
+            .iter()
+            .filter(|n| n.code == "promql_variable_position")
+            .flat_map(|n| n.params.values().map(String::as_str))
+            .collect();
+        assert!(
+            named.iter().any(|v| v.contains("win")) && !named.iter().any(|v| v.contains("one")),
+            "{:#?}",
+            c.report.items
+        );
+    }
+
+    /// A v2 file whose layout names one large element many times, or holds huge grid numbers,
+    /// converts within the caps with a note instead of growing past them or overflowing.
+    #[test]
+    fn hostile_v2_layouts_stay_within_the_caps() {
+        let big = "x".repeat(200_000);
+        let items: Vec<Value> = (0..2000)
+            .map(|i| json!({ "kind": "GridLayoutItem", "spec": { "x": 0, "y": i, "width": 12, "height": 8, "element": { "kind": "ElementReference", "name": "p" } } }))
+            .collect();
+        let spec = json!({
+            "title": "Hostile",
+            "elements": { "p": { "kind": "Panel", "spec": { "id": 1, "title": "p", "description": big,
+                "vizConfig": { "group": "text", "spec": { "options": {} } } } } },
+            "layout": { "kind": "GridLayout", "spec": { "items": items } }
+        });
+        let (dash, notes) = v2::to_classic(&spec);
+        let placed = dash["panels"].as_array().unwrap().len();
+        assert!(placed * 200_000 <= MAX_EXPANDED_BYTES + 200_000 && placed <= MAX_IMPORT_PANELS, "{placed}");
+        let capped = notes.iter().find(|n| n.code == "panels_capped").expect("a cap note");
+        assert_eq!(capped.params["count"], (2000 - placed).to_string());
+
+        let huge = json!({
+            "title": "Huge",
+            "elements": { "p": { "kind": "Panel", "spec": { "id": i64::MAX, "title": "p", "vizConfig": { "group": "text" } } } },
+            "layout": { "kind": "RowsLayout", "spec": { "rows": [
+                { "kind": "RowsLayoutRow", "spec": { "title": "r", "layout": { "kind": "GridLayout", "spec": { "items": [
+                    { "kind": "GridLayoutItem", "spec": { "x": i64::MAX, "y": i64::MAX, "width": i64::MAX, "height": i64::MIN,
+                      "element": { "kind": "ElementReference", "name": "p" } } }
+                ] } } } }
+            ] } }
+        });
+        let (dash, _) = v2::to_classic(&huge);
+        let p = &dash["panels"][1]["gridPos"];
+        assert!(p["y"].as_i64().unwrap() <= 10_001 && p["x"].as_i64().unwrap() <= 10_000, "{p}");
+        // The whole conversion runs through without overflowing (debug builds panic on one).
+        let _ = convert(
+            &json!({ "apiVersion": "dashboard.grafana.app/v2beta1", "kind": "Dashboard", "spec": huge }),
+            &sources(),
+        );
+    }
+
+    /// Many references to one large library panel stop at the byte cap with a note. The bulk
+    /// sits in a field the converter drops, so only the copying would have grown.
+    #[test]
+    fn library_panels_are_copied_within_the_caps() {
+        let model =
+            json!({ "type": "text", "title": "Lib", "options": { "content": "hi" }, "junk": "x".repeat(300_000) });
+        let size = serde_json::to_string(&model).unwrap().len();
+        let refs: Vec<Value> = (0..100)
+            .map(|i| json!({ "id": i, "gridPos": { "x": 0, "y": i * 8, "w": 12, "h": 8 }, "libraryPanel": { "uid": "lib", "name": "Lib" } }))
+            .collect();
+        let dash = json!({
+            "schemaVersion": 39,
+            "title": "Library",
+            "__elements": { "lib": { "uid": "lib", "kind": 1, "model": model } },
+            "panels": refs
+        });
+        let c = convert(&dash, &sources()).unwrap_or_else(|e| panic!("{}", e.text));
+        let kept = c.model["panels"].as_array().unwrap().len();
+        assert_eq!(kept, MAX_EXPANDED_BYTES / size, "{kept}");
+        let capped = item(&c.report, "Library").notes.iter().find(|n| n.code == "panels_capped").cloned();
+        assert_eq!(capped.map(|n| n.params["count"].clone()), Some((100 - kept).to_string()));
     }
 
     fn item<'a>(r: &'a ImportReport, name: &str) -> &'a ImportItem {

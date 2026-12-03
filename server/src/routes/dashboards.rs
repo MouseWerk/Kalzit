@@ -1037,6 +1037,11 @@ pub struct GrafanaImportRequest {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     replace: Option<String>,
+    /// With `replace`: the version of that dashboard the caller saw (`previous.version`); one
+    /// saved since answers `version_conflict` like `PUT /dashboards/{id}`.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    replace_version: Option<i64>,
     /// The text of the panel left where a skipped panel was, in the caller's language, with
     /// `{title}` and `{type}` (`grafana::ConvertOptions`); English when absent.
     #[serde(default)]
@@ -1055,7 +1060,8 @@ pub struct PreviousImport {
     folder_id: Option<String>,
     version: i64,
     imported_at: i64,
-    /// Whether the caller may replace it (`dashboards:write` on it, not managed by files).
+    /// Whether the caller may replace it: `dashboards:write` on it, not managed by files, and
+    /// `dashboards:public` when it has active public links (owner decision D1).
     can_replace: bool,
 }
 
@@ -1082,10 +1088,15 @@ async fn import_grafana(
     JsonBody(body): JsonBody<GrafanaImportRequest>,
 ) -> ApiResult<Json<GrafanaImportAnswer>> {
     use crate::provisioning::grafana::{self, ConvertOptions, MAX_PLACEHOLDER_CHARS, SourceTarget};
-    // A replacement stays where the dashboard is; its rights are checked on the dashboard.
-    if body.replace.is_none() {
-        authorize_place(&state, &ctx, body.folder_id.as_deref()).await?;
-    }
+    // A replacement stays where the dashboard is; its rights are checked on the dashboard, before
+    // anything is converted and for a dry run too.
+    let replacing = match body.replace.as_deref() {
+        Some(id) => Some(replace_target(&state, &ctx, id, body.replace_version).await?),
+        None => {
+            authorize_place(&state, &ctx, body.folder_id.as_deref()).await?;
+            None
+        }
+    };
     let mut options = ConvertOptions::default();
     if let Some(text) = &body.placeholder {
         if text.trim().is_empty()
@@ -1132,6 +1143,18 @@ async fn import_grafana(
         err
     })?;
     let previous = previous_import(&state, &ctx, conversion.source_uid.as_deref()).await?;
+    // A replacement takes the same Grafana dashboard again (owner decision D5).
+    if let Some((row, imported_uid)) = &replacing {
+        let uid = conversion.source_uid.as_deref().map(str::trim);
+        if imported_uid.is_some() && uid != imported_uid.as_deref() {
+            return Err(ApiError::validation(format!(
+                "replace: {} was imported from another Grafana dashboard than this file",
+                row.id
+            ))
+            .with_field("replace")
+            .because("dashboards.import_replace_other"));
+        }
+    }
     let source_uid = kept_source_uid(
         &state,
         &ctx,
@@ -1159,8 +1182,8 @@ async fn import_grafana(
         report: &report_value,
         source_uid: source_uid.as_deref(),
     };
-    let dashboard = match body.replace.as_deref() {
-        Some(id) => replace_import(&state, &ctx, &info, id, conversion.model.clone(), &imported).await?,
+    let dashboard = match replacing {
+        Some((row, _)) => replace_import(&state, &ctx, &info, row, conversion.model.clone(), &imported).await?,
         None => {
             let create = CreateDashboard {
                 folder_id: body.folder_id.clone(),
@@ -1204,45 +1227,67 @@ async fn previous_import(state: &AppState, ctx: &OrgCtx, uid: Option<&str>) -> A
             authz::check_resource(&state.db, ctx, Permission::DashboardsWrite, Resource::Dashboard(&id)).await.is_ok();
         let managed =
             provisioning::ensure_editable(&state.db, &ctx.org_id, ResourceKind::Dashboard, &id).await.is_err();
+        // Saving into a dashboard with live public links needs `dashboards:public` (D1).
+        let links_allow = match crate::sharing::check_live_links(state, ctx, std::slice::from_ref(&id), "replace").await
+        {
+            Ok(()) => true,
+            Err(e) if e.status == StatusCode::FORBIDDEN => false,
+            Err(e) => return Err(e),
+        };
         return Ok(Some(PreviousImport {
             folder_id: visible_folder(&row, &index),
             dashboard_id: row.id,
             title: row.title,
             version: row.version,
             imported_at,
-            can_replace: writable && !managed,
+            can_replace: writable && !managed && links_allow,
         }));
     }
     Ok(None)
 }
 
-/// Saves an import as a new version of an earlier import (owner decision D5), with the checks of
-/// `PUT /dashboards/{id}`: `dashboards:write` on it, not managed by files, not in the trash, live
-/// public links (`dashboards:public`), and the sources, library panels and analyses it uses.
-async fn replace_import(
+/// The dashboard an import replaces, checked before anything is converted: `dashboards:write` on
+/// it, not managed by files, not in the trash, made by an import, and still at the version the
+/// caller saw. Answers it with the Grafana uid that import kept, if any.
+async fn replace_target(
     state: &AppState,
     ctx: &OrgCtx,
-    info: &RequestInfo,
     id: &str,
-    raw: Value,
-    imported: &ImportedFrom<'_>,
-) -> ApiResult<Dashboard> {
+    seen_version: Option<i64>,
+) -> ApiResult<(DashboardRow, Option<String>)> {
     let row = load(state, ctx, id, Permission::DashboardsWrite).await?;
     provisioning::ensure_editable(&state.db, &ctx.org_id, ResourceKind::Dashboard, id).await?;
     if row.deleted_at.is_some() {
         return Err(conflict("the dashboard is in the trash; restore it first"));
     }
-    let was_imported: Option<(String,)> =
-        sqlx::query_as("SELECT dashboard_id FROM dashboard_import_reports WHERE org_id = $1 AND dashboard_id = $2")
+    let was_imported: Option<(Option<String>,)> =
+        sqlx::query_as("SELECT source_uid FROM dashboard_import_reports WHERE org_id = $1 AND dashboard_id = $2")
             .bind(&ctx.org_id)
             .bind(id)
             .fetch_optional(&state.db)
             .await?;
-    if was_imported.is_none() {
+    let Some((source_uid,)) = was_imported else {
         return Err(ApiError::validation("replace: the dashboard was not made by an import")
             .with_field("replace")
             .because("dashboards.import_replace_invalid"));
+    };
+    if seen_version.is_some_and(|v| v != row.version) {
+        return Err(ApiError::version_conflict(json!(pool_view(state, ctx, row).await?)));
     }
+    Ok((row, source_uid))
+}
+
+/// Saves an import as a new version of an earlier import (owner decision D5), with the checks of
+/// `PUT /dashboards/{id}` (`replace_target` checked the dashboard itself): live public links
+/// (`dashboards:public`), and the sources, library panels and analyses it uses.
+async fn replace_import(
+    state: &AppState,
+    ctx: &OrgCtx,
+    info: &RequestInfo,
+    row: DashboardRow,
+    raw: Value,
+    imported: &ImportedFrom<'_>,
+) -> ApiResult<Dashboard> {
     let model = parse_model(raw)?;
     crate::sharing::check_live_links(state, ctx, std::slice::from_ref(&row.id), "model").await?;
     let message = clean_message(Some("Imported again from Grafana"))?;

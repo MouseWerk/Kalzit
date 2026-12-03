@@ -175,8 +175,11 @@ export function GrafanaImportPage() {
   const request = (dryRun: boolean) => ({
     dashboard: withTitle(read?.document, name.trim() === "" ? (read?.title ?? "") : name.trim()),
     datasources: Object.fromEntries(Object.entries(mapping).filter(([, id]) => id !== "")),
-    ...(folder === null ? {} : { folderId: folder }),
-    ...(!dryRun && replacing !== null ? { replace: replacing.dashboardId } : {}),
+    // A replacement stays in its folder; it saves over the version people saw.
+    ...(folder === null || (!dryRun && replacing !== null) ? {} : { folderId: folder }),
+    ...(!dryRun && replacing !== null
+      ? { replace: replacing.dashboardId, replaceVersion: replacing.version }
+      : {}),
     // The panel left where a skipped one was, in the language of the person importing.
     placeholder: t("provisioning.import.placeholder"),
     dryRun,
@@ -243,9 +246,11 @@ export function GrafanaImportPage() {
     }));
   };
   const failure = (error: unknown) =>
-    isApiError(error, "forbidden")
-      ? t("provisioning.import.forbidden", { folder: folderName })
-      : errorMessage(t, error);
+    isApiError(error, "version_conflict")
+      ? t("provisioning.import.replaceConflict")
+      : isApiError(error, "forbidden")
+        ? t("provisioning.import.forbidden", { folder: folderName })
+        : errorMessage(t, error);
 
   return (
     <div className="page prov-page">
@@ -410,13 +415,19 @@ export function GrafanaImportPage() {
                     onChange={(event) => setName(event.currentTarget.value)}
                   />
                 </div>
-                <FolderPicker
-                  folders={folders.data ?? []}
-                  value={folder}
-                  onChange={setFolder}
-                  label={t("provisioning.import.folder")}
-                  topLevel={canWriteTop}
-                />
+                {replacing === null ? (
+                  <FolderPicker
+                    folders={folders.data ?? []}
+                    value={folder}
+                    onChange={setFolder}
+                    label={t("provisioning.import.folder")}
+                    topLevel={canWriteTop}
+                  />
+                ) : (
+                  <p className="prov-hint">
+                    {t("provisioning.import.folderKept", { title: replacing.title })}
+                  </p>
+                )}
               </div>
               <p className="prov-card__note">{t("provisioning.import.rights")}</p>
             </>

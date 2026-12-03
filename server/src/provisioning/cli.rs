@@ -205,6 +205,13 @@ fn t(lang: Lang, key: &str) -> &'static str {
                 "This Grafana dashboard is already imported as \"{title}\" ({id}). --replace {id} replaces it; without it a copy is made."
             }
         }
+        "previous_copy_only" => {
+            if de {
+                "Dieses Grafana-Dashboard ist schon als \"{title}\" ({id}) importiert. Ersetzen darfst du es nicht, deshalb entsteht eine Kopie."
+            } else {
+                "This Grafana dashboard is already imported as \"{title}\" ({id}). You may not replace it, so a copy is made."
+            }
+        }
         _ => "",
     }
 }
@@ -817,7 +824,8 @@ pub async fn import_grafana(
         && let (Some(id), Some(title)) =
             (answer["previous"]["dashboardId"].as_str(), answer["previous"]["title"].as_str())
     {
-        out.push_str(&fill(t(lang, "previous"), &[("id", id.to_string()), ("title", title.to_string())]));
+        let key = if answer["previous"]["canReplace"] == json!(true) { "previous" } else { "previous_copy_only" };
+        out.push_str(&fill(t(lang, key), &[("id", id.to_string()), ("title", title.to_string())]));
         out.push('\n');
     }
     match (answer["dashboard"]["id"].as_str(), &replace) {

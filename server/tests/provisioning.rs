@@ -1187,6 +1187,26 @@ async fn grafana_import_again_replaces_the_earlier_import_or_adds_a_copy() {
     let viewer = t.token("viewer-1", "viewer").await;
     let r = t.call(&viewer, Method::POST, "/dashboards/import/grafana", Some(body(json!({ "replace": id })))).await;
     assert!(matches!(r.status, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND), "{}", r.body);
+    // The rights on the replaced dashboard come first: a viewer gets no dry run through it.
+    let r = t
+        .call(&viewer, Method::POST, "/dashboards/import/grafana", Some(body(json!({ "replace": id, "dryRun": true }))))
+        .await;
+    assert!(matches!(r.status, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND), "{}", r.body);
+    assert!(r.body.get("report").is_none(), "{}", r.body);
+    // A version saved since the caller looked answers like a save does.
+    let r = t
+        .call(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(body(json!({ "replace": id, "replaceVersion": 1 }))),
+        )
+        .await;
+    assert_eq!((r.status, r.body["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("version_conflict")));
+    // Another Grafana dashboard does not replace this one (owner decision D5).
+    let other = json!({ "dashboard": fixture("shop-ops.json"), "datasources": {}, "replace": id, "dryRun": true });
+    let r = t.call(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(other)).await;
+    assert_eq!(r.reason(), "dashboards.import_replace_other", "{}", r.body);
     let long = json!({ "dryRun": true, "placeholder": "x".repeat(501) });
     let r = t.call(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(body(long))).await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);

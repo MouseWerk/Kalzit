@@ -97,6 +97,7 @@ interface GrafanaImportRequest {
   folderId?: string;
   dryRun: boolean;
   replace?: string;                   // save as a new version of this earlier import
+  replaceVersion?: number;            // with replace: the version seen (previous.version)
   placeholder?: string;               // text left where a skipped panel was, with {title} and {type}
 }
 ```
@@ -105,7 +106,11 @@ interface GrafanaImportRequest {
   `uid`) the caller may read: `{ dashboardId, title, folderId, version, importedAt, canReplace }`.
   `replace` takes its id and saves a new version with the new report (the checks of
   `PUT /dashboards/{id}`; the dashboard keeps its id, folder, links and shares); without it the
-  import makes a new dashboard.
+  import makes a new dashboard. The rights on that dashboard are checked before the file is
+  converted, for a dry run too; a file of another Grafana dashboard is refused
+  (`dashboards.import_replace_other`), and with `replaceVersion` a dashboard saved since answers
+  `409 version_conflict`. `canReplace` is false when the caller lacks `dashboards:write` on it,
+  files manage it, or it has active public links and the caller lacks `dashboards:public`.
 - A skipped panel leaves a text panel in its place, written from `placeholder` (English when
   absent, at most 500 characters; `{title}` and `{type}` are filled in and escaped).
 - A Grafana schema newer than the import knows (42) converts with the note `schema_newer`. Data
@@ -128,3 +133,4 @@ apply does not set it (a source an apply prunes to the trash loses it, as any so
 | `datasource.connection_failed` | | In `ApplyResult.warnings`: the connection test after the apply failed |
 | `dashboards.import_unreadable` | `problem` and its own | `422 validation`: the Grafana JSON is not a dashboard the import reads. `problem` is `not_object`, `resource_kind` (`kind`), `schema_too_old` (`version`, `min`), `no_panels` or `model_check` (`detail`: the converted dashboard fails Kalzit's checks, a fault of the import) |
 | `dashboards.import_replace_invalid` | | `422 validation` on `replace`: the dashboard was not made by an import |
+| `dashboards.import_replace_other` | | `422 validation` on `replace`: the dashboard was imported from another Grafana dashboard (`uid`) than the file |
