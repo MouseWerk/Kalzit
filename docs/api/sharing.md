@@ -169,7 +169,8 @@ and snapshots alike: the panel's enabled steps run there (the page draws the ans
 steps), answers of hidden queries are left out, and a network or hierarchy panel whose
 property details are off (`clickDetails: false`) keeps only the node and edge properties its
 options name (colour, size, edge width, time, variable, and what its saved filters read,
-`options.filters`) and the one each node is shown with:
+`options.filters`, each only on the nodes of the filter's label or the edges of its type) and the
+one each node is shown with:
 the panel's `caption` property when it has text, else the first of `name`, `title`, `label`,
 `displayName`, `caption`, `id` and `key` with text, as the panel picks it. Those properties
 keep only texts, numbers and yes/no, and the typed values the panel reads (`int64`, `decimal`,

@@ -896,16 +896,49 @@ const MAX_SHOWN_PATHS: usize = 50;
 /// `caption_of`).
 const PROPERTY_OPTIONS: &[&str] = &["colorProperty", "sizeBy", "edgeWidthBy", "timeProperty", "variableProperty"];
 
-/// The properties the panel's saved filters read (`options.filters.filters[].property`), without
-/// the derived ones (`@label`, `@type`, `@degree`) the page works out itself.
-fn filter_properties(options: &Value) -> impl Iterator<Item = &str> {
-    options
-        .pointer("/filters/filters")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|filter| filter.get("property").and_then(Value::as_str))
-        .filter(|property| !property.is_empty() && !property.starts_with('@'))
+/// The properties the panel's saved filters read (`options.filters.filters[].property`), each on
+/// its target only: a node filter on the nodes of its label (all nodes without one), an edge
+/// filter on the edges of its type (all edges without one). The derived ones (`@label`, `@type`,
+/// `@degree`) are left out; the page works them out itself.
+#[derive(Default)]
+struct FilterReads<'a> {
+    /// (label, property); no label is every node.
+    nodes: Vec<(Option<&'a str>, &'a str)>,
+    /// (type, property); no type is every edge.
+    edges: Vec<(Option<&'a str>, &'a str)>,
+}
+
+impl<'a> FilterReads<'a> {
+    fn of(options: &'a Value) -> Self {
+        let mut reads = Self::default();
+        for filter in options.pointer("/filters/filters").and_then(Value::as_array).into_iter().flatten() {
+            let Some(property) = filter.get("property").and_then(Value::as_str) else { continue };
+            if property.is_empty() || property.starts_with('@') {
+                continue;
+            }
+            let target = filter.get("target");
+            let kind = target.and_then(|t| t.get("kind")).and_then(Value::as_str);
+            let named = |key: &str| target.and_then(|t| t.get(key)).and_then(Value::as_str);
+            match kind {
+                Some("node") => reads.nodes.push((named("label"), property)),
+                Some("edge") => reads.edges.push((named("type"), property)),
+                _ => {}
+            }
+        }
+        reads
+    }
+
+    /// Whether a filter reads `key` on a node with these labels.
+    fn node_reads(&self, labels: &[String], key: &str) -> bool {
+        self.nodes
+            .iter()
+            .any(|(label, property)| *property == key && label.is_none_or(|label| labels.iter().any(|l| l == label)))
+    }
+
+    /// Whether a filter reads `key` on an edge of this type.
+    fn edge_reads(&self, edge_type: &str, key: &str) -> bool {
+        self.edges.iter().any(|(kind, property)| *property == key && kind.is_none_or(|kind| edge_type == kind))
+    }
 }
 /// The layouts of the network panel that place nodes by their own values (`layoutX`, `layoutY`,
 /// `layoutPoint`, else a choice of their own); no other layout or panel keeps a place.
@@ -1138,11 +1171,10 @@ fn shown(
         let mut plan: HashMap<(usize, String), BTreeMap<String, Value>> = HashMap::new();
         if panel.kind != PATH_PANEL && panel.options.get("clickDetails") == Some(&Value::Bool(false)) {
             let option = |k: &str| panel.options.get(k).and_then(Value::as_str).unwrap_or_default();
-            let mut named: BTreeSet<&str> =
-                PROPERTY_OPTIONS.iter().map(|k| option(k)).filter(|v| !v.is_empty()).collect();
+            let named: BTreeSet<&str> = PROPERTY_OPTIONS.iter().map(|k| option(k)).filter(|v| !v.is_empty()).collect();
             // The panel's saved filters (`options.filters`, docs/api/dashboard-features.md) run on
             // the page and read their properties there: without them a hidden node would show.
-            named.extend(filter_properties(&panel.options));
+            let reads = FilterReads::of(&panel.options);
             let caption = option("caption");
             // A node keeps only the coordinates of its place, never the object around them: on
             // the network panel's layouts that place nodes by their values, the properties the
@@ -1169,7 +1201,7 @@ fn shown(
                     results.get_mut(*name)
                 {
                     let keep_place = |id: &str| plan.get(&(index, id.to_string())).cloned().unwrap_or_default();
-                    prune_graph(graph, &named, caption, keep_place);
+                    prune_graph(graph, &named, &reads, caption, keep_place);
                 }
             }
         }
@@ -1246,18 +1278,23 @@ fn keep_scalars(properties: &mut BTreeMap<String, Value>) {
     });
 }
 
-/// Keeps the properties `named` and the one each node is shown with (`caption_of`) as scalars
-/// (`keep_scalars`), plus what `also` gives; the schema lists only what is left.
+/// Keeps the properties `named`, the ones the saved filters read on that node or edge (`reads`)
+/// and the one each node is shown with (`caption_of`) as scalars (`keep_scalars`), plus what
+/// `also` gives; the schema lists only what is left.
 fn prune_graph(
     graph: &mut crate::shapes::GraphSet,
     named: &BTreeSet<&str>,
+    reads: &FilterReads<'_>,
     caption: &str,
     also: impl Fn(&str) -> BTreeMap<String, Value>,
 ) {
     for node in &mut graph.nodes {
         let shown = caption_of(&node.properties, caption).map(str::to_string);
         let extra = also(&node.id);
-        node.properties.retain(|k, _| named.contains(k.as_str()) || shown.as_deref() == Some(k.as_str()));
+        let labels = &node.labels;
+        node.properties.retain(|k, _| {
+            named.contains(k.as_str()) || reads.node_reads(labels, k) || shown.as_deref() == Some(k.as_str())
+        });
         keep_scalars(&mut node.properties);
         // What a layout reads in its own form; a value kept above under the same name is a
         // scalar by now and stays as it is.
@@ -1266,7 +1303,8 @@ fn prune_graph(
         }
     }
     for edge in &mut graph.edges {
-        edge.properties.retain(|k, _| named.contains(k.as_str()));
+        let kind = edge.edge_type.as_str();
+        edge.properties.retain(|k, _| named.contains(k.as_str()) || reads.edge_reads(kind, k));
         keep_scalars(&mut edge.properties);
     }
     prune_schema(graph);
@@ -2588,10 +2626,13 @@ mod tests {
     fn graph_panels_without_details_keep_what_their_filters_read() {
         let graph = json!({ "shape": "graph", "graph": {
             "nodes": [ { "id": "1", "labels": ["Person"], "properties": { "name": "Ana", "salary": 9000, "city": "Kiel", "secret": "x" } },
-                       { "id": "2", "labels": ["Person"], "properties": { "name": "Ben", "salary": 100, "city": "Bonn", "secret": "y" } } ],
-            "edges": [ { "id": "e", "type": "KENNT", "from": "1", "to": "2", "properties": { "since": 2020, "note": "x" } } ],
-            "schema": { "labels": ["Person"], "edgeTypes": ["KENNT"],
-                        "propertyKeys": { "Person": ["name", "salary", "city", "secret"], "KENNT": ["since", "note"] } } } });
+                       { "id": "2", "labels": ["Person"], "properties": { "name": "Ben", "salary": 100, "city": "Bonn", "secret": "y" } },
+                       { "id": "3", "labels": ["Company"], "properties": { "name": "Werft", "salary": 5, "city": "Kiel", "since": 1999 } } ],
+            "edges": [ { "id": "e", "type": "KENNT", "from": "1", "to": "2", "properties": { "since": 2020, "salary": 1, "weight": 2, "note": "x" } },
+                       { "id": "w", "type": "ARBEITET", "from": "1", "to": "3", "properties": { "since": 2010, "salary": 7, "weight": 3 } } ],
+            "schema": { "labels": ["Person", "Company"], "edgeTypes": ["KENNT", "ARBEITET"],
+                        "propertyKeys": { "Person": ["name", "salary", "city", "secret"], "Company": ["name", "salary", "city", "since"],
+                                          "KENNT": ["since", "salary", "weight", "note"], "ARBEITET": ["since", "salary", "weight"] } } } });
         let p = panel(json!({
             "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
             "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
@@ -2600,19 +2641,28 @@ mod tests {
                   "condition": { "kind": "range", "min": 1000 } },
                 { "id": "b", "target": { "kind": "node" }, "property": "city",
                   "condition": { "kind": "values", "values": ["Kiel"] } },
-                { "id": "c", "target": { "kind": "edge" }, "property": "since",
+                { "id": "c", "target": { "kind": "edge", "type": "KENNT" }, "property": "since",
                   "condition": { "kind": "range", "max": 2021 } },
-                { "id": "d", "target": { "kind": "node" }, "property": "@degree",
+                { "id": "d", "target": { "kind": "edge" }, "property": "weight",
+                  "condition": { "kind": "range", "min": 1 } },
+                { "id": "f", "target": { "kind": "node" }, "property": "@degree",
                   "condition": { "kind": "range", "min": 1 } } ] } }
         }));
         let response = QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph))]) };
         let shown = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
         let g = &shown["results"]["A"]["result"]["graph"];
-        // The page filters the same values as the panel: the properties the filters read stay,
-        // what nothing reads still goes.
-        assert_eq!(g["nodes"][0]["properties"], json!({ "name": "Ana", "salary": 9000, "city": "Kiel" }), "{shown}");
-        assert_eq!(g["nodes"][1]["properties"], json!({ "name": "Ben", "salary": 100, "city": "Bonn" }), "{shown}");
-        assert_eq!(g["edges"][0]["properties"], json!({ "since": 2020 }), "{shown}");
+        let find = |list: &str, id: &str| {
+            g[list].as_array().unwrap().iter().find(|item| item["id"] == id).unwrap()["properties"].clone()
+        };
+        // The page filters the same values as the panel: each filter's property stays on its
+        // target only; what nothing reads there still goes.
+        assert_eq!(find("nodes", "1"), json!({ "name": "Ana", "salary": 9000, "city": "Kiel" }), "{shown}");
+        assert_eq!(find("nodes", "2"), json!({ "name": "Ben", "salary": 100, "city": "Bonn" }), "{shown}");
+        // The salary filter is about Person: a Company keeps no salary, and no edge either.
+        assert_eq!(find("nodes", "3"), json!({ "name": "Werft", "city": "Kiel" }), "{shown}");
+        assert_eq!(find("edges", "e"), json!({ "since": 2020, "weight": 2 }), "{shown}");
+        // The since filter is about KENNT, the weight filter about every edge.
+        assert_eq!(find("edges", "w"), json!({ "weight": 3 }), "{shown}");
     }
 
     /// The node properties a network panel's public answer keeps with `options`.
