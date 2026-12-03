@@ -1,0 +1,110 @@
+@layer components {
+  /* The dashboard's shared selection (Graph084 board, frame 18): a quiet chip, no accent. */
+
+  .interplay-chip__region:empty {
+    display: none;
+  }
+
+  .interplay-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    max-width: 100%;
+    padding-inline: var(--space-2) var(--space-half);
+    border-radius: var(--radius-sm);
+    background: var(--bg-hover);
+    font-size: var(--font-size-sm);
+  }
+
+  .interplay-chip__text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .interplay-chip__clear {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    min-width: var(--size-target-min);
+    min-height: var(--size-target-min);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  .interplay-chip__clear:hover {
+    background: var(--bg-active);
+    color: var(--text);
+  }
+
+  /* A panel that takes the selection: what it shows of its rows, with the way back. */
+
+  .panel-interplay {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .panel-interplay__badge {
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--bg-hover);
+    color: var(--text);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+  }
+
+  /* Selected rows of a table that gives its selection: a neutral tint and weight. */
+
+  .vt__row--chosen > td {
+    background: var(--bg-active);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .vt__choose {
+    text-align: center;
+  }
+
+  /* The interplay group of the panel editor (frame 20). */
+
+  .interplay-editor,
+  .interplay-editor__list {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .interplay-editor__list {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .interplay-editor__status {
+    display: grid;
+    gap: var(--space-half);
+    margin: 0;
+    padding: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+    list-style: none;
+  }
+
+  .interplay-editor__key {
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .interplay-editor__suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+}

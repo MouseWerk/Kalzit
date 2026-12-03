@@ -1,4 +1,4 @@
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 import { isRecord } from "../../api/client";
 import type { Field, Frame } from "../../api/generated/shapes";
 import { useI18n } from "../../i18n/i18n";
@@ -27,6 +27,8 @@ import {
 } from "../fieldConfig/legendOptions";
 import { legacyUnit } from "../fieldConfig/upgrade";
 import { formatValue, rowCount, toNumber, valueFields } from "../frame";
+import { rowPairs, selectionValues } from "../interplay/model";
+import { useInterplay } from "../interplay/useInterplay";
 import { labelWidth, shortenText, useProbeFont } from "../measure";
 import { BarPreview } from "../picker/previews";
 import { Readout, type ReadoutItem } from "../readout";
@@ -35,6 +37,8 @@ import type { PanelEditorProps, PanelPlugin, PanelProps } from "../types";
 import { useElementSize } from "../useElementSize";
 import { AXIS_GAP, axisRoom, barAxis, ValueAxisMarks } from "../valueAxis";
 import "../viz.css";
+
+const NO_BARS: ReadonlySet<number> = new Set();
 
 /** Category names under the bars: as many as fit without touching, or none. */
 export const CATEGORY_LABELS = ["auto", "hidden"] as const;
@@ -149,6 +153,29 @@ function BarPanel({
   const labelFont = useProbeFont(probeRef);
   const config = legacyUnit(fieldConfig, options.unit);
   const data = barData(frames, language, config, timeZone);
+  // Bars chosen to give to other panels (the interplay): each bar is a row of the frame.
+  const [chosen, setChosen] = useState<ReadonlySet<number>>(NO_BARS);
+  const interplay = useInterplay(() => setChosen(NO_BARS));
+  const source = frames.find((f) => valueFields(f).length > 0);
+  const give = interplay.give;
+  const onPick =
+    give === null || source === undefined
+      ? undefined
+      : (index: number, mode: "only" | "toggle") => {
+          const next = new Set(mode === "toggle" ? chosen : []);
+          if (mode === "toggle" && chosen.has(index)) next.delete(index);
+          else if (mode === "only" && chosen.size === 1 && chosen.has(index)) next.clear();
+          else next.add(index);
+          setChosen(next);
+          const { values, capped } = selectionValues(
+            rowPairs(source, next, interplay.settings, interplay.keys),
+          );
+          give(
+            Object.keys(values).length === 0
+              ? null
+              : { count: next.size, what: "bars", values, capped },
+          );
+        };
   if (data === null) {
     return <EmptyPanel reason={emptyReason(frames, "noValues")} />;
   }
@@ -252,10 +279,28 @@ function BarPanel({
     <div className="bar">
       <span className="ts__label visually-hidden" ref={probeRef} aria-hidden="true" />
       <WithLegend placement={options.legend.placement} legend={legend}>
-        <Readout title={title} items={items} tooltip={options.tooltip.mode} className="bar__plot">
+        <Readout
+          title={title}
+          items={items}
+          tooltip={options.tooltip.mode}
+          className="bar__plot"
+          onPick={onPick}
+        >
           {(active, hover) => (
             <div className="bar__box" ref={boxRef}>
               <svg className="bar__svg" width={width} height={height} aria-hidden="true">
+                {[...chosen]
+                  .filter((row) => row < data.categories.length && row !== active)
+                  .map((row) => (
+                    <rect
+                      key={`chosen-${row}`}
+                      className="viz-band bar__chosen"
+                      x={axisLeft + row * group}
+                      y={top}
+                      width={group}
+                      height={plotHeight}
+                    />
+                  ))}
                 {active === null ? null : (
                   <rect
                     className="viz-band"

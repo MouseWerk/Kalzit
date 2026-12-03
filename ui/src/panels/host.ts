@@ -3,6 +3,7 @@ import type { StepKind } from "../analysis/steps";
 import type { DownloadedFile } from "../api/client";
 import type { ExportFormat, ExportLanguage, GraphExportScope } from "../api/generated/shapes";
 import type { VariableValues } from "../features/dashboards/model";
+import type { PanelInterplay } from "./interplay/model";
 
 /** A file of the panel's data a panel asks its page for (`PanelHost.exportData`). */
 export interface PanelExportChoice {
@@ -111,6 +112,18 @@ export interface PanelHost {
    * its data sources and the time range it shows (Unix milliseconds).
    */
   about?: () => { source?: string | undefined; range?: { from: number; to: number } | undefined };
+  /**
+   * The panel's part in the dashboard's interplay (Graph084 board, frames 18 to 20): its
+   * settings, the name it gives its selection under, and its title for the chip. Absent outside
+   * a dashboard and for panels that take no part. The selection itself is read from the store
+   * (`interplay/useInterplay.ts`), so a new selection never hands the panel a new host.
+   */
+  interplay?: { settings: PanelInterplay; source: string; title: string };
+  /**
+   * The dashboard's time range as typed ("now-12M", or ISO times), which node actions pass on
+   * ("Zeitraum wie hier"). Absent outside a dashboard.
+   */
+  linkRange?: { from: string; to: string };
 }
 
 export const PanelHostContext = createContext<PanelHost>({});
