@@ -96,7 +96,10 @@ test("the app works below its sub-path and asks for nothing outside it", async (
     const login = await api.post(`${BASE}/api/auth/login`, { data: OWNER });
     expect(login.ok(), await login.text()).toBe(true);
     const upload = await api.put(`${BASE}/api/admin/branding/logo`, {
-      data: { contentType: "image/png", data: markPng(64, 64, [30, 90, 200, 255]).toString("base64") },
+      data: {
+        contentType: "image/png",
+        data: markPng(64, 64, [30, 90, 200, 255]).toString("base64"),
+      },
     });
     expect(upload.ok(), await upload.text()).toBe(true);
   } finally {
@@ -108,7 +111,9 @@ test("the app works below its sub-path and asks for nothing outside it", async (
     page.locator(".org-switcher__mark img"),
   ]) {
     await expect
-      .poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth))
+      .poll(() =>
+        image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth),
+      )
       .toBe(64);
   }
 

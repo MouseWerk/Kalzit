@@ -22,7 +22,9 @@ describe("the brand mark", () => {
   });
 
   it("shows the uploaded logo, and the Kalzit mark again when it cannot be loaded", () => {
-    act(() => setBrand({ productName: "Kalzit", logoUrl: "/api/branding/logo?v=0123456789abcdef" }));
+    act(() =>
+      setBrand({ productName: "Kalzit", logoUrl: "/api/branding/logo?v=0123456789abcdef" }),
+    );
     const { container } = render(<BrandMark />);
     const image = container.querySelector("img");
     expect(image?.getAttribute("src")).toBe("/api/branding/logo?v=0123456789abcdef");
@@ -31,7 +33,9 @@ describe("the brand mark", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("svg")).not.toBeNull();
     // A new logo gets its own chance.
-    act(() => setBrand({ productName: "Kalzit", logoUrl: "/api/branding/logo?v=fedcba9876543210" }));
+    act(() =>
+      setBrand({ productName: "Kalzit", logoUrl: "/api/branding/logo?v=fedcba9876543210" }),
+    );
     expect(container.querySelector("img")?.getAttribute("src")).toBe(
       "/api/branding/logo?v=fedcba9876543210",
     );

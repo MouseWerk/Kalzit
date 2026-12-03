@@ -36,7 +36,10 @@ async function serveLogo(page: Page, image: Buffer): Promise<void> {
   await page.route(/\/api\/branding(\?.*)?$/, async (route) => {
     const response = await route.fetch();
     const branding = (await response.json()) as Record<string, unknown>;
-    await route.fulfill({ response, json: { ...branding, logo: { contentType: "image/png", sha256 } } });
+    await route.fulfill({
+      response,
+      json: { ...branding, logo: { contentType: "image/png", sha256 } },
+    });
   });
   await page.route(/\/api\/branding\/logo\?/, (route) =>
     route.fulfill({ status: 200, contentType: "image/png", body: image }),
@@ -63,7 +66,9 @@ async function expectInsideTile(tile: Locator, size: number): Promise<void> {
   const image = tile.locator("img.brand-mark__img");
   await expect(image).toBeVisible();
   await expect
-    .poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0))
+    .poll(() =>
+      image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0),
+    )
     .toBe(true);
   const outer = await box(tile);
   expect(outer.width).toBeCloseTo(size, 0);
@@ -124,9 +129,7 @@ for (const width of [1280, 2560]) {
         );
         // The card keeps its height: the logo does not push it open.
         expect((await box(card)).height).toBeCloseTo(before.height, 0);
-        expect(before.height).toBeLessThanOrEqual(
-          (await tokenPx(page, "--size-switcher")) + 0.5,
-        );
+        expect(before.height).toBeLessThanOrEqual((await tokenPx(page, "--size-switcher")) + 0.5);
       });
     }
   });
