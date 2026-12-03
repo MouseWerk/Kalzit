@@ -79,7 +79,11 @@
     color: var(--on-accent-busy);
   }
 
-  .button:is(.button--secondary, .button--ghost):is(:disabled, [aria-disabled="true"]) {
+  .button--secondary:is(:disabled, [aria-disabled="true"]) {
+    color: var(--text-muted);
+  }
+
+  .button--ghost:is(:disabled, [aria-disabled="true"]) {
     color: var(--text-muted);
   }
 
@@ -104,7 +108,7 @@
     font-weight: var(--font-weight-medium);
     text-decoration: underline;
     text-decoration-thickness: var(--link-underline);
-    text-underline-offset: 0.2em;
+    text-underline-offset: var(--link-underline-offset);
   }
 
   /* It reads as a link, so it answers the pointer as one: a stronger line, no box around it. */

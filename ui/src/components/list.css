@@ -81,7 +81,7 @@
 
   .list__main {
     display: grid;
-    flex: 1 1 14rem;
+    flex: 1 1 var(--size-row-main-min);
     min-width: 0;
     overflow-wrap: anywhere;
   }
@@ -108,7 +108,7 @@
 
   .list__detail {
     display: grid;
-    flex: 1 1 12rem;
+    flex: 1 1 var(--size-row-detail-min);
     min-width: 0;
     overflow-wrap: anywhere;
   }

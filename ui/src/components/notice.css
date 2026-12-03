@@ -24,7 +24,7 @@
 
   /* The text of a notice takes the room its actions leave. */
   .notice__body {
-    flex: 1 1 12rem;
+    flex: 1 1 var(--size-notice-text-min);
     min-width: 0;
   }
 
