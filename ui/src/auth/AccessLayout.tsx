@@ -140,7 +140,7 @@ export function AccessLayout({
       </button>
       <header className="access__top">
         <Link to="/" className="access__brand">
-          <span className="access__mark">
+          <span className="access__mark brand-tile">
             <BrandMark />
           </span>
           <span className="access__product">{brand.productName}</span>
