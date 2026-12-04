@@ -262,13 +262,15 @@ export function VariablesBar({
   return (
     <section className="variables" aria-label={t("dashboards.variables.label")}>
       {variables
-        // A constant has one fixed value; there is nothing to choose.
-        .filter((variable) => variable.type !== "constant")
+        // A constant has one fixed value; there is nothing to choose. A hidden variable still
+        // applies its value, it is only left out of the bar.
+        .filter((variable) => variable.type !== "constant" && variable.hide !== "variable")
         .map((variable) =>
           variable.type === "adhoc" ? (
             <AdhocFilters
               key={variable.name}
               label={variable.label ?? variable.name}
+              hideLabel={variable.hide === "label"}
               value={valueList(values[variable.name])}
               operators={operatorsFor(
                 variable.datasourceId === undefined ? undefined : kindOf(variable.datasourceId),
@@ -310,6 +312,11 @@ export function VariablesBar({
   );
 }
 
+/** A label hidden by the variable's `hide` stays for screen readers. */
+function labelClass(variable: VariableModel): string {
+  return variable.hide === "label" ? "variables__label visually-hidden" : "variables__label";
+}
+
 /** A switch variable: on sends its `onValue`, off its `offValue`. */
 function SwitchControl({
   variable,
@@ -324,7 +331,7 @@ function SwitchControl({
   const on = value === variable.onValue;
   return (
     <div className="variables__item variables__switch">
-      <label className="variables__label" htmlFor={id}>
+      <label className={labelClass(variable)} htmlFor={id}>
         {variable.label ?? variable.name}
       </label>
       <input
@@ -566,7 +573,7 @@ function VariableControl({
   }
   return (
     <div className="variables__item">
-      <label className="variables__label" htmlFor={id}>
+      <label className={labelClass(variable)} htmlFor={id}>
         {label}
       </label>
       {control}

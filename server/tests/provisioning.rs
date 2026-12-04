@@ -681,9 +681,13 @@ fn grafana_fixtures_convert_with_their_report() {
     assert_eq!(r.counts.converted + r.counts.approximated + r.counts.skipped, r.items.len() as u32);
 
     let m = &c.model;
-    // Skipped panels are not kept as placeholders.
+    // Skipped panels leave a text placeholder in their place (owner decision D7).
     let ids: Vec<&str> = m["panels"].as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["p1", "p2", "p3", "p6", "p7"]);
+    assert_eq!(ids, ["p1", "p2", "p3", "p4", "p6", "p7", "p8", "p9"]);
+    for id in ["p4", "p8", "p9"] {
+        assert_eq!(panel(m, id)["type"], "text");
+        assert!(panel(m, id)["options"]["content"].as_str().unwrap().starts_with("**Not imported:**"));
+    }
     assert_eq!(m["panels"][1]["type"], "timeseries");
     assert_eq!((m["panels"][2]["type"].clone(), m["panels"][2]["options"].clone()), (json!("map"), json!({})));
     assert_eq!(
@@ -692,9 +696,9 @@ fn grafana_fixtures_convert_with_their_report() {
     );
     assert_eq!(m["panels"][0]["options"]["reducer"], "last");
     assert_eq!(m["panels"][0]["fieldConfig"]["defaults"]["thresholds"]["steps"][1]["tone"], "critical");
-    assert_eq!((m["panels"][3]["rowId"].clone(), m["panels"][3]["grid"]["y"].clone()), (json!("row-5"), json!(0)));
+    assert_eq!((panel(m, "p6")["rowId"].clone(), panel(m, "p6")["grid"]["y"].clone()), (json!("row-5"), json!(0)));
     assert_eq!(m["rows"][0]["collapsed"], true);
-    assert_eq!(m["panels"][4]["options"]["mode"], "plain");
+    assert_eq!(panel(m, "p7")["options"]["mode"], "plain");
     assert_eq!(m["timeRange"], json!({ "from": "now-24h", "to": "now" }));
     assert_eq!((m["refreshSeconds"].clone(), m["timeZone"].clone()), (json!(60), json!("Europe/Berlin")));
     assert_eq!(m["refreshIntervals"], json!([10, 60, 300]));
@@ -714,7 +718,7 @@ fn grafana_fixtures_convert_with_their_report() {
         (json!("caseInsensitive"), json!("timeRange"))
     );
     assert_eq!(
-        m["panels"][3]["fieldConfig"]["defaults"]["mappings"],
+        panel(m, "p6")["fieldConfig"]["defaults"]["mappings"],
         json!([{ "type": "value", "value": "1", "text": "an" }])
     );
     assert_eq!(m["panels"][0]["fieldConfig"]["defaults"]["unit"], "short");
@@ -731,7 +735,8 @@ fn grafana_fixtures_convert_with_their_report() {
     assert_eq!(grids[0], json!({ "x": 0, "y": 0, "w": 8, "h": 9 }));
     assert_eq!(grids[1], json!({ "x": 8, "y": 0, "w": 16, "h": 9 }));
     assert_eq!(grids[2], json!({ "x": 0, "y": 9, "w": 24, "h": 9 }));
-    assert_eq!(m["panels"][0]["targets"][0]["query"]["sql"], "SELECT COUNT(*) FROM m WHERE host = '$host'");
+    // Grafana's quotes around a variable go: Kalzit binds the value (owner decision D6).
+    assert_eq!(m["panels"][0]["targets"][0]["query"]["sql"], "SELECT COUNT(*) FROM m WHERE host = $host");
     assert_eq!(m["panels"][2]["targets"][0]["hide"], true);
     assert_eq!(m["timeRange"]["from"], "2026-01-01T00:00:00Z");
     assert_eq!(m["rows"].as_array().unwrap().len(), 2);
@@ -904,7 +909,9 @@ fn grafana_real_export_carries_units_overrides_mappings_and_styles() {
     assert_eq!(logs["options"]["seriesName"], "{{level}}");
     assert_eq!(logs["fieldConfig"]["defaults"]["drawStyle"], "bars");
     assert_eq!(status_of(r, "panel 15 \"Log lines per level\""), ItemStatus::Converted);
-    assert_eq!(status_of(r, "panel 16 \"Errors and warnings\""), ItemStatus::Skipped);
+    // A logs panel becomes a documents panel (GI-7).
+    assert_eq!(status_of(r, "panel 16 \"Errors and warnings\""), ItemStatus::Approximated);
+    assert_eq!(panel(m, "p16")["type"], "documents");
 
     // "All" variables keep their "All" entry and stand on it.
     for (i, name) in ["region", "product", "host"].into_iter().enumerate() {
@@ -927,8 +934,8 @@ fn grafana_real_export_carries_units_overrides_mappings_and_styles() {
     // No panel fell back to its defaults, and no raw Grafana unit is left anywhere.
     assert!(r.items.iter().all(|i| i.notes.iter().all(|n| !n.code.starts_with("options_default"))), "{:#?}", r.items);
     assert!(!m.to_string().contains("currencyEUR"));
-    // Only panel 16 is skipped; the job variable is a helper now.
-    assert_eq!(r.counts.skipped, 1, "{:#?}", r.items);
+    // Nothing is skipped: panel 16 became a documents panel and the job variable a helper.
+    assert_eq!(r.counts.skipped, 0, "{:#?}", r.items);
     assert_eq!(r.counts.converted + r.counts.approximated + r.counts.skipped, r.items.len() as u32);
 }
 
@@ -954,7 +961,8 @@ async fn grafana_import_saves_the_dashboard_with_its_report() {
     assert_eq!(dry["report"]["counts"]["skipped"], 8, "{}", dry["report"]);
     let saved = t.ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(body(false))).await;
     let id = saved["dashboard"]["id"].as_str().unwrap().to_string();
-    assert_eq!(saved["dashboard"]["model"]["panels"].as_array().unwrap().len(), 5);
+    // Five converted panels and three placeholders for the skipped ones (owner decision D7).
+    assert_eq!(saved["dashboard"]["model"]["panels"].as_array().unwrap().len(), 8);
     let report = t.ok(&Who::Owner, Method::GET, &format!("/dashboards/{id}/import-report"), None).await;
     assert_eq!(report["source"], "grafana");
     assert_eq!(report["report"], saved["report"]);
@@ -1149,6 +1157,119 @@ async fn grafana_import_takes_the_default_source_and_keeps_the_uid() {
     t.finish().await;
 }
 
+/// Importing the same Grafana dashboard again names the earlier import; `replace` saves a new
+/// version of it with the new report, without `replace` it is a copy (owner decision D5). A
+/// skipped panel leaves the caller's placeholder (D7).
+#[tokio::test]
+async fn grafana_import_again_replaces_the_earlier_import_or_adds_a_copy() {
+    let mut t = TestApp::new().await;
+    let path = t.sqlite_path().to_string_lossy().to_string();
+    let ds = t
+        .ok(
+            &Who::Owner,
+            Method::POST,
+            "/datasources",
+            Some(json!({ "name": "Lager", "kind": "sqlite", "settings": { "path": path } })),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let body = |extra: Value| {
+        let mut b = json!({ "dashboard": fixture("modern.json"), "datasources": { "${DS_LAGER}": ds } });
+        b.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        b
+    };
+    let first = t.ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(body(json!({})))).await;
+    assert!(first["previous"].is_null());
+    let id = first["dashboard"]["id"].as_str().unwrap().to_string();
+    // Skipped panels leave a text panel in their place, in the caller's words.
+    let placeholder = json!({ "placeholder": "Fehlt: {title} ({type})" });
+    let dry = t
+        .ok(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(body(json!({ "dryRun": true }).merge(&placeholder))),
+        )
+        .await;
+    assert!(dry["model"].to_string().contains("Fehlt: Ohne Zuordnung"), "{}", dry["model"]);
+    assert_eq!(dry["previous"]["dashboardId"], id.as_str());
+    assert_eq!((dry["previous"]["canReplace"].clone(), dry["previous"]["version"].clone()), (json!(true), json!(1)));
+
+    // Replace: the same dashboard, a new version, the new report kept with it.
+    let replaced = t
+        .ok(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(body(json!({ "replace": id }).merge(&placeholder))),
+        )
+        .await;
+    assert_eq!(replaced["dashboard"]["id"], id.as_str());
+    assert_eq!(replaced["dashboard"]["version"], 2);
+    let kept = t.ok(&Who::Owner, Method::GET, &format!("/dashboards/{id}/import-report"), None).await;
+    assert_eq!(kept["report"], replaced["report"]);
+    // Without replace: a copy, and the earlier import is still named.
+    let copy = t.ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(body(json!({})))).await;
+    assert_ne!(copy["dashboard"]["id"], id.as_str());
+    assert!(copy["previous"]["dashboardId"].is_string());
+
+    // Only an import may be replaced, only by who may change it, and a placeholder stays short.
+    let own_model = json!({ "schemaVersion": 1, "title": "Eigenes", "timeRange": { "from": "now-6h", "to": "now" } });
+    let own = t.ok(&Who::Owner, Method::POST, "/dashboards", Some(json!({ "model": own_model }))).await;
+    let own_id = own["id"].as_str().unwrap();
+    let r =
+        t.call(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(body(json!({ "replace": own_id })))).await;
+    assert_eq!(r.reason(), "dashboards.import_replace_invalid");
+    let viewer = t.token("viewer-1", "viewer").await;
+    let r = t.call(&viewer, Method::POST, "/dashboards/import/grafana", Some(body(json!({ "replace": id })))).await;
+    assert!(matches!(r.status, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND), "{}", r.body);
+    // The rights on the replaced dashboard come first: a viewer gets no dry run through it.
+    let r = t
+        .call(&viewer, Method::POST, "/dashboards/import/grafana", Some(body(json!({ "replace": id, "dryRun": true }))))
+        .await;
+    assert!(matches!(r.status, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND), "{}", r.body);
+    assert!(r.body.get("report").is_none(), "{}", r.body);
+    // A version saved since the caller looked answers like a save does.
+    let r = t
+        .call(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(body(json!({ "replace": id, "replaceVersion": 1 }))),
+        )
+        .await;
+    assert_eq!((r.status, r.body["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("version_conflict")));
+    // Another Grafana dashboard does not replace this one (owner decision D5).
+    let other = json!({ "dashboard": fixture("shop-ops.json"), "datasources": {}, "replace": id, "dryRun": true });
+    let r = t.call(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(other)).await;
+    assert_eq!(r.reason(), "dashboards.import_replace_other", "{}", r.body);
+    let long = json!({ "dryRun": true, "placeholder": "x".repeat(501) });
+    let r = t.call(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(body(long))).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    // A refused file says why, with a code.
+    let r = t
+        .call(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(json!({ "dashboard": { "title": "x" } })))
+        .await;
+    assert_eq!(
+        (r.reason(), r.body["error"]["params"]["problem"].as_str()),
+        ("dashboards.import_unreadable", Some("no_panels"))
+    );
+    t.finish().await;
+}
+
+trait Merge {
+    fn merge(self, other: &Value) -> Value;
+}
+
+impl Merge for Value {
+    fn merge(mut self, other: &Value) -> Value {
+        self.as_object_mut().unwrap().extend(other.as_object().unwrap().clone());
+        self
+    }
+}
+
 /// An importer who may not query the organization's default source does not get it mapped for
 /// Grafana's default: it stays unmapped, as without a default.
 #[tokio::test]
@@ -1228,6 +1349,239 @@ async fn an_imported_uid_cannot_take_over_another_dashboards_address() {
         let r = t.call(&Who::Owner, Method::GET, &format!("/dashboards/by-uid/{uid}"), None).await;
         assert_eq!(r.status, StatusCode::NOT_FOUND, "{uid}: {}", r.body);
     }
+    t.finish().await;
+}
+
+/// A replacement takes only a file of the same Grafana dashboard (owner decision D5), also when
+/// the earlier import could not keep its uid for `/d/<uid>` or its file had none.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_replace_takes_only_a_file_with_the_same_uid() {
+    let mut t = TestApp::new().await;
+    let admin = t.token("ci", "admin").await;
+    let files = t.files();
+    let applied = t.apply(&admin, &files, json!({})).await;
+    assert_eq!(applied.status, StatusCode::OK, "{}", applied.body);
+    let ds = t.ok(&Who::Owner, Method::GET, "/datasources", None).await["items"][0]["id"].as_str().unwrap().to_string();
+    let import = |uid: Option<&str>, extra: Value| {
+        let mut dashboard = fixture("modern.json");
+        match uid {
+            Some(uid) => dashboard["uid"] = json!(uid),
+            None => {
+                dashboard.as_object_mut().unwrap().remove("uid");
+            }
+        }
+        json!({ "dashboard": dashboard, "datasources": { "${DS_LAGER}": ds } }).merge(&extra)
+    };
+    let refused = |r: &Reply| {
+        assert_eq!(
+            (r.status, r.reason()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "dashboards.import_replace_other"),
+            "{}",
+            r.body
+        );
+    };
+
+    // The provisioned uid is not kept for `/d/<uid>`, but the file's uid still guards a replace.
+    let saved = t
+        .ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(import(Some("lager-board"), json!({}))))
+        .await;
+    assert!(saved["report"].to_string().contains("uid_not_kept"), "{}", saved["report"]);
+    let not_kept = saved["dashboard"]["id"].as_str().unwrap().to_string();
+    for other in
+        [import(Some("ein-anderes"), json!({ "replace": not_kept })), import(None, json!({ "replace": not_kept }))]
+    {
+        refused(&t.call(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(other)).await);
+    }
+    // The same file names the earlier import and replaces it.
+    let again = t
+        .ok(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import(Some("lager-board"), json!({ "dryRun": true }))),
+        )
+        .await;
+    assert_eq!(again["previous"]["dashboardId"], not_kept.as_str());
+    let replaced = t
+        .ok(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import(Some("lager-board"), json!({ "replace": not_kept }))),
+        )
+        .await;
+    assert_eq!(
+        (replaced["dashboard"]["id"].as_str(), replaced["dashboard"]["version"].as_i64()),
+        (Some(not_kept.as_str()), Some(2))
+    );
+
+    // A file without a uid is replaced only by a file without one.
+    let saved = t.ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(import(None, json!({})))).await;
+    let no_uid = saved["dashboard"]["id"].as_str().unwrap().to_string();
+    refused(
+        &t.call(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import(Some("lager-im-blick"), json!({ "replace": no_uid }))),
+        )
+        .await,
+    );
+    let replaced = t
+        .ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(import(None, json!({ "replace": no_uid }))))
+        .await;
+    assert_eq!(replaced["dashboard"]["version"], 2);
+    t.finish().await;
+}
+
+/// Imports from before Kalzit kept the file's uid: one whose uid was not kept for `/d/<uid>`
+/// (0.8.1 to 0.8.3) gets it back from its report's `uid_not_kept` note at startup and is found
+/// and guarded like a new import; one from before 0.8.1, whose uid nothing tells, is replaced by
+/// naming it, as before, and keeps the uid of the file that replaced it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn imports_from_before_the_file_uid_was_kept_can_be_replaced() {
+    let mut t = TestApp::new().await;
+    let admin = t.token("ci", "admin").await;
+    let files = t.files();
+    let applied = t.apply(&admin, &files, json!({})).await;
+    assert_eq!(applied.status, StatusCode::OK, "{}", applied.body);
+    let ds = t.ok(&Who::Owner, Method::GET, "/datasources", None).await["items"][0]["id"].as_str().unwrap().to_string();
+    let import = |uid: &str, extra: Value| {
+        let mut dashboard = fixture("modern.json");
+        dashboard["uid"] = json!(uid);
+        json!({ "dashboard": dashboard, "datasources": { "${DS_LAGER}": ds } }).merge(&extra)
+    };
+    // As stored before 0060: no file uid, and no `/d/<uid>` either.
+    let forget = "UPDATE dashboard_import_reports SET source_uid = NULL, file_uid = NULL, file_uid_known = 0 \
+                  WHERE dashboard_id = $1";
+
+    // 0.8.1 to 0.8.3: the uid was not kept, the report says which it was.
+    let saved =
+        t.ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(import("lager-board", json!({})))).await;
+    assert!(saved["report"].to_string().contains("uid_not_kept"), "{}", saved["report"]);
+    let not_kept = saved["dashboard"]["id"].as_str().unwrap().to_string();
+    sqlx::query(forget).bind(&not_kept).execute(&t.state.db).await.unwrap();
+    // Before 0.8.1: no uid anywhere.
+    let saved = t.ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(import("alt", json!({})))).await;
+    let old = saved["dashboard"]["id"].as_str().unwrap().to_string();
+    sqlx::query(forget).bind(&old).execute(&t.state.db).await.unwrap();
+
+    kalzit::routes::dashboards::backfill_import_file_uids(&t.state.db).await.unwrap();
+    let mut stored: Vec<(String, Option<String>, i64)> =
+        sqlx::query_as("SELECT dashboard_id, file_uid, file_uid_known FROM dashboard_import_reports")
+            .fetch_all(&t.state.db)
+            .await
+            .unwrap();
+    stored.sort();
+    let mut expected = vec![(not_kept.clone(), Some("lager-board".to_string()), 1), (old.clone(), None, 0)];
+    expected.sort();
+    assert_eq!(stored, expected);
+
+    // The backfilled import is found again and guarded by its uid.
+    let dry = t
+        .ok(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import("lager-board", json!({ "dryRun": true }))),
+        )
+        .await;
+    assert_eq!(dry["previous"]["dashboardId"], not_kept.as_str());
+    let r = t
+        .call(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import("anders", json!({ "replace": not_kept }))),
+        )
+        .await;
+    assert_eq!(r.reason(), "dashboards.import_replace_other", "{}", r.body);
+    let replaced = t
+        .ok(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import("lager-board", json!({ "replace": not_kept }))),
+        )
+        .await;
+    assert_eq!(replaced["dashboard"]["version"], 2);
+
+    // The import from before 0.8.1 is replaced by naming it, with the version check as ever.
+    let r = t
+        .call(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import("lager-im-blick", json!({ "replace": old, "replaceVersion": 7 }))),
+        )
+        .await;
+    assert_eq!(r.body["error"]["code"], "version_conflict", "{}", r.body);
+    let replaced = t
+        .ok(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import("lager-im-blick", json!({ "replace": old }))),
+        )
+        .await;
+    assert_eq!(replaced["dashboard"]["version"], 2);
+    // From then on it knows the file's uid.
+    let r = t
+        .call(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import("anders", json!({ "replace": old }))),
+        )
+        .await;
+    assert_eq!(r.reason(), "dashboards.import_replace_other", "{}", r.body);
+    t.finish().await;
+}
+
+/// An import with active public links is replaced only by people who hold `dashboards:public`
+/// (owner decision D1): the dry run says it cannot be replaced, and the replace is refused.
+#[tokio::test]
+async fn a_replace_with_live_public_links_needs_dashboards_public() {
+    let mut t = TestApp::new().await;
+    let path = t.sqlite_path().to_string_lossy().to_string();
+    let ds = t
+        .ok(
+            &Who::Owner,
+            Method::POST,
+            "/datasources",
+            Some(json!({ "name": "Lager", "kind": "sqlite", "settings": { "path": path } })),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let body = |extra: Value| {
+        json!({ "dashboard": fixture("modern.json"), "datasources": { "${DS_LAGER}": ds } }).merge(&extra)
+    };
+    let first = t.ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(body(json!({})))).await;
+    let id = first["dashboard"]["id"].as_str().unwrap().to_string();
+    let on = json!({ "value": true, "version": 0 });
+    let r = t.raw(Method::PATCH, "/api/admin/settings/sharing.public_enabled", Some(on), Some(&Who::Owner)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = t.call(&Who::Owner, Method::POST, &format!("/dashboards/{id}/public-links"), Some(json!({}))).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+
+    // An editor may change the dashboard, but holds no `dashboards:public`.
+    let editor = t.token("editor-1", "editor").await;
+    let dry = t.ok(&editor, Method::POST, "/dashboards/import/grafana", Some(body(json!({ "dryRun": true })))).await;
+    assert_eq!(dry["previous"]["dashboardId"], id.as_str());
+    assert_eq!(dry["previous"]["canReplace"], json!(false), "{}", dry["previous"]);
+    let r = t.call(&editor, Method::POST, "/dashboards/import/grafana", Some(body(json!({ "replace": id })))).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::FORBIDDEN, "sharing.public_links_active"), "{}", r.body);
+    let board = t.ok(&Who::Owner, Method::GET, &format!("/dashboards/{id}"), None).await;
+    assert_eq!(board["version"], 1, "nothing was saved");
+    // The owner holds it and replaces the dashboard; the link stays live.
+    let owner =
+        t.ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(body(json!({ "dryRun": true })))).await;
+    assert_eq!(owner["previous"]["canReplace"], json!(true));
+    let replaced =
+        t.ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(body(json!({ "replace": id })))).await;
+    assert_eq!(replaced["dashboard"]["version"], 2);
     t.finish().await;
 }
 
@@ -1317,4 +1671,217 @@ async fn an_admin_moves_a_provisioned_rule_to_another_source() {
     let moved = t.ok(&Who::Owner, Method::GET, &format!("/alerting/rules/{rule_id}"), None).await;
     assert_eq!(moved["datasourceId"].as_str(), Some(id_of(&again, "lager2").as_str()), "{moved}");
     t.finish().await;
+}
+
+/// The audit corpus (`tests/fixtures/grafana/corpus`, docs/quality/import/grafana-import-2026-12-03.md):
+/// every file imports without a panic, with a report whose counts add up, every note worded in
+/// both catalogs, and a placeholder for every skipped panel.
+fn corpus(name: &str) -> Value {
+    fixture(&format!("corpus/{name}"))
+}
+
+fn corpus_sources() -> BTreeMap<String, SourceTarget> {
+    let target = |id: &str, kind: &str| SourceTarget { id: id.into(), kind: kind.into() };
+    BTreeMap::from([
+        ("prom".to_string(), target("ds-prom", "prometheus")),
+        ("Prometheus".to_string(), target("ds-prom", "prometheus")),
+        ("${DS_PROMETHEUS}".to_string(), target("ds-prom", "prometheus")),
+        ("loki".to_string(), target("ds-loki", "loki")),
+        ("shop-pg".to_string(), target("ds-pg", "postgres")),
+        ("${DS_SHOP_(POSTGRESQL)}".to_string(), target("ds-pg", "postgres")),
+        ("mysql-shop".to_string(), target("ds-mysql", "mysql")),
+        ("mssql-erp".to_string(), target("ds-mssql", "mssql")),
+        ("es-logs".to_string(), target("ds-es", "elasticsearch")),
+        ("influx".to_string(), target("ds-influx", "influxdb")),
+        ("tempo".to_string(), target("ds-tempo", "tempo")),
+    ])
+}
+
+fn item<'a>(report: &'a grafana::ImportReport, name: &str) -> &'a grafana::ImportItem {
+    report.items.iter().find(|i| i.name == name).unwrap_or_else(|| panic!("no item {name}"))
+}
+
+fn has_note(report: &grafana::ImportReport, name: &str, code: &str) -> bool {
+    item(report, name).notes.iter().any(|n| n.code == code)
+}
+
+fn target_of<'a>(model: &'a Value, title: &str, index: usize) -> &'a Value {
+    let all = model["panels"].as_array().unwrap().iter().chain(
+        model["rows"].as_array().into_iter().flatten().flat_map(|r| r["panels"].as_array().into_iter().flatten()),
+    );
+    let panel = all.into_iter().find(|p| p["title"] == title).unwrap_or_else(|| panic!("no panel {title}"));
+    &panel["targets"][index]
+}
+
+#[test]
+fn grafana_corpus_imports_every_file_with_a_worded_report() {
+    let ui = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/src/i18n");
+    let catalog = |lang: &str| -> Value {
+        serde_json::from_slice(&std::fs::read(ui.join(lang).join("provisioning.json")).unwrap()).unwrap()
+    };
+    let (en, de) = (catalog("en"), catalog("de"));
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/grafana/corpus");
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "json"))
+        .collect();
+    files.sort();
+    assert_eq!(files.len(), 14);
+    // Without any mapping too, so every "no mapping" path runs.
+    for sources in [corpus_sources(), BTreeMap::new()] {
+        for path in &files {
+            let file = path.file_name().unwrap().to_string_lossy();
+            let input: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+            let c = grafana::convert(&input, &sources).unwrap_or_else(|e| panic!("{file}: {e}"));
+            let r = &c.report;
+            assert_eq!(r.counts.converted + r.counts.approximated + r.counts.skipped, r.items.len() as u32, "{file}");
+            for note in r.items.iter().flat_map(|i| &i.notes) {
+                let key = format!("provisioning.note.{}", note.code);
+                assert!(en.get(&key).is_some() && de.get(&key).is_some(), "{file}: {key} is not in both catalogs");
+            }
+            let skipped_panels = r
+                .items
+                .iter()
+                .filter(|i| i.kind == grafana::ItemKind::Panel && i.status == ItemStatus::Skipped)
+                .count();
+            let placeholders = serde_json::to_string(&c.model).unwrap().matches("**Not imported:**").count();
+            assert_eq!(placeholders, skipped_panels, "{file}: one placeholder per skipped panel");
+        }
+    }
+}
+
+#[test]
+fn grafana_corpus_reads_grafana_13_in_every_form() {
+    let sources = corpus_sources();
+    // GI-1: schema 42 is read as it is; GI-2: the v1 and v2 resources give the same dashboard.
+    let classic = grafana::convert(&corpus("grafana13-shop-ops-classic.json"), &sources).unwrap();
+    assert_eq!(classic.report.source_version, Some(42));
+    assert_eq!(classic.source_uid.as_deref(), Some("shop-ops"));
+    assert!(classic.report.items[0].notes.iter().all(|n| n.code != "schema_newer"));
+    let outline = |c: &grafana::Conversion| -> Vec<(String, ItemStatus)> {
+        c.report.items.iter().map(|i| (i.name.clone(), i.status)).collect()
+    };
+    for file in ["grafana13-shop-ops-v1beta1.json", "grafana13-shop-ops-v2.json"] {
+        let other = grafana::convert(&corpus(file), &sources).unwrap();
+        assert_eq!(other.source_uid.as_deref(), Some("shop-ops"), "{file}");
+        assert_eq!(outline(&other), outline(&classic), "{file}");
+        assert_eq!(other.model["panels"].as_array().unwrap().len(), classic.model["panels"].as_array().unwrap().len());
+        // The resources write `allowCustomValue` out where the classic file leaves it to its
+        // default; everything else of the variables is the same.
+        let plain = |m: &Value| -> Vec<Value> {
+            let mut vars = m["variables"].as_array().unwrap().clone();
+            for v in &mut vars {
+                v.as_object_mut().unwrap().remove("allowCustom");
+            }
+            vars
+        };
+        assert_eq!(plain(&other.model), plain(&classic.model), "{file}");
+    }
+    for file in ["schema-v1-resource.json", "schema-v2-resource.json", "api-wrapper-meta.json"] {
+        let c = grafana::convert(&corpus(file), &sources).unwrap();
+        assert_eq!(c.report.counts.skipped, 0, "{file}");
+    }
+    // GI-33: the uid of the API's `{ dashboard, meta }` answer is kept.
+    let api = grafana::convert(&corpus("api-wrapper-meta.json"), &sources).unwrap();
+    assert_eq!(api.source_uid.as_deref(), Some("audit-api"));
+}
+
+#[test]
+fn grafana_corpus_queries_run_as_grafana_meant_them() {
+    let c = grafana::convert(&corpus("queries-sources.json"), &corpus_sources()).unwrap();
+    let (r, m) = (&c.report, &c.model);
+    // GI-3: quoted SQL variables lose their quotes, a quoted text around one becomes a
+    // concatenation, a quoted name a checked identifier; each is named.
+    let sql = |index| target_of(m, "SQL: quoted variables", index)["query"]["sql"].as_str().unwrap().to_string();
+    assert!(sql(0).contains("host = $host AND") && !sql(0).contains("'$host'"), "{}", sql(0));
+    assert!(sql(1).contains("('%' || $host || '%')") && sql(1).contains("${metric:identifier}"), "{}", sql(1));
+    assert!(has_note(r, "query A of panel \"SQL: quoted variables\"", "sql_quoted_variable"));
+    assert!(has_note(r, "query B of panel \"SQL: quoted variables\"", "sql_quoted_variable_part"));
+    assert!(has_note(r, "query B of panel \"SQL: quoted variables\"", "sql_identifier_variable"));
+    // GI-5: PromQL variables in a range and in topk come from checked interval and custom
+    // variables; they convert as they are.
+    assert_eq!(item(r, "panel 1 \"PromQL: variable in a range and topk\"").status, ItemStatus::Converted);
+    // GI-38: a panel that lost a query is approximated and says which.
+    for panel in ["panel 13 \"Mixed sources\"", "panel 18 \"Expression math and reduce\""] {
+        assert_eq!(item(r, panel).status, ItemStatus::Approximated, "{panel}");
+        assert!(has_note(r, panel, "query_skipped"), "{panel}");
+    }
+    // GI-12: a date histogram becomes the same aggregation. A Lucene query with a variable cannot
+    // go into the aggregation's DSL, so it stays a documents query and says so.
+    let histogram = target_of(m, "Elasticsearch: count by date histogram", 0);
+    assert!(histogram["query"]["lucene"].is_string(), "{histogram}");
+    assert!(has_note(r, "query A of panel \"Elasticsearch: count by date histogram\"", "aggregations"));
+    let mut fixed = corpus("queries-sources.json");
+    for p in fixed["panels"].as_array_mut().unwrap() {
+        if p["title"] == "Elasticsearch: count by date histogram" {
+            p["targets"][0]["query"] = json!("level:error");
+        }
+    }
+    let c2 = grafana::convert(&fixed, &corpus_sources()).unwrap();
+    let histogram = target_of(&c2.model, "Elasticsearch: count by date histogram", 0);
+    assert!(histogram["query"]["dsl"]["aggs"].is_object(), "{histogram}");
+    // GI-7: Tempo's TraceQL search becomes a trace query.
+    let tempo = target_of(m, "Tempo: TraceQL search", 0);
+    assert!(tempo["query"]["traceql"].is_string(), "{tempo}");
+    // GI-13: the long SQL answer becomes one series per metric through a pivot step.
+    assert!(has_note(r, "query A of panel \"SQL: time series format with metric column\"", "time_series_pivot"));
+
+    // GI-9: a mapping of another kind, or a default of another kind, is refused for the query.
+    let mut wrong = corpus_sources();
+    wrong.insert("prom".into(), SourceTarget { id: "ds-pg".into(), kind: "postgres".into() });
+    wrong.insert("default".into(), SourceTarget { id: "ds-pg".into(), kind: "postgres".into() });
+    let c = grafana::convert(&corpus("queries-sources.json"), &wrong).unwrap();
+    let query = "query A of panel \"PromQL: variable in a range and topk\"";
+    assert_eq!(item(&c.report, query).status, ItemStatus::Skipped);
+    assert!(has_note(&c.report, query, "source_kind_mismatch"));
+    let default = "query A of panel \"Default source (no datasource)\"";
+    assert!(has_note(&c.report, default, "default_kind"), "{:?}", item(&c.report, default).notes);
+}
+
+#[test]
+fn grafana_corpus_panels_variables_and_steps_carry_over() {
+    let sources = corpus_sources();
+    // GI-4, D3: library panels the file carries become normal panels; a missing one leaves a
+    // placeholder (D7).
+    let c = grafana::convert(&corpus("library-panels-export.json"), &sources).unwrap();
+    let library: Vec<_> =
+        c.report.items.iter().filter(|i| i.notes.iter().any(|n| n.code == "library_panel_converted")).collect();
+    assert_eq!(library.len(), 2, "{:?}", c.report.items);
+    assert!(library.iter().all(|i| i.status != ItemStatus::Skipped && !i.title.as_deref().unwrap_or("").is_empty()));
+    assert!(has_note(&c.report, "panel 3 \"\"", "library_panel"));
+
+    // GI-7: logs and traces panels have counterparts now.
+    let c = grafana::convert(&corpus("panels-all-types.json"), &sources).unwrap();
+    let kind = |title: &str| {
+        c.model["panels"].as_array().unwrap().iter().find(|p| p["title"] == title).unwrap()["type"].clone()
+    };
+    assert_eq!((kind("Logs"), kind("Traces")), (json!("documents"), json!("trace")));
+
+    // GI-6, D4: panels on a data source variable follow it; hidden variables stay hidden.
+    let c = grafana::convert(&corpus("templating-all.json"), &sources).unwrap();
+    assert_eq!(target_of(&c.model, "Up on the picked source", 0)["datasourceId"], "$ds");
+    let hide: Vec<Value> = c.model["variables"].as_array().unwrap().iter().map(|v| v["hide"].clone()).collect();
+    assert!(hide.contains(&json!("label")) && hide.contains(&json!("variable")), "{hide:?}");
+    // GI-16: the ad hoc variable on a source no panel uses is converted with that source.
+    assert_eq!(item(&c.report, "variable sqlfilter").status, ItemStatus::Converted);
+
+    // GI-8: calculateField, joinByField, groupBy and sortBy become Kalzit steps.
+    let c = grafana::convert(&corpus("transformations-fields.json"), &sources).unwrap();
+    let steps = serde_json::to_string(&c.model).unwrap();
+    for step in ["calculate", "join", "group", "sort"] {
+        assert!(steps.contains(&format!("\"type\":\"{step}\"")), "no {step} step");
+    }
+    assert!(has_note(&c.report, "panel 1 \"Common transformations\"", "step_by_variable"));
+
+    // GI-17: the copies a repeat saved are left out, once noted on the dashboard.
+    let c = grafana::convert(&corpus("rows-repeats.json"), &sources).unwrap();
+    let dashboard = &c.report.items[0];
+    assert!(dashboard.notes.iter().any(|n| n.code == "repeat_copies" && n.params["count"] == "3"), "{dashboard:?}");
+
+    // GI-16: Grafana's own annotations say so; more than 20 are capped with a reason.
+    let c = grafana::convert(&corpus("annotations-links-time.json"), &sources).unwrap();
+    assert!(has_note(&c.report, "annotation Deploys (Grafana tags)", "grafana_source"));
+    assert!(has_note(&c.report, "annotation Bulk 22", "annotations_capped"));
+    assert!(c.model["annotations"].as_array().unwrap().len() <= 20);
 }

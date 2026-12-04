@@ -208,6 +208,18 @@ kind="tree ${tree:0:12}"
 [ "$stage" = gate ] && kind="gate $kind"
 if [ -n "$pr" ]; then base="$kind $base"; else base="$base, $kind"; fi
 git -C "$repo" update-ref refs/local-ci/tested "$tested"
+# The commit the UI checks compare the kit baseline with (ui/src/components/kit.test.ts,
+# KALZIT_KIT_BASE), pinned for both legs so a fetch during the run cannot move it. A pull request
+# is compared with the main it is merged onto; a commit as it is (--ref: main after a merge, a
+# bisect step of main-watch.sh) with its first parent, so each main commit answers for its own
+# change and never for a later one. A root commit has no parent and is compared with itself.
+# Either way it is an ancestor of refs/local-ci/tested, so the Linux leg has it after its fetch;
+# it reaches that leg as kit-base.txt in the run's logs (below).
+if [ -n "$pr" ]; then
+  kit_base=$main
+else
+  kit_base="$(git -C "$repo" rev-parse --verify --quiet "$head^1")" || kit_base=$head
+fi
 
 # The gate of a pull request runs the areas it changes; everything runs for --full, for --ref,
 # and when the change detection itself fails. The generators' proof belongs to the full suite.
@@ -244,6 +256,7 @@ if [ "$runner_from_pr" != true ] && [ -n "$(git -C "$repo" diff --name-only "$ma
 fi
 printf '%s\n' "$areas" > "$logs/areas.txt"
 echo "$stage" > "$logs/stage.txt"
+echo "$kit_base" > "$logs/kit-base.txt"
 printf '%s\n' "$only" > "$logs/only.txt"
 # The tests a bisect narrows to (common.sh, bisect_tests); empty: every test of the jobs.
 if [ -n "$tests_file" ]; then cp "$tests_file" "$logs/tests.txt"; else : > "$logs/tests.txt"; fi
@@ -263,7 +276,7 @@ rm -rf "$lock"
   LOGS="$logs" AREAS="$areas" SRC="$src" CARGO_TARGET_DIR="$WIN_TARGET" \
     KALZIT_CI_CACHE="$CI_HOME/cache" KALZIT_CI_LOCK="$lock" KALZIT_CI_MSI="$msi" \
     KALZIT_CI_STAGE="$stage" KALZIT_CI_ONLY="$only" KALZIT_CI_RERUN="$rerun" \
-    KALZIT_CI_TESTS_FILE="$logs/tests.txt" \
+    KALZIT_CI_TESTS_FILE="$logs/tests.txt" KALZIT_KIT_BASE="$kit_base" \
     bash "$runner/windows.sh"
 ) > "$logs/windows.out" 2>&1 &
 windows_pid=$!

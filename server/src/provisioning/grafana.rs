@@ -1,9 +1,12 @@
-//! Converts a Grafana dashboard (their public JSON format, `schemaVersion` 6 to 41 with the old
-//! `rows` layout below 16 and `gridPos` from 16 on) to a Kalzit dashboard model, with a report per
-//! item: converted, approximated (and what changed) or skipped (and why). Clean-room: written from
-//! the published format only. Nothing runs and nothing is contacted: data sources are mapped by
-//! the caller, from a Grafana data source's uid or name to a Kalzit data source and its kind.
-//! Skipped panels are left out, not kept as empty placeholders (docs/guide/grafana-import.md).
+//! Converts a Grafana dashboard to a Kalzit dashboard model, with a report per item: converted,
+//! approximated (and what changed) or skipped (and why). It reads the classic JSON
+//! (`schemaVersion` 6 to 42 with the old `rows` layout below 16 and `gridPos` from 16 on; newer
+//! versions with a note), the `{ dashboard, meta }` answer of Grafana's API, the v1 resource
+//! (classic JSON in `spec`) and the v2 resource (`elements` and `layout`, read by `v2`).
+//! Clean-room: written from the published format only. Nothing runs and nothing is contacted:
+//! data sources are mapped by the caller, from a Grafana data source's uid or name to a Kalzit
+//! data source and its kind. A skipped panel leaves a small text panel in its place that names
+//! what was not imported (docs/guide/grafana-import.md).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,10 +22,13 @@ use crate::shapes::{AdhocFilter, FilterOperator, MAX_ADHOC_FILTERS};
 
 mod fields;
 pub mod stored_units;
+mod v2;
 
-/// The oldest and newest `schemaVersion` the converter reads.
+/// The oldest `schemaVersion` the converter reads, and the newest it knows. Version 42 (Grafana
+/// 12.1 and newer) changed nothing the converter reads: the corpus' Grafana 13 export converts
+/// like its version 41 form. Newer versions are converted with a note.
 pub const MIN_SCHEMA_VERSION: i64 = 6;
-pub const MAX_SCHEMA_VERSION: i64 = 41;
+pub const MAX_SCHEMA_VERSION: i64 = 42;
 /// Height in px of one grid row in the old layout, for converting row heights.
 const LEGACY_ROW_PX: f64 = 30.0;
 
@@ -138,11 +144,63 @@ pub struct SourceTarget {
     pub kind: String,
 }
 
-/// The result of a conversion: the model (not saved) and its report.
+/// The result of a conversion: the model (not saved), its report and the dashboard's `uid` in
+/// Grafana (from whichever form the file has), for `/d/<uid>` and for finding an earlier import.
 #[derive(Clone, Debug)]
 pub struct Conversion {
     pub model: Value,
     pub report: ImportReport,
+    pub source_uid: Option<String>,
+}
+
+/// Why a file is not converted at all: a code the UI words (`provisioning.import.problem.<code>`)
+/// with `params`, and the English text for the command line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConvertError {
+    /// `not_object`, `resource_kind`, `schema_too_old`, `no_panels` or `model_check`.
+    pub code: &'static str,
+    pub params: BTreeMap<String, String>,
+    pub text: String,
+}
+
+impl ConvertError {
+    fn new(code: &'static str, text: impl Into<String>) -> Self {
+        Self { code, params: BTreeMap::new(), text: text.into() }
+    }
+
+    fn with(mut self, key: &str, value: impl ToString) -> Self {
+        self.params.insert(key.into(), truncate(&value.to_string(), 300));
+        self
+    }
+}
+
+impl std::fmt::Display for ConvertError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+/// How a conversion words what it adds to the dashboard itself.
+#[derive(Clone, Debug)]
+pub struct ConvertOptions {
+    /// The text of the panel left where a skipped panel was, with `{title}` and `{type}` for the
+    /// skipped panel's title and Grafana type (Markdown), in the caller's language.
+    pub placeholder: String,
+}
+
+/// The placeholder text in English.
+pub const PLACEHOLDER_EN: &str =
+    "**Not imported:** {type} panel \"{title}\". The import report of this dashboard says why.";
+/// The placeholder text in German.
+pub const PLACEHOLDER_DE: &str =
+    "**Nicht importiert:** Panel \"{title}\" ({type}). Warum, steht im Importbericht dieses Dashboards.";
+/// The longest placeholder text a caller may give.
+pub const MAX_PLACEHOLDER_CHARS: usize = 500;
+
+impl Default for ConvertOptions {
+    fn default() -> Self {
+        Self { placeholder: PLACEHOLDER_EN.into() }
+    }
 }
 
 struct Report {
@@ -188,6 +246,10 @@ struct SourceRef {
     label: String,
     /// Grafana's own pseudo sources (mixed, dashboard, the built-in one, expressions).
     special: bool,
+    /// Grafana's plugin id when the reference names it (`prometheus`); empty otherwise.
+    grafana_type: String,
+    /// The variable a `$name` or `${name}` reference names.
+    variable: Option<String>,
 }
 
 fn source_ref(raw: Option<&Value>, inputs: &BTreeMap<String, String>) -> SourceRef {
@@ -195,8 +257,16 @@ fn source_ref(raw: Option<&Value>, inputs: &BTreeMap<String, String>) -> SourceR
     let special_name = |s: &str| {
         matches!(s, "-- Mixed --" | "-- Dashboard --" | "-- Grafana --" | "grafana" | "__expr__" | "-- Expression --")
     };
+    // An input of an external export (`${DS_PROM}`) is no variable: the mapping names it.
+    let variable_of = |s: &str| (s.starts_with('$') && !inputs.contains_key(&strip(s))).then(|| strip(s));
     match raw {
-        None | Some(Value::Null) => SourceRef { keys: vec!["default".into()], label: String::new(), special: false },
+        None | Some(Value::Null) => SourceRef {
+            keys: vec!["default".into()],
+            label: String::new(),
+            special: false,
+            grafana_type: String::new(),
+            variable: None,
+        },
         Some(Value::String(s)) => {
             let mut keys = vec![s.clone()];
             if s.starts_with('$') {
@@ -206,7 +276,13 @@ fn source_ref(raw: Option<&Value>, inputs: &BTreeMap<String, String>) -> SourceR
                     keys.push(name.clone());
                 }
             }
-            SourceRef { label: s.clone(), special: special_name(s), keys }
+            SourceRef {
+                label: s.clone(),
+                special: special_name(s),
+                keys,
+                grafana_type: String::new(),
+                variable: variable_of(s),
+            }
         }
         Some(obj) => {
             let uid = text(obj, "uid").unwrap_or_default();
@@ -226,8 +302,45 @@ fn source_ref(raw: Option<&Value>, inputs: &BTreeMap<String, String>) -> SourceR
                 keys.push("default".into());
             }
             let special = special_name(&uid) || matches!(kind.as_str(), "datasource" | "grafana" | "__expr__");
-            SourceRef { label: if uid.is_empty() { kind } else { uid }, special, keys }
+            let variable = variable_of(&uid);
+            SourceRef {
+                label: if uid.is_empty() { kind.clone() } else { uid },
+                special,
+                keys,
+                grafana_type: if kind.starts_with('$') { String::new() } else { kind },
+                variable,
+            }
         }
+    }
+}
+
+/// Kinds whose queries are written alike, so a mapping between them is taken with a note.
+fn kind_family(kind: &str) -> &str {
+    match kind {
+        "postgres" | "mysql" | "mssql" | "sqlite" | "clickhouse" => "sql",
+        other => other,
+    }
+}
+
+/// The kind a query's own fields show when its reference does not name one: `expr` for PromQL
+/// or LogQL, `rawSql` for SQL, aggregations for Elasticsearch.
+fn query_family(t: &Value) -> Option<&'static str> {
+    if t.get("rawSql").is_some() {
+        Some("sql")
+    } else if t.get("bucketAggs").is_some() || t.get("metrics").is_some() {
+        Some("elasticsearch")
+    } else if t.get("expr").is_some() {
+        Some("promql")
+    } else {
+        None
+    }
+}
+
+/// Whether a query of `family` (from [`query_family`]) runs on a source of `kind`.
+fn family_fits(family: &str, kind: &str) -> bool {
+    match family {
+        "promql" => matches!(kind, "prometheus" | "loki"),
+        f => kind_family(kind) == f,
     }
 }
 
@@ -247,9 +360,30 @@ struct Converter<'a> {
     report: Report,
     /// Variables converted, with whether they take several values.
     variables: BTreeMap<String, bool>,
+    /// Converted variables whose value may be a list (multi-value, or with "All"); SQL compares
+    /// them with `IN`.
+    lists: BTreeSet<String>,
+    /// Variables a panel or row of the file repeats over.
+    repeated: BTreeSet<String>,
+    /// Converted variables that write their value into query text checked (interval, constant
+    /// and custom), with their values, for the PromQL and LogQL positions Kalzit allows them in.
+    checked_values: BTreeMap<String, Vec<String>>,
+    /// Converted data source variables: the Kalzit kind they offer and their default source.
+    source_variables: BTreeMap<String, SourceTarget>,
+    /// Library panels the file carries (`__elements`), by uid, with their size in bytes.
+    library: BTreeMap<String, (Value, usize)>,
+    /// Panels converted so far, and the bytes library panels were copied with: a file that
+    /// references one large library panel many times would otherwise grow far past its own size.
+    panels_seen: usize,
+    expanded_bytes: usize,
+    /// Panels left out past `MAX_IMPORT_PANELS` or `MAX_EXPANDED_BYTES`.
+    panels_left_out: usize,
+    /// Constant inputs of an external export (`VAR_SITE`) with the value they stand for.
+    constants: BTreeMap<String, String>,
     panel_ids: BTreeSet<String>,
     /// Ad hoc filters the dashboard may still hold: the model allows 20 over all ad hoc variables.
     adhoc_filters_left: usize,
+    options: &'a ConvertOptions,
 }
 
 /// Macros of Grafana's SQL sources that Kalzit's SQL handling knows (with `()` dropped where it
@@ -332,8 +466,429 @@ fn plain_variables(query: &str, notes: &mut Vec<ImportNote>) -> String {
     cleaned
 }
 
-fn sql_query(raw: &str, notes: &mut Vec<ImportNote>) -> String {
-    let mut sql = plain_variables(raw, notes);
+/// The variable a quoted piece of SQL holds: `$x` or `${x}` (formats are gone by then), not a
+/// macro. Answers the name and the length of the reference.
+fn variable_at(text: &str) -> Option<(&str, usize)> {
+    let rest = text.strip_prefix('$')?;
+    let (inner, braced) = match rest.strip_prefix('{') {
+        Some(r) => (r, true),
+        None => (rest, false),
+    };
+    let len = inner.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(inner.len());
+    let name = &inner[..len];
+    if name.is_empty() || name.starts_with("__") || name.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    if braced { inner[len..].starts_with('}').then_some((name, len + 3)) } else { Some((name, len + 1)) }
+}
+
+/// Grafana writes variables into SQL as text, so its SQL quotes them (`host = '$host'`); Kalzit
+/// binds them as parameters, and inside quotes `$host` would stay the text "$host" (owner
+/// decision D6). A literal that is one variable becomes the bare `$x`; a variable inside a longer
+/// literal (`'%$x%'`) becomes the engine's concatenation; a double-quoted or backticked
+/// identifier that is one variable becomes `${x:identifier}`. Each rewrite adds a note naming the
+/// literal. Comments are left alone.
+fn quoted_sql_variables(sql: &str, kind: &str, notes: &mut Vec<ImportNote>) -> String {
+    let mut out = String::with_capacity(sql.len());
+    let mut i = 0;
+    let bytes = sql.as_bytes();
+    let mut whole = BTreeSet::new();
+    let mut parts = BTreeSet::new();
+    let mut identifiers = BTreeSet::new();
+    let mut prefixed = BTreeSet::new();
+    while i < sql.len() {
+        let rest = &sql[i..];
+        if rest.starts_with("--") {
+            let end = rest.find('\n').map_or(sql.len(), |p| i + p);
+            out.push_str(&sql[i..end]);
+            i = end;
+            continue;
+        }
+        if let Some(body) = rest.strip_prefix("/*") {
+            let end = body.find("*/").map_or(sql.len(), |p| i + 2 + p + 2);
+            out.push_str(&sql[i..end]);
+            i = end;
+            continue;
+        }
+        let c = bytes[i];
+        if !matches!(c, b'\'' | b'"' | b'`') {
+            let ch = rest.chars().next().expect("on a char boundary");
+            out.push(ch);
+            i += ch.len_utf8();
+            continue;
+        }
+        // The literal up to its closing quote; a doubled quote stands for one inside it, and in
+        // MySQL and ClickHouse text a backslash escapes the next character (`'O\'Neil'`).
+        let escapes = backslash_escapes(kind, c);
+        let mut j = i + 1;
+        let mut closed = None;
+        while j < sql.len() {
+            if escapes && bytes[j] == b'\\' {
+                j += 2;
+                continue;
+            }
+            if bytes[j] == c {
+                if bytes.get(j + 1) == Some(&c) {
+                    j += 2;
+                    continue;
+                }
+                closed = Some(j);
+                break;
+            }
+            j += 1;
+        }
+        let Some(end) = closed else {
+            out.push_str(rest);
+            break;
+        };
+        let literal = &sql[i..=end];
+        let body = &sql[i + 1..end];
+        i = end + 1;
+        // A literal with a prefix (`N'..'`, `E'..'`, `U&'..'`) reads its content its own way;
+        // it stays as it is, and one holding a variable is named in the report.
+        if out.ends_with(|ch: char| ch.is_ascii_alphanumeric() || ch == '_' || ch == '&') {
+            if (0..body.len()).any(|k| body.is_char_boundary(k) && variable_at(&body[k..]).is_some()) {
+                prefixed.insert(format!("{}{literal}", prefix_of(&out)));
+            }
+            out.push_str(literal);
+            continue;
+        }
+        // MySQL reads double quotes as text; elsewhere they quote names.
+        let text_quote = c == b'\'' || (c == b'"' && kind == "mysql");
+        if !text_quote {
+            match variable_at(body) {
+                Some((name, len)) if len == body.len() => {
+                    identifiers.insert(literal.to_string());
+                    out.push_str(&format!("${{{name}:identifier}}"));
+                }
+                _ => out.push_str(literal),
+            }
+            continue;
+        }
+        // Split the text literal into its text and the variables in it.
+        let mut pieces: Vec<(bool, String)> = Vec::new();
+        let mut text_part = String::new();
+        let mut k = 0;
+        while k < body.len() {
+            // An escaped character is text, an escaped `$` too.
+            if escapes && body.as_bytes()[k] == b'\\' {
+                text_part.push('\\');
+                k += 1;
+                if let Some(ch) = body[k..].chars().next() {
+                    text_part.push(ch);
+                    k += ch.len_utf8();
+                }
+                continue;
+            }
+            if let Some((name, len)) = variable_at(&body[k..]) {
+                if !text_part.is_empty() {
+                    pieces.push((false, std::mem::take(&mut text_part)));
+                }
+                pieces.push((true, name.to_string()));
+                k += len;
+            } else {
+                let ch = body[k..].chars().next().expect("on a char boundary");
+                text_part.push(ch);
+                k += ch.len_utf8();
+            }
+        }
+        if !text_part.is_empty() {
+            pieces.push((false, text_part));
+        }
+        if !pieces.iter().any(|(var, _)| *var) {
+            out.push_str(literal);
+            continue;
+        }
+        if let [(true, name)] = pieces.as_slice() {
+            whole.insert(literal.to_string());
+            out.push('$');
+            out.push_str(name);
+            continue;
+        }
+        parts.insert(literal.to_string());
+        let q = c as char;
+        let items: Vec<String> =
+            pieces.into_iter().map(|(var, p)| if var { format!("${p}") } else { format!("{q}{p}{q}") }).collect();
+        match kind {
+            "mysql" | "clickhouse" => out.push_str(&format!("CONCAT({})", items.join(", "))),
+            "mssql" => out.push_str(&format!("({})", items.join(" + "))),
+            _ => out.push_str(&format!("({})", items.join(" || "))),
+        }
+    }
+    for literal in whole {
+        notes.push(
+            note(
+                "sql_quoted_variable",
+                format!(
+                    "the quoted variable {literal} became a bound value; Kalzit binds variables, so they need no quotes"
+                ),
+            )
+            .with("literal", &literal),
+        );
+    }
+    for literal in parts {
+        notes.push(
+            note(
+                "sql_quoted_variable_part",
+                format!(
+                    "the text {literal} became a concatenation around the bound variable; check that it still matches"
+                ),
+            )
+            .with("literal", &literal),
+        );
+    }
+    for literal in identifiers {
+        notes.push(
+            note("sql_identifier_variable", format!("the quoted name {literal} became a checked identifier variable"))
+                .with("literal", &literal),
+        );
+    }
+    for literal in prefixed {
+        notes.push(
+            note(
+                "sql_prefixed_variable",
+                format!(
+                    "the variable in {literal} stays as text: Kalzit binds variables, so rewrite it without the quotes"
+                ),
+            )
+            .with("literal", &literal),
+        );
+    }
+    out
+}
+
+/// Whether a backslash escapes the next character inside a literal opened by `quote`: in MySQL
+/// text (single or double quotes) and ClickHouse text (single quotes).
+fn backslash_escapes(kind: &str, quote: u8) -> bool {
+    match kind {
+        "mysql" => matches!(quote, b'\'' | b'"'),
+        "clickhouse" => quote == b'\'',
+        _ => false,
+    }
+}
+
+/// The word right before the end of `sql`: the prefix of a literal such as `N` or `U&`.
+fn prefix_of(sql: &str) -> &str {
+    let start = sql.rfind(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '&')).map_or(0, |p| p + 1);
+    &sql[start..]
+}
+
+/// A variable that may hold several values (multi-value, or one with "All") becomes one bound
+/// parameter per value, so `channel = $channel` turns into `channel = $1, $2` and the statement
+/// no longer parses. Grafana's repeats hide this, since every copy holds one value. A comparison
+/// with such a variable becomes a list test (`IN ($channel)`, `NOT IN` for `<>` and `!=`), which
+/// is the same for one value; each rewrite adds a note. Literals and comments are left alone, and
+/// so is a variable that is part of a longer expression (`= $x || 'a'`). In SQL Server a select
+/// list's `name = $x` names a column, so there `=` at the list's own level stays as it is
+/// (a comparison inside a subquery or a function call in the list is still rewritten).
+fn list_comparisons(sql: &str, kind: &str, lists: &BTreeSet<String>, notes: &mut Vec<ImportNote>) -> String {
+    if lists.is_empty() {
+        return sql.to_string();
+    }
+    let mut out = String::with_capacity(sql.len() + 16);
+    let mut rewritten = BTreeSet::new();
+    let mut after_comment = false;
+    // SQL Server: the select lists being read, each with its end (its top-level FROM) and its
+    // parenthesis depth; and the depth here.
+    let mut select_lists: Vec<(usize, i32)> = Vec::new();
+    let mut depth = 0i32;
+    let lower = sql.to_ascii_lowercase();
+    let bytes = sql.as_bytes();
+    let mut i = 0;
+    while i < sql.len() {
+        let rest = &sql[i..];
+        let skip = if rest.starts_with("--") {
+            Some(rest.find('\n').unwrap_or(rest.len()))
+        } else if let Some(body) = rest.strip_prefix("/*") {
+            Some(body.find("*/").map_or(rest.len(), |p| p + 4))
+        } else if matches!(bytes[i], b'\'' | b'"' | b'`') {
+            let q = bytes[i];
+            let escapes = backslash_escapes(kind, q);
+            let mut j = i + 1;
+            while j < sql.len() && !(bytes[j] == q && bytes.get(j + 1) != Some(&q)) {
+                j += if bytes[j] == q || (escapes && bytes[j] == b'\\') { 2 } else { 1 };
+            }
+            Some((j + 1).min(sql.len()) - i)
+        } else {
+            None
+        };
+        if kind == "mssql"
+            && lower[i..].starts_with("select")
+            && (i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_'))
+            && !lower[i + 6..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+        {
+            let end = i + 6 + top_level_from(&lower[i + 6..]).unwrap_or(sql.len() - i - 6);
+            select_lists.push((end, depth));
+        }
+        select_lists.retain(|(end, _)| i < *end);
+        let alias_place = select_lists.last().is_some_and(|(_, at)| *at == depth);
+        if let Some(n) = skip {
+            // An operator before a comment is not this variable's: `-- a =` then `$x`.
+            after_comment = !matches!(bytes[i], b'\'' | b'"' | b'`');
+            out.push_str(&rest[..n]);
+            i += n;
+            continue;
+        }
+        if let Some((name, len)) = variable_at(rest)
+            && lists.contains(name)
+            && !after_comment
+        {
+            let reference = &rest[..len];
+            let after = rest[len..].trim_start();
+            let alone = !after.starts_with(['|', '+', '-', '*', '/', '%', '.', ':', '[', '(', '=', '<', '>', '!']);
+            let before = out.trim_end();
+            let negated = before.ends_with("<>") || before.ends_with("!=");
+            let equal =
+                !negated && before.ends_with('=') && !before[..before.len() - 1].ends_with(['<', '>', '!', ':', '=']);
+            // SQL Server: `name = $x` in the select list's own level is an alias.
+            let alias = equal && alias_place;
+            if alone && (negated || equal) && !alias {
+                let keep = before.len() - if negated { 2 } else { 1 };
+                out.truncate(keep);
+                let trimmed = out.trim_end().len();
+                out.truncate(trimmed);
+                out.push_str(if negated { " NOT IN (" } else { " IN (" });
+                out.push_str(reference);
+                out.push(')');
+                rewritten.insert(name.to_string());
+                i += len;
+                continue;
+            }
+        }
+        let ch = rest.chars().next().expect("on a char boundary");
+        if !ch.is_whitespace() {
+            after_comment = false;
+        }
+        match ch {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    for name in rewritten {
+        notes.push(
+            note(
+                "sql_list_comparison",
+                format!("${name} may hold several values, so its comparison became a list test (IN)"),
+            )
+            .with("variable", format!("${name}")),
+        );
+    }
+    out
+}
+
+/// Macros of PromQL and LogQL that Kalzit expands.
+const PROMQL_MACROS: &[&str] = &[
+    "__interval",
+    "__interval_ms",
+    "__rate_interval",
+    "__range",
+    "__range_s",
+    "__range_ms",
+    "__auto",
+    "__timeFrom",
+    "__timeTo",
+];
+
+/// Whether a value may stand in PromQL or LogQL outside a quoted label value: a duration
+/// (`5m`, `1h30m`) or a plain number, the same strict pattern the expander checks
+/// (`datasources::prometheus::bare_value`).
+fn bare_promql_value(value: &str) -> Option<Bare> {
+    crate::datasources::prometheus::bare_value(value)
+}
+
+use crate::datasources::prometheus::Bare;
+
+/// Reports what of a PromQL or LogQL expression will not run in Kalzit (owner decision D2):
+/// macros Kalzit lacks, and variables outside quoted label values unless they are checked
+/// variables (interval, constant, custom) whose every value is a duration or number, outside
+/// label matchers. The text stays as it is.
+fn promql_notes(expr: &str, checked: &BTreeMap<String, Vec<String>>, notes: &mut Vec<ImportNote>) {
+    let mut quote: Option<char> = None;
+    let (mut braces, mut squares) = (0i32, 0i32);
+    let mut macros = BTreeSet::new();
+    let mut variables = BTreeSet::new();
+    let mut chars = expr.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        match quote {
+            Some(q) if c == '\\' && q != '`' => {
+                chars.next();
+                continue;
+            }
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None => match c {
+                '"' | '\'' | '`' => quote = Some(c),
+                '{' => braces += 1,
+                '}' => braces -= 1,
+                '[' => squares += 1,
+                ']' => squares -= 1,
+                '#' => {
+                    while chars.peek().is_some_and(|(_, c)| *c != '\n') {
+                        chars.next();
+                    }
+                }
+                '$' => {
+                    let rest = &expr[i + 1..];
+                    let inner = rest.strip_prefix('{').unwrap_or(rest);
+                    let len = inner.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(inner.len());
+                    let name = &inner[..len];
+                    if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
+                        continue;
+                    }
+                    if name.starts_with("__") {
+                        if !PROMQL_MACROS.contains(&name) {
+                            macros.insert(name.to_string());
+                        }
+                    } else {
+                        // The expander's rule: a duration in `[...]` or after `offset`, a number
+                        // elsewhere outside label matchers; every value the variable may take.
+                        let duration_place = squares > 0 || expr[..i].trim_end().ends_with("offset");
+                        let fits = checked.get(name).is_some_and(|values| {
+                            !values.is_empty()
+                                && values.iter().all(|v| match bare_promql_value(v) {
+                                    Some(Bare::Duration) => duration_place,
+                                    Some(Bare::Number) => braces == 0 && !duration_place,
+                                    None => false,
+                                })
+                        });
+                        if !fits {
+                            variables.insert(name.to_string());
+                        }
+                    }
+                }
+                _ => {}
+            },
+        }
+    }
+    for name in macros {
+        notes.push(
+            note(
+                "promql_macro",
+                format!("${name} has no Kalzit counterpart; rewrite that part of the query before it runs"),
+            )
+            .with("macro", format!("${name}")),
+        );
+    }
+    for name in variables {
+        notes.push(
+            note(
+                "promql_variable_position",
+                format!(
+                    "${name} stands outside a quoted label value; Kalzit takes it there only from an interval, constant or \
+                     custom variable whose values are lengths or numbers"
+                ),
+            )
+            .with("variable", format!("${name}")),
+        );
+    }
+}
+
+fn sql_query(raw: &str, kind: &str, notes: &mut Vec<ImportNote>) -> String {
+    let sql = plain_variables(raw, notes);
+    let mut sql = quoted_sql_variables(&sql, kind, notes);
     for name in ["__timeFrom", "__timeTo"] {
         sql = sql.replace(&format!("${name}()"), &format!("${name}"));
     }
@@ -365,7 +920,55 @@ impl Converter<'_> {
         source.keys.iter().find_map(|k| self.sources.get(k))
     }
 
-    /// One query of a panel, a variable or an annotation in the Kalzit kind's own form.
+    /// The Kalzit source a reference of a panel query goes to: a converted data source variable
+    /// stays a variable (`$name`, owner decision on GI-6), otherwise the mapping. A mapping of
+    /// another kind than the reference names (or, without a type, than the query shows) is
+    /// refused with a note naming both; one of a kind written alike (two SQL engines) is taken
+    /// with a note.
+    fn resolve(&self, source: &SourceRef, t: &Value, notes: &mut Vec<ImportNote>) -> Result<SourceTarget, ImportNote> {
+        if let Some(name) = &source.variable
+            && let Some(v) = self.source_variables.get(name)
+        {
+            return Ok(SourceTarget { id: format!("${name}"), kind: v.kind.clone() });
+        }
+        let Some(target) = self.target_of(source).cloned() else { return Err(source.no_mapping()) };
+        let wanted = kalzit_kind(&source.grafana_type);
+        let from_default = source.keys.first().is_some_and(|k| k == "default");
+        match wanted {
+            Some(kind) if kind == target.kind => Ok(target),
+            Some(kind) if kind_family(kind) == kind_family(&target.kind) => {
+                notes.push(
+                    note(
+                        "source_kind_other",
+                        format!("written for {kind}, it runs on a {} source; check the dialect", target.kind),
+                    )
+                    .with("type", kind)
+                    .with("kind", &target.kind),
+                );
+                Ok(target)
+            }
+            Some(kind) => Err(note(
+                "source_kind_mismatch",
+                format!("the query is for {kind}, but {} was mapped to a {} source", source.label, target.kind),
+            )
+            .with("source", &source.label)
+            .with("type", kind)
+            .with("kind", &target.kind)),
+            None => match query_family(t) {
+                Some(family) if !family_fits(family, &target.kind) => {
+                    let code = if from_default { "default_kind" } else { "source_kind_mismatch" };
+                    Err(note(code, format!("the data source is a {} source; this query is {family}", target.kind))
+                        .with("source", &source.label)
+                        .with("type", family)
+                        .with("kind", &target.kind))
+                }
+                _ => Ok(target),
+            },
+        }
+    }
+
+    /// One query of a panel, a variable or an annotation in the Kalzit kind's own form, and the
+    /// steps it needs to keep Grafana's shape of the answer (a pivot of a long SQL time series).
     fn query(&self, kind: &str, t: &Value, notes: &mut Vec<ImportNote>) -> Result<Value, ImportNote> {
         let no_expression = || note("no_expression", "the query has no expression");
         let builder = || note("query_builder", "built with Grafana's query builder; no query text to take over");
@@ -373,7 +976,9 @@ impl Converter<'_> {
         match kind {
             "prometheus" => {
                 let expr = raw("expr").ok_or_else(no_expression)?;
-                let mut q = json!({ "expr": plain_variables(&expr, notes) });
+                let expr = plain_variables(&expr, notes);
+                promql_notes(&expr, &self.checked_values, notes);
+                let mut q = json!({ "expr": expr });
                 if t.get("instant").and_then(Value::as_bool) == Some(true)
                     && t.get("range").and_then(Value::as_bool) != Some(true)
                 {
@@ -383,7 +988,9 @@ impl Converter<'_> {
             }
             "loki" => {
                 let expr = raw("expr").ok_or_else(no_expression)?;
-                let mut q = json!({ "logql": plain_variables(&expr, notes) });
+                let expr = plain_variables(&expr, notes);
+                promql_notes(&expr, &self.checked_values, notes);
+                let mut q = json!({ "logql": expr });
                 if let Some(n) = t.get("maxLines").and_then(Value::as_u64) {
                     q["limit"] = json!(n);
                 }
@@ -393,29 +1000,10 @@ impl Converter<'_> {
                 let sql = raw("rawSql").or_else(|| raw("query")).ok_or_else(|| {
                     note("query_builder_sql", "built with Grafana's query builder; no SQL text to take over")
                 })?;
-                if t.get("format").and_then(Value::as_str) == Some("time_series") {
-                    notes.push(note(
-                        "time_series_format",
-                        "Grafana's time series format is not carried; the query answers a table",
-                    ));
-                }
-                Ok(json!({ "sql": sql_query(&sql, notes) }))
+                let sql = sql_query(&sql, kind, notes);
+                Ok(json!({ "sql": list_comparisons(&sql, kind, &self.lists, notes) }))
             }
-            "elasticsearch" => {
-                let mut q = json!({ "lucene": raw("query").unwrap_or_else(|| "*".into()) });
-                if let Some(field) = raw("timeField") {
-                    q["timeField"] = json!(field);
-                }
-                let metrics = t.get("metrics").and_then(Value::as_array).map_or(0, Vec::len);
-                let buckets = t.get("bucketAggs").and_then(Value::as_array).map_or(0, Vec::len);
-                if metrics > 0 || buckets > 0 {
-                    notes.push(note(
-                        "aggregations",
-                        "metric and bucket aggregations are not carried; the query answers documents",
-                    ));
-                }
-                Ok(q)
-            }
+            "elasticsearch" => Ok(es_query(t, notes)),
             "influxdb" => {
                 let query = raw("query").ok_or_else(builder)?;
                 let query = plain_variables(&query, notes);
@@ -427,6 +1015,8 @@ impl Converter<'_> {
                     Ok(json!({ "influxql": query }))
                 }
             }
+            "tempo" => tempo_query(t, notes),
+            "jaeger" => jaeger_query(t),
             other => {
                 Err(note("source_kind", format!("queries of Kalzit data sources of type {other} are not converted"))
                     .with("kind", other))
@@ -434,12 +1024,12 @@ impl Converter<'_> {
         }
     }
 
-    /// The panel's converted queries, and the series name templates (`legendFormat`) of the
-    /// Prometheus and Loki ones among them.
-    fn targets(&mut self, panel: &Value, title: &str) -> (Vec<Value>, Vec<String>) {
+    /// The panel's converted queries, the series name templates (`legendFormat`) of the
+    /// Prometheus and Loki ones among them, the reference ids of the queries left out, and the
+    /// steps a query needs to keep its shape (placed before the panel's own).
+    fn targets(&mut self, panel: &Value, title: &str) -> Targets {
         let panel_source = panel.get("datasource");
-        let mut out = Vec::new();
-        let mut legends = Vec::new();
+        let mut out = Targets::default();
         let mut ref_ids = BTreeSet::new();
         for (i, t) in panel.get("targets").and_then(Value::as_array).into_iter().flatten().enumerate() {
             let ref_id = text(t, "refId").unwrap_or_else(|| ((b'A' + (i % 26) as u8) as char).to_string());
@@ -461,11 +1051,17 @@ impl Converter<'_> {
                     ],
                     true,
                 );
+                out.skipped.push(ref_id);
                 continue;
             }
-            let Some(target) = self.target_of(&source).cloned() else {
-                self.report.add(ItemKind::Query, name, vec![source.no_mapping()], true);
-                continue;
+            let mut notes = Vec::new();
+            let target = match self.resolve(&source, t, &mut notes) {
+                Ok(target) => target,
+                Err(why) => {
+                    self.report.add(ItemKind::Query, name, vec![why], true);
+                    out.skipped.push(ref_id);
+                    continue;
+                }
             };
             if !ref_ids.insert(ref_id.clone()) || ref_id.chars().count() > 64 {
                 self.report.add(
@@ -474,11 +1070,14 @@ impl Converter<'_> {
                     vec![note("ref_id", "its refId is used twice or too long")],
                     true,
                 );
+                out.skipped.push(ref_id);
                 continue;
             }
-            let mut notes = Vec::new();
             match self.query(&target.kind, t, &mut notes) {
                 Ok(query) => {
+                    if let Some(step) = time_series_pivot(&target.kind, t, &query, &ref_id, &mut notes) {
+                        out.steps.push(step);
+                    }
                     let mut q = json!({ "refId": ref_id, "datasourceId": target.id, "query": query });
                     if t.get("hide").and_then(Value::as_bool) == Some(true) {
                         q["hide"] = json!(true);
@@ -486,15 +1085,18 @@ impl Converter<'_> {
                     if matches!(target.kind.as_str(), "prometheus" | "loki")
                         && let Some(legend) = text(t, "legendFormat").filter(|l| l != "__auto")
                     {
-                        legends.push(legend);
+                        out.legends.push(legend);
                     }
-                    out.push(q);
+                    out.queries.push(q);
                     self.report.add(ItemKind::Query, name, notes, false);
                 }
-                Err(why) => self.report.add(ItemKind::Query, name, vec![why], true),
+                Err(why) => {
+                    self.report.add(ItemKind::Query, name, vec![why], true);
+                    out.skipped.push(ref_id);
+                }
             }
         }
-        (out, legends)
+        out
     }
 
     /// The panel's field options (`fieldConfig`) in Kalzit's form, as far as its type shows them.
@@ -1125,7 +1727,49 @@ impl Converter<'_> {
         id
     }
 
-    /// A panel, or `None` when it is skipped. `grid` is the place already worked out.
+    /// The small text panel left where a skipped panel was (owner decision D7): it names what was
+    /// not imported and points to the report.
+    fn placeholder(
+        &mut self,
+        panel: &Value,
+        index: usize,
+        grid: (i64, i64, i64, i64),
+        row_id: Option<&str>,
+        title: &str,
+        grafana_type: &str,
+    ) -> Value {
+        let (x, y, w, h) = grid;
+        let w = w.clamp(1, 24);
+        let x = x.clamp(0, 24 - w);
+        let kind = if grafana_type.is_empty() { "?" } else { grafana_type };
+        // The title and type are the file's: Markdown in them shows as text.
+        let plain = |s: &str| -> String {
+            s.chars()
+                .filter(|c| !c.is_control())
+                .flat_map(|c| {
+                    let escape = matches!(c, '\\' | '`' | '*' | '_' | '[' | ']' | '<' | '>' | '#' | '|' | '!');
+                    escape.then_some('\\').into_iter().chain(std::iter::once(c))
+                })
+                .collect()
+        };
+        let content = self.options.placeholder.replace("{title}", &plain(title)).replace("{type}", &plain(kind));
+        let mut out = json!({
+            "id": self.panel_id(panel, index),
+            "type": "text",
+            "title": truncate(title, model::MAX_TITLE_CHARS),
+            "grid": { "x": x, "y": y.clamp(0, 10_000), "w": w, "h": h.clamp(1, 200) },
+            "targets": [],
+            "options": { "mode": "markdown", "content": truncate(&content, 2000) },
+            "fieldConfig": {},
+        });
+        if let Some(row) = row_id {
+            out["rowId"] = json!(row);
+        }
+        out
+    }
+
+    /// A panel, a placeholder for a skipped one (`Err`), or `None` when nothing stays in its
+    /// place. `grid` is the place already worked out.
     fn panel(
         &mut self,
         panel: &Value,
@@ -1133,26 +1777,70 @@ impl Converter<'_> {
         grid: (i64, i64, i64, i64),
         row_id: Option<&str>,
     ) -> Option<Value> {
-        let grafana_type = text(panel, "type").unwrap_or_default();
-        let title_text = text(panel, "title").unwrap_or_default();
-        let name = named(
-            format!(
-                "panel {} \"{}\"",
-                panel.get("id").map_or_else(|| index.to_string(), ToString::to_string),
-                title_text
-            ),
-            truncate(&title_text, model::MAX_TITLE_CHARS),
-        );
-        if panel.get("libraryPanel").is_some() {
-            self.report.add(
-                ItemKind::Panel,
-                name,
-                vec![note("library_panel", "a library panel; its content is not in the dashboard JSON")],
-                true,
-            );
+        // A dashboard holds at most `MAX_IMPORT_PANELS`; the rest is counted, not converted.
+        if self.panels_seen >= MAX_IMPORT_PANELS {
+            self.panels_left_out += 1;
             return None;
         }
+        self.panels_seen += 1;
+        let title_text = text(panel, "title").unwrap_or_default();
+        let id_text = panel.get("id").map_or_else(|| index.to_string(), ToString::to_string);
+        let item_name =
+            |title: &str| named(format!("panel {id_text} \"{title}\""), truncate(title, model::MAX_TITLE_CHARS));
+        let name = item_name(&title_text);
         let mut notes = Vec::new();
+        // A library panel: its model when the file carries it (`__elements` of an export for
+        // another instance), as a normal panel with a note (owner decision D3).
+        let resolved;
+        let panel = match panel.get("libraryPanel") {
+            Some(reference) => {
+                let uid = text(reference, "uid").unwrap_or_default();
+                let lib_name = text(reference, "name").unwrap_or_else(|| uid.clone());
+                let size = self.library.get(&uid).map_or(0, |(_, size)| *size);
+                if self.expanded_bytes.saturating_add(size) > MAX_EXPANDED_BYTES {
+                    self.panels_left_out += 1;
+                    return None;
+                }
+                self.expanded_bytes += size;
+                let Some(model) = self.library.get(&uid).map(|(model, _)| model.clone()) else {
+                    self.report.add(
+                        ItemKind::Panel,
+                        name,
+                        vec![
+                            note(
+                                "library_panel",
+                                format!("the library panel {lib_name} is not in the file; export the dashboard with \"Export for sharing externally\" to include it"),
+                            )
+                            .with("name", &lib_name),
+                        ],
+                        true,
+                    );
+                    return Some(self.placeholder(panel, index, grid, row_id, &title_text, "library"));
+                };
+                let mut merged = model;
+                for key in ["id", "gridPos", "title", "repeat", "repeatDirection", "maxPerRow"] {
+                    if let Some(v) =
+                        panel.get(key).filter(|v| key != "title" || v.as_str().is_some_and(|t| !t.is_empty()))
+                    {
+                        merged[key] = v.clone();
+                    }
+                }
+                if let Some(m) = merged.as_object_mut() {
+                    m.remove("libraryPanel");
+                }
+                notes.push(
+                    note("library_panel_converted", format!("the library panel {lib_name} became a normal panel"))
+                        .with("name", &lib_name),
+                );
+                resolved = merged;
+                &resolved
+            }
+            None => panel,
+        };
+        // A library panel's reference often has no title of its own: the model's names it.
+        let title_text = text(panel, "title").unwrap_or(title_text);
+        let name = if panel.get("title").is_some() { item_name(&title_text) } else { name };
+        let grafana_type = text(panel, "type").unwrap_or_default();
         let kind = match grafana_type.as_str() {
             "timeseries" => "timeseries",
             "graph" => {
@@ -1193,6 +1881,24 @@ impl Converter<'_> {
                 "network"
             }
             "geomap" => "map",
+            "logs" => {
+                let o = panel.get("options").cloned().unwrap_or(Value::Null);
+                let set: Vec<&str> = ["showTime", "wrapLogMessage", "sortOrder", "dedupStrategy", "prettifyLogMessage"]
+                    .into_iter()
+                    .filter(|k| o.get(*k).is_some_and(|v| !v.is_null() && v != &json!(false) && v != &json!("none")))
+                    .collect();
+                if !set.is_empty() {
+                    notes.push(
+                        note(
+                            "logs_options",
+                            format!("the logs panel became a documents panel; {} are not carried", set.join(", ")),
+                        )
+                        .with("options", set.join(", ")),
+                    );
+                }
+                "documents"
+            }
+            "traces" => "trace",
             other => {
                 let why = if other.is_empty() {
                     note("panel_no_type", "the panel has no type")
@@ -1201,15 +1907,24 @@ impl Converter<'_> {
                         .with("type", other)
                 };
                 self.report.add(ItemKind::Panel, name, vec![why], true);
-                return None;
+                return Some(self.placeholder(panel, index, grid, row_id, &title_text, other));
             }
         };
         let title = truncate(&title_text, model::MAX_TITLE_CHARS);
-        let (targets, legends) = if kind == "text" { (Vec::new(), Vec::new()) } else { self.targets(panel, &title) };
-        if kind != "text" && targets.is_empty() {
+        let found = if kind == "text" { Targets::default() } else { self.targets(panel, &title) };
+        if kind != "text" && found.queries.is_empty() {
             self.report.add(ItemKind::Panel, name, vec![note("no_queries", "no query of it could be converted")], true);
-            return None;
+            return Some(self.placeholder(panel, index, grid, row_id, &title_text, &grafana_type));
         }
+        // A panel that lost some of its queries shows fewer series than in Grafana (GI-38).
+        if !found.skipped.is_empty() {
+            let ids = found.skipped.join(", ");
+            notes.push(
+                note("query_skipped", format!("the queries {ids} were left out; the report says why"))
+                    .with("refIds", &ids),
+            );
+        }
+        let (targets, legends) = (found.queries, found.legends);
         let (mut x, y, mut w, mut h) = grid;
         if !(1..=24).contains(&w) || x < 0 || x + w > 24 || !(1..=200).contains(&h) {
             w = w.clamp(1, 24);
@@ -1219,7 +1934,15 @@ impl Converter<'_> {
         }
         let options = Self::options(kind, panel, &legends, &mut notes);
         let ref_ids: Vec<String> = targets.iter().filter_map(|t| t["refId"].as_str().map(str::to_string)).collect();
-        let steps = steps_of(panel, &ref_ids, &mut notes);
+        let refs: BTreeSet<&str> = ref_ids.iter().map(String::as_str).collect();
+        let mut steps: Vec<Value> = Vec::new();
+        for (i, mut step) in found.steps.into_iter().enumerate() {
+            step["id"] = json!(format!("q{}", i + 1));
+            if crate::analysis::check_steps(std::slice::from_ref(&step), &refs, "transformations").is_ok() {
+                steps.push(step);
+            }
+        }
+        steps.extend(steps_of(panel, &ref_ids, &mut notes));
         // An organize step taken over renames the fields itself, so overrides match the new names
         // as in Grafana; without it, its names become display names on the fields' own names.
         let renamed = if steps.iter().any(|s| s["type"] == "organize") {
@@ -1347,6 +2070,24 @@ impl Converter<'_> {
         Some(out)
     }
 
+    /// The source a variable's or annotation's query goes to: a data source variable stands for
+    /// its default there (those fields take no `$name`), Grafana's own sources say so.
+    fn fixed_source(&self, source: &SourceRef) -> Result<SourceTarget, ImportNote> {
+        if source.special {
+            return Err(note(
+                "grafana_source",
+                format!("{} is Grafana's own; it has no Kalzit counterpart", source.label),
+            )
+            .with("source", &source.label));
+        }
+        if let Some(name) = &source.variable
+            && let Some(v) = self.source_variables.get(name)
+        {
+            return Ok(v.clone());
+        }
+        self.target_of(source).cloned().ok_or_else(|| source.no_mapping())
+    }
+
     fn variable(&mut self, v: &Value) -> Option<Value> {
         let name = text(v, "name").unwrap_or_default();
         let label = named(format!("variable {name}"), name.clone());
@@ -1371,11 +2112,12 @@ impl Converter<'_> {
         let mut notes = Vec::new();
         let multi = v.get("multi").and_then(Value::as_bool) == Some(true);
         let query_text = match v.get("query") {
-            Some(Value::String(s)) => Some(s.clone()),
+            Some(Value::String(s)) => Some(self.filled_inputs(s)),
             Some(Value::Object(o)) => o.get("query").and_then(Value::as_str).map(String::from),
             _ => None,
         };
-        let current = v.get("current").and_then(|c| c.get("value")).cloned().filter(|c| !c.is_null());
+        let current =
+            v.get("current").and_then(|c| c.get("value")).cloned().filter(|c| !c.is_null() && c.as_str() != Some(""));
         let mut out = json!({ "name": name });
         if let Some(l) = text(v, "label") {
             out["label"] = json!(truncate(&l, 200));
@@ -1383,9 +2125,12 @@ impl Converter<'_> {
         match kind.as_str() {
             "query" => {
                 let source = source_ref(v.get("datasource"), &self.inputs);
-                let Some(target) = (!source.special).then(|| self.target_of(&source).cloned()).flatten() else {
-                    self.report.add(ItemKind::Variable, label, vec![source.no_mapping()], true);
-                    return None;
+                let target = match self.fixed_source(&source) {
+                    Ok(target) => target,
+                    Err(why) => {
+                        self.report.add(ItemKind::Variable, label, vec![why], true);
+                        return None;
+                    }
                 };
                 let Some(q) = query_text else {
                     self.report.add(
@@ -1454,7 +2199,13 @@ impl Converter<'_> {
                 out["offValue"] = json!(off);
             }
             "datasource" => match self.datasource_variable(v, multi, &mut notes) {
-                Ok(fields) => merge(&mut out, fields),
+                Ok(fields) => {
+                    if let (Some(kind), Some(id)) = (fields["datasourceKind"].as_str(), fields["current"].as_str()) {
+                        self.source_variables
+                            .insert(name.clone(), SourceTarget { id: id.to_string(), kind: kind.to_string() });
+                    }
+                    merge(&mut out, fields)
+                }
                 Err(why) => {
                     self.report.add(ItemKind::Variable, label, vec![why], true);
                     return None;
@@ -1470,7 +2221,8 @@ impl Converter<'_> {
             "custom" => {
                 let mut options: Vec<Value> = Vec::new();
                 if let Some(q) = &query_text {
-                    for part in q.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+                    // `a\,b` is one value with a comma in it.
+                    for part in split_unescaped(q).iter().map(|p| p.trim()).filter(|p| !p.is_empty()) {
                         match part.split_once(" : ") {
                             Some((label, value)) => {
                                 options.push(json!({ "value": value.trim(), "label": label.trim() }))
@@ -1514,10 +2266,23 @@ impl Converter<'_> {
             }
         }
         let multi_ok = matches!(out["type"].as_str(), Some("query" | "custom"));
+        let include_all = multi_ok && v.get("includeAll").and_then(Value::as_bool) == Some(true);
+        // Grafana repeats over a single-value variable with "All" (every value then); Kalzit's
+        // repeats need a multi-value variable, so it becomes one and the repeat carries over.
+        let for_repeat = !multi && include_all && self.repeated.contains(&name);
+        if for_repeat {
+            notes.push(
+                note(
+                    "variable_multi_for_repeat",
+                    "it takes several values in Kalzit, so the panels that repeat over it keep repeating",
+                )
+                .with("variable", &name),
+            );
+        }
+        let multi = multi || for_repeat;
         if multi && multi_ok {
             out["multi"] = json!(true);
         }
-        let include_all = multi_ok && v.get("includeAll").and_then(Value::as_bool) == Some(true);
         if include_all {
             out["includeAll"] = json!(true);
             match text(v, "allValue") {
@@ -1528,7 +2293,8 @@ impl Converter<'_> {
                 None => {}
             }
         }
-        if multi_ok && v.get("allowCustomValue").and_then(Value::as_bool) == Some(true) {
+        let allow_custom = multi_ok && v.get("allowCustomValue").and_then(Value::as_bool) == Some(true);
+        if allow_custom {
             out["allowCustom"] = json!(true);
         }
         if matches!(out["type"].as_str(), Some("query" | "custom" | "interval"))
@@ -1536,15 +2302,90 @@ impl Converter<'_> {
         {
             let all =
                 c.as_str() == Some(ALL) || c.as_array().is_some_and(|a| a.iter().any(|x| x.as_str() == Some(ALL)));
-            if !all {
-                out["current"] = c;
-            } else if include_all {
-                out["current"] = json!(ALL);
+            if all {
+                if include_all {
+                    out["current"] = json!(ALL);
+                }
+            } else if let Some(current) = self.checked_current(&out, c, allow_custom, &mut notes) {
+                out["current"] = current;
             }
+        }
+        // Hidden in Grafana: the label (1) or the whole variable (2) (owner decision D4).
+        match v.get("hide") {
+            Some(h) if h.as_i64() == Some(1) || h.as_str() == Some("hideLabel") => out["hide"] = json!("label"),
+            Some(h) if h.as_i64() == Some(2) || h.as_str() == Some("hideVariable") => out["hide"] = json!("variable"),
+            _ => {}
+        }
+        // Values the PromQL and LogQL expanders may take outside quoted label values.
+        let values: Option<Vec<String>> = match out["type"].as_str() {
+            Some("constant") => out["current"].as_str().map(|s| vec![s.to_string()]),
+            Some("interval") => Some(option_texts(&out["options"])),
+            Some("custom") if !allow_custom => Some(option_texts(&out["options"])),
+            _ => None,
+        };
+        // A list (several values, or "All") never stands outside quotes in PromQL or LogQL.
+        let list = multi_ok && (multi || include_all);
+        if let Some(values) = values.filter(|_| !list) {
+            self.checked_values.insert(name.clone(), values);
+        }
+        if list {
+            self.lists.insert(name.clone());
         }
         self.variables.insert(name, multi && multi_ok);
         self.report.add(ItemKind::Variable, label, notes, false);
         Some(out)
+    }
+
+    /// The stored current value when the variable offers it: always for query variables (their
+    /// options are read when the dashboard opens) and those that take typed values; for custom
+    /// and interval variables only values among their options, else the first option with a
+    /// note (GI-37: one invalid value makes the dashboard's queries fail). Grafana's automatic
+    /// interval (`$__auto_interval_x`) is never copied.
+    fn checked_current(
+        &self,
+        out: &Value,
+        current: Value,
+        allow_custom: bool,
+        notes: &mut Vec<ImportNote>,
+    ) -> Option<Value> {
+        let kind = out["type"].as_str().unwrap_or_default();
+        if kind == "query" || (kind == "custom" && allow_custom) {
+            return Some(current);
+        }
+        let options = option_texts(&out["options"]);
+        let picked: Vec<String> = match &current {
+            Value::Array(items) => {
+                items.iter().map(|v| v.as_str().map_or_else(|| v.to_string(), String::from)).collect()
+            }
+            Value::String(s) => vec![s.clone()],
+            other => vec![other.to_string()],
+        };
+        if !picked.is_empty() && picked.iter().all(|p| options.contains(p)) {
+            return Some(current);
+        }
+        let first = options.first()?.clone();
+        let auto = picked.iter().any(|p| p.starts_with("$__auto_interval"));
+        if !auto {
+            let shown = picked.join(",");
+            notes.push(
+                note(
+                    "current_reset",
+                    format!("its stored value {shown} is not one of its values; it starts with {first}"),
+                )
+                .with("value", &shown)
+                .with("first", &first),
+            );
+        }
+        Some(if out["multi"] == json!(true) { json!([first]) } else { json!(first) })
+    }
+
+    /// A text with the constant inputs of an external export (`${VAR_SITE}`) filled in.
+    fn filled_inputs(&self, text: &str) -> String {
+        let mut out = text.to_string();
+        for (name, value) in &self.constants {
+            out = out.replace(&format!("${{{name}}}"), value);
+        }
+        out
     }
 
     /// A Grafana `datasource` variable: the kind it offers, the regex on names, and a default
@@ -1586,9 +2427,7 @@ impl Converter<'_> {
     /// filters it opens with, as far as Kalzit has their comparison.
     fn adhoc_variable(&mut self, v: &Value, notes: &mut Vec<ImportNote>) -> Result<Value, ImportNote> {
         let source = source_ref(v.get("datasource"), &self.inputs);
-        let Some(target) = (!source.special).then(|| self.target_of(&source).cloned()).flatten() else {
-            return Err(source.no_mapping());
-        };
+        let target = self.fixed_source(&source)?;
         let operators = adhoc_operators(&target.kind);
         if operators.is_empty() {
             return Err(note(
@@ -1659,9 +2498,12 @@ impl Converter<'_> {
             return None;
         }
         let source = source_ref(a.get("datasource"), &self.inputs);
-        let Some(target) = (!source.special).then(|| self.target_of(&source).cloned()).flatten() else {
-            self.report.add(ItemKind::Annotation, label, vec![source.no_mapping()], true);
-            return None;
+        let target = match self.fixed_source(&source) {
+            Ok(target) => target,
+            Err(why) => {
+                self.report.add(ItemKind::Annotation, label, vec![why], true);
+                return None;
+            }
         };
         let mut notes = Vec::new();
         let raw = a.get("target").cloned().filter(Value::is_object).unwrap_or_else(|| a.clone());
@@ -1885,11 +2727,351 @@ fn kalzit_kind(plugin: &str) -> Option<&'static str> {
         "mysql" => "mysql",
         "mssql" => "mssql",
         "frser-sqlite-datasource" | "sqlite" => "sqlite",
-        "grafana-clickhouse-datasource" | "clickhouse" => "clickhouse",
-        "elasticsearch" => "elasticsearch",
+        "grafana-clickhouse-datasource" | "vertamedia-clickhouse-datasource" | "clickhouse" => "clickhouse",
+        // Kalzit's search source speaks to Elasticsearch and OpenSearch alike.
+        "elasticsearch" | "grafana-opensearch-datasource" | "opensearch" => "elasticsearch",
         "influxdb" => "influxdb",
+        "tempo" => "tempo",
+        "jaeger" => "jaeger",
         _ => return None,
     })
+}
+
+/// What [`Converter::targets`] found in a panel's queries.
+#[derive(Default)]
+struct Targets {
+    queries: Vec<Value>,
+    legends: Vec<String>,
+    /// Reference ids of the queries left out.
+    skipped: Vec<String>,
+    /// Steps the queries need to keep Grafana's shape of their answer.
+    steps: Vec<Value>,
+}
+
+/// An Elasticsearch query: a metric query over one date histogram (optionally below one terms
+/// bucket) becomes a search with those aggregations, which Kalzit answers as a frame; a logs or
+/// raw document query stays a document search. What has no counterpart keeps the documents with
+/// a note. A Lucene text with variables stays Lucene (only there are they expanded).
+fn es_query(t: &Value, notes: &mut Vec<ImportNote>) -> Value {
+    let lucene = text(t, "query").unwrap_or_else(|| "*".into());
+    let mut q = json!({ "lucene": lucene });
+    let time_field = text(t, "timeField");
+    if let Some(field) = &time_field {
+        q["timeField"] = json!(field);
+    }
+    let metrics: Vec<Value> = t.get("metrics").and_then(Value::as_array).cloned().unwrap_or_default();
+    let buckets: Vec<Value> = t.get("bucketAggs").and_then(Value::as_array).cloned().unwrap_or_default();
+    let documents =
+        metrics.iter().any(|m| matches!(text(m, "type").as_deref(), Some("logs" | "raw_data" | "raw_document")));
+    if documents || (metrics.is_empty() && buckets.is_empty()) {
+        return q;
+    }
+    let dropped =
+        || note("aggregations", "metric and bucket aggregations are not carried; the query answers documents");
+    if lucene.contains('$') {
+        notes.push(dropped().with("reason", "variables"));
+        return q;
+    }
+    // The innermost level: the metrics, by their Grafana id.
+    let mut aggs = Map::new();
+    for m in metrics.iter().filter(|m| m.get("hide").and_then(Value::as_bool) != Some(true)) {
+        let kind = text(m, "type").unwrap_or_default();
+        let id = text(m, "id").unwrap_or_else(|| kind.clone());
+        match kind.as_str() {
+            "count" => {}
+            "avg" | "sum" | "min" | "max" | "cardinality" => {
+                let Some(field) = text(m, "field") else {
+                    notes.push(dropped());
+                    return q;
+                };
+                aggs.insert(format!("{kind}_{id}"), json!({ kind.as_str(): { "field": field } }));
+            }
+            _ => {
+                notes.push(dropped());
+                return q;
+            }
+        }
+    }
+    let mut level = aggs;
+    for b in buckets.iter().rev() {
+        let kind = text(b, "type").unwrap_or_default();
+        let settings = b.get("settings").cloned().unwrap_or(Value::Null);
+        let field = text(b, "field");
+        let agg = match (kind.as_str(), field) {
+            ("date_histogram", field) => {
+                let field = field.or_else(|| time_field.clone()).unwrap_or_else(|| "@timestamp".into());
+                let interval = text(&settings, "interval").filter(|i| i != "auto" && !i.starts_with('$'));
+                let mut h =
+                    json!({ "field": field, "fixed_interval": interval.unwrap_or_else(|| "$__interval".into()) });
+                if let Some(n) =
+                    settings.get("min_doc_count").and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok()))
+                {
+                    h["min_doc_count"] = json!(n);
+                }
+                json!({ "date_histogram": h })
+            }
+            ("terms", Some(field)) => {
+                let size =
+                    settings.get("size").and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok())).unwrap_or(10);
+                json!({ "terms": { "field": field, "size": size.clamp(1, 500) } })
+            }
+            _ => {
+                notes.push(dropped());
+                return q;
+            }
+        };
+        let mut agg = agg;
+        if !level.is_empty() {
+            agg["aggs"] = Value::Object(level);
+        }
+        let id = text(b, "id").unwrap_or_else(|| kind.clone());
+        level = Map::new();
+        level.insert(if kind == "date_histogram" { "time".into() } else { field_name(b, &id) }, agg);
+    }
+    let mut dsl = json!({ "aggs": Value::Object(level) });
+    if lucene.trim() != "*" && !lucene.trim().is_empty() {
+        dsl["query"] = json!({ "query_string": { "query": lucene } });
+    }
+    let mut out = json!({ "dsl": dsl });
+    if let Some(field) = time_field {
+        out["timeField"] = json!(field);
+    }
+    out
+}
+
+/// The column name a terms bucket answers in: its field.
+fn field_name(bucket: &Value, id: &str) -> String {
+    text(bucket, "field").unwrap_or_else(|| id.to_string())
+}
+
+/// A Tempo query: TraceQL keeps its text (`traceql` and `traceqlSearch` queries), a trace id
+/// stays one; Grafana's search fields become Kalzit's search; the service map is left out.
+fn tempo_query(t: &Value, notes: &mut Vec<ImportNote>) -> Result<Value, ImportNote> {
+    let query_type = text(t, "queryType").unwrap_or_else(|| "traceql".into());
+    let limit = t.get("limit").and_then(Value::as_u64).map(|n| n.clamp(1, 1000));
+    match query_type.as_str() {
+        "traceql" | "traceqlSearch" => {
+            let Some(query) = text(t, "query") else {
+                return Err(note("no_expression", "the query has no expression"));
+            };
+            if query.chars().all(|c| c.is_ascii_hexdigit()) && (16..=32).contains(&query.len()) {
+                return Ok(json!({ "traceId": query }));
+            }
+            let mut q = json!({ "traceql": plain_variables(&query, notes) });
+            if let Some(n) = limit {
+                q["limit"] = json!(n);
+            }
+            Ok(q)
+        }
+        "nativeSearch" => {
+            let mut q = json!({});
+            if let Some(s) = text(t, "serviceName") {
+                q["service"] = json!(s);
+            }
+            if let Some(s) = text(t, "spanName") {
+                q["operation"] = json!(s);
+            }
+            if let Some(d) = text(t, "minDuration") {
+                q["minDuration"] = json!(d);
+            }
+            if let Some(d) = text(t, "maxDuration") {
+                q["maxDuration"] = json!(d);
+            }
+            if let Some(n) = limit {
+                q["limit"] = json!(n);
+            }
+            Ok(q)
+        }
+        other => {
+            Err(note("trace_query_type", format!("Tempo's {other} query has no Kalzit counterpart"))
+                .with("type", other))
+        }
+    }
+}
+
+/// A Jaeger query: a trace id, or a search by service and operation.
+fn jaeger_query(t: &Value) -> Result<Value, ImportNote> {
+    if let Some(id) = text(t, "query").filter(|q| q.chars().all(|c| c.is_ascii_hexdigit()))
+        && text(t, "queryType").is_none_or(|q| q != "search")
+    {
+        return Ok(json!({ "traceId": id }));
+    }
+    let Some(service) = text(t, "service") else {
+        return Err(note("trace_no_service", "a Jaeger search needs a service"));
+    };
+    let mut q = json!({ "service": service });
+    if let Some(op) = text(t, "operation").filter(|o| o != "All") {
+        q["operation"] = json!(op);
+    }
+    if let Some(n) = t.get("limit").and_then(Value::as_u64) {
+        q["limit"] = json!(n.clamp(1, 1000));
+    }
+    Ok(q)
+}
+
+/// Grafana turns a long SQL answer (`time`, `metric`, `value`) in the time series format into
+/// one series per metric; Kalzit's visible Pivot step does the same (GI-13). Only when the SQL
+/// names a `metric` column (as a column or an alias) and one other value column; otherwise the
+/// table stays a table with a note.
+fn time_series_pivot(kind: &str, t: &Value, query: &Value, ref_id: &str, notes: &mut Vec<ImportNote>) -> Option<Value> {
+    if kind_family(kind) != "sql" || t.get("format").and_then(Value::as_str) != Some("time_series") {
+        return None;
+    }
+    let sql = query.get("sql").and_then(Value::as_str).unwrap_or_default();
+    let names = select_names(sql);
+    let time = names.iter().find(|n| n.eq_ignore_ascii_case("time")).cloned();
+    let has_metric = names.iter().any(|n| n.eq_ignore_ascii_case("metric"));
+    let values: Vec<&String> =
+        names.iter().filter(|n| !n.eq_ignore_ascii_case("time") && !n.eq_ignore_ascii_case("metric")).collect();
+    match (time, has_metric, values.as_slice()) {
+        (Some(time), true, [value]) => {
+            notes.push(
+                note("time_series_pivot", "the long answer became one series per metric through a Pivot step")
+                    .with("refId", ref_id),
+            );
+            Some(
+                json!({ "type": "pivot", "frame": ref_id, "row": time, "column": "metric", "value": value, "op": "last" }),
+            )
+        }
+        (_, true, _) => {
+            notes.push(note(
+                "time_series_format",
+                "Grafana's time series format is not carried; the query answers a table",
+            ));
+            None
+        }
+        // A wide answer (a time column and value columns) already is one series per column.
+        _ => None,
+    }
+}
+
+/// The names a SQL `SELECT` list gives its columns: the alias after `AS`, else a bare column
+/// name; `$__timeGroupAlias(...)` and `$__timeGroup(..) AS` name the column `time`. Best effort:
+/// an expression without an alias gives no name.
+fn select_names(sql: &str) -> Vec<String> {
+    let lower = sql.to_ascii_lowercase();
+    let Some(start) = lower.find("select") else { return Vec::new() };
+    let body = &sql[start + 6..];
+    let lower_body = &lower[start + 6..];
+    let end = top_level_from(lower_body).unwrap_or(body.len());
+    let list = &body[..end];
+    let mut names = Vec::new();
+    let mut depth = 0i32;
+    let mut part = String::new();
+    let mut parts = Vec::new();
+    for c in list.chars() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(std::mem::take(&mut part));
+                continue;
+            }
+            _ => {}
+        }
+        part.push(c);
+    }
+    parts.push(part);
+    for p in parts {
+        let p = p.trim();
+        let lp = p.to_ascii_lowercase();
+        if lp.contains("$__timegroupalias") || lp.contains("$__unixepochgroupalias") {
+            names.push("time".to_string());
+            continue;
+        }
+        let name = match lp.rfind(" as ") {
+            Some(at) => p[at + 4..].trim(),
+            None => p.rsplit('.').next().unwrap_or(p).trim(),
+        };
+        let name = name.trim_matches(|c| c == '"' || c == '`' || c == '[' || c == ']');
+        if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            names.push(name.to_string());
+        }
+    }
+    names
+}
+
+/// The index of the `from` that ends a select list, outside parentheses, quotes (`'..'`, `".."`,
+/// `` `..` ``, `[..]`) and comments; or of the `)` that closes the parenthesis the list stands in
+/// (a subquery without FROM).
+fn top_level_from(lower: &str) -> Option<usize> {
+    let mut depth = 0i32;
+    let bytes = lower.as_bytes();
+    let mut i = 0;
+    while i < lower.len() {
+        let rest = &lower[i..];
+        let closing = match bytes[i] {
+            b'\'' => Some('\''),
+            b'"' => Some('"'),
+            b'`' => Some('`'),
+            b'[' => Some(']'),
+            _ => None,
+        };
+        if let Some(close) = closing {
+            // A doubled quote inside is read as two literals side by side, which skips the same.
+            i += 1 + rest[1..].find(close).map_or(rest.len() - 1, |p| p + 1);
+            continue;
+        }
+        if rest.starts_with("--") {
+            i += rest.find('\n').unwrap_or(rest.len());
+            continue;
+        }
+        if let Some(body) = rest.strip_prefix("/*") {
+            i += body.find("*/").map_or(rest.len(), |p| p + 4);
+            continue;
+        }
+        match bytes[i] {
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth < 0 {
+                    return Some(i);
+                }
+            }
+            b'f' if depth == 0
+                && rest.starts_with("from")
+                && (i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_'))
+                && !rest[4..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_') =>
+            {
+                return Some(i);
+            }
+            _ => {}
+        }
+        i += rest.chars().next().map_or(1, char::len_utf8);
+    }
+    None
+}
+
+/// The parts of a Grafana list between commas not escaped with a backslash, with `\,` read as
+/// a comma.
+fn split_unescaped(list: &str) -> Vec<String> {
+    let mut parts = vec![String::new()];
+    let mut chars = list.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if chars.peek() == Some(&',') => {
+                chars.next();
+                parts.last_mut().expect("one part at least").push(',');
+            }
+            ',' => parts.push(String::new()),
+            c => parts.last_mut().expect("one part at least").push(c),
+        }
+    }
+    parts
+}
+
+/// The values of converted options (`["a", {"value": "b", "label": "B"}]`) as text.
+fn option_texts(options: &Value) -> Vec<String> {
+    options
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|o| match o {
+            Value::String(s) => Some(s.clone()),
+            Value::Object(m) => m.get("value").and_then(Value::as_str).map(String::from),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Copies the fields of `from` into `out`.
@@ -2246,6 +3428,139 @@ fn row_condition(filter: &Value, notes: &mut Vec<ImportNote>) -> Option<Value> {
     }
 }
 
+/// A field of a calculation, as Kalzit's expression language names it: a number stays a
+/// number, a name goes in brackets (`]` doubled).
+fn expression_operand(raw: &str) -> String {
+    if raw.trim().parse::<f64>().is_ok_and(f64::is_finite) {
+        raw.trim().to_string()
+    } else {
+        format!("[{}]", raw.replace(']', "]]"))
+    }
+}
+
+/// Grafana's `calculateField` as a Calculate step: the binary mode (`left op right`) and the
+/// row reductions Kalzit's expressions have (sum, mean, min, max over the fields it names).
+fn calculate_step(o: &Value, frame: &str, notes: &mut Vec<ImportNote>) -> Option<Value> {
+    let mode = text(o, "mode").unwrap_or_else(|| "reduceRow".into());
+    let (expression, default_name) = match mode.as_str() {
+        "binary" => {
+            let b = o.get("binary").cloned().unwrap_or(Value::Null);
+            let left = match b.get("left") {
+                Some(Value::String(s)) => s.clone(),
+                Some(Value::Number(n)) => n.to_string(),
+                // Grafana 11 and newer: `{ "matcher": { "options": name } }` or `{ "fixed": "2" }`.
+                Some(Value::Object(m)) => m
+                    .get("fixed")
+                    .and_then(Value::as_str)
+                    .or_else(|| m.get("matcher").and_then(|x| x.get("options")).and_then(Value::as_str))?
+                    .to_string(),
+                _ => return None,
+            };
+            let right = match b.get("right") {
+                Some(Value::String(s)) => s.clone(),
+                Some(Value::Number(n)) => n.to_string(),
+                Some(Value::Object(m)) => m
+                    .get("fixed")
+                    .and_then(Value::as_str)
+                    .or_else(|| m.get("matcher").and_then(|x| x.get("options")).and_then(Value::as_str))?
+                    .to_string(),
+                _ => return None,
+            };
+            let op = text(&b, "operator").unwrap_or_else(|| "+".into());
+            if !matches!(op.as_str(), "+" | "-" | "*" | "/" | "%" | "^") {
+                return None;
+            }
+            (
+                format!("{} {op} {}", expression_operand(&left), expression_operand(&right)),
+                format!("{left} {op} {right}"),
+            )
+        }
+        "reduceRow" => {
+            let r = o.get("reduce").cloned().unwrap_or(Value::Null);
+            let include: Vec<String> = r
+                .get("include")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect();
+            let reducer = text(&r, "reducer").unwrap_or_else(|| "sum".into());
+            if include.is_empty() {
+                notes.push(
+                    note("step_calculate_fields", "the row calculation names no fields; Kalzit needs them named")
+                        .with("reducer", &reducer),
+                );
+                return None;
+            }
+            let fields: Vec<String> = include.iter().map(|f| expression_operand(f)).collect();
+            let expression = match reducer.as_str() {
+                "sum" => fields.join(" + "),
+                "mean" => format!("({}) / {}", fields.join(" + "), fields.len()),
+                "min" | "max" if fields.len() > 1 => format!("{reducer}({})", fields.join(", ")),
+                "min" | "max" => fields[0].clone(),
+                other => {
+                    notes.push(
+                        note("step_reducer", format!("the calculation {other} has no counterpart and was left out"))
+                            .with("reducer", other),
+                    );
+                    return None;
+                }
+            };
+            notes.push(note(
+                "step_calculate_empty",
+                "the row calculation became an expression: an empty cell makes the result empty, where Grafana skips it",
+            ));
+            (expression, reducer)
+        }
+        other => {
+            notes.push(
+                note(
+                    "step_calculate_mode",
+                    format!("the calculation mode {other} has no Kalzit step and was left out"),
+                )
+                .with("mode", other),
+            );
+            return None;
+        }
+    };
+    if o.get("replaceFields").and_then(Value::as_bool) == Some(true) {
+        notes.push(note("step_replace_fields", "the other fields are kept next to the calculated one"));
+    }
+    let name = text(o, "alias").unwrap_or(default_name);
+    Some(json!({ "type": "calculate", "frame": frame, "name": truncate(&name, 200), "expression": expression }))
+}
+
+/// Grafana's `groupBy` as a Group step: the fields it groups by, and each aggregation under
+/// Grafana's column name (`amount (sum)`).
+fn group_step(o: &Value, frame: &str, notes: &mut Vec<ImportNote>) -> Option<Value> {
+    let mut by = Vec::new();
+    let mut aggregations = Vec::new();
+    for (field, spec) in o.get("fields").and_then(Value::as_object).into_iter().flatten() {
+        match text(spec, "operation").as_deref() {
+            Some("groupby") => by.push(json!(field)),
+            Some("aggregate") => {
+                for calc in
+                    spec.get("aggregations").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str)
+                {
+                    match reducer(calc) {
+                        Some(op) => {
+                            notes.extend(reducer_note(calc));
+                            aggregations.push(json!({ "field": field, "op": op, "name": format!("{field} ({calc})") }));
+                        }
+                        None => notes.push(
+                            note("step_reducer", format!("the calculation {calc} has no counterpart and was left out"))
+                                .with("reducer", calc),
+                        ),
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    (!by.is_empty() || !aggregations.is_empty())
+        .then(|| json!({ "type": "group", "frame": frame, "by": by, "aggregations": aggregations }))
+}
+
 /// The panel's Grafana transformations as Kalzit steps, each checked as a panel checks its steps;
 /// what has no counterpart is left out with a note. Steps that work on one table work on the
 /// first query until a step put the queries together.
@@ -2344,7 +3659,19 @@ fn steps_of(panel: &Value, ref_ids: &[String], notes: &mut Vec<ImportNote>) -> V
                         }
                     }
                 }
-                (o.get("byVariable").and_then(Value::as_bool) != Some(true)).then_some(step)
+                if o.get("byVariable").and_then(Value::as_bool) == Some(true) {
+                    let variable = o.pointer("/include/variable").and_then(Value::as_str).unwrap_or("?");
+                    notes.push(
+                        note(
+                            "step_by_variable",
+                            format!("{kind} was driven by the variable {variable}; Kalzit steps take fixed names"),
+                        )
+                        .with("kind", &kind)
+                        .with("variable", variable),
+                    );
+                    continue;
+                }
+                Some(step)
             }
             "filterByValue" => {
                 let conditions: Vec<Value> = o
@@ -2361,6 +3688,17 @@ fn steps_of(panel: &Value, ref_ids: &[String], notes: &mut Vec<ImportNote>) -> V
                              "conditions": conditions }))
             }
             "limit" => {
+                if let Some(Value::String(variable)) = o.get("limitField") {
+                    notes.push(
+                        note(
+                            "step_by_variable",
+                            format!("{kind} was driven by the variable {variable}; Kalzit steps take fixed numbers"),
+                        )
+                        .with("kind", &kind)
+                        .with("variable", variable),
+                    );
+                    continue;
+                }
                 let count = o.get("limitField").and_then(Value::as_u64).unwrap_or(10);
                 let count = count.clamp(1, u64::from(crate::analysis::MAX_LIMIT));
                 Some(json!({ "type": "limit", "frame": first, "count": count }))
@@ -2429,6 +3767,50 @@ fn steps_of(panel: &Value, ref_ids: &[String], notes: &mut Vec<ImportNote>) -> V
                 let mode = if text(&o, "mode").as_deref() == Some("reduceFields") { "columns" } else { "rows" };
                 Some(json!({ "type": "reduceSeries", "frame": first, "mode": mode, "calculations": calculations }))
             }
+            "calculateField" => calculate_step(&o, first, notes),
+            "sortBy" => {
+                let by: Vec<Value> = o
+                    .get("sort")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|s| {
+                        let field = text(s, "field")?;
+                        Some(json!({ "field": field, "desc": s.get("desc").and_then(Value::as_bool).unwrap_or(false) }))
+                    })
+                    .collect();
+                (!by.is_empty()).then(|| json!({ "type": "sort", "frame": first, "by": by }))
+            }
+            "groupBy" => group_step(&o, first, notes),
+            // Joins put the queries together: each further query is joined onto the first.
+            "joinByField" if !combined => {
+                let on = match text(&o, "byField") {
+                    Some(field) => json!({ "by": "key", "leftField": field, "rightField": field }),
+                    None => json!({ "by": "time" }),
+                };
+                let mode = match text(&o, "mode").as_deref() {
+                    Some("inner") => "inner",
+                    Some("outerTabular") => {
+                        notes.push(note("step_join_tabular", "the tabular outer join became an outer join"));
+                        "outer"
+                    }
+                    _ => "outer",
+                };
+                for (n, right) in ref_ids.iter().skip(1).enumerate() {
+                    let mut step = json!({ "type": "join", "left": first, "right": right, "on": on, "mode": mode,
+                                           "id": format!("g{}-{}", i + 1, n + 1) });
+                    if tr.get("disabled").and_then(Value::as_bool) == Some(true) {
+                        step["disabled"] = json!(true);
+                    }
+                    if crate::analysis::check_steps(std::slice::from_ref(&step), &refs, "transformations").is_ok() {
+                        out.push(step);
+                    }
+                }
+                combined = true;
+                continue;
+            }
+            // One query, or the queries already are one table: nothing to join.
+            "joinByField" => continue,
             "merge" if !combined => {
                 per_frame = false;
                 notes.push(note(
@@ -2504,6 +3886,22 @@ fn options_default(detail: &str) -> ImportNote {
     }
 }
 
+/// Panels an import converts at most: as many as a dashboard holds (`model::MAX_PANELS`).
+pub(super) const MAX_IMPORT_PANELS: usize = model::MAX_PANELS;
+/// Bytes an import may copy library panels and v2 elements with, across all their uses; a
+/// dashboard holds at most `model::MAX_MODEL_BYTES`, so more could never be saved.
+pub(super) const MAX_EXPANDED_BYTES: usize = 4 * model::MAX_MODEL_BYTES;
+
+/// Panels left out past the import's caps (`MAX_IMPORT_PANELS`, `MAX_EXPANDED_BYTES`).
+pub(super) fn panels_capped(count: usize) -> ImportNote {
+    note(
+        "panels_capped",
+        format!("{count} panels past the first {MAX_IMPORT_PANELS}, or past the size a dashboard holds, were left out"),
+    )
+    .with("count", count)
+    .with("max", MAX_IMPORT_PANELS)
+}
+
 /// A panel's or row's repeat over a variable that does not take several values.
 fn repeat_dropped(repeat: &str) -> ImportNote {
     note(
@@ -2545,36 +3943,144 @@ fn seconds(raw: &str) -> Option<u32> {
     n.checked_mul(factor)
 }
 
-/// Converts a Grafana dashboard JSON (the dashboard itself, or an export wrapping it in
-/// `dashboard`). `sources` maps a Grafana data source's uid or name (or `${DS_X}` input, or
-/// `default` for panels without one) to a Kalzit data source.
-pub fn convert(input: &Value, sources: &BTreeMap<String, SourceTarget>) -> Result<Conversion, String> {
+/// The dashboard JSON inside whichever form the file has, the dashboard's Grafana uid, and the
+/// dashboard notes reading it gave: the classic JSON, the `{ dashboard, meta }` answer of
+/// Grafana's API, the v1 resource (classic JSON in `spec`) and the v2 resource.
+fn dashboard_of(input: &Value) -> Result<(Value, Option<String>, Vec<ImportNote>), ConvertError> {
+    if !input.is_object() {
+        return Err(ConvertError::new("not_object", "the file is not a Grafana dashboard (expected a JSON object)"));
+    }
+    let uid_of = |v: &Value| text(v, "uid");
+    if let (Some(api), Some(spec)) = (text(input, "apiVersion"), input.get("spec").filter(|s| s.is_object())) {
+        let kind = text(input, "kind").unwrap_or_default();
+        if kind != "Dashboard" {
+            return Err(ConvertError::new(
+                "resource_kind",
+                format!("the file is a Grafana {kind} resource, not a dashboard"),
+            )
+            .with("kind", &kind));
+        }
+        let uid = input.pointer("/metadata/name").and_then(Value::as_str).map(String::from).or_else(|| uid_of(spec));
+        let v2 = api.contains("/v2") || spec.get("elements").is_some();
+        if v2 {
+            let (dash, notes) = v2::to_classic(spec);
+            return Ok((dash, uid, notes));
+        }
+        return Ok((spec.clone(), uid, Vec::new()));
+    }
     let dash = input.get("dashboard").filter(|d| d.is_object() && input.get("panels").is_none()).unwrap_or(input);
-    if !dash.is_object() {
-        return Err("the file is not a Grafana dashboard (expected a JSON object)".into());
+    // A bare v2 spec, copied from the resource without its envelope.
+    if dash.get("elements").is_some() && dash.get("layout").is_some() {
+        let (out, notes) = v2::to_classic(dash);
+        return Ok((out, uid_of(dash), notes));
     }
-    if dash.get("elements").is_some() || (dash.get("kind").is_some() && dash.get("spec").is_some()) {
-        return Err(
-            "this is Grafana's newer dashboard schema (v2, elements and layouts), which the import does not read; \
-                    export the dashboard as classic JSON"
-                .into(),
-        );
+    Ok((dash.clone(), uid_of(dash), Vec::new()))
+}
+
+/// The place of a panel in the `gridPos` layout; a panel without one gets Grafana's default
+/// size (12 by 8). Numbers are clamped to `0..=MAX_GRID_READ`, so sums over them cannot overflow.
+fn grid_pos(p: &Value, key: &str) -> i64 {
+    let fallback = match key {
+        "w" => 12,
+        "h" => 8,
+        _ => 0,
+    };
+    match p.get("gridPos") {
+        Some(g) if g.is_object() => g.get(key).and_then(Value::as_i64).unwrap_or(0).clamp(0, MAX_GRID_READ),
+        _ => fallback,
     }
+}
+
+/// The largest grid number read from a file; Kalzit's grid ends well before (y at 10,000).
+const MAX_GRID_READ: i64 = 100_000;
+
+/// Grafana's old `[[name]]` syntax in a title, as `$name`.
+fn plain_title(title: &str) -> String {
+    let mut ignored = Vec::new();
+    if title.contains("[[") { plain_variables(title, &mut ignored) } else { title.to_string() }
+}
+
+/// Converts a Grafana dashboard in English (see [`convert_with`]).
+pub fn convert(input: &Value, sources: &BTreeMap<String, SourceTarget>) -> Result<Conversion, ConvertError> {
+    convert_with(input, sources, &ConvertOptions::default())
+}
+
+/// Converts a Grafana dashboard file (see [`dashboard_of`] for the forms). `sources` maps a
+/// Grafana data source's uid or name (or `${DS_X}` input, or `default` for panels without one)
+/// to a Kalzit data source.
+pub fn convert_with(
+    input: &Value,
+    sources: &BTreeMap<String, SourceTarget>,
+    options: &ConvertOptions,
+) -> Result<Conversion, ConvertError> {
+    let (dash_value, source_uid, form_notes) = dashboard_of(input)?;
+    let dash = &dash_value;
     let version = dash.get("schemaVersion").and_then(Value::as_i64);
-    if let Some(v) = version
-        && !(MIN_SCHEMA_VERSION..=MAX_SCHEMA_VERSION).contains(&v)
-    {
-        return Err(format!(
-            "schemaVersion {v} is not read; the import reads {MIN_SCHEMA_VERSION} to {MAX_SCHEMA_VERSION}"
-        ));
+    let mut dashboard_notes = form_notes;
+    if let Some(v) = version {
+        if v < MIN_SCHEMA_VERSION {
+            return Err(ConvertError::new(
+                "schema_too_old",
+                format!("schemaVersion {v} is too old; the import reads {MIN_SCHEMA_VERSION} and newer"),
+            )
+            .with("version", v)
+            .with("min", MIN_SCHEMA_VERSION));
+        }
+        if v > MAX_SCHEMA_VERSION {
+            dashboard_notes.push(
+                note(
+                    "schema_newer",
+                    format!(
+                        "schemaVersion {v} is newer than the import knows ({MAX_SCHEMA_VERSION}); check the report"
+                    ),
+                )
+                .with("version", v)
+                .with("max", MAX_SCHEMA_VERSION),
+            );
+        }
     }
     if dash.get("panels").is_none() && dash.get("rows").is_none() {
-        return Err("the JSON has neither panels nor rows; is it a Grafana dashboard?".into());
+        return Err(ConvertError::new("no_panels", "the JSON has neither panels nor rows; is it a Grafana dashboard?"));
     }
     let mut inputs = BTreeMap::new();
+    let mut constants = BTreeMap::new();
     for i in input.get("__inputs").or_else(|| dash.get("__inputs")).and_then(Value::as_array).into_iter().flatten() {
-        if let (Some(name), Some(label)) = (text(i, "name"), text(i, "label").or_else(|| text(i, "pluginName"))) {
+        let Some(name) = text(i, "name") else { continue };
+        if text(i, "type").as_deref() == Some("constant") {
+            if let Some(value) = i.get("value").and_then(Value::as_str) {
+                constants.insert(name, value.to_string());
+            }
+        } else if let Some(label) = text(i, "label").or_else(|| text(i, "pluginName")) {
             inputs.insert(name, label);
+        }
+    }
+    // Library panels of an export for another instance: `__elements` by uid, kind 1 is a panel.
+    let mut library = BTreeMap::new();
+    let elements = input.get("__elements").or_else(|| dash.get("__elements"));
+    let entries: Vec<(String, Value)> = match elements {
+        Some(Value::Object(m)) => m.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        Some(Value::Array(list)) => list.iter().filter_map(|v| Some((text(v, "uid")?, v.clone()))).collect(),
+        _ => Vec::new(),
+    };
+    for (key, element) in entries {
+        if element.get("kind").and_then(Value::as_i64).is_none_or(|k| k == 1)
+            && let Some(model) = element.get("model").filter(|m| m.is_object())
+        {
+            let size = serde_json::to_string(model).map_or(usize::MAX, |s| s.len());
+            library.insert(text(&element, "uid").unwrap_or(key), (model.clone(), size));
+        }
+    }
+    // What the panels and rows repeat over, rows' own panels included, in the old row layout
+    // (`rows[].repeat`, `rows[].panels[].repeat`) as in the grid.
+    let mut repeated = BTreeSet::new();
+    let grid = dash.get("panels").and_then(Value::as_array).into_iter().flatten();
+    let old_rows = dash.get("rows").and_then(Value::as_array).into_iter().flatten();
+    for p in grid.chain(old_rows) {
+        let nested = p.get("panels").and_then(Value::as_array).into_iter().flatten();
+        for q in std::iter::once(p).chain(nested) {
+            if let Some(r) = text(q, "repeat") {
+                repeated.insert(r);
+            }
         }
     }
     let mut c = Converter {
@@ -2582,37 +4088,69 @@ pub fn convert(input: &Value, sources: &BTreeMap<String, SourceTarget>) -> Resul
         inputs,
         report: Report { items: Vec::new() },
         variables: BTreeMap::new(),
+        lists: BTreeSet::new(),
+        repeated,
+        checked_values: BTreeMap::new(),
+        source_variables: BTreeMap::new(),
+        library,
+        constants,
         panel_ids: BTreeSet::new(),
+        panels_seen: 0,
+        expanded_bytes: 0,
+        panels_left_out: 0,
         adhoc_filters_left: MAX_ADHOC_FILTERS,
+        options,
     };
     let title_raw = text(dash, "title").unwrap_or_else(|| "Imported dashboard".into());
     let title = truncate(&title_raw, model::MAX_TITLE_CHARS);
-    let mut dashboard_notes = Vec::new();
 
     let mut variables = Vec::new();
-    for v in
-        dash.get("templating").and_then(|t| t.get("list")).and_then(Value::as_array).into_iter().flatten().take(100)
-    {
+    let list: Vec<&Value> =
+        dash.get("templating").and_then(|t| t.get("list")).and_then(Value::as_array).into_iter().flatten().collect();
+    for v in list.iter().take(100) {
         if let Some(v) = c.variable(v) {
             variables.push(v);
         }
     }
+    if list.len() > 100 {
+        dashboard_notes.push(
+            note("variables_capped", format!("{} variables past the first 100 were left out", list.len() - 100))
+                .with("count", list.len() - 100),
+        );
+    }
 
     let mut panels: Vec<Value> = Vec::new();
     let mut rows: Vec<Value> = Vec::new();
+    let mut clones = 0usize;
     if let Some(list) = dash.get("panels").and_then(Value::as_array) {
         // gridPos layout: a row panel starts a row; the panels after it (or inside it, collapsed)
         // belong to it, placed from its top.
-        let pos = |p: &Value, k: &str| p.get("gridPos").and_then(|g| g.get(k)).and_then(Value::as_i64).unwrap_or(0);
+        let pos = grid_pos;
         let mut sorted: Vec<&Value> = list.iter().collect();
         sorted.sort_by_key(|p| (pos(p, "y"), pos(p, "x")));
+        // Copies a repeat made and the file kept (Grafana before 10, provisioned files): Kalzit
+        // repeats the panel or row itself, so a copy whose source is in the file stays out.
+        let ids: BTreeSet<i64> = list
+            .iter()
+            .flat_map(|p| std::iter::once(p).chain(p.get("panels").and_then(Value::as_array).into_iter().flatten()))
+            .filter_map(|p| p.get("id").and_then(Value::as_i64))
+            .collect();
+        let is_clone =
+            |p: &Value| p.get("repeatPanelId").and_then(Value::as_i64).is_some_and(|source| ids.contains(&source));
         let mut current_row: Option<(String, i64)> = None;
+        let mut in_clone_row = false;
         let mut index = 0;
         for p in sorted {
             index += 1;
             if text(p, "type").as_deref() == Some("row") {
+                if is_clone(p) {
+                    clones += 1 + p.get("panels").and_then(Value::as_array).map_or(0, Vec::len);
+                    in_clone_row = true;
+                    continue;
+                }
+                in_clone_row = false;
                 let id = format!("row-{}", p.get("id").map_or(index.to_string(), ToString::to_string));
-                let row_title = text(p, "title").unwrap_or_default();
+                let row_title = plain_title(&text(p, "title").unwrap_or_default());
                 let mut row = json!({ "id": id, "title": truncate(&row_title, 200), "collapsed": p.get("collapsed").and_then(Value::as_bool).unwrap_or(false) });
                 let mut notes = Vec::new();
                 if let Some(repeat) = text(p, "repeat") {
@@ -2628,6 +4166,10 @@ pub fn convert(input: &Value, sources: &BTreeMap<String, SourceTarget>) -> Resul
                 current_row = Some((id.clone(), top));
                 for inner in p.get("panels").and_then(Value::as_array).into_iter().flatten() {
                     index += 1;
+                    if is_clone(inner) {
+                        clones += 1;
+                        continue;
+                    }
                     let grid = (pos(inner, "x"), (pos(inner, "y") - top - 1).max(0), pos(inner, "w"), pos(inner, "h"));
                     if let Some(panel) = c.panel(inner, index, grid, Some(&id)) {
                         panels.push(panel);
@@ -2635,11 +4177,26 @@ pub fn convert(input: &Value, sources: &BTreeMap<String, SourceTarget>) -> Resul
                 }
                 continue;
             }
+            // The panels after a left-out repeated row belong to that copy.
+            if in_clone_row || is_clone(p) {
+                clones += 1;
+                continue;
+            }
             let (row_id, offset) = match &current_row {
                 Some((id, top)) => (Some(id.as_str()), top + 1),
                 None => (None, 0),
             };
-            let grid = (pos(p, "x"), (pos(p, "y") - offset).max(0), pos(p, "w"), pos(p, "h"));
+            let y = if p.get("gridPos").is_some_and(Value::is_object) {
+                pos(p, "y") - offset
+            } else {
+                // Without a place: below everything placed so far.
+                panels
+                    .iter()
+                    .map(|q| q["grid"]["y"].as_i64().unwrap_or(0) + q["grid"]["h"].as_i64().unwrap_or(0))
+                    .max()
+                    .unwrap_or(0)
+            };
+            let grid = (pos(p, "x"), y.max(0), pos(p, "w"), pos(p, "h"));
             let row_id = row_id.map(String::from);
             if let Some(panel) = c.panel(p, index, grid, row_id.as_deref()) {
                 panels.push(panel);
@@ -2656,7 +4213,7 @@ pub fn convert(input: &Value, sources: &BTreeMap<String, SourceTarget>) -> Resul
                 _ => 250.0,
             };
             let h = ((height_px / LEGACY_ROW_PX).ceil() as i64).clamp(1, 200);
-            let row_title = text(row, "title").unwrap_or_default();
+            let row_title = plain_title(&text(row, "title").unwrap_or_default());
             let shown = row.get("showTitle").and_then(Value::as_bool).unwrap_or(false) || list.len() > 1;
             let row_id = shown.then(|| format!("row-{}", r + 1));
             if let Some(id) = &row_id {
@@ -2684,14 +4241,35 @@ pub fn convert(input: &Value, sources: &BTreeMap<String, SourceTarget>) -> Resul
             }
         }
     }
+    if c.panels_left_out > 0 {
+        dashboard_notes.push(panels_capped(c.panels_left_out));
+    }
+    if clones > 0 {
+        dashboard_notes.push(
+            note("repeat_copies", format!("{clones} repeated copies were left out; Kalzit repeats them itself"))
+                .with("count", clones),
+        );
+    }
+    // Titles keep Grafana's old `[[name]]` syntax nowhere: Kalzit writes `$name`.
+    for p in &mut panels {
+        if let Some(t) = p["title"].as_str().filter(|t| t.contains("[[")).map(plain_title) {
+            p["title"] = json!(truncate(&t, model::MAX_TITLE_CHARS));
+        }
+    }
 
     let mut annotations = Vec::new();
     for (i, a) in
         dash.get("annotations").and_then(|a| a.get("list")).and_then(Value::as_array).into_iter().flatten().enumerate()
     {
-        if annotations.len() < 20
-            && let Some(a) = c.annotation(a, i)
-        {
+        if annotations.len() >= 20 {
+            let name = text(a, "name").unwrap_or_else(|| format!("annotation {}", i + 1));
+            c.report.add(
+                ItemKind::Annotation,
+                named(format!("annotation {name}"), text(a, "name").unwrap_or_default()),
+                vec![note("annotations_capped", "a dashboard holds at most 20 annotation queries").with("max", 20)],
+                true,
+            );
+        } else if let Some(a) = c.annotation(a, i) {
             annotations.push(a);
         }
     }
@@ -2779,10 +4357,11 @@ pub fn convert(input: &Value, sources: &BTreeMap<String, SourceTarget>) -> Resul
     match dash.get("graphTooltip").and_then(Value::as_i64) {
         Some(1) => out["sharedCursor"] = json!("crosshair"),
         Some(2) => out["sharedCursor"] = json!("tooltip"),
+        // The old layout's shared cursor.
+        _ if dash.get("sharedCrosshair").and_then(Value::as_bool) == Some(true) => {
+            out["sharedCursor"] = json!("crosshair")
+        }
         _ => {}
-    }
-    if dash.get("panels").is_none() && dash.get("rows").is_some() {
-        // reported above
     }
     c.report.items.insert(
         0,
@@ -2795,12 +4374,15 @@ pub fn convert(input: &Value, sources: &BTreeMap<String, SourceTarget>) -> Resul
         },
     );
 
-    // The result goes through the same checks as every save.
-    let parsed =
-        model::parse(out).map_err(|e| format!("the converted dashboard does not pass Kalzit's checks: {e}"))?;
-    model::check_panel_options(&parsed, None)
-        .map_err(|(panel, e)| format!("the converted panel {panel} does not pass Kalzit's checks: {e}"))?;
-    let model = serde_json::to_value(&parsed).map_err(|e| e.to_string())?;
+    // The result goes through the same checks as every save. A failure here is Kalzit's, not the
+    // file's: the converter made something the model refuses.
+    let model_check = |detail: String| {
+        ConvertError::new("model_check", format!("the converted dashboard does not pass Kalzit's checks: {detail}"))
+            .with("detail", detail)
+    };
+    let parsed = model::parse(out).map_err(|e| model_check(e.to_string()))?;
+    model::check_panel_options(&parsed, None).map_err(|(panel, e)| model_check(format!("panel {panel}: {e}")))?;
+    let model = serde_json::to_value(&parsed).map_err(|e| model_check(e.to_string()))?;
     let mut counts = ImportCounts::default();
     for item in &c.report.items {
         match item.status {
@@ -2818,6 +4400,7 @@ pub fn convert(input: &Value, sources: &BTreeMap<String, SourceTarget>) -> Resul
             items: c.report.items,
             counts,
         },
+        source_uid: source_uid.filter(|u| !u.trim().is_empty()),
     })
 }
 
@@ -2831,6 +4414,238 @@ mod tests {
         m.insert("Postgres".into(), SourceTarget { id: "ds-pg".into(), kind: "postgres".into() });
         m.insert("DS_PROMETHEUS".into(), SourceTarget { id: "ds-prom".into(), kind: "prometheus".into() });
         m
+    }
+
+    #[test]
+    fn comparisons_with_list_variables_become_list_tests() {
+        let lists: BTreeSet<String> = ["channel".to_string(), "region".to_string()].into();
+        let run = |sql: &str| {
+            let mut notes = Vec::new();
+            let out = list_comparisons(sql, "postgres", &lists, &mut notes);
+            (out, notes.into_iter().map(|n| n.params["variable"].clone()).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            run("SELECT count(*) FROM orders WHERE channel = $channel AND $__timeFilter(created_at)"),
+            (
+                "SELECT count(*) FROM orders WHERE channel IN ($channel) AND $__timeFilter(created_at)".into(),
+                vec!["$channel".to_string()]
+            )
+        );
+        assert_eq!(
+            run("WHERE region<>${region} OR channel != $channel").0,
+            "WHERE region NOT IN (${region}) OR channel NOT IN ($channel)"
+        );
+        // Single values, other operators, longer expressions, literals and comments stay.
+        for same in [
+            "WHERE host = $host",
+            "WHERE n >= $region",
+            "WHERE channel IN ($channel)",
+            "WHERE c = $channel || 'x'",
+            "WHERE c = '$channel' -- c = $channel",
+            "WHERE c = /* = $channel */ 1",
+            // An operator in a comment before the variable is not its comparison.
+            "SELECT 1 -- a =\n$channel",
+            "WHERE c = /* x */ $channel",
+        ] {
+            assert_eq!(run(same), (same.to_string(), Vec::<String>::new()), "{same}");
+        }
+    }
+
+    /// The repeated stat "Orders via $channel" of the corpus: Grafana repeats it once per
+    /// channel, so `channel = $channel` saw one value there. Imported, the variable keeps its
+    /// repeat and the comparison takes a list, so the statement passes the read-only check with
+    /// "All" picked as well as with one value.
+    /// The old row layout repeats too: a row's `repeat` and a row panel's `repeat` make a
+    /// single-value variable with "All" take several values, and its comparisons a list.
+    #[test]
+    fn old_layout_rows_and_their_panels_count_as_repeats() {
+        let custom = |name: &str, all: bool| json!({ "name": name, "type": "custom", "query": "web,shop", "includeAll": all, "multi": false });
+        let panel = |id: i64, var: &str, repeat: Option<&str>| {
+            let mut p = json!({ "id": id, "type": "stat", "title": format!("Orders {var}"), "span": 6,
+                "datasource": "Postgres",
+                "targets": [{ "refId": "A", "rawSql": format!("SELECT count(*) FROM orders WHERE c = ${var}") }] });
+            if let Some(r) = repeat {
+                p["repeat"] = json!(r);
+            }
+            p
+        };
+        let input = json!({
+            "schemaVersion": 14, "title": "Old rows",
+            "templating": { "list": [custom("channel", true), custom("region", true), custom("plain", false)] },
+            "rows": [
+                { "title": "Per channel", "repeat": "channel", "panels": [panel(1, "channel", None)] },
+                { "title": "Regions", "panels": [panel(2, "region", Some("region")), panel(3, "plain", None)] }
+            ]
+        });
+        let c = convert(&input, &sources()).unwrap();
+        let variables = c.model["variables"].as_array().unwrap();
+        let multi = |name: &str| variables.iter().find(|v| v["name"] == name).unwrap()["multi"].clone();
+        assert_eq!((multi("channel"), multi("region"), multi("plain")), (json!(true), json!(true), Value::Null));
+        let sql = |title: &str| {
+            let p = c.model["panels"].as_array().unwrap().iter().find(|p| p["title"] == title).unwrap();
+            p["targets"][0]["query"]["sql"].as_str().unwrap().to_string()
+        };
+        assert_eq!(sql("Orders channel"), "SELECT count(*) FROM orders WHERE c IN ($channel)");
+        assert_eq!(sql("Orders region"), "SELECT count(*) FROM orders WHERE c IN ($region)");
+        assert_eq!(sql("Orders plain"), "SELECT count(*) FROM orders WHERE c = $plain");
+    }
+
+    #[test]
+    fn a_repeated_panel_over_a_variable_with_all_still_runs() {
+        let input: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/grafana/corpus/rows-repeats.json")).unwrap();
+        let mut sources = BTreeMap::new();
+        sources.insert("shop-pg".into(), SourceTarget { id: "ds-pg".into(), kind: "postgres".into() });
+        sources.insert("prom".into(), SourceTarget { id: "ds-prom".into(), kind: "prometheus".into() });
+        let c = convert(&input, &sources).unwrap();
+        let channel = c.model["variables"].as_array().unwrap().iter().find(|v| v["name"] == "channel").unwrap();
+        assert_eq!((channel["multi"].clone(), channel["includeAll"].clone()), (json!(true), json!(true)), "{channel}");
+        let panel = c.model["panels"].as_array().unwrap().iter().find(|p| p["title"] == "Orders via $channel").unwrap();
+        assert_eq!(panel["repeat"]["variable"], "channel", "{panel}");
+        let sql = panel["targets"][0]["query"]["sql"].as_str().unwrap();
+        assert_eq!(sql, "SELECT count(*) FROM orders WHERE channel IN ($channel) AND $__timeFilter(created_at)");
+        for value in [json!(["web", "shop", "phone"]), json!("web")] {
+            let variables: BTreeMap<String, Value> = [("channel".to_string(), value.clone())].into();
+            let ctx = crate::datasources::sql::Context {
+                range: crate::shapes::TimeRange { from: 0, to: 1 },
+                interval_ms: 1,
+                variables: &variables,
+                identifiers: None,
+                identifier_variables: None,
+                filters: &[],
+                column_types: None,
+            };
+            let prepared = crate::datasources::sql::prepare(sql, crate::datasources::sql::Engine::Postgres, &ctx);
+            assert!(prepared.is_ok(), "{value}: {:?}", prepared.err().map(|e| e.reason));
+        }
+        // The region panel compares a quoted multi-value variable; it takes a list too.
+        let region = c.model["panels"].as_array().unwrap().iter().find(|p| p["title"] == "Revenue in $region").unwrap();
+        assert!(region["targets"][0]["query"]["sql"].as_str().unwrap().contains("region IN ($region)"), "{region}");
+    }
+
+    #[test]
+    fn prefixed_literals_stay_as_they_are_with_a_note() {
+        for (sql, kind, literal) in [
+            ("WHERE h = N'$host'", "mssql", "N'$host'"),
+            ("WHERE h = E'%${host}%'", "postgres", "E'%${host}%'"),
+            ("WHERE h = U&'$host'", "postgres", "U&'$host'"),
+        ] {
+            let mut notes = Vec::new();
+            assert_eq!(quoted_sql_variables(sql, kind, &mut notes), sql);
+            assert_eq!(notes.len(), 1, "{sql}: {notes:?}");
+            assert_eq!(
+                (notes[0].code.as_str(), notes[0].params["literal"].as_str()),
+                ("sql_prefixed_variable", literal)
+            );
+        }
+        // Without a variable a prefixed literal is simply kept.
+        let mut notes = Vec::new();
+        assert_eq!(quoted_sql_variables("WHERE h = N'web'", "mssql", &mut notes), "WHERE h = N'web'");
+        assert!(notes.is_empty());
+    }
+
+    /// The report says "converted" only where the run-time expander takes the value.
+    #[test]
+    fn promql_notes_follow_the_expanders_places() {
+        let checked: BTreeMap<String, Vec<String>> =
+            [("win".to_string(), vec!["5m".to_string()]), ("n".to_string(), vec!["5".to_string()])].into();
+        let flagged = |expr: &str| {
+            let mut notes = Vec::new();
+            promql_notes(expr, &checked, &mut notes);
+            notes.iter().any(|n| n.code == "promql_variable_position")
+        };
+        for fine in ["rate(up[$win])", "up offset $win", "topk($n, up)", "up > $n", "up{job=\"$n\"}"] {
+            assert!(!flagged(fine), "{fine}");
+        }
+        for fails in ["topk($win, up)", "rate(up[$n])", "up offset $n", "up{job=$n}", "rate(up[$other])"] {
+            assert!(flagged(fails), "{fails}");
+        }
+        // A custom variable with several values or "All" is a list and never fits outside quotes.
+        let dash = json!({
+            "schemaVersion": 39,
+            "templating": { "list": [
+                { "name": "win", "type": "custom", "query": "5m,10m", "multi": true },
+                { "name": "one", "type": "custom", "query": "5m,10m" }
+            ] },
+            "panels": [{ "id": 1, "type": "timeseries", "title": "a", "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                "datasource": { "uid": "prom-uid", "type": "prometheus" },
+                "targets": [{ "refId": "A", "expr": "rate(up[$win]) + rate(up[$one])" }] }]
+        });
+        let c = convert(&dash, &sources()).unwrap();
+        let notes = &item(&c.report, "query A of panel").notes;
+        let named: Vec<&str> = notes
+            .iter()
+            .filter(|n| n.code == "promql_variable_position")
+            .flat_map(|n| n.params.values().map(String::as_str))
+            .collect();
+        assert!(
+            named.iter().any(|v| v.contains("win")) && !named.iter().any(|v| v.contains("one")),
+            "{:#?}",
+            c.report.items
+        );
+    }
+
+    /// A v2 file whose layout names one large element many times, or holds huge grid numbers,
+    /// converts within the caps with a note instead of growing past them or overflowing.
+    #[test]
+    fn hostile_v2_layouts_stay_within_the_caps() {
+        let big = "x".repeat(200_000);
+        let items: Vec<Value> = (0..2000)
+            .map(|i| json!({ "kind": "GridLayoutItem", "spec": { "x": 0, "y": i, "width": 12, "height": 8, "element": { "kind": "ElementReference", "name": "p" } } }))
+            .collect();
+        let spec = json!({
+            "title": "Hostile",
+            "elements": { "p": { "kind": "Panel", "spec": { "id": 1, "title": "p", "description": big,
+                "vizConfig": { "group": "text", "spec": { "options": {} } } } } },
+            "layout": { "kind": "GridLayout", "spec": { "items": items } }
+        });
+        let (dash, notes) = v2::to_classic(&spec);
+        let placed = dash["panels"].as_array().unwrap().len();
+        assert!(placed * 200_000 <= MAX_EXPANDED_BYTES + 200_000 && placed <= MAX_IMPORT_PANELS, "{placed}");
+        let capped = notes.iter().find(|n| n.code == "panels_capped").expect("a cap note");
+        assert_eq!(capped.params["count"], (2000 - placed).to_string());
+
+        let huge = json!({
+            "title": "Huge",
+            "elements": { "p": { "kind": "Panel", "spec": { "id": i64::MAX, "title": "p", "vizConfig": { "group": "text" } } } },
+            "layout": { "kind": "RowsLayout", "spec": { "rows": [
+                { "kind": "RowsLayoutRow", "spec": { "title": "r", "layout": { "kind": "GridLayout", "spec": { "items": [
+                    { "kind": "GridLayoutItem", "spec": { "x": i64::MAX, "y": i64::MAX, "width": i64::MAX, "height": i64::MIN,
+                      "element": { "kind": "ElementReference", "name": "p" } } }
+                ] } } } }
+            ] } }
+        });
+        let (dash, _) = v2::to_classic(&huge);
+        let p = &dash["panels"][1]["gridPos"];
+        assert!(p["y"].as_i64().unwrap() <= 10_001 && p["x"].as_i64().unwrap() <= 10_000, "{p}");
+        // The whole conversion runs through without overflowing (debug builds panic on one).
+        let _ = convert(
+            &json!({ "apiVersion": "dashboard.grafana.app/v2beta1", "kind": "Dashboard", "spec": huge }),
+            &sources(),
+        );
+    }
+
+    /// Many references to one large library panel stop at the byte cap with a note. The bulk
+    /// sits in a field the converter drops, so only the copying would have grown.
+    #[test]
+    fn library_panels_are_copied_within_the_caps() {
+        let model =
+            json!({ "type": "text", "title": "Lib", "options": { "content": "hi" }, "junk": "x".repeat(300_000) });
+        let size = serde_json::to_string(&model).unwrap().len();
+        let refs: Vec<Value> = (0..100)
+            .map(|i| json!({ "id": i, "gridPos": { "x": 0, "y": i * 8, "w": 12, "h": 8 }, "libraryPanel": { "uid": "lib", "name": "Lib" } }))
+            .collect();
+        let dash = json!({
+            "schemaVersion": 39,
+            "title": "Library",
+            "__elements": { "lib": { "uid": "lib", "kind": 1, "model": model } },
+            "panels": refs
+        });
+        let c = convert(&dash, &sources()).unwrap_or_else(|e| panic!("{}", e.text));
+        let kept = c.model["panels"].as_array().unwrap().len();
+        assert_eq!(kept, MAX_EXPANDED_BYTES / size, "{kept}");
+        let capped = item(&c.report, "Library").notes.iter().find(|n| n.code == "panels_capped").cloned();
+        assert_eq!(capped.map(|n| n.params["count"].clone()), Some((100 - kept).to_string()));
     }
 
     fn item<'a>(r: &'a ImportReport, name: &str) -> &'a ImportItem {
@@ -2866,7 +4681,7 @@ mod tests {
                         { "targetField": "e", "destinationType": "enum" } ] } },
                     { "id": "reduce", "options": { "mode": "reduceFields", "reducers": ["lastNotNull", "p95", "mean", "last", "stdDev", "range"] } },
                     { "id": "seriesToRows", "options": {} },
-                    { "id": "calculateField", "options": {} }
+                    { "id": "extractFields", "options": {} }
                 ]
             }]
         });
@@ -3003,6 +4818,104 @@ mod tests {
     }
 
     #[test]
+    fn quoted_sql_variables_become_bound_values_in_each_dialect() {
+        let run = |sql: &str, kind: &str| {
+            let mut notes = Vec::new();
+            let out = quoted_sql_variables(sql, kind, &mut notes);
+            (out, notes.into_iter().map(|n| n.code).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            run("WHERE host = '$host'", "postgres"),
+            ("WHERE host = $host".into(), vec!["sql_quoted_variable".into()])
+        );
+        assert_eq!(run("WHERE h LIKE '%${host}%'", "postgres").0, "WHERE h LIKE ('%' || $host || '%')");
+        assert_eq!(run("WHERE h LIKE '%$host'", "mysql").0, "WHERE h LIKE CONCAT('%', $host)");
+        assert_eq!(run("WHERE h LIKE '$host%'", "mssql").0, "WHERE h LIKE ($host + '%')");
+        // A doubled quote is text, an unquoted variable and a macro stay as they are.
+        assert_eq!(run("WHERE a = 'it''s' AND b = $b AND $__timeFilter(t)", "postgres").1, Vec::<String>::new());
+        // In MySQL double quotes hold text; elsewhere they hold a name.
+        assert_eq!(run("SELECT \"$col\" FROM t", "postgres").0, "SELECT ${col:identifier} FROM t");
+        assert_eq!(run("WHERE a = \"$v\"", "mysql").0, "WHERE a = $v");
+    }
+
+    /// In MySQL and ClickHouse text a backslash escapes the next character, so `\'` does not end
+    /// the literal: the variable after it is found in its own literal, not inside the first one.
+    #[test]
+    fn backslash_escapes_stay_inside_mysql_and_clickhouse_literals() {
+        let lists: BTreeSet<String> = ["host".to_string()].into();
+        for kind in ["mysql", "clickhouse"] {
+            let mut notes = Vec::new();
+            let sql = "WHERE name LIKE 'O\\'Neil%' AND host = '$host'";
+            let quoted = quoted_sql_variables(sql, kind, &mut notes);
+            assert_eq!(quoted, "WHERE name LIKE 'O\\'Neil%' AND host = $host", "{kind}");
+            let codes: Vec<_> = notes.iter().map(|n| (n.code.as_str(), n.params["literal"].as_str())).collect();
+            assert_eq!(codes, [("sql_quoted_variable", "'$host'")], "{kind}");
+            let listed = list_comparisons(&quoted, kind, &lists, &mut notes);
+            assert_eq!(listed, "WHERE name LIKE 'O\\'Neil%' AND host IN ($host)", "{kind}");
+            // An escaped quote or `$` inside a literal around a variable stays text.
+            let mut notes = Vec::new();
+            assert_eq!(
+                quoted_sql_variables("WHERE a LIKE 'O\\'$host\\$x'", kind, &mut notes),
+                "WHERE a LIKE CONCAT('O\\'', $host, '\\$x')",
+                "{kind}"
+            );
+            // A variable inside an escaped literal is not compared: `'a\' = $host'` is one text.
+            assert_eq!(
+                list_comparisons("WHERE a = 'x\\' = $host'", kind, &lists, &mut Vec::new()),
+                "WHERE a = 'x\\' = $host'"
+            );
+        }
+        // Elsewhere a backslash is a plain character and the quote ends the literal.
+        let mut notes = Vec::new();
+        assert_eq!(
+            quoted_sql_variables("WHERE a = 'x\\' AND h = '$host'", "postgres", &mut notes),
+            "WHERE a = 'x\\' AND h = $host"
+        );
+    }
+
+    /// SQL Server reads `name = $x` in a select list as a column alias, so only comparisons after
+    /// the list's top-level FROM become list tests.
+    #[test]
+    fn mssql_select_list_aliases_stay_as_they_are() {
+        let lists: BTreeSet<String> = ["channel".to_string()].into();
+        let run = |sql: &str, kind: &str| list_comparisons(sql, kind, &lists, &mut Vec::new());
+        assert_eq!(
+            run("SELECT label = $channel, n = count(*) FROM t WHERE c = $channel", "mssql"),
+            "SELECT label = $channel, n = count(*) FROM t WHERE c IN ($channel)"
+        );
+        assert_eq!(run("SELECT label = $channel FROM t", "mssql"), "SELECT label = $channel FROM t");
+        // A subquery's own select list stays too; the outer comparison does not.
+        assert_eq!(
+            run("SELECT a FROM t WHERE b IN (SELECT x = $channel FROM u) AND c = $channel", "mssql"),
+            "SELECT a FROM t WHERE b IN (SELECT x = $channel FROM u) AND c IN ($channel)"
+        );
+        // A `from` in a literal, a bracketed name or a comment does not end the list.
+        for same in [
+            "SELECT 'from' AS k, label = $channel FROM t",
+            "SELECT [from] = 1, label = $channel FROM t",
+            "SELECT /* from */ label = $channel -- from\n FROM t",
+        ] {
+            assert_eq!(run(same, "mssql"), same, "{same}");
+        }
+        // A comparison inside a scalar subquery or a call in the list is one.
+        assert_eq!(
+            run("SELECT (SELECT max(v) FROM u WHERE c = $channel) AS m FROM t", "mssql"),
+            "SELECT (SELECT max(v) FROM u WHERE c IN ($channel)) AS m FROM t"
+        );
+        assert_eq!(
+            run("SELECT n = sum(CASE WHEN c = $channel THEN 1 END) FROM t", "mssql"),
+            "SELECT n = sum(CASE WHEN c IN ($channel) THEN 1 END) FROM t"
+        );
+        // A subquery without FROM ends at its parenthesis.
+        assert_eq!(
+            run("SELECT a FROM t WHERE b = (SELECT 1) AND c = $channel", "mssql"),
+            "SELECT a FROM t WHERE b = (SELECT 1) AND c IN ($channel)"
+        );
+        // Other engines read `=` in a select list as a comparison.
+        assert_eq!(run("SELECT label = $channel FROM t", "postgres"), "SELECT label IN ($channel) FROM t");
+    }
+
+    #[test]
     fn plain_variables_take_kalzit_syntax() {
         let mut notes = Vec::new();
         assert_eq!(plain_variables("a [[host]] b ${env} c", &mut notes), "a $host b $env c");
@@ -3011,15 +4924,15 @@ mod tests {
         assert_eq!(notes.len(), 1);
         let mut notes = Vec::new();
         assert_eq!(
-            sql_query("WHERE $__timeFilter(t) AND t < $__timeTo()", &mut notes),
+            sql_query("WHERE $__timeFilter(t) AND t < $__timeTo()", "postgres", &mut notes),
             "WHERE $__timeFilter(t) AND t < $__timeTo"
         );
         assert!(notes.is_empty());
         // The time macros Grafana's SQL sources know run unchanged.
         let grouped = "SELECT $__timeGroupAlias(t, $__interval, 0), $__unixEpochGroup(u, '1m') FROM x                        WHERE $__unixEpochFilter(u) AND $__unixEpochNanoFrom() < n AND $__time(t) IS NOT NULL";
-        assert_eq!(sql_query(grouped, &mut notes), grouped);
+        assert_eq!(sql_query(grouped, "postgres", &mut notes), grouped);
         assert!(notes.is_empty(), "{notes:?}");
-        sql_query("SELECT $__unknownMacro(t)", &mut notes);
+        sql_query("SELECT $__unknownMacro(t)", "postgres", &mut notes);
         assert_eq!(notes[0].code, "sql_macro");
         assert_eq!(notes[0].params["macro"], "$__unknownMacro");
         assert!(notes[0].text.contains("$__unknownMacro"), "{notes:?}");
@@ -3205,14 +5118,24 @@ mod tests {
     }
 
     #[test]
-    fn newer_and_unknown_formats_are_refused() {
+    fn newer_forms_are_read_and_unknown_ones_refused_with_a_code() {
         let none = BTreeMap::new();
-        assert!(convert(&json!({ "elements": {}, "layout": {} }), &none).unwrap_err().contains("v2"));
-        assert!(
-            convert(&json!({ "schemaVersion": 99, "panels": [] }), &none).unwrap_err().contains("schemaVersion 99")
-        );
-        assert!(convert(&json!({ "title": "x" }), &none).is_err());
-        assert!(convert(&json!([1]), &none).is_err());
+        // A bare v2 spec and a newer schema convert; the newer schema says so in the report.
+        assert!(convert(&json!({ "title": "v2", "elements": {}, "layout": {} }), &none).is_ok());
+        let newer = convert(&json!({ "schemaVersion": 99, "panels": [] }), &none).unwrap();
+        let notes = &newer.report.items[0].notes;
+        assert!(notes.iter().any(|n| n.code == "schema_newer" && n.params["version"] == "99"), "{notes:?}");
+        // A v1 resource is the classic JSON in `spec`.
+        let v1 = json!({ "apiVersion": "dashboard.grafana.app/v1beta1", "kind": "Dashboard",
+                         "metadata": { "name": "abc" }, "spec": { "title": "R", "schemaVersion": 41, "panels": [] } });
+        assert_eq!(convert(&v1, &none).unwrap().source_uid.as_deref(), Some("abc"));
+        let folder = json!({ "apiVersion": "folder.grafana.app/v1", "kind": "Folder", "spec": { "title": "F" } });
+        let err = convert(&folder, &none).unwrap_err();
+        assert_eq!((err.code, err.params["kind"].as_str()), ("resource_kind", "Folder"));
+        assert_eq!(convert(&json!({ "title": "x" }), &none).unwrap_err().code, "no_panels");
+        assert_eq!(convert(&json!([1]), &none).unwrap_err().code, "not_object");
+        let old = convert(&json!({ "schemaVersion": 3, "panels": [] }), &none).unwrap_err();
+        assert_eq!(old.code, "schema_too_old");
     }
 
     #[test]

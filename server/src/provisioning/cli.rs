@@ -191,6 +191,27 @@ fn t(lang: Lang, key: &str) -> &'static str {
                 "Dry run: nothing saved."
             }
         }
+        "replaced" => {
+            if de {
+                "Neue Version von Dashboard {id} gespeichert."
+            } else {
+                "New version of dashboard {id} saved."
+            }
+        }
+        "previous" => {
+            if de {
+                "Dieses Grafana-Dashboard ist schon als \"{title}\" ({id}) importiert. Mit --replace {id} wird es ersetzt; ohne entsteht eine Kopie."
+            } else {
+                "This Grafana dashboard is already imported as \"{title}\" ({id}). --replace {id} replaces it; without it a copy is made."
+            }
+        }
+        "previous_copy_only" => {
+            if de {
+                "Dieses Grafana-Dashboard ist schon als \"{title}\" ({id}) importiert. Ersetzen darfst du es nicht, deshalb entsteht eine Kopie."
+            } else {
+                "This Grafana dashboard is already imported as \"{title}\" ({id}). You may not replace it, so a copy is made."
+            }
+        }
         _ => "",
     }
 }
@@ -768,19 +789,28 @@ pub fn parse_mapping(raw: &[String]) -> Result<BTreeMap<String, String>> {
     Ok(out)
 }
 
+/// `kalzit provision import-grafana`: what the import screens do, through the same API and
+/// rights. `replace` saves into an earlier import of the same Grafana dashboard (owner decision
+/// D5); the placeholder of skipped panels follows the system language.
 pub async fn import_grafana(
     file: &Path,
     conn: &Connection,
     mapping: BTreeMap<String, String>,
     folder_id: Option<String>,
     dry_run: bool,
+    replace: Option<String>,
 ) -> Result<String> {
     let lang = system_lang();
     let org = conn.org.clone().context("name the organization with --org")?;
     let text = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
     let dashboard: Value = serde_json::from_slice(&text).with_context(|| format!("{} is not JSON", file.display()))?;
     let client = client(&conn.server)?;
-    let body = json!({ "dashboard": dashboard, "datasources": mapping, "folderId": folder_id, "dryRun": dry_run });
+    let placeholder = if lang == Lang::De { super::grafana::PLACEHOLDER_DE } else { super::grafana::PLACEHOLDER_EN };
+    let mut body = json!({ "dashboard": dashboard, "datasources": mapping, "folderId": folder_id, "dryRun": dry_run,
+                           "placeholder": placeholder });
+    if let Some(id) = &replace {
+        body["replace"] = json!(id);
+    }
     let url = client.url(&org, &["dashboards", "import", "grafana"], None)?;
     let answer = client.call(Method::POST, url, Some(&body)).await?;
     if conn.json {
@@ -790,9 +820,18 @@ pub async fn import_grafana(
         serde_json::from_value(answer["report"].clone()).context("reading the server's answer")?;
     let mut out = report_text(lang, &report);
     out.push('\n');
-    match answer["dashboard"]["id"].as_str() {
-        Some(id) => out.push_str(&fill(t(lang, "imported"), &[("id", id.to_string())])),
-        None => out.push_str(t(lang, "dry_run")),
+    if replace.is_none()
+        && let (Some(id), Some(title)) =
+            (answer["previous"]["dashboardId"].as_str(), answer["previous"]["title"].as_str())
+    {
+        let key = if answer["previous"]["canReplace"] == json!(true) { "previous" } else { "previous_copy_only" };
+        out.push_str(&fill(t(lang, key), &[("id", id.to_string()), ("title", title.to_string())]));
+        out.push('\n');
+    }
+    match (answer["dashboard"]["id"].as_str(), &replace) {
+        (Some(id), Some(_)) => out.push_str(&fill(t(lang, "replaced"), &[("id", id.to_string())])),
+        (Some(id), None) => out.push_str(&fill(t(lang, "imported"), &[("id", id.to_string())])),
+        (None, _) => out.push_str(t(lang, "dry_run")),
     }
     Ok(out)
 }
