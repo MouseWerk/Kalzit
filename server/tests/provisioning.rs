@@ -1314,6 +1314,135 @@ async fn an_imported_uid_cannot_take_over_another_dashboards_address() {
     t.finish().await;
 }
 
+/// A replacement takes only a file of the same Grafana dashboard (owner decision D5), also when
+/// the earlier import could not keep its uid for `/d/<uid>` or its file had none.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_replace_takes_only_a_file_with_the_same_uid() {
+    let mut t = TestApp::new().await;
+    let admin = t.token("ci", "admin").await;
+    let files = t.files();
+    let applied = t.apply(&admin, &files, json!({})).await;
+    assert_eq!(applied.status, StatusCode::OK, "{}", applied.body);
+    let ds = t.ok(&Who::Owner, Method::GET, "/datasources", None).await["items"][0]["id"].as_str().unwrap().to_string();
+    let import = |uid: Option<&str>, extra: Value| {
+        let mut dashboard = fixture("modern.json");
+        match uid {
+            Some(uid) => dashboard["uid"] = json!(uid),
+            None => {
+                dashboard.as_object_mut().unwrap().remove("uid");
+            }
+        }
+        json!({ "dashboard": dashboard, "datasources": { "${DS_LAGER}": ds } }).merge(&extra)
+    };
+    let refused = |r: &Reply| {
+        assert_eq!(
+            (r.status, r.reason()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "dashboards.import_replace_other"),
+            "{}",
+            r.body
+        );
+    };
+
+    // The provisioned uid is not kept for `/d/<uid>`, but the file's uid still guards a replace.
+    let saved = t
+        .ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(import(Some("lager-board"), json!({}))))
+        .await;
+    assert!(saved["report"].to_string().contains("uid_not_kept"), "{}", saved["report"]);
+    let not_kept = saved["dashboard"]["id"].as_str().unwrap().to_string();
+    for other in
+        [import(Some("ein-anderes"), json!({ "replace": not_kept })), import(None, json!({ "replace": not_kept }))]
+    {
+        refused(&t.call(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(other)).await);
+    }
+    // The same file names the earlier import and replaces it.
+    let again = t
+        .ok(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import(Some("lager-board"), json!({ "dryRun": true }))),
+        )
+        .await;
+    assert_eq!(again["previous"]["dashboardId"], not_kept.as_str());
+    let replaced = t
+        .ok(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import(Some("lager-board"), json!({ "replace": not_kept }))),
+        )
+        .await;
+    assert_eq!(
+        (replaced["dashboard"]["id"].as_str(), replaced["dashboard"]["version"].as_i64()),
+        (Some(not_kept.as_str()), Some(2))
+    );
+
+    // A file without a uid is replaced only by a file without one.
+    let saved = t.ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(import(None, json!({})))).await;
+    let no_uid = saved["dashboard"]["id"].as_str().unwrap().to_string();
+    refused(
+        &t.call(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import(Some("lager-im-blick"), json!({ "replace": no_uid }))),
+        )
+        .await,
+    );
+    let replaced = t
+        .ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(import(None, json!({ "replace": no_uid }))))
+        .await;
+    assert_eq!(replaced["dashboard"]["version"], 2);
+    t.finish().await;
+}
+
+/// An import with active public links is replaced only by people who hold `dashboards:public`
+/// (owner decision D1): the dry run says it cannot be replaced, and the replace is refused.
+#[tokio::test]
+async fn a_replace_with_live_public_links_needs_dashboards_public() {
+    let mut t = TestApp::new().await;
+    let path = t.sqlite_path().to_string_lossy().to_string();
+    let ds = t
+        .ok(
+            &Who::Owner,
+            Method::POST,
+            "/datasources",
+            Some(json!({ "name": "Lager", "kind": "sqlite", "settings": { "path": path } })),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let body = |extra: Value| {
+        json!({ "dashboard": fixture("modern.json"), "datasources": { "${DS_LAGER}": ds } }).merge(&extra)
+    };
+    let first = t.ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(body(json!({})))).await;
+    let id = first["dashboard"]["id"].as_str().unwrap().to_string();
+    let on = json!({ "value": true, "version": 0 });
+    let r = t.raw(Method::PATCH, "/api/admin/settings/sharing.public_enabled", Some(on), Some(&Who::Owner)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = t.call(&Who::Owner, Method::POST, &format!("/dashboards/{id}/public-links"), Some(json!({}))).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+
+    // An editor may change the dashboard, but holds no `dashboards:public`.
+    let editor = t.token("editor-1", "editor").await;
+    let dry = t.ok(&editor, Method::POST, "/dashboards/import/grafana", Some(body(json!({ "dryRun": true })))).await;
+    assert_eq!(dry["previous"]["dashboardId"], id.as_str());
+    assert_eq!(dry["previous"]["canReplace"], json!(false), "{}", dry["previous"]);
+    let r = t.call(&editor, Method::POST, "/dashboards/import/grafana", Some(body(json!({ "replace": id })))).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::FORBIDDEN, "sharing.public_links_active"), "{}", r.body);
+    let board = t.ok(&Who::Owner, Method::GET, &format!("/dashboards/{id}"), None).await;
+    assert_eq!(board["version"], 1, "nothing was saved");
+    // The owner holds it and replaces the dashboard; the link stays live.
+    let owner =
+        t.ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(body(json!({ "dryRun": true })))).await;
+    assert_eq!(owner["previous"]["canReplace"], json!(true));
+    let replaced =
+        t.ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(body(json!({ "replace": id })))).await;
+    assert_eq!(replaced["dashboard"]["version"], 2);
+    t.finish().await;
+}
+
 /// A dashboard with live public links changes through files only for people who hold
 /// `dashboards:public` (owner decision D1), refused at plan and at apply alike.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

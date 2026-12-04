@@ -737,6 +737,47 @@ describe("the Grafana import", () => {
     expect(await screen.findByText(t("provisioning.import.replaceConflict"))).toBeTruthy();
   });
 
+  it("names the live public links that stop a replacement, and its own refusal otherwise", async () => {
+    const previous = {
+      dashboardId: "d-old",
+      title: "Lager alt",
+      folderId: null,
+      version: 3,
+      importedAt: 1,
+      canReplace: true,
+    };
+    const { user, server } = await openAdmin("/dashboards/import/grafana", {
+      permissions: ADMIN,
+      setupServer: (server) => {
+        server.areas.provisioning.previous = previous;
+        server.areas.provisioning.saveRefusal = {
+          status: 403,
+          error: {
+            code: "forbidden",
+            message: "server text",
+            reason: "sharing.public_links_active",
+            params: { links: "2" },
+          },
+        };
+      },
+    });
+    await toReport(user);
+    await screen.findByRole("group", { name: "Already imported as “Lager alt”" });
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    const refusal = await screen.findByText(/Active public links on this dashboard: 2\./);
+    expect(refusal.textContent).toContain("dashboards:public");
+    expect(refusal.getAttribute("role")).toBe("alert");
+    // A plain refusal of the replacement is about the dashboard, not the folder.
+    server.areas.provisioning.saveRefusal = {
+      status: 403,
+      error: { code: "forbidden", message: "forbidden" },
+    };
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    expect(
+      await screen.findByText(t("provisioning.import.replaceForbidden", { title: "Lager alt" })),
+    ).toBeTruthy();
+  });
+
   it("keeps the folder of the dashboard it replaces", async () => {
     const { user } = await openAdmin("/dashboards/import/grafana", {
       permissions: ADMIN,

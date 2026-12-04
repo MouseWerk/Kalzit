@@ -322,6 +322,7 @@
   "provisioning.import.replaces": "Panels in der neuen Version von „{title}“: {count}",
   "provisioning.import.folderKept": "Die neue Version bleibt im Ordner von „{title}“.",
   "provisioning.import.replaceConflict": "Jemand hat dieses Dashboard gespeichert, seit du die Datei gelesen hast. Geh einen Schritt zurück, um die aktuelle Version zu sehen, und importiere dann noch einmal.",
+  "provisioning.import.replaceForbidden": "Du darfst „{title}“ nicht ändern oder eine der Quellen nicht abfragen. Importier eine Kopie oder frag die Verwaltung.",
   "provisioning.import.runReplace": "Ersetzen",
   "provisioning.note.library_panel_converted": "Das Bibliothekspanel {name} ist ein normales Panel dieses Dashboards geworden.",
   "provisioning.note.source_kind_other": "Für {type} geschrieben, läuft sie auf einer Quelle vom Typ {kind}; prüf den Dialekt.",

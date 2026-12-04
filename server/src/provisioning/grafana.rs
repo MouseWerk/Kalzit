@@ -517,10 +517,16 @@ fn quoted_sql_variables(sql: &str, kind: &str, notes: &mut Vec<ImportNote>) -> S
             i += ch.len_utf8();
             continue;
         }
-        // The literal up to its closing quote; a doubled quote stands for one inside it.
+        // The literal up to its closing quote; a doubled quote stands for one inside it, and in
+        // MySQL and ClickHouse text a backslash escapes the next character (`'O\'Neil'`).
+        let escapes = backslash_escapes(kind, c);
         let mut j = i + 1;
         let mut closed = None;
         while j < sql.len() {
+            if escapes && bytes[j] == b'\\' {
+                j += 2;
+                continue;
+            }
             if bytes[j] == c {
                 if bytes.get(j + 1) == Some(&c) {
                     j += 2;
@@ -564,6 +570,16 @@ fn quoted_sql_variables(sql: &str, kind: &str, notes: &mut Vec<ImportNote>) -> S
         let mut text_part = String::new();
         let mut k = 0;
         while k < body.len() {
+            // An escaped character is text, an escaped `$` too.
+            if escapes && body.as_bytes()[k] == b'\\' {
+                text_part.push('\\');
+                k += 1;
+                if let Some(ch) = body[k..].chars().next() {
+                    text_part.push(ch);
+                    k += ch.len_utf8();
+                }
+                continue;
+            }
             if let Some((name, len)) = variable_at(&body[k..]) {
                 if !text_part.is_empty() {
                     pieces.push((false, std::mem::take(&mut text_part)));
@@ -641,6 +657,16 @@ fn quoted_sql_variables(sql: &str, kind: &str, notes: &mut Vec<ImportNote>) -> S
     out
 }
 
+/// Whether a backslash escapes the next character inside a literal opened by `quote`: in MySQL
+/// text (single or double quotes) and ClickHouse text (single quotes).
+fn backslash_escapes(kind: &str, quote: u8) -> bool {
+    match kind {
+        "mysql" => matches!(quote, b'\'' | b'"'),
+        "clickhouse" => quote == b'\'',
+        _ => false,
+    }
+}
+
 /// The word right before the end of `sql`: the prefix of a literal such as `N` or `U&`.
 fn prefix_of(sql: &str) -> &str {
     let start = sql.rfind(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '&')).map_or(0, |p| p + 1);
@@ -652,14 +678,18 @@ fn prefix_of(sql: &str) -> &str {
 /// no longer parses. Grafana's repeats hide this, since every copy holds one value. A comparison
 /// with such a variable becomes a list test (`IN ($channel)`, `NOT IN` for `<>` and `!=`), which
 /// is the same for one value; each rewrite adds a note. Literals and comments are left alone, and
-/// so is a variable that is part of a longer expression (`= $x || 'a'`).
-fn list_comparisons(sql: &str, lists: &BTreeSet<String>, notes: &mut Vec<ImportNote>) -> String {
+/// so is a variable that is part of a longer expression (`= $x || 'a'`). In SQL Server a select
+/// list's `name = $x` names a column, so there the select list stays as it is.
+fn list_comparisons(sql: &str, kind: &str, lists: &BTreeSet<String>, notes: &mut Vec<ImportNote>) -> String {
     if lists.is_empty() {
         return sql.to_string();
     }
     let mut out = String::with_capacity(sql.len() + 16);
     let mut rewritten = BTreeSet::new();
     let mut after_comment = false;
+    // SQL Server: the end of the select list being read (its top-level FROM).
+    let mut select_list_end = 0;
+    let lower = sql.to_ascii_lowercase();
     let bytes = sql.as_bytes();
     let mut i = 0;
     while i < sql.len() {
@@ -670,14 +700,23 @@ fn list_comparisons(sql: &str, lists: &BTreeSet<String>, notes: &mut Vec<ImportN
             Some(body.find("*/").map_or(rest.len(), |p| p + 4))
         } else if matches!(bytes[i], b'\'' | b'"' | b'`') {
             let q = bytes[i];
+            let escapes = backslash_escapes(kind, q);
             let mut j = i + 1;
             while j < sql.len() && !(bytes[j] == q && bytes.get(j + 1) != Some(&q)) {
-                j += if bytes[j] == q { 2 } else { 1 };
+                j += if bytes[j] == q || (escapes && bytes[j] == b'\\') { 2 } else { 1 };
             }
             Some((j + 1).min(sql.len()) - i)
         } else {
             None
         };
+        if kind == "mssql"
+            && lower[i..].starts_with("select")
+            && (i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_'))
+            && !lower[i + 6..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+        {
+            let end = i + 6 + top_level_from(&lower[i + 6..]).unwrap_or(sql.len() - i - 6);
+            select_list_end = select_list_end.max(end);
+        }
         if let Some(n) = skip {
             // An operator before a comment is not this variable's: `-- a =` then `$x`.
             after_comment = !matches!(bytes[i], b'\'' | b'"' | b'`');
@@ -688,6 +727,7 @@ fn list_comparisons(sql: &str, lists: &BTreeSet<String>, notes: &mut Vec<ImportN
         if let Some((name, len)) = variable_at(rest)
             && lists.contains(name)
             && !after_comment
+            && i >= select_list_end
         {
             let reference = &rest[..len];
             let after = rest[len..].trim_start();
@@ -950,7 +990,7 @@ impl Converter<'_> {
                     note("query_builder_sql", "built with Grafana's query builder; no SQL text to take over")
                 })?;
                 let sql = sql_query(&sql, kind, notes);
-                Ok(json!({ "sql": list_comparisons(&sql, &self.lists, notes) }))
+                Ok(json!({ "sql": list_comparisons(&sql, kind, &self.lists, notes) }))
             }
             "elasticsearch" => Ok(es_query(t, notes)),
             "influxdb" => {
@@ -3989,9 +4029,12 @@ pub fn convert_with(
             library.insert(text(&element, "uid").unwrap_or(key), (model.clone(), size));
         }
     }
-    // What the panels and rows repeat over, rows' own panels included.
+    // What the panels and rows repeat over, rows' own panels included, in the old row layout
+    // (`rows[].repeat`, `rows[].panels[].repeat`) as in the grid.
     let mut repeated = BTreeSet::new();
-    for p in dash.get("panels").and_then(Value::as_array).into_iter().flatten() {
+    let grid = dash.get("panels").and_then(Value::as_array).into_iter().flatten();
+    let old_rows = dash.get("rows").and_then(Value::as_array).into_iter().flatten();
+    for p in grid.chain(old_rows) {
         let nested = p.get("panels").and_then(Value::as_array).into_iter().flatten();
         for q in std::iter::once(p).chain(nested) {
             if let Some(r) = text(q, "repeat") {
@@ -4337,7 +4380,7 @@ mod tests {
         let lists: BTreeSet<String> = ["channel".to_string(), "region".to_string()].into();
         let run = |sql: &str| {
             let mut notes = Vec::new();
-            let out = list_comparisons(sql, &lists, &mut notes);
+            let out = list_comparisons(sql, "postgres", &lists, &mut notes);
             (out, notes.into_iter().map(|n| n.params["variable"].clone()).collect::<Vec<_>>())
         };
         assert_eq!(
@@ -4371,6 +4414,41 @@ mod tests {
     /// channel, so `channel = $channel` saw one value there. Imported, the variable keeps its
     /// repeat and the comparison takes a list, so the statement passes the read-only check with
     /// "All" picked as well as with one value.
+    /// The old row layout repeats too: a row's `repeat` and a row panel's `repeat` make a
+    /// single-value variable with "All" take several values, and its comparisons a list.
+    #[test]
+    fn old_layout_rows_and_their_panels_count_as_repeats() {
+        let custom = |name: &str, all: bool| json!({ "name": name, "type": "custom", "query": "web,shop", "includeAll": all, "multi": false });
+        let panel = |id: i64, var: &str, repeat: Option<&str>| {
+            let mut p = json!({ "id": id, "type": "stat", "title": format!("Orders {var}"), "span": 6,
+                "datasource": "Postgres",
+                "targets": [{ "refId": "A", "rawSql": format!("SELECT count(*) FROM orders WHERE c = ${var}") }] });
+            if let Some(r) = repeat {
+                p["repeat"] = json!(r);
+            }
+            p
+        };
+        let input = json!({
+            "schemaVersion": 14, "title": "Old rows",
+            "templating": { "list": [custom("channel", true), custom("region", true), custom("plain", false)] },
+            "rows": [
+                { "title": "Per channel", "repeat": "channel", "panels": [panel(1, "channel", None)] },
+                { "title": "Regions", "panels": [panel(2, "region", Some("region")), panel(3, "plain", None)] }
+            ]
+        });
+        let c = convert(&input, &sources()).unwrap();
+        let variables = c.model["variables"].as_array().unwrap();
+        let multi = |name: &str| variables.iter().find(|v| v["name"] == name).unwrap()["multi"].clone();
+        assert_eq!((multi("channel"), multi("region"), multi("plain")), (json!(true), json!(true), Value::Null));
+        let sql = |title: &str| {
+            let p = c.model["panels"].as_array().unwrap().iter().find(|p| p["title"] == title).unwrap();
+            p["targets"][0]["query"]["sql"].as_str().unwrap().to_string()
+        };
+        assert_eq!(sql("Orders channel"), "SELECT count(*) FROM orders WHERE c IN ($channel)");
+        assert_eq!(sql("Orders region"), "SELECT count(*) FROM orders WHERE c IN ($region)");
+        assert_eq!(sql("Orders plain"), "SELECT count(*) FROM orders WHERE c = $plain");
+    }
+
     #[test]
     fn a_repeated_panel_over_a_variable_with_all_still_runs() {
         let input: Value =
@@ -4717,6 +4795,61 @@ mod tests {
         // In MySQL double quotes hold text; elsewhere they hold a name.
         assert_eq!(run("SELECT \"$col\" FROM t", "postgres").0, "SELECT ${col:identifier} FROM t");
         assert_eq!(run("WHERE a = \"$v\"", "mysql").0, "WHERE a = $v");
+    }
+
+    /// In MySQL and ClickHouse text a backslash escapes the next character, so `\'` does not end
+    /// the literal: the variable after it is found in its own literal, not inside the first one.
+    #[test]
+    fn backslash_escapes_stay_inside_mysql_and_clickhouse_literals() {
+        let lists: BTreeSet<String> = ["host".to_string()].into();
+        for kind in ["mysql", "clickhouse"] {
+            let mut notes = Vec::new();
+            let sql = "WHERE name LIKE 'O\\'Neil%' AND host = '$host'";
+            let quoted = quoted_sql_variables(sql, kind, &mut notes);
+            assert_eq!(quoted, "WHERE name LIKE 'O\\'Neil%' AND host = $host", "{kind}");
+            let codes: Vec<_> = notes.iter().map(|n| (n.code.as_str(), n.params["literal"].as_str())).collect();
+            assert_eq!(codes, [("sql_quoted_variable", "'$host'")], "{kind}");
+            let listed = list_comparisons(&quoted, kind, &lists, &mut notes);
+            assert_eq!(listed, "WHERE name LIKE 'O\\'Neil%' AND host IN ($host)", "{kind}");
+            // An escaped quote or `$` inside a literal around a variable stays text.
+            let mut notes = Vec::new();
+            assert_eq!(
+                quoted_sql_variables("WHERE a LIKE 'O\\'$host\\$x'", kind, &mut notes),
+                "WHERE a LIKE CONCAT('O\\'', $host, '\\$x')",
+                "{kind}"
+            );
+            // A variable inside an escaped literal is not compared: `'a\' = $host'` is one text.
+            assert_eq!(
+                list_comparisons("WHERE a = 'x\\' = $host'", kind, &lists, &mut Vec::new()),
+                "WHERE a = 'x\\' = $host'"
+            );
+        }
+        // Elsewhere a backslash is a plain character and the quote ends the literal.
+        let mut notes = Vec::new();
+        assert_eq!(
+            quoted_sql_variables("WHERE a = 'x\\' AND h = '$host'", "postgres", &mut notes),
+            "WHERE a = 'x\\' AND h = $host"
+        );
+    }
+
+    /// SQL Server reads `name = $x` in a select list as a column alias, so only comparisons after
+    /// the list's top-level FROM become list tests.
+    #[test]
+    fn mssql_select_list_aliases_stay_as_they_are() {
+        let lists: BTreeSet<String> = ["channel".to_string()].into();
+        let run = |sql: &str, kind: &str| list_comparisons(sql, kind, &lists, &mut Vec::new());
+        assert_eq!(
+            run("SELECT label = $channel, n = count(*) FROM t WHERE c = $channel", "mssql"),
+            "SELECT label = $channel, n = count(*) FROM t WHERE c IN ($channel)"
+        );
+        assert_eq!(run("SELECT label = $channel FROM t", "mssql"), "SELECT label = $channel FROM t");
+        // A subquery's own select list stays too; the outer comparison does not.
+        assert_eq!(
+            run("SELECT a FROM t WHERE b IN (SELECT x = $channel FROM u) AND c = $channel", "mssql"),
+            "SELECT a FROM t WHERE b IN (SELECT x = $channel FROM u) AND c IN ($channel)"
+        );
+        // Other engines read `=` in a select list as a comparison.
+        assert_eq!(run("SELECT label = $channel FROM t", "postgres"), "SELECT label IN ($channel) FROM t");
     }
 
     #[test]

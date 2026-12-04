@@ -927,6 +927,9 @@ struct ImportedFrom<'a> {
     report: &'a Value,
     /// The `uid` the dashboard had in Grafana, so its old address still finds it.
     source_uid: Option<&'a str>,
+    /// The file's own `uid`, also when `source_uid` could not keep it: a replacement takes only a
+    /// file with the same one (owner decision D5).
+    file_uid: Option<&'a str>,
 }
 
 /// Creates a dashboard as `POST /dashboards` does; an import passes its report, which is stored
@@ -996,7 +999,7 @@ async fn create_dashboard(
         summary["importedFrom"] = json!(imported.source);
         sqlx::query(
             "INSERT INTO dashboard_import_reports (dashboard_id, org_id, source, source_version, report, created_by, \
-             created_at, source_uid) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+             created_at, source_uid, file_uid) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         )
         .bind(&id)
         .bind(&ctx.org_id)
@@ -1006,6 +1009,7 @@ async fn create_dashboard(
         .bind(&ctx.user.id)
         .bind(now)
         .bind(imported.source_uid)
+        .bind(imported.file_uid)
         .execute(&mut *tx)
         .await?;
     }
@@ -1143,17 +1147,21 @@ async fn import_grafana(
         err
     })?;
     let previous = previous_import(&state, &ctx, conversion.source_uid.as_deref()).await?;
-    // A replacement takes the same Grafana dashboard again (owner decision D5).
-    if let Some((row, imported_uid)) = &replacing {
-        let uid = conversion.source_uid.as_deref().map(str::trim);
-        if imported_uid.is_some() && uid != imported_uid.as_deref() {
-            return Err(ApiError::validation(format!(
-                "replace: {} was imported from another Grafana dashboard than this file",
-                row.id
-            ))
+    // A replacement takes the same Grafana dashboard again (owner decision D5): the file's uid is
+    // the one the earlier import's file had, kept for `/d/<uid>` or not. An import without a uid
+    // is replaced only by a file without one, and the other way round.
+    let file_uid = conversion.source_uid.as_deref().map(str::trim).filter(|uid| !uid.is_empty());
+    if let Some((row, imported_uid)) = &replacing
+        && file_uid != imported_uid.as_deref()
+    {
+        let why = match (imported_uid, file_uid) {
+            (None, _) => "was imported from a Grafana file without a uid, and this file has one",
+            (Some(_), None) => "was imported from a Grafana dashboard with a uid, and this file has none",
+            (Some(_), Some(_)) => "was imported from another Grafana dashboard than this file",
+        };
+        return Err(ApiError::validation(format!("replace: {} {why}", row.id))
             .with_field("replace")
             .because("dashboards.import_replace_other"));
-        }
     }
     let source_uid = kept_source_uid(
         &state,
@@ -1181,6 +1189,7 @@ async fn import_grafana(
         source_version: conversion.report.source_version,
         report: &report_value,
         source_uid: source_uid.as_deref(),
+        file_uid,
     };
     let dashboard = match replacing {
         Some((row, _)) => replace_import(&state, &ctx, &info, row, conversion.model.clone(), &imported).await?,
@@ -1201,12 +1210,13 @@ async fn import_grafana(
     }))
 }
 
-/// The newest earlier import of a Grafana uid in the organization that the caller may read.
+/// The newest earlier import of a Grafana uid in the organization that the caller may read, also
+/// one that could not keep the uid for `/d/<uid>`.
 async fn previous_import(state: &AppState, ctx: &OrgCtx, uid: Option<&str>) -> ApiResult<Option<PreviousImport>> {
     let Some(uid) = uid.map(str::trim).filter(|uid| !path_unsafe(uid)) else { return Ok(None) };
     let found: Vec<(String, i64)> = sqlx::query_as(
         "SELECT r.dashboard_id, r.created_at FROM dashboard_import_reports r JOIN dashboards d ON d.id = r.dashboard_id \
-         WHERE r.org_id = $1 AND r.source_uid = $2 AND d.deleted_at IS NULL ORDER BY r.created_at DESC LIMIT 20",
+         WHERE r.org_id = $1 AND r.file_uid = $2 AND d.deleted_at IS NULL ORDER BY r.created_at DESC LIMIT 20",
     )
     .bind(&ctx.org_id)
     .bind(uid)
@@ -1248,7 +1258,7 @@ async fn previous_import(state: &AppState, ctx: &OrgCtx, uid: Option<&str>) -> A
 
 /// The dashboard an import replaces, checked before anything is converted: `dashboards:write` on
 /// it, not managed by files, not in the trash, made by an import, and still at the version the
-/// caller saw. Answers it with the Grafana uid that import kept, if any.
+/// caller saw. Answers it with the uid of the Grafana file that import read, if it had one.
 async fn replace_target(
     state: &AppState,
     ctx: &OrgCtx,
@@ -1261,12 +1271,12 @@ async fn replace_target(
         return Err(conflict("the dashboard is in the trash; restore it first"));
     }
     let was_imported: Option<(Option<String>,)> =
-        sqlx::query_as("SELECT source_uid FROM dashboard_import_reports WHERE org_id = $1 AND dashboard_id = $2")
+        sqlx::query_as("SELECT file_uid FROM dashboard_import_reports WHERE org_id = $1 AND dashboard_id = $2")
             .bind(&ctx.org_id)
             .bind(id)
             .fetch_optional(&state.db)
             .await?;
-    let Some((source_uid,)) = was_imported else {
+    let Some((file_uid,)) = was_imported else {
         return Err(ApiError::validation("replace: the dashboard was not made by an import")
             .with_field("replace")
             .because("dashboards.import_replace_invalid"));
@@ -1274,7 +1284,7 @@ async fn replace_target(
     if seen_version.is_some_and(|v| v != row.version) {
         return Err(ApiError::version_conflict(json!(pool_view(state, ctx, row).await?)));
     }
-    Ok((row, source_uid))
+    Ok((row, file_uid.map(|uid| uid.trim().to_string()).filter(|uid| !uid.is_empty())))
 }
 
 /// Saves an import as a new version of an earlier import (owner decision D5), with the checks of
@@ -1554,7 +1564,7 @@ async fn write_version(
         summary["importedFrom"] = json!(imported.source);
         sqlx::query(
             "UPDATE dashboard_import_reports SET source = $1, source_version = $2, report = $3, created_by = $4, \
-             created_at = $5, source_uid = $6 WHERE org_id = $7 AND dashboard_id = $8",
+             created_at = $5, source_uid = $6, file_uid = $7 WHERE org_id = $8 AND dashboard_id = $9",
         )
         .bind(imported.source)
         .bind(imported.source_version)
@@ -1562,6 +1572,7 @@ async fn write_version(
         .bind(&ctx.user.id)
         .bind(now)
         .bind(imported.source_uid)
+        .bind(imported.file_uid)
         .bind(&ctx.org_id)
         .bind(&row.id)
         .execute(&mut *tx)

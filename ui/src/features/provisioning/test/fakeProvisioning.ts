@@ -25,6 +25,8 @@ export interface FakeProvisioningState {
   previous: Record<string, unknown> | null;
   /** When set, the import refuses every file as unreadable with these params. */
   refusal: Record<string, string> | null;
+  /** When set, an import that saves (not a dry run) is refused with this status and error. */
+  saveRefusal: { status: number; error: Record<string, unknown> } | null;
   /** The bodies of import and unlock requests, for checking what was sent. */
   requests: { method: string; route: string; body: Record<string, unknown> }[];
 }
@@ -107,6 +109,7 @@ export function provisioningFake(_areas: FakeAreaStates): FakeArea<FakeProvision
     uids: {},
     previous: null,
     refusal: null,
+    saveRefusal: null,
     requests: [],
   };
 
@@ -158,6 +161,9 @@ export function provisioningFake(_areas: FakeAreaStates): FakeArea<FakeProvision
           dashboard: null,
           previous: state.previous,
         });
+      }
+      if (state.saveRefusal !== null) {
+        return json(state.saveRefusal.status, { error: state.saveRefusal.error });
       }
       // A replacement over a version saved since answers like `PUT /dashboards/{id}`.
       if (

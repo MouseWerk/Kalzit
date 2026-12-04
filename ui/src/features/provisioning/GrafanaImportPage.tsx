@@ -245,12 +245,19 @@ export function GrafanaImportPage() {
       sources: usable.filter((candidate) => candidate.kind === kind),
     }));
   };
-  const failure = (error: unknown) =>
-    isApiError(error, "version_conflict")
-      ? t("provisioning.import.replaceConflict")
-      : isApiError(error, "forbidden")
-        ? t("provisioning.import.forbidden", { folder: folderName })
-        : errorMessage(t, error);
+  // A dashboard with live public links needs `dashboards:public` to be replaced: that refusal
+  // names the links, which the general "forbidden" text would hide. A refused replacement is
+  // about the dashboard, not the folder.
+  const failure = (error: unknown, replaced: { title: string } | null = null) =>
+    errorReason(error)?.reason === "sharing.public_links_active"
+      ? errorMessage(t, error)
+      : isApiError(error, "version_conflict")
+        ? t("provisioning.import.replaceConflict")
+        : isApiError(error, "forbidden")
+          ? replaced !== null
+            ? t("provisioning.import.replaceForbidden", { title: replaced.title })
+            : t("provisioning.import.forbidden", { folder: folderName })
+          : errorMessage(t, error);
 
   return (
     <div className="page prov-page">
@@ -635,7 +642,7 @@ export function GrafanaImportPage() {
           )}
           {create.isError ? (
             <p className="notice notice--danger" role="alert">
-              {failure(create.error)}
+              {failure(create.error, replacing)}
             </p>
           ) : null}
           <div className="prov-card__actions">

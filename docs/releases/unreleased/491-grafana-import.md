@@ -37,3 +37,7 @@
   the import.
 - Repeated panel copies saved in a Grafana file are no longer imported as extra panels.
 - When the server cannot read a file, the import says why instead of a general message.
+
+## Checklist for Windows (manual)
+
+- In PowerShell, run `kalzit provision import-grafana` with a Grafana JSON file twice, the second time with `--replace <id>` as the first run suggests; check that the dashboard gets a new version instead of a copy.

@@ -322,6 +322,7 @@
   "provisioning.import.replaces": "Panels in the new version of “{title}”: {count}",
   "provisioning.import.folderKept": "The new version stays in the folder of “{title}”.",
   "provisioning.import.replaceConflict": "Someone saved that dashboard since you read this file. Go back one step to see its current version, then import again.",
+  "provisioning.import.replaceForbidden": "Changing “{title}” is closed to this account, or one of the sources is. Import a copy instead, or ask an admin.",
   "provisioning.import.runReplace": "Replace",
   "provisioning.note.library_panel_converted": "The library panel {name} became a normal panel of this dashboard.",
   "provisioning.note.source_kind_other": "Written for {type}, it runs on a {kind} source; check the dialect.",
