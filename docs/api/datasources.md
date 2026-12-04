@@ -2496,7 +2496,9 @@ same `code` with the message `the query failed`, no reason, and a `requestId` un
 server log keeps the original. Kalzit's own refusals of what the caller sent (reasons
 `<kind>.cursor_*`, `<kind>.filter_*`, `<kind>.variable_*`, never with `datasource_error`) stay
 as they are. The same holds for a whole-request
-`variables.all_options_failed` on the variable's source, and for `POST /analyses/{analysisId}/query`.
+`variables.all_options_failed` on the variable's source, and for `POST /analyses/{analysisId}/query`,
+the options of a query variable (below, on the variable's source), live panel subscriptions
+(docs/api/live.md) and the panel export.
 
 ### Variable options: `POST /orgs/{orgId}/dashboards/{dashboardId}/variables/{name}/options`
 
@@ -2664,7 +2666,9 @@ browser-side export would need the data in the browser first and could not be re
   `PanelExportRequest` (`timeRange`, `intervalMs`, `maxDataPoints`, `variables`, `format`,
   `language`, `frame`, `timeZone`, `weekStart`): the panel's stored queries and stored steps, with
   the rules of the panel query route (`dashboards:read` on the dashboard, variables checked
-  against it). Named after the panel's title, or the dashboard's.
+  against it). Named after the panel's title, or the dashboard's. A failing query's error keeps
+  the source's own text only for callers who may read or query that source, as on the panel
+  query route ("Panel" above).
 - `timeZone` (an IANA name such as `Europe/Berlin`) and `weekStart` (`monday`, `sunday` or
   `saturday`) are the calendar calculated fields read times in, so the file shows what the panel
   shows: the UI sends the dashboard's zone and week start, else the viewer's. Absent: UTC and

@@ -733,7 +733,9 @@ pub(crate) async fn expand_all(
                 }
                 let mut inputs = without_all(model, &out);
                 inputs.remove(&v.name);
-                let answer = options_of(state, ctx, model, v, &inputs, range, &CacheUse::read(false))
+                // The caller of the whole run decides what of a failure to show
+                // (`reader_request_error`).
+                let answer = options_of(state, ctx, model, v, &inputs, range, &CacheUse::read(false), false)
                     .await
                     .map_err(|e| all_failed(&v.name, e))?;
                 if answer.options.len() > MAX_LIST_VALUES {
@@ -837,7 +839,10 @@ fn list_too_long(name: &str) -> ApiError {
 }
 
 /// The options of the saved query variable `variable` of `model`, its stored query run as `ctx`
-/// with `values` (checked as for a panel), then its regex, order and fixed options.
+/// with `values` (checked as for a panel), then its regex, order and fixed options. With
+/// `withhold`, a failed query answers without the source's own words (`withhold_errors`), for a
+/// caller who may neither read nor query the variable's source.
+#[allow(clippy::too_many_arguments)]
 async fn options_of(
     state: &AppState,
     ctx: &OrgCtx,
@@ -846,6 +851,7 @@ async fn options_of(
     values: &BTreeMap<String, Value>,
     range: crate::shapes::TimeRange,
     cache: &CacheUse,
+    withhold: bool,
 ) -> ApiResult<VariableOptionsResponse> {
     let (VariableType::Query, Some(datasource_id), Some(query)) =
         (variable.kind, variable.datasource_id.as_ref(), variable.query.as_ref())
@@ -867,6 +873,9 @@ async fn options_of(
     };
     let mut response =
         run_queries_cached(state, ctx, vec![item], range, None, None, &variables, Some(&identifiers), cache).await;
+    if withhold {
+        withhold_errors(&mut response.results, |_| true, None);
+    }
     match response.results.remove(OPTIONS_REF_ID) {
         Some(QueryOutcome::Ok { result, .. }) => refined(result, variable),
         Some(QueryOutcome::Err { error }) => Err(api_error(error)),
@@ -914,48 +923,96 @@ async fn panel_query(
 /// A stored panel's answer as `ctx` may see it. Reading the dashboard (or saved analysis) lets a
 /// viewer run its stored queries, but a data source's own words (its message, the reason and its
 /// parameters) can name hosts, tables or fields of the source: they reach only people who may
-/// read or query that source (`datasources:read` or `datasources:query`, role or grant).
-/// Everyone else gets the error's code with a neutral message (`withheld`) and the request id
-/// under which the server log keeps the original; Kalzit's own refusals of what the caller sent
-/// stay (`about_the_request`). `sources` maps each answer's `refId` to the
-/// source it ran on; an answer without one is withheld. The same holds for an "All" whose
-/// options query failed (`variables.all_options_failed`), on the variable's source.
+/// read or query that source (`may_see_errors`). Everyone else gets the error's code with a
+/// neutral message (`withheld`) and the request id under which the server log keeps the
+/// original; Kalzit's own refusals of what the caller sent stay (`about_the_request`). `sources`
+/// maps each answer's `refId` to the source it ran on; an answer without one is withheld. The
+/// same holds for an "All" whose options query failed (`reader_request_error`).
 pub(crate) async fn for_reader(
     state: &AppState,
     ctx: &OrgCtx,
     model: &DashboardModel,
     ran: ApiResult<(QueryResponse, BTreeMap<String, String>)>,
 ) -> ApiResult<QueryResponse> {
-    let may_see = |access: &DatasourceAccess, id: &str| {
-        access.allows(Permission::DatasourcesRead, id) || access.allows(Permission::DatasourcesQuery, id)
-    };
     match ran {
         Ok((mut response, sources)) => {
-            if !response.results.values().any(|o| matches!(o, QueryOutcome::Err { .. })) {
-                return Ok(response);
-            }
-            let access = DatasourceAccess::load(&state.db, ctx).await?;
-            for (ref_id, outcome) in &mut response.results {
-                if let QueryOutcome::Err { error } = outcome
-                    && !about_the_request(error)
-                    && !sources.get(ref_id).is_some_and(|id| may_see(&access, id))
-                {
-                    *error = withheld(error);
-                }
-            }
+            withhold_unreadable(state, ctx, &mut response, &sources).await?;
             Ok(response)
         }
-        Err(e) => {
-            let source = e
-                .reason
-                .as_ref()
-                .filter(|r| r.code == "variables.all_options_failed")
-                .and_then(|r| r.params.get("name"))
-                .and_then(|name| model.variables.iter().find(|v| &v.name == name))
-                .and_then(|v| v.datasource_id.clone());
-            let Some(source) = source else { return Err(e) };
-            let access = DatasourceAccess::load(&state.db, ctx).await?;
-            if may_see(&access, &source) { Err(e) } else { Err(withheld_api_error(e)) }
+        Err(e) => Err(reader_request_error(state, ctx, model, e).await?),
+    }
+}
+
+/// Withholds the errors in `response` (`withhold_errors`) whose source, by `refId` in `sources`,
+/// `ctx` may neither read nor query. The rights are read only when there is an error.
+pub(crate) async fn withhold_unreadable(
+    state: &AppState,
+    ctx: &OrgCtx,
+    response: &mut QueryResponse,
+    sources: &BTreeMap<String, String>,
+) -> ApiResult<()> {
+    if !response.results.values().any(|o| matches!(o, QueryOutcome::Err { .. })) {
+        return Ok(());
+    }
+    let access = DatasourceAccess::load(&state.db, ctx).await?;
+    let unreadable = |ref_id: &str| !sources.get(ref_id).is_some_and(|id| may_see_errors(&access, id));
+    withhold_errors(&mut response.results, unreadable, None);
+    Ok(())
+}
+
+/// An error on a whole stored run as `ctx` may see it: an "All" whose options query failed
+/// (`variables.all_options_failed`) keeps the source's words only for people who may read or
+/// query the variable's source; any other error is the request's own and stays.
+pub(crate) async fn reader_request_error(
+    state: &AppState,
+    ctx: &OrgCtx,
+    model: &DashboardModel,
+    e: ApiError,
+) -> ApiResult<ApiError> {
+    let source = e
+        .reason
+        .as_ref()
+        .filter(|r| r.code == "variables.all_options_failed")
+        .and_then(|r| r.params.get("name"))
+        .and_then(|name| model.variables.iter().find(|v| &v.name == name))
+        .and_then(|v| v.datasource_id.clone());
+    let Some(source) = source else { return Ok(e) };
+    let access = DatasourceAccess::load(&state.db, ctx).await?;
+    Ok(if may_see_errors(&access, &source) { e } else { withheld_api_error(e) })
+}
+
+/// Whether the caller may see a data source's own error text: `datasources:read` or
+/// `datasources:query` on it (role or grant).
+pub(crate) fn may_see_errors(access: &DatasourceAccess, datasource_id: &str) -> bool {
+    access.allows(Permission::DatasourcesRead, datasource_id)
+        || access.allows(Permission::DatasourcesQuery, datasource_id)
+}
+
+/// The `refId`s of `items` whose source `ctx` may neither read nor query (`may_see_errors`): their
+/// errors are withheld. For runs that answer later, without the caller (live panels).
+pub(crate) async fn unreadable_refs(
+    state: &AppState,
+    ctx: &OrgCtx,
+    items: &[QueryItem],
+) -> ApiResult<BTreeSet<String>> {
+    let access = DatasourceAccess::load(&state.db, ctx).await?;
+    Ok(items.iter().filter(|i| !may_see_errors(&access, &i.datasource_id)).map(|i| i.ref_id.clone()).collect())
+}
+
+/// Replaces each error among `results` whose `refId` is `unreadable` with its withheld form
+/// (`withheld`), unless it is Kalzit's own refusal of what the caller sent (`about_the_request`).
+/// `id` names the run in the server log when the error and the request carry no id (a live feed).
+pub(crate) fn withhold_errors(
+    results: &mut BTreeMap<String, QueryOutcome>,
+    unreadable: impl Fn(&str) -> bool,
+    id: Option<&str>,
+) {
+    for (ref_id, outcome) in results {
+        if let QueryOutcome::Err { error } = outcome
+            && !about_the_request(error)
+            && unreadable(ref_id)
+        {
+            *error = withheld(error, id);
         }
     }
 }
@@ -975,37 +1032,48 @@ fn about_the_request(error: &ErrorBody) -> bool {
 const WITHHELD_MESSAGE: &str = "the query failed";
 
 /// A query error without the source's own words: its code (what kind of failure it was) and a
-/// neutral message, with a request id. The original goes to the server log under that id, so an
-/// admin can find it.
-fn withheld(error: &ErrorBody) -> ErrorBody {
-    let request_id = error.request_id.clone().or_else(|| crate::error::request_id().map(String::from));
-    log_withheld(request_id.as_deref(), &error.code, error.reason.as_deref(), &error.message);
+/// neutral message, with a request id: the error's own, else `id`, else the current request's,
+/// else a new one. The original goes to the server log under that id, so an admin can find it.
+fn withheld(error: &ErrorBody, id: Option<&str>) -> ErrorBody {
+    let request_id = error
+        .request_id
+        .clone()
+        .or_else(|| id.map(String::from))
+        .or_else(|| crate::error::request_id().map(String::from))
+        .unwrap_or_else(new_log_id);
+    log_withheld(&request_id, &error.code, error.reason.as_deref(), &error.message);
     ErrorBody {
         code: error.code.clone(),
         message: WITHHELD_MESSAGE.into(),
         field: None,
         reason: None,
         params: None,
-        request_id,
+        request_id: Some(request_id),
         retry_after_secs: error.retry_after_secs,
     }
 }
 
 /// `withheld` for an error on the whole request.
 fn withheld_api_error(mut e: ApiError) -> ApiError {
-    let request_id = e.request_id.take().or_else(crate::error::request_id);
-    log_withheld(request_id.as_deref(), e.code, e.reason.as_ref().map(|r| r.code.as_str()), &e.message);
+    let request_id = e.request_id.take().or_else(crate::error::request_id).unwrap_or_else(|| new_log_id().into());
+    log_withheld(&request_id, e.code, e.reason.as_ref().map(|r| r.code.as_str()), &e.message);
     e.message = WITHHELD_MESSAGE.into();
     e.field = None;
     e.current = None;
     e.reason = None;
-    e.request_id = request_id;
+    e.request_id = Some(request_id);
     e
 }
 
-fn log_withheld(request_id: Option<&str>, code: &str, reason: Option<&str>, message: &str) {
+/// An id for the server log, shaped like a request's (`error::assign_request_id`).
+fn new_log_id() -> String {
+    let simple = uuid::Uuid::now_v7().simple().to_string();
+    simple[simple.len() - 12..].to_string()
+}
+
+fn log_withheld(request_id: &str, code: &str, reason: Option<&str>, message: &str) {
     tracing::info!(
-        request_id = request_id.unwrap_or("-"),
+        request_id,
         code,
         reason = reason.unwrap_or("-"),
         "query error withheld from a reader who may not read its source: {message}"
@@ -1325,9 +1393,19 @@ async fn variable_options(
     }
     // Another variable this one uses may stand at "All": filled in as for the panels.
     let uses = variable.query.clone().unwrap_or(Value::Null);
-    let values = expand_all(&state, &ctx, &model, &req.variables, req.time_range, &uses, AllRights::Reader).await?;
+    let values = match expand_all(&state, &ctx, &model, &req.variables, req.time_range, &uses, AllRights::Reader).await
+    {
+        Ok(values) => values,
+        Err(e) => return Err(reader_request_error(&state, &ctx, &model, e).await?),
+    };
     let cache = CacheUse::read(wants_refresh(&headers, None));
-    Ok(Json(options_of(&state, &ctx, &model, variable, &values, req.time_range, &cache).await?))
+    // A source's error text only for people who may read or query it, as for the panels
+    // (`for_reader`).
+    let withhold = match variable.datasource_id.as_deref() {
+        Some(id) => !may_see_errors(&DatasourceAccess::load(&state.db, &ctx).await?, id),
+        None => false,
+    };
+    Ok(Json(options_of(&state, &ctx, &model, variable, &values, req.time_range, &cache, withhold).await?))
 }
 
 /// The options of a variable's query result: read from its shape (`options_from`), then its

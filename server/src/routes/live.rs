@@ -20,7 +20,7 @@ use serde_json::Value;
 use tokio::sync::{Notify, mpsc, watch};
 use tokio::time::Instant;
 
-use super::query::{PanelRun, check_variables, panel_run};
+use super::query::{PanelRun, check_variables, panel_run, unreadable_refs};
 use super::table::{RouteDef, route};
 use crate::app::AppState;
 use crate::auth::session;
@@ -598,7 +598,7 @@ async fn resolve(state: &AppState, ctx: &OrgCtx, sub: &LiveSubscribe, limits: &L
     // they are worked out once.
     let mut interval_ms = sub.interval_ms;
     let mut max_data_points = sub.max_data_points;
-    let (items, variables, identifiers, unfiltered) = match (&sub.panel, &sub.queries) {
+    let (items, variables, identifiers, unfiltered, withheld) = match (&sub.panel, &sub.queries) {
         (Some(panel), None) => {
             let PanelRun { items, variables, identifiers, unfiltered, limits } =
                 panel_run(state, ctx, &panel.dashboard_id, &panel.panel_id, &sub.variables, sub.limit).await?;
@@ -606,7 +606,11 @@ async fn resolve(state: &AppState, ctx: &OrgCtx, sub: &LiveSubscribe, limits: &L
                 check_items(&items)?;
             }
             (interval_ms, max_data_points) = limits.apply(range.at(state.clock.now_ms()), interval_ms, max_data_points);
-            (items, variables, Some(identifiers), unfiltered)
+            // Errors of sources this subscriber may neither read nor query come without their
+            // text, as on the panel route (`query::for_reader`). Part of the spec, so only
+            // subscribers with the same rights share a feed.
+            let withheld = unreadable_refs(state, ctx, &items).await?;
+            (items, variables, Some(identifiers), unfiltered, withheld)
         }
         (None, Some(items)) => {
             check_items(items)?;
@@ -621,7 +625,7 @@ async fn resolve(state: &AppState, ctx: &OrgCtx, sub: &LiveSubscribe, limits: &L
             for item in items {
                 access.check(Permission::DatasourcesQuery, &item.datasource_id)?;
             }
-            (items.clone(), sub.variables.clone(), None, Default::default())
+            (items.clone(), sub.variables.clone(), None, Default::default(), Default::default())
         }
         _ => return Err(invalid_error("give either panel or queries")),
     };
@@ -636,5 +640,6 @@ async fn resolve(state: &AppState, ctx: &OrgCtx, sub: &LiveSubscribe, limits: &L
         refresh_ms,
         panel: sub.panel.as_ref().map(|p| (p.dashboard_id.clone(), p.panel_id.clone())),
         unfiltered,
+        withheld,
     })
 }

@@ -445,6 +445,10 @@ pub struct Spec {
     /// carry `query.filters_not_applied` (`routes::query::PanelRun::unfiltered`).
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub unfiltered: BTreeSet<String>,
+    /// Targets whose errors come without the source's own words: the subscriber may neither read
+    /// nor query their source (`routes::query::withhold_errors`).
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub withheld: BTreeSet<String>,
 }
 
 impl Spec {
@@ -791,6 +795,12 @@ async fn run_feed(
                 }
             }
         }
+        // The feed's own id names withheld errors in the server log: it stays the same from run
+        // to run, so an unchanged error does not look like a new result.
+        if !spec.withheld.is_empty() {
+            let log_id = feed.id.rsplit('-').next().unwrap_or(&feed.id);
+            crate::routes::query::withhold_errors(&mut response.results, |r| spec.withheld.contains(r), Some(log_id));
+        }
         let json = match serde_json::to_string(&response.results) {
             Ok(json) => json,
             Err(e) => {
@@ -929,6 +939,7 @@ mod tests {
             refresh_ms: 5_000,
             panel: None,
             unfiltered: BTreeSet::new(),
+            withheld: BTreeSet::new(),
         };
         let mut other = spec.clone();
         assert_eq!(spec.key(), other.key());

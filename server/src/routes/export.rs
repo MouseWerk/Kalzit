@@ -29,7 +29,7 @@
 //! early writes `data.export_aborted` with a reason and the bytes sent. The query time limit
 //! covers the queries, the steps and the encoder, not the download.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::Write as _;
 use std::path::Path as FsPath;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -395,6 +395,7 @@ async fn make_panel(
     check_items(&items)?;
     let slots = acquire(state, ctx)?;
     let order: Vec<String> = items.iter().map(|i| i.ref_id.clone()).collect();
+    let sources: BTreeMap<String, String> = items.iter().map(|i| (i.ref_id.clone(), i.datasource_id.clone())).collect();
     // The panel's query options bound the export as they bound its runs.
     let (interval_ms, max_data_points) = limits.apply(req.time_range, req.interval_ms, req.max_data_points);
     let mut response = run_queries_with(
@@ -408,6 +409,9 @@ async fn make_panel(
         Some(&identifiers),
     )
     .await;
+    // A source's error text only for people who may read or query it, as when the panel runs
+    // (`query::for_reader`).
+    super::query::withhold_unreadable(state, ctx, &mut response, &sources).await?;
     // A pick that left the dashboard's ad hoc filters behind says so in the file's notices.
     for ref_id in &unfiltered {
         if let Some(QueryOutcome::Ok { result, .. }) = response.results.get_mut(ref_id) {

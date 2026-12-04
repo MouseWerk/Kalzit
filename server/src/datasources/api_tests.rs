@@ -1968,6 +1968,8 @@ async fn source_error_texts_reach_only_those_who_may_read_the_source() {
         let r = t.panel(cookie, &dashboard, "p2", all.clone()).await;
         assert_eq!(r.body["error"]["reason"], "variables.all_options_failed", "{}", r.text);
         assert!(r.text.contains("geheim_b"), "{}", r.text);
+        let r = t.options(cookie, &dashboard, "alle", json!({ "timeRange": range() })).await;
+        assert!(r.body["error"]["message"].as_str().unwrap().contains("geheim_b"), "{}", r.text);
     }
 
     // A viewer without rights on the source: the code, a neutral message and a request id.
@@ -1990,6 +1992,14 @@ async fn source_error_texts_reach_only_those_who_may_read_the_source() {
     // And for a whole request whose "All" needed the variable's failing options query.
     let r = t.panel(&viewer, &dashboard, "p2", all).await;
     assert!(r.status.is_client_error() || r.status.is_server_error(), "{}", r.text);
+    assert_eq!(r.body["error"]["message"], "the query failed", "{}", r.text);
+    assert!(r.body["error"].get("reason").is_none(), "{}", r.text);
+    assert!(!r.body["error"]["requestId"].as_str().unwrap_or("").is_empty(), "{}", r.text);
+    answers.push(r.text);
+    // And for the options of the variable itself.
+    let owner = t.options(&t.owner, &dashboard, "alle", json!({ "timeRange": range() })).await;
+    let r = t.options(&viewer, &dashboard, "alle", json!({ "timeRange": range() })).await;
+    assert_eq!((r.status, r.code()), (owner.status, owner.code()), "{}", r.text);
     assert_eq!(r.body["error"]["message"], "the query failed", "{}", r.text);
     assert!(r.body["error"].get("reason").is_none(), "{}", r.text);
     assert!(!r.body["error"]["requestId"].as_str().unwrap_or("").is_empty(), "{}", r.text);
