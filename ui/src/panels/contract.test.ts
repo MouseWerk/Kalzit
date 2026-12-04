@@ -283,6 +283,45 @@ function editorOptions(type: string): unknown[] {
           ],
         },
       }),
+      // The time bar (0.8.4): a lifetime and a time of change, every step, mode and playback.
+      ...(["difference", "date", "range"] as const).map((mode, i) =>
+        parseGraphOptions({
+          filters: {
+            mode: "dim",
+            filters: [
+              {
+                id: "t1",
+                target: { kind: "node", label: "Product" },
+                property: "valid_from",
+                keepMissing: true,
+                condition: { kind: "time", from: 0, to: 1_780_000_000_000, until: "valid_to" },
+              },
+            ],
+          },
+          timeBar: {
+            sources: [
+              { target: { kind: "edge", type: "KAUFT" }, property: "am" },
+              {
+                target: { kind: "node", label: "L".repeat(MAX_FILTER_TEXT) },
+                property: "p".repeat(MAX_FILTER_TEXT),
+                until: "u".repeat(MAX_FILTER_TEXT),
+              },
+              { target: { kind: "node" }, property: "changed_at", changed: true },
+            ],
+            source: i,
+            step: (["auto", "day", "quarter"] as const)[i],
+            mode,
+            a: 1_772_323_200_000,
+            b: 1_788_220_800_000,
+            play: {
+              kind: i === 0 ? "grow" : "window",
+              speed: ([0.5, 2, 4] as const)[i],
+              end: i === 0 ? "loop" : "stop",
+            },
+            followDashboard: i === 2,
+          },
+        }),
+      ),
     ];
   }
   if (type === "path") {

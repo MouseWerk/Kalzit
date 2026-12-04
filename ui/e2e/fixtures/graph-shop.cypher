@@ -3,7 +3,8 @@
 // as a graph: customers place orders, orders contain products, products sit in a category tree.
 // Along PLACED and CONTAINS alone, Ana reaches the monitor arm only through Ben: one shortest
 // path of 6 steps. Customers carry the latitude and longitude of their city, for the graph
-// layout "Karte" (ui/e2e/map-images.spec.ts).
+// layout "Karte" (ui/e2e/map-images.spec.ts). Each PLACED edge carries the day of its order (`at`),
+// one order a month or two through 2026, for the time bar (ui/e2e/graph-timebar.spec.ts).
 // The names and counts are those of GRAPH_FIXTURE in ui/e2e/support/services.ts. Plain Cypher that
 // both databases read; it starts by deleting everything, so a retry seeds the same graph.
 MATCH (n) DETACH DELETE n;
@@ -38,14 +39,14 @@ CREATE
   (o6:Order {name: 'A-1006', total: 499}),
   (o7:Order {name: 'A-1007', total: 498}),
   (o8:Order {name: 'A-1008', total: 499}),
-  (ana)-[:PLACED]->(o1),
-  (ana)-[:PLACED]->(o2),
-  (ben)-[:PLACED]->(o3),
-  (ben)-[:PLACED]->(o4),
-  (clara)-[:PLACED]->(o5),
-  (clara)-[:PLACED]->(o6),
-  (david)-[:PLACED]->(o7),
-  (emma)-[:PLACED]->(o8),
+  (ana)-[:PLACED {at: date('2026-01-15')}]->(o1),
+  (ana)-[:PLACED {at: date('2026-02-10')}]->(o2),
+  (ben)-[:PLACED {at: date('2026-03-05')}]->(o3),
+  (ben)-[:PLACED {at: date('2026-04-20')}]->(o4),
+  (clara)-[:PLACED {at: date('2026-06-02')}]->(o5),
+  (clara)-[:PLACED {at: date('2026-07-18')}]->(o6),
+  (david)-[:PLACED {at: date('2026-09-09')}]->(o7),
+  (emma)-[:PLACED {at: date('2026-11-25')}]->(o8),
   (o1)-[:CONTAINS {quantity: 1}]->(chair),
   (o2)-[:CONTAINS {quantity: 2}]->(lamp),
   (o3)-[:CONTAINS {quantity: 1}]->(lamp),

@@ -281,7 +281,7 @@ export function looksChanged(property: string): boolean {
 }
 
 /** Start and end names of a lifetime: "gültig_ab" and "gültig_bis", "valid_from" and "valid_to". */
-const START_NAME = /(^|[_\-\s.])(ab|von|seit|from|start|begin|since|valid_?from)$|(start|begin)/i;
+const START_NAME = /(^|[_\-\s.])(ab|von|seit|from|start|begin|since)$|(start|begin)/i;
 const END_NAME = /(^|[_\-\s.])(bis|to|until|end|ende)$|(end|until)/i;
 
 /** The common stem of two names with the start and end words taken off, or null. */

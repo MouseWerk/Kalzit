@@ -359,9 +359,41 @@ interface GraphFilter {
   condition:
     | { kind: "range"; min?: number; max?: number }  // both ends included, min <= max
     | { kind: "values"; values: string[] }           // at most `graph.max_filter_values` (default 200), each once
-    | { kind: "time"; from?: number; to?: number };  // Unix ms, both ends included, from <= to
+    | { kind: "time"; from?: number; to?: number; until?: string }; // Unix ms, both ends included, from <= to
 }
 ```
+
+A time condition with `until` reads a lifetime: `property` is its start and `until` the property
+of its end (a missing start is the beginning, a missing end "still alive"); an element matches
+when its lifetime overlaps the range, and one that ends before it begins counts as without a
+value.
+
+The time bar (0.8.4, board Graph084, frames 2 to 7) sets the range of a time condition in the same
+set ("one filter, two views"). Its own settings are kept next to the filters in the same three
+places: `options.timeBar`, `timeBar` in a viewer's view state, and the visualization options of a
+saved analysis.
+
+```ts
+interface GraphTimeBar {
+  sources: {                      // at most 20, each once
+    target: { kind: "node"; label?: string } | { kind: "edge"; type?: string };
+    property: string;             // a point in time, or the start of a lifetime
+    until?: string;               // the end of a lifetime
+    changed?: boolean;            // a time of change (only for the difference), never with `until`
+  }[];
+  source: number;                 // the source the bar reads, an index into `sources` (0 without any)
+  step: "auto" | "day" | "week" | "month" | "quarter" | "year";
+  mode: "range" | "date" | "difference";
+  a?: number; b?: number;         // the two dates of the difference, Unix ms, finite
+  play: { kind: "window" | "grow"; speed: 0.5 | 1 | 2 | 4; end: "stop" | "loop" };
+  followDashboard: boolean;       // the range is the dashboard's time range
+}
+```
+
+Texts follow the filters' rules; unknown fields are refused, malformed is `422 validation` with
+the field `model` (dashboards, analyses) or `timeBar` (view state). The histogram's bars and the
+playback's speed are bounded by `graph.max_time_bins` (default 400) and `graph.min_play_step_ms`
+(default 250) in the browser.
 
 Texts (property, label, type, one value) take 1 to 200 characters without control characters;
 numbers are finite; unknown fields are refused. The admin's limits `graph.max_filters` and
@@ -374,7 +406,7 @@ be saved again unchanged. Above the limits, or malformed, is `422 validation` wi
 
 | Route | |
 |---|---|
-| `GET /orgs/{orgId}/graph/limits` | `{ maxFilters, maxFilterValues }`, the limits in effect for the organization; every member may read them |
+| `GET /orgs/{orgId}/graph/limits` | `{ maxFilters, maxFilterValues, maxTimeBins, minPlayStepMs }`, the limits in effect for the organization; every member may read them |
 
 ## Library panels
 

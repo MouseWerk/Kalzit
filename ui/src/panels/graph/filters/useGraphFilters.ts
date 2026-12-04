@@ -17,7 +17,7 @@ export interface GraphLimits extends FilterLimits {
   minPlayStepMs: number;
 }
 
-const DEFAULT_GRAPH_LIMITS: GraphLimits = {
+export const DEFAULT_GRAPH_LIMITS: GraphLimits = {
   ...DEFAULT_LIMITS,
   maxTimeBins: DEFAULT_MAX_TIME_BINS,
   minPlayStepMs: DEFAULT_MIN_PLAY_STEP_MS,
