@@ -32,6 +32,7 @@ import {
   isAll,
   optionValues,
   VALUES_SOURCES,
+  VARIABLE_HIDE,
   VARIABLE_TYPES,
   type ValuesFrom,
   type VariableModel,
@@ -955,6 +956,22 @@ function VariableEditor({
             ))}
           </Select>
         </div>
+        {variable.type === "constant" ? null : (
+          <div className="field">
+            <label className="field__label" htmlFor={`${id}-hide`}>
+              {t("dashboards.variables.hide")}
+            </label>
+            <Select
+              id={`${id}-hide`}
+              value={variable.hide ?? ""}
+              onChange={(next) => onChange({ hide: VARIABLE_HIDE.find((hide) => hide === next) })}
+            >
+              <option value="">{t("dashboards.variables.hide.none")}</option>
+              <option value="label">{t("dashboards.variables.hide.label")}</option>
+              <option value="variable">{t("dashboards.variables.hide.variable")}</option>
+            </Select>
+          </div>
+        )}
       </div>
       {variable.type === "custom" || variable.type === "interval" ? (
         <TextField

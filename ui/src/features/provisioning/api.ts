@@ -4,6 +4,7 @@ import type {
   GrafanaImportRequest,
   ImportItem,
   ImportReport,
+  PreviousImport,
   Provisioned,
   ResourceKind,
 } from "../../api/generated/shapes";
@@ -101,10 +102,30 @@ function isImportReport(value: unknown): value is ImportReport {
   );
 }
 
+function readPrevious(value: unknown): PreviousImport | null {
+  if (
+    !isRecord(value) ||
+    typeof value.dashboardId !== "string" ||
+    typeof value.title !== "string"
+  ) {
+    return null;
+  }
+  return {
+    dashboardId: value.dashboardId,
+    title: value.title,
+    folderId: typeof value.folderId === "string" ? value.folderId : null,
+    version: typeof value.version === "number" ? value.version : 0,
+    importedAt: typeof value.importedAt === "number" ? value.importedAt : 0,
+    canReplace: value.canReplace === true,
+  };
+}
+
 export interface GrafanaImportAnswer {
   report: ImportReport;
   /** The saved dashboard's id; null for a dry run. */
   dashboardId: string | null;
+  /** The newest earlier import of the same Grafana dashboard the caller may read. */
+  previous: PreviousImport | null;
 }
 
 /** Converts a Grafana dashboard; with `dryRun` it only reports what would become of it. */
@@ -121,6 +142,7 @@ export async function importGrafana(
   return {
     report: expectShape(answer.report, isImportReport, "grafana import"),
     dashboardId: dashboard !== null && typeof dashboard.id === "string" ? dashboard.id : null,
+    previous: readPrevious(answer.previous),
   };
 }
 

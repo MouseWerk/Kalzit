@@ -1,6 +1,7 @@
 import { isRecord } from "../../api/client";
 import type { ParameterType, PatternParameter } from "../../api/generated/shapes";
 import { WEEK_STARTS, type WeekStart } from "../../lib/timeSettings";
+import { type PanelInterplay, parseInterplay } from "../../panels/interplay/parse";
 import { decodeFilters, encodeFilter, storedFilters } from "./adhoc";
 
 /**
@@ -81,6 +82,11 @@ export interface PanelModel {
   description?: string;
   /** Drawn without the card's surface and border. */
   transparent?: boolean;
+  /**
+   * How the panel takes part in the dashboard's interplay: gives its selection, takes others',
+   * through shared keys (panels/interplay/model.ts). Absent: it takes no part.
+   */
+  interplay?: PanelInterplay;
 }
 
 /** One input of a search template a panel shows: a dashboard variable's value, or a fixed one. */
@@ -309,7 +315,16 @@ export interface VariableModel {
   staticOptions?: StaticOption[];
   /** Custom and query: values outside the list may be typed in. */
   allowCustom?: boolean;
+  /**
+   * What the variable bar leaves out: the label only, or the whole variable (its value still
+   * applies). Absent shows both.
+   */
+  hide?: VariableHide | undefined;
 }
+
+/** What the variable bar hides of a variable. */
+export const VARIABLE_HIDE = ["label", "variable"] as const;
+export type VariableHide = (typeof VARIABLE_HIDE)[number];
 
 /** Whether a value is the selection of "All". */
 export function isAll(value: VariableValue | undefined): boolean {
@@ -752,6 +767,10 @@ function parsePanel(value: unknown, index: number): PanelModel | null {
   if (value.transparent === true) {
     panel.transparent = true;
   }
+  const interplay = parseInterplay(value.interplay);
+  if (interplay !== undefined) {
+    panel.interplay = interplay;
+  }
   return panel;
 }
 
@@ -871,6 +890,8 @@ function parseVariable(value: unknown): VariableModel | null {
     if (options.length > 0) variable.staticOptions = options;
   }
   if (value.allowCustom === true) variable.allowCustom = true;
+  const hide = VARIABLE_HIDE.find((h) => h === value.hide);
+  if (hide !== undefined) variable.hide = hide;
   return variable;
 }
 
@@ -909,6 +930,7 @@ export function cleanVariable(variable: VariableModel): VariableModel {
   }
   if (clean.allValue === "") delete clean.allValue;
   if (!choice || clean.allowCustom !== true) delete clean.allowCustom;
+  if (clean.hide === undefined) delete clean.hide;
   if (clean.type !== "query" && clean.type !== "datasource") delete clean.regex;
   if (clean.type !== "query") {
     delete clean.sort;

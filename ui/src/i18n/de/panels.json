@@ -593,5 +593,21 @@
   "panels.option.axisLogBase": "Achse: Basis",
   "panels.option.axisCenteredZero": "Achse: Null in der Mitte",
   "panels.option.axisSoftMin": "Achse: weiche Untergrenze",
-  "panels.option.axisSoftMax": "Achse: weiche Obergrenze"
+  "panels.option.axisSoftMax": "Achse: weiche Obergrenze",
+  "panels.interplay.badge": "Auswahl",
+  "panels.interplay.rows": "{shown} von {total} Zeilen · gefiltert durch die Auswahl in „{title}“",
+  "panels.interplay.clear": "Auswahl aufheben",
+  "panels.interplay.clearFrom": "Auswahl aus „{title}“ aufheben",
+  "panels.interplay.chip": "Auswahl aus „{title}“: {what}",
+  "panels.interplay.what.nodes.one": "{count} Knoten",
+  "panels.interplay.what.nodes.other": "{count} Knoten",
+  "panels.interplay.what.rows.one": "{count} Zeile",
+  "panels.interplay.what.rows.other": "{count} Zeilen",
+  "panels.interplay.what.bars.one": "{count} Balken",
+  "panels.interplay.what.bars.other": "{count} Balken",
+  "panels.interplay.what.slices.one": "{count} Segment",
+  "panels.interplay.what.slices.other": "{count} Segmente",
+  "panels.interplay.chooseRow": "Zeile {row} wählen",
+  "panels.interplay.chooseColumn": "Wählen",
+  "panels.interplay.editor.title": "Zusammenspiel"
 }
