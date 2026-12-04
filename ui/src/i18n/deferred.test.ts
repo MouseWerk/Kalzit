@@ -208,6 +208,9 @@ describe("keys of a deferred area", () => {
       "panels/graph/layouts/LayoutNotes.tsx",
       "panels/graph/layouts/GuideLayer.tsx",
       "panels/graph/GraphToolbar.tsx",
+      // Node actions (their editor, list and missing values) and the interplay's marks.
+      "panels/graph/ActionViews.tsx",
+      "panels/graph/NodeSheet.tsx",
     ],
     graphSteps: [
       "analysis/graphCatalog.ts",
@@ -234,6 +237,7 @@ describe("keys of a deferred area", () => {
       "features/graphPatterns/SavedTemplates.tsx",
       "features/graphPatterns/sentence.ts",
     ],
+    interplay: ["panels/interplay/InterplayEditor.tsx"],
   };
 
   /**
@@ -263,6 +267,8 @@ describe("keys of a deferred area", () => {
     graphPatterns: 11,
     // The graph algorithm steps: their catalog, form and outcome.
     graphSteps: 1,
+    // The interplay group's editor, behind the panel editor's lazy piece.
+    interplay: 1,
   };
 
   const files = sources(SRC).map((path) => ({

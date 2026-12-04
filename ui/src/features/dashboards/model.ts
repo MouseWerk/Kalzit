@@ -1,7 +1,7 @@
 import { isRecord } from "../../api/client";
 import type { ParameterType, PatternParameter } from "../../api/generated/shapes";
 import { WEEK_STARTS, type WeekStart } from "../../lib/timeSettings";
-import { type PanelInterplay, parseInterplay } from "../../panels/interplay/model";
+import { type PanelInterplay, parseInterplay } from "../../panels/interplay/parse";
 import { decodeFilters, encodeFilter, storedFilters } from "./adhoc";
 
 /**

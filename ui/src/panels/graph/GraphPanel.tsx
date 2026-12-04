@@ -30,7 +30,8 @@ import {
 } from "../interplay/model";
 import { useInterplay } from "../interplay/useInterplay";
 import type { PanelGraph, PanelProps } from "../types";
-import { edgeActions, missingText, nodeActions, runAction } from "./actions";
+import { missingText } from "./ActionViews";
+import { edgeActions, nodeActions, runAction } from "./actions";
 import { explorationQuery, MAX_QUERY_NODES, propertyText } from "./adapter";
 import { HiddenList, PinMarks, SelectionBar } from "./canvas/CanvasParts";
 import { type CanvasMenu, type CanvasMenuEntry, ContextMenu } from "./canvas/ContextMenu";
@@ -676,7 +677,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
   const markedText =
     marked === null || taken === null
       ? null
-      : t("graph.interplay.marked", {
+      : t("graphCanvas.interplay.marked", {
           nodes: countText(t, language, "node", marked.nodes.length),
           edges: countText(t, language, "edge", marked.edges),
           title: taken.title,
@@ -2313,7 +2314,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
       if (actions.length > 0) {
         entries.push(
           { kind: "separator", key: "sa" },
-          { kind: "group", key: "actions", label: t("graph.actions.group") },
+          { kind: "group", key: "actions", label: t("graphCanvas.actions.group") },
           ...actions.map((action, at): CanvasMenuEntry => {
             if ("missing" in action) {
               return {
@@ -2330,7 +2331,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
               note:
                 action.leaves === null
                   ? undefined
-                  : t("graph.actions.leaves", { host: action.leaves }),
+                  : t("graphCanvas.actions.leaves", { host: action.leaves }),
               onSelect: () => runAction(action),
             };
           }),
@@ -2612,7 +2613,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
               className="button button--ghost button--small"
               onClick={() => selectMany(marked.nodes)}
             >
-              {t("graph.interplay.selectMarked")}
+              {t("graphCanvas.interplay.selectMarked")}
             </button>
           ) : null}
           <button
@@ -2620,16 +2621,16 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
             className="button button--ghost button--small"
             onClick={interplay.clear}
           >
-            {t("graph.interplay.clear")}
+            {t("graphCanvas.interplay.clear")}
           </button>
           {marked.missing > 0 ? (
             <span className="graph__marked-missing">
-              {t("graph.interplay.missing", { count: number.format(marked.missing) })}
+              {t("graphCanvas.interplay.missing", { count: number.format(marked.missing) })}
             </span>
           ) : null}
           {taken !== null && taken.capped > 0 ? (
             <span className="graph__marked-missing">
-              {t("graph.interplay.capped", {
+              {t("graphCanvas.interplay.capped", {
                 count: number.format(MAX_SELECTION_VALUES),
                 total: number.format(MAX_SELECTION_VALUES + taken.capped),
               })}

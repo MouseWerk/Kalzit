@@ -550,7 +550,7 @@ export function GraphEditor({
           onChange={(timeProperty) => set({ timeProperty })}
         />
       </Group>
-      <Group title={t("graph.actions.title")}>
+      <Group title={t("graphCanvas.actions.title")}>
         <ActionsEditor
           actions={options.actions}
           labels={labels.map((l) => l.label)}

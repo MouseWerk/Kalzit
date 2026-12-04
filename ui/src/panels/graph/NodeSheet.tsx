@@ -157,10 +157,10 @@ export function NodeSheet({
               )}
               {links.length === 0 ? null : (
                 <>
-                  <h4 className="graph-sheet__heading">{t("graph.actions.title")}</h4>
+                  <h4 className="graph-sheet__heading">{t("graphCanvas.actions.title")}</h4>
                   <ActionList
                     actions={links}
-                    label={t("graph.actions.of", { name: node.caption })}
+                    label={t("graphCanvas.actions.of", { name: node.caption })}
                   />
                 </>
               )}
@@ -419,7 +419,7 @@ function Neighbours({
                     {summary === "" ? null : <span className="graph-sheet__muted">{summary}</span>}
                     <DataLinkList
                       links={edgeLinksOf?.(item.edge) ?? []}
-                      label={t("graph.actions.of", { name: group.type })}
+                      label={t("graphCanvas.actions.of", { name: group.type })}
                     />
                   </li>
                 );

@@ -36,7 +36,7 @@ import {
   withProjection,
 } from "../../documents/projection";
 import { schemaOf } from "../../documents/schema";
-import { useI18n } from "../../i18n/i18n";
+import { loadArea, useI18n } from "../../i18n/i18n";
 import { openLayerCount } from "../../lib/layers";
 import { tabForKey } from "../../lib/tabKeys";
 import { useOrgPermissions } from "../../org/useOrg";
@@ -51,7 +51,7 @@ import { isNumeric, seriesName } from "../../panels/frame";
 import { withResultRule } from "../../panels/graph/style/fromResult";
 import { parseGraphStyle, ruleCount } from "../../panels/graph/style/schema";
 import { PanelHostContext, usePanelHost } from "../../panels/host";
-import { InterplayEditor } from "../../panels/interplay/InterplayEditor";
+import type { InterplayEditor } from "../../panels/interplay/InterplayEditor";
 import { dashboardKeys } from "../../panels/interplay/model";
 import {
   DefaultsCollector,
@@ -219,6 +219,46 @@ export function LinkedQueriesPiece({
   );
 }
 
+// The editor of the interplay group, loaded apart from the dashboard page with its texts (area
+// interplay): only the panel editor shows it. Once loaded it is drawn directly, so a group
+// opened later never waits.
+type InterplayEditorProps = ComponentProps<typeof InterplayEditor>;
+let loadedInterplayEditor: typeof InterplayEditor | undefined;
+const INTERPLAY_EDITOR = pieceSource<InterplayEditorProps>(() =>
+  loadArea("interplay").then(() =>
+    import("../../panels/interplay/InterplayEditor").then((module) => {
+      loadedInterplayEditor = module.InterplayEditor;
+      return { default: module.InterplayEditor };
+    }),
+  ),
+);
+
+/**
+ * The interplay editor, drawn directly when its code is here (the panel editor fetches it as it
+ * opens, together with the panel's own plugin) and through a lazy piece otherwise. The choice is
+ * made once per mount, so the editor's own state survives the code arriving.
+ */
+function InterplayEditorPiece(props: InterplayEditorProps) {
+  const { t } = useI18n();
+  const [Loaded] = useState(() => loadedInterplayEditor);
+  return Loaded === undefined ? (
+    <LazyPiece
+      source={INTERPLAY_EDITOR}
+      props={props}
+      failed={(retry) => (
+        <div className="notice notice--danger" role="alert">
+          <p>{errorText(t, new ApiError("network", 0, "chunk failed to load"))}</p>
+          <button type="button" className="button button--secondary button--small" onClick={retry}>
+            {t("common.retry")}
+          </button>
+        </div>
+      )}
+    />
+  ) : (
+    <Loaded {...props} />
+  );
+}
+
 type LowerTab = "queries" | "steps";
 const LOWER_TABS: readonly LowerTab[] = ["queries", "steps"];
 
@@ -296,6 +336,13 @@ export function PanelEditor({
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     headingRef.current?.focus();
+  }, []);
+  // The interplay group's code comes along while the panel's plugin loads; a failure here is
+  // left to the group, which says so with a way to try again.
+  useEffect(() => {
+    if (loadedInterplayEditor === undefined) {
+      INTERPLAY_EDITOR.load().catch(() => undefined);
+    }
   }, []);
   // A click-to-filter the editor could not add, until the next run or source change.
   const [filterError, setFilterError] = useState<string | null>(null);
@@ -1792,7 +1839,7 @@ function OptionGroups({
           title={t("panels.interplay.editor.title")}
           open={look.interplay !== undefined}
         >
-          <InterplayEditor
+          <InterplayEditorPiece
             value={look.interplay}
             graph={STYLED_GRAPH_PANELS.has(look.type)}
             labels={graphLabels.map((l) => l.label).filter((l) => l !== "")}

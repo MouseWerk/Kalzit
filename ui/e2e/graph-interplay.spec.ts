@@ -242,7 +242,11 @@ for (const viewport of [
         ).toBeVisible({ timeout: STEP_MS });
         // The visible line; a live region says the same to screen readers.
         await expect(customers.locator(".graph__marked")).toContainText(
-          t("graph.interplay.marked", { nodes: nodes(2), edges: edges(0), title: PANELS.orders }),
+          t("graphCanvas.interplay.marked", {
+            nodes: nodes(2),
+            edges: edges(0),
+            title: PANELS.orders,
+          }),
         );
         // The table that gave the selection is not filtered by it.
         await expect(dataRows(orders)).toHaveCount(8);
@@ -250,7 +254,7 @@ for (const viewport of [
 
       await test.step("Select highlighted makes them the graph's own selection", async () => {
         await customers
-          .getByRole("button", { name: t("graph.interplay.selectMarked"), exact: true })
+          .getByRole("button", { name: t("graphCanvas.interplay.selectMarked"), exact: true })
           .click();
         // The graph now gives its selection: the table follows it.
         await expect(chip(page, PANELS.customers, nodes(2))).toBeVisible({ timeout: STEP_MS });
@@ -274,7 +278,7 @@ for (const viewport of [
       const graph = await nodeTable(customers, PANELS.customers);
       await graph.getByRole("button", { name: "Ben", exact: true }).click();
       const actions = customers.getByRole("list", {
-        name: t("graph.actions.of", { name: "Ben" }),
+        name: t("graphCanvas.actions.of", { name: "Ben" }),
         exact: true,
       });
       const open = actions.getByRole("link", { name: "Orders of the customer", exact: true });
@@ -321,24 +325,21 @@ test.describe("switching a panel's part on in the panel editor", () => {
         .getByRole("button", { name: t("panels.interplay.editor.title"), exact: true })
         .click();
       const take = page.getByRole("switch", {
-        name: t("panels.interplay.editor.take"),
+        name: t("interplay.editor.take"),
         exact: true,
       });
       await expect(take).not.toBeChecked();
       await expect(
-        page.getByRole("switch", { name: t("panels.interplay.editor.give"), exact: true }),
+        page.getByRole("switch", { name: t("interplay.editor.give"), exact: true }),
       ).not.toBeChecked();
       await take.check();
       const status = page.getByRole("list", {
-        name: t("panels.interplay.editor.status"),
+        name: t("interplay.editor.status"),
         exact: true,
       });
-      await expect(status).toContainText(
-        t("panels.interplay.editor.keyFrom", { field: "customer" }),
-        {
-          timeout: STEP_MS,
-        },
-      );
+      await expect(status).toContainText(t("interplay.editor.keyFrom", { field: "customer" }), {
+        timeout: STEP_MS,
+      });
       await page.getByRole("button", { name: t("dashboards.editor.apply"), exact: true }).click();
     });
 

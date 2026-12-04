@@ -61,7 +61,7 @@ export function InterplayEditor({
       value={value}
       className="interplay-editor"
     >
-      <p className="field__hint">{t("panels.interplay.editor.hint")}</p>
+      <p className="field__hint">{t("interplay.editor.hint")}</p>
       <label className="checkbox" htmlFor={`${id}-give`}>
         <input
           id={`${id}-give`}
@@ -72,10 +72,10 @@ export function InterplayEditor({
           aria-describedby={`${id}-give-hint`}
           onChange={(event) => set({ give: event.currentTarget.checked })}
         />
-        {t("panels.interplay.editor.give")}
+        {t("interplay.editor.give")}
       </label>
       <p className="field__hint" id={`${id}-give-hint`}>
-        {t(graph ? "panels.interplay.editor.giveHintGraph" : "panels.interplay.editor.giveHint")}
+        {t(graph ? "interplay.editor.giveHintGraph" : "interplay.editor.giveHint")}
       </p>
       <label className="checkbox" htmlFor={`${id}-take`}>
         <input
@@ -87,10 +87,10 @@ export function InterplayEditor({
           aria-describedby={`${id}-take-hint`}
           onChange={(event) => set({ take: event.currentTarget.checked })}
         />
-        {t("panels.interplay.editor.take")}
+        {t("interplay.editor.take")}
       </label>
       <p className="field__hint" id={`${id}-take-hint`}>
-        {t(graph ? "panels.interplay.editor.takeHintGraph" : "panels.interplay.editor.takeHint")}
+        {t(graph ? "interplay.editor.takeHintGraph" : "interplay.editor.takeHint")}
       </p>
       {!on ? null : graph ? (
         <GraphKeys value={value.keys} labels={labels} onChange={(k) => set({ keys: k })} />
@@ -122,10 +122,8 @@ function GraphKeys({
     onChange(value.map((k, i) => (i === at ? { ...k, ...patch } : k)));
   return (
     <fieldset className="interplay-editor__list">
-      <legend className="field__label">{t("panels.interplay.editor.keys")}</legend>
-      {value.length === 0 ? (
-        <p className="field__hint">{t("panels.interplay.editor.noKeys")}</p>
-      ) : null}
+      <legend className="field__label">{t("interplay.editor.keys")}</legend>
+      {value.length === 0 ? <p className="field__hint">{t("interplay.editor.noKeys")}</p> : null}
       {value.map((entry, at) => {
         const choices = [...new Set([...labels, ...(entry.label === "" ? [] : [entry.label])])];
         const duplicate = value.some(
@@ -136,7 +134,7 @@ function GraphKeys({
           <div key={at} className="settings__item interplay-editor__entry">
             <div className="field">
               <label className="field__label" htmlFor={`${id}-${at}-label`}>
-                {t("panels.interplay.editor.label")}
+                {t("interplay.editor.label")}
               </label>
               <Select
                 id={`${id}-${at}-label`}
@@ -144,7 +142,7 @@ function GraphKeys({
                 onChange={(label) => change(at, { label })}
               >
                 <option value="" disabled>
-                  {t("panels.interplay.editor.chooseLabel")}
+                  {t("interplay.editor.chooseLabel")}
                 </option>
                 {choices.map((label) => (
                   <option key={label} value={label}>
@@ -154,27 +152,25 @@ function GraphKeys({
               </Select>
             </div>
             <TextField
-              label={t("panels.interplay.editor.property")}
+              label={t("interplay.editor.property")}
               value={entry.property}
               maxLength={MAX_INTERPLAY_TEXT}
               onValueChange={(property) => change(at, { property })}
-              error={
-                nameProblem(entry.property) ? t("panels.interplay.editor.nameRequired") : undefined
-              }
+              error={nameProblem(entry.property) ? t("interplay.editor.nameRequired") : undefined}
               mono
               autoComplete="off"
             />
             <TextField
-              label={t("panels.interplay.editor.key")}
-              hint={t("panels.interplay.editor.keyHint")}
+              label={t("interplay.editor.key")}
+              hint={t("interplay.editor.keyHint")}
               value={entry.key}
               maxLength={MAX_INTERPLAY_TEXT}
               onValueChange={(key) => change(at, { key })}
               error={
                 nameProblem(entry.key)
-                  ? t("panels.interplay.editor.nameRequired")
+                  ? t("interplay.editor.nameRequired")
                   : duplicate
-                    ? t("panels.interplay.editor.duplicate")
+                    ? t("interplay.editor.duplicate")
                     : undefined
               }
               mono
@@ -186,7 +182,7 @@ function GraphKeys({
                 className="button button--ghost button--small"
                 onClick={() => onChange(value.filter((_, i) => i !== at))}
               >
-                {t("panels.interplay.editor.removeKey", { key: entry.key || entry.property })}
+                {t("interplay.editor.removeKey", { key: entry.key || entry.property })}
               </button>
             </div>
           </div>
@@ -194,7 +190,7 @@ function GraphKeys({
       })}
       {value.length >= MAX_INTERPLAY_ENTRIES ? (
         <p className="field__hint">
-          {t("panels.interplay.editor.full", { count: MAX_INTERPLAY_ENTRIES })}
+          {t("interplay.editor.full", { count: MAX_INTERPLAY_ENTRIES })}
         </p>
       ) : (
         <div>
@@ -212,7 +208,7 @@ function GraphKeys({
               ])
             }
           >
-            {t("panels.interplay.editor.addKey")}
+            {t("interplay.editor.addKey")}
           </button>
         </div>
       )}
@@ -254,17 +250,17 @@ function FieldKeys({
   const full = value.fields.length >= MAX_INTERPLAY_ENTRIES;
   return (
     <fieldset className="interplay-editor__list">
-      <legend className="field__label">{t("panels.interplay.editor.fields")}</legend>
+      <legend className="field__label">{t("interplay.editor.fields")}</legend>
       {keys.length === 0 ? (
-        <p className="field__hint">{t("panels.interplay.editor.noDashboardKeys")}</p>
+        <p className="field__hint">{t("interplay.editor.noDashboardKeys")}</p>
       ) : (
-        <ul className="interplay-editor__status" aria-label={t("panels.interplay.editor.status")}>
+        <ul className="interplay-editor__status" aria-label={t("interplay.editor.status")}>
           {status.map(({ key, field }) => (
             <li key={key}>
               <span className="interplay-editor__key">{key}</span>{" "}
               {field === null
-                ? t("panels.interplay.editor.keyMissing")
-                : t("panels.interplay.editor.keyFrom", { field })}
+                ? t("interplay.editor.keyMissing")
+                : t("interplay.editor.keyFrom", { field })}
             </li>
           ))}
         </ul>
@@ -278,7 +274,7 @@ function FieldKeys({
               className="button button--ghost button--small"
               onClick={() => onChange([...value.fields, { field, key }])}
             >
-              {t("panels.interplay.editor.suggest", { field, key })}
+              {t("interplay.editor.suggest", { field, key })}
             </button>
           ))}
         </div>
@@ -293,7 +289,7 @@ function FieldKeys({
           <div key={at} className="settings__item interplay-editor__entry">
             <div className="field">
               <label className="field__label" htmlFor={`${id}-${at}-field`}>
-                {t("panels.interplay.editor.field")}
+                {t("interplay.editor.field")}
               </label>
               <Select
                 id={`${id}-${at}-field`}
@@ -301,7 +297,7 @@ function FieldKeys({
                 onChange={(field) => change(at, { field })}
               >
                 <option value="" disabled>
-                  {t("panels.interplay.editor.chooseField")}
+                  {t("interplay.editor.chooseField")}
                 </option>
                 {choices.map((field) => (
                   <option key={field} value={field}>
@@ -311,16 +307,16 @@ function FieldKeys({
               </Select>
             </div>
             <TextField
-              label={t("panels.interplay.editor.key")}
-              hint={t("panels.interplay.editor.keyHint")}
+              label={t("interplay.editor.key")}
+              hint={t("interplay.editor.keyHint")}
               value={entry.key}
               maxLength={MAX_INTERPLAY_TEXT}
               onValueChange={(key) => change(at, { key })}
               error={
                 nameProblem(entry.key)
-                  ? t("panels.interplay.editor.nameRequired")
+                  ? t("interplay.editor.nameRequired")
                   : duplicate
-                    ? t("panels.interplay.editor.duplicate")
+                    ? t("interplay.editor.duplicate")
                     : undefined
               }
               mono
@@ -332,7 +328,7 @@ function FieldKeys({
                 className="button button--ghost button--small"
                 onClick={() => onChange(value.fields.filter((_, i) => i !== at))}
               >
-                {t("panels.interplay.editor.removeField", { field: entry.field || entry.key })}
+                {t("interplay.editor.removeField", { field: entry.field || entry.key })}
               </button>
             </div>
           </div>
@@ -340,7 +336,7 @@ function FieldKeys({
       })}
       {full ? (
         <p className="field__hint">
-          {t("panels.interplay.editor.full", { count: MAX_INTERPLAY_ENTRIES })}
+          {t("interplay.editor.full", { count: MAX_INTERPLAY_ENTRIES })}
         </p>
       ) : (
         <div>
@@ -349,7 +345,7 @@ function FieldKeys({
             className="button button--secondary button--small"
             onClick={() => onChange([...value.fields, { field: "", key: "" }])}
           >
-            {t("panels.interplay.editor.addField")}
+            {t("interplay.editor.addField")}
           </button>
         </div>
       )}

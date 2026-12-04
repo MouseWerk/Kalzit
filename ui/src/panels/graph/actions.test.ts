@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { missingText } from "./ActionViews";
 import {
   type ActionNode,
   actionFromLink,
@@ -6,7 +7,6 @@ import {
   edgeActions,
   isActionUrl,
   MAX_ACTIONS,
-  missingText,
   type NodeAction,
   nodeActions,
   openAction,
@@ -263,13 +263,13 @@ describe("opening an action for a node", () => {
     const t = (key: string, params?: Readonly<Record<string, string | number>>) =>
       `${key}${params === undefined ? "" : JSON.stringify(params)}`;
     expect(missingText(t, { from: "property", name: "ort" })).toBe(
-      'graph.actions.missing{"property":"ort"}',
+      'graphCanvas.actions.missing{"property":"ort"}',
     );
     expect(missingText(t, { from: "variable", name: "region" })).toBe(
-      'graph.actions.missingVariable{"name":"region"}',
+      'graphCanvas.actions.missingVariable{"name":"region"}',
     );
     expect(missingText(t, { from: "caption", name: "" })).toBe(
-      'graph.actions.missingFrom{"what":"graph.actions.from.caption"}',
+      'graphCanvas.actions.missingFrom{"what":"graphCanvas.actions.from.caption"}',
     );
   });
 

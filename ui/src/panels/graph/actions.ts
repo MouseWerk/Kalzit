@@ -1,7 +1,6 @@
 import { isRecord } from "../../api/client";
 import { fillVariables } from "../../features/dashboards/links";
 import type { VariableValues } from "../../features/dashboards/model";
-import type { Translate } from "../../i18n/i18n";
 import { clipChars } from "../../lib/chars";
 import {
   type DataLink,
@@ -235,17 +234,6 @@ export interface MissingParam {
   name: string;
 }
 
-/** What a node lacks for an action, in words: the property, the variable or the source. */
-export function missingText(t: Translate, missing: MissingParam): string {
-  switch (missing.from) {
-    case "property":
-      return t("graph.actions.missing", { property: missing.name });
-    case "variable":
-      return t("graph.actions.missingVariable", { name: missing.name });
-    default:
-      return t("graph.actions.missingFrom", { what: t(`graph.actions.from.${missing.from}`) });
-  }
-}
 /** Whether an action is offered for a node: every node, or those with its label. */
 export function offeredFor(action: NodeAction, labels: readonly string[]): boolean {
   return action.label === "" || labels.includes(action.label);
