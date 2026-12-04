@@ -152,8 +152,11 @@ export function EdgeSheet({
             )}
             {links.length === 0 ? null : (
               <>
-                <h4 className="graph-sheet__heading">{t("panels.dataLinks.title")}</h4>
-                <DataLinkList links={links} label={t("panels.dataLinks.of", { name: data.type })} />
+                <h4 className="graph-sheet__heading">{t("graphCanvas.actions.title")}</h4>
+                <DataLinkList
+                  links={links}
+                  label={t("graphCanvas.actions.of", { name: data.type })}
+                />
               </>
             )}
             {parallel.length < 2 ? null : (

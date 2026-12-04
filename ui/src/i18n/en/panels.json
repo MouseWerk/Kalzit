@@ -593,5 +593,21 @@
   "panels.option.axisLogBase": "Axis: base",
   "panels.option.axisCenteredZero": "Axis: zero in the middle",
   "panels.option.axisSoftMin": "Axis: soft minimum",
-  "panels.option.axisSoftMax": "Axis: soft maximum"
+  "panels.option.axisSoftMax": "Axis: soft maximum",
+  "panels.interplay.badge": "Selection",
+  "panels.interplay.rows": "{shown} of {total} rows · filtered by the selection in “{title}”",
+  "panels.interplay.clear": "Clear selection",
+  "panels.interplay.clearFrom": "Clear the selection from “{title}”",
+  "panels.interplay.chip": "Selection from “{title}”: {what}",
+  "panels.interplay.what.nodes.one": "{count} node",
+  "panels.interplay.what.nodes.other": "{count} nodes",
+  "panels.interplay.what.rows.one": "{count} row",
+  "panels.interplay.what.rows.other": "{count} rows",
+  "panels.interplay.what.bars.one": "{count} bar",
+  "panels.interplay.what.bars.other": "{count} bars",
+  "panels.interplay.what.slices.one": "{count} slice",
+  "panels.interplay.what.slices.other": "{count} slices",
+  "panels.interplay.chooseRow": "Choose row {row}",
+  "panels.interplay.chooseColumn": "Choose",
+  "panels.interplay.editor.title": "Linked panels"
 }

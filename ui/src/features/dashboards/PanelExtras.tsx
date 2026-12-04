@@ -3,6 +3,8 @@ import { isRecord } from "../../api/client";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
 import { isCompleteLink, parseDataLinks } from "../../panels/dataLinks";
+import { actionProblem, parseActions } from "../../panels/graph/actions";
+import { interplayIncomplete } from "../../panels/interplay/model";
 import { isAllowedUrl } from "./links";
 import type { PanelLink, PanelModel, PanelRepeat, RowModel, VariableModel } from "./model";
 import { isTimeFrom, isTimeShift } from "./panelTime";
@@ -44,6 +46,14 @@ export function panelExtrasProblem(panel: PanelModel): string | null {
   const dataLinks = isRecord(panel.options) ? panel.options.dataLinks : undefined;
   if (parseDataLinks(dataLinks, Number.POSITIVE_INFINITY).some((l) => !isCompleteLink(l)))
     return "dataLinks";
+  // Actions of graph panels and the interplay's entries, the same way.
+  if (
+    isRecord(panel.options) &&
+    Array.isArray(panel.options.actions) &&
+    parseActions(panel.options).some((a) => actionProblem(a) !== null)
+  )
+    return "actions";
+  if (panel.interplay !== undefined && interplayIncomplete(panel.interplay)) return "interplay";
   return null;
 }
 
