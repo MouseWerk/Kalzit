@@ -22,6 +22,9 @@ const ALLOWED = new Set([
   "panels/graph/style/fromResult.ts",
   // The stored form of the filter bar's filters, which the graph options parse (Graph084).
   "panels/graph/filters/model.ts",
+  // The stored form of the time bar, which the graph options parse too (Graph084).
+  "panels/graph/timebar/model.ts",
+  "panels/graph/timebar/calendar.ts",
   "panels/network/index.tsx",
   "panels/hierarchy/index.tsx",
   "panels/path/index.tsx",

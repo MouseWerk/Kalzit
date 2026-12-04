@@ -212,6 +212,9 @@ describe("keys of a deferred area", () => {
       "panels/graph/filters/FilterBar.tsx",
       "panels/graph/filters/FilterHelp.tsx",
       "panels/graph/filters/describe.ts",
+      // The time bar (board Graph084, frames 2 to 7).
+      "panels/graph/timebar/TimeBar.tsx",
+      "panels/graph/timebar/TimeHelp.tsx",
     ],
     graphSteps: [
       "analysis/graphCatalog.ts",

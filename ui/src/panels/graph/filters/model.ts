@@ -21,7 +21,9 @@ import { isRecord } from "../../../api/client";
  *   condition:
  *     | { kind: "range"; min?: number; max?: number }   // numbers, both ends included
  *     | { kind: "values"; values: string[] }            // text, "or" between the values
- *     | { kind: "time"; from?: number; to?: number };   // Unix ms, both ends included
+ *     | { kind: "time"; from?: number; to?: number; until?: string };
+ *       // Unix ms, both ends included; with `until` a lifetime: `property` is where it begins,
+ *       // `until` where it ends, and it matches when the lifetime overlaps the range
  * }
  * ```
  *
@@ -35,7 +37,7 @@ export type FilterTarget = { kind: "node"; label?: string } | { kind: "edge"; ty
 export type FilterCondition =
   | { kind: "range"; min?: number; max?: number }
   | { kind: "values"; values: string[] }
-  | { kind: "time"; from?: number; to?: number };
+  | { kind: "time"; from?: number; to?: number; until?: string };
 
 export interface GraphFilter {
   id: string;
@@ -130,10 +132,15 @@ function readCondition(value: unknown, maxValues: number): FilterCondition | nul
         ...(high === undefined ? {} : { max: high }),
       };
     }
+    // An end of a lifetime the server would refuse drops the filter: read as a point, it would
+    // read another property.
+    if (value.until !== undefined && value.until !== null && !keepableText(value.until))
+      return null;
     return {
       kind: "time",
       ...(low === undefined ? {} : { from: low }),
       ...(high === undefined ? {} : { to: high }),
+      ...(typeof value.until === "string" ? { until: value.until } : {}),
     };
   }
   if (value.kind === "values" && Array.isArray(value.values)) {
@@ -219,4 +226,9 @@ export function filterKey(filter: Pick<GraphFilter, "target" | "property">): str
       ? `n:${filter.target.label ?? ""}`
       : `e:${filter.target.type ?? ""}`;
   return `${scope}|${filter.property}`;
+}
+
+/** The end property of a lifetime filter; undefined for every other filter. */
+export function untilOf(filter: Pick<GraphFilter, "condition">): string | undefined {
+  return filter.condition.kind === "time" ? filter.condition.until : undefined;
 }

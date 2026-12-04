@@ -965,6 +965,13 @@
     --size-graph-filter-values: 14rem;
     --size-graph-filter-chip: 20rem;
     --size-graph-filter-touch: 2.5rem;
+    /* The time bar (board Graph084, frames 2 to 7 and 27): the histogram's height, the widest a
+       bar gets on a wide screen, a handle's hit area around its thin line, and the dash of what
+       the difference shows as removed. */
+    --size-graph-time-histogram: 3.5rem;
+    --size-graph-time-bar-max: 3rem;
+    --size-graph-time-handle-hit: 1.5rem;
+    --graph-diff-dash: 4 3;
   }
 }
 

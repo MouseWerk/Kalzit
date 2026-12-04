@@ -19,6 +19,7 @@ import { useEscapeLayer } from "../../../lib/layers";
 import { matchesShortcut } from "../../../shortcuts/registry";
 import type { GraphModel } from "../model";
 import { parseConditionNumber } from "../style/evaluate";
+import { dayInput, dayOfInput } from "../timebar/calendar";
 import {
   conditionText,
   type FilterFormat,
@@ -52,8 +53,6 @@ import "./filters.css";
 const SUGGESTIONS = 3;
 /** Bars of a histogram in a card. */
 const CARD_BINS = 24;
-/** A day in ms: a time filter's end takes the whole day. */
-const DAY_MS = 86_400_000;
 /** A change of a range or a list is announced once the person pauses this long. */
 const ANNOUNCE_DELAY_MS = 800;
 
@@ -462,7 +461,7 @@ function focusable(root: HTMLElement): HTMLElement[] {
  * A card or the property list, drawn in the window under its chip (a sheet from the bottom on a
  * phone): Escape and a click outside close it, Tab past its end goes back to the bar.
  */
-function FilterPopup({
+export function FilterPopup({
   anchor,
   label,
   version,
@@ -916,12 +915,8 @@ function EndInput({
   onCommit: (value: number | undefined) => void;
   end: "from" | "to";
 }) {
-  const shown =
-    value === undefined
-      ? ""
-      : time
-        ? new Date(end === "to" ? value - (DAY_MS - 1) : value).toISOString().slice(0, 10)
-        : String(value);
+  // Days on the wall clock of the account's time zone; the end of a range takes its whole day.
+  const shown = value === undefined ? "" : time ? dayInput(value) : String(value);
   const [draft, setDraft] = useState<string | null>(null);
   // A typed number counts once it is complete (Enter, or leaving the field), so a range does not
   // jump while the digits come in; text that is no number leaves the end as it was.
@@ -948,8 +943,8 @@ function EndInput({
             onCommit(undefined);
             return;
           }
-          const start = Date.parse(`${text}T00:00:00Z`);
-          if (Number.isFinite(start)) onCommit(end === "to" ? start + DAY_MS - 1 : start);
+          const day = dayOfInput(text);
+          if (day !== null) onCommit(end === "to" ? day.end : day.start);
         }}
       />
     );

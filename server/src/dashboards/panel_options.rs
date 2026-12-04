@@ -851,6 +851,9 @@ struct GraphOptions {
     /// The filter bar's filters and mode, saved with the panel for everyone (0.8.4,
     /// `graph_filters`).
     filters: Option<super::graph_filters::GraphFilters>,
+    /// The time bar's sources, step, mode and playback, saved with the panel for everyone
+    /// (0.8.4, `graph_timebar`); its range is a time filter in `filters`.
+    time_bar: Option<super::graph_timebar::TimeBar>,
 }
 
 /// A node pinned with the panel: its id and its place in the drawing's own units.
@@ -1477,6 +1480,9 @@ pub fn check(kind: &str, options: &Value, field_config: &Value) -> Result<(), St
                 // The fixed bounds here; the admin's limits apply where a dashboard is saved
                 // (`routes::dashboards`), so a limit lowered later never makes a panel unreadable.
                 filters.check("options.filters", super::graph_filters::Limits::CEILING)?;
+            }
+            if let Some(time_bar) = &o.time_bar {
+                time_bar.check("options.timeBar")?;
             }
             if let Some(pinned) = &o.pinned {
                 if pinned.len() > MAX_PINNED_NODES {

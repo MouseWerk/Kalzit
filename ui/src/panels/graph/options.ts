@@ -5,6 +5,7 @@ import { MAX_EXPAND_LIMIT } from "./adapter";
 import type { PinnedPlace } from "./canvas/edits";
 import { type GraphFilterSet, readFilterSet } from "./filters/model";
 import { type GraphStyle, parseGraphStyle } from "./style/schema";
+import { readTimeBar, type TimeBarSettings } from "./timebar/model";
 
 /** Properties per label on a node's info card (`MAX_INFO_CARD_PROPERTIES` on the server). */
 export const CARD_PROPERTIES = 4;
@@ -211,6 +212,12 @@ export interface GraphPanelOptions {
    * where the panel keeps one, so panels without filters store nothing new.
    */
   filters?: GraphFilterSet;
+  /**
+   * The panel's time bar (board Graph084, frames 2 to 7; timebar/model.ts): its sources, step,
+   * mode and playback, for everyone; its range is a time filter in `filters`. Only where the
+   * panel keeps one.
+   */
+  timeBar?: TimeBarSettings;
 }
 
 /** Longest caption, property key or variable name the graph panels store. */
@@ -394,6 +401,7 @@ export function parseGraphOptions(stored: unknown): GraphPanelOptions {
     pinned: pinnedPlaces(value.pinned),
     infoCard: namesPerLabel(value.infoCard, MAX_CARD_LABELS, CARD_PROPERTIES),
     ...filtersOf(value.filters),
+    ...timeBarOf(value.timeBar),
   };
 }
 
@@ -401,6 +409,12 @@ export function parseGraphOptions(stored: unknown): GraphPanelOptions {
 function filtersOf(value: unknown): { filters?: GraphFilterSet } {
   const set = readFilterSet(value);
   return set === null ? {} : { filters: set };
+}
+
+/** The panel's stored time bar, as `{ timeBar }` where it keeps one, else nothing. */
+function timeBarOf(value: unknown): { timeBar?: TimeBarSettings } {
+  const bar = readTimeBar(value);
+  return bar === null ? {} : { timeBar: bar };
 }
 
 /** The ELK settings of a panel's hierarchy; null when it keeps Kalzit's own layout. */

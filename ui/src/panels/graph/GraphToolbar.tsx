@@ -34,6 +34,8 @@ export interface GraphToolbarProps {
   styleRules?: { count: number; open: boolean; toggle: () => void } | undefined;
   /** The button "Filter" of the filter bar (filters/FilterBar.tsx, Shift+F); absent where none. */
   filters?: { count: number; open: boolean; toggle: () => void } | undefined;
+  /** The button "Zeit" of the time bar (timebar/TimeBar.tsx, T); absent where none. */
+  time?: { open: boolean; toggle: () => void } | undefined;
   /** Tools after the others: the canvas tools and the export menu. */
   children?: ReactNode;
   /** The row's element, so the canvas tools in it can fold into "More" as it narrows. */
@@ -60,6 +62,7 @@ export function GraphToolbar({
   onCloseGroups,
   styleRules,
   filters,
+  time,
   children,
   measure,
   wrap = false,
@@ -143,6 +146,18 @@ export function GraphToolbar({
           {filters.count > 0
             ? `${t("graphCanvas.filter.button")} ${filters.count}`
             : t("graphCanvas.filter.button")}
+        </button>
+      )}
+      {time === undefined ? null : (
+        <button
+          type="button"
+          className="button button--ghost button--small graph__tool"
+          aria-pressed={time.open}
+          onClick={time.toggle}
+          {...shortcutProps("graph.timeBar")}
+        >
+          <Icon name="clock" />
+          {t("graphCanvas.time.button")}
         </button>
       )}
       {explorer === null ? null : (

@@ -2,6 +2,7 @@
 //! `routes/dashboards.rs`.
 
 pub mod graph_filters;
+pub mod graph_timebar;
 pub mod library;
 pub mod model;
 pub mod panel_options;

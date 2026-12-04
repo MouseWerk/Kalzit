@@ -134,6 +134,21 @@ import { useShortPanel } from "./shortPanel";
 import type { KeepOut } from "./spread";
 import type { StyledView } from "./style/apply";
 import { usePanelStyle } from "./style/usePanelStyle";
+import { DiffMarks } from "./timebar/DiffMarks";
+import { diffFaded, diffInView, diffVisibility, timeDiff } from "./timebar/diff";
+import {
+  activeSource,
+  barFilterOf,
+  barRange,
+  sourceKey,
+  type TimeBarSettings,
+  withBarRange,
+  withDefaultSource,
+  writeTimeBar,
+} from "./timebar/model";
+import { type BarRange, TimeBar, type TimeChange } from "./timebar/TimeBar";
+import { TimeHelp } from "./timebar/TimeHelp";
+import { useTimeBar } from "./timebar/useTimeBar";
 import { type Explorer, type ExplorerStep, useExplorer } from "./useExplorer";
 import {
   ELK_NODE_LIMIT,
@@ -324,7 +339,7 @@ function useGraph(
   return { model, parts, view, times, steps, ranks, property, labelGroup, labelShape };
 }
 
-function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
+function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: BodyProps) {
   const { t, language } = useI18n();
   const host = usePanelHost();
   const linkValues = useLinkValues();
@@ -379,12 +394,21 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     [panelFiltersText],
   );
   const keepViewOptions = host.keepViewOptions;
+  // In the panel editor the filters and the time bar may change in one step (a range is a
+  // filter): each change builds on the one before, not on the options of the last render.
+  const optionsNow = useRef(options);
+  optionsNow.current = options;
+  function editPanelOptions(patch: Partial<GraphPanelOptions>) {
+    if (editOptions === undefined) return;
+    optionsNow.current = { ...optionsNow.current, ...patch };
+    editOptions({ ...optionsNow.current });
+  }
   const filters = useGraphFilters({
     panel: panelFilters,
     editPanel:
       editOptions === undefined
         ? undefined
-        : (next) => editOptions({ ...options, filters: writeFilterSet(next) }),
+        : (next) => editPanelOptions({ filters: writeFilterSet(next) }),
     keepView:
       keepViewOptions === undefined
         ? undefined
@@ -392,6 +416,34 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     record: (label, undo, redo) => history.record(label, undo, redo),
   });
   const restoreFilters = filters.restore;
+  // The time bar (board Graph084, frames 2 to 7): its settings kept where the filters are; its
+  // range is a filter of the set ("one filter, two views", decision 5).
+  const panelTimeBarText = options.timeBar === undefined ? "" : JSON.stringify(options.timeBar);
+  const panelTimeBar = useMemo(
+    () => (panelTimeBarText === "" ? undefined : (JSON.parse(panelTimeBarText) as TimeBarSettings)),
+    [panelTimeBarText],
+  );
+  const timeBarState = useTimeBar({
+    panel: panelTimeBar,
+    editPanel:
+      editOptions === undefined
+        ? undefined
+        : (next) => editPanelOptions({ timeBar: writeTimeBar(next) }),
+    keepView:
+      keepViewOptions === undefined
+        ? undefined
+        : (next) => keepViewOptions({ timeBar: writeTimeBar(next) }),
+    record: (label, undo, redo) => history.record(label, undo, redo),
+  });
+  const restoreTimeBar = timeBarState.restore;
+  // The bar shows once a source is set up, or as the person opened or closed it (T).
+  const [timeBarOpen, setTimeBarOpen] = useState<boolean | null>(null);
+  const timeBarShown = timeBarOpen ?? timeBarState.bar.sources.length > 0;
+  const [timeFocus, setTimeFocus] = useState(0);
+  // A range under way (dragging, playing): drawn at once, kept when it ends.
+  const [timePreview, setTimePreview] = useState<BarRange | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [onlyChanges, setOnlyChanges] = useState(false);
   // The bar shows while filters are set, or as the person opened or closed it (Shift+F).
   const [filterBarOpen, setFilterBarOpen] = useState<boolean | null>(null);
   const filterBarShown = filterBarOpen ?? filters.set.filters.length > 0;
@@ -599,7 +651,45 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
   }, [model, view, times, timeAt, hiddenLabels]);
   // What the filters let through, on the loaded result (filters/evaluate.ts).
   const filterEntries = useMemo(() => filterCatalog(model), [model]);
-  const filterOutcome = useMemo(() => evaluateFilters(model, filters.set), [model, filters.set]);
+  // The time bar with a source picked from the result while none is set up.
+  const timeBar = useMemo(
+    () => withDefaultSource(timeBarState.bar, filterEntries),
+    [timeBarState.bar, filterEntries],
+  );
+  const timeSource = activeSource(timeBar);
+  const dashboardRange = timeRange ?? null;
+  const timeFollowing =
+    timeBar.followDashboard && dashboardRange !== null && timeSource !== undefined;
+  // The set in effect: the bar's range under way, or the dashboard's when the bar follows it.
+  const effectiveSet = useMemo(() => {
+    if (timeSource === undefined || timeBar.mode === "difference") return filters.set;
+    const range = timeFollowing ? dashboardRange : timePreview;
+    return range === null ? filters.set : withBarRange(filters.set, timeSource, range);
+  }, [filters.set, timeSource, timeBar.mode, timeFollowing, dashboardRange, timePreview]);
+  const filterOutcome = useMemo(() => evaluateFilters(model, effectiveSet), [model, effectiveSet]);
+  const timeRangeShown: BarRange =
+    timeSource === undefined
+      ? {}
+      : timeFollowing && dashboardRange !== null
+        ? dashboardRange
+        : (timePreview ?? barRange(filters.set, timeSource));
+  const timeReport = useMemo(() => {
+    const filter = barFilterOf(effectiveSet, timeSource);
+    return filter === undefined
+      ? null
+      : (filterOutcome.reports.find((r) => r.id === filter.id) ?? null);
+  }, [effectiveSet, timeSource, filterOutcome]);
+  const timeDifference = useMemo(
+    () =>
+      timeBar.mode === "difference" && timeBar.a !== undefined && timeBar.b !== undefined
+        ? timeDiff(model, timeBar.sources, timeBar.a, timeBar.b)
+        : null,
+    [model, timeBar.mode, timeBar.a, timeBar.b, timeBar.sources],
+  );
+  const diffCodes = useMemo(
+    () => (timeDifference === null ? null : diffInView(view, timeDifference)),
+    [view, timeDifference],
+  );
   const filterMatched = useMemo(
     () => (filterOutcome.active ? matchedInView(view, filterOutcome) : null),
     [view, filterOutcome],
@@ -608,13 +698,25 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
   const visibility = useMemo(() => {
     const shown = withoutHidden(view, unhidden, hidden.nodes, hidden.edges);
     const narrowed = only && selected.size > 0 ? onlySelection(view, shown, selected) : shown;
+    // The difference draws what is there at A or B (frame 6).
+    const atTimes =
+      diffCodes === null
+        ? narrowed
+        : keepMatched(narrowed, diffVisibility(diffCodes, view, onlyChanges));
     // Filters that hide take out what does not match; dimming filters draw it faded (decision 9).
-    return filtersHide && filterMatched !== null ? keepMatched(narrowed, filterMatched) : narrowed;
-  }, [view, unhidden, hidden, only, selected, filtersHide, filterMatched]);
-  const faded = useMemo(
-    () => (filterMatched !== null && !filtersHide ? fadedOf(filterMatched) : null),
-    [filterMatched, filtersHide],
-  );
+    return filtersHide && filterMatched !== null ? keepMatched(atTimes, filterMatched) : atTimes;
+  }, [view, unhidden, hidden, only, selected, filtersHide, filterMatched, diffCodes, onlyChanges]);
+  const faded = useMemo(() => {
+    const ofFilters = filterMatched !== null && !filtersHide ? fadedOf(filterMatched) : null;
+    if (diffCodes === null) return ofFilters;
+    // What is gone at B is drawn faded beneath its dashed outline.
+    const gone = diffFaded(diffCodes);
+    if (ofFilters === null) return gone;
+    return {
+      nodes: gone.nodes.map((v, i) => v | (ofFilters.nodes[i] ?? 0)),
+      edges: gone.edges.map((v, i) => v | (ofFilters.edges[i] ?? 0)),
+    };
+  }, [filterMatched, filtersHide, diffCodes]);
   // The table and "Visible nodes" of the export take what matches, in either mode.
   const matchedVisibility = useMemo(
     () => (filterMatched === null ? visibility : keepMatched(visibility, filterMatched)),
@@ -746,6 +848,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     if (state !== null && editOptions === undefined) {
       viewEdits.restore(state);
       restoreFilters(state.filters);
+      restoreTimeBar(state.timeBar);
       setSelection(state.selected.map((id) => `n:${id}`));
     }
     const released = new Set(state?.released ?? []);
@@ -764,6 +867,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     viewEdits,
     editOptions,
     restoreFilters,
+    restoreTimeBar,
   ]);
   // A pinned node's data, once it is in the model (pinned now, or kept from an earlier visit).
   useEffect(() => {
@@ -788,12 +892,17 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
   );
   const keptEdits = viewEdits.edits;
   const keptFilters = filters.own;
+  const keptTimeBar = timeBarState.own;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `kept.keep` sends; the state decides when
   useEffect(() => {
     if (restoredState && editOptions === undefined) {
-      kept.keep({ ...stateFromEdits(keptEdits, keptSelection), filters: keptFilters });
+      kept.keep({
+        ...stateFromEdits(keptEdits, keptSelection),
+        filters: keptFilters,
+        timeBar: keptTimeBar,
+      });
     }
-  }, [restoredState, keptEdits, keptSelection, keptFilters]);
+  }, [restoredState, keptEdits, keptSelection, keptFilters, keptTimeBar]);
 
   const variable =
     options.variable !== "" &&
@@ -1287,6 +1396,8 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
 
   /** Nodes dragged (or moved with Alt+arrows) are pinned where they were dropped, as one step. */
   function moved(moves: readonly NodeMove[]) {
+    // A node moved by hand ends a playback: the layout stays as the person left it.
+    if (playing) changePlaying(false);
     const entries = moves.flatMap((move) => {
       const id = idOf(move.node);
       return id === undefined ? [] : [[id, [move.x, move.y] as const] as const];
@@ -1333,8 +1444,77 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
       t("graphCanvas.step.backToPanel"),
     );
     filters.toPanel(t("graphCanvas.step.backToPanel"));
+    timeBarState.toPanel();
     setAnnouncement(t("graphCanvas.step.backToPanel"));
   }
+
+  /** Shows the time bar and puts the focus on its histogram (T, the toolbar's button). */
+  function openTime() {
+    setTimeBarOpen(true);
+    setTimeFocus((n) => n + 1);
+  }
+
+  /**
+   * A change of the time bar: its settings, its range (a filter of the set) or both, as one step
+   * of the view's history. A bar that picked its source from the result keeps it once a range is
+   * set, so the range stays with the property it was made on.
+   */
+  function changeTime(change: TimeChange, step?: string) {
+    const beforeBar = timeBarState.bar;
+    const beforeSet = filters.set;
+    const nextBar = change.bar ?? timeBar;
+    const before = activeSource(timeBar);
+    const after = activeSource(nextBar);
+    let nextSet = beforeSet;
+    // The bar has one source of time: a range on the old one goes.
+    if (before !== undefined && (after === undefined || sourceKey(after) !== sourceKey(before))) {
+      nextSet = withBarRange(nextSet, before, null);
+    }
+    if (change.range !== undefined && after !== undefined) {
+      nextSet = withBarRange(nextSet, after, change.range);
+    }
+    const barNow =
+      change.bar !== undefined || (beforeBar.sources.length === 0 && nextSet !== beforeSet)
+        ? nextBar
+        : beforeBar;
+    if (barNow === beforeBar && nextSet === beforeSet) return;
+    // Opened by a change, the bar stays open also when the change takes the range away.
+    setTimeBarOpen(true);
+    timeBarState.change(barNow);
+    filters.change(nextSet);
+    if (step !== undefined) {
+      history.record(
+        step,
+        () => {
+          timeBarState.change(beforeBar);
+          filters.change(beforeSet);
+        },
+        () => {
+          timeBarState.change(barNow);
+          filters.change(nextSet);
+        },
+      );
+    }
+  }
+
+  /** Starts or ends a playback; where it stopped is kept as one step. */
+  function changePlaying(next: boolean) {
+    setPlaying(next);
+    if (!next && playing && timePreview !== null) {
+      changeTime({ range: timePreview }, t("graphCanvas.time.step.play"));
+      setTimePreview(null);
+    }
+  }
+  // Nodes the explorer loads end a playback (frame 4): they get their places, the others stay.
+  const stopPlaying = useEffectEvent(() => {
+    if (playing) changePlaying(false);
+  });
+  const playedModel = useRef(model);
+  useEffect(() => {
+    if (playedModel.current === model) return;
+    playedModel.current = model;
+    stopPlaying();
+  }, [model]);
 
   /** Shows the filter bar and puts the focus on "+ Filter" (Shift+F, the toolbar's button). */
   function openFilters() {
@@ -1588,8 +1768,16 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
       toggleSuggestions();
       return;
     }
-    // The second key of a "t" sequence belongs to the time range (timeShortcuts.ts).
-    if (timeKeys.current({ ...pressOf(event), timeStamp: event.timeStamp })) return;
+    // The second key of a "t" sequence belongs to the time range (timeShortcuts.ts); T on its
+    // own opens and closes the time bar, which the sequence leaves as it is.
+    const timeStart = matchesShortcut("graph.timeBar", event);
+    if (timeKeys.current({ ...pressOf(event), timeStamp: event.timeStamp })) {
+      if (timeStart && !short) {
+        if (timeBarShown) setTimeBarOpen(false);
+        else openTime();
+      }
+      return;
+    }
     const action = canvasKey(pressOf(event), {
       rect: tool.name === "rect",
       walking: edgeWalk !== null,
@@ -2469,6 +2657,14 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
           open: filterBarShown,
           toggle: () => (filterBarShown ? setFilterBarOpen(false) : openFilters()),
         }}
+        time={
+          short
+            ? undefined
+            : {
+                open: timeBarShown,
+                toggle: () => (timeBarShown ? setTimeBarOpen(false) : openTime()),
+              }
+        }
         measure={setRow}
         wrap={rowWrap}
       >
@@ -2521,7 +2717,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
         <FilterBar
           model={model}
           catalog={filterEntries}
-          set={filters.set}
+          set={effectiveSet}
           outcome={filterOutcome}
           limits={filterLimits}
           onChange={(next, step) => {
@@ -2860,6 +3056,16 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
                 onToggle={() => setMinimap(!minimapOpen)}
               />
             </div>
+            {diffCodes === null ? null : (
+              <DiffMarks
+                canvas={canvasRef}
+                ready={canvasReady}
+                stage={stageRef}
+                view={view}
+                codes={diffCodes}
+                visible={visibility}
+              />
+            )}
             {showPins ? (
               <PinMarks
                 canvas={canvasRef}
@@ -2883,6 +3089,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
             model={model}
             view={view}
             visibility={matchedVisibility}
+            diff={diffCodes}
             selected={selected}
             onSelect={pick}
             title={title}
@@ -2981,6 +3188,28 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
           />
         ) : null}
       </div>
+      {timeBarShown && !short ? (
+        <TimeBar
+          model={model}
+          catalog={filterEntries}
+          bar={timeBar}
+          range={timeRangeShown}
+          following={timeFollowing}
+          onChange={changeTime}
+          onPreview={setTimePreview}
+          report={timeReport}
+          diff={timeDifference}
+          onlyChanges={onlyChanges}
+          onOnlyChanges={setOnlyChanges}
+          limits={filterLimits}
+          dashboardRange={dashboardRange}
+          playing={playing}
+          onPlaying={changePlaying}
+          announce={setAnnouncement}
+          focusSignal={timeFocus}
+          help={<TimeHelp />}
+        />
+      ) : null}
       {menu === null ? null : (
         <ContextMenu
           {...menuOf(menu)}

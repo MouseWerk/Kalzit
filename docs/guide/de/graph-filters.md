@@ -26,7 +26,8 @@ oder Kanten passen („Produkt · preis: 25 bis 200 · 4 von 6“). Der Chip öf
   Werte an, die bleiben sollen; zwischen ihnen gilt „oder“. **Alle**, **Keine** und **Umkehren**
   ändern die ganze Liste. Bei vielen Werten zeigt die Liste die häufigsten (standardmäßig 200)
   und die gewählten oben; die Suche findet alle. Ist kein Wert angehakt, passt alles.
-- **Daten** nehmen einen Zeitraum aus Tagen, beide Tage eingeschlossen, in UTC.
+- **Daten** nehmen einen Zeitraum aus Tagen, beide Tage eingeschlossen, in der Zeitzone deines
+  Kontos. Die Zeitleiste (siehe [Zeit im Graphen](graph-time.md)) setzt denselben Filter.
 
 Jede Karte hat **Knoten ohne „preis“ bleiben** (oder Kanten): angehakt bleiben Knoten des Labels
 ohne die Property; nimm den Haken weg, um sie auszuschließen. Hat eine Property bei manchen Knoten
