@@ -29,6 +29,31 @@ export function useFieldControl(): FieldControlProps | null {
   return use(FieldContext);
 }
 
+/**
+ * The id of a control. Inside a field it is always the field's, so the label stays wired to it:
+ * an id goes on the `<Field>`, never on its control. Outside a field the control's own.
+ */
+export function controlId(
+  field: FieldControlProps | null,
+  own: string | undefined,
+): string | undefined {
+  if (field === null) {
+    return own;
+  }
+  if (
+    own !== undefined &&
+    own !== field.id &&
+    import.meta.env.DEV &&
+    import.meta.env.MODE !== "test"
+  ) {
+    // biome-ignore lint/suspicious/noConsole: a note for developers only, never in a build
+    console.warn(
+      `A control inside a Field has its own id "${own}"; put the id on the Field instead.`,
+    );
+  }
+  return field.id;
+}
+
 /** Joins the field's description with one the control brings itself. */
 function describedBy(field: FieldControlProps | null, own: string | undefined): string | undefined {
   const joined = [field?.["aria-describedby"], own].filter(Boolean).join(" ");
@@ -53,7 +78,10 @@ export interface FieldProps {
   readOnlyValue?: boolean;
   /** Further classes for the place the field sits in (layout only). */
   className?: string | undefined;
-  /** The id of the control; generated when left out. */
+  /**
+   * The id of the control; generated when left out. It goes here, not on the control: inside a
+   * field the control always takes the field's id, so the label points at it.
+   */
   id?: string | undefined;
   children: ReactNode;
 }
@@ -154,7 +182,7 @@ export function Input({ mono = false, className, id, ref, ...rest }: InputProps)
       ref={ref}
       {...field}
       {...rest}
-      id={id ?? field?.id}
+      id={controlId(field, id)}
       className={className === undefined ? base : `${base} ${className}`}
       aria-describedby={describedBy(field, rest["aria-describedby"])}
     />
@@ -177,7 +205,7 @@ export function Textarea({ mono = false, className, id, ref, ...rest }: Textarea
       ref={ref}
       {...field}
       {...rest}
-      id={id ?? field?.id}
+      id={controlId(field, id)}
       className={className === undefined ? base : `${base} ${className}`}
       aria-describedby={describedBy(field, rest["aria-describedby"])}
     />
@@ -201,7 +229,7 @@ export function NativeSelect({ className, id, ref, ...rest }: NativeSelectProps)
       ref={ref}
       {...field}
       {...rest}
-      id={id ?? field?.id}
+      id={controlId(field, id)}
       className={className === undefined ? "select" : `select ${className}`}
       aria-describedby={describedBy(field, rest["aria-describedby"])}
     />

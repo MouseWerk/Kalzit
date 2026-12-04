@@ -235,7 +235,7 @@ export function UserSignInsDialog({
         />
       )}
       {list.hasMore ? (
-        <Button aria-disabled={list.loadingMore} onClick={list.loadMore}>
+        <Button loading={list.loadingMore} onClick={list.loadMore}>
           {t("admin.common.showMore")}
         </Button>
       ) : null}
