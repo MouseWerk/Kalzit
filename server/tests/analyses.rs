@@ -310,6 +310,7 @@ on_both_databases! {
     saving_rechecks_the_query_right,
     readers_run_the_stored_queries_only,
     search_templates_run_with_typed_values,
+    choices_keep_the_source_error_for_who_may_read_it,
     graph_routes_need_the_query_right,
     distributions_follow_the_stored_query_rule,
     folder_trash_takes_analyses_along,
@@ -1059,6 +1060,48 @@ async fn search_templates_run_with_typed_values(t: TestApp) {
         let message = r.body["error"]["message"].as_str().unwrap();
         assert!(message.starts_with(place), "{place}: {message}");
     }
+}
+
+/// "Auswahl aus Werten" on a source that fails (nothing listens on its port): the source's own
+/// error reaches only people who may read or query the source; a reader without rights gets the
+/// code, a neutral message and the request id.
+async fn choices_keep_the_source_error_for_who_may_read_it(t: TestApp) {
+    let (_, vera) = t.member("Vera", "viewer").await;
+    let (gerda_id, gerda) = t.member("Gerda", "viewer").await;
+    let graph = t
+        .post(
+            "~/datasources",
+            json!({ "name": "Kundengraph", "kind": "neo4j", "settings": { "host": "127.0.0.1", "port": 1 },
+                    "secrets": { "password": "kalzit-test-1" } }),
+            &t.owner,
+        )
+        .await;
+    assert_eq!(graph.status, StatusCode::CREATED, "{}", graph.body);
+    let graph = graph.body["id"].as_str().unwrap().to_string();
+    t.grant("user", &gerda_id, "datasource", &graph, "query").await;
+    let mut template = model("Kunden von $wer", &graph, "");
+    template["steps"] = json!([]);
+    template["visualization"] = json!({ "type": "table" });
+    template["targets"] = json!([{ "refId": "A", "datasourceId": graph, "query": { "pattern": {
+        "nodes": [{ "id": "k", "labels": ["Kunde"], "conditions": [
+            { "property": "name", "op": "eq", "value": { "param": "wer" } }] }],
+        "parameters": [{ "name": "wer", "type": "string",
+                         "choices": { "label": "Kunde", "property": "name" } }]
+    } } }]);
+    let saved = t.post("~/analyses", json!({ "model": template }), &t.owner).await;
+    assert_eq!(saved.status, StatusCode::CREATED, "{}", saved.body);
+    let path = format!("~/analyses/{}/parameters/wer/choices", id_of(saved));
+
+    let owner = t.post(&path, json!({}), &t.owner).await;
+    assert!(!owner.status.is_success(), "{}", owner.body);
+    assert_ne!(owner.body["error"]["message"], "the query failed", "{}", owner.body);
+    let granted = t.post(&path, json!({}), &gerda).await;
+    assert_eq!(granted.body["error"]["message"], owner.body["error"]["message"], "{}", granted.body);
+    let r = t.post(&path, json!({}), &vera).await;
+    assert_eq!((r.status, &r.body["error"]["code"]), (owner.status, &owner.body["error"]["code"]), "{}", r.body);
+    assert_eq!(r.body["error"]["message"], "the query failed", "{}", r.body);
+    assert!(r.body["error"].get("reason").is_none(), "{}", r.body);
+    assert!(!r.body["error"]["requestId"].as_str().unwrap_or("").is_empty(), "{}", r.body);
 }
 
 /// The graph routes of a data source (schema as a graph, counts, plans, patterns) need the right

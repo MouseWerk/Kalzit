@@ -1076,7 +1076,12 @@ async fn create_snapshot(
             refresh: None,
         };
         let rights = if body.public { AllRights::Query } else { AllRights::Reader };
-        let response = run_stored_panel(&state, &ctx, &model, &p.panel, req, rights).await?;
+        // A failed "All" keeps its source's words only for a creator who may read or query that
+        // source (`query::for_reader`); the answers themselves are stored neutral below.
+        let response = match run_stored_panel(&state, &ctx, &model, &p.panel, req, rights).await {
+            Ok(response) => response,
+            Err(e) => return Err(crate::routes::query::reader_request_error(&state, &ctx, &model, e).await?),
+        };
         let response = public_response(sharing::shown_response(&state, &p.panel, response).await?.0);
         let key = serde_json::to_string(&p.panel.id).map_err(internal)?;
         let text = serde_json::to_string(&response).map_err(internal)?;
