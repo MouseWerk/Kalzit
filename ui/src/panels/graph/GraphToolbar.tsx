@@ -2,6 +2,7 @@ import { type ReactNode, useId } from "react";
 import { Icon } from "../../components/Icon";
 import { Select } from "../../components/Select";
 import { useI18n } from "../../i18n/i18n";
+import { shortcutProps } from "../../shortcuts/registry";
 import { LayoutMenu, type LayoutMenuProps } from "./layouts/LayoutMenu";
 import type { ElkDirection } from "./options";
 import "./graph.css";
@@ -31,6 +32,8 @@ export interface GraphToolbarProps {
   onCloseGroups: (() => void) | null;
   /** The button "Stil" of the style rules (style/StyleSheet.tsx); absent where there is none. */
   styleRules?: { count: number; open: boolean; toggle: () => void } | undefined;
+  /** The button "Filter" of the filter bar (filters/FilterBar.tsx, Shift+F); absent where none. */
+  filters?: { count: number; open: boolean; toggle: () => void } | undefined;
   /** Tools after the others: the canvas tools and the export menu. */
   children?: ReactNode;
   /** The row's element, so the canvas tools in it can fold into "More" as it narrows. */
@@ -56,6 +59,7 @@ export function GraphToolbar({
   explorer,
   onCloseGroups,
   styleRules,
+  filters,
   children,
   measure,
   wrap = false,
@@ -124,6 +128,21 @@ export function GraphToolbar({
         >
           <Icon name="palette" />
           {t("graphStyle.button")}
+        </button>
+      )}
+      {filters === undefined ? null : (
+        <button
+          type="button"
+          className="button button--ghost button--small graph__tool"
+          aria-pressed={filters.open}
+          aria-label={t("graphCanvas.filter.buttonLabel", { count: filters.count })}
+          onClick={filters.toggle}
+          {...shortcutProps("graph.filters")}
+        >
+          <Icon name="filter" />
+          {filters.count > 0
+            ? `${t("graphCanvas.filter.button")} ${filters.count}`
+            : t("graphCanvas.filter.button")}
         </button>
       )}
       {explorer === null ? null : (

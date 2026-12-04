@@ -965,6 +965,14 @@
     /* The graph canvas's minimap (MINIMAP_WIDTH and MINIMAP_HEIGHT in canvas/Minimap.tsx). */
     --size-graph-minimap-width: 8.25rem;
     --size-graph-minimap-height: 5.5rem;
+    /* The filter bar (board Graph084, frames 8 to 10 and 27): a card's width, its histogram's
+       height, the longest a value list grows before it scrolls, the widest a chip gets, and the
+       touch target on a phone. */
+    --size-graph-filter-card: 20rem;
+    --size-graph-filter-histogram: 4rem;
+    --size-graph-filter-values: 14rem;
+    --size-graph-filter-chip: 20rem;
+    --size-graph-filter-touch: 2.5rem;
   }
 }
 

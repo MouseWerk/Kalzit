@@ -104,7 +104,9 @@ status() {
 
 git push --quiet origin "$cur:refs/heads/$branch"
 trap 'git push --quiet origin --delete "$branch" 2> /dev/null || true' EXIT
-gh workflow run ci.yml --repo "$REPO_SLUG" --ref "$branch" -f suite="$suite" > /dev/null
+# kit_base: the main the batch is merged onto, so the Windows and Linux jobs compare the kit
+# baseline with the same commit (ui/src/components/kit.test.ts), as run.sh does locally.
+gh workflow run ci.yml --repo "$REPO_SLUG" --ref "$branch" -f suite="$suite" -f kit_base="$main" > /dev/null
 # The run of exactly the pushed commit on exactly this branch. GitHub's run list filtered by branch
 # (`gh run list --branch`, `?branch=`) can lag for minutes behind a fresh run, while the unfiltered
 # list shows it within seconds: so the newest dispatched runs of ci.yml are read without a branch

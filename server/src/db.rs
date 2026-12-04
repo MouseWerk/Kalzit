@@ -89,6 +89,7 @@ pub async fn connect_with(url: &str, max_connections: u32, busy_timeout: Duratio
     }
     MIGRATOR.run(&pool).await.context("running database migrations")?;
     crate::collation::refresh(&pool).await?;
+    crate::routes::dashboards::backfill_import_file_uids(&pool).await?;
     Ok(pool)
 }
 

@@ -39,12 +39,15 @@ type Editing = { index: number | null; part: Part; anchor: HTMLElement };
  */
 export function AdhocFilters({
   label,
+  hideLabel = false,
   value,
   operators,
   room,
   onChange,
 }: {
   label: string;
+  /** The variable hides its label (`hide: "label"`); it stays for screen readers. */
+  hideLabel?: boolean;
   /** The filters as the bar keeps them (`encodeFilter`). */
   value: readonly string[];
   operators: readonly FilterOperator[];
@@ -93,7 +96,9 @@ export function AdhocFilters({
   return (
     // biome-ignore lint/a11y/useSemanticElements: a group of chips and a button, not a field set
     <div className="variables__item variables__filters" role="group" aria-label={label}>
-      <span className="variables__label">{label}</span>
+      <span className={hideLabel ? "variables__label visually-hidden" : "variables__label"}>
+        {label}
+      </span>
       {filters.length === 0 ? null : (
         <ul className="filter-chips" ref={listRef} aria-label={label}>
           {filters.map((filter, index) => (

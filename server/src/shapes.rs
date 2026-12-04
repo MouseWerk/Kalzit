@@ -1709,6 +1709,7 @@ mod tests {
             crate::provisioning::grafana::ImportCounts::decl(&cfg),
             crate::provisioning::grafana::ImportReport::decl(&cfg),
             crate::routes::dashboards::GrafanaImportRequest::decl(&cfg),
+            crate::routes::dashboards::PreviousImport::decl(&cfg),
             crate::reports::schedule::Weekday::decl(&cfg),
             crate::reports::schedule::Schedule::decl(&cfg),
             crate::reports::model::ReportFormat::decl(&cfg),

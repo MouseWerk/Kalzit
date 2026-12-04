@@ -1,10 +1,10 @@
 //! A viewer's own state of a graph panel on a dashboard: the nodes they pinned and the ones they
-//! selected while exploring it, where they dragged pinned nodes to, and what they hid
-//! (docs/api/dashboard-features.md, "Panel view state"). It belongs to the caller alone and
-//! changes neither the panel nor its query.
+//! selected while exploring it, where they dragged pinned nodes to, what they hid, and the filters
+//! of the filter bar they set (docs/api/dashboard-features.md, "Panel view state"). It belongs to
+//! the caller alone and changes neither the panel nor its query.
 //!
-//! Only node and edge ids and positions are stored, never a node's properties or any other part
-//! of a result. Reading
+//! Only node and edge ids, positions and filters are stored (a filter names a property and the
+//! values the viewer picked), never a node's properties or any other part of a result. Reading
 //! and writing need read access to the dashboard, and the panel must be one of its panels; a
 //! dashboard the caller cannot read answers like one that does not exist.
 
@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use super::table::{RouteDef, route};
 use crate::app::AppState;
 use crate::authz::{Access, OrgCtx};
+use crate::dashboards::graph_filters::{GraphFilters, Limits};
 use crate::error::{ApiError, ApiResult};
 use crate::extract::JsonBody;
 
@@ -36,6 +37,8 @@ pub fn routes() -> Vec<RouteDef> {
         route(Method::GET, path, OrgMember, get_state),
         route(Method::PUT, path, OrgMember, put_state),
         route(Method::DELETE, path, OrgMember, delete_state),
+        // The filter bar's limits in effect, for every member who may filter a graph.
+        route(Method::GET, "/orgs/{orgId}/graph/limits", OrgMember, limits),
     ]
 }
 
@@ -67,6 +70,10 @@ pub struct ViewState {
     pub hidden_edges: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub released: Vec<String>,
+    /// The viewer's own filters (0.8.4); absent, the panel's apply. Empty filters are a choice
+    /// too: the viewer removed the panel's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filters: Option<GraphFilters>,
 }
 
 impl ViewState {
@@ -77,16 +84,21 @@ impl ViewState {
             && self.hidden.is_empty()
             && self.hidden_edges.is_empty()
             && self.released.is_empty()
+            && self.filters.is_none()
     }
 
-    /// Every list within its bounds; the error names the list.
-    fn check(&self) -> ApiResult<()> {
+    /// Every list within its bounds, the filters within `limits`; the error names the list.
+    fn check(&self, limits: Limits) -> ApiResult<()> {
         check_ids("pinned", &self.pinned)?;
         check_ids("selected", &self.selected)?;
         check_positions(&self.positions)?;
         check_ids("hidden", &self.hidden)?;
         check_ids("hiddenEdges", &self.hidden_edges)?;
-        check_ids("released", &self.released)
+        check_ids("released", &self.released)?;
+        if let Some(filters) = &self.filters {
+            filters.check("filters", limits).map_err(|e| ApiError::validation(e).with_field("filters"))?;
+        }
+        Ok(())
     }
 }
 
@@ -153,10 +165,29 @@ async fn get_state(
     Ok(Json(row.map(|(raw,)| read_kept(&raw)).unwrap_or_default()))
 }
 
+/// The filters the caller kept for the panel, if any.
+async fn kept_filters(
+    state: &AppState,
+    ctx: &OrgCtx,
+    dashboard_id: &str,
+    panel_id: &str,
+) -> ApiResult<Option<GraphFilters>> {
+    let row: Option<(String,)> = sqlx::query_as(
+        "SELECT state FROM panel_view_state WHERE user_id = $1 AND org_id = $2 AND dashboard_id = $3 AND panel_id = $4",
+    )
+    .bind(&ctx.user.id)
+    .bind(&ctx.org_id)
+    .bind(dashboard_id)
+    .bind(panel_id)
+    .fetch_optional(&state.db)
+    .await?;
+    Ok(row.and_then(|(raw,)| read_kept(&raw).filters))
+}
+
 /// A kept row as the caller gets it: one this server cannot read (written by hand, or beyond the
-/// bounds) counts as none.
+/// bounds) counts as none. Filters kept before an admin lowered a limit still read.
 fn read_kept(raw: &str) -> ViewState {
-    serde_json::from_str::<ViewState>(raw).ok().filter(|kept| kept.check().is_ok()).unwrap_or_default()
+    serde_json::from_str::<ViewState>(raw).ok().filter(|kept| kept.check(Limits::CEILING).is_ok()).unwrap_or_default()
 }
 
 /// Replaces the caller's state of the panel. Empty lists remove it.
@@ -166,8 +197,18 @@ async fn put_state(
     Path((_, dashboard_id, panel_id)): Path<(String, String, String)>,
     JsonBody(body): JsonBody<ViewState>,
 ) -> ApiResult<Json<ViewState>> {
-    body.check()?;
+    body.check(Limits::CEILING)?;
     check_panel(&state, &ctx, &dashboard_id, &panel_id).await?;
+    // The organization's limits hold for new or changed filters; the same filters kept before an
+    // admin lowered a limit stay, so a viewer's other changes are still kept.
+    if let Some(filters) = &body.filters {
+        let limits = Limits::load(&state, &ctx.org_id).await?;
+        if filters.exceeds(limits)
+            && kept_filters(&state, &ctx, &dashboard_id, &panel_id).await?.as_ref() != Some(filters)
+        {
+            body.check(limits)?;
+        }
+    }
     let mut tx = crate::db::begin(&state.db).await?;
     sqlx::query(
         "DELETE FROM panel_view_state WHERE user_id = $1 AND org_id = $2 AND dashboard_id = $3 AND panel_id = $4",
@@ -195,6 +236,14 @@ async fn put_state(
     }
     crate::db::commit(tx).await?;
     Ok(Json(body))
+}
+
+/// How many filters a graph view takes and how many values one list holds in this organization
+/// (`GET /orgs/{orgId}/graph/limits`). Every member may read them: the settings themselves need
+/// `settings:read`, and these two numbers are no secret to someone who would meet them as
+/// refusals anyway.
+async fn limits(State(state): State<AppState>, Extension(ctx): Extension<OrgCtx>) -> ApiResult<Json<Limits>> {
+    Ok(Json(Limits::load(&state, &ctx.org_id).await?))
 }
 
 /// Forgets the caller's state of the panel; also of a dashboard they can no longer read, and
@@ -261,17 +310,19 @@ mod tests {
         assert!(read_kept(r#"{"pinned":["a","a"],"selected":[]}"#).is_empty(), "an id twice");
         assert!(read_kept(r#"{"positions":[{"id":"a","x":1e12,"y":0}]}"#).is_empty());
         assert!(read_kept("not json").is_empty());
+        let filtered = r#"{"filters":{"mode":"hide","filters":[]}}"#;
+        assert!(!read_kept(filtered).is_empty(), "filters alone are kept, also none");
         assert_eq!(read_kept(r#"{"pinned":["a"],"selected":[]}"#).pinned, ["a"]);
     }
 
     #[test]
     fn a_state_kept_before_the_new_lists_reads_and_answers_as_it_did() {
         let old: ViewState = serde_json::from_str(r#"{"pinned":["a"],"selected":[]}"#).unwrap();
-        assert!(old.check().is_ok());
+        assert!(old.check(Limits::CEILING).is_ok());
         assert_eq!(serde_json::to_string(&old).unwrap(), r#"{"pinned":["a"],"selected":[]}"#);
         let text = r#"{"pinned":["a"],"positions":[{"id":"a","x":1.5,"y":-2}],"hidden":["b"],"released":["c"]}"#;
         let new: ViewState = serde_json::from_str(text).unwrap();
-        assert!(new.check().is_ok());
+        assert!(new.check(Limits::CEILING).is_ok());
         assert!(!new.is_empty());
         assert_eq!(new.positions, [at("a", 1.5, -2.0)]);
         let extra = r#"{"positions":[{"id":"a","x":1,"y":2,"z":3}]}"#;

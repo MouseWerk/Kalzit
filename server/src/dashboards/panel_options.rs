@@ -852,6 +852,9 @@ struct GraphOptions {
     pinned: Option<Vec<PinnedNode>>,
     /// Up to four properties per node label on the info card of a hovered node (0.8.1).
     info_card: Option<std::collections::BTreeMap<String, Vec<String>>>,
+    /// The filter bar's filters and mode, saved with the panel for everyone (0.8.4,
+    /// `graph_filters`).
+    filters: Option<super::graph_filters::GraphFilters>,
 }
 
 /// A node pinned with the panel: its id and its place in the drawing's own units.
@@ -1640,6 +1643,11 @@ pub fn check(kind: &str, options: &Value, field_config: &Value) -> Result<(), St
             }
             if let Some(style) = &o.style {
                 super::panel_style::check("options.style", style)?;
+            }
+            if let Some(filters) = &o.filters {
+                // The fixed bounds here; the admin's limits apply where a dashboard is saved
+                // (`routes::dashboards`), so a limit lowered later never makes a panel unreadable.
+                filters.check("options.filters", super::graph_filters::Limits::CEILING)?;
             }
             if let Some(pinned) = &o.pinned {
                 if pinned.len() > MAX_PINNED_NODES {

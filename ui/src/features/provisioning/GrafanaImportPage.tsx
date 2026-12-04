@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type DragEvent, useEffect, useId, useRef, useState } from "react";
 import { isApiError } from "../../api/client";
-import type { ImportReport } from "../../api/generated/shapes";
+import type { ImportReport, PreviousImport } from "../../api/generated/shapes";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { Icon } from "../../components/Icon";
 import { Select } from "../../components/Select";
@@ -20,6 +20,7 @@ import {
   type GrafanaFile,
   type GrafanaProblem,
   type GrafanaSource,
+  kindOf,
   MAX_IMPORT_BYTES,
   readGrafana,
   type Suggestion,
@@ -56,6 +57,15 @@ const SUGGESTION_TEXT: Record<Suggestion, MessageKey> = {
   sameName: "provisioning.import.sameName",
   sameKind: "provisioning.import.sameKind",
   none: "provisioning.import.noSource",
+};
+
+/** Why the server could not read the file (its `problem` codes, docs/api/provisioning.md). */
+const SERVER_PROBLEM: Record<string, MessageKey> = {
+  not_object: "provisioning.import.problem.not_object",
+  resource_kind: "provisioning.import.problem.resource_kind",
+  schema_too_old: "provisioning.import.problem.schema_too_old",
+  no_panels: "provisioning.import.problem.no_panels",
+  model_check: "provisioning.import.problem.model_check",
 };
 
 /** The oldest schema the import reads without approximating much more. */
@@ -99,10 +109,14 @@ export function GrafanaImportPage() {
   const [file, setFile] = useState<{ name: string; size: number } | null>(null);
   const [read, setRead] = useState<GrafanaFile | null>(null);
   const [problem, setProblem] = useState<keyof typeof PROBLEM_TEXT | null>(null);
+  // The server's reason for an unreadable file, with its params.
+  const [detail, setDetail] = useState<Record<string, string> | null>(null);
   const [name, setName] = useState("");
   const [folder, setFolder] = useState<string | null>(search.folder ?? null);
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [report, setReport] = useState<ImportReport | null>(null);
+  const [previous, setPrevious] = useState<PreviousImport | null>(null);
+  const [replace, setReplace] = useState(true);
   const [over, setOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -120,6 +134,7 @@ export function GrafanaImportPage() {
 
   function take(text: string, from: { name: string; size: number } | null) {
     const result = readGrafana(text);
+    setDetail(null);
     if (typeof result === "string") {
       setProblem(result);
       setRead(null);
@@ -136,6 +151,7 @@ export function GrafanaImportPage() {
       ),
     );
     setReport(null);
+    setPrevious(null);
   }
 
   async function takeFile(picked: File | undefined) {
@@ -154,10 +170,18 @@ export function GrafanaImportPage() {
     void takeFile(event.dataTransfer.files[0]);
   }
 
+  // Importing the same Grafana dashboard again replaces the earlier import unless people pick a copy.
+  const replacing = previous?.canReplace === true && replace ? previous : null;
   const request = (dryRun: boolean) => ({
     dashboard: withTitle(read?.document, name.trim() === "" ? (read?.title ?? "") : name.trim()),
     datasources: Object.fromEntries(Object.entries(mapping).filter(([, id]) => id !== "")),
-    ...(folder === null ? {} : { folderId: folder }),
+    // A replacement stays in its folder; it saves over the version people saw.
+    ...(folder === null || (!dryRun && replacing !== null) ? {} : { folderId: folder }),
+    ...(!dryRun && replacing !== null
+      ? { replace: replacing.dashboardId, replaceVersion: replacing.version }
+      : {}),
+    // The panel left where a skipped one was, in the language of the person importing.
+    placeholder: t("provisioning.import.placeholder"),
     dryRun,
   });
 
@@ -165,11 +189,15 @@ export function GrafanaImportPage() {
     mutationFn: () => importGrafana(orgId, request(true)),
     onSuccess: (answer) => {
       setReport(answer.report);
+      setPrevious(answer.previous);
+      setReplace(answer.previous?.canReplace === true);
       setStep("report");
     },
     onError: (error) => {
-      if (errorReason(error)?.reason === "dashboards.import_unreadable") {
+      const reason = errorReason(error);
+      if (reason?.reason === "dashboards.import_unreadable") {
         setProblem("unreadable");
+        setDetail(reason.params ?? null);
         setStep("file");
       }
     },
@@ -198,10 +226,38 @@ export function GrafanaImportPage() {
   const mapped = read?.sources.filter((source) => (mapping[source.key] ?? "") !== "").length ?? 0;
   const left = (read?.sources.length ?? 0) - mapped;
   const stepIndex = STEPS.indexOf(step);
-  const failure = (error: unknown) =>
-    isApiError(error, "forbidden")
-      ? t("provisioning.import.forbidden", { folder: folderName })
-      : errorMessage(t, error);
+  const problemText = (shown: keyof typeof PROBLEM_TEXT) => {
+    const code = detail?.problem;
+    const key = code === undefined ? undefined : SERVER_PROBLEM[code];
+    return shown === "unreadable" && key !== undefined && detail !== null
+      ? t(key, detail)
+      : t(PROBLEM_TEXT[shown]);
+  };
+  // Only sources the person may query, grouped by kind; the kind of the file's source first.
+  const choices = (source: GrafanaSource) => {
+    const own = kindOf(source.type);
+    const usable = available.filter((candidate) => candidate.query);
+    const kinds = [...new Set(usable.map((candidate) => candidate.kind))].sort((a, b) =>
+      a === own ? -1 : b === own ? 1 : a.localeCompare(b),
+    );
+    return kinds.map((kind) => ({
+      kind,
+      sources: usable.filter((candidate) => candidate.kind === kind),
+    }));
+  };
+  // A dashboard with live public links needs `dashboards:public` to be replaced: that refusal
+  // names the links, which the general "forbidden" text would hide. A refused replacement is
+  // about the dashboard, not the folder.
+  const failure = (error: unknown, replaced: { title: string } | null = null) =>
+    errorReason(error)?.reason === "sharing.public_links_active"
+      ? errorMessage(t, error)
+      : isApiError(error, "version_conflict")
+        ? t("provisioning.import.replaceConflict")
+        : isApiError(error, "forbidden")
+          ? replaced !== null
+            ? t("provisioning.import.replaceForbidden", { title: replaced.title })
+            : t("provisioning.import.forbidden", { folder: folderName })
+          : errorMessage(t, error);
 
   return (
     <div className="page prov-page">
@@ -323,7 +379,7 @@ export function GrafanaImportPage() {
           )}
           {problem === null ? null : (
             <p className="notice notice--danger" role="alert" id={`${ids}-problem`}>
-              {t(PROBLEM_TEXT[problem])}
+              {problemText(problem)}
             </p>
           )}
           {read === null ? null : (
@@ -366,13 +422,19 @@ export function GrafanaImportPage() {
                     onChange={(event) => setName(event.currentTarget.value)}
                   />
                 </div>
-                <FolderPicker
-                  folders={folders.data ?? []}
-                  value={folder}
-                  onChange={setFolder}
-                  label={t("provisioning.import.folder")}
-                  topLevel={canWriteTop}
-                />
+                {replacing === null ? (
+                  <FolderPicker
+                    folders={folders.data ?? []}
+                    value={folder}
+                    onChange={setFolder}
+                    label={t("provisioning.import.folder")}
+                    topLevel={canWriteTop}
+                  />
+                ) : (
+                  <p className="prov-hint">
+                    {t("provisioning.import.folderKept", { title: replacing.title })}
+                  </p>
+                )}
               </div>
               <p className="prov-card__note">{t("provisioning.import.rights")}</p>
             </>
@@ -454,10 +516,14 @@ export function GrafanaImportPage() {
                           }
                         >
                           <option value="">{t("provisioning.import.leaveOut")}</option>
-                          {available.map((candidate) => (
-                            <option key={candidate.id} value={candidate.id}>
-                              {candidate.name}
-                            </option>
+                          {choices(source).map((group) => (
+                            <optgroup key={group.kind} label={group.kind}>
+                              {group.sources.map((candidate) => (
+                                <option key={candidate.id} value={candidate.id}>
+                                  {candidate.name}
+                                </option>
+                              ))}
+                            </optgroup>
                           ))}
                         </Select>
                       </td>
@@ -533,9 +599,50 @@ export function GrafanaImportPage() {
           ) : (
             <ReportView report={report} />
           )}
+          {previous === null ? null : (
+            <fieldset className="prov-again">
+              <legend className="prov-again__title">
+                {t("provisioning.import.againTitle", { title: previous.title })}
+              </legend>
+              <p className="prov-again__lead">
+                {t("provisioning.import.againLead", { version: previous.version })}{" "}
+                <Link
+                  to="/dashboards/$dashboardId"
+                  params={{ dashboardId: previous.dashboardId }}
+                  search={{}}
+                >
+                  {t("provisioning.import.againOpen")}
+                </Link>
+              </p>
+              {previous.canReplace ? (
+                <>
+                  <label className="prov-again__choice">
+                    <input
+                      type="radio"
+                      name={`${ids}-again`}
+                      checked={replace}
+                      onChange={() => setReplace(true)}
+                    />
+                    <span>{t("provisioning.import.againReplace")}</span>
+                  </label>
+                  <label className="prov-again__choice">
+                    <input
+                      type="radio"
+                      name={`${ids}-again`}
+                      checked={!replace}
+                      onChange={() => setReplace(false)}
+                    />
+                    <span>{t("provisioning.import.againCopy")}</span>
+                  </label>
+                </>
+              ) : (
+                <p className="prov-hint">{t("provisioning.import.againCopyOnly")}</p>
+              )}
+            </fieldset>
+          )}
           {create.isError ? (
             <p className="notice notice--danger" role="alert">
-              {failure(create.error)}
+              {failure(create.error, replacing)}
             </p>
           ) : null}
           <div className="prov-card__actions">
@@ -548,15 +655,20 @@ export function GrafanaImportPage() {
             </button>
             {report === null ? null : (
               <span className="prov-card__summary">
-                {t(
-                  folder === null
-                    ? "provisioning.import.createsTop"
-                    : "provisioning.import.creates",
-                  {
-                    count: panelCounts(report).converted + panelCounts(report).approximated,
-                    folder: folderName,
-                  },
-                )}
+                {replacing !== null
+                  ? t("provisioning.import.replaces", {
+                      count: panelCounts(report).converted + panelCounts(report).approximated,
+                      title: replacing.title,
+                    })
+                  : t(
+                      folder === null
+                        ? "provisioning.import.createsTop"
+                        : "provisioning.import.creates",
+                      {
+                        count: panelCounts(report).converted + panelCounts(report).approximated,
+                        folder: folderName,
+                      },
+                    )}
               </span>
             )}
             <button
@@ -565,7 +677,7 @@ export function GrafanaImportPage() {
               disabled={report === null || create.isPending}
               onClick={() => create.mutate()}
             >
-              {t("provisioning.import.run")}
+              {t(replacing !== null ? "provisioning.import.runReplace" : "provisioning.import.run")}
             </button>
           </div>
         </section>

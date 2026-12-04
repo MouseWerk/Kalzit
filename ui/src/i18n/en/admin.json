@@ -1303,5 +1303,9 @@
   "admin.auditAction.datasource.algorithms_removed": "TigerGraph algorithm queries removed",
   "admin.auditAction.datasource.install_access_stored": "Install access stored",
   "admin.auditAction.datasource.install_switch_on": "Installing algorithm queries turned on",
-  "admin.auditAction.datasource.install_switch_off": "Installing algorithm queries turned off"
+  "admin.auditAction.datasource.install_switch_off": "Installing algorithm queries turned off",
+  "admin.settings.graph.max_filters.label": "Filters per view",
+  "admin.settings.graph.max_filters.description": "The most filters the filter bar of one graph view keeps. At most 100.",
+  "admin.settings.graph.max_filter_values.label": "Values in one value list",
+  "admin.settings.graph.max_filter_values.description": "The most values one value list of a filter shows and keeps; the list shows the most frequent, the search finds all. At most 10,000."
 }
