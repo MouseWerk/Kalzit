@@ -266,8 +266,9 @@ export function TimeBar(props: TimeBarProps) {
   function countText(): string {
     if (series === null || source === undefined) return "";
     const withTime = series.points.length + series.lives.length;
-    const total = source.target.kind === "edge" ? model.edges.length : model.nodes.length;
-    const without = total - withTime;
+    // Elements of the source's label or type without a readable time; unclear lifetimes are
+    // said on their own.
+    const without = Math.max(0, series.inScope - withTime - series.unclear);
     const matched = report === null ? withTime : report.matched;
     const key =
       bar.mode === "date"

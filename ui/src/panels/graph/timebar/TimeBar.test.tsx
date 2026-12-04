@@ -143,6 +143,8 @@ describe("the time bar", () => {
     );
     await userEvent.keyboard("{ArrowLeft}");
     expect(onChange).toHaveBeenCalledTimes(2);
+    // Every purchase has its day: nothing counts as without a time.
+    expect(screen.getByText(/of 6 edges in the range/).textContent).not.toMatch(/without/);
     expect(announce).toHaveBeenLastCalledWith(expect.stringMatching(/^Time range .+ of \d+ edges/));
     // Escape clears the range: everything again.
     await userEvent.keyboard("{Escape}");
