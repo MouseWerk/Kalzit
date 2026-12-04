@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, type KeyboardEvent, useState } from "react";
+import { Button } from "../../../components/Button";
+import { Card } from "../../../components/Card";
 import { Icon } from "../../../components/Icon";
 import { ToolbarMenu } from "../../../components/ToolbarMenu";
 import { type Translate, useI18n } from "../../../i18n/i18n";
@@ -247,12 +249,12 @@ export function ProvidersTab({
   return (
     <>
       {providers.length === 0 ? (
-        <div className="settings-card settings-card--padded sso-empty">
+        <Card padded className="sso-empty">
           <h3 className="settings-row__title">{t("sso.providers.emptyTitle")}</h3>
           <p className="settings-row__description">{t("sso.providers.emptyText")}</p>
-        </div>
+        </Card>
       ) : (
-        <div className="settings-card">
+        <Card>
           <div className="sso-table-wrap">
             <table className="sso-table" data-shortcuts="providers">
               <thead>
@@ -296,9 +298,9 @@ export function ProvidersTab({
                     >
                       <td className="sso-table__handle">
                         {directory ? null : (
-                          <button
-                            type="button"
-                            className="button button--ghost icon-button"
+                          <Button
+                            variant="ghost"
+                            className="icon-button"
                             aria-label={t("sso.providers.moveNamed", { name: provider.name })}
                             {...shortcutProps("providers.move")}
                             title={t("sso.providers.moveHint", {
@@ -307,7 +309,7 @@ export function ProvidersTab({
                             onKeyDown={(event) => onHandleKey(event, provider)}
                           >
                             <Icon name="chevronUpDown" />
-                          </button>
+                          </Button>
                         )}
                       </td>
                       <td>
@@ -352,14 +354,14 @@ export function ProvidersTab({
                       </td>
                       <td className="sso-table__number">{provider.people}</td>
                       <td className="sso-table__actions">
-                        <button
-                          type="button"
-                          className="button button--ghost button--small"
+                        <Button
+                          variant="ghost"
+                          size="small"
                           aria-label={t("sso.providers.editNamed", { name: provider.name })}
                           onClick={() => setEditing({ mode: "edit", provider, startTest: false })}
                         >
                           {t("sso.providers.edit")}
-                        </button>
+                        </Button>
                         <ToolbarMenu
                           label={t("sso.providers.menu", { name: provider.name })}
                           icon="more"
@@ -407,7 +409,7 @@ export function ProvidersTab({
               </tbody>
             </table>
           </div>
-        </div>
+        </Card>
       )}
       <p className="notice sso-info">
         <Icon name="info" />

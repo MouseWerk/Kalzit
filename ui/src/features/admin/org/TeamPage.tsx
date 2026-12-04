@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { type FormEvent, useId, useState } from "react";
+import { Badge } from "../../../components/Badge";
+import { Button } from "../../../components/Button";
+import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
+import { List, Row } from "../../../components/List";
+import { Notice as KitNotice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
 import { useI18n } from "../../../i18n/i18n";
 import {
@@ -169,13 +174,7 @@ export function TeamPage({ teamId }: { teamId: string }) {
       allowed={allowedWhen(access, canRead)}
       actions={
         canWrite && team.data !== undefined ? (
-          <button
-            type="button"
-            className="button button--secondary"
-            onClick={() => setRenaming(true)}
-          >
-            {t("admin.teams.rename")}
-          </button>
+          <Button onClick={() => setRenaming(true)}>{t("admin.teams.rename")}</Button>
         ) : undefined
       }
     >
@@ -188,13 +187,7 @@ export function TeamPage({ teamId }: { teamId: string }) {
             <div className="admin-subsection__header">
               <h3>{t("admin.teams.members")}</h3>
               {canManageMembers && access.has("users:read") ? (
-                <button
-                  type="button"
-                  className="button button--secondary"
-                  onClick={() => setAdding(true)}
-                >
-                  {t("admin.teams.addMember")}
-                </button>
+                <Button onClick={() => setAdding(true)}>{t("admin.teams.addMember")}</Button>
               ) : null}
             </div>
             {!holdsTeamRoles && (access.has("teams:members") || isMaintainer) ? (
@@ -205,15 +198,15 @@ export function TeamPage({ teamId }: { teamId: string }) {
             ) : rows.length === 0 ? (
               <p className="admin-empty">{t("admin.teams.noMembers")}</p>
             ) : (
-              <ul className="admin-list" aria-label={t("admin.teams.members")} {...keys.listProps}>
+              <List label={t("admin.teams.members")} {...keys.listProps}>
                 {rows.map((member, index) => (
-                  <li key={member.userId} className="admin-row" {...keys.rowProps(index)}>
-                    <div className="admin-row__main">
-                      <span className="admin-row__title">{member.name}</span>
-                      <span className="admin-row__meta">{member.email}</span>
-                    </div>
-                    <div className="admin-row__actions">
-                      {canManageMembers ? (
+                  <Row
+                    key={member.userId}
+                    {...keys.rowProps(index)}
+                    title={member.name}
+                    meta={member.email}
+                    actions={
+                      canManageMembers ? (
                         <>
                           <Select
                             aria-label={t("admin.teams.teamRoleOf", { name: member.name })}
@@ -232,9 +225,7 @@ export function TeamPage({ teamId }: { teamId: string }) {
                               </option>
                             ))}
                           </Select>
-                          <button
-                            type="button"
-                            className="button button--secondary"
+                          <Button
                             aria-label={t("admin.teams.removeMemberNamed", { name: member.name })}
                             onClick={() => {
                               remove.reset();
@@ -242,20 +233,18 @@ export function TeamPage({ teamId }: { teamId: string }) {
                             }}
                           >
                             {t("admin.common.removeAsk")}
-                          </button>
+                          </Button>
                         </>
                       ) : (
-                        <span className="admin-badge">{t(TEAM_ROLE_TEXT[member.role])}</span>
-                      )}
-                    </div>
-                  </li>
+                        <Badge>{t(TEAM_ROLE_TEXT[member.role])}</Badge>
+                      )
+                    }
+                  />
                 ))}
-              </ul>
+              </List>
             )}
             {members.hasMore ? (
-              <button type="button" className="button button--secondary" onClick={members.loadMore}>
-                {t("admin.common.showMore")}
-              </button>
+              <Button onClick={members.loadMore}>{t("admin.common.showMore")}</Button>
             ) : null}
           </div>
 
@@ -414,18 +403,16 @@ function AddTeamMemberDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("admin.common.cancel")}
-          </button>
+          <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
           {options === undefined || empty ? null : (
-            <button
+            <Button
+              variant="primary"
               type="submit"
               form={formId}
-              className="button button--primary"
               aria-disabled={add.isPending || chosen === undefined}
             >
               {t("admin.teams.addMemberSubmit")}
-            </button>
+            </Button>
           )}
         </>
       }
@@ -470,12 +457,12 @@ function AddTeamMemberDialog({
                 </option>
               ))}
             </Select>
-            <p className="field__hint">{t("admin.teams.teamRoleHint")}</p>
+            <Hint>{t("admin.teams.teamRoleHint")}</Hint>
           </div>
           {add.error === null ? null : (
-            <p className="admin-error" role="alert">
+            <KitNotice tone="danger" role="alert">
               {errorText(t, add.error, TEAM_ERRORS)}
-            </p>
+            </KitNotice>
           )}
         </form>
       )}

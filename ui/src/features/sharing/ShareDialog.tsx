@@ -17,6 +17,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { TimeRange } from "../../api/generated/shapes";
+import { Button, buttonClass } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { Select } from "../../components/Select";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
@@ -257,7 +258,11 @@ export function ShareDialog(props: ShareDialogProps) {
 
   return (
     <>
-      <Dialog title={t("sharing.dialog.title", { name: dashboard.title })} onClose={onClose}>
+      <Dialog
+        title={t("sharing.dialog.title", { name: dashboard.title })}
+        onClose={onClose}
+        className="share-dialog"
+      >
         <div className="share">
           <div
             className="tabs share__tabs"
@@ -401,10 +406,10 @@ function Address({ label, url, onCopy }: { label: string; url: string; onCopy: (
           value={url}
           onFocus={(event) => event.currentTarget.select()}
         />
-        <button type="button" className="button button--secondary" onClick={onCopy}>
+        <Button onClick={onCopy}>
           <Icon name="copy" />
           {t("sharing.copy")}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -582,9 +587,7 @@ function OrgLinkTab({
         <span>{t("sharing.org.note")}</span>
       </p>
       <Footer note={summary}>
-        <button type="button" className="button button--secondary" onClick={onClose}>
-          {t("sharing.done")}
-        </button>
+        <Button onClick={onClose}>{t("sharing.done")}</Button>
       </Footer>
     </>
   );
@@ -718,20 +721,12 @@ function ExistingList({
               </div>
               {item.status === undefined ? null : (
                 <div className="share-existing__actions">
-                  <button
-                    type="button"
-                    className="button button--ghost button--small"
-                    onClick={() => onManage(share, "expiry")}
-                  >
+                  <Button variant="ghost" size="small" onClick={() => onManage(share, "expiry")}>
                     {t("sharing.expiry.title")}
-                  </button>
-                  <button
-                    type="button"
-                    className="button button--ghost button--small"
-                    onClick={() => onManage(share, "revoke")}
-                  >
+                  </Button>
+                  <Button variant="ghost" size="small" onClick={() => onManage(share, "revoke")}>
                     {t("sharing.revoke.confirm")}
-                  </button>
+                  </Button>
                 </div>
               )}
             </li>
@@ -842,30 +837,17 @@ function PublicLinkTab({
         </ul>
         {variables.length === 0 ? null : <ValueChips variables={variables} />}
         <div className="share__inline-actions">
-          <button
-            type="button"
-            className="button button--secondary"
-            onClick={() => onManage(link, "expiry")}
-          >
-            {t("sharing.expiry.title")}
-          </button>
-          <button
-            type="button"
-            className="button button--secondary"
-            onClick={() => onManage(link, "revoke")}
-          >
-            {t("sharing.revoke.confirm")}
-          </button>
-          <button
-            type="button"
-            className="button button--ghost"
+          <Button onClick={() => onManage(link, "expiry")}>{t("sharing.expiry.title")}</Button>
+          <Button onClick={() => onManage(link, "revoke")}>{t("sharing.revoke.confirm")}</Button>
+          <Button
+            variant="ghost"
             onClick={() => {
               create.reset();
               setCreated(null);
             }}
           >
             {t("sharing.public.another")}
-          </button>
+          </Button>
         </div>
         <ExistingList
           title={t("sharing.public.others")}
@@ -874,9 +856,7 @@ function PublicLinkTab({
           onManage={onManage}
         />
         <Footer note={all}>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("sharing.done")}
-          </button>
+          <Button onClick={onClose}>{t("sharing.done")}</Button>
         </Footer>
       </>
     );
@@ -955,18 +935,15 @@ function PublicLinkTab({
         onManage={onManage}
       />
       <Footer note={blocked ? all : (all ?? t("sharing.audited"))}>
-        <button type="button" className="button button--secondary" onClick={onClose}>
-          {t("dashboards.dialog.cancel")}
-        </button>
-        <button
+        <Button onClick={onClose}>{t("dashboards.dialog.cancel")}</Button>
+        <Button
+          variant="primary"
           ref={createRef}
-          type="button"
-          className="button button--primary"
           disabled={blocked || create.isPending}
           onClick={() => create.mutate()}
         >
           {t("sharing.public.create")}
-        </button>
+        </Button>
       </Footer>
     </>
   );
@@ -1079,20 +1056,19 @@ function SnapshotTab({
           <Link
             to="/dashboards/$dashboardId/snapshots/$snapshotId"
             params={{ dashboardId: snapshot.dashboardId, snapshotId: snapshot.id }}
-            className="button button--secondary"
+            className={buttonClass()}
           >
             {t("sharing.snapshot.open")}
           </Link>
-          <button
-            type="button"
-            className="button button--ghost"
+          <Button
+            variant="ghost"
             onClick={() => {
               create.reset();
               setCreated(null);
             }}
           >
             {t("sharing.snapshot.another")}
-          </button>
+          </Button>
         </div>
         <ExistingList
           title={t("sharing.snapshot.others")}
@@ -1101,9 +1077,7 @@ function SnapshotTab({
           onManage={onManage}
         />
         <Footer>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("sharing.done")}
-          </button>
+          <Button onClick={onClose}>{t("sharing.done")}</Button>
         </Footer>
       </>
     );
@@ -1226,19 +1200,16 @@ function SnapshotTab({
           count: panels.length,
         })} · ${t("sharing.audited")}`}
       >
-        <button type="button" className="button button--secondary" onClick={onClose}>
-          {t("dashboards.dialog.cancel")}
-        </button>
-        <button
+        <Button onClick={onClose}>{t("dashboards.dialog.cancel")}</Button>
+        <Button
+          variant="primary"
           ref={createRef}
-          type="button"
-          className="button button--primary"
           disabled={blocked || create.isPending}
           aria-busy={create.isPending || undefined}
           onClick={() => create.mutate()}
         >
           {create.isPending ? t("sharing.snapshot.creating") : t("sharing.snapshot.create")}
-        </button>
+        </Button>
       </Footer>
     </>
   );

@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { Button } from "../../components/Button";
+import { Hint } from "../../components/Hint";
 import { useI18n } from "../../i18n/i18n";
 import { showToast } from "../../lib/toasts";
 import { ConfirmDialog, Dialog } from "../dashboards/ui/Dialog";
@@ -128,17 +130,15 @@ export function ExpiryDialog({
       onClose={onClose}
       actions={
         <>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("dashboards.dialog.cancel")}
-          </button>
-          <button
+          <Button onClick={onClose}>{t("dashboards.dialog.cancel")}</Button>
+          <Button
+            variant="primary"
             type="submit"
             form={`${fieldId}-form`}
-            className="button button--primary"
             disabled={save.isPending}
           >
             {t("sharing.save")}
-          </button>
+          </Button>
         </>
       }
     >
@@ -178,14 +178,14 @@ export function ExpiryDialog({
               {problem}
             </p>
           )}
-          <p className="field__hint" id={hintId}>
+          <Hint id={hintId}>
             {latest === undefined || maxDays === undefined
               ? t("sharing.expiry.hintPlain")
               : t("sharing.expiry.hint", {
                   date: dateText(latest, language, timeZone),
                   duration: durationText(t, maxDays * DAY_MS),
                 })}
-          </p>
+          </Hint>
         </div>
       </form>
     </Dialog>

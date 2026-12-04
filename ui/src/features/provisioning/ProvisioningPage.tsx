@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { useState } from "react";
 import type { Provisioned, ResourceKind } from "../../api/generated/shapes";
+import { Badge } from "../../components/Badge";
+import { Button, buttonClass } from "../../components/Button";
 import { FigureTile, FigureTiles } from "../../components/FigureTile";
 import { Icon } from "../../components/Icon";
 import { Select } from "../../components/Select";
@@ -249,7 +251,7 @@ kalzit provision plan ./kalzit-config --server ${server}`}
                   const kind = driftOf(record) ?? "drifted";
                   return (
                     <li key={`${record.kind}:${record.uid}`} className="prov-drift__item">
-                      <span className="admin-badge">{t(DRIFT_LABEL[kind])}</span>
+                      <Badge>{t(DRIFT_LABEL[kind])}</Badge>
                       <div className="prov-drift__text">
                         <span className="prov-drift__name">
                           {t(KIND_NAME[record.kind])}{" "}
@@ -265,7 +267,7 @@ kalzit provision plan ./kalzit-config --server ${server}`}
                       {record.missing ? null : (
                         <Link
                           {...resourceLink(record)}
-                          className="button button--ghost button--small"
+                          className={buttonClass({ variant: "ghost", size: "small" })}
                         >
                           {t("provisioning.open")}
                         </Link>
@@ -417,21 +419,21 @@ kalzit provision plan ./kalzit-config --server ${server}`}
                           {state === null ? (
                             t("provisioning.list.inSync")
                           ) : (
-                            <span className="admin-badge">{t(DRIFT_LABEL[state])}</span>
+                            <Badge>{t(DRIFT_LABEL[state])}</Badge>
                           )}
                         </td>
                         <td className="prov-actions" {...STACK_ROLES.cell}>
                           {state === null && access.has("provisioning:write") ? (
-                            <button
-                              type="button"
-                              className="button button--ghost button--small"
+                            <Button
+                              variant="ghost"
+                              size="small"
                               aria-label={t("provisioning.unlock.buttonNamed", {
                                 name: named(record),
                               })}
                               onClick={() => setUnlocking(record)}
                             >
                               {t("provisioning.unlock.button")}
-                            </button>
+                            </Button>
                           ) : null}
                         </td>
                       </tr>

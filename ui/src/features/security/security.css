@@ -234,39 +234,26 @@
     font-size: var(--font-size-sm);
   }
 
+  .security-row__managed {
+    display: block;
+    margin-block-start: var(--space-2);
+  }
+
   .security-row__mono {
     font-family: var(--font-mono);
     font-variant-ligatures: none;
   }
 
-  /* A card's title line (frame 4A): the name, and on the right a quiet chip with its state. */
-  .security-card__head {
+  /*
+   * The button of a step before the dialog's own form (confirming the password first, signing in
+   * again): at the end of the line, as in a dialog's footer.
+   */
+  .security-step__actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2) var(--space-3);
-    padding: var(--space-3) var(--space-4);
-  }
-
-  .security-card__title {
-    flex: 1;
-    margin: 0;
-    font-size: var(--font-size-md);
-    font-weight: var(--font-weight-semibold);
-  }
-
-  .security-chip {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: var(--space-1);
-    padding: var(--space-half) var(--space-2);
-    border: var(--border-width) solid var(--border);
-    border-radius: var(--radius-pill);
-    background: var(--bg-surface);
-    color: var(--text-muted);
-    font-size: var(--font-size-xs);
-    white-space: nowrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
   }
 
   .security-count {
@@ -469,6 +456,14 @@
     display: grid;
     gap: var(--space-3);
     min-width: 0;
+  }
+
+  /*
+   * The cards are narrow: a row's text gives way to half a row's usual minimum, so a button stays
+   * at the row's end, while a wide badge ("Managed by ...") still wraps below the text on a phone.
+   */
+  .security-layout .list__main {
+    flex-basis: calc(var(--size-row-main-min) / 2);
   }
 
   .sign-ins-card {

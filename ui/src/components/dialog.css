@@ -1,0 +1,84 @@
+/*
+ * Dialogs (Dialog.tsx): a raised box over a dimmed page with a title line and its close button,
+ * the body, and the buttons in a bar at the bottom (boards `Access084.dc.html`, frame 4, and
+ * `Sharing.dc.html`). The one place their look is defined (kit.test.ts, "keeps the kit in its own
+ * files").
+ */
+@layer components {
+  .dialog-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-dialog);
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+    background: var(--shadow-color);
+  }
+
+  .dialog {
+    display: flex;
+    flex-direction: column;
+    width: min(var(--size-dialog-sm), 100%);
+    max-height: calc(100dvh - var(--space-8));
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+    box-shadow: var(--shadow-menu);
+  }
+
+  .dialog.dialog--medium {
+    width: min(var(--size-dialog-md), 100%);
+  }
+
+  .dialog.dialog--large {
+    width: min(var(--size-dialog-lg), 100%);
+  }
+
+  .dialog__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5) var(--space-2);
+  }
+
+  .dialog__title {
+    min-width: 0;
+    font-size: var(--font-size-lg);
+    overflow-wrap: anywhere;
+  }
+
+  .dialog__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    padding: var(--space-2) var(--space-5) var(--space-4);
+    overflow: auto;
+  }
+
+  /* A form around body and footer adds no box of its own. */
+  .dialog__form {
+    display: contents;
+  }
+
+  /* A select in a narrow dialog shrinks with it instead of pushing the body wider. */
+  .dialog__body .select {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* The question of a confirmation, a short explanation. */
+  .dialog__text {
+    color: var(--text-muted);
+  }
+
+  .dialog__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-5) var(--space-4);
+    border-top: var(--border-width) solid var(--border);
+  }
+}

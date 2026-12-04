@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
 import { isComposingKey } from "../../lib/ime";
@@ -171,9 +172,7 @@ export function RecipientsField({
             </option>
           ))}
         </datalist>
-        <button type="button" className="button button--secondary" onClick={submit}>
-          {t("reports.recipients.addButton")}
-        </button>
+        <Button onClick={submit}>{t("reports.recipients.addButton")}</Button>
       </div>
       {shownError === undefined ? null : (
         <p className="field__error" id={`${id}-error`} role="alert">

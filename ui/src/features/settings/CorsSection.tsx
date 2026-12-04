@@ -1,4 +1,6 @@
 import { useId, useState } from "react";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
 import { Icon } from "../../components/Icon";
 import { Select } from "../../components/Select";
 import { useI18n } from "../../i18n/i18n";
@@ -56,7 +58,7 @@ export function CorsSection() {
   return (
     <div className="s75-wrap">
       <div className="s75-split">
-        <div className="settings-card">
+        <Card>
           <PlainRow setting={byKey.get("cors.enabled")} changes={changes} />
           <EntriesRow
             setting={byKey.get("cors.allowed_origins")}
@@ -82,7 +84,7 @@ export function CorsSection() {
           />
           <PlainRow setting={byKey.get("cors.max_age_secs")} changes={changes} />
           <RowsConflict changes={changes} />
-        </div>
+        </Card>
         <OriginCheck settings={current} />
       </div>
     </div>
@@ -185,9 +187,9 @@ function OriginCheck({ settings }: { settings: CorsSettings }) {
         </Select>
       </div>
       <div>
-        <button type="submit" className="button button--secondary" disabled={origin.trim() === ""}>
+        <Button type="submit" disabled={origin.trim() === ""}>
           {t("admin.updates.step.verify")}
-        </button>
+        </Button>
       </div>
       <div role="status" aria-live="polite">
         {answer === null ? null : answer.allowed ? (

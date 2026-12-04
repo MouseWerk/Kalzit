@@ -3,6 +3,7 @@ import { type FormEvent, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
 import { trimWhitespace } from "../../../auth/validation";
 import { Button } from "../../../components/Button";
+import { Notice } from "../../../components/Notice";
 import { TextField } from "../../../components/TextField";
 import { useI18n } from "../../../i18n/i18n";
 import { type ErrorTexts, errorText } from "../errors";
@@ -78,31 +79,37 @@ export function NameDialog({
   }
 
   return (
-    <Dialog open={open} title={title} onClose={close} initialFocus={inputRef}>
-      <form className="form" noValidate onSubmit={submit}>
-        <TextField
-          ref={inputRef}
-          label={label}
-          value={name}
-          autoComplete="off"
-          onValueChange={(value) => {
-            setName(value);
-            setFieldError(undefined);
-          }}
-          error={fieldError}
-        />
-        {save.error === null || nameProblem ? null : (
-          <p className="admin-error" role="alert">
-            {errorText(t, save.error, errors)}
-          </p>
-        )}
-        <div className="admin-dialog__footer">
+    <Dialog
+      open={open}
+      title={title}
+      onClose={close}
+      initialFocus={inputRef}
+      onSubmit={submit}
+      footer={
+        <>
           <Button onClick={close}>{t("admin.common.cancel")}</Button>
           <Button type="submit" variant="primary" aria-disabled={save.isPending}>
             {submitLabel}
           </Button>
-        </div>
-      </form>
+        </>
+      }
+    >
+      <TextField
+        ref={inputRef}
+        label={label}
+        value={name}
+        autoComplete="off"
+        onValueChange={(value) => {
+          setName(value);
+          setFieldError(undefined);
+        }}
+        error={fieldError}
+      />
+      {save.error === null || nameProblem ? null : (
+        <Notice tone="danger" role="alert">
+          {errorText(t, save.error, errors)}
+        </Notice>
+      )}
     </Dialog>
   );
 }

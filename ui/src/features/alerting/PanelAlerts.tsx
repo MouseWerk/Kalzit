@@ -275,11 +275,6 @@ export function PanelAlertBadge({ rules, title }: { rules: readonly BadgeRule[];
         open={open}
         title={t("alerting.badge.title", { panel: title })}
         onClose={() => setOpen(false)}
-        footer={
-          <button type="button" className="button button--secondary" onClick={() => setOpen(false)}>
-            {t("alerting.badge.close")}
-          </button>
-        }
       >
         <ul className="alert-badge-list">
           {sortRules(rules).map((rule) => (

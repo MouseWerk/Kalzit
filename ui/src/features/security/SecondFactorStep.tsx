@@ -9,6 +9,8 @@ import {
   AccessSteps,
 } from "../../auth/AccessLayout";
 import { PasswordField } from "../../auth/PasswordField";
+import { Button } from "../../components/Button";
+import { Hint } from "../../components/Hint";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
 import { errorText } from "../admin/errors";
@@ -100,20 +102,12 @@ export function SecondFactorStep({
         status
         action={
           <>
-            <button
-              type="button"
-              className="button button--secondary"
-              onClick={() => onSignedIn(afterRecovery.me, "/settings/account-security")}
-            >
+            <Button onClick={() => onSignedIn(afterRecovery.me, "/settings/account-security")}>
               {t("security.signIn.newCodes")}
-            </button>
-            <button
-              type="button"
-              className="button button--secondary"
-              onClick={() => onSignedIn(afterRecovery.me)}
-            >
+            </Button>
+            <Button onClick={() => onSignedIn(afterRecovery.me)}>
               {t("security.signIn.later")}
-            </button>
+            </Button>
           </>
         }
       />
@@ -228,14 +222,16 @@ export function LinkPasswordStep({
           error={error}
           readOnly={busy}
         />
-        <button
+        <Button
+          variant="primary"
+          block
+          className="access__submit"
           type="submit"
-          className="button button--primary button--block access__submit"
           aria-disabled={busy}
         >
           {busy ? <Icon name="refresh" className="icon--busy" /> : null}
           {t("security.linkPassword.submit")}
-        </button>
+        </Button>
       </form>
     </>
   );
@@ -455,19 +451,12 @@ export function SecondFactorSetup({
                 </button>
               ))}
             </div>
-            <p className="field__hint">{t("security.setup.later")}</p>
+            <Hint>{t("security.setup.later")}</Hint>
             <div className="access__foot access__foot--steps">
-              <button type="button" className="button button--secondary" onClick={onSignOut}>
-                {t("security.signIn.signOut")}
-              </button>
-              <button
-                type="button"
-                className="button button--primary"
-                aria-disabled={busy}
-                onClick={() => void next()}
-              >
+              <Button onClick={onSignOut}>{t("security.signIn.signOut")}</Button>
+              <Button variant="primary" aria-disabled={busy} onClick={() => void next()}>
                 {t("security.setup.next")}
-              </button>
+              </Button>
             </div>
           </>
         ) : null}
@@ -496,12 +485,10 @@ export function SecondFactorSetup({
               onComplete={(digits) => void finish({ method: "totp", code: digits })}
             />
             <div className="access__foot access__foot--steps">
-              <button type="button" className="button button--secondary" onClick={() => setStep(1)}>
-                {t("security.setup.back")}
-              </button>
-              <button type="submit" className="button button--primary" aria-disabled={busy}>
+              <Button onClick={() => setStep(1)}>{t("security.setup.back")}</Button>
+              <Button variant="primary" type="submit" aria-disabled={busy}>
                 {t("security.setup.check")}
-              </button>
+              </Button>
             </div>
           </form>
         ) : null}
@@ -509,18 +496,15 @@ export function SecondFactorSetup({
           <div className="factor">
             <p>{t("security.setup.passkeyLead")}</p>
             <div className="access__foot access__foot--steps">
-              <button type="button" className="button button--secondary" onClick={() => setStep(1)}>
-                {t("security.setup.back")}
-              </button>
-              <button
-                type="button"
-                className="button button--primary"
+              <Button onClick={() => setStep(1)}>{t("security.setup.back")}</Button>
+              <Button
+                variant="primary"
                 aria-disabled={busy}
                 onClick={() => void createPasskeyNow()}
               >
                 <Icon name="passkey" />
                 {busy ? t("security.setup.passkeyCreating") : t("security.setup.passkeyStart")}
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
@@ -531,9 +515,9 @@ export function SecondFactorSetup({
             saved={saved}
             onSavedChange={setSaved}
           >
-            <button
-              type="button"
-              className="button button--primary button--block"
+            <Button
+              variant="primary"
+              block
               aria-disabled={!saved}
               onClick={() => {
                 if (saved) {
@@ -542,7 +526,7 @@ export function SecondFactorSetup({
               }}
             >
               {t("security.setup.done")}
-            </button>
+            </Button>
           </RecoveryCodesPanel>
         ) : null}
       </div>

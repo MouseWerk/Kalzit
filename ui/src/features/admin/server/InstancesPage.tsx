@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Badge } from "../../../components/Badge";
 import { type MessageKey, useI18n } from "../../../i18n/i18n";
 import { formatDateTime } from "../components/format";
 import { LoadState, Section } from "../components/Section";
@@ -146,12 +147,8 @@ function Table({ data }: { data: ClusterView }) {
                 <td>
                   <div className="instances__server">
                     <span className="updates-strong">{instance.host}</span>
-                    {instance.leader ? (
-                      <span className="admin-badge">{t("admin.instances.badge.leader")}</span>
-                    ) : null}
-                    {instance.current ? (
-                      <span className="admin-badge">{t("admin.instances.badge.current")}</span>
-                    ) : null}
+                    {instance.leader ? <Badge>{t("admin.instances.badge.leader")}</Badge> : null}
+                    {instance.current ? <Badge>{t("admin.instances.badge.current")}</Badge> : null}
                   </div>
                   <div className="updates-mono updates-muted" title={instance.id}>
                     {instance.id.slice(0, 8)}

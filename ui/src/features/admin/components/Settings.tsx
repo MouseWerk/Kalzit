@@ -1,6 +1,7 @@
 import { type QueryKey, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
+import { Button } from "../../../components/Button";
 import { useI18n } from "../../../i18n/i18n";
 import { rangeLabel } from "../../dashboards/rangeLabel";
 import type { TextRange } from "../../dashboards/timeRange";
@@ -272,17 +273,12 @@ export function ConflictDialog({
       initialFocus={keepRef}
       footer={
         <>
-          <button
-            ref={keepRef}
-            type="button"
-            className="button button--secondary"
-            onClick={onKeepStored}
-          >
+          <Button ref={keepRef} onClick={onKeepStored}>
             {t("admin.conflict.keepStored")}
-          </button>
-          <button type="button" className="button button--primary" onClick={onOverwrite}>
+          </Button>
+          <Button variant="primary" onClick={onOverwrite}>
             {t("admin.conflict.overwrite")}
-          </button>
+          </Button>
         </>
       }
     >

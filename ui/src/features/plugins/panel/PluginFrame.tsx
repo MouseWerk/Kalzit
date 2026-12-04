@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useId, useRef, useState } from "react";
+import { Button } from "../../../components/Button";
 import { Icon } from "../../../components/Icon";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { type PanelHost, usePanelHost } from "../../../panels/host";
@@ -87,9 +88,9 @@ function FrameError({ failure, onRetry }: { failure: Failure; onRetry: () => voi
           ? t("panelPlugins.error.timeout", { seconds: READY_TIMEOUT_MS / 1000 })
           : t("panelPlugins.error.navigated")}
       </span>
-      <button type="button" className="button button--secondary button--small" onClick={onRetry}>
+      <Button size="small" onClick={onRetry}>
         {t("panelPlugins.error.retry")}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -412,17 +413,12 @@ function LinkDialog({
       describedBy={textId}
       actions={
         <>
-          <button
-            type="button"
-            className="button button--secondary"
-            onClick={onClose}
-            data-autofocus
-          >
+          <Button onClick={onClose} data-autofocus>
             {t("panelPlugins.link.cancel")}
-          </button>
-          <button type="button" className="button button--primary" onClick={onOpen}>
+          </Button>
+          <Button variant="primary" onClick={onOpen}>
             {t("panelPlugins.link.open")}
-          </button>
+          </Button>
         </>
       }
     >

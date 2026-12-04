@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Provisioned, ResourceKind } from "../../api/generated/shapes";
+import { Button, buttonClass } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { useEscapeLayer } from "../../lib/layers";
@@ -173,19 +174,21 @@ export function ManagedBadge({
           ) : null}
           <div className="managed__actions">
             {!unlocked && permissions.has("provisioning:write") ? (
-              <button
-                type="button"
-                className="button button--secondary button--small"
+              <Button
+                size="small"
                 onClick={() => {
                   setOpen(false);
                   setUnlocking(true);
                 }}
               >
                 {t("provisioning.unlock.button")}
-              </button>
+              </Button>
             ) : null}
             {permissions.has("provisioning:read") ? (
-              <Link to="/admin/provisioning" className="button button--ghost button--small">
+              <Link
+                to="/admin/provisioning"
+                className={buttonClass({ variant: "ghost", size: "small" })}
+              >
                 {t("provisioning.popover.page")}
               </Link>
             ) : null}
@@ -233,22 +236,12 @@ export function UnlockDialog({
       onClose={onClose}
       actions={
         <>
-          <button
-            type="button"
-            className="button button--secondary"
-            onClick={onClose}
-            data-autofocus
-          >
+          <Button onClick={onClose} data-autofocus>
             {t("dashboards.dialog.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--danger"
-            disabled={unlock.isPending}
-            onClick={() => unlock.mutate()}
-          >
+          </Button>
+          <Button variant="danger" disabled={unlock.isPending} onClick={() => unlock.mutate()}>
             {t("provisioning.unlock.confirm")}
-          </button>
+          </Button>
         </>
       }
     >

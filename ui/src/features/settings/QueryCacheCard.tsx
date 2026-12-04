@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
 import { useI18n } from "../../i18n/i18n";
 import { formatBytes } from "../../lib/bytes";
 import { LoadState } from "../admin/components/Section";
@@ -36,7 +38,7 @@ export function QueryCacheCard() {
     }
   }
   return (
-    <div className="settings-card">
+    <Card>
       <div className="settings-row">
         <div className="settings-row__text">
           <h3 className="settings-row__title">{t("settings.queryCache.title")}</h3>
@@ -54,16 +56,14 @@ export function QueryCacheCard() {
           )}
         </div>
         <div className="settings-row__control">
-          <button
-            type="button"
-            className="button button--secondary"
+          <Button
             disabled={data === undefined || data.entries === 0 || clear.isPending}
             onClick={() => clear.mutate()}
           >
             {t("settings.queryCache.clear")}
-          </button>
+          </Button>
         </div>
       </div>
-    </div>
+    </Card>
   );
 }

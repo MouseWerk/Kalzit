@@ -440,7 +440,6 @@
   "alerting.badge.instanceFiring": "{who} = {value} ({condition}) since {since}",
   "alerting.badge.history": "History",
   "alerting.badge.open": "Open rule",
-  "alerting.badge.close": "Close",
   "alerting.badge.hint": "The threshold is dashed and the time a rule fired is a quiet area in the chart. Both can be hidden in the panel menu.",
   "alerting.badge.firedSpan": "{name} fired",
   "alerting.reason.alerts.datasource_not_opted_in": "The data source is not opted in to alerting.",

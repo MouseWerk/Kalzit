@@ -2,8 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
+import { Badge } from "../../../components/Badge";
+import { Button, buttonClass } from "../../../components/Button";
+import { Field, Input } from "../../../components/Field";
 import { FigureTile, FigureTiles } from "../../../components/FigureTile";
+import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
+import { Notice } from "../../../components/Notice";
 import { TextField } from "../../../components/TextField";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { basePath } from "../../../lib/basePath";
@@ -88,10 +93,10 @@ export function ServiceAccountsPage() {
       lead="admin.serviceAccounts.lead"
       allowed={allowedWhen(access, canManage)}
       actions={
-        <button type="button" className="button button--primary" onClick={() => setCreating(true)}>
+        <Button variant="primary" onClick={() => setCreating(true)}>
           <Icon name="plus" />
           {t("admin.serviceAccounts.create")}
-        </button>
+        </Button>
       }
     >
       {list.items === undefined ? (
@@ -127,9 +132,7 @@ export function ServiceAccountsPage() {
                       <Icon name="robot" />
                       {account.name}
                     </button>
-                    {account.disabled ? (
-                      <span className="admin-badge">{t("admin.serviceAccounts.disabled")}</span>
-                    ) : null}
+                    {account.disabled ? <Badge>{t("admin.serviceAccounts.disabled")}</Badge> : null}
                   </td>
                   <td>{roleLabel(t, account.role, roles.data)}</td>
                   <td>
@@ -144,14 +147,9 @@ export function ServiceAccountsPage() {
         </div>
       )}
       {list.hasMore ? (
-        <button
-          type="button"
-          className="button button--secondary"
-          aria-disabled={list.loadingMore}
-          onClick={list.loadMore}
-        >
+        <Button aria-disabled={list.loadingMore} onClick={list.loadMore}>
           {t("admin.common.showMore")}
-        </button>
+        </Button>
       ) : null}
       <div className="admin-sa-grid">
         {selected === null ? null : (
@@ -187,9 +185,7 @@ function TokenCount({ t, account, now }: { t: Translate; account: ServiceAccount
     <span className="admin-table__inline">
       {t("admin.serviceAccounts.activeTokens", { count: account.activeTokens })}
       {days !== null && days <= EXPIRY_WARNING_DAYS ? (
-        <span className="admin-badge">
-          {t("admin.serviceAccounts.expiresInDays", { count: days })}
-        </span>
+        <Badge>{t("admin.serviceAccounts.expiresInDays", { count: days })}</Badge>
       ) : null}
     </span>
   );
@@ -294,14 +290,9 @@ function AccountDetail({
             <p className="admin-sa-hint">{account.description}</p>
           )}
         </div>
-        <button
-          type="button"
-          className="button button--ghost button--small"
-          aria-label={t("admin.common.close")}
-          onClick={onClose}
-        >
+        <Button variant="ghost" size="small" aria-label={t("admin.common.close")} onClick={onClose}>
           <Icon name="close" />
-        </button>
+        </Button>
       </div>
       <div className="admin-sa-card__row">
         <div className="admin-sa-card__title">
@@ -326,23 +317,19 @@ function AccountDetail({
             }
           />
         ) : (
-          <span className="admin-badge" title={t("admin.members.aboveYou")}>
+          <Badge title={t("admin.members.aboveYou")}>
             {roleLabel(t, account.role, roles.data)}
-          </span>
+          </Badge>
         )}
       </div>
       <div className="admin-sa-card__tokens">
         <div className="admin-sa-card__row admin-sa-card__row--plain">
           <h3>{t("admin.serviceAccounts.tokens")}</h3>
           {canAct ? (
-            <button
-              type="button"
-              className="button button--secondary button--small"
-              onClick={() => setCreatingToken(true)}
-            >
+            <Button size="small" onClick={() => setCreatingToken(true)}>
               <Icon name="plus" />
               {t("admin.serviceAccounts.createToken")}
-            </button>
+            </Button>
           ) : null}
         </div>
         {account.tokens.length === 0 ? (
@@ -412,9 +399,10 @@ function AccountDetail({
                       </td>
                       <td className="admin-table__actions">
                         {canAct ? (
-                          <button
-                            type="button"
-                            className="button button--ghost button--small admin-danger-text"
+                          <Button
+                            variant="ghost-danger"
+                            size="small"
+                            className="admin-danger-text"
                             aria-label={t("admin.serviceAccounts.revokeNamed", {
                               name: token.name,
                             })}
@@ -424,7 +412,7 @@ function AccountDetail({
                             }}
                           >
                             {t("admin.serviceAccounts.revoke")}
-                          </button>
+                          </Button>
                         ) : null}
                       </td>
                     </tr>
@@ -437,7 +425,7 @@ function AccountDetail({
       </div>
       <div className="admin-sa-card__row admin-sa-card__row--plain">
         {access.has("audit:read") ? (
-          <Link to="/admin/audit" className="button button--ghost button--small">
+          <Link to="/admin/audit" className={buttonClass({ variant: "ghost", size: "small" })}>
             <Icon name="log" />
             {t("admin.serviceAccounts.auditLink")}
           </Link>
@@ -446,9 +434,9 @@ function AccountDetail({
         )}
         {canAct ? (
           <div className="admin-row__actions">
-            <button
-              type="button"
-              className="button button--ghost button--small"
+            <Button
+              variant="ghost"
+              size="small"
               aria-disabled={update.isPending}
               onClick={() => {
                 if (!update.isPending) {
@@ -460,17 +448,18 @@ function AccountDetail({
               {t(
                 account.disabled ? "admin.serviceAccounts.enable" : "admin.serviceAccounts.disable",
               )}
-            </button>
-            <button
-              type="button"
-              className="button button--ghost button--small admin-danger-text"
+            </Button>
+            <Button
+              variant="ghost-danger"
+              size="small"
+              className="admin-danger-text"
               onClick={() => {
                 remove.reset();
                 setDeleting(true);
               }}
             >
               {t("admin.common.deleteAsk")}
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>
@@ -574,56 +563,60 @@ function CreateAccountDialog({
       : errorMessage(t, create.error);
 
   return (
-    <Dialog open title={t("admin.serviceAccounts.create")} onClose={onClose} initialFocus={nameRef}>
-      <form className="form" noValidate onSubmit={onSubmit}>
-        <TextField
-          ref={nameRef}
-          label={t("admin.serviceAccounts.name")}
-          hint={t("admin.serviceAccounts.nameHint")}
-          mono
-          autoComplete="off"
-          spellCheck={false}
-          value={name}
-          onValueChange={(value) => {
-            setName(value);
-            setNameError(undefined);
-          }}
-          error={nameError}
-        />
-        <TextField
-          label={t("admin.serviceAccounts.description")}
-          autoComplete="off"
-          value={description}
-          onValueChange={setDescription}
-        />
-        <div className="field">
-          <label className="field__label" htmlFor={roleId}>
-            {t("admin.serviceAccounts.role")}
-          </label>
-          <p className="field__hint">{t("admin.serviceAccounts.roleHint")}</p>
-          <RoleSelect
-            id={roleId}
-            value={role}
-            roles={roles.data}
-            access={access}
-            exclude={["owner"]}
-            onChange={setRole}
-          />
-        </div>
-        {formError === null ? null : (
-          <p className="admin-error" role="alert">
-            {formError}
-          </p>
-        )}
-        <div className="admin-dialog__footer">
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("admin.common.cancel")}
-          </button>
-          <button type="submit" className="button button--primary" aria-disabled={create.isPending}>
+    <Dialog
+      open
+      title={t("admin.serviceAccounts.create")}
+      onClose={onClose}
+      initialFocus={nameRef}
+      onSubmit={onSubmit}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
+          <Button variant="primary" type="submit" aria-disabled={create.isPending}>
             {t("admin.serviceAccounts.createSubmit")}
-          </button>
-        </div>
-      </form>
+          </Button>
+        </>
+      }
+    >
+      <TextField
+        ref={nameRef}
+        label={t("admin.serviceAccounts.name")}
+        hint={t("admin.serviceAccounts.nameHint")}
+        mono
+        autoComplete="off"
+        spellCheck={false}
+        value={name}
+        onValueChange={(value) => {
+          setName(value);
+          setNameError(undefined);
+        }}
+        error={nameError}
+      />
+      <TextField
+        label={t("admin.serviceAccounts.description")}
+        autoComplete="off"
+        value={description}
+        onValueChange={setDescription}
+      />
+      <div className="field">
+        <label className="field__label" htmlFor={roleId}>
+          {t("admin.serviceAccounts.role")}
+        </label>
+        <Hint>{t("admin.serviceAccounts.roleHint")}</Hint>
+        <RoleSelect
+          id={roleId}
+          value={role}
+          roles={roles.data}
+          access={access}
+          exclude={["owner"]}
+          onChange={setRole}
+        />
+      </div>
+      {formError === null ? null : (
+        <Notice tone="danger" role="alert">
+          {formError}
+        </Notice>
+      )}
     </Dialog>
   );
 }
@@ -727,102 +720,94 @@ function CreateTokenDialog({
       title={t("admin.serviceAccounts.tokenFor", { name: account.name })}
       onClose={onClose}
       initialFocus={nameRef}
-    >
-      <form className="form" noValidate onSubmit={onSubmit}>
-        <TextField
-          ref={nameRef}
-          label={t("admin.serviceAccounts.tokenName")}
-          autoComplete="off"
-          value={name}
-          onValueChange={(value) => {
-            setName(value);
-            setNameError(undefined);
-          }}
-          error={nameError}
-        />
-        <fieldset className="admin-sa-expiry">
-          <legend className="field__label" id={expiryId}>
-            {t("admin.serviceAccounts.expiresAfter")}
-          </legend>
-          <div className="admin-segmented">
-            {choices.map((option) => (
-              <label key={option.value} className="admin-segmented__option">
-                <input
-                  type="radio"
-                  name={expiryId}
-                  className="visually-hidden"
-                  checked={choice === option.value}
-                  onChange={() => setChoice(option.value)}
-                />
-                {option.label}
-              </label>
-            ))}
-          </div>
-          {choice === "date" ? (
-            <div className="field">
-              <label className="field__label" htmlFor={dateId}>
-                {t("admin.serviceAccounts.expiryDate")}
-              </label>
-              <input
-                id={dateId}
-                type="date"
-                className="input"
-                min={isoDate(now + DAY_MS)}
-                max={isoDate(now + (MAX_TOKEN_DAYS - 1) * DAY_MS)}
-                value={date}
-                onChange={(event) => setDate(event.currentTarget.value)}
-              />
-            </div>
-          ) : null}
-          <p className="field__hint">
-            {expiryValid && expiresAt !== undefined
-              ? t("admin.serviceAccounts.expiresOn", {
-                  date: formatDateTime(expiresAt, language, timeZone),
-                })
-              : t("admin.serviceAccounts.expiryRule")}
-          </p>
-        </fieldset>
-        <div className="field">
-          <label className="field__label" htmlFor={ipsId}>
-            {t("admin.serviceAccounts.allowedIpsOptional")}
-          </label>
-          <textarea
-            id={ipsId}
-            className="input admin-textarea admin-table__mono"
-            rows={3}
-            spellCheck={false}
-            value={ips}
-            aria-invalid={ipError === undefined ? undefined : true}
-            aria-describedby={`${ipsId}-hint${ipError === undefined ? "" : ` ${ipsId}-error`}`}
-            onChange={(event) => setIps(event.currentTarget.value)}
-          />
-          {ipError === undefined ? null : (
-            <p className="field__error" id={`${ipsId}-error`} role="alert">
-              {ipError}
-            </p>
-          )}
-          <p className="field__hint" id={`${ipsId}-hint`}>
-            {t("admin.serviceAccounts.allowedIpsHint")}
-          </p>
-        </div>
-        {formError === null ? null : (
-          <p className="admin-error" role="alert">
-            {formError}
-          </p>
-        )}
-        <div className="admin-dialog__footer">
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("admin.common.cancel")}
-          </button>
-          <button
+      onSubmit={onSubmit}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
+          <Button
+            variant="primary"
             type="submit"
-            className="button button--primary"
             aria-disabled={create.isPending || !allowList.ok || !expiryValid}
           >
             {t("admin.serviceAccounts.createToken")}
-          </button>
+          </Button>
+        </>
+      }
+    >
+      <TextField
+        ref={nameRef}
+        label={t("admin.serviceAccounts.tokenName")}
+        autoComplete="off"
+        value={name}
+        onValueChange={(value) => {
+          setName(value);
+          setNameError(undefined);
+        }}
+        error={nameError}
+      />
+      <fieldset className="admin-sa-expiry">
+        <legend className="field__label" id={expiryId}>
+          {t("admin.serviceAccounts.expiresAfter")}
+        </legend>
+        <div className="admin-segmented">
+          {choices.map((option) => (
+            <label key={option.value} className="admin-segmented__option">
+              <input
+                type="radio"
+                name={expiryId}
+                className="visually-hidden"
+                checked={choice === option.value}
+                onChange={() => setChoice(option.value)}
+              />
+              {option.label}
+            </label>
+          ))}
         </div>
-      </form>
+        {choice === "date" ? (
+          <Field id={dateId} label={t("admin.serviceAccounts.expiryDate")}>
+            <Input
+              type="date"
+              min={isoDate(now + DAY_MS)}
+              max={isoDate(now + (MAX_TOKEN_DAYS - 1) * DAY_MS)}
+              value={date}
+              onChange={(event) => setDate(event.currentTarget.value)}
+            />
+          </Field>
+        ) : null}
+        <Hint>
+          {expiryValid && expiresAt !== undefined
+            ? t("admin.serviceAccounts.expiresOn", {
+                date: formatDateTime(expiresAt, language, timeZone),
+              })
+            : t("admin.serviceAccounts.expiryRule")}
+        </Hint>
+      </fieldset>
+      <div className="field">
+        <label className="field__label" htmlFor={ipsId}>
+          {t("admin.serviceAccounts.allowedIpsOptional")}
+        </label>
+        <textarea
+          id={ipsId}
+          className="input admin-textarea admin-table__mono"
+          rows={3}
+          spellCheck={false}
+          value={ips}
+          aria-invalid={ipError === undefined ? undefined : true}
+          aria-describedby={`${ipsId}-hint${ipError === undefined ? "" : ` ${ipsId}-error`}`}
+          onChange={(event) => setIps(event.currentTarget.value)}
+        />
+        {ipError === undefined ? null : (
+          <p className="field__error" id={`${ipsId}-error`} role="alert">
+            {ipError}
+          </p>
+        )}
+        <Hint id={`${ipsId}-hint`}>{t("admin.serviceAccounts.allowedIpsHint")}</Hint>
+      </div>
+      {formError === null ? null : (
+        <Notice tone="danger" role="alert">
+          {formError}
+        </Notice>
+      )}
     </Dialog>
   );
 }
@@ -853,9 +838,8 @@ function TokenShownDialog({ created, onClose }: { created: CreatedToken; onClose
       title={t("admin.serviceAccounts.shownTitle")}
       onClose={onClose}
       footer={
-        <button
-          type="button"
-          className="button button--primary"
+        <Button
+          variant="primary"
           aria-disabled={!saved}
           onClick={() => {
             if (saved) {
@@ -864,7 +848,7 @@ function TokenShownDialog({ created, onClose }: { created: CreatedToken; onClose
           }}
         >
           {t("admin.serviceAccounts.done")}
-        </button>
+        </Button>
       }
     >
       <div className="notice">
@@ -879,13 +863,9 @@ function TokenShownDialog({ created, onClose }: { created: CreatedToken; onClose
           <span className="admin-sa-secret__text" translate="no">
             {created.token}
           </span>
-          <button
-            type="button"
-            className="button button--ghost button--small"
-            onClick={() => void copy()}
-          >
+          <Button variant="ghost" size="small" onClick={() => void copy()}>
             {t("admin.serviceAccounts.copy")}
-          </button>
+          </Button>
         </div>
         <p className="visually-hidden" role="status">
           {copied ? t("admin.serviceAccounts.copied") : ""}
@@ -1030,15 +1010,15 @@ function ScimCard({ orgId }: { orgId: string }) {
                 <span className="admin-sa-secret__text" translate="no">
                   {status.endpoint}
                 </span>
-                <button
-                  type="button"
-                  className="button button--ghost button--small"
+                <Button
+                  variant="ghost"
+                  size="small"
                   aria-label={t("admin.serviceAccounts.scimCopyEndpoint")}
                   onClick={() => void copyEndpoint(status.endpoint)}
                 >
                   <Icon name="copy" />
                   {t("admin.serviceAccounts.copy")}
-                </button>
+                </Button>
               </div>
               <p className="visually-hidden" role="status">
                 {copied ? t("admin.serviceAccounts.copied") : ""}
@@ -1047,9 +1027,8 @@ function ScimCard({ orgId }: { orgId: string }) {
             {token === null ? (
               <div className="admin-sa-card__row admin-sa-card__row--plain admin-sa-card__row--flush">
                 <p className="admin-empty">{t("admin.serviceAccounts.scimNone")}</p>
-                <button
-                  type="button"
-                  className="button button--secondary button--small"
+                <Button
+                  size="small"
                   aria-disabled={create.isPending}
                   onClick={() => {
                     if (!create.isPending) {
@@ -1058,13 +1037,13 @@ function ScimCard({ orgId }: { orgId: string }) {
                   }}
                 >
                   {t("admin.serviceAccounts.createToken")}
-                </button>
+                </Button>
               </div>
             ) : (
               <div className="admin-sa-scim">
                 <div className="admin-table__inline">
                   <span className="admin-table__mono" translate="no">{`${token.prefix}…`}</span>
-                  <span className="admin-badge">{t("admin.serviceAccounts.onlyToken")}</span>
+                  <Badge>{t("admin.serviceAccounts.onlyToken")}</Badge>
                 </div>
                 <p className="admin-sa-hint">
                   {t(
@@ -1081,26 +1060,26 @@ function ScimCard({ orgId }: { orgId: string }) {
                   )}
                 </p>
                 <div className="admin-row__actions">
-                  <button
-                    type="button"
-                    className="button button--secondary button--small"
+                  <Button
+                    size="small"
                     onClick={() => {
                       create.reset();
                       setAsking("replace");
                     }}
                   >
                     {t("admin.serviceAccounts.scimNew")}
-                  </button>
-                  <button
-                    type="button"
-                    className="button button--ghost button--small admin-danger-text"
+                  </Button>
+                  <Button
+                    variant="ghost-danger"
+                    size="small"
+                    className="admin-danger-text"
                     onClick={() => {
                       revoke.reset();
                       setAsking("revoke");
                     }}
                   >
                     {t("admin.serviceAccounts.revoke")}
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -1137,15 +1116,15 @@ function ScimCard({ orgId }: { orgId: string }) {
           </>
         )}
         {create.error === null || asking !== null ? null : (
-          <p className="admin-error" role="alert">
+          <Notice tone="danger" role="alert">
             {errorMessage(t, create.error)}
-          </p>
+          </Notice>
         )}
         <p className="admin-sa-hint">{t("admin.serviceAccounts.scimHint")}</p>
       </div>
       {access.has("audit:read") ? (
         <div className="admin-sa-card__row">
-          <Link to="/admin/audit" className="button button--ghost button--small">
+          <Link to="/admin/audit" className={buttonClass({ variant: "ghost", size: "small" })}>
             <Icon name="log" />
             {t("admin.serviceAccounts.auditLink")}
           </Link>

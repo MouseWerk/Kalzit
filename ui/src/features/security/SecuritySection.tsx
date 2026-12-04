@@ -5,11 +5,15 @@ import { logout } from "../../api/auth";
 import { isApiError } from "../../api/client";
 import { AccessNotice } from "../../auth/AccessLayout";
 import { PasswordField } from "../../auth/PasswordField";
+import { Badge } from "../../components/Badge";
+import { Card } from "../../components/Card";
 import { Icon } from "../../components/Icon";
+import { List, Row } from "../../components/List";
+import { Notice as KitNotice } from "../../components/Notice";
 import { TextField } from "../../components/TextField";
 import { type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { KeysInText, keysSlot } from "../../shortcuts/Keys";
-import { Dialog } from "../admin/components/Dialog";
+import { Dialog, DialogText } from "../admin/components/Dialog";
 import { Notice, useNotice } from "../admin/components/Notice";
 import { LoadState } from "../admin/components/Section";
 import { errorText } from "../admin/errors";
@@ -83,7 +87,6 @@ export function SecuritySection({ email }: { email: string }) {
   const notice = useNotice();
   const [open, setOpen] = useState<Open>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const ids = useId();
   const refresh = () => queryClient.invalidateQueries({ queryKey: securityKeys.status });
   useReauthOutcome(notice);
   const date = (ms: number) =>
@@ -162,68 +165,71 @@ export function SecuritySection({ email }: { email: string }) {
 
       <div className="security-layout">
         <div className="security-layout__main">
-          <section className="security-card" aria-labelledby={`${ids}-sign-in`}>
-            <div className="security-card__head">
-              <h3 className="security-card__title" id={`${ids}-sign-in`}>
-                {t("security.account.signIn")}
-              </h3>
-            </div>
-            {linked.map((link) => (
-              <div className="security-row" key={`${link.provider}-${link.kind}`}>
-                <div className="security-row__text">
-                  <h4 className="security-row__title">{t("security.account.linked")}</h4>
-                  <p className="security-row__meta">
-                    {t("security.account.linkedProvider", {
-                      provider: link.provider,
-                      kind: t(KIND_LABEL[link.kind]),
-                    })}
-                    {link.username === null ? null : (
-                      <>
-                        {" · "}
-                        <span className="security-row__mono">{link.username}</span>
-                      </>
-                    )}
-                    {" · "}
-                    {t("security.account.linkedFrom")}
-                  </p>
-                </div>
-                <span className="security-chip">
-                  {t("security.account.managedBy", { provider: link.provider })}
-                </span>
-              </div>
-            ))}
-            <div className="security-row">
-              <div className="security-row__text">
-                <h4 className="security-row__title">{t("security.account.password")}</h4>
-                <p className="security-row__meta">
-                  {s.hasPassword
+          <Card title={t("security.account.signIn")}>
+            <List flush>
+              {linked.map((link) => (
+                <Row
+                  key={`${link.provider}-${link.kind}`}
+                  density="comfortable"
+                  titleAs="h4"
+                  title={t("security.account.linked")}
+                  meta={
+                    <>
+                      {t("security.account.linkedProvider", {
+                        provider: link.provider,
+                        kind: t(KIND_LABEL[link.kind]),
+                      })}
+                      {link.username === null ? null : (
+                        <>
+                          {" · "}
+                          <span className="security-row__mono">{link.username}</span>
+                        </>
+                      )}
+                      {" · "}
+                      {t("security.account.linkedFrom")}
+                      {/* Below the text, never beside it: the provider's name can be long. */}
+                      <span className="security-row__managed">
+                        <Badge tone="outlined">
+                          {t("security.account.managedBy", { provider: link.provider })}
+                        </Badge>
+                      </span>
+                    </>
+                  }
+                />
+              ))}
+              <Row
+                density="comfortable"
+                titleAs="h4"
+                title={t("security.account.password")}
+                meta={
+                  s.hasPassword
                     ? t("security.account.passwordMeta")
-                    : t("security.account.noPassword")}
-                </p>
-              </div>
-              {s.hasPassword ? (
-                <Link
-                  to="/settings/$section"
-                  params={{ section: "profile" }}
-                  className={buttonClass({ size: "small" })}
-                >
-                  {t("security.account.changePassword")}
-                </Link>
-              ) : null}
-            </div>
-          </section>
+                    : t("security.account.noPassword")
+                }
+                actions={
+                  s.hasPassword ? (
+                    <Link
+                      to="/settings/$section"
+                      params={{ section: "profile" }}
+                      className={buttonClass({ size: "small" })}
+                    >
+                      {t("security.account.changePassword")}
+                    </Link>
+                  ) : null
+                }
+              />
+            </List>
+          </Card>
 
-          <section className="security-card" aria-labelledby={`${ids}-factor`}>
-            <div className="security-card__head">
-              <h3 className="security-card__title" id={`${ids}-factor`}>
-                {t("security.account.secondFactor")}
-              </h3>
-              <span className="security-chip">
+          <Card
+            title={t("security.account.secondFactor")}
+            headerEnd={
+              <Badge tone="outlined">
                 {count === 0 ? null : <Icon name="shieldCheck" />}
                 {summary}
-              </span>
-            </div>
-
+              </Badge>
+            }
+          >
             <div className="security-row">
               <div className="security-row__text">
                 <h4 className="security-row__title">
@@ -388,7 +394,7 @@ export function SecuritySection({ email }: { email: string }) {
                 </Button>
               )}
             </div>
-          </section>
+          </Card>
         </div>
         <RecentSignIns />
       </div>
@@ -419,18 +425,8 @@ export function SecuritySection({ email }: { email: string }) {
         <CodesDialog codes={open.codes} account={email} onClose={close} />
       ) : null}
       {open?.kind === "last" ? (
-        <Dialog
-          open
-          title={t("security.dialog.lastTitle")}
-          onClose={close}
-          footer={
-            <>
-              <Button onClick={close}>{t("security.dialog.close")}</Button>
-              <Button disabled>{t("security.dialog.lastRemove")}</Button>
-            </>
-          }
-        >
-          <p className="admin-dialog__text">{t("security.dialog.lastText", { name: open.name })}</p>
+        <Dialog open title={t("security.dialog.lastTitle")} onClose={close}>
+          <DialogText>{t("security.dialog.lastText", { name: open.name })}</DialogText>
         </Dialog>
       ) : null}
       {open?.kind === "removeTotp" ? (
@@ -570,7 +566,7 @@ function ConfirmFirst({
   }
   return (
     <>
-      <p className="admin-dialog__text">{t("security.dialog.confirmFirst")}</p>
+      <DialogText>{t("security.dialog.confirmFirst")}</DialogText>
       <FactorForm
         methods={methodsOf(status)}
         passkeyOptions={confirmPasskeyOptions}
@@ -666,13 +662,13 @@ function ConfirmAtProvider({ provider }: { provider: string }) {
   });
   return (
     <>
-      <p className="admin-dialog__text">{t("security.dialog.reauthText", { provider })}</p>
+      <DialogText>{t("security.dialog.reauthText", { provider })}</DialogText>
       {start.isError ? (
-        <p className="admin-error" role="alert">
+        <KitNotice tone="danger" role="alert">
           {errorText(t, start.error, { conflict: "security.reauth.unavailable" })}
-        </p>
+        </KitNotice>
       ) : null}
-      <div className="admin-dialog__footer">
+      <div className="security-step__actions">
         <Button
           variant="primary"
           loading={start.isPending}
@@ -708,13 +704,13 @@ function SignInAgain() {
   });
   return (
     <>
-      <p className="admin-dialog__text">{t("security.dialog.signInAgainText")}</p>
+      <DialogText>{t("security.dialog.signInAgainText")}</DialogText>
       {signIn.isError ? (
-        <p className="admin-error" role="alert">
+        <KitNotice tone="danger" role="alert">
           {errorText(t, signIn.error)}
-        </p>
+        </KitNotice>
       ) : null}
-      <div className="admin-dialog__footer">
+      <div className="security-step__actions">
         <Button
           variant="primary"
           loading={signIn.isPending}
@@ -772,7 +768,7 @@ function ConfirmPasswordFirst({ onConfirmed }: { onConfirmed: () => void }) {
 
   return (
     <form className="form" noValidate onSubmit={(event) => void submit(event)}>
-      <p className="admin-dialog__text">{t("security.dialog.passwordFirst")}</p>
+      <DialogText>{t("security.dialog.passwordFirst")}</DialogText>
       <PasswordField
         ref={fieldRef}
         label={t("security.dialog.passwordLabel")}
@@ -786,7 +782,7 @@ function ConfirmPasswordFirst({ onConfirmed }: { onConfirmed: () => void }) {
         error={error}
         readOnly={busy}
       />
-      <div className="admin-dialog__footer">
+      <div className="security-step__actions">
         <Button variant="primary" type="submit" loading={busy}>
           {t("security.factor.confirm")}
         </Button>
@@ -878,19 +874,35 @@ function TotpDialog({
   }
 
   return (
-    <Dialog open title={t("security.dialog.appTitle")} onClose={onClose} wide>
+    <Dialog
+      open
+      title={t("security.dialog.appTitle")}
+      onClose={onClose}
+      wide
+      onSubmit={confirmed && setup !== null ? onSubmit : undefined}
+      footer={
+        confirmed && setup !== null ? (
+          <>
+            <Button onClick={onClose}>{t("security.dialog.cancel")}</Button>
+            <Button variant="primary" type="submit" loading={busy}>
+              {t("security.dialog.appSave")}
+            </Button>
+          </>
+        ) : undefined
+      }
+    >
       {!confirmed ? (
         <ConfirmFirst status={status} onConfirmed={() => setConfirmed(true)} />
       ) : setup === null ? (
         failure === null ? (
-          <p className="admin-dialog__text">{t("security.dialog.loading")}</p>
+          <DialogText>{t("security.dialog.loading")}</DialogText>
         ) : (
-          <p className="admin-error" role="alert">
+          <KitNotice tone="danger" role="alert">
             {failure}
-          </p>
+          </KitNotice>
         )
       ) : (
-        <form className="form" noValidate onSubmit={onSubmit}>
+        <>
           <TotpSetupPanel
             setup={setup}
             code={code}
@@ -904,17 +916,11 @@ function TotpDialog({
             onComplete={(digits) => void save(digits)}
           />
           {failure === null ? null : (
-            <p className="admin-error" role="alert">
+            <KitNotice tone="danger" role="alert">
               {failure}
-            </p>
+            </KitNotice>
           )}
-          <div className="admin-dialog__footer">
-            <Button onClick={onClose}>{t("security.dialog.cancel")}</Button>
-            <Button variant="primary" type="submit" loading={busy}>
-              {t("security.dialog.appSave")}
-            </Button>
-          </div>
-        </form>
+        </>
       )}
     </Dialog>
   );
@@ -971,11 +977,22 @@ function PasskeyDialog({
       title={t("security.account.addPasskey")}
       onClose={onClose}
       {...(confirmed ? { initialFocus: nameRef } : {})}
+      onSubmit={confirmed ? (event) => void create(event) : undefined}
+      footer={
+        confirmed ? (
+          <>
+            <Button onClick={onClose}>{t("security.dialog.cancel")}</Button>
+            <Button variant="primary" type="submit" loading={busy}>
+              {busy ? t("security.setup.passkeyCreating") : t("security.dialog.passkeyCreate")}
+            </Button>
+          </>
+        ) : undefined
+      }
     >
       {!confirmed ? (
         <ConfirmFirst status={status} onConfirmed={() => setConfirmed(true)} />
       ) : (
-        <form className="form" noValidate onSubmit={(event) => void create(event)}>
+        <>
           <TextField
             ref={nameRef}
             label={t("security.dialog.passkeyName")}
@@ -985,21 +1002,15 @@ function PasskeyDialog({
             readOnly={busy}
             onValueChange={setName}
           />
-          <p className="admin-dialog__text" aria-live="polite">
+          <DialogText aria-live="polite">
             {busy ? t("security.setup.passkeyLead") : null}
-          </p>
+          </DialogText>
           {failure === null ? null : (
-            <p className="admin-error" role="alert">
+            <KitNotice tone="danger" role="alert">
               {failure}
-            </p>
+            </KitNotice>
           )}
-          <div className="admin-dialog__footer">
-            <Button onClick={onClose}>{t("security.dialog.cancel")}</Button>
-            <Button variant="primary" type="submit" loading={busy}>
-              {busy ? t("security.setup.passkeyCreating") : t("security.dialog.passkeyCreate")}
-            </Button>
-          </div>
-        </form>
+        </>
       )}
     </Dialog>
   );
@@ -1041,7 +1052,7 @@ function CodesDialog({
         </Button>
       }
     >
-      <p className="admin-dialog__text">{t("security.codes.lead")}</p>
+      <DialogText>{t("security.codes.lead")}</DialogText>
       <RecoveryCodesPanel codes={codes} account={account} saved={saved} onSavedChange={setSaved} />
     </Dialog>
   );

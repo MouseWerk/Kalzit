@@ -424,8 +424,11 @@
     font-size: var(--font-size-xs);
   }
 
+  /* Gives way in a narrow row: a 20rem list field shrinks to the row instead of leaving the card. */
   .settings-field {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
     gap: var(--space-1);
     justify-items: end;
   }

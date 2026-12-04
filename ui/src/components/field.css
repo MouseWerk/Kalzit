@@ -33,7 +33,9 @@
     font-weight: var(--font-weight-medium);
   }
 
-  .field__hint {
+  /* A field's hint, and the same muted text on its own (Hint.tsx). */
+  .field__hint,
+  .hint {
     font-size: var(--font-size-sm);
     color: var(--text-muted);
   }

@@ -2,8 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { cloneElement, isValidElement, type ReactNode, useId, useState } from "react";
 import { isApiError } from "../../api/client";
+import { Button, buttonClass } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
+import { Hint } from "../../components/Hint";
 import { Icon } from "../../components/Icon";
 import { Page, PageActions } from "../../components/Page";
 import { Select } from "../../components/Select";
@@ -319,28 +321,25 @@ function ReportEditor({
       crumbs={[{ label: t("reports.title"), link: { to: "/reports" } }, { label: title }]}
       actions={
         <PageActions>
-          <Link to="/reports" className="button button--secondary">
+          <Link to="/reports" className={buttonClass()}>
             {t("admin.common.cancel")}
           </Link>
           {stored === undefined || !canWrite || (!owns && paused) ? null : (
-            <button
-              type="button"
-              className="button button--secondary"
+            <Button
               aria-disabled={pause.isPending || undefined}
               onClick={() => !pause.isPending && pause.mutate(!paused)}
             >
               {t(paused ? "reports.menu.resume" : "reports.menu.pause")}
-            </button>
+            </Button>
           )}
           {readOnly ? null : (
-            <button
-              type="button"
-              className="button button--primary"
+            <Button
+              variant="primary"
               aria-disabled={save.isPending || undefined}
               onClick={() => !save.isPending && submit()}
             >
               {t("admin.common.save")}
-            </button>
+            </Button>
           )}
         </PageActions>
       }
@@ -372,9 +371,8 @@ function ReportEditor({
               <Icon name="alert" />
               <div>
                 <p>{t("reports.conflict")}</p>
-                <button
-                  type="button"
-                  className="button button--secondary button--small"
+                <Button
+                  size="small"
                   onClick={() => {
                     if (stored === undefined) return;
                     void queryClient
@@ -383,7 +381,7 @@ function ReportEditor({
                   }}
                 >
                   {t("reports.conflictLoad")}
-                </button>
+                </Button>
               </div>
             </div>
           ) : null}
@@ -775,9 +773,7 @@ function ReportEditor({
             </dl>
             {readOnly ? null : (
               <div className="alert-row-actions">
-                <button
-                  type="button"
-                  className="button button--secondary"
+                <Button
                   aria-disabled={previewBlocked || undefined}
                   aria-describedby={previewBlocked ? `${ids}-preview-why` : undefined}
                   onClick={() =>
@@ -790,17 +786,15 @@ function ReportEditor({
                 >
                   <Icon name="eye" />
                   {t("reports.preview")}
-                </button>
+                </Button>
                 {stored === undefined ? null : (
-                  <button
-                    type="button"
-                    className="button button--secondary"
+                  <Button
                     aria-disabled={sendBlocked || undefined}
                     aria-describedby={sendBlocked ? `${ids}-send-why` : undefined}
                     onClick={() => !sendBlocked && setSending(true)}
                   >
                     {t("reports.menu.send")}
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -934,11 +928,7 @@ function Field({
       </label>
       {control}
       <FieldError id={`${id}-error`} text={error} />
-      {hint === undefined ? null : (
-        <p className="field__hint" id={`${id}-hint`}>
-          {hint}
-        </p>
-      )}
+      {hint === undefined ? null : <Hint id={`${id}-hint`}>{hint}</Hint>}
     </div>
   );
 }

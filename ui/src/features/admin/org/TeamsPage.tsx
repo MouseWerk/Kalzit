@@ -1,6 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
+import { Button } from "../../../components/Button";
+import { Hint } from "../../../components/Hint";
+import { List, Row } from "../../../components/List";
 import { Select } from "../../../components/Select";
 import { useI18n } from "../../../i18n/i18n";
 import { adminKeys, createTeam, deleteTeam, listTeams, type Team } from "../api";
@@ -52,13 +55,9 @@ export function TeamsPage() {
       allowed={allowedWhen(access, canRead)}
       actions={
         canWrite ? (
-          <button
-            type="button"
-            className="button button--primary"
-            onClick={() => setCreating(true)}
-          >
+          <Button variant="primary" onClick={() => setCreating(true)}>
             {t("admin.teams.create")}
-          </button>
+          </Button>
         ) : undefined
       }
     >
@@ -68,29 +67,23 @@ export function TeamsPage() {
       ) : teams.length === 0 ? (
         <p className="admin-empty">{t("admin.teams.empty")}</p>
       ) : (
-        <ul className="admin-list" aria-label={t("admin.teams.title")} {...keys.listProps}>
+        <List label={t("admin.teams.title")} {...keys.listProps}>
           {teams.map((team, index) => (
-            <li key={team.id} className="admin-row" {...keys.rowProps(index)}>
-              <div className="admin-row__main">
-                <Link
-                  to="/admin/teams/$teamId"
-                  params={{ teamId: team.id }}
-                  className="admin-row__title"
-                >
+            <Row
+              key={team.id}
+              {...keys.rowProps(index)}
+              title={
+                <Link to="/admin/teams/$teamId" params={{ teamId: team.id }}>
                   {team.name}
                 </Link>
-                <span className="admin-row__meta">
-                  {t(team.memberCount === 1 ? "admin.teams.memberOne" : "admin.teams.memberMany", {
-                    count: team.memberCount,
-                  })}
-                </span>
-              </div>
-              {/* Deleting takes the team's roles from its members; that needs holding them. */}
-              {canWrite && team.roles.every((role) => holdsRole(access, role, roles.data)) ? (
-                <div className="admin-row__actions">
-                  <button
-                    type="button"
-                    className="button button--secondary"
+              }
+              meta={t(team.memberCount === 1 ? "admin.teams.memberOne" : "admin.teams.memberMany", {
+                count: team.memberCount,
+              })}
+              actions={
+                // Deleting takes the team's roles from its members; that needs holding them.
+                canWrite && team.roles.every((role) => holdsRole(access, role, roles.data)) ? (
+                  <Button
                     aria-label={t("admin.teams.deleteNamed", { name: team.name })}
                     onClick={() => {
                       remove.reset();
@@ -100,18 +93,14 @@ export function TeamsPage() {
                     }}
                   >
                     {t("admin.common.deleteAsk")}
-                  </button>
-                </div>
-              ) : null}
-            </li>
+                  </Button>
+                ) : null
+              }
+            />
           ))}
-        </ul>
+        </List>
       )}
-      {list.hasMore ? (
-        <button type="button" className="button button--secondary" onClick={list.loadMore}>
-          {t("admin.common.showMore")}
-        </button>
-      ) : null}
+      {list.hasMore ? <Button onClick={list.loadMore}>{t("admin.common.showMore")}</Button> : null}
       {creating ? (
         <NameDialog
           open
@@ -172,7 +161,7 @@ export function TeamsPage() {
                 </option>
               ))}
           </Select>
-          <p className="field__hint">{t("admin.teams.transferHint")}</p>
+          <Hint>{t("admin.teams.transferHint")}</Hint>
         </div>
       </ConfirmDialog>
     </Section>

@@ -3,9 +3,12 @@ import { getRouteApi } from "@tanstack/react-router";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
 import { trimWhitespace } from "../../../auth/validation";
+import { Badge } from "../../../components/Badge";
+import { Button } from "../../../components/Button";
 import { CutText } from "../../../components/CutText";
 import { Icon } from "../../../components/Icon";
 import { LazyPiece, pieceSource } from "../../../components/LazyPiece";
+import { Notice as KitNotice } from "../../../components/Notice";
 import { TextField } from "../../../components/TextField";
 import { ToolbarMenu } from "../../../components/ToolbarMenu";
 import { loadArea, type Translate, useI18n } from "../../../i18n/i18n";
@@ -143,14 +146,10 @@ export function MembersPage() {
               </button>
             ) : null}
             {canInvite ? (
-              <button
-                type="button"
-                className="button button--primary"
-                onClick={() => setInviting({ email: "", role: "viewer" })}
-              >
+              <Button variant="primary" onClick={() => setInviting({ email: "", role: "viewer" })}>
                 <Icon name="plus" />
                 {t("admin.invitations.invite")}
-              </button>
+              </Button>
             ) : null}
           </>
         ) : undefined
@@ -202,7 +201,7 @@ export function MembersPage() {
                           <span className="admin-person__name">
                             {member.name}
                             {member.userId === me.id ? (
-                              <span className="admin-badge">{t("admin.members.you")}</span>
+                              <Badge>{t("admin.members.you")}</Badge>
                             ) : null}
                           </span>
                           <CutText className="admin-table__mono truncate" text={member.email} />
@@ -233,10 +232,10 @@ export function MembersPage() {
                           >
                             {roleLabel(t, member.role, roles.data)}
                             {managed ? (
-                              <span className="admin-badge admin-row__lock">
+                              <Badge className="admin-row__lock">
                                 <Icon name="lock" />
                                 {t("admin.members.idpManaged")}
-                              </span>
+                              </Badge>
                             ) : null}
                           </span>
                         )}
@@ -312,14 +311,9 @@ export function MembersPage() {
         </div>
       )}
       {list.hasMore ? (
-        <button
-          type="button"
-          className="button button--secondary"
-          aria-disabled={list.loadingMore}
-          onClick={list.loadMore}
-        >
+        <Button aria-disabled={list.loadingMore} onClick={list.loadMore}>
           {t("admin.common.showMore")}
-        </button>
+        </Button>
       ) : null}
       {adding ? (
         <AddMemberDialog
@@ -429,9 +423,10 @@ function TeamNames({ teams }: { teams: readonly string[] }) {
       <span className="admin-members__team-names" id={listId}>
         {(open ? teams : teams.slice(0, TEAMS_SHOWN)).join(", ")}
       </span>
-      <button
-        type="button"
-        className="button button--ghost button--small admin-members__more"
+      <Button
+        variant="ghost"
+        size="small"
+        className="admin-members__more"
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen(!open)}
@@ -446,7 +441,7 @@ function TeamNames({ teams }: { teams: readonly string[] }) {
             </span>
           </>
         )}
-      </button>
+      </Button>
     </span>
   );
 }
@@ -529,59 +524,59 @@ function AddMemberDialog({
       : errorText(t, add.error, ADD_MEMBER_ERRORS);
 
   return (
-    <Dialog open title={t("admin.members.addTitle")} onClose={onClose} initialFocus={emailRef}>
-      <form className="form" noValidate onSubmit={onSubmit}>
-        <TextField
-          ref={emailRef}
-          label={t("admin.members.email")}
-          hint={t("admin.members.emailHint")}
-          type="email"
-          autoComplete="off"
-          value={email}
-          onValueChange={(value) => {
-            setEmail(value);
-            setEmailError(undefined);
-            setInviteInstead(false);
-          }}
-          error={emailError}
-        />
-        {inviteInstead && onInvite !== undefined ? (
-          <div>
-            <button
-              type="button"
-              className="button button--secondary"
-              onClick={() => onInvite(trimWhitespace(email), role)}
-            >
-              {t("admin.members.inviteInsteadAction")}
-            </button>
-          </div>
-        ) : null}
-        <div className="field">
-          <label className="field__label" htmlFor={roleId}>
-            {t("admin.members.role")}
-          </label>
-          <RoleSelect
-            id={roleId}
-            value={role}
-            roles={roles.data}
-            access={access}
-            onChange={setRole}
-          />
-        </div>
-        {formError === null ? null : (
-          <p className="admin-error" role="alert">
-            {formError}
-          </p>
-        )}
-        <div className="admin-dialog__footer">
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("admin.common.cancel")}
-          </button>
-          <button type="submit" className="button button--primary" aria-disabled={add.isPending}>
+    <Dialog
+      open
+      title={t("admin.members.addTitle")}
+      onClose={onClose}
+      initialFocus={emailRef}
+      onSubmit={onSubmit}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
+          <Button variant="primary" type="submit" aria-disabled={add.isPending}>
             {t("admin.members.addSubmit")}
-          </button>
+          </Button>
+        </>
+      }
+    >
+      <TextField
+        ref={emailRef}
+        label={t("admin.members.email")}
+        hint={t("admin.members.emailHint")}
+        type="email"
+        autoComplete="off"
+        value={email}
+        onValueChange={(value) => {
+          setEmail(value);
+          setEmailError(undefined);
+          setInviteInstead(false);
+        }}
+        error={emailError}
+      />
+      {inviteInstead && onInvite !== undefined ? (
+        <div>
+          <Button onClick={() => onInvite(trimWhitespace(email), role)}>
+            {t("admin.members.inviteInsteadAction")}
+          </Button>
         </div>
-      </form>
+      ) : null}
+      <div className="field">
+        <label className="field__label" htmlFor={roleId}>
+          {t("admin.members.role")}
+        </label>
+        <RoleSelect
+          id={roleId}
+          value={role}
+          roles={roles.data}
+          access={access}
+          onChange={setRole}
+        />
+      </div>
+      {formError === null ? null : (
+        <KitNotice tone="danger" role="alert">
+          {formError}
+        </KitNotice>
+      )}
     </Dialog>
   );
 }

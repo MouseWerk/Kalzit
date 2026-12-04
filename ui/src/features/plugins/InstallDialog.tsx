@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { LazyPiece } from "../../components/LazyPiece";
 import { type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
@@ -518,11 +519,7 @@ export function InstallDialog({
         {choose}
       </div>
     );
-    footer = (
-      <button type="button" className="button button--secondary" onClick={onClose}>
-        {t("admin.common.cancel")}
-      </button>
-    );
+    footer = <Button onClick={onClose}>{t("admin.common.cancel")}</Button>;
   } else if (stage.kind === "checking") {
     body = (
       <div className="plugin-dialog">
@@ -535,11 +532,7 @@ export function InstallDialog({
         </p>
       </div>
     );
-    footer = (
-      <button type="button" className="button button--secondary" onClick={onClose}>
-        {t("admin.common.cancel")}
-      </button>
-    );
+    footer = <Button onClick={onClose}>{t("admin.common.cancel")}</Button>;
   } else if (stage.kind === "refused" && isPublisherChange(stage.error) && stage.source) {
     const source = stage.source;
     const packageText = stage.packageText;
@@ -559,16 +552,10 @@ export function InstallDialog({
     footer = (
       <div className="plugin-dialog__footer">
         <span className="plugin-dialog__spacer" />
-        <button type="button" className="button button--secondary" onClick={onClose}>
-          {t("admin.common.cancel")}
-        </button>
-        <button
-          type="button"
-          className="button button--danger"
-          onClick={() => installAnyway(packageText, source)}
-        >
+        <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
+        <Button variant="danger" onClick={() => installAnyway(packageText, source)}>
           {t("plugins.publisher.install")}
-        </button>
+        </Button>
       </div>
     );
   } else if (stage.kind === "refused") {
@@ -602,37 +589,26 @@ export function InstallDialog({
         ) : null}
       </div>
     );
-    footer = (
-      <div className="plugin-dialog__footer">
-        {reason?.reason === "plugin.signer_untrusted" && keyId !== undefined ? (
-          <button
-            type="button"
-            className="button button--secondary"
-            onClick={() => onTrustKey(keyId)}
-          >
-            {t("plugins.install.trustKey")}
-          </button>
-        ) : null}
-        {reason?.reason === "plugin.unsigned_refused" ? (
-          <button type="button" className="button button--secondary" onClick={onAllowUnsigned}>
-            {t("plugins.install.toTrust")}
-          </button>
-        ) : null}
-        {catalogEntry === undefined ? (
-          <button
-            type="button"
-            className="button button--secondary"
-            onClick={() => setStage({ kind: "choose" })}
-          >
-            {t("plugins.install.another")}
-          </button>
-        ) : null}
-        <span className="plugin-dialog__spacer" />
-        <button type="button" className="button button--ghost" onClick={onClose}>
-          {t("plugins.install.close")}
-        </button>
-      </div>
-    );
+    const trustKey = reason?.reason === "plugin.signer_untrusted" && keyId !== undefined;
+    const toTrust = reason?.reason === "plugin.unsigned_refused";
+    const another = catalogEntry === undefined;
+    footer =
+      trustKey || toTrust || another ? (
+        <div className="plugin-dialog__footer">
+          <span className="plugin-dialog__spacer" />
+          {trustKey && keyId !== undefined ? (
+            <Button onClick={() => onTrustKey(keyId)}>{t("plugins.install.trustKey")}</Button>
+          ) : null}
+          {toTrust ? (
+            <Button onClick={onAllowUnsigned}>{t("plugins.install.toTrust")}</Button>
+          ) : null}
+          {another ? (
+            <Button onClick={() => setStage({ kind: "choose" })}>
+              {t("plugins.install.another")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null;
   } else {
     const { plugin, prior } = stage;
     const version = plugin.pending?.version ?? plugin.version;
@@ -752,12 +728,9 @@ export function InstallDialog({
     footer = (
       <div className="plugin-dialog__footer">
         <span className="plugin-dialog__spacer" />
-        <button type="button" className="button button--secondary" onClick={cancel}>
-          {t("admin.common.cancel")}
-        </button>
-        <button
-          type="button"
-          className="button button--primary"
+        <Button onClick={cancel}>{t("admin.common.cancel")}</Button>
+        <Button
+          variant="primary"
           aria-disabled={confirm.isPending}
           onClick={() => {
             if (confirm.isPending) return;
@@ -769,9 +742,9 @@ export function InstallDialog({
           }}
         >
           {nothingToApprove && plugin.enabled
-            ? t("plugins.install.close")
+            ? t("plugins.install.finish")
             : t("plugins.install.confirm")}
-        </button>
+        </Button>
       </div>
     );
   }

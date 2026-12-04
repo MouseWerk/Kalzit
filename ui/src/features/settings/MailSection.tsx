@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useId, useState } from "react";
 import { meQuery } from "../../api/auth";
 import { isApiError } from "../../api/client";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
 import { Icon } from "../../components/Icon";
 import { type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { ConfirmDialog } from "../admin/components/Dialog";
@@ -200,7 +202,7 @@ function MailCards({ view }: { view: MailView }) {
     return (
       <>
         <PublicUrlNotice view={view} />
-        <section className="settings-card mail-empty" aria-labelledby="mail-empty">
+        <Card className="mail-empty" aria-labelledby="mail-empty">
           <div className="settings-row">
             <div className="settings-row__text">
               <h3 className="settings-row__title" id="mail-empty">
@@ -209,16 +211,12 @@ function MailCards({ view }: { view: MailView }) {
               <p className="settings-row__description">{t("settings.mail.noneText")}</p>
             </div>
             <div className="settings-row__control">
-              <button
-                type="button"
-                className="button button--primary"
-                onClick={() => setEditing(true)}
-              >
+              <Button variant="primary" onClick={() => setEditing(true)}>
                 {t("settings.mail.setUp")}
-              </button>
+              </Button>
             </div>
           </div>
-        </section>
+        </Card>
         <WhatIsSent />
       </>
     );
@@ -450,16 +448,14 @@ function MailCards({ view }: { view: MailView }) {
                   setProblem(null);
                 }}
               />
-              <button
-                type="button"
-                className="button button--secondary"
+              <Button
                 aria-disabled={busy}
                 onClick={() => {
                   if (!busy) test.mutate();
                 }}
               >
                 {test.isPending ? t("settings.mail.testing") : t("settings.mail.test")}
-              </button>
+              </Button>
             </div>
           )}
         </Row>
@@ -489,17 +485,11 @@ function MailCards({ view }: { view: MailView }) {
           {locked ? null : (
             <div className="mail-footer__actions">
               {view.settings !== null && view.source === "database" ? (
-                <button
-                  type="button"
-                  className="button button--ghost"
-                  onClick={() => setRemoving(true)}
-                >
+                <Button variant="ghost" onClick={() => setRemoving(true)}>
                   {t("settings.mail.remove")}
-                </button>
+                </Button>
               ) : null}
-              <button
-                type="button"
-                className="button button--secondary"
+              <Button
                 disabled={!dirty}
                 onClick={() => {
                   setDraft(toDraft(view.settings));
@@ -509,15 +499,15 @@ function MailCards({ view }: { view: MailView }) {
                 }}
               >
                 {t("settings.mail.discard")}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="primary"
                 type="submit"
-                className="button button--primary"
                 aria-disabled={busy || !dirty || !testedNow}
                 disabled={!dirty}
               >
                 {save.isPending ? t("settings.mail.saving") : t("settings.mail.save")}
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -589,7 +579,7 @@ function WhatIsSent() {
     ["settings.mail.sends.tests", "settings.mail.sends.testsNote"],
   ];
   return (
-    <section className="settings-card" aria-labelledby="mail-sends">
+    <Card aria-labelledby="mail-sends">
       <div className="settings-card__heading">
         <h3 id="mail-sends">{t("settings.mail.sends.title")}</h3>
       </div>
@@ -601,7 +591,7 @@ function WhatIsSent() {
           </div>
         ))}
       </dl>
-    </section>
+    </Card>
   );
 }
 

@@ -1,6 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { Badge } from "../../../components/Badge";
+import { Button, buttonClass } from "../../../components/Button";
+import { List, Row } from "../../../components/List";
 import { useI18n } from "../../../i18n/i18n";
 import { isLocked, ManagedBadge, useManagedOf } from "../../provisioning/Managed";
 import { adminKeys, deleteRole, MAX_CUSTOM_ROLES, type Role } from "../api";
@@ -53,7 +56,7 @@ export function RolesPage() {
           <Link
             to="/admin/roles/$roleId"
             params={{ roleId: "new" }}
-            className="button button--primary"
+            className={buttonClass({ variant: "primary" })}
           >
             {t("admin.roles.create")}
           </Link>
@@ -64,53 +67,47 @@ export function RolesPage() {
       {roles.data === undefined ? (
         <LoadState error={roles.error} onRetry={() => void roles.refetch()} />
       ) : (
-        <ul className="admin-list" aria-label={t("admin.roles.title")} {...keys.listProps}>
+        <List label={t("admin.roles.title")} {...keys.listProps}>
           {list.map((role, index) => (
-            <li key={role.id} className="admin-row" {...keys.rowProps(index)}>
-              <div className="admin-row__main">
-                <Link
-                  to="/admin/roles/$roleId"
-                  params={{ roleId: role.id }}
-                  className="admin-row__title"
-                >
+            <Row
+              key={role.id}
+              {...keys.rowProps(index)}
+              title={
+                <Link to="/admin/roles/$roleId" params={{ roleId: role.id }}>
                   {roleLabel(t, role.id, list)}
                 </Link>
-                <span className="admin-row__meta">
-                  {role.builtin ? t("admin.roles.builtinText") : role.description}
-                </span>
-              </div>
-              <span className="admin-row__meta">
-                {t(
-                  role.permissions.length === 1
-                    ? "admin.roles.permissionOne"
-                    : "admin.roles.permissionMany",
-                  {
-                    count: role.permissions.length,
-                  },
-                )}
-              </span>
-              <div className="admin-row__actions">
-                <ManagedBadge record={managed.get(role.id)} name={role.name} compact />
-                {role.builtin ? (
-                  <span className="admin-badge">{t("admin.roles.builtin")}</span>
-                ) : isLocked(managed.get(role.id)) ? null : canWrite &&
-                  holdsAll(access.has, role.permissions) ? (
-                  <button
-                    type="button"
-                    className="button button--secondary"
-                    aria-label={t("admin.roles.deleteNamed", { name: role.name })}
-                    onClick={() => {
-                      remove.reset();
-                      setDeleting(role);
-                    }}
-                  >
-                    {t("admin.common.deleteAsk")}
-                  </button>
-                ) : null}
-              </div>
-            </li>
+              }
+              meta={role.builtin ? t("admin.roles.builtinText") : role.description}
+              detail={t(
+                role.permissions.length === 1
+                  ? "admin.roles.permissionOne"
+                  : "admin.roles.permissionMany",
+                {
+                  count: role.permissions.length,
+                },
+              )}
+              actions={
+                <>
+                  <ManagedBadge record={managed.get(role.id)} name={role.name} compact />
+                  {role.builtin ? (
+                    <Badge>{t("admin.roles.builtin")}</Badge>
+                  ) : isLocked(managed.get(role.id)) ? null : canWrite &&
+                    holdsAll(access.has, role.permissions) ? (
+                    <Button
+                      aria-label={t("admin.roles.deleteNamed", { name: role.name })}
+                      onClick={() => {
+                        remove.reset();
+                        setDeleting(role);
+                      }}
+                    >
+                      {t("admin.common.deleteAsk")}
+                    </Button>
+                  ) : null}
+                </>
+              }
+            />
           ))}
-        </ul>
+        </List>
       )}
       <ConfirmDialog
         open={deleting !== null}

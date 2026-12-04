@@ -824,7 +824,10 @@ describe("Alerting pages", () => {
     const dialog = await screen.findByRole("dialog", { name: "Alert rules on “API-Latenz”" });
     expect(within(dialog).getByText("Lager-API Latenz p95")).toBeTruthy();
     expect(within(dialog).getByRole("link", { name: "Open rule" })).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    // One Close, in the title line: the dialog only shows information.
+    const closes = within(dialog).getAllByRole("button", { name: "Close" });
+    expect(closes).toHaveLength(1);
+    await user.click(closes[0] as HTMLElement);
     await user.click(screen.getByRole("button", { name: /API-Latenz/, expanded: false }));
     expect(
       await screen.findByRole("menuitem", { name: "Create alert rule from “API-Latenz”" }),

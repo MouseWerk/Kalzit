@@ -7,7 +7,8 @@
 
   /* The Share dialog */
 
-  .dialog:has(.share) {
+  /* Wider than a question, narrower than a form dialog: the link and its settings on one line. */
+  .dialog.share-dialog {
     width: min(var(--size-form), 100%);
   }
 

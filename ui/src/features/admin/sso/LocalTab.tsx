@@ -1,6 +1,7 @@
 import { type UseQueryResult, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
 import { isApiError } from "../../../api/client";
+import { Card } from "../../../components/Card";
 import { Icon } from "../../../components/Icon";
 import { type MessageKey, useI18n } from "../../../i18n/i18n";
 import { Segmented } from "../../settings/rows";
@@ -121,7 +122,7 @@ export function LocalTab({ local }: { local: UseQueryResult<LocalSignIn> }) {
             <span>{t("sso.local.readOnly")}</span>
           </p>
         ) : null}
-        <div className="settings-card">
+        <Card>
           <div className="settings-row" id="signin.local_password" tabIndex={-1}>
             <div className="settings-row__text">
               <h3 className="settings-row__title" id={`${ids}-local`}>
@@ -229,12 +230,9 @@ export function LocalTab({ local }: { local: UseQueryResult<LocalSignIn> }) {
               />
             </div>
           </div>
-        </div>
+        </Card>
       </div>
-      <section
-        className="settings-card settings-card--padded sso-checks"
-        aria-labelledby={`${ids}-checks`}
-      >
+      <Card padded className="sso-checks" aria-labelledby={`${ids}-checks`}>
         <h3 className="settings-row__title" id={`${ids}-checks`}>
           {t("sso.checks.title")}
         </h3>
@@ -264,7 +262,7 @@ export function LocalTab({ local }: { local: UseQueryResult<LocalSignIn> }) {
         <p className="settings-hint">
           {t("sso.checks.passwordOnly", { count: checks.passwordOnlyAccounts })}
         </p>
-      </section>
+      </Card>
     </div>
   );
 }

@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Button, buttonClass } from "../../components/Button";
+import { buttonClass } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
-import { Dialog } from "../admin/components/Dialog";
+import { Dialog, DialogText } from "../admin/components/Dialog";
 import { fetchSecurity, reasonOf, type SecondFactorSummary, securityKeys } from "./api";
 import { ConfirmFactorDialog, methodsOf } from "./ConfirmFactorDialog";
 import "./security.css";
@@ -78,19 +78,14 @@ export function ResetSecondFactorDialog({
   if (own.data === undefined) {
     return (
       <Dialog open title={title} onClose={onClose}>
-        <p className="admin-dialog__text">{t("security.dialog.loading")}</p>
+        <DialogText>{t("security.dialog.loading")}</DialogText>
       </Dialog>
     );
   }
   if (methodsOf(own.data).filter((m) => m !== "recovery").length === 0) {
     return (
-      <Dialog
-        open
-        title={title}
-        onClose={onClose}
-        footer={<Button onClick={onClose}>{t("security.dialog.close")}</Button>}
-      >
-        <p className="admin-dialog__text">{t("security.admin.ownMissing")}</p>
+      <Dialog open title={title} onClose={onClose}>
+        <DialogText>{t("security.admin.ownMissing")}</DialogText>
         <Link
           to="/settings/$section"
           params={{ section: "account-security" }}

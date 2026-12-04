@@ -88,7 +88,6 @@
   "sso.ldap.testFound": "Testperson gefunden: {login} · Gruppen {groups} · {outcome}. Gib das Passwort ein, um auch den Bind zu prüfen.",
   "sso.sync.open": "Abgleich…",
   "sso.sync.title": "Abgleich von {name}",
-  "sso.sync.close": "Schließen",
   "sso.sync.now": "Jetzt abgleichen",
   "sso.sync.running": "Gleicht ab…",
   "sso.sync.scheduleDaily": "täglich um {hour}:00, Serverzeit",

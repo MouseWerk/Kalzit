@@ -1068,15 +1068,7 @@ function UsesDialog({
 }) {
   const { t } = useI18n();
   return (
-    <Dialog
-      title={t("analyses.uses.title", { title: analysis.title })}
-      onClose={onClose}
-      actions={
-        <button type="button" className="button button--secondary" onClick={onClose}>
-          {t("analyses.dialog.close")}
-        </button>
-      }
-    >
+    <Dialog title={t("analyses.uses.title", { title: analysis.title })} onClose={onClose}>
       <p>{t("analyses.uses.text")}</p>
       <UseLinks orgId={orgId} analysis={analysis} />
     </Dialog>
@@ -1105,15 +1097,7 @@ export function TrashDialog({
   const { t } = useI18n();
   if (analysis.uses > 0) {
     return (
-      <Dialog
-        title={t("analyses.trash.confirmTitle")}
-        onClose={onCancel}
-        actions={
-          <button type="button" className="button button--secondary" onClick={onCancel}>
-            {t("analyses.dialog.close")}
-          </button>
-        }
-      >
+      <Dialog title={t("analyses.trash.confirmTitle")} onClose={onCancel}>
         <p>{t("analyses.trash.inUse", { title: analysis.title })}</p>
         <UseLinks orgId={orgId} analysis={analysis} />
       </Dialog>
@@ -1238,15 +1222,7 @@ function MoveHereDialog({
     );
   }
   return (
-    <Dialog
-      title={t("analyses.moveHere.title", { place })}
-      onClose={onClose}
-      actions={
-        <button type="button" className="button button--secondary" onClick={onClose}>
-          {t("analyses.dialog.close")}
-        </button>
-      }
-    >
+    <Dialog title={t("analyses.moveHere.title", { place })} onClose={onClose}>
       <div className="field">
         <label className="visually-hidden" htmlFor={searchId}>
           {t("analyses.list.search")}

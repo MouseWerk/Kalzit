@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
+import { Button } from "../../../components/Button";
+import { Card } from "../../../components/Card";
 import { Icon } from "../../../components/Icon";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { LoadState } from "../../admin/components/Section";
@@ -87,14 +89,10 @@ export function ProvidersCard({
   const timeFormat = new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "short" });
   const mayAdd = canWrite && addAllowed;
   const addButton = mayAdd ? (
-    <button
-      type="button"
-      className="button button--secondary"
-      onClick={() => setEditing({ mode: "add" })}
-    >
+    <Button onClick={() => setEditing({ mode: "add" })}>
       <Icon name="plus" />
       {t("ai.admin.providers.add")}
-    </button>
+    </Button>
   ) : null;
 
   let body: ReactNode;
@@ -120,14 +118,10 @@ export function ProvidersCard({
           <p className="ai-empty__text">{notAllowedText}</p>
         )}
         {mayAdd ? (
-          <button
-            type="button"
-            className="button button--primary"
-            onClick={() => setEditing({ mode: "add" })}
-          >
+          <Button variant="primary" onClick={() => setEditing({ mode: "add" })}>
             <Icon name="plus" />
             {t("ai.admin.providers.add")}
-          </button>
+          </Button>
         ) : null}
       </div>
     );
@@ -222,14 +216,14 @@ export function ProvidersCard({
                   </td>
                   {canWrite ? (
                     <td className="ai-table__actions">
-                      <button
-                        type="button"
-                        className="button button--ghost button--small"
+                      <Button
+                        variant="ghost"
+                        size="small"
                         aria-label={t("ai.admin.providers.editNamed", { name: provider.name })}
                         onClick={() => setEditing({ mode: "edit", provider })}
                       >
                         {t("ai.admin.providers.edit")}
-                      </button>
+                      </Button>
                     </td>
                   ) : null}
                 </tr>
@@ -242,7 +236,7 @@ export function ProvidersCard({
   }
 
   return (
-    <section className="settings-card" aria-labelledby={titleId}>
+    <Card aria-labelledby={titleId}>
       <div className="ai-card__head">
         <div className="ai-card__title">
           <h3 id={titleId}>{t("ai.admin.providers.title")}</h3>
@@ -262,6 +256,6 @@ export function ProvidersCard({
           {...(onNotAllowed === undefined ? {} : { onNotAllowed })}
         />
       )}
-    </section>
+    </Card>
   );
 }

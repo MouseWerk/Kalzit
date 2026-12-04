@@ -8,6 +8,8 @@ import { logoUrlFor } from "../../appearance/brand";
 import { isAccentName } from "../../appearance/contrast";
 import { LimitedMarkdown } from "../../appearance/LimitedMarkdown";
 import { applyLook, lookFrom } from "../../appearance/look";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
 import { useI18n } from "../../i18n/i18n";
 import { withBase } from "../../lib/basePath";
 import { preferencesQuery } from "../../preferences/preferences";
@@ -52,7 +54,7 @@ export function AppearanceSection({
     // The frame is the container the layout below asks for its width.
     <div className="settings-appearance-frame">
       <div className="settings-appearance">
-        <div className="settings-card">
+        <Card>
           {APPEARANCE_ROWS.map((row) => {
             if (row === LOGO_ROW) {
               return <LogoRow key={row} found={found === row} />;
@@ -83,7 +85,7 @@ export function AppearanceSection({
             onKeepStored={changes.keepStored}
             onOverwrite={changes.overwrite}
           />
-        </div>
+        </Card>
         <LookPreview
           accent={value("appearance.accent")}
           density={value("appearance.density")}
@@ -252,9 +254,7 @@ function LogoRow({ found }: { found: boolean }) {
             }
           }}
         />
-        <button
-          type="button"
-          className="button button--secondary"
+        <Button
           aria-disabled={busy}
           onClick={() => {
             if (!busy) {
@@ -263,11 +263,10 @@ function LogoRow({ found }: { found: boolean }) {
           }}
         >
           {t(logo === null ? "settings.logo.upload" : "settings.logo.replace")}
-        </button>
+        </Button>
         {logo === null ? null : (
-          <button
-            type="button"
-            className="button button--ghost"
+          <Button
+            variant="ghost"
             aria-disabled={busy}
             onClick={() => {
               if (!busy) {
@@ -276,7 +275,7 @@ function LogoRow({ found }: { found: boolean }) {
             }}
           >
             {t("settings.logo.remove")}
-          </button>
+          </Button>
         )}
       </div>
     </RowFrame>
@@ -312,15 +311,13 @@ function SignInRow({
       found={found}
     >
       {/* Texts set in kalzit.toml or the environment keep the button, turned off. */}
-      <button
-        type="button"
-        className="button button--secondary"
+      <Button
         aria-describedby={locked ? `${titleId} ${titleId}-lock` : titleId}
         disabled={locked}
         onClick={() => setOpen(true)}
       >
         {t("settings.signInPage.edit")}
-      </button>
+      </Button>
       {open ? (
         <SignInDialog welcome={welcome} notice={notice} onClose={() => setOpen(false)} />
       ) : null}
@@ -403,12 +400,9 @@ function SignInDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("settings.transfer.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--primary"
+          <Button onClick={onClose}>{t("settings.transfer.cancel")}</Button>
+          <Button
+            variant="primary"
             aria-disabled={busy}
             onClick={() => {
               if (!busy) {
@@ -417,7 +411,7 @@ function SignInDialog({
             }}
           >
             {t("settings.signInPage.save")}
-          </button>
+          </Button>
         </>
       }
     >

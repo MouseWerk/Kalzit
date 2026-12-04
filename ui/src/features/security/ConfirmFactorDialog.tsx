@@ -2,8 +2,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { isApiError } from "../../api/client";
 import { Button } from "../../components/Button";
+import { Notice } from "../../components/Notice";
 import { useI18n } from "../../i18n/i18n";
-import { Dialog } from "../admin/components/Dialog";
+import { Dialog, DialogText } from "../admin/components/Dialog";
 import { errorText } from "../admin/errors";
 import {
   confirmFactor,
@@ -102,13 +103,11 @@ export function ConfirmFactorDialog({
         </>
       }
     >
-      <div id={textId} className="admin-dialog__text">
-        {children}
-      </div>
+      <DialogText id={textId}>{children}</DialogText>
       {extra}
       {confirmed ? null : (
         <>
-          <p className="admin-dialog__text">{t("security.dialog.confirmFirst")}</p>
+          <DialogText>{t("security.dialog.confirmFirst")}</DialogText>
           <FactorForm
             methods={methodsOf(status)}
             passkeyOptions={confirmPasskeyOptions}
@@ -123,9 +122,9 @@ export function ConfirmFactorDialog({
         </>
       )}
       {error === null ? null : (
-        <p className="admin-error" role="alert">
+        <Notice tone="danger" role="alert">
           {error}
-        </p>
+        </Notice>
       )}
     </Dialog>
   );

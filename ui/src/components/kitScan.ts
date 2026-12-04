@@ -8,7 +8,7 @@ import { relative, resolve } from "node:path";
 
 /** Kit classes that must not be written by hand any more, and their families. */
 const RAW_FAMILIES =
-  /^(button|button--[\w-]+|link-button|field|field__[\w-]+|input|input--[\w-]+|select|form|form__actions|notice|notice--[\w-]+|menu|menu-anchor|menu__(item|separator|label|group|account)|list|list--[\w-]+|list__[\w-]+|card|card--[\w-]+|card__[\w-]+|badge|badge--[\w-]+|admin-(row|list|badge)|admin-row--[\w-]+|settings-(row|card|badge)|settings-row--[\w-]+|settings-card--[\w-]+|security-(row|card|chip))$/;
+  /^(button|button--[\w-]+|link-button|field|field__[\w-]+|input|input--[\w-]+|select|form|form__actions|hint|notice|notice--[\w-]+|menu|menu-anchor|menu__(item|separator|label|group|account)|list|list--[\w-]+|list__[\w-]+|card|card--[\w-]+|card__[\w-]+|badge|badge--[\w-]+|admin-(row|list|badge)|admin-row--[\w-]+|settings-(row|card|badge)|settings-row--[\w-]+|settings-card--[\w-]+|security-(row|card|chip))$/;
 
 /**
  * One-word values that are no class unless they stand in a className (`type="button"`,
@@ -21,6 +21,7 @@ const AMBIGUOUS = new Set([
   "select",
   "form",
   "notice",
+  "hint",
   "menu",
   "list",
   "card",
@@ -34,6 +35,7 @@ export const KIT_MODULES = new Set([
   "components/Card.tsx",
   "components/Field.tsx",
   "components/FormAlert.tsx",
+  "components/Hint.tsx",
   "components/List.tsx",
   "components/Menu.tsx",
   "components/Notice.tsx",

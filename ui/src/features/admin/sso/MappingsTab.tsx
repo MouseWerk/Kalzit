@@ -1,6 +1,9 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
+import { Button } from "../../../components/Button";
+import { Card } from "../../../components/Card";
+import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
 import { useI18n } from "../../../i18n/i18n";
 import { Segmented } from "../../settings/rows";
@@ -153,14 +156,14 @@ export function MappingsTab({
     <div className="sso-stack">
       <UnmappedCard unmapped={mappings.data.unmapped} />
       {list.length === 0 ? (
-        <div className="settings-card settings-card--padded">
+        <Card padded>
           <h3 className="settings-row__title">{t("sso.mappings.emptyTitle")}</h3>
           <p className="settings-row__description">
             {providers.length === 0 ? t("sso.mappings.noProviders") : t("sso.mappings.emptyText")}
           </p>
-        </div>
+        </Card>
       ) : (
-        <div className="settings-card">
+        <Card>
           <div className="sso-table-wrap">
             <table className="sso-table" aria-label={t("sso.tab.mappings")}>
               <thead>
@@ -204,17 +207,17 @@ export function MappingsTab({
                     </td>
                     <td className="sso-table__number">{mapping.people}</td>
                     <td className="sso-table__actions">
-                      <button
-                        type="button"
-                        className="button button--ghost button--small"
+                      <Button
+                        variant="ghost"
+                        size="small"
                         aria-label={t("sso.mappings.editNamed", { group: mapping.group })}
                         onClick={() => setEditing({ mode: "edit", mapping })}
                       >
                         {t("sso.mappings.edit")}
-                      </button>
-                      <button
-                        type="button"
-                        className="button button--ghost button--small"
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="small"
                         aria-label={t("sso.mappings.removeNamed", { group: mapping.group })}
                         aria-disabled={remove.isPending}
                         onClick={() => {
@@ -224,14 +227,14 @@ export function MappingsTab({
                         }}
                       >
                         {t("sso.mappings.remove")}
-                      </button>
+                      </Button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
+        </Card>
       )}
       <PreviewCard />
       <p className="settings-hint sso-note">{t("sso.mappings.note")}</p>
@@ -296,7 +299,7 @@ function UnmappedCard({ unmapped }: { unmapped: Unmapped }) {
   }
 
   return (
-    <div className="settings-card" id="signin.unmapped">
+    <Card id="signin.unmapped">
       <div className="settings-row">
         <div className="settings-row__text">
           <h3 className="settings-row__title" id={`${ids}-rule`}>
@@ -363,7 +366,7 @@ function UnmappedCard({ unmapped }: { unmapped: Unmapped }) {
           </div>
         </div>
       ) : null}
-    </div>
+    </Card>
   );
 }
 
@@ -383,7 +386,7 @@ function PreviewCard() {
   const chosen = userId !== "" ? userId : (picker.options?.[0]?.id ?? "");
 
   return (
-    <section className="settings-card settings-card--padded sso-preview" aria-labelledby={ids}>
+    <Card padded className="sso-preview" aria-labelledby={ids}>
       <h3 className="settings-row__title" id={ids}>
         {t("sso.preview.title")}
       </h3>
@@ -403,9 +406,7 @@ function PreviewCard() {
             {...picker}
           />
         </div>
-        <button
-          type="button"
-          className="button button--secondary"
+        <Button
           aria-disabled={chosen === "" || preview.isPending}
           onClick={() => {
             if (chosen !== "" && !preview.isPending) {
@@ -414,7 +415,7 @@ function PreviewCard() {
           }}
         >
           {t("sso.preview.run")}
-        </button>
+        </Button>
       </div>
       <div role="status" aria-atomic="true">
         {preview.data === undefined ? null : <PreviewResult preview={preview.data} />}
@@ -425,7 +426,7 @@ function PreviewCard() {
           <span>{ssoErrorText(t, preview.error)}</span>
         </p>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -588,17 +589,10 @@ function MappingDialog({
       initialFocus={groupRef as RefObject<HTMLElement | null>}
       footer={
         <>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("admin.common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--primary"
-            aria-disabled={save.isPending}
-            onClick={submit}
-          >
+          <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
+          <Button variant="primary" aria-disabled={save.isPending} onClick={submit}>
             {t(mapping === undefined ? "sso.mappings.addSubmit" : "sso.mappings.saveSubmit")}
-          </button>
+          </Button>
         </>
       }
     >
@@ -650,9 +644,7 @@ function MappingDialog({
             {...errorProps("group", true)}
             onChange={(event) => setGroup(event.currentTarget.value)}
           />
-          <p className="field__hint" id={`${ids}-group-hint`}>
-            {t("sso.mappings.groupHint")}
-          </p>
+          <Hint id={`${ids}-group-hint`}>{t("sso.mappings.groupHint")}</Hint>
           {errorLine("group")}
         </div>
         <div className="field">
@@ -675,7 +667,7 @@ function MappingDialog({
             {t("sso.mappings.team")}
           </label>
           {teams.isError ? (
-            <p className="field__hint">{t("sso.mappings.teamsUnreadable")}</p>
+            <Hint>{t("sso.mappings.teamsUnreadable")}</Hint>
           ) : (
             <Select
               id={`${ids}-teamId`}
@@ -724,9 +716,9 @@ function MappingDialog({
             ]}
             onChange={(value) => setIdpDecides(value === "idp")}
           />
-          <p className="field__hint">
+          <Hint>
             {t(idpDecides ? "sso.mappings.idpDecidesHint" : "sso.mappings.kalzitAddsHint")}
-          </p>
+          </Hint>
         </div>
       </form>
     </Dialog>

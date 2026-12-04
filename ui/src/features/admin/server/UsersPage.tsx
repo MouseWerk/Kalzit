@@ -11,6 +11,9 @@ import {
   trimWhitespace,
   validateSetup,
 } from "../../../auth/validation";
+import { Button } from "../../../components/Button";
+
+import { Notice as KitNotice } from "../../../components/Notice";
 import { TextField } from "../../../components/TextField";
 import { useI18n } from "../../../i18n/i18n";
 import { resetUserSecondFactor } from "../../security/api";
@@ -24,7 +27,7 @@ import {
   type UserPatch,
   updateUser,
 } from "../api";
-import { ConfirmDialog, Dialog } from "../components/Dialog";
+import { ConfirmDialog, Dialog, DialogText } from "../components/Dialog";
 import { formatDateTime } from "../components/format";
 import { usePagedList } from "../components/lists";
 import { NameDialog } from "../components/NameDialog";
@@ -118,9 +121,9 @@ export function UsersPage() {
       lead="admin.users.lead"
       allowed={allowedWhen(access, access.isServerAdmin)}
       actions={
-        <button type="button" className="button button--primary" onClick={() => setCreating(true)}>
+        <Button variant="primary" onClick={() => setCreating(true)}>
           {t("admin.users.create")}
-        </button>
+        </Button>
       }
     >
       <Notice notice={notice.notice} onDismiss={notice.clear} />
@@ -192,52 +195,40 @@ export function UsersPage() {
                   />
                   <span aria-hidden="true">{t("admin.users.lockedLabel")}</span>
                 </label>
-                <button
-                  type="button"
-                  className="button button--secondary"
+                <Button
                   aria-label={t("admin.users.renameNamed", { name: user.name })}
                   onClick={() => setRenaming(user)}
                 >
                   {t("admin.common.rename")}
-                </button>
-                <button
-                  type="button"
-                  className="button button--secondary"
+                </Button>
+                <Button
                   aria-label={t("admin.users.setPasswordNamed", { name: user.name })}
                   onClick={() => setSettingPassword(user)}
                 >
                   {t("admin.users.setPassword")}
-                </button>
-                <button
-                  type="button"
-                  className="button button--secondary"
+                </Button>
+                <Button
                   aria-label={t("security.signIns.adminShowNamed", { name: user.name })}
                   onClick={() => setSignIns(user)}
                 >
                   {t("security.signIns.adminShow")}
-                </button>
+                </Button>
                 {user.id !== me.id &&
                 ((user.secondFactor?.methods.length ?? 0) > 0 ||
                   user.secondFactor?.lockedUntil != null) ? (
-                  <button
-                    type="button"
-                    className="button button--secondary"
+                  <Button
                     aria-label={t("security.admin.resetNamed", { name: user.name })}
                     onClick={() => setResetting(user)}
                   >
                     {t("security.admin.reset")}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             </li>
           ))}
         </ul>
       )}
-      {list.hasMore ? (
-        <button type="button" className="button button--secondary" onClick={list.loadMore}>
-          {t("admin.common.showMore")}
-        </button>
-      ) : null}
+      {list.hasMore ? <Button onClick={list.loadMore}>{t("admin.common.showMore")}</Button> : null}
       {creating ? (
         <CreateUserDialog
           onClose={() => setCreating(false)}
@@ -412,59 +403,63 @@ function CreateUserDialog({
   };
 
   return (
-    <Dialog open title={t("admin.users.createTitle")} onClose={onClose} initialFocus={refs.name}>
-      <form className="form" noValidate onSubmit={submit}>
-        <TextField
-          ref={refs.name}
-          label={t("admin.users.name")}
-          autoComplete="off"
-          value={values.name}
-          onValueChange={edit("name")}
-          error={fieldError("name")}
-        />
-        <TextField
-          ref={refs.email}
-          label={t("admin.users.email")}
-          type="email"
-          autoComplete="off"
-          value={values.email}
-          onValueChange={edit("email")}
-          error={fieldError("email")}
-        />
-        <TextField
-          ref={refs.password}
-          label={t("admin.users.password")}
-          hint={t("admin.users.passwordHint", { count: MIN_PASSWORD_LENGTH })}
-          type="password"
-          autoComplete="new-password"
-          value={values.password}
-          onValueChange={edit("password")}
-          error={fieldError("password")}
-        />
-        <label className="admin-check">
-          <input
-            type="checkbox"
-            checked={isServerAdmin}
-            onChange={(event) => setIsServerAdmin(event.currentTarget.checked)}
-          />
-          <span>{t("admin.users.serverAdmin")}</span>
-        </label>
-        {create.error === null ||
-        fieldFromServer(NEW_USER_FIELDS, create.error) !== undefined ||
-        conflictField(create.error) !== undefined ? null : (
-          <p className="admin-error" role="alert">
-            {errorText(t, create.error, SERVER_ADMIN_ERRORS)}
-          </p>
-        )}
-        <div className="admin-dialog__footer">
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("admin.common.cancel")}
-          </button>
-          <button type="submit" className="button button--primary" aria-disabled={create.isPending}>
+    <Dialog
+      open
+      title={t("admin.users.createTitle")}
+      onClose={onClose}
+      initialFocus={refs.name}
+      onSubmit={submit}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
+          <Button variant="primary" type="submit" aria-disabled={create.isPending}>
             {t("admin.users.createSubmit")}
-          </button>
-        </div>
-      </form>
+          </Button>
+        </>
+      }
+    >
+      <TextField
+        ref={refs.name}
+        label={t("admin.users.name")}
+        autoComplete="off"
+        value={values.name}
+        onValueChange={edit("name")}
+        error={fieldError("name")}
+      />
+      <TextField
+        ref={refs.email}
+        label={t("admin.users.email")}
+        type="email"
+        autoComplete="off"
+        value={values.email}
+        onValueChange={edit("email")}
+        error={fieldError("email")}
+      />
+      <TextField
+        ref={refs.password}
+        label={t("admin.users.password")}
+        hint={t("admin.users.passwordHint", { count: MIN_PASSWORD_LENGTH })}
+        type="password"
+        autoComplete="new-password"
+        value={values.password}
+        onValueChange={edit("password")}
+        error={fieldError("password")}
+      />
+      <label className="admin-check">
+        <input
+          type="checkbox"
+          checked={isServerAdmin}
+          onChange={(event) => setIsServerAdmin(event.currentTarget.checked)}
+        />
+        <span>{t("admin.users.serverAdmin")}</span>
+      </label>
+      {create.error === null ||
+      fieldFromServer(NEW_USER_FIELDS, create.error) !== undefined ||
+      conflictField(create.error) !== undefined ? null : (
+        <KitNotice tone="danger" role="alert">
+          {errorText(t, create.error, SERVER_ADMIN_ERRORS)}
+        </KitNotice>
+      )}
     </Dialog>
   );
 }
@@ -507,36 +502,35 @@ function SetPasswordDialog({
       title={t("admin.users.setPasswordTitle", { name: user.name })}
       onClose={onClose}
       initialFocus={inputRef}
-    >
-      <form className="form" noValidate onSubmit={submit}>
-        <p className="admin-dialog__text">{t("admin.users.setPasswordText")}</p>
-        <TextField
-          ref={inputRef}
-          label={t("admin.users.newPassword")}
-          hint={t("admin.users.passwordHint", { count: MIN_PASSWORD_LENGTH })}
-          type="password"
-          autoComplete="new-password"
-          value={password}
-          onValueChange={(value) => {
-            setPassword(value);
-            setError(undefined);
-          }}
-          error={error}
-        />
-        {save.error === null ? null : (
-          <p className="admin-error" role="alert">
-            {errorText(t, save.error)}
-          </p>
-        )}
-        <div className="admin-dialog__footer">
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("admin.common.cancel")}
-          </button>
-          <button type="submit" className="button button--primary" aria-disabled={save.isPending}>
+      onSubmit={submit}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
+          <Button variant="primary" type="submit" aria-disabled={save.isPending}>
             {t("admin.users.setPasswordSubmit")}
-          </button>
-        </div>
-      </form>
+          </Button>
+        </>
+      }
+    >
+      <DialogText>{t("admin.users.setPasswordText")}</DialogText>
+      <TextField
+        ref={inputRef}
+        label={t("admin.users.newPassword")}
+        hint={t("admin.users.passwordHint", { count: MIN_PASSWORD_LENGTH })}
+        type="password"
+        autoComplete="new-password"
+        value={password}
+        onValueChange={(value) => {
+          setPassword(value);
+          setError(undefined);
+        }}
+        error={error}
+      />
+      {save.error === null ? null : (
+        <KitNotice tone="danger" role="alert">
+          {errorText(t, save.error)}
+        </KitNotice>
+      )}
     </Dialog>
   );
 }

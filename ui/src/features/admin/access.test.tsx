@@ -19,6 +19,19 @@ import { fakeAdmin } from "./test/fakeAdmin";
 import { ALL_PERMISSIONS } from "./test/openAdmin";
 
 /**
+ * The dialog's Close button, in its title line. It is the only button of that name: the footer
+ * repeats no Close.
+ */
+function titleClose(dialog: HTMLElement): HTMLElement {
+  const buttons = within(dialog).getAllByRole("button", { name: "Close" });
+  const only = buttons[0];
+  if (only === undefined || buttons.length !== 1) {
+    throw new Error(`expected one Close, in the title line, found ${buttons.length}`);
+  }
+  return only;
+}
+
+/**
  * The dialog as another area uses it: a page with a button that opens it. The page sits under a
  * route with the id "_app" that provides the signed-in user, as the app's sign-in guard does.
  */
@@ -86,7 +99,7 @@ describe("access dialog", () => {
     const list = await within(dialog).findByRole("list", { name: "Granted access" });
     expect(within(list).getByText("Analysts")).toBeTruthy();
     expect(within(list).getByText("Can edit")).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    await user.click(titleClose(dialog));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
@@ -208,11 +221,24 @@ describe("access dialog", () => {
     expect(screen.getByRole("dialog", { name: "Access to “Revenue”" })).toBeTruthy();
     expect(document.activeElement).toBe(why);
 
-    // Tab from the last control wraps to the first one inside the dialog.
-    const close = within(dialog).getByRole("button", { name: "Close" });
-    close.focus();
+    // Tab from the last control wraps to the first one, the close button in the title line, and
+    // Shift+Tab from there goes back to the last one.
+    const close = titleClose(dialog);
+    const controls = Array.from(
+      dialog.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((element) => element.closest("[hidden], [inert]") === null);
+    const last = controls.at(-1);
+    if (last === undefined || last === close) {
+      throw new Error("expected controls after the close button");
+    }
+    expect(controls[0]).toBe(close);
+    last.focus();
     await user.tab();
-    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(close);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(last);
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

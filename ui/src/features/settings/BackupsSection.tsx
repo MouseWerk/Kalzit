@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { isApiError } from "../../api/client";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
 import { FigureTile, FigureTiles } from "../../components/FigureTile";
 import { Icon } from "../../components/Icon";
@@ -126,13 +128,7 @@ function Backups({ view }: { view: BackupsView }) {
           {t("serverAdmin.backup.guide")}
         </HandbookLink>
         {target === null || editing ? null : (
-          <button
-            type="button"
-            className="button button--secondary"
-            onClick={() => setEditing(true)}
-          >
-            {t("serverAdmin.backup.edit")}
-          </button>
+          <Button onClick={() => setEditing(true)}>{t("serverAdmin.backup.edit")}</Button>
         )}
         {/* One filled button per view: while the target is set up or edited, that is its own. */}
         <button
@@ -202,26 +198,22 @@ function Backups({ view }: { view: BackupsView }) {
           }}
         />
       ) : target === null ? (
-        <div className="settings-card settings-card--padded">
+        <Card padded>
           <EmptyState
             icon="folder"
             title={t("serverAdmin.backup.noTarget")}
             actions={
-              <button
-                type="button"
-                className="button button--primary"
-                onClick={() => setEditing(true)}
-              >
+              <Button variant="primary" onClick={() => setEditing(true)}>
                 {t("serverAdmin.backup.setUp")}
-              </button>
+              </Button>
             }
           >
             {t("serverAdmin.backup.noTargetText")}
           </EmptyState>
-        </div>
+        </Card>
       ) : null}
       {settings.data === undefined ? null : (
-        <div className="settings-card">
+        <Card>
           <PlainRow setting={byKey.get("backups.schedule_enabled")} changes={changes} />
           <PlainRow setting={byKey.get("backups.interval_hours")} changes={changes} />
           <PlainRow setting={byKey.get("backups.keep_count")} changes={changes} />
@@ -232,7 +224,7 @@ function Backups({ view }: { view: BackupsView }) {
           />
           <PlainRow setting={byKey.get("backups.allowed_dirs")} changes={changes} />
           <RowsConflict changes={changes} />
-        </div>
+        </Card>
       )}
       {view.databaseIncluded ? null : (
         <p className="notice">
@@ -240,7 +232,7 @@ function Backups({ view }: { view: BackupsView }) {
           <span>{t("serverAdmin.backup.postgres")}</span>
         </p>
       )}
-      <section className="settings-card" aria-labelledby="backup-runs">
+      <Card aria-labelledby="backup-runs">
         <div className="s75-card-head">
           <h3 className="s75-title" id="backup-runs">
             {t("serverAdmin.backup.runs")}
@@ -327,7 +319,7 @@ function Backups({ view }: { view: BackupsView }) {
             </table>
           </div>
         )}
-      </section>
+      </Card>
     </div>
   );
 }
@@ -589,29 +581,19 @@ function TargetForm({
         </div>
         <div className="s75-footer__actions">
           {view.target === null ? null : (
-            <button
-              type="button"
-              className="button button--ghost"
-              disabled={busy}
-              onClick={() => setRemoving(true)}
-            >
+            <Button variant="ghost" disabled={busy} onClick={() => setRemoving(true)}>
               {t("admin.common.remove")}
-            </button>
+            </Button>
           )}
-          <button type="button" className="button button--ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             {t("admin.common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--secondary"
-            disabled={busy}
-            onClick={() => test.mutate(signature)}
-          >
+          </Button>
+          <Button disabled={busy} onClick={() => test.mutate(signature)}>
             {test.isPending ? t("common.loading") : t("datasources.drawer.test")}
-          </button>
-          <button type="submit" className="button button--primary" disabled={!tested || busy}>
+          </Button>
+          <Button variant="primary" type="submit" disabled={!tested || busy}>
             {t("admin.common.save")}
-          </button>
+          </Button>
         </div>
       </div>
       <ConfirmDialog

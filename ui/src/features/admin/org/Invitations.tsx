@@ -2,14 +2,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
+import { Badge } from "../../../components/Badge";
+import { Button } from "../../../components/Button";
+import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
+import { Notice } from "../../../components/Notice";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { writeClipboard } from "../../../lib/clipboard";
 import { KEYS_SLOT, KeysInText } from "../../../shortcuts/Keys";
 import { errorReason } from "../../datasources/reasons";
 import { adminKeys, listTeams, MAX_PAGE_SIZE } from "../api";
 import { roleLabel } from "../catalog";
-import { ConfirmDialog, Dialog } from "../components/Dialog";
+import { ConfirmDialog, Dialog, DialogText } from "../components/Dialog";
 import { formatDateTime } from "../components/format";
 import { usePagedList } from "../components/lists";
 import { useNotice } from "../components/Notice";
@@ -147,7 +151,7 @@ export function PendingInvitations({
       <div className="invitations__head">
         <h3 id={headingId} className="invitations__heading">
           {t("admin.invitations.title")}
-          <span className="admin-badge">{items.length}</span>
+          <Badge>{items.length}</Badge>
         </h3>
         <p className="invitations__lead">{t("admin.invitations.lead")}</p>
       </div>
@@ -201,9 +205,8 @@ export function PendingInvitations({
                   <div className="admin-row__actions">
                     {expired ? (
                       <>
-                        <button
-                          type="button"
-                          className="button button--secondary button--small"
+                        <Button
+                          size="small"
                           aria-label={t("admin.invitations.reinviteNamed", {
                             email: invitation.email,
                           })}
@@ -213,25 +216,25 @@ export function PendingInvitations({
                           }}
                         >
                           {t("admin.invitations.reinvite")}
-                        </button>
-                        <button
-                          type="button"
-                          className="button button--ghost button--small"
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="small"
                           aria-label={t("admin.invitations.removeNamed", {
                             email: invitation.email,
                           })}
                           onClick={() => revoke.mutate(invitation)}
                         >
                           {t("admin.invitations.remove")}
-                        </button>
+                        </Button>
                       </>
                     ) : (
                       <>
                         {/* Only a link to pass on is shown again; a mailed one is sent again. */}
                         {invitation.delivery !== "none" ? null : (
-                          <button
-                            type="button"
-                            className="button button--ghost button--small"
+                          <Button
+                            variant="ghost"
+                            size="small"
                             aria-label={t("admin.invitations.copyLinkNamed", {
                               email: invitation.email,
                             })}
@@ -242,11 +245,11 @@ export function PendingInvitations({
                           >
                             <Icon name="copy" />
                             {t("admin.invitations.copyLink")}
-                          </button>
+                          </Button>
                         )}
-                        <button
-                          type="button"
-                          className="button button--ghost button--small"
+                        <Button
+                          variant="ghost"
+                          size="small"
                           aria-label={t("admin.invitations.resendNamed", {
                             email: invitation.email,
                           })}
@@ -256,10 +259,11 @@ export function PendingInvitations({
                           }}
                         >
                           {t("admin.invitations.resend")}
-                        </button>
-                        <button
-                          type="button"
-                          className="button button--ghost button--small admin-danger-text"
+                        </Button>
+                        <Button
+                          variant="ghost-danger"
+                          size="small"
+                          className="admin-danger-text"
                           aria-label={t("admin.invitations.revokeNamed", {
                             email: invitation.email,
                           })}
@@ -269,7 +273,7 @@ export function PendingInvitations({
                           }}
                         >
                           {t("admin.invitations.revoke")}
-                        </button>
+                        </Button>
                       </>
                     )}
                   </div>
@@ -280,14 +284,9 @@ export function PendingInvitations({
         </tbody>
       </table>
       {list.hasMore ? (
-        <button
-          type="button"
-          className="button button--secondary"
-          aria-disabled={list.loadingMore}
-          onClick={list.loadMore}
-        >
+        <Button aria-disabled={list.loadingMore} onClick={list.loadMore}>
           {t("admin.common.showMore")}
-        </button>
+        </Button>
       ) : null}
       <ConfirmDialog
         open={revoking !== null}
@@ -423,84 +422,83 @@ export function InviteDialog({
       title={t("admin.invitations.dialogTitle")}
       onClose={onClose}
       initialFocus={emailsRef}
-    >
-      <form className="form" noValidate onSubmit={onSubmit}>
-        <div className="field">
-          <label className="field__label" htmlFor={ids.emails}>
-            {t("admin.invitations.emails")}
-          </label>
-          <textarea
-            ref={emailsRef}
-            id={ids.emails}
-            className="input admin-textarea"
-            rows={3}
-            spellCheck={false}
-            autoCapitalize="none"
-            value={raw}
-            aria-invalid={emailError === undefined ? undefined : true}
-            aria-describedby={emailError === undefined ? ids.hint : `${ids.error} ${ids.hint}`}
-            onChange={(event) => {
-              setRaw(event.currentTarget.value);
-              setEmailError(undefined);
-            }}
-          />
-          {emailError === undefined ? null : (
-            <p className="field__error" id={ids.error}>
-              {emailError}
-            </p>
-          )}
-          <p className="field__hint" id={ids.hint}>
-            <KeysInText
-              text={t("admin.invitations.emailsHint", { keys: KEYS_SLOT })}
-              id="field.confirm"
-            />
-          </p>
-        </div>
-        <div className="invitations__pair">
-          <div className="field">
-            <label className="field__label" htmlFor={ids.role}>
-              {t("admin.members.role")}
-            </label>
-            <RoleSelect
-              id={ids.role}
-              value={role}
-              roles={roles.data}
-              access={access}
-              onChange={setRole}
-            />
-          </div>
-          {mayTeam ? (
-            <div className="field">
-              <label className="field__label" htmlFor={ids.team}>
-                {t("admin.invitations.team")}
-              </label>
-              <Select id={ids.team} value={team} onChange={(next) => setTeam(next)}>
-                <option value="">{t("admin.invitations.noTeam")}</option>
-                {(teams.data?.items ?? []).map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          ) : null}
-        </div>
-        {formError === null ? null : (
-          <p className="admin-error" role="alert">
-            {formError}
-          </p>
-        )}
-        <div className="admin-dialog__footer">
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("admin.common.cancel")}
-          </button>
-          <button type="submit" className="button button--primary" aria-disabled={create.isPending}>
+      onSubmit={onSubmit}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
+          <Button variant="primary" type="submit" aria-disabled={create.isPending}>
             {emails.length > 1
               ? t("admin.invitations.submitMany", { count: emails.length })
               : t("admin.invitations.submit")}
-          </button>
+          </Button>
+        </>
+      }
+    >
+      <div className="field">
+        <label className="field__label" htmlFor={ids.emails}>
+          {t("admin.invitations.emails")}
+        </label>
+        <textarea
+          ref={emailsRef}
+          id={ids.emails}
+          className="input admin-textarea"
+          rows={3}
+          spellCheck={false}
+          autoCapitalize="none"
+          value={raw}
+          aria-invalid={emailError === undefined ? undefined : true}
+          aria-describedby={emailError === undefined ? ids.hint : `${ids.error} ${ids.hint}`}
+          onChange={(event) => {
+            setRaw(event.currentTarget.value);
+            setEmailError(undefined);
+          }}
+        />
+        {emailError === undefined ? null : (
+          <p className="field__error" id={ids.error}>
+            {emailError}
+          </p>
+        )}
+        <Hint id={ids.hint}>
+          <KeysInText
+            text={t("admin.invitations.emailsHint", { keys: KEYS_SLOT })}
+            id="field.confirm"
+          />
+        </Hint>
+      </div>
+      <div className="invitations__pair">
+        <div className="field">
+          <label className="field__label" htmlFor={ids.role}>
+            {t("admin.members.role")}
+          </label>
+          <RoleSelect
+            id={ids.role}
+            value={role}
+            roles={roles.data}
+            access={access}
+            onChange={setRole}
+          />
         </div>
-      </form>
+        {mayTeam ? (
+          <div className="field">
+            <label className="field__label" htmlFor={ids.team}>
+              {t("admin.invitations.team")}
+            </label>
+            <Select id={ids.team} value={team} onChange={(next) => setTeam(next)}>
+              <option value="">{t("admin.invitations.noTeam")}</option>
+              {(teams.data?.items ?? []).map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : null}
+      </div>
+      {formError === null ? null : (
+        <Notice tone="danger" role="alert">
+          {formError}
+        </Notice>
+      )}
     </Dialog>
   );
 }
@@ -528,16 +526,16 @@ export function LinksDialog({
       onClose={onClose}
       initialFocus={doneRef}
       footer={
-        <button ref={doneRef} type="button" className="button button--primary" onClick={onClose}>
+        <Button variant="primary" ref={doneRef} onClick={onClose}>
           {t("admin.invitations.done")}
-        </button>
+        </Button>
       }
     >
-      <p className="admin-dialog__text">
+      <DialogText>
         {t("admin.invitations.createdText", {
           date: first === undefined ? "" : formatDateTime(first.expiresAt, language, timeZone),
         })}
-      </p>
+      </DialogText>
       <ul className="invitations__links">
         {items.map(({ invitation, link }) =>
           link === null ? null : (
@@ -551,14 +549,14 @@ export function LinksDialog({
           ),
         )}
       </ul>
-      <p className="field__hint">
+      <Hint>
         {t("admin.invitations.laterNote")}{" "}
         {access.isServerAdmin ? (
           <Link to="/settings/$section" params={{ section: "email" }} className="admin-link-button">
             {t("admin.invitations.setUpMail")}
           </Link>
         ) : null}
-      </p>
+      </Hint>
     </Dialog>
   );
 }
@@ -579,9 +577,7 @@ function LinkRow({ email, link, onCopied }: { email: string; link: string; onCop
           value={link}
           onFocus={(event) => event.currentTarget.select()}
         />
-        <button
-          type="button"
-          className="button button--secondary"
+        <Button
           aria-label={t("admin.invitations.copyNamed", { email })}
           onClick={async () => {
             if (await writeClipboard(link)) onCopied();
@@ -589,7 +585,7 @@ function LinkRow({ email, link, onCopied }: { email: string; link: string; onCop
         >
           <Icon name="copy" />
           {t("admin.invitations.copy")}
-        </button>
+        </Button>
       </div>
     </>
   );

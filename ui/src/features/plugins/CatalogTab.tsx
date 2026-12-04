@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, Fragment, type ReactNode, useDeferredValue, useId, useState } from "react";
+import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { showToast } from "../../lib/toasts";
@@ -9,6 +10,7 @@ import { errorMessage } from "../dashboards/ui/errors";
 import { errorReason } from "../datasources/reasons";
 import {
   CATALOG_SETTING_KEYS,
+  type CatalogAction,
   type CatalogItem,
   type CatalogView,
   catalogKeys,
@@ -137,9 +139,8 @@ export function CatalogTab({
   const view = catalog.data;
   const busy = refresh.isPending;
   const refreshButton = (
-    <button
-      type="button"
-      className="button button--secondary button--small"
+    <Button
+      size="small"
       aria-disabled={busy}
       onClick={() => {
         if (!busy) refresh.mutate(false);
@@ -147,7 +148,7 @@ export function CatalogTab({
     >
       <Icon name="refresh" />
       {busy ? t("plugins.catalog.refreshing") : t("plugins.catalog.refresh")}
-    </button>
+    </Button>
   );
 
   return (
@@ -215,9 +216,9 @@ function TurnOffButton({ view }: { view: CatalogView }) {
   const { t } = useI18n();
   const change = useSettingChange();
   return (
-    <button
-      type="button"
-      className="button button--ghost button--small"
+    <Button
+      variant="ghost"
+      size="small"
       disabled={!view.settings.enabled.editable}
       onClick={() =>
         change.mutate({
@@ -229,7 +230,7 @@ function TurnOffButton({ view }: { view: CatalogView }) {
       }
     >
       {t("plugins.catalog.turnOff")}
-    </button>
+    </Button>
   );
 }
 
@@ -287,10 +288,10 @@ function OffCard({
           )}
           <p className="plugins-hint">{t("plugins.catalog.fileAlways")}</p>
           <div>
-            <button type="button" className="button button--secondary" onClick={onInstallFile}>
+            <Button onClick={onInstallFile}>
               <Icon name="upload" />
               {t("plugins.install.open")}
-            </button>
+            </Button>
           </div>
         </div>
       </section>
@@ -578,13 +579,9 @@ function Browse({
             {t("plugins.catalog.keptList", { time: time.format(index?.fetchedAt ?? 0) })}
           </span>
           {view.lastError.reason === "catalog.key_changed" ? (
-            <button
-              type="button"
-              className="button button--secondary button--small"
-              onClick={onAcceptKey}
-            >
+            <Button size="small" onClick={onAcceptKey}>
               {t("plugins.catalog.acceptKey")}
-            </button>
+            </Button>
           ) : null}
         </p>
       ) : null}
@@ -808,14 +805,10 @@ function Action({
       );
     case "untrusted":
       return (
-        <button
-          type="button"
-          className="button button--secondary button--small"
-          onClick={onCheckKey}
-        >
+        <Button size="small" onClick={onCheckKey}>
           <Icon name="shieldCheck" />
           {t("plugins.catalog.checkKey")}
-        </button>
+        </Button>
       );
     case "installed":
       return (
@@ -837,14 +830,9 @@ function Action({
           <span className="plugins-muted plugins-small">
             {t("plugins.catalog.installedVersion", { version: item.installedVersion ?? "" })}
           </span>
-          <button
-            type="button"
-            className="button button--primary button--small"
-            disabled={expired}
-            onClick={onInstall}
-          >
+          <Button variant="primary" size="small" disabled={expired} onClick={onInstall}>
             {t("plugins.catalog.update", { version: item.version })}
-          </button>
+          </Button>
         </>
       );
     case "publisher_change":
@@ -854,28 +842,23 @@ function Action({
           <span className="plugins-muted plugins-small">
             {t("plugins.catalog.installedUnsigned", { version: item.installedVersion ?? "" })}
           </span>
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            disabled={expired}
-            onClick={onInstall}
-          >
+          <Button size="small" disabled={expired} onClick={onInstall}>
             <Icon name="alert" />
             {t("plugins.catalog.publisherChange", { version: item.version })}
-          </button>
+          </Button>
         </>
       );
     default:
       return (
-        <button
-          type="button"
-          className="button button--primary button--small"
+        <Button
+          variant="primary"
+          size="small"
           disabled={expired}
           aria-label={t("plugins.catalog.installNamed", { name: item.name })}
           onClick={onInstall}
         >
           {t("plugins.catalog.install")}
-        </button>
+        </Button>
       );
   }
 }
@@ -921,18 +904,26 @@ function CatalogCard({
       <div className="catalog-card__actions">
         <Action item={item} expired={expired} onInstall={onInstall} onCheckKey={onCheckKey} />
         <span className="catalog-card__spacer" />
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        <Button
+          variant="ghost"
+          size="small"
           aria-label={t("plugins.catalog.detailsNamed", { name: item.name })}
           onClick={onDetails}
         >
           {t("plugins.catalog.details")}
-        </button>
+        </Button>
       </div>
     </article>
   );
 }
+
+/** The catalog actions the details dialog offers a button for; the others have no footer. */
+const FOOTER_ACTIONS: ReadonlySet<CatalogAction> = new Set<CatalogAction>([
+  "install",
+  "update",
+  "publisher_change",
+  "untrusted",
+]);
 
 /** One entry in full: publisher key, version, permissions and network targets, the package. */
 function DetailsDialog({
@@ -959,39 +950,28 @@ function DetailsDialog({
       title={t("plugins.catalog.detailsTitle", { name: item.name, version: item.version })}
       onClose={onClose}
       footer={
-        <div className="plugin-dialog__footer">
-          <span className="plugin-dialog__spacer" />
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("plugins.install.close")}
-          </button>
-          {item.action === "install" || item.action === "update" ? (
-            <button
-              type="button"
-              className="button button--primary"
-              disabled={expired}
-              onClick={onInstall}
-            >
-              {item.action === "update"
-                ? t("plugins.catalog.update", { version: item.version })
-                : t("plugins.catalog.install")}
-            </button>
-          ) : null}
-          {item.action === "publisher_change" ? (
-            <button
-              type="button"
-              className="button button--secondary"
-              disabled={expired}
-              onClick={onInstall}
-            >
-              {t("plugins.catalog.publisherChange", { version: item.version })}
-            </button>
-          ) : null}
-          {item.action === "untrusted" ? (
-            <button type="button" className="button button--primary" onClick={onCheckKey}>
-              {t("plugins.catalog.checkKey")}
-            </button>
-          ) : null}
-        </div>
+        FOOTER_ACTIONS.has(item.action) ? (
+          <div className="plugin-dialog__footer">
+            <span className="plugin-dialog__spacer" />
+            {item.action === "install" || item.action === "update" ? (
+              <Button variant="primary" disabled={expired} onClick={onInstall}>
+                {item.action === "update"
+                  ? t("plugins.catalog.update", { version: item.version })
+                  : t("plugins.catalog.install")}
+              </Button>
+            ) : null}
+            {item.action === "publisher_change" ? (
+              <Button disabled={expired} onClick={onInstall}>
+                {t("plugins.catalog.publisherChange", { version: item.version })}
+              </Button>
+            ) : null}
+            {item.action === "untrusted" ? (
+              <Button variant="primary" onClick={onCheckKey}>
+                {t("plugins.catalog.checkKey")}
+              </Button>
+            ) : null}
+          </div>
+        ) : undefined
       }
     >
       <div className="plugin-dialog">

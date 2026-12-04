@@ -2,6 +2,7 @@ import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-quer
 import { getRouteApi, Link, Navigate, useLocation, useParams } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { ApiError } from "../../api/client";
+import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { LazyPiece, type PieceSource, pieceSource } from "../../components/LazyPiece";
@@ -269,9 +270,9 @@ function SectionBody({ section }: { section: SectionDef }) {
       );
     case "shortcuts":
       return (
-        <div className="settings-card settings-card--padded">
+        <Card padded>
           <ShortcutsList />
-        </div>
+        </Card>
       );
     case "myShares":
       return (
@@ -299,7 +300,7 @@ function SectionBody({ section }: { section: SectionDef }) {
 function UpdatesPlaceholder() {
   const { t } = useI18n();
   return (
-    <div className="settings-card settings-card--padded">
+    <Card padded>
       <div className="settings-planned">
         <Icon name="activity" />
         <div>
@@ -309,7 +310,7 @@ function UpdatesPlaceholder() {
           </Link>
         </div>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -334,7 +335,7 @@ function SettingsCard({
   const found = useFoundRow();
   const byKey = new Map(settings.map((setting) => [setting.key, setting]));
   return (
-    <div className="settings-card">
+    <Card>
       {before}
       {(section.keys ?? []).map((key) => {
         const setting = byKey.get(key);
@@ -363,7 +364,7 @@ function SettingsCard({
         onKeepStored={changes.keepStored}
         onOverwrite={changes.overwrite}
       />
-    </div>
+    </Card>
   );
 }
 

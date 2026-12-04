@@ -130,7 +130,8 @@ test("a viewer reads the rules and a panel's badge, but changes nothing", {
   const dialog = page.getByRole("dialog", { name: t("alerting.badge.title", { panel: "Sales" }) });
   await expect(dialog.getByText(ruleName)).toBeVisible();
   await expect(dialog.getByRole("link", { name: t("alerting.badge.open") })).toBeVisible();
-  await dialog.getByRole("button", { name: t("alerting.badge.close") }).click();
+  // One Close, in the title line: the dialog only shows information.
+  await dialog.getByRole("button", { name: t("common.dialog.close") }).click();
 
   // Viewers may not write rules: the panel menu does not offer one.
   await page

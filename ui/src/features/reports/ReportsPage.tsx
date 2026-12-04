@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useId, useRef, useState } from "react";
 import { appRoute } from "../../app/baseRoutes";
+import { Button, buttonClass } from "../../components/Button";
 import { CutText } from "../../components/CutText";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
@@ -105,12 +106,12 @@ export function ReportsPage() {
 
   const add = canWrite ? (
     full ? (
-      <button type="button" className="button button--primary" aria-disabled="true">
+      <Button variant="primary" aria-disabled="true">
         <Icon name="plus" />
         {t("reports.new")}
-      </button>
+      </Button>
     ) : (
-      <Link to="/reports/new" search={{}} className="button button--primary">
+      <Link to="/reports/new" search={{}} className={buttonClass({ variant: "primary" })}>
         <Icon name="plus" />
         {t("reports.new")}
       </Link>
@@ -195,13 +196,9 @@ export function ReportsPage() {
         <p className="field__error" role="alert">
           <Icon name="alert" />
           <span>{reportErrorText(t, reports.error)}</span>
-          <button
-            type="button"
-            className="button button--ghost button--small"
-            onClick={() => void reports.refetch()}
-          >
+          <Button variant="ghost" size="small" onClick={() => void reports.refetch()}>
             {t("common.retry")}
-          </button>
+          </Button>
         </p>
       ) : null}
       {reports.isSuccess && shown.length === 0 ? (
@@ -331,7 +328,7 @@ export function ReportsPage() {
             <Link
               to="/reports/new"
               search={{ copy: report.id }}
-              className="button button--secondary button--small"
+              className={buttonClass({ size: "small" })}
             >
               {t("reports.menu.copy")}
             </Link>
@@ -395,22 +392,16 @@ export function SendDialog({
       describedBy={textId}
       footer={
         <>
-          <button
-            ref={cancelRef}
-            type="button"
-            className="button button--secondary"
-            onClick={onClose}
-          >
+          <Button ref={cancelRef} onClick={onClose}>
             {t("admin.common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--primary"
+          </Button>
+          <Button
+            variant="primary"
             aria-disabled={busy || undefined}
             onClick={() => !busy && onConfirm()}
           >
             {t("reports.menu.send")}
-          </button>
+          </Button>
         </>
       }
     >

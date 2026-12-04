@@ -10,6 +10,7 @@ import type {
   ItemStatus,
 } from "../../api/generated/shapes";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
+import { Button, buttonClass } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { FigureTile, FigureTiles } from "../../components/FigureTile";
 import { hasMessage, type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
@@ -205,7 +206,7 @@ export function ImportReportPage() {
       to="/dashboards/$dashboardId"
       params={{ dashboardId }}
       search={{}}
-      className="button button--secondary"
+      className={buttonClass()}
     >
       {t("provisioning.import.toDashboard")}
     </Link>
@@ -283,16 +284,16 @@ export function ImportNoticeBar({ dashboardId }: { dashboardId: string }) {
       >
         {t("provisioning.notice.report")}
       </Link>
-      <button
-        type="button"
-        className="button button--ghost button--small"
+      <Button
+        variant="ghost"
+        size="small"
         onClick={() => {
           writePreference(noticeKey(dashboardId), "");
           setNotice(null);
         }}
       >
         {t("provisioning.notice.hide")}
-      </button>
+      </Button>
     </output>
   );
 }

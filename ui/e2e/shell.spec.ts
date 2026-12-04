@@ -266,7 +266,7 @@ test("the appearance preview sits beside the rows by the room of the section, no
   await page.setViewportSize({ width: 1200, height: 800 });
   await signInOwner(page);
   await page.goto("/settings/appearance");
-  const card = page.locator(".settings-appearance > .settings-card");
+  const card = page.locator(".settings-appearance > .card");
   const preview = page.locator(".settings-preview");
   await expect(preview).toBeVisible();
   const shell = page.locator(".shell");
