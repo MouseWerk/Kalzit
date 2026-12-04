@@ -22,7 +22,7 @@ use crate::app::AppState;
 use crate::audit::{self, AuditEvent};
 use crate::authz::{self, Access, AccessIndex, OrgCtx, Permission, Resource};
 use crate::collation;
-use crate::dashboards::{check_dashboard_sources, library, model};
+use crate::dashboards::{check_dashboard_sources, graph_filters, library, model};
 use crate::error::{ApiError, ApiResult};
 use crate::extract::JsonBody;
 use crate::folders::{self, Tree};
@@ -951,6 +951,7 @@ async fn create_dashboard(
     }
     let model = parse_model(raw)?;
     check_panels(state, &model, None)?;
+    graph_filters::check_dashboard(&model, None, graph_filters::Limits::load(state, &ctx.org_id).await?)?;
     let message = clean_message(body.message.as_deref())?;
     authorize_place(state, ctx, body.folder_id.as_deref()).await?;
     check_dashboard_sources(&state.db, ctx, &model, None).await?;
@@ -1695,6 +1696,7 @@ async fn save(
     }
     let stored = current_model(&state, &row).await?;
     check_panels(&state, &model, Some(&stored))?;
+    graph_filters::check_dashboard(&model, Some(&stored), graph_filters::Limits::load(&state, &ctx.org_id).await?)?;
     check_dashboard_sources(&state.db, &ctx, &model, Some(&stored)).await?;
     library::check_references(&state.db, &ctx, &model, Some(&stored)).await?;
     saved_analyses::check_references(&state.db, &ctx, &model, Some(&stored)).await?;
@@ -2081,6 +2083,7 @@ async fn restore_version(
     let model = parse_model(stored)?;
     let current = current_model(&state, &row).await?;
     check_panels(&state, &model, Some(&current))?;
+    graph_filters::check_dashboard(&model, Some(&current), graph_filters::Limits::load(&state, &ctx.org_id).await?)?;
     check_dashboard_sources(&state.db, &ctx, &model, Some(&current)).await?;
     library::check_references(&state.db, &ctx, &model, Some(&current)).await?;
     saved_analyses::check_references(&state.db, &ctx, &model, Some(&current)).await?;

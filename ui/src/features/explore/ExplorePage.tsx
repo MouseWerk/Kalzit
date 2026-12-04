@@ -376,6 +376,13 @@ function Explore({
   const tabsId = useId();
   // The saved analysis this editor holds, with the dialogs around saving it.
   const [saved, setSaved] = useState<SavedState | null>(null);
+  // Options the view keeps itself (a graph's filter bar), for its type and the analysis open
+  // when it set them; they travel with the analysis when it is saved (Graph084, decision 10).
+  const [viewLook, setViewLook] = useState<{
+    type: string;
+    analysis: string | null;
+    options: Record<string, unknown>;
+  } | null>(null);
   const [saveDialog, setSaveDialog] = useState<SaveMode | null>(null);
   const [opening, setOpening] = useState(false);
   // `retry` sends the refused save again over the newer version (a rename or a move); without
@@ -613,6 +620,7 @@ function Explore({
     setPendingText((current) => ({ ...current, [source.id]: false }));
     setSteps(asSteps(full.model.steps));
     setPanelType(full.model.visualization.type);
+    setViewLook(null);
     const nextRange = full.model.timeRange ?? range;
     setRange(nextRange);
     setFilterError(null);
@@ -647,6 +655,7 @@ function Explore({
       setPendingText((current) => ({ ...current, [target.id]: false }));
       setSteps(asSteps(state.steps));
       setPanelType(state.panel ?? null);
+      setViewLook(null);
       setRange(state.range);
       setFilterError(null);
       setLoads((n) => n + 1);
@@ -1045,6 +1054,12 @@ function Explore({
     saved !== null && saved.analysis.model.visualization.type === type
       ? saved.analysis.model.visualization
       : undefined;
+  const ownLook =
+    viewLook !== null &&
+    viewLook.type === type &&
+    viewLook.analysis === (saved?.analysis.id ?? null)
+      ? viewLook.options
+      : {};
   const panel: PanelModel = {
     id: "explore",
     type,
@@ -1055,7 +1070,7 @@ function Explore({
         ? []
         : [{ refId: REF_ID, datasourceId: submitted.datasourceId, query: submitted.query }],
     transformations: steps,
-    options: savedLook?.options ?? {},
+    options: { ...(savedLook?.options ?? {}), ...ownLook },
     fieldConfig: savedLook?.fieldConfig ?? {},
   };
 
@@ -1135,7 +1150,7 @@ function Explore({
       steps: storableTransformations(steps),
       visualization: {
         type,
-        options: sameType ? (base?.visualization.options ?? {}) : {},
+        options: sameType ? { ...(base?.visualization.options ?? {}), ...ownLook } : ownLook,
         fieldConfig: sameType ? (base?.visualization.fieldConfig ?? {}) : {},
       },
       // A template from typed text keeps its inputs while its `$name`s stay in the text.
@@ -1898,7 +1913,23 @@ function Explore({
                         </div>
                       ) : (
                         <PanelHostContext
-                          value={traceHost === undefined ? { orgId } : { orgId, traces: traceHost }}
+                          value={{
+                            orgId,
+                            ...(traceHost === undefined ? {} : { traces: traceHost }),
+                            keepViewOptions: (patch) =>
+                              setViewLook((current) => ({
+                                type,
+                                analysis: saved?.analysis.id ?? null,
+                                options: {
+                                  ...(current !== null &&
+                                  current.type === type &&
+                                  current.analysis === (saved?.analysis.id ?? null)
+                                    ? current.options
+                                    : {}),
+                                  ...patch,
+                                },
+                              })),
+                          }}
                         >
                           <PanelBody
                             panel={viewPanel}

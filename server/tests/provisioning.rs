@@ -569,6 +569,44 @@ async fn export_and_list_leave_out_what_the_caller_may_not_read() {
 }
 
 #[tokio::test]
+async fn graph_filters_in_files_meet_the_org_limits() {
+    let mut t = TestApp::new().await;
+    let admin = t.token("ci", "admin").await;
+    let lowered = t
+        .call(&Who::Owner, Method::PATCH, "/settings/graph.max_filters", Some(json!({ "value": 2, "version": 0 })))
+        .await;
+    assert_eq!(lowered.status, StatusCode::OK, "{}", lowered.body);
+    let board = |count: usize| {
+        let filters: Vec<Value> = (0..count)
+            .map(|i| {
+                json!({ "id": format!("f{i}"), "target": { "kind": "node" }, "property": "preis",
+                        "condition": { "kind": "range", "min": 1.0 } })
+            })
+            .collect();
+        json!({
+            "kind": "Dashboard", "uid": "netz",
+            "spec": { "model": {
+                "schemaVersion": 2, "title": "Netz", "timeRange": { "from": "now-6h", "to": "now" },
+                "panels": [ { "id": "g1", "type": "network", "title": "Kunden", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                              "options": { "filters": { "mode": "hide", "filters": filters } },
+                              "targets": [ { "refId": "A", "datasourceId": "lager", "query": { "sql": "SELECT 1" } } ] } ]
+            } }
+        })
+        .to_string()
+    };
+    let mut files = t.files();
+    files.insert("dashboards/netz.json".into(), board(3));
+    let r = t.plan(&admin, &files, json!({})).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    let message = r.body["error"]["message"].as_str().unwrap();
+    assert!(message.contains("dashboards/netz.json") && message.contains("at most 2 filters"), "{message}");
+    files.insert("dashboards/netz.json".into(), board(2));
+    let r = t.apply(&admin, &files, json!({})).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    t.finish().await;
+}
+
+#[tokio::test]
 async fn invalid_files_are_reported_together() {
     let mut t = TestApp::new().await;
     let admin = t.token("ci", "admin").await;

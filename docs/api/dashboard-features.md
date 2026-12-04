@@ -303,8 +303,10 @@ Naming a dashboard the caller cannot read is `422 validation` field `items`. Aud
 ## Panel view state
 
 What a viewer keeps of their own exploration of a dashboard panel (a graph panel's pins and
-selection, where they dragged nodes to, and what they hid), for them alone. Only node and edge
-ids and positions are stored, never a node's properties or any other part of a result; it
+selection, where they dragged nodes to, what they hid, and the filters of its filter bar), for
+them alone. Only node and edge ids, positions and filters are stored (a filter names a property
+and the bounds or values the viewer chose), never a node's properties or any other part of a
+result; it
 changes neither the panel nor its query. Reading and writing need read access to the dashboard
 and a panel of that id in its current version; anything else, a trashed dashboard included, is
 `404 not_found`. The row goes with the user, organization and dashboard, with a member who leaves
@@ -319,6 +321,7 @@ interface PanelViewState {
   hidden?: string[];       // node ids hidden from the view; the bounds of `pinned`
   hiddenEdges?: string[];  // edge ids hidden from the view; the same bounds
   released?: string[];     // nodes the panel pins (options.pinned) that this viewer released
+  filters?: GraphFilterSet; // the viewer's own filters (0.8.4); absent, the panel's apply
 }
 interface Position {
   id: string;              // a node id, as in `pinned`
@@ -328,18 +331,61 @@ interface Position {
 ```
 
 The four lists added in 0.8.1 are optional; an answer leaves out the ones that are empty, so a
-state kept before them reads as it did.
+state kept before them reads as it did. `filters` (0.8.4) is left out when the viewer set none;
+an empty set (`{ "mode": "dim", "filters": [] }`) is kept, it means the viewer removed the panel's
+filters.
 
 | Route | |
 |---|---|
 | `GET /orgs/{orgId}/dashboards/{dashboardId}/panels/{panelId}/view-state` | the caller's `PanelViewState`; empty lists when none is kept |
-| `PUT /orgs/{orgId}/dashboards/{dashboardId}/panels/{panelId}/view-state` | replaces it; all lists empty remove it; unknown fields, positions that are no numbers and lists beyond the bounds are `422 validation` (the field names the list: `pinned`, `selected`, `positions`, `hidden`, `hiddenEdges` or `released`) |
+| `PUT /orgs/{orgId}/dashboards/{dashboardId}/panels/{panelId}/view-state` | replaces it; all lists empty and no `filters` remove it; unknown fields, positions that are no numbers and lists beyond the bounds are `422 validation` (the field names the list: `pinned`, `selected`, `positions`, `hidden`, `hiddenEdges`, `released` or `filters`) |
 | `DELETE /orgs/{orgId}/dashboards/{dashboardId}/panels/{panelId}/view-state` | `204`, also when none was kept or the dashboard is no longer readable |
 
 A graph panel's own pinned nodes, saved with the dashboard for everyone from the panel editor,
 live in its options: `options.pinned` is a list of `Position` with the same bounds (at most 200,
 each node once), and `options.infoCard` names up to four properties per node label for the info
 card (at most 50 labels). The server refuses other shapes with `422 validation`.
+
+### Graph filters
+
+The filter bar of a network or hierarchy panel (0.8.4, board Graph084, frames 8 to 10) filters
+the loaded result in the browser: a number range, a list of text values or a time range on one
+property of the nodes of one label or the edges of one type, "and" between filters, "or" inside a
+value list. What does not match is dimmed (the default) or hidden. Filters never reach a data
+source and never change a query. The same plain object is kept in three places: the panel's
+options (`options.filters`, saved with the dashboard for everyone from the panel editor), a
+viewer's view state (`filters` above), and the visualization options of a saved analysis
+(Explore).
+
+```ts
+interface GraphFilterSet {
+  mode: "dim" | "hide";           // one choice for the whole bar; "dim" when absent
+  filters: GraphFilter[];         // at most `graph.max_filters` (default 20)
+}
+interface GraphFilter {
+  id: string;                     // 1 to 64 of A-Z a-z 0-9 - _, each once in a set
+  target: { kind: "node"; label?: string } | { kind: "edge"; type?: string }; // none: all
+  property: string;               // a property key, or "@label", "@type", "@degree"
+  keepMissing?: boolean;          // elements of the target without a value stay; true when absent
+  condition:
+    | { kind: "range"; min?: number; max?: number }  // both ends included, min <= max
+    | { kind: "values"; values: string[] }           // at most `graph.max_filter_values` (default 200), each once
+    | { kind: "time"; from?: number; to?: number };  // Unix ms, both ends included, from <= to
+}
+```
+
+Texts (property, label, type, one value) take 1 to 200 characters without control characters;
+numbers are finite; unknown fields are refused. The admin's limits `graph.max_filters` and
+`graph.max_filter_values` (an organization may only lower them) apply to filters that are new or
+changed against the stored version: saving a dashboard, a dashboard version restored, a library
+panel, a saved analysis, a viewer's view state, and dashboards in provisioning files (plan and
+apply). Filters kept before a limit was lowered stay readable and can
+be saved again unchanged. Above the limits, or malformed, is `422 validation` with the field
+`model` (dashboards, analyses) or `filters` (view state).
+
+| Route | |
+|---|---|
+| `GET /orgs/{orgId}/graph/limits` | `{ maxFilters, maxFilterValues }`, the limits in effect for the organization; every member may read them |
 
 ## Library panels
 

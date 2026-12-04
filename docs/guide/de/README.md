@@ -22,6 +22,7 @@ Bezeichnungen sind so geschrieben, wie die deutsche Oberfläche sie zeigt.
 | [Dashboards](dashboards.md) | Ansichts- und Bearbeitungsmodus, Menü „Hinzufügen“, Zeilen, Panel-Editor, Variablen (auch per Klick auf Dokumente, Zeilen und Graph-Knoten gesetzt), Zeitraum, Anmerkungen, Links, Bibliothekspanels, Verlauf, Papierkorb, Teilen, Kiosk, Anheften, Favoriten |
 | [Panels](panels.md) | Jede Visualisierung mit ihren Optionen, die Graph-Panels mit Knotendetails, Auswahl, Pins und Explorer; Farben, Schwellenwerte, Einheiten, Wertzuordnungen, Abweichungen je Feld |
 | [Graph-Algorithmen und Pfade](graph-algorithms.md) | Zentralität, Communities, Ähnlichkeit, Pfade, Strukturen und vorgeschlagene Kanten als Schritte; wo sie rechnen; Schnellaktionen auf der Zeichenfläche |
+| [Einen Graphen filtern](graph-filters.md) | Die Filterleiste der Graph-Panels: Bereiche, Werte-Listen und Zeiträume, Abblenden oder Ausblenden, wo Filter bleiben |
 | [Explore](explore.md) | Freie Abfragen je Datenquellen-Typ (auch Cypher und GSQL), die drei Datenformen, Schritte und Graph-Schritte, zum Dashboard hinzufügen |
 | [Abfragesprachen für Einsteiger](query-languages.md) | Was jede Datenquelle enthält, kleine lesende Beispielabfragen je Sprache (SQL, PromQL, Flux und InfluxQL, LogQL, Lucene und JSON-DSL, MongoDB-Pipelines, Cypher, GSQL), Dateien und HTTP-JSON, und wie Zeitraum und Variablen wirken |
 | [Auswertungen](saved-analyses.md) | Abfragen aus Explore speichern, die Liste unter Explore, verknüpfte Dashboard-Panels, Versionen und Konflikte |

@@ -881,6 +881,7 @@ async fn create(
 ) -> ApiResult<impl IntoResponse> {
     let model = parse_model(body.model)?;
     saved_analyses::check_visualization(state.plugins.panels(), &model, None)?;
+    saved_analyses::check_filters(&state, &ctx.org_id, &model, None).await?;
     authorize_place(&state, &ctx, body.folder_id.as_deref()).await?;
     saved_analyses::check_sources(&state.db, &ctx, &model, None).await?;
     saved_analyses::check_fixed_values(&model, crate::datasources::pattern_max_values(&state).await?)?;
@@ -995,6 +996,7 @@ async fn save(
     }
     let stored = saved_analyses::stored(&row.body)?;
     saved_analyses::check_visualization(state.plugins.panels(), &model, Some(&stored))?;
+    saved_analyses::check_filters(&state, &ctx.org_id, &model, Some(&stored)).await?;
     saved_analyses::check_sources(&state.db, &ctx, &model, Some(&stored)).await?;
     saved_analyses::check_fixed_values(&model, crate::datasources::pattern_max_values(&state).await?)?;
     let model = with_pattern_texts(&state, &ctx, model).await?;
@@ -1455,6 +1457,7 @@ async fn restore_version(
     let model = parse_model(stored_value(&raw)?)?;
     let current = saved_analyses::stored(&row.body)?;
     saved_analyses::check_visualization(state.plugins.panels(), &model, Some(&current))?;
+    saved_analyses::check_filters(&state, &ctx.org_id, &model, Some(&current)).await?;
     saved_analyses::check_sources(&state.db, &ctx, &model, Some(&current)).await?;
     saved_analyses::check_fixed_values(&model, crate::datasources::pattern_max_values(&state).await?)?;
     let model = with_pattern_texts(&state, &ctx, model).await?;
