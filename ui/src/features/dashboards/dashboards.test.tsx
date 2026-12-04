@@ -215,6 +215,9 @@ describe("dashboard browser", () => {
 describe("dashboard view", () => {
   it("runs every panel through the panel query route and maps errors per panel", async () => {
     const server = setup("viewer");
+    // A query grant lets this viewer read the source's own words in the details
+    // (panelErrors.test.tsx has the viewer without one).
+    server.areas.datasources.grants[PG_ID] = "query";
     renderApp("/dashboards/d-sales");
     expect(await screen.findByRole("heading", { level: 1, name: "Sales" })).toBeTruthy();
 
@@ -594,7 +597,9 @@ describe("dashboard view", () => {
         { refId: "B", datasourceId: PG_ID, query: { sql: "" } },
       ],
     };
-    setup("viewer", [panel]);
+    const server = setup("viewer", [panel]);
+    // As above: a viewer who may read the source sees why the server did not run the query.
+    server.areas.datasources.grants[PG_ID] = "query";
     renderApp("/dashboards/d-sales");
     const two = await waitFor(() => panelOf("Two"));
     const marker = await within(two).findByRole("button", {

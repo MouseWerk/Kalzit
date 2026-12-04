@@ -45,10 +45,10 @@ const target = (refId: string, sql: string) => ({
   query: { sql },
 });
 
-function setup(panels: PanelModel[]) {
+function setup(panels: PanelModel[], role: "editor" | "viewer" = "editor") {
   const server = installFakeServer({
     signedIn: true,
-    user: { ...TEST_USER, isServerAdmin: false, orgs: [{ id: "o1", name: "Org", role: "editor" }] },
+    user: { ...TEST_USER, isServerAdmin: false, orgs: [{ id: "o1", name: "Org", role }] },
   });
   addFolder(server.areas.dashboards, "f-ops", "Operations");
   addDashboard(
@@ -103,6 +103,82 @@ describe("panel errors", () => {
     expect(document.activeElement).toBe(
       within(orders).getByRole("button", { name: "Problem in “Orders”: show details" }),
     );
+  });
+
+  it("moves the focus into the details opened by a key, so Tab reaches their actions", async () => {
+    const server = setup([panel("p1", "Orders", [target("A", "SELECT 1")])]);
+    failWhile(server, () => true);
+    const { user } = renderApp("/dashboards/d-main");
+    const orders = await screen.findByRole("article", { name: "Orders" });
+    await within(orders).findByText("The query failed");
+    const marker = within(orders).getByRole("button", {
+      name: "Problem in “Orders”: show details",
+    });
+    marker.focus();
+    await user.keyboard("{Enter}");
+    const details = await screen.findByRole("dialog", { name: /Problem in “Orders”/ });
+    await waitFor(() => expect(details.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement?.textContent).toContain("The query failed");
+
+    await user.tab();
+    expect(document.activeElement?.textContent).toBe("Technical details");
+    await user.tab();
+    expect(document.activeElement).toBe(within(details).getByRole("button", { name: "Try again" }));
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Problem in/ })).toBeNull());
+    expect(document.activeElement).toBe(marker);
+
+    // Tab past the last action closes the details and goes back to the marker.
+    await user.keyboard("{Enter}");
+    const again = await screen.findByRole("dialog", { name: /Problem in “Orders”/ });
+    within(again).getByRole("link", { name: "Help in the handbook" }).focus();
+    await user.tab();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Problem in/ })).toBeNull());
+    expect(document.activeElement).toBe(marker);
+  });
+
+  it("closes the details when the focus leaves the marker for elsewhere", async () => {
+    const server = setup([panel("p1", "Orders", [target("A", "SELECT 1")])]);
+    failWhile(server, () => true);
+    const { user } = renderApp("/dashboards/d-main");
+    const orders = await screen.findByRole("article", { name: "Orders" });
+    await within(orders).findByText("The query failed");
+    const marker = within(orders).getByRole("button", {
+      name: "Problem in “Orders”: show details",
+    });
+    await user.click(marker);
+    await screen.findByRole("dialog", { name: /Problem in “Orders”/ });
+    marker.focus();
+    within(orders).getByRole("button", { name: "Inspect" }).focus();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Problem in/ })).toBeNull());
+  });
+
+  it("shows a viewer without rights on the source only the plain sentence and the request id", async () => {
+    const server = setup(
+      [panel("p1", "Orders", [target("A", "SELECT id,, name FROM orders")])],
+      "viewer",
+    );
+    failWhile(server, () => true, {
+      error: { ...PARSE_ERROR.error, requestId: "req-7f3a" },
+    } as QueryOutcome);
+    const { user } = renderApp("/dashboards/d-main");
+    const orders = await screen.findByRole("article", { name: "Orders" });
+    await within(orders).findByText("The query failed");
+    expect(orders.textContent).toContain("Kalzit could not read the query.");
+    await user.click(
+      within(orders).getByRole("button", { name: "Problem in “Orders”: show details" }),
+    );
+    const details = await screen.findByRole("dialog", { name: /Problem in “Orders”/ });
+    expect(details.textContent).toContain("Kalzit could not read the query.");
+    expect(details.textContent).not.toContain("sql parser error");
+    expect(details.textContent).not.toContain("Column: 47");
+    expect(details.textContent).not.toContain("sql.parse_error");
+    expect(
+      within(details).getByText("Technical details").closest("details")?.textContent,
+    ).toContain("req-7f3a");
+    expect(within(details).queryByRole("button", { name: "Copy details" })).toBeNull();
+    expect(within(details).getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
   it("runs the queries again from Try again, in the body and in the details", async () => {

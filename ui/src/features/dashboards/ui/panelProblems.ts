@@ -52,6 +52,26 @@ export interface PanelProblem {
   plain: string;
   /** The technical detail: the server's text, its reason and code; empty when it sent none. */
   detail: string;
+  /**
+   * The data source's own words were left out: the person may not read the source, so the plain
+   * sentence and the request id are all they see, and there is nothing to copy.
+   */
+  withheld?: true;
+}
+
+/**
+ * What a person may see of an error: everything, or, without read or query rights on the data
+ * source, only Kalzit's plain sentence and the request id (Panels.dc.html, frame 3).
+ */
+export interface ProblemView {
+  sourceText: boolean;
+}
+
+const FULL: ProblemView = { sourceText: true };
+
+/** The request id alone, as the detail of a withheld error. */
+function idText(t: Translate, facts: ErrorFacts): string {
+  return facts.requestId === undefined ? "" : t("errors.requestId", { id: facts.requestId });
 }
 
 const READ_ONLY = new Set([
@@ -208,8 +228,16 @@ function detailText(t: Translate, facts: ErrorFacts, known: string): string {
 }
 
 /** The problem of one failed query of a panel. */
-export function queryProblem(t: Translate, refId: string, facts: ErrorFacts): PanelProblem {
+export function queryProblem(
+  t: Translate,
+  refId: string,
+  facts: ErrorFacts,
+  view: ProblemView = FULL,
+): PanelProblem {
   const kind = problemKind(facts);
+  if (!view.sourceText) {
+    return { refId, kind, plain: t(PLAIN[kind]), detail: idText(t, facts), withheld: true };
+  }
   const known = errorBodyMessage(t, {
     code: facts.code,
     message: facts.message ?? "",
@@ -225,8 +253,15 @@ export function queryProblem(t: Translate, refId: string, facts: ErrorFacts): Pa
   };
 }
 
-/** The problem of a request that failed as a whole (the server or the network). */
-export function requestProblem(t: Translate, error: unknown): PanelProblem {
+/**
+ * The problem of a request that failed as a whole (the server or the network). Its text can
+ * still carry a source's words (a variable's options query), so it follows `view` too.
+ */
+export function requestProblem(
+  t: Translate,
+  error: unknown,
+  view: ProblemView = FULL,
+): PanelProblem {
   const known = errorMessage(t, error);
   const facts: ErrorFacts = isApiError(error)
     ? {
@@ -237,6 +272,17 @@ export function requestProblem(t: Translate, error: unknown): PanelProblem {
       }
     : { code: "internal", message: error instanceof Error ? error.message : "" };
   const kind = problemKind(facts);
+  if (!view.sourceText) {
+    // Without a reason the sentence is the error code's own, Kalzit's words; a reason's text can
+    // carry the source's.
+    return {
+      refId: undefined,
+      kind,
+      plain: kind === "other" && facts.reason === undefined ? known : t(PLAIN[kind]),
+      detail: idText(t, facts),
+      withheld: true,
+    };
+  }
   return {
     refId: undefined,
     kind,

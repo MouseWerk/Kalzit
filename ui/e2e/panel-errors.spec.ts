@@ -149,6 +149,53 @@ test("a failed refresh keeps the last result and says since when", async ({ page
   await expect(marker).toBeFocused();
 });
 
+test("the details opened by a key take the focus, and Escape gives it back", async ({
+  page,
+  world,
+}) => {
+  const dashboardId = await seedDashboard(world);
+  await signInOwner(page, "en");
+  await page.goto(`/dashboards/${dashboardId}`);
+  const broken = page.getByRole("article", { name: BROKEN, exact: true });
+  await expect(broken.getByText(t("dashboards.panelError.title"))).toBeVisible();
+  const marker = markerOf(page, BROKEN);
+  await marker.focus();
+  await page.keyboard.press("Enter");
+  const details = detailsOf(page, BROKEN);
+  await expect(details).toBeVisible();
+  // Tab goes through the details: Technical details, then Try again.
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(details.getByRole("button", { name: t("common.retry") })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
+  await expect(marker).toBeFocused();
+});
+
+test("a viewer without rights on the source sees no source text in the details", async ({
+  pageAs,
+  world,
+}) => {
+  const dashboardId = await seedDashboard(world);
+  const owner = await Api.owner();
+  const viewer = await owner
+    .createMember(unique("Vera Viewer"), "viewer")
+    .finally(() => owner.dispose());
+  const page = await pageAs(viewer.email, viewer.password);
+  await page.goto(`/dashboards/${dashboardId}`);
+  const broken = page.getByRole("article", { name: BROKEN, exact: true });
+  await expect(broken.getByText(t("dashboards.panelError.kind.unreadable"))).toBeVisible();
+  await markerOf(page, BROKEN).click();
+  const details = detailsOf(page, BROKEN);
+  await expect(details.getByText(t("dashboards.panelError.kind.unreadable"))).toBeVisible();
+  // Folded or not (only a request id would be left there), the source's words are not in it.
+  await expect(details).not.toContainText("sql parser error");
+  await expect(details).not.toContainText("sql.parse_error");
+  await expect(details.getByRole("button", { name: t("dashboards.panelError.copy") })).toHaveCount(
+    0,
+  );
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 360, height: 740 } });
 

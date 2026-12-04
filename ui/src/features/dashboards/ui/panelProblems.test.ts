@@ -120,6 +120,23 @@ describe("queryProblem", () => {
       "The data source reported an error. Check its connection settings and the query, then try again.\ndatasource_error",
     );
   });
+
+  it("leaves the source's words out for someone who may not read the source", () => {
+    const hidden = { sourceText: false };
+    const problem = queryProblem(en, "A", { ...PARSE, requestId: "7f3a-22c1" }, hidden);
+    expect(problem.withheld).toBe(true);
+    expect(problem.plain).toMatch(/^Kalzit could not read the query\./);
+    expect(problem.detail).toBe("Request ID: 7f3a-22c1");
+    // A reason that would quote the source's words in its translation keeps to the kind's sentence.
+    const other = queryProblem(
+      en,
+      "A",
+      { code: "datasource_error", reason: "source.no_answer", params: { address: "db:5432" } },
+      hidden,
+    );
+    expect(`${other.plain}${other.detail}`).not.toContain("db:5432");
+    expect(queryProblem(en, "A", PARSE, hidden).detail).toBe("");
+  });
 });
 
 describe("requestProblem", () => {
@@ -134,6 +151,26 @@ describe("requestProblem", () => {
     expect(requestProblem(de, new ApiError("network", 0, "offline")).plain).toBe(
       "Der Kalzit-Server ist gerade nicht erreichbar.",
     );
+  });
+
+  it("keeps only the request id of a failed request for someone who may not read the sources", () => {
+    const error = new ApiError(
+      "validation",
+      400,
+      "options query failed: no such table",
+      undefined,
+      {
+        error: {
+          code: "validation",
+          message: "options query failed: no such table",
+          requestId: "ab12",
+        },
+      },
+    );
+    const problem = requestProblem(en, error, { sourceText: false });
+    expect(problem.withheld).toBe(true);
+    expect(`${problem.plain}${problem.detail}`).not.toContain("no such table");
+    expect(problem.detail).toContain("ab12");
   });
 
   it("treats a plain error as internal", () => {

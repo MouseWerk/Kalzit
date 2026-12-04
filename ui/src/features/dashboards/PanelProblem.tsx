@@ -64,6 +64,10 @@ export function PanelProblemMarker({
   const timer = useRef<number | undefined>(undefined);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLParagraphElement>(null);
+  // Opened by a click or a key: the focus moves into the details once they are drawn, so Tab
+  // reaches their actions (they are drawn at the end of the page, not after the marker).
+  const focusIn = useRef(false);
   const headId = useId();
   const popoverId = useId();
   const [copied, setCopied] = useState<string | null>(null);
@@ -79,6 +83,18 @@ export function PanelProblemMarker({
     },
     [],
   );
+
+  useEffect(() => {
+    if (open && focusIn.current) {
+      focusIn.current = false;
+      headRef.current?.focus();
+    }
+  }, [open]);
+
+  /** Whether `node` is the marker or inside its details. */
+  const inside = (node: EventTarget | null) =>
+    node instanceof Node &&
+    (popoverRef.current?.contains(node) === true || buttonRef.current?.contains(node) === true);
 
   function close(focusButton: boolean) {
     clearTimer();
@@ -169,6 +185,25 @@ export function PanelProblemMarker({
     }
   }
 
+  // Tab past the last action, or Shift+Tab before the first line, leaves the details: they close
+  // and the focus goes back to the marker, so the next Tab goes on through the panel's header.
+  function onPopoverKeyDown(event: KeyboardEvent) {
+    onKeyDown(event);
+    const popover = popoverRef.current;
+    if (event.key !== "Tab" || popover === null) return;
+    const stops = [
+      ...popover.querySelectorAll<HTMLElement>("summary, button:not(:disabled), a[href]"),
+    ];
+    const last = stops.at(-1);
+    const leaving = event.shiftKey
+      ? document.activeElement === headRef.current || document.activeElement === stops[0]
+      : document.activeElement === last;
+    if (leaving) {
+      event.preventDefault();
+      close(true);
+    }
+  }
+
   async function copy() {
     try {
       await navigator.clipboard.writeText(problemsText(t, problems));
@@ -180,6 +215,8 @@ export function PanelProblemMarker({
 
   const several = problems.length > 1 || queries > 1;
   const detail = problems.some((problem) => problem.detail !== "");
+  // Without the source's words (no read rights on it) there is only the request id: nothing to copy.
+  const copyable = detail && !problems.some((problem) => problem.withheld === true);
   // Presses in the popover are its own: they neither start a panel drag nor select the panel.
   const keep = (event: PointerEvent) => {
     event.stopPropagation();
@@ -200,6 +237,10 @@ export function PanelProblemMarker({
         onPointerEnter={hoverOpen}
         onPointerLeave={hoverClose}
         onKeyDown={onKeyDown}
+        onBlur={(event) => {
+          // Focus that leaves both the marker and its details closes them.
+          if (open && event.relatedTarget !== null && !inside(event.relatedTarget)) close(false);
+        }}
         onClick={() => {
           clearTimer();
           if (open && pinned.current) {
@@ -207,7 +248,12 @@ export function PanelProblemMarker({
             return;
           }
           pinned.current = true;
-          setOpen(true);
+          if (open) {
+            headRef.current?.focus();
+          } else {
+            focusIn.current = true;
+            setOpen(true);
+          }
         }}
       >
         <Icon name="alert" size="small" />
@@ -225,7 +271,7 @@ export function PanelProblemMarker({
               role="dialog"
               aria-labelledby={headId}
               className="panel-problem"
-              onKeyDown={onKeyDown}
+              onKeyDown={onPopoverKeyDown}
               onPointerDown={keep}
               onPointerEnter={(event) => {
                 if (event.pointerType === "mouse") clearTimer();
@@ -234,17 +280,10 @@ export function PanelProblemMarker({
               onBlur={(event) => {
                 // Focus that leaves both the popover and its marker closes it.
                 const next = event.relatedTarget;
-                if (
-                  next instanceof Node &&
-                  (popoverRef.current?.contains(next) === true ||
-                    buttonRef.current?.contains(next) === true)
-                ) {
-                  return;
-                }
-                if (next !== null) close(false);
+                if (next !== null && !inside(next)) close(false);
               }}
             >
-              <p className="panel-problem__head" id={headId}>
+              <p className="panel-problem__head" id={headId} ref={headRef} tabIndex={-1}>
                 <span className="visually-hidden">
                   {t("dashboards.panelError.dialog", { title })}:{" "}
                 </span>
@@ -303,7 +342,7 @@ export function PanelProblemMarker({
                     {t("dashboards.panel.inspect")}
                   </button>
                 )}
-                {detail ? (
+                {copyable ? (
                   <button
                     type="button"
                     className="button button--ghost button--small"

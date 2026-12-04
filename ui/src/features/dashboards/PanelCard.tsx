@@ -41,7 +41,7 @@ import { EmptyPanel } from "../../panels/shared";
 import { useStyleVars } from "../../panels/styleVars";
 import type { DocumentFilter, PanelSeries } from "../../panels/types";
 import { hasQuery, normalizeQuery } from "../datasources/queryKinds";
-import { useSourceKinds, useSourceNames } from "../datasources/useSourceKinds";
+import { useSourceKinds, useSourceNames, useSourceReadable } from "../datasources/useSourceKinds";
 import type { DashboardMark } from "./annotations";
 import "./dashboards.css";
 import "./dashboardTools.css";
@@ -68,6 +68,7 @@ import {
   type PanelModel,
   panelUses,
   storedQueryVariables,
+  targetSource,
   type VariableValues,
   variableTexts,
 } from "./model";
@@ -88,7 +89,13 @@ import {
 import { Dialog } from "./ui/Dialog";
 import { errorBodyMessage, errorMessage } from "./ui/errors";
 import { Inspect } from "./ui/Inspect";
-import { type PanelProblem, queryProblem, requestProblem, resultTime } from "./ui/panelProblems";
+import {
+  type PanelProblem,
+  type ProblemView,
+  queryProblem,
+  requestProblem,
+  resultTime,
+} from "./ui/panelProblems";
 import { usePanelLive } from "./usePanelLive";
 import { type MoreDocuments, usePanelPages } from "./usePanelPages";
 import {
@@ -285,6 +292,7 @@ export function PanelCard({
     live.range !== undefined && live.range.to > query.range.to ? live.range : query.range;
   const kindOf = useSourceKinds(query.orgId);
   const nameOf = useSourceNames(query.orgId);
+  const readable = useSourceReadable(query.orgId);
   const baseTitle = panel.title === "" ? t("dashboards.panel.untitled") : panel.title;
   const title = repeatValue === undefined ? baseTitle : `${baseTitle}: ${repeatValue}`;
   // Hidden by the query options; the inspector still names an own range or shift.
@@ -560,10 +568,26 @@ export function PanelCard({
     results.error !== null ||
     (paged.outcomes.length > 0 && failures.length === paged.outcomes.length);
   const stale = failedAll && lastGood !== null && lastGood.key === sameQueries ? lastGood : null;
+  // A source's own words only for people who may read that source (Panels.dc.html, frame 3).
+  const sourceOf = (refId: string) => {
+    const target = panel.targets.find((candidate) => candidate.refId === refId);
+    return target === undefined
+      ? undefined
+      : targetSource(target.datasourceId, query.variables, query.saved ?? []);
+  };
+  const mayRead = (refId: string) => {
+    const id = sourceOf(refId);
+    return id !== undefined && readable(id);
+  };
+  // A failed request as a whole may carry any of the panel's sources' words.
+  const viewOf = (refId: string | undefined): ProblemView => ({
+    sourceText:
+      refId === undefined ? panel.targets.every((target) => mayRead(target.refId)) : mayRead(refId),
+  });
   const problems: PanelProblem[] =
     results.error !== null
-      ? [requestProblem(t, results.error)]
-      : failures.map((failure) => queryProblem(t, failure.refId, failure));
+      ? [requestProblem(t, results.error, viewOf(undefined))]
+      : failures.map((failure) => queryProblem(t, failure.refId, failure, viewOf(failure.refId)));
   const outcomes = stale === null ? paged.outcomes : stale.outcomes;
   const noData = results.data === undefined && stale === null;
   const inspect = useCallback(() => setInspecting(true), []);
@@ -588,6 +612,7 @@ export function PanelCard({
       onRetry={retry}
       onInspect={inspect}
       problems="marker"
+      problemView={viewOf}
       fetching={results.isFetching}
       distribution={panelDistribution(
         { ...query, panel, manual: query.manual ?? query.run },
@@ -1153,6 +1178,8 @@ interface PanelBodyProps {
   problems?: "inline" | "marker" | undefined;
   /** Opens Inspect for the panel; offered beside a failure in "marker" mode. */
   onInspect?: (() => void) | undefined;
+  /** What the person may see of a query's error in "marker" mode (none: everything). */
+  problemView?: ((refId: string | undefined) => ProblemView) | undefined;
 }
 
 /**
@@ -1178,6 +1205,7 @@ export function PanelBody({
   reader = false,
   problems = "inline",
   onInspect,
+  problemView,
 }: PanelBodyProps) {
   const { t } = useI18n();
   const calendar = useAnalysisCalendar();
@@ -1244,7 +1272,7 @@ export function PanelBody({
   if (error !== null && problems === "marker") {
     return (
       <PanelFailed
-        problems={[requestProblem(t, error)]}
+        problems={[requestProblem(t, error, problemView?.(undefined))]}
         onRetry={onRetry}
         retrying={fetching}
         onInspect={onInspect}
@@ -1326,7 +1354,7 @@ export function PanelBody({
   if (failedAll && problems === "marker") {
     return (
       <PanelFailed
-        problems={errors.map((e) => queryProblem(t, e.refId, e))}
+        problems={errors.map((e) => queryProblem(t, e.refId, e, problemView?.(e.refId)))}
         onRetry={onRetry}
         retrying={fetching}
         onInspect={onInspect}
