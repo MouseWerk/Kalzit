@@ -364,7 +364,9 @@
     padding-inline-end: var(--space-8);
   }
 
-  .shell__pin-menu {
+  /* Scoped to the pin, so .menu-anchor's position: relative (same layer, loaded later on some
+     pages) cannot push the button below the link. */
+  .shell__pin > .shell__pin-menu {
     position: absolute;
     inset-block: 0;
     inset-inline-end: var(--space-1);
@@ -1287,10 +1289,17 @@
     gap: var(--space-1);
   }
 
+  /* The menus (New, Help) never shrink; only the search gives way. */
+  .top-bar__tools > .toolbar-menu {
+    flex: none;
+  }
+
   .top-bar__search {
     display: flex;
     align-items: center;
-    flex: 0 1 var(--size-top-search);
+    /* Its own content's width, as when a tooltip anchor wrapped it; it may shrink to half the
+       token's width, so New and Help keep their room. */
+    flex: 0 1 auto;
     gap: var(--space-2);
     min-width: calc(var(--size-top-search) / 2);
     min-height: var(--control-height);
