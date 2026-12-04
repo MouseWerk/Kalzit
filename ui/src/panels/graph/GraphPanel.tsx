@@ -187,12 +187,13 @@ import { isInsideSelectPopup } from "../../components/Select";
  * The time bar's code (the bar, its menus, "Als Zeit lesen…", playback) loads after the panel
  * drew, not with it: every graph panel has the Time button, few open the bar, and the panel's
  * own chunk is what a dashboard waits for before the graph shows. A panel starts the import once
- * it is drawn, so the bar is there by the time it is opened.
+ * it is drawn, so the bar is there by the time it is opened. The bar, its tip and the
+ * difference's marks come in one chunk (timebar/pieces.ts).
  */
+const TIME_PIECES = () => loadArea("graphCanvas").then(() => import("./timebar/pieces"));
+
 const TIME_BAR = pieceSource<TimeBarProps>(() =>
-  loadArea("graphCanvas")
-    .then(() => import("./timebar/TimeBar"))
-    .then((module) => ({ default: module.TimeBar })),
+  TIME_PIECES().then((module) => ({ default: module.TimeBar })),
 );
 
 /** Sigma loads with the first drawn graph, so the start bundle does not carry WebGL code. */
@@ -220,14 +221,12 @@ const DRAWABLE = canDraw();
  * bar (TIME_BAR).
  */
 const TIME_TIP = pieceSource<{ userId: string }>(() =>
-  loadArea("graphCanvas")
-    .then(() => import("./timebar/TimeTip"))
-    .then((module) => ({ default: module.TimeTip })),
+  TIME_PIECES().then((module) => ({ default: module.TimeTip })),
 );
 
 /** The difference's marks on the drawing, only in the difference mode; loads with the bar. */
 const DIFF_MARKS = pieceSource<DiffMarksProps>(() =>
-  import("./timebar/DiffMarks").then((module) => ({ default: module.DiffMarks })),
+  TIME_PIECES().then((module) => ({ default: module.DiffMarks })),
 );
 /** Keys that only modify another: pressed alone they do nothing, so a playback goes on. */
 const MODIFIER_KEYS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta"]);
