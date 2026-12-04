@@ -338,12 +338,7 @@ async fn fresh_sign_in_until(state: &AppState, hash: &str, now: i64) -> ApiResul
 /// account without one (it signs in through a provider or a directory) needs a session signed in
 /// within the last minutes (reason `second_factor.sign_in_again`), so the person signs in again
 /// first. The saving transaction checks again (`first_method`).
-pub(crate) async fn require_fresh_to_enroll(
-    state: &AppState,
-    user_id: &str,
-    hash: &str,
-    now: i64,
-) -> ApiResult<Methods> {
+async fn require_fresh_to_enroll(state: &AppState, user_id: &str, hash: &str, now: i64) -> ApiResult<Methods> {
     let has = sf::methods(&state.db, user_id).await?;
     if has.any() {
         sf::require_fresh(&state.db, hash, now).await?;

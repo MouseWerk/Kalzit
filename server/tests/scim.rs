@@ -11,7 +11,8 @@ use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use http_body_util::BodyExt;
 use kalzit::app::{AppState, router};
-use kalzit::clock::ManualClock;
+use kalzit::auth::totp;
+use kalzit::clock::{Clock, ManualClock};
 use kalzit::config::Config;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -29,6 +30,8 @@ struct TestApp {
     dir: Arc<tempfile::TempDir>,
     org: String,
     owner: String,
+    /// The owner's authenticator app key, once `confirm_factor` set one up.
+    owner_totp: Option<Vec<u8>>,
 }
 
 struct Reply {
@@ -57,7 +60,15 @@ impl TestApp {
         let state = AppState::new(config, pool, clock.clone(), Some(SETUP_CODE.into())).await.unwrap();
         let peer: SocketAddr = "127.0.0.1:50000".parse().unwrap();
         let app = router(state.clone()).layer(MockConnectInfo(peer));
-        let mut t = TestApp { app, clock, state, dir: Arc::new(dir), org: String::new(), owner: String::new() };
+        let mut t = TestApp {
+            app,
+            clock,
+            state,
+            dir: Arc::new(dir),
+            org: String::new(),
+            owner: String::new(),
+            owner_totp: None,
+        };
         let body = json!({ "token": SETUP_CODE, "orgName": "Müller & Söhne", "name": "Jörg Müller",
                            "email": "joerg@example.de", "password": PASSWORD });
         let r = t.request(Method::POST, "/api/setup", Some(body), None, "application/json").await;
@@ -118,12 +129,35 @@ impl TestApp {
         self.request(method, path, body, Some(("cookie", &cookie)), "application/json").await
     }
 
-    /// Confirms the owner's password in their session, as the strongest changes of server
-    /// administration need (docs/api/access.md, "Server administration").
-    async fn confirm_password(&mut self) {
-        let r =
-            self.admin(Method::POST, "/api/me/security/confirm/password", Some(json!({ "password": PASSWORD }))).await;
+    /// Confirms the owner's second factor in their session, as the strongest changes of server
+    /// administration need (docs/api/access.md, "Server administration"); sets up an authenticator
+    /// app first when the owner has none.
+    async fn confirm_factor(&mut self) {
+        let secret = match self.owner_totp.clone() {
+            Some(secret) => secret,
+            None => {
+                let body = json!({ "password": PASSWORD });
+                let r = self.admin(Method::POST, "/api/me/security/confirm/password", Some(body)).await;
+                assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+                let r = self.admin(Method::POST, "/api/me/security/totp/setup", Some(json!({}))).await;
+                assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+                let secret = totp::decode_secret(&r.body["secret"].as_str().unwrap().replace(' ', "")).unwrap();
+                let code = self.totp_code(&secret);
+                let r = self.admin(Method::POST, "/api/me/security/totp", Some(json!({ "code": code }))).await;
+                assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+                self.clock.advance_ms(totp::STEP_SECS * 1000);
+                self.owner_totp = Some(secret.clone());
+                secret
+            }
+        };
+        let body = json!({ "method": "totp", "code": self.totp_code(&secret) });
+        let r = self.admin(Method::POST, "/api/me/security/confirm", Some(body)).await;
         assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+        self.clock.advance_ms(totp::STEP_SECS * 1000);
+    }
+
+    fn totp_code(&self, secret: &[u8]) -> String {
+        totp::code_at(secret, totp::step_at(self.clock.now_ms()))
     }
 
     /// A new SCIM token of the organization `org`.
@@ -1034,7 +1068,7 @@ async fn scim_owns_an_account_only_until_it_joins_elsewhere_is_confirmed_or_beco
 
     // A server admin: never renamed, never deactivated.
     let max = t.scim(Method::POST, "/Users", Some(create("max")), &token).await.id();
-    t.confirm_password().await;
+    t.confirm_factor().await;
     let r = t.admin(Method::PATCH, &format!("/api/admin/users/{max}"), Some(json!({ "isServerAdmin": true }))).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     t.scim(Method::PATCH, &format!("/Users/{max}"), Some(rename("mallory4")), &token).await;
@@ -1220,7 +1254,7 @@ async fn scim_never_rewrites_an_account_someone_signs_in_to_or_a_protected_one()
 
     // A password set by an admin: the same.
     let pit = t.scim(Method::POST, "/Users", Some(json!({ "userName": "pit@mueller.example" })), &token).await.id();
-    t.confirm_password().await;
+    t.confirm_factor().await;
     let r = t.admin(Method::PATCH, &format!("/api/admin/users/{pit}"), Some(json!({ "password": PASSWORD }))).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     t.scim(Method::PATCH, &format!("/Users/{pit}"), Some(new_mail("mallory4")), &token).await;

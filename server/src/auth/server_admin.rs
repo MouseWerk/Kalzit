@@ -106,17 +106,22 @@ pub async fn require_fresh(state: &AppState, user_id: &str, session_hash: &str, 
         .await?;
     match at.and_then(|(at,)| at) {
         Some(at) if at + FRESH_MS > now => Ok(()),
-        _ => Err(super::second_factor::confirmation_required()
-            .because("server_admin.fresh_confirmation")
-            .param("maxAgeMinutes", FRESH_MS / 60_000)),
+        _ => Err(fresh_required()),
     }
 }
 
-/// The strongest changes of server administration (an account made or created a server admin,
-/// another person's password): a stolen session must not make a server admin of its own, give it
-/// a second factor and reach every organization with it. An admin with a second factor confirms it
-/// within `FRESH_MS` (`require_fresh`); one without confirms their password, or signs in again, as
-/// for setting up a first factor (`routes::security::require_fresh_to_enroll`).
+/// The refusal of `require_fresh` for a session without a recent enough confirmation.
+pub fn fresh_required() -> ApiError {
+    super::second_factor::confirmation_required()
+        .because("server_admin.fresh_confirmation")
+        .param("maxAgeMinutes", FRESH_MS / 60_000)
+}
+
+/// `require_fresh` for the session of a request (its cookie in `headers`): for the strongest
+/// changes of server administration (an account made or created a server admin, the flag taken,
+/// another person's password), so a stolen session cannot make a server admin of its own, give it
+/// a second factor and reach every organization with it. An admin without a second factor sets one
+/// up first (`second_factor.admin_needs_factor`).
 pub async fn require_fresh_for(
     state: &AppState,
     user_id: &str,
@@ -124,12 +129,7 @@ pub async fn require_fresh_for(
     info: &RequestInfo,
 ) -> ApiResult<()> {
     let token = super::session::read_cookie(headers, info.https).ok_or_else(ApiError::unauthenticated)?;
-    let hash = super::session::hash_token(&token);
-    let now = state.clock.now_ms();
-    if super::second_factor::methods(&state.db, user_id).await?.any() {
-        return require_fresh(state, user_id, &hash, now).await;
-    }
-    crate::routes::security::require_fresh_to_enroll(state, user_id, &hash, now).await.map(|_| ())
+    require_fresh(state, user_id, &super::session::hash_token(&token), state.clock.now_ms()).await
 }
 
 /// Records a request through server-admin reach: the first one of a session in the organization as

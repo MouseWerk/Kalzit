@@ -194,12 +194,6 @@ impl TestApp {
         secret
     }
 
-    /// Confirms the password in the session `who`, an account without a second factor.
-    async fn confirm_password(&self, who: &Session) {
-        let r = self.post("/api/me/security/confirm/password", json!({ "password": PASSWORD }), who).await;
-        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    }
-
     /// Confirms the second factor in the session `who`.
     async fn confirm(&self, who: &Session, secret: &[u8]) {
         let r =
@@ -559,7 +553,8 @@ async fn group_mappings_leave_a_server_admins_memberships_alone() {
     let (owner, org) = t.setup().await;
     let sam = t.member(&owner, &org, "Sam", "sam@example.de", "viewer").await;
     let bob = t.member(&owner, &org, "Bob", "bob@example.de", "viewer").await;
-    t.confirm_password(&owner).await;
+    let secret = t.enroll_totp(&owner).await;
+    t.confirm(&owner, &secret).await;
     let r = t.patch(&format!("/api/admin/users/{}", sam.user_id), json!({ "isServerAdmin": true }), &owner).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     let outcome = Outcome {
@@ -597,27 +592,23 @@ async fn group_mappings_leave_a_server_admins_memberships_alone() {
     t.finish().await;
 }
 
-/// A stolen session must not make a server admin of its own (RG-13): creating one, giving the
-/// flag and setting a password need a fresh confirmation, with the second factor (at most ten
-/// minutes) or, for an admin without one, with the password.
+/// A stolen session must not make a server admin of its own (RG-13, board Access084 "Frische
+/// Bestätigung"): creating one, giving or taking the flag and setting a password need the admin's
+/// second factor confirmed within ten minutes; an admin without one sets one up first.
 #[tokio::test]
-async fn the_strongest_server_administration_changes_need_a_fresh_confirmation() {
+async fn the_strongest_server_administration_changes_need_a_fresh_second_factor() {
     let t = TestApp::new().await;
     let (admin, _home) = t.setup().await;
     let users = "/api/admin/users";
     let eve = json!({ "name": "Eve", "email": "eve@example.de", "password": PASSWORD, "isServerAdmin": true });
-    let r = t.post(users, eve.clone(), &admin).await;
-    assert_eq!(
-        (r.status, r.code(), r.reason()),
-        (StatusCode::FORBIDDEN, "confirmation_required", "second_factor.confirm_password"),
-        "{}",
-        r.body
-    );
+    let needs_factor = |r: &Reply| {
+        assert_eq!((r.status, r.reason()), (StatusCode::FORBIDDEN, "second_factor.admin_needs_factor"), "{}", r.body);
+    };
+    needs_factor(&t.post(users, eve.clone(), &admin).await);
     let ada = t.user(&admin, "Ada", "ada@example.de").await;
     let ada_path = format!("{users}/{}", ada.user_id);
     for body in [json!({ "isServerAdmin": true }), json!({ "password": "Ein neues Passwort 2026" })] {
-        let r = t.patch(&ada_path, body, &admin).await;
-        assert_eq!((r.status, r.code()), (StatusCode::FORBIDDEN, "confirmation_required"), "{}", r.body);
+        needs_factor(&t.patch(&ada_path, body, &admin).await);
     }
     // Other changes, and a flag that stays as it is, need none.
     let r = t.patch(&ada_path, json!({ "name": "Ada L.", "isServerAdmin": false }), &admin).await;
@@ -631,18 +622,27 @@ async fn the_strongest_server_administration_changes_need_a_fresh_confirmation()
     };
     assert_eq!(admins().await, 1);
 
-    // An admin without a second factor confirms their password.
-    t.confirm_password(&admin).await;
+    // A factor set up but not confirmed in this session does not count; a confirmation does.
+    let secret = t.enroll_totp(&admin).await;
+    let r = t.post(users, eve.clone(), &admin).await;
+    assert_eq!(
+        (r.status, r.code(), r.reason()),
+        (StatusCode::FORBIDDEN, "confirmation_required", "server_admin.fresh_confirmation"),
+        "{}",
+        r.body
+    );
+    t.confirm(&admin, &secret).await;
     let r = t.post(users, eve, &admin).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
     let r = t.patch(&ada_path, json!({ "isServerAdmin": true }), &admin).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(admins().await, 3);
 
-    // With a second factor, a confirmation of it from the last ten minutes.
-    let secret = t.enroll_totp(&admin).await;
+    // At most ten minutes old.
     t.clock.advance_ms(11 * MINUTE);
     let r = t.patch(&ada_path, json!({ "isServerAdmin": false }), &admin).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::FORBIDDEN, "server_admin.fresh_confirmation"), "{}", r.body);
+    let r = t.patch(&ada_path, json!({ "password": "Ein neues Passwort 2026" }), &admin).await;
     assert_eq!((r.status, r.reason()), (StatusCode::FORBIDDEN, "server_admin.fresh_confirmation"), "{}", r.body);
     t.confirm(&admin, &secret).await;
     let r = t.patch(&ada_path, json!({ "isServerAdmin": false, "password": "Ein neues Passwort 2026" }), &admin).await;
@@ -653,7 +653,8 @@ async fn the_strongest_server_administration_changes_need_a_fresh_confirmation()
 
 /// A server admin who is also a member below owner gets no less than the reach: with the factor
 /// proved every right, people from elsewhere added directly, their background work run with it,
-/// and opening the organization outside its routes (the start dashboard) recorded too.
+/// and opening the organization outside its routes (the start dashboard) recorded too. As a member
+/// (also an owner) they add nobody from elsewhere.
 #[tokio::test]
 async fn a_server_admin_who_is_a_weak_member_gets_the_reach() {
     let t = TestApp::new().await;
@@ -669,6 +670,14 @@ async fn a_server_admin_who_is_a_weak_member_gets_the_reach() {
     .execute(&t.state.db)
     .await
     .unwrap();
+
+    // As a member, also as owner at home, a server admin is bound like everyone else: a person of
+    // another organization is invited, not added (the membership path proves no second factor).
+    let invite_instead = |r: &Reply| {
+        assert_eq!((r.status, r.reason()), (StatusCode::CONFLICT, "members.invite_instead"), "{}", r.body);
+    };
+    let ada_home = json!({ "email": "ada@example.de", "role": "viewer" });
+    invite_instead(&t.post(&format!("/api/orgs/{home}/members"), ada_home.clone(), &admin).await);
 
     // Without a proved factor the membership holds; what it lacks answers with the reach's refusal.
     let r = t.get(&base, &admin).await;
@@ -694,15 +703,13 @@ async fn a_server_admin_who_is_a_weak_member_gets_the_reach() {
     let r = t.post(&format!("{base}/teams"), json!({ "name": "Betrieb" }), &admin).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
 
-    // People of other organizations go in directly, through the reach and as owner at home.
+    // People of other organizations go in directly through the reach; at home, where the owner
+    // membership is used, still not, with the factor proved or not.
     t.member(&admin, &home, "Cara", "cara@example.de", "viewer").await;
     let r = t.post(&format!("{base}/members"), json!({ "email": "cara@example.de", "role": "viewer" }), &admin).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
-    let r = t
-        .post(&format!("/api/orgs/{home}/members"), json!({ "email": "ada@example.de", "role": "viewer" }), &admin)
-        .await;
-    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
     assert_eq!(r.body["joinedBy"], "server_admin", "{}", r.body);
+    invite_instead(&t.post(&format!("/api/orgs/{home}/members"), ada_home, &admin).await);
 
     // Work they started runs with the reach there, with their membership at home.
     let ctx = kalzit::auth::server_admin::background_ctx(&t.state, &org, &admin.user_id).await.unwrap().unwrap();

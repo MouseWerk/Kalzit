@@ -621,13 +621,14 @@ Granting and revoking the server-admin flag (`POST /admin/users` with `isServerA
 /admin/users/{userId}`) are audited on their own as `user.server_admin_granted` and
 `user.server_admin_revoked`, not as a field of `user.updated`.
 
-Creating a server admin, changing the flag and setting a password need a fresh confirmation in
-the session, so a stolen session cannot make a server admin of its own: an admin with a second
-factor confirms it within 10 minutes (`403 confirmation_required`, reason
-`server_admin.fresh_confirmation`); one without confirms their password first (`POST
-/me/security/confirm/password`; reason `second_factor.confirm_password`, or for an account without
-a password a recent sign-in, as for setting up a first factor). Resetting another person's second
-factor needs the admin's own confirmed factor already (see "Second factor").
+Creating a server admin, giving or taking the flag and setting a password need the admin's
+second factor confirmed in the session within the last 10 minutes (`POST /me/security/confirm`),
+so a stolen session cannot make a server admin of its own: `403 confirmation_required`, reason
+`server_admin.fresh_confirmation`, param `maxAgeMinutes`. An admin without a second factor sets
+one up first (`403 forbidden`, reason `second_factor.admin_needs_factor`, param `setupPath`).
+Resetting another person's second factor needs the same (see "Second factor"). The flag is checked
+again in the saving transaction: a request that did not confirm because the flag was not going to
+change is refused when it changed meanwhile.
 
 ### Server admins in every organization
 
@@ -1436,7 +1437,7 @@ See "Server admins in every organization".
 | `passkey_sign_in.busy` | `429 rate_limited` | too many new passkey dialogs from this address; the page falls back to the password |
 | `passkey_sign_in.expired` | `401 invalid_credentials` | no started passkey dialog for this answer, or it ended |
 | `passkey_sign_in.refused` | `401 invalid_credentials` | the passkey signs no one in (one answer for every reason) |
-| `second_factor.admin_needs_factor` | `403 forbidden` | a reset by an admin without a second factor of their own |
+| `second_factor.admin_needs_factor` | `403 forbidden` | a reset, a server-admin flag given or taken, a server admin created or a password set by an admin without a second factor of their own |
 | `second_factor.reset_self` | `403 forbidden` | an admin's reset of their own second factor |
 | `second_factor.reset_needs_server_admin` | `403 forbidden` | the account belongs to another organization or is a server admin |
 | `second_factor.org_required` | `403 org_second_factor_required` | the organization requires a second factor of this member and the session proved none; `params.orgId` |

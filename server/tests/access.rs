@@ -10,6 +10,7 @@ use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use http_body_util::BodyExt;
 use kalzit::app::{AppState, router};
+use kalzit::auth::totp;
 use kalzit::clock::{Clock, ManualClock};
 use kalzit::config::Config;
 use serde_json::{Value, json};
@@ -28,6 +29,8 @@ struct TestApp {
     clock: Arc<ManualClock>,
     state: AppState,
     dir: Arc<tempfile::TempDir>,
+    /// The authenticator app keys of the accounts `confirm_factor` set one up for.
+    factors: std::sync::Mutex<std::collections::HashMap<String, Vec<u8>>>,
 }
 
 impl TestApp {
@@ -79,7 +82,13 @@ async fn test_app_with_pool(db_url: Option<String>, pool_size: u32) -> TestApp {
     let clock = Arc::new(ManualClock::new(1_800_000_000_000));
     let state = AppState::new(config, pool, clock.clone(), Some(SETUP_CODE.into())).await.unwrap();
     let peer: SocketAddr = "127.0.0.1:50000".parse().unwrap();
-    TestApp { app: router(state.clone()).layer(MockConnectInfo(peer)), clock, state, dir: Arc::new(dir) }
+    TestApp {
+        app: router(state.clone()).layer(MockConnectInfo(peer)),
+        clock,
+        state,
+        dir: Arc::new(dir),
+        factors: Default::default(),
+    }
 }
 
 /// A signed-in user, as the requests of one browser.
@@ -146,11 +155,34 @@ impl TestApp {
         (session, r.body["orgs"][0]["id"].as_str().unwrap().into())
     }
 
-    /// Confirms the password in the session `who` (an account without a second factor), as the
-    /// strongest changes of server administration need (docs/api/access.md).
-    async fn confirm_password(&self, who: &Session) {
-        let r = self.post("/api/me/security/confirm/password", json!({ "password": PASSWORD }), who).await;
+    /// Confirms the second factor in the session `who`, as the strongest changes of server
+    /// administration need (docs/api/access.md, "Server administration"); sets up an authenticator
+    /// app for the account first when it has none.
+    async fn confirm_factor(&self, who: &Session) {
+        let known = self.factors.lock().unwrap().get(&who.user_id).cloned();
+        let secret = match known {
+            Some(secret) => secret,
+            None => {
+                let r = self.post("/api/me/security/confirm/password", json!({ "password": PASSWORD }), who).await;
+                assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+                let r = self.post("/api/me/security/totp/setup", json!({}), who).await;
+                assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+                let secret = totp::decode_secret(&r.body["secret"].as_str().unwrap().replace(' ', "")).unwrap();
+                let r = self.post("/api/me/security/totp", json!({ "code": self.totp_code(&secret) }), who).await;
+                assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+                self.clock.advance_ms(totp::STEP_SECS * 1000);
+                self.factors.lock().unwrap().insert(who.user_id.clone(), secret.clone());
+                secret
+            }
+        };
+        let body = json!({ "method": "totp", "code": self.totp_code(&secret) });
+        let r = self.post("/api/me/security/confirm", body, who).await;
         assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+        self.clock.advance_ms(totp::STEP_SECS * 1000);
+    }
+
+    fn totp_code(&self, secret: &[u8]) -> String {
+        totp::code_at(secret, totp::step_at(self.clock.now_ms()))
     }
 
     async fn login(&self, email: &str) -> Session {
@@ -404,7 +436,7 @@ async fn concurrent_owner_demotions_keep_one_owner() {
 /// Two admins give up their admin role at the same moment; one must be refused. (Each revokes their
 /// own, so the loser is refused by the guard, not by the access check.)
 async fn check_concurrent_admin_revocations(t: &TestApp, admin: &Session) {
-    t.confirm_password(admin).await;
+    t.confirm_factor(admin).await;
     let r = t
         .post(
             "/api/admin/users",
@@ -415,7 +447,7 @@ async fn check_concurrent_admin_revocations(t: &TestApp, admin: &Session) {
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
     let second = t.login("root2@example.de").await;
-    t.confirm_password(&second).await;
+    t.confirm_factor(&second).await;
     let calls = [admin, &second].map(|who| {
         (Method::PATCH, format!("/api/admin/users/{}", who.user_id), json!({ "isServerAdmin": false }), who.clone())
     });
@@ -852,10 +884,10 @@ async fn server_admins_manage_accounts() {
     t.patch(&format!("{users}/{ada_id}"), json!({ "disabled": false }), &admin).await;
     let ada = t.login("ada@example.de").await;
 
-    // A new password ends the account's sessions; setting one needs a fresh confirmation.
+    // A new password ends the account's sessions; setting one needs the admin's own confirmed factor.
     let r = t.patch(&format!("{users}/{ada_id}"), json!({ "password": "Ein neues langes Passwort" }), &admin).await;
-    assert_eq!((r.status, r.code()), (StatusCode::FORBIDDEN, "confirmation_required"), "{}", r.body);
-    t.confirm_password(&admin).await;
+    assert_eq!(r.body["error"]["reason"], "second_factor.admin_needs_factor", "{}", r.body);
+    t.confirm_factor(&admin).await;
     let r = t.patch(&format!("{users}/{ada_id}"), json!({ "password": "Ein neues langes Passwort" }), &admin).await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(t.get("/api/me", &ada).await.status, StatusCode::UNAUTHORIZED);
@@ -1284,7 +1316,7 @@ async fn disabled_accounts_do_not_count_as_owners() {
     let r = t.patch(&format!("/api/orgs/{org}/members/{}", admin.user_id), json!({ "role": "admin" }), &admin).await;
     assert_eq!((r.status, r.code()), (StatusCode::CONFLICT, "conflict"), "a disabled owner does not count");
     // And the last enabled owner of an organization cannot be disabled.
-    t.confirm_password(&admin).await;
+    t.confirm_factor(&admin).await;
     let r = t
         .post(
             "/api/admin/users",

@@ -135,8 +135,16 @@ test("first-run setup creates the owner, who can sign out and sign in again", {
   // third one whose theme is the contrast theme.
   const owner = await Api.owner();
   try {
-    await owner.createGermanOwner();
-    await owner.createContrastOwner();
+    // Making server admins needs a confirmed second factor; the owner has one only meanwhile, so
+    // every test signs in as the owner with the password alone.
+    await owner.setUpFactor(OWNER.password);
+    try {
+      await owner.createGermanOwner();
+      await owner.createContrastOwner();
+      await owner.createRoot();
+    } finally {
+      await owner.removeFactor();
+    }
   } finally {
     await owner.dispose();
   }

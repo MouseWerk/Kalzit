@@ -186,12 +186,14 @@ async fn update(
         None => None,
     };
 
-    // Checked before the transaction: whether the flag changes is known only from the stored row.
+    // Checked before the transaction, which must not wait on reads of its own: whether the flag
+    // changes is known only from the stored row, so the transaction checks again below.
     let flag_changes = match req.is_server_admin {
         Some(wanted) => load(&state.db, &user_id).await?.is_server_admin.0 != wanted,
         None => false,
     };
-    if flag_changes || hash.is_some() {
+    let confirmed = flag_changes || hash.is_some();
+    if confirmed {
         crate::auth::server_admin::require_fresh_for(&state, &admin.id, &headers, &info).await?;
     }
     let mut tx = crate::db::begin(&state.db).await?;
@@ -199,6 +201,10 @@ async fn update(
     let current = load(&mut *tx, &user_id).await?;
     let disabled = req.disabled.unwrap_or(current.disabled.0);
     let is_admin = req.is_server_admin.unwrap_or(current.is_server_admin.0);
+    // The flag changed meanwhile, so this request now changes it without the confirmation.
+    if is_admin != current.is_server_admin.0 && !confirmed {
+        return Err(crate::auth::server_admin::fresh_required());
+    }
     super::sso::ensure_break_glass_kept(&state, &user_id, disabled, is_admin).await?;
     ensure_admin_remains(current.is_server_admin.0 && !current.disabled.0, is_admin && !disabled, admins)?;
     if disabled && !current.disabled.0 && lock_orgs_left_without_owner(&mut tx, &user_id).await? > 0 {
