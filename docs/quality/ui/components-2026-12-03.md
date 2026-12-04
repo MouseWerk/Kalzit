@@ -31,10 +31,16 @@ selectors such as `.toolbar .button` stay allowed), and no module writes more ra
 current count, no module is added), refuses and lists any module that grew, and the test fails
 while the baseline is stale. Only a change of the scan itself (`kitScan.ts` finding more kit
 classes) may write higher counts, with `npm run kit:baseline -- --new-scan`; such a pull request
-says so in its description, and review rejects a raised count for any other reason. The guard
-also catches a kit class restyled inside `:is()` or `:where()` or on an element
-(`button.button--danger`); the scan covers `.ts` helpers and the `select`, `form`, `menu`,
-`list`, `card` and `badge` families.
+says so in its description, and review rejects a raised count for any other reason. The test
+also compares the baseline with main's (`git show origin/main:...`): a count above main's fails
+unless `kitScan.ts` changed its scan, and `KIT_MODULES` may only gain new kit components, never a
+screen; without git or `origin/main` that one test is skipped with its reason. The guard also
+catches a kit class restyled inside `:is()` or `:where()`, on an element
+(`button.button--danger`) or under an ancestor every element has (`body .button`,
+`:root .button--danger`; a theme such as `:root[data-theme]` stays a context); the scan covers
+`.ts` helpers, the `select`, `form`, `menu`, `list`, `card` and `badge` families, and bare words
+such as `"button"` on the line after `className=`, as a `className:` property or in `cx()` and
+`clsx()`.
 
 Raw kit classes in modules: 2381 in 274 modules on `main`, 2272 in 257 modules after PR 1
 (2327 in 263 modules after the scan was widened in the review round).

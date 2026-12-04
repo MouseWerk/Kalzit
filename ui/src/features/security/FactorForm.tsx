@@ -274,7 +274,7 @@ export function FactorForm({
             }}
             error={codeError}
           />
-          <Button variant="primary" block type="submit" aria-disabled={busy || locked}>
+          <Button variant="primary" block type="submit" loading={busy} aria-disabled={locked}>
             {locked
               ? t("security.factor.retryIn", { time: formatWait(left) })
               : (submitLabel ?? t("security.factor.confirm"))}

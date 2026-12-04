@@ -95,15 +95,7 @@ export function ConfirmFactorDialog({
             {t("security.dialog.cancel")}
           </Button>
           {confirmed ? (
-            <Button
-              variant="danger"
-              aria-disabled={busy}
-              onClick={() => {
-                if (!busy) {
-                  void run();
-                }
-              }}
-            >
+            <Button variant="danger" loading={busy} onClick={() => void run()}>
               {confirmLabel}
             </Button>
           ) : null}

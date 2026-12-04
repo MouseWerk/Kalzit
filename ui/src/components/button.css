@@ -87,6 +87,11 @@
     color: var(--text-muted);
   }
 
+  /* A busy or disabled delete keeps its tint, its word turns muted. */
+  .button--danger:is(:disabled, [aria-disabled="true"]) {
+    color: var(--text-muted);
+  }
+
   .button--block {
     width: 100%;
   }

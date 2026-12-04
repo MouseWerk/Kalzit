@@ -39,6 +39,37 @@ export const KIT_MODULES = new Set([
   "components/Notice.tsx",
 ]);
 
+/** The helpers that join class names; a literal among their arguments is a class. */
+const CLASS_JOINERS = /(?:^|[^\w$.])(cx|clsx|classNames|classnames|cn)\s*$/;
+
+/**
+ * Whether the literal at `index` stands where a class goes: the value of `className` (also on the
+ * next line), a `className:` property (`buttonClass({ className: "..." })`) or an argument of a
+ * class joiner such as `cx()` or `clsx()`.
+ */
+function inClassPlace(code: string, index: number): boolean {
+  const before = code.slice(Math.max(0, index - 400), index);
+  if (/className(?:=\{?|\s*:)\s*$/.test(before)) {
+    return true;
+  }
+  // The call this literal is an argument of: the nearest "(" not closed before the literal.
+  let depth = 0;
+  for (let at = before.length - 1; at >= 0; at -= 1) {
+    const char = before[at];
+    if (char === ")") {
+      depth += 1;
+    } else if (char === "(") {
+      if (depth === 0) {
+        return CLASS_JOINERS.test(before.slice(0, at));
+      }
+      depth -= 1;
+    } else if (char === ";" || char === "{" || char === "}") {
+      return false;
+    }
+  }
+  return false;
+}
+
 /** Comment lines and JSX comments, whose quotes are prose. */
 function withoutComments(source: string): string {
   return source
@@ -51,7 +82,7 @@ function withoutComments(source: string): string {
  * Counts the string literals (double quotes or backticks) of a module that write a kit class by
  * hand. A literal counts once, however many kit classes it holds. A literal whose only kit classes
  * are ambiguous words (`"button"`, `"form"` next to a class of the screen, but also the prose of
- * `"there is no field"`) counts only as the direct value of `className`.
+ * `"there is no field"`) counts only where a class goes (`inClassPlace`).
  */
 export function rawKitUses(source: string): number {
   const code = withoutComments(source);
@@ -65,11 +96,8 @@ export function rawKitUses(source: string): number {
     if (kit.length === 0) {
       continue;
     }
-    if (kit.every((word) => AMBIGUOUS.has(word))) {
-      const before = code.slice(Math.max(0, (match.index ?? 0) - 12), match.index);
-      if (!/className=\{?\s*$/.test(before)) {
-        continue;
-      }
+    if (kit.every((word) => AMBIGUOUS.has(word)) && !inClassPlace(code, match.index ?? 0)) {
+      continue;
     }
     count += 1;
   }
