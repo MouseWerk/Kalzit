@@ -6,20 +6,43 @@ import type { TargetOutcome } from "../results";
 import "../dashboards.css";
 import { noticeText } from "../../datasources/reasons";
 import { errorBodyMessage } from "./errors";
+import type { PanelProblem } from "./panelProblems";
 
 /**
  * What each query did: the statement as executed (macros expanded), notices from the source,
  * truncation and size, whether the answer came from the server's query cache, or the error. For
  * editors checking why a panel looks the way it does.
  */
-export function Inspect({ outcomes }: { outcomes: readonly TargetOutcome[] }) {
+export function Inspect({
+  outcomes,
+  failure,
+}: {
+  outcomes: readonly TargetOutcome[];
+  /** The request failed as a whole: what went wrong, before any query's own outcome. */
+  failure?: PanelProblem | undefined;
+}) {
   const { t, language } = useI18n();
   const number = new Intl.NumberFormat(language);
+  const failed =
+    failure === undefined ? null : (
+      <div className="notice notice--danger">
+        <Icon name="alert" />
+        <div>
+          <p>{failure.plain}</p>
+          {failure.detail === "" ? null : (
+            <p className="inspect__detail">
+              {t("dashboards.inspect.detail")} <code>{failure.detail}</code>
+            </p>
+          )}
+        </div>
+      </div>
+    );
   if (outcomes.length === 0) {
-    return <p className="field__hint">{t("dashboards.inspect.empty")}</p>;
+    return failed ?? <p className="field__hint">{t("dashboards.inspect.empty")}</p>;
   }
   return (
     <div className="inspect">
+      {failed}
       {outcomes.map((outcome) => (
         <section
           key={outcome.refId}
