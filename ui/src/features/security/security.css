@@ -453,9 +453,12 @@
     min-width: 0;
   }
 
-  /* The cards are narrow: a row's text gives way, its button stays at the row's end. */
+  /*
+   * The cards are narrow: a row's text gives way to half a row's usual minimum, so a button stays
+   * at the row's end, while a wide badge ("Managed by ...") still wraps below the text on a phone.
+   */
   .security-layout .list__main {
-    flex-basis: 0;
+    flex-basis: calc(var(--size-row-main-min) / 2);
   }
 
   .sign-ins-card {
