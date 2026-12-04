@@ -188,11 +188,18 @@ function readScan(): string {
   return readFileSync(SCAN, "utf8");
 }
 
-/** kitScan.ts without its list of kit modules, which the next test checks on its own. */
-function withoutKitModules(source: string): string {
+/**
+ * The scan of kitScan.ts: without its list of kit modules (the next test checks it on its own),
+ * its comments and its whitespace, so a reworded comment or a reformat is no change of the scan.
+ * Only comments that start a line count as comments; a `//` or `/*` inside a regex stays.
+ */
+function scanOf(source: string): string {
   return source
     .replace(/\r\n/g, "\n")
-    .replace(/export const KIT_MODULES = new Set\(\[[\s\S]*?\]\);/, "");
+    .replace(/export const KIT_MODULES = new Set\(\[[\s\S]*?\]\);/, "")
+    .replace(/^[ \t]*\/\*[\s\S]*?\*\/[ \t]*$/gm, "")
+    .replace(/^[ \t]*\/\/.*$/gm, "")
+    .replace(/\s+/g, "");
 }
 
 interface MainBaseline {
@@ -201,11 +208,18 @@ interface MainBaseline {
   modules: Set<string>;
 }
 
+/** Why main's baseline could not be compared: a failure in CI, a skip elsewhere. */
+interface NotCompared {
+  fail: boolean;
+  reason: string;
+}
+
 /**
  * main's baseline, scan and kit modules (`git show origin/main:...`), or why they could not be
- * read: no git, no `origin/main` (a shallow checkout) or no baseline on main yet.
+ * read. Without git or `origin/main` this fails in CI (`CI=true`), where the checkout must fetch
+ * main, and is skipped on a developer's machine; main without a baseline yet is always a skip.
  */
-function mainBaseline(): MainBaseline | string {
+function mainBaseline(): MainBaseline | NotCompared {
   const show = (path: string) =>
     execFileSync("git", ["show", `origin/main:ui/src/${path}`], {
       cwd: SRC,
@@ -218,7 +232,11 @@ function mainBaseline(): MainBaseline | string {
       stdio: "ignore",
     });
   } catch {
-    return "Not checked: git or origin/main is not available here (fetch origin main to check the kit baseline against main).";
+    return {
+      fail: process.env.CI === "true",
+      reason:
+        "The kit baseline could not be compared with main's: git or origin/main is missing here. Fetch it (`git fetch origin +refs/heads/main:refs/remotes/origin/main`); CI must fetch it before the UI checks.",
+    };
   }
   try {
     const scan = show("components/kitScan.ts");
@@ -229,7 +247,7 @@ function mainBaseline(): MainBaseline | string {
       modules: new Set([...block.matchAll(/"([^"]+)"/g)].map(([, name]) => name ?? "")),
     };
   } catch {
-    return "Not checked: origin/main has no kit baseline yet.";
+    return { fail: false, reason: "Not checked: origin/main has no kit baseline yet." };
   }
 }
 
@@ -279,11 +297,14 @@ describe("raw kit classes", () => {
 
   it("cannot be raised: no module and no kit module grows against main's baseline", (context) => {
     const main = mainBaseline();
-    if (typeof main === "string") {
-      context.skip(main);
+    if ("reason" in main) {
+      if (main.fail) {
+        expect.fail(main.reason);
+      }
+      context.skip(main.reason);
       return;
     }
-    const scanChanged = withoutKitModules(main.scan) !== withoutKitModules(readScan());
+    const scanChanged = scanOf(main.scan) !== scanOf(readScan());
     const grown = scanChanged
       ? []
       : Object.entries(recorded)
@@ -300,6 +321,21 @@ describe("raw kit classes", () => {
       exempted,
       "KIT_MODULES may only gain the kit's own new components, never a screen that writes kit classes",
     ).toEqual([]);
+  });
+
+  it("tells a change of the scan from a reworded comment or a reformat", () => {
+    const scan = readScan();
+    expect(scanOf(scan)).toBe(scanOf(scan.replace(/\n/g, "\r\n").replace(/ {2}/g, "    ")));
+    expect(scanOf(scan)).toBe(
+      scanOf(scan.replace("/** The modules of the kit itself", "/** Other words")),
+    );
+    expect(scanOf(scan)).toBe(scanOf(`// A new note\n${scan}`));
+    expect(scanOf(scan)).toBe(
+      scanOf(
+        scan.replace('"components/Badge.tsx",', '"components/Badge.tsx",\n  "components/New.tsx",'),
+      ),
+    );
+    expect(scanOf(scan)).not.toBe(scanOf(scan.replace('"form",', '"form",\n  "table",')));
   });
 
   it("leaves the kit's own modules out", () => {

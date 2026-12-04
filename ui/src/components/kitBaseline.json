@@ -176,7 +176,6 @@
   "features/reports/ReportRunsPage.tsx": 4,
   "features/reports/ReportsPage.tsx": 9,
   "features/reports/shared.tsx": 1,
-  "features/security/FactorForm.tsx": 4,
   "features/security/RecentSignIns.tsx": 1,
   "features/security/SecondFactorStep.tsx": 11,
   "features/security/SecuritySection.tsx": 11,
