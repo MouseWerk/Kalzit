@@ -208,9 +208,17 @@ kind="tree ${tree:0:12}"
 [ "$stage" = gate ] && kind="gate $kind"
 if [ -n "$pr" ]; then base="$kind $base"; else base="$base, $kind"; fi
 git -C "$repo" update-ref refs/local-ci/tested "$tested"
-# The main this run fetched, pinned for both legs: the UI checks compare the kit baseline with
-# it (ui/src/components/kit.test.ts, KALZIT_KIT_BASE), so a fetch during the run cannot move it.
-git -C "$repo" update-ref refs/local-ci/main "$main"
+# The commit the UI checks compare the kit baseline with (ui/src/components/kit.test.ts,
+# KALZIT_KIT_BASE), pinned for both legs so a fetch during the run cannot move it. A pull request
+# is compared with the main it is merged onto; a commit as it is (--ref: main after a merge, a
+# bisect step of main-watch.sh) with its first parent, so each main commit answers for its own
+# change and never for a later one. A root commit has no parent and is compared with itself.
+if [ -n "$pr" ]; then
+  kit_base=$main
+else
+  kit_base="$(git -C "$repo" rev-parse --verify --quiet "$head^1")" || kit_base=$head
+fi
+git -C "$repo" update-ref refs/local-ci/kit-base "$kit_base"
 
 # The gate of a pull request runs the areas it changes; everything runs for --full, for --ref,
 # and when the change detection itself fails. The generators' proof belongs to the full suite.
@@ -266,7 +274,7 @@ rm -rf "$lock"
   LOGS="$logs" AREAS="$areas" SRC="$src" CARGO_TARGET_DIR="$WIN_TARGET" \
     KALZIT_CI_CACHE="$CI_HOME/cache" KALZIT_CI_LOCK="$lock" KALZIT_CI_MSI="$msi" \
     KALZIT_CI_STAGE="$stage" KALZIT_CI_ONLY="$only" KALZIT_CI_RERUN="$rerun" \
-    KALZIT_CI_TESTS_FILE="$logs/tests.txt" KALZIT_KIT_BASE="$main" \
+    KALZIT_CI_TESTS_FILE="$logs/tests.txt" KALZIT_KIT_BASE="$kit_base" \
     bash "$runner/windows.sh"
 ) > "$logs/windows.out" 2>&1 &
 windows_pid=$!
