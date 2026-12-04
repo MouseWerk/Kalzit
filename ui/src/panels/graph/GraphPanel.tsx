@@ -87,6 +87,17 @@ import { hierarchyElk, useViewDirection } from "./direction";
 import type { DrawStyle, Emphasis } from "./drawing";
 import { ExplorerBar } from "./ExplorerBar";
 import { type ExportOpen, GraphExport } from "./export/GraphExport";
+import {
+  evaluateFilters,
+  fadedOf,
+  filterCatalog,
+  keepMatched,
+  matchedInView,
+} from "./filters/evaluate";
+import { FilterBar } from "./filters/FilterBar";
+import { FilterHelp } from "./filters/FilterHelp";
+import { type GraphFilterSet, writeFilterSet } from "./filters/model";
+import { useFilterLimits, useGraphFilters } from "./filters/useGraphFilters";
 import { GraphState } from "./GraphState";
 import { GraphTable } from "./GraphTable";
 import { type GraphDisplay, GraphToolbar, TOOLBAR_DIRECTIONS } from "./GraphToolbar";
@@ -367,6 +378,32 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     record: (label, undo, redo) => history.record(label, undo, redo),
   });
   const pins = viewEdits.ids;
+  // The filter bar (board Graph084, frames 8 to 10): the panel's filters in the panel editor, the
+  // viewer's own while viewing a dashboard, the analysis's in Explore (decision 10).
+  const filterLimits = useFilterLimits(host.orgId);
+  const panelFiltersText = options.filters === undefined ? "" : JSON.stringify(options.filters);
+  const panelFilters = useMemo(
+    () => (panelFiltersText === "" ? undefined : (JSON.parse(panelFiltersText) as GraphFilterSet)),
+    [panelFiltersText],
+  );
+  const keepViewOptions = host.keepViewOptions;
+  const filters = useGraphFilters({
+    panel: panelFilters,
+    editPanel:
+      editOptions === undefined
+        ? undefined
+        : (next) => editOptions({ ...options, filters: writeFilterSet(next) }),
+    keepView:
+      keepViewOptions === undefined
+        ? undefined
+        : (next) => keepViewOptions({ filters: writeFilterSet(next) }),
+    record: (label, undo, redo) => history.record(label, undo, redo),
+  });
+  const restoreFilters = filters.restore;
+  // The bar shows while filters are set, or as the person opened or closed it (Shift+F).
+  const [filterBarOpen, setFilterBarOpen] = useState<boolean | null>(null);
+  const filterBarShown = filterBarOpen ?? filters.set.filters.length > 0;
+  const [filterFocus, setFilterFocus] = useState(0);
   // Each pinned node as it was when pinned (kept while its step is gone).
   const [pinned, setPinned] = useState<ReadonlyMap<string, PinnedNode>>(NO_PINS);
   // Selected edges (view keys); the edge whose sheet is open; the tool on the canvas.
@@ -568,10 +605,29 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     const atTime = timeAt === null ? allVisible(view) : visibleAt(model, view, times, timeAt);
     return withoutLabels(model, view, atTime, hiddenLabels);
   }, [model, view, times, timeAt, hiddenLabels]);
+  // What the filters let through, on the loaded result (filters/evaluate.ts).
+  const filterEntries = useMemo(() => filterCatalog(model), [model]);
+  const filterOutcome = useMemo(() => evaluateFilters(model, filters.set), [model, filters.set]);
+  const filterMatched = useMemo(
+    () => (filterOutcome.active ? matchedInView(view, filterOutcome) : null),
+    [view, filterOutcome],
+  );
+  const filtersHide = filterMatched !== null && filters.set.mode === "hide";
   const visibility = useMemo(() => {
     const shown = withoutHidden(view, unhidden, hidden.nodes, hidden.edges);
-    return only && selected.size > 0 ? onlySelection(view, shown, selected) : shown;
-  }, [view, unhidden, hidden, only, selected]);
+    const narrowed = only && selected.size > 0 ? onlySelection(view, shown, selected) : shown;
+    // Filters that hide take out what does not match; dimming filters draw it faded (decision 9).
+    return filtersHide && filterMatched !== null ? keepMatched(narrowed, filterMatched) : narrowed;
+  }, [view, unhidden, hidden, only, selected, filtersHide, filterMatched]);
+  const faded = useMemo(
+    () => (filterMatched !== null && !filtersHide ? fadedOf(filterMatched) : null),
+    [filterMatched, filtersHide],
+  );
+  // The table and "Visible nodes" of the export take what matches, in either mode.
+  const matchedVisibility = useMemo(
+    () => (filterMatched === null ? visibility : keepMatched(visibility, filterMatched)),
+    [visibility, filterMatched],
+  );
   // The quick actions of the canvas (board Graph082, frames 8 to 10): none without an
   // organization, so none on a public link or snapshot.
   const quick = useQuickActions({
@@ -756,6 +812,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     const ofPanel = options.pinned.map((place) => place.id);
     if (state !== null && editOptions === undefined) {
       viewEdits.restore(state);
+      restoreFilters(state.filters);
       setSelection(state.selected.map((id) => `n:${id}`));
     }
     const released = new Set(state?.released ?? []);
@@ -773,6 +830,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     options.pinned,
     viewEdits,
     editOptions,
+    restoreFilters,
   ]);
   // A pinned node's data, once it is in the model (pinned now, or kept from an earlier visit).
   useEffect(() => {
@@ -796,12 +854,13 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
     [selection],
   );
   const keptEdits = viewEdits.edits;
+  const keptFilters = filters.own;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `kept.keep` sends; the state decides when
   useEffect(() => {
     if (restoredState && editOptions === undefined) {
-      kept.keep(stateFromEdits(keptEdits, keptSelection));
+      kept.keep({ ...stateFromEdits(keptEdits, keptSelection), filters: keptFilters });
     }
-  }, [restoredState, keptEdits, keptSelection]);
+  }, [restoredState, keptEdits, keptSelection, keptFilters]);
 
   const variable =
     options.variable !== "" &&
@@ -1340,7 +1399,14 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
       { pins: [], places: new Map(), hidden: [], hiddenEdges: [], released: [] },
       t("graphCanvas.step.backToPanel"),
     );
+    filters.toPanel(t("graphCanvas.step.backToPanel"));
     setAnnouncement(t("graphCanvas.step.backToPanel"));
+  }
+
+  /** Shows the filter bar and puts the focus on "+ Filter" (Shift+F, the toolbar's button). */
+  function openFilters() {
+    setFilterBarOpen(true);
+    setFilterFocus((n) => n + 1);
   }
 
   /** Ctrl+Z: a step being loaded is cancelled; otherwise the newest step of the history goes. */
@@ -1578,6 +1644,11 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
         else quick.top("pageRank");
         return;
       }
+    }
+    if (matchesShortcut("graph.filters", event)) {
+      event.preventDefault();
+      openFilters();
+      return;
     }
     if (matchesShortcut("graph.suggestions", event) && suggestedView.length > 0) {
       event.preventDefault();
@@ -2355,7 +2426,8 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
       viewEdits.edits.pins.length +
       viewEdits.edits.hidden.length +
       viewEdits.edits.hiddenEdges.length +
-      viewEdits.edits.released.length;
+      viewEdits.edits.released.length +
+      (filters.own === null ? 0 : 1);
     return {
       title: t("graphCanvas.menu.canvas"),
       entries: [
@@ -2483,6 +2555,11 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
         }
         onCloseGroups={open.size > 0 ? closeGroups : null}
         styleRules={panelStyle.button}
+        filters={{
+          count: filters.set.filters.length,
+          open: filterBarShown,
+          toggle: () => (filterBarShown ? setFilterBarOpen(false) : openFilters()),
+        }}
         measure={setRow}
         wrap={rowWrap}
       >
@@ -2515,7 +2592,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
           palette={palette}
           model={model}
           view={view}
-          visibility={visibility}
+          visibility={matchedVisibility}
           selected={selected}
           own={own}
           open={exportOpen}
@@ -2531,6 +2608,23 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
           }}
         />
       </GraphToolbar>
+      {filterBarShown ? (
+        <FilterBar
+          model={model}
+          catalog={filterEntries}
+          set={filters.set}
+          outcome={filterOutcome}
+          limits={filterLimits}
+          onChange={(next, step) => {
+            // A change made in the bar keeps it open, also when it removes the last filter.
+            setFilterBarOpen(true);
+            filters.change(next, step);
+          }}
+          announce={setAnnouncement}
+          focusSignal={filterFocus}
+          help={<FilterHelp />}
+        />
+      ) : null}
       <p className="graph__summary">
         {t("graph.summary", {
           nodes: countText(t, language, "node", model.nodes.length),
@@ -2797,6 +2891,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
                     drawStyle={style}
                     styled={panelStyle.styled}
                     emphasis={quick?.emphasis ?? marked?.emphasis ?? null}
+                    faded={faded}
                     suggested={suggestedView}
                     showSuggested={showSuggested}
                     onPick={(index, additive) => {
@@ -2821,6 +2916,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
             </div>
             {visibility.nodes.length > 0 &&
             hiddenHere.nodes.length > 0 &&
+            !filtersHide &&
             shownCounts(visibility).nodes === 0 ? (
               <div className="graph-canvas__state">
                 <GraphState
@@ -2911,7 +3007,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer }: BodyProps) {
           <GraphTable
             model={model}
             view={view}
-            visibility={visibility}
+            visibility={matchedVisibility}
             selected={selected}
             onSelect={pick}
             title={title}
@@ -3130,6 +3226,8 @@ interface DrawnGraphProps {
   styled: StyledView | null;
   /** A quick action's answer held up, the rest dimmed (drawing.ts). */
   emphasis: Emphasis | null;
+  /** What the filter bar dims: 1 where it does not match (drawing.ts). */
+  faded: Visibility | null;
   /** Suggested edges by view node indexes (canvas/suggestions.ts). */
   suggested: readonly { source: number; target: number }[];
   showSuggested: boolean;

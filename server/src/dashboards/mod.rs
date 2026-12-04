@@ -1,6 +1,7 @@
 //! Dashboards: the model and the checks a save goes through. The routes live in
 //! `routes/dashboards.rs`.
 
+pub mod graph_filters;
 pub mod library;
 pub mod model;
 pub mod panel_options;

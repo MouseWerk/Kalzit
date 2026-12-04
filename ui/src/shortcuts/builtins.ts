@@ -46,6 +46,12 @@ export const BUILTIN_AREAS: readonly AreaDef[] = [
     page: ".graph-style-editor",
   },
   {
+    id: "graphFilters",
+    title: "shortcuts.area.graphFilters",
+    detail: "shortcuts.area.graphFiltersDetail",
+    focus: ".graph-filterbar",
+  },
+  {
     id: "traces",
     title: "shortcuts.area.traces",
     detail: "shortcuts.area.tracesDetail",
@@ -447,6 +453,13 @@ export const BUILTIN_SHORTCUTS = [
   { id: "graph.toolRect", area: "graph", keys: [combo("R")], partOf: "graph.tools" },
   { id: "graph.toolLasso", area: "graph", keys: [combo("L")], partOf: "graph.tools" },
   { id: "graph.search", area: "graph", keys: [combo("F")], label: "shortcuts.graph.search" },
+  // The filter bar (board Graph084, frame 26): "F" is the search, so Shift+F opens the bar.
+  {
+    id: "graph.filters",
+    area: "graph",
+    keys: [combo("Shift", "F")],
+    label: "shortcuts.graph.filters",
+  },
   // In the canvas's search field: to the next and the previous match.
   { id: "graph.searchNext", area: "graph", keys: [combo("Enter")], partOf: "graph.search" },
   {
@@ -513,6 +526,14 @@ export const BUILTIN_SHORTCUTS = [
     area: "graphStyle",
     keys: [combo("Alt", "ArrowDown")],
     partOf: "graphStyle.move",
+  },
+
+  // A graph panel's filter bar, with the focus on a filter's chip
+  {
+    id: "graphFilters.remove",
+    area: "graphFilters",
+    keys: [combo("Del")],
+    label: "shortcuts.graphFilters.remove",
   },
 
   // Map, with the focus on the map; the arrow keys read the places as in every chart

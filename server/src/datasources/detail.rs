@@ -157,6 +157,9 @@ mod tests {
 
     /// Literals in these namespaces that are not reasons: audit actions and secret store files.
     const NOT_REASONS: &[&str] = &[
+        // Settings keys of the graph filter bar.
+        "graph.max_filter_values",
+        "graph.max_filters",
         // Report settings keys.
         "reports.allow_external_recipients",
         "reports.enabled",

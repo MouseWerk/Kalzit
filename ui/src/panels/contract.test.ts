@@ -10,6 +10,7 @@ import { GRAPH_LIMITS } from "./fieldConfig/graphStyle";
 import { LEGEND_LIMITS, TOOLTIP_LIMITS } from "./fieldConfig/legendOptions";
 import { CUSTOM_PREFIX } from "./fieldConfig/units";
 import { MAX_EXPAND_LIMIT } from "./graph/adapter";
+import { MAX_FILTER_TEXT } from "./graph/filters/model";
 import { CLUSTER_MODES, COLOR_BY, MAX_NODE_LIMIT, parseGraphOptions } from "./graph/options";
 import { PANELS } from "./registry";
 
@@ -247,6 +248,42 @@ function editorOptions(type: string): unknown[] {
       parseGraphOptions({ sizeBy: "", nodeLimit: 1, expandLimit: 1, explorer: false }),
       // Data links stored before actions, as the editor writes them back: as actions.
       parseGraphOptions({ dataLinks: dataLinks(LONGEST) }),
+      // The filter bar (0.8.4): every kind of filter and target, the longest texts, hide.
+      parseGraphOptions({
+        filters: {
+          mode: "hide",
+          filters: [
+            {
+              id: "f".repeat(64),
+              target: { kind: "node", label: "L".repeat(MAX_FILTER_TEXT) },
+              property: "p".repeat(MAX_FILTER_TEXT),
+              keepMissing: true,
+              condition: { kind: "range", min: -1.5, max: 1e9 },
+            },
+            {
+              id: "f2",
+              target: { kind: "edge", type: "KAUFT" },
+              property: "am",
+              keepMissing: false,
+              condition: { kind: "time", from: 0, to: 1_780_000_000_000 },
+            },
+            {
+              id: "f3",
+              target: { kind: "node" },
+              property: "@label",
+              keepMissing: true,
+              condition: { kind: "values", values: ["Nord", "v".repeat(MAX_FILTER_TEXT)] },
+            },
+            {
+              id: "f4",
+              target: { kind: "edge" },
+              property: "@type",
+              keepMissing: true,
+              condition: { kind: "values", values: [] },
+            },
+          ],
+        },
+      }),
       // Actions of every target and parameter source, with the longest texts.
       parseGraphOptions({
         actions: [

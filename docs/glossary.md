@@ -58,6 +58,9 @@ catalog.
 | Kante | Edge | Eine Beziehung zwischen zwei Knoten. | Relation, Verbindung (für Kanten) |
 | Anheften, angeheftet, Lösen | Pin, pinned, Release | Ein angehefteter Knoten bleibt, wo er steht oder hingezogen wurde: das Layout rechnet ihn nicht mehr um, und er bleibt, wenn sein Explorer-Schritt zurückgenommen wird. Ziehen heftet an; Lösen (Taste P) gibt ihn dem Layout zurück. | Fixieren, Festpinnen |
 | Ausblenden, Einblenden | Hide, Show | Knoten oder Kanten aus der Ansicht nehmen und wieder zeigen; Zählung, Schritte und Export rechnen weiter mit dem ganzen Ergebnis. | Verstecken (für Knoten und Kanten) |
+| Filterleiste | Filter bar | Die Leiste unter den Werkzeugen eines Graph-Panels: Filter auf Properties der Knoten eines Labels oder der Kanten eines Typs, im Browser auf dem geladenen Ergebnis; „und“ zwischen Filtern. Die Abfrage bleibt unverändert. | Filterpanel, Facetten |
+| Abblenden | Dim | Was die Filter nicht durchlassen, bleibt an seinem Platz, blass und ohne Namen (Standard der Filterleiste); das Gegenstück ist Ausblenden. | Ausgrauen, Dimmen |
+| Werte-Liste | Value list | Die Karte eines Text-Filters: die Werte mit ihrer Häufigkeit zum Anhaken, „oder“ zwischen den gewählten. | Werteliste, Facettenliste |
 | Info-Karte | Info card | Die kleine Karte, die beim Darüberfahren oder mit I Beschriftung, Labels und bis zu vier Properties eines Knotens oder einer Kante zeigt. | |
 | Lasso | Lasso | Freihand gezogene Fläche auf der Zeichenfläche, die die Knoten darin wählt; daneben das Rechteck. | |
 | Minikarte | Minimap | Die verkleinerte Übersicht des ganzen Graphen unten rechts auf der Zeichenfläche, mit dem sichtbaren Ausschnitt. | Übersichtskarte |

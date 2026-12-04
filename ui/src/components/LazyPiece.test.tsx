@@ -45,6 +45,15 @@ describe("LazyPiece", () => {
     expect(await screen.findByText("Hello Ada")).toBeTruthy();
   });
 
+  it("draws a piece whose code already arrived at once, without a round of pending", async () => {
+    const source = pieceSource(flaky(0));
+    await source.load();
+    render(<LazyPiece source={source} props={{ name: "Ada" }} pending={<p>Loading</p>} />);
+    // In the same render: no suspension, so React does not hold the piece back either.
+    expect(screen.getByText("Hello Ada")).toBeTruthy();
+    expect(screen.queryByText("Loading")).toBeNull();
+  });
+
   it("falls back alone when its chunk fails, and tells the page", async () => {
     const source = pieceSource(flaky(1));
     const onLoadError = vi.fn();

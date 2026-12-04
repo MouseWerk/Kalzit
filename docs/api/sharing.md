@@ -170,8 +170,9 @@ Answers hold only what the panel shows (owner decision D2), worked out on the se
 and snapshots alike: the panel's enabled steps run there (the page draws the answers without
 steps), answers of hidden queries are left out, and a network or hierarchy panel whose
 property details are off (`clickDetails: false`) keeps only the node and edge properties its
-options name (colour, size, edge width, time, variable, the properties of its interplay keys and
-those its public actions read) and the one each node is shown with:
+options name (colour, size, edge width, time, variable, the properties of its interplay keys,
+those its public actions read, and what its saved filters read, `options.filters`, each only on
+the nodes of the filter's label or the edges of its type) and the one each node is shown with:
 the panel's `caption` property when it has text, else the first of `name`, `title`, `label`,
 `displayName`, `caption`, `id` and `key` with text, as the panel picks it. Those properties
 keep only texts, numbers and yes/no, and the typed values the panel reads (`int64`, `decimal`,
@@ -199,8 +200,12 @@ along a path are left out, as the page lists none. An edge
 repeated by id goes out once, in the place of its first copy with the content of its last, as
 the page orders it. No panel draws suggested edges, so none go out. As the cut nodes are not
 sent, a public network or hierarchy panel does not say that its node limit cut the result: by
-design, no counts of what was left out are sent. The graph's schema lists only the properties
-left.
+design, no counts of what was left out are sent. The graph's schema names only the labels of
+the nodes and the types of the edges that go out, and lists, per label and edge type, only the
+properties left on that label's nodes or that type's edges; a name that is both a label and an
+edge type lists the label's. As labels the panel hides are not named, a public page can give
+labels other colours and shapes than the signed-in view, which orders them by all labels of the
+result.
 
 A step that fails, or does not even parse, answers the neutral error instead of being skipped.
 Answers keep their shape (`frame`, `documents`, `graph`, `trace`) but lose the executed
