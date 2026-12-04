@@ -9,6 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { Button } from "../../../components/Button";
+import { Input, NativeSelect } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { matchesShortcut } from "../../../shortcuts/registry";
@@ -560,34 +562,36 @@ export function TimeBar(props: TimeBarProps) {
       {noTime ? (
         <p className="graph-timebar__state">
           {t("graphCanvas.time.noTime")} {t("graphCanvas.time.noTimeReadAs")}{" "}
-          <button
-            type="button"
-            className="button button--ghost button--small"
+          <Button
+            variant="ghost"
+            size="small"
             aria-haspopup="dialog"
             aria-expanded={open === "readAs"}
             onClick={(event) => readAs(event.currentTarget)}
           >
             {t("graphCanvas.time.readAs")}
-          </button>{" "}
+          </Button>{" "}
           {help}
         </p>
       ) : (
         <>
           <div className="graph-timebar__tools">
             <div className="graph-timebar__play">
-              <button
-                type="button"
-                className="button button--ghost button--small icon-button"
+              <Button
+                variant="ghost"
+                size="small"
+                className="icon-button"
                 aria-label={t("graphCanvas.time.back")}
                 title={t("graphCanvas.time.back")}
                 disabled={data === null || following || bar.mode === "difference"}
                 onClick={() => stepBy(-1)}
               >
                 <Icon name="chevronsLeft" />
-              </button>
-              <button
-                type="button"
-                className="button button--ghost button--small icon-button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="small"
+                className="icon-button"
                 aria-label={playing ? t("graphCanvas.time.pause") : t("graphCanvas.time.play")}
                 title={playing ? t("graphCanvas.time.pause") : t("graphCanvas.time.play")}
                 aria-pressed={playing}
@@ -595,20 +599,22 @@ export function TimeBar(props: TimeBarProps) {
                 onClick={play}
               >
                 <PlayGlyph playing={playing} />
-              </button>
-              <button
-                type="button"
-                className="button button--ghost button--small icon-button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="small"
+                className="icon-button"
                 aria-label={t("graphCanvas.time.forward")}
                 title={t("graphCanvas.time.forward")}
                 disabled={data === null || following || bar.mode === "difference"}
                 onClick={() => stepBy(1)}
               >
                 <Icon name="chevronsRight" />
-              </button>
-              <button
-                type="button"
-                className="button button--ghost button--small graph-timebar__speed"
+              </Button>
+              <Button
+                variant="ghost"
+                size="small"
+                className="graph-timebar__speed"
                 aria-haspopup="dialog"
                 aria-expanded={open === "play"}
                 aria-label={t("graphCanvas.time.playbackLabel", {
@@ -617,11 +623,12 @@ export function TimeBar(props: TimeBarProps) {
                 onClick={(event) => toggle("play", event.currentTarget)}
               >
                 {t(`graphCanvas.time.speed.${speedKey(bar.play.speed)}`)}
-              </button>
+              </Button>
             </div>
-            <button
-              type="button"
-              className="button button--ghost button--small graph-timebar__source"
+            <Button
+              variant="ghost"
+              size="small"
+              className="graph-timebar__source"
               aria-haspopup="dialog"
               aria-expanded={open === "source"}
               // The whole name also where a narrow bar cuts it.
@@ -631,7 +638,7 @@ export function TimeBar(props: TimeBarProps) {
               <span className="graph-timebar__source-lead">{t("graphCanvas.time.from")}</span>{" "}
               <span className="graph-timebar__source-name">{sourceText}</span>
               <Icon name="chevronDown" size="small" />
-            </button>
+            </Button>
             {/* biome-ignore lint/a11y/useSemanticElements: three toggle buttons, not a field set */}
             <div className="graph__segmented" role="group" aria-label={t("graphCanvas.time.mode")}>
               {(["range", "date", "difference"] as const).map((mode) => (
@@ -646,9 +653,10 @@ export function TimeBar(props: TimeBarProps) {
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              className="button button--ghost button--small graph-timebar__table-toggle"
+            <Button
+              variant="ghost"
+              size="small"
+              className="graph-timebar__table-toggle"
               aria-pressed={table}
               title={t("graphCanvas.time.asTable")}
               onClick={() => setTable(!table)}
@@ -656,7 +664,7 @@ export function TimeBar(props: TimeBarProps) {
               <Icon name="table" />
               {/* In a narrow panel only the icon shows; the word stays for screen readers. */}
               <span className="graph-timebar__table-word">{t("graphCanvas.time.asTable")}</span>
-            </button>
+            </Button>
           </div>
           {data === null ? (
             <p className="graph-timebar__state">
@@ -700,9 +708,10 @@ export function TimeBar(props: TimeBarProps) {
           )}
           <div className="graph-timebar__foot">
             {bar.mode === "difference" ? (
-              <button
-                type="button"
-                className="button button--ghost button--small graph-timebar__range"
+              <Button
+                variant="ghost"
+                size="small"
+                className="graph-timebar__range"
                 aria-haspopup="dialog"
                 aria-expanded={open === "exact"}
                 onClick={(event) => toggle("exact", event.currentTarget)}
@@ -711,11 +720,12 @@ export function TimeBar(props: TimeBarProps) {
                   a: bar.a === undefined ? "" : format.day(bar.a),
                   b: bar.b === undefined ? "" : format.day(bar.b),
                 })}
-              </button>
+              </Button>
             ) : (
-              <button
-                type="button"
-                className="button button--ghost button--small graph-timebar__range"
+              <Button
+                variant="ghost"
+                size="small"
+                className="graph-timebar__range"
                 aria-haspopup="dialog"
                 aria-expanded={open === "exact"}
                 aria-label={t("graphCanvas.time.exactLabel", { range: rangeText(range) })}
@@ -723,7 +733,7 @@ export function TimeBar(props: TimeBarProps) {
               >
                 <Icon name="calendar" />
                 {rangeText(range)}
-              </button>
+              </Button>
             )}
             <span className="graph-timebar__count" aria-live="off">
               {playing ? playingText() : bar.mode === "difference" ? diffText() : countText()}
@@ -741,15 +751,15 @@ export function TimeBar(props: TimeBarProps) {
                 example: series.example ?? "",
               })}{" "}
               {source === undefined || source.until !== undefined ? null : (
-                <button
-                  type="button"
-                  className="button button--ghost button--small"
+                <Button
+                  variant="ghost"
+                  size="small"
                   aria-haspopup="dialog"
                   aria-expanded={open === "readAs"}
                   onClick={(event) => readAs(event.currentTarget, source)}
                 >
                   {t("graphCanvas.time.readAs")}
-                </button>
+                </Button>
               )}
             </p>
           ) : null}
@@ -766,13 +776,9 @@ export function TimeBar(props: TimeBarProps) {
           {empty && bar.mode !== "difference" ? (
             <p className="graph-timebar__note graph-timebar__empty" role="status">
               {t("graphCanvas.time.empty", { range: rangeText(range) })}{" "}
-              <button
-                type="button"
-                className="button button--ghost button--small"
-                onClick={() => commit(null)}
-              >
+              <Button variant="ghost" size="small" onClick={() => commit(null)}>
                 {t("graphCanvas.time.clear")}
-              </button>
+              </Button>
             </p>
           ) : null}
         </>
@@ -1233,26 +1239,17 @@ function Histogram({
         <span className="graph-timebar__axis-unit">
           {t("graphCanvas.time.unitNote", { unit: t(`graphCanvas.time.unit.${unit}`) })}
           {zoomed ? (
-            <button
-              type="button"
-              className="button button--ghost button--small"
-              onClick={onUnzoom}
-              tabIndex={-1}
-            >
+            <Button variant="ghost" size="small" onClick={onUnzoom} tabIndex={-1}>
               {t("graphCanvas.time.unzoom")}
-            </button>
+            </Button>
           ) : null}
         </span>
         <span>{format.step(last.from, unit, t)}</span>
       </div>
       {zoomed ? (
-        <button
-          type="button"
-          className="button button--ghost button--small visually-hidden"
-          onClick={onUnzoom}
-        >
+        <Button variant="ghost" size="small" className="visually-hidden" onClick={onUnzoom}>
           {t("graphCanvas.time.unzoom")}
-        </button>
+        </Button>
       ) : null}
     </div>
   );
@@ -1516,16 +1513,17 @@ function SourceMenu({
                       {t("graphCanvas.time.asChange")}
                     </label>
                   ) : null}
-                  <button
-                    type="button"
-                    className="button button--ghost button--small icon-button"
+                  <Button
+                    variant="ghost"
+                    size="small"
+                    className="icon-button"
                     aria-label={t("graphCanvas.time.removeSource", { name: sourceName(t, source) })}
                     title={t("graphCanvas.time.removeSource", { name: sourceName(t, source) })}
                     disabled={index === bar.source}
                     onClick={() => onRemove(index)}
                   >
                     <Icon name="close" />
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -1584,9 +1582,8 @@ function OwnLifetime({
   return (
     <div className="graph-timebar__own">
       <label htmlFor={targetId}>{t("graphCanvas.time.ownTarget")}</label>
-      <select
+      <NativeSelect
         id={targetId}
-        className="input"
         value={value.target}
         onChange={(event) => onChange({ target: event.target.value, start: "", end: "" })}
       >
@@ -1598,11 +1595,10 @@ function OwnLifetime({
             </option>
           );
         })}
-      </select>
+      </NativeSelect>
       <label htmlFor={startId}>{t("graphCanvas.time.ownStart")}</label>
-      <select
+      <NativeSelect
         id={startId}
-        className="input"
         value={value.start}
         onChange={(event) => onChange({ ...value, start: event.target.value })}
       >
@@ -1612,11 +1608,10 @@ function OwnLifetime({
             {e.property}
           </option>
         ))}
-      </select>
+      </NativeSelect>
       <label htmlFor={endId}>{t("graphCanvas.time.ownEnd")}</label>
-      <select
+      <NativeSelect
         id={endId}
-        className="input"
         value={value.end}
         onChange={(event) => onChange({ ...value, end: event.target.value })}
       >
@@ -1626,17 +1621,17 @@ function OwnLifetime({
             {e.property}
           </option>
         ))}
-      </select>
-      <button
-        type="button"
-        className="button button--secondary button--small"
+      </NativeSelect>
+      <Button
+        variant="secondary"
+        size="small"
         disabled={!ready}
         onClick={() => {
           if (ready) onPick({ target, property: value.start, until: value.end });
         }}
       >
         {t("graphCanvas.time.ownApply")}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -1736,10 +1731,10 @@ function ExactRange({
   ) => (
     <span className="graph-filterbar__end-field">
       <label htmlFor={id}>{label}</label>
-      <input
+      <Input
         id={id}
         type="date"
-        className="input graph-filterbar__end-input"
+        className="graph-filterbar__end-input"
         value={value === undefined ? "" : dayInput(value)}
         disabled={disabled}
         data-autofocus={label === "" ? undefined : ""}
@@ -1802,15 +1797,15 @@ function ExactRange({
       {mode === "range" ? (
         <p className="graph-filterbar__value-tools">
           {quick.map((q) => (
-            <button
+            <Button
               key={q.key}
-              type="button"
-              className="button button--ghost button--small"
+              variant="ghost"
+              size="small"
               disabled={following}
               onClick={() => onRange(q.range)}
             >
               {t(`graphCanvas.time.quick.${q.key}`)}
-            </button>
+            </Button>
           ))}
         </p>
       ) : null}

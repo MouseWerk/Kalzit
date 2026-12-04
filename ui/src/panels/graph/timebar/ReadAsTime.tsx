@@ -1,4 +1,6 @@
 import { useId, useMemo, useState } from "react";
+import { Button } from "../../../components/Button";
+import { Field, Input, NativeSelect } from "../../../components/Field";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { propertyText } from "../adapter";
 import { targetName } from "../filters/describe";
@@ -116,8 +118,6 @@ export function ReadAsTime({
   const propertyId = useId();
   const formatId = useId();
   const ownId = useId();
-  const ownHint = useId();
-  const ownError = useId();
   const entries = readableEntries(catalog);
   const targets = [...new Set(entries.map(targetKey))];
   const [start] = useState(
@@ -161,9 +161,8 @@ export function ReadAsTime({
   return (
     <div className="graph-filterbar__card graph-timebar__read-as">
       <label htmlFor={targetId}>{t("graphCanvas.time.ownTarget")}</label>
-      <select
+      <NativeSelect
         id={targetId}
-        className="input"
         value={target}
         data-autofocus=""
         onChange={(event) => {
@@ -182,11 +181,10 @@ export function ReadAsTime({
             </option>
           );
         })}
-      </select>
+      </NativeSelect>
       <label htmlFor={propertyId}>{t("graphCanvas.time.readAsProperty")}</label>
-      <select
+      <NativeSelect
         id={propertyId}
-        className="input"
         value={property}
         onChange={(event) => {
           const next = event.target.value;
@@ -200,11 +198,10 @@ export function ReadAsTime({
             {e.property}
           </option>
         ))}
-      </select>
+      </NativeSelect>
       <label htmlFor={formatId}>{t("graphCanvas.time.readAsFormat")}</label>
-      <select
+      <NativeSelect
         id={formatId}
-        className="input"
         value={choice}
         onChange={(event) => setChoice(event.target.value)}
       >
@@ -214,30 +211,22 @@ export function ReadAsTime({
           </option>
         ))}
         <option value={OWN}>{t("graphCanvas.time.format.own")}</option>
-      </select>
+      </NativeSelect>
       {choice === OWN ? (
-        <>
-          <label htmlFor={ownId}>{t("graphCanvas.time.readAsOwn")}</label>
-          <input
-            id={ownId}
-            className="input"
+        <Field
+          id={ownId}
+          label={t("graphCanvas.time.readAsOwn")}
+          hint={t("graphCanvas.time.readAsOwnHint")}
+          error={own.trim() !== "" && !valid ? t("graphCanvas.time.readAsInvalid") : undefined}
+        >
+          <Input
             value={own}
             maxLength={MAX_TIME_FORMAT_CHARS}
             spellCheck={false}
             autoComplete="off"
-            aria-invalid={own.trim() !== "" && !valid}
-            aria-describedby={own.trim() !== "" && !valid ? `${ownError} ${ownHint}` : ownHint}
             onChange={(event) => setOwn(event.target.value)}
           />
-          <p className="graph-filterbar__note" id={ownHint}>
-            {t("graphCanvas.time.readAsOwnHint")}
-          </p>
-          {own.trim() !== "" && !valid ? (
-            <p className="field__error" id={ownError}>
-              {t("graphCanvas.time.readAsInvalid")}
-            </p>
-          ) : null}
-        </>
+        </Field>
       ) : null}
       {sample !== null && sample.first !== undefined && valid ? (
         <p className="graph-timebar__sample" role="status">
@@ -254,16 +243,16 @@ export function ReadAsTime({
         </p>
       ) : null}
       <p className="graph-filterbar__note">{t("graphCanvas.time.readAsZone")}</p>
-      <button
-        type="button"
-        className="button button--secondary button--small"
+      <Button
+        variant="secondary"
+        size="small"
         disabled={!ready}
         onClick={() => {
           if (ready) onPick({ target: entry.target, property: entry.property, format });
         }}
       >
         {t("graphCanvas.time.readAsApply")}
-      </button>
+      </Button>
     </div>
   );
 }

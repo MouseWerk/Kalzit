@@ -323,6 +323,12 @@
     justify-self: start;
   }
 
+  /* The kit's selects fill the narrow card, as its inputs do. */
+  .graph-timebar__read-as .select,
+  .graph-timebar__own .select {
+    inline-size: 100%;
+  }
+
   .graph-timebar__sample {
     margin: 0;
     font-size: var(--font-size-xs);

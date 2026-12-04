@@ -1,4 +1,5 @@
 import { type ReactNode, useId } from "react";
+import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { Select } from "../../components/Select";
 import { useI18n } from "../../i18n/i18n";
@@ -122,21 +123,23 @@ export function GraphToolbar({
         </div>
       ) : null}
       {styleRules === undefined ? null : (
-        <button
-          type="button"
-          className="button button--ghost button--small graph__tool"
+        <Button
+          variant="ghost"
+          size="small"
+          className="graph__tool"
           aria-pressed={styleRules.open}
           aria-label={t("graphStyle.button.label", { count: styleRules.count })}
           onClick={styleRules.toggle}
         >
           <Icon name="palette" />
           {t("graphStyle.button")}
-        </button>
+        </Button>
       )}
       {filters === undefined ? null : (
-        <button
-          type="button"
-          className="button button--ghost button--small graph__tool"
+        <Button
+          variant="ghost"
+          size="small"
+          className="graph__tool"
           aria-pressed={filters.open}
           aria-label={t("graphCanvas.filter.buttonLabel", { count: filters.count })}
           onClick={filters.toggle}
@@ -146,24 +149,26 @@ export function GraphToolbar({
           {filters.count > 0
             ? `${t("graphCanvas.filter.button")} ${filters.count}`
             : t("graphCanvas.filter.button")}
-        </button>
+        </Button>
       )}
       {time === undefined ? null : (
-        <button
-          type="button"
-          className="button button--ghost button--small graph__tool"
+        <Button
+          variant="ghost"
+          size="small"
+          className="graph__tool"
           aria-pressed={time.open}
           onClick={time.toggle}
           {...shortcutProps("graph.timeBar")}
         >
           <Icon name="clock" />
           {t("graphCanvas.time.button")}
-        </button>
+        </Button>
       )}
       {explorer === null ? null : (
-        <button
-          type="button"
-          className="button button--ghost button--small graph__tool"
+        <Button
+          variant="ghost"
+          size="small"
+          className="graph__tool"
           aria-pressed={explorer.on}
           disabled={explorer.disabled}
           title={explorer.note ?? undefined}
@@ -171,16 +176,12 @@ export function GraphToolbar({
         >
           <Icon name="network" />
           {t("graph.explorer.toggle")}
-        </button>
+        </Button>
       )}
       {onCloseGroups === null ? null : (
-        <button
-          type="button"
-          className="button button--ghost button--small"
-          onClick={onCloseGroups}
-        >
+        <Button variant="ghost" size="small" onClick={onCloseGroups}>
           {t("graph.cluster.closeAll")}
-        </button>
+        </Button>
       )}
       {children}
     </div>

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
 import type { TipState } from "../tips";
@@ -32,27 +33,24 @@ export function Tip({
       <div className="help-tip__actions">
         {/* Worded, "Verstanden" comes first (board Graph084, frame 25). */}
         {words === undefined ? null : (
-          <button
-            type="button"
-            className="button button--ghost button--small"
-            onClick={tip.dismiss}
-          >
+          <Button variant="ghost" size="small" onClick={tip.dismiss}>
             {words.dismiss}
-          </button>
+          </Button>
         )}
-        <button type="button" className="button button--ghost button--small" onClick={tip.turnOff}>
+        <Button variant="ghost" size="small" onClick={tip.turnOff}>
           {words?.turnOff ?? t("help.tip.turnOff")}
-        </button>
+        </Button>
         {words !== undefined ? null : (
-          <button
-            type="button"
-            className="button button--ghost button--small help-tip__close"
+          <Button
+            variant="ghost"
+            size="small"
+            className="help-tip__close"
             onClick={tip.dismiss}
             aria-label={t("help.tip.dismiss")}
             title={t("help.tip.dismiss")}
           >
             <Icon name="close" />
-          </button>
+          </Button>
         )}
       </div>
     </div>
