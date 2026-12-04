@@ -49,7 +49,7 @@ import { EmptyPanel } from "../../panels/shared";
 import { useStyleVars } from "../../panels/styleVars";
 import type { DocumentFilter, PanelSeries } from "../../panels/types";
 import { hasQuery, normalizeQuery } from "../datasources/queryKinds";
-import { useSourceKinds, useSourceNames } from "../datasources/useSourceKinds";
+import { useSourceKinds, useSourceNames, useSourceReadable } from "../datasources/useSourceKinds";
 import type { DashboardMark } from "./annotations";
 import "./dashboards.css";
 import "./dashboardTools.css";
@@ -76,10 +76,12 @@ import {
   type PanelModel,
   panelUses,
   storedQueryVariables,
+  targetSource,
   type VariableValues,
   variableTexts,
 } from "./model";
 import { PanelMenu, type PanelMenuItem } from "./PanelMenu";
+import { PanelFailed, PanelProblemMarker } from "./PanelProblem";
 import { TIME_PANELS, timeNote } from "./panelTime";
 import { queryLimits } from "./queryLimits";
 import {
@@ -95,6 +97,13 @@ import {
 import { Dialog } from "./ui/Dialog";
 import { errorBodyMessage, errorMessage } from "./ui/errors";
 import { Inspect } from "./ui/Inspect";
+import {
+  type PanelProblem,
+  type ProblemView,
+  queryProblem,
+  requestProblem,
+  resultTime,
+} from "./ui/panelProblems";
 import { usePanelLive } from "./usePanelLive";
 import { type MoreDocuments, usePanelPages } from "./usePanelPages";
 import {
@@ -203,6 +212,17 @@ function PanelViewHost({
   return <PanelHostContext value={value}>{children}</PanelHostContext>;
 }
 
+/** A panel's last result in which every query answered: what a failed refresh keeps showing. */
+interface LastGood {
+  outcomes: readonly TargetOutcome[];
+  /** When it arrived (the query's `dataUpdatedAt`). */
+  at: number;
+  /** Pages loaded after it. */
+  pages: number;
+  /** Its queries and variables; another key is another question. */
+  key: string;
+}
+
 /** One panel in the grid: title bar, its own query state, and the visualization. */
 export function PanelCard({
   query,
@@ -280,6 +300,7 @@ export function PanelCard({
     live.range !== undefined && live.range.to > query.range.to ? live.range : query.range;
   const kindOf = useSourceKinds(query.orgId);
   const nameOf = useSourceNames(query.orgId);
+  const readable = useSourceReadable(query.orgId);
   const baseTitle = panel.title === "" ? t("dashboards.panel.untitled") : panel.title;
   const title = repeatValue === undefined ? baseTitle : `${baseTitle}: ${repeatValue}`;
   // Hidden by the query options; the inspector still names an own range or shift.
@@ -521,8 +542,63 @@ export function PanelCard({
     if (!imaging) return;
     void saveImage(ref, title, imageFailed).finally(() => setImaging(false));
   }, [imaging, title, imageFailed]);
-  const outcomes = paged.outcomes;
-  const noData = results.data === undefined;
+  // The last result in which every query answered, kept for a refresh that fails (decision 5:
+  // the panel keeps showing it, with "As of 09:41" in its header). Only for the same queries
+  // with the same variables: an edited query or other variable values never show an old answer.
+  const sameQueries = useMemo(
+    () => JSON.stringify([panel.id, panel.targets, query.variables]),
+    [panel.id, panel.targets, query.variables],
+  );
+  const [lastGood, setLastGood] = useState<LastGood | null>(null);
+  const answered =
+    results.error === null &&
+    results.data !== undefined &&
+    !results.isPlaceholderData &&
+    paged.outcomes.length > 0 &&
+    errorsOf(paged.outcomes).length === 0;
+  if (
+    answered &&
+    (lastGood === null ||
+      lastGood.at !== results.dataUpdatedAt ||
+      lastGood.pages !== paged.pageCount ||
+      lastGood.key !== sameQueries)
+  ) {
+    // Set while drawing, as React allows for state derived from the props: no second pass.
+    setLastGood({
+      outcomes: paged.outcomes,
+      at: results.dataUpdatedAt,
+      pages: paged.pageCount,
+      key: sameQueries,
+    });
+  }
+  const failures = errorsOf(paged.outcomes);
+  const failedAll =
+    results.error !== null ||
+    (paged.outcomes.length > 0 && failures.length === paged.outcomes.length);
+  const stale = failedAll && lastGood !== null && lastGood.key === sameQueries ? lastGood : null;
+  // A source's own words only for people who may read that source (Panels.dc.html, frame 3).
+  const sourceOf = (refId: string) => {
+    const target = panel.targets.find((candidate) => candidate.refId === refId);
+    return target === undefined
+      ? undefined
+      : targetSource(target.datasourceId, query.variables, query.saved ?? []);
+  };
+  const mayRead = (refId: string) => {
+    const id = sourceOf(refId);
+    return id !== undefined && readable(id);
+  };
+  // A failed request as a whole may carry any of the panel's sources' words.
+  const viewOf = (refId: string | undefined): ProblemView => ({
+    sourceText:
+      refId === undefined ? panel.targets.every((target) => mayRead(target.refId)) : mayRead(refId),
+  });
+  const problems: PanelProblem[] =
+    results.error !== null
+      ? [requestProblem(t, results.error, viewOf(undefined))]
+      : failures.map((failure) => queryProblem(t, failure.refId, failure, viewOf(failure.refId)));
+  const outcomes = stale === null ? paged.outcomes : stale.outcomes;
+  const noData = results.data === undefined && stale === null;
+  const inspect = useCallback(() => setInspecting(true), []);
   // Its own element, so a panel that does not wait keeps the same body while nothing it shows
   // changes (moving another panel draws only that one again).
   const body = (
@@ -530,14 +606,21 @@ export function PanelCard({
       panel={panel}
       title={title}
       range={range}
-      pending={firstLoad(results)}
-      error={results.error}
+      pending={stale === null && firstLoad(results)}
+      error={stale === null ? results.error : null}
       outcomes={outcomes}
-      revision={`${results.dataUpdatedAt}:${paged.pageCount}`}
-      more={paged.more}
+      revision={
+        stale === null
+          ? `${results.dataUpdatedAt}:${paged.pageCount}`
+          : `${stale.at}:${stale.pages}`
+      }
+      more={stale === null ? paged.more : undefined}
       variables={variableTexts(query.variables)}
       kindOf={kindOf}
       onRetry={retry}
+      onInspect={inspect}
+      problems="marker"
+      problemView={viewOf}
       fetching={results.isFetching}
       distribution={panelDistribution(
         { ...query, panel, manual: query.manual ?? query.run },
@@ -545,6 +628,38 @@ export function PanelCard({
       )}
     />
   );
+  // The marker in the header: the time of the shown result when a refresh failed, the missing
+  // query when one of several failed, the sign alone when the body says the rest.
+  const marker =
+    problems.length === 0 || hold !== null ? null : (
+      <PanelProblemMarker
+        title={title}
+        label={
+          stale !== null
+            ? t("dashboards.panelError.since", { time: resultTime(language, stale.at) })
+            : failedAll
+              ? null
+              : failures.length === 1
+                ? t("dashboards.panelError.missingOne", { refId: failures[0]?.refId ?? "" })
+                : t("dashboards.panelError.missingMany", { count: String(failures.length) })
+        }
+        summary={
+          stale !== null
+            ? t("dashboards.panelError.refreshFailed", { time: resultTime(language, stale.at) })
+            : failedAll
+              ? t("dashboards.panelError.title")
+              : t("dashboards.panelError.someFailed", {
+                  count: String(failures.length),
+                  total: String(paged.outcomes.length),
+                })
+        }
+        problems={problems}
+        queries={paged.outcomes.length}
+        onRetry={retry}
+        retrying={results.isFetching}
+        onInspect={inspect}
+      />
+    );
   // Every action of the panel, in one menu: its links first, then viewing, then editing.
   const menuItems: PanelMenuItem[] = [
     ...links.map((link) => ({
@@ -577,7 +692,8 @@ export function PanelCard({
     label: t("dashboards.panel.inspect"),
     name: t("dashboards.panel.inspectNamed", { title }),
     onSelect: () => setInspecting(true),
-    disabled: noData,
+    // A failure is worth inspecting even without a result.
+    disabled: noData && problems.length === 0,
   });
   if (mayExport) {
     menuItems.push({
@@ -735,9 +851,12 @@ export function PanelCard({
           className="panel-card__header"
           onPointerDown={edit === undefined ? undefined : (event) => startDrag(event, "move")}
         >
-          <h2 className="panel-card__title truncate" id={titleId} title={title}>
-            {title}
-          </h2>
+          <div className="panel-card__heading">
+            <h2 className="panel-card__title truncate" id={titleId} title={title}>
+              {title}
+            </h2>
+            {marker}
+          </div>
           {panel.libraryPanelId === undefined ? null : (
             <span className="panel-card__badge">{t("libraryPanels.badge")}</span>
           )}
@@ -850,7 +969,10 @@ export function PanelCard({
             onClose={() => setInspecting(false)}
             size="large"
           >
-            <Inspect outcomes={outcomes} />
+            <Inspect
+              outcomes={paged.outcomes}
+              failure={results.error === null ? undefined : problems[0]}
+            />
           </Dialog>
         ) : null}
         {summarizing ? (
@@ -946,10 +1068,13 @@ function PanelHold({ hold }: { hold: Hold }) {
       </p>
     );
   }
+  // The calm state of the board (frame 3), not a coloured box.
   return (
-    <div className="panel-error" role="alert">
+    <div className="panel-state" role="alert">
       <Icon name="alert" />
-      <span>{t("dashboards.variables.allFailed", { name: hold.name, detail: hold.error })}</span>
+      <p className="panel-state__text">
+        {t("dashboards.variables.allFailed", { name: hold.name, detail: hold.error })}
+      </p>
     </div>
   );
 }
@@ -1053,6 +1178,16 @@ interface PanelBodyProps {
    * show is said plainly, without the steps an editor would take.
    */
   reader?: boolean | undefined;
+  /**
+   * Where query errors are said. "inline" (Explore, the editor) lists them in the body; "marker"
+   * (a dashboard's panel card) leaves them to the header's error marker and shows only the calm
+   * failed state when nothing can be drawn (docs/design/blueprint/Panels.dc.html, frame 3).
+   */
+  problems?: "inline" | "marker" | undefined;
+  /** Opens Inspect for the panel; offered beside a failure in "marker" mode. */
+  onInspect?: (() => void) | undefined;
+  /** What the person may see of a query's error in "marker" mode (none: everything). */
+  problemView?: ((refId: string | undefined) => ProblemView) | undefined;
 }
 
 /**
@@ -1076,6 +1211,9 @@ export function PanelBody({
   fetching = false,
   more,
   reader = false,
+  problems = "inline",
+  onInspect,
+  problemView,
 }: PanelBodyProps) {
   const { t, language } = useI18n();
   const calendar = useAnalysisCalendar();
@@ -1159,6 +1297,16 @@ export function PanelBody({
         {t("common.retry")}
       </button>
     );
+  if (error !== null && problems === "marker") {
+    return (
+      <PanelFailed
+        problems={[requestProblem(t, error, problemView?.(undefined))]}
+        onRetry={onRetry}
+        retrying={fetching}
+        onInspect={onInspect}
+      />
+    );
+  }
   if (error !== null) {
     return (
       <div className="panel-error" role="alert">
@@ -1206,7 +1354,7 @@ export function PanelBody({
     traces.length === 0 &&
     errors.length > 0;
   const errorList =
-    errors.length === 0 ? null : (
+    errors.length === 0 || problems === "marker" ? null : (
       <div
         className={
           failedAll
@@ -1231,6 +1379,16 @@ export function PanelBody({
         {retry}
       </div>
     );
+  if (failedAll && problems === "marker") {
+    return (
+      <PanelFailed
+        problems={errors.map((e) => queryProblem(t, e.refId, e, problemView?.(e.refId)))}
+        onRetry={onRetry}
+        retrying={fetching}
+        onInspect={onInspect}
+      />
+    );
+  }
   if (failedAll) {
     return errorList;
   }
@@ -1627,7 +1785,7 @@ export function isBodyDoubleClick(target: EventTarget | null, card: Element): bo
   if ((window.getSelection()?.toString() ?? "") !== "") {
     return false;
   }
-  if (target.closest(".panel-card__body, .panel-card__title") === null) {
+  if (target.closest(".panel-card__body, .panel-card__heading") === null) {
     return false;
   }
   const control = target.closest(`${OWN_CONTROLS}, ${OWN_POINTER_WIDGETS}`);

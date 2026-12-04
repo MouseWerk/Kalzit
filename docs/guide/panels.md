@@ -501,3 +501,33 @@ node, Enter loads neighbours or opens a group, Escape clears the selection.
 
 Graph steps (counts per label, degree, top N, shared neighbours, a table from the graph) work on
 a graph panel's result as in Explore; see [Graph steps](explore.md#graph-steps).
+
+## When a panel shows an error
+
+A panel whose query fails stays calm: a small warning sign appears in its header, next to the
+title. Point at it or click it to see what went wrong: a plain sentence first, the data source's
+own text under **Technical details** (with **Copy details**), and **Try again**, **Inspect** and a
+link back to this section.
+
+- **The last result stays.** When a refresh fails, the panel keeps showing its last result and its
+  header says since when, for example "As of 09:41". Nothing on screen is newer than that time.
+- **One of several queries failed.** The panel draws what the others answered; the header says
+  which one is missing, for example "Query B missing".
+- **No result yet.** The body says "The query failed" with one sentence why, **Try again** and
+  **Inspect**.
+
+What the sentences mean and what usually helps:
+
+| The panel says | What usually helps |
+|---|---|
+| Kalzit could not read the query | Check how the query is written, for example a comma or bracket too many. The technical details name the place. |
+| Kalzit only runs queries that read | Remove statements that change data, and send one statement at a time; see [Read-only](data-sources.md#read-only). |
+| The data source did not answer | Check that the database is running and reachable from the Kalzit server; see [Testing a connection](data-sources.md#testing-a-connection). |
+| The query took too long | Choose a shorter time range or narrow the query. |
+| The data source did not accept the stored sign-in | Check the user and password or token of the data source. |
+| You may not run this query | Ask an administrator for access to the data source. |
+| The data source no longer exists, or you may not use it | Pick another data source in the panel editor. |
+| The result is larger than the server allows | Narrow the query or the time range. |
+
+People who may not read a data source see that the query failed, without the source's own text.
+Public links and snapshots never show error texts.

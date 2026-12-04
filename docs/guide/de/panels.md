@@ -551,3 +551,35 @@ nächstgelegenen Knoten, Eingabe lädt Nachbarn oder öffnet eine Gruppe, Esc he
 Graph-Schritte (Anzahl je Label, Grad, Top N, gemeinsame Nachbarn, eine Tabelle aus dem Graphen)
 wirken auf das Ergebnis eines Graph-Panels wie in Explore; siehe
 [Graph-Schritte](explore.md#graph-schritte).
+
+## Wenn ein Panel einen Fehler zeigt
+
+Ein Panel, dessen Abfrage fehlschlägt, bleibt ruhig: Im Kopf erscheint neben dem Titel ein kleines
+Warnzeichen. Zeig darauf oder klick es an, um zu sehen, was schiefging: zuerst ein Satz in
+einfachen Worten, der Text der Datenquelle selbst unter **Technische Einzelheiten** (mit
+**Einzelheiten kopieren**), dazu **Erneut versuchen**, **Untersuchen** und ein Link zu diesem
+Abschnitt.
+
+- **Das letzte Ergebnis bleibt.** Schlägt eine Aktualisierung fehl, zeigt das Panel weiter sein
+  letztes Ergebnis, und im Kopf steht, von wann es ist, etwa „Stand 09:41“. Nichts auf dem
+  Bildschirm ist neuer als diese Zeit.
+- **Eine von mehreren Abfragen ist fehlgeschlagen.** Das Panel zeichnet, was die anderen
+  geantwortet haben; im Kopf steht, welche fehlt, etwa „Abfrage B fehlt“.
+- **Noch kein Ergebnis.** Im Panel steht „Die Abfrage ist fehlgeschlagen“ mit einem Satz zum Grund,
+  dazu **Erneut versuchen** und **Untersuchen**.
+
+Was die Sätze bedeuten und was meist hilft:
+
+| Das Panel sagt | Was meist hilft |
+|---|---|
+| Kalzit konnte die Abfrage nicht lesen | Prüf die Schreibweise der Abfrage, etwa ein Komma oder eine Klammer zu viel. Die technischen Einzelheiten nennen die Stelle. |
+| Kalzit führt nur lesende Abfragen aus | Entfern Anweisungen, die Daten ändern, und schick eine Anweisung auf einmal; siehe [Nur lesend](data-sources.md#nur-lesend). |
+| Die Datenquelle hat nicht geantwortet | Prüf, ob die Datenbank läuft und vom Kalzit-Server aus erreichbar ist; siehe [Eine Verbindung testen](data-sources.md#eine-verbindung-testen). |
+| Die Abfrage hat zu lange gedauert | Wähl einen kürzeren Zeitraum oder grenz die Abfrage ein. |
+| Die Datenquelle hat die hinterlegte Anmeldung nicht angenommen | Prüf Benutzer und Passwort oder Token der Datenquelle. |
+| Du darfst diese Abfrage nicht ausführen | Bitte eine Administratorin oder einen Administrator um Zugriff auf die Datenquelle. |
+| Die Datenquelle gibt es nicht mehr, oder du darfst sie nicht nutzen | Wähl im Panel-Editor eine andere Datenquelle. |
+| Das Ergebnis ist größer, als der Server erlaubt | Grenz die Abfrage oder den Zeitraum ein. |
+
+Wer eine Datenquelle nicht lesen darf, sieht, dass die Abfrage fehlgeschlagen ist, aber nicht den
+Text der Quelle. Öffentliche Links und Snapshots zeigen nie Fehlertexte.
