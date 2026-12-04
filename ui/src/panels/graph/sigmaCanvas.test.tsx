@@ -28,16 +28,18 @@ import {
 let restore: () => void;
 let SigmaClass: typeof import("sigma").default;
 let createRenderer: typeof import("./SigmaCanvas").createRenderer;
+let countRedraws: typeof import("./SigmaCanvas").countRedraws;
 let collidingLabels: typeof import("./labelRoom").collidingLabels;
 let drawnFrame: typeof import("./labelRoom").drawnFrame;
+let keysStamp: typeof import("./labelRoom").keysStamp;
 let SigmaCanvas: typeof import("./SigmaCanvas").SigmaCanvas;
 
 beforeAll(async () => {
   restore = installWebGLStub();
   // Sigma reads WebGL constants while its module loads, so it loads after the stand-in.
   SigmaClass = (await import("sigma")).default;
-  ({ createRenderer, SigmaCanvas } = await import("./SigmaCanvas"));
-  ({ collidingLabels, drawnFrame } = await import("./labelRoom"));
+  ({ countRedraws, createRenderer, SigmaCanvas } = await import("./SigmaCanvas"));
+  ({ collidingLabels, drawnFrame, keysStamp } = await import("./labelRoom"));
 });
 
 afterAll(() => restore());
@@ -331,5 +333,143 @@ describe("labels with room, on every frame", () => {
     // with.
     expect(drawnFrame(renderer)?.nodes.map((n) => n.shape)).toEqual(["circle", "circle", "square"]);
     renderer.kill();
+  });
+
+  it("writes the shown labels as a text that differs for sets of the same size and sum", () => {
+    expect(keysStamp(["1", "4"])).not.toBe(keysStamp(["2", "3"]));
+    expect(keysStamp(["0", "5", "9"])).not.toBe(keysStamp(["1", "4", "9"]));
+    expect(keysStamp(["4", "1"])).toBe(keysStamp(["1", "4"]));
+    expect(keysStamp([])).toBe(keysStamp(new Set<string>()));
+  });
+});
+
+describe("the stamp of what the canvas drew", () => {
+  it("counts a redraw once the frame that shows it is drawn, not when it is asked for", () => {
+    const frames: (() => void)[] = [];
+    const asked: unknown[] = [];
+    const renderer = {
+      refresh: (opts?: unknown) => {
+        asked.push(opts);
+        return renderer;
+      },
+      on: (event: string, listener: () => void) => {
+        if (event === "afterRender") frames.push(listener);
+        return renderer;
+      },
+    };
+    let count = 0;
+    const mark = countRedraws(renderer as unknown as Parameters<typeof countRedraws>[0], () => {
+      count += 1;
+    });
+    const drawFrame = () => {
+      for (const frame of frames) frame();
+    };
+    // A scheduled refresh: the reducers' output is asked for now, the labels come next frame.
+    renderer.refresh({ schedule: true });
+    expect(asked).toEqual([{ schedule: true }]);
+    expect(count).toBe(0);
+    drawFrame();
+    expect(count).toBe(1);
+    // Frames with nothing new leave the count.
+    drawFrame();
+    expect(count).toBe(1);
+    // Several changes before one frame count once; a graph event marks the same way.
+    renderer.refresh();
+    mark();
+    expect(count).toBe(1);
+    drawFrame();
+    expect(count).toBe(2);
+  });
+
+  it("keeps the count of a real renderer until its scheduled frame is drawn", async () => {
+    const view = bigView(10);
+    const live: { current: LiveProps } = {
+      current: { ratioBucket: 0, props: canvasProps(view, { current: null }) },
+    };
+    const handover = handOver(view, seedPositions(view.nodes.length), (graph) => {
+      const element = host();
+      Object.defineProperty(element, "offsetWidth", { configurable: true, value: 400 });
+      Object.defineProperty(element, "offsetHeight", { configurable: true, value: 300 });
+      return createRenderer(graph, element, live);
+    });
+    const renderer = handover.renderer;
+    let count = 0;
+    countRedraws(renderer, () => {
+      count += 1;
+    });
+    renderer.scheduleRefresh();
+    expect(count).toBe(0);
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    expect(count).toBe(1);
+    handover.cancel();
+    renderer.kill();
+  });
+
+  it("changes with a node move, a visibility change, a selection, a redraw and a resize", async () => {
+    let width = 400;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      () =>
+        ({
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: width,
+          bottom: 300,
+          width,
+          height: 300,
+          toJSON: () => ({}),
+        }) as DOMRect,
+    );
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => width);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(300);
+    const view = bigView(10);
+    const base = canvasProps(view, { current: null });
+    const handle = createRef<CanvasHandle>();
+    const canvas = render(<SigmaCanvas {...base} ref={handle} />);
+    const settle = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    await settle();
+    const stamps = [handle.current?.drawnStamp() ?? ""];
+    const again = async (props: typeof base) => {
+      canvas.rerender(<SigmaCanvas {...props} ref={handle} />);
+      await settle();
+      stamps.push(handle.current?.drawnStamp() ?? "");
+    };
+    // Nothing changed: the same stamp.
+    await again(base);
+    expect(stamps[1]).toBe(stamps[0]);
+    // A node moves.
+    const positions = Float32Array.from(base.positions);
+    positions[0] = (positions[0] ?? 0) + 5;
+    const moved = { ...base, positions };
+    await again(moved);
+    // A node is hidden.
+    const visibility = allVisible(view);
+    visibility.nodes[1] = 0;
+    const hidden = { ...moved, visibility };
+    await again(hidden);
+    // A node is selected: only the reducer draws it larger, with a bold label. Its label may
+    // also come into the shown set; the count of redraws changes either way.
+    const selected = { ...hidden, selected: new Set([2]) };
+    await again(selected);
+    const redraws = (stamp: string | undefined) => stamp?.split("|")[6];
+    expect(redraws(stamps[4])).not.toBe(redraws(stamps[3]));
+    // Another palette: the same nodes and labels, drawn anew by the reducer only.
+    await again({ ...selected, palette: { ...base.palette, text: "#222222" } });
+    // The panel grows.
+    width = 500;
+    await act(async () => {
+      window.dispatchEvent(new Event("resize"));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    stamps.push(handle.current?.drawnStamp() ?? "");
+    canvas.unmount();
+    vi.restoreAllMocks();
+    expect(stamps[0]).not.toBe("");
+    for (let i = 2; i < stamps.length; i++) expect(stamps[i]).not.toBe(stamps[i - 1]);
   });
 });

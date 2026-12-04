@@ -1,4 +1,5 @@
 import { isRecord } from "../../../api/client";
+import { fromWall } from "../../../lib/zonedTime";
 import { propertyText } from "../adapter";
 import type { GraphModel } from "../model";
 import type { GraphView, Visibility } from "../view";
@@ -13,7 +14,10 @@ import {
   LABEL_PROPERTY,
   narrows,
   TYPE_PROPERTY,
+  timeFormatOf,
+  untilOf,
 } from "./model";
+import { readTimeAs } from "./timeFormat";
 
 /**
  * The filter bar's logic on the loaded result, as pure functions (board Graph084, frames 8 to 10,
@@ -33,6 +37,29 @@ const TIME_TYPES = new Set(["date", "dateTime", "localDateTime"]);
 /** The `$type`s of typed values that carry a number. */
 const NUMBER_TYPES = new Set(["int64", "decimal", "float"]);
 
+/** A date and time without a zone of its own: `2026-03-01`, `2026-03-01T08:00`, `... 08:00:00.5`. */
+const WALL_TEXT = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?)?$/;
+
+/**
+ * A date or a point in time as text, in Unix ms. A date, or a time without a zone, is read on the
+ * wall clock of the account's time zone, so a purchase "on 1 March" is on 1 March wherever the
+ * bar and the chips show it; a time with a zone (`Z`, `+01:00`) is that instant.
+ */
+export function parseTimeText(text: string): number {
+  const wall = WALL_TEXT.exec(text);
+  if (wall === null) return Date.parse(text);
+  const [, y, mo, d, h, mi, sec, frac] = wall;
+  return fromWall({
+    year: Number(y),
+    month: Number(mo),
+    day: Number(d),
+    hour: Number(h ?? 0),
+    minute: Number(mi ?? 0),
+    second: Number(sec ?? 0),
+    millisecond: frac === undefined ? 0 : Math.floor(Number(`0.${frac}`) * 1000),
+  });
+}
+
 /** One scalar value of a property, read as what it is; null for what no filter reads. */
 export type ReadValue =
   | { kind: "number"; value: number }
@@ -48,7 +75,7 @@ export function readScalar(value: unknown): ReadValue | null {
   if (typeof value === "string") {
     if (value.trim() === "") return null;
     if (DATE_TEXT.test(value)) {
-      const at = Date.parse(value.length === 10 ? `${value}T00:00:00Z` : value);
+      const at = parseTimeText(value);
       if (Number.isFinite(at)) return { kind: "time", value: at };
     }
     return { kind: "text", value };
@@ -60,7 +87,7 @@ export function readScalar(value: unknown): ReadValue | null {
       return Number.isFinite(n) ? { kind: "number", value: n } : null;
     }
     if (TIME_TYPES.has(value.$type) && typeof inner === "string") {
-      const at = Date.parse(inner.length === 10 ? `${inner}T00:00:00Z` : inner);
+      const at = parseTimeText(inner);
       return Number.isFinite(at) ? { kind: "time", value: at } : null;
     }
     const text = propertyText(value);
@@ -69,31 +96,51 @@ export function readScalar(value: unknown): ReadValue | null {
   return null;
 }
 
+/**
+ * A scalar read as a time with a format ("Als Zeit lesen"): what the format reads is a time,
+ * the rest is read as usual (a date already typed as one stays a time).
+ */
+function readScalarAs(value: unknown, format: string | undefined): ReadValue | null {
+  const read = readScalar(value);
+  if (format === undefined || read === null || read.kind === "time") return read;
+  const at = readTimeAs(value, format);
+  return at === null ? read : { kind: "time", value: at };
+}
+
 /** The values of a property: each element of a list, or the one value. */
-function readValues(value: unknown): ReadValue[] {
+function readValues(value: unknown, format?: string): ReadValue[] {
   if (Array.isArray(value)) {
     return value.flatMap((item) => {
-      const read = Array.isArray(item) ? null : readScalar(item);
+      const read = Array.isArray(item) ? null : readScalarAs(item, format);
       return read === null ? [] : [read];
     });
   }
-  const read = readScalar(value);
+  const read = readScalarAs(value, format);
   return read === null ? [] : [read];
 }
 
 /** The nodes (model indexes) a node target is about. */
-function nodeInScope(model: GraphModel, target: FilterTarget, node: number): boolean {
+export function nodeInScope(model: GraphModel, target: FilterTarget, node: number): boolean {
   if (target.kind !== "node") return false;
   return target.label === undefined || (model.nodes[node]?.labels.includes(target.label) ?? false);
 }
 
-function edgeInScope(model: GraphModel, target: FilterTarget, edge: number): boolean {
+export function edgeInScope(model: GraphModel, target: FilterTarget, edge: number): boolean {
   if (target.kind !== "edge") return false;
   return target.type === undefined || model.edges[edge]?.type === target.type;
 }
 
-/** What a node or an edge holds for a filter's property, special ones included. */
-function valuesOf(model: GraphModel, target: FilterTarget, index: number, property: string) {
+/**
+ * What a node or an edge holds for a filter's property, special ones included; with a format,
+ * numbers and text it reads count as times.
+ */
+export function valuesOf(
+  model: GraphModel,
+  target: FilterTarget,
+  index: number,
+  property: string,
+  format?: string,
+) {
   if (target.kind === "node") {
     const node = model.nodes[index];
     if (node === undefined) return [];
@@ -101,14 +148,14 @@ function valuesOf(model: GraphModel, target: FilterTarget, index: number, proper
       return node.labels.map((label) => ({ kind: "text" as const, value: label }));
     }
     if (property === DEGREE_PROPERTY) return [{ kind: "number" as const, value: node.degree }];
-    return readValues(node.properties[property]);
+    return readValues(node.properties[property], format);
   }
   const edge = model.edges[index];
   if (edge === undefined) return [];
   if (property === TYPE_PROPERTY) {
     return edge.type === "" ? [] : [{ kind: "text" as const, value: edge.type }];
   }
-  return readValues(edge.properties[property]);
+  return readValues(edge.properties[property], format);
 }
 
 /** The kind of values a condition reads. */
@@ -147,13 +194,55 @@ function chosenOf(condition: Extract<FilterCondition, { kind: "values" }>): Read
   return set;
 }
 
-/** One element against one filter: "in" (has a value and passes), "out", or "missing". */
-type Verdict = "in" | "out" | "missing";
+/**
+ * One element against one filter: "in" (has a value and passes), "out", "missing", or for a
+ * lifetime "unclear" (it ends before it begins: counted, and treated like a missing value).
+ */
+type Verdict = "in" | "out" | "missing" | "unclear";
+
+/**
+ * When an element lives: from its earliest start to its latest end, open where it has none (no
+ * start: from the beginning; no end: on and on). Null without either; "unclear" when it ends
+ * before it begins (board Graph084, frame 5).
+ */
+export function lifetimeOf(
+  model: GraphModel,
+  target: FilterTarget,
+  index: number,
+  start: string,
+  end: string,
+  format?: string,
+): { from: number; to: number } | "unclear" | null {
+  const starts = valuesOf(model, target, index, start, format).filter((v) => v.kind === "time");
+  const ends = valuesOf(model, target, index, end, format).filter((v) => v.kind === "time");
+  if (starts.length === 0 && ends.length === 0) return null;
+  const from =
+    starts.length === 0
+      ? Number.NEGATIVE_INFINITY
+      : Math.min(...starts.map((v) => v.value as number));
+  const to =
+    ends.length === 0 ? Number.POSITIVE_INFINITY : Math.max(...ends.map((v) => v.value as number));
+  return to < from ? "unclear" : { from, to };
+}
 
 function verdict(model: GraphModel, filter: GraphFilter, index: number): Verdict {
+  const until = untilOf(filter);
+  const format = timeFormatOf(filter);
+  if (until !== undefined && filter.condition.kind === "time") {
+    const life = lifetimeOf(model, filter.target, index, filter.property, until, format);
+    if (life === null) return "missing";
+    if (life === "unclear") return "unclear";
+    const { from, to } = filter.condition;
+    // It matches when its lifetime overlaps the range, both ends included.
+    return (to === undefined || life.from <= to) && (from === undefined || life.to >= from)
+      ? "in"
+      : "out";
+  }
   const kind = conditionKind(filter.condition);
   // Values of another kind count as none (the board's "mixed types").
-  const own = valuesOf(model, filter.target, index, filter.property).filter((v) => v.kind === kind);
+  const own = valuesOf(model, filter.target, index, filter.property, format).filter(
+    (v) => v.kind === kind,
+  );
   if (own.length === 0) return "missing";
   return own.some((v) => passes(filter.condition, v)) ? "in" : "out";
 }
@@ -178,6 +267,8 @@ export interface FilterReport {
   matched: number;
   /** Elements of the target whose value is of another kind (text where numbers are filtered). */
   otherKind: number;
+  /** Lifetimes that end before they begin ("Zeit unklar"); they count as without a value. */
+  unclear: number;
 }
 
 export interface FilterOutcome {
@@ -194,6 +285,14 @@ export interface FilterOutcome {
 /** Whether a property occurs on any element of a target in the result. */
 function present(model: GraphModel, filter: GraphFilter): boolean {
   const { target, property } = filter;
+  const until = untilOf(filter);
+  if (until !== undefined) {
+    const has = (item: { properties: Record<string, unknown> }) =>
+      item.properties[property] !== undefined || item.properties[until] !== undefined;
+    return target.kind === "node"
+      ? model.nodes.some((node, i) => nodeInScope(model, target, i) && has(node))
+      : model.edges.some((edge, i) => edgeInScope(model, target, i) && has(edge));
+  }
   if (property === LABEL_PROPERTY || property === DEGREE_PROPERTY) {
     return target.kind === "node" && model.nodes.some((_, i) => nodeInScope(model, target, i));
   }
@@ -224,8 +323,16 @@ export function evaluateFilters(model: GraphModel, set: GraphFilterSet): FilterO
       withValue: 0,
       matched: 0,
       otherKind: 0,
+      unclear: 0,
     };
     reports.push(report);
+    /** The verdict, with an unclear lifetime counted and read as a missing value. */
+    const judge = (index: number): Exclude<Verdict, "unclear"> => {
+      const v = verdict(model, filter, index);
+      if (v !== "unclear") return v;
+      report.unclear++;
+      return "missing";
+    };
     const missingInResult = !present(model, filter);
     const opens = !narrows(filter.condition);
     const kind = conditionKind(filter.condition);
@@ -234,9 +341,13 @@ export function evaluateFilters(model: GraphModel, set: GraphFilterSet): FilterO
       for (let i = 0; i < nodeCount; i++) {
         if (!nodeInScope(model, filter.target, i)) continue;
         report.inScope++;
-        const v = opens ? "in" : verdict(model, filter, i);
+        const v = opens ? "in" : judge(i);
         if (v !== "missing") report.withValue++;
-        else if (valuesOf(model, filter.target, i, filter.property).some((x) => x.kind !== kind)) {
+        else if (
+          valuesOf(model, filter.target, i, filter.property, timeFormatOf(filter)).some(
+            (x) => x.kind !== kind,
+          )
+        ) {
           report.otherKind++;
         }
         if (v === "in") report.matched++;
@@ -251,9 +362,13 @@ export function evaluateFilters(model: GraphModel, set: GraphFilterSet): FilterO
       for (let i = 0; i < edgeCount; i++) {
         if (!edgeInScope(model, filter.target, i)) continue;
         report.inScope++;
-        const v = opens ? "in" : verdict(model, filter, i);
+        const v = opens ? "in" : judge(i);
         if (v !== "missing") report.withValue++;
-        else if (valuesOf(model, filter.target, i, filter.property).some((x) => x.kind !== kind)) {
+        else if (
+          valuesOf(model, filter.target, i, filter.property, timeFormatOf(filter)).some(
+            (x) => x.kind !== kind,
+          )
+        ) {
           report.otherKind++;
         }
         if (v === "in") report.matched++;

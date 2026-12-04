@@ -273,6 +273,36 @@ pub const REGISTRY: &[SettingDef] = &[
         ui_editable: true,
         description: "Fewer values per graph filter list than the server allows, or inherit.",
     },
+    // The time bar of graph panels (board Graph084, frame 23): the most bars a histogram shows
+    // zoomed in, and the fastest playback step (speed 4x); `dashboards::graph_timebar`.
+    SettingDef {
+        key: "graph.max_time_bins",
+        scope: Scope::Server,
+        default: || json!(crate::dashboards::graph_timebar::DEFAULT_MAX_TIME_BINS),
+        ui_editable: true,
+        description: "Most bars in the histogram of a graph's time bar; automatic steps give 12 to 60.",
+    },
+    SettingDef {
+        key: "graph.min_play_step_ms",
+        scope: Scope::Server,
+        default: || json!(crate::dashboards::graph_timebar::DEFAULT_MIN_PLAY_STEP_MS),
+        ui_editable: true,
+        description: "Fastest step of the time bar's playback in milliseconds (speed 4x); 1x is one step a second.",
+    },
+    SettingDef {
+        key: "graph.max_time_bins",
+        scope: Scope::Org,
+        default: || json!(INHERIT),
+        ui_editable: true,
+        description: "Fewer bars in a graph's time histogram than the server allows, or inherit.",
+    },
+    SettingDef {
+        key: "graph.min_play_step_ms",
+        scope: Scope::Org,
+        default: || json!(INHERIT),
+        ui_editable: true,
+        description: "A slower fastest playback step of the time bar than the server's, or inherit.",
+    },
     SettingDef {
         key: "ai.enabled",
         scope: Scope::Server,
@@ -1533,8 +1563,9 @@ fn rule_for(key: &str, scope: Scope) -> Option<Rule> {
     // (`ai::service` takes the lower of both).
     // The same for alerting's limits and history retention (`alerting::limits`); the shortest
     // interval may only grow.
-    // And for the limits of graph algorithm steps (`analysis::algo::AlgoLimits::load`) and of the
-    // graph filter bar (`dashboards::graph_filters::Limits::load`).
+    // And for the limits of graph algorithm steps (`analysis::algo::AlgoLimits::load`), of the
+    // graph filter bar (`dashboards::graph_filters::Limits::load`) and of the time bar
+    // (`dashboards::graph_timebar::TimeLimits::load`, where "lower" means stricter).
     if scope == Scope::Org
         && (key.starts_with("appearance.")
             || (key.starts_with("ai.") && key != "ai.org_enabled")
@@ -1589,6 +1620,14 @@ fn rule(key: &str) -> Option<Rule> {
         "graph.max_filter_values" => {
             Rule::Int { min: 1, max: crate::dashboards::graph_filters::MAX_VALUES_CEILING as i64 }
         }
+        "graph.max_time_bins" => Rule::Int {
+            min: crate::dashboards::graph_timebar::MIN_TIME_BINS as i64,
+            max: crate::dashboards::graph_timebar::MAX_TIME_BINS_CEILING as i64,
+        },
+        "graph.min_play_step_ms" => Rule::Int {
+            min: crate::dashboards::graph_timebar::MIN_PLAY_STEP_FLOOR as i64,
+            max: crate::dashboards::graph_timebar::MAX_PLAY_STEP_MS as i64,
+        },
         "ai.enabled" | "ai.org_enabled" | "ai.allow_org_providers" => Rule::Bool,
         "ai.request_timeout_secs" => Rule::Int { min: 5, max: 900 },
         "ai.user_requests_per_day" => Rule::Int { min: 0, max: 10_000_000 },

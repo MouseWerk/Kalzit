@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { GraphSet } from "../../../api/generated/shapes";
+import { setTimeZone } from "../../../lib/timeSettings";
 import { buildGraphModel, edgeWidths, nodeSizes } from "../model";
 import { allVisible, buildView } from "../view";
 import {
@@ -200,7 +201,25 @@ describe("filter model", () => {
 });
 
 describe("reading values", () => {
+  afterEach(() => setTimeZone(null));
+
+  it("reads a day and a time without a zone in the account's time zone", () => {
+    setTimeZone("Europe/Berlin");
+    // The first of March starts at 23:00 UTC the day before in Berlin (winter time).
+    expect(readScalar("2026-03-01")).toEqual({ kind: "time", value: Date.UTC(2026, 1, 28, 23) });
+    expect(readScalar("2026-07-01T10:00:00")).toEqual({
+      kind: "time",
+      value: Date.UTC(2026, 6, 1, 8),
+    });
+    // A time with its own zone stays that time.
+    expect(readScalar("2026-03-01T10:00:00Z")).toEqual({
+      kind: "time",
+      value: Date.UTC(2026, 2, 1, 10),
+    });
+  });
+
   it("reads numbers, times and text", () => {
+    setTimeZone("UTC");
     expect(readScalar(3)).toEqual({ kind: "number", value: 3 });
     expect(readScalar({ $type: "int64", value: "12" })).toEqual({ kind: "number", value: 12 });
     expect(readScalar("2026-03-01")).toEqual({ kind: "time", value: Date.UTC(2026, 2, 1) });

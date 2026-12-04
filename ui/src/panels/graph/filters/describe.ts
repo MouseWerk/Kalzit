@@ -1,4 +1,5 @@
 import type { Translate } from "../../../i18n/i18n";
+import { getTimeZone } from "../../../lib/timeSettings";
 import {
   DEGREE_PROPERTY,
   type FilterCondition,
@@ -11,7 +12,10 @@ import {
 /** Values a chip names before it counts the rest ("Nord, West +3"). */
 const CHIP_VALUES = 3;
 
-/** How the filter bar writes numbers and times: in the UI's language, times as days in UTC. */
+/**
+ * How the filter bar writes numbers and times: in the UI's language, times as days in the
+ * account's time zone (as the time bar does, so chip and bar name the same days).
+ */
 export interface FilterFormat {
   number: (value: number) => string;
   time: (value: number) => string;
@@ -19,7 +23,11 @@ export interface FilterFormat {
 
 export function filterFormat(language: string): FilterFormat {
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 3 });
-  const day = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" });
+  const zone = getTimeZone();
+  const day = new Intl.DateTimeFormat(language, {
+    dateStyle: "medium",
+    ...(zone === null ? {} : { timeZone: zone }),
+  });
   return { number: (v) => number.format(v), time: (v) => day.format(new Date(v)) };
 }
 

@@ -1602,6 +1602,7 @@ function DashboardView({
   // Panels may set a variable the dashboard defines (a node click setting $customerId).
   const host = {
     orgId,
+    userId,
     dashboardId: dashboard.id,
     linkValues: sent,
     linkRange: { from: textRange.from, to: textRange.to },

@@ -1312,5 +1312,9 @@
   "admin.settings.graph.max_filters.label": "Filters per view",
   "admin.settings.graph.max_filters.description": "The most filters the filter bar of one graph view keeps. At most 100.",
   "admin.settings.graph.max_filter_values.label": "Values in one value list",
-  "admin.settings.graph.max_filter_values.description": "The most values one value list of a filter shows and keeps; the list shows the most frequent, the search finds all. At most 10,000."
+  "admin.settings.graph.max_filter_values.description": "The most values one value list of a filter shows and keeps; the list shows the most frequent, the search finds all. At most 10,000.",
+  "admin.settings.graph.max_time_bins.label": "Bars of the time bar",
+  "admin.settings.graph.max_time_bins.description": "The most bars the time bar’s histogram draws; a smaller step is not offered beyond it. 60 to 5,000.",
+  "admin.settings.graph.min_play_step_ms.label": "Shortest playback step",
+  "admin.settings.graph.min_play_step_ms.description": "How quickly the steps of the time bar’s playback may follow each other at most, in milliseconds, also at 4×. Organizations may only make it longer. 50 to 1,000."
 }

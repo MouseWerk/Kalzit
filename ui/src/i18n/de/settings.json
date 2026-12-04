@@ -387,9 +387,9 @@
   "settings.section.orgReports.lead": "Ob Berichte in dieser Organisation laufen, und ob sie an Adressen außerhalb gehen dürfen und an welche Mail-Domains.",
   "settings.section.orgReports.keywords": "berichte externe empfänger adressen domains abmelden",
   "settings.section.graph.label": "Graph",
-  "settings.section.graph.lead": "Grenzen der Filterleiste von Graph-Panels, für alle Organisationen. Organisationen dürfen sie nur senken.",
-  "settings.section.graph.keywords": "graph filter filterleiste werte werte-liste grenzen histogramm",
+  "settings.section.graph.lead": "Grenzen der Filterleiste und der Zeitleiste von Graph-Panels, für alle Organisationen. Organisationen dürfen sie nur enger stellen.",
+  "settings.section.graph.keywords": "graph filter filterleiste werte werte-liste grenzen histogramm zeitleiste zeit balken abspielen",
   "settings.section.orgGraph.label": "Graph der Organisation",
-  "settings.section.orgGraph.lead": "Niedrigere Grenzen der Filterleiste von Graph-Panels als die des Servers.",
-  "settings.section.orgGraph.keywords": "graph filter filterleiste werte werte-liste grenzen"
+  "settings.section.orgGraph.lead": "Engere Grenzen der Filterleiste und der Zeitleiste von Graph-Panels als die des Servers.",
+  "settings.section.orgGraph.keywords": "graph filter filterleiste werte werte-liste grenzen zeitleiste zeit balken abspielen"
 }

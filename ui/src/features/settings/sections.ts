@@ -317,7 +317,12 @@ export const SECTIONS: readonly SectionDef[] = [
     label: "settings.section.graph.label",
     lead: "settings.section.graph.lead",
     keywords: "settings.section.graph.keywords",
-    keys: ["graph.max_filters", "graph.max_filter_values"],
+    keys: [
+      "graph.max_filters",
+      "graph.max_filter_values",
+      "graph.max_time_bins",
+      "graph.min_play_step_ms",
+    ],
     visible: serverAdmin,
   },
   {
@@ -554,7 +559,12 @@ export const SECTIONS: readonly SectionDef[] = [
     label: "settings.section.orgGraph.label",
     lead: "settings.section.orgGraph.lead",
     keywords: "settings.section.orgGraph.keywords",
-    keys: ["graph.max_filters", "graph.max_filter_values"],
+    keys: [
+      "graph.max_filters",
+      "graph.max_filter_values",
+      "graph.max_time_bins",
+      "graph.min_play_step_ms",
+    ],
     visible: (access) => access.orgId !== undefined && access.permissions.has("settings:read"),
   },
   {

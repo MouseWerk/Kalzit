@@ -17,6 +17,8 @@ export const TIP_IDS = [
   "explore.run-shortcut",
   // Explore: after a starter, that steps shape the result without writing a query.
   "explore.steps",
+  // Graph: the first time the time bar opens, how to pick a range and play it.
+  "graph.time-bar",
 ] as const;
 
 export type TipId = (typeof TIP_IDS)[number];
@@ -62,11 +64,25 @@ export interface TipState {
  */
 export function useTip(id: TipId, when: boolean): TipState {
   const { me } = appRoute.useRouteContext();
-  const preferences = useQuery(preferencesQuery(me.id));
-  const change = usePreferenceChange(me.id, {});
+  return useTipFor(me.id, id, when);
+}
+
+const NO_PREFERENCES = "";
+
+/**
+ * `useTip` for places outside the app's routes' reach, such as a panel, which learns the person
+ * from the page it is drawn on (`PanelHost.userId`). Without a person (a public link) no tip shows.
+ */
+export function useTipFor(userId: string | undefined, id: TipId, when: boolean): TipState {
+  const signedIn = userId !== undefined;
+  const preferences = useQuery({
+    ...preferencesQuery(userId ?? NO_PREFERENCES),
+    enabled: signedIn,
+  });
+  const change = usePreferenceChange(userId ?? NO_PREFERENCES, {});
   const onScreen = useSyncExternalStore(activeStore.subscribe, activeStore.get, activeStore.get);
   const [phase, setPhase] = useState<"waiting" | "shown" | "closed">("waiting");
-  const enabled = preferences.data?.showTips === true;
+  const enabled = signedIn && preferences.data?.showTips === true;
   const seen = preferences.data?.seenTips.includes(id) ?? true;
   const mayShow = phase === "waiting" && when && enabled && !seen && onScreen === null;
   const { mutate } = change;

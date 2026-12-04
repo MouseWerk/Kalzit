@@ -152,5 +152,15 @@
   "shortcuts.area.graphFilters": "Filterleiste",
   "shortcuts.area.graphFiltersDetail": "Fokus auf einem Filter",
   "shortcuts.graph.filters": "Filterleiste öffnen",
-  "shortcuts.graphFilters.remove": "Filter entfernen"
+  "shortcuts.graphFilters.remove": "Filter entfernen",
+  "shortcuts.area.graphTime": "Zeitleiste",
+  "shortcuts.area.graphTimeDetail": "Fokus im Histogramm",
+  "shortcuts.graph.timeBar": "Zeitleiste öffnen und schließen",
+  "shortcuts.graphTime.shift": "Bereich um einen Balken schieben",
+  "shortcuts.graphTime.moveTo": "Ende des Bereichs versetzen",
+  "shortcuts.graphTime.moveFrom": "Anfang des Bereichs versetzen",
+  "shortcuts.graphTime.play": "Abspielen und anhalten",
+  "shortcuts.graphTime.ends": "Bereich an den Anfang, ans Ende",
+  "shortcuts.graphTime.zoom": "Zeitachse vergrößern und verkleinern",
+  "shortcuts.graphTime.clear": "Bereich aufheben: alles"
 }

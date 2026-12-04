@@ -413,6 +413,38 @@ describe("graph canvas state in the table view", () => {
     expect(within(nodes(panel)).queryByRole("button", { name: "Grace" })).toBeNull();
   });
 
+  it("ends a playback when the time bar closes, and keeps where it stood", async () => {
+    // The purchases' days stand as milliseconds since 1970: read as times with a format.
+    setup("viewer", {
+      timeBar: {
+        sources: [
+          { target: { kind: "edge", type: "BOUGHT" }, property: "at", format: "unixMillis" },
+        ],
+      },
+    });
+    const { user } = renderApp("/dashboards/d-shop");
+    const panel = await screen.findByRole("article", { name: "Purchases" });
+    const bar = await within(panel).findByRole("group", { name: "Time bar" });
+    expect(within(bar).getByText(/BOUGHT · at, read as Milliseconds since 1970/)).toBeTruthy();
+    await user.click(within(bar).getByRole("button", { name: "Play" }));
+    expect(within(bar).getByRole("button", { name: "Pause" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    const button = within(panel).getByRole("button", { name: "Time" });
+    await user.click(button);
+    expect(within(panel).queryByRole("group", { name: "Time bar" })).toBeNull();
+    // Closed, it stays closed; opened again, nothing plays and the range where it stopped is kept.
+    await new Promise((done) => setTimeout(done, 50));
+    expect(within(panel).queryByRole("group", { name: "Time bar" })).toBeNull();
+    await user.click(button);
+    const again = await within(panel).findByRole("group", { name: "Time bar" });
+    expect(within(again).getByRole("button", { name: "Play" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+    expect(within(again).queryByText(/^playing/)).toBeNull();
+    expect(within(again).queryByRole("button", { name: /^All time/ })).toBeNull();
+  });
+
   it("never reads or writes the viewer's state from the panel editor's preview", async () => {
     const server = setup("editor", {});
     server.areas.dashboardFeatures.viewStates["d-shop/p-graph"] = {

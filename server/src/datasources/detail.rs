@@ -160,6 +160,8 @@ mod tests {
         // Settings keys of the graph filter bar.
         "graph.max_filter_values",
         "graph.max_filters",
+        "graph.max_time_bins",
+        "graph.min_play_step_ms",
         // Report settings keys.
         "reports.allow_external_recipients",
         "reports.enabled",

@@ -26,7 +26,8 @@ match ("Product · price: 25 to 200 · 4 of 6"). The chip opens its card:
   Tick the values to keep; between them it is "or". **All**, **None** and **Invert** change the
   whole list. With many values the list shows the most frequent (200 by default) and the ones you
   chose on top; the search finds all of them. No value ticked lets everything pass.
-- **Dates** take a range of days, both days included, in UTC.
+- **Dates** take a range of days, both days included, in your account's time zone. The time bar
+  (see [Time in the graph](graph-time.md)) sets the same filter.
 
 Each card has **Nodes without "price" stay** (or edges): ticked, nodes of the label without the
 property are kept; untick it to drop them. A property that holds another kind of value for some

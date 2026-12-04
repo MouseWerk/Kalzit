@@ -1,0 +1,482 @@
+@layer components {
+  /*
+   * The time bar of a graph panel (board Graph084, frames 2 to 7, 25 to 27): under the canvas, as
+   * wide as it. The range is a quiet neutral tint, the handles neutral lines; nothing is drawn in
+   * the accent colour, and the difference speaks through signs and dashes, never colour alone.
+   */
+
+  /* Never taller than its cap: beyond it the bar scrolls, so its summary is never cut off. */
+  .graph-timebar {
+    display: grid;
+    flex: none;
+    gap: var(--space-1);
+    max-block-size: var(--size-graph-time-bar-cap);
+    padding-block: var(--space-1);
+    overflow-y: auto;
+    border-block-start: var(--border-width) solid var(--border);
+    font-size: var(--font-size-sm);
+  }
+
+  .graph-timebar__tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .graph-timebar__play {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-half);
+  }
+
+  .graph-timebar__speed {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .graph-timebar__source {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-1);
+    min-inline-size: 0;
+    max-inline-size: var(--size-graph-filter-chip);
+  }
+
+  .graph-timebar__source-lead {
+    flex: none;
+    color: var(--text-muted);
+  }
+
+  .graph-timebar__source-name {
+    overflow: hidden;
+    font-weight: var(--font-weight-medium);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .graph-timebar__table-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin-inline-start: auto;
+  }
+
+  /* The histogram: bars no wider than a token, centred in their section on a wide screen. */
+  .graph-timebar__histogram {
+    display: grid;
+    gap: var(--space-half);
+    inline-size: 100%;
+    max-inline-size: calc(var(--bins) * var(--size-graph-time-bar-max));
+    margin-inline: auto;
+  }
+
+  .graph-timebar__area {
+    position: relative;
+    block-size: var(--size-graph-time-histogram);
+    touch-action: none;
+    cursor: crosshair;
+    border-radius: var(--radius-sm);
+  }
+
+  .graph-timebar__area:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  .graph-timebar__area[data-dragging] {
+    cursor: grabbing;
+  }
+
+  .graph-timebar[data-mode="difference"] .graph-timebar__area {
+    cursor: default;
+  }
+
+  .graph-timebar__bars {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  .graph-timebar__bar {
+    fill: var(--border);
+  }
+
+  .graph-timebar__bar[data-in] {
+    fill: var(--text-muted);
+  }
+
+  .graph-timebar__line {
+    fill: none;
+    stroke: var(--text-muted);
+    stroke-width: var(--border-width-strong);
+  }
+
+  /* The range: a neutral tint behind the bars. */
+  .graph-timebar__band {
+    fill: var(--bg-active);
+  }
+
+  /* A handle: a thin neutral line with a wider target around it. */
+  .graph-timebar__handle,
+  .graph-timebar__date,
+  .graph-timebar__mark {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: var(--graph-time-at, 0%);
+    inline-size: var(--size-graph-time-handle-hit);
+    translate: -50% 0;
+    cursor: ew-resize;
+  }
+
+  .graph-timebar__handle::before,
+  .graph-timebar__date::before,
+  .graph-timebar__mark::before {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 50%;
+    inline-size: var(--border-width-strong);
+    translate: -50% 0;
+    background: var(--border-strong);
+    content: "";
+  }
+
+  .graph-timebar__date::before,
+  .graph-timebar__mark::before {
+    background: var(--text);
+  }
+
+  .graph-timebar__handle:focus-visible,
+  .graph-timebar__date:focus-visible,
+  .graph-timebar__mark:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: calc(-1 * var(--focus-ring-offset));
+    border-radius: var(--radius-sm);
+  }
+
+  .graph-timebar__handle[aria-disabled="true"] {
+    cursor: default;
+  }
+
+  .graph-timebar__mark-name {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: calc(50% + var(--space-half));
+    color: var(--text);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+  }
+
+  /* In the axis's second half the name stands before its line, so it stays inside the axis. */
+  .graph-timebar__mark[data-side="before"] .graph-timebar__mark-name {
+    inset-inline-start: auto;
+    inset-inline-end: calc(50% + var(--space-half));
+  }
+
+  .graph-timebar__axis {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .graph-timebar__axis-unit {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .graph-timebar__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .graph-timebar__range {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .graph-timebar__count {
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .graph-timebar__state,
+  .graph-timebar__note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .graph-timebar__state {
+    padding-block: var(--space-2);
+    color: var(--text);
+    font-size: var(--font-size-sm);
+  }
+
+  .graph-timebar__empty {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--text);
+  }
+
+  .graph-timebar__table-wrap {
+    max-block-size: var(--size-graph-filter-values);
+    overflow-y: auto;
+  }
+
+  .graph-timebar__diff {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .graph-timebar__diff-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+    padding: 0;
+    font-size: var(--font-size-xs);
+    list-style: none;
+  }
+
+  .graph-timebar__diff-name {
+    font-weight: var(--font-weight-medium);
+  }
+
+  .graph-timebar__sign {
+    display: inline-block;
+    min-inline-size: 1ch;
+    font-weight: var(--font-weight-medium);
+    text-align: center;
+  }
+
+  /* The menus: the step and the set-up sources, the playback, the typed days. */
+  .graph-timebar__groups {
+    max-block-size: calc(2 * var(--size-graph-filter-values));
+  }
+
+  .graph-timebar__menu .graph-filterbar__entry[aria-pressed="true"] {
+    background: var(--bg-active);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .graph-timebar__setup {
+    display: grid;
+    gap: var(--space-half);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .graph-timebar__setup li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .graph-timebar__setup-name {
+    flex: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .graph-timebar__setup-changed {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .graph-timebar__own {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .graph-timebar__own .button {
+    justify-self: start;
+  }
+
+  /* "Als Zeit lesen…": property, format, the sample, and the button. */
+  .graph-timebar__read-as {
+    gap: var(--space-1);
+  }
+
+  .graph-timebar__read-as .button {
+    justify-self: start;
+  }
+
+  /* The kit's selects fill the narrow card, as its inputs do. */
+  .graph-timebar__read-as .select,
+  .graph-timebar__own .select {
+    inline-size: 100%;
+  }
+
+  .graph-timebar__sample {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .graph-timebar__play-menu {
+    gap: var(--space-2);
+  }
+
+  .graph-timebar__play-row {
+    display: grid;
+    gap: var(--space-half);
+  }
+
+  .graph-timebar__play-label {
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .graph-timebar__exact {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+  }
+
+  .graph-timebar__exact:has(> :only-child) {
+    grid-template-columns: 1fr;
+  }
+
+  /* The difference on the canvas: neutral signs, dashed outlines of what is gone. */
+  .graph-diff__sign {
+    fill: var(--text);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    paint-order: stroke;
+    stroke: var(--bg-surface);
+    stroke-width: var(--border-width-strong);
+  }
+
+  /* On an edge the sign sits on its middle. */
+  .graph-diff__edge-sign {
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+
+  .graph-diff__outline,
+  .graph-diff__edge {
+    fill: none;
+    stroke: var(--text-muted);
+    stroke-width: var(--border-width-strong);
+    stroke-dasharray: var(--graph-diff-dash);
+  }
+
+  /*
+   * A narrow panel (frame 27): the tools in two rows, the playback with the source above, the
+   * mode with the table toggle (its icon alone) below; the histogram under them.
+   */
+  @container graph (max-width: 48rem) {
+    .graph-timebar__tools {
+      display: grid;
+      grid-template-areas:
+        "play source source"
+        "mode mode table";
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      row-gap: var(--space-1);
+    }
+
+    .graph-timebar__play {
+      grid-area: play;
+    }
+
+    /*
+     * The source takes the rest of the row, and its name the room "Zeit aus" would take: the lead
+     * stays in the button's name and title.
+     */
+    .graph-timebar__source {
+      grid-area: source;
+      justify-self: stretch;
+      max-inline-size: 100%;
+    }
+
+    .graph-timebar__source-name {
+      flex: 1;
+      min-inline-size: 0;
+      text-align: start;
+    }
+
+    .graph-timebar__source-lead {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .graph-timebar__tools > .graph__segmented {
+      grid-area: mode;
+      justify-self: start;
+    }
+
+    .graph-timebar__table-toggle {
+      grid-area: table;
+      margin-inline-start: 0;
+    }
+
+    .graph-timebar__table-word {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  /* A phone: every target at least the touch size. */
+  @media (max-width: 48rem) {
+    .graph-timebar .button,
+    .graph-timebar .graph__segment,
+    .graph-timebar__popup .button {
+      min-block-size: var(--size-graph-filter-touch);
+    }
+
+    .graph-timebar .icon-button {
+      min-inline-size: var(--size-graph-filter-touch);
+    }
+
+    .graph-timebar__exact {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .graph-timebar__band {
+      fill: Highlight;
+      fill-opacity: 0.3;
+    }
+
+    .graph-timebar__bar[data-in] {
+      fill: CanvasText;
+    }
+
+    .graph-timebar__handle::before,
+    .graph-timebar__date::before,
+    .graph-timebar__mark::before {
+      background: CanvasText;
+    }
+  }
+}

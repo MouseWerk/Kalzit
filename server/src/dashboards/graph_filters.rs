@@ -83,7 +83,10 @@ pub enum FilterTarget {
 }
 
 /// A number range (histogram), text values ("or" between them) or a time range in Unix ms. An
-/// open end is absent.
+/// open end is absent. A time range with `until` reads a lifetime (0.8.4, the time bar): the
+/// filter's property is when an element begins, `until` the property where it ends, and the
+/// element matches when its lifetime overlaps the range. With `format` the values are numbers or
+/// text read as times ("Als Zeit lesen", `graph_timebar::valid_time_format`).
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub enum FilterCondition {
@@ -101,6 +104,13 @@ pub enum FilterCondition {
         from: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         to: Option<f64>,
+        /// The property where a lifetime ends; absent for a point in time.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until: Option<String>,
+        /// How numbers or text are read as times (`unixSeconds`, `DD.MM.YYYY`); absent for
+        /// values that are times already.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        format: Option<String>,
     },
 }
 
@@ -171,7 +181,13 @@ impl GraphFilters {
                 _ => {}
             }
             match &filter.condition {
-                FilterCondition::Range { min, max } | FilterCondition::Time { from: min, to: max } => {
+                FilterCondition::Range { min, max } | FilterCondition::Time { from: min, to: max, .. } => {
+                    if let FilterCondition::Time { until: Some(end), .. } = &filter.condition {
+                        check_text(&format!("{place}.condition.until"), end, false)?;
+                    }
+                    if let FilterCondition::Time { format: Some(format), .. } = &filter.condition {
+                        super::graph_timebar::check_time_format(&format!("{place}.condition.format"), format)?;
+                    }
                     if !min.is_none_or(f64::is_finite) || !max.is_none_or(f64::is_finite) {
                         return Err(format!("{place}.condition takes finite numbers"));
                     }
@@ -379,6 +395,24 @@ mod tests {
         assert!(one(empty_label).is_err());
         let open = json!({ "id": "t", "target": { "kind": "edge" }, "property": "am", "condition": { "kind": "time", "to": 5 } });
         assert!(one(open).is_ok());
+        // A lifetime names the property where it ends, a text like the others.
+        let life = |until: serde_json::Value| {
+            json!({ "id": "l", "target": { "kind": "node", "label": "Produkt" }, "property": "gültig_ab",
+                    "condition": { "kind": "time", "from": 5, "to": 5, "until": until } })
+        };
+        assert!(one(life(json!("gültig_bis"))).is_ok());
+        assert!(one(life(json!(""))).unwrap_err().contains("condition.until"));
+        // A time read with a format: the format follows the grammar of "Als Zeit lesen".
+        let read = |format: &str| {
+            json!({ "id": "t", "target": { "kind": "edge" }, "property": "tag",
+                    "condition": { "kind": "time", "from": 5, "format": format } })
+        };
+        assert!(one(read("DD.MM.YYYY")).is_ok());
+        assert!(one(read("unixSeconds")).is_ok());
+        assert!(one(read("%d.%m.%Y")).unwrap_err().contains("condition.format"));
+        assert!(one(life(json!("a\u{7}"))).is_err());
+        let kept = parse(json!({ "filters": [life(json!("gültig_bis"))] }));
+        assert_eq!(serde_json::to_value(&kept).unwrap()["filters"][0]["condition"]["until"], "gültig_bis");
     }
 
     #[test]

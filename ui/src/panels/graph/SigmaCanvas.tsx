@@ -34,7 +34,8 @@ import { readScene } from "./export/readScene";
 import type { Scene } from "./export/scene";
 import { handOver } from "./handover";
 import { installLabelPickingFix } from "./labelPicking";
-import { drawnFrame, installLabelRoom, type LabelFrame } from "./labelRoom";
+import { drawnFrame, installLabelRoom, type LabelFrame, shownLabelsStamp } from "./labelRoom";
+import { edgeLabelsOn } from "./options";
 import { refreshVisibility } from "./refresh";
 import { boundingShape, SHAPE_SCALE } from "./shapes";
 import { type KeepOut, type Spread, STAGE_PADDING, spreadNodes } from "./spread";
@@ -114,6 +115,17 @@ export interface CanvasHandle {
   reveal(node: number): void;
   /** What is drawn right now, for a picture of it (export/scene.ts); null before the first draw. */
   scene(): Scene | null;
+  /**
+   * The nodes the last frame drew in the panel and `margin` px around it, and the labels it
+   * showed, in px from the drawing's top left; no edges, so it costs one projection per node.
+   * Null before the first draw.
+   */
+  drawn(margin: number): LabelFrame | null;
+  /**
+   * Changes when the camera, the drawing's size, a node (place, size, added, removed) or the
+   * labels shown change: while it stays, `drawn` returns the same.
+   */
+  drawnStamp(): string;
   /** Moves the camera to the node: the jump to a search hit. */
   focus(node: number): void;
   /** Where the node stands, in the drawing's own units; null while it is not drawn. */
@@ -712,6 +724,8 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
   const sigmaRef = useRef<Sigma | null>(null);
   const graphRef = useRef<Graph | null>(null);
   const shownVisibility = useRef<Visibility | null>(null);
+  // Counts the changes to the nodes of the graph drawn (drawnStamp).
+  const nodesVersion = useRef(0);
   // The reducers read the newest props from here; changing them only needs a refresh.
   const live = useRef<LiveProps>({ props, ratioBucket: 0 });
   live.current.props = props;
@@ -765,11 +779,28 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
       for (const listener of listeners.current) listener();
     };
     renderer.on("afterRender", frame);
+    // `drawnStamp` changes with any change to the nodes (moved, resized, added, removed) and
+    // with every redraw of the reducers' output (selection, neighbours, emphasis, ranks,
+    // palette, style, budget, visibility), which all go through the renderer's refresh: counted
+    // once the frame that shows the change is drawn.
+    const nodesChanged = countRedraws(renderer, () => {
+      nodesVersion.current += 1;
+    });
+    const graph = handover.graph;
+    const NODE_EVENTS = [
+      "nodeAttributesUpdated",
+      "eachNodeAttributesUpdated",
+      "nodeAdded",
+      "nodeDropped",
+      "cleared",
+    ] as const;
+    for (const event of NODE_EVENTS) graph.on(event, nodesChanged);
     // A panel image reads the canvases right after this draw (panels/image.ts).
     const redraw = () => renderer.refresh();
     host.addEventListener(IMAGE_REDRAW, redraw);
     live.current.props.onReady?.(true);
     return () => {
+      for (const event of NODE_EVENTS) graph.off(event, nodesChanged);
       live.current.props.onReady?.(false);
       host.removeEventListener(IMAGE_REDRAW, redraw);
       handover.cancel();
@@ -917,6 +948,7 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
         ),
     };
     refreshVisibility(target, live.current.props.view, shownVisibility.current, visibility);
+    // Its refresh changes the drawn stamp once the frame is drawn (countRedraws).
     shownVisibility.current = visibility;
   }, [visibility]);
 
@@ -1130,6 +1162,26 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
       const renderer = sigmaRef.current;
       return renderer === null ? null : readScene(renderer, live.current.props);
     },
+    drawn(margin) {
+      const renderer = sigmaRef.current;
+      return renderer === null ? null : drawnFrame(renderer, margin);
+    },
+    drawnStamp() {
+      const renderer = sigmaRef.current;
+      if (renderer === null) return "";
+      const camera = renderer.getCamera().getState();
+      const { width, height } = renderer.getDimensions();
+      return [
+        camera.x,
+        camera.y,
+        camera.ratio,
+        camera.angle,
+        width,
+        height,
+        nodesVersion.current,
+        shownLabelsStamp(renderer) ?? "",
+      ].join("|");
+    },
   }));
 
   const corner = keyArea?.cursor ?? null;
@@ -1161,9 +1213,32 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
   );
 }
 
-/** Whether edges carry texts: the type labels of the panel, or a text a style rule set. */
-function edgeLabelsOn(p: SigmaCanvasProps): boolean {
-  return p.drawStyle.edgeLabels !== "never" || p.styled?.edgeLabels === true;
+/**
+ * Calls `changed` once after the first frame drawn following a refresh of the renderer, its own
+ * (graph events, a restored context) or the canvas' (a reducer's output changed): what the
+ * reducers draw may differ after each. Not at the refresh itself: a scheduled one draws its
+ * labels a frame later, and what is read under the new count must be what that frame drew.
+ * Returns the mark for other changes that show with the next frame (a graph event).
+ */
+export function countRedraws(
+  renderer: Pick<Sigma, "refresh" | "on">,
+  changed: () => void,
+): () => void {
+  let dirty = false;
+  const mark = () => {
+    dirty = true;
+  };
+  const refresh = renderer.refresh.bind(renderer);
+  renderer.refresh = (opts) => {
+    mark();
+    return refresh(opts);
+  };
+  renderer.on("afterRender", () => {
+    if (!dirty) return;
+    dirty = false;
+    changed();
+  });
+  return mark;
 }
 
 /** Camera animations, which reduced motion turns into jumps. */

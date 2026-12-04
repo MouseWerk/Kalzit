@@ -259,6 +259,7 @@ on_both_databases! {
     pins_keep_their_order_limit_and_access,
     panel_view_state_is_personal_and_follows_the_dashboard_access,
     graph_filters_are_kept_within_the_limits,
+    graph_time_bars_are_kept_and_checked,
     library_panel_filters_meet_the_org_limits,
     panel_descriptions_and_transparency_are_stored_and_checked,
     name_lists_follow_the_language_order,
@@ -1033,7 +1034,10 @@ async fn graph_filters_are_kept_within_the_limits(t: TestApp) {
     // Every member reads the limits in effect: the defaults first.
     let limits = t.get("~/graph/limits", &viewer).await;
     assert_eq!(limits.status, StatusCode::OK, "{}", limits.body);
-    assert_eq!(limits.body, json!({ "maxFilters": 20, "maxFilterValues": 200 }));
+    assert_eq!(
+        limits.body,
+        json!({ "maxFilters": 20, "maxFilterValues": 200, "maxTimeBins": 400, "minPlayStepMs": 250 })
+    );
 
     // A panel keeps its filters for everyone, as sent.
     let board = t.dashboard(None, graph_model("Filter", graph_filters(2, 3)), &t.owner).await;
@@ -1084,7 +1088,10 @@ async fn graph_filters_are_kept_within_the_limits(t: TestApp) {
     assert_eq!(org.status, StatusCode::OK, "{}", org.body);
     let org = t.patch("~/settings/graph.max_filter_values", json!({ "value": 2, "version": 0 }), &t.owner).await;
     assert_eq!(org.status, StatusCode::OK, "{}", org.body);
-    assert_eq!(t.get("~/graph/limits", &viewer).await.body, json!({ "maxFilters": 2, "maxFilterValues": 2 }));
+    assert_eq!(
+        t.get("~/graph/limits", &viewer).await.body,
+        json!({ "maxFilters": 2, "maxFilterValues": 2, "maxTimeBins": 400, "minPlayStepMs": 250 })
+    );
 
     // New or changed filters meet the new limits; what was kept before stays and can be sent again.
     let refused = t.put(&path, json!({ "filters": graph_filters(3, 0) }), &viewer).await;
@@ -1109,6 +1116,82 @@ async fn graph_filters_are_kept_within_the_limits(t: TestApp) {
     renamed["panels"][0]["options"]["filters"] = graph_filters(3, 0);
     let changed = t.put(&format!("~/dashboards/{board}"), json!({ "model": renamed, "version": 2 }), &t.owner).await;
     assert_eq!((changed.code(), changed.field()), ("validation", "model"), "{}", changed.body);
+}
+
+/// A time bar with a point source on edges and a lifetime on nodes, in difference mode.
+fn graph_time_bar() -> Value {
+    json!({
+        "sources": [
+            { "target": { "kind": "edge", "type": "KAUFT" }, "property": "am" },
+            { "target": { "kind": "node", "label": "Produkt" }, "property": "gueltig_ab", "until": "gueltig_bis" },
+            { "target": { "kind": "node", "label": "Kunde" }, "property": "geaendert_am", "changed": true }
+        ],
+        "source": 1,
+        "step": "month",
+        "mode": "difference",
+        "a": 1_772_323_200_000.0,
+        "b": 1_788_220_800_000.0,
+        "play": { "kind": "grow", "speed": 2.0, "end": "loop" },
+        "followDashboard": false
+    })
+}
+
+async fn graph_time_bars_are_kept_and_checked(t: TestApp) {
+    let viewer = t.member("Vera", "viewer").await;
+    // The bar's range is a time filter with an end property for a lifetime.
+    let range = json!({ "mode": "dim", "filters": [
+        { "id": "t1", "target": { "kind": "node", "label": "Produkt" }, "property": "gueltig_ab",
+          "keepMissing": true, "condition": { "kind": "time", "from": 0.0, "to": 1_780_000_000_000.0, "until": "gueltig_bis" } }
+    ] });
+    let mut model = graph_model("Zeit", range.clone());
+    model["panels"][0]["options"]["timeBar"] = graph_time_bar();
+    let board = t.dashboard(None, model.clone(), &t.owner).await;
+    let stored = t.get(&format!("~/dashboards/{board}"), &viewer).await;
+    assert_eq!(stored.body["model"]["panels"][0]["options"]["timeBar"], graph_time_bar(), "{}", stored.body);
+    assert_eq!(stored.body["model"]["panels"][0]["options"]["filters"], range, "{}", stored.body);
+
+    // Malformed bars are refused naming the model.
+    let bad_bars = [
+        json!({ "sources": [], "source": 3 }),
+        json!({ "sources": [{ "target": { "kind": "edge" }, "property": "am" }], "mode": "later" }),
+        json!({ "play": { "kind": "window", "speed": 3.0, "end": "stop" } }),
+        json!({ "sources": [{ "target": { "kind": "edge" }, "property": "am", "until": "bis", "changed": true }] }),
+        json!({ "sources": [{ "target": { "kind": "edge" }, "property": "am" }, { "target": { "kind": "edge" }, "property": "am" }] }),
+        json!({ "colour": "red" }),
+    ];
+    for bad in bad_bars.clone() {
+        let mut model = graph_model("Falsch", json!({ "mode": "dim", "filters": [] }));
+        model["panels"][0]["options"]["timeBar"] = bad.clone();
+        let refused = t.post("~/dashboards", json!({ "model": model }), &t.owner).await;
+        assert_eq!((refused.code(), refused.field()), ("validation", "model"), "{bad}: {}", refused.body);
+    }
+
+    // A viewer keeps their own bar in their view state, alone too; others see none of it.
+    let path = format!("~/dashboards/{board}/panels/g1/view-state");
+    let own = json!({ "pinned": [], "selected": [], "timeBar": graph_time_bar() });
+    let saved = t.put(&path, own.clone(), &viewer).await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    assert_eq!(t.get(&path, &viewer).await.body, own);
+    assert_eq!(t.get(&path, &t.owner).await.body, json!({ "pinned": [], "selected": [] }));
+    for bad in bad_bars {
+        let refused = t.put(&path, json!({ "timeBar": bad.clone() }), &viewer).await;
+        assert_eq!(refused.code(), "validation", "{bad}: {}", refused.body);
+    }
+
+    // The limits of the bar: values beyond the bounds are no setting; an organization may only
+    // make them stricter (fewer bars, a slower step).
+    for (key, value) in [("graph.max_time_bins", 59), ("graph.max_time_bins", 5001), ("graph.min_play_step_ms", 49)] {
+        let wild = t.patch(&format!("/admin/settings/{key}"), json!({ "value": value, "version": 0 }), &t.owner).await;
+        assert_eq!(wild.code(), "validation", "{key} {value}: {}", wild.body);
+    }
+    let server = t.patch("/admin/settings/graph.max_time_bins", json!({ "value": 200, "version": 0 }), &t.owner).await;
+    assert_eq!(server.status, StatusCode::OK, "{}", server.body);
+    let org = t.patch("~/settings/graph.max_time_bins", json!({ "value": 300, "version": 0 }), &t.owner).await;
+    assert_eq!(org.status, StatusCode::OK, "{}", org.body);
+    let org = t.patch("~/settings/graph.min_play_step_ms", json!({ "value": 500, "version": 0 }), &t.owner).await;
+    assert_eq!(org.status, StatusCode::OK, "{}", org.body);
+    let limits = t.get("~/graph/limits", &viewer).await.body;
+    assert_eq!((&limits["maxTimeBins"], &limits["minPlayStepMs"]), (&json!(200), &json!(500)), "{limits}");
 }
 
 async fn library_panel_filters_meet_the_org_limits(t: TestApp) {

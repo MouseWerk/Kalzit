@@ -1312,5 +1312,9 @@
   "admin.settings.graph.max_filters.label": "Filter je Ansicht",
   "admin.settings.graph.max_filters.description": "So viele Filter behält die Filterleiste einer Graph-Ansicht höchstens. Höchstens 100.",
   "admin.settings.graph.max_filter_values.label": "Werte in einer Werte-Liste",
-  "admin.settings.graph.max_filter_values.description": "So viele Werte zeigt und behält eine Werte-Liste eines Filters höchstens; die Liste zeigt die häufigsten, die Suche findet alle. Höchstens 10.000."
+  "admin.settings.graph.max_filter_values.description": "So viele Werte zeigt und behält eine Werte-Liste eines Filters höchstens; die Liste zeigt die häufigsten, die Suche findet alle. Höchstens 10.000.",
+  "admin.settings.graph.max_time_bins.label": "Balken der Zeitleiste",
+  "admin.settings.graph.max_time_bins.description": "So viele Balken zeichnet das Histogramm der Zeitleiste höchstens; eine kleinere Schrittweite wird darüber hinaus nicht angeboten. 60 bis 5.000.",
+  "admin.settings.graph.min_play_step_ms.label": "Kürzester Schritt beim Abspielen",
+  "admin.settings.graph.min_play_step_ms.description": "So schnell folgen die Schritte beim Abspielen der Zeitleiste höchstens aufeinander, in Millisekunden, auch bei 4×. Organisationen dürfen ihn nur verlängern. 50 bis 1.000."
 }

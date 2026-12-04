@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type MouseEvent, useId, useMemo, useState } from "react";
-import { useI18n } from "../../i18n/i18n";
+import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { shortcutProps } from "../../shortcuts/registry";
 import type { HiddenEntry } from "./canvas/CanvasParts";
 import { DEFAULT_SCOPE, searchGraph } from "./canvas/search";
@@ -38,7 +38,19 @@ interface GraphTableProps {
   onSelectMany?: (nodes: readonly number[]) => void;
   /** Opens the canvas menu for a row (right click, Shift+F10 or the menu key). */
   onRowMenu?: (row: { kind: "node" | "edge"; index: number }, at: { x: number; y: number }) => void;
+  /**
+   * The time bar's difference from A to B per view node and edge (timebar/diff.ts `DIFF`), shown
+   * as the column "A → B" (board Graph084, frame 26); absent outside the difference.
+   */
+  diff?: { nodes: Uint8Array; edges: Uint8Array } | null;
 }
+
+/** The words of the column "A → B" by `DIFF` code: new, removed, changed. */
+const DIFF_WORDS: Record<number, MessageKey> = {
+  2: "graphCanvas.time.diff.added",
+  3: "graphCanvas.time.diff.removed",
+  4: "graphCanvas.time.diff.changed",
+};
 
 /**
  * The graph as two tables, nodes and edges: the screen reader and keyboard view of the drawing,
@@ -63,6 +75,7 @@ export function GraphTable({
   onKeyDown,
   onSelectMany,
   onRowMenu,
+  diff = null,
 }: GraphTableProps) {
   const { t, language } = useI18n();
   const [nodeRows, setNodeRows] = useState(TABLE_PAGE);
@@ -106,6 +119,10 @@ export function GraphTable({
     visibility.edges[i] === 1 && edgeFound(i) ? [i] : [],
   );
   const caption = (i: number) => view.nodes[i]?.caption ?? "";
+  const diffWord = (code: number | undefined) => {
+    const key = code === undefined ? undefined : DIFF_WORDS[code];
+    return key === undefined ? "" : t(key);
+  };
   const pins = new Set(pinned);
   const allSelected = shownNodes.length > 0 && shownNodes.every((i) => selected.has(i));
   /** The row's menu: from a right click at the pointer, from the keyboard at the row. */
@@ -165,6 +182,7 @@ export function GraphTable({
             <th scope="col">{t("graph.table.labels")}</th>
             <th scope="col">{t("graph.table.degree")}</th>
             <th scope="col">{t("graphCanvas.table.place")}</th>
+            {diff === null ? null : <th scope="col">{t("graphCanvas.time.diff.column")}</th>}
             {onTogglePin === undefined ? null : (
               <th scope="col">
                 <span className="visually-hidden">{t("graphCanvas.table.actions")}</span>
@@ -225,6 +243,7 @@ export function GraphTable({
                   {data === undefined ? "" : number.format(data.degree)}
                 </td>
                 <td>{isPinned ? t("graph.pin.pinned") : ""}</td>
+                {diff === null ? null : <td>{diffWord(diff.nodes[i])}</td>}
                 {onTogglePin === undefined ? null : (
                   <td>
                     {data === undefined ? null : (
@@ -269,6 +288,7 @@ export function GraphTable({
             <th scope="col">{t("graph.table.from")}</th>
             <th scope="col">{t("graph.table.type")}</th>
             <th scope="col">{t("graph.table.to")}</th>
+            {diff === null ? null : <th scope="col">{t("graphCanvas.time.diff.column")}</th>}
           </tr>
         </thead>
         <tbody>
@@ -300,6 +320,7 @@ export function GraphTable({
                   )}
                 </td>
                 <td>{caption(edge.target)}</td>
+                {diff === null ? null : <td>{diffWord(diff.edges[i])}</td>}
               </tr>
             );
           })}

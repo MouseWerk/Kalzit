@@ -6596,6 +6596,414 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
+      "actions": [],
+      "style": {
+        "version": 1,
+        "nodes": [],
+        "edges": []
+      },
+      "pinned": [],
+      "infoCard": {},
+      "filters": {
+        "mode": "dim",
+        "filters": [
+          {
+            "id": "t1",
+            "target": {
+              "kind": "node",
+              "label": "Product"
+            },
+            "property": "valid_from",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "to": 1780000000000,
+              "until": "valid_to"
+            }
+          },
+          {
+            "id": "t2",
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "format": "DD.MM.YYYY HH:mm:ss"
+            }
+          }
+        ]
+      },
+      "timeBar": {
+        "sources": [
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "am"
+          },
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "format": "DD.MM.YYYY HH:mm:ss"
+          },
+          {
+            "target": {
+              "kind": "node",
+              "label": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+            },
+            "property": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+            "until": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+          },
+          {
+            "target": {
+              "kind": "node"
+            },
+            "property": "changed_at",
+            "changed": true
+          }
+        ],
+        "source": 0,
+        "step": "auto",
+        "mode": "difference",
+        "a": 1772323200000,
+        "b": 1788220800000,
+        "play": {
+          "kind": "grow",
+          "speed": 0.5,
+          "end": "loop"
+        },
+        "followDashboard": false
+      }
+    },
+    "fieldConfig": {
+      "defaults": {},
+      "overrides": []
+    }
+  },
+  {
+    "type": "network",
+    "options": {
+      "caption": "",
+      "colorBy": "label",
+      "colorProperty": "",
+      "colorScheme": "blues",
+      "colorRange": "auto",
+      "colorMin": null,
+      "colorMax": null,
+      "labelColors": {},
+      "labelShapes": {},
+      "sizeBy": "degree",
+      "sizeMin": 4,
+      "sizeMax": 14,
+      "edgeWidthBy": "",
+      "arrows": "always",
+      "edgeLabels": "never",
+      "labels": "zoom",
+      "labelTop": 0,
+      "nodeLimit": 5000,
+      "cluster": "auto",
+      "timeProperty": "",
+      "explorer": false,
+      "expandLimit": 25,
+      "clickAction": "details",
+      "clickDetails": true,
+      "variable": "",
+      "variableProperty": "",
+      "hierarchyLayout": "kalzit",
+      "elkDirection": "down",
+      "elkNodeSpacing": 30,
+      "elkLayerSpacing": 80,
+      "elkEdgeRouting": "orthogonal",
+      "layout": "",
+      "layoutOrder": "label",
+      "layoutOrderDirection": "asc",
+      "layoutX": "",
+      "layoutY": "",
+      "layoutPoint": "",
+      "layoutAxes": true,
+      "layoutTime": {},
+      "layoutLanes": "label",
+      "actions": [],
+      "style": {
+        "version": 1,
+        "nodes": [],
+        "edges": []
+      },
+      "pinned": [],
+      "infoCard": {},
+      "filters": {
+        "mode": "dim",
+        "filters": [
+          {
+            "id": "t1",
+            "target": {
+              "kind": "node",
+              "label": "Product"
+            },
+            "property": "valid_from",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "to": 1780000000000,
+              "until": "valid_to"
+            }
+          },
+          {
+            "id": "t2",
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "format": "unixSeconds"
+            }
+          }
+        ]
+      },
+      "timeBar": {
+        "sources": [
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "am"
+          },
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "format": "unixSeconds"
+          },
+          {
+            "target": {
+              "kind": "node",
+              "label": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+            },
+            "property": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+            "until": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+          },
+          {
+            "target": {
+              "kind": "node"
+            },
+            "property": "changed_at",
+            "changed": true
+          }
+        ],
+        "source": 1,
+        "step": "day",
+        "mode": "date",
+        "a": 1772323200000,
+        "b": 1788220800000,
+        "play": {
+          "kind": "window",
+          "speed": 2,
+          "end": "stop"
+        },
+        "followDashboard": false
+      }
+    },
+    "fieldConfig": {
+      "defaults": {},
+      "overrides": []
+    }
+  },
+  {
+    "type": "network",
+    "options": {
+      "caption": "",
+      "colorBy": "label",
+      "colorProperty": "",
+      "colorScheme": "blues",
+      "colorRange": "auto",
+      "colorMin": null,
+      "colorMax": null,
+      "labelColors": {},
+      "labelShapes": {},
+      "sizeBy": "degree",
+      "sizeMin": 4,
+      "sizeMax": 14,
+      "edgeWidthBy": "",
+      "arrows": "always",
+      "edgeLabels": "never",
+      "labels": "zoom",
+      "labelTop": 0,
+      "nodeLimit": 5000,
+      "cluster": "auto",
+      "timeProperty": "",
+      "explorer": false,
+      "expandLimit": 25,
+      "clickAction": "details",
+      "clickDetails": true,
+      "variable": "",
+      "variableProperty": "",
+      "hierarchyLayout": "kalzit",
+      "elkDirection": "down",
+      "elkNodeSpacing": 30,
+      "elkLayerSpacing": 80,
+      "elkEdgeRouting": "orthogonal",
+      "layout": "",
+      "layoutOrder": "label",
+      "layoutOrderDirection": "asc",
+      "layoutX": "",
+      "layoutY": "",
+      "layoutPoint": "",
+      "layoutAxes": true,
+      "layoutTime": {},
+      "layoutLanes": "label",
+      "actions": [],
+      "style": {
+        "version": 1,
+        "nodes": [],
+        "edges": []
+      },
+      "pinned": [],
+      "infoCard": {},
+      "filters": {
+        "mode": "dim",
+        "filters": [
+          {
+            "id": "t1",
+            "target": {
+              "kind": "node",
+              "label": "Product"
+            },
+            "property": "valid_from",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "to": 1780000000000,
+              "until": "valid_to"
+            }
+          },
+          {
+            "id": "t2",
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "format": "YYYYMMDD"
+            }
+          }
+        ]
+      },
+      "timeBar": {
+        "sources": [
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "am"
+          },
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "format": "YYYYMMDD"
+          },
+          {
+            "target": {
+              "kind": "node",
+              "label": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+            },
+            "property": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+            "until": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+          },
+          {
+            "target": {
+              "kind": "node"
+            },
+            "property": "changed_at",
+            "changed": true
+          }
+        ],
+        "source": 2,
+        "step": "quarter",
+        "mode": "range",
+        "a": 1772323200000,
+        "b": 1788220800000,
+        "play": {
+          "kind": "window",
+          "speed": 4,
+          "end": "stop"
+        },
+        "followDashboard": true
+      }
+    },
+    "fieldConfig": {
+      "defaults": {},
+      "overrides": []
+    }
+  },
+  {
+    "type": "network",
+    "options": {
+      "caption": "",
+      "colorBy": "label",
+      "colorProperty": "",
+      "colorScheme": "blues",
+      "colorRange": "auto",
+      "colorMin": null,
+      "colorMax": null,
+      "labelColors": {},
+      "labelShapes": {},
+      "sizeBy": "degree",
+      "sizeMin": 4,
+      "sizeMax": 14,
+      "edgeWidthBy": "",
+      "arrows": "always",
+      "edgeLabels": "never",
+      "labels": "zoom",
+      "labelTop": 0,
+      "nodeLimit": 5000,
+      "cluster": "auto",
+      "timeProperty": "",
+      "explorer": false,
+      "expandLimit": 25,
+      "clickAction": "details",
+      "clickDetails": true,
+      "variable": "",
+      "variableProperty": "",
+      "hierarchyLayout": "kalzit",
+      "elkDirection": "down",
+      "elkNodeSpacing": 30,
+      "elkLayerSpacing": 80,
+      "elkEdgeRouting": "orthogonal",
+      "layout": "",
+      "layoutOrder": "label",
+      "layoutOrderDirection": "asc",
+      "layoutX": "",
+      "layoutY": "",
+      "layoutPoint": "",
+      "layoutAxes": true,
+      "layoutTime": {},
+      "layoutLanes": "label",
       "actions": [
         {
           "title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
@@ -7721,6 +8129,414 @@
             }
           }
         ]
+      }
+    },
+    "fieldConfig": {
+      "defaults": {},
+      "overrides": []
+    }
+  },
+  {
+    "type": "hierarchy",
+    "options": {
+      "caption": "",
+      "colorBy": "label",
+      "colorProperty": "",
+      "colorScheme": "blues",
+      "colorRange": "auto",
+      "colorMin": null,
+      "colorMax": null,
+      "labelColors": {},
+      "labelShapes": {},
+      "sizeBy": "degree",
+      "sizeMin": 4,
+      "sizeMax": 14,
+      "edgeWidthBy": "",
+      "arrows": "always",
+      "edgeLabels": "never",
+      "labels": "zoom",
+      "labelTop": 0,
+      "nodeLimit": 5000,
+      "cluster": "auto",
+      "timeProperty": "",
+      "explorer": false,
+      "expandLimit": 25,
+      "clickAction": "details",
+      "clickDetails": true,
+      "variable": "",
+      "variableProperty": "",
+      "hierarchyLayout": "kalzit",
+      "elkDirection": "down",
+      "elkNodeSpacing": 30,
+      "elkLayerSpacing": 80,
+      "elkEdgeRouting": "orthogonal",
+      "layout": "",
+      "layoutOrder": "label",
+      "layoutOrderDirection": "asc",
+      "layoutX": "",
+      "layoutY": "",
+      "layoutPoint": "",
+      "layoutAxes": true,
+      "layoutTime": {},
+      "layoutLanes": "label",
+      "actions": [],
+      "style": {
+        "version": 1,
+        "nodes": [],
+        "edges": []
+      },
+      "pinned": [],
+      "infoCard": {},
+      "filters": {
+        "mode": "dim",
+        "filters": [
+          {
+            "id": "t1",
+            "target": {
+              "kind": "node",
+              "label": "Product"
+            },
+            "property": "valid_from",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "to": 1780000000000,
+              "until": "valid_to"
+            }
+          },
+          {
+            "id": "t2",
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "format": "DD.MM.YYYY HH:mm:ss"
+            }
+          }
+        ]
+      },
+      "timeBar": {
+        "sources": [
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "am"
+          },
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "format": "DD.MM.YYYY HH:mm:ss"
+          },
+          {
+            "target": {
+              "kind": "node",
+              "label": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+            },
+            "property": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+            "until": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+          },
+          {
+            "target": {
+              "kind": "node"
+            },
+            "property": "changed_at",
+            "changed": true
+          }
+        ],
+        "source": 0,
+        "step": "auto",
+        "mode": "difference",
+        "a": 1772323200000,
+        "b": 1788220800000,
+        "play": {
+          "kind": "grow",
+          "speed": 0.5,
+          "end": "loop"
+        },
+        "followDashboard": false
+      }
+    },
+    "fieldConfig": {
+      "defaults": {},
+      "overrides": []
+    }
+  },
+  {
+    "type": "hierarchy",
+    "options": {
+      "caption": "",
+      "colorBy": "label",
+      "colorProperty": "",
+      "colorScheme": "blues",
+      "colorRange": "auto",
+      "colorMin": null,
+      "colorMax": null,
+      "labelColors": {},
+      "labelShapes": {},
+      "sizeBy": "degree",
+      "sizeMin": 4,
+      "sizeMax": 14,
+      "edgeWidthBy": "",
+      "arrows": "always",
+      "edgeLabels": "never",
+      "labels": "zoom",
+      "labelTop": 0,
+      "nodeLimit": 5000,
+      "cluster": "auto",
+      "timeProperty": "",
+      "explorer": false,
+      "expandLimit": 25,
+      "clickAction": "details",
+      "clickDetails": true,
+      "variable": "",
+      "variableProperty": "",
+      "hierarchyLayout": "kalzit",
+      "elkDirection": "down",
+      "elkNodeSpacing": 30,
+      "elkLayerSpacing": 80,
+      "elkEdgeRouting": "orthogonal",
+      "layout": "",
+      "layoutOrder": "label",
+      "layoutOrderDirection": "asc",
+      "layoutX": "",
+      "layoutY": "",
+      "layoutPoint": "",
+      "layoutAxes": true,
+      "layoutTime": {},
+      "layoutLanes": "label",
+      "actions": [],
+      "style": {
+        "version": 1,
+        "nodes": [],
+        "edges": []
+      },
+      "pinned": [],
+      "infoCard": {},
+      "filters": {
+        "mode": "dim",
+        "filters": [
+          {
+            "id": "t1",
+            "target": {
+              "kind": "node",
+              "label": "Product"
+            },
+            "property": "valid_from",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "to": 1780000000000,
+              "until": "valid_to"
+            }
+          },
+          {
+            "id": "t2",
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "format": "unixSeconds"
+            }
+          }
+        ]
+      },
+      "timeBar": {
+        "sources": [
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "am"
+          },
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "format": "unixSeconds"
+          },
+          {
+            "target": {
+              "kind": "node",
+              "label": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+            },
+            "property": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+            "until": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+          },
+          {
+            "target": {
+              "kind": "node"
+            },
+            "property": "changed_at",
+            "changed": true
+          }
+        ],
+        "source": 1,
+        "step": "day",
+        "mode": "date",
+        "a": 1772323200000,
+        "b": 1788220800000,
+        "play": {
+          "kind": "window",
+          "speed": 2,
+          "end": "stop"
+        },
+        "followDashboard": false
+      }
+    },
+    "fieldConfig": {
+      "defaults": {},
+      "overrides": []
+    }
+  },
+  {
+    "type": "hierarchy",
+    "options": {
+      "caption": "",
+      "colorBy": "label",
+      "colorProperty": "",
+      "colorScheme": "blues",
+      "colorRange": "auto",
+      "colorMin": null,
+      "colorMax": null,
+      "labelColors": {},
+      "labelShapes": {},
+      "sizeBy": "degree",
+      "sizeMin": 4,
+      "sizeMax": 14,
+      "edgeWidthBy": "",
+      "arrows": "always",
+      "edgeLabels": "never",
+      "labels": "zoom",
+      "labelTop": 0,
+      "nodeLimit": 5000,
+      "cluster": "auto",
+      "timeProperty": "",
+      "explorer": false,
+      "expandLimit": 25,
+      "clickAction": "details",
+      "clickDetails": true,
+      "variable": "",
+      "variableProperty": "",
+      "hierarchyLayout": "kalzit",
+      "elkDirection": "down",
+      "elkNodeSpacing": 30,
+      "elkLayerSpacing": 80,
+      "elkEdgeRouting": "orthogonal",
+      "layout": "",
+      "layoutOrder": "label",
+      "layoutOrderDirection": "asc",
+      "layoutX": "",
+      "layoutY": "",
+      "layoutPoint": "",
+      "layoutAxes": true,
+      "layoutTime": {},
+      "layoutLanes": "label",
+      "actions": [],
+      "style": {
+        "version": 1,
+        "nodes": [],
+        "edges": []
+      },
+      "pinned": [],
+      "infoCard": {},
+      "filters": {
+        "mode": "dim",
+        "filters": [
+          {
+            "id": "t1",
+            "target": {
+              "kind": "node",
+              "label": "Product"
+            },
+            "property": "valid_from",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "to": 1780000000000,
+              "until": "valid_to"
+            }
+          },
+          {
+            "id": "t2",
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "format": "YYYYMMDD"
+            }
+          }
+        ]
+      },
+      "timeBar": {
+        "sources": [
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "am"
+          },
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "format": "YYYYMMDD"
+          },
+          {
+            "target": {
+              "kind": "node",
+              "label": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+            },
+            "property": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+            "until": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+          },
+          {
+            "target": {
+              "kind": "node"
+            },
+            "property": "changed_at",
+            "changed": true
+          }
+        ],
+        "source": 2,
+        "step": "quarter",
+        "mode": "range",
+        "a": 1772323200000,
+        "b": 1788220800000,
+        "play": {
+          "kind": "window",
+          "speed": 4,
+          "end": "stop"
+        },
+        "followDashboard": true
       }
     },
     "fieldConfig": {

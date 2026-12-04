@@ -5,6 +5,7 @@ import { MAX_EXPAND_LIMIT } from "./adapter";
 import type { PinnedPlace } from "./canvas/edits";
 import { type GraphFilterSet, readFilterSet } from "./filters/model";
 import { type GraphStyle, parseGraphStyle } from "./style/schema";
+import { readTimeBar, type TimeBarSettings } from "./timebar/model";
 
 /** Properties per label on a node's info card (`MAX_INFO_CARD_PROPERTIES` on the server). */
 export const CARD_PROPERTIES = 4;
@@ -39,6 +40,17 @@ export type ColorRange = (typeof COLOR_RANGES)[number];
 /** When arrows and edge type labels are drawn. */
 export const SHOW_WHEN = ["selection", "always", "never"] as const;
 export type ShowWhen = (typeof SHOW_WHEN)[number];
+
+/**
+ * Whether edges carry texts: the type labels of the panel, or a text a style rule set. The
+ * canvas and the difference marks (which leave the middle of a line to its label) both ask here.
+ */
+export function edgeLabelsOn(p: {
+  drawStyle: { edgeLabels: ShowWhen };
+  styled?: { edgeLabels: boolean } | null | undefined;
+}): boolean {
+  return p.drawStyle.edgeLabels !== "never" || p.styled?.edgeLabels === true;
+}
 /** Which node labels show: by zoom level, all of them, or only those of the selection. */
 export const LABEL_MODES = ["zoom", "always", "selection"] as const;
 export type LabelMode = (typeof LABEL_MODES)[number];
@@ -214,6 +226,12 @@ export interface GraphPanelOptions {
    * where the panel keeps one, so panels without filters store nothing new.
    */
   filters?: GraphFilterSet;
+  /**
+   * The panel's time bar (board Graph084, frames 2 to 7; timebar/model.ts): its sources, step,
+   * mode and playback, for everyone; its range is a time filter in `filters`. Only where the
+   * panel keeps one.
+   */
+  timeBar?: TimeBarSettings;
 }
 
 /** Longest caption, property key or variable name the graph panels store. */
@@ -397,6 +415,7 @@ export function parseGraphOptions(stored: unknown): GraphPanelOptions {
     pinned: pinnedPlaces(value.pinned),
     infoCard: namesPerLabel(value.infoCard, MAX_CARD_LABELS, CARD_PROPERTIES),
     ...filtersOf(value.filters),
+    ...timeBarOf(value.timeBar),
   };
 }
 
@@ -404,6 +423,12 @@ export function parseGraphOptions(stored: unknown): GraphPanelOptions {
 function filtersOf(value: unknown): { filters?: GraphFilterSet } {
   const set = readFilterSet(value);
   return set === null ? {} : { filters: set };
+}
+
+/** The panel's stored time bar, as `{ timeBar }` where it keeps one, else nothing. */
+function timeBarOf(value: unknown): { timeBar?: TimeBarSettings } {
+  const bar = readTimeBar(value);
+  return bar === null ? {} : { timeBar: bar };
 }
 
 /** The ELK settings of a panel's hierarchy; null when it keeps Kalzit's own layout. */

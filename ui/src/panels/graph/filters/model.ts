@@ -1,4 +1,5 @@
 import { isRecord } from "../../../api/client";
+import { validTimeFormat } from "./timeFormat";
 
 /**
  * The filter bar of a graph view (board Graph084, frames 8 to 10, decisions 2, 8, 9 and 10).
@@ -21,7 +22,10 @@ import { isRecord } from "../../../api/client";
  *   condition:
  *     | { kind: "range"; min?: number; max?: number }   // numbers, both ends included
  *     | { kind: "values"; values: string[] }            // text, "or" between the values
- *     | { kind: "time"; from?: number; to?: number };   // Unix ms, both ends included
+ *     | { kind: "time"; from?: number; to?: number; until?: string; format?: string };
+ *       // Unix ms, both ends included; with `until` a lifetime: `property` is where it begins,
+ *       // `until` where it ends, and it matches when the lifetime overlaps the range; with
+ *       // `format` numbers or text are read as times ("unixSeconds", "DD.MM.YYYY", timeFormat.ts)
  * }
  * ```
  *
@@ -35,7 +39,7 @@ export type FilterTarget = { kind: "node"; label?: string } | { kind: "edge"; ty
 export type FilterCondition =
   | { kind: "range"; min?: number; max?: number }
   | { kind: "values"; values: string[] }
-  | { kind: "time"; from?: number; to?: number };
+  | { kind: "time"; from?: number; to?: number; until?: string; format?: string };
 
 export interface GraphFilter {
   id: string;
@@ -130,10 +134,19 @@ function readCondition(value: unknown, maxValues: number): FilterCondition | nul
         ...(high === undefined ? {} : { max: high }),
       };
     }
+    // An end of a lifetime the server would refuse drops the filter: read as a point, it would
+    // read another property.
+    if (value.until !== undefined && value.until !== null && !keepableText(value.until))
+      return null;
+    // So does a format the server would refuse: read without it, the values would be no times.
+    if (value.format !== undefined && value.format !== null && !validTimeFormat(value.format))
+      return null;
     return {
       kind: "time",
       ...(low === undefined ? {} : { from: low }),
       ...(high === undefined ? {} : { to: high }),
+      ...(typeof value.until === "string" ? { until: value.until } : {}),
+      ...(typeof value.format === "string" ? { format: value.format } : {}),
     };
   }
   if (value.kind === "values" && Array.isArray(value.values)) {
@@ -219,4 +232,14 @@ export function filterKey(filter: Pick<GraphFilter, "target" | "property">): str
       ? `n:${filter.target.label ?? ""}`
       : `e:${filter.target.type ?? ""}`;
   return `${scope}|${filter.property}`;
+}
+
+/** The format a time filter reads its values with ("Als Zeit lesen"); undefined otherwise. */
+export function timeFormatOf(filter: Pick<GraphFilter, "condition">): string | undefined {
+  return filter.condition.kind === "time" ? filter.condition.format : undefined;
+}
+
+/** The end property of a lifetime filter; undefined for every other filter. */
+export function untilOf(filter: Pick<GraphFilter, "condition">): string | undefined {
+  return filter.condition.kind === "time" ? filter.condition.until : undefined;
 }

@@ -17,6 +17,7 @@ use super::table::{RouteDef, route};
 use crate::app::AppState;
 use crate::authz::{Access, OrgCtx};
 use crate::dashboards::graph_filters::{GraphFilters, Limits};
+use crate::dashboards::graph_timebar::{TimeBar, TimeLimits};
 use crate::error::{ApiError, ApiResult};
 use crate::extract::JsonBody;
 
@@ -74,6 +75,9 @@ pub struct ViewState {
     /// too: the viewer removed the panel's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filters: Option<GraphFilters>,
+    /// The viewer's own time bar settings (0.8.4); absent, the panel's apply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_bar: Option<TimeBar>,
 }
 
 impl ViewState {
@@ -85,6 +89,7 @@ impl ViewState {
             && self.hidden_edges.is_empty()
             && self.released.is_empty()
             && self.filters.is_none()
+            && self.time_bar.is_none()
     }
 
     /// Every list within its bounds, the filters within `limits`; the error names the list.
@@ -97,6 +102,9 @@ impl ViewState {
         check_ids("released", &self.released)?;
         if let Some(filters) = &self.filters {
             filters.check("filters", limits).map_err(|e| ApiError::validation(e).with_field("filters"))?;
+        }
+        if let Some(time_bar) = &self.time_bar {
+            time_bar.check("timeBar").map_err(|e| ApiError::validation(e).with_field("timeBar"))?;
         }
         Ok(())
     }
@@ -238,12 +246,24 @@ async fn put_state(
     Ok(Json(body))
 }
 
-/// How many filters a graph view takes and how many values one list holds in this organization
+/// How many filters a graph view takes, how many values one list holds, how many bars a time
+/// histogram may have and the fastest playback step in this organization
 /// (`GET /orgs/{orgId}/graph/limits`). Every member may read them: the settings themselves need
-/// `settings:read`, and these two numbers are no secret to someone who would meet them as
-/// refusals anyway.
-async fn limits(State(state): State<AppState>, Extension(ctx): Extension<OrgCtx>) -> ApiResult<Json<Limits>> {
-    Ok(Json(Limits::load(&state, &ctx.org_id).await?))
+/// `settings:read`, and these numbers are no secret to someone who would meet them anyway.
+async fn limits(State(state): State<AppState>, Extension(ctx): Extension<OrgCtx>) -> ApiResult<Json<GraphLimits>> {
+    Ok(Json(GraphLimits {
+        filters: Limits::load(&state, &ctx.org_id).await?,
+        time: TimeLimits::load(&state, &ctx.org_id).await?,
+    }))
+}
+
+/// The answer of `GET /orgs/{orgId}/graph/limits`: the filter bar's and the time bar's limits.
+#[derive(Serialize)]
+struct GraphLimits {
+    #[serde(flatten)]
+    filters: Limits,
+    #[serde(flatten)]
+    time: TimeLimits,
 }
 
 /// Forgets the caller's state of the panel; also of a dashboard they can no longer read, and
@@ -312,6 +332,9 @@ mod tests {
         assert!(read_kept("not json").is_empty());
         let filtered = r#"{"filters":{"mode":"hide","filters":[]}}"#;
         assert!(!read_kept(filtered).is_empty(), "filters alone are kept, also none");
+        let timed = r#"{"timeBar":{"step":"month","mode":"date"}}"#;
+        assert!(!read_kept(timed).is_empty(), "the time bar alone is kept");
+        assert!(read_kept(r#"{"timeBar":{"play":{"speed":9}}}"#).is_empty(), "a speed out of bounds");
         assert_eq!(read_kept(r#"{"pinned":["a"],"selected":[]}"#).pinned, ["a"]);
     }
 

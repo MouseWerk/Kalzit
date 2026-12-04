@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { isRecord } from "../../../api/client";
 import { orgPath, send } from "../../../features/datasources/api";
+import { DEFAULT_MAX_TIME_BINS, DEFAULT_MIN_PLAY_STEP_MS } from "../timebar/model";
 import {
   DEFAULT_LIMITS,
   EMPTY_FILTERS,
@@ -10,13 +11,26 @@ import {
   MAX_VALUES_CEILING,
 } from "./model";
 
+/** The filter bar's limits and the time bar's: the most bars and the fastest playback step. */
+export interface GraphLimits extends FilterLimits {
+  maxTimeBins: number;
+  minPlayStepMs: number;
+}
+
+export const DEFAULT_GRAPH_LIMITS: GraphLimits = {
+  ...DEFAULT_LIMITS,
+  maxTimeBins: DEFAULT_MAX_TIME_BINS,
+  minPlayStepMs: DEFAULT_MIN_PLAY_STEP_MS,
+};
+
 /**
- * The limits of the filter bar in effect for the organization (`GET /orgs/{orgId}/graph/limits`,
- * every member may read them). The defaults until they are read, and where there is no
- * organization (a public link): the server checks what is kept either way.
+ * The limits of the filter bar and the time bar in effect for the organization
+ * (`GET /orgs/{orgId}/graph/limits`, every member may read them). The defaults until they are
+ * read, and where there is no organization (a public link): the server checks what is kept
+ * either way.
  */
-export function useFilterLimits(orgId: string | undefined): FilterLimits {
-  const [limits, setLimits] = useState<FilterLimits>(DEFAULT_LIMITS);
+export function useFilterLimits(orgId: string | undefined): GraphLimits {
+  const [limits, setLimits] = useState<GraphLimits>(DEFAULT_GRAPH_LIMITS);
   useEffect(() => {
     if (orgId === undefined) return;
     const controller = new AbortController();
@@ -34,6 +48,8 @@ export function useFilterLimits(orgId: string | undefined): FilterLimits {
             MAX_VALUES_CEILING,
             DEFAULT_LIMITS.maxFilterValues,
           ),
+          maxTimeBins: count(body.maxTimeBins, 5_000, DEFAULT_MAX_TIME_BINS),
+          minPlayStepMs: count(body.minPlayStepMs, 1_000, DEFAULT_MIN_PLAY_STEP_MS),
         });
       },
       // Unreadable (an older server, a lost connection): the defaults stay; filtering goes on.

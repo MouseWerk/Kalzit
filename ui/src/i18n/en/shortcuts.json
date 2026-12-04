@@ -152,5 +152,15 @@
   "shortcuts.area.graphFilters": "Filter bar",
   "shortcuts.area.graphFiltersDetail": "focus on a filter",
   "shortcuts.graph.filters": "Open the filter bar",
-  "shortcuts.graphFilters.remove": "Remove the filter"
+  "shortcuts.graphFilters.remove": "Remove the filter",
+  "shortcuts.area.graphTime": "Time bar",
+  "shortcuts.area.graphTimeDetail": "focus on the histogram",
+  "shortcuts.graph.timeBar": "Open and close the time bar",
+  "shortcuts.graphTime.shift": "Move the range by one bar",
+  "shortcuts.graphTime.moveTo": "Move the end of the range",
+  "shortcuts.graphTime.moveFrom": "Move the start of the range",
+  "shortcuts.graphTime.play": "Play and pause",
+  "shortcuts.graphTime.ends": "Range to the start, to the end",
+  "shortcuts.graphTime.zoom": "Zoom the time axis in and out",
+  "shortcuts.graphTime.clear": "Clear the range: everything"
 }

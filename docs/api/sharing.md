@@ -170,9 +170,17 @@ Answers hold only what the panel shows (owner decision D2), worked out on the se
 and snapshots alike: the panel's enabled steps run there (the page draws the answers without
 steps), answers of hidden queries are left out, and a network or hierarchy panel whose
 property details are off (`clickDetails: false`) keeps only the node and edge properties its
+<<<<<<< HEAD
+options name (colour, size, edge width, time, variable, what its saved filters read and what its
+time bar reads,
+`options.filters` and `options.timeBar` with the end of a lifetime, each only on the nodes of the
+filter's or source's label or the edges of its type) and the
+one each node is shown with:
+=======
 options name (colour, size, edge width, time, variable, the properties of its interplay keys,
 those its public actions read, and what its saved filters read, `options.filters`, each only on
 the nodes of the filter's label or the edges of its type) and the one each node is shown with:
+>>>>>>> origin/m8/graph-filters
 the panel's `caption` property when it has text, else the first of `name`, `title`, `label`,
 `displayName`, `caption`, `id` and `key` with text, as the panel picks it. Those properties
 keep only texts, numbers and yes/no, and the typed values the panel reads (`int64`, `decimal`,

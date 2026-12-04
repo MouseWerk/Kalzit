@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { isRecord } from "../../api/client";
 import { orgPath, send } from "../../features/datasources/api";
 import { type GraphFilterSet, readFilterSet, writeFilterSet } from "./filters/model";
+import { readTimeBar, type TimeBarSettings, writeTimeBar } from "./timebar/model";
 
 /** Where a pinned node was dragged to, in the drawing's own units. */
 export interface KeptPosition {
@@ -14,8 +15,8 @@ export interface KeptPosition {
  * A viewer's own state of a graph panel on a dashboard, kept on the server for them alone
  * (docs/api/dashboard-features.md, "Panel view state"): the ids of the nodes they pinned and
  * selected, where they dragged pinned nodes to, the nodes and edges they hid, the panel's own
- * pinned nodes they released, and the filters of the filter bar they set (null: the panel's). It
- * changes neither the panel nor its query.
+ * pinned nodes they released, the filters of the filter bar they set (null: the panel's) and the
+ * settings of the time bar (null: the panel's). It changes neither the panel nor its query.
  */
 export interface PanelViewState {
   pinned: string[];
@@ -25,6 +26,7 @@ export interface PanelViewState {
   hiddenEdges: string[];
   released: string[];
   filters: GraphFilterSet | null;
+  timeBar: TimeBarSettings | null;
 }
 
 export const EMPTY_VIEW_STATE: PanelViewState = {
@@ -35,6 +37,7 @@ export const EMPTY_VIEW_STATE: PanelViewState = {
   hiddenEdges: [],
   released: [],
   filters: null,
+  timeBar: null,
 };
 
 /** Ids per list, as the server keeps them (`MAX_IDS`). */
@@ -104,6 +107,7 @@ export function readViewState(body: unknown): PanelViewState {
     hiddenEdges: ids(body.hiddenEdges),
     released: ids(body.released),
     filters: readFilterSet(body.filters),
+    timeBar: readTimeBar(body.timeBar),
   };
 }
 
@@ -124,6 +128,7 @@ export function writeViewState(state: PanelViewState): Record<string, unknown> {
   }
   // The viewer's own filters (0.8.4) only when they set some, so the panel's apply otherwise.
   if (state.filters !== null) body.filters = writeFilterSet(state.filters);
+  if (state.timeBar !== null) body.timeBar = writeTimeBar(state.timeBar);
   return body;
 }
 

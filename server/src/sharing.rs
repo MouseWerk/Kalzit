@@ -885,10 +885,11 @@ const MAX_SHOWN_PATHS: usize = 50;
 /// `caption_of`).
 const PROPERTY_OPTIONS: &[&str] = &["colorProperty", "sizeBy", "edgeWidthBy", "timeProperty", "variableProperty"];
 
-/// The properties the panel's saved filters read (`options.filters.filters[].property`), each on
-/// its target only: a node filter on the nodes of its label (all nodes without one), an edge
-/// filter on the edges of its type (all edges without one). The derived ones (`@label`, `@type`,
-/// `@degree`) are left out; the page works them out itself.
+/// The properties the panel's saved filters read (`options.filters.filters[].property`, and the
+/// end of a lifetime, `condition.until`) and the ones its time bar reads (`options.timeBar.sources`,
+/// with their `until`), each on its target only: a node filter on the nodes of its label (all
+/// nodes without one), an edge filter on the edges of its type (all edges without one). The
+/// derived ones (`@label`, `@type`, `@degree`) are left out; the page works them out itself.
 #[derive(Default)]
 struct FilterReads<'a> {
     /// (label, property); no label is every node.
@@ -900,18 +901,23 @@ struct FilterReads<'a> {
 impl<'a> FilterReads<'a> {
     fn of(options: &'a Value) -> Self {
         let mut reads = Self::default();
-        for filter in options.pointer("/filters/filters").and_then(Value::as_array).into_iter().flatten() {
-            let Some(property) = filter.get("property").and_then(Value::as_str) else { continue };
-            if property.is_empty() || property.starts_with('@') {
-                continue;
-            }
-            let target = filter.get("target");
+        let filters = options.pointer("/filters/filters").and_then(Value::as_array).into_iter().flatten();
+        let sources = options.pointer("/timeBar/sources").and_then(Value::as_array).into_iter().flatten();
+        for item in filters.chain(sources) {
+            let target = item.get("target");
             let kind = target.and_then(|t| t.get("kind")).and_then(Value::as_str);
             let named = |key: &str| target.and_then(|t| t.get(key)).and_then(Value::as_str);
-            match kind {
-                Some("node") => reads.nodes.push((named("label"), property)),
-                Some("edge") => reads.edges.push((named("type"), property)),
-                _ => {}
+            // A filter's lifetime ends at `condition.until`, a time bar source's at `until`.
+            let until = item.pointer("/condition/until").or_else(|| item.get("until")).and_then(Value::as_str);
+            for property in item.get("property").and_then(Value::as_str).into_iter().chain(until) {
+                if property.is_empty() || property.starts_with('@') {
+                    continue;
+                }
+                match kind {
+                    Some("node") => reads.nodes.push((named("label"), property)),
+                    Some("edge") => reads.edges.push((named("type"), property)),
+                    _ => {}
+                }
             }
         }
         reads
@@ -2738,6 +2744,40 @@ mod tests {
                     "KENNT": ["since", "weight"], "ARBEITET": ["weight"] }),
             "{shown}"
         );
+    }
+
+    #[test]
+    fn graph_panels_without_details_keep_what_their_time_bar_reads() {
+        let graph = json!({ "shape": "graph", "graph": {
+            "nodes": [ { "id": "1", "labels": ["Person"], "properties": { "name": "Ana", "seit": "2020-01-01", "bis": "2026-01-01", "secret": "x" } },
+                       { "id": "2", "labels": ["Firma"], "properties": { "name": "Werft", "seit": "1999-01-01", "changed": "2026-02-02", "bis": "2030-01-01" } } ],
+            "edges": [ { "id": "e", "type": "KAUFT", "from": "1", "to": "2", "properties": { "am": "2026-03-01", "note": "x" } } ],
+            "schema": { "labels": ["Person", "Firma"], "edgeTypes": ["KAUFT"],
+                        "propertyKeys": { "Person": ["name", "seit", "bis", "secret"], "Firma": ["name", "seit", "changed", "bis"],
+                                          "KAUFT": ["am", "note"] } } } });
+        let p = panel(json!({
+            "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+            "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
+            "options": { "clickDetails": false,
+                "timeBar": { "sources": [
+                    { "target": { "kind": "edge", "type": "KAUFT" }, "property": "am" },
+                    { "target": { "kind": "node", "label": "Firma" }, "property": "changed", "changed": true } ] },
+                "filters": { "mode": "dim", "filters": [
+                    { "id": "t", "target": { "kind": "node", "label": "Person" }, "property": "seit",
+                      "condition": { "kind": "time", "from": 0, "to": 1, "until": "bis" } } ] } }
+        }));
+        let response = QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph))]) };
+        let shown = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
+        let g = &shown["results"]["A"]["result"]["graph"];
+        // The lifetime of the filter (start and end) stays on Person, the time bar's sources on
+        // their own label and type; nothing else the panel does not show.
+        assert_eq!(
+            g["nodes"][0]["properties"],
+            json!({ "name": "Ana", "seit": "2020-01-01", "bis": "2026-01-01" }),
+            "{shown}"
+        );
+        assert_eq!(g["nodes"][1]["properties"], json!({ "name": "Werft", "changed": "2026-02-02" }), "{shown}");
+        assert_eq!(g["edges"][0]["properties"], json!({ "am": "2026-03-01" }), "{shown}");
     }
 
     #[test]

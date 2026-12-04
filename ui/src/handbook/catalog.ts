@@ -74,6 +74,7 @@ export const HANDBOOK_PAGES: readonly CatalogPage[] = [
   guide("calculated-fields", "data"),
   guide("graph-algorithms", "data"),
   guide("graph-filters", "data", { en: "Filtering a graph", de: "Graph filtern" }),
+  guide("graph-time", "data", { en: "Time in the graph", de: "Zeit im Graphen" }),
   guide("traces", "data"),
   guide("export", "data"),
   guide("performance", "data"),
@@ -126,6 +127,7 @@ export type HandbookSlug =
   | "calculated-fields"
   | "graph-algorithms"
   | "graph-filters"
+  | "graph-time"
   | "traces"
   | "export"
   | "performance"

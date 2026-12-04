@@ -1308,15 +1308,17 @@ lowered by organizations:
 | `datasources.pattern_max_values` | 10,000 | values in one list of a pattern, pasted ones included; at most 100,000 (`pattern.too_many_values`) |
 | `datasources.pattern_max_hops` | 6 | longest path one edge of a pattern may stand for; at most 20 (`pattern.hops_invalid`) |
 
-The filter bar of graph panels (0.8.4, docs/api/dashboard-features.md, "Graph filters") filters in
+The filter bar and the time bar of graph panels (0.8.4, docs/api/dashboard-features.md, "Graph filters") filter in
 the browser; these server settings bound what a panel, a viewer's view state or a saved analysis
-keeps. An organization may set lower values of its own (`null` inherits, a higher value counts as
+keeps. An organization may set stricter values of its own (`null` inherits, a looser value counts as
 the server's); `GET /orgs/{orgId}/graph/limits` answers the values in effect.
 
 | Setting | Default | |
 | --- | --- | --- |
 | `graph.max_filters` | 20 | filters in the filter bar of one graph view; at most 100 |
 | `graph.max_filter_values` | 200 | values in one value list of a filter; the list shows the most frequent, the search finds all; at most 10,000 |
+| `graph.max_time_bins` | 400 | bars of the time bar's histogram; a finer step is not offered beyond it; 60 to 5,000 |
+| `graph.min_play_step_ms` | 250 | shortest step of the time bar's playback in milliseconds, also at 4x; 50 to 1,000; an organization may only make it longer |
 
 Every step on the server looks at its deadline and at the request: a request that goes away stops
 it. In Neo4j a step that runs too long is stopped with its transaction.

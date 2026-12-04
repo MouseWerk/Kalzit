@@ -52,6 +52,12 @@ export const BUILTIN_AREAS: readonly AreaDef[] = [
     focus: ".graph-filterbar",
   },
   {
+    id: "graphTime",
+    title: "shortcuts.area.graphTime",
+    detail: "shortcuts.area.graphTimeDetail",
+    focus: ".graph-timebar__area",
+  },
+  {
     id: "traces",
     title: "shortcuts.area.traces",
     detail: "shortcuts.area.tracesDetail",
@@ -460,6 +466,8 @@ export const BUILTIN_SHORTCUTS = [
     keys: [combo("Shift", "F")],
     label: "shortcuts.graph.filters",
   },
+  // The time bar (board Graph084, frame 3): T on its own; T and an arrow stay the time range's.
+  { id: "graph.timeBar", area: "graph", keys: [combo("T")], label: "shortcuts.graph.timeBar" },
   // In the canvas's search field: to the next and the previous match.
   { id: "graph.searchNext", area: "graph", keys: [combo("Enter")], partOf: "graph.search" },
   {
@@ -534,6 +542,54 @@ export const BUILTIN_SHORTCUTS = [
     area: "graphFilters",
     keys: [combo("Del")],
     label: "shortcuts.graphFilters.remove",
+  },
+
+  // A graph panel's time bar, with the focus on its histogram (board Graph084, frame 3)
+  {
+    id: "graphTime.shift",
+    area: "graphTime",
+    keys: [keySet([], ...ARROWS_LR)],
+    label: "shortcuts.graphTime.shift",
+  },
+  {
+    id: "graphTime.moveTo",
+    area: "graphTime",
+    keys: [keySet(["Shift"], ...ARROWS_LR)],
+    label: "shortcuts.graphTime.moveTo",
+  },
+  {
+    id: "graphTime.moveFrom",
+    area: "graphTime",
+    keys: [keySet(["Alt"], ...ARROWS_LR)],
+    label: "shortcuts.graphTime.moveFrom",
+  },
+  {
+    id: "graphTime.play",
+    area: "graphTime",
+    keys: [combo("Space")],
+    label: "shortcuts.graphTime.play",
+  },
+  {
+    id: "graphTime.ends",
+    area: "graphTime",
+    keys: [keySet([], "Home", "End")],
+    label: "shortcuts.graphTime.ends",
+  },
+  {
+    id: "graphTime.zoom",
+    area: "graphTime",
+    keys: [keySet([], "+", "-")],
+    label: "shortcuts.graphTime.zoom",
+  },
+  { id: "graphTime.zoomIn", area: "graphTime", keys: [combo("+")], partOf: "graphTime.zoom" },
+  { id: "graphTime.zoomOut", area: "graphTime", keys: [combo("-")], partOf: "graphTime.zoom" },
+  // With a range set, Escape clears it before it closes anything around the bar.
+  {
+    id: "graphTime.clear",
+    area: "graphTime",
+    keys: [combo("Esc")],
+    label: "shortcuts.graphTime.clear",
+    overrides: "layer.close",
   },
 
   // Map, with the focus on the map; the arrow keys read the places as in every chart
