@@ -114,7 +114,10 @@ export function resolvePanel(
   const place: Partial<PanelModel> = { id, grid, libraryPanelId: linked.id };
   if (rowId !== undefined) place.rowId = rowId;
   if (repeat !== undefined) place.repeat = repeat;
+  // The interplay belongs to the dashboard's slot, as on the server (`shared_panels`).
+  if (panel.interplay !== undefined) place.interplay = panel.interplay;
   const result = { ...linked.model, ...place };
+  if (panel.interplay === undefined) delete result.interplay;
   resolved.set(panel, { linked, panel: result });
   return result;
 }

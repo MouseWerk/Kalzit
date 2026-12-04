@@ -12,7 +12,9 @@ function card(): HTMLElement {
   const element = document.createElement("article");
   element.innerHTML = `
     <header class="panel-card__header">
-      <h2 class="panel-card__title"><span class="title-text">Orders</span></h2>
+      <div class="panel-card__heading">
+        <h2 class="panel-card__title"><span class="title-text">Orders</span></h2>
+      </div>
       <span class="panel-card__note">Last 7 days</span>
       <div class="panel-card__actions">
         <button class="panel-card__handle"><svg class="icon"></svg></button>

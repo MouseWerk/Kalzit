@@ -444,7 +444,7 @@ describe("Share dialog", () => {
     });
     // The panel on screen shows its failed answer first.
     const panel = await screen.findByRole("article", { name: "Orders" });
-    expect(await within(panel).findByRole("alert")).toBeTruthy();
+    expect(await within(panel).findByText(t("dashboards.panelError.title"))).toBeTruthy();
     const dialog = await openShare(user);
     await user.click(within(dialog).getByRole("tab", { name: "Snapshot" }));
     expect(
@@ -466,7 +466,7 @@ describe("Share dialog", () => {
         answer === defaultOutcome ? answered(...args) : answer(...args);
     });
     const panel = await screen.findByRole("article", { name: "Orders" });
-    expect(await within(panel).findByRole("alert")).toBeTruthy();
+    expect(await within(panel).findByText(t("dashboards.panelError.title"))).toBeTruthy();
     const dialog = await openShare(user);
     await user.click(within(dialog).getByRole("tab", { name: "Snapshot" }));
     const warning = t("sharing.snapshot.noResultOne", { names: "Orders", count: 1 });
