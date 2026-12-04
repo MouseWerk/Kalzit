@@ -1,7 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
 import { Icon } from "../components/Icon";
-import { WithTooltip } from "../components/IconButton";
 import { ToolbarMenu, type ToolbarMenuEntry } from "../components/ToolbarMenu";
 import { REPOSITORY_URL } from "../help/docs";
 import { HANDBOOK_START, handbookLocation, useHandbookEnabled } from "../help/handbook";
@@ -121,20 +120,20 @@ export function TopBar({ wide, rail, sidebarId, onToggleSidebar, crumbSlot }: To
       ) : null}
       <div ref={crumbSlot} className="shell__crumbs" />
       <div className="top-bar__tools">
-        <WithTooltip label={t("shell.top.searchPlaceholder")} shortcut="palette.open">
-          <button
-            type="button"
-            className="top-bar__search"
-            aria-keyshortcuts={shortcutAria("palette.open")}
-            onClick={() => setOverlay("palette")}
-          >
-            <Icon name="search" />
-            <span className="top-bar__search-label">{t("shell.top.searchPlaceholder")}</span>
-            <span className="top-bar__search-key" aria-hidden="true">
-              <Keys id="palette.key" />
-            </span>
-          </button>
-        </WithTooltip>
+        {/* No tooltip: the button already shows its name and keys; a tip below it only
+            covered the page's toolbar. The second key ("/") stays in aria-keyshortcuts. */}
+        <button
+          type="button"
+          className="top-bar__search"
+          aria-keyshortcuts={shortcutAria("palette.open")}
+          onClick={() => setOverlay("palette")}
+        >
+          <Icon name="search" />
+          <span className="top-bar__search-label">{t("shell.top.searchPlaceholder")}</span>
+          <span className="top-bar__search-key" aria-hidden="true">
+            <Keys id="palette.key" />
+          </span>
+        </button>
         {create.length === 0 ? null : (
           <ToolbarMenu
             label={t("shell.top.new")}

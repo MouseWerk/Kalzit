@@ -165,6 +165,8 @@ describe("a panel that refreshes", () => {
     expect(screen.getByTestId("card").getAttribute("aria-busy")).toBe("false");
   });
 
+  // The body alone, as Explore and the editor use it; a dashboard's card keeps the last answer
+  // and puts the failure in its header (panelErrors.test.tsx).
   it("shows a failed refresh as the failure, not the old answer", async () => {
     await drawn();
     act(() => refresh());
