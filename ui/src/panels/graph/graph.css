@@ -111,6 +111,40 @@
     color: var(--text-muted);
   }
 
+  /* The line under a graph that marks nodes from another panel's selection (frame 19). */
+  .graph__marked {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .graph__marked-missing {
+    flex-basis: 100%;
+  }
+
+  /* A node's actions in its sheet: one per line, the host or what is missing quieter after it. */
+  .graph-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .graph-actions__note {
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-regular);
+  }
+
+  .graph-actions__missing {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+  }
+
   .graph .kbd {
     font-size: var(--font-size-xs);
   }

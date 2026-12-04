@@ -5558,7 +5558,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -5615,7 +5615,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -5712,7 +5712,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -5773,7 +5773,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -5893,7 +5893,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -6006,7 +6006,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -6104,7 +6104,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -6161,7 +6161,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -6218,7 +6218,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -6275,7 +6275,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -6332,7 +6332,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -6389,18 +6389,175 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [
+      "actions": [
         {
-          "field": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
           "title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
-          "url": "/dashboards/d-1?var-customer=${__value}&f=${__field}",
-          "newTab": false
+          "label": "",
+          "target": "page",
+          "url": "/dashboards/d-1?var-customer=${__value}&f=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "params": [
+            {
+              "name": "__value",
+              "from": "property",
+              "property": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            }
+          ],
+          "keepTime": false,
+          "newTab": false,
+          "public": false
         },
         {
-          "field": "id",
           "title": "Shop",
+          "label": "",
+          "target": "url",
           "url": "https://shop.example/uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu/${__value}",
-          "newTab": true
+          "params": [
+            {
+              "name": "__value",
+              "from": "property",
+              "property": "id"
+            }
+          ],
+          "keepTime": false,
+          "newTab": true,
+          "public": false
+        }
+      ],
+      "style": {
+        "version": 1,
+        "nodes": [],
+        "edges": []
+      },
+      "pinned": [],
+      "infoCard": {}
+    },
+    "fieldConfig": {
+      "defaults": {},
+      "overrides": []
+    }
+  },
+  {
+    "type": "network",
+    "options": {
+      "caption": "",
+      "colorBy": "label",
+      "colorProperty": "",
+      "colorScheme": "blues",
+      "colorRange": "auto",
+      "colorMin": null,
+      "colorMax": null,
+      "labelColors": {},
+      "labelShapes": {},
+      "sizeBy": "degree",
+      "sizeMin": 4,
+      "sizeMax": 14,
+      "edgeWidthBy": "",
+      "arrows": "always",
+      "edgeLabels": "never",
+      "labels": "zoom",
+      "labelTop": 0,
+      "nodeLimit": 5000,
+      "cluster": "auto",
+      "timeProperty": "",
+      "explorer": false,
+      "expandLimit": 25,
+      "clickAction": "details",
+      "clickDetails": true,
+      "variable": "",
+      "variableProperty": "",
+      "hierarchyLayout": "kalzit",
+      "elkDirection": "down",
+      "elkNodeSpacing": 30,
+      "elkLayerSpacing": 80,
+      "elkEdgeRouting": "orthogonal",
+      "layout": "",
+      "layoutOrder": "label",
+      "layoutOrderDirection": "asc",
+      "layoutX": "",
+      "layoutY": "",
+      "layoutPoint": "",
+      "layoutAxes": true,
+      "layoutTime": {},
+      "layoutLanes": "label",
+      "actions": [
+        {
+          "title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+          "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "target": "dashboard",
+          "params": [
+            {
+              "name": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+              "from": "property",
+              "property": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "name": "v",
+              "from": "variable",
+              "variable": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "name": "c",
+              "from": "caption"
+            },
+            {
+              "name": "l",
+              "from": "label"
+            },
+            {
+              "name": "i",
+              "from": "id"
+            }
+          ],
+          "keepTime": true,
+          "newTab": true,
+          "public": false,
+          "dashboardId": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        {
+          "title": "Page",
+          "label": "",
+          "target": "page",
+          "params": [
+            {
+              "name": "k",
+              "from": "id"
+            }
+          ],
+          "keepTime": true,
+          "newTab": false,
+          "public": false,
+          "url": "/explore?k=${k}"
+        },
+        {
+          "title": "CRM",
+          "label": "Customer",
+          "target": "url",
+          "params": [
+            {
+              "name": "k",
+              "from": "property",
+              "property": "customerId"
+            }
+          ],
+          "keepTime": false,
+          "newTab": true,
+          "public": true,
+          "url": "https://crm.example/uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu/${k}"
+        },
+        {
+          "title": "Mail",
+          "label": "",
+          "target": "url",
+          "params": [
+            {
+              "name": "name",
+              "from": "caption"
+            }
+          ],
+          "keepTime": false,
+          "newTab": true,
+          "public": false,
+          "url": "mailto:sales@example.org?subject=${name}"
         }
       ],
       "style": {
@@ -6459,7 +6616,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -6516,7 +6673,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -6613,7 +6770,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -6674,7 +6831,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -6794,7 +6951,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -6907,7 +7064,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -7005,7 +7162,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -7062,7 +7219,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -7119,7 +7276,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -7176,7 +7333,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -7233,7 +7390,7 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [],
+      "actions": [],
       "style": {
         "version": 1,
         "nodes": [],
@@ -7290,18 +7447,175 @@
       "layoutAxes": true,
       "layoutTime": {},
       "layoutLanes": "label",
-      "dataLinks": [
+      "actions": [
         {
-          "field": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
           "title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
-          "url": "/dashboards/d-1?var-customer=${__value}&f=${__field}",
-          "newTab": false
+          "label": "",
+          "target": "page",
+          "url": "/dashboards/d-1?var-customer=${__value}&f=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "params": [
+            {
+              "name": "__value",
+              "from": "property",
+              "property": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            }
+          ],
+          "keepTime": false,
+          "newTab": false,
+          "public": false
         },
         {
-          "field": "id",
           "title": "Shop",
+          "label": "",
+          "target": "url",
           "url": "https://shop.example/uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu/${__value}",
-          "newTab": true
+          "params": [
+            {
+              "name": "__value",
+              "from": "property",
+              "property": "id"
+            }
+          ],
+          "keepTime": false,
+          "newTab": true,
+          "public": false
+        }
+      ],
+      "style": {
+        "version": 1,
+        "nodes": [],
+        "edges": []
+      },
+      "pinned": [],
+      "infoCard": {}
+    },
+    "fieldConfig": {
+      "defaults": {},
+      "overrides": []
+    }
+  },
+  {
+    "type": "hierarchy",
+    "options": {
+      "caption": "",
+      "colorBy": "label",
+      "colorProperty": "",
+      "colorScheme": "blues",
+      "colorRange": "auto",
+      "colorMin": null,
+      "colorMax": null,
+      "labelColors": {},
+      "labelShapes": {},
+      "sizeBy": "degree",
+      "sizeMin": 4,
+      "sizeMax": 14,
+      "edgeWidthBy": "",
+      "arrows": "always",
+      "edgeLabels": "never",
+      "labels": "zoom",
+      "labelTop": 0,
+      "nodeLimit": 5000,
+      "cluster": "auto",
+      "timeProperty": "",
+      "explorer": false,
+      "expandLimit": 25,
+      "clickAction": "details",
+      "clickDetails": true,
+      "variable": "",
+      "variableProperty": "",
+      "hierarchyLayout": "kalzit",
+      "elkDirection": "down",
+      "elkNodeSpacing": 30,
+      "elkLayerSpacing": 80,
+      "elkEdgeRouting": "orthogonal",
+      "layout": "",
+      "layoutOrder": "label",
+      "layoutOrderDirection": "asc",
+      "layoutX": "",
+      "layoutY": "",
+      "layoutPoint": "",
+      "layoutAxes": true,
+      "layoutTime": {},
+      "layoutLanes": "label",
+      "actions": [
+        {
+          "title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+          "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "target": "dashboard",
+          "params": [
+            {
+              "name": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+              "from": "property",
+              "property": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "name": "v",
+              "from": "variable",
+              "variable": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "name": "c",
+              "from": "caption"
+            },
+            {
+              "name": "l",
+              "from": "label"
+            },
+            {
+              "name": "i",
+              "from": "id"
+            }
+          ],
+          "keepTime": true,
+          "newTab": true,
+          "public": false,
+          "dashboardId": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        {
+          "title": "Page",
+          "label": "",
+          "target": "page",
+          "params": [
+            {
+              "name": "k",
+              "from": "id"
+            }
+          ],
+          "keepTime": true,
+          "newTab": false,
+          "public": false,
+          "url": "/explore?k=${k}"
+        },
+        {
+          "title": "CRM",
+          "label": "Customer",
+          "target": "url",
+          "params": [
+            {
+              "name": "k",
+              "from": "property",
+              "property": "customerId"
+            }
+          ],
+          "keepTime": false,
+          "newTab": true,
+          "public": true,
+          "url": "https://crm.example/uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu/${k}"
+        },
+        {
+          "title": "Mail",
+          "label": "",
+          "target": "url",
+          "params": [
+            {
+              "name": "name",
+              "from": "caption"
+            }
+          ],
+          "keepTime": false,
+          "newTab": true,
+          "public": false,
+          "url": "mailto:sales@example.org?subject=${name}"
         }
       ],
       "style": {

@@ -1,4 +1,17 @@
 @layer components {
+  /* A group heading in a canvas menu ("Aktionen"), above its entries. */
+  .graph-menu__group {
+    margin-block-start: var(--space-1);
+  }
+
+  /* Where an action goes when it leaves Kalzit: quieter, after the entry's name. */
+  .graph-menu__note {
+    margin-inline-start: auto;
+    padding-inline-start: var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
   /*
    * The canvas of a graph panel with its tools (Graph 0.8.1 board, frames 1 to 7): the drawing,
    * the tool strip top left, the hidden list, the selection bar and the minimap at the bottom.
