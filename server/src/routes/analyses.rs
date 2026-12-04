@@ -1484,9 +1484,10 @@ async fn run(
     let model = analysis.as_dashboard()?;
     let panel = model.panels.first().ok_or_else(|| ApiError::internal("analyses", "the analysis has no panel"))?;
     req.refresh = Some(super::query::wants_refresh(&headers, req.refresh));
-    Ok(super::query::answer(
-        super::query::run_stored_panel(&state, &ctx, &model, panel, req, super::query::AllRights::Reader).await?,
-    ))
+    // A source's error text only for people who may read or query it, as on a dashboard.
+    let ran =
+        super::query::run_stored_panel_sourced(&state, &ctx, &model, panel, req, super::query::AllRights::Reader).await;
+    Ok(super::query::answer(super::query::for_reader(&state, &ctx, &model, ran).await?))
 }
 
 /// The field distribution of one of the analysis's stored queries (`refId`) over its whole

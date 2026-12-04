@@ -2490,6 +2490,13 @@ with one outcome per stored target of the panel (empty `results` for a panel wit
 with `cursors`, only the targets they name run, each continuing its set.
 Per-target errors are as for free queries, including `query_rejected` for a stored statement that
 is not a single read-only `SELECT`.
+A data source's own error text (`message`, `reason`, `params`) reaches only callers with
+`datasources:read` or `datasources:query` on that source (role or grant); everyone else gets the
+same `code` with the message `the query failed`, no reason, and a `requestId` under which the
+server log keeps the original. Kalzit's own refusals of what the caller sent (reasons
+`<kind>.cursor_*`, `<kind>.filter_*`, `<kind>.variable_*`, never with `datasource_error`) stay
+as they are. The same holds for a whole-request
+`variables.all_options_failed` on the variable's source, and for `POST /analyses/{analysisId}/query`.
 
 ### Variable options: `POST /orgs/{orgId}/dashboards/{dashboardId}/variables/{name}/options`
 

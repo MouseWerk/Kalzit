@@ -900,15 +900,116 @@ async fn panel_query(
     let panel = linked.as_ref().unwrap_or(panel);
     req.refresh = Some(wants_refresh(&headers, req.refresh));
     let started = std::time::Instant::now();
-    let ran = run_stored_panel(&state, &ctx, &model, panel, req, AllRights::Reader).await;
+    let ran = run_stored_panel_sourced(&state, &ctx, &model, panel, req, AllRights::Reader).await;
     // Usage insights count the run per dashboard and panel, never per person. A request refused
     // before its queries ran (a wrong range or variable) is no run.
-    if let Ok(response) = &ran {
+    if let Ok((response, _)) = &ran {
         let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
         let run = crate::usage::PanelRun::of(response, ms);
         crate::usage::record_panel(&state, &ctx.org_id, &dashboard_id, &panel_id, run).await;
     }
-    Ok(answer(ran?))
+    Ok(answer(for_reader(&state, &ctx, &model, ran).await?))
+}
+
+/// A stored panel's answer as `ctx` may see it. Reading the dashboard (or saved analysis) lets a
+/// viewer run its stored queries, but a data source's own words (its message, the reason and its
+/// parameters) can name hosts, tables or fields of the source: they reach only people who may
+/// read or query that source (`datasources:read` or `datasources:query`, role or grant).
+/// Everyone else gets the error's code with a neutral message (`withheld`) and the request id
+/// under which the server log keeps the original; Kalzit's own refusals of what the caller sent
+/// stay (`about_the_request`). `sources` maps each answer's `refId` to the
+/// source it ran on; an answer without one is withheld. The same holds for an "All" whose
+/// options query failed (`variables.all_options_failed`), on the variable's source.
+pub(crate) async fn for_reader(
+    state: &AppState,
+    ctx: &OrgCtx,
+    model: &DashboardModel,
+    ran: ApiResult<(QueryResponse, BTreeMap<String, String>)>,
+) -> ApiResult<QueryResponse> {
+    let may_see = |access: &DatasourceAccess, id: &str| {
+        access.allows(Permission::DatasourcesRead, id) || access.allows(Permission::DatasourcesQuery, id)
+    };
+    match ran {
+        Ok((mut response, sources)) => {
+            if !response.results.values().any(|o| matches!(o, QueryOutcome::Err { .. })) {
+                return Ok(response);
+            }
+            let access = DatasourceAccess::load(&state.db, ctx).await?;
+            for (ref_id, outcome) in &mut response.results {
+                if let QueryOutcome::Err { error } = outcome
+                    && !about_the_request(error)
+                    && !sources.get(ref_id).is_some_and(|id| may_see(&access, id))
+                {
+                    *error = withheld(error);
+                }
+            }
+            Ok(response)
+        }
+        Err(e) => {
+            let source = e
+                .reason
+                .as_ref()
+                .filter(|r| r.code == "variables.all_options_failed")
+                .and_then(|r| r.params.get("name"))
+                .and_then(|name| model.variables.iter().find(|v| &v.name == name))
+                .and_then(|v| v.datasource_id.clone());
+            let Some(source) = source else { return Err(e) };
+            let access = DatasourceAccess::load(&state.db, ctx).await?;
+            if may_see(&access, &source) { Err(e) } else { Err(withheld_api_error(e)) }
+        }
+    }
+}
+
+/// Whether `error` is Kalzit's own refusal of what the caller sent with the run (a cursor, ad
+/// hoc filters, variable values: reasons `<kind>.cursor_*`, `<kind>.filter_*`,
+/// `<kind>.variable_*`), which holds no word of the source and which the caller needs to fix the
+/// request. A failure in the source (`datasource_error`) never is.
+fn about_the_request(error: &ErrorBody) -> bool {
+    error.code != "datasource_error"
+        && error.reason.as_deref().and_then(|r| r.split_once('.')).is_some_and(|(_, what)| {
+            what.starts_with("cursor") || what.starts_with("filter_") || what.starts_with("variable_")
+        })
+}
+
+/// The message of an error whose source's own words are withheld (`for_reader`).
+const WITHHELD_MESSAGE: &str = "the query failed";
+
+/// A query error without the source's own words: its code (what kind of failure it was) and a
+/// neutral message, with a request id. The original goes to the server log under that id, so an
+/// admin can find it.
+fn withheld(error: &ErrorBody) -> ErrorBody {
+    let request_id = error.request_id.clone().or_else(|| crate::error::request_id().map(String::from));
+    log_withheld(request_id.as_deref(), &error.code, error.reason.as_deref(), &error.message);
+    ErrorBody {
+        code: error.code.clone(),
+        message: WITHHELD_MESSAGE.into(),
+        field: None,
+        reason: None,
+        params: None,
+        request_id,
+        retry_after_secs: error.retry_after_secs,
+    }
+}
+
+/// `withheld` for an error on the whole request.
+fn withheld_api_error(mut e: ApiError) -> ApiError {
+    let request_id = e.request_id.take().or_else(crate::error::request_id);
+    log_withheld(request_id.as_deref(), e.code, e.reason.as_ref().map(|r| r.code.as_str()), &e.message);
+    e.message = WITHHELD_MESSAGE.into();
+    e.field = None;
+    e.current = None;
+    e.reason = None;
+    e.request_id = request_id;
+    e
+}
+
+fn log_withheld(request_id: Option<&str>, code: &str, reason: Option<&str>, message: &str) {
+    tracing::info!(
+        request_id = request_id.unwrap_or("-"),
+        code,
+        reason = reason.unwrap_or("-"),
+        "query error withheld from a reader who may not read its source: {message}"
+    );
 }
 
 /// The stored queries of a panel, ready to run, with the variable values checked against what
@@ -1151,6 +1252,18 @@ pub(crate) async fn run_stored_panel(
     req: PanelQueryRequest,
     rights: AllRights,
 ) -> ApiResult<QueryResponse> {
+    Ok(run_stored_panel_sourced(state, ctx, model, panel, req, rights).await?.0)
+}
+
+/// `run_stored_panel`, with the data source each answer ran on by `refId` (for `for_reader`).
+pub(crate) async fn run_stored_panel_sourced(
+    state: &AppState,
+    ctx: &OrgCtx,
+    model: &DashboardModel,
+    panel: &model::Panel,
+    req: PanelQueryRequest,
+    rights: AllRights,
+) -> ApiResult<(QueryResponse, BTreeMap<String, String>)> {
     check_range(req.time_range)?;
     check_interval(req.interval_ms)?;
     // A shared or saved "All" (a public link, a snapshot) is filled in with `ctx`'s rights, and
@@ -1159,9 +1272,10 @@ pub(crate) async fn run_stored_panel(
     let PanelRun { items, variables, identifiers, unfiltered, limits } =
         stored_items(state, ctx, model, panel, &values, req.limit, &req.cursors).await?;
     if items.is_empty() {
-        return Ok(QueryResponse { panel_options: None, results: BTreeMap::new() });
+        return Ok((QueryResponse { panel_options: None, results: BTreeMap::new() }, BTreeMap::new()));
     }
     check_items(&items)?;
+    let sources: BTreeMap<String, String> = items.iter().map(|i| (i.ref_id.clone(), i.datasource_id.clone())).collect();
     let (interval_ms, max_data_points) = limits.apply(req.time_range, req.interval_ms, req.max_data_points);
     let mut response = run_queries_cached(
         state,
@@ -1180,7 +1294,7 @@ pub(crate) async fn run_stored_panel(
             result.add_notice(unfiltered_notice());
         }
     }
-    Ok(response)
+    Ok((response, sources))
 }
 
 async fn variable_options(

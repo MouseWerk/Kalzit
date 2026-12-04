@@ -1906,6 +1906,102 @@ async fn viewers_run_the_stored_queries_of_dashboards_they_may_read() {
     t.finish().await;
 }
 
+/// Reading a dashboard or saved analysis runs its stored queries, but a source's own error text
+/// (which can name its tables and hosts) reaches only people who may read or query that source:
+/// the others get the code, a neutral message and the request id, for every answer and for an
+/// "All" whose options query failed.
+#[tokio::test]
+async fn source_error_texts_reach_only_those_who_may_read_the_source() {
+    let t = T::new().await;
+    let file = t.sqlite_file("umsatz.db", SALES).await;
+    let ds = t.create_sqlite("Umsätze", &file).await;
+    let sql = |s: &str| json!({ "sql": s });
+    let grid = json!({ "x": 0, "y": 0, "w": 12, "h": 8 });
+    let model = json!({
+        "schemaVersion": 2, "title": "Fehler", "timeRange": { "from": "now-6h", "to": "now" },
+        "variables": [
+            { "name": "alle", "type": "query", "datasourceId": ds, "query": sql("SELECT land FROM geheim_b"),
+              "multi": true, "includeAll": true }
+        ],
+        "panels": [
+            { "id": "p1", "type": "table", "title": "Eins", "grid": grid,
+              "targets": [
+                  { "refId": "A", "datasourceId": ds, "query": sql("SELECT id FROM geheim_a") },
+                  { "refId": "B", "datasourceId": ds, "query": sql("SELECT id FROM verkauf ORDER BY id") }
+              ],
+              "transformations": [], "options": {}, "fieldConfig": {} },
+            { "id": "p2", "type": "table", "title": "Zwei", "grid": grid,
+              "targets": [
+                  { "refId": "A", "datasourceId": ds, "query": sql("SELECT id FROM verkauf WHERE land IN ($alle)") }
+              ],
+              "transformations": [], "options": {}, "fieldConfig": {} }
+        ]
+    });
+    let created = t.post("/dashboards", json!({ "model": model })).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let dashboard = created.body["id"].as_str().unwrap().to_string();
+    let analysis = t
+        .post(
+            "/analyses",
+            json!({ "model": {
+                "schemaVersion": 1, "title": "Fehler", "timeRange": { "from": "now-7d", "to": "now" },
+                "targets": [{ "refId": "Q", "datasourceId": ds, "query": sql("SELECT land FROM geheim_c") }],
+                "steps": [], "visualization": { "type": "table", "options": {} }
+            } }),
+        )
+        .await;
+    assert_eq!(analysis.status, StatusCode::CREATED, "{}", analysis.text);
+    let analysis = t.path(&format!("/analyses/{}/query", analysis.body["id"].as_str().unwrap()));
+    let viewer = t.session_for_role("viewer", Some("viewer")).await;
+    let granted = t.session_for_role("gerda", Some("viewer")).await;
+    grant(&t, &user_id(&t, "gerda").await, &ds, "query").await;
+    let all = json!({ "timeRange": range(), "variables": { "alle": "$__all" } });
+
+    // The owner, and a viewer with a query grant on the source, get the source's own words.
+    for cookie in [t.owner.as_str(), granted.as_str()] {
+        let r = t.panel(cookie, &dashboard, "p1", json!({ "timeRange": range() })).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+        let error = &r.body["results"]["A"]["error"];
+        assert!(error["message"].as_str().unwrap().contains("geheim_a"), "{}", r.text);
+        let r = t.send(Method::POST, &analysis, Some(json!({ "timeRange": range() })), Some(cookie)).await;
+        assert!(r.body["results"]["Q"]["error"]["message"].as_str().unwrap().contains("geheim_c"), "{}", r.text);
+        let r = t.panel(cookie, &dashboard, "p2", all.clone()).await;
+        assert_eq!(r.body["error"]["reason"], "variables.all_options_failed", "{}", r.text);
+        assert!(r.text.contains("geheim_b"), "{}", r.text);
+    }
+
+    // A viewer without rights on the source: the code, a neutral message and a request id.
+    let owner = t.panel(&t.owner, &dashboard, "p1", json!({ "timeRange": range() })).await;
+    let r = t.panel(&viewer, &dashboard, "p1", json!({ "timeRange": range() })).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let error = &r.body["results"]["A"]["error"];
+    assert_eq!(error["code"], owner.body["results"]["A"]["error"]["code"], "{}", r.text);
+    assert_eq!(error["message"], "the query failed", "{}", r.text);
+    assert!(error.get("reason").is_none() && error.get("params").is_none(), "{}", r.text);
+    assert!(!error["requestId"].as_str().unwrap_or("").is_empty(), "{}", r.text);
+    assert_eq!(r.body["results"]["B"]["result"]["frame"]["fields"][0]["values"].as_array().unwrap().len(), 3);
+    let mut answers = vec![r.text];
+    // The same for a saved analysis run as one panel.
+    let r = t.send(Method::POST, &analysis, Some(json!({ "timeRange": range() })), Some(&viewer)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.body["results"]["Q"]["error"]["message"], "the query failed", "{}", r.text);
+    assert!(!r.body["results"]["Q"]["error"]["requestId"].as_str().unwrap_or("").is_empty(), "{}", r.text);
+    answers.push(r.text);
+    // And for a whole request whose "All" needed the variable's failing options query.
+    let r = t.panel(&viewer, &dashboard, "p2", all).await;
+    assert!(r.status.is_client_error() || r.status.is_server_error(), "{}", r.text);
+    assert_eq!(r.body["error"]["message"], "the query failed", "{}", r.text);
+    assert!(r.body["error"].get("reason").is_none(), "{}", r.text);
+    assert!(!r.body["error"]["requestId"].as_str().unwrap_or("").is_empty(), "{}", r.text);
+    answers.push(r.text);
+    for text in &answers {
+        for leak in ["geheim", "no such table", "all_options_failed", "alle"] {
+            assert!(!text.contains(leak), "{leak} in {text}");
+        }
+    }
+    t.finish().await;
+}
+
 /// Field distributions take the rights of the query they describe: `datasources:query` for a free
 /// query, reading the dashboard for a stored one.
 #[tokio::test]
