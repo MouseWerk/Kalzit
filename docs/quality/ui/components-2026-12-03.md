@@ -27,9 +27,17 @@ guards two things: no other sheet restyles a kit class as a bare compound select
 selectors such as `.toolbar .button` stay allowed), and no module writes more raw kit classes
 (`className="button button--primary"` and friends) than its entry in
 `ui/src/components/kitBaseline.json`. The baseline only shrinks: after a migration
-`npm run kit:baseline` writes the new counts, and the test fails while it is stale.
+`npm run kit:baseline` lowers the counts (each module keeps the lower of its recorded and its
+current count, no module is added), refuses and lists any module that grew, and the test fails
+while the baseline is stale. Only a change of the scan itself (`kitScan.ts` finding more kit
+classes) may write higher counts, with `npm run kit:baseline -- --new-scan`; such a pull request
+says so in its description, and review rejects a raised count for any other reason. The guard
+also catches a kit class restyled inside `:is()` or `:where()` or on an element
+(`button.button--danger`); the scan covers `.ts` helpers and the `select`, `form`, `menu`,
+`list`, `card` and `badge` families.
 
-Raw kit classes in modules: 2381 in 274 modules on `main`, 2272 in 257 modules after PR 1.
+Raw kit classes in modules: 2381 in 274 modules on `main`, 2272 in 257 modules after PR 1
+(2327 in 263 modules after the scan was widened in the review round).
 
 ## Findings
 

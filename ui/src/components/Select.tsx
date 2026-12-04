@@ -16,7 +16,7 @@ import { createPortal } from "react-dom";
 import { useI18n } from "../i18n/i18n";
 import { isComposingKey } from "../lib/ime";
 import { useEscapeLayer } from "../lib/layers";
-import { useFieldControl } from "./Field";
+import { controlId, useFieldControl } from "./Field";
 import { Icon } from "./Icon";
 import { useEllipsisTitle } from "./useEllipsisTitle";
 import "./select.css";
@@ -484,7 +484,7 @@ export function Select({
       <button
         {...field}
         {...rest}
-        id={rest.id ?? field?.id}
+        id={controlId(field, rest.id)}
         aria-describedby={
           [field?.["aria-describedby"], rest["aria-describedby"]].filter(Boolean).join(" ") ||
           undefined

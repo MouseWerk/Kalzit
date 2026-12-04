@@ -8,10 +8,24 @@ import { relative, resolve } from "node:path";
 
 /** Kit classes that must not be written by hand any more, and their families. */
 const RAW_FAMILIES =
-  /^(button|button--[\w-]+|link-button|field|field__[\w-]+|input|input--[\w-]+|notice|notice--[\w-]+|menu__(item|separator|label|group|account)|admin-(row|list|badge)|admin-row--[\w-]+|settings-(row|card|badge)|settings-row--[\w-]+|settings-card--[\w-]+|security-(row|card|chip))$/;
+  /^(button|button--[\w-]+|link-button|field|field__[\w-]+|input|input--[\w-]+|select|form|form__actions|notice|notice--[\w-]+|menu|menu-anchor|menu__(item|separator|label|group|account)|list|list--[\w-]+|list__[\w-]+|card|card--[\w-]+|card__[\w-]+|badge|badge--[\w-]+|admin-(row|list|badge)|admin-row--[\w-]+|settings-(row|card|badge)|settings-row--[\w-]+|settings-card--[\w-]+|security-(row|card|chip))$/;
 
-/** One-word values that are no class unless they stand in a className (`type="button"`). */
-const AMBIGUOUS = new Set(["button", "field", "input", "notice"]);
+/**
+ * One-word values that are no class unless they stand in a className (`type="button"`,
+ * `role="menu"`, `tone: "badge"`).
+ */
+const AMBIGUOUS = new Set([
+  "button",
+  "field",
+  "input",
+  "select",
+  "form",
+  "notice",
+  "menu",
+  "list",
+  "card",
+  "badge",
+]);
 
 /** The modules of the kit itself, which write its classes by design. */
 export const KIT_MODULES = new Set([
@@ -35,8 +49,9 @@ function withoutComments(source: string): string {
 
 /**
  * Counts the string literals (double quotes or backticks) of a module that write a kit class by
- * hand. A literal counts once, however many kit classes it holds. A literal of one ambiguous word
- * counts only as the direct value of `className`.
+ * hand. A literal counts once, however many kit classes it holds. A literal whose only kit classes
+ * are ambiguous words (`"button"`, `"form"` next to a class of the screen, but also the prose of
+ * `"there is no field"`) counts only as the direct value of `className`.
  */
 export function rawKitUses(source: string): number {
   const code = withoutComments(source);
@@ -46,10 +61,11 @@ export function rawKitUses(source: string): number {
       .replace(/\$\{[^}]*\}/g, " ")
       .split(/\s+/)
       .filter((word) => word !== "");
-    if (!words.some((word) => RAW_FAMILIES.test(word))) {
+    const kit = words.filter((word) => RAW_FAMILIES.test(word));
+    if (kit.length === 0) {
       continue;
     }
-    if (words.length === 1 && AMBIGUOUS.has(words[0] ?? "")) {
+    if (kit.every((word) => AMBIGUOUS.has(word))) {
       const before = code.slice(Math.max(0, (match.index ?? 0) - 12), match.index);
       if (!/className=\{?\s*$/.test(before)) {
         continue;
@@ -66,7 +82,8 @@ function modules(dir: string): string[] {
     if (statSync(path).isDirectory()) {
       return name === "test" ? [] : modules(path);
     }
-    return /\.tsx$/.test(name) && !/\.test\.tsx$/.test(name) ? [path] : [];
+    // Helpers in plain .ts modules can return class strings too; tests and declarations cannot.
+    return /\.tsx?$/.test(name) && !/\.(test|d)\.tsx?$/.test(name) ? [path] : [];
   });
 }
 

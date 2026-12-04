@@ -276,7 +276,7 @@ function PasswordSection() {
           error={errors.confirm}
         />
         <div className="form__actions">
-          <Button type="submit" variant="primary" aria-disabled={change.isPending}>
+          <Button type="submit" variant="primary" loading={change.isPending}>
             {t("admin.account.changePassword")}
           </Button>
         </div>
@@ -356,7 +356,7 @@ function SessionsSection() {
                   ) : (
                     <Button
                       aria-label={t("admin.account.revokeNamed", { date: created })}
-                      aria-disabled={revoke.isPending}
+                      loading={revoke.isPending}
                       onClick={() => {
                         if (!revoke.isPending) {
                           revoke.mutate(session);

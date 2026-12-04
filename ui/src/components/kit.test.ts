@@ -30,6 +30,8 @@ const KIT_SHEETS = [
   "components/card.css",
   "components/badge.css",
   "components/notice.css",
+  // The kit's own Select: its closed control is a `.select` drawn as a button.
+  "components/select.css",
 ];
 
 function classesOf(selector: string): string[] {
@@ -61,23 +63,52 @@ const kitClasses = new Set(
 );
 
 /**
+ * The selectors a part stands for once its `:is()` and `:where()` lists are written out:
+ * `:where(.button--danger)` is `.button--danger`, `.toolbar :is(.a, .b)` is `.toolbar .a` and
+ * `.toolbar .b`. A list of states (`:is(:disabled, [aria-disabled])`) writes out to states.
+ */
+function expandMatches(part: string): string[] {
+  const start = part.search(/:(is|where)\(/);
+  if (start < 0) {
+    return [part];
+  }
+  const open = part.indexOf("(", start);
+  let depth = 0;
+  let end = open;
+  for (; end < part.length; end += 1) {
+    if (part[end] === "(") {
+      depth += 1;
+    } else if (part[end] === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        break;
+      }
+    }
+  }
+  const head = part.slice(0, start);
+  const tail = part.slice(end + 1);
+  return splitList(part.slice(open + 1, end)).flatMap((inner) =>
+    expandMatches(`${head}${inner}${tail}`),
+  );
+}
+
+/**
  * Whether one part of a selector list restyles kit classes on their own: a single compound
- * (no descendant or child step) whose classes are all the kit's. States (`:hover`,
- * `[aria-disabled]`, `:not(...)`) do not count as context; another class, an element or an
- * ancestor (`:root[data-theme] .menu__item`) does.
+ * (no descendant or child step) whose classes are all the kit's, also when written inside
+ * `:is()` or `:where()`. States (`:hover`, `[aria-disabled]`, `:not(...)`) do not count as
+ * context, and neither does an element (`button.button--danger` is every danger button); another
+ * class or an ancestor (`:root[data-theme] .menu__item`) does.
  */
 function restylesKit(part: string): boolean {
-  const bare = withoutConditions(part);
-  if (/[\s>+~]/.test(bare)) {
-    return false;
-  }
-  const compound = bare.replace(/::?[\w-]+/g, "");
-  if (/^[a-z]/i.test(compound)) {
-    // An element (`a.button`) is a context of its own.
-    return false;
-  }
-  const names = classesOf(compound);
-  return names.length > 0 && names.every((name) => kitClasses.has(name));
+  return expandMatches(part).some((selector) => {
+    const bare = withoutConditions(selector);
+    if (/[\s>+~]/.test(bare)) {
+      return false;
+    }
+    const compound = bare.replace(/::?[\w-]+/g, "").replace(/^[a-z][\w-]*/i, "");
+    const names = classesOf(compound);
+    return names.length > 0 && names.every((name) => kitClasses.has(name));
+  });
 }
 
 describe("the kit's stylesheets", () => {
@@ -95,6 +126,14 @@ describe("the kit's stylesheets", () => {
     expect(restylesKit(".toolbar-menu__list.menu")).toBe(false);
     expect(restylesKit(".steps__add > .button")).toBe(false);
     expect(restylesKit(":root[data-theme] .menu__item")).toBe(false);
+    // Written inside :is() or :where(), or on an element, it is still the kit class on its own.
+    expect(restylesKit(":where(.button--danger)")).toBe(true);
+    expect(restylesKit(":is(.button--danger, .settings-x)")).toBe(true);
+    expect(restylesKit(".button:is(.button--secondary, .button--ghost):disabled")).toBe(true);
+    expect(restylesKit("button.button--danger")).toBe(true);
+    expect(restylesKit("a.button:hover")).toBe(true);
+    expect(restylesKit(".toolbar :is(.button, .input)")).toBe(false);
+    expect(restylesKit(":where(.toolbar) .button")).toBe(false);
   });
 
   it("keeps the kit in its own files: no other sheet restyles a kit class on its own", () => {
@@ -124,6 +163,11 @@ describe("raw kit classes", () => {
     expect(rawKitUses('<input type="button" name="input" />')).toBe(0);
     expect(rawKitUses('<div className="settings-row__text">')).toBe(0);
     expect(rawKitUses('// The "button button--primary" of the form\n{/* a "field" */}')).toBe(0);
+    expect(rawKitUses('<div className="form admin-account__form">')).toBe(1);
+    expect(rawKitUses('<li className="list__row">')).toBe(1);
+    expect(rawKitUses('const look = "card card--padded";')).toBe(1);
+    expect(rawKitUses('<div role="menu" data-shape="list">')).toBe(0);
+    expect(rawKitUses('throw detail("steps.field_missing", "there is no field " + name);')).toBe(0);
   });
 
   const counts = scanRawKitUses(SRC);

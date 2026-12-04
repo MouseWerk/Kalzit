@@ -675,7 +675,7 @@ function ConfirmAtProvider({ provider }: { provider: string }) {
       <div className="admin-dialog__footer">
         <Button
           variant="primary"
-          aria-disabled={start.isPending}
+          loading={start.isPending}
           onClick={() => {
             if (!start.isPending) {
               start.mutate();
@@ -717,7 +717,7 @@ function SignInAgain() {
       <div className="admin-dialog__footer">
         <Button
           variant="primary"
-          aria-disabled={signIn.isPending}
+          loading={signIn.isPending}
           onClick={() => {
             if (!signIn.isPending) {
               signIn.mutate();
@@ -787,7 +787,7 @@ function ConfirmPasswordFirst({ onConfirmed }: { onConfirmed: () => void }) {
         readOnly={busy}
       />
       <div className="admin-dialog__footer">
-        <Button variant="primary" type="submit" aria-disabled={busy}>
+        <Button variant="primary" type="submit" loading={busy}>
           {t("security.factor.confirm")}
         </Button>
       </div>
@@ -910,7 +910,7 @@ function TotpDialog({
           )}
           <div className="admin-dialog__footer">
             <Button onClick={onClose}>{t("security.dialog.cancel")}</Button>
-            <Button variant="primary" type="submit" aria-disabled={busy}>
+            <Button variant="primary" type="submit" loading={busy}>
               {t("security.dialog.appSave")}
             </Button>
           </div>
@@ -995,7 +995,7 @@ function PasskeyDialog({
           )}
           <div className="admin-dialog__footer">
             <Button onClick={onClose}>{t("security.dialog.cancel")}</Button>
-            <Button variant="primary" type="submit" aria-disabled={busy}>
+            <Button variant="primary" type="submit" loading={busy}>
               {busy ? t("security.setup.passkeyCreating") : t("security.dialog.passkeyCreate")}
             </Button>
           </div>

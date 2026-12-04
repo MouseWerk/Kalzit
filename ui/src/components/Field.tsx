@@ -33,13 +33,23 @@ export function useFieldControl(): FieldControlProps | null {
  * The id of a control. Inside a field it is always the field's, so the label stays wired to it:
  * an id goes on the `<Field>`, never on its control. Outside a field the control's own.
  */
-export function controlId(field: FieldControlProps | null, own: string | undefined): string | undefined {
+export function controlId(
+  field: FieldControlProps | null,
+  own: string | undefined,
+): string | undefined {
   if (field === null) {
     return own;
   }
-  if (own !== undefined && own !== field.id && import.meta.env.DEV && import.meta.env.MODE !== "test") {
+  if (
+    own !== undefined &&
+    own !== field.id &&
+    import.meta.env.DEV &&
+    import.meta.env.MODE !== "test"
+  ) {
     // biome-ignore lint/suspicious/noConsole: a note for developers only, never in a build
-    console.warn(`A control inside a Field has its own id "${own}"; put the id on the Field instead.`);
+    console.warn(
+      `A control inside a Field has its own id "${own}"; put the id on the Field instead.`,
+    );
   }
   return field.id;
 }
