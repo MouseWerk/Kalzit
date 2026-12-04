@@ -603,9 +603,6 @@ export function InstallDialog({
           </Button>
         ) : null}
         <span className="plugin-dialog__spacer" />
-        <Button variant="ghost" onClick={onClose}>
-          {t("plugins.install.close")}
-        </Button>
       </div>
     );
   } else {
@@ -741,7 +738,7 @@ export function InstallDialog({
           }}
         >
           {nothingToApprove && plugin.enabled
-            ? t("plugins.install.close")
+            ? t("plugins.install.finish")
             : t("plugins.install.confirm")}
         </Button>
       </div>

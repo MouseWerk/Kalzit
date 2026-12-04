@@ -19,16 +19,16 @@ import { fakeAdmin } from "./test/fakeAdmin";
 import { ALL_PERMISSIONS } from "./test/openAdmin";
 
 /**
- * The dialog's own Close button in its footer. The title line has a close button with the same
- * name; the footer's comes last.
+ * The dialog's Close button, in its title line. It is the only button of that name: the footer
+ * repeats no Close.
  */
-function footerClose(dialog: HTMLElement): HTMLElement {
+function titleClose(dialog: HTMLElement): HTMLElement {
   const buttons = within(dialog).getAllByRole("button", { name: "Close" });
-  const last = buttons.at(-1);
-  if (last === undefined || buttons.length !== 2) {
-    throw new Error(`expected the title's and the footer's Close, found ${buttons.length}`);
+  const only = buttons[0];
+  if (only === undefined || buttons.length !== 1) {
+    throw new Error(`expected one Close, in the title line, found ${buttons.length}`);
   }
-  return last;
+  return only;
 }
 
 /**
@@ -99,7 +99,7 @@ describe("access dialog", () => {
     const list = await within(dialog).findByRole("list", { name: "Granted access" });
     expect(within(list).getByText("Analysts")).toBeTruthy();
     expect(within(list).getByText("Can edit")).toBeTruthy();
-    await user.click(footerClose(dialog));
+    await user.click(titleClose(dialog));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
@@ -222,7 +222,7 @@ describe("access dialog", () => {
     expect(document.activeElement).toBe(why);
 
     // Tab from the last control wraps to the first one inside the dialog.
-    const close = footerClose(dialog);
+    const close = titleClose(dialog);
     close.focus();
     await user.tab();
     expect(dialog.contains(document.activeElement)).toBe(true);

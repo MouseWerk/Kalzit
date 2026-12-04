@@ -131,7 +131,6 @@
   "security.account.passkeyRenamed": "Renamed to “{name}”.",
   "security.account.codesMade": "New recovery codes made; the old ones no longer work.",
   "security.dialog.cancel": "Cancel",
-  "security.dialog.close": "Close",
   "security.dialog.loading": "Loading…",
   "security.dialog.confirmFirst": "Confirm with your second factor first.",
   "security.dialog.confirmTitle": "Confirm with your second factor",

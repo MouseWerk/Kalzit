@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Button, buttonClass } from "../../components/Button";
+import { buttonClass } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
@@ -84,12 +84,7 @@ export function ResetSecondFactorDialog({
   }
   if (methodsOf(own.data).filter((m) => m !== "recovery").length === 0) {
     return (
-      <Dialog
-        open
-        title={title}
-        onClose={onClose}
-        footer={<Button onClick={onClose}>{t("security.dialog.close")}</Button>}
-      >
+      <Dialog open title={title} onClose={onClose}>
         <DialogText>{t("security.admin.ownMissing")}</DialogText>
         <Link
           to="/settings/$section"

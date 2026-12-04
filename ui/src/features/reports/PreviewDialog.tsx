@@ -56,7 +56,6 @@ export function PreviewDialog({
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>{t("admin.common.close")}</Button>
           {file === undefined || url === null ? null : (
             <>
               <Button onClick={() => saveFile(file)}>

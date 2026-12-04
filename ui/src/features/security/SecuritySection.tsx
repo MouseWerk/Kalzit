@@ -429,12 +429,7 @@ export function SecuritySection({ email }: { email: string }) {
           open
           title={t("security.dialog.lastTitle")}
           onClose={close}
-          footer={
-            <>
-              <Button onClick={close}>{t("security.dialog.close")}</Button>
-              <Button disabled>{t("security.dialog.lastRemove")}</Button>
-            </>
-          }
+          footer={<Button disabled>{t("security.dialog.lastRemove")}</Button>}
         >
           <DialogText>{t("security.dialog.lastText", { name: open.name })}</DialogText>
         </Dialog>

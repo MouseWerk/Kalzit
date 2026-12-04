@@ -440,7 +440,6 @@
   "alerting.badge.instanceFiring": "{who} = {value} ({condition}) seit {since}",
   "alerting.badge.history": "Verlauf",
   "alerting.badge.open": "Regel öffnen",
-  "alerting.badge.close": "Schließen",
   "alerting.badge.hint": "Grenze gestrichelt, Zeitraum mit Feuern als Fläche. Beides lässt sich im Panel-Menü ausblenden.",
   "alerting.badge.firedSpan": "{name} feuerte",
   "alerting.reason.alerts.datasource_not_opted_in": "Die Datenquelle ist nicht für Alerting freigegeben.",

@@ -6,7 +6,6 @@
   "analyses.stepsOne": "{count} Schritt",
   "analyses.stepsMany": "{count} Schritte",
   "analyses.dialog.cancel": "Abbrechen",
-  "analyses.dialog.close": "Schließen",
   "analyses.forbidden.title": "Keine gespeicherten Auswertungen für dich",
   "analyses.forbidden.text": "Deine Rolle darf keine Auswertungen lesen. Frag einen Admin der Organisation.",
   "analyses.place.top": "Organisation (oberste Ebene)",

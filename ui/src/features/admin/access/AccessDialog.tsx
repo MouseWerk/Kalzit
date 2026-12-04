@@ -179,7 +179,6 @@ export function AccessDialog({ open, onClose, resource, orgId }: AccessDialogPro
       wide
       title={t("admin.access.title", { name: resource.name })}
       onClose={onClose}
-      footer={<Button onClick={onClose}>{t("admin.common.close")}</Button>}
     >
       <DialogText>{t(`admin.access.lead.${resource.type}`)}</DialogText>
       <Notice inline notice={notice.notice} onDismiss={notice.clear} />

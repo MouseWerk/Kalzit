@@ -385,32 +385,32 @@ export function JsonModelDialog({
             : errorMessage(t, error),
       ),
   });
+  // Read only, the close button in the title line is the way out: no second Close below.
+  const actions = readOnly ? undefined : (
+    <>
+      <button type="button" className="button button--secondary" onClick={close}>
+        {t("dashboards.dialog.cancel")}
+      </button>
+      <button
+        type="button"
+        className="button button--primary"
+        disabled={check.isPending}
+        onClick={() => {
+          setProblem(null);
+          check.mutate();
+        }}
+      >
+        {t("dashboardTools.json.apply")}
+      </button>
+    </>
+  );
   return (
     <Dialog
       title={t("dashboardTools.json.title")}
       onClose={close}
       size="large"
       escapeKeepsInput={false}
-      actions={
-        <>
-          <button type="button" className="button button--secondary" onClick={close}>
-            {readOnly ? t("dashboards.dialog.close") : t("dashboards.dialog.cancel")}
-          </button>
-          {readOnly ? null : (
-            <button
-              type="button"
-              className="button button--primary"
-              disabled={check.isPending}
-              onClick={() => {
-                setProblem(null);
-                check.mutate();
-              }}
-            >
-              {t("dashboardTools.json.apply")}
-            </button>
-          )}
-        </>
-      }
+      {...(actions === undefined ? {} : { actions })}
     >
       <div className="field">
         <label className="field__label" htmlFor={id}>

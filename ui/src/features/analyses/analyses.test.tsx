@@ -365,11 +365,8 @@ describe("the list of saved analyses", () => {
     const refused = await screen.findByRole("dialog", { name: "Move to the trash?" });
     expect(within(refused).getByText(/stays while dashboards show it/)).toBeTruthy();
     expect(await within(refused).findByRole("link", { name: "Board one" })).toBeTruthy();
-    // The dialog's own close button and the one at its foot: either closes it.
-    const close = within(refused).getAllByRole("button", { name: "Close" }).at(-1);
-    if (close !== undefined) {
-      await user.click(close);
-    }
+    // One Close, in the title line.
+    await user.click(within(refused).getByRole("button", { name: "Close" }));
 
     await user.click(screen.getByRole("button", { name: "Actions for Customers" }));
     await user.click(screen.getByRole("menuitem", { name: "Move to trash" }));

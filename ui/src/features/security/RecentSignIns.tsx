@@ -223,7 +223,6 @@ export function UserSignInsDialog({
       wide
       title={t("security.signIns.adminTitle", { name: user.name })}
       onClose={onClose}
-      footer={<Button onClick={onClose}>{t("security.dialog.close")}</Button>}
     >
       <DialogText>{t("security.signIns.adminLead")}</DialogText>
       {list.items === undefined ? (

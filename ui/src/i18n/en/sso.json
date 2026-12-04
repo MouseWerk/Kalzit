@@ -88,7 +88,6 @@
   "sso.ldap.testFound": "Test person found: {login} · groups {groups} · {outcome}. Enter the password to also check the bind.",
   "sso.sync.open": "Sync…",
   "sso.sync.title": "Sync of {name}",
-  "sso.sync.close": "Close",
   "sso.sync.now": "Sync now",
   "sso.sync.running": "Syncing…",
   "sso.sync.scheduleDaily": "daily at {hour}:00, server time",

@@ -98,18 +98,7 @@ export function LdapSyncDialog({
   const last = data?.runs[0];
   return (
     <>
-      <Dialog
-        open
-        wide
-        title={t("sso.sync.title", { name })}
-        onClose={onClose}
-        footer={
-          <div className="sso-dialog__footer">
-            <span className="sso-dialog__spacer" />
-            <Button onClick={onClose}>{t("sso.sync.close")}</Button>
-          </div>
-        }
-      >
+      <Dialog open wide title={t("sso.sync.title", { name })} onClose={onClose}>
         {data === undefined ? (
           <LoadState error={sync.error} onRetry={() => void sync.refetch()} />
         ) : (

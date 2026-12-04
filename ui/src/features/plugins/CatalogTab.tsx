@@ -943,7 +943,6 @@ function DetailsDialog({
       footer={
         <div className="plugin-dialog__footer">
           <span className="plugin-dialog__spacer" />
-          <Button onClick={onClose}>{t("plugins.install.close")}</Button>
           {item.action === "install" || item.action === "update" ? (
             <Button variant="primary" disabled={expired} onClick={onInstall}>
               {item.action === "update"

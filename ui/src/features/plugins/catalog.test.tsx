@@ -6,16 +6,16 @@ import { CATALOG_AT, catalogItem } from "./test/fakeCatalog";
 import { fakePlugin } from "./test/fakePlugins";
 
 /**
- * The dialog's own Close button in its footer. The title line has a close button with the same
- * name; the footer's comes last.
+ * The dialog's Close button, in its title line. It is the only button of that name: the footer
+ * repeats no Close.
  */
-function footerClose(dialog: HTMLElement): HTMLElement {
+function titleClose(dialog: HTMLElement): HTMLElement {
   const buttons = within(dialog).getAllByRole("button", { name: "Close" });
-  const last = buttons.at(-1);
-  if (last === undefined || buttons.length !== 2) {
-    throw new Error(`expected the title's and the footer's Close, found ${buttons.length}`);
+  const only = buttons[0];
+  if (only === undefined || buttons.length !== 1) {
+    throw new Error(`expected one Close, in the title line, found ${buttons.length}`);
   }
-  return last;
+  return only;
 }
 
 const calls = (server: FakeServer, method: string, part: string) =>
@@ -149,7 +149,7 @@ describe("Plugins, catalog", () => {
     expect(within(details).getByText("trusted as Nordlicht Data GmbH")).toBeTruthy();
     expect(within(details).getByText("*.snowflakecomputing.com:443")).toBeTruthy();
     expect(within(details).getByText(/2\.4 MB from plugins\.kalzit\.dev/)).toBeTruthy();
-    await user.click(footerClose(details));
+    await user.click(titleClose(details));
 
     // Categories and search ask the server.
     await user.click(screen.getByRole("button", { name: /Panels/ }));
