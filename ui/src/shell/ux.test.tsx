@@ -205,14 +205,9 @@ describe("search with /", () => {
       "Ctrl",
       "K",
     ]);
-    // The tooltip is in the page only while it shows, above the page instead of inside the bar.
-    expect(document.querySelector(".tip")).toBeNull();
+    // No tooltip: the button already shows its name and keys, a tip only covered the page below.
     await user.hover(search);
-    expect(document.querySelector(".tip")?.textContent).toBe("SearchCtrl+Kor/");
-    expect(Array.from(document.querySelectorAll(".tip kbd")).map((key) => key.textContent)).toEqual(
-      ["Ctrl", "K", "/"],
-    );
-    expect(search.closest(".top-bar")?.querySelector(".tip")).toBeNull();
+    expect(document.querySelector(".tip")).toBeNull();
     await user.click(search);
     // The press takes it away: it would lie over the palette the press opened.
     expect(document.querySelector(".tip")).toBeNull();
