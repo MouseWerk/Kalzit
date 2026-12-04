@@ -999,7 +999,7 @@ async fn create_dashboard(
         summary["importedFrom"] = json!(imported.source);
         sqlx::query(
             "INSERT INTO dashboard_import_reports (dashboard_id, org_id, source, source_version, report, created_by, \
-             created_at, source_uid, file_uid) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+             created_at, source_uid, file_uid, file_uid_known) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1)",
         )
         .bind(&id)
         .bind(&ctx.org_id)
@@ -1149,9 +1149,10 @@ async fn import_grafana(
     let previous = previous_import(&state, &ctx, conversion.source_uid.as_deref()).await?;
     // A replacement takes the same Grafana dashboard again (owner decision D5): the file's uid is
     // the one the earlier import's file had, kept for `/d/<uid>` or not. An import without a uid
-    // is replaced only by a file without one, and the other way round.
+    // is replaced only by a file without one, and the other way round. An import whose file's uid
+    // is not known (made before Kalzit kept it) is replaced as before, by naming it.
     let file_uid = conversion.source_uid.as_deref().map(str::trim).filter(|uid| !uid.is_empty());
-    if let Some((row, imported_uid)) = &replacing
+    if let Some((row, ImportedFileUid::Known(imported_uid))) = &replacing
         && file_uid != imported_uid.as_deref()
     {
         let why = match (imported_uid, file_uid) {
@@ -1258,25 +1259,26 @@ async fn previous_import(state: &AppState, ctx: &OrgCtx, uid: Option<&str>) -> A
 
 /// The dashboard an import replaces, checked before anything is converted: `dashboards:write` on
 /// it, not managed by files, not in the trash, made by an import, and still at the version the
-/// caller saw. Answers it with the uid of the Grafana file that import read, if it had one.
+/// caller saw. Answers it with the uid of the Grafana file that import read.
 async fn replace_target(
     state: &AppState,
     ctx: &OrgCtx,
     id: &str,
     seen_version: Option<i64>,
-) -> ApiResult<(DashboardRow, Option<String>)> {
+) -> ApiResult<(DashboardRow, ImportedFileUid)> {
     let row = load(state, ctx, id, Permission::DashboardsWrite).await?;
     provisioning::ensure_editable(&state.db, &ctx.org_id, ResourceKind::Dashboard, id).await?;
     if row.deleted_at.is_some() {
         return Err(conflict("the dashboard is in the trash; restore it first"));
     }
-    let was_imported: Option<(Option<String>,)> =
-        sqlx::query_as("SELECT file_uid FROM dashboard_import_reports WHERE org_id = $1 AND dashboard_id = $2")
-            .bind(&ctx.org_id)
-            .bind(id)
-            .fetch_optional(&state.db)
-            .await?;
-    let Some((file_uid,)) = was_imported else {
+    let was_imported: Option<(Option<String>, i64)> = sqlx::query_as(
+        "SELECT file_uid, file_uid_known FROM dashboard_import_reports WHERE org_id = $1 AND dashboard_id = $2",
+    )
+    .bind(&ctx.org_id)
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some((file_uid, known)) = was_imported else {
         return Err(ApiError::validation("replace: the dashboard was not made by an import")
             .with_field("replace")
             .because("dashboards.import_replace_invalid"));
@@ -1284,7 +1286,61 @@ async fn replace_target(
     if seen_version.is_some_and(|v| v != row.version) {
         return Err(ApiError::version_conflict(json!(pool_view(state, ctx, row).await?)));
     }
-    Ok((row, file_uid.map(|uid| uid.trim().to_string()).filter(|uid| !uid.is_empty())))
+    let file_uid = match known {
+        0 => ImportedFileUid::Unknown,
+        _ => ImportedFileUid::Known(file_uid.map(|uid| uid.trim().to_string()).filter(|uid| !uid.is_empty())),
+    };
+    Ok((row, file_uid))
+}
+
+/// The uid of the Grafana file an import read.
+enum ImportedFileUid {
+    /// The file's uid, `None` for a file without one.
+    Known(Option<String>),
+    /// An import from before Kalzit kept the file's uid (0.8.3 and older) whose uid neither the
+    /// kept `/d/<uid>` nor its report tells (`backfill_import_file_uids`). Naming the dashboard
+    /// replaces it as before; the rights, version and public link checks still apply.
+    Unknown,
+}
+
+/// Fills in the file's uid of imports made before Kalzit kept it: the uid kept for `/d/<uid>`
+/// (migration 0060) or, when the import could not keep it, the one its report names in the
+/// `uid_not_kept` note. Runs at startup, after the migrations; rows it cannot resolve stay
+/// unknown. Idempotent, so servers that run it at the same time write the same values.
+pub async fn backfill_import_file_uids(db: &sqlx::AnyPool) -> anyhow::Result<()> {
+    use anyhow::Context as _;
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT dashboard_id, report FROM dashboard_import_reports \
+         WHERE file_uid_known = 0 AND report LIKE '%uid_not_kept%'",
+    )
+    .fetch_all(db)
+    .await
+    .context("reading imports without the file's uid")?;
+    for (id, report) in rows {
+        let Some(uid) = uid_not_kept(&report) else { continue };
+        sqlx::query(
+            "UPDATE dashboard_import_reports SET file_uid = $1, file_uid_known = 1 \
+             WHERE dashboard_id = $2 AND file_uid_known = 0",
+        )
+        .bind(uid)
+        .bind(&id)
+        .execute(db)
+        .await
+        .context("filling in the file's uid of an import")?;
+    }
+    Ok(())
+}
+
+/// The uid a stored import report names in its `uid_not_kept` note.
+fn uid_not_kept(report: &str) -> Option<String> {
+    let report: Value = serde_json::from_str(report).ok()?;
+    let notes = report["items"].as_array()?.iter().filter_map(|item| item["notes"].as_array()).flatten();
+    notes
+        .filter(|note| note["code"] == "uid_not_kept")
+        .find_map(|note| note["params"]["uid"].as_str())
+        .map(str::trim)
+        .filter(|uid| !uid.is_empty())
+        .map(String::from)
 }
 
 /// Saves an import as a new version of an earlier import (owner decision D5), with the checks of
@@ -1564,7 +1620,7 @@ async fn write_version(
         summary["importedFrom"] = json!(imported.source);
         sqlx::query(
             "UPDATE dashboard_import_reports SET source = $1, source_version = $2, report = $3, created_by = $4, \
-             created_at = $5, source_uid = $6, file_uid = $7 WHERE org_id = $8 AND dashboard_id = $9",
+             created_at = $5, source_uid = $6, file_uid = $7, file_uid_known = 1 WHERE org_id = $8 AND dashboard_id = $9",
         )
         .bind(imported.source)
         .bind(imported.source_version)

@@ -1396,6 +1396,110 @@ async fn a_replace_takes_only_a_file_with_the_same_uid() {
     t.finish().await;
 }
 
+/// Imports from before Kalzit kept the file's uid: one whose uid was not kept for `/d/<uid>`
+/// (0.8.1 to 0.8.3) gets it back from its report's `uid_not_kept` note at startup and is found
+/// and guarded like a new import; one from before 0.8.1, whose uid nothing tells, is replaced by
+/// naming it, as before, and keeps the uid of the file that replaced it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn imports_from_before_the_file_uid_was_kept_can_be_replaced() {
+    let mut t = TestApp::new().await;
+    let admin = t.token("ci", "admin").await;
+    let files = t.files();
+    let applied = t.apply(&admin, &files, json!({})).await;
+    assert_eq!(applied.status, StatusCode::OK, "{}", applied.body);
+    let ds = t.ok(&Who::Owner, Method::GET, "/datasources", None).await["items"][0]["id"].as_str().unwrap().to_string();
+    let import = |uid: &str, extra: Value| {
+        let mut dashboard = fixture("modern.json");
+        dashboard["uid"] = json!(uid);
+        json!({ "dashboard": dashboard, "datasources": { "${DS_LAGER}": ds } }).merge(&extra)
+    };
+    // As stored before 0060: no file uid, and no `/d/<uid>` either.
+    let forget = "UPDATE dashboard_import_reports SET source_uid = NULL, file_uid = NULL, file_uid_known = 0 \
+                  WHERE dashboard_id = $1";
+
+    // 0.8.1 to 0.8.3: the uid was not kept, the report says which it was.
+    let saved =
+        t.ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(import("lager-board", json!({})))).await;
+    assert!(saved["report"].to_string().contains("uid_not_kept"), "{}", saved["report"]);
+    let not_kept = saved["dashboard"]["id"].as_str().unwrap().to_string();
+    sqlx::query(forget).bind(&not_kept).execute(&t.state.db).await.unwrap();
+    // Before 0.8.1: no uid anywhere.
+    let saved = t.ok(&Who::Owner, Method::POST, "/dashboards/import/grafana", Some(import("alt", json!({})))).await;
+    let old = saved["dashboard"]["id"].as_str().unwrap().to_string();
+    sqlx::query(forget).bind(&old).execute(&t.state.db).await.unwrap();
+
+    kalzit::routes::dashboards::backfill_import_file_uids(&t.state.db).await.unwrap();
+    let mut stored: Vec<(String, Option<String>, i64)> =
+        sqlx::query_as("SELECT dashboard_id, file_uid, file_uid_known FROM dashboard_import_reports")
+            .fetch_all(&t.state.db)
+            .await
+            .unwrap();
+    stored.sort();
+    let mut expected = vec![(not_kept.clone(), Some("lager-board".to_string()), 1), (old.clone(), None, 0)];
+    expected.sort();
+    assert_eq!(stored, expected);
+
+    // The backfilled import is found again and guarded by its uid.
+    let dry = t
+        .ok(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import("lager-board", json!({ "dryRun": true }))),
+        )
+        .await;
+    assert_eq!(dry["previous"]["dashboardId"], not_kept.as_str());
+    let r = t
+        .call(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import("anders", json!({ "replace": not_kept }))),
+        )
+        .await;
+    assert_eq!(r.reason(), "dashboards.import_replace_other", "{}", r.body);
+    let replaced = t
+        .ok(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import("lager-board", json!({ "replace": not_kept }))),
+        )
+        .await;
+    assert_eq!(replaced["dashboard"]["version"], 2);
+
+    // The import from before 0.8.1 is replaced by naming it, with the version check as ever.
+    let r = t
+        .call(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import("lager-im-blick", json!({ "replace": old, "replaceVersion": 7 }))),
+        )
+        .await;
+    assert_eq!(r.body["error"]["code"], "version_conflict", "{}", r.body);
+    let replaced = t
+        .ok(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import("lager-im-blick", json!({ "replace": old }))),
+        )
+        .await;
+    assert_eq!(replaced["dashboard"]["version"], 2);
+    // From then on it knows the file's uid.
+    let r = t
+        .call(
+            &Who::Owner,
+            Method::POST,
+            "/dashboards/import/grafana",
+            Some(import("anders", json!({ "replace": old }))),
+        )
+        .await;
+    assert_eq!(r.reason(), "dashboards.import_replace_other", "{}", r.body);
+    t.finish().await;
+}
+
 /// An import with active public links is replaced only by people who hold `dashboards:public`
 /// (owner decision D1): the dry run says it cannot be replaced, and the replace is refused.
 #[tokio::test]

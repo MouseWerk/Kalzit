@@ -110,7 +110,9 @@ interface GrafanaImportRequest {
   converted, for a dry run too; a file of another Grafana dashboard is refused
   (`dashboards.import_replace_other`): the file's `uid` must be the one the earlier import read,
   also when that import could not keep it for `/d/<uid>`, and a file without a `uid` replaces
-  only an import without one. With `replaceVersion` a dashboard saved since answers
+  only an import without one. Imports made before 0.8.4 whose file's `uid` neither their kept
+  address nor their report tells are replaced by naming them, with all other checks. With
+  `replaceVersion` a dashboard saved since answers
   `409 version_conflict`. `canReplace` is false when the caller lacks `dashboards:write` on it,
   files manage it, or it has active public links and the caller lacks `dashboards:public`.
 - A skipped panel leaves a text panel in its place, written from `placeholder` (English when

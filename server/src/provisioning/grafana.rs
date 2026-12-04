@@ -679,7 +679,8 @@ fn prefix_of(sql: &str) -> &str {
 /// with such a variable becomes a list test (`IN ($channel)`, `NOT IN` for `<>` and `!=`), which
 /// is the same for one value; each rewrite adds a note. Literals and comments are left alone, and
 /// so is a variable that is part of a longer expression (`= $x || 'a'`). In SQL Server a select
-/// list's `name = $x` names a column, so there the select list stays as it is.
+/// list's `name = $x` names a column, so there `=` at the list's own level stays as it is
+/// (a comparison inside a subquery or a function call in the list is still rewritten).
 fn list_comparisons(sql: &str, kind: &str, lists: &BTreeSet<String>, notes: &mut Vec<ImportNote>) -> String {
     if lists.is_empty() {
         return sql.to_string();
@@ -687,8 +688,10 @@ fn list_comparisons(sql: &str, kind: &str, lists: &BTreeSet<String>, notes: &mut
     let mut out = String::with_capacity(sql.len() + 16);
     let mut rewritten = BTreeSet::new();
     let mut after_comment = false;
-    // SQL Server: the end of the select list being read (its top-level FROM).
-    let mut select_list_end = 0;
+    // SQL Server: the select lists being read, each with its end (its top-level FROM) and its
+    // parenthesis depth; and the depth here.
+    let mut select_lists: Vec<(usize, i32)> = Vec::new();
+    let mut depth = 0i32;
     let lower = sql.to_ascii_lowercase();
     let bytes = sql.as_bytes();
     let mut i = 0;
@@ -715,8 +718,10 @@ fn list_comparisons(sql: &str, kind: &str, lists: &BTreeSet<String>, notes: &mut
             && !lower[i + 6..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
         {
             let end = i + 6 + top_level_from(&lower[i + 6..]).unwrap_or(sql.len() - i - 6);
-            select_list_end = select_list_end.max(end);
+            select_lists.push((end, depth));
         }
+        select_lists.retain(|(end, _)| i < *end);
+        let alias_place = select_lists.last().is_some_and(|(_, at)| *at == depth);
         if let Some(n) = skip {
             // An operator before a comment is not this variable's: `-- a =` then `$x`.
             after_comment = !matches!(bytes[i], b'\'' | b'"' | b'`');
@@ -727,7 +732,6 @@ fn list_comparisons(sql: &str, kind: &str, lists: &BTreeSet<String>, notes: &mut
         if let Some((name, len)) = variable_at(rest)
             && lists.contains(name)
             && !after_comment
-            && i >= select_list_end
         {
             let reference = &rest[..len];
             let after = rest[len..].trim_start();
@@ -736,7 +740,9 @@ fn list_comparisons(sql: &str, kind: &str, lists: &BTreeSet<String>, notes: &mut
             let negated = before.ends_with("<>") || before.ends_with("!=");
             let equal =
                 !negated && before.ends_with('=') && !before[..before.len() - 1].ends_with(['<', '>', '!', ':', '=']);
-            if alone && (negated || equal) {
+            // SQL Server: `name = $x` in the select list's own level is an alias.
+            let alias = equal && alias_place;
+            if alone && (negated || equal) && !alias {
                 let keep = before.len() - if negated { 2 } else { 1 };
                 out.truncate(keep);
                 let trimmed = out.trim_end().len();
@@ -752,6 +758,11 @@ fn list_comparisons(sql: &str, kind: &str, lists: &BTreeSet<String>, notes: &mut
         let ch = rest.chars().next().expect("on a char boundary");
         if !ch.is_whitespace() {
             after_comment = false;
+        }
+        match ch {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
         }
         out.push(ch);
         i += ch.len_utf8();
@@ -2980,23 +2991,53 @@ fn select_names(sql: &str) -> Vec<String> {
     names
 }
 
-/// The index of the `from` that ends a select list, outside parentheses.
+/// The index of the `from` that ends a select list, outside parentheses, quotes (`'..'`, `".."`,
+/// `` `..` ``, `[..]`) and comments; or of the `)` that closes the parenthesis the list stands in
+/// (a subquery without FROM).
 fn top_level_from(lower: &str) -> Option<usize> {
     let mut depth = 0i32;
     let bytes = lower.as_bytes();
-    for (i, c) in lower.char_indices() {
-        match c {
-            '(' => depth += 1,
-            ')' => depth -= 1,
-            'f' if depth == 0
-                && lower[i..].starts_with("from")
-                && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric())
-                && lower[i + 4..].starts_with(|c: char| !c.is_ascii_alphanumeric() && c != '_') =>
+    let mut i = 0;
+    while i < lower.len() {
+        let rest = &lower[i..];
+        let closing = match bytes[i] {
+            b'\'' => Some('\''),
+            b'"' => Some('"'),
+            b'`' => Some('`'),
+            b'[' => Some(']'),
+            _ => None,
+        };
+        if let Some(close) = closing {
+            // A doubled quote inside is read as two literals side by side, which skips the same.
+            i += 1 + rest[1..].find(close).map_or(rest.len() - 1, |p| p + 1);
+            continue;
+        }
+        if rest.starts_with("--") {
+            i += rest.find('\n').unwrap_or(rest.len());
+            continue;
+        }
+        if let Some(body) = rest.strip_prefix("/*") {
+            i += body.find("*/").map_or(rest.len(), |p| p + 4);
+            continue;
+        }
+        match bytes[i] {
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth < 0 {
+                    return Some(i);
+                }
+            }
+            b'f' if depth == 0
+                && rest.starts_with("from")
+                && (i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_'))
+                && !rest[4..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_') =>
             {
                 return Some(i);
             }
             _ => {}
         }
+        i += rest.chars().next().map_or(1, char::len_utf8);
     }
     None
 }
@@ -4847,6 +4888,28 @@ mod tests {
         assert_eq!(
             run("SELECT a FROM t WHERE b IN (SELECT x = $channel FROM u) AND c = $channel", "mssql"),
             "SELECT a FROM t WHERE b IN (SELECT x = $channel FROM u) AND c IN ($channel)"
+        );
+        // A `from` in a literal, a bracketed name or a comment does not end the list.
+        for same in [
+            "SELECT 'from' AS k, label = $channel FROM t",
+            "SELECT [from] = 1, label = $channel FROM t",
+            "SELECT /* from */ label = $channel -- from\n FROM t",
+        ] {
+            assert_eq!(run(same, "mssql"), same, "{same}");
+        }
+        // A comparison inside a scalar subquery or a call in the list is one.
+        assert_eq!(
+            run("SELECT (SELECT max(v) FROM u WHERE c = $channel) AS m FROM t", "mssql"),
+            "SELECT (SELECT max(v) FROM u WHERE c IN ($channel)) AS m FROM t"
+        );
+        assert_eq!(
+            run("SELECT n = sum(CASE WHEN c = $channel THEN 1 END) FROM t", "mssql"),
+            "SELECT n = sum(CASE WHEN c IN ($channel) THEN 1 END) FROM t"
+        );
+        // A subquery without FROM ends at its parenthesis.
+        assert_eq!(
+            run("SELECT a FROM t WHERE b = (SELECT 1) AND c = $channel", "mssql"),
+            "SELECT a FROM t WHERE b = (SELECT 1) AND c IN ($channel)"
         );
         // Other engines read `=` in a select list as a comparison.
         assert_eq!(run("SELECT label = $channel FROM t", "postgres"), "SELECT label IN ($channel) FROM t");
