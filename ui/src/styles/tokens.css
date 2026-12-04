@@ -36,6 +36,14 @@
      * never the browser's own grey, which falls below 4.5:1 on the dark and the sunken surfaces.
      */
     --text-placeholder: var(--text-muted);
+    /*
+     * The plate behind an uploaded logo that would vanish on its tile (appearance.css): the
+     * raised surface of the other scheme, so a near-black mark stays visible in dark and a
+     * near-white one in light.
+     * They resolve on <html>, so they follow its data-light / data-dark theme variant.
+     */
+    --logo-plate-light: var(--light-bg-raised);
+    --logo-plate-dark: var(--dark-bg-raised);
 
     /*
      * Accent: sunstone, the warm copper of calcite in low light. Primary actions and links only,
@@ -147,6 +155,11 @@
     /* The outer corners of a control inside a bordered group of medium radius. */
     --radius-md-inner: calc(var(--radius-md) - var(--border-width));
     --radius-lg: 12px;
+    /*
+     * The outer corners of a row inside a bordered card or list of large radius: its fill meets
+     * the border's inner edge, with no sliver of the card between them.
+     */
+    --radius-lg-inner: calc(var(--radius-lg) - var(--border-width));
     --radius-pill: 999px;
 
     /* Layers, lowest first. Below: under the content of its own element (a key cap's surface). */

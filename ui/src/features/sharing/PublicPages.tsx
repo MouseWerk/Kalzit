@@ -74,7 +74,7 @@ function Shell({
     <div className="share-page">
       <header className="share-page__top">
         <div className="share-page__brand">
-          <span className="share-page__mark">
+          <span className="share-page__mark brand-tile">
             <BrandMark />
           </span>
           <h1 className="share-page__title truncate" title={title}>
@@ -104,7 +104,7 @@ export function Unavailable() {
   return (
     <main className="status-page share-unavailable">
       <div className="status-page__body">
-        <span className="status-page__mark">
+        <span className="status-page__mark brand-tile">
           <BrandMark />
         </span>
         <span className="share-unavailable__product">{productName}</span>
@@ -132,7 +132,7 @@ function Busy({ onRetry }: { onRetry: () => void }) {
   return (
     <main className="status-page">
       <div className="status-page__body" role="alert">
-        <span className="status-page__mark">
+        <span className="status-page__mark brand-tile">
           <BrandMark />
         </span>
         <h1>{t("sharing.viewer.busy")}</h1>
