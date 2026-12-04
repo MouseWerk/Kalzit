@@ -626,9 +626,10 @@ second factor confirmed in the session within the last 10 minutes (`POST /me/sec
 so a stolen session cannot make a server admin of its own: `403 confirmation_required`, reason
 `server_admin.fresh_confirmation`, param `maxAgeMinutes`. An admin without a second factor sets
 one up first (`403 forbidden`, reason `second_factor.admin_needs_factor`, param `setupPath`).
-Resetting another person's second factor needs the same (see "Second factor"). The flag is checked
-again in the saving transaction: a request that did not confirm because the flag was not going to
-change is refused when it changed meanwhile.
+Resetting another person's second factor needs the admin's own factor confirmed within 5 minutes
+(plain `403 confirmation_required`, see "Second factor"). The flag is checked again in the
+saving transaction: a request that did not confirm because the flag was not going to change is
+refused when it changed meanwhile.
 
 ### Server admins in every organization
 
