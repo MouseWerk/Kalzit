@@ -1,0 +1,34 @@
+/*
+ * Badges (Badge.tsx): a short word or count in a pill, never a colored frame. The one place
+ * their look is defined (kit.test.ts, "keeps the kit in its own files").
+ */
+@layer components {
+  .badge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-px) var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
+    color: var(--text);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    white-space: nowrap;
+  }
+
+  /* A count or a state that is not the point of the row: muted, regular weight. */
+  .badge.badge--quiet {
+    color: var(--text-muted);
+    font-weight: var(--font-weight-regular);
+  }
+
+  /* A state on a card's title line (the second factor's "Aktiv"): framed, on the surface. */
+  .badge.badge--outlined {
+    padding: var(--space-half) var(--space-2);
+    border: var(--border-width) solid var(--border);
+    background: var(--bg-surface);
+    color: var(--text-muted);
+    font-weight: var(--font-weight-regular);
+  }
+}

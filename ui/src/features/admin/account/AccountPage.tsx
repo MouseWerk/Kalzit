@@ -4,6 +4,10 @@ import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { meQuery, type OrgMembership } from "../../../api/auth";
 import { isApiError } from "../../../api/client";
 import { MIN_PASSWORD_LENGTH, trimWhitespace } from "../../../auth/validation";
+import { Badge } from "../../../components/Badge";
+import { Button } from "../../../components/Button";
+import { Field } from "../../../components/Field";
+import { List, Row, useRowKeys } from "../../../components/List";
 import { Page } from "../../../components/Page";
 import { TextField } from "../../../components/TextField";
 import { useI18n } from "../../../i18n/i18n";
@@ -32,7 +36,6 @@ import { ConfirmDialog } from "../components/Dialog";
 import { formatDateTime } from "../components/format";
 import { usePagedList } from "../components/lists";
 import { Notice, useNotice } from "../components/Notice";
-import { useRowKeys } from "../components/rows";
 import { LoadState } from "../components/Section";
 import { errorText } from "../errors";
 import { nameMessage, newPasswordMessage } from "../validation";
@@ -146,11 +149,9 @@ function ProfileSection() {
           }}
           error={error}
         />
-        <div className="field">
-          <span className="field__label">{t("admin.account.email")}</span>
+        <Field label={t("admin.account.email")} hint={t("admin.account.emailHint")} readOnlyValue>
           <span>{me.email}</span>
-          <span className="field__hint">{t("admin.account.emailHint")}</span>
-        </div>
+        </Field>
         {me.emailConfirmed === false ? <EmailConfirmation email={me.email} /> : null}
       </div>
     </AccountSection>
@@ -275,9 +276,9 @@ function PasswordSection() {
           error={errors.confirm}
         />
         <div className="form__actions">
-          <button type="submit" className="button button--primary" aria-disabled={change.isPending}>
+          <Button type="submit" variant="primary" loading={change.isPending}>
             {t("admin.account.changePassword")}
-          </button>
+          </Button>
         </div>
       </form>
       {confirming && security.data !== undefined ? (
@@ -337,31 +338,25 @@ function SessionsSection() {
       {sessions.items === undefined ? (
         <LoadState error={sessions.query.error} onRetry={() => void sessions.query.refetch()} />
       ) : (
-        <ul className="admin-list" aria-label={t("admin.account.sessions")} {...keys.listProps}>
+        <List label={t("admin.account.sessions")} {...keys.listProps}>
           {list.map((session, index) => {
             const created = formatDateTime(session.createdAt, language, timeZone);
             return (
-              <li key={session.id} className="admin-row" {...keys.rowProps(index)}>
-                <div className="admin-row__main">
-                  <span className="admin-row__title">
-                    {t("admin.account.sessionCreated", { date: created })}
-                  </span>
-                  <span className="admin-row__meta">
-                    {t("admin.account.sessionTimes", {
-                      seen: formatDateTime(session.lastSeenAt, language, timeZone),
-                      expires: formatDateTime(session.expiresAt, language, timeZone),
-                    })}
-                  </span>
-                </div>
-                <div className="admin-row__actions">
-                  {session.current ? (
-                    <span className="admin-badge">{t("admin.account.thisBrowser")}</span>
+              <Row
+                key={session.id}
+                {...keys.rowProps(index)}
+                title={t("admin.account.sessionCreated", { date: created })}
+                meta={t("admin.account.sessionTimes", {
+                  seen: formatDateTime(session.lastSeenAt, language, timeZone),
+                  expires: formatDateTime(session.expiresAt, language, timeZone),
+                })}
+                actions={
+                  session.current ? (
+                    <Badge>{t("admin.account.thisBrowser")}</Badge>
                   ) : (
-                    <button
-                      type="button"
-                      className="button button--secondary"
+                    <Button
                       aria-label={t("admin.account.revokeNamed", { date: created })}
-                      aria-disabled={revoke.isPending}
+                      loading={revoke.isPending}
                       onClick={() => {
                         if (!revoke.isPending) {
                           revoke.mutate(session);
@@ -369,31 +364,27 @@ function SessionsSection() {
                       }}
                     >
                       {t("admin.account.revoke")}
-                    </button>
-                  )}
-                </div>
-              </li>
+                    </Button>
+                  )
+                }
+              />
             );
           })}
-        </ul>
+        </List>
       )}
       {sessions.hasMore ? (
-        <button type="button" className="button button--secondary" onClick={sessions.loadMore}>
-          {t("admin.common.showMore")}
-        </button>
+        <Button onClick={sessions.loadMore}>{t("admin.common.showMore")}</Button>
       ) : null}
       {others.length === 0 ? null : (
         <div className="form__actions">
-          <button
-            type="button"
-            className="button button--secondary"
+          <Button
             onClick={() => {
               revokeOthers.reset();
               setConfirming(true);
             }}
           >
             {t("admin.account.revokeOthers")}
-          </button>
+          </Button>
         </div>
       )}
       <ConfirmDialog
@@ -454,17 +445,15 @@ function OrganizationsSection() {
       lead={t("admin.account.orgsLead")}
     >
       <Notice notice={notice.notice} onDismiss={notice.clear} />
-      <ul className="admin-list" aria-label={t("admin.account.orgs")} {...keys.listProps}>
+      <List label={t("admin.account.orgs")} {...keys.listProps}>
         {me.orgs.map((org, index) => (
-          <li key={org.id} className="admin-row" {...keys.rowProps(index)}>
-            <div className="admin-row__main">
-              <span className="admin-row__title">{org.name}</span>
-              <span className="admin-row__meta">{roleLabel(t, org.role, undefined)}</span>
-            </div>
-            <div className="admin-row__actions">
-              <button
-                type="button"
-                className="button button--secondary"
+          <Row
+            key={org.id}
+            {...keys.rowProps(index)}
+            title={org.name}
+            meta={roleLabel(t, org.role, undefined)}
+            actions={
+              <Button
                 aria-label={t("admin.account.orgLeaveNamed", { name: org.name })}
                 onClick={() => {
                   leave.reset();
@@ -472,11 +461,11 @@ function OrganizationsSection() {
                 }}
               >
                 {t("admin.account.orgLeave")}
-              </button>
-            </div>
-          </li>
+              </Button>
+            }
+          />
         ))}
-      </ul>
+      </List>
       <ConfirmDialog
         open={leaving !== null}
         title={t("admin.account.orgLeaveTitle")}
@@ -516,20 +505,19 @@ function TeamsSection() {
       {teams.length === 0 ? (
         <p className="admin-empty">{t("admin.account.noTeams", { org: org.name })}</p>
       ) : (
-        <ul className="admin-list" aria-label={t("admin.account.teams")}>
+        <List label={t("admin.account.teams")}>
           {teams.map((team) => (
-            <li key={team.id} className="admin-row">
-              <div className="admin-row__main">
-                <span className="admin-row__title">{team.name}</span>
-                <span className="admin-row__meta">
-                  {team.maintainer
-                    ? t("admin.teams.teamRole.maintainer")
-                    : t("admin.teams.teamRole.member")}
-                </span>
-              </div>
-            </li>
+            <Row
+              key={team.id}
+              title={team.name}
+              meta={
+                team.maintainer
+                  ? t("admin.teams.teamRole.maintainer")
+                  : t("admin.teams.teamRole.member")
+              }
+            />
           ))}
-        </ul>
+        </List>
       )}
     </AccountSection>
   );

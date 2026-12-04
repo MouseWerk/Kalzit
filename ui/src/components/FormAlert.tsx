@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Icon } from "./Icon";
+import { Notice } from "./Notice";
 
 /**
  * The form-level error region. The live region stays mounted (and in the accessibility tree) while
@@ -14,12 +14,7 @@ export function FormAlert({ children, className }: { children?: ReactNode; class
       role="alert"
       aria-atomic="true"
     >
-      {empty ? null : (
-        <div className="notice notice--danger">
-          <Icon name="alert" />
-          <div>{children}</div>
-        </div>
-      )}
+      {empty ? null : <Notice tone="danger">{children}</Notice>}
     </div>
   );
 }

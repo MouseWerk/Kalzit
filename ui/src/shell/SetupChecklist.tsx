@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
+import { buttonClass } from "../components/Button";
 import { Icon } from "../components/Icon";
 import { useI18n } from "../i18n/i18n";
 import { dismissSetup, isSetupDismissed, useSetupSteps } from "./setupSteps";
@@ -84,7 +85,7 @@ export function SetupChecklist({
       <Link
         to={next.to}
         search={next.search ?? {}}
-        className="button button--secondary setup__action"
+        className={buttonClass({ className: "setup__action" })}
       >
         {t(next.action)}
       </Link>

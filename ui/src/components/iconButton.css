@@ -54,42 +54,7 @@
     color: var(--text-muted);
   }
 
-  .toolbar-menu__check {
-    display: inline-flex;
-    flex: none;
-    width: var(--icon-size);
-  }
-
-  .toolbar-menu__label {
-    flex: 1;
-  }
-
-  /* A second line under an entry's label, saying what it does. */
-  .toolbar-menu__description {
-    display: block;
-    color: var(--text-muted);
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-regular);
-  }
-
-  .toolbar-menu__key {
-    margin-inline-start: auto;
-  }
-
-  .toolbar-menu__note {
-    color: var(--text-muted);
-    font-size: var(--font-size-xs);
-  }
-
-  .toolbar-menu__item--danger {
-    color: var(--danger-text);
-  }
-
-  .toolbar-menu__separator {
-    margin: var(--space-1) 0;
-    border: 0;
-    border-block-start: var(--border-width) solid var(--border);
-  }
+  /* The items of a toolbar menu are the kit's menu items (menu.css). */
 
   /*
    * Tooltips (WithTooltip): under the control, its right edge on the control's, shown on hover

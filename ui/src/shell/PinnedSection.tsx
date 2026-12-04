@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Field, Input } from "../components/Field";
 import { Icon } from "../components/Icon";
+import { Menu, MenuItem } from "../components/Menu";
 import { useEllipsisTitle } from "../components/useEllipsisTitle";
 import { Dialog } from "../features/dashboards/ui/Dialog";
 import { useI18n } from "../i18n/i18n";
@@ -226,54 +228,38 @@ function PinnedEntry({
         </button>
         {open
           ? createPortal(
-              <div
+              <Menu
                 ref={menu.menuRef}
                 id={menu.menuId}
-                role="menu"
-                aria-label={t("shell.pins.actionsNamed", { name: entry.title })}
-                className="menu toolbar-menu__list"
+                label={t("shell.pins.actionsNamed", { name: entry.title })}
+                className="toolbar-menu__list"
                 onKeyDown={onMenuKeyDown}
                 // A click in the menu is the menu's, not a click outside that closes it.
                 onPointerDown={(event) => event.stopPropagation()}
               >
                 {first ? null : (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    tabIndex={-1}
-                    className="menu__item"
+                  <MenuItem
+                    icon="arrowUp"
+                    label={t("shell.pins.up")}
                     disabled={busy}
-                    onClick={() => choose(onUp)}
-                  >
-                    <Icon name="arrowUp" />
-                    {t("shell.pins.up")}
-                  </button>
+                    onSelect={() => choose(onUp)}
+                  />
                 )}
                 {last ? null : (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    tabIndex={-1}
-                    className="menu__item"
+                  <MenuItem
+                    icon="arrowDown"
+                    label={t("shell.pins.down")}
                     disabled={busy}
-                    onClick={() => choose(onDown)}
-                  >
-                    <Icon name="arrowDown" />
-                    {t("shell.pins.down")}
-                  </button>
+                    onSelect={() => choose(onDown)}
+                  />
                 )}
-                <button
-                  type="button"
-                  role="menuitem"
-                  tabIndex={-1}
-                  className="menu__item"
+                <MenuItem
+                  icon="close"
+                  label={t("shell.pins.unpin")}
                   disabled={busy}
-                  onClick={() => choose(onUnpin, false)}
-                >
-                  <Icon name="close" />
-                  {t("shell.pins.unpin")}
-                </button>
-              </div>,
+                  onSelect={() => choose(onUnpin, false)}
+                />
+              </Menu>,
               document.body,
             )
           : null}
@@ -310,19 +296,14 @@ function PinPicker({
   const hits = (results.data?.items ?? []).filter((hit) => !pinnedIds.has(hit.id));
   return (
     <Dialog title={t("shell.pins.pickTitle")} onClose={onClose}>
-      <div className="field">
-        <label className="field__label" htmlFor={`${id}-q`}>
-          {t("shell.pins.search")}
-        </label>
-        <input
-          id={`${id}-q`}
+      <Field label={t("shell.pins.search")} id={`${id}-q`}>
+        <Input
           data-autofocus
           type="search"
-          className="input"
           value={q}
           onChange={(event) => setQ(event.currentTarget.value)}
         />
-      </div>
+      </Field>
       {results.isPending ? (
         <p className="loading">{t("common.loading")}</p>
       ) : hits.length === 0 ? (

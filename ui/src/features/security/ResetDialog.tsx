@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { Button, buttonClass } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
@@ -87,17 +88,13 @@ export function ResetSecondFactorDialog({
         open
         title={title}
         onClose={onClose}
-        footer={
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("security.dialog.close")}
-          </button>
-        }
+        footer={<Button onClick={onClose}>{t("security.dialog.close")}</Button>}
       >
         <p className="admin-dialog__text">{t("security.admin.ownMissing")}</p>
         <Link
           to="/settings/$section"
           params={{ section: "account-security" }}
-          className="button button--secondary"
+          className={buttonClass()}
         >
           {t("security.account.setUp")}
         </Link>

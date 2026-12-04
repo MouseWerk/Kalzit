@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
 import { trimWhitespace } from "../../../auth/validation";
+import { Button } from "../../../components/Button";
 import { TextField } from "../../../components/TextField";
 import { useI18n } from "../../../i18n/i18n";
 import { type ErrorTexts, errorText } from "../errors";
@@ -96,12 +97,10 @@ export function NameDialog({
           </p>
         )}
         <div className="admin-dialog__footer">
-          <button type="button" className="button button--secondary" onClick={close}>
-            {t("admin.common.cancel")}
-          </button>
-          <button type="submit" className="button button--primary" aria-disabled={save.isPending}>
+          <Button onClick={close}>{t("admin.common.cancel")}</Button>
+          <Button type="submit" variant="primary" aria-disabled={save.isPending}>
             {submitLabel}
-          </button>
+          </Button>
         </div>
       </form>
     </Dialog>

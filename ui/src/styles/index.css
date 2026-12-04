@@ -4,5 +4,13 @@
 @import "./reset.css";
 @import "./tokens.css";
 @import "./base.css";
+/* The UI kit (components/*.tsx): one stylesheet per building block, before the screens. */
+@import "../components/button.css";
+@import "../components/field.css";
+@import "../components/menu.css";
+@import "../components/list.css";
+@import "../components/card.css";
+@import "../components/badge.css";
+@import "../components/notice.css";
 @import "./components.css";
 @import "./utilities.css";
