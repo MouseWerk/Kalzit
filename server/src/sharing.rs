@@ -2676,6 +2676,34 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_public_schema_keeps_per_label_only_the_keys_left_there() {
+        let mut graph: crate::shapes::GraphSet = serde_json::from_value(json!({
+            "nodes": [
+                { "id": "a", "labels": ["Person"], "properties": { "name": "Ada" } },
+                { "id": "b", "labels": ["Company"], "properties": { "city": "Bonn" } },
+            ],
+            "edges": [{ "id": "e", "type": "KENNT", "from": "a", "to": "a", "properties": {} }],
+            "schema": {
+                "labels": ["Person", "Company", "City"],
+                "edgeTypes": ["KENNT"],
+                "propertyKeys": {
+                    "Person": ["name", "city"], "Company": ["name", "city"],
+                    "City": ["name"], "KENNT": ["since"],
+                },
+            },
+        }))
+        .unwrap();
+        prune_schema(&mut graph);
+        // A key left on one label is not listed for another; a label or type with nothing left
+        // (no nodes, or edges without properties) keeps its name with an empty list.
+        assert_eq!(graph.schema.labels, ["Person", "Company", "City"]);
+        assert_eq!(
+            serde_json::to_value(&graph.schema.property_keys).unwrap(),
+            json!({ "Person": ["name"], "Company": ["city"], "City": [], "KENNT": [] })
+        );
+    }
+
     /// The node properties a network panel's public answer keeps with `options`.
     fn public_graph_nodes(kind: &str, options: Value, graph: &Value) -> Vec<Value> {
         let p = panel(json!({
