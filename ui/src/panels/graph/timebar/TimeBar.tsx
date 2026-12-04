@@ -99,6 +99,12 @@ type Open = "source" | "exact" | "play" | null;
 /** A playback says where it stands at most this often (frame 4). */
 const PLAY_ANNOUNCE_MS = 2000;
 
+/** Places a handle or a mark at a share of the axis, through a custom property of its class. */
+function placeAt(share: number) {
+  return (element: HTMLElement | null) =>
+    element?.style.setProperty("--graph-time-at", `${share * 100}%`);
+}
+
 /** How a time and a step are written in the bar: days, months, quarters in the account's zone. */
 function useTimeFormat(language: string) {
   return useMemo(() => {
@@ -1041,7 +1047,7 @@ function Histogram({
       role="slider"
       tabIndex={fixed ? -1 : 0}
       className="graph-timebar__handle"
-      style={{ insetInlineStart: `${where * 100}%` }}
+      ref={placeAt(where)}
       aria-label={t(end === "from" ? "graphCanvas.time.fromHandle" : "graphCanvas.time.toHandle")}
       aria-valuemin={first.from}
       aria-valuemax={last.to}
@@ -1059,7 +1065,7 @@ function Histogram({
         role="slider"
         tabIndex={0}
         className="graph-timebar__mark"
-        style={{ insetInlineStart: `${place(value) * 100}%` }}
+        ref={placeAt(place(value))}
         aria-label={t(which === "a" ? "graphCanvas.time.markA" : "graphCanvas.time.markB")}
         aria-valuemin={first.from}
         aria-valuemax={last.to}
@@ -1075,7 +1081,10 @@ function Histogram({
     );
 
   return (
-    <div className="graph-timebar__histogram" style={{ "--bins": n } as React.CSSProperties}>
+    <div
+      className="graph-timebar__histogram"
+      ref={(element) => element?.style.setProperty("--bins", String(n))}
+    >
       <div
         ref={(element) => {
           areaRef.current = element;
@@ -1148,7 +1157,7 @@ function Histogram({
             role="slider"
             tabIndex={fixed ? -1 : 0}
             className="graph-timebar__date"
-            style={{ insetInlineStart: `${place(at) * 100}%` }}
+            ref={placeAt(place(at))}
             aria-label={t("graphCanvas.time.dateHandle")}
             aria-valuemin={first.from}
             aria-valuemax={last.to}

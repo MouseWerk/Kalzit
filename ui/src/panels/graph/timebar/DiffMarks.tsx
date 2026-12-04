@@ -3,6 +3,7 @@ import { followCanvas } from "../canvas/follow";
 import type { CanvasHandle } from "../SigmaCanvas";
 import type { GraphView } from "../view";
 import { DIFF } from "./diff";
+import "../canvas/canvas.css";
 import "./timebar.css";
 
 /** Marks drawn at most: beyond this the list and the table say the rest (frame 6, 26). */
