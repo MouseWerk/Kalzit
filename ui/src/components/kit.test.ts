@@ -30,6 +30,7 @@ const KIT_SHEETS = [
   "components/card.css",
   "components/badge.css",
   "components/notice.css",
+  "components/dialog.css",
   // The kit's own Select: its closed control is a `.select` drawn as a button.
   "components/select.css",
 ];

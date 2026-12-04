@@ -13,7 +13,7 @@ import { Notice as KitNotice } from "../../components/Notice";
 import { TextField } from "../../components/TextField";
 import { type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { KeysInText, keysSlot } from "../../shortcuts/Keys";
-import { Dialog, DialogActions, DialogText } from "../admin/components/Dialog";
+import { Dialog, DialogText } from "../admin/components/Dialog";
 import { Notice, useNotice } from "../admin/components/Notice";
 import { LoadState } from "../admin/components/Section";
 import { errorText } from "../admin/errors";
@@ -677,7 +677,7 @@ function ConfirmAtProvider({ provider }: { provider: string }) {
           {errorText(t, start.error, { conflict: "security.reauth.unavailable" })}
         </KitNotice>
       ) : null}
-      <DialogActions>
+      <div className="security-step__actions">
         <Button
           variant="primary"
           loading={start.isPending}
@@ -689,7 +689,7 @@ function ConfirmAtProvider({ provider }: { provider: string }) {
         >
           {t("security.dialog.reauth", { provider })}
         </Button>
-      </DialogActions>
+      </div>
     </>
   );
 }
@@ -719,7 +719,7 @@ function SignInAgain() {
           {errorText(t, signIn.error)}
         </KitNotice>
       ) : null}
-      <DialogActions>
+      <div className="security-step__actions">
         <Button
           variant="primary"
           loading={signIn.isPending}
@@ -731,7 +731,7 @@ function SignInAgain() {
         >
           {t("security.dialog.signInAgain")}
         </Button>
-      </DialogActions>
+      </div>
     </>
   );
 }
@@ -791,11 +791,11 @@ function ConfirmPasswordFirst({ onConfirmed }: { onConfirmed: () => void }) {
         error={error}
         readOnly={busy}
       />
-      <DialogActions>
+      <div className="security-step__actions">
         <Button variant="primary" type="submit" loading={busy}>
           {t("security.factor.confirm")}
         </Button>
-      </DialogActions>
+      </div>
     </form>
   );
 }

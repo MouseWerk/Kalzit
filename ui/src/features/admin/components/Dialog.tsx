@@ -30,7 +30,7 @@ export interface DialogProps {
   onSubmit?: ((event: FormEvent<HTMLFormElement>) => void) | undefined;
 }
 
-export { DialogActions, DialogText } from "../../../components/Dialog";
+export { DialogText } from "../../../components/Dialog";
 
 export function Dialog({ wide = false, role = "dialog", ...rest }: DialogProps) {
   return <KitDialog {...rest} size={wide ? "medium" : "small"} alert={role === "alertdialog"} />;

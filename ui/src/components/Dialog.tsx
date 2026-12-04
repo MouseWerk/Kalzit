@@ -216,15 +216,6 @@ export function DialogText({
   );
 }
 
-/**
- * The buttons of one step inside the body, for a step that brings its own (confirming the
- * password before the real form): at the end of the line, as in the footer. A dialog's own
- * buttons go in its `footer`.
- */
-export function DialogActions({ children }: { children: ReactNode }) {
-  return <div className="dialog__actions">{children}</div>;
-}
-
 export interface ConfirmDialogProps {
   title: string;
   children: ReactNode;

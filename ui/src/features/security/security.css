@@ -239,6 +239,18 @@
     font-variant-ligatures: none;
   }
 
+  /*
+   * The button of a step before the dialog's own form (confirming the password first, signing in
+   * again): at the end of the line, as in a dialog's footer.
+   */
+  .security-step__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+
   .security-count {
     padding: 0 var(--space-2);
     border-radius: var(--radius-pill);
