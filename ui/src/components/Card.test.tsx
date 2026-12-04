@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Badge } from "./Badge";
 import { Card } from "./Card";
+import { Hint } from "./Hint";
 import { Notice } from "./Notice";
 
 describe("Card", () => {
@@ -22,6 +23,25 @@ describe("Card", () => {
     const box = container.firstElementChild;
     expect(box?.tagName).toBe("DIV");
     expect(box?.className).toBe("card card--padded");
+  });
+
+  it("named by its own heading is still a section", () => {
+    render(
+      <Card aria-labelledby="mail-title">
+        <h3 id="mail-title">Mail</h3>
+      </Card>,
+    );
+    expect(screen.getByRole("region", { name: "Mail" }).className).toBe("card");
+  });
+});
+
+describe("Hint", () => {
+  it("is muted text, with an id for a control that points at it", () => {
+    render(<Hint id="window-hint">Times are in the server's time zone.</Hint>);
+    const hint = screen.getByText("Times are in the server's time zone.");
+    expect(hint.tagName).toBe("P");
+    expect(hint.className).toBe("hint");
+    expect(hint.id).toBe("window-hint");
   });
 });
 
