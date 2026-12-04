@@ -562,8 +562,14 @@ describe("the sign of a new or changed edge", () => {
       x: 15,
       y: -EDGE_SIGN_OFFSET,
     });
-    // A label lying over the whole line on both sides: no place is clear.
-    const covered = signRoom(small, [{ minX: -20, maxX: 60, minY: -20, maxY: 20 }]);
+    // A label lying along the whole line: the sign stands above it, twice as far off.
+    const along = signRoom(small, [{ minX: 10, maxX: 60, minY: -8, maxY: 8 }]);
+    expect(edgeSignAt(node(0, 0), node(30, 0), along)).toEqual({
+      x: 15,
+      y: -2 * EDGE_SIGN_OFFSET,
+    });
+    // Covered far around the line: no place is clear.
+    const covered = signRoom(small, [{ minX: -40, maxX: 80, minY: -40, maxY: 40 }]);
     expect(edgeSignAt(node(0, 0), node(30, 0), covered)).toBeNull();
   });
 

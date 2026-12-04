@@ -134,9 +134,9 @@ export function signRoom(
 /**
  * Where the sign of a new or changed edge goes: beside its line, offset at a right angle, at the
  * first place clear of nodes and labels: the middle towards the top of the screen, the middle on
- * the other side, then further along the line (ALONG). Null only when the line between the two
- * nodes is shorter than a sign or no place is clear; the bar's list and the table still name the
- * edge.
+ * the other side, then further along the line (ALONG), and the same again twice as far off the
+ * line. Null only when the line between the two nodes is shorter than a sign or no place is
+ * clear; the bar's list and the table still name the edge.
  */
 export function edgeSignAt(
   from: { x: number; y: number; reach: number },
@@ -154,12 +154,15 @@ export function edgeSignAt(
     nx = -nx;
     ny = -ny;
   }
-  for (const t of ALONG) {
-    const mx = from.x + t * dx;
-    const my = from.y + t * dy;
-    for (const side of [1, -1]) {
-      const at = { x: mx + side * nx * EDGE_SIGN_OFFSET, y: my + side * ny * EDGE_SIGN_OFFSET };
-      if (room(at.x, at.y)) return at;
+  // Twice as far off the line last: above or below a label that lies along all of it.
+  for (const off of [EDGE_SIGN_OFFSET, 2 * EDGE_SIGN_OFFSET]) {
+    for (const t of ALONG) {
+      const mx = from.x + t * dx;
+      const my = from.y + t * dy;
+      for (const side of [1, -1]) {
+        const at = { x: mx + side * nx * off, y: my + side * ny * off };
+        if (room(at.x, at.y)) return at;
+      }
     }
   }
   return null;
