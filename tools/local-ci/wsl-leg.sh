@@ -20,10 +20,7 @@ if [ ! -d "$src/.git" ]; then
 fi
 git config --global --get-all safe.directory | grep -qxF "$REPO" \
   || git config --global --add safe.directory "$REPO"
-# The kit base run.sh pinned too: the UI checks compare the kit baseline with it
-# (ui/src/components/kit.test.ts, KALZIT_KIT_BASE).
-git -C "$src" fetch --quiet --no-tags "$REPO" "+refs/local-ci/tested:refs/local-ci/tested" \
-  "+refs/local-ci/kit-base:refs/local-ci/kit-base"
+git -C "$src" fetch --quiet --no-tags "$REPO" "+refs/local-ci/tested:refs/local-ci/tested"
 git -C "$src" checkout --quiet -f --detach refs/local-ci/tested
 git -C "$src" clean -ffdxq
 
@@ -32,10 +29,20 @@ AREAS="$(cat "$LOGS/areas.txt")"
 KALZIT_CI_STAGE="$(cat "$LOGS/stage.txt" 2> /dev/null || echo full)"
 KALZIT_CI_ONLY="$(cat "$LOGS/only.txt" 2> /dev/null || true)"
 KALZIT_CI_RERUN="$(cat "$LOGS/rerun.txt" 2> /dev/null || echo 1)"
-KALZIT_KIT_BASE="$(git -C "$src" rev-parse refs/local-ci/kit-base)"
+# The commit the UI checks compare the kit baseline with (ui/src/components/kit.test.ts), as
+# run.sh pinned it for this run; an ancestor of the tested commit, so the fetch above brought it.
+# Empty when the run.sh that started the run predates the pin: then, like the Windows leg, no
+# pin, and the test compares with the repository's origin/main, fetched here for that.
+KALZIT_KIT_BASE="$(cat "$LOGS/kit-base.txt" 2> /dev/null || true)"
+if [ -n "$KALZIT_KIT_BASE" ]; then
+  export KALZIT_KIT_BASE
+else
+  unset KALZIT_KIT_BASE
+  git -C "$src" fetch --quiet --no-tags "$REPO" "+refs/remotes/origin/main:refs/remotes/origin/main" \
+    || true
+fi
 export AREAS SRC="$src" CARGO_TARGET_DIR=$HOME/kz-target/ci KALZIT_CI_CACHE=$HOME/kz-ci/cache \
-  KALZIT_CI_STAGE KALZIT_CI_ONLY KALZIT_CI_RERUN KALZIT_CI_TESTS_FILE="$LOGS/tests.txt" \
-  KALZIT_KIT_BASE
+  KALZIT_CI_STAGE KALZIT_CI_ONLY KALZIT_CI_RERUN KALZIT_CI_TESTS_FILE="$LOGS/tests.txt"
 # cargo installs sccache and cargo-nextest there (setup-wsl.sh).
 export PATH="$HOME/.cargo/bin:$PATH"
 exec bash "$RUNNER/linux.sh"
