@@ -11,6 +11,7 @@ import { addDashboard } from "../features/dashboards/test/fakeDashboards";
 import { PG_ID } from "../features/datasources/test/fakeDatasources";
 import { GUIDE_SOURCES } from "../help/HelpPage";
 import { getPanel } from "../panels/registry";
+import { finishConsoleGuard, startConsoleGuard, stopConsoleGuard } from "./console";
 import { installFakeServer } from "./fakeServer";
 
 /**
@@ -93,7 +94,19 @@ async function warmUp(): Promise<void> {
   }
 }
 
-await warmUp();
+// Under the same console guard as a test: a warning while the dashboard draws is a bug too.
+startConsoleGuard();
+try {
+  await warmUp();
+  finishConsoleGuard();
+} catch (error) {
+  throw new Error(
+    "renderApp warm-up failed: drawing a dashboard before the tests did not work (a vi.mock in this file may break the dashboard page)",
+    { cause: error },
+  );
+} finally {
+  stopConsoleGuard();
+}
 
 /**
  * Loads the code of lazy panel types (src/panels/lazy.tsx) before a test draws them, for the same

@@ -75,7 +75,8 @@ const ORG_APPS_SECTION = pieceSource<NoProps>(() =>
     .then((m) => ({ default: m.OrgAppsSection })),
 );
 
-function LazySection({ source }: { source: PieceSource<NoProps> }) {
+/** A settings section that loads on first use; exported for its test. */
+export function LazySection({ source }: { source: PieceSource<NoProps> }) {
   const { t } = useI18n();
   return (
     <LazyPiece
