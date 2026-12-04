@@ -88,7 +88,11 @@ test("an owner starts a report from a dashboard, previews it and saves it", {
   const open = preview.getByRole("link", { name: t("reports.preview.open") });
   await expect(open).toHaveAttribute("href", /^blob:http/);
   await expect(open).toHaveAttribute("target", "_blank");
-  await preview.getByRole("button", { name: t("admin.common.close") }).click();
+  // The title bar and the footer each offer Close; the footer's is the one this dialog adds.
+  const closes = preview.getByRole("button", { name: t("admin.common.close") });
+  await expect(closes).toHaveCount(2);
+  await closes.last().click();
+  await expect(preview).toBeHidden();
 
   await page.getByRole("button", { name: t("admin.common.save"), exact: true }).click();
   await expect(page).toHaveURL(/\/reports\/[^/?]+$/);
