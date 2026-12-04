@@ -453,6 +453,11 @@
     min-width: 0;
   }
 
+  /* The cards are narrow: a row's text gives way, its button stays at the row's end. */
+  .security-layout .list__main {
+    flex-basis: 0;
+  }
+
   .sign-ins-card {
     gap: var(--space-2);
     padding: var(--space-4);

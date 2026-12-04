@@ -103,9 +103,7 @@ export function ConfirmFactorDialog({
         </>
       }
     >
-      <div id={textId} className="admin-dialog__text">
-        {children}
-      </div>
+      <DialogText id={textId}>{children}</DialogText>
       {extra}
       {confirmed ? null : (
         <>
