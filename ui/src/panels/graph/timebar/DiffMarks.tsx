@@ -47,8 +47,13 @@ export const DIFF_SIGN: Record<Mark["kind"], string> = { added: "+", removed: "â
 
 /** About one edge sign's width on screen, in px (the small text size). */
 export const EDGE_SIGN_PX = 10;
-/** An edge sign needs this much free line between the two nodes: its width and a margin. */
-export const EDGE_SIGN_MIN_FREE = 2 * EDGE_SIGN_PX;
+/**
+ * An edge sign needs at least its width of free line between the two nodes; whether it has room
+ * beside the line is the room check's to say (signRoom).
+ */
+export const EDGE_SIGN_MIN_FREE = EDGE_SIGN_PX;
+/** The places along the line a sign tries, middle first: where a label runs along the line. */
+const ALONG = [0.5, 0.35, 0.65, 0.25, 0.75];
 /** How far an edge sign stands off its line, so it sits beside the line, not on it. */
 export const EDGE_SIGN_OFFSET = EDGE_SIGN_PX;
 /** Half the box a sign takes, with a little air, for the check against nodes and labels. */
@@ -127,10 +132,11 @@ export function signRoom(
 }
 
 /**
- * Where the sign of a new or changed edge goes: beside the middle of its line, offset at a right
- * angle, towards the top of the screen where that side is clear of nodes and labels, else on the
- * other side. Null only when the line between the two nodes is too short for a sign, or both
- * sides would cover a node or a label; the bar's list and the table still name the edge.
+ * Where the sign of a new or changed edge goes: beside its line, offset at a right angle, at the
+ * first place clear of nodes and labels: the middle towards the top of the screen, the middle on
+ * the other side, then further along the line (ALONG). Null only when the line between the two
+ * nodes is shorter than a sign or no place is clear; the bar's list and the table still name the
+ * edge.
  */
 export function edgeSignAt(
   from: { x: number; y: number; reach: number },
@@ -148,11 +154,13 @@ export function edgeSignAt(
     nx = -nx;
     ny = -ny;
   }
-  const mx = (from.x + to.x) / 2;
-  const my = (from.y + to.y) / 2;
-  for (const side of [1, -1]) {
-    const at = { x: mx + side * nx * EDGE_SIGN_OFFSET, y: my + side * ny * EDGE_SIGN_OFFSET };
-    if (room(at.x, at.y)) return at;
+  for (const t of ALONG) {
+    const mx = from.x + t * dx;
+    const my = from.y + t * dy;
+    for (const side of [1, -1]) {
+      const at = { x: mx + side * nx * EDGE_SIGN_OFFSET, y: my + side * ny * EDGE_SIGN_OFFSET };
+      if (room(at.x, at.y)) return at;
+    }
   }
   return null;
 }

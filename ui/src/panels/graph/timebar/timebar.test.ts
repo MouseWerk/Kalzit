@@ -527,9 +527,9 @@ describe("the sign of a new or changed edge", () => {
     expect(edgeSignAt(node(0, 0), node(EDGE_SIGN_MIN_FREE + 12, 0))).not.toBeNull();
     // Large nodes take more of a line.
     expect(edgeSignAt(node(0, 0, 30), node(EDGE_SIGN_MIN_FREE + 12, 0, 30))).toBeNull();
-    // Short lines still get their sign: two sign widths of free line are enough.
-    expect(EDGE_SIGN_MIN_FREE).toBe(2 * EDGE_SIGN_PX);
-    expect(edgeSignAt(node(0, 0), node(40, 0))).not.toBeNull();
+    // Short lines still get their sign: one sign width of free line is enough.
+    expect(EDGE_SIGN_MIN_FREE).toBe(EDGE_SIGN_PX);
+    expect(edgeSignAt(node(0, 0), node(30, 0))).not.toBeNull();
   });
 
   it("goes to the other side of the line where a node or a label is in the way", () => {
@@ -540,14 +540,31 @@ describe("the sign of a new or changed edge", () => {
       x: 100,
       y: 100 + EDGE_SIGN_OFFSET,
     });
-    // A node below as well: no side is clear, so the sign is left out.
+    // A node below as well: the sign moves along the line, out of both.
     const both = signRoom([{ x: 100, y: 112, radius: 6 }], [label]);
-    expect(edgeSignAt(node(0, 100), node(200, 100), both)).toBeNull();
+    const moved = edgeSignAt(node(0, 100), node(200, 100), both);
+    expect(moved?.x).toBeCloseTo(70);
+    expect(moved?.y).toBeCloseTo(100 - EDGE_SIGN_OFFSET);
     // Far from both, a sign stands where it would anyway.
     expect(edgeSignAt(node(0, 300), node(200, 300), both)).toEqual({
       x: 100,
       y: 300 - EDGE_SIGN_OFFSET,
     });
+  });
+
+  it("finds room beside a short line between small nodes, and is left out only where none is", () => {
+    // 30 px between two small nodes: beside the middle is clear of both.
+    const small = [
+      { x: 0, y: 0, radius: 6 },
+      { x: 30, y: 0, radius: 6 },
+    ];
+    expect(edgeSignAt(node(0, 0), node(30, 0), signRoom(small, []))).toEqual({
+      x: 15,
+      y: -EDGE_SIGN_OFFSET,
+    });
+    // A label lying over the whole line on both sides: no place is clear.
+    const covered = signRoom(small, [{ minX: -20, maxX: 60, minY: -20, maxY: 20 }]);
+    expect(edgeSignAt(node(0, 0), node(30, 0), covered)).toBeNull();
   });
 
   it("checks a point against the node shapes and label boxes nearby", () => {
