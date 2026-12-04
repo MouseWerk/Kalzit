@@ -15,7 +15,13 @@ import {
   floorTo,
   unitFor,
 } from "./calendar";
-import { EDGE_SIGN_MIN_FREE, EDGE_SIGN_OFFSET, edgeSignAt } from "./DiffMarks";
+import {
+  EDGE_SIGN_MIN_FREE,
+  EDGE_SIGN_OFFSET,
+  EDGE_SIGN_PX,
+  edgeSignAt,
+  signRoom,
+} from "./DiffMarks";
 import { DIFF, timeDiff } from "./diff";
 import {
   activeSource,
@@ -521,5 +527,39 @@ describe("the sign of a new or changed edge", () => {
     expect(edgeSignAt(node(0, 0), node(EDGE_SIGN_MIN_FREE + 12, 0))).not.toBeNull();
     // Large nodes take more of a line.
     expect(edgeSignAt(node(0, 0, 30), node(EDGE_SIGN_MIN_FREE + 12, 0, 30))).toBeNull();
+    // Short lines still get their sign: two sign widths of free line are enough.
+    expect(EDGE_SIGN_MIN_FREE).toBe(2 * EDGE_SIGN_PX);
+    expect(edgeSignAt(node(0, 0), node(40, 0))).not.toBeNull();
+  });
+
+  it("goes to the other side of the line where a node or a label is in the way", () => {
+    // A label box just above the middle of a flat line.
+    const label = { minX: 90, maxX: 150, minY: 84, maxY: 96 };
+    const room = signRoom([], [label]);
+    expect(edgeSignAt(node(0, 100), node(200, 100), room)).toEqual({
+      x: 100,
+      y: 100 + EDGE_SIGN_OFFSET,
+    });
+    // A node below as well: no side is clear, so the sign is left out.
+    const both = signRoom([{ x: 100, y: 112, radius: 6 }], [label]);
+    expect(edgeSignAt(node(0, 100), node(200, 100), both)).toBeNull();
+    // Far from both, a sign stands where it would anyway.
+    expect(edgeSignAt(node(0, 300), node(200, 300), both)).toEqual({
+      x: 100,
+      y: 300 - EDGE_SIGN_OFFSET,
+    });
+  });
+
+  it("checks a point against the node shapes and label boxes nearby", () => {
+    const room = signRoom(
+      [{ x: 0, y: 0, radius: 10 }],
+      [{ minX: 200, maxX: 260, minY: 0, maxY: 12 }],
+    );
+    expect(room(0, 0)).toBe(false);
+    expect(room(14, 0)).toBe(false);
+    expect(room(40, 0)).toBe(true);
+    expect(room(230, 6)).toBe(false);
+    expect(room(196, 6)).toBe(false);
+    expect(room(230, 40)).toBe(true);
   });
 });

@@ -1,5 +1,8 @@
 import { type RefObject, useEffect, useState } from "react";
+import { labelWidth } from "../../measure";
 import { followCanvas } from "../canvas/follow";
+import type { SceneNode } from "../export/scene";
+import { type Box, labelBox } from "../labelCollisions";
 import type { CanvasHandle } from "../SigmaCanvas";
 import type { GraphView } from "../view";
 import { DIFF } from "./diff";
@@ -44,20 +47,95 @@ export const DIFF_SIGN: Record<Mark["kind"], string> = { added: "+", removed: "â
 
 /** About one edge sign's width on screen, in px (the small text size). */
 export const EDGE_SIGN_PX = 10;
-/** An edge sign needs this much free line between the two nodes, or it is left out. */
-export const EDGE_SIGN_MIN_FREE = 6 * EDGE_SIGN_PX;
-/** How far an edge sign stands off its line, so it sits beside the line, not on a label. */
+/** An edge sign needs this much free line between the two nodes: its width and a margin. */
+export const EDGE_SIGN_MIN_FREE = 2 * EDGE_SIGN_PX;
+/** How far an edge sign stands off its line, so it sits beside the line, not on it. */
 export const EDGE_SIGN_OFFSET = EDGE_SIGN_PX;
+/** Half the box a sign takes, with a little air, for the check against nodes and labels. */
+const SIGN_HALF = EDGE_SIGN_PX / 2 + 2;
+/** The cell size of the grid the room check looks nodes and labels up in, in px. */
+const ROOM_CELL = 64;
+
+/** Whether a sign centred at a point would stand clear of every node and drawn label. */
+export type SignRoom = (x: number, y: number) => boolean;
+
+/** Every place is clear: no nodes or labels known. */
+const ANYWHERE: SignRoom = () => true;
+
+/**
+ * The room check for edge signs over what is drawn: node shapes (as circles of their reach) and
+ * the boxes of the labels shown. A grid keeps it cheap on every frame of a large graph.
+ */
+export function signRoom(
+  nodes: readonly { x: number; y: number; radius: number }[],
+  labels: readonly Box[],
+): SignRoom {
+  const cells = new Map<string, { circles: number[]; boxes: number[] }>();
+  const cellOf = (cx: number, cy: number) => {
+    const key = `${cx}:${cy}`;
+    let cell = cells.get(key);
+    if (cell === undefined) {
+      cell = { circles: [], boxes: [] };
+      cells.set(key, cell);
+    }
+    return cell;
+  };
+  const cover = (box: Box, add: (cell: { circles: number[]; boxes: number[] }) => void) => {
+    const x0 = Math.floor((box.minX - SIGN_HALF) / ROOM_CELL);
+    const x1 = Math.floor((box.maxX + SIGN_HALF) / ROOM_CELL);
+    const y0 = Math.floor((box.minY - SIGN_HALF) / ROOM_CELL);
+    const y1 = Math.floor((box.maxY + SIGN_HALF) / ROOM_CELL);
+    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) add(cellOf(cx, cy));
+  };
+  nodes.forEach((n, i) => {
+    const reach = {
+      minX: n.x - n.radius,
+      maxX: n.x + n.radius,
+      minY: n.y - n.radius,
+      maxY: n.y + n.radius,
+    };
+    cover(reach, (cell) => {
+      cell.circles.push(i);
+    });
+  });
+  labels.forEach((box, i) => {
+    cover(box, (cell) => {
+      cell.boxes.push(i);
+    });
+  });
+  return (x, y) => {
+    const cell = cells.get(`${Math.floor(x / ROOM_CELL)}:${Math.floor(y / ROOM_CELL)}`);
+    if (cell === undefined) return true;
+    for (const i of cell.circles) {
+      const n = nodes[i];
+      if (n !== undefined && Math.hypot(x - n.x, y - n.y) < n.radius + SIGN_HALF) return false;
+    }
+    for (const i of cell.boxes) {
+      const b = labels[i];
+      if (
+        b !== undefined &&
+        x + SIGN_HALF > b.minX &&
+        x - SIGN_HALF < b.maxX &&
+        y + SIGN_HALF > b.minY &&
+        y - SIGN_HALF < b.maxY
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
+}
 
 /**
  * Where the sign of a new or changed edge goes: beside the middle of its line, offset at a right
- * angle towards the top of the screen (labels sit beside nodes, along their middle). Null when
- * the line between the two nodes is too short to hold it clear of both nodes and their labels;
- * the bar's list and the table still name the edge.
+ * angle, towards the top of the screen where that side is clear of nodes and labels, else on the
+ * other side. Null only when the line between the two nodes is too short for a sign, or both
+ * sides would cover a node or a label; the bar's list and the table still name the edge.
  */
 export function edgeSignAt(
   from: { x: number; y: number; reach: number },
   to: { x: number; y: number; reach: number },
+  room: SignRoom = ANYWHERE,
 ): { x: number; y: number } | null {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
@@ -70,10 +148,13 @@ export function edgeSignAt(
     nx = -nx;
     ny = -ny;
   }
-  return {
-    x: (from.x + to.x) / 2 + nx * EDGE_SIGN_OFFSET,
-    y: (from.y + to.y) / 2 + ny * EDGE_SIGN_OFFSET,
-  };
+  const mx = (from.x + to.x) / 2;
+  const my = (from.y + to.y) / 2;
+  for (const side of [1, -1]) {
+    const at = { x: mx + side * nx * EDGE_SIGN_OFFSET, y: my + side * ny * EDGE_SIGN_OFFSET };
+    if (room(at.x, at.y)) return at;
+  }
+  return null;
 }
 
 /**
@@ -123,6 +204,12 @@ export function DiffMarks({
       }
       const lines: Line[] = [];
       const edges: EdgeSign[] = [];
+      let room: SignRoom | null = null;
+      // What is drawn, read once a frame and only when there are edge signs to place.
+      const roomNow = (): SignRoom => {
+        if (room === null) room = drawnRoom(handle, box);
+        return room;
+      };
       for (let i = 0; i < codes.edges.length; i++) {
         const code = codes.edges[i];
         if (visible.edges[i] !== 1) continue;
@@ -146,6 +233,7 @@ export function DiffMarks({
           const at = edgeSignAt(
             { x: x1, y: y1, reach: from.reach },
             { x: x2, y: y2, reach: to.reach },
+            roomNow(),
           );
           if (at !== null) edges.push({ key: `s${i}`, kind, ...at });
         }
@@ -194,4 +282,43 @@ export function DiffMarks({
       ))}
     </svg>
   );
+}
+
+/** Label widths by font and text: the same labels are measured on every frame. */
+const widths = new Map<string, number>();
+
+/**
+ * The room check over the drawing as it stands: node shapes and the labels the last frame drew,
+ * moved into the stage's coordinates (`box` is the stage on the page).
+ */
+function drawnRoom(handle: CanvasHandle, box: DOMRect): SignRoom {
+  const scene = handle.scene();
+  if (scene === null || scene.nodes.length === 0) return ANYWHERE;
+  // The scene counts from the drawing area; the marks from the stage around it.
+  const first = scene.nodes[0] as SceneNode;
+  const page = handle.targetOf("node", first.index);
+  const ox = page === null ? 0 : page.x - box.left - first.x;
+  const oy = page === null ? 0 : page.y - box.top - first.y;
+  const nodes = scene.nodes.map((n) => ({ x: n.x + ox, y: n.y + oy, radius: n.radius }));
+  const labels: Box[] = [];
+  for (const n of scene.nodes) {
+    if (n.label === null || !n.labelShown) continue;
+    const font = `${n.selected ? scene.boldWeight : "400"} ${scene.labelSize}px ${scene.font}`;
+    const key = `${font}
+${n.label}`;
+    let width = widths.get(key);
+    if (width === undefined) {
+      width = labelWidth(n.label, font);
+      if (widths.size > 5000) widths.clear();
+      widths.set(key, width);
+    }
+    labels.push(
+      labelBox(
+        { index: n.index, x: n.x + ox, y: n.y + oy, radius: n.radius },
+        width,
+        scene.labelSize,
+      ),
+    );
+  }
+  return signRoom(nodes, labels);
 }
