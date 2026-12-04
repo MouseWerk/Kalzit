@@ -1420,22 +1420,34 @@ impl Cut {
     }
 }
 
-/// The schema lists only the property keys a node or an edge still has.
+/// The schema names only the labels of the nodes and the types of the edges left, and per label
+/// and edge type only the property keys those nodes or edges still have.
 fn prune_schema(graph: &mut crate::shapes::GraphSet) {
-    // Per label and edge type: a key kept on the nodes of one label (or the edges of one type) is
-    // not listed for another.
-    let mut kept: HashMap<String, BTreeSet<String>> = HashMap::new();
+    // Labels and edge types apart: a name can be both, and what one holds is not listed for the
+    // other. A key kept on the nodes of one label (or the edges of one type) is not listed for
+    // another either.
+    let mut node_keys: HashMap<String, BTreeSet<String>> = HashMap::new();
     for node in &graph.nodes {
         for label in &node.labels {
-            kept.entry(label.clone()).or_default().extend(node.properties.keys().cloned());
+            node_keys.entry(label.clone()).or_default().extend(node.properties.keys().cloned());
         }
     }
+    let mut edge_keys: HashMap<String, BTreeSet<String>> = HashMap::new();
     for edge in &graph.edges {
-        kept.entry(edge.edge_type.clone()).or_default().extend(edge.properties.keys().cloned());
+        edge_keys.entry(edge.edge_type.clone()).or_default().extend(edge.properties.keys().cloned());
     }
-    for (name, keys) in &mut graph.schema.property_keys {
-        keys.retain(|k| kept.get(name).is_some_and(|held| held.contains(k)));
-    }
+    // A label or type whose nodes or edges were all left out is not named: the page shows none.
+    let schema = &mut graph.schema;
+    schema.labels.retain(|label| node_keys.contains_key(label));
+    schema.edge_types.retain(|kind| edge_keys.contains_key(kind));
+    schema.property_keys.retain(|name, keys| {
+        // `propertyKeys` is keyed by name alone; a name that is a label left reads as the label.
+        let Some(held) = node_keys.get(name).or_else(|| edge_keys.get(name)) else {
+            return false;
+        };
+        keys.retain(|k| held.contains(k));
+        true
+    });
 }
 
 /// A number as the map reads one (`readNumber` in `ui/src/panels/graph/adapter.ts`): a finite
@@ -2717,7 +2729,7 @@ mod tests {
     }
 
     #[test]
-    fn the_public_schema_keeps_per_label_only_the_keys_left_there() {
+    fn the_public_schema_names_only_what_is_left() {
         let mut graph: crate::shapes::GraphSet = serde_json::from_value(json!({
             "nodes": [
                 { "id": "a", "labels": ["Person"], "properties": { "name": "Ada" } },
@@ -2725,23 +2737,57 @@ mod tests {
             ],
             "edges": [{ "id": "e", "type": "KENNT", "from": "a", "to": "a", "properties": {} }],
             "schema": {
-                "labels": ["Person", "Company", "City"],
-                "edgeTypes": ["KENNT"],
+                "labels": ["Person", "Whistleblower", "Company"],
+                "edgeTypes": ["MELDET", "KENNT"],
                 "propertyKeys": {
                     "Person": ["name", "city"], "Company": ["name", "city"],
-                    "City": ["name"], "KENNT": ["since"],
+                    "Whistleblower": ["name"], "KENNT": ["since"], "MELDET": ["at"],
                 },
             },
         }))
         .unwrap();
         prune_schema(&mut graph);
-        // A key left on one label is not listed for another; a label or type with nothing left
-        // (no nodes, or edges without properties) keeps its name with an empty list.
-        assert_eq!(graph.schema.labels, ["Person", "Company", "City"]);
+        // Labels and types the cut left without a node or edge are not named, in the order kept.
+        assert_eq!(graph.schema.labels, ["Person", "Company"]);
+        assert_eq!(graph.schema.edge_types, ["KENNT"]);
+        // A key left on one label is not listed for another; KENNT stays, as one edge does, with
+        // no key, as that edge has none.
         assert_eq!(
             serde_json::to_value(&graph.schema.property_keys).unwrap(),
-            json!({ "Person": ["name"], "Company": ["city"], "City": [], "KENNT": [] })
+            json!({ "Person": ["name"], "Company": ["city"], "KENNT": [] })
         );
+    }
+
+    #[test]
+    fn a_label_and_an_edge_type_of_one_name_keep_their_own_keys() {
+        let schema = json!({
+            "labels": ["Rolle", "Person"],
+            "edgeTypes": ["Rolle"],
+            "propertyKeys": { "Rolle": ["titel", "seit"], "Person": ["name"] },
+        });
+        let graph = |nodes: Value, edges: Value| -> crate::shapes::GraphSet {
+            let mut graph: crate::shapes::GraphSet =
+                serde_json::from_value(json!({ "nodes": nodes, "edges": edges, "schema": schema })).unwrap();
+            prune_schema(&mut graph);
+            graph
+        };
+        let person = json!({ "id": "p", "labels": ["Person"], "properties": { "name": "Ada" } });
+        let node = json!({ "id": "r", "labels": ["Rolle"], "properties": { "titel": "Chefin" } });
+        let edge = json!({ "id": "e", "type": "Rolle", "from": "p", "to": "p", "properties": { "seit": 2020 } });
+        // Both left: the name reads as the label, and an edge's key does not join the label's.
+        let both = graph(json!([person, node]), json!([edge]));
+        assert_eq!(both.schema.labels, ["Rolle", "Person"]);
+        assert_eq!(both.schema.edge_types, ["Rolle"]);
+        assert_eq!(both.schema.property_keys["Rolle"], ["titel"]);
+        // Only the edge left: the label is not named, and the name lists the edge's keys.
+        let edge_only = graph(json!([person]), json!([edge]));
+        assert_eq!(edge_only.schema.labels, ["Person"]);
+        assert_eq!(edge_only.schema.edge_types, ["Rolle"]);
+        assert_eq!(edge_only.schema.property_keys["Rolle"], ["seit"]);
+        // Only the node left: the edge type is not named, and the edge's key is not listed.
+        let node_only = graph(json!([person, node]), json!([]));
+        assert_eq!(node_only.schema.edge_types, Vec::<String>::new());
+        assert_eq!(node_only.schema.property_keys["Rolle"], ["titel"]);
     }
 
     /// The node properties a network panel's public answer keeps with `options`.
