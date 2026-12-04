@@ -3,6 +3,8 @@ import { Keys, KeysInText, keysSlot } from "../../shortcuts/Keys";
 import { shortcutProps } from "../../shortcuts/registry";
 import { DataLinkList } from "../DataLinkViews";
 import type { OpenLink } from "../dataLinks";
+import { ActionList } from "./ActionViews";
+import type { OpenAction } from "./actions";
 import { propertyText } from "./adapter";
 import { edgeSummary, neighbourGroups, propertyType } from "./inspect";
 import type { Communities } from "./metrics";
@@ -86,9 +88,9 @@ export function NodeSheet({
   expandText: string | null;
   /** "Ada has 312 neighbours, 25 are loaded." for the primary node, or null. */
   moreText: string | null;
-  /** The data links of the primary node, from its properties. */
-  links?: readonly OpenLink[];
-  /** The data links of an edge (a model index), shown with the neighbour it leads to. */
+  /** The actions of the primary node, from its properties (greyed where it lacks a value). */
+  links?: readonly OpenAction[];
+  /** The actions of an edge (a model index), shown with the neighbour it leads to. */
   edgeLinksOf?: (edge: number) => readonly OpenLink[];
   actions: SheetActions;
 }) {
@@ -155,10 +157,10 @@ export function NodeSheet({
               )}
               {links.length === 0 ? null : (
                 <>
-                  <h4 className="graph-sheet__heading">{t("panels.dataLinks.title")}</h4>
-                  <DataLinkList
-                    links={links}
-                    label={t("panels.dataLinks.of", { name: node.caption })}
+                  <h4 className="graph-sheet__heading">{t("graphCanvas.actions.title")}</h4>
+                  <ActionList
+                    actions={links}
+                    label={t("graphCanvas.actions.of", { name: node.caption })}
                   />
                 </>
               )}
@@ -417,7 +419,7 @@ function Neighbours({
                     {summary === "" ? null : <span className="graph-sheet__muted">{summary}</span>}
                     <DataLinkList
                       links={edgeLinksOf?.(item.edge) ?? []}
-                      label={t("panels.dataLinks.of", { name: group.type })}
+                      label={t("graphCanvas.actions.of", { name: group.type })}
                     />
                   </li>
                 );

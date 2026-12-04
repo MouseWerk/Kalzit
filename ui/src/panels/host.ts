@@ -121,6 +121,11 @@ export interface PanelHost {
    * its data sources and the time range it shows (Unix milliseconds).
    */
   about?: () => { source?: string | undefined; range?: { from: number; to: number } | undefined };
+  /**
+   * The dashboard's time range as typed ("now-12M", or ISO times), which node actions pass on
+   * ("Zeitraum wie hier"). Absent outside a dashboard.
+   */
+  linkRange?: { from: string; to: string };
 }
 
 export const PanelHostContext = createContext<PanelHost>({});

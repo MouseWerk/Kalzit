@@ -806,6 +806,8 @@ pub async fn shared_panels(state: &AppState, org_id: &str, model: &DashboardMode
                 links: Vec::new(),
                 library_panel_id: None,
                 analysis_id: None,
+                // The interplay belongs to the dashboard's slot (Graph084 board, frame 20).
+                interplay: slot.interplay.clone(),
                 ..content
             },
             Some(content) => model::Panel {
@@ -1177,7 +1179,13 @@ fn shown(
         let mut plan: HashMap<(usize, String), BTreeMap<String, Value>> = HashMap::new();
         if panel.kind != PATH_PANEL && panel.options.get("clickDetails") == Some(&Value::Bool(false)) {
             let option = |k: &str| panel.options.get(k).and_then(Value::as_str).unwrap_or_default();
-            let named: BTreeSet<&str> = PROPERTY_OPTIONS.iter().map(|k| option(k)).filter(|v| !v.is_empty()).collect();
+            let extra = interplay_and_action_properties(panel);
+            let named: BTreeSet<&str> = PROPERTY_OPTIONS
+                .iter()
+                .map(|k| option(k))
+                .filter(|v| !v.is_empty())
+                .chain(extra.iter().map(String::as_str))
+                .collect();
             // The panel's saved filters (`options.filters`, docs/api/dashboard-features.md) run on
             // the page and read their properties there: without them a hidden node would show.
             let reads = FilterReads::of(&panel.options);
@@ -2198,11 +2206,16 @@ pub struct PublicPanel {
     /// The panel's shown queries by reference id only. Its steps ran on the server
     /// (`shown_response`): the answers are what the panel draws, without steps of their own.
     pub targets: Vec<PublicTarget>,
-    /// The panel's options and field settings without links (`dataLinks`, cell `link`).
+    /// The panel's options and field settings without links (`dataLinks`, cell `link`); of a
+    /// graph panel's actions only those marked for public links that leave Kalzit.
     #[cfg_attr(test, ts(type = "unknown"))]
     pub options: Value,
     #[cfg_attr(test, ts(type = "unknown"))]
     pub field_config: Value,
+    /// The panel's part in the interplay, which runs in the visitor's browser.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, type = "unknown"))]
+    pub interplay: Option<model::PanelInterplay>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -2237,6 +2250,54 @@ fn without_links(value: &Value) -> Value {
         Value::Array(items) => Value::Array(items.iter().map(without_links).collect()),
         other => other.clone(),
     }
+}
+
+/// Whether a graph panel's action is offered on public links: marked for them, and leading out
+/// of Kalzit (an address, never a dashboard or a page of this server; Graph084 board, frame 21).
+fn is_public_action(action: &Value) -> bool {
+    action.get("public") == Some(&Value::Bool(true))
+        && action.get("target").and_then(Value::as_str) == Some("url")
+        && action.get("url").and_then(Value::as_str).is_some_and(|url| !url.starts_with('/'))
+}
+
+/// Options with only the public actions (`is_public_action`); an empty list is left out.
+fn public_actions(mut options: Value) -> Value {
+    if let Some(map) = options.as_object_mut()
+        && let Some(Value::Array(actions)) = map.remove("actions")
+    {
+        let kept: Vec<Value> = actions.into_iter().filter(is_public_action).collect();
+        if !kept.is_empty() {
+            map.insert("actions".into(), Value::Array(kept));
+        }
+    }
+    options
+}
+
+/// Node properties a graph panel reads beyond its options' own names: the properties its
+/// interplay keys carry and those its public actions fill in. They belong to the public answer
+/// (Graph084 board, frames 20 and 21).
+fn interplay_and_action_properties(panel: &model::Panel) -> BTreeSet<String> {
+    // Keys only while the panel gives or takes: switched off, they reach no one (D2).
+    let mut out: BTreeSet<String> = panel
+        .interplay
+        .iter()
+        .filter(|i| i.give || i.take)
+        .flat_map(|i| i.keys.iter().map(|k| k.property.clone()))
+        .collect();
+    if let Some(Value::Array(actions)) = panel.options.get("actions") {
+        for action in actions.iter().filter(|a| is_public_action(a)) {
+            if let Some(Value::Array(params)) = action.get("params") {
+                for param in params {
+                    if param.get("from").and_then(Value::as_str) == Some("property")
+                        && let Some(property) = param.get("property").and_then(Value::as_str)
+                    {
+                        out.insert(property.to_string());
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 fn enum_text<T: Serialize>(value: &T) -> Option<String> {
@@ -2292,8 +2353,9 @@ pub fn public_dashboard(
                     .filter(|t| !t.hide)
                     .map(|t| PublicTarget { ref_id: t.ref_id.clone(), hide: false })
                     .collect(),
-                options: without_links(&p.options),
+                options: public_actions(without_links(&p.options)),
                 field_config: without_links(&p.field_config),
+                interplay: p.interplay.clone(),
             })
             .collect(),
     }
@@ -2788,6 +2850,84 @@ mod tests {
         let node_only = graph(json!([person, node]), json!([]));
         assert_eq!(node_only.schema.edge_types, Vec::<String>::new());
         assert_eq!(node_only.schema.property_keys["Rolle"], ["titel"]);
+    }
+
+    #[test]
+    fn public_views_offer_only_public_actions_out_of_kalzit_and_keep_the_interplay() {
+        let mut m = sample();
+        let mut graph = panel(json!({
+            "id": "g", "type": "network", "title": "Kunden", "grid": { "x": 0, "y": 8, "w": 12, "h": 8 },
+            "targets": [ { "refId": "A", "datasourceId": "ds-1", "query": {} } ],
+            "interplay": { "give": true, "take": true, "keys": [{ "label": "Kunde", "property": "kundennr", "key": "kundennr" }] },
+            "options": { "actions": [
+                { "title": "CRM", "target": "url", "url": "https://crm.example/${k}", "public": true,
+                  "params": [{ "name": "k", "from": "property", "property": "kundennr" }] },
+                { "title": "Intern", "target": "url", "url": "https://intern.example/${k}",
+                  "params": [{ "name": "k", "from": "id" }] },
+                { "title": "Detail", "target": "dashboard", "dashboardId": "d-secret" },
+                { "title": "Seite", "target": "page", "url": "/explore" }
+            ] }
+        }));
+        let panels = |m: &DashboardModel| -> Vec<SharedPanel> {
+            m.panels.iter().map(|p| SharedPanel { panel: p.clone() }).collect()
+        };
+        m.panels.push(graph.clone());
+        let view = public_dashboard(&m, &panels(&m), &default_variables(&m));
+        let text = serde_json::to_string(&view).unwrap();
+        for leak in ["intern.example", "d-secret", "/explore", "Seite"] {
+            assert!(!text.contains(leak), "{leak} in {text}");
+        }
+        let actions = view.panels[1].options["actions"].as_array().unwrap();
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0]["title"], "CRM");
+        assert_eq!(view.panels[1].interplay.as_ref().unwrap().keys[0].property, "kundennr");
+        assert!(view.panels[0].interplay.is_none());
+        // Without a public action the list is left out.
+        graph.options = json!({ "actions": [{ "title": "Detail", "target": "dashboard", "dashboardId": "d" }] });
+        m.panels[1] = graph;
+        let view = public_dashboard(&m, &panels(&m), &default_variables(&m));
+        assert!(view.panels[1].options.get("actions").is_none());
+    }
+
+    #[test]
+    fn lean_public_graphs_keep_the_properties_of_keys_and_public_actions() {
+        let graph = json!({ "shape": "graph", "graph": {
+            "nodes": [ { "id": "1", "labels": ["Kunde"],
+                         "properties": { "name": "Ana", "kundennr": "K-1", "crm": "c-9", "geheim": "x", "intern": "y" } } ],
+            "edges": [], "schema": { "labels": ["Kunde"], "edgeTypes": [], "propertyKeys": {} } } });
+        let nodes = |interplay: Value| {
+            let p = panel(json!({
+                "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+                "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
+                "interplay": interplay,
+                "options": { "clickDetails": false, "actions": [
+                    { "title": "CRM", "target": "url", "url": "https://crm.example/${c}", "public": true,
+                      "params": [{ "name": "c", "from": "property", "property": "crm" }] },
+                    { "title": "Intern", "target": "url", "url": "https://intern.example/${c}",
+                      "params": [{ "name": "c", "from": "property", "property": "intern" }] }
+                ] }
+            }));
+            let response =
+                QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph.clone()))]) };
+            serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap()["results"]["A"]["result"]["graph"]
+                ["nodes"][0]["properties"]
+                .clone()
+        };
+        assert_eq!(
+            nodes(json!({ "give": true, "keys": [{ "label": "Kunde", "property": "kundennr", "key": "kundennr" }] })),
+            json!({ "name": "Ana", "kundennr": "K-1", "crm": "c-9" })
+        );
+        assert_eq!(
+            nodes(json!({ "take": true, "keys": [{ "label": "Kunde", "property": "kundennr", "key": "kundennr" }] })),
+            json!({ "name": "Ana", "kundennr": "K-1", "crm": "c-9" })
+        );
+        assert_eq!(nodes(json!({})), json!({ "name": "Ana", "crm": "c-9" }));
+        // Keys of a panel that neither gives nor takes stay out.
+        assert_eq!(
+            nodes(json!({ "give": false, "take": false,
+                          "keys": [{ "label": "Kunde", "property": "kundennr", "key": "kundennr" }] })),
+            json!({ "name": "Ana", "crm": "c-9" })
+        );
     }
 
     /// The node properties a network panel's public answer keeps with `options`.

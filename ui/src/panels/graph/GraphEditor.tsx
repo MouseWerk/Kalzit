@@ -1,9 +1,9 @@
 import { type ReactNode, useId, useState } from "react";
 import { useI18n } from "../../i18n/i18n";
-import { DataLinksEditor } from "../DataLinkViews";
 import { usePanelHost } from "../host";
 import type { PanelEditorProps } from "../types";
 import { ClickVariableOptions } from "../variableClick";
+import { ActionsEditor } from "./ActionViews";
 import { MAX_EXPAND_LIMIT } from "./adapter";
 import { InfoCardOptions } from "./canvas/InfoCardOptions";
 import { COMMUNITY_LIMIT } from "./metrics";
@@ -23,7 +23,6 @@ import {
   LABEL_TONES,
   MAX_LABEL_TOP,
   MAX_NODE_LIMIT,
-  MAX_OPTION_TEXT,
   MAX_SIZE,
   MIN_SIZE,
   NODE_SHAPES,
@@ -551,13 +550,12 @@ export function GraphEditor({
           onChange={(timeProperty) => set({ timeProperty })}
         />
       </Group>
-      <Group title={t("panels.dataLinks.title")}>
-        <DataLinksEditor
-          links={options.dataLinks}
-          fieldLabel={t("panels.dataLinks.property")}
-          fieldHint={t("panels.dataLinks.fieldHintGraph")}
-          maxField={MAX_OPTION_TEXT}
-          onChange={(dataLinks) => set({ dataLinks })}
+      <Group title={t("graphCanvas.actions.title")}>
+        <ActionsEditor
+          actions={options.actions}
+          labels={labels.map((l) => l.label)}
+          variables={variables}
+          onChange={(actions) => set({ actions })}
         />
       </Group>
     </>

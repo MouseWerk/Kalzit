@@ -283,9 +283,10 @@ offers it as well, for the stored query and for a changed one alike.
 
 ### Data links from fields, nodes and edges
 
-The document explorer, the document card and the graph panels take **Data links**: a link on a
-**Field path** (`customer.id`) or, in graph panels, on a **Property of the node or edge**
-(`customerId`; `id` falls back to the element's own id). A link has a **Title**, an **Address**
+The document explorer, the document card and the path panel take **Data links**: a link on a
+**Field path** (`customer.id`) or, in the path panel, on a **Property of the node or edge**
+(`customerId`; `id` falls back to the element's own id). The network and hierarchy panels have
+[Actions](#actions-on-nodes) instead; data links they stored before show as actions. A link has a **Title**, an **Address**
 and **Open in a new tab**. The address starts with `https://`, `http://` or `/` for a page of
 Kalzit; `${__value}` is the field's value and `${__field}` its name, dashboard variables such as
 `${region}` work too, and every value is URL-encoded. To open another dashboard with the value as
@@ -297,8 +298,7 @@ go in the path, query or fragment, never in the host. The panel editor keeps **A
 every data link has a field, a title and an allowed address.
 
 Where links show: the document explorer offers a field's links while its value is selected (with
-a whole document selected, the links of all its fields), the document card under its title, the
-network and hierarchy panels in the node's details (and an edge's with the neighbour it leads to),
+a whole document selected, the links of all its fields), the document card under its title,
 and the path panel with each node and edge of a path. A link shows only where the field has a
 plain value. The server refuses other addresses (`javascript:`, `data:`, `mailto:` or another
 site without a scheme) when the dashboard is saved, at most 20 links per panel, and links always
@@ -336,8 +336,50 @@ The options are grouped as in the panel editor:
 - **Layout** (hierarchy only): **Kalzit layers (default)** or **ELK layered**, see below.
 - **Explorer**, **Limits and groups** (**Node limit**, **Group nodes by label**) and **Time**
   (an edge property with a timestamp adds a time slider).
-- **Data links**: links from a node or edge property, see
-  [Data links](#data-links-from-fields-nodes-and-edges).
+- **Actions**: a dashboard, a page of Kalzit or an address opened with values of a node, see
+  [Actions on nodes](#actions-on-nodes).
+
+### Actions on nodes
+
+An action opens something for a node: **A dashboard** (its variables filled from the node), **A
+page of Kalzit** (a path such as `/explore?q=${name}`) or **An address outside Kalzit**
+(`https://`, `http://` or `mailto:`). Each action has a **Title**, **For nodes with label** (or
+**Every node**) and **Parameters**: a name and where its value comes from, a **Property of the
+node**, the **Name of the node**, its **Label**, its **Id**, or a **Dashboard variable**. A
+dashboard action passes each parameter as the dashboard variable of that name; an address takes
+it where `${name}` stands. **Pass the time range on** adds the dashboard's time range to a
+dashboard or a page. Values are encoded for the address, and the scheme and host are written out
+in the action, never taken from a value.
+
+Nodes offer their actions in the context menu (group **Actions**) and in their details. A node
+that lacks a parameter's property keeps the action, greyed, with the reason ("This node has no
+customerId."). Addresses outside Kalzit are marked "leaves Kalzit" with their host and open in a
+new tab without a way back to the page. Edges offer the actions for every node that read only
+properties, where the edge has them. On public links only actions with **Also show in public
+links** appear, and never ones into Kalzit; their properties become part of the public answer.
+At most 20 actions per panel, 10 parameters per action.
+
+Data links a graph panel stored before actions appear as actions (a parameter `__value` reads the
+link's property) and keep working; the panel stores them as actions with its next save.
+
+### Linked panels
+
+A dashboard's panels can pass a selection on to each other (**Linked panels** in the panel
+editor). **Give selection** passes on what you select in this panel: nodes in a graph, rows in a
+table (click, Ctrl or Cmd for several, Shift for a block, or the check boxes), bars in a bar
+chart. **Take selection** lets this panel follow another's: a table or chart keeps only its loaded
+rows with a selected value, with **Selection** and "6 of 15 rows · filtered by the selection in
+..." above it; a graph highlights the matching nodes (the rest turns pale) and keeps its own
+selection, with **Select highlighted** and **Clear**.
+
+Panels meet through shared keys such as `customer_id`. A graph panel names them per label (label,
+property, key); a table or chart takes a key through a field of the same name or a field you map
+to it, and the editor lists each key of the dashboard with the field that carries it and suggests
+fields with a close name. Nothing connects without being shown there. The dashboard shows where
+the selection comes from ("Selection from ...: 2 nodes") with a cross to clear it; Escape clears
+it too, after any open menu or card. Everything runs in the browser on what the panels have
+loaded, no query runs for it, and the selection is not kept in the address. Up to 1,000 values
+per key are passed on.
 
 ### Style rules
 
@@ -459,3 +501,33 @@ node, Enter loads neighbours or opens a group, Escape clears the selection.
 
 Graph steps (counts per label, degree, top N, shared neighbours, a table from the graph) work on
 a graph panel's result as in Explore; see [Graph steps](explore.md#graph-steps).
+
+## When a panel shows an error
+
+A panel whose query fails stays calm: a small warning sign appears in its header, next to the
+title. Point at it or click it to see what went wrong: a plain sentence first, the data source's
+own text under **Technical details** (with **Copy details**), and **Try again**, **Inspect** and a
+link back to this section.
+
+- **The last result stays.** When a refresh fails, the panel keeps showing its last result and its
+  header says since when, for example "As of 09:41". Nothing on screen is newer than that time.
+- **One of several queries failed.** The panel draws what the others answered; the header says
+  which one is missing, for example "Query B missing".
+- **No result yet.** The body says "The query failed" with one sentence why, **Try again** and
+  **Inspect**.
+
+What the sentences mean and what usually helps:
+
+| The panel says | What usually helps |
+|---|---|
+| Kalzit could not read the query | Check how the query is written, for example a comma or bracket too many. The technical details name the place. |
+| Kalzit only runs queries that read | Remove statements that change data, and send one statement at a time; see [Read-only](data-sources.md#read-only). |
+| The data source did not answer | Check that the database is running and reachable from the Kalzit server; see [Testing a connection](data-sources.md#testing-a-connection). |
+| The query took too long | Choose a shorter time range or narrow the query. |
+| The data source did not accept the stored sign-in | Check the user and password or token of the data source. |
+| You may not run this query | Ask an administrator for access to the data source. |
+| The data source no longer exists, or you may not use it | Pick another data source in the panel editor. |
+| The result is larger than the server allows | Narrow the query or the time range. |
+
+People who may not read a data source see that the query failed, without the source's own text.
+Public links and snapshots never show error texts.

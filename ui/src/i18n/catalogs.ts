@@ -10,6 +10,7 @@ import deGraphPatterns from "./de/graphPatterns.json";
 import deGraphSteps from "./de/graphSteps.json";
 import deGraphStyle from "./de/graphStyle.json";
 import deHandbook from "./de/handbook.json";
+import deInterplay from "./de/interplay.json";
 import deMap from "./de/map.json";
 import deProvisioning from "./de/provisioning.json";
 import deReports from "./de/reports.json";
@@ -23,6 +24,7 @@ import enGraphPatterns from "./en/graphPatterns.json";
 import enGraphSteps from "./en/graphSteps.json";
 import enGraphStyle from "./en/graphStyle.json";
 import enHandbook from "./en/handbook.json";
+import enInterplay from "./en/interplay.json";
 import enMap from "./en/map.json";
 import enProvisioning from "./en/provisioning.json";
 import enReports from "./en/reports.json";
@@ -44,6 +46,7 @@ export const de = {
   ...deHandbook,
   ...deMap,
   ...deGraphPatterns,
+  ...deInterplay,
 };
 export const en = {
   ...enStart,
@@ -59,4 +62,5 @@ export const en = {
   ...enHandbook,
   ...enMap,
   ...enGraphPatterns,
+  ...enInterplay,
 };

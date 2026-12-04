@@ -16,6 +16,8 @@ const rel = (path: string) => relative(SRC, path).replaceAll("\\", "/");
 const ALLOWED = new Set([
   "panels/graph/options.ts",
   "panels/graph/adapter.ts",
+  // The stored form of node actions, which the options parse and the panel editor checks.
+  "panels/graph/actions.ts",
   // The stored form of the style rules, which the options of graph and table panels parse.
   "panels/graph/style/schema.ts",
   // A rule from a step's result, which the panel editor adds to those options (Graph082).

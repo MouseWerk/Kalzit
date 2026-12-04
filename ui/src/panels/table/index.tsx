@@ -1,4 +1,14 @@
-import { lazy, type ReactNode, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { isRecord } from "../../api/client";
 import type { Field, Frame } from "../../api/generated/shapes";
 import { loadArea, type Translate, useI18n } from "../../i18n/i18n";
@@ -21,6 +31,9 @@ import { type GraphStyle, parseGraphStyle, ruleCount } from "../graph/style/sche
 import type * as TableStyle from "../graph/style/tableStyle";
 import type { CellLook } from "../graph/style/tableStyle";
 import { usePanelHost } from "../host";
+import { rowPairs, selectionValues } from "../interplay/model";
+import { useInterplay } from "../interplay/useInterplay";
+import "../interplay/interplay.css";
 import { TablePreview } from "../picker/previews";
 import { fraction, toneName } from "../reduce";
 import { CheckboxField, EmptyPanel, NumberField } from "../shared";
@@ -147,6 +160,39 @@ const OVERSCAN = 10;
 export const VIRTUAL_COLUMNS_FROM = 40;
 /** Width in px of a column without its own width, while only the columns in view are rendered. */
 export const COLUMN_WIDTH = 160;
+/** The column of check boxes of a table that gives its selection to other panels, in px. */
+const CHOOSE_WIDTH = 40;
+const NO_ROWS: ReadonlySet<number> = new Set();
+
+/**
+ * The rows chosen after a click on `row` (a position in the order shown): alone, added or taken
+ * out with Ctrl or Cmd, a block from the anchor with Shift. A click on the only chosen row
+ * lets it go.
+ */
+export function chooseRows(
+  chosen: ReadonlySet<number>,
+  order: ArrayLike<number>,
+  position: number,
+  anchor: number | null,
+  mode: "only" | "toggle" | "block",
+): Set<number> {
+  const row = order[position] as number;
+  if (mode === "toggle") {
+    const next = new Set(chosen);
+    if (next.has(row)) next.delete(row);
+    else next.add(row);
+    return next;
+  }
+  if (mode === "block" && anchor !== null) {
+    const from = Math.min(anchor, position);
+    const to = Math.max(anchor, position);
+    const next = new Set<number>();
+    for (let at = from; at <= to && at < order.length; at++) next.add(order[at] as number);
+    return next;
+  }
+  return chosen.size === 1 && chosen.has(row) ? new Set() : new Set([row]);
+}
+
 /** Columns rendered left and right of the visible ones. */
 const COLUMN_OVERSCAN = 3;
 
@@ -620,6 +666,40 @@ function FrameTable({
   const [sort, setSort] = useState<Sort>(null);
   const [filterTexts, setFilterTexts] = useState<string[]>([]);
   const [page, setPage] = useState(0);
+  // The rows chosen to give to other panels (the interplay), by row of the frame, and the
+  // position a Shift click counts its block from.
+  const [chosen, setChosen] = useState<ReadonlySet<number>>(NO_ROWS);
+  const [anchor, setAnchor] = useState<number | null>(null);
+  const interplay = useInterplay(() => {
+    setChosen(NO_ROWS);
+    setAnchor(null);
+  });
+  const giving = interplay.give !== null;
+  const give = useEffectEvent((rows: ReadonlySet<number>) => {
+    if (interplay.give === null) return;
+    const { values, capped } = selectionValues(
+      rowPairs(frame, rows, interplay.settings, interplay.keys),
+    );
+    interplay.give(
+      Object.keys(values).length === 0 ? null : { count: rows.size, what: "rows", values, capped },
+    );
+  });
+  // What this table gave is taken back once its rows are gone.
+  const takeBack = useEffectEvent(() => {
+    if (chosen.size > 0) interplay.give?.(null);
+  });
+  // A new answer has other rows: what was chosen goes, and so does what it gave.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the frame only triggers the reset
+  useEffect(() => {
+    takeBack();
+    setChosen(NO_ROWS);
+    setAnchor(null);
+  }, [frame]);
+  const choose = (rows: ReadonlySet<number>, at: number) => {
+    setChosen(rows);
+    setAnchor(at);
+    give(rows);
+  };
   const columns = columnsOf(frame, config);
   const filters = options.columnFilters
     ? columns.map((c, i) => parseFilter(filterTexts[i] ?? "", c.field, c.options))
@@ -698,7 +778,10 @@ function FrameTable({
             ? [cells[at], <td key={`gap-${index}`} className="vt__hspacer" aria-hidden="true" />]
             : [cells[at]],
         );
-  useStyleVars(tableRef, view === null ? {} : { "--vt-table-width": `${view.total}px` });
+  useStyleVars(
+    tableRef,
+    view === null ? {} : { "--vt-table-width": `${view.total + (giving ? CHOOSE_WIDTH : 0)}px` },
+  );
 
   // Style rules of a table made from a graph, with the columns where they win over the colors of
   // the field options.
@@ -752,21 +835,58 @@ function FrameTable({
         />
       );
     });
+    if (!giving) {
+      rows.push(
+        pickedField === undefined ? (
+          <tr key={row} className="vt__row" aria-rowindex={position + headerRows + 1}>
+            {spaced(cells)}
+          </tr>
+        ) : (
+          <tr
+            key={row}
+            className="vt__row vt__row--pick"
+            aria-rowindex={position + headerRows + 1}
+            onClick={() => clicked.click(variableText(pickedField.values[row]))}
+          >
+            {spaced(cells)}
+          </tr>
+        ),
+      );
+      continue;
+    }
+    // A table that gives its selection: a click chooses the row (Ctrl or Cmd for several, Shift
+    // for a block), the check box is the keyboard's way. A pick column still sets its variable.
+    const isChosen = chosen.has(row);
+    const at = position;
     rows.push(
-      pickedField === undefined ? (
-        <tr key={row} className="vt__row" aria-rowindex={position + headerRows + 1}>
-          {spaced(cells)}
-        </tr>
-      ) : (
-        <tr
-          key={row}
-          className="vt__row vt__row--pick"
-          aria-rowindex={position + headerRows + 1}
-          onClick={() => clicked.click(variableText(pickedField.values[row]))}
-        >
-          {spaced(cells)}
-        </tr>
-      ),
+      <tr
+        key={row}
+        className={`vt__row vt__row--pick${isChosen ? " vt__row--chosen" : ""}`}
+        aria-rowindex={position + headerRows + 1}
+        aria-selected={isChosen}
+        onClick={(event) => {
+          if (event.target instanceof Element && event.target.closest("input, button, a")) return;
+          const mode = event.shiftKey
+            ? "block"
+            : event.ctrlKey || event.metaKey
+              ? "toggle"
+              : "only";
+          choose(chooseRows(chosen, order, at, anchor, mode), at);
+          if (pickedField !== undefined) clicked.click(variableText(pickedField.values[row]));
+        }}
+      >
+        <td className="vt__choose">
+          <input
+            type="checkbox"
+            checked={isChosen}
+            aria-label={t("panels.interplay.chooseRow", {
+              row: (position + 1).toLocaleString(language),
+            })}
+            onChange={() => choose(chooseRows(chosen, order, at, anchor, "toggle"), at)}
+          />
+        </td>
+        {spaced(cells)}
+      </tr>,
     );
   }
 
@@ -804,6 +924,7 @@ function FrameTable({
           aria-colcount={view === null ? undefined : columns.length}
         >
           <colgroup>
+            {giving ? <ColWidth width={CHOOSE_WIDTH} /> : null}
             {view === null
               ? columns.map((column, index) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: one per column, in order
@@ -819,6 +940,11 @@ function FrameTable({
           </colgroup>
           <thead>
             <tr aria-rowindex={1}>
+              {giving ? (
+                <th scope="col" className="vt__head vt__choose">
+                  <span className="visually-hidden">{t("panels.interplay.chooseColumn")}</span>
+                </th>
+              ) : null}
               {spaced(
                 shown.map((index) => {
                   const column = columns[index] as Column;
@@ -855,6 +981,7 @@ function FrameTable({
             </tr>
             {options.columnFilters ? (
               <tr aria-rowindex={2}>
+                {giving ? <td className="vt__filter" /> : null}
                 {spaced(
                   shown.map((index) => {
                     const column = columns[index] as Column;
@@ -889,17 +1016,26 @@ function FrameTable({
             {/* Spacers hold the height of the rows out of view; they are not rows to read. */}
             {/* biome-ignore lint/a11y/noInteractiveElementToNoninteractiveRole: an empty spacer, not a row */}
             <tr className="vt__spacer" ref={topRef} role="presentation">
-              <td colSpan={view === null ? columns.length : shown.length + gaps.size} />
+              <td
+                colSpan={
+                  (view === null ? columns.length : shown.length + gaps.size) + (giving ? 1 : 0)
+                }
+              />
             </tr>
             {rows}
             {/* biome-ignore lint/a11y/noInteractiveElementToNoninteractiveRole: an empty spacer, not a row */}
             <tr className="vt__spacer" ref={bottomRef} role="presentation">
-              <td colSpan={view === null ? columns.length : shown.length + gaps.size} />
+              <td
+                colSpan={
+                  (view === null ? columns.length : shown.length + gaps.size) + (giving ? 1 : 0)
+                }
+              />
             </tr>
           </tbody>
           {footerRows === null ? null : (
             <tfoot>
               <tr aria-rowindex={total + headerRows + 1}>
+                {giving ? <td className="vt__foot" /> : null}
                 {spaced(
                   shown.map((index) => {
                     const column = columns[index] as Column;

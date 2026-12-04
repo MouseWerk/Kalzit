@@ -21,9 +21,13 @@ export type CanvasMenuEntry =
       unavailable?: string | undefined;
       /** A switch that is on. */
       checked?: boolean | undefined;
+      /** A second, quieter text after the label: where an action leaves Kalzit to. */
+      note?: string | undefined;
       onSelect: () => void;
     }
-  | { kind: "separator"; key: string };
+  | { kind: "separator"; key: string }
+  /** The name of a group of entries ("Aktionen"). */
+  | { kind: "group"; key: string; label: string };
 
 /** An open canvas menu: what it is for (a view index; -1 for the canvas) and where it opens. */
 export interface CanvasMenu {
@@ -143,6 +147,13 @@ export function ContextMenu({
         if (entry.kind === "separator") {
           return <hr key={entry.key} className="toolbar-menu__separator" />;
         }
+        if (entry.kind === "group") {
+          return (
+            <div key={entry.key} className="menu__label graph-menu__group" role="presentation">
+              {entry.label}
+            </div>
+          );
+        }
         const off = entry.unavailable !== undefined;
         return (
           <button
@@ -172,6 +183,9 @@ export function ContextMenu({
               <Icon name={entry.icon} />
             )}
             <span className="toolbar-menu__label">{entry.label}</span>
+            {entry.note === undefined ? null : (
+              <span className="graph-menu__note">{entry.note}</span>
+            )}
             {entry.shortcut === undefined ? null : (
               <Keys id={entry.shortcut} className="toolbar-menu__key" />
             )}

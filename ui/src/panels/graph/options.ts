@@ -1,6 +1,6 @@
 import { isRecord } from "../../api/client";
 import { clipChars } from "../../lib/chars";
-import { type DataLink, parseDataLinks } from "../dataLinks";
+import { type NodeAction, parseActions } from "./actions";
 import { MAX_EXPAND_LIMIT } from "./adapter";
 import type { PinnedPlace } from "./canvas/edits";
 import { type GraphFilterSet, readFilterSet } from "./filters/model";
@@ -193,8 +193,11 @@ export interface GraphPanelOptions {
   /** Timeline: the time property per label; a label without an entry takes its most used one. */
   layoutTime: Record<string, string>;
   layoutLanes: LayoutLanes;
-  /** Links from a node property, offered in the node's details. */
-  dataLinks: DataLink[];
+  /**
+   * Actions on nodes (actions.ts): a dashboard, a page or an address opened with properties of
+   * the node. Data links stored before are read as actions.
+   */
+  actions: NodeAction[];
   /**
    * Style rules on top of the basis (the color, size and shape options above), which holds
    * wherever no rule sets the target (style/schema.ts).
@@ -396,7 +399,7 @@ export function parseGraphOptions(stored: unknown): GraphPanelOptions {
     layoutAxes: value.layoutAxes !== false,
     layoutTime: textPerLabel(value.layoutTime, MAX_LAYOUT_TIME_LABELS),
     layoutLanes: choice(LAYOUT_LANES, value.layoutLanes, "label"),
-    dataLinks: parseDataLinks(value.dataLinks, MAX_OPTION_TEXT),
+    actions: parseActions(value),
     style: parseGraphStyle(value.style),
     pinned: pinnedPlaces(value.pinned),
     infoCard: namesPerLabel(value.infoCard, MAX_CARD_LABELS, CARD_PROPERTIES),

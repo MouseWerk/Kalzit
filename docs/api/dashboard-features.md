@@ -41,6 +41,12 @@ interface Panel {                                // in addition to version 1
   templateInputs?: Record<string, { variable: string } | { value: unknown }>;  // with analysisId: a search template's inputs (docs/api/analyses.md, "Linked panels")
   description?: string;                          // 1 to 1000 characters, line breaks allowed, not only white space
   transparent?: boolean;                         // drawn without the card's surface and border; true or absent
+  interplay?: {                                  // linked panels (0.8.4): runs in the browser, never stored per viewer
+    give: boolean;                               // passes its selection on
+    take: boolean;                               // follows the others' selection (filters rows, marks nodes)
+    keys?: { label: string; property: string; key: string }[];  // graph panels; up to 20, each name 1 to 100 characters
+    fields?: { field: string; key: string }[];   // other panels: a field carrying a key; up to 20
+  };
 }
 interface Target {                               // in addition to version 1
   hide?: boolean;                                // kept with the panel but not run, unless an enabled step reads it; true or absent
