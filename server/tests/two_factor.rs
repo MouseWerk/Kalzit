@@ -739,6 +739,15 @@ async fn check_organization_rules_apply_to_every_member_on_entering_it(t: TestAp
         "{}",
         r.body
     );
+    // Without the flag the owner is a member like the others, and the rules refuse the session.
+    sqlx::query("UPDATE users SET is_server_admin = 0 WHERE id = $1")
+        .bind(&owner_id)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    let r = t.get(&format!("/api/orgs/{other}/members"), &owner).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    assert_eq!((r.code(), r.reason()), ("org_provider_sign_in_required", "sso.org_password_off"));
     assert_eq!(t.get(&format!("/api/orgs/{org}"), &lea).await.status, StatusCode::OK);
     let r = t.send(Method::DELETE, &format!("/api/me/orgs/{other}"), None, &lea).await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);

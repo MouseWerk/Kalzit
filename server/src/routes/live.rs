@@ -63,9 +63,10 @@ async fn live(
         session::read_cookie(&headers, info.as_ref().is_some_and(|i| i.https)).ok_or_else(ApiError::unauthenticated)?;
     // Refusals are sent over the socket: a browser does not show a failed handshake's answer.
     let admitted = state.live.admit(&ctx.user.id);
+    let address = info.as_ref().map(|i| i.client_ip.to_string());
     Ok(ws.max_message_size(MAX_MESSAGE_BYTES).on_upgrade(move |socket| async move {
         match admitted {
-            Ok(slot) => Connection::new(state, token, ctx, slot).run(socket).await,
+            Ok(slot) => Connection::new(state, token, address, ctx, slot).run(socket).await,
             Err(e) => {
                 let code =
                     if e.code == "rate_limited" || e.reason.as_ref().is_some_and(|r| r.code == "live.server_busy") {
@@ -211,6 +212,8 @@ struct Subscription {
 struct Connection {
     state: AppState,
     token: String,
+    /// The client's address, for the audit entries of server-admin reach.
+    address: Option<String>,
     org_id: String,
     user_id: String,
     limits: Limits,
@@ -231,11 +234,12 @@ enum CtxError {
 }
 
 impl Connection {
-    fn new(state: AppState, token: String, ctx: OrgCtx, slot: Slot) -> Self {
+    fn new(state: AppState, token: String, address: Option<String>, ctx: OrgCtx, slot: Slot) -> Self {
         let limits = state.live.limits();
         Self {
             state,
             token,
+            address,
             org_id: ctx.org_id,
             user_id: ctx.user.id,
             limits,
@@ -257,6 +261,14 @@ impl Connection {
             .map_err(CtxError::Failed)?;
         let Some(user) = user.filter(|u| u.id == self.user_id) else { return Err(CtxError::Ended(unauthenticated())) };
         match super::table::session_org_ctx(s, user, self.org_id.clone(), &self.token).await {
+            Ok(ctx) if ctx.via_server_admin() => {
+                // Recorded as for a request (`auth::server_admin::record_visit`).
+                let hash = session::hash_token(&self.token);
+                crate::auth::server_admin::record_visit(s, &ctx, &hash, self.address.clone())
+                    .await
+                    .map_err(CtxError::Failed)?;
+                Ok(ctx)
+            }
             Ok(ctx) => Ok(ctx),
             Err(e) if e.code == "not_found" => Err(CtxError::Ended(no_longer_member())),
             // The organization's sign-in rules no longer let this session in.

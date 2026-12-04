@@ -115,11 +115,15 @@ async fn create(
     State(state): State<AppState>,
     Extension(admin): Extension<SessionUser>,
     Extension(info): Extension<RequestInfo>,
+    headers: HeaderMap,
     JsonBody(req): JsonBody<CreateRequest>,
 ) -> ApiResult<(StatusCode, Json<AdminUser>)> {
     let name = super::clean_name(&req.name, "name").map_err(|e| e.with_field("name"))?;
     let email = super::normalize_email(&req.email).map_err(|e| e.with_field("email"))?;
     password::check_policy(&req.password).map_err(|e| ApiError::validation(e).with_field("password"))?;
+    if req.is_server_admin {
+        crate::auth::server_admin::require_fresh_for(&state, &admin.id, &headers, &info).await?;
+    }
     let hash = password::hash(req.password).await?;
 
     let id = super::new_id();
@@ -182,6 +186,14 @@ async fn update(
         None => None,
     };
 
+    // Checked before the transaction: whether the flag changes is known only from the stored row.
+    let flag_changes = match req.is_server_admin {
+        Some(wanted) => load(&state.db, &user_id).await?.is_server_admin.0 != wanted,
+        None => false,
+    };
+    if flag_changes || hash.is_some() {
+        crate::auth::server_admin::require_fresh_for(&state, &admin.id, &headers, &info).await?;
+    }
     let mut tx = crate::db::begin(&state.db).await?;
     let admins = lock_server_admins(&mut tx).await?;
     let current = load(&mut *tx, &user_id).await?;

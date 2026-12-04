@@ -106,19 +106,38 @@ async fn load(conn: &mut sqlx::AnyConnection, user_id: &str) -> ApiResult<Stored
     Ok(row.unwrap_or_default())
 }
 
-/// The session of a request (`session::hash_token` of its cookie), for the sign-in rules of the
-/// organizations it reaches into (`auth::org_gate`).
-fn session_hash(headers: &HeaderMap, info: &RequestInfo) -> ApiResult<String> {
+/// The session of a request and the client's address.
+struct Session {
+    /// `session::hash_token` of its cookie, for the sign-in rules of the organizations it reaches
+    /// into (`auth::org_gate`).
+    hash: String,
+    /// For the audit entries of server-admin reach (`auth::server_admin::record_visit`).
+    address: String,
+}
+
+fn session_hash(headers: &HeaderMap, info: &RequestInfo) -> ApiResult<Session> {
     let token = crate::auth::session::read_cookie(headers, info.https).ok_or_else(ApiError::unauthenticated)?;
-    Ok(crate::auth::session::hash_token(&token))
+    Ok(Session { hash: crate::auth::session::hash_token(&token), address: info.client_ip.to_string() })
 }
 
 /// The user in `org_id` as a context for resource checks, as a request of the session `session`
 /// into the organization would have it (a membership, or a server admin's reach), or `None` when
 /// they reach no organization of that id or its sign-in rules refuse the session.
-async fn member_ctx(state: &AppState, user: &SessionUser, session: &str, org_id: &str) -> ApiResult<Option<OrgCtx>> {
-    match super::table::session_org_ctx_for(state, user.clone(), org_id.to_string(), session, None).await {
-        Ok(ctx) => Ok(Some(ctx)),
+async fn member_ctx(
+    state: &AppState,
+    user: &SessionUser,
+    session: &Session,
+    org_id: &str,
+) -> ApiResult<Option<OrgCtx>> {
+    match super::table::session_org_ctx_for(state, user.clone(), org_id.to_string(), &session.hash, None).await {
+        Ok(ctx) => {
+            if ctx.via_server_admin() {
+                // Recorded as for a request into the organization (`auth::server_admin::record_visit`).
+                crate::auth::server_admin::record_visit(state, &ctx, &session.hash, Some(session.address.clone()))
+                    .await?;
+            }
+            Ok(Some(ctx))
+        }
         Err(e)
             if e.code == "not_found"
                 || crate::auth::org_gate::is_gate_error(&e)
@@ -134,7 +153,7 @@ async fn member_ctx(state: &AppState, user: &SessionUser, session: &str, org_id:
 async fn readable_title(
     state: &AppState,
     user: &SessionUser,
-    session: &str,
+    session: &Session,
     org_id: &str,
     id: &str,
 ) -> ApiResult<Option<String>> {
@@ -166,7 +185,7 @@ async fn defaults(state: &AppState) -> ApiResult<Defaults> {
 async fn start_of(
     state: &AppState,
     user: &SessionUser,
-    session: &str,
+    session: &Session,
     stored: &Stored,
 ) -> ApiResult<Option<StartDashboard>> {
     let (Some(org_id), Some(dashboard_id)) = (&stored.start_org_id, &stored.start_dashboard_id) else {

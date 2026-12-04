@@ -621,6 +621,14 @@ Granting and revoking the server-admin flag (`POST /admin/users` with `isServerA
 /admin/users/{userId}`) are audited on their own as `user.server_admin_granted` and
 `user.server_admin_revoked`, not as a field of `user.updated`.
 
+Creating a server admin, changing the flag and setting a password need a fresh confirmation in
+the session, so a stolen session cannot make a server admin of its own: an admin with a second
+factor confirms it within 10 minutes (`403 confirmation_required`, reason
+`server_admin.fresh_confirmation`); one without confirms their password first (`POST
+/me/security/confirm/password`; reason `second_factor.confirm_password`, or for an account without
+a password a recent sign-in, as for setting up a first factor). Resetting another person's second
+factor needs the admin's own confirmed factor already (see "Second factor").
+
 ### Server admins in every organization
 
 A server admin works in every organization with full access without joining it. The reach comes
@@ -629,9 +637,12 @@ it away, and it shows in no member list.
 
 - **Who reaches.** Only sessions of people. API tokens never do (they act in their service
   account's organization only), and service accounts are never server admins, whatever their
-  account row says. A server admin who is a member works with their membership as long as it
-  covers the route and the organization's sign-in rules let the session in; otherwise the reach
-  applies.
+  account row says. A server admin who is an owner there works with their membership while the
+  organization's sign-in rules let the session in; one who is a member below owner, or whom the
+  rules refuse, works through the reach, so a weak membership never gives them less. Until the
+  session proved its second factor such a member keeps their membership; a route it does not
+  cover then answers with the reach's refusal below. Work they started there (reports, public
+  links, snapshots) runs the same way.
 - **What it gives.** The caller is the role `owner` with every permission. `GET /orgs/{orgId}`
   answers `via: "serverAdmin"` and `member: false` (or `true` for a member whose membership did
   not suffice); everyone else gets `via: "member"`. `GET /me` lists up to three organizations the
@@ -648,7 +659,10 @@ it away, and it shows in no member list.
 - **Audit.** Every entry written through the reach goes into the organization's log with
   `viaServerAdmin: true` (also in its summary). Opening the organization is recorded once per
   session as `org.server_admin_access` (`{ "orgId", "member" }`), later activity at most every 10
-  minutes as `org.server_admin_read`. The audit list and export filter on it with
+  minutes as `org.server_admin_read`, also when the organization is opened outside its own
+  routes (the live channel, the start dashboard in `GET /me/preferences`). Work a request starts
+  in a task of its own (AI calls and chats, exports) and work running with a server admin's reach
+  (reports, public links) is marked the same way. The audit list and export filter on it with
   `viaServerAdmin=true|false`; the CSV has a `viaServerAdmin` column.
 - **Work that runs on.** Reports, public links and snapshots a server admin made in an
   organization they are no member of keep running while the account is an enabled server admin,

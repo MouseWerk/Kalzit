@@ -310,10 +310,11 @@ async fn add(
     // Both answer the same, so the answer tells nothing about the account's other organizations.
     let (elsewhere,): (i64,) =
         sqlx::query_as("SELECT COUNT(*) FROM org_members WHERE user_id = $1").bind(subject).fetch_one(&mut *tx).await?;
-    // A server admin (through their reach) sees every account anyway: they put a person who
-    // already works in another organization in directly (docs/api/access.md, "Server admins in
-    // every organization"), and they are told why an address cannot be added.
-    let by_server_admin = ctx.via_server_admin();
+    // A server admin sees every account anyway, through their reach or as an owner here: they put
+    // a person who already works in another organization in directly (docs/api/access.md, "Server
+    // admins in every organization"), and they are told why an address cannot be added. API tokens
+    // never count as one (`auth::api_token`).
+    let by_server_admin = ctx.via_server_admin() || ctx.user.is_server_admin != 0;
     let Some(user_id) = user_id else {
         drop(tx);
         return Err(refuse_add(&state, &ctx, &info, &email, "no_account").await);
@@ -326,7 +327,8 @@ async fn add(
     let now = state.clock.now_ms();
     // Added by an admin or a server admin, not by the person: this organization's sign-in rules
     // apply to them on entering it (`auth::org_gate`), not at the sign-in (`authz::CONSENTED_JOINS`).
-    let joined_by = if by_server_admin { "server_admin" } else { "direct" };
+    // `server_admin` when it took the server admin: their reach, or a person from elsewhere.
+    let joined_by = if ctx.via_server_admin() || elsewhere > 0 { "server_admin" } else { "direct" };
     sqlx::query("INSERT INTO org_members (org_id, user_id, role, created_at, joined_by) VALUES ($1, $2, $3, $4, $5)")
         .bind(&ctx.org_id)
         .bind(&user_id)

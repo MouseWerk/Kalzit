@@ -118,6 +118,14 @@ impl TestApp {
         self.request(method, path, body, Some(("cookie", &cookie)), "application/json").await
     }
 
+    /// Confirms the owner's password in their session, as the strongest changes of server
+    /// administration need (docs/api/access.md, "Server administration").
+    async fn confirm_password(&mut self) {
+        let r =
+            self.admin(Method::POST, "/api/me/security/confirm/password", Some(json!({ "password": PASSWORD }))).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    }
+
     /// A new SCIM token of the organization `org`.
     async fn scim_token(&mut self, org: &str) -> String {
         let cookie = self.owner.clone();
@@ -1026,6 +1034,7 @@ async fn scim_owns_an_account_only_until_it_joins_elsewhere_is_confirmed_or_beco
 
     // A server admin: never renamed, never deactivated.
     let max = t.scim(Method::POST, "/Users", Some(create("max")), &token).await.id();
+    t.confirm_password().await;
     let r = t.admin(Method::PATCH, &format!("/api/admin/users/{max}"), Some(json!({ "isServerAdmin": true }))).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     t.scim(Method::PATCH, &format!("/Users/{max}"), Some(rename("mallory4")), &token).await;
@@ -1211,6 +1220,7 @@ async fn scim_never_rewrites_an_account_someone_signs_in_to_or_a_protected_one()
 
     // A password set by an admin: the same.
     let pit = t.scim(Method::POST, "/Users", Some(json!({ "userName": "pit@mueller.example" })), &token).await.id();
+    t.confirm_password().await;
     let r = t.admin(Method::PATCH, &format!("/api/admin/users/{pit}"), Some(json!({ "password": PASSWORD }))).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     t.scim(Method::PATCH, &format!("/Users/{pit}"), Some(new_mail("mallory4")), &token).await;

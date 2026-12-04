@@ -811,6 +811,21 @@ async fn attempt(
         Ok(ctx) => ctx,
         Err(p) => return Ok(Outcome::Suspended(p)),
     };
+    // A creator who reaches the organization as server admin: what the run writes is marked so.
+    let via = ctx.via_server_admin();
+    crate::audit::as_server_admin_if(via, attempt_as(state, mailer, report, run_id, sent_before, &ctx, now)).await
+}
+
+/// `attempt` once the creator's context `ctx` holds.
+async fn attempt_as(
+    state: &AppState,
+    mailer: &dyn Mailer,
+    report: &Stored,
+    run_id: &str,
+    sent_before: &[String],
+    ctx: &OrgCtx,
+    now: i64,
+) -> ApiResult<Outcome> {
     let fail = |problem: Problem, retry: bool| Outcome::Failed { problem, retry, sent_to: sent_before.to_vec() };
     let (targets, mut skipped) = targets(state, report).await?;
     if targets.is_empty() {
@@ -825,7 +840,7 @@ async fn attempt(
         Err(p) => return Ok(fail(p, true)),
     };
     let budget = super::gather::Budget::new(limits.max_attachment_bytes, !csv_wanted);
-    let g = match make(state, &ctx, report, now, &budget).await? {
+    let g = match make(state, ctx, report, now, &budget).await? {
         Ok(g) => g,
         Err(p) => return Ok(fail(p, true)),
     };

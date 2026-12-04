@@ -112,7 +112,11 @@ pub async fn require_fresh(state: &AppState, user_id: &str, session_hash: &str, 
     }
 }
 
-/// `require_fresh` for the session of a request (its cookie in `headers`).
+/// The strongest changes of server administration (an account made or created a server admin,
+/// another person's password): a stolen session must not make a server admin of its own, give it
+/// a second factor and reach every organization with it. An admin with a second factor confirms it
+/// within `FRESH_MS` (`require_fresh`); one without confirms their password, or signs in again, as
+/// for setting up a first factor (`routes::security::require_fresh_to_enroll`).
 pub async fn require_fresh_for(
     state: &AppState,
     user_id: &str,
@@ -120,13 +124,23 @@ pub async fn require_fresh_for(
     info: &RequestInfo,
 ) -> ApiResult<()> {
     let token = super::session::read_cookie(headers, info.https).ok_or_else(ApiError::unauthenticated)?;
-    require_fresh(state, user_id, &super::session::hash_token(&token), state.clock.now_ms()).await
+    let hash = super::session::hash_token(&token);
+    let now = state.clock.now_ms();
+    if super::second_factor::methods(&state.db, user_id).await?.any() {
+        return require_fresh(state, user_id, &hash, now).await;
+    }
+    crate::routes::security::require_fresh_to_enroll(state, user_id, &hash, now).await.map(|_| ())
 }
 
 /// Records a request through server-admin reach: the first one of a session in the organization as
 /// `org.server_admin_access`, later ones at most every `READ_QUIET_MS` as `org.server_admin_read`.
-/// Members of the organization with `audit:read` see both.
-pub async fn record_visit(state: &AppState, ctx: &OrgCtx, session_hash: &str, info: &RequestInfo) -> ApiResult<()> {
+/// Members of the organization with `audit:read` see both. `address`: the client's address.
+pub async fn record_visit(
+    state: &AppState,
+    ctx: &OrgCtx,
+    session_hash: &str,
+    address: Option<String>,
+) -> ApiResult<()> {
     let now = ctx.at_ms;
     let row: Option<(String, i64)> =
         sqlx::query_as("SELECT session_hash, read_at FROM server_admin_visits WHERE user_id = $1 AND org_id = $2")
@@ -172,7 +186,7 @@ pub async fn record_visit(state: &AppState, ctx: &OrgCtx, session_hash: &str, in
             let event = crate::audit::AuditEvent {
                 org_id: Some(&ctx.org_id),
                 actor_user_id: Some(&ctx.user.id),
-                actor_address: Some(info.client_ip.to_string()),
+                actor_address: address,
                 action,
                 resource_type: Some("org"),
                 resource_id: Some(&ctx.org_id),
@@ -212,8 +226,9 @@ pub async fn recent_orgs(conn: &mut sqlx::AnyConnection, user_id: &str) -> ApiRe
 }
 
 /// `user_id` as the caller of work that runs without a request (a report run, a public link or
-/// snapshot answered for a visitor): their membership in `org_id` with their current rights, or,
-/// without one, server-admin reach while the account is an enabled server admin. `None` when the
+/// snapshot answered for a visitor): their membership in `org_id` with their current rights, or
+/// server-admin reach while the account is an enabled server admin and holds no owner membership
+/// there. `None` when the
 /// account is gone or disabled, or neither applies; the work is then suspended as for lost rights.
 pub async fn background_ctx(state: &AppState, org_id: &str, user_id: &str) -> ApiResult<Option<OrgCtx>> {
     let row: Option<(String, String, String, i64, i64)> = sqlx::query_as(
@@ -224,11 +239,17 @@ pub async fn background_ctx(state: &AppState, org_id: &str, user_id: &str) -> Ap
     .await?;
     let Some((id, email, name, is_server_admin, service_account)) = row else { return Ok(None) };
     let user = SessionUser { id, email, name, is_server_admin: if service_account != 0 { 0 } else { is_server_admin } };
-    if let Some(ctx) = crate::routes::table::member_ctx(state, &user, org_id).await? {
-        return Ok(Some(ctx));
-    }
+    let member = crate::routes::table::member_ctx(state, &user, org_id).await?;
     if user.is_server_admin == 0 {
-        return Ok(None);
+        return Ok(member);
+    }
+    // A server admin's reach holds every right, so a membership below owner gives them no less
+    // (as for a request, `routes::table::session_org_ctx_for`).
+    if let Some(ctx) = member {
+        if ctx.role == crate::authz::BuiltinRole::Owner.as_str() {
+            return Ok(Some(ctx));
+        }
+        return Ok(Some(OrgCtx::server_admin(user, org_id.to_string(), state.clock.now_ms(), true)));
     }
     let (exists,): (i64,) =
         sqlx::query_as("SELECT COUNT(*) FROM orgs WHERE id = $1").bind(org_id).fetch_one(&state.db).await?;

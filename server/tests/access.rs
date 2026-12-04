@@ -146,6 +146,13 @@ impl TestApp {
         (session, r.body["orgs"][0]["id"].as_str().unwrap().into())
     }
 
+    /// Confirms the password in the session `who` (an account without a second factor), as the
+    /// strongest changes of server administration need (docs/api/access.md).
+    async fn confirm_password(&self, who: &Session) {
+        let r = self.post("/api/me/security/confirm/password", json!({ "password": PASSWORD }), who).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    }
+
     async fn login(&self, email: &str) -> Session {
         let r = self
             .send(Method::POST, "/api/auth/login", Some(json!({ "email": email, "password": PASSWORD })), None)
@@ -397,6 +404,7 @@ async fn concurrent_owner_demotions_keep_one_owner() {
 /// Two admins give up their admin role at the same moment; one must be refused. (Each revokes their
 /// own, so the loser is refused by the guard, not by the access check.)
 async fn check_concurrent_admin_revocations(t: &TestApp, admin: &Session) {
+    t.confirm_password(admin).await;
     let r = t
         .post(
             "/api/admin/users",
@@ -407,6 +415,7 @@ async fn check_concurrent_admin_revocations(t: &TestApp, admin: &Session) {
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
     let second = t.login("root2@example.de").await;
+    t.confirm_password(&second).await;
     let calls = [admin, &second].map(|who| {
         (Method::PATCH, format!("/api/admin/users/{}", who.user_id), json!({ "isServerAdmin": false }), who.clone())
     });
@@ -843,7 +852,10 @@ async fn server_admins_manage_accounts() {
     t.patch(&format!("{users}/{ada_id}"), json!({ "disabled": false }), &admin).await;
     let ada = t.login("ada@example.de").await;
 
-    // A new password ends the account's sessions.
+    // A new password ends the account's sessions; setting one needs a fresh confirmation.
+    let r = t.patch(&format!("{users}/{ada_id}"), json!({ "password": "Ein neues langes Passwort" }), &admin).await;
+    assert_eq!((r.status, r.code()), (StatusCode::FORBIDDEN, "confirmation_required"), "{}", r.body);
+    t.confirm_password(&admin).await;
     let r = t.patch(&format!("{users}/{ada_id}"), json!({ "password": "Ein neues langes Passwort" }), &admin).await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(t.get("/api/me", &ada).await.status, StatusCode::UNAUTHORIZED);
@@ -1272,6 +1284,7 @@ async fn disabled_accounts_do_not_count_as_owners() {
     let r = t.patch(&format!("/api/orgs/{org}/members/{}", admin.user_id), json!({ "role": "admin" }), &admin).await;
     assert_eq!((r.status, r.code()), (StatusCode::CONFLICT, "conflict"), "a disabled owner does not count");
     // And the last enabled owner of an organization cannot be disabled.
+    t.confirm_password(&admin).await;
     let r = t
         .post(
             "/api/admin/users",

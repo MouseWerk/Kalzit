@@ -234,7 +234,7 @@ async fn authorize(state: &AppState, access: Access, flags: Flags, req: Request)
                     server_admin::require_fresh(state, &ctx.user.id, &hash, state.clock.now_ms()).await?;
                 }
                 let info = parts.extensions.get::<RequestInfo>().cloned().ok_or_else(ApiError::unauthenticated)?;
-                server_admin::record_visit(state, &ctx, &hash, &info).await?;
+                server_admin::record_visit(state, &ctx, &hash, Some(info.client_ip.to_string())).await?;
             }
             parts.extensions.insert(ctx);
         }
@@ -268,9 +268,11 @@ pub(crate) async fn session_org_ctx(
 
 /// The caller of the session `session_hash` in `org_id`, for a route that needs `declared`:
 /// - a member, once the organization's sign-in rules let the session in (`auth::org_gate`);
-/// - a server admin through server-admin reach (`auth::server_admin`) when they are no member,
-///   when their membership lacks `declared`, or when the organization's sign-in rules refuse the
-///   session (then the rules' refusal stands if the reach is refused too);
+/// - a server admin through server-admin reach (`auth::server_admin`): always when they are no
+///   member, and also when they are a member below owner or the organization's sign-in rules refuse
+///   the session, so a weak membership never gives them less than the reach. Without the reach (no
+///   second factor proved) a member keeps their membership; the reach's refusal stands when the
+///   membership lacks `declared`, the rules' refusal when the rules refuse the session;
 /// - everyone else `not_found`, so organization ids cannot be probed.
 pub(crate) async fn session_org_ctx_for(
     state: &AppState,
@@ -287,14 +289,22 @@ pub(crate) async fn session_org_ctx_for(
             Err(ApiError::not_found())
         };
     };
-    match crate::auth::org_gate::check(state, &ctx.user, session_hash, &ctx.org_id, &ctx.role).await {
-        Ok(()) if !admin || declared.is_none_or(|p| ctx.permissions.contains(&p)) => Ok(ctx),
-        Ok(()) => server_admin::reach(state, user, org_id, session_hash, true).await,
-        Err(gate) if admin && crate::auth::org_gate::is_gate_error(&gate) => {
-            server_admin::reach(state, user, org_id, session_hash, true)
-                .await
-                .map_err(|e| if server_admin::is_reach_error(&e) { gate } else { e })
-        }
+    // The rules' refusal, if they refuse the session.
+    let refused = match crate::auth::org_gate::check(state, &ctx.user, session_hash, &ctx.org_id, &ctx.role).await {
+        Ok(()) => None,
+        Err(e) if crate::auth::org_gate::is_gate_error(&e) => Some(e),
+        Err(e) => return Err(e),
+    };
+    if !admin || (refused.is_none() && ctx.role == crate::authz::BuiltinRole::Owner.as_str()) {
+        return refused.map_or(Ok(ctx), Err);
+    }
+    match server_admin::reach(state, user, org_id, session_hash, true).await {
+        Ok(reached) => Ok(reached),
+        Err(e) if server_admin::is_reach_error(&e) => match refused {
+            Some(gate) => Err(gate),
+            None if declared.is_some_and(|p| !ctx.permissions.contains(&p)) => Err(e),
+            None => Ok(ctx),
+        },
         Err(e) => Err(e),
     }
 }

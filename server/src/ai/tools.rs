@@ -309,7 +309,7 @@ pub async fn run(scope: &ToolScope<'_>, name: &str, args: &Value) -> ToolRecord 
         // Written in a task of its own, so a stop that arrives meanwhile cannot drop it; awaited
         // here, so the entry is there when the answer ends.
         let ended = record.clone();
-        let _ = tokio::spawn(async move { entry.write(Some(&ended)).await }).await;
+        let _ = tokio::spawn(crate::audit::carry(async move { entry.write(Some(&ended)).await })).await;
     }
     record
 }
@@ -331,7 +331,7 @@ struct PendingAudit(Option<AuditEntry>);
 impl Drop for PendingAudit {
     fn drop(&mut self) {
         if let Some(entry) = self.0.take() {
-            tokio::spawn(async move { entry.write(None).await });
+            tokio::spawn(crate::audit::carry(async move { entry.write(None).await }));
         }
     }
 }

@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { Api, fixturesDir, SQL, unique } from "./support/api";
+import { Api, fixturesDir, OWNER, SQL, unique } from "./support/api";
 import { t } from "./support/i18n";
 import { selectOption } from "./support/select";
 import { expect, test } from "./support/test";
@@ -88,6 +88,7 @@ test("an admin connects a provider and turns AI on; Explore explains a query and
   const name = unique("Kim KI");
   const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@kalzit.test`;
   const password = `pw-${Math.random().toString(36).slice(2)}-e2e`;
+  await owner.confirmPassword(OWNER.password);
   const user = await owner.context.post("/api/admin/users", {
     data: { name, email, password, isServerAdmin: true },
   });

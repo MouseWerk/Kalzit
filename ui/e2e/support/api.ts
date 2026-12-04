@@ -106,6 +106,17 @@ export class Api {
     return Api.signIn(OWNER.email, OWNER.password);
   }
 
+  /**
+   * Confirms the password of this session, an account without a second factor: making someone a
+   * server admin needs a fresh confirmation (docs/api/access.md, "Server administration").
+   */
+  async confirmPassword(password: string): Promise<void> {
+    await json(
+      await this.context.post("/api/me/security/confirm/password", { data: { password } }),
+      "confirm the password",
+    );
+  }
+
   async dispose(): Promise<void> {
     await this.context.dispose();
   }
@@ -148,6 +159,7 @@ export class Api {
     preferences: Record<string, string>,
     what: string,
   ): Promise<void> {
+    await this.confirmPassword(OWNER.password);
     await json(
       await this.context.post("/api/admin/users", {
         data: {

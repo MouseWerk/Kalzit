@@ -194,6 +194,12 @@ impl TestApp {
         secret
     }
 
+    /// Confirms the password in the session `who`, an account without a second factor.
+    async fn confirm_password(&self, who: &Session) {
+        let r = self.post("/api/me/security/confirm/password", json!({ "password": PASSWORD }), who).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    }
+
     /// Confirms the second factor in the session `who`.
     async fn confirm(&self, who: &Session, secret: &[u8]) {
         let r =
@@ -553,6 +559,7 @@ async fn group_mappings_leave_a_server_admins_memberships_alone() {
     let (owner, org) = t.setup().await;
     let sam = t.member(&owner, &org, "Sam", "sam@example.de", "viewer").await;
     let bob = t.member(&owner, &org, "Bob", "bob@example.de", "viewer").await;
+    t.confirm_password(&owner).await;
     let r = t.patch(&format!("/api/admin/users/{}", sam.user_id), json!({ "isServerAdmin": true }), &owner).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     let outcome = Outcome {
@@ -587,5 +594,135 @@ async fn group_mappings_leave_a_server_admins_memberships_alone() {
         .await
         .unwrap();
     assert_eq!(n, 1);
+    t.finish().await;
+}
+
+/// A stolen session must not make a server admin of its own (RG-13): creating one, giving the
+/// flag and setting a password need a fresh confirmation, with the second factor (at most ten
+/// minutes) or, for an admin without one, with the password.
+#[tokio::test]
+async fn the_strongest_server_administration_changes_need_a_fresh_confirmation() {
+    let t = TestApp::new().await;
+    let (admin, _home) = t.setup().await;
+    let users = "/api/admin/users";
+    let eve = json!({ "name": "Eve", "email": "eve@example.de", "password": PASSWORD, "isServerAdmin": true });
+    let r = t.post(users, eve.clone(), &admin).await;
+    assert_eq!(
+        (r.status, r.code(), r.reason()),
+        (StatusCode::FORBIDDEN, "confirmation_required", "second_factor.confirm_password"),
+        "{}",
+        r.body
+    );
+    let ada = t.user(&admin, "Ada", "ada@example.de").await;
+    let ada_path = format!("{users}/{}", ada.user_id);
+    for body in [json!({ "isServerAdmin": true }), json!({ "password": "Ein neues Passwort 2026" })] {
+        let r = t.patch(&ada_path, body, &admin).await;
+        assert_eq!((r.status, r.code()), (StatusCode::FORBIDDEN, "confirmation_required"), "{}", r.body);
+    }
+    // Other changes, and a flag that stays as it is, need none.
+    let r = t.patch(&ada_path, json!({ "name": "Ada L.", "isServerAdmin": false }), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let admins = || async {
+        let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users WHERE is_server_admin = 1")
+            .fetch_one(&t.state.db)
+            .await
+            .unwrap();
+        n
+    };
+    assert_eq!(admins().await, 1);
+
+    // An admin without a second factor confirms their password.
+    t.confirm_password(&admin).await;
+    let r = t.post(users, eve, &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let r = t.patch(&ada_path, json!({ "isServerAdmin": true }), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(admins().await, 3);
+
+    // With a second factor, a confirmation of it from the last ten minutes.
+    let secret = t.enroll_totp(&admin).await;
+    t.clock.advance_ms(11 * MINUTE);
+    let r = t.patch(&ada_path, json!({ "isServerAdmin": false }), &admin).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::FORBIDDEN, "server_admin.fresh_confirmation"), "{}", r.body);
+    t.confirm(&admin, &secret).await;
+    let r = t.patch(&ada_path, json!({ "isServerAdmin": false, "password": "Ein neues Passwort 2026" }), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(admins().await, 2);
+    t.finish().await;
+}
+
+/// A server admin who is also a member below owner gets no less than the reach: with the factor
+/// proved every right, people from elsewhere added directly, their background work run with it,
+/// and opening the organization outside its routes (the start dashboard) recorded too.
+#[tokio::test]
+async fn a_server_admin_who_is_a_weak_member_gets_the_reach() {
+    let t = TestApp::new().await;
+    let (admin, home) = t.setup().await;
+    let ada = t.user(&admin, "Ada", "ada@example.de").await;
+    let org = t.foreign_org(&admin, &ada).await;
+    let base = format!("/api/orgs/{org}");
+    sqlx::query(
+        "INSERT INTO org_members (org_id, user_id, role, created_at, joined_by) VALUES ($1, $2, 'viewer', 0, 'direct')",
+    )
+    .bind(&org)
+    .bind(&admin.user_id)
+    .execute(&t.state.db)
+    .await
+    .unwrap();
+
+    // Without a proved factor the membership holds; what it lacks answers with the reach's refusal.
+    let r = t.get(&base, &admin).await;
+    assert_eq!(
+        (r.status, r.body["via"].as_str(), r.body["role"].as_str()),
+        (StatusCode::OK, Some("member"), Some("viewer")),
+        "{}",
+        r.body
+    );
+    let r = t.post(&format!("{base}/teams"), json!({ "name": "Betrieb" }), &admin).await;
+    assert_eq!((r.status, r.code()), (StatusCode::FORBIDDEN, "server_admin_second_factor_required"), "{}", r.body);
+
+    // With the factor: the reach, every right, the membership noted.
+    let secret = t.enroll_totp(&admin).await;
+    t.confirm(&admin, &secret).await;
+    let r = t.get(&base, &admin).await;
+    assert_eq!(
+        (r.body["via"].as_str(), r.body["member"].as_bool(), r.body["role"].as_str()),
+        (Some("serverAdmin"), Some(true), Some("owner")),
+        "{}",
+        r.body
+    );
+    let r = t.post(&format!("{base}/teams"), json!({ "name": "Betrieb" }), &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+
+    // People of other organizations go in directly, through the reach and as owner at home.
+    t.member(&admin, &home, "Cara", "cara@example.de", "viewer").await;
+    let r = t.post(&format!("{base}/members"), json!({ "email": "cara@example.de", "role": "viewer" }), &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let r = t
+        .post(&format!("/api/orgs/{home}/members"), json!({ "email": "ada@example.de", "role": "viewer" }), &admin)
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    assert_eq!(r.body["joinedBy"], "server_admin", "{}", r.body);
+
+    // Work they started runs with the reach there, with their membership at home.
+    let ctx = kalzit::auth::server_admin::background_ctx(&t.state, &org, &admin.user_id).await.unwrap().unwrap();
+    assert!(ctx.via_server_admin() && ctx.member);
+    let own = kalzit::auth::server_admin::background_ctx(&t.state, &home, &admin.user_id).await.unwrap().unwrap();
+    assert!(!own.via_server_admin());
+
+    // The start dashboard in the organization opens it as well, recorded like a request.
+    let model = json!({ "schemaVersion": 1, "title": "Lager", "timeRange": { "from": "now-6h", "to": "now" },
+                        "panels": [] });
+    let r = t.post(&format!("{base}/dashboards"), json!({ "folderId": null, "model": model }), &admin).await;
+    assert!(r.status.is_success(), "{}", r.body);
+    let dashboard = r.body["id"].as_str().unwrap().to_string();
+    let start = json!({ "startDashboard": { "orgId": org, "dashboardId": dashboard } });
+    let r = t.patch("/api/me/preferences", start, &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    sqlx::query("DELETE FROM server_admin_visits").execute(&t.state.db).await.unwrap();
+    let opened = t.count(&org, "org.server_admin_access").await;
+    let r = t.get("/api/me/preferences", &admin).await;
+    assert_eq!(r.body["startDashboard"]["title"], "Lager", "{}", r.body);
+    assert_eq!(t.count(&org, "org.server_admin_access").await, opened + 1);
     t.finish().await;
 }
