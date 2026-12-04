@@ -169,6 +169,30 @@ test.describe("graph time bar", () => {
     });
   });
 
+  test("the difference marks new edges with signs that cover no node and no label", async ({
+    page,
+  }) => {
+    // The canvas offers what it drew only to pages that ask for the test hooks.
+    await page.addInitScript(() => {
+      (window as { __kalzitTestHooks?: boolean }).__kalzitTestHooks = true;
+    });
+    await signInOwner(page);
+    await page.goto(`/dashboards/${dashboardId}`, { timeout: STEP_MS });
+    const panel = card(page);
+    const bar = await openWithT(panel);
+    await bar
+      .getByRole("button", { name: t("graphCanvas.time.mode.difference"), exact: true })
+      .click();
+    await expect(bar).toContainText(/new \d+ · removed \d+ · changed \d+/);
+    const signs = panel.locator(".graph-diff__edge-sign");
+    await expect(signs.first()).toBeVisible({ timeout: STEP_MS });
+    // Once the drawing rests, with its labels drawn: no sign over a node or a label.
+    await expect
+      .poll(() => signsOverDrawing(panel), { timeout: STEP_MS })
+      .toEqual({ signs: expect.any(Number), covering: [] });
+    expect((await signsOverDrawing(panel)).signs).toBeGreaterThan(0);
+  });
+
   test("the toolbar's Time button opens and closes the bar", async ({ page }) => {
     await signInOwner(page);
     await page.goto(`/dashboards/${dashboardId}`, { timeout: STEP_MS });
@@ -276,3 +300,48 @@ test.describe("graph time bar on a phone", () => {
     }
   });
 });
+
+interface DrawnFrame {
+  nodes: { index: number; x: number; y: number; radius: number }[];
+  labels: { index: number; box: { minX: number; minY: number; maxX: number; maxY: number } }[];
+}
+
+/**
+ * The edge signs of the difference against what the drawing's last frame drew (the canvas' test
+ * hook, SigmaCanvas.tsx): how many there are, and each one that covers a node or a label.
+ */
+async function signsOverDrawing(panel: Locator): Promise<{ signs: number; covering: string[] }> {
+  return panel.evaluate((root) => {
+    const canvas = root.querySelector<HTMLElement & { kalzitLabelRoom?: () => DrawnFrame | null }>(
+      ".graph__canvas",
+    );
+    const frame = canvas?.kalzitLabelRoom?.() ?? null;
+    if (canvas === null || frame === null) return { signs: -1, covering: ["no drawn frame"] };
+    const origin = canvas.getBoundingClientRect();
+    const covering: string[] = [];
+    const signs = [...root.querySelectorAll(".graph-diff__edge-sign")];
+    for (const [i, sign] of signs.entries()) {
+      const r = sign.getBoundingClientRect();
+      // The sign's box in the drawing's px, a pixel smaller for antialiasing.
+      const box = {
+        minX: r.left - origin.left + 1,
+        maxX: r.right - origin.left - 1,
+        minY: r.top - origin.top + 1,
+        maxY: r.bottom - origin.top - 1,
+      };
+      for (const node of frame.nodes) {
+        const dx = Math.max(box.minX - node.x, 0, node.x - box.maxX);
+        const dy = Math.max(box.minY - node.y, 0, node.y - box.maxY);
+        if (dx * dx + dy * dy < (node.radius - 0.5) ** 2) {
+          covering.push(`sign ${i} over node ${node.index}`);
+        }
+      }
+      for (const { index, box: b } of frame.labels) {
+        if (box.minX < b.maxX && box.maxX > b.minX && box.minY < b.maxY && box.maxY > b.minY) {
+          covering.push(`sign ${i} over label ${index}`);
+        }
+      }
+    }
+    return { signs: signs.length, covering };
+  });
+}

@@ -123,10 +123,11 @@ export interface LabelFrame {
 
 /**
  * What the renderer's last frame drew, read from Sigma itself: the labels it displays (after the
- * check) with its own label boxes, and every visible node in the panel with the shape it is drawn
- * with. For the end-to-end tests' hook only; null when Sigma no longer looks as expected.
+ * check) with its own label boxes, and every visible node in the panel (and `margin` px around
+ * it) with the shape it is drawn with. No edges: the end-to-end tests' hook, the picture export
+ * and the difference marks' room check read it. Null when Sigma no longer looks as expected.
  */
-export function drawnFrame(renderer: Sigma): LabelFrame | null {
+export function drawnFrame(renderer: Sigma, margin = 0): LabelFrame | null {
   const labels = (renderer as unknown as { labelRenderer?: unknown }).labelRenderer;
   if (!isLabelRenderer(labels)) return null;
   const { width, height } = renderer.getDimensions();
@@ -136,11 +137,12 @@ export function drawnFrame(renderer: Sigma): LabelFrame | null {
     if (data === undefined || data.visibility === "hidden") continue;
     const point = renderer.framedGraphToViewport(data);
     const radius = renderer.scaleSize(data.size);
+    const reach = radius + margin;
     if (
-      point.x < -radius ||
-      point.y < -radius ||
-      point.x > width + radius ||
-      point.y > height + radius
+      point.x < -reach ||
+      point.y < -reach ||
+      point.x > width + reach ||
+      point.y > height + reach
     ) {
       continue;
     }
@@ -158,6 +160,20 @@ export function drawnFrame(renderer: Sigma): LabelFrame | null {
     if (box !== null) shown.push({ index: Number(key), box: viewportBox(point.x, point.y, box) });
   }
   return { nodes, labels: shown };
+}
+
+/**
+ * Which labels the renderer shows, as a short text that changes when they change: their count and
+ * the sum of their keys. Null when Sigma no longer has the label renderer this expects.
+ */
+export function shownLabelsStamp(renderer: Sigma): string | null {
+  const labels = (renderer as unknown as { labelRenderer?: unknown }).labelRenderer;
+  if (!isLabelRenderer(labels)) return null;
+  // While the camera moves none are drawn (drawnFrame).
+  if (renderer.getSetting("hideLabelsOnMove") && moving(renderer)) return "moving";
+  let sum = 0;
+  for (const key of labels.displayedNodeLabels) sum += Number(key) + 1;
+  return `${labels.displayedNodeLabels.size}:${sum}`;
 }
 
 /** Whether the renderer is moving the camera or following a gesture (its own test). */

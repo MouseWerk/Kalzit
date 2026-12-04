@@ -4,7 +4,9 @@ import { setTimeZone } from "../../../lib/timeSettings";
 import { evaluateFilters, filterCatalog } from "../filters/evaluate";
 import { EMPTY_FILTERS, type GraphFilterSet, readFilterSet } from "../filters/model";
 import { readTimeAs, validTimeFormat } from "../filters/timeFormat";
+import type { LabelFrame } from "../labelRoom";
 import { buildGraphModel } from "../model";
+import type { CanvasTarget } from "../SigmaCanvas";
 import {
   addUnits,
   autoUnit,
@@ -16,11 +18,14 @@ import {
   unitFor,
 } from "./calendar";
 import {
+  drawnRoom,
   EDGE_SIGN_MIN_FREE,
   EDGE_SIGN_OFFSET,
   EDGE_SIGN_PX,
   edgeSignAt,
+  frameRoom,
   signRoom,
+  stageShift,
 } from "./DiffMarks";
 import { DIFF, timeDiff } from "./diff";
 import {
@@ -584,5 +589,76 @@ describe("the sign of a new or changed edge", () => {
     expect(room(230, 6)).toBe(false);
     expect(room(196, 6)).toBe(false);
     expect(room(230, 40)).toBe(true);
+  });
+
+  it("leaves the middle, where an edge's own label stands, for last when edge labels show", () => {
+    const flat = edgeSignAt(node(0, 100), node(200, 100), undefined, true);
+    expect(flat?.x).toBeCloseTo(70);
+    expect(flat?.y).toBeCloseTo(100 - EDGE_SIGN_OFFSET);
+    // Every other place covered: the middle is still tried.
+    const ends = signRoom(
+      [],
+      [
+        { minX: 0, maxX: 90, minY: 60, maxY: 140 },
+        { minX: 110, maxX: 200, minY: 60, maxY: 140 },
+      ],
+    );
+    expect(edgeSignAt(node(0, 100), node(200, 100), ends, true)).toEqual({
+      x: 100,
+      y: 100 - EDGE_SIGN_OFFSET,
+    });
+  });
+});
+
+describe("the room the edge signs check against", () => {
+  // What the drawing drew, in its own px: one node and its label to the right.
+  const frame: LabelFrame = {
+    nodes: [{ index: 3, x: 50, y: 40, radius: 6, shape: "circle" }],
+    labels: [{ index: 3, box: { minX: 60, maxX: 120, minY: 34, maxY: 46 } }],
+  };
+  // The stage starts at (300, 200) on the page, the drawing 100 px further right inside it.
+  const stage = { left: 300, top: 200 };
+  const targetOf = (kind: "node" | "edge", index: number): CanvasTarget | null =>
+    kind === "node" && index === 3 ? { kind, index, x: 450, y: 240, reach: 6 } : null;
+
+  it("moves the drawn frame into the stage by the place of one drawn node", () => {
+    expect(stageShift(frame, { targetOf }, stage)).toEqual({ x: 100, y: 0 });
+    // Without a node placed on the page there is nothing to move by.
+    expect(stageShift(frame, { targetOf: () => null }, stage)).toEqual({ x: 0, y: 0 });
+    expect(stageShift({ nodes: [], labels: [] }, { targetOf }, stage)).toEqual({ x: 0, y: 0 });
+  });
+
+  it("blocks the drawn node and label where the stage shows them, not where the drawing has them", () => {
+    const room = frameRoom(frame, { x: 100, y: 0 });
+    expect(room(150, 40)).toBe(false);
+    expect(room(190, 40)).toBe(false);
+    expect(room(90, 40)).toBe(true);
+    expect(room(50, 40)).toBe(true);
+  });
+
+  it("reads the nodes and labels around the stage from the handle, without edges", () => {
+    const margins: number[] = [];
+    const handle = {
+      drawn: (margin: number) => {
+        margins.push(margin);
+        return frame;
+      },
+      targetOf,
+    };
+    const room = drawnRoom(handle, stage);
+    expect(margins).toHaveLength(1);
+    // Nodes and labels just off the stage count too: a sign may reach over its edge.
+    expect(margins[0]).toBeGreaterThanOrEqual(2 * EDGE_SIGN_OFFSET);
+    expect(room(150, 40)).toBe(false);
+    expect(room(190, 40)).toBe(false);
+    expect(room(90, 40)).toBe(true);
+  });
+
+  it("is clear everywhere when the drawing drew nothing or cannot say", () => {
+    for (const drawn of [() => null, () => ({ nodes: [], labels: [] })]) {
+      const room = drawnRoom({ drawn, targetOf }, stage);
+      expect(room(0, 0)).toBe(true);
+      expect(room(150, 40)).toBe(true);
+    }
   });
 });

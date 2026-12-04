@@ -1,8 +1,7 @@
 import { type RefObject, useEffect, useState } from "react";
-import { labelWidth } from "../../measure";
 import { followCanvas } from "../canvas/follow";
-import type { SceneNode } from "../export/scene";
-import { type Box, labelBox } from "../labelCollisions";
+import type { Box } from "../labelCollisions";
+import type { LabelFrame } from "../labelRoom";
 import type { CanvasHandle } from "../SigmaCanvas";
 import type { GraphView } from "../view";
 import { DIFF } from "./diff";
@@ -54,12 +53,16 @@ export const EDGE_SIGN_PX = 10;
 export const EDGE_SIGN_MIN_FREE = EDGE_SIGN_PX;
 /** The places along the line a sign tries, middle first: where a label runs along the line. */
 const ALONG = [0.5, 0.35, 0.65, 0.25, 0.75];
+/** With edge labels shown the middle holds the edge's own label: it comes last. */
+const ALONG_EDGE_LABELS = [0.35, 0.65, 0.25, 0.75, 0.5];
 /** How far an edge sign stands off its line, so it sits beside the line, not on it. */
 export const EDGE_SIGN_OFFSET = EDGE_SIGN_PX;
 /** Half the box a sign takes, with a little air, for the check against nodes and labels. */
 const SIGN_HALF = EDGE_SIGN_PX / 2 + 2;
 /** The cell size of the grid the room check looks nodes and labels up in, in px. */
 const ROOM_CELL = 64;
+/** How far around the stage the room check takes in nodes and labels, in px. */
+const ROOM_MARGIN = 2 * EDGE_SIGN_OFFSET + SIGN_HALF;
 
 /** Whether a sign centred at a point would stand clear of every node and drawn label. */
 export type SignRoom = (x: number, y: number) => boolean;
@@ -135,13 +138,15 @@ export function signRoom(
  * Where the sign of a new or changed edge goes: beside its line, offset at a right angle, at the
  * first place clear of nodes and labels: the middle towards the top of the screen, the middle on
  * the other side, then further along the line (ALONG), and the same again twice as far off the
- * line. Null only when the line between the two nodes is shorter than a sign or no place is
- * clear; the bar's list and the table still name the edge.
+ * line. With `edgeLabels` the middle, where the edge's own label stands, comes last. Null only
+ * when the line between the two nodes is shorter than a sign or no place is clear; the bar's list
+ * and the table still name the edge.
  */
 export function edgeSignAt(
   from: { x: number; y: number; reach: number },
   to: { x: number; y: number; reach: number },
   room: SignRoom = ANYWHERE,
+  edgeLabels = false,
 ): { x: number; y: number } | null {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
@@ -156,7 +161,7 @@ export function edgeSignAt(
   }
   // Twice as far off the line last: above or below a label that lies along all of it.
   for (const off of [EDGE_SIGN_OFFSET, 2 * EDGE_SIGN_OFFSET]) {
-    for (const t of ALONG) {
+    for (const t of edgeLabels ? ALONG_EDGE_LABELS : ALONG) {
       const mx = from.x + t * dx;
       const my = from.y + t * dy;
       for (const side of [1, -1]) {
@@ -184,6 +189,7 @@ export function DiffMarks({
   view,
   codes,
   visible,
+  edgeLabels,
 }: {
   canvas: RefObject<CanvasHandle | null>;
   ready: boolean;
@@ -193,6 +199,8 @@ export function DiffMarks({
   codes: { nodes: Uint8Array; edges: Uint8Array };
   /** What is drawn (view indexes): marks only for those. */
   visible: { nodes: Uint8Array; edges: Uint8Array };
+  /** Whether the panel shows edge labels (at the middle of each edge). */
+  edgeLabels: boolean;
 }) {
   const [marks, setMarks] = useState<{ nodes: Mark[]; lines: Line[]; edges: EdgeSign[] }>({
     nodes: [],
@@ -202,24 +210,30 @@ export function DiffMarks({
   useEffect(() => {
     const handle = canvas.current;
     if (!ready || handle === null) return;
+    // The room check is kept while the camera, the nodes, the labels shown and the stage stay.
+    let kept: { stamp: string; room: SignRoom } | null = null;
     const read = () => {
       const box = stage.current?.getBoundingClientRect();
       if (box === undefined) return;
       const nodes: Mark[] = [];
+      // Marks off the stage are not drawn and do not count against MAX_DIFF_MARKS.
       for (let i = 0; i < codes.nodes.length && nodes.length < MAX_DIFF_MARKS; i++) {
         const kind = KIND[codes.nodes[i] ?? 0];
         if (kind === undefined || visible.nodes[i] !== 1) continue;
         const at = handle.targetOf("node", i);
         if (at === null) continue;
-        nodes.push({ key: `n${i}`, kind, x: at.x - box.left, y: at.y - box.top, reach: at.reach });
+        const x = at.x - box.left;
+        const y = at.y - box.top;
+        if (!onStage(box, x - at.reach, y - at.reach, x + at.reach, y + at.reach)) continue;
+        nodes.push({ key: `n${i}`, kind, x, y, reach: at.reach });
       }
       const lines: Line[] = [];
       const edges: EdgeSign[] = [];
-      let room: SignRoom | null = null;
-      // What is drawn, read once a frame and only when there are edge signs to place.
+      // What is drawn, read only when there are edge signs to place, and kept while it stays.
       const roomNow = (): SignRoom => {
-        if (room === null) room = drawnRoom(handle, box);
-        return room;
+        const stamp = `${handle.drawnStamp()}|${box.left}|${box.top}|${box.width}|${box.height}`;
+        if (kept === null || kept.stamp !== stamp) kept = { stamp, room: drawnRoom(handle, box) };
+        return kept.room;
       };
       for (let i = 0; i < codes.edges.length; i++) {
         const code = codes.edges[i];
@@ -239,12 +253,25 @@ export function DiffMarks({
         const y1 = from.y - box.top;
         const x2 = to.x - box.left;
         const y2 = to.y - box.top;
+        const pad = ROOM_MARGIN;
+        if (
+          !onStage(
+            box,
+            Math.min(x1, x2) - pad,
+            Math.min(y1, y2) - pad,
+            Math.max(x1, x2) + pad,
+            Math.max(y1, y2) + pad,
+          )
+        ) {
+          continue;
+        }
         if (removed) lines.push({ key: `e${i}`, x1, y1, x2, y2 });
         else if (kind !== null) {
           const at = edgeSignAt(
             { x: x1, y: y1, reach: from.reach },
             { x: x2, y: y2, reach: to.reach },
             roomNow(),
+            edgeLabels,
           );
           if (at !== null) edges.push({ key: `s${i}`, kind, ...at });
         }
@@ -253,7 +280,7 @@ export function DiffMarks({
       setMarks((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
     };
     return followCanvas(handle, read);
-  }, [canvas, ready, stage, view, codes, visible]);
+  }, [canvas, ready, stage, view, codes, visible, edgeLabels]);
   return (
     <svg className="graph__marks graph-diff" aria-hidden="true">
       {marks.lines.map((line) => (
@@ -295,41 +322,50 @@ export function DiffMarks({
   );
 }
 
-/** Label widths by font and text: the same labels are measured on every frame. */
-const widths = new Map<string, number>();
+/** Whether a box (in stage px) reaches into the stage `box`. */
+function onStage(box: DOMRect, minX: number, minY: number, maxX: number, maxY: number): boolean {
+  return maxX >= 0 && maxY >= 0 && minX <= box.width && minY <= box.height;
+}
 
 /**
- * The room check over the drawing as it stands: node shapes and the labels the last frame drew,
- * moved into the stage's coordinates (`box` is the stage on the page).
+ * The room check over a drawn frame (labelRoom.ts): its node shapes and the labels it showed,
+ * moved by `shift` from the drawing's coordinates into the stage's.
  */
-function drawnRoom(handle: CanvasHandle, box: DOMRect): SignRoom {
-  const scene = handle.scene();
-  if (scene === null || scene.nodes.length === 0) return ANYWHERE;
-  // The scene counts from the drawing area; the marks from the stage around it.
-  const first = scene.nodes[0] as SceneNode;
-  const page = handle.targetOf("node", first.index);
-  const ox = page === null ? 0 : page.x - box.left - first.x;
-  const oy = page === null ? 0 : page.y - box.top - first.y;
-  const nodes = scene.nodes.map((n) => ({ x: n.x + ox, y: n.y + oy, radius: n.radius }));
-  const labels: Box[] = [];
-  for (const n of scene.nodes) {
-    if (n.label === null || !n.labelShown) continue;
-    const font = `${n.selected ? scene.boldWeight : "400"} ${scene.labelSize}px ${scene.font}`;
-    const key = `${font}
-${n.label}`;
-    let width = widths.get(key);
-    if (width === undefined) {
-      width = labelWidth(n.label, font);
-      if (widths.size > 5000) widths.clear();
-      widths.set(key, width);
-    }
-    labels.push(
-      labelBox(
-        { index: n.index, x: n.x + ox, y: n.y + oy, radius: n.radius },
-        width,
-        scene.labelSize,
-      ),
-    );
-  }
+export function frameRoom(frame: LabelFrame, shift: { x: number; y: number }): SignRoom {
+  const nodes = frame.nodes.map((n) => ({ x: n.x + shift.x, y: n.y + shift.y, radius: n.radius }));
+  const labels = frame.labels.map(({ box }) => ({
+    minX: box.minX + shift.x,
+    maxX: box.maxX + shift.x,
+    minY: box.minY + shift.y,
+    maxY: box.maxY + shift.y,
+  }));
   return signRoom(nodes, labels);
+}
+
+/**
+ * How far the drawing's coordinates lie from the stage's: the marks count from the stage on the
+ * page (`box`), the frame from the drawing inside it. One drawn node, placed both ways, says it.
+ */
+export function stageShift(
+  frame: LabelFrame,
+  handle: Pick<CanvasHandle, "targetOf">,
+  box: { left: number; top: number },
+): { x: number; y: number } {
+  const first = frame.nodes[0];
+  const page = first === undefined ? null : handle.targetOf("node", first.index);
+  if (first === undefined || page === null) return { x: 0, y: 0 };
+  return { x: page.x - box.left - first.x, y: page.y - box.top - first.y };
+}
+
+/**
+ * The room check over the drawing as it stands: the nodes in and around the stage and the labels
+ * the last frame drew (no edges, no export scene), in the stage's coordinates.
+ */
+export function drawnRoom(
+  handle: Pick<CanvasHandle, "drawn" | "targetOf">,
+  box: { left: number; top: number },
+): SignRoom {
+  const frame = handle.drawn(ROOM_MARGIN);
+  if (frame === null || frame.nodes.length === 0) return ANYWHERE;
+  return frameRoom(frame, stageShift(frame, handle, box));
 }

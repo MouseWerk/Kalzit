@@ -3259,6 +3259,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
                 view={view}
                 codes={diffCodes}
                 visible={visibility}
+                edgeLabels={options.edgeLabels !== "never"}
               />
             )}
             {showPins ? (
