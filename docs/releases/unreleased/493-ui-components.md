@@ -5,6 +5,8 @@
   and behave the same everywhere.
 - The dialog for pinning a dashboard and other dialogs close with the same close button and
   tooltip as the rest of Kalzit.
+- Buttons in Konto and on the security page that wait for the server show that they are busy and
+  answer no second click.
 
 ## Fixed
 
