@@ -976,6 +976,8 @@
     /* The tallest the time bar grows under the canvas before it scrolls (frame 27). */
     --size-graph-time-bar-cap: 18rem;
     --graph-diff-dash: 4 3;
+    /* The narrowest a tip's text gets before its buttons go below it. */
+    --size-help-tip-text: 14rem;
   }
 }
 

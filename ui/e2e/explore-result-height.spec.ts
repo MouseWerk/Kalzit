@@ -306,7 +306,9 @@ test.describe("Explore result height and the graph's floating parts", () => {
   test("the rectangle's frame goes when the drag ends or is cancelled, and the focus ring goes with the pointer", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1600, height: 1000 });
+    // Wide enough that the result's tool row shows the rectangle instead of folding it into
+    // "More" (rowFold.ts).
+    await page.setViewportSize({ width: 1920, height: 1000 });
     await signInOwner(page);
     const { result, stage } = await drawnResult(page, sourceName);
     await stage.scrollIntoViewIfNeeded();
@@ -352,7 +354,9 @@ test.describe("Explore result height and the graph's floating parts", () => {
   test("the keyboard brings the drawing's neutral ring back, inside its edges, and buttons inside keep theirs", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1600, height: 1000 });
+    // Wide enough that the result's tool row shows the rectangle instead of folding it into
+    // "More" (rowFold.ts).
+    await page.setViewportSize({ width: 1920, height: 1000 });
     await signInOwner(page);
     const { result, stage } = await drawnResult(page, sourceName);
     await stage.scrollIntoViewIfNeeded();

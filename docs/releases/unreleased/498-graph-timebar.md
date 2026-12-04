@@ -12,8 +12,8 @@
 - The first time the time bar opens, a tip shows how to pick and play a range; it follows
   "Tipps zeigen" in your account.
 - Dates in graph filters are read and shown in your account's time zone instead of UTC.
-- Verwaltung > Einstellungen > Graph sets how many bars the time bar draws (400) and the shortest playback step
-  (250 ms); an organization may only make them stricter.
+- Verwaltung > Einstellungen > Graph sets how many bars the time bar draws (400) and the
+  shortest playback step (250 ms); an organization may only make them stricter.
 
 ## Checklist for Windows (manual)
 
