@@ -198,8 +198,12 @@ along a path are left out, as the page lists none. An edge
 repeated by id goes out once, in the place of its first copy with the content of its last, as
 the page orders it. No panel draws suggested edges, so none go out. As the cut nodes are not
 sent, a public network or hierarchy panel does not say that its node limit cut the result: by
-design, no counts of what was left out are sent. The graph's schema lists, per label and edge
-type, only the properties left on that label's nodes or that type's edges.
+design, no counts of what was left out are sent. The graph's schema names only the labels of
+the nodes and the types of the edges that go out, and lists, per label and edge type, only the
+properties left on that label's nodes or that type's edges; a name that is both a label and an
+edge type lists the label's. As labels the panel hides are not named, a public page can give
+labels other colours and shapes than the signed-in view, which orders them by all labels of the
+result.
 
 A step that fails, or does not even parse, answers the neutral error instead of being skipped.
 Answers keep their shape (`frame`, `documents`, `graph`, `trace`) but lose the executed
