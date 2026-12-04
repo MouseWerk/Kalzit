@@ -192,6 +192,33 @@ easily causes one; low = duplication without visible effect.
 - Status: fixed in PR 1 for those two (now `IconButton` with the kit tooltip); `IconButton`
   builds its class with `buttonClass()`.
 
+## Status after PR 2 (Verwaltung and settings)
+
+PR 2 (branch `ux/ui-components-2`) moves these screens: `features/admin`, `features/settings`,
+`features/ai/admin`, `features/plugins`, `features/sharing`, `features/reports`,
+`features/provisioning` (without the Grafana import page of #491) and `features/security`. Raw
+kit classes: 2327 in 263 modules before, 1915 in 243 modules after.
+
+- UC-1 Buttons: fixed for these screens. 266 raw buttons became `Button`, every router `Link`
+  with button classes uses `buttonClass()`. Confirm dialogs use the kit's `loading`.
+- UC-2 Fields: partly fixed. Admin errors (`admin-error`, 19 places) are the kit's danger
+  `Notice` (the look of `FormAlert`, with its icon); `field__hint` paragraphs outside a field
+  are the new `Hint` component (32 places). Not fixed, moved to PR 3: about 60 hand-wired
+  `field` blocks with hints and errors (sso, mail, map, AI provider, reports, backups), the
+  `settings-row` rows of `features/settings/rows.tsx` and the forms drawn as settings cards
+  (ACME, backups, mail, map); one `admin-error` that is a field message (`OrgsPage`, no owner).
+- UC-4 Lists and rows: fixed for roles, teams, team members, organizations and access grants
+  (`List` and `Row`, with a new `detail` column). Not fixed, PR 3: the users list and the audit
+  log (several lines per record, a second-factor badge), the security factor card (its passkey
+  table sits between the rows).
+- UC-5 Cards: fixed. 42 settings and security cards are `Card` (named sections stay sections);
+  the security cards use the card's own title line. `AboutSection` keeps its own `Card`.
+- UC-6 Badges: fixed for `admin-badge` spans and `security-chip` (`Badge`, `Badge
+  tone="outlined"`); `settings-badge` (2) and `security-count` (1) stay, PR 3.
+- UC-8 Dialogs: fixed. One kit `Dialog` (`components/Dialog.tsx`, `dialog.css`): the admin and
+  dashboards dialogs are wrappers; admin form dialogs pass `onSubmit` and `footer` instead of
+  an inline footer, so every dialog has its buttons in the bar at the bottom.
+
 ## Plan for PR 2
 
 1. Verwaltung and settings screens (`features/admin`, `features/settings`, `features/ai/admin`,

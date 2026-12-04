@@ -258,7 +258,11 @@ export function ShareDialog(props: ShareDialogProps) {
 
   return (
     <>
-      <Dialog title={t("sharing.dialog.title", { name: dashboard.title })} onClose={onClose}>
+      <Dialog
+        title={t("sharing.dialog.title", { name: dashboard.title })}
+        onClose={onClose}
+        className="share-dialog"
+      >
         <div className="share">
           <div
             className="tabs share__tabs"

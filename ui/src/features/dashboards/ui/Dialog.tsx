@@ -25,6 +25,8 @@ interface DialogProps {
   escapeKeepsInput?: boolean;
   /** A question that interrupts (`alertdialog`): its text is read at once, with the title. */
   alert?: boolean;
+  /** Extra class on the dialog box, for the content's own layout (a width of its own). */
+  className?: string;
 }
 
 export function Dialog({ actions, ...rest }: DialogProps) {
