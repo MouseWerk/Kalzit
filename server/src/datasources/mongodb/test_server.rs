@@ -29,6 +29,8 @@ pub struct Behaviour {
     pub changes_sent: u64,
     /// A change stream opened with `startAfter` is refused: the token's history is gone.
     pub history_lost: bool,
+    /// Every `aggregate` and `find` fails with this message, as the server's own error.
+    pub failure: Option<String>,
 }
 
 pub struct FakeMongo {
@@ -183,6 +185,9 @@ fn next_changes(c: &Document, b: &mut Behaviour) -> Document {
 
 fn answer(c: &Document, b: &Behaviour) -> Document {
     let name = c.keys().next().cloned().unwrap_or_default();
+    if let (Some(message), "aggregate" | "find") = (&b.failure, name.as_str()) {
+        return doc! { "ok": 0.0, "errmsg": message, "code": 2, "codeName": "BadValue" };
+    }
     match name.as_str() {
         "hello" | "isMaster" | "ismaster" => {
             let mut hello = doc! {

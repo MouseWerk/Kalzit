@@ -735,6 +735,80 @@ async fn every_tool_is_authorized_with_the_askers_rights() {
     t.finish().await;
 }
 
+/// The panel tool runs with the asker's rights: a failing query's own error text, and that of a
+/// failing "All", reach neither a viewer without rights on the source nor the model on their
+/// behalf; someone who may read the source gets them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_panel_tool_keeps_source_errors_for_who_may_read_the_source() {
+    let t = test_app().await;
+    let (owner, org) = t.setup().await;
+    let editor = t.member(&owner, &org, "ede@example.de", "editor").await;
+    let viewer = t.member(&owner, &org, "vera@example.de", "viewer").await;
+    let ds = t.source(&owner, &org, "Kunden").await;
+    let mock = mock().await;
+    t.enable(&owner, &mock, "openai").await;
+    t.ack(&org, &editor).await;
+    t.ack(&org, &viewer).await;
+    t.access(&org, &ds, true, &[], &owner).await;
+    let model = json!({
+        "schemaVersion": SCHEMA_VERSION,
+        "title": "Fehler",
+        "timeRange": { "from": "now-6h", "to": "now" },
+        "variables": [
+            { "name": "alle", "type": "query", "datasourceId": ds, "query": { "sql": "SELECT name FROM geheim_alle" },
+              "multi": true, "includeAll": true, "current": "$__all" }
+        ],
+        "panels": [
+            { "id": "broken", "type": "table", "title": "Kaputt", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+              "targets": [ { "refId": "A", "datasourceId": ds, "query": { "sql": "SELECT name FROM geheim_tabelle" } } ] },
+            { "id": "by-all", "type": "table", "title": "Alle", "grid": { "x": 0, "y": 8, "w": 12, "h": 8 },
+              "targets": [ { "refId": "A", "datasourceId": ds,
+                             "query": { "sql": "SELECT name FROM kunden WHERE name IN ($alle)" } } ] }
+        ]
+    });
+    let r = t.post(&format!("/api/orgs/{org}/dashboards"), json!({ "folderId": null, "model": model }), &owner).await;
+    assert!(r.status.is_success(), "{}", r.body);
+    let dashboard = r.body["id"].as_str().unwrap().to_string();
+    let script = || {
+        vec![
+            tool("run_panel", json!({ "dashboardId": dashboard, "panelId": "broken" })),
+            tool("run_panel", json!({ "dashboardId": dashboard, "panelId": "by-all" })),
+            text("Fertig."),
+        ]
+    };
+
+    let chat = t.new_chat(&org, &viewer, &[]).await;
+    mock.script(script());
+    let r = t.ask(&org, &chat, "Was ist kaputt?", &viewer).await;
+    let records = r.records();
+    assert_eq!(records.len(), 2, "{}", r.text);
+    let failed = &records[0]["results"][0]["error"];
+    assert_eq!(failed["message"], "the query failed", "{}", records[0]);
+    assert!(!failed["requestId"].as_str().unwrap_or("").is_empty(), "{}", records[0]);
+    assert_eq!(records[1]["error"]["message"], "the query failed", "{}", records[1]);
+    assert!(records[1]["error"].get("reason").is_none(), "{}", records[1]);
+    // The record carries the panel's stored query (the viewer may read the dashboard), so the
+    // table names count as a leak only in the errors.
+    let errors = [&records[0]["error"], failed, &records[1]["error"]].map(|e| e.to_string()).concat();
+    assert!(!errors.contains("geheim"), "{errors}");
+    let sent: String = mock.requests().iter().flat_map(tool_results).collect();
+    for text in [r.text.as_str(), sent.as_str()] {
+        for leak in ["no such table", "all_options_failed"] {
+            assert!(!text.contains(leak), "{leak} in {text}");
+        }
+    }
+
+    // An editor reads every source of the organization: the source's own words.
+    let chat = t.new_chat(&org, &editor, &[]).await;
+    mock.script(script());
+    let r = t.ask(&org, &chat, "Was ist kaputt?", &editor).await;
+    let records = r.records();
+    let message = records[0]["results"][0]["error"]["message"].as_str().unwrap_or_default();
+    assert!(message.contains("geheim_tabelle"), "{}", records[0]);
+    assert_eq!(records[1]["error"]["reason"], "variables.all_options_failed", "{}", records[1]);
+    t.finish().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn chats_are_deleted_after_their_retention_or_by_their_owner() {
     let t = test_app().await;

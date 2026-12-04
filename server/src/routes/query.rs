@@ -166,7 +166,7 @@ pub(crate) async fn stored_distribution(
 ) -> ApiResult<FieldDistribution> {
     let PanelRun { items, variables, identifiers, limits, .. } = run;
     let item = items.into_iter().find(|i| i.ref_id == ref_id).ok_or_else(ApiError::not_found)?;
-    crate::datasources::distribution::run(
+    let ran = crate::datasources::distribution::run(
         state,
         ctx,
         &item.datasource_id,
@@ -178,7 +178,12 @@ pub(crate) async fn stored_distribution(
         &item.filters,
         spec,
     )
-    .await
+    .await;
+    // A source's error text only for people who may read or query it, as for the panel.
+    match ran {
+        Ok(d) => Ok(d),
+        Err(e) => Err(reader_source_error(state, ctx, &item.datasource_id, e).await?),
+    }
 }
 
 /// Variables in one request, and the size of all their values together.
@@ -1017,15 +1022,51 @@ pub(crate) fn withhold_errors(
     }
 }
 
-/// Whether `error` is Kalzit's own refusal of what the caller sent with the run (a cursor, ad
-/// hoc filters, variable values: reasons `<kind>.cursor_*`, `<kind>.filter_*`,
-/// `<kind>.variable_*`), which holds no word of the source and which the caller needs to fix the
-/// request. A failure in the source (`datasource_error`) never is.
+/// Whether `error` is Kalzit's own refusal of what the caller sent with the run, which holds no
+/// word of the source and which the caller needs to fix the request (`request_side`).
 fn about_the_request(error: &ErrorBody) -> bool {
-    error.code != "datasource_error"
-        && error.reason.as_deref().and_then(|r| r.split_once('.')).is_some_and(|(_, what)| {
-            what.starts_with("cursor") || what.starts_with("filter_") || what.starts_with("variable_")
-        })
+    request_side(&error.code, error.reason.as_deref())
+}
+
+/// Reasons of Kalzit's own refusals that still tell something of the source: whether a column
+/// exists and its type (`*.filter_key`, `*.filter_value`, checked against the source's schema),
+/// and parts of the stored query's text (`gsql.variable_text`, `mongodb.variable_name_invalid`).
+const SOURCE_SIDE_REASONS: [&str; 2] = ["gsql.variable_text", "mongodb.variable_name_invalid"];
+
+/// Whether an error with `code` and `reason` is Kalzit's own refusal of what the caller sent:
+/// a cursor (`<kind>.cursor*`), ad hoc filters (`<kind>.filter_*`), variable values
+/// (`<kind>.variable_*`), or a field distribution the kind does not offer (`distribution.*`).
+/// A failure in the source (`datasource_error`) never is, nor are `SOURCE_SIDE_REASONS` and the
+/// filter reasons checked against the schema.
+fn request_side(code: &str, reason: Option<&str>) -> bool {
+    let Some(reason) = reason else { return false };
+    if code == "datasource_error" || SOURCE_SIDE_REASONS.contains(&reason) {
+        return false;
+    }
+    if reason.starts_with("distribution.") {
+        return true;
+    }
+    reason.split_once('.').is_some_and(|(_, what)| {
+        what.starts_with("cursor")
+            || (what.starts_with("filter_") && what != "filter_key" && what != "filter_value")
+            || what.starts_with("variable_")
+    })
+}
+
+/// `e`, the error of a stored query run on `datasource_id` for someone who may read what holds
+/// it (a field distribution, a template parameter's choices), as `ctx` may see it: the source's
+/// own words only with read or query rights on the source (`withheld`).
+pub(crate) async fn reader_source_error(
+    state: &AppState,
+    ctx: &OrgCtx,
+    datasource_id: &str,
+    e: ApiError,
+) -> ApiResult<ApiError> {
+    if request_side(e.code, e.reason.as_ref().map(|r| r.code.as_str())) {
+        return Ok(e);
+    }
+    let access = DatasourceAccess::load(&state.db, ctx).await?;
+    Ok(if may_see_errors(&access, datasource_id) { e } else { withheld_api_error(e) })
 }
 
 /// The message of an error whose source's own words are withheld (`for_reader`).
@@ -1053,8 +1094,21 @@ fn withheld(error: &ErrorBody, id: Option<&str>) -> ErrorBody {
     }
 }
 
+/// The code and text a stored query's error is kept with where others read it later (a report's
+/// run, its PDF, the creator's failure mail): Kalzit's own refusals of what was sent as they are
+/// (`about_the_request`), anything else with its code and the id under which the server log
+/// keeps the source's own words (`withheld`).
+pub(crate) fn logged_error(error: &ErrorBody) -> (String, String) {
+    if about_the_request(error) {
+        return (error.reason.clone().unwrap_or_else(|| error.code.clone()), error.message.clone());
+    }
+    let kept = withheld(error, None);
+    let id = kept.request_id.unwrap_or_default();
+    (kept.code, format!("{WITHHELD_MESSAGE}; the server log names the cause under {id}"))
+}
+
 /// `withheld` for an error on the whole request.
-fn withheld_api_error(mut e: ApiError) -> ApiError {
+pub(crate) fn withheld_api_error(mut e: ApiError) -> ApiError {
     let request_id = e.request_id.take().or_else(crate::error::request_id).unwrap_or_else(|| new_log_id().into());
     log_withheld(&request_id, e.code, e.reason.as_ref().map(|r| r.code.as_str()), &e.message);
     e.message = WITHHELD_MESSAGE.into();
@@ -1455,7 +1509,11 @@ async fn variable_preview(
     if values.values().any(crate::dashboards::variables::is_all) {
         if let Some(dashboard_id) = &req.dashboard_id {
             let model = readable_model(&state, &ctx, dashboard_id).await?;
-            values = expand_all(&state, &ctx, &model, &values, req.time_range, query, AllRights::Reader).await?;
+            // The other variable's source may be one the caller may not read (`for_reader`).
+            values = match expand_all(&state, &ctx, &model, &values, req.time_range, query, AllRights::Reader).await {
+                Ok(values) => values,
+                Err(e) => return Err(reader_request_error(&state, &ctx, &model, e).await?),
+            };
         }
         if let Some(name) = values.iter().find(|(_, v)| crate::dashboards::variables::is_all(v)).map(|(n, _)| n) {
             return Err(variables_error(

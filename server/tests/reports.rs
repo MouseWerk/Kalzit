@@ -1024,6 +1024,40 @@ async fn a_run_refused_for_every_recipient_fails_and_tells_the_creator() {
     t.finish().await;
 }
 
+/// A run that fails on a panel's query keeps the code and the id of the server log line in its
+/// history, never the source's own error text: whoever reads the runs, the PDF or the failure
+/// mail need not have rights on the source.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_query_keeps_the_source_error_in_the_server_log() {
+    let mut t = TestApp::new().await;
+    let dashboard = t.dashboard(None).await;
+    let path = t.sources.path().join("lager.db");
+    let pool = sqlx::SqlitePool::connect(&kalzit::config::sqlite_url(&path)).await.unwrap();
+    sqlx::raw_sql("DROP TABLE umsatz").execute(&pool).await.unwrap();
+    pool.close().await;
+    let owner_id = t.owner_id.clone();
+    let r = t.create(&Who::Owner, t.report_body(&dashboard, json!([{ "userId": owner_id }]))).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let id = r.body["id"].as_str().unwrap().to_string();
+    let fake = Fake::default();
+    t.advance(HOUR);
+    t.run(&fake).await;
+    t.advance(5 * MINUTE);
+    t.run(&fake).await;
+    let run = &t.runs(&id).await[0];
+    assert_eq!(run["status"].as_str(), Some("failed"), "{run}");
+    assert_eq!(run["error"]["code"].as_str(), Some("datasource_error"), "{run}");
+    let message = run["error"]["message"].as_str().unwrap_or_default();
+    assert!(message.contains("the query failed; the server log names the cause under "), "{run}");
+    for leak in ["umsatz", "no such table"] {
+        assert!(!run.to_string().contains(leak), "{leak} in {run}");
+    }
+    for mail in fake.take() {
+        assert!(!mail.text.contains("no such table"), "{}", mail.text);
+    }
+    t.finish().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn scheduled_runs_waiting_too_long_are_skipped() {
     let mut t = TestApp::new().await;

@@ -568,6 +568,104 @@ fn stage_names(command: &Document) -> Vec<String> {
         .collect()
 }
 
+impl T {
+    /// A signed-in member with `role`: (user id, cookie).
+    async fn member(&self, name: &str, role: &str) -> (String, String) {
+        let id = uuid::Uuid::now_v7().to_string();
+        sqlx::query("INSERT INTO users (id, email, name, created_at) VALUES ($1, $2, $3, 0)")
+            .bind(&id)
+            .bind(format!("{name}@example.de"))
+            .bind(name)
+            .execute(&self.state.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO org_members (org_id, user_id, role, created_at) VALUES ($1, $2, $3, 0)")
+            .bind(&self.org)
+            .bind(&id)
+            .bind(role)
+            .execute(&self.state.db)
+            .await
+            .unwrap();
+        let token = crate::auth::session::create(&self.state.db, &self.state.config.sessions, 1_800_000_000_000, &id)
+            .await
+            .unwrap();
+        (id, format!("kalzit_session={token}"))
+    }
+
+    async fn send_as(&self, cookie: &str, rest: &str, body: Value) -> (StatusCode, Value) {
+        let req = Request::builder()
+            .method(Method::POST)
+            .uri(format!("/api/orgs/{}{rest}", self.org))
+            .header(header::HOST, "kalzit.test")
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    }
+}
+
+/// The field distribution of a stored query (a dashboard panel's, a saved analysis's) that fails
+/// in the database names the server's own error only to people who may read or query the source;
+/// a reader without rights gets the code, a neutral message and the request id.
+#[tokio::test]
+async fn stored_distributions_keep_source_errors_for_who_may_read_the_source() {
+    let fake = fake(Behaviour::default()).await;
+    let t = T::new().await;
+    let id = t.create_ok(settings(&fake)).await;
+    let target = json!([{ "refId": "A", "datasourceId": id, "query": { "collection": "orders", "filter": "{}" } }]);
+    let (status, dashboard) = t
+        .send(
+            Method::POST,
+            "/dashboards",
+            Some(json!({ "model": { "schemaVersion": 2, "title": "Bestellungen",
+                "timeRange": { "from": "now-6h", "to": "now" },
+                "panels": [{ "id": "p1", "type": "table", "title": "Bestellungen",
+                             "grid": { "x": 0, "y": 0, "w": 12, "h": 8 }, "targets": target }] } })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{dashboard}");
+    let (status, analysis) = t
+        .send(
+            Method::POST,
+            "/analyses",
+            Some(json!({ "model": { "schemaVersion": 1, "title": "Bestellungen",
+                "timeRange": { "from": "now-7d", "to": "now" }, "targets": target, "steps": [],
+                "visualization": { "type": "table", "options": {} } } })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{analysis}");
+    let (_, viewer) = t.member("vera", "viewer").await;
+    let (gerda_id, gerda) = t.member("gerda", "viewer").await;
+    let grant = json!({ "subjectType": "user", "subjectId": gerda_id, "resourceType": "datasource",
+                        "resourceId": id, "level": "query" });
+    let (status, body) = t.send(Method::POST, "/grants", Some(grant)).await;
+    assert!(status.is_success(), "{body}");
+    fake.behaviour.lock().unwrap().failure = Some("geheim: the collection orders on shard s7 is offline".into());
+    let body = json!({ "refId": "A", "path": ["n"],
+                       "timeRange": { "from": 1_700_000_000_000_i64, "to": 1_800_000_000_000_i64 } });
+    let routes = [
+        format!("/dashboards/{}/panels/p1/distribution", dashboard["id"].as_str().unwrap()),
+        format!("/analyses/{}/distribution", analysis["id"].as_str().unwrap()),
+    ];
+    for route in &routes {
+        let (owner_status, full) = t.send(Method::POST, route, Some(body.clone())).await;
+        assert!(full.to_string().contains("shard s7"), "{route}: {full}");
+        let (_, granted) = t.send_as(&gerda, route, body.clone()).await;
+        assert!(granted.to_string().contains("shard s7"), "{route}: {granted}");
+        let (status, e) = t.send_as(&viewer, route, body.clone()).await;
+        assert_eq!((status, &e["error"]["code"]), (owner_status, &full["error"]["code"]), "{route}: {e}");
+        assert_eq!(e["error"]["message"], "the query failed", "{route}: {e}");
+        assert!(e["error"].get("reason").is_none(), "{route}: {e}");
+        assert!(!e["error"]["requestId"].as_str().unwrap_or("").is_empty(), "{route}: {e}");
+        assert!(!e.to_string().contains("geheim") && !e.to_string().contains("shard"), "{route}: {e}");
+    }
+    t.finish().await;
+}
+
 #[tokio::test]
 async fn distributions_append_reading_stages_to_the_query() {
     let fake = fake(Behaviour::default()).await;

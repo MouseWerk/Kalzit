@@ -2493,12 +2493,23 @@ is not a single read-only `SELECT`.
 A data source's own error text (`message`, `reason`, `params`) reaches only callers with
 `datasources:read` or `datasources:query` on that source (role or grant); everyone else gets the
 same `code` with the message `the query failed`, no reason, and a `requestId` under which the
-server log keeps the original. Kalzit's own refusals of what the caller sent (reasons
-`<kind>.cursor_*`, `<kind>.filter_*`, `<kind>.variable_*`, never with `datasource_error`) stay
-as they are. The same holds for a whole-request
-`variables.all_options_failed` on the variable's source, and for `POST /analyses/{analysisId}/query`,
-the options of a query variable (below, on the variable's source), live panel subscriptions
-(docs/api/live.md) and the panel export.
+server log keeps the original. Kalzit's own refusals of what the caller sent stay as they are,
+never with `datasource_error`: reasons `<kind>.cursor…` (any reason whose part after the kind
+starts with `cursor`), `<kind>.filter_…` and `<kind>.variable_…`, and `distribution.…`. Withheld
+like a source's words, as they tell something of the source: `<kind>.filter_key` and
+`<kind>.filter_value` (whether a column exists and what type it has: ad hoc filter keys are typed
+freely, viewers are offered no keys from the schema), `gsql.variable_text` and
+`mongodb.variable_name_invalid` (they repeat parts of the stored query).
+
+The same rule holds wherever reading a dashboard or saved analysis runs its stored queries: a
+whole-request `variables.all_options_failed` (on the variable's source), `POST
+/analyses/{analysisId}/query`, the options of a query variable (below, on the variable's source)
+and the preview of one that fills in another variable's "All", annotation queries, field
+distributions of stored queries (panel and analysis), the choices of a template parameter, live
+panel subscriptions (docs/api/live.md), the panel export, snapshot creation (a failed "All"), and
+AI summaries and the chat's panel tool (docs/api/ai.md). Report runs keep the code and the log id
+only, never the source's text, since their recipients, run history and failure mail need no
+rights on the source.
 
 ### Variable options: `POST /orgs/{orgId}/dashboards/{dashboardId}/variables/{name}/options`
 

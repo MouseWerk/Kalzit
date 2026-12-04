@@ -280,6 +280,12 @@ async fn content_of(
     // panel says why instead of running with an empty list.
     let variables = match expand_all(state, ctx, model, variables, range, &panel_uses(panel), AllRights::Query).await {
         Ok(variables) => variables,
+        // The failed options query's own words stay in the server log, as for a panel's query.
+        Err(e) if reason_of(&e) == "variables.all_options_failed" => {
+            let e = crate::routes::query::withheld_api_error(e);
+            let id = e.request_id.as_deref().unwrap_or_default();
+            return unavailable(e.code, format!("{}; the server log names the cause under {id}", e.message));
+        }
         Err(e) => return unavailable(reason_of(&e).to_string(), e.message),
     };
     let run = match stored_items(state, ctx, model, panel, &variables, None, &BTreeMap::new()).await {
@@ -327,8 +333,10 @@ async fn content_of(
                 inputs.push((ref_id.clone(), input));
             }
             Some(QueryOutcome::Err { error }) => {
-                let code = error.reason.clone().unwrap_or_else(|| error.code.clone());
-                return unavailable(code, format!("query {ref_id}: {}", error.message));
+                // Recipients, the run history and the failure mail need not have rights on the
+                // source: its own words stay in the server log (`query::logged_error`).
+                let (code, message) = crate::routes::query::logged_error(&error);
+                return unavailable(code, format!("query {ref_id}: {message}"));
             }
             None => return unavailable("reports.query_missing", format!("query {ref_id} gave no answer")),
         }
