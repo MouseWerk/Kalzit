@@ -1,4 +1,4 @@
-import { type ComponentType, lazy, type ReactNode, Suspense } from "react";
+import { type ComponentType, lazy, type ReactNode, Suspense, useState } from "react";
 import { useI18n } from "../i18n/i18n";
 import "./panels.css";
 
@@ -19,16 +19,26 @@ export type LazyPanel<P extends object> = ((props: P) => ReactNode) & {
  */
 export function lazyPanel<P extends object>(load: () => Promise<ComponentType<P>>): LazyPanel<P> {
   let loading: Promise<ComponentType<P>> | null = null;
+  // The component once its code arrived (a preload or an earlier panel): drawn at once. Through
+  // `lazy` alone the first panel always suspends for a round, code there or not, and React then
+  // holds it back for up to 300 ms (`FALLBACK_THROTTLE_MS`) before it shows.
+  let loaded: ComponentType<P> | null = null;
   const once = () => {
-    loading ??= load();
+    loading ??= load().then((component) => {
+      loaded = component;
+      return component;
+    });
     return loading;
   };
   const Lazy = lazy(() => once().then((component) => ({ default: component })));
   // biome-ignore lint/correctness/noComponentHookFactories: the factory exists to create one lazy component per panel
   function LazyPanel(props: P) {
+    // Chosen once per mount, so a panel drawn through `lazy` is not mounted anew when the code
+    // arrives.
+    const [Panel] = useState<ComponentType<P>>(() => loaded ?? Lazy);
     return (
       <Suspense fallback={<Loading />}>
-        <Lazy {...props} />
+        <Panel {...props} />
       </Suspense>
     );
   }

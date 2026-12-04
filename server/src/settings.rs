@@ -243,6 +243,36 @@ pub const REGISTRY: &[SettingDef] = &[
         ui_editable: true,
         description: "Fewer suggested edges per link prediction step than the server allows, or inherit.",
     },
+    // The filter bar of graph panels (board Graph084, frame 23): it filters in the browser, these
+    // bound what a panel, a viewer's state or a saved analysis keeps (`dashboards::graph_filters`).
+    SettingDef {
+        key: "graph.max_filters",
+        scope: Scope::Server,
+        default: || json!(crate::dashboards::graph_filters::DEFAULT_MAX_FILTERS),
+        ui_editable: true,
+        description: "Most filters in the filter bar of one graph view.",
+    },
+    SettingDef {
+        key: "graph.max_filter_values",
+        scope: Scope::Server,
+        default: || json!(crate::dashboards::graph_filters::DEFAULT_MAX_VALUES),
+        ui_editable: true,
+        description: "Most values in one value list of a graph filter; the list shows the most frequent, the search finds all.",
+    },
+    SettingDef {
+        key: "graph.max_filters",
+        scope: Scope::Org,
+        default: || json!(INHERIT),
+        ui_editable: true,
+        description: "Fewer filters per graph view than the server allows, or inherit.",
+    },
+    SettingDef {
+        key: "graph.max_filter_values",
+        scope: Scope::Org,
+        default: || json!(INHERIT),
+        ui_editable: true,
+        description: "Fewer values per graph filter list than the server allows, or inherit.",
+    },
     SettingDef {
         key: "ai.enabled",
         scope: Scope::Server,
@@ -1503,12 +1533,14 @@ fn rule_for(key: &str, scope: Scope) -> Option<Rule> {
     // (`ai::service` takes the lower of both).
     // The same for alerting's limits and history retention (`alerting::limits`); the shortest
     // interval may only grow.
-    // And for the limits of graph algorithm steps (`analysis::algo::AlgoLimits::load`).
+    // And for the limits of graph algorithm steps (`analysis::algo::AlgoLimits::load`) and of the
+    // graph filter bar (`dashboards::graph_filters::Limits::load`).
     if scope == Scope::Org
         && (key.starts_with("appearance.")
             || (key.starts_with("ai.") && key != "ai.org_enabled")
             || (key.starts_with("alerting.") && key != "alerting.org_enabled")
-            || key.starts_with("datasources.algorithm_"))
+            || key.starts_with("datasources.algorithm_")
+            || key.starts_with("graph."))
     {
         return Some(Rule::Inherit(Box::new(rule(key)?)));
     }
@@ -1552,6 +1584,10 @@ fn rule(key: &str) -> Option<Rule> {
         }
         "datasources.pattern_max_hops" => {
             Rule::Int { min: 1, max: crate::datasources::pattern::MAX_HOPS_CEILING as i64 }
+        }
+        "graph.max_filters" => Rule::Int { min: 1, max: crate::dashboards::graph_filters::MAX_FILTERS_CEILING as i64 },
+        "graph.max_filter_values" => {
+            Rule::Int { min: 1, max: crate::dashboards::graph_filters::MAX_VALUES_CEILING as i64 }
         }
         "ai.enabled" | "ai.org_enabled" | "ai.allow_org_providers" => Rule::Bool,
         "ai.request_timeout_secs" => Rule::Int { min: 5, max: 900 },
@@ -2337,6 +2373,7 @@ mod tests {
                         || d.key.starts_with("ai.")
                         || d.key.starts_with("alerting.")
                         || d.key.starts_with("datasources.algorithm_")
+                        || d.key.starts_with("graph.")
                         || d.key == "security.two_factor_required"
                         || d.key == "signin.local_password",
                     "{} is in both scopes",

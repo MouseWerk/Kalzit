@@ -1158,7 +1158,13 @@ impl Planner<'_> {
         Ok(parent.map_or(Place::Top, Place::Folder))
     }
 
-    fn dashboard(&self, doc: &Document, cur: Option<&Current>, default_range: &Value) -> Result<Normalized, String> {
+    fn dashboard(
+        &self,
+        doc: &Document,
+        cur: Option<&Current>,
+        default_range: &Value,
+        filter_limits: crate::dashboards::graph_filters::Limits,
+    ) -> Result<Normalized, String> {
         let spec: DashboardSpec = serde_json::from_value(doc.spec.clone()).map_err(|e| format!("spec: {e}"))?;
         let parts: Vec<String> = match spec.folder {
             None => Vec::new(),
@@ -1195,6 +1201,10 @@ impl Planner<'_> {
             .map_err(|(panel, detail)| format!("model: panel {panel}: {detail}"))?;
         crate::plugins::panels::check_dashboard_options(self.state.plugins.panels(), &with_ids, previous)
             .map_err(|r| format!("model: panel {}: {}", r.panel, r.detail))?;
+        // The organization's graph filter limits, as the dashboard routes check them.
+        if let Some((panel, detail)) = crate::dashboards::graph_filters::refusal(&with_ids, previous, filter_limits) {
+            return Err(format!("model: panel {panel}: {detail}"));
+        }
         let place = self.place(&parts)?;
         let moved = cur.is_some() && folder_path(&self.tree, from_folder.as_deref()) != parts;
         let canonical = dash_spec(&parts, &model_with_uids(&with_ids, &self.refs));
@@ -1606,6 +1616,7 @@ pub async fn plan(
     }
 
     let limits = crate::alerting::limits::for_org(state, org_id).await?;
+    let filter_limits = crate::dashboards::graph_filters::Limits::load(state, org_id).await?;
     let default_range = crate::settings::get_org(state, org_id, "dashboards.default_time_range").await?;
     let mut steps: Vec<Step> = Vec::new();
     for (doc, target) in docs.iter().zip(&targets) {
@@ -1614,7 +1625,7 @@ pub async fn plan(
         let normalized = match doc.kind {
             ResourceKind::Datasource => p.datasource(doc, cur, record).await,
             ResourceKind::Role => p.role(doc),
-            ResourceKind::Dashboard => p.dashboard(doc, cur, &default_range),
+            ResourceKind::Dashboard => p.dashboard(doc, cur, &default_range, filter_limits),
             ResourceKind::AlertRule => p.rule(doc, cur, &limits),
         };
         let n = match normalized {

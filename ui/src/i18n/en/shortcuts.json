@@ -148,5 +148,9 @@
   "shortcuts.graph.nextPath": "Next path in the list",
   "shortcuts.graph.previousPath": "Previous path in the list",
   "shortcuts.graph.top": "Most important nodes on and off",
-  "shortcuts.graph.suggestions": "Show and hide suggested edges"
+  "shortcuts.graph.suggestions": "Show and hide suggested edges",
+  "shortcuts.area.graphFilters": "Filter bar",
+  "shortcuts.area.graphFiltersDetail": "focus on a filter",
+  "shortcuts.graph.filters": "Open the filter bar",
+  "shortcuts.graphFilters.remove": "Remove the filter"
 }

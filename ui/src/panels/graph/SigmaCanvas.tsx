@@ -182,6 +182,8 @@ export interface SigmaCanvasProps {
   styled?: StyledView | null | undefined;
   /** A path or a quick action's answer, held up while the rest is dimmed (drawing.ts). */
   emphasis?: Emphasis | null | undefined;
+  /** What the filter bar dims: 1 where a node or an edge does not match (drawing.ts). */
+  faded?: Visibility | null | undefined;
   /** Suggested edges by view node indexes, drawn dotted beneath the graph (canvas/suggestions.ts). */
   suggested?: readonly { source: number; target: number }[] | undefined;
   /** Whether the suggested edges show. */
@@ -692,6 +694,7 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
     drawStyle,
     styled,
     emphasis,
+    faded,
     suggested,
     showSuggested,
     reducedMotion,
@@ -804,11 +807,12 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
     renderer.refresh({ skipIndexation: true });
   }, [selectedEdges]);
 
-  // A path held up, or suggestions shown or hidden: every node and edge draws anew.
+  // A path held up, filters that dim, or suggestions shown or hidden: every node and edge draws
+  // anew.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the reducers read the props through `live`; these trigger the redraw
   useEffect(() => {
     sigmaRef.current?.refresh({ skipIndexation: true });
-  }, [emphasis, suggested, showSuggested]);
+  }, [emphasis, faded, suggested, showSuggested]);
 
   // The style changes what every node and edge draws; edge labels need the renderer's setting.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the reducers read the props through `live`; these trigger the redraw

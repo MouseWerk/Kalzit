@@ -22,6 +22,8 @@ const ALLOWED = new Set([
   "panels/graph/style/schema.ts",
   // A rule from a step's result, which the panel editor adds to those options (Graph082).
   "panels/graph/style/fromResult.ts",
+  // The stored form of the filter bar's filters, which the graph options parse (Graph084).
+  "panels/graph/filters/model.ts",
   "panels/network/index.tsx",
   "panels/hierarchy/index.tsx",
   "panels/path/index.tsx",

@@ -183,7 +183,10 @@ test("a Grafana dashboard is imported in steps, with its report kept", async ({ 
 
   // The new dashboard opens with the quiet line that leads to the report.
   await expect(page.getByRole("group", { name: "Durchsatz" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Standorte" })).toHaveCount(0);
+  // The skipped panel leaves a note in its place that points to the report.
+  const placeholder = page.getByRole("article", { name: "Standorte" });
+  await expect(placeholder).toContainText("Not imported:");
+  await expect(placeholder).toContainText("grafana-worldmap-panel");
   await page.getByRole("link", { name: t("provisioning.notice.report") }).click();
   await expect(
     page.getByRole("heading", { name: t("provisioning.import.reportTitle"), level: 1 }),

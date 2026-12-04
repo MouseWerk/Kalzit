@@ -148,5 +148,9 @@
   "shortcuts.graph.nextPath": "Nächster Pfad in der Liste",
   "shortcuts.graph.previousPath": "Voriger Pfad in der Liste",
   "shortcuts.graph.top": "Wichtigste Knoten ein und aus",
-  "shortcuts.graph.suggestions": "Vorgeschlagene Kanten ein- und ausblenden"
+  "shortcuts.graph.suggestions": "Vorgeschlagene Kanten ein- und ausblenden",
+  "shortcuts.area.graphFilters": "Filterleiste",
+  "shortcuts.area.graphFiltersDetail": "Fokus auf einem Filter",
+  "shortcuts.graph.filters": "Filterleiste öffnen",
+  "shortcuts.graphFilters.remove": "Filter entfernen"
 }

@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { type MockInstance, vi } from "vitest";
 
 /**
  * Console guard for tests. Any warning or error logged during a test fails it, unless the test
@@ -8,14 +8,18 @@ import { vi } from "vitest";
  */
 let logged: string[] = [];
 let expected: RegExp[] = [];
+let spies: MockInstance[] = [];
 
 export function startConsoleGuard(): void {
   logged = [];
   expected = [];
+  spies = [];
   for (const level of ["warn", "error"] as const) {
-    vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
-      logged.push(`console.${level}: ${args.map(String).join(" ")}`);
-    });
+    spies.push(
+      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+        logged.push(`console.${level}: ${args.map(String).join(" ")}`);
+      }),
+    );
   }
 }
 
@@ -33,4 +37,12 @@ export function finishConsoleGuard(): void {
   if (missing.length > 0) {
     throw new Error(`Expected console output did not appear: ${missing.join(", ")}`);
   }
+}
+
+/** Gives the console back, for a guard used outside a test (restoreMocks covers tests). */
+export function stopConsoleGuard(): void {
+  for (const spy of spies) {
+    spy.mockRestore();
+  }
+  spies = [];
 }

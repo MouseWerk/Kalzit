@@ -113,7 +113,7 @@ fn v1_projection(step: &Value) -> Option<Value> {
 pub const GRID_COLUMNS: u32 = 24;
 const MAX_GRID_Y: u32 = 10_000;
 const MAX_PANEL_HEIGHT: u32 = 200;
-const MAX_PANELS: usize = 500;
+pub const MAX_PANELS: usize = 500;
 const MAX_TARGETS: usize = 50;
 /// The stored model, serialized. Every save keeps a copy in the history, so this bounds the
 /// history's growth too; real dashboards stay far below it.
@@ -398,6 +398,18 @@ pub struct Variable {
     /// Switches: the value sent when off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub off_value: Option<String>,
+    /// What the variable bar leaves out: the label only, or the whole variable (its value still
+    /// applies). Absent shows both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hide: Option<VariableHide>,
+}
+
+/// What the variable bar hides of a variable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VariableHide {
+    Label,
+    Variable,
 }
 
 /// The order of a query variable's options.
