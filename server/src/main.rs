@@ -225,6 +225,10 @@ struct GrafanaArgs {
     /// Convert and report, but save nothing.
     #[arg(long)]
     dry_run: bool,
+    /// Save as a new version of this dashboard, an earlier import of the same Grafana dashboard
+    /// (a dry run names it), instead of a new one.
+    #[arg(long, value_name = "DASHBOARD_ID", conflicts_with = "folder_id")]
+    replace: Option<String>,
     #[command(flatten)]
     remote: RemoteArgs,
 }
@@ -678,10 +682,10 @@ fn import(action: ImportCommand) -> ExitCode {
 
 fn import_grafana(runtime: &tokio::runtime::Runtime, args: GrafanaArgs) -> ExitCode {
     use kalzit::provisioning::cli;
-    let GrafanaArgs { file, map, folder_id, dry_run, remote } = args;
+    let GrafanaArgs { file, map, folder_id, dry_run, replace, remote } = args;
     finish(runtime.block_on(async {
         let mapping = cli::parse_mapping(&map)?;
-        cli::import_grafana(&file, &remote.connection(), mapping, folder_id, dry_run).await
+        cli::import_grafana(&file, &remote.connection(), mapping, folder_id, dry_run, replace).await
     }))
 }
 
