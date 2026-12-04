@@ -185,7 +185,7 @@
   "admin.permission.settings.write": "Die Einstellungen der Organisation ändern.",
   "admin.permission.provisioning.read": "Provisioning-Sätze sehen, planen und die Organisation als Dateien exportieren.",
   "admin.permission.provisioning.write": "Provisioning-Sätze anwenden und verwaltete Ressourcen entsperren; jede Art braucht zusätzlich ihr eigenes Recht zum Ändern.",
-  "admin.permission.rights.automate": "Rechte automatisieren: API-Token dürfen Mitglieder, Rollen, Teams, Freigaben, Einladungen und Dienstkonten ändern.",
+  "admin.permission.rights.automate": "Rechte automatisieren: API-Token dürfen Mitglieder, Rollen, Teams, Zugriffe und Einladungen ändern.",
   "admin.permission.org.write": "Die Organisation umbenennen.",
   "admin.permission.org.delete": "Die Organisation mit allem Inhalt löschen.",
   "admin.level.view": "Darf ansehen",
