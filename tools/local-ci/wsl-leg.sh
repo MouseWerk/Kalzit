@@ -20,7 +20,9 @@ if [ ! -d "$src/.git" ]; then
 fi
 git config --global --get-all safe.directory | grep -qxF "$REPO" \
   || git config --global --add safe.directory "$REPO"
-git -C "$src" fetch --quiet --no-tags "$REPO" "+refs/local-ci/tested:refs/local-ci/tested"
+# origin/main too: the UI checks compare the kit baseline with main's (ui/src/components/kit.test.ts).
+git -C "$src" fetch --quiet --no-tags "$REPO" "+refs/local-ci/tested:refs/local-ci/tested" \
+  "+refs/remotes/origin/main:refs/remotes/origin/main"
 git -C "$src" checkout --quiet -f --detach refs/local-ci/tested
 git -C "$src" clean -ffdxq
 
