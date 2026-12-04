@@ -1,5 +1,5 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: link placeholders such as ${__value} are typed by users, not template literals
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { GraphSet } from "../../api/generated/shapes";
@@ -8,6 +8,7 @@ import { setLanguage } from "../../i18n/i18n";
 import { openLayerCount } from "../../lib/layers";
 import { pickOption } from "../../test/select";
 import { type PanelHost, PanelHostContext } from "../host";
+import { createInterplayStore, InterplayContext, PanelPartContext } from "../interplay/store";
 import { pathSteps } from "../path/PathPanel";
 import { getPanel, suggestPanel } from "../registry";
 import type { AnyPanelPlugin } from "../types";
@@ -605,6 +606,110 @@ describe("graph panel editor", () => {
     expect(screen.queryByRole("combobox", { name: "Color for Customer" })).toBeNull();
     await pickOption(user, screen.getByRole("combobox", { name: "Range" }), "fixed");
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ colorRange: "fixed" }));
+  });
+});
+
+describe("nodes marked from another panel", () => {
+  const DAY = 86_400_000;
+  const T0 = Date.UTC(2026, 0, 1);
+  // The fake shop, with the time each customer joined.
+  const SHOP: GraphSet = {
+    ...FAKE_GRAPH,
+    nodes: FAKE_GRAPH.nodes.map((node) =>
+      node.id === ID.ada
+        ? { ...node, properties: { ...node.properties, since: T0 } }
+        : node.id === ID.grace
+          ? { ...node, properties: { ...node.properties, since: T0 + 20 * DAY } }
+          : node,
+    ),
+  };
+  const PART = {
+    settings: { give: true, take: true, keys: [], fields: [] },
+    source: "shop",
+    title: "Shop",
+  };
+
+  /** The panel on a dashboard where a table has chosen Ada, Grace and the desk. */
+  async function renderMarked(options: unknown) {
+    const store = createInterplayStore(new Set(["name"]));
+    store.give("orders", {
+      source: "orders",
+      title: "Orders",
+      count: 3,
+      what: "rows",
+      values: { name: ["Ada", "Grace", "Desk"] },
+      capped: 0,
+    });
+    const plugin = getPanel("network") as AnyPanelPlugin;
+    const { Panel } = plugin;
+    render(
+      <InterplayContext value={store}>
+        <PanelPartContext value={PART}>
+          <Panel
+            frames={[]}
+            graphs={[{ refId: "A", datasourceId: "ds", graph: SHOP }]}
+            options={plugin.options(options)}
+            timeRange={RANGE}
+            title="Shop"
+          />
+        </PanelPartContext>
+      </InterplayContext>,
+    );
+    await waitFor(() => expect(screen.queryByText("Loading…")).toBeNull(), { timeout: 4_000 });
+  }
+
+  it("counts every matching node while nothing is hidden", async () => {
+    await renderMarked({});
+    expect(await screen.findAllByText(/^3 nodes, .* highlighted from “Orders”/)).not.toHaveLength(
+      0,
+    );
+  });
+
+  it("leaves out the nodes a hiding filter takes out, and counts the dimmed ones", async () => {
+    const cheap = {
+      id: "cheap",
+      target: { kind: "node", label: "Product" },
+      property: "price",
+      keepMissing: true,
+      condition: { kind: "range", max: 100 },
+    };
+    await renderMarked({ filters: { mode: "hide", filters: [cheap] } });
+    // The desk costs 250: hidden, so neither counted nor selected with "Select highlighted".
+    expect(await screen.findAllByText(/^2 nodes, .* highlighted from “Orders”/)).not.toHaveLength(
+      0,
+    );
+    cleanup();
+    await renderMarked({ filters: { mode: "dim", filters: [cheap] } });
+    expect(await screen.findAllByText(/^3 nodes, .* highlighted from “Orders”/)).not.toHaveLength(
+      0,
+    );
+  });
+
+  it("leaves out the nodes outside the time bar's range", async () => {
+    const source = {
+      target: { kind: "node", label: "Customer" },
+      property: "since",
+      format: "unixMillis",
+    };
+    await renderMarked({
+      timeBar: { sources: [source] },
+      filters: {
+        mode: "hide",
+        filters: [
+          {
+            id: "bar",
+            target: source.target,
+            property: source.property,
+            keepMissing: true,
+            condition: { kind: "time", from: T0 + 10 * DAY, format: "unixMillis" },
+          },
+        ],
+      },
+    });
+    // Ada joined before the range: Grace and the desk stay.
+    expect(await screen.findAllByText(/^2 nodes, .* highlighted from “Orders”/)).not.toHaveLength(
+      0,
+    );
   });
 });
 

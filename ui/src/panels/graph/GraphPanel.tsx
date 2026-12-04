@@ -839,14 +839,19 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
   const marked = useMemo(() => {
     if (taken === null) return null;
     const found = markedNodes(model.nodes, taken, interplay.settings);
+    // Only what is drawn is marked: nodes that hiding filters, the time bar, the legend or the
+    // person's hiding take out are neither counted nor selected by "Markierte wählen". Dimmed
+    // nodes are drawn, so they count.
     const nodes = new Set<number>();
     for (const at of found.nodes) {
       const index = view.nodeOf[at] ?? -1;
-      if (index >= 0) nodes.add(index);
+      if (index >= 0 && visibility.nodes[index] === 1) nodes.add(index);
     }
     const edges = new Set<number>();
     view.edges.forEach((edge, index) => {
-      if (nodes.has(edge.source) && nodes.has(edge.target)) edges.add(index);
+      if (visibility.edges[index] === 1 && nodes.has(edge.source) && nodes.has(edge.target)) {
+        edges.add(index);
+      }
     });
     // The own selection stays lit next to what is marked.
     const lit = new Set([...nodes, ...selected]);
@@ -856,7 +861,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
       missing: found.missing,
       emphasis: { nodes: lit, edges, strong: new Set<number>() } satisfies Emphasis,
     };
-  }, [taken, model, view, interplay.settings, selected]);
+  }, [taken, model, view, visibility, interplay.settings, selected]);
   const markedText =
     marked === null || taken === null
       ? null
