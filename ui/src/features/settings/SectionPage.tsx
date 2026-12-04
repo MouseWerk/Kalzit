@@ -1,10 +1,10 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, Navigate, useLocation, useParams } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { ApiError } from "../../api/client";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
-import { LazyPiece, pieceSource } from "../../components/LazyPiece";
+import { LazyPiece, type PieceSource, pieceSource } from "../../components/LazyPiece";
 import { loadArea, useI18n } from "../../i18n/i18n";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { useCurrentOrg } from "../../org/useOrg";
@@ -46,45 +46,50 @@ import { TransferSection } from "./TransferSection";
 import "./settings.css";
 
 // The sections of 0.7.5 load with their texts when they are opened, so the settings pages and
-// the language stay as light as before.
-const CorsSection = lazy(() =>
+// the language stay as light as before. Pieces (LazyPiece): drawn at once when their code is
+// already there, and a chunk that does not arrive leaves the page with a way to try again.
+type NoProps = Record<never, never>;
+const CORS_SECTION = pieceSource<NoProps>(() =>
   loadArea("serverAdmin")
     .then(() => import("./CorsSection"))
     .then((m) => ({ default: m.CorsSection })),
 );
-const RegistrationSection = lazy(() =>
+const REGISTRATION_SECTION = pieceSource<NoProps>(() =>
   loadArea("serverAdmin")
     .then(() => import("./RegistrationSection"))
     .then((m) => ({ default: m.RegistrationSection })),
 );
-const MapSection = lazy(() =>
+const MAP_SECTION = pieceSource<NoProps>(() =>
   loadArea("map")
     .then(() => import("./MapSection"))
     .then((m) => ({ default: m.MapSection })),
 );
-const BackupsSection = lazy(() =>
+const BACKUPS_SECTION = pieceSource<NoProps>(() =>
   loadArea("serverAdmin")
     .then(() => import("./BackupsSection"))
     .then((m) => ({ default: m.BackupsSection })),
 );
-const OrgAppsSection = lazy(() =>
+const ORG_APPS_SECTION = pieceSource<NoProps>(() =>
   loadArea("apps")
     .then(() => import("../plugins/apps/OrgAppsSection"))
     .then((m) => ({ default: m.OrgAppsSection })),
 );
 
-function LazySection({ children }: { children: ReactNode }) {
+function LazySection({ source }: { source: PieceSource<NoProps> }) {
   const { t } = useI18n();
   return (
-    <Suspense
-      fallback={
+    <LazyPiece
+      source={source}
+      props={{}}
+      pending={
         <p className="loading" role="status">
           {t("common.loading")}
         </p>
       }
-    >
-      {children}
-    </Suspense>
+      failed={(retry) => (
+        <LoadState error={new ApiError("network", 0, "chunk failed to load")} onRetry={retry} />
+      )}
+    />
   );
 }
 
@@ -226,35 +231,15 @@ function SectionBody({ section }: { section: SectionDef }) {
     case "accountSecurity":
       return <SecuritySection email={me.email} />;
     case "cors":
-      return (
-        <LazySection>
-          <CorsSection />
-        </LazySection>
-      );
+      return <LazySection source={CORS_SECTION} />;
     case "registration":
-      return (
-        <LazySection>
-          <RegistrationSection />
-        </LazySection>
-      );
+      return <LazySection source={REGISTRATION_SECTION} />;
     case "backups":
-      return (
-        <LazySection>
-          <BackupsSection />
-        </LazySection>
-      );
+      return <LazySection source={BACKUPS_SECTION} />;
     case "map":
-      return (
-        <LazySection>
-          <MapSection />
-        </LazySection>
-      );
+      return <LazySection source={MAP_SECTION} />;
     case "appsOrg":
-      return (
-        <LazySection>
-          <OrgAppsSection />
-        </LazySection>
-      );
+      return <LazySection source={ORG_APPS_SECTION} />;
     case "ai":
       return <AiServerSection section={section} />;
     case "aiOrg":
