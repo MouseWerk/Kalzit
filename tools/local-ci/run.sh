@@ -208,6 +208,9 @@ kind="tree ${tree:0:12}"
 [ "$stage" = gate ] && kind="gate $kind"
 if [ -n "$pr" ]; then base="$kind $base"; else base="$base, $kind"; fi
 git -C "$repo" update-ref refs/local-ci/tested "$tested"
+# The main this run fetched, pinned for both legs: the UI checks compare the kit baseline with
+# it (ui/src/components/kit.test.ts, KALZIT_KIT_BASE), so a fetch during the run cannot move it.
+git -C "$repo" update-ref refs/local-ci/main "$main"
 
 # The gate of a pull request runs the areas it changes; everything runs for --full, for --ref,
 # and when the change detection itself fails. The generators' proof belongs to the full suite.
@@ -263,7 +266,7 @@ rm -rf "$lock"
   LOGS="$logs" AREAS="$areas" SRC="$src" CARGO_TARGET_DIR="$WIN_TARGET" \
     KALZIT_CI_CACHE="$CI_HOME/cache" KALZIT_CI_LOCK="$lock" KALZIT_CI_MSI="$msi" \
     KALZIT_CI_STAGE="$stage" KALZIT_CI_ONLY="$only" KALZIT_CI_RERUN="$rerun" \
-    KALZIT_CI_TESTS_FILE="$logs/tests.txt" \
+    KALZIT_CI_TESTS_FILE="$logs/tests.txt" KALZIT_KIT_BASE="$main" \
     bash "$runner/windows.sh"
 ) > "$logs/windows.out" 2>&1 &
 windows_pid=$!

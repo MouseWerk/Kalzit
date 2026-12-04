@@ -731,11 +731,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      # main's kit baseline (src/components/kit.test.ts compares against origin/main).
+      # main's kit baseline (src/components/kit.test.ts): fetched once and pinned by its commit, so
+      # every step of the job compares with the same main.
       - name: Fetch main for the kit baseline
         shell: bash
         working-directory: .
-        run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+        run: |
+          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          echo "KALZIT_KIT_BASE=$(git rev-parse refs/remotes/origin/main)" >> "$GITHUB_ENV"
       - name: Check for the UI
         id: has_ui
         shell: bash

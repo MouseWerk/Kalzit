@@ -20,9 +20,10 @@ if [ ! -d "$src/.git" ]; then
 fi
 git config --global --get-all safe.directory | grep -qxF "$REPO" \
   || git config --global --add safe.directory "$REPO"
-# origin/main too: the UI checks compare the kit baseline with main's (ui/src/components/kit.test.ts).
+# The main run.sh pinned too: the UI checks compare the kit baseline with it
+# (ui/src/components/kit.test.ts, KALZIT_KIT_BASE).
 git -C "$src" fetch --quiet --no-tags "$REPO" "+refs/local-ci/tested:refs/local-ci/tested" \
-  "+refs/remotes/origin/main:refs/remotes/origin/main"
+  "+refs/local-ci/main:refs/local-ci/main"
 git -C "$src" checkout --quiet -f --detach refs/local-ci/tested
 git -C "$src" clean -ffdxq
 
@@ -31,8 +32,10 @@ AREAS="$(cat "$LOGS/areas.txt")"
 KALZIT_CI_STAGE="$(cat "$LOGS/stage.txt" 2> /dev/null || echo full)"
 KALZIT_CI_ONLY="$(cat "$LOGS/only.txt" 2> /dev/null || true)"
 KALZIT_CI_RERUN="$(cat "$LOGS/rerun.txt" 2> /dev/null || echo 1)"
+KALZIT_KIT_BASE="$(git -C "$src" rev-parse refs/local-ci/main)"
 export AREAS SRC="$src" CARGO_TARGET_DIR=$HOME/kz-target/ci KALZIT_CI_CACHE=$HOME/kz-ci/cache \
-  KALZIT_CI_STAGE KALZIT_CI_ONLY KALZIT_CI_RERUN KALZIT_CI_TESTS_FILE="$LOGS/tests.txt"
+  KALZIT_CI_STAGE KALZIT_CI_ONLY KALZIT_CI_RERUN KALZIT_CI_TESTS_FILE="$LOGS/tests.txt" \
+  KALZIT_KIT_BASE
 # cargo installs sccache and cargo-nextest there (setup-wsl.sh).
 export PATH="$HOME/.cargo/bin:$PATH"
 exec bash "$RUNNER/linux.sh"
