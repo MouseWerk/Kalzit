@@ -15,8 +15,8 @@ interface CardProps extends Omit<HTMLAttributes<HTMLElement>, "className" | "tit
 }
 
 /**
- * A raised, framed box for a group of settings, rows or facts. With a title it is a `section`
- * named by its heading; without one a plain `div`.
+ * A raised, framed box for a group of settings, rows or facts. With a title, or named with
+ * `aria-labelledby` or `aria-label`, it is a `section`; otherwise a plain `div`.
  */
 export function Card({
   title,
@@ -34,6 +34,14 @@ export function Card({
     .filter((part) => part !== null)
     .join(" ");
   if (title === undefined) {
+    // Named by a heading of its own content or a label: still a section of the page.
+    if (rest["aria-labelledby"] !== undefined || rest["aria-label"] !== undefined) {
+      return (
+        <section ref={ref} id={id} className={classes} {...rest}>
+          {children}
+        </section>
+      );
+    }
     return (
       <div ref={ref as Ref<HTMLDivElement>} id={id} className={classes} {...rest}>
         {children}

@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
+import { Button } from "../../../components/Button";
+import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { reasonText } from "../../datasources/reasons";
@@ -468,11 +470,7 @@ function LdapForm({
             }}
           />
         </div>
-        {hint === undefined ? null : (
-          <p className="field__hint" id={`${id}-hint`}>
-            {hint}
-          </p>
-        )}
+        {hint === undefined ? null : <Hint id={`${id}-hint`}>{hint}</Hint>}
         {error === undefined ? null : (
           <p className="field__error" id={`${id}-error`}>
             <Icon name="alert" />
@@ -540,29 +538,24 @@ function LdapForm({
         initialFocus={refs.name}
         footer={
           <div className="sso-dialog__footer">
-            <button
-              type="button"
-              className="button button--secondary"
+            <Button
               aria-disabled={busy !== null}
               aria-busy={busy === "check" || undefined}
               onClick={() => void onCheck()}
             >
               <Icon name="refresh" />
               {busy === "check" ? t("sso.form.checking") : t("sso.form.check")}
-            </button>
+            </Button>
             <span className="sso-dialog__spacer" />
-            <button type="button" className="button button--secondary" onClick={onClose}>
-              {t("admin.common.cancel")}
-            </button>
-            <button
-              type="button"
-              className="button button--primary"
+            <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
+            <Button
+              variant="primary"
               aria-disabled={!canSave || busy !== null}
               aria-describedby={canSave ? undefined : `${ids}-save-hint`}
               onClick={() => void onSave()}
             >
               {busy === "save" ? t("sso.form.saving") : t("sso.form.save")}
-            </button>
+            </Button>
           </div>
         }
       >
@@ -802,7 +795,7 @@ function LdapForm({
           </div>
           <fieldset className="sso-fieldset">
             <legend className="field__label">{t("sso.ldap.test")}</legend>
-            <p className="field__hint">{t("sso.ldap.testHint")}</p>
+            <Hint>{t("sso.ldap.testHint")}</Hint>
             <div className="sso-form__pair">
               {textInput("testLogin", testLogin, setTestLogin, {
                 label: t("sso.ldap.testLogin"),
@@ -817,11 +810,7 @@ function LdapForm({
           <div role="status" aria-atomic="true" className="sso-results">
             {checkCurrent && checked !== null ? <CheckResult t={t} check={checked.check} /> : null}
           </div>
-          {canSave ? null : (
-            <p className="field__hint" id={`${ids}-save-hint`}>
-              {t("sso.form.saveNeedsCheck")}
-            </p>
-          )}
+          {canSave ? null : <Hint id={`${ids}-save-hint`}>{t("sso.form.saveNeedsCheck")}</Hint>}
         </form>
       </Dialog>
       {confirmed.dialog}

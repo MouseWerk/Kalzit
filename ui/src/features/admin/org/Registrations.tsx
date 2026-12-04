@@ -7,6 +7,8 @@ import {
   registrationsKey,
   rejectRegistration,
 } from "../../../auth/registrationApi";
+import { Badge } from "../../../components/Badge";
+import { Button } from "../../../components/Button";
 import { Select } from "../../../components/Select";
 import { hasMessage, useI18n } from "../../../i18n/i18n";
 import { errorReason, reasonText } from "../../datasources/reasons";
@@ -81,7 +83,7 @@ export function PendingRegistrations({ orgId }: { orgId: string }) {
         <div className="invitations__head signups__head">
           <h3 id={headingId} className="invitations__heading">
             {t("serverAdmin.requests.title")}
-            <span className="admin-badge">{items.length}</span>
+            <Badge>{items.length}</Badge>
           </h3>
           <p className="invitations__lead">{t("serverAdmin.requests.lead")}</p>
         </div>
@@ -122,24 +124,23 @@ export function PendingRegistrations({ orgId }: { orgId: string }) {
                 <td className="admin-table__actions">
                   {/* Hairline and ghost: the page's one filled button stays "Invite". */}
                   <div className="signups__actions">
-                    <button
-                      type="button"
-                      className="button button--secondary button--small"
+                    <Button
+                      size="small"
                       disabled={approve.isPending || settings.isPending}
                       onClick={() => approve.mutate(request)}
                     >
                       {t("serverAdmin.requests.approve")}
-                    </button>
-                    <button
-                      type="button"
-                      className="button button--ghost button--small"
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="small"
                       onClick={() => {
                         decline.reset();
                         setDeclining(request);
                       }}
                     >
                       {t("sso.unmapped.refuse")}
-                    </button>
+                    </Button>
                   </div>
                 </td>
               </tr>

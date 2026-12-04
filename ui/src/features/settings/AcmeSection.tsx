@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
 import { isApiError } from "../../api/client";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
 import { Icon } from "../../components/Icon";
 import { type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { formatDateTime } from "../admin/components/format";
@@ -361,9 +363,7 @@ function AcmeCards({ view }: { view: AcmeView }) {
             ) : null}
           </div>
           <div className="acme-footer__actions">
-            <button
-              type="button"
-              className="button button--secondary"
+            <Button
               aria-disabled={busy}
               onClick={() => {
                 if (!busy) {
@@ -372,15 +372,15 @@ function AcmeCards({ view }: { view: AcmeView }) {
               }}
             >
               {test.isPending ? t("settings.acme.testing") : t("settings.acme.test")}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="primary"
               type="submit"
-              className="button button--primary"
               aria-disabled={busy || !dirty}
               disabled={!dirty}
             >
               {save.isPending ? t("settings.acme.saving") : t("settings.acme.save")}
-            </button>
+            </Button>
           </div>
         </div>
       </form>
@@ -483,7 +483,7 @@ function StatusCard({
   const certificate = status.certificate;
   const error = status.lastError;
   return (
-    <section className="settings-card" aria-labelledby={titleId}>
+    <Card aria-labelledby={titleId}>
       <div className="settings-row acme-status">
         <div className="settings-row__text">
           <h3 className="settings-row__title" id={titleId}>
@@ -523,9 +523,7 @@ function StatusCard({
         </div>
         <div className="settings-row__control">
           {view.settings.enabled ? (
-            <button
-              type="button"
-              className="button button--secondary"
+            <Button
               aria-disabled={renewing || status.phase === "working"}
               onClick={() => {
                 if (!renewing && status.phase !== "working") {
@@ -535,10 +533,10 @@ function StatusCard({
             >
               <Icon name="refresh" />
               {t("settings.acme.renew")}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>
-    </section>
+    </Card>
   );
 }

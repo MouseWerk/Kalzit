@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
+import { Button } from "../../../components/Button";
+import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { writeClipboard } from "../../../lib/clipboard";
@@ -106,11 +108,7 @@ export function FormField({
         {label}
       </label>
       {children}
-      {hint === undefined ? null : (
-        <p className="field__hint" id={`${id}-hint`}>
-          {hint}
-        </p>
-      )}
+      {hint === undefined ? null : <Hint id={`${id}-hint`}>{hint}</Hint>}
       {error === undefined ? null : (
         <p className="field__error" id={`${id}-error`}>
           <Icon name="alert" />
@@ -486,38 +484,28 @@ function ProviderForm({
         initialFocus={refs.name}
         footer={
           <div className="sso-dialog__footer">
-            <button
-              type="button"
-              className="button button--secondary"
+            <Button
               aria-disabled={busy !== null}
               aria-busy={busy === "check" || undefined}
               onClick={() => void onCheck()}
             >
               <Icon name="refresh" />
               {busy === "check" ? t("sso.form.checking") : t("sso.form.check")}
-            </button>
-            <button
-              type="button"
-              className="button button--secondary"
-              aria-disabled={busy !== null}
-              onClick={() => void onTest()}
-            >
+            </Button>
+            <Button aria-disabled={busy !== null} onClick={() => void onTest()}>
               <Icon name="external" />
               {busy === "test" ? t("sso.form.testing") : t("sso.form.test")}
-            </button>
+            </Button>
             <span className="sso-dialog__spacer" />
-            <button type="button" className="button button--secondary" onClick={onClose}>
-              {t("admin.common.cancel")}
-            </button>
-            <button
-              type="button"
-              className="button button--primary"
+            <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
+            <Button
+              variant="primary"
               aria-disabled={!canSave || busy !== null}
               aria-describedby={canSave ? undefined : `${ids}-save-hint`}
               onClick={() => void onSave()}
             >
               {busy === "save" ? t("sso.form.saving") : t("sso.form.save")}
-            </button>
+            </Button>
           </div>
         }
       >
@@ -597,20 +585,20 @@ function ProviderForm({
                 readOnly
                 aria-describedby={`${ids}-redirect-hint`}
               />
-              <button
-                type="button"
-                className="button button--ghost button--small"
+              <Button
+                variant="ghost"
+                size="small"
                 onClick={() => {
                   void writeClipboard(redirectUri).then((ok) => setCopied(ok));
                 }}
               >
                 <Icon name="copy" />
                 {t("sso.form.copy")}
-              </button>
+              </Button>
             </div>
-            <p className="field__hint" id={`${ids}-redirect-hint`} role="status">
+            <Hint id={`${ids}-redirect-hint`} role="status">
               {copied ? t("sso.form.copied") : t("sso.form.redirectUriHint")}
-            </p>
+            </Hint>
           </div>
           <div className="sso-form__pair">
             {textInput("groupsClaim", groupsClaim, setGroupsClaim, {
@@ -720,11 +708,7 @@ function ProviderForm({
               />
             )}
           </div>
-          {canSave ? null : (
-            <p className="field__hint" id={`${ids}-save-hint`}>
-              {t("sso.form.saveNeedsCheck")}
-            </p>
-          )}
+          {canSave ? null : <Hint id={`${ids}-save-hint`}>{t("sso.form.saveNeedsCheck")}</Hint>}
         </form>
       </Dialog>
       {confirmed.dialog}

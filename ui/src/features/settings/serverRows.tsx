@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
+import { Button } from "../../components/Button";
 import { IconButton } from "../../components/IconButton";
 import { useI18n } from "../../i18n/i18n";
 import { isComposingKey } from "../../lib/ime";
@@ -164,14 +165,9 @@ export function EntriesRow({
             }
           }}
         />
-        <button
-          type="button"
-          className="button button--secondary"
-          disabled={draft.trim() === "" || changes.pending}
-          onClick={add}
-        >
+        <Button disabled={draft.trim() === "" || changes.pending} onClick={add}>
           {t("admin.members.addSubmit")}
-        </button>
+        </Button>
       </span>
       {/* The reason stands under the field it is about, not beside the row's title. */}
       {error === undefined || lock !== undefined ? null : (

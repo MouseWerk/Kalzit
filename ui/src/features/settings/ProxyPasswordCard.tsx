@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { expectShape, isRecord, request } from "../../api/client";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
 import { useI18n } from "../../i18n/i18n";
 import { Notice, useNotice } from "../admin/components/Notice";
 import { errorText } from "../admin/errors";
@@ -84,7 +86,7 @@ export function ProxyPasswordCard() {
       ? t("settings.proxyPassword.stale")
       : t("settings.proxyPassword.notSet");
   return (
-    <div className="settings-card">
+    <Card>
       <Notice notice={notice.notice} onDismiss={notice.clear} />
       <RowFrame
         id="network.proxy_password"
@@ -120,25 +122,16 @@ export function ProxyPasswordCard() {
               setProblem(undefined);
             }}
           />
-          <button
-            type="submit"
-            className="button button--secondary"
-            disabled={draft === "" || save.isPending}
-          >
+          <Button type="submit" disabled={draft === "" || save.isPending}>
             {t("settings.proxyPassword.save")}
-          </button>
+          </Button>
           {view.data.set || view.data.stale ? (
-            <button
-              type="button"
-              className="button button--ghost"
-              disabled={save.isPending}
-              onClick={() => save.mutate(null)}
-            >
+            <Button variant="ghost" disabled={save.isPending} onClick={() => save.mutate(null)}>
               {t("settings.proxyPassword.remove")}
-            </button>
+            </Button>
           ) : null}
         </form>
       </RowFrame>
-    </div>
+    </Card>
   );
 }

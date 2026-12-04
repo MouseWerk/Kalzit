@@ -10,6 +10,7 @@ import type {
 } from "../../api/generated/shapes";
 import { BrandMark } from "../../appearance/BrandMark";
 import { useBrand } from "../../appearance/brand";
+import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
 import { useEscapeLayer } from "../../lib/layers";
@@ -137,9 +138,7 @@ function Busy({ onRetry }: { onRetry: () => void }) {
         </span>
         <h1>{t("sharing.viewer.busy")}</h1>
         <p className="status-page__text">{t("sharing.reason.rate_limited")}</p>
-        <button type="button" className="button button--secondary" onClick={onRetry}>
-          {t("common.retry")}
-        </button>
+        <Button onClick={onRetry}>{t("common.retry")}</Button>
       </div>
     </main>
   );
@@ -275,15 +274,14 @@ function PublicDashboardView({ token, view }: { token: string; view: PublicLinkP
               setChoice(next);
             }}
           />
-          <button
-            type="button"
-            className="button button--secondary share-page__refresh"
+          <Button
+            className="share-page__refresh"
             aria-label={t("sharing.viewer.refresh")}
             title={t("sharing.viewer.refresh")}
             onClick={refresh}
           >
             <Icon name="refresh" />
-          </button>
+          </Button>
         </>
       }
       strip={
@@ -553,10 +551,9 @@ function RangeMenu({
 
   return (
     <div className="share-range" ref={rootRef}>
-      <button
+      <Button
+        className="share-range__button"
         ref={buttonRef}
-        type="button"
-        className="button button--secondary share-range__button"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -574,7 +571,7 @@ function RangeMenu({
           {label}
         </span>
         <Icon name="chevronDown" />
-      </button>
+      </Button>
       {open ? (
         <div
           id={menuId}
@@ -637,9 +634,7 @@ function RangeMenu({
                 max={toLocalInput(now)}
                 onChange={(event) => setTo(event.currentTarget.value)}
               />
-              <button type="submit" className="button button--secondary">
-                {t("sharing.viewer.apply")}
-              </button>
+              <Button type="submit">{t("sharing.viewer.apply")}</Button>
             </div>
             {problem === null ? null : (
               <p className="field__error" role="alert">

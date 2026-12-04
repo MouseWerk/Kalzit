@@ -1,5 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { Button } from "../../../components/Button";
+import { Field, Input } from "../../../components/Field";
 import { type Language, useI18n } from "../../../i18n/i18n";
 import { type AuditEvent, type AuditFilter, adminKeys, listAudit } from "../api";
 import { AUDIT_AREAS, auditActionLabel, knownAuditActions } from "../catalog";
@@ -141,18 +143,13 @@ export function AuditLog({
             </optgroup>
           </Select>
         </div>
-        <div className="field">
-          <label className="field__label" htmlFor={ids.from}>
-            {t("admin.audit.from")}
-          </label>
-          <input
-            id={ids.from}
+        <Field id={ids.from} label={t("admin.audit.from")}>
+          <Input
             type="date"
-            className="input"
             value={input.from}
             onChange={(event) => change("from", event.currentTarget.value)}
           />
-        </div>
+        </Field>
         <div className="field">
           <label className="field__label" htmlFor={ids.to}>
             {t("admin.audit.to")}
@@ -197,17 +194,10 @@ export function AuditLog({
       )}
 
       <div className="admin-pager">
-        <button
-          type="button"
-          className="button button--secondary"
-          disabled={cursors.length <= 1}
-          onClick={() => setCursors(cursors.slice(0, -1))}
-        >
+        <Button disabled={cursors.length <= 1} onClick={() => setCursors(cursors.slice(0, -1))}>
           {t("admin.audit.newer")}
-        </button>
-        <button
-          type="button"
-          className="button button--secondary"
+        </Button>
+        <Button
           disabled={backwards || page.data?.nextCursor === null || page.data === undefined}
           onClick={() => {
             const next = page.data?.nextCursor;
@@ -217,15 +207,10 @@ export function AuditLog({
           }}
         >
           {t("admin.audit.older")}
-        </button>
-        <button
-          type="button"
-          className="button button--secondary"
-          disabled={backwards}
-          onClick={() => setExporting(true)}
-        >
+        </Button>
+        <Button disabled={backwards} onClick={() => setExporting(true)}>
           {t("admin.audit.export.button")}
-        </button>
+        </Button>
       </div>
       {exporting ? (
         <AuditExportDialog orgId={orgId} filter={filter} onClose={() => setExporting(false)} />

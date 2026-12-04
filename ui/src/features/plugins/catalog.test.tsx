@@ -5,6 +5,19 @@ import { openAdmin } from "../admin/test/openAdmin";
 import { CATALOG_AT, catalogItem } from "./test/fakeCatalog";
 import { fakePlugin } from "./test/fakePlugins";
 
+/**
+ * The dialog's own Close button in its footer. The title line has a close button with the same
+ * name; the footer's comes last.
+ */
+function footerClose(dialog: HTMLElement): HTMLElement {
+  const buttons = within(dialog).getAllByRole("button", { name: "Close" });
+  const last = buttons.at(-1);
+  if (last === undefined || buttons.length !== 2) {
+    throw new Error(`expected the title's and the footer's Close, found ${buttons.length}`);
+  }
+  return last;
+}
+
 const calls = (server: FakeServer, method: string, part: string) =>
   server.calls.filter((call) => call.method === method && call.path.includes(part));
 
@@ -136,7 +149,7 @@ describe("Plugins, catalog", () => {
     expect(within(details).getByText("trusted as Nordlicht Data GmbH")).toBeTruthy();
     expect(within(details).getByText("*.snowflakecomputing.com:443")).toBeTruthy();
     expect(within(details).getByText(/2\.4 MB from plugins\.kalzit\.dev/)).toBeTruthy();
-    await user.click(within(details).getByRole("button", { name: "Close" }));
+    await user.click(footerClose(details));
 
     // Categories and search ask the server.
     await user.click(screen.getByRole("button", { name: /Panels/ }));

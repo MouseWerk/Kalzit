@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
+import { Button } from "../../../components/Button";
+import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { ConfirmDialog, Dialog } from "../../admin/components/Dialog";
@@ -101,11 +103,7 @@ function DialogField({
         {label}
       </label>
       {children}
-      {hint === undefined || hint === null ? null : (
-        <p className="field__hint" id={`${id}-hint`}>
-          {hint}
-        </p>
-      )}
+      {hint === undefined || hint === null ? null : <Hint id={`${id}-hint`}>{hint}</Hint>}
       {error === undefined ? null : (
         <p className="field__error" id={`${id}-error`} role="alert">
           <Icon name="alert" />
@@ -408,37 +406,24 @@ export function ProviderDialog({
         {...(editing ? { initialFocus: refs.name } : {})}
         footer={
           <div className="ai-dialog__footer">
-            <button
-              type="button"
-              className="button button--secondary"
+            <Button
               aria-disabled={busy !== null}
               aria-busy={busy === "test" || undefined}
               onClick={() => void test()}
             >
               <Icon name="refresh" />
               {busy === "test" ? t("ai.admin.dialog.testing") : t("ai.admin.dialog.test")}
-            </button>
+            </Button>
             <span className="ai-dialog__spacer" />
             {saved !== null ? (
-              <button
-                type="button"
-                className="button button--ghost"
-                onClick={() => setConfirmDelete(true)}
-              >
+              <Button variant="ghost" onClick={() => setConfirmDelete(true)}>
                 {t("ai.admin.dialog.delete")}
-              </button>
+              </Button>
             ) : null}
-            <button type="button" className="button button--secondary" onClick={cancel}>
-              {t("ai.admin.dialog.cancel")}
-            </button>
-            <button
-              type="button"
-              className="button button--primary"
-              aria-disabled={busy !== null}
-              onClick={() => void save()}
-            >
+            <Button onClick={cancel}>{t("ai.admin.dialog.cancel")}</Button>
+            <Button variant="primary" aria-disabled={busy !== null} onClick={() => void save()}>
               {busy === "save" ? t("ai.admin.dialog.saving") : t("ai.admin.dialog.save")}
-            </button>
+            </Button>
           </div>
         }
       >
@@ -480,7 +465,7 @@ export function ProviderDialog({
                 onChange={(value) => setKind(value === "anthropic" ? "anthropic" : "openai")}
               />
             )}
-            {editing ? null : <p className="field__hint">{t("ai.admin.dialog.kindHint")}</p>}
+            {editing ? null : <Hint>{t("ai.admin.dialog.kindHint")}</Hint>}
           </div>
           <DialogField
             id={`${ids}-name`}
@@ -541,9 +526,9 @@ export function ProviderDialog({
                 onChange={(event) => setApiKey(event.currentTarget.value)}
               />
               {saved?.apiKeySet === true ? (
-                <button
-                  type="button"
-                  className="button button--ghost button--small"
+                <Button
+                  variant="ghost"
+                  size="small"
                   aria-pressed={removeKey}
                   onClick={() => {
                     setRemoveKey((value) => !value);
@@ -551,7 +536,7 @@ export function ProviderDialog({
                   }}
                 >
                   {removeKey ? t("ai.admin.dialog.keepKey") : t("ai.admin.dialog.removeKey")}
-                </button>
+                </Button>
               ) : null}
             </span>
           </DialogField>
@@ -625,7 +610,7 @@ export function ProviderDialog({
               <span className="field__hint">{t("ai.admin.dialog.isDefaultHint")}</span>
             </span>
           </label>
-          <p className="field__hint">{t("ai.admin.dialog.testStores")}</p>
+          <Hint>{t("ai.admin.dialog.testStores")}</Hint>
           {testResult?.ok === true ? (
             <p className="ai-note" role="status">
               <span>

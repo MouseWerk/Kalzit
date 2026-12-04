@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId, useRef, useState } from "react";
+import { buttonClass } from "../../../components/Button";
+import { Card } from "../../../components/Card";
 import { useI18n } from "../../../i18n/i18n";
 import {
   adminKeys,
@@ -93,7 +95,7 @@ export function AiOrgSection({ section }: { section: SectionDef }) {
   return (
     <div className="ai-admin">
       {enabledSetting === undefined ? null : (
-        <section className="settings-card">
+        <Card>
           <SettingRow
             setting={enabledSetting}
             rowId={rowId(section, "ai.org_enabled")}
@@ -102,7 +104,7 @@ export function AiOrgSection({ section }: { section: SectionDef }) {
             inheritable={false}
             found={found === rowId(section, "ai.org_enabled")}
           />
-        </section>
+        </Card>
       )}
       <ProvidersCard
         scope={{ kind: "org", orgId }}
@@ -111,7 +113,7 @@ export function AiOrgSection({ section }: { section: SectionDef }) {
         notAllowedText={t("ai.org.providers.notAllowed")}
         onNotAllowed={() => setRefused(true)}
       />
-      <section className="settings-card" aria-labelledby={limitsId}>
+      <Card aria-labelledby={limitsId}>
         <div className="ai-card__head">
           <div className="ai-card__title">
             <h3 id={limitsId}>{t("ai.org.limits.title")}</h3>
@@ -135,7 +137,7 @@ export function AiOrgSection({ section }: { section: SectionDef }) {
             />
           );
         })}
-      </section>
+      </Card>
       <UsageCard
         scope={{ kind: "org", orgId }}
         who={t("ai.org.usage.member")}
@@ -309,7 +311,7 @@ function ReadableSources({ orgId }: { orgId: string }) {
   const open = new Set(readable.data ?? []);
   const loaded = sources.data !== undefined && readable.data !== undefined;
   return (
-    <section className="settings-card" aria-labelledby={titleId}>
+    <Card aria-labelledby={titleId}>
       <div className="ai-card__head">
         <div className="ai-card__title">
           <h3 id={titleId}>{t("ai.org.sources.title")}</h3>
@@ -357,7 +359,7 @@ function ReadableSources({ orgId }: { orgId: string }) {
                       to="/data-sources/$datasourceId"
                       params={{ datasourceId: source.id }}
                       hash="ai"
-                      className="button button--ghost button--small"
+                      className={buttonClass({ variant: "ghost", size: "small" })}
                       aria-label={t("ai.org.sources.settingsNamed", { name: source.name })}
                     >
                       {t("ai.org.sources.settings")}
@@ -369,6 +371,6 @@ function ReadableSources({ orgId }: { orgId: string }) {
           </table>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

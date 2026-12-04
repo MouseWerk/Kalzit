@@ -19,6 +19,19 @@ import { fakeAdmin } from "./test/fakeAdmin";
 import { ALL_PERMISSIONS } from "./test/openAdmin";
 
 /**
+ * The dialog's own Close button in its footer. The title line has a close button with the same
+ * name; the footer's comes last.
+ */
+function footerClose(dialog: HTMLElement): HTMLElement {
+  const buttons = within(dialog).getAllByRole("button", { name: "Close" });
+  const last = buttons.at(-1);
+  if (last === undefined || buttons.length !== 2) {
+    throw new Error(`expected the title's and the footer's Close, found ${buttons.length}`);
+  }
+  return last;
+}
+
+/**
  * The dialog as another area uses it: a page with a button that opens it. The page sits under a
  * route with the id "_app" that provides the signed-in user, as the app's sign-in guard does.
  */
@@ -86,7 +99,7 @@ describe("access dialog", () => {
     const list = await within(dialog).findByRole("list", { name: "Granted access" });
     expect(within(list).getByText("Analysts")).toBeTruthy();
     expect(within(list).getByText("Can edit")).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    await user.click(footerClose(dialog));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
@@ -209,7 +222,7 @@ describe("access dialog", () => {
     expect(document.activeElement).toBe(why);
 
     // Tab from the last control wraps to the first one inside the dialog.
-    const close = within(dialog).getByRole("button", { name: "Close" });
+    const close = footerClose(dialog);
     close.focus();
     await user.tab();
     expect(dialog.contains(document.activeElement)).toBe(true);

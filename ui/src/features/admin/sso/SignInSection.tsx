@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
+import { Button } from "../../../components/Button";
 import { Icon } from "../../../components/Icon";
 import { type MessageKey, useI18n } from "../../../i18n/i18n";
 import { fetchOverview, type Requirement, securityKeys } from "../../security/api";
@@ -110,9 +111,8 @@ export function SignInSection({ twoFactor }: { twoFactor?: ReactNode }) {
     <div className="sso">
       <SectionActions>
         {tab === "mappings" ? (
-          <button
-            type="button"
-            className="button button--primary"
+          <Button
+            variant="primary"
             aria-disabled={data.providers.length === 0}
             onClick={() => {
               if (data.providers.length > 0) {
@@ -122,11 +122,10 @@ export function SignInSection({ twoFactor }: { twoFactor?: ReactNode }) {
           >
             <Icon name="plus" />
             {t("sso.mappings.add")}
-          </button>
+          </Button>
         ) : (
-          <button
-            type="button"
-            className="button button--primary"
+          <Button
+            variant="primary"
             onClick={() => {
               if (tab !== "providers") {
                 choose("providers");
@@ -136,7 +135,7 @@ export function SignInSection({ twoFactor }: { twoFactor?: ReactNode }) {
           >
             <Icon name="plus" />
             {t("sso.providers.add")}
-          </button>
+          </Button>
         )}
       </SectionActions>
       <div className="tabs" role="tablist" aria-label={t("sso.tabs")} onKeyDown={onTabKey}>

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 import { Breadcrumbs } from "../../../components/Breadcrumbs";
+import { Button } from "../../../components/Button";
 import { EmptyState } from "../../../components/EmptyState";
 import { Icon } from "../../../components/Icon";
 import { Skeleton } from "../../../components/Skeleton";
@@ -190,16 +191,16 @@ function AppHost({
             ))}
           </nav>
         ) : null}
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        <Button
+          variant="ghost"
+          size="small"
           aria-expanded={about}
           aria-controls={aboutId}
           onClick={() => setAbout(!about)}
         >
           <Icon name="info" />
           {t("apps.about")}
-        </button>
+        </Button>
       </header>
       {about ? (
         <section id={aboutId} className="app-about" aria-label={t("apps.about")}>
@@ -217,16 +218,16 @@ function AppHost({
             <p>
               <strong>{t("apps.silent")}</strong> {t("apps.silentText")}
             </p>
-            <button
-              type="button"
-              className="button button--secondary button--small notice__action"
+            <Button
+              size="small"
+              className="notice__action"
               onClick={() => {
                 setState("loading");
                 setAttempt((count) => count + 1);
               }}
             >
               {t("common.retry")}
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}

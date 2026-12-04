@@ -1,4 +1,6 @@
 import { useId, useState } from "react";
+import { Button } from "../../../components/Button";
+import { Card } from "../../../components/Card";
 import { useI18n } from "../../../i18n/i18n";
 import type { Setting } from "../../admin/api";
 import { settingText } from "../../admin/catalog";
@@ -38,7 +40,7 @@ export function PrivacyNotice({
     { name: t("ai.admin.privacy.never"), text: t("ai.admin.privacy.neverText") },
   ];
   return (
-    <section className="settings-card" aria-labelledby={titleId}>
+    <Card aria-labelledby={titleId}>
       <div className="ai-card__head">
         <div className="ai-card__title">
           <h3 id={titleId}>{t("ai.admin.privacy.title")}</h3>
@@ -63,7 +65,7 @@ export function PrivacyNotice({
       {noticeText === undefined ? null : (
         <NoticeTextRow setting={noticeText} changes={changes} found={found} rowId={rowId} />
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -104,9 +106,8 @@ function NoticeTextRow({
       found={found}
     >
       {/* A text set in kalzit.toml or the environment keeps the button, turned off. */}
-      <button
-        type="button"
-        className="button button--secondary button--small"
+      <Button
+        size="small"
         aria-describedby={lock === undefined ? titleId : `${titleId} ${titleId}-lock`}
         disabled={lock !== undefined}
         onClick={() => {
@@ -115,23 +116,16 @@ function NoticeTextRow({
         }}
       >
         {t("ai.admin.privacy.editAddition")}
-      </button>
+      </Button>
       <Dialog
         open={open}
         title={t("ai.admin.privacy.additionTitle")}
         onClose={() => setOpen(false)}
         footer={
           <>
-            <button
-              type="button"
-              className="button button--secondary"
-              onClick={() => setOpen(false)}
-            >
-              {t("ai.admin.dialog.cancel")}
-            </button>
-            <button
-              type="button"
-              className="button button--primary"
+            <Button onClick={() => setOpen(false)}>{t("ai.admin.dialog.cancel")}</Button>
+            <Button
+              variant="primary"
               aria-disabled={tooLong}
               onClick={() => {
                 if (tooLong) return;
@@ -142,7 +136,7 @@ function NoticeTextRow({
               }}
             >
               {t("ai.admin.privacy.apply")}
-            </button>
+            </Button>
           </>
         }
       >

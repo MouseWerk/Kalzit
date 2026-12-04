@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { type KeyboardEvent, useId, useState } from "react";
 import { isApiError } from "../../api/client";
+import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { LazyPiece } from "../../components/LazyPiece";
@@ -207,47 +208,29 @@ export function PluginPage({ pluginId }: { pluginId: string }) {
         </div>
         <div className="plugin-head__actions">
           {plugin.pending !== undefined ? (
-            <button
-              type="button"
-              className="button button--primary"
-              onClick={() => setApproving(true)}
-            >
+            <Button variant="primary" onClick={() => setApproving(true)}>
               {t("plugins.details.approveUpdate", { version: plugin.pending.version })}
-            </button>
+            </Button>
           ) : !plugin.approved ? (
-            <button
-              type="button"
-              className="button button--primary"
-              onClick={() => setApproving(true)}
-            >
+            <Button variant="primary" onClick={() => setApproving(true)}>
               {t("plugins.details.approve")}
-            </button>
+            </Button>
           ) : null}
           {plugin.approved && plugin.enabled && !panel ? (
-            <button
-              type="button"
-              className="button button--secondary"
-              aria-disabled={busy}
-              onClick={() => run("restart")}
-            >
+            <Button aria-disabled={busy} onClick={() => run("restart")}>
               <Icon name="refresh" />
               {t("plugins.details.restart")}
-            </button>
+            </Button>
           ) : null}
           {plugin.approved ? (
-            <button
-              type="button"
-              className="button button--secondary"
-              aria-disabled={busy}
-              onClick={() => run(plugin.enabled ? "disable" : "enable")}
-            >
+            <Button aria-disabled={busy} onClick={() => run(plugin.enabled ? "disable" : "enable")}>
               {plugin.enabled ? t("plugins.details.turnOff") : t("plugins.details.turnOn")}
-            </button>
+            </Button>
           ) : null}
-          <button type="button" className="button button--danger" onClick={() => setRemoving(true)}>
+          <Button variant="danger" onClick={() => setRemoving(true)}>
             <Icon name="trash" />
             {t("plugins.details.remove")}
-          </button>
+          </Button>
         </div>
       </header>
       <CrashNote
@@ -401,16 +384,12 @@ function CrashNote({
           </span>
         ) : null}
         <span className="plugins-chips">
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            onClick={onRestart}
-          >
+          <Button size="small" onClick={onRestart}>
             {t("plugins.crash.restartNow")}
-          </button>
-          <button type="button" className="button button--ghost button--small" onClick={onLog}>
+          </Button>
+          <Button variant="ghost" size="small" onClick={onLog}>
             {t("plugins.crash.openLog")}
-          </button>
+          </Button>
         </span>
       </div>
     </div>
@@ -829,23 +808,19 @@ function LogCard({ plugin }: { plugin: Plugin }) {
             {t("plugins.log.stderr")} <span className="plugins__count">{errors}</span>
           </button>
         </div>
-        <button
-          type="button"
-          className="button button--ghost button--small"
-          onClick={() => void logs.refetch()}
-        >
+        <Button variant="ghost" size="small" onClick={() => void logs.refetch()}>
           <Icon name="refresh" />
           {t("plugins.log.refresh")}
-        </button>
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        </Button>
+        <Button
+          variant="ghost"
+          size="small"
           disabled={(logs.data?.lines.length ?? 0) === 0}
           onClick={download}
         >
           <Icon name="download" />
           {t("plugins.log.download")}
-        </button>
+        </Button>
       </div>
       {logs.data === undefined ? (
         <div className="plugins-card__body">
@@ -938,12 +913,9 @@ function ApproveDialog({ plugin, onClose }: { plugin: Plugin; onClose: () => voi
       wide
       footer={
         <>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("admin.common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--primary"
+          <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
+          <Button
+            variant="primary"
             aria-disabled={approve.isPending}
             onClick={() => {
               setTried(true);
@@ -951,7 +923,7 @@ function ApproveDialog({ plugin, onClose }: { plugin: Plugin; onClose: () => voi
             }}
           >
             {t("plugins.details.approveConfirm")}
-          </button>
+          </Button>
         </>
       }
     >

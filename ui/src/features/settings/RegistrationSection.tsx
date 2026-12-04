@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
+import { buttonClass } from "../../components/Button";
+import { Card } from "../../components/Card";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
 import { listOrgs } from "../admin/api";
@@ -63,7 +65,7 @@ export function RegistrationSection() {
   return (
     <div className="s75-wrap">
       <div className="s75-split">
-        <div className="settings-card">
+        <Card>
           {enabledSetting !== undefined && enabledSetting.value !== true && missing.length > 0 ? (
             // Something it needs is missing: the switch stays off and says why (it can still be
             // turned off while on, so nobody is stuck with an open door).
@@ -130,7 +132,7 @@ export function RegistrationSection() {
           <PlainRow setting={byKey.get("registration.max_per_email_day")} changes={changes} />
           <PlainRow setting={byKey.get("registration.max_per_server_day")} changes={changes} />
           <RowsConflict changes={changes} />
-        </div>
+        </Card>
         <aside className="s75-side" aria-label={t("serverAdmin.signup.needs")}>
           <h3>{t("serverAdmin.signup.needs")}</h3>
           <ul className="s75-checks">
@@ -146,11 +148,7 @@ export function RegistrationSection() {
             ))}
           </ul>
           {mail.data?.settings == null ? (
-            <Link
-              to="/settings/$section"
-              params={{ section: "email" }}
-              className="button button--secondary"
-            >
+            <Link to="/settings/$section" params={{ section: "email" }} className={buttonClass()}>
               {t("serverAdmin.signup.setUpMail")}
             </Link>
           ) : null}

@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
 import { isApiError } from "../../api/client";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
 import { Icon } from "../../components/Icon";
 import { hasMessage, type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { forgetMapInfo } from "../../panels/map/source";
@@ -284,10 +286,10 @@ function MapCards({ view }: { view: MapAdminView }) {
   if (!editing) {
     return (
       <>
-        <section className="settings-card" aria-label={t("map.admin.images")}>
+        <Card aria-label={t("map.admin.images")}>
           {header}
           <Outlines />
-        </section>
+        </Card>
         <p className="notice">
           <Icon name="info" />
           <span>
@@ -445,17 +447,11 @@ function MapCards({ view }: { view: MapAdminView }) {
             )}
           </div>
           <div className="s75-footer__actions">
-            <button
-              type="button"
-              className="button button--secondary"
-              aria-disabled={busy}
-              onClick={() => checked(() => test.mutate())}
-            >
+            <Button aria-disabled={busy} onClick={() => checked(() => test.mutate())}>
               {test.isPending ? t("map.admin.testing") : t("map.admin.test")}
-            </button>
-            <button
-              type="button"
-              className="button button--ghost"
+            </Button>
+            <Button
+              variant="ghost"
               disabled={!dirty}
               onClick={() => {
                 setDraft(toDraft(view.source));
@@ -465,20 +461,15 @@ function MapCards({ view }: { view: MapAdminView }) {
               }}
             >
               {t("map.admin.discard")}
-            </button>
-            <button
-              type="submit"
-              className="button button--primary"
-              aria-disabled={busy}
-              disabled={!dirty}
-            >
+            </Button>
+            <Button variant="primary" type="submit" aria-disabled={busy} disabled={!dirty}>
               {save.isPending ? t("map.admin.saving") : t("map.admin.save")}
-            </button>
+            </Button>
           </div>
         </div>
       </form>
       {on ? (
-        <section className="settings-card" aria-labelledby="map-state">
+        <Card aria-labelledby="map-state">
           <div className="settings-card__heading">
             <h3 id="map-state">{t("map.admin.stateTitle")}</h3>
           </div>
@@ -505,7 +496,7 @@ function MapCards({ view }: { view: MapAdminView }) {
               </span>
             </p>
           )}
-        </section>
+        </Card>
       ) : null}
       <Way />
     </>
@@ -539,7 +530,7 @@ function Way() {
     t("map.admin.way.source"),
   ];
   return (
-    <section className="settings-card" aria-labelledby="map-way">
+    <Card aria-labelledby="map-way">
       <div className="settings-card__heading">
         <h3 id="map-way">{t("map.admin.way.title")}</h3>
       </div>
@@ -551,7 +542,7 @@ function Way() {
         ))}
       </ol>
       <p className="settings-hint map-admin__state">{t("map.admin.way.text")}</p>
-    </section>
+    </Card>
   );
 }
 

@@ -9,6 +9,8 @@ import {
   useState,
 } from "react";
 import { isApiError } from "../../../api/client";
+import { Button } from "../../../components/Button";
+import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { writeClipboard } from "../../../lib/clipboard";
@@ -527,9 +529,9 @@ function SamlForm({
             value={value ?? t("sso.saml.publicUrlMissingShort")}
             readOnly
           />
-          <button
-            type="button"
-            className="button button--ghost button--small"
+          <Button
+            variant="ghost"
+            size="small"
             aria-disabled={value === null}
             onClick={() => {
               if (value !== null) {
@@ -539,7 +541,7 @@ function SamlForm({
           >
             <Icon name="copy" />
             {t("sso.form.copy")}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -571,25 +573,18 @@ function SamlForm({
         initialFocus={refs.name}
         footer={
           <div className="sso-dialog__footer">
-            <button
-              type="button"
-              className="button button--secondary"
+            <Button
               aria-disabled={busy !== null}
               aria-busy={busy === "check" || undefined}
               onClick={() => void onCheck()}
             >
               <Icon name="refresh" />
               {busy === "check" ? t("sso.form.checking") : t("sso.form.check")}
-            </button>
-            <button
-              type="button"
-              className="button button--secondary"
-              aria-disabled={busy !== null}
-              onClick={() => void onTest()}
-            >
+            </Button>
+            <Button aria-disabled={busy !== null} onClick={() => void onTest()}>
               <Icon name="external" />
               {busy === "test" ? t("sso.form.testing") : t("sso.form.test")}
-            </button>
+            </Button>
             {provider?.spMetadataUrl ? (
               <a
                 className="button button--ghost"
@@ -602,18 +597,15 @@ function SamlForm({
               </a>
             ) : null}
             <span className="sso-dialog__spacer" />
-            <button type="button" className="button button--secondary" onClick={onClose}>
-              {t("admin.common.cancel")}
-            </button>
-            <button
-              type="button"
-              className="button button--primary"
+            <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
+            <Button
+              variant="primary"
               aria-disabled={!canSave || busy !== null}
               aria-describedby={canSave ? undefined : `${ids}-save-hint`}
               onClick={() => void onSave()}
             >
               {busy === "save" ? t("sso.form.saving") : t("sso.form.save")}
-            </button>
+            </Button>
           </div>
         }
       >
@@ -686,34 +678,33 @@ function SamlForm({
               onChange={(event) => void onFile(event)}
             />
             <div className="sso-copy">
-              <button
+              <Button
+                size="small"
                 ref={refs.metadataXml}
-                type="button"
-                className="button button--secondary button--small"
                 aria-describedby={describedBy(`${ids}-metadataXml`, true, xmlError)}
                 onClick={() => fileRef.current?.click()}
               >
                 <Icon name="upload" />
                 {t("sso.saml.upload")}
-              </button>
+              </Button>
               {fileName === null ? null : (
-                <button
-                  type="button"
-                  className="button button--ghost button--small"
+                <Button
+                  variant="ghost"
+                  size="small"
                   onClick={() => {
                     setMetadataXml("");
                     setFileName(null);
                   }}
                 >
                   {t("sso.saml.uploadRemove")}
-                </button>
+                </Button>
               )}
             </div>
-            <p className="field__hint" id={`${ids}-metadataXml-hint`}>
+            <Hint id={`${ids}-metadataXml-hint`}>
               {fileName === null
                 ? t("sso.saml.uploadHint")
                 : t("sso.saml.uploaded", { file: fileName })}
-            </p>
+            </Hint>
             {xmlError === undefined ? null : (
               <p className="field__error" id={`${ids}-metadataXml-error`}>
                 <Icon name="alert" />
@@ -733,7 +724,7 @@ function SamlForm({
               {t("sso.saml.manual")}
             </button>
             <div id={`${ids}-manual`} className="sso-advanced__body" hidden={!manual}>
-              <p className="field__hint">{t("sso.saml.manualHint")}</p>
+              <Hint>{t("sso.saml.manualHint")}</Hint>
               {textInput("idpEntityId", idpEntityId, setIdpEntityId, {
                 label: t("sso.saml.idpEntityId"),
                 mono: true,
@@ -804,9 +795,9 @@ function SamlForm({
           )}
           {copyRow("entity", t("sso.saml.spEntityId"), entityAddress)}
           {copyRow("acs", t("sso.saml.acsUrl"), acsAddress)}
-          <p className="field__hint" role="status">
+          <Hint role="status">
             {copied === null ? t("sso.saml.addressesHint") : t("sso.form.copied")}
-          </p>
+          </Hint>
           <div className="sso-form__trio">
             {textInput("emailAttribute", emailAttribute, setEmailAttribute, {
               label: t("sso.saml.emailAttribute"),
@@ -877,11 +868,7 @@ function SamlForm({
               />
             )}
           </div>
-          {canSave ? null : (
-            <p className="field__hint" id={`${ids}-save-hint`}>
-              {t("sso.saml.saveNeedsCheck")}
-            </p>
-          )}
+          {canSave ? null : <Hint id={`${ids}-save-hint`}>{t("sso.saml.saveNeedsCheck")}</Hint>}
         </form>
       </Dialog>
       {confirmed.dialog}

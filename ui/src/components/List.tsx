@@ -90,6 +90,8 @@ export interface RowProps extends Omit<LiHTMLAttributes<HTMLLIElement>, "classNa
   titleAs?: "span" | "h3" | "h4";
   /** A quieter line under the title (a role, a date, a description). */
   meta?: ReactNode;
+  /** A quiet fact in a column of its own, after the title (a count, a date). */
+  detail?: ReactNode;
   /** An icon or picture before the title. */
   leading?: ReactNode;
   /** Buttons and badges at the row's end. */
@@ -117,6 +119,7 @@ export function Row({
   title,
   titleAs: Title = "span",
   meta,
+  detail,
   leading,
   actions,
   density = "compact",
@@ -146,6 +149,9 @@ export function Row({
           {meta === undefined || meta === null ? null : <span className="list__meta">{meta}</span>}
         </div>
       ) : null}
+      {detail === undefined || detail === null ? null : (
+        <span className="list__meta">{detail}</span>
+      )}
       {children}
       {actions === undefined || actions === null ? null : (
         <div className="list__actions">{actions}</div>

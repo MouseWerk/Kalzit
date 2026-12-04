@@ -11,7 +11,10 @@ import {
 } from "react";
 import { isApiError } from "../../../api/client";
 import { characterCount, trimWhitespace } from "../../../auth/validation";
+import { Button } from "../../../components/Button";
+import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
+import { Notice as KitNotice } from "../../../components/Notice";
 import { TextField } from "../../../components/TextField";
 import { useI18n } from "../../../i18n/i18n";
 import { isLocked, ManagedBadge, useManaged } from "../../provisioning/Managed";
@@ -259,14 +262,14 @@ function NewRoleForm({ access }: { access: AdminAccess }) {
         }
       />
       {formError === null ? null : (
-        <p className="admin-error" role="alert">
+        <KitNotice tone="danger" role="alert">
           {formError}
-        </p>
+        </KitNotice>
       )}
       <div className="form__actions">
-        <button type="submit" className="button button--primary" aria-disabled={create.isPending}>
+        <Button variant="primary" type="submit" aria-disabled={create.isPending}>
           {t("admin.roles.createSubmit")}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -484,9 +487,9 @@ function DescriptionField({
         onChange={(event) => onChange(event.currentTarget.value)}
         onBlur={onBlur}
       />
-      <p className="field__hint" id={`${id}-count`}>
+      <Hint id={`${id}-count`}>
         {t("admin.roles.descriptionCount", { count, max: MAX_ROLE_DESCRIPTION })}
-      </p>
+      </Hint>
       {error === undefined ? null : (
         <p className="field__error" id={`${id}-error`}>
           {error}

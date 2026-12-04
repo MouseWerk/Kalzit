@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
+import { Card } from "../../../components/Card";
 import { EmptyState } from "../../../components/EmptyState";
 import { Select } from "../../../components/Select";
 import { useI18n } from "../../../i18n/i18n";
@@ -41,11 +42,11 @@ export function OrgAppsSection() {
   }
   if (list.data.length === 0) {
     return (
-      <div className="settings-card settings-card--padded">
+      <Card padded>
         <EmptyState icon="plugin" title={t("apps.none")}>
           {t("apps.noneText")}
         </EmptyState>
-      </div>
+      </Card>
     );
   }
   return (
@@ -91,7 +92,7 @@ function AppCard({ orgId, app }: { orgId: string; app: AppSetting }) {
     },
   });
   return (
-    <section className="settings-card" aria-label={app.name}>
+    <Card aria-label={app.name}>
       <div className="app-setting__head">
         <span className="app-mark" aria-hidden="true">
           {appInitials(app.name)}
@@ -144,6 +145,6 @@ function AppCard({ orgId, app }: { orgId: string; app: AppSetting }) {
           ))}
         </Select>
       </RowFrame>
-    </section>
+    </Card>
   );
 }

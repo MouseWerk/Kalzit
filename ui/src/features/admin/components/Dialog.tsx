@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react";
+import type { FormEvent, ReactNode, RefObject } from "react";
 import { ConfirmDialog as KitConfirmDialog, Dialog as KitDialog } from "../../../components/Dialog";
 // Dialogs and the popover are used outside the administration too (stream areas); their content
 // uses the administration's classes.
@@ -23,7 +23,14 @@ export interface DialogProps {
   describedBy?: string;
   /** `alertdialog` for a question that interrupts (declining, removing); else `dialog`. */
   role?: "dialog" | "alertdialog";
+  /**
+   * Makes body and footer one form: the submit button in the footer submits it, Enter in a field
+   * too. The handler calls `preventDefault` itself.
+   */
+  onSubmit?: ((event: FormEvent<HTMLFormElement>) => void) | undefined;
 }
+
+export { DialogActions, DialogText } from "../../../components/Dialog";
 
 export function Dialog({ wide = false, role = "dialog", ...rest }: DialogProps) {
   return <KitDialog {...rest} size={wide ? "medium" : "small"} alert={role === "alertdialog"} />;

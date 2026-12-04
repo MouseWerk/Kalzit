@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
 import { kindMonogram } from "../datasources/kindMarks";
@@ -183,16 +184,15 @@ export function UnsignedBanner({
         <strong>{t("plugins.banner.title")}</strong>{" "}
         {t("plugins.banner.count", { count: unsigned })}
       </span>
-      <button
-        type="button"
-        className="button button--secondary button--small"
+      <Button
+        size="small"
         aria-disabled={busy}
         onClick={() => {
           if (!busy) onTurnOff();
         }}
       >
         {t("plugins.banner.turnOff")}
-      </button>
+      </Button>
     </p>
   );
 }

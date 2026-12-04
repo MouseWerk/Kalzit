@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useRef } from "react";
 import { appRoute } from "../../app/baseRoutes";
 import { Breadcrumbs, type Crumb } from "../../components/Breadcrumbs";
+import { buttonClass } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { Page } from "../../components/Page";
@@ -185,7 +186,7 @@ function NoMail() {
         <Link
           to="/settings/$section"
           params={{ section: "email" }}
-          className="button button--secondary button--small"
+          className={buttonClass({ size: "small" })}
         >
           {t("reports.noMail.link")}
         </Link>

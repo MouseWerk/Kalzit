@@ -1,5 +1,6 @@
 import {
   type FormEvent,
+  type HTMLAttributes,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -97,9 +98,7 @@ export function Dialog({
       message: t("common.dialog.backKept", { keys: shortcutText("layer.close", language) }),
     });
 
-  useEscapeLayer(open, () =>
-    backGuard && escapeKeepsInput && typed.has() ? keep() : onClose(),
-  );
+  useEscapeLayer(open, () => (backGuard && escapeKeepsInput && typed.has() ? keep() : onClose()));
   // The Back button closes the dialog (or keeps typed input) rather than leaving the page.
   useBackGuard(open && backGuard, { onClose, hasInput: typed.has, onKept: keep });
 
@@ -206,12 +205,24 @@ export function Dialog({
 }
 
 /** Muted text in a dialog: the question of a confirmation, a short explanation. */
-export function DialogText({ id, children }: { id?: string | undefined; children: ReactNode }) {
+export function DialogText({
+  children,
+  ...rest
+}: Omit<HTMLAttributes<HTMLDivElement>, "className"> & { children?: ReactNode }) {
   return (
-    <div id={id} className="dialog__text">
+    <div className="dialog__text" {...rest}>
       {children}
     </div>
   );
+}
+
+/**
+ * The buttons of one step inside the body, for a step that brings its own (confirming the
+ * password before the real form): at the end of the line, as in the footer. A dialog's own
+ * buttons go in its `footer`.
+ */
+export function DialogActions({ children }: { children: ReactNode }) {
+  return <div className="dialog__actions">{children}</div>;
 }
 
 export interface ConfirmDialogProps {
@@ -270,7 +281,7 @@ export function ConfirmDialog({
           </Button>
           <Button
             variant="danger"
-            aria-disabled={busy}
+            loading={busy}
             onClick={() => {
               if (!busy) {
                 onConfirm();
@@ -282,7 +293,7 @@ export function ConfirmDialog({
           {primary === undefined ? null : (
             <Button
               variant="primary"
-              aria-disabled={busy}
+              loading={busy}
               onClick={() => {
                 if (!busy) {
                   primary.onClick();

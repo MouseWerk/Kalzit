@@ -2,6 +2,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
 import { trimWhitespace } from "../../../auth/validation";
+import { Button } from "../../../components/Button";
+import { Hint } from "../../../components/Hint";
+import { List, Row } from "../../../components/List";
+import { Notice as KitNotice } from "../../../components/Notice";
 import { TextField } from "../../../components/TextField";
 import { useI18n } from "../../../i18n/i18n";
 import { useConfirmedCalls } from "../../security/ConfirmFactorDialog";
@@ -57,56 +61,48 @@ export function OrgsPage() {
       lead="admin.orgs.lead"
       allowed={allowedWhen(access, access.isServerAdmin)}
       actions={
-        <button type="button" className="button button--primary" onClick={() => setCreating(true)}>
+        <Button variant="primary" onClick={() => setCreating(true)}>
           {t("admin.orgs.create")}
-        </button>
+        </Button>
       }
     >
       <Notice notice={notice.notice} onDismiss={notice.clear} />
       {list.items === undefined ? (
         <LoadState error={list.query.error} onRetry={() => void list.query.refetch()} />
       ) : (
-        <ul className="admin-list" aria-label={t("admin.orgs.title")} {...keys.listProps}>
+        <List label={t("admin.orgs.title")} {...keys.listProps}>
           {orgs.map((org, index) => (
-            <li key={org.id} className="admin-row" {...keys.rowProps(index)}>
-              <div className="admin-row__main">
-                <span className="admin-row__title">{org.name}</span>
-                <span className="admin-row__meta">
-                  {t(org.memberCount === 1 ? "admin.orgs.memberOne" : "admin.orgs.memberMany", {
-                    count: org.memberCount,
-                  })}
-                </span>
-              </div>
-              <div className="admin-row__actions">
-                <button
-                  type="button"
-                  className="button button--secondary"
-                  aria-label={t("admin.orgs.renameNamed", { name: org.name })}
-                  onClick={() => setRenaming(org)}
-                >
-                  {t("admin.common.rename")}
-                </button>
-                <button
-                  type="button"
-                  className="button button--secondary"
-                  aria-label={t("admin.orgs.resetRulesNamed", { name: org.name })}
-                  onClick={() => {
-                    resetRules.reset();
-                    setResetting(org);
-                  }}
-                >
-                  {t("admin.orgs.resetRules")}
-                </button>
-              </div>
-            </li>
+            <Row
+              key={org.id}
+              {...keys.rowProps(index)}
+              title={org.name}
+              meta={t(org.memberCount === 1 ? "admin.orgs.memberOne" : "admin.orgs.memberMany", {
+                count: org.memberCount,
+              })}
+              actions={
+                <>
+                  <Button
+                    aria-label={t("admin.orgs.renameNamed", { name: org.name })}
+                    onClick={() => setRenaming(org)}
+                  >
+                    {t("admin.common.rename")}
+                  </Button>
+                  <Button
+                    aria-label={t("admin.orgs.resetRulesNamed", { name: org.name })}
+                    onClick={() => {
+                      resetRules.reset();
+                      setResetting(org);
+                    }}
+                  >
+                    {t("admin.orgs.resetRules")}
+                  </Button>
+                </>
+              }
+            />
           ))}
-        </ul>
+        </List>
       )}
-      {list.hasMore ? (
-        <button type="button" className="button button--secondary" onClick={list.loadMore}>
-          {t("admin.common.showMore")}
-        </button>
-      ) : null}
+      {list.hasMore ? <Button onClick={list.loadMore}>{t("admin.common.showMore")}</Button> : null}
       {confirmed.dialog}
       <ConfirmDialog
         open={resetting !== null}
@@ -225,17 +221,15 @@ function CreateOrgDialog({
       initialFocus={nameRef}
       footer={
         <>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("admin.common.cancel")}
-          </button>
-          <button
+          <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
+          <Button
+            variant="primary"
             type="submit"
             form={formId}
-            className="button button--primary"
             aria-disabled={create.isPending || chosen === undefined}
           >
             {t("admin.orgs.createSubmit")}
-          </button>
+          </Button>
         </>
       }
     >
@@ -266,12 +260,12 @@ function CreateOrgDialog({
               options={options}
             />
           )}
-          <p className="field__hint">{t("admin.orgs.ownerHint")}</p>
+          <Hint>{t("admin.orgs.ownerHint")}</Hint>
         </div>
         {formError === null ? null : (
-          <p className="admin-error" role="alert">
+          <KitNotice tone="danger" role="alert">
             {formError}
-          </p>
+          </KitNotice>
         )}
       </form>
     </Dialog>

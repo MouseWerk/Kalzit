@@ -3,6 +3,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { isApiError } from "../../api/client";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
+import { buttonClass } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
@@ -49,7 +50,7 @@ export function SnapshotPage() {
                 to="/dashboards/$dashboardId"
                 params={{ dashboardId }}
                 search={{}}
-                className="button button--secondary"
+                className={buttonClass()}
               >
                 {t("sharing.snapshot.toLive")}
               </Link>
@@ -100,7 +101,7 @@ export function SnapshotPage() {
           to="/dashboards/$dashboardId"
           params={{ dashboardId: liveId }}
           search={{}}
-          className="button button--secondary share-snapshot__live"
+          className={buttonClass({ className: "share-snapshot__live" })}
         >
           {t("sharing.snapshot.toLive")}
         </Link>

@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { Button } from "../../../components/Button";
 import { type MessageKey, useI18n } from "../../../i18n/i18n";
 import { Dialog } from "../components/Dialog";
 import "./sso.css";
@@ -54,12 +55,10 @@ export function KindDialog({
       footer={
         <div className="sso-dialog__footer">
           <span className="sso-dialog__spacer" />
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("admin.common.cancel")}
-          </button>
-          <button type="button" className="button button--primary" onClick={() => onChoose(kind)}>
+          <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
+          <Button variant="primary" onClick={() => onChoose(kind)}>
             {t("sso.kindChoice.continue")}
-          </button>
+          </Button>
         </div>
       }
     >

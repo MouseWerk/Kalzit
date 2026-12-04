@@ -2,6 +2,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
 import type { Permission } from "../../../api/generated/shapes";
+import { Badge } from "../../../components/Badge";
+import { Button } from "../../../components/Button";
+import { List, Row } from "../../../components/List";
+import { Notice as KitNotice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
 import { useI18n } from "../../../i18n/i18n";
 import { useCurrentOrg, useOrgPermissions } from "../../../org/useOrg";
@@ -22,7 +26,7 @@ import {
   type SubjectType,
 } from "../api";
 import { LEVEL_TEXT, roleLabel, SUBJECT_TEXT } from "../catalog";
-import { Dialog } from "../components/Dialog";
+import { Dialog, DialogText } from "../components/Dialog";
 import { usePagedList } from "../components/lists";
 import { Notice, useNotice } from "../components/Notice";
 import { PagedSelect, type PickerOption } from "../components/PagedSelect";
@@ -137,22 +141,19 @@ export function AccessDialog({ open, onClose, resource, orgId }: AccessDialogPro
     body = <p className="admin-empty">{t("admin.access.none")}</p>;
   } else {
     body = (
-      <ul className="admin-list" aria-label={t("admin.access.listLabel")} {...keys.listProps}>
+      <List label={t("admin.access.listLabel")} {...keys.listProps}>
         {list.map((grant, index) => (
-          <li key={grant.id} className="admin-row" {...keys.rowProps(index)}>
-            <div className="admin-row__main">
-              <span className="admin-row__title">
-                {grant.subjectType === "role"
-                  ? roleLabel(t, grant.subjectName, undefined)
-                  : grant.subjectName}
-              </span>
-              <span className="admin-row__meta">{t(SUBJECT_TEXT[grant.subjectType])}</span>
-            </div>
-            <span className="admin-badge">{t(LEVEL_TEXT[grant.level])}</span>
-            <div className="admin-row__actions">
-              <button
-                type="button"
-                className="button button--secondary"
+          <Row
+            key={grant.id}
+            {...keys.rowProps(index)}
+            title={
+              grant.subjectType === "role"
+                ? roleLabel(t, grant.subjectName, undefined)
+                : grant.subjectName
+            }
+            meta={t(SUBJECT_TEXT[grant.subjectType])}
+            actions={
+              <Button
                 aria-label={t("admin.access.removeNamed", { name: grant.subjectName })}
                 aria-disabled={remove.isPending}
                 onClick={() => {
@@ -162,11 +163,13 @@ export function AccessDialog({ open, onClose, resource, orgId }: AccessDialogPro
                 }}
               >
                 {t("admin.common.remove")}
-              </button>
-            </div>
-          </li>
+              </Button>
+            }
+          >
+            <Badge>{t(LEVEL_TEXT[grant.level])}</Badge>
+          </Row>
         ))}
-      </ul>
+      </List>
     );
   }
 
@@ -176,22 +179,16 @@ export function AccessDialog({ open, onClose, resource, orgId }: AccessDialogPro
       wide
       title={t("admin.access.title", { name: resource.name })}
       onClose={onClose}
-      footer={
-        <button type="button" className="button button--secondary" onClick={onClose}>
-          {t("admin.common.close")}
-        </button>
-      }
+      footer={<Button onClick={onClose}>{t("admin.common.close")}</Button>}
     >
-      <p className="admin-dialog__text">{t(`admin.access.lead.${resource.type}`)}</p>
+      <DialogText>{t(`admin.access.lead.${resource.type}`)}</DialogText>
       <Notice inline notice={notice.notice} onDismiss={notice.clear} />
       <h3 className="admin-access__title" ref={listTitleRef} tabIndex={-1}>
         {t("admin.access.listLabel")}
       </h3>
       {body}
       {grants.hasMore ? (
-        <button type="button" className="button button--secondary" onClick={grants.loadMore}>
-          {t("admin.common.showMore")}
-        </button>
+        <Button onClick={grants.loadMore}>{t("admin.common.showMore")}</Button>
       ) : null}
       <div className="admin-access__why">
         <span>{t("admin.access.whyManage")}</span>
@@ -371,18 +368,14 @@ function AddGrantForm({
         </div>
       </div>
       {error === null ? null : (
-        <p className="admin-error" role="alert">
+        <KitNotice tone="danger" role="alert">
           {error}
-        </p>
+        </KitNotice>
       )}
       <div className="form__actions">
-        <button
-          type="submit"
-          className="button button--primary"
-          aria-disabled={busy || chosen === undefined}
-        >
+        <Button variant="primary" type="submit" aria-disabled={busy || chosen === undefined}>
           {t("admin.access.add")}
-        </button>
+        </Button>
       </div>
     </form>
   );

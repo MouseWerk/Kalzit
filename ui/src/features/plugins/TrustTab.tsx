@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { isApiError } from "../../api/client";
+import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
 import { showToast } from "../../lib/toasts";
@@ -75,14 +76,10 @@ export function TrustTab({
             </h3>
             <p className="plugins-hint">{t("plugins.trust.keys.lead")}</p>
           </div>
-          <button
-            type="button"
-            className="button button--secondary"
-            onClick={() => setAdding(true)}
-          >
+          <Button onClick={() => setAdding(true)}>
             <Icon name="plus" />
             {t("plugins.trust.add")}
-          </button>
+          </Button>
         </div>
         {keys.data === undefined ? (
           <div className="plugins-card__body">
@@ -134,14 +131,14 @@ export function TrustTab({
                       <CatalogKeyCell trustedKey={key} />
                     </td>
                     <td className="plugins-table__actions">
-                      <button
-                        type="button"
-                        className="button button--ghost button--small"
+                      <Button
+                        variant="ghost"
+                        size="small"
                         aria-label={t("plugins.trust.removeNamed", { name: key.name })}
                         onClick={() => setRemoving(key)}
                       >
                         {t("plugins.trust.remove")}
-                      </button>
+                      </Button>
                     </td>
                   </tr>
                 ))}
@@ -295,17 +292,11 @@ function RiskDialog({
       describedBy={textId}
       footer={
         <>
-          <button
-            ref={cancelRef}
-            type="button"
-            className="button button--secondary"
-            onClick={onClose}
-          >
+          <Button ref={cancelRef} onClick={onClose}>
             {t("admin.common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--danger"
+          </Button>
+          <Button
+            variant="danger"
             aria-disabled={busy}
             onClick={() => {
               if (busy) return;
@@ -317,7 +308,7 @@ function RiskDialog({
             }}
           >
             {t("plugins.risk.allow")}
-          </button>
+          </Button>
         </>
       }
     >
@@ -427,12 +418,9 @@ function AddKeyDialog({
       wide
       footer={
         <>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("admin.common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--primary"
+          <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
+          <Button
+            variant="primary"
             // A key other than the one that signed the refused package is never added from here.
             disabled={differs}
             aria-disabled={add.isPending}
@@ -445,7 +433,7 @@ function AddKeyDialog({
             }}
           >
             {t("plugins.trust.add")}
-          </button>
+          </Button>
         </>
       }
     >
@@ -594,24 +582,18 @@ function RemoveKeyDialog({ trustedKey, onClose }: { trustedKey: TrustedKey; onCl
       describedBy={textId}
       footer={
         <>
-          <button
-            ref={cancelRef}
-            type="button"
-            className="button button--secondary"
-            onClick={onClose}
-          >
+          <Button ref={cancelRef} onClick={onClose}>
             {t("admin.common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--danger"
+          </Button>
+          <Button
+            variant="danger"
             aria-disabled={remove.isPending}
             onClick={() => {
               if (!remove.isPending) remove.mutate(inUse !== null);
             }}
           >
             {inUse === null ? t("plugins.trust.remove") : t("plugins.trust.removeAndStop")}
-          </button>
+          </Button>
         </>
       }
     >

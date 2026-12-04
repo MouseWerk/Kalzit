@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { saveFile } from "../../../analysis/api";
 import type { ExportLanguage } from "../../../api/generated/shapes";
+import { Button } from "../../../components/Button";
+import { Hint } from "../../../components/Hint";
+import { Notice } from "../../../components/Notice";
 import { useI18n } from "../../../i18n/i18n";
 import { errorMessage } from "../../dashboards/ui/errors";
 import { type AuditExportFormat, type AuditFilter, exportAudit } from "../api";
@@ -63,17 +66,10 @@ export function AuditExportDialog({
       onClose={close}
       footer={
         <>
-          <button type="button" className="button button--secondary" onClick={close}>
-            {t("admin.common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--primary"
-            onClick={() => void submit()}
-            disabled={busy}
-          >
+          <Button onClick={close}>{t("admin.common.cancel")}</Button>
+          <Button variant="primary" onClick={() => void submit()} disabled={busy}>
             {busy ? t("admin.audit.export.working") : t("admin.audit.export.submit")}
-          </button>
+          </Button>
         </>
       }
     >
@@ -110,11 +106,11 @@ export function AuditExportDialog({
             ))}
           </fieldset>
         ) : null}
-        <p className="field__hint">{t("admin.audit.export.hint")}</p>
+        <Hint>{t("admin.audit.export.hint")}</Hint>
         {error === null ? null : (
-          <p className="admin-error" role="alert">
+          <Notice tone="danger" role="alert">
             {errorMessage(t, error)}
-          </p>
+          </Notice>
         )}
       </div>
     </Dialog>

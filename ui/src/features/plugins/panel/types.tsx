@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId } from "react";
+import { Hint } from "../../../components/Hint";
 import { useI18n } from "../../../i18n/i18n";
 import { usePanelHost } from "../../../panels/host";
 import { setExternalPanels } from "../../../panels/registry";
@@ -57,9 +58,7 @@ export function PluginOptionsEditor({
   const variableNames = [...(host.variables?.names ?? []), ...(host.variables?.multi ?? [])];
   return (
     <div className="plugin-options">
-      {info.options.length === 0 ? (
-        <p className="field__hint">{t("panelPlugins.options.none")}</p>
-      ) : null}
+      {info.options.length === 0 ? <Hint>{t("panelPlugins.options.none")}</Hint> : null}
       {info.options.map((option) => (
         <OptionField
           key={option.name}
@@ -159,11 +158,7 @@ function OptionField({
           <label className="field__label" htmlFor={id}>
             {label}
           </label>
-          {hint === undefined ? null : (
-            <p className="field__hint" id={`${id}-hint`}>
-              {hint}
-            </p>
-          )}
+          {hint === undefined ? null : <Hint id={`${id}-hint`}>{hint}</Hint>}
           <textarea
             id={id}
             className="input plugin-options__text"

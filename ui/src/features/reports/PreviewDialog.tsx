@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { saveFile } from "../../analysis/api";
+import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
 import { formatBytes } from "../../lib/bytes";
@@ -55,19 +56,13 @@ export function PreviewDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("admin.common.close")}
-          </button>
+          <Button onClick={onClose}>{t("admin.common.close")}</Button>
           {file === undefined || url === null ? null : (
             <>
-              <button
-                type="button"
-                className="button button--secondary"
-                onClick={() => saveFile(file)}
-              >
+              <Button onClick={() => saveFile(file)}>
                 <Icon name="download" />
                 {t("reports.preview.download")}
-              </button>
+              </Button>
               <a className="button button--primary" href={url} target="_blank" rel="noreferrer">
                 <Icon name="external" />
                 {t("reports.preview.open")}

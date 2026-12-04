@@ -6,6 +6,7 @@ import {
   FONT_SIZES,
   START_PAGES,
 } from "../../appearance/contrast";
+import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { LANGUAGES, type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { WEEK_STARTS } from "../../lib/timeSettings";
@@ -797,12 +798,10 @@ function AccentPicker({
             </button>
           );
         })}
-        {/* biome-ignore lint/a11y/useSemanticElements: one of the radio buttons; it opens the color dialog */}
-        <button
-          type="button"
+        <Button
+          className="settings-custom-color"
           role="radio"
           aria-checked={custom}
-          className="button button--secondary settings-custom-color"
           onClick={() => setCustomOpen(true)}
         >
           {custom ? (
@@ -813,7 +812,7 @@ function AccentPicker({
             />
           ) : null}
           {custom ? value : t("settings.accent.custom")}
-        </button>
+        </Button>
       </div>
       {customOpen ? (
         <CustomAccentDialog
@@ -858,12 +857,9 @@ function CustomAccentDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("settings.transfer.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--primary"
+          <Button onClick={onClose}>{t("settings.transfer.cancel")}</Button>
+          <Button
+            variant="primary"
             aria-disabled={problem !== undefined}
             onClick={() => {
               if (problem === undefined && normalized !== null) {
@@ -872,7 +868,7 @@ function CustomAccentDialog({
             }}
           >
             {t("settings.accent.apply")}
-          </button>
+          </Button>
         </>
       }
     >

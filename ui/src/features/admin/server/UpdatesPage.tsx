@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type DragEvent, useId, useRef, useState } from "react";
+import { Badge } from "../../../components/Badge";
+import { Button, buttonClass } from "../../../components/Button";
+import { Field, Input } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
 import { type Language, type MessageKey, type Translate, useI18n } from "../../../i18n/i18n";
 import { formatBytes } from "../../../lib/bytes";
@@ -247,13 +250,11 @@ export function UpdatesPage() {
       allowed={allowedWhen(access, access.isServerAdmin)}
       actions={
         <>
-          <Link to="/admin/server/audit" className="button button--ghost">
+          <Link to="/admin/server/audit" className={buttonClass({ variant: "ghost" })}>
             <Icon name="checklist" />
             {t("admin.updates.log")}
           </Link>
-          <button
-            type="button"
-            className="button button--secondary"
+          <Button
             disabled={
               data === undefined || (data.job.phase !== "idle" && data.job.phase !== "failed")
             }
@@ -264,7 +265,7 @@ export function UpdatesPage() {
             {data?.job.phase === "checking"
               ? t("admin.updates.checking")
               : t("admin.updates.checkNow")}
-          </button>
+          </Button>
         </>
       }
     >
@@ -530,16 +531,15 @@ function StatusStrip({
         <span className="updates-caps">{t("admin.updates.window")}</span>
         <div className="updates-strip__value">
           <span className="updates-strong">{windowText}</span>
-          <button
-            type="button"
-            className="button button--secondary button--small"
+          <Button
+            size="small"
             data-found-control
             disabled={!known("updates.window") || windowNote.lock !== undefined}
             aria-describedby={windowNote.shown ? windowNote.id : undefined}
             onClick={() => setEditing(true)}
           >
             {t("admin.updates.window.change")}
-          </button>
+          </Button>
         </div>
         <div className="updates-muted updates-strip__meta">
           {t("admin.updates.window.zone", { zone: zoneName })}
@@ -583,46 +583,21 @@ function WindowDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("admin.updates.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--primary"
-            disabled={!valid}
-            onClick={() => onSave(`${from}-${to}`)}
-          >
+          <Button onClick={onClose}>{t("admin.updates.cancel")}</Button>
+          <Button variant="primary" disabled={!valid} onClick={() => onSave(`${from}-${to}`)}>
             {t("admin.updates.window.save")}
-          </button>
+          </Button>
         </>
       }
     >
       <p>{t("admin.updates.window.text")}</p>
       <div className="updates-window">
-        <div className="field">
-          <label className="field__label" htmlFor={fromId}>
-            {t("admin.updates.window.from")}
-          </label>
-          <input
-            id={fromId}
-            className="input"
-            type="time"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label className="field__label" htmlFor={toId}>
-            {t("admin.updates.window.to")}
-          </label>
-          <input
-            id={toId}
-            className="input"
-            type="time"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-          />
-        </div>
+        <Field id={fromId} label={t("admin.updates.window.from")}>
+          <Input type="time" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </Field>
+        <Field id={toId} label={t("admin.updates.window.to")}>
+          <Input type="time" value={to} onChange={(e) => setTo(e.target.value)} />
+        </Field>
       </div>
     </Dialog>
   );
@@ -730,13 +705,13 @@ function ReleaseCard({
               {release.offline ? t("admin.updates.uploaded") : t("admin.updates.newVersion")}
             </span>
             {release.channel === null ? null : (
-              <span className="admin-badge">
+              <Badge>
                 {t(
                   release.channel === "stable"
                     ? "admin.updates.channel.stable"
                     : "admin.updates.channel.preview",
                 )}
-              </span>
+              </Badge>
             )}
           </div>
           <h2 className="updates-release__title">
@@ -809,42 +784,25 @@ function ReleaseCard({
       )}
       <div className="updates-release__actions">
         {packaged !== undefined ? null : !release.staged ? (
-          <button
-            type="button"
-            className="button button--primary"
-            disabled={working}
-            onClick={() => onDownload(release.version)}
-          >
+          <Button variant="primary" disabled={working} onClick={() => onDownload(release.version)}>
             <Icon name="download" />
             {t("admin.updates.download")}
-          </button>
+          </Button>
         ) : data.mode.automatic ? (
           <>
-            <button
-              type="button"
-              className="button button--primary"
-              disabled={working}
-              onClick={() => onInstall(release.version)}
-            >
+            <Button variant="primary" disabled={working} onClick={() => onInstall(release.version)}>
               <Icon name="download" />
               {t("admin.updates.installNow")}
-            </button>
+            </Button>
             {scheduled !== null ? (
-              <button
-                type="button"
-                className="button button--secondary"
-                disabled={working}
-                onClick={onUnschedule}
-              >
+              <Button disabled={working} onClick={onUnschedule}>
                 <Icon name="clock" />
                 {t("admin.updates.unschedule", {
                   time: formatDateTime(scheduled.at, language, timeZone),
                 })}
-              </button>
+              </Button>
             ) : window === undefined ? null : (
-              <button
-                type="button"
-                className="button button--secondary"
+              <Button
                 disabled={working}
                 onClick={() => onSchedule(release.version, window.at, window.until)}
               >
@@ -855,7 +813,7 @@ function ReleaseCard({
                     : "admin.updates.scheduleTomorrow",
                   { time: timeOfDay(window.at, language, timeZone) },
                 )}
-              </button>
+              </Button>
             )}
           </>
         ) : null}
@@ -872,24 +830,14 @@ function ReleaseCard({
         )}
         <span className="updates-spacer" />
         {release.staged ? (
-          <button
-            type="button"
-            className="button button--ghost"
-            disabled={working}
-            onClick={onDiscard}
-          >
+          <Button variant="ghost" disabled={working} onClick={onDiscard}>
             {t("admin.updates.discard")}
-          </button>
+          </Button>
         ) : null}
         {offer !== null && offer.version === release.version ? (
-          <button
-            type="button"
-            className="button button--ghost"
-            disabled={working}
-            onClick={() => onSkip(release.version)}
-          >
+          <Button variant="ghost" disabled={working} onClick={() => onSkip(release.version)}>
             {t("admin.updates.skip")}
-          </button>
+          </Button>
         ) : null}
       </div>
     </section>
@@ -1083,7 +1031,7 @@ function OfflineUpload({
       <div className="updates-offline__main">
         <div className="updates-offline__head">
           <h2 className="updates-section-title">{t("admin.updates.offline.title")}</h2>
-          <span className="admin-badge">{t("admin.updates.offline.badge")}</span>
+          <Badge>{t("admin.updates.offline.badge")}</Badge>
         </div>
         <p className="updates-muted">{t("admin.updates.offline.lead")}</p>
         <label
@@ -1182,14 +1130,9 @@ function Backups({
           </span>
         )}
         <span className="updates-spacer" />
-        <button
-          type="button"
-          className="button button--secondary button--small"
-          disabled={busy || data.database !== "sqlite"}
-          onClick={onBackup}
-        >
+        <Button size="small" disabled={busy || data.database !== "sqlite"} onClick={onBackup}>
           {t("admin.updates.backups.now")}
-        </button>
+        </Button>
       </div>
       {data.database !== "sqlite" ? (
         <p className="updates-muted updates-backups__empty">
@@ -1317,9 +1260,9 @@ function History({
                     <td>
                       <span className="updates-mono">{h.version}</span>
                       {current ? (
-                        <span className="admin-badge updates-history__current">
+                        <Badge className="updates-history__current">
                           {t("admin.updates.history.current")}
-                        </span>
+                        </Badge>
                       ) : null}
                     </td>
                     <td>{formatDateTime(h.at, language, timeZone)}</td>
@@ -1346,13 +1289,13 @@ function History({
                     </td>
                     <td>
                       {offerReturn && target !== undefined && data.mode.automatic ? (
-                        <button
-                          type="button"
-                          className="button button--ghost button--small"
+                        <Button
+                          variant="ghost"
+                          size="small"
                           onClick={() => onReturn(h.version, target.needsDatabaseRestore)}
                         >
                           {t("admin.updates.history.returnTo")}
-                        </button>
+                        </Button>
                       ) : null}
                     </td>
                   </tr>
@@ -1404,9 +1347,9 @@ function ConfirmDialog({
       initialFocus={cancel}
       footer={
         <>
-          <button ref={cancel} type="button" className="button button--secondary" onClick={onClose}>
+          <Button ref={cancel} onClick={onClose}>
             {t("admin.updates.cancel")}
-          </button>
+          </Button>
           <button
             type="button"
             className={

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, useId, useState } from "react";
+import { Button, buttonClass } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { LoadState } from "../admin/components/Section";
@@ -148,19 +149,15 @@ export function PluginsSection() {
         <Link
           to="/admin/server/audit"
           search={{ action: "plugins." }}
-          className="button button--ghost"
+          className={buttonClass({ variant: "ghost" })}
         >
           <Icon name="checklist" />
           {t("plugins.log.link")}
         </Link>
-        <button
-          type="button"
-          className="button button--primary"
-          onClick={() => setInstalling(true)}
-        >
+        <Button variant="primary" onClick={() => setInstalling(true)}>
           <Icon name="upload" />
           {t("plugins.install.open")}
-        </button>
+        </Button>
       </div>
       <div role="tabpanel" id={`${tabsId}-${tab}`} aria-labelledby={`${tabsId}-${tab}-tab`}>
         {tab === "installed" ? (
@@ -501,7 +498,7 @@ function PluginRow({ plugin, now }: { plugin: Plugin; now: number }) {
         <Link
           to="/settings/plugins/$pluginId"
           params={{ pluginId: plugin.id }}
-          className="button button--ghost button--small"
+          className={buttonClass({ variant: "ghost", size: "small" })}
           aria-label={t("plugins.openNamed", { name: plugin.name })}
         >
           {t("plugins.open")}

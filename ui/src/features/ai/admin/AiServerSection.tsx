@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
+import { buttonClass } from "../../../components/Button";
+import { Card } from "../../../components/Card";
 import { Icon } from "../../../components/Icon";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import {
@@ -80,10 +82,7 @@ export function RowsCard({
 }) {
   const titleId = useId();
   return (
-    <section
-      className="settings-card"
-      {...(title === undefined ? {} : { "aria-labelledby": titleId })}
-    >
+    <Card {...(title === undefined ? {} : { "aria-labelledby": titleId })}>
       {title === undefined ? null : (
         <div className="ai-card__head">
           <div className="ai-card__title">
@@ -112,7 +111,7 @@ export function RowsCard({
         );
       })}
       {children}
-    </section>
+    </Card>
   );
 }
 
@@ -302,7 +301,7 @@ export function AiServerSection({ section }: { section: SectionDef }) {
         <Link
           to="/admin/server/audit"
           search={{ action: "ai." }}
-          className="button button--ghost button--small"
+          className={buttonClass({ variant: "ghost", size: "small" })}
         >
           <Icon name="history" />
           {t("ai.admin.auditLink")}
@@ -341,7 +340,7 @@ export function AiServerSection({ section }: { section: SectionDef }) {
           </div>
         </section>
       ) : (
-        <section className="settings-card">
+        <Card>
           {enabledSetting === undefined ? null : (
             <SettingRow
               setting={enabledSetting}
@@ -364,7 +363,7 @@ export function AiServerSection({ section }: { section: SectionDef }) {
               </p>
             </div>
           ) : null}
-        </section>
+        </Card>
       )}
       <ProvidersCard scope={{ kind: "server" }} canWrite />
       <div className="ai-admin__pair">

@@ -1,5 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
 import { useI18n } from "../../i18n/i18n";
 import { useCurrentOrg } from "../../org/useOrg";
 import { settingName } from "../admin/catalog";
@@ -134,7 +136,7 @@ export function TransferSection() {
   const shown = (key: string, value: unknown) => shownValue(t, key, value, { language, timeZone });
   return (
     <div className="settings-transfer">
-      <div className="settings-card">
+      <Card>
         <div className="settings-card__heading">
           <h3>{t("settings.transfer.export")}</h3>
         </div>
@@ -145,13 +147,11 @@ export function TransferSection() {
               <p className="settings-row__description">{t("settings.transfer.exportServerHint")}</p>
             </div>
             <div className="settings-row__control">
-              <button
-                type="button"
-                className="button button--secondary"
+              <Button
                 onClick={() => void download({ kind: "server" }, "kalzit-server-settings.json")}
               >
                 {t("settings.transfer.download")}
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
@@ -164,9 +164,7 @@ export function TransferSection() {
               <p className="settings-row__description">{t("settings.transfer.exportOrgHint")}</p>
             </div>
             <div className="settings-row__control">
-              <button
-                type="button"
-                className="button button--secondary"
+              <Button
                 onClick={() =>
                   void download(
                     { kind: "org", orgId: access.orgId ?? "" },
@@ -175,13 +173,13 @@ export function TransferSection() {
                 }
               >
                 {t("settings.transfer.download")}
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
-      </div>
+      </Card>
 
-      <div className="settings-card">
+      <Card>
         <div className="settings-card__heading">
           <h3>{t("settings.transfer.import")}</h3>
         </div>
@@ -210,14 +208,9 @@ export function TransferSection() {
                 }
               }}
             />
-            <button
-              type="button"
-              className="button button--secondary"
-              aria-describedby={`${id}-hint`}
-              onClick={() => input.current?.click()}
-            >
+            <Button aria-describedby={`${id}-hint`} onClick={() => input.current?.click()}>
               {t("settings.transfer.choose")}
-            </button>
+            </Button>
           </div>
         </div>
         {pending === null ? null : (
@@ -251,9 +244,8 @@ export function TransferSection() {
               {changeCount === 0 ? (
                 <p className="settings-hint">{t("settings.transfer.nothing")}</p>
               ) : (
-                <button
-                  type="button"
-                  className="button button--primary"
+                <Button
+                  variant="primary"
                   aria-disabled={busy}
                   onClick={() => {
                     if (!busy) {
@@ -262,19 +254,15 @@ export function TransferSection() {
                   }}
                 >
                   {t("settings.transfer.apply", { count: changeCount })}
-                </button>
+                </Button>
               )}
-              <button
-                type="button"
-                className="button button--ghost"
-                onClick={() => setPending(null)}
-              >
+              <Button variant="ghost" onClick={() => setPending(null)}>
                 {t("settings.transfer.cancel")}
-              </button>
+              </Button>
             </div>
           </div>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
+import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { Page, PageActions } from "../../components/Page";
@@ -107,24 +108,20 @@ export function ReportRunsPage() {
       actions={
         canWrite && (owns || !stored.paused) ? (
           <PageActions>
-            <button
-              type="button"
-              className="button button--secondary"
+            <Button
               aria-disabled={pause.isPending || undefined}
               onClick={() => !pause.isPending && pause.mutate(!stored.paused)}
             >
               {t(stored.paused ? "reports.menu.resume" : "reports.menu.pause")}
-            </button>
+            </Button>
             {owns ? (
-              <button
-                type="button"
-                className="button button--secondary"
+              <Button
                 aria-disabled={sendBlocked || undefined}
                 aria-describedby={sendBlocked ? "report-send-why" : undefined}
                 onClick={() => !sendBlocked && setSending(true)}
               >
                 {t("reports.menu.send")}
-              </button>
+              </Button>
             ) : null}
           </PageActions>
         ) : null
@@ -226,14 +223,13 @@ export function ReportRunsPage() {
       )}
       {runs.hasNextPage ? (
         <div className="alert-row-actions report-more">
-          <button
-            type="button"
-            className="button button--secondary button--small"
+          <Button
+            size="small"
             aria-disabled={runs.isFetchingNextPage || undefined}
             onClick={() => !runs.isFetchingNextPage && void runs.fetchNextPage()}
           >
             {t("admin.common.showMore")}
-          </button>
+          </Button>
         </div>
       ) : null}
       <p className="alert-hint">

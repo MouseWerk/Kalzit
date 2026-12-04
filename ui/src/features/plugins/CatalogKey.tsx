@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Button } from "../../components/Button";
 import { useI18n } from "../../i18n/i18n";
 import { showToast } from "../../lib/toasts";
 import { Dialog } from "../admin/components/Dialog";
@@ -37,24 +38,24 @@ export function CatalogKeyCell({ trustedKey }: { trustedKey: TrustedKey }) {
       {trustedKey.maySignCatalog ? (
         <span className="plugins-inline">
           <span>{t("plugins.trust.catalog.yes")}</span>
-          <button
-            type="button"
-            className="button button--ghost button--small"
+          <Button
+            variant="ghost"
+            size="small"
             aria-label={t("plugins.trust.catalog.disallowNamed", { name: trustedKey.name })}
             onClick={() => change.mutate(false)}
           >
             {t("plugins.trust.catalog.disallow")}
-          </button>
+          </Button>
         </span>
       ) : (
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        <Button
+          variant="ghost"
+          size="small"
           aria-label={t("plugins.trust.catalog.allowNamed", { name: trustedKey.name })}
           onClick={() => setAsking(true)}
         >
           {t("plugins.trust.catalog.allow")}
-        </button>
+        </Button>
       )}
       {asking ? (
         <Dialog
@@ -64,23 +65,16 @@ export function CatalogKeyCell({ trustedKey }: { trustedKey: TrustedKey }) {
           footer={
             <div className="plugin-dialog__footer">
               <span className="plugin-dialog__spacer" />
-              <button
-                type="button"
-                className="button button--secondary"
-                onClick={() => setAsking(false)}
-              >
-                {t("admin.common.cancel")}
-              </button>
-              <button
-                type="button"
-                className="button button--primary"
+              <Button onClick={() => setAsking(false)}>{t("admin.common.cancel")}</Button>
+              <Button
+                variant="primary"
                 aria-disabled={change.isPending}
                 onClick={() => {
                   if (!change.isPending) change.mutate(true);
                 }}
               >
                 {t("plugins.trust.catalog.confirm")}
-              </button>
+              </Button>
             </div>
           }
         >

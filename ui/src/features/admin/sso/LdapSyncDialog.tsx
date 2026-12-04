@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Button } from "../../../components/Button";
+import { Card } from "../../../components/Card";
 import { Icon } from "../../../components/Icon";
 import { type MessageKey, type Translate, useI18n } from "../../../i18n/i18n";
 import { fetchSecurity, securityKeys } from "../../security/api";
 import { ConfirmFactorDialog, methodsOf } from "../../security/ConfirmFactorDialog";
-import { Dialog } from "../components/Dialog";
+import { Dialog, DialogText } from "../components/Dialog";
 import { formatDateTime } from "../components/format";
 import { useNotice } from "../components/Notice";
 import { LoadState } from "../components/Section";
@@ -104,9 +106,7 @@ export function LdapSyncDialog({
         footer={
           <div className="sso-dialog__footer">
             <span className="sso-dialog__spacer" />
-            <button type="button" className="button button--secondary" onClick={onClose}>
-              {t("sso.sync.close")}
-            </button>
+            <Button onClick={onClose}>{t("sso.sync.close")}</Button>
           </div>
         }
       >
@@ -119,9 +119,7 @@ export function LdapSyncDialog({
                 {scheduleText(t, data)} ·{" "}
                 {t("sso.sync.thresholdLine", { threshold: data.threshold })}
               </p>
-              <button
-                type="button"
-                className="button button--secondary"
+              <Button
                 aria-disabled={now.isPending}
                 aria-busy={now.isPending || undefined}
                 onClick={() => {
@@ -132,7 +130,7 @@ export function LdapSyncDialog({
               >
                 <Icon name="refresh" />
                 {now.isPending ? t("sso.sync.running") : t("sso.sync.now")}
-              </button>
+              </Button>
             </div>
             <dl className="sso-strip">
               <div className="sso-strip__cell">
@@ -230,7 +228,7 @@ function RunsTable({
     return <p className="sso-note">{t("sso.sync.noRuns")}</p>;
   }
   return (
-    <div className="settings-card">
+    <Card>
       <div className="sso-table-wrap">
         <table className="sso-table" aria-label={t("sso.sync.runs")}>
           <thead>
@@ -292,13 +290,9 @@ function RunsTable({
                   </td>
                   <td className="sso-table__actions">
                     {run.status === "halted" ? (
-                      <button
-                        type="button"
-                        className="button button--ghost button--small"
-                        onClick={() => onReview(run.id)}
-                      >
+                      <Button variant="ghost" size="small" onClick={() => onReview(run.id)}>
                         {t("sso.sync.review")}
-                      </button>
+                      </Button>
                     ) : null}
                   </td>
                 </tr>
@@ -307,7 +301,7 @@ function RunsTable({
           </tbody>
         </table>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -327,7 +321,7 @@ function DeactivatedTable({
       </h3>
       <p className="settings-hint">{t("sso.sync.deactivatedHint")}</p>
       {sync.deactivated.length === 0 ? null : (
-        <div className="settings-card">
+        <Card>
           <div className="sso-table-wrap">
             <PeopleTable
               t={t}
@@ -336,7 +330,7 @@ function DeactivatedTable({
               at={(person) => time(person.at)}
             />
           </div>
-        </div>
+        </Card>
       )}
     </section>
   );
@@ -436,13 +430,10 @@ function ReviewDialog({
       footer={
         <div className="sso-dialog__footer">
           <span className="sso-dialog__spacer" />
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("admin.common.cancel")}
-          </button>
+          <Button onClick={onClose}>{t("admin.common.cancel")}</Button>
           {data?.status === "halted" ? (
-            <button
-              type="button"
-              className="button button--danger"
+            <Button
+              variant="danger"
               aria-disabled={noFactor || security.data === undefined}
               aria-describedby={noFactor ? "sso-sync-no-factor" : undefined}
               onClick={() => {
@@ -452,7 +443,7 @@ function ReviewDialog({
               }}
             >
               {t("sso.sync.apply")}
-            </button>
+            </Button>
           ) : null}
         </div>
       }
@@ -461,24 +452,24 @@ function ReviewDialog({
         <LoadState error={run.error} onRetry={() => void run.refetch()} />
       ) : (
         <div className="sso-stack">
-          <p className="admin-dialog__text">
+          <DialogText>
             {t("sso.sync.reviewText", {
               count: data.wouldDeactivate,
               accounts: data.accounts,
               threshold: data.threshold,
             })}
-          </p>
+          </DialogText>
           {noFactor ? (
             <p className="sso-alarm" id="sso-sync-no-factor">
               <Icon name="alert" />
               <span>{t("datasources.reason.ldap.sync_needs_second_factor")}</span>
             </p>
           ) : null}
-          <div className="settings-card">
+          <Card>
             <div className="sso-table-wrap">
               <PeopleTable t={t} people={data.pending} label={t("sso.sync.pending")} />
             </div>
-          </div>
+          </Card>
         </div>
       )}
     </Dialog>

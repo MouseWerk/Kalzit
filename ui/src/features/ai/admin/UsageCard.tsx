@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { Card } from "../../../components/Card";
 import { useI18n } from "../../../i18n/i18n";
 import { LoadState } from "../../admin/components/Section";
 import { Segmented } from "../../settings/rows";
@@ -70,7 +71,7 @@ export function UsageCard({
     { requests: 0, tokens: 0 },
   );
   return (
-    <section className="settings-card" aria-labelledby={titleId}>
+    <Card aria-labelledby={titleId}>
       <div className="ai-card__head">
         <div className="ai-card__title">
           <h3 id={titleId}>{t("ai.admin.usage.title")}</h3>
@@ -137,6 +138,6 @@ export function UsageCard({
           </table>
         </div>
       )}
-    </section>
+    </Card>
   );
 }
