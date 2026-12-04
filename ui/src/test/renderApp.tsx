@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { type AnyRoute, createMemoryHistory } from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, vi } from "vitest";
+import { beforeAll, expect, vi } from "vitest";
 import { App, createApp } from "../app/app";
 import { createAppRouter } from "../app/router";
 import { loadAllPieces } from "../components/LazyPiece";
@@ -94,19 +94,24 @@ async function warmUp(): Promise<void> {
   }
 }
 
+// Before the file's tests, not while this module is imported: the file's own imports and its
+// vi.mock factories are ready by then, so a mocked piece of the page draws as in the tests.
 // Under the same console guard as a test: a warning while the dashboard draws is a bug too.
-startConsoleGuard();
-try {
-  await warmUp();
-  finishConsoleGuard();
-} catch (error) {
-  throw new Error(
-    "renderApp warm-up failed: drawing a dashboard before the tests did not work (a vi.mock in this file may break the dashboard page)",
-    { cause: error },
-  );
-} finally {
-  stopConsoleGuard();
-}
+beforeAll(async () => {
+  startConsoleGuard();
+  try {
+    await warmUp();
+    finishConsoleGuard();
+  } catch (error) {
+    throw new Error(
+      "renderApp warm-up failed: drawing a dashboard before the tests did not work (a vi.mock in this file may break the dashboard page)",
+      { cause: error },
+    );
+  } finally {
+    stopConsoleGuard();
+  }
+  // The hook's own limit, above the waits in warmUp: it runs once, before any test.
+}, 60_000);
 
 /**
  * Loads the code of lazy panel types (src/panels/lazy.tsx) before a test draws them, for the same
