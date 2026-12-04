@@ -545,6 +545,8 @@
     --size-text-max: 24rem;
     /* A panel's state message (no data, failed) is never wider than this, on any panel width. */
     --size-panel-message: 28rem;
+    /* The narrowest a tip's text gets before its buttons go below it. */
+    --size-help-tip-text: 14rem;
     --size-form: 40rem;
     --size-dialog-sm: 32rem;
     --size-dialog-lg: 72rem;
@@ -976,8 +978,6 @@
     /* The tallest the time bar grows under the canvas before it scrolls (frame 27). */
     --size-graph-time-bar-cap: 18rem;
     --graph-diff-dash: 4 3;
-    /* The narrowest a tip's text gets before its buttons go below it. */
-    --size-help-tip-text: 14rem;
   }
 }
 

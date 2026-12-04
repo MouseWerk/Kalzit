@@ -30,9 +30,7 @@ export function Tip({
         <span className="help-tip__lead">{t("help.tip.lead")}</span> {children}
       </p>
       <div className="help-tip__actions">
-        <button type="button" className="button button--ghost button--small" onClick={tip.turnOff}>
-          {words?.turnOff ?? t("help.tip.turnOff")}
-        </button>
+        {/* Worded, "Verstanden" comes first (board Graph084, frame 25). */}
         {words === undefined ? null : (
           <button
             type="button"
@@ -42,6 +40,9 @@ export function Tip({
             {words.dismiss}
           </button>
         )}
+        <button type="button" className="button button--ghost button--small" onClick={tip.turnOff}>
+          {words?.turnOff ?? t("help.tip.turnOff")}
+        </button>
         {words !== undefined ? null : (
           <button
             type="button"

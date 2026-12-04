@@ -15,6 +15,7 @@ import {
   floorTo,
   unitFor,
 } from "./calendar";
+import { EDGE_SIGN_MIN_FREE, EDGE_SIGN_OFFSET, edgeSignAt } from "./DiffMarks";
 import { DIFF, timeDiff } from "./diff";
 import {
   activeSource,
@@ -498,5 +499,27 @@ describe("the difference", () => {
     const between = timeDiff(m, [LIFE], day(2025, 11, 1), day(2026, 7, 15));
     expect(between.nodes[m.index.get("p1") as number]).toBe(DIFF.between);
     expect(between.counts.between.nodes).toBe(1);
+  });
+});
+
+describe("the sign of a new or changed edge", () => {
+  const node = (x: number, y: number, reach = 6) => ({ x, y, reach });
+
+  it("stands beside the middle of the line, towards the top, clear of the line", () => {
+    const flat = edgeSignAt(node(0, 100), node(200, 100));
+    expect(flat).toEqual({ x: 100, y: 100 - EDGE_SIGN_OFFSET });
+    // Drawn the other way round, the sign stays on the same side.
+    expect(edgeSignAt(node(200, 100), node(0, 100))).toEqual(flat);
+    const steep = edgeSignAt(node(0, 0), node(0, 200));
+    expect(steep?.x).toBeCloseTo(-EDGE_SIGN_OFFSET);
+    expect(steep?.y).toBeCloseTo(100);
+  });
+
+  it("is left out where the line between the nodes is too short to hold it", () => {
+    // 12 px of the line lie inside the two nodes.
+    expect(edgeSignAt(node(0, 0), node(EDGE_SIGN_MIN_FREE + 11, 0))).toBeNull();
+    expect(edgeSignAt(node(0, 0), node(EDGE_SIGN_MIN_FREE + 12, 0))).not.toBeNull();
+    // Large nodes take more of a line.
+    expect(edgeSignAt(node(0, 0, 30), node(EDGE_SIGN_MIN_FREE + 12, 0, 30))).toBeNull();
   });
 });

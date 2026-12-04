@@ -191,6 +191,12 @@ export function TimeBar(props: TimeBarProps) {
   const number = new Intl.NumberFormat(language);
   const format = useTimeFormat(language, timeZone);
   const source = activeSource(bar);
+  const sourceText =
+    bar.mode === "difference" && bar.sources.length > 1
+      ? t("graphCanvas.time.sources", { count: number.format(bar.sources.length) })
+      : source === undefined
+        ? t("graphCanvas.time.noSource")
+        : sourceName(t, source);
   const series = useMemo(
     () => (source === undefined ? null : timeSeries(model, source)),
     [model, source],
@@ -618,16 +624,12 @@ export function TimeBar(props: TimeBarProps) {
               className="button button--ghost button--small graph-timebar__source"
               aria-haspopup="dialog"
               aria-expanded={open === "source"}
+              // The whole name also where a narrow bar cuts it.
+              title={`${t("graphCanvas.time.from")} ${sourceText}`}
               onClick={(event) => toggle("source", event.currentTarget)}
             >
-              <span className="graph-timebar__source-lead">{t("graphCanvas.time.from")}</span>
-              <span className="graph-timebar__source-name">
-                {bar.mode === "difference" && bar.sources.length > 1
-                  ? t("graphCanvas.time.sources", { count: number.format(bar.sources.length) })
-                  : source === undefined
-                    ? t("graphCanvas.time.noSource")
-                    : sourceName(t, source)}
-              </span>
+              <span className="graph-timebar__source-lead">{t("graphCanvas.time.from")}</span>{" "}
+              <span className="graph-timebar__source-name">{sourceText}</span>
               <Icon name="chevronDown" size="small" />
             </button>
             {/* biome-ignore lint/a11y/useSemanticElements: three toggle buttons, not a field set */}

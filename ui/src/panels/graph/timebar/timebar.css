@@ -395,10 +395,29 @@
       grid-area: play;
     }
 
+    /*
+     * The source takes the rest of the row, and its name the room "Zeit aus" would take: the lead
+     * stays in the button's name and title.
+     */
     .graph-timebar__source {
       grid-area: source;
-      justify-self: start;
+      justify-self: stretch;
       max-inline-size: 100%;
+    }
+
+    .graph-timebar__source-name {
+      flex: 1;
+      min-inline-size: 0;
+      text-align: start;
+    }
+
+    .graph-timebar__source-lead {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
 
     .graph-timebar__tools > .graph__segmented {

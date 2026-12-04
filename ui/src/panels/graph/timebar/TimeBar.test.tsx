@@ -124,6 +124,9 @@ describe("the time bar", () => {
     render(<Harness />);
     expect(screen.getByRole("application", { name: /KAUFT/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /All time, enter exactly/ })).toBeTruthy();
+    // The source's whole name, also where a narrow bar cuts it.
+    const source = screen.getByRole("button", { name: /^Time from KAUFT/ });
+    expect(source.title).toBe(source.textContent);
     await userEvent.click(screen.getByRole("button", { name: "Show as table" }));
     const rows = screen.getAllByRole("row");
     // A heading row and the months (or weeks) from January to June.

@@ -42,9 +42,44 @@ const KIND: Record<number, Mark["kind"] | undefined> = {
 /** The sign of each kind: never only colour. */
 export const DIFF_SIGN: Record<Mark["kind"], string> = { added: "+", removed: "−", changed: "≠" };
 
+/** About one edge sign's width on screen, in px (the small text size). */
+export const EDGE_SIGN_PX = 10;
+/** An edge sign needs this much free line between the two nodes, or it is left out. */
+export const EDGE_SIGN_MIN_FREE = 6 * EDGE_SIGN_PX;
+/** How far an edge sign stands off its line, so it sits beside the line, not on a label. */
+export const EDGE_SIGN_OFFSET = EDGE_SIGN_PX;
+
+/**
+ * Where the sign of a new or changed edge goes: beside the middle of its line, offset at a right
+ * angle towards the top of the screen (labels sit beside nodes, along their middle). Null when
+ * the line between the two nodes is too short to hold it clear of both nodes and their labels;
+ * the bar's list and the table still name the edge.
+ */
+export function edgeSignAt(
+  from: { x: number; y: number; reach: number },
+  to: { x: number; y: number; reach: number },
+): { x: number; y: number } | null {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length = Math.hypot(dx, dy);
+  if (length - from.reach - to.reach < EDGE_SIGN_MIN_FREE) return null;
+  // The unit normal, turned so it points up (or left on a vertical line).
+  let nx = -dy / length;
+  let ny = dx / length;
+  if (ny > 0 || (ny === 0 && nx > 0)) {
+    nx = -nx;
+    ny = -ny;
+  }
+  return {
+    x: (from.x + to.x) / 2 + nx * EDGE_SIGN_OFFSET,
+    y: (from.y + to.y) / 2 + ny * EDGE_SIGN_OFFSET,
+  };
+}
+
 /**
  * The difference on the canvas (board Graph084, frame 6): a sign beside every new ("+"), removed
- * ("−") and changed ("≠") node and at the middle of every new and changed edge, a dashed outline
+ * ("−") and changed ("≠") node and beside the middle of every new and changed edge long enough
+ * to hold it (edgeSignAt), a dashed outline
  * around a removed node and a dashed line along a removed edge, which the canvas draws faded
  * beneath. Never only by colour: sign and dash say it,
  * neutral like the pin marks; the marks follow the canvas frame by frame and are decoration, the
@@ -108,7 +143,11 @@ export function DiffMarks({
         const y2 = to.y - box.top;
         if (removed) lines.push({ key: `e${i}`, x1, y1, x2, y2 });
         else if (kind !== null) {
-          edges.push({ key: `s${i}`, kind, x: (x1 + x2) / 2, y: (y1 + y2) / 2 });
+          const at = edgeSignAt(
+            { x: x1, y: y1, reach: from.reach },
+            { x: x2, y: y2, reach: to.reach },
+          );
+          if (at !== null) edges.push({ key: `s${i}`, kind, ...at });
         }
       }
       const next = { nodes, lines, edges };
