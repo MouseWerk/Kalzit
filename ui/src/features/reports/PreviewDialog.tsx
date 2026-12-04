@@ -55,20 +55,18 @@ export function PreviewDialog({
       title={t("reports.preview.title", { name: input.name })}
       onClose={onClose}
       footer={
-        <>
-          {file === undefined || url === null ? null : (
-            <>
-              <Button onClick={() => saveFile(file)}>
-                <Icon name="download" />
-                {t("reports.preview.download")}
-              </Button>
-              <a className="button button--primary" href={url} target="_blank" rel="noreferrer">
-                <Icon name="external" />
-                {t("reports.preview.open")}
-              </a>
-            </>
-          )}
-        </>
+        file === undefined || url === null ? undefined : (
+          <>
+            <Button onClick={() => saveFile(file)}>
+              <Icon name="download" />
+              {t("reports.preview.download")}
+            </Button>
+            <a className="button button--primary" href={url} target="_blank" rel="noreferrer">
+              <Icon name="external" />
+              {t("reports.preview.open")}
+            </a>
+          </>
+        )
       }
     >
       <div className="report-preview" aria-live="polite">

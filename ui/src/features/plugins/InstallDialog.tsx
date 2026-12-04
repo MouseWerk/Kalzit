@@ -589,22 +589,26 @@ export function InstallDialog({
         ) : null}
       </div>
     );
-    footer = (
-      <div className="plugin-dialog__footer">
-        {reason?.reason === "plugin.signer_untrusted" && keyId !== undefined ? (
-          <Button onClick={() => onTrustKey(keyId)}>{t("plugins.install.trustKey")}</Button>
-        ) : null}
-        {reason?.reason === "plugin.unsigned_refused" ? (
-          <Button onClick={onAllowUnsigned}>{t("plugins.install.toTrust")}</Button>
-        ) : null}
-        {catalogEntry === undefined ? (
-          <Button onClick={() => setStage({ kind: "choose" })}>
-            {t("plugins.install.another")}
-          </Button>
-        ) : null}
-        <span className="plugin-dialog__spacer" />
-      </div>
-    );
+    const trustKey = reason?.reason === "plugin.signer_untrusted" && keyId !== undefined;
+    const toTrust = reason?.reason === "plugin.unsigned_refused";
+    const another = catalogEntry === undefined;
+    footer =
+      trustKey || toTrust || another ? (
+        <div className="plugin-dialog__footer">
+          <span className="plugin-dialog__spacer" />
+          {trustKey && keyId !== undefined ? (
+            <Button onClick={() => onTrustKey(keyId)}>{t("plugins.install.trustKey")}</Button>
+          ) : null}
+          {toTrust ? (
+            <Button onClick={onAllowUnsigned}>{t("plugins.install.toTrust")}</Button>
+          ) : null}
+          {another ? (
+            <Button onClick={() => setStage({ kind: "choose" })}>
+              {t("plugins.install.another")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null;
   } else {
     const { plugin, prior } = stage;
     const version = plugin.pending?.version ?? plugin.version;

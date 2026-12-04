@@ -425,12 +425,7 @@ export function SecuritySection({ email }: { email: string }) {
         <CodesDialog codes={open.codes} account={email} onClose={close} />
       ) : null}
       {open?.kind === "last" ? (
-        <Dialog
-          open
-          title={t("security.dialog.lastTitle")}
-          onClose={close}
-          footer={<Button disabled>{t("security.dialog.lastRemove")}</Button>}
-        >
+        <Dialog open title={t("security.dialog.lastTitle")} onClose={close}>
           <DialogText>{t("security.dialog.lastText", { name: open.name })}</DialogText>
         </Dialog>
       ) : null}

@@ -160,6 +160,11 @@ export function Dialog({
   const classes = ["dialog", `dialog--${size}`, className ?? null]
     .filter((part) => part !== null)
     .join(" ");
+  // Footers are for real actions only: nothing to draw (no footer, null, false) means no bar.
+  const footerBar =
+    footer === undefined || footer === null || footer === false ? null : (
+      <div className="dialog__footer">{footer}</div>
+    );
   return createPortal(
     <div className="dialog-backdrop">
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: both roles are dialogs and take aria-modal */}
@@ -189,13 +194,13 @@ export function Dialog({
         {onSubmit === undefined ? (
           <>
             <div className="dialog__body">{children}</div>
-            {footer === undefined ? null : <div className="dialog__footer">{footer}</div>}
+            {footerBar}
           </>
         ) : (
           // The dialog checks its fields itself and says what is wrong at each field.
           <form className="dialog__form" noValidate onSubmit={onSubmit}>
             <div className="dialog__body">{children}</div>
-            {footer === undefined ? null : <div className="dialog__footer">{footer}</div>}
+            {footerBar}
           </form>
         )}
       </div>

@@ -10,6 +10,7 @@ import { errorMessage } from "../dashboards/ui/errors";
 import { errorReason } from "../datasources/reasons";
 import {
   CATALOG_SETTING_KEYS,
+  type CatalogAction,
   type CatalogItem,
   type CatalogView,
   catalogKeys,
@@ -916,6 +917,14 @@ function CatalogCard({
   );
 }
 
+/** The catalog actions the details dialog offers a button for; the others have no footer. */
+const FOOTER_ACTIONS: ReadonlySet<CatalogAction> = new Set<CatalogAction>([
+  "install",
+  "update",
+  "publisher_change",
+  "untrusted",
+]);
+
 /** One entry in full: publisher key, version, permissions and network targets, the package. */
 function DetailsDialog({
   item,
@@ -941,26 +950,28 @@ function DetailsDialog({
       title={t("plugins.catalog.detailsTitle", { name: item.name, version: item.version })}
       onClose={onClose}
       footer={
-        <div className="plugin-dialog__footer">
-          <span className="plugin-dialog__spacer" />
-          {item.action === "install" || item.action === "update" ? (
-            <Button variant="primary" disabled={expired} onClick={onInstall}>
-              {item.action === "update"
-                ? t("plugins.catalog.update", { version: item.version })
-                : t("plugins.catalog.install")}
-            </Button>
-          ) : null}
-          {item.action === "publisher_change" ? (
-            <Button disabled={expired} onClick={onInstall}>
-              {t("plugins.catalog.publisherChange", { version: item.version })}
-            </Button>
-          ) : null}
-          {item.action === "untrusted" ? (
-            <Button variant="primary" onClick={onCheckKey}>
-              {t("plugins.catalog.checkKey")}
-            </Button>
-          ) : null}
-        </div>
+        FOOTER_ACTIONS.has(item.action) ? (
+          <div className="plugin-dialog__footer">
+            <span className="plugin-dialog__spacer" />
+            {item.action === "install" || item.action === "update" ? (
+              <Button variant="primary" disabled={expired} onClick={onInstall}>
+                {item.action === "update"
+                  ? t("plugins.catalog.update", { version: item.version })
+                  : t("plugins.catalog.install")}
+              </Button>
+            ) : null}
+            {item.action === "publisher_change" ? (
+              <Button disabled={expired} onClick={onInstall}>
+                {t("plugins.catalog.publisherChange", { version: item.version })}
+              </Button>
+            ) : null}
+            {item.action === "untrusted" ? (
+              <Button variant="primary" onClick={onCheckKey}>
+                {t("plugins.catalog.checkKey")}
+              </Button>
+            ) : null}
+          </div>
+        ) : undefined
       }
     >
       <div className="plugin-dialog">

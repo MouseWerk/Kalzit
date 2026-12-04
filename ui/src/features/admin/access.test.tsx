@@ -221,11 +221,24 @@ describe("access dialog", () => {
     expect(screen.getByRole("dialog", { name: "Access to “Revenue”" })).toBeTruthy();
     expect(document.activeElement).toBe(why);
 
-    // Tab from the last control wraps to the first one inside the dialog.
+    // Tab from the last control wraps to the first one, the close button in the title line, and
+    // Shift+Tab from there goes back to the last one.
     const close = titleClose(dialog);
-    close.focus();
+    const controls = Array.from(
+      dialog.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((element) => element.closest("[hidden], [inert]") === null);
+    const last = controls.at(-1);
+    if (last === undefined || last === close) {
+      throw new Error("expected controls after the close button");
+    }
+    expect(controls[0]).toBe(close);
+    last.focus();
     await user.tab();
-    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(close);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(last);
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
