@@ -183,14 +183,18 @@ test.describe("graph time bar", () => {
     await bar
       .getByRole("button", { name: t("graphCanvas.time.mode.difference"), exact: true })
       .click();
-    await expect(bar).toContainText(/new \d+ · removed \d+ · changed \d+/);
+    // The default dates: 7 of the 8 orders' PLACED edges are new, no node or edge else differs.
+    const NEW_EDGES = ORDERS - 1;
+    await expect(bar).toContainText(
+      t("graphCanvas.time.diffCount", { added: NEW_EDGES, removed: 0, changed: 0 }),
+    );
     const signs = panel.locator(".graph-diff__edge-sign");
     await expect(signs.first()).toBeVisible({ timeout: STEP_MS });
-    // Once the drawing rests, with its labels drawn: every new edge of the fixture has its sign
-    // at this width, and no sign lies over a node or a label.
+    // Once the drawing rests, with its labels drawn: every new edge has its sign at this width,
+    // and no sign lies over a node or a label.
     await expect
       .poll(() => signsOverDrawing(panel), { timeout: STEP_MS })
-      .toEqual({ signs: 6, covering: [] });
+      .toEqual({ signs: NEW_EDGES, covering: [] });
   });
 
   test("the toolbar's Time button opens and closes the bar", async ({ page }) => {
