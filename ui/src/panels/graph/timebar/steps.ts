@@ -100,3 +100,27 @@ export function playLength(range: Range, unit: TimeUnit, domain: Range, play: Pl
   const first = firstOf(range, unit, domain, play.kind);
   return Math.max(1, widthOf({ from: first.to, to: domain.to }, unit));
 }
+
+/**
+ * Where a playback stands (frame 4, "läuft · Schritt 3 von 12"): the state `range` is, counted
+ * from the first, and how many there are. A window keeps its width, so its states are counted by
+ * its end; a single date by its day.
+ */
+export function playPosition(
+  range: Range,
+  unit: TimeUnit,
+  domain: Range,
+  play: Playback,
+  mode: TimeMode,
+): { step: number; of: number } {
+  const firstEnd =
+    mode === "date"
+      ? addUnits(floorTo(domain.from, unit), unit, 1) - 1
+      : firstOf(range, unit, domain, play.kind).to;
+  const of =
+    mode === "date"
+      ? Math.max(1, widthOf({ from: firstEnd, to: domain.to }, unit))
+      : playLength(range, unit, domain, play);
+  const step = range.to < firstEnd ? 1 : widthOf({ from: firstEnd, to: range.to }, unit);
+  return { step: Math.min(of, Math.max(1, step)), of };
+}

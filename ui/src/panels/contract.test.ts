@@ -296,11 +296,27 @@ function editorOptions(type: string): unknown[] {
                 keepMissing: true,
                 condition: { kind: "time", from: 0, to: 1_780_000_000_000, until: "valid_to" },
               },
+              {
+                id: "t2",
+                target: { kind: "edge", type: "KAUFT" },
+                property: "tag",
+                keepMissing: true,
+                condition: {
+                  kind: "time",
+                  from: 0,
+                  format: (["DD.MM.YYYY HH:mm:ss", "unixSeconds", "YYYYMMDD"] as const)[i],
+                },
+              },
             ],
           },
           timeBar: {
             sources: [
               { target: { kind: "edge", type: "KAUFT" }, property: "am" },
+              {
+                target: { kind: "edge", type: "KAUFT" },
+                property: "tag",
+                format: (["DD.MM.YYYY HH:mm:ss", "unixSeconds", "YYYYMMDD"] as const)[i],
+              },
               {
                 target: { kind: "node", label: "L".repeat(MAX_FILTER_TEXT) },
                 property: "p".repeat(MAX_FILTER_TEXT),

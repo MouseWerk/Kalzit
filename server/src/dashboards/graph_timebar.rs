@@ -34,6 +34,57 @@ pub const MAX_PLAY_STEP_MS: u64 = 1_000;
 pub const MAX_TIME_SOURCES: usize = 20;
 /// The speeds of the playback (1x is one step a second).
 const SPEEDS: [f64; 4] = [0.5, 1.0, 2.0, 4.0];
+/// The longest pattern of "Als Zeit lesen" (`MAX_TIME_FORMAT_CHARS` in the UI).
+pub const MAX_TIME_FORMAT_CHARS: usize = 32;
+/// The counts since 1970 a format may name instead of a pattern.
+const EPOCH_FORMATS: [&str; 2] = ["unixSeconds", "unixMillis"];
+/// The parts of a pattern, and the characters between them.
+const FORMAT_PARTS: [&str; 6] = ["YYYY", "MM", "DD", "HH", "mm", "ss"];
+const FORMAT_SEPARATORS: [char; 7] = ['.', '/', '-', ':', ',', 'T', ' '];
+
+/// Whether a format is one the time bar reads ("Als Zeit lesen", frames 2 and 7): a count since
+/// 1970 (`unixSeconds`, `unixMillis`) or a pattern of `YYYY`, `MM`, `DD`, `HH`, `mm`, `ss` and the
+/// separators `. / - : , T` and space, with year, month and day once each, minutes only with
+/// hours and seconds only with minutes. The UI reads values with the same grammar
+/// (`ui/src/panels/graph/filters/timeFormat.ts`).
+pub fn valid_time_format(format: &str) -> bool {
+    if EPOCH_FORMATS.contains(&format) {
+        return true;
+    }
+    if format.is_empty() || format.chars().count() > MAX_TIME_FORMAT_CHARS {
+        return false;
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    let mut rest = format;
+    while !rest.is_empty() {
+        if let Some(part) = FORMAT_PARTS.iter().find(|part| rest.starts_with(**part)) {
+            if seen.contains(part) {
+                return false;
+            }
+            seen.push(part);
+            rest = &rest[part.len()..];
+            continue;
+        }
+        let Some(next) = rest.chars().next() else { break };
+        if !FORMAT_SEPARATORS.contains(&next) {
+            return false;
+        }
+        rest = &rest[next.len_utf8()..];
+    }
+    let has = |part: &str| seen.contains(&part);
+    has("YYYY") && has("MM") && has("DD") && (has("HH") || !has("mm")) && (has("mm") || !has("ss"))
+}
+
+/// A format in its place, as `check` refuses it.
+pub fn check_time_format(at: &str, format: &str) -> Result<(), String> {
+    if valid_time_format(format) {
+        return Ok(());
+    }
+    Err(format!(
+        "{at} is unixSeconds, unixMillis or a pattern of YYYY, MM, DD, HH, mm, ss and . / - : , T or \
+         space, at most {MAX_TIME_FORMAT_CHARS} characters, such as DD.MM.YYYY"
+    ))
+}
 
 /// How wide one bar of the histogram is: chosen for 12 to 60 bars, or a calendar unit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -100,7 +151,8 @@ fn one() -> f64 {
 
 /// One time property of the nodes of a label or the edges of a type: a point in time (when an
 /// element begins), a lifetime with `until` (where it ends), or with `changed` the time it was
-/// last changed, which only the difference reads.
+/// last changed, which only the difference reads. With `format` its values are numbers or text
+/// read as times ("Als Zeit lesen").
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TimeSource {
@@ -110,6 +162,8 @@ pub struct TimeSource {
     pub until: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub changed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
 }
 
 /// The time bar's settings; its range is the filter set's `time` condition on the chosen source.
@@ -168,8 +222,17 @@ impl TimeBar {
                     return Err(format!("{place} is a lifetime or a time of change, not both"));
                 }
             }
-            let key = serde_json::to_string(&(&source.target, &source.property, &source.until, source.changed))
-                .unwrap_or_default();
+            if let Some(format) = &source.format {
+                check_time_format(&format!("{place}.format"), format)?;
+            }
+            let key = serde_json::to_string(&(
+                &source.target,
+                &source.property,
+                &source.until,
+                source.changed,
+                &source.format,
+            ))
+            .unwrap_or_default();
             if !seen.insert(key) {
                 return Err(format!("{at}.sources names each source once"));
             }
@@ -243,7 +306,8 @@ mod tests {
             "sources": [
                 { "target": { "kind": "edge", "type": "KAUFT" }, "property": "am" },
                 { "target": { "kind": "node", "label": "Produkt" }, "property": "gültig_ab", "until": "gültig_bis" },
-                { "target": { "kind": "node", "label": "Kunde" }, "property": "geändert_am", "changed": true }
+                { "target": { "kind": "node", "label": "Kunde" }, "property": "geändert_am", "changed": true },
+                { "target": { "kind": "edge", "type": "KAUFT" }, "property": "tag", "format": "DD.MM.YYYY" }
             ],
             "source": 0,
             "step": "month",
@@ -258,7 +322,7 @@ mod tests {
         assert_eq!(bar.mode, TimeMode::Difference);
         assert_eq!(serde_json::to_value(&bar).unwrap(), text);
         let reads: Vec<&str> = bar.reads().map(|(_, p)| p).collect();
-        assert_eq!(reads, ["am", "gültig_ab", "gültig_bis", "geändert_am"]);
+        assert_eq!(reads, ["am", "gültig_ab", "gültig_bis", "geändert_am", "tag"]);
         // Without anything the bar has no source, steps automatically and plays a window at 1x.
         let empty = parse(json!({}));
         assert!(empty.check("timeBar").is_ok());
@@ -297,6 +361,48 @@ mod tests {
         assert!(parse(json!({ "sources": [long] })).check("t").is_err());
         assert!(parse(json!({ "play": { "speed": 3 } })).check("t").unwrap_err().contains("speed"));
         assert!(parse(json!({ "play": { "speed": 4 } })).check("t").is_ok());
+    }
+
+    #[test]
+    fn formats_follow_the_grammar_of_read_as_time() {
+        for good in [
+            "unixSeconds",
+            "unixMillis",
+            "DD.MM.YYYY",
+            "DD.MM.YYYY HH:mm",
+            "MM/DD/YYYY HH:mm:ss",
+            "YYYYMMDD",
+            "YYYY-MM-DDTHH:mm",
+            "DD, MM, YYYY",
+        ] {
+            assert!(valid_time_format(good), "{good}");
+        }
+        for bad in [
+            "",
+            "unixMinutes",
+            "DD.MM",
+            "YYYY-MM-DD-DD",
+            "DD.MM.YYYY mm",
+            "DD.MM.YYYY HH:ss",
+            "DD.MM.YYYY %H",
+            "DD.MM.YYYY\n",
+            "yyyy-mm-dd",
+            &format!("DD.MM.YYYY{}", " ".repeat(MAX_TIME_FORMAT_CHARS)),
+        ] {
+            assert!(!valid_time_format(bad), "{bad}");
+        }
+        let with = |format: &str| {
+            parse(json!({ "sources": [{ "target": { "kind": "edge" }, "property": "tag", "format": format }] }))
+                .check("t")
+        };
+        assert!(with("DD.MM.YYYY").is_ok());
+        assert!(with("DD.MM.YY").unwrap_err().starts_with("t.sources[0].format"));
+        // The same property read two ways is two sources.
+        let twice = json!({ "sources": [
+            { "target": { "kind": "edge" }, "property": "tag", "format": "DD.MM.YYYY" },
+            { "target": { "kind": "edge" }, "property": "tag", "format": "MM/DD/YYYY" }
+        ] });
+        assert!(parse(twice).check("t").is_ok());
     }
 
     #[test]

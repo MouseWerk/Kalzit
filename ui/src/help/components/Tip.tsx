@@ -6,9 +6,18 @@ import "../help.css";
 
 /**
  * A tip from `useTip`: one calm line beside the work, never in the way. It does not take the
- * focus or move what is around it; closing it, or turning all tips off, is one click.
+ * focus or move what is around it; closing it, or turning all tips off, is one click. With
+ * `words` both are worded buttons ("Verstanden", "Keine Tipps mehr") instead of a close icon.
  */
-export function Tip({ tip, children }: { tip: TipState; children: ReactNode }) {
+export function Tip({
+  tip,
+  words,
+  children,
+}: {
+  tip: TipState;
+  words?: { dismiss: string; turnOff: string };
+  children: ReactNode;
+}) {
   const { t } = useI18n();
   if (!tip.visible) {
     return null;
@@ -22,17 +31,28 @@ export function Tip({ tip, children }: { tip: TipState; children: ReactNode }) {
       </p>
       <div className="help-tip__actions">
         <button type="button" className="button button--ghost button--small" onClick={tip.turnOff}>
-          {t("help.tip.turnOff")}
+          {words?.turnOff ?? t("help.tip.turnOff")}
         </button>
-        <button
-          type="button"
-          className="button button--ghost button--small help-tip__close"
-          onClick={tip.dismiss}
-          aria-label={t("help.tip.dismiss")}
-          title={t("help.tip.dismiss")}
-        >
-          <Icon name="close" />
-        </button>
+        {words === undefined ? null : (
+          <button
+            type="button"
+            className="button button--ghost button--small"
+            onClick={tip.dismiss}
+          >
+            {words.dismiss}
+          </button>
+        )}
+        {words !== undefined ? null : (
+          <button
+            type="button"
+            className="button button--ghost button--small help-tip__close"
+            onClick={tip.dismiss}
+            aria-label={t("help.tip.dismiss")}
+            title={t("help.tip.dismiss")}
+          >
+            <Icon name="close" />
+          </button>
+        )}
       </div>
     </div>
   );

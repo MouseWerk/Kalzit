@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { GraphSet } from "../../../api/generated/shapes";
 import { setTimeZone } from "../../../lib/timeSettings";
 import { evaluateFilters, filterCatalog } from "../filters/evaluate";
-import { EMPTY_FILTERS, type GraphFilterSet } from "../filters/model";
+import { EMPTY_FILTERS, type GraphFilterSet, readFilterSet } from "../filters/model";
+import { readTimeAs, validTimeFormat } from "../filters/timeFormat";
 import { buildGraphModel } from "../model";
 import {
   addUnits,
@@ -33,7 +34,7 @@ import {
   writeTimeBar,
 } from "./model";
 import { timeBins, timeSeries } from "./series";
-import { firstOf, moveEnd, playLength, playStep, shift, snap, stepMs } from "./steps";
+import { firstOf, moveEnd, playLength, playPosition, playStep, shift, snap, stepMs } from "./steps";
 
 const day = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d);
 
@@ -176,6 +177,31 @@ describe("steps of the range", () => {
     expect(playLength(march, "month", year, window)).toBe(12);
   });
 
+  it("says which step of the playback it is (läuft · Schritt N von M)", () => {
+    const window = { kind: "window", speed: 1, end: "stop" } as const;
+    const first = firstOf(march, "month", year, "window");
+    expect(playPosition(first, "month", year, window, "range")).toEqual({ step: 1, of: 12 });
+    const third = playStep(
+      playStep(first, "month", year, window, "range") ?? first,
+      "month",
+      year,
+      window,
+      "range",
+    );
+    expect(third && playPosition(third, "month", year, window, "range")).toEqual({
+      step: 3,
+      of: 12,
+    });
+    // A two-month window has one state less; a growing range counts by its end.
+    const two = { from: day(2026, 1, 1), to: day(2026, 3, 1) - 1 };
+    expect(playPosition(two, "month", year, window, "range")).toEqual({ step: 1, of: 11 });
+    const grow = { kind: "grow", speed: 1, end: "stop" } as const;
+    expect(playPosition(two, "month", year, grow, "range")).toEqual({ step: 2, of: 12 });
+    // A single date: its day, from the end of the first month.
+    const may = { from: day(2026, 6, 1) - 1, to: day(2026, 6, 1) - 1 };
+    expect(playPosition(may, "month", year, window, "date")).toEqual({ step: 5, of: 12 });
+  });
+
   it("never steps faster than the admin's shortest step", () => {
     expect(stepMs(1, 250)).toBe(1000);
     expect(stepMs(4, 250)).toBe(250);
@@ -302,6 +328,140 @@ describe("the range as a filter", () => {
     const outcome = evaluateFilters(m, set);
     const edge = (id: string) => outcome.edges[m.edges.findIndex((e) => e.id === id)];
     expect([edge("e1"), edge("e2"), edge("e3"), edge("e4")]).toEqual([1, 1, 0, 0]);
+  });
+});
+
+describe("times read with a format (Als Zeit lesen)", () => {
+  /** Orders whose day stands as German text, as seconds since 1970, or as US text with a time. */
+  const ORDERS: GraphSet = {
+    nodes: [
+      { id: "c", labels: ["Kunde"], properties: { name: "Lea" } },
+      { id: "o1", labels: ["Bestellung"], properties: { tag: "15.01.2026", s: 1_768_435_200 } },
+      { id: "o2", labels: ["Bestellung"], properties: { tag: "2.3.2026", s: "1772409600" } },
+      { id: "o3", labels: ["Bestellung"], properties: { tag: "31.02.2026", s: "bald" } },
+      { id: "o4", labels: ["Bestellung"], properties: { tag: "bald", s: 1_780_272_000 } },
+    ],
+    edges: [
+      { id: "b1", type: "BESTELLT", from: "c", to: "o1", properties: { um: "01/15/2026 08:30" } },
+      { id: "b2", type: "BESTELLT", from: "c", to: "o2", properties: { um: "03/02/2026 17:05" } },
+    ],
+    schema: { labels: [], edgeTypes: [], propertyKeys: {} },
+  };
+  const orders = () => buildGraphModel([ORDERS], { nodeLimit: 100, caption: "name" });
+  const TAG: TimeSource = {
+    target: { kind: "node", label: "Bestellung" },
+    property: "tag",
+    format: "DD.MM.YYYY",
+  };
+
+  it("checks the grammar the server checks", () => {
+    for (const good of [
+      "unixSeconds",
+      "unixMillis",
+      "DD.MM.YYYY",
+      "MM/DD/YYYY HH:mm",
+      "YYYYMMDD",
+    ]) {
+      expect(validTimeFormat(good), good).toBe(true);
+    }
+    for (const bad of [
+      "",
+      "DD.MM",
+      "YYYY-MM-DD-DD",
+      "DD.MM.YYYY mm",
+      "%d.%m.%Y",
+      "yyyy-mm-dd",
+      5,
+    ]) {
+      expect(validTimeFormat(bad), String(bad)).toBe(false);
+    }
+    expect(validTimeFormat(`DD.MM.YYYY${" ".repeat(30)}`)).toBe(false);
+  });
+
+  it("reads text and counts since 1970 on the account's wall clock", () => {
+    expect(readTimeAs("15.01.2026", "DD.MM.YYYY")).toBe(day(2026, 1, 15));
+    expect(readTimeAs(" 2.3.2026 ", "DD.MM.YYYY")).toBe(day(2026, 3, 2));
+    expect(readTimeAs("01/15/2026 08:30", "MM/DD/YYYY HH:mm")).toBe(
+      day(2026, 1, 15) + 8.5 * 3_600_000,
+    );
+    expect(readTimeAs("20260115", "YYYYMMDD")).toBe(day(2026, 1, 15));
+    expect(readTimeAs(1_768_435_200, "unixSeconds")).toBe(day(2026, 1, 15));
+    expect(readTimeAs("1768435200000", "unixMillis")).toBe(day(2026, 1, 15));
+    expect(readTimeAs({ $type: "int64", value: "1768435200" }, "unixSeconds")).toBe(
+      day(2026, 1, 15),
+    );
+    // Days that do not exist, text that does not fit, a number for a pattern.
+    expect(readTimeAs("31.02.2026", "DD.MM.YYYY")).toBeNull();
+    expect(readTimeAs("15.13.2026", "DD.MM.YYYY")).toBeNull();
+    expect(readTimeAs("2026-01-15", "DD.MM.YYYY")).toBeNull();
+    expect(readTimeAs(20260115, "YYYYMMDD")).toBeNull();
+    expect(readTimeAs("bald", "unixSeconds")).toBeNull();
+    // Berlin's wall clock: midnight there is 23:00 UTC the day before.
+    setTimeZone("Europe/Berlin");
+    expect(readTimeAs("15.01.2026", "DD.MM.YYYY")).toBe(day(2026, 1, 15) - 3_600_000);
+  });
+
+  it("counts a source read with a format and filters its range the same way", () => {
+    const m = orders();
+    const series = timeSeries(m, TAG);
+    expect(series.points.sort()).toEqual([day(2026, 1, 15), day(2026, 3, 2)]);
+    expect(series.unreadable).toBe(2);
+    expect(timeSeries(m, { ...TAG, property: "s", format: "unixSeconds" }).points.length).toBe(3);
+    // Without the format nothing of it is a time.
+    const { format: _, ...plain } = TAG;
+    expect(timeSeries(m, plain).points).toEqual([]);
+    const set = withBarRange(EMPTY_FILTERS, TAG, { from: day(2026, 2, 1) });
+    expect(barFilterOf(set, TAG)?.condition).toEqual({
+      kind: "time",
+      from: day(2026, 2, 1),
+      format: "DD.MM.YYYY",
+    });
+    // The same property without the format is another source: its range is not this one.
+    expect(barFilterOf(set, plain)).toBeUndefined();
+    const outcome = evaluateFilters(m, set);
+    const node = (id: string) => outcome.nodes[m.index.get(id) as number];
+    expect([node("o1"), node("o2"), node("o3"), node("o4")]).toEqual([0, 1, 1, 1]);
+    expect(outcome.reports[0]).toMatchObject({
+      inScope: 4,
+      withValue: 2,
+      matched: 1,
+      otherKind: 2,
+    });
+    // A lifetime and an edge with a time of day read the same way.
+    const edge = withBarRange(
+      EMPTY_FILTERS,
+      { target: { kind: "edge", type: "BESTELLT" }, property: "um", format: "MM/DD/YYYY HH:mm" },
+      { to: day(2026, 2, 1) },
+    );
+    const kept = evaluateFilters(m, edge);
+    expect([...kept.edges]).toEqual([1, 0]);
+  });
+
+  it("keeps the format where it is stored and drops one the server would refuse", () => {
+    const bar = { ...EMPTY_TIME_BAR, sources: [TAG] };
+    expect(readTimeBar(writeTimeBar(bar))).toEqual(bar);
+    expect(sourceKey(TAG)).not.toBe(sourceKey({ ...TAG, format: "MM/DD/YYYY" }));
+    expect(readTimeBar({ sources: [{ ...TAG, format: "%d" }] })?.sources).toEqual([]);
+    const stored = {
+      mode: "dim",
+      filters: [
+        {
+          id: "t",
+          target: TAG.target,
+          property: "tag",
+          keepMissing: true,
+          condition: { kind: "time", from: 1, format: "DD.MM.YYYY" },
+        },
+        {
+          id: "u",
+          target: TAG.target,
+          property: "tag",
+          keepMissing: true,
+          condition: { kind: "time", from: 1, format: "DD.MM.YY" },
+        },
+      ],
+    };
+    expect(readFilterSet(stored)?.filters.map((f) => f.id)).toEqual(["t"]);
   });
 });
 

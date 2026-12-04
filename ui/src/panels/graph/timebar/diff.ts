@@ -77,7 +77,14 @@ function spans(model: GraphModel, sources: readonly TimeSource[]) {
         const when = pointOf(model, source, index);
         if (when !== null) own = { from: when, to: Number.POSITIVE_INFINITY };
       } else {
-        const life = lifetimeOf(model, source.target, index, source.property, source.until);
+        const life = lifetimeOf(
+          model,
+          source.target,
+          index,
+          source.property,
+          source.until,
+          source.format,
+        );
         // A lifetime that ends before it begins tells nothing: the element stays as it is.
         if (life !== null && life !== "unclear") own = life;
       }

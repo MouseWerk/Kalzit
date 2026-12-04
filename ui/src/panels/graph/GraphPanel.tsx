@@ -15,7 +15,10 @@ import {
 import type { CameraState } from "sigma/types";
 import type { StepKind } from "../../analysis/steps";
 import type { GraphSet } from "../../api/generated/shapes";
+import { SEQUENCE_MS } from "../../features/dashboards/timeShortcuts";
 import { noticeText } from "../../features/datasources/reasons";
+import { Tip } from "../../help/components/Tip";
+import { useTipFor } from "../../help/tips";
 import { translate, useI18n } from "../../i18n/i18n";
 import { isComposingKey } from "../../lib/ime";
 import { useEscapeLayer } from "../../lib/layers";
@@ -190,6 +193,26 @@ function canDraw(): boolean {
 }
 
 const DRAWABLE = canDraw();
+
+/**
+ * The first time the time bar opens, how to use it (board Graph084, frame 25); the account's
+ * "Show tips" decides. Drawn only for a signed-in person (a public link has none).
+ */
+function TimeTip({ userId }: { userId: string }) {
+  const { t } = useI18n();
+  const tip = useTipFor(userId, "graph.time-bar", true);
+  return (
+    <Tip
+      tip={tip}
+      words={{ dismiss: t("graphCanvas.time.tipDismiss"), turnOff: t("graphCanvas.time.tipOff") }}
+    >
+      {t("graphCanvas.time.tip")}
+    </Tip>
+  );
+}
+
+/** Keys that only modify another: pressed alone they do nothing, so a playback goes on. */
+const MODIFIER_KEYS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta"]);
 
 /**
  * A hierarchy lays out at most this many drawn nodes, in the layout worker (Graph081 board,
@@ -397,7 +420,9 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
   // In the panel editor the filters and the time bar may change in one step (a range is a
   // filter): each change builds on the one before, not on the options of the last render.
   const optionsNow = useRef(options);
-  optionsNow.current = options;
+  useEffect(() => {
+    optionsNow.current = options;
+  }, [options]);
   function editPanelOptions(patch: Partial<GraphPanelOptions>) {
     if (editOptions === undefined) return;
     optionsNow.current = { ...optionsNow.current, ...patch };
@@ -1457,9 +1482,10 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
   /**
    * A change of the time bar: its settings, its range (a filter of the set) or both, as one step
    * of the view's history. A bar that picked its source from the result keeps it once a range is
-   * set, so the range stays with the property it was made on.
+   * set, so the range stays with the property it was made on. `open` false leaves a closed bar
+   * closed (a playback kept as the bar closes).
    */
-  function changeTime(change: TimeChange, step?: string) {
+  function changeTime(change: TimeChange, step?: string, open = true) {
     const beforeBar = timeBarState.bar;
     const beforeSet = filters.set;
     const nextBar = change.bar ?? timeBar;
@@ -1479,7 +1505,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
         : beforeBar;
     if (barNow === beforeBar && nextSet === beforeSet) return;
     // Opened by a change, the bar stays open also when the change takes the range away.
-    setTimeBarOpen(true);
+    if (open) setTimeBarOpen(true);
     timeBarState.change(barNow);
     filters.change(nextSet);
     if (step !== undefined) {
@@ -1498,17 +1524,30 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
   }
 
   /** Starts or ends a playback; where it stopped is kept as one step. */
-  function changePlaying(next: boolean) {
+  function changePlaying(next: boolean, open = true) {
     setPlaying(next);
     if (!next && playing && timePreview !== null) {
-      changeTime({ range: timePreview }, t("graphCanvas.time.step.play"));
+      changeTime({ range: timePreview }, t("graphCanvas.time.step.play"), open);
       setTimePreview(null);
     }
+  }
+  /** Ends a playback where it stands (a click, a key or a zoom on the canvas). */
+  function endPlayback() {
+    if (playing) changePlaying(false);
   }
   // Nodes the explorer loads end a playback (frame 4): they get their places, the others stay.
   const stopPlaying = useEffectEvent(() => {
     if (playing) changePlaying(false);
   });
+  // A bar that closes or hides (the Time button, T, a panel grown short) ends its playback too:
+  // where it stood is kept, nothing plays on unseen.
+  const timeBarVisible = timeBarShown && !short;
+  const stopHidden = useEffectEvent(() => {
+    if (playing) changePlaying(false, false);
+  });
+  useEffect(() => {
+    if (!timeBarVisible) stopHidden();
+  }, [timeBarVisible]);
   const playedModel = useRef(model);
   useEffect(() => {
     if (playedModel.current === model) return;
@@ -1719,12 +1758,34 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
     );
   }
 
-  // Follows "t" sequences, so their second key reaches the time range (keys.ts).
+  // Follows "t" sequences, so their second key reaches the time range (keys.ts). T on its own
+  // toggles the bar once no second key followed within the sequence's time.
   const timeKeys = useRef(timeSequence());
+  const timeToggle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toggleTimeBar = useEffectEvent(() => {
+    timeToggle.current = null;
+    if (short) return;
+    if (timeBarShown) setTimeBarOpen(false);
+    else openTime();
+  });
+  function cancelTimeToggle() {
+    if (timeToggle.current === null) return;
+    clearTimeout(timeToggle.current);
+    timeToggle.current = null;
+  }
+  // A toggle still waiting when the panel goes does nothing.
+  useEffect(
+    () => () => {
+      if (timeToggle.current !== null) clearTimeout(timeToggle.current);
+    },
+    [],
+  );
   const pointerFocus = usePointerFocusMark();
 
   function onStageKey(event: KeyboardEvent<HTMLDivElement>) {
     if (isComposingKey(event)) return;
+    // Any key on the canvas ends a playback, so what it does acts on a graph that holds still.
+    if (!MODIFIER_KEYS.has(event.key)) endPlayback();
     // The quick actions' keys (board Graph082, frame 20); Escape closes their answer first.
     if (quick !== null) {
       if (event.key === "Escape" && quick.state !== null) {
@@ -1772,9 +1833,10 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
     // own opens and closes the time bar, which the sequence leaves as it is.
     const timeStart = matchesShortcut("graph.timeBar", event);
     if (timeKeys.current({ ...pressOf(event), timeStamp: event.timeStamp })) {
+      // A second key of the sequence: the "t" before it was not meant for the bar.
+      cancelTimeToggle();
       if (timeStart && !short) {
-        if (timeBarShown) setTimeBarOpen(false);
-        else openTime();
+        timeToggle.current = setTimeout(() => toggleTimeBar(), SEQUENCE_MS);
       }
       return;
     }
@@ -2931,6 +2993,9 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
               aria-describedby={hintId}
               aria-busy={(explorer?.pending ?? null) !== null}
               onKeyDown={onStageKey}
+              // A click, a drag, a pan or a zoom on the canvas ends a playback.
+              onPointerDownCapture={endPlayback}
+              onWheelCapture={endPlayback}
               // A drawing focused with the pointer shows no focus ring, also after a key such as
               // Escape; from the keyboard it shows the ring (canvas/pointerFocus.ts).
               {...pointerFocus}
@@ -3188,7 +3253,8 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
           />
         ) : null}
       </div>
-      {timeBarShown && !short ? (
+      {timeBarVisible && host.userId !== undefined ? <TimeTip userId={host.userId} /> : null}
+      {timeBarVisible ? (
         <TimeBar
           model={model}
           catalog={filterEntries}

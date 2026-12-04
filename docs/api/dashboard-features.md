@@ -359,7 +359,7 @@ interface GraphFilter {
   condition:
     | { kind: "range"; min?: number; max?: number }  // both ends included, min <= max
     | { kind: "values"; values: string[] }           // at most `graph.max_filter_values` (default 200), each once
-    | { kind: "time"; from?: number; to?: number; until?: string }; // Unix ms, both ends included, from <= to
+    | { kind: "time"; from?: number; to?: number; until?: string; format?: string }; // Unix ms, both ends included, from <= to
 }
 ```
 
@@ -367,6 +367,13 @@ A time condition with `until` reads a lifetime: `property` is its start and `unt
 of its end (a missing start is the beginning, a missing end "still alive"); an element matches
 when its lifetime overlaps the range, and one that ends before it begins counts as without a
 value.
+
+A time condition (and a time bar source) with `format` reads numbers or text as times ("Als Zeit
+lesen"): `unixSeconds`, `unixMillis`, or a pattern of at most 32 characters made of `YYYY`, `MM`,
+`DD`, `HH`, `mm`, `ss` and the separators `. / - : , T` and space, with `YYYY`, `MM` and `DD` once
+each, `mm` only with `HH` and `ss` only with `mm` (for example `DD.MM.YYYY`, `MM/DD/YYYY HH:mm`,
+`YYYYMMDD`). Text is read on the wall clock of the viewer's time zone. Any other format is
+`422 validation` naming the field (`...condition.format`, `...sources[i].format`).
 
 The time bar (0.8.4, board Graph084, frames 2 to 7) sets the range of a time condition in the same
 set ("one filter, two views"). Its own settings are kept next to the filters in the same three
@@ -380,6 +387,7 @@ interface GraphTimeBar {
     property: string;             // a point in time, or the start of a lifetime
     until?: string;               // the end of a lifetime
     changed?: boolean;            // a time of change (only for the difference), never with `until`
+    format?: string;              // numbers or text read as times, as in a time condition
   }[];
   source: number;                 // the source the bar reads, an index into `sources` (0 without any)
   step: "auto" | "day" | "week" | "month" | "quarter" | "year";

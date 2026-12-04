@@ -10,7 +10,9 @@ loaded, in your browser; nothing is asked of the database, and it works offline.
 
 **Time** in the panel's tools, or **T** with the focus on the drawing, opens the bar under the
 drawing and puts the focus on its histogram. A bar that was set up for the panel opens by itself.
-On a very small panel the bar is not offered.
+On a very small panel the bar is not offered. The first time it opens, a tip says how to start:
+drag across the histogram, Space plays. **Got it** closes the tip, **No more tips** turns all tips
+off (as **Show tips** in your account does).
 
 ## Where the time comes from
 
@@ -31,6 +33,21 @@ lifetimes:
 Times are read and shown in your account's time zone. A date without a time ("2026-03-01") is
 that day where you are.
 
+### Time as text or a number
+
+When the time stands in the data as text other than "2026-03-01" or as a number, **Read as
+time…** in the menu (and in the bar's message when nothing has a time) reads it with a format:
+
+- **Seconds since 1970 (Unix)** and **Milliseconds since 1970** for counts, also when they stand
+  as text.
+- A pattern such as **DD.MM.YYYY**, **MM/DD/YYYY HH:mm** or **YYYYMMDD**, or one of your own made
+  of YYYY, MM, DD, HH, mm and ss with the characters `. / - : , T` and spaces.
+
+A sample shows how the first value reads and how many values the format reads, before you take
+it. Text without a time zone is read in your account's time zone, and a day that does not exist
+(31 February) is no time. The source then shows as "BOUGHT · day, read as DD.MM.YYYY", and its
+range in the filter bar reads the values the same way.
+
 The menu also sets the **step**: automatic (12 to 60 bars), day, week, month, quarter or year.
 
 ## Range, date and difference
@@ -43,7 +60,8 @@ The menu also sets the **step**: automatic (12 to 60 bars), day, week, month, qu
 - **Date** shows the graph on one day: for points everything up to that day, for lifetimes
   everything alive on it.
 - **Difference** compares two dates, A and B. New elements get a "+", removed ones a "−" with a
-  dashed outline, changed ones a "~". The list next to the bar counts them, and the table view
+  dashed outline, changed ones a "≠"; new and changed edges carry their sign at their middle.
+  The list next to the bar counts them, and the table view
   adds a column "A → B". **Only changes** leaves out what is the same at both dates. The
   difference takes every time set up for the view, each for its own label or edge type; a time
   marked **time of change** only says that something changed.
@@ -55,9 +73,10 @@ and dim or hide of the filter bar applies to it.
 
 **Play** moves the range through time, one step per second at 1×. The playback menu sets the
 kind (**Window moves** keeps the width of the range, **Grows** keeps its start), the speed
-(0.5×, 1×, 2×, 4×) and what happens at the end (**Stop** or **Start over**). Dragging a node or
-loading neighbours with the explorer stops the playback. Where it stopped is one step of the
-view's history, so **Undo** (Ctrl+Z) takes it back.
+(0.5×, 1×, 2×, 4×) and what happens at the end (**Stop** or **Start over**). While it plays, the
+bar says where it stands: "playing · step 3 of 12". A click, a drag, a zoom or a key on the
+drawing, loading neighbours with the explorer, or closing the bar stops the playback. Where it
+stopped is one step of the view's history, so **Undo** (Ctrl+Z) takes it back.
 
 ## Following the dashboard
 
@@ -87,7 +106,8 @@ Public links and snapshots keep only the properties the time bar reads.
 | + and - | Zoom the time axis in and out |
 | Escape | Clear the range: everything |
 
-T followed by an arrow still moves the time range of the dashboard. Each handle is a slider that
+T on its own opens or closes the bar once no second key follows; T followed by an arrow, Z or
+C still changes the time range of the dashboard and leaves the bar as it is. Each handle is a slider that
 names its day. Changes are announced once they are made, for example "Time range 1 Mar 2026 – 31
 May 2026. 5 of 15 edges in the range."; a playback says where it stands at most every two seconds.
 **Show as table** lists the bars with their counts.

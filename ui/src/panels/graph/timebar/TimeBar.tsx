@@ -11,7 +11,6 @@ import {
 } from "react";
 import { Icon } from "../../../components/Icon";
 import { type Translate, useI18n } from "../../../i18n/i18n";
-import { getTimeZone } from "../../../lib/timeSettings";
 import { matchesShortcut } from "../../../shortcuts/registry";
 import { filterName, propertyName, targetName } from "../filters/describe";
 import type { CatalogEntry, FilterReport } from "../filters/evaluate";
@@ -42,8 +41,9 @@ import {
   type TimeSource,
   timeEntries,
 } from "./model";
+import { formatName, ReadAsTime } from "./ReadAsTime";
 import { type TimeBin, timeBins, timeSeries } from "./series";
-import { firstOf, moveEnd, playStep, type Range, shift, snap, stepMs } from "./steps";
+import { firstOf, moveEnd, playPosition, playStep, type Range, shift, snap, stepMs } from "./steps";
 import "../../../components/iconButton.css";
 import "../graph.css";
 import "../filters/filters.css";
@@ -94,7 +94,7 @@ export interface TimeBarProps {
   help: ReactNode;
 }
 
-type Open = "source" | "exact" | "play" | null;
+type Open = "source" | "exact" | "play" | "readAs" | null;
 
 /** A playback says where it stands at most this often (frame 4). */
 const PLAY_ANNOUNCE_MS = 2000;
@@ -106,9 +106,8 @@ function placeAt(share: number) {
 }
 
 /** How a time and a step are written in the bar: days, months, quarters in the account's zone. */
-function useTimeFormat(language: string) {
+function useTimeFormat(language: string, zone: string | null) {
   return useMemo(() => {
-    const zone = getTimeZone();
     const z = zone === null ? {} : { timeZone: zone };
     const day = new Intl.DateTimeFormat(language, { dateStyle: "medium", ...z });
     const month = new Intl.DateTimeFormat(language, { month: "short", year: "numeric", ...z });
@@ -132,19 +131,22 @@ function useTimeFormat(language: string) {
         return day.format(new Date(ms));
       },
     };
-  }, [language]);
+  }, [language, zone]);
 }
 
-/** "KAUFT · am", "Produkt · gültig_ab bis gültig_bis". */
+/** "KAUFT · am", "Produkt · gültig_ab bis gültig_bis", "KAUFT · tag, gelesen als DD.MM.YYYY". */
 export function sourceName(t: Translate, source: TimeSource): string {
-  if (source.until !== undefined) {
-    return t("graphCanvas.time.lifetimeName", {
-      target: targetName(t, source.target),
-      start: propertyName(t, source.property),
-      end: propertyName(t, source.until),
-    });
-  }
-  return filterName(t, source);
+  const name =
+    source.until === undefined
+      ? filterName(t, source)
+      : t("graphCanvas.time.lifetimeName", {
+          target: targetName(t, source.target),
+          start: propertyName(t, source.property),
+          end: propertyName(t, source.until),
+        });
+  return source.format === undefined
+    ? name
+    : t("graphCanvas.time.readName", { name, format: formatName(t, source.format) });
 }
 
 /** The bar's single date: the end of the range, also for a lifetime's one-day range. */
@@ -185,9 +187,9 @@ export function TimeBar(props: TimeBarProps) {
     focusSignal,
     help,
   } = props;
-  const { t, language } = useI18n();
+  const { t, language, timeZone } = useI18n();
   const number = new Intl.NumberFormat(language);
-  const format = useTimeFormat(language);
+  const format = useTimeFormat(language, timeZone);
   const source = activeSource(bar);
   const series = useMemo(
     () => (source === undefined ? null : timeSeries(model, source)),
@@ -195,6 +197,8 @@ export function TimeBar(props: TimeBarProps) {
   );
   const [open, setOpen] = useState<Open>(null);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  // The property "Als Zeit lesen…" starts with: the source whose values are no times, if any.
+  const [readAsFrom, setReadAsFrom] = useState<TimeSource | undefined>(undefined);
   const [table, setTable] = useState(false);
   // A zoom into the axis (the mouse wheel, + and - on the histogram); null shows all of it.
   const [zoom, setZoom] = useState<Range | null>(null);
@@ -295,6 +299,16 @@ export function TimeBar(props: TimeBarProps) {
     });
   }
 
+  /** While playing: "läuft · Schritt 3 von 12". */
+  function playingText(): string {
+    if (data === null) return t("graphCanvas.time.playingNote");
+    const at = playPosition(toRange(range, data), unit, data, bar.play, bar.mode);
+    return t("graphCanvas.time.playingStep", {
+      step: number.format(at.step),
+      of: number.format(at.of),
+    });
+  }
+
   function stateText(): string {
     if (bar.mode === "difference") {
       return t("graphCanvas.time.announceDiff", { counts: diffText() });
@@ -374,6 +388,13 @@ export function TimeBar(props: TimeBarProps) {
       setOpen(kind);
       setAnchor(element);
     }
+  }
+
+  /** "Als Zeit lesen…" (frames 2 and 7), from the source menu, the empty state or a note. */
+  function readAs(element: HTMLElement | null, from?: TimeSource) {
+    setReadAsFrom(from);
+    setOpen("readAs");
+    if (element !== null) setAnchor(element);
   }
 
   // ---- playback ----
@@ -532,7 +553,17 @@ export function TimeBar(props: TimeBarProps) {
       </h3>
       {noTime ? (
         <p className="graph-timebar__state">
-          {t("graphCanvas.time.noTime")} {help}
+          {t("graphCanvas.time.noTime")} {t("graphCanvas.time.noTimeReadAs")}{" "}
+          <button
+            type="button"
+            className="button button--ghost button--small"
+            aria-haspopup="dialog"
+            aria-expanded={open === "readAs"}
+            onClick={(event) => readAs(event.currentTarget)}
+          >
+            {t("graphCanvas.time.readAs")}
+          </button>{" "}
+          {help}
         </p>
       ) : (
         <>
@@ -617,9 +648,12 @@ export function TimeBar(props: TimeBarProps) {
               type="button"
               className="button button--ghost button--small graph-timebar__table-toggle"
               aria-pressed={table}
+              title={t("graphCanvas.time.asTable")}
               onClick={() => setTable(!table)}
             >
-              {t("graphCanvas.time.asTable")}
+              <Icon name="table" />
+              {/* In a narrow panel only the icon shows; the word stays for screen readers. */}
+              <span className="graph-timebar__table-word">{t("graphCanvas.time.asTable")}</span>
             </button>
           </div>
           {data === null ? (
@@ -690,11 +724,7 @@ export function TimeBar(props: TimeBarProps) {
               </button>
             )}
             <span className="graph-timebar__count" aria-live="off">
-              {playing
-                ? t("graphCanvas.time.playingNote")
-                : bar.mode === "difference"
-                  ? diffText()
-                  : countText()}
+              {playing ? playingText() : bar.mode === "difference" ? diffText() : countText()}
             </span>
           </div>
           {bar.mode === "difference" && diff !== null ? (
@@ -707,7 +737,18 @@ export function TimeBar(props: TimeBarProps) {
                 total: number.format(series.inScope),
                 property: propertyName(t, source?.property ?? ""),
                 example: series.example ?? "",
-              })}
+              })}{" "}
+              {source === undefined || source.until !== undefined ? null : (
+                <button
+                  type="button"
+                  className="button button--ghost button--small"
+                  aria-haspopup="dialog"
+                  aria-expanded={open === "readAs"}
+                  onClick={(event) => readAs(event.currentTarget, source)}
+                >
+                  {t("graphCanvas.time.readAs")}
+                </button>
+              )}
             </p>
           ) : null}
           {series !== null && series.unclear > 0 ? (
@@ -752,6 +793,15 @@ export function TimeBar(props: TimeBarProps) {
               }
               onRemove={removeSource}
               onChanged={toggleChanged}
+              onReadAs={() => readAs(null)}
+            />
+          ) : open === "readAs" ? (
+            <ReadAsTime
+              catalog={catalog}
+              model={model}
+              initial={readAsFrom}
+              day={format.day}
+              onPick={pickSource}
             />
           ) : open === "play" ? (
             <PlayMenu
@@ -1067,6 +1117,7 @@ function Histogram({
         tabIndex={0}
         className="graph-timebar__mark"
         ref={placeAt(place(value))}
+        data-side={place(value) > 0.5 ? "before" : undefined}
         aria-label={t(which === "a" ? "graphCanvas.time.markA" : "graphCanvas.time.markB")}
         aria-valuemin={first.from}
         aria-valuemax={last.to}
@@ -1302,7 +1353,7 @@ function DiffSummary({
         </li>
         <li>
           <span className="graph-timebar__sign" aria-hidden="true">
-            ~
+            {"≠"}
           </span>
           <span className="graph-timebar__diff-name">{t("graphCanvas.time.diff.changed")}</span>{" "}
           {both(c.changed)}
@@ -1328,6 +1379,7 @@ function SourceMenu({
   onStep,
   onRemove,
   onChanged,
+  onReadAs,
 }: {
   catalog: readonly CatalogEntry[];
   bar: TimeBarSettings;
@@ -1336,6 +1388,8 @@ function SourceMenu({
   onStep: (step: TimeBarSettings["step"]) => void;
   onRemove: (index: number) => void;
   onChanged: (index: number) => void;
+  /** "Als Zeit lesen…": a number or text read as a time with a format. */
+  onReadAs: () => void;
 }) {
   const { t, language } = useI18n();
   const number = new Intl.NumberFormat(language);
@@ -1431,6 +1485,13 @@ function SourceMenu({
               onPick={onPick}
             />
           )}
+        </section>
+        <section className="graph-filterbar__group" aria-label={t("graphCanvas.time.group.readAs")}>
+          <h3 className="graph-filterbar__group-title">{t("graphCanvas.time.group.readAs")}</h3>
+          <button type="button" data-entry="" className="graph-filterbar__entry" onClick={onReadAs}>
+            <span className="graph-filterbar__entry-name">{t("graphCanvas.time.readAs")}</span>
+            <span className="graph-filterbar__entry-kind">{t("graphCanvas.time.readAsHint")}</span>
+          </button>
         </section>
         {bar.sources.length > 1 ? (
           <section

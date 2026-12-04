@@ -8,6 +8,7 @@ import {
   keepableText,
   newFilterId,
 } from "../filters/model";
+import { validTimeFormat } from "../filters/timeFormat";
 import type { TimeUnit } from "./calendar";
 
 /**
@@ -35,6 +36,7 @@ import type { TimeUnit } from "./calendar";
  *   property: string;           // when an element begins (or was changed, with `changed`)
  *   until?: string;             // a lifetime: where it ends
  *   changed?: boolean;          // a time of change: only the difference reads it
+ *   format?: string;            // "Als Zeit lesen": numbers or text read as times
  * }
  * ```
  */
@@ -48,6 +50,8 @@ export interface TimeSource {
   property: string;
   until?: string;
   changed?: boolean;
+  /** How numbers or text are read as times ("unixSeconds", "DD.MM.YYYY"; filters/timeFormat.ts). */
+  format?: string;
 }
 
 export interface Playback {
@@ -116,7 +120,7 @@ export function sourceKey(source: TimeSource): string {
     source.target.kind === "node"
       ? `n:${source.target.label ?? ""}`
       : `e:${source.target.type ?? ""}`;
-  return `${scope}|${source.property}|${source.until ?? ""}|${source.changed === true ? "c" : ""}`;
+  return `${scope}|${source.property}|${source.until ?? ""}|${source.changed === true ? "c" : ""}|${source.format ?? ""}`;
 }
 
 function readSource(value: unknown): TimeSource | null {
@@ -128,11 +132,14 @@ function readSource(value: unknown): TimeSource | null {
   const changed = value.changed === true;
   // A lifetime that is also a time of change is not a source the server keeps.
   if (typeof until === "string" && changed) return null;
+  const format = value.format;
+  if (format !== undefined && format !== null && !validTimeFormat(format)) return null;
   return {
     target,
     property: value.property,
     ...(typeof until === "string" ? { until } : {}),
     ...(changed ? { changed: true } : {}),
+    ...(typeof format === "string" ? { format } : {}),
   };
 }
 
@@ -182,6 +189,7 @@ export function writeTimeBar(bar: TimeBarSettings): TimeBarSettings {
       property: s.property,
       ...(s.until === undefined ? {} : { until: s.until }),
       ...(s.changed === true ? { changed: true } : {}),
+      ...(s.format === undefined ? {} : { format: s.format }),
     })),
     source: bar.source,
     step: bar.step,
@@ -216,6 +224,7 @@ export function isBarFilter(filter: GraphFilter, source: TimeSource): boolean {
     filter.condition.kind === "time" &&
     filter.property === source.property &&
     filter.condition.until === source.until &&
+    filter.condition.format === source.format &&
     sameTarget(filter.target, source.target)
   );
 }
@@ -255,6 +264,7 @@ export function withBarRange(
     ...(range.from === undefined ? {} : { from: range.from }),
     ...(range.to === undefined ? {} : { to: range.to }),
     ...(source.until === undefined ? {} : { until: source.until }),
+    ...(source.format === undefined ? {} : { format: source.format }),
   };
   if (known !== undefined) {
     return {

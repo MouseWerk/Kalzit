@@ -14,8 +14,10 @@ import {
   LABEL_PROPERTY,
   narrows,
   TYPE_PROPERTY,
+  timeFormatOf,
   untilOf,
 } from "./model";
+import { readTimeAs } from "./timeFormat";
 
 /**
  * The filter bar's logic on the loaded result, as pure functions (board Graph084, frames 8 to 10,
@@ -94,15 +96,26 @@ export function readScalar(value: unknown): ReadValue | null {
   return null;
 }
 
+/**
+ * A scalar read as a time with a format ("Als Zeit lesen"): what the format reads is a time,
+ * the rest is read as usual (a date already typed as one stays a time).
+ */
+function readScalarAs(value: unknown, format: string | undefined): ReadValue | null {
+  const read = readScalar(value);
+  if (format === undefined || read === null || read.kind === "time") return read;
+  const at = readTimeAs(value, format);
+  return at === null ? read : { kind: "time", value: at };
+}
+
 /** The values of a property: each element of a list, or the one value. */
-function readValues(value: unknown): ReadValue[] {
+function readValues(value: unknown, format?: string): ReadValue[] {
   if (Array.isArray(value)) {
     return value.flatMap((item) => {
-      const read = Array.isArray(item) ? null : readScalar(item);
+      const read = Array.isArray(item) ? null : readScalarAs(item, format);
       return read === null ? [] : [read];
     });
   }
-  const read = readScalar(value);
+  const read = readScalarAs(value, format);
   return read === null ? [] : [read];
 }
 
@@ -117,8 +130,17 @@ export function edgeInScope(model: GraphModel, target: FilterTarget, edge: numbe
   return target.type === undefined || model.edges[edge]?.type === target.type;
 }
 
-/** What a node or an edge holds for a filter's property, special ones included. */
-export function valuesOf(model: GraphModel, target: FilterTarget, index: number, property: string) {
+/**
+ * What a node or an edge holds for a filter's property, special ones included; with a format,
+ * numbers and text it reads count as times.
+ */
+export function valuesOf(
+  model: GraphModel,
+  target: FilterTarget,
+  index: number,
+  property: string,
+  format?: string,
+) {
   if (target.kind === "node") {
     const node = model.nodes[index];
     if (node === undefined) return [];
@@ -126,14 +148,14 @@ export function valuesOf(model: GraphModel, target: FilterTarget, index: number,
       return node.labels.map((label) => ({ kind: "text" as const, value: label }));
     }
     if (property === DEGREE_PROPERTY) return [{ kind: "number" as const, value: node.degree }];
-    return readValues(node.properties[property]);
+    return readValues(node.properties[property], format);
   }
   const edge = model.edges[index];
   if (edge === undefined) return [];
   if (property === TYPE_PROPERTY) {
     return edge.type === "" ? [] : [{ kind: "text" as const, value: edge.type }];
   }
-  return readValues(edge.properties[property]);
+  return readValues(edge.properties[property], format);
 }
 
 /** The kind of values a condition reads. */
@@ -189,9 +211,10 @@ export function lifetimeOf(
   index: number,
   start: string,
   end: string,
+  format?: string,
 ): { from: number; to: number } | "unclear" | null {
-  const starts = valuesOf(model, target, index, start).filter((v) => v.kind === "time");
-  const ends = valuesOf(model, target, index, end).filter((v) => v.kind === "time");
+  const starts = valuesOf(model, target, index, start, format).filter((v) => v.kind === "time");
+  const ends = valuesOf(model, target, index, end, format).filter((v) => v.kind === "time");
   if (starts.length === 0 && ends.length === 0) return null;
   const from =
     starts.length === 0
@@ -204,8 +227,9 @@ export function lifetimeOf(
 
 function verdict(model: GraphModel, filter: GraphFilter, index: number): Verdict {
   const until = untilOf(filter);
+  const format = timeFormatOf(filter);
   if (until !== undefined && filter.condition.kind === "time") {
-    const life = lifetimeOf(model, filter.target, index, filter.property, until);
+    const life = lifetimeOf(model, filter.target, index, filter.property, until, format);
     if (life === null) return "missing";
     if (life === "unclear") return "unclear";
     const { from, to } = filter.condition;
@@ -216,7 +240,9 @@ function verdict(model: GraphModel, filter: GraphFilter, index: number): Verdict
   }
   const kind = conditionKind(filter.condition);
   // Values of another kind count as none (the board's "mixed types").
-  const own = valuesOf(model, filter.target, index, filter.property).filter((v) => v.kind === kind);
+  const own = valuesOf(model, filter.target, index, filter.property, format).filter(
+    (v) => v.kind === kind,
+  );
   if (own.length === 0) return "missing";
   return own.some((v) => passes(filter.condition, v)) ? "in" : "out";
 }
@@ -317,7 +343,11 @@ export function evaluateFilters(model: GraphModel, set: GraphFilterSet): FilterO
         report.inScope++;
         const v = opens ? "in" : judge(i);
         if (v !== "missing") report.withValue++;
-        else if (valuesOf(model, filter.target, i, filter.property).some((x) => x.kind !== kind)) {
+        else if (
+          valuesOf(model, filter.target, i, filter.property, timeFormatOf(filter)).some(
+            (x) => x.kind !== kind,
+          )
+        ) {
           report.otherKind++;
         }
         if (v === "in") report.matched++;
@@ -334,7 +364,11 @@ export function evaluateFilters(model: GraphModel, set: GraphFilterSet): FilterO
         report.inScope++;
         const v = opens ? "in" : judge(i);
         if (v !== "missing") report.withValue++;
-        else if (valuesOf(model, filter.target, i, filter.property).some((x) => x.kind !== kind)) {
+        else if (
+          valuesOf(model, filter.target, i, filter.property, timeFormatOf(filter)).some(
+            (x) => x.kind !== kind,
+          )
+        ) {
           report.otherKind++;
         }
         if (v === "in") report.matched++;

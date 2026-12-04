@@ -20,6 +20,11 @@ export interface PanelExportChoice {
  */
 export interface PanelHost {
   orgId?: string;
+  /**
+   * The signed-in person, whose tips a panel may show once (`useTipFor`). Absent where nobody
+   * is signed in (a public link) and on pages that offer no tips.
+   */
+  userId?: string;
   variables?: {
     /** Names of the dashboard's variables that a panel may set. */
     names: readonly string[];

@@ -971,6 +971,8 @@
     --size-graph-time-histogram: 3.5rem;
     --size-graph-time-bar-max: 3rem;
     --size-graph-time-handle-hit: 1.5rem;
+    /* The tallest the time bar grows under the canvas before it scrolls (frame 27). */
+    --size-graph-time-bar-cap: 18rem;
     --graph-diff-dash: 4 3;
   }
 }

@@ -48,10 +48,10 @@ export function scopeOf(model: GraphModel, source: Pick<TimeSource, "target">): 
 /** The earliest point in time of an element for a point source; null without one. */
 export function pointOf(
   model: GraphModel,
-  source: Pick<TimeSource, "target" | "property">,
+  source: Pick<TimeSource, "target" | "property" | "format">,
   index: number,
 ): number | null {
-  const found = times(valuesOf(model, source.target, index, source.property));
+  const found = times(valuesOf(model, source.target, index, source.property, source.format));
   return found.length === 0 ? null : Math.min(...found);
 }
 
@@ -73,7 +73,7 @@ export function timeSeries(model: GraphModel, source: TimeSource): TimeSeries {
     out.max = out.max === null ? at : Math.max(out.max, at);
   };
   const noteUnreadable = (index: number, property: string) => {
-    const raw = valuesOf(model, source.target, index, property);
+    const raw = valuesOf(model, source.target, index, property, source.format);
     const text = raw.find((v) => v.kind !== "time");
     if (text === undefined) return false;
     out.unreadable++;
@@ -91,7 +91,14 @@ export function timeSeries(model: GraphModel, source: TimeSource): TimeSeries {
       see(at);
       continue;
     }
-    const life = lifetimeOf(model, source.target, index, source.property, source.until);
+    const life = lifetimeOf(
+      model,
+      source.target,
+      index,
+      source.property,
+      source.until,
+      source.format,
+    );
     if (life === null) {
       if (!noteUnreadable(index, source.property)) noteUnreadable(index, source.until);
       continue;

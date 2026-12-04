@@ -1915,6 +1915,7 @@ function Explore({
                         <PanelHostContext
                           value={{
                             orgId,
+                            userId: meId,
                             ...(traceHost === undefined ? {} : { traces: traceHost }),
                             keepViewOptions: (patch) =>
                               setViewLook((current) => ({

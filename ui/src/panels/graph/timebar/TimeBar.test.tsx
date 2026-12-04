@@ -180,6 +180,8 @@ describe("the time bar", () => {
     expect(onPlaying).toHaveBeenLastCalledWith(true);
     expect(announce).toHaveBeenCalledWith(expect.stringMatching(/^Playing, 1×/));
     expect(screen.getByRole("button", { name: "Pause" }).getAttribute("aria-pressed")).toBe("true");
+    // Where the playback stands, beside the range.
+    expect(screen.getByText(/^playing · step 1 of \d+$/)).toBeTruthy();
     // One second, one step: the bar draws each before the next.
     for (let second = 0; second < 60 && onPlaying.mock.lastCall?.[0] !== false; second++) {
       await act(async () => {
@@ -218,5 +220,61 @@ describe("the time bar", () => {
       />,
     );
     expect(screen.getByText(/Nothing in this result has a time/)).toBeTruthy();
+  });
+
+  it("reads a time that stands as text with a format, from the empty state", async () => {
+    const asText = buildGraphModel(
+      [
+        {
+          ...SHOP,
+          edges: SHOP.edges.map((e, i) => ({ ...e, properties: { tag: `15.0${i + 1}.2026` } })),
+        },
+      ],
+      { nodeLimit: 100, caption: "name" },
+    );
+    const onChange = vi.fn();
+    render(
+      <TimeBar
+        model={asText}
+        catalog={filterCatalog(asText)}
+        bar={EMPTY_TIME_BAR}
+        range={{}}
+        following={false}
+        onChange={onChange}
+        onPreview={() => undefined}
+        report={null}
+        diff={null}
+        onlyChanges={false}
+        onOnlyChanges={() => undefined}
+        limits={DEFAULT_GRAPH_LIMITS}
+        dashboardRange={null}
+        playing={false}
+        onPlaying={() => undefined}
+        announce={() => undefined}
+        focusSignal={0}
+        help={null}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Read as time…" }));
+    // The format is guessed from the values, and a sample shows how the first one reads.
+    const format = screen.getByRole("combobox", { name: "Format" }) as HTMLSelectElement;
+    expect(format.value).toBe("DD.MM.YYYY");
+    expect(
+      screen.getByText(/Sample: “15.01.2026” reads as Jan 15, 2026\. 6 of 6 values readable\./),
+    ).toBeTruthy();
+    // A pattern of one's own is checked as it is typed.
+    await userEvent.selectOptions(format, "own");
+    await userEvent.type(screen.getByRole("textbox", { name: "Own format" }), "DD.MM.YY");
+    expect(screen.getByText(/No time can be read this way/)).toBeTruthy();
+    const apply = screen.getByRole("button", { name: "Read as time" }) as HTMLButtonElement;
+    expect(apply.disabled).toBe(true);
+    await userEvent.type(screen.getByRole("textbox", { name: "Own format" }), "YY");
+    expect(apply.disabled).toBe(false);
+    await userEvent.click(apply);
+    const [change, step] = onChange.mock.lastCall as [TimeChange, string];
+    expect(change.bar?.sources).toEqual([
+      { target: { kind: "edge", type: "KAUFT" }, property: "tag", format: "DD.MM.YYYY" },
+    ]);
+    expect(step).toBe("Time from KAUFT · tag, read as DD.MM.YYYY");
   });
 });

@@ -5,10 +5,14 @@
    * the accent colour, and the difference speaks through signs and dashes, never colour alone.
    */
 
+  /* Never taller than its cap: beyond it the bar scrolls, so its summary is never cut off. */
   .graph-timebar {
     display: grid;
+    flex: none;
     gap: var(--space-1);
+    max-block-size: var(--size-graph-time-bar-cap);
     padding-block: var(--space-1);
+    overflow-y: auto;
     border-block-start: var(--border-width) solid var(--border);
     font-size: var(--font-size-sm);
   }
@@ -51,6 +55,9 @@
   }
 
   .graph-timebar__table-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
     margin-inline-start: auto;
   }
 
@@ -157,6 +164,12 @@
     color: var(--text);
     font-size: var(--font-size-xs);
     font-weight: var(--font-weight-medium);
+  }
+
+  /* In the axis's second half the name stands before its line, so it stays inside the axis. */
+  .graph-timebar__mark[data-side="before"] .graph-timebar__mark-name {
+    inset-inline-start: auto;
+    inset-inline-end: calc(50% + var(--space-half));
   }
 
   .graph-timebar__axis {
@@ -301,6 +314,21 @@
     justify-self: start;
   }
 
+  /* "Als Zeit lesen…": property, format, the sample, and the button. */
+  .graph-timebar__read-as {
+    gap: var(--space-1);
+  }
+
+  .graph-timebar__read-as .button {
+    justify-self: start;
+  }
+
+  .graph-timebar__sample {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
   .graph-timebar__play-menu {
     gap: var(--space-2);
   }
@@ -335,6 +363,12 @@
     stroke-width: var(--border-width-strong);
   }
 
+  /* On an edge the sign sits on its middle. */
+  .graph-diff__edge-sign {
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+
   .graph-diff__outline,
   .graph-diff__edge {
     fill: none;
@@ -343,14 +377,47 @@
     stroke-dasharray: var(--graph-diff-dash);
   }
 
-  /* A narrow panel (frame 27): the tools in two rows, the histogram under them. */
+  /*
+   * A narrow panel (frame 27): the tools in two rows, the playback with the source above, the
+   * mode with the table toggle (its icon alone) below; the histogram under them.
+   */
   @container graph (max-width: 48rem) {
+    .graph-timebar__tools {
+      display: grid;
+      grid-template-areas:
+        "play source source"
+        "mode mode table";
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      row-gap: var(--space-1);
+    }
+
+    .graph-timebar__play {
+      grid-area: play;
+    }
+
+    .graph-timebar__source {
+      grid-area: source;
+      justify-self: start;
+      max-inline-size: 100%;
+    }
+
+    .graph-timebar__tools > .graph__segmented {
+      grid-area: mode;
+      justify-self: start;
+    }
+
     .graph-timebar__table-toggle {
+      grid-area: table;
       margin-inline-start: 0;
     }
 
-    .graph-timebar__tools {
-      row-gap: var(--space-1);
+    .graph-timebar__table-word {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
   }
 

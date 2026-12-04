@@ -17,6 +17,14 @@ interface Mark {
   reach: number;
 }
 
+/** A sign at the middle of a new or changed edge. */
+interface EdgeSign {
+  key: string;
+  kind: "added" | "changed";
+  x: number;
+  y: number;
+}
+
 interface Line {
   key: string;
   x1: number;
@@ -31,10 +39,14 @@ const KIND: Record<number, Mark["kind"] | undefined> = {
   [DIFF.changed]: "changed",
 };
 
+/** The sign of each kind: never only colour. */
+export const DIFF_SIGN: Record<Mark["kind"], string> = { added: "+", removed: "−", changed: "≠" };
+
 /**
  * The difference on the canvas (board Graph084, frame 6): a sign beside every new ("+"), removed
- * ("−") and changed ("~") node, a dashed outline around a removed node and a dashed line along a
- * removed edge, which the canvas draws faded beneath. Never only by colour: sign and dash say it,
+ * ("−") and changed ("≠") node and at the middle of every new and changed edge, a dashed outline
+ * around a removed node and a dashed line along a removed edge, which the canvas draws faded
+ * beneath. Never only by colour: sign and dash say it,
  * neutral like the pin marks; the marks follow the canvas frame by frame and are decoration, the
  * bar's list and the table's column "A → B" name everything.
  */
@@ -55,7 +67,11 @@ export function DiffMarks({
   /** What is drawn (view indexes): marks only for those. */
   visible: { nodes: Uint8Array; edges: Uint8Array };
 }) {
-  const [marks, setMarks] = useState<{ nodes: Mark[]; lines: Line[] }>({ nodes: [], lines: [] });
+  const [marks, setMarks] = useState<{ nodes: Mark[]; lines: Line[]; edges: EdgeSign[] }>({
+    nodes: [],
+    lines: [],
+    edges: [],
+  });
   useEffect(() => {
     const handle = canvas.current;
     if (!ready || handle === null) return;
@@ -71,24 +87,32 @@ export function DiffMarks({
         nodes.push({ key: `n${i}`, kind, x: at.x - box.left, y: at.y - box.top, reach: at.reach });
       }
       const lines: Line[] = [];
-      for (let i = 0; i < codes.edges.length && lines.length < MAX_DIFF_MARKS; i++) {
-        if (codes.edges[i] !== DIFF.removed || visible.edges[i] !== 1) continue;
+      const edges: EdgeSign[] = [];
+      for (let i = 0; i < codes.edges.length; i++) {
+        const code = codes.edges[i];
+        if (visible.edges[i] !== 1) continue;
+        const removed = code === DIFF.removed;
+        const kind = code === DIFF.added ? "added" : code === DIFF.changed ? "changed" : null;
+        if (
+          removed ? lines.length >= MAX_DIFF_MARKS : kind === null || edges.length >= MAX_DIFF_MARKS
+        )
+          continue;
         const edge = view.edges[i];
         if (edge === undefined) continue;
         const from = handle.targetOf("node", edge.source);
         const to = handle.targetOf("node", edge.target);
         if (from === null || to === null) continue;
-        lines.push({
-          key: `e${i}`,
-          x1: from.x - box.left,
-          y1: from.y - box.top,
-          x2: to.x - box.left,
-          y2: to.y - box.top,
-        });
+        const x1 = from.x - box.left;
+        const y1 = from.y - box.top;
+        const x2 = to.x - box.left;
+        const y2 = to.y - box.top;
+        if (removed) lines.push({ key: `e${i}`, x1, y1, x2, y2 });
+        else if (kind !== null) {
+          edges.push({ key: `s${i}`, kind, x: (x1 + x2) / 2, y: (y1 + y2) / 2 });
+        }
       }
-      setMarks((current) =>
-        JSON.stringify(current) === JSON.stringify({ nodes, lines }) ? current : { nodes, lines },
-      );
+      const next = { nodes, lines, edges };
+      setMarks((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
     };
     return followCanvas(handle, read);
   }, [canvas, ready, stage, view, codes, visible]);
@@ -114,9 +138,20 @@ export function DiffMarks({
             x={mark.x + mark.reach * 0.8 + 3}
             y={mark.y - mark.reach * 0.8 - 1}
           >
-            {mark.kind === "added" ? "+" : mark.kind === "removed" ? "−" : "~"}
+            {DIFF_SIGN[mark.kind]}
           </text>
         </g>
+      ))}
+      {marks.edges.map((mark) => (
+        <text
+          key={mark.key}
+          className="graph-diff__sign graph-diff__edge-sign"
+          data-kind={mark.kind}
+          x={mark.x}
+          y={mark.y}
+        >
+          {DIFF_SIGN[mark.kind]}
+        </text>
       ))}
     </svg>
   );

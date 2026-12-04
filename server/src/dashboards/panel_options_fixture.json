@@ -6601,6 +6601,20 @@
               "to": 1780000000000,
               "until": "valid_to"
             }
+          },
+          {
+            "id": "t2",
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "format": "DD.MM.YYYY HH:mm:ss"
+            }
           }
         ]
       },
@@ -6612,6 +6626,14 @@
               "type": "KAUFT"
             },
             "property": "am"
+          },
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "format": "DD.MM.YYYY HH:mm:ss"
           },
           {
             "target": {
@@ -6715,6 +6737,20 @@
               "to": 1780000000000,
               "until": "valid_to"
             }
+          },
+          {
+            "id": "t2",
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "format": "unixSeconds"
+            }
           }
         ]
       },
@@ -6726,6 +6762,14 @@
               "type": "KAUFT"
             },
             "property": "am"
+          },
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "format": "unixSeconds"
           },
           {
             "target": {
@@ -6829,6 +6873,20 @@
               "to": 1780000000000,
               "until": "valid_to"
             }
+          },
+          {
+            "id": "t2",
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "format": "YYYYMMDD"
+            }
           }
         ]
       },
@@ -6840,6 +6898,14 @@
               "type": "KAUFT"
             },
             "property": "am"
+          },
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "format": "YYYYMMDD"
           },
           {
             "target": {
@@ -7961,6 +8027,20 @@
               "to": 1780000000000,
               "until": "valid_to"
             }
+          },
+          {
+            "id": "t2",
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "format": "DD.MM.YYYY HH:mm:ss"
+            }
           }
         ]
       },
@@ -7972,6 +8052,14 @@
               "type": "KAUFT"
             },
             "property": "am"
+          },
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "format": "DD.MM.YYYY HH:mm:ss"
           },
           {
             "target": {
@@ -8075,6 +8163,20 @@
               "to": 1780000000000,
               "until": "valid_to"
             }
+          },
+          {
+            "id": "t2",
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "format": "unixSeconds"
+            }
           }
         ]
       },
@@ -8086,6 +8188,14 @@
               "type": "KAUFT"
             },
             "property": "am"
+          },
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "format": "unixSeconds"
           },
           {
             "target": {
@@ -8189,6 +8299,20 @@
               "to": 1780000000000,
               "until": "valid_to"
             }
+          },
+          {
+            "id": "t2",
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "keepMissing": true,
+            "condition": {
+              "kind": "time",
+              "from": 0,
+              "format": "YYYYMMDD"
+            }
           }
         ]
       },
@@ -8200,6 +8324,14 @@
               "type": "KAUFT"
             },
             "property": "am"
+          },
+          {
+            "target": {
+              "kind": "edge",
+              "type": "KAUFT"
+            },
+            "property": "tag",
+            "format": "YYYYMMDD"
           },
           {
             "target": {

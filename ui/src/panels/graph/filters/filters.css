@@ -60,6 +60,7 @@
   }
 
   .graph-filterbar__chip-text {
+    min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -400,6 +401,11 @@
     .graph-filterbar__row > *,
     .graph-filterbar__chip {
       flex: none;
+    }
+
+    /* A long chip (a time range with its count) ends in an ellipsis within the row. */
+    .graph-filterbar__chip {
+      max-inline-size: 100%;
     }
 
     .graph-filterbar__end {

@@ -59,6 +59,8 @@ const histogram = (panel: Locator) =>
   });
 const edges = (count: number) => t("graphCanvas.time.edges", { count });
 const allTime = t("graphCanvas.time.exactLabel", { range: t("graphCanvas.time.allTime") });
+/** "playing · step 3 of 12" (frame 4). */
+const playingStep = new RegExp(t("graphCanvas.time.playingStep", { step: "\\d+", of: "\\d+" }));
 
 async function sourceFor(): Promise<string> {
   const address = serviceAddress("KALZIT_E2E_NEO4J");
@@ -134,7 +136,7 @@ test.describe("graph time bar", () => {
       await bar.getByRole("button", { name: t("graphCanvas.time.play"), exact: true }).click();
       const pause = bar.getByRole("button", { name: t("graphCanvas.time.pause"), exact: true });
       await expect(pause).toHaveAttribute("aria-pressed", "true");
-      await expect(bar).toContainText(t("graphCanvas.time.playingNote"));
+      await expect(bar).toContainText(playingStep);
       await pause.click();
       await expect(
         bar.getByRole("button", { name: t("graphCanvas.time.play"), exact: true }),
@@ -179,6 +181,46 @@ test.describe("graph time bar", () => {
     await button.click();
     await expect(timeBar(panel)).toHaveCount(0);
   });
+
+  test("a playback ends when the bar closes or the canvas is touched; T waits for a second key", async ({
+    page,
+  }) => {
+    await signInOwner(page);
+    await page.goto(`/dashboards/${dashboardId}`, { timeout: STEP_MS });
+    const panel = card(page);
+    const bar = await openWithT(panel);
+    const button = panel.getByRole("button", { name: t("graphCanvas.time.button"), exact: true });
+    const play = () => bar.getByRole("button", { name: t("graphCanvas.time.play"), exact: true });
+    const pause = () => bar.getByRole("button", { name: t("graphCanvas.time.pause"), exact: true });
+
+    await test.step("closing the bar ends its playback", async () => {
+      await play().click();
+      await expect(pause()).toHaveAttribute("aria-pressed", "true");
+      await button.click();
+      await expect(timeBar(panel)).toHaveCount(0);
+      await button.click();
+      await expect(play()).toHaveAttribute("aria-pressed", "false");
+      await expect(bar).not.toContainText(playingStep);
+    });
+
+    await test.step("a click on the canvas ends the playback", async () => {
+      await play().click();
+      await expect(pause()).toHaveAttribute("aria-pressed", "true");
+      await drawing(panel).click({ position: { x: 8, y: 8 } });
+      await expect(play()).toHaveAttribute("aria-pressed", "false");
+    });
+
+    await test.step("T followed by a second key of the time range leaves the bar open", async () => {
+      await drawing(panel).focus();
+      await page.keyboard.press("t");
+      await page.keyboard.press("z");
+      // Longer than the sequence waits: the bar stayed.
+      await page.waitForTimeout(2_000);
+      await expect(timeBar(panel)).toBeVisible();
+      await drawing(panel).press("t");
+      await expect(timeBar(panel)).toHaveCount(0);
+    });
+  });
 });
 
 test.describe("graph time bar on a phone", () => {
@@ -212,5 +254,25 @@ test.describe("graph time bar on a phone", () => {
     expect(target?.height ?? 0).toBeGreaterThanOrEqual(40);
     expect(target?.width ?? 0).toBeGreaterThanOrEqual(40);
     await expect(histogram(panel)).toBeVisible();
+    // The tools take two rows (frame 27): playback and source, then mode and the table icon.
+    const mode = bar.getByRole("group", { name: t("graphCanvas.time.mode"), exact: true });
+    const table = bar.getByRole("button", { name: t("graphCanvas.time.asTable"), exact: true });
+    const playRow = target?.y ?? 0;
+    const modeBox = await mode.boundingBox();
+    const tableBox = await table.boundingBox();
+    expect(modeBox?.y ?? 0).toBeGreaterThan(playRow);
+    expect(Math.abs((tableBox?.y ?? 0) - (modeBox?.y ?? 0))).toBeLessThanOrEqual(8);
+    // The difference's marks keep their names inside the axis.
+    await bar
+      .getByRole("button", { name: t("graphCanvas.time.mode.difference"), exact: true })
+      .click();
+    const area = await histogram(panel).boundingBox();
+    for (const name of await bar.locator(".graph-timebar__mark-name").all()) {
+      const label = await name.boundingBox();
+      expect(label?.x ?? 0).toBeGreaterThanOrEqual((area?.x ?? 0) - 1);
+      expect((label?.x ?? 0) + (label?.width ?? 0)).toBeLessThanOrEqual(
+        (area?.x ?? 0) + (area?.width ?? 0) + 1,
+      );
+    }
   });
 });
