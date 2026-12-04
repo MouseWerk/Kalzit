@@ -1035,8 +1035,15 @@ fn about_the_request(error: &ErrorBody) -> bool {
 
 /// Reasons of Kalzit's own refusals that still tell something of the source: whether a column
 /// exists and its type (`*.filter_key`, `*.filter_value`, checked against the source's schema),
-/// and parts of the stored query's text (`gsql.variable_text`, `mongodb.variable_name_invalid`).
-const SOURCE_SIDE_REASONS: [&str; 2] = ["gsql.variable_text", "mongodb.variable_name_invalid"];
+/// and parts of the stored query's text (`gsql.variable_text`, `*.variable_name_invalid`,
+/// `sql.variable_format_unknown`).
+const SOURCE_SIDE_REASONS: [&str; 5] = [
+    "gsql.variable_text",
+    "mongodb.variable_name_invalid",
+    "redis.variable_name_invalid",
+    "sql.variable_name_invalid",
+    "sql.variable_format_unknown",
+];
 
 /// Whether an error with `code` and `reason` is Kalzit's own refusal of what the caller sent:
 /// a cursor (`<kind>.cursor*`), ad hoc filters (`<kind>.filter_*`), variable values
@@ -1808,6 +1815,34 @@ mod tests {
 
     fn field(name: &str, field_type: FieldType, values: Vec<Value>) -> Field {
         Field { name: name.into(), field_type, unit: None, values, labels: None }
+    }
+
+    #[test]
+    fn refusals_that_repeat_the_stored_query_or_the_schema_are_not_the_callers() {
+        for reason in [
+            "sql.cursor_invalid",
+            "mongodb.cursor",
+            "sql.filter_operator",
+            "sql.variable_missing",
+            "redis.variable_type",
+            "distribution.unsupported",
+        ] {
+            assert!(request_side("query_rejected", Some(reason)), "{reason}");
+        }
+        for reason in [
+            "sql.filter_key",
+            "sql.filter_value",
+            "gsql.variable_text",
+            "mongodb.variable_name_invalid",
+            "redis.variable_name_invalid",
+            "sql.variable_name_invalid",
+            "sql.variable_format_unknown",
+            "sql.no_such_table",
+        ] {
+            assert!(!request_side("query_rejected", Some(reason)), "{reason}");
+        }
+        assert!(!request_side("datasource_error", Some("sql.variable_missing")));
+        assert!(!request_side("query_rejected", None));
     }
 
     #[test]

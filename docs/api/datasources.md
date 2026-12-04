@@ -2503,8 +2503,9 @@ never with `datasource_error`: reasons `<kind>.cursor…` (any reason whose part
 starts with `cursor`), `<kind>.filter_…` and `<kind>.variable_…`, and `distribution.…`. Withheld
 like a source's words, as they tell something of the source: `<kind>.filter_key` and
 `<kind>.filter_value` (whether a column exists and what type it has: ad hoc filter keys are typed
-freely, viewers are offered no keys from the schema), `gsql.variable_text` and
-`mongodb.variable_name_invalid` (they repeat parts of the stored query).
+freely, viewers are offered no keys from the schema), `gsql.variable_text`,
+`sql.variable_name_invalid`, `mongodb.variable_name_invalid`, `redis.variable_name_invalid` and
+`sql.variable_format_unknown` (they repeat parts of the stored query).
 
 The same rule holds wherever reading a dashboard or saved analysis runs its stored queries: a
 whole-request `variables.all_options_failed` (on the variable's source), `POST

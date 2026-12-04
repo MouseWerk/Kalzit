@@ -1058,6 +1058,60 @@ async fn a_failed_query_keeps_the_source_error_in_the_server_log() {
     t.finish().await;
 }
 
+/// A failed "All" options query is kept the same way: the run names the failed "All" and a log
+/// id, never the source's words.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_all_options_query_keeps_the_source_error_in_the_server_log() {
+    let mut t = TestApp::new().await;
+    let dashboard = t.dashboard(None).await;
+    let d = t.call(&Who::Owner, Method::GET, &format!("/dashboards/{dashboard}"), None).await;
+    let mut model = d.body["model"].clone();
+    let ds = model["panels"][0]["targets"][0]["datasourceId"].clone();
+    model["variables"] = json!([
+        { "name": "region", "type": "query", "datasourceId": ds, "query": { "sql": "SELECT region FROM geheim_regionen" },
+          "multi": true, "includeAll": true, "current": "$__all" }
+    ]);
+    let target = json!([{ "refId": "A", "datasourceId": ds,
+                          "query": { "sql": "SELECT region, betrag FROM umsatz WHERE region IN ($region)" } }]);
+    model["panels"][0]["targets"] = target.clone();
+    model["panels"][1]["targets"] = target;
+    let r = t
+        .call(
+            &Who::Owner,
+            Method::PUT,
+            &format!("/dashboards/{dashboard}"),
+            Some(json!({ "model": model, "version": d.body["version"] })),
+        )
+        .await;
+    assert!(r.status.is_success(), "{}", r.body);
+    let owner_id = t.owner_id.clone();
+    let r = t.create(&Who::Owner, t.report_body(&dashboard, json!([{ "userId": owner_id }]))).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let id = r.body["id"].as_str().unwrap().to_string();
+    let fake = Fake::default();
+    t.advance(HOUR);
+    t.run(&fake).await;
+    t.advance(5 * MINUTE);
+    t.run(&fake).await;
+    let run = &t.runs(&id).await[0];
+    assert_eq!(run["status"].as_str(), Some("failed"), "{run}");
+    assert_eq!(run["error"]["code"].as_str(), Some("variables.all_options_failed"), "{run}");
+    let message = run["error"]["message"].as_str().unwrap_or_default();
+    // The run names the panel first: "panel <title>: the query failed; ...".
+    assert!(message.contains(": the query failed; the server log names the cause under "), "{run}");
+    let log_id = message.rsplit(' ').next().unwrap_or_default();
+    assert!(!log_id.is_empty() && !log_id.contains(';'), "{run}");
+    for leak in ["geheim_regionen", "no such table"] {
+        assert!(!run.to_string().contains(leak), "{leak} in {run}");
+    }
+    for mail in fake.take() {
+        for leak in ["geheim_regionen", "no such table"] {
+            assert!(!mail.text.contains(leak), "{leak} in {}", mail.text);
+        }
+    }
+    t.finish().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn scheduled_runs_waiting_too_long_are_skipped() {
     let mut t = TestApp::new().await;

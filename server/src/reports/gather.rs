@@ -284,7 +284,10 @@ async fn content_of(
         Err(e) if reason_of(&e) == "variables.all_options_failed" => {
             let e = crate::routes::query::withheld_api_error(e);
             let id = e.request_id.as_deref().unwrap_or_default();
-            return unavailable(e.code, format!("{}; the server log names the cause under {id}", e.message));
+            return unavailable(
+                "variables.all_options_failed",
+                format!("{}; the server log names the cause under {id}", e.message),
+            );
         }
         Err(e) => return unavailable(reason_of(&e).to_string(), e.message),
     };
