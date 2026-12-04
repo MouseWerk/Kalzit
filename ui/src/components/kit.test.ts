@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -16,7 +17,8 @@ import { KIT_MODULES, rawKitUses, scanRawKitUses } from "./kitScan";
  *    and which one wins would depend on which sheet happened to load last.
  * 2. Raw kit classes written by hand (`className="button button--primary"`) may not grow. Each
  *    file's count of today is the baseline; a file may only go down, until the migration to the
- *    components has removed them all. A new file starts at zero.
+ *    components has removed them all. A new file starts at zero. The baseline itself is checked
+ *    against main's, so it cannot be raised by hand either.
  */
 
 const SRC = resolve(import.meta.dirname, "..");
@@ -94,15 +96,35 @@ function expandMatches(part: string): string[] {
 }
 
 /**
+ * A leading ancestor that every element has: `html`, `body`, `:root` or `*`, with nothing but
+ * states and attributes on it. A theme (`:root[data-theme]`) is a real context and stays.
+ */
+const GLOBAL_STEP =
+  /^(?:html|body|\*|(?=:root))(?:\[[^\]]*\]|::?[\w-]+(?:\((?:[^()]|\([^()]*\))*\))?)*\s*(?:[>+~]\s*|\s+)(?=\S)/;
+
+/** The selector without its leading global ancestors (`:root .button` is `.button`). */
+function withoutGlobalAncestors(selector: string): string {
+  let rest = selector.trim();
+  for (;;) {
+    const step = GLOBAL_STEP.exec(rest);
+    if (step === null || step[0].includes("[data-theme")) {
+      return rest;
+    }
+    rest = rest.slice(step[0].length);
+  }
+}
+
+/**
  * Whether one part of a selector list restyles kit classes on their own: a single compound
  * (no descendant or child step) whose classes are all the kit's, also when written inside
  * `:is()` or `:where()`. States (`:hover`, `[aria-disabled]`, `:not(...)`) do not count as
- * context, and neither does an element (`button.button--danger` is every danger button); another
- * class or an ancestor (`:root[data-theme] .menu__item`) does.
+ * context, and neither does an element (`button.button--danger` is every danger button) or an
+ * ancestor every element has (`body .button`); another class or a theme
+ * (`:root[data-theme] .menu__item`) does.
  */
 function restylesKit(part: string): boolean {
   return expandMatches(part).some((selector) => {
-    const bare = withoutConditions(selector);
+    const bare = withoutConditions(withoutGlobalAncestors(selector));
     if (/[\s>+~]/.test(bare)) {
       return false;
     }
@@ -135,6 +157,14 @@ describe("the kit's stylesheets", () => {
     expect(restylesKit("a.button:hover")).toBe(true);
     expect(restylesKit(".toolbar :is(.button, .input)")).toBe(false);
     expect(restylesKit(":where(.toolbar) .button")).toBe(false);
+    // An ancestor every element has is no context; a theme is.
+    expect(restylesKit(":root .button--danger")).toBe(true);
+    expect(restylesKit("body .button")).toBe(true);
+    expect(restylesKit("* .menu__item")).toBe(true);
+    expect(restylesKit("html > body .button:hover")).toBe(true);
+    expect(restylesKit('html[dir="rtl"] .menu__item')).toBe(true);
+    expect(restylesKit(':root[data-theme="dark"] .button--danger')).toBe(false);
+    expect(restylesKit("body .toolbar .button")).toBe(false);
   });
 
   it("keeps the kit in its own files: no other sheet restyles a kit class on its own", () => {
@@ -153,6 +183,57 @@ describe("the kit's stylesheets", () => {
   });
 });
 
+const SCAN = resolve(SRC, "components/kitScan.ts");
+
+function readScan(): string {
+  return readFileSync(SCAN, "utf8");
+}
+
+/** kitScan.ts without its list of kit modules, which the next test checks on its own. */
+function withoutKitModules(source: string): string {
+  return source
+    .replace(/\r\n/g, "\n")
+    .replace(/export const KIT_MODULES = new Set\(\[[\s\S]*?\]\);/, "");
+}
+
+interface MainBaseline {
+  counts: Record<string, number>;
+  scan: string;
+  modules: Set<string>;
+}
+
+/**
+ * main's baseline, scan and kit modules (`git show origin/main:...`), or why they could not be
+ * read: no git, no `origin/main` (a shallow checkout) or no baseline on main yet.
+ */
+function mainBaseline(): MainBaseline | string {
+  const show = (path: string) =>
+    execFileSync("git", ["show", `origin/main:ui/src/${path}`], {
+      cwd: SRC,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  try {
+    execFileSync("git", ["rev-parse", "--verify", "--quiet", "origin/main"], {
+      cwd: SRC,
+      stdio: "ignore",
+    });
+  } catch {
+    return "Not checked: git or origin/main is not available here (fetch origin main to check the kit baseline against main).";
+  }
+  try {
+    const scan = show("components/kitScan.ts");
+    const block = /export const KIT_MODULES = new Set\(\[([\s\S]*?)\]\);/.exec(scan)?.[1] ?? "";
+    return {
+      counts: JSON.parse(show("components/kitBaseline.json")) as Record<string, number>,
+      scan,
+      modules: new Set([...block.matchAll(/"([^"]+)"/g)].map(([, name]) => name ?? "")),
+    };
+  } catch {
+    return "Not checked: origin/main has no kit baseline yet.";
+  }
+}
+
 describe("raw kit classes", () => {
   it("counts what a hand-written class looks like, and nothing else", () => {
     expect(rawKitUses('<button type="button" className="button button--primary">')).toBe(1);
@@ -169,6 +250,12 @@ describe("raw kit classes", () => {
     expect(rawKitUses('const look = "card card--padded";')).toBe(1);
     expect(rawKitUses('<div role="menu" data-shape="list">')).toBe(0);
     expect(rawKitUses('throw detail("steps.field_missing", "there is no field " + name);')).toBe(0);
+    // An ambiguous word counts where a class goes: on the next line, in a class joiner.
+    expect(rawKitUses('<span\n  className={\n    "badge"\n  }\n>')).toBe(1);
+    expect(rawKitUses('<div className={cx("card", open && "is-open")}>')).toBe(1);
+    expect(rawKitUses('const look = clsx(\n  wide ? "wide" : null,\n  "button",\n);')).toBe(1);
+    expect(rawKitUses('buttonClass({ variant: "ghost", className: "button" })')).toBe(1);
+    expect(rawKitUses('format(t("x"), "button")')).toBe(0);
   });
 
   const counts = scanRawKitUses(SRC);
@@ -189,6 +276,31 @@ describe("raw kit classes", () => {
       .filter(([file, count]) => (counts[file] ?? 0) < count)
       .map(([file, count]) => `${file}: ${counts[file] ?? 0} (baseline ${count})`);
     expect(shrunk, "Run `npm run kit:baseline` to lower these counts").toEqual([]);
+  });
+
+  it("cannot be raised: no module and no kit module grows against main's baseline", (context) => {
+    const main = mainBaseline();
+    if (typeof main === "string") {
+      context.skip(main);
+      return;
+    }
+    const scanChanged = withoutKitModules(main.scan) !== withoutKitModules(readScan());
+    const grown = scanChanged
+      ? []
+      : Object.entries(recorded)
+          .filter(([file, count]) => count > (main.counts[file] ?? 0))
+          .map(([file, count]) => `${file}: ${count} (main ${main.counts[file] ?? 0})`);
+    expect(
+      grown,
+      "kitBaseline.json may only go down; raising it is allowed only together with a change of the scan in kitScan.ts",
+    ).toEqual([]);
+    const exempted = [...KIT_MODULES]
+      .filter((module) => !main.modules.has(module))
+      .filter((module) => !module.startsWith("components/") || (main.counts[module] ?? 0) > 0);
+    expect(
+      exempted,
+      "KIT_MODULES may only gain the kit's own new components, never a screen that writes kit classes",
+    ).toEqual([]);
   });
 
   it("leaves the kit's own modules out", () => {
