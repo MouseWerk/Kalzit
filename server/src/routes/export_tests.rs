@@ -1464,7 +1464,7 @@ async fn the_audit_log_exports_as_csv_and_json_for_its_readers() {
     let lines: Vec<&str> = text.trim_start_matches('\u{FEFF}').split("\r\n").collect();
     assert_eq!(
         lines[0],
-        "createdAt;id;orgId;actorUserId;actorName;actorAddress;actorTokenId;actorTokenPrefix;action;\
+        "createdAt;id;orgId;actorUserId;actorName;actorAddress;actorTokenId;actorTokenPrefix;viaServerAdmin;action;\
          resourceType;resourceId;summary"
     );
     // Newest first, only this organization, the summary as JSON (quoted for its `;`) and a

@@ -1388,6 +1388,16 @@ routes (docs/api/datasources.md, "Reasons"); the UI translates them. The request
 | `members.invite_instead` | `409 conflict` | adding an address that cannot be added directly (no account has it, it belongs to another organization, or it is unconfirmed; the answer does not say which): invite the person instead |
 | `members.last_owner` | `409 conflict` | the last owner of an organization leaving it |
 
+### Server-admin reach
+
+See "Server admins in every organization".
+
+| Reason | Code | When |
+|---|---|---|
+| `server_admin.set_up_second_factor` | `403 server_admin_second_factor_required` | a server admin without a second factor opens an organization through the reach; `params.orgId`, `params.setupPath` |
+| `server_admin.confirm_second_factor` | `403 server_admin_confirm_required` | a server admin whose session proved no second factor opens an organization through the reach; `params.orgId` |
+| `server_admin.fresh_confirmation` | `403 confirmation_required` | a change of rights through the reach without a confirmation of at most 10 minutes; `params.maxAgeMinutes` |
+
 ### Second factor
 
 | Reason | Code | When |
@@ -1459,3 +1469,4 @@ The routes of docs/api/mail.md, "Self-registration".
 | `token.ip_too_many` | `max` | `422 validation` on `allowedIps`: more than `max` entries |
 | `token.not_for_this_route` | | `403 forbidden`: API tokens cannot manage service accounts or tokens, nor change an organization's sign-in rules (`security.two_factor_required`, `security.two_factor_methods`, `signin.local_password`) |
 | `token.org_routes_only` | | `403 forbidden`: an API token was sent to a route outside its organization |
+| `token.rights_automate` | | `403 forbidden`: an API token changes members, roles, teams, invitations or grants while its service account does not hold `rights:automate` |
