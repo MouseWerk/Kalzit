@@ -187,12 +187,13 @@ export function SecuritySection({ email }: { email: string }) {
                       )}
                       {" · "}
                       {t("security.account.linkedFrom")}
+                      {/* Below the text, never beside it: the provider's name can be long. */}
+                      <span className="security-row__managed">
+                        <Badge tone="outlined">
+                          {t("security.account.managedBy", { provider: link.provider })}
+                        </Badge>
+                      </span>
                     </>
-                  }
-                  actions={
-                    <Badge tone="outlined">
-                      {t("security.account.managedBy", { provider: link.provider })}
-                    </Badge>
                   }
                 />
               ))}

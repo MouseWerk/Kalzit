@@ -234,6 +234,11 @@
     font-size: var(--font-size-sm);
   }
 
+  .security-row__managed {
+    display: block;
+    margin-block-start: var(--space-2);
+  }
+
   .security-row__mono {
     font-family: var(--font-mono);
     font-variant-ligatures: none;
