@@ -483,16 +483,12 @@
     list-style: none;
   }
 
+  /* A backup is a record, not a link: only its download button answers the pointer. */
   .updates-backups__item {
     display: flex;
     align-items: center;
     gap: var(--space-3);
     padding: var(--space-2);
-    border-radius: var(--radius-md);
-  }
-
-  .updates-backups__item:hover {
-    background: var(--bg-hover);
   }
 
   .updates-backups__text {
