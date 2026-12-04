@@ -182,15 +182,7 @@ export function edgeSignAt(
  * neutral like the pin marks; the marks follow the canvas frame by frame and are decoration, the
  * bar's list and the table's column "A → B" name everything.
  */
-export function DiffMarks({
-  canvas,
-  ready,
-  stage,
-  view,
-  codes,
-  visible,
-  edgeLabels,
-}: {
+export interface DiffMarksProps {
   canvas: RefObject<CanvasHandle | null>;
   ready: boolean;
   stage: RefObject<HTMLElement | null>;
@@ -201,7 +193,17 @@ export function DiffMarks({
   visible: { nodes: Uint8Array; edges: Uint8Array };
   /** Whether the panel shows edge labels (at the middle of each edge). */
   edgeLabels: boolean;
-}) {
+}
+
+export function DiffMarks({
+  canvas,
+  ready,
+  stage,
+  view,
+  codes,
+  visible,
+  edgeLabels,
+}: DiffMarksProps) {
   const [marks, setMarks] = useState<{ nodes: Mark[]; lines: Line[]; edges: EdgeSign[] }>({
     nodes: [],
     lines: [],

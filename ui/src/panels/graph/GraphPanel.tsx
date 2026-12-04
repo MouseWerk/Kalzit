@@ -15,11 +15,10 @@ import {
 import type { CameraState } from "sigma/types";
 import type { StepKind } from "../../analysis/steps";
 import type { GraphSet } from "../../api/generated/shapes";
+import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { SEQUENCE_MS } from "../../features/dashboards/timeShortcuts";
 import { noticeText } from "../../features/datasources/reasons";
-import { Tip } from "../../help/components/Tip";
-import { useTipFor } from "../../help/tips";
-import { translate, useI18n } from "../../i18n/i18n";
+import { loadArea, translate, useI18n } from "../../i18n/i18n";
 import { isComposingKey } from "../../lib/ime";
 import { useEscapeLayer } from "../../lib/layers";
 import { matchesShortcut, shortcutSpoken } from "../../shortcuts/registry";
@@ -146,7 +145,7 @@ import { useShortPanel } from "./shortPanel";
 import type { KeepOut } from "./spread";
 import type { StyledView } from "./style/apply";
 import { usePanelStyle } from "./style/usePanelStyle";
-import { DiffMarks } from "./timebar/DiffMarks";
+import type { DiffMarksProps } from "./timebar/DiffMarks";
 import { diffFaded, diffInView, diffVisibility, timeDiff } from "./timebar/diff";
 import {
   activeSource,
@@ -158,7 +157,7 @@ import {
   withDefaultSource,
   writeTimeBar,
 } from "./timebar/model";
-import { type BarRange, TimeBar, type TimeChange } from "./timebar/TimeBar";
+import type { BarRange, TimeBarProps, TimeChange } from "./timebar/TimeBar";
 import { TimeHelp } from "./timebar/TimeHelp";
 import { useTimeBar } from "./timebar/useTimeBar";
 import { type Explorer, type ExplorerStep, useExplorer } from "./useExplorer";
@@ -184,6 +183,18 @@ import "./graph.css";
 import "../panels.css";
 import { isInsideSelectPopup } from "../../components/Select";
 
+/**
+ * The time bar's code (the bar, its menus, "Als Zeit lesen…", playback) loads after the panel
+ * drew, not with it: every graph panel has the Time button, few open the bar, and the panel's
+ * own chunk is what a dashboard waits for before the graph shows. A panel starts the import once
+ * it is drawn, so the bar is there by the time it is opened.
+ */
+const TIME_BAR = pieceSource<TimeBarProps>(() =>
+  loadArea("graphCanvas")
+    .then(() => import("./timebar/TimeBar"))
+    .then((module) => ({ default: module.TimeBar })),
+);
+
 /** Sigma loads with the first drawn graph, so the start bundle does not carry WebGL code. */
 const LazySigmaCanvas = lazy(() =>
   import("./SigmaCanvas").then((module) => ({ default: module.SigmaCanvas })),
@@ -205,21 +216,19 @@ const DRAWABLE = canDraw();
 
 /**
  * The first time the time bar opens, how to use it (board Graph084, frame 25); the account's
- * "Show tips" decides. Drawn only for a signed-in person (a public link has none).
+ * "Show tips" decides. Drawn only for a signed-in person (a public link has none). Loads with the
+ * bar (TIME_BAR).
  */
-function TimeTip({ userId }: { userId: string }) {
-  const { t } = useI18n();
-  const tip = useTipFor(userId, "graph.time-bar", true);
-  return (
-    <Tip
-      tip={tip}
-      words={{ dismiss: t("graphCanvas.time.tipDismiss"), turnOff: t("graphCanvas.time.tipOff") }}
-    >
-      {t("graphCanvas.time.tip")}
-    </Tip>
-  );
-}
+const TIME_TIP = pieceSource<{ userId: string }>(() =>
+  loadArea("graphCanvas")
+    .then(() => import("./timebar/TimeTip"))
+    .then((module) => ({ default: module.TimeTip })),
+);
 
+/** The difference's marks on the drawing, only in the difference mode; loads with the bar. */
+const DIFF_MARKS = pieceSource<DiffMarksProps>(() =>
+  import("./timebar/DiffMarks").then((module) => ({ default: module.DiffMarks })),
+);
 /** Keys that only modify another: pressed alone they do nothing, so a playback goes on. */
 const MODIFIER_KEYS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta"]);
 
@@ -1615,6 +1624,12 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
   // A bar that closes or hides (the Time button, T, a panel grown short) ends its playback too:
   // where it stood is kept, nothing plays on unseen.
   const timeBarVisible = timeBarShown && !short;
+  // The bar's code, its tip and the difference's marks, once the panel has drawn and offers the
+  // Time button (TIME_BAR above). A failed import is tried again when the bar opens.
+  useEffect(() => {
+    if (short) return;
+    for (const piece of [TIME_BAR, TIME_TIP, DIFF_MARKS]) piece.load().catch(() => undefined);
+  }, [short]);
   const stopHidden = useEffectEvent(() => {
     if (playing) changePlaying(false, false);
   });
@@ -3253,14 +3268,17 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
               />
             </div>
             {diffCodes === null ? null : (
-              <DiffMarks
-                canvas={canvasRef}
-                ready={canvasReady}
-                stage={stageRef}
-                view={view}
-                codes={diffCodes}
-                visible={visibility}
-                edgeLabels={edgeLabelsOn({ drawStyle: style, styled: panelStyle.styled })}
+              <LazyPiece
+                source={DIFF_MARKS}
+                props={{
+                  canvas: canvasRef,
+                  ready: canvasReady,
+                  stage: stageRef,
+                  view,
+                  codes: diffCodes,
+                  visible: visibility,
+                  edgeLabels: edgeLabelsOn({ drawStyle: style, styled: panelStyle.styled }),
+                }}
               />
             )}
             {showPins ? (
@@ -3385,27 +3403,32 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
           />
         ) : null}
       </div>
-      {timeBarVisible && host.userId !== undefined ? <TimeTip userId={host.userId} /> : null}
+      {timeBarVisible && host.userId !== undefined ? (
+        <LazyPiece source={TIME_TIP} props={{ userId: host.userId }} />
+      ) : null}
       {timeBarVisible ? (
-        <TimeBar
-          model={model}
-          catalog={filterEntries}
-          bar={timeBar}
-          range={timeRangeShown}
-          following={timeFollowing}
-          onChange={changeTime}
-          onPreview={setTimePreview}
-          report={timeReport}
-          diff={timeDifference}
-          onlyChanges={onlyChanges}
-          onOnlyChanges={setOnlyChanges}
-          limits={filterLimits}
-          dashboardRange={dashboardRange}
-          playing={playing}
-          onPlaying={changePlaying}
-          announce={setAnnouncement}
-          focusSignal={timeFocus}
-          help={<TimeHelp />}
+        <LazyPiece
+          source={TIME_BAR}
+          props={{
+            model,
+            catalog: filterEntries,
+            bar: timeBar,
+            range: timeRangeShown,
+            following: timeFollowing,
+            onChange: changeTime,
+            onPreview: setTimePreview,
+            report: timeReport,
+            diff: timeDifference,
+            onlyChanges,
+            onOnlyChanges: setOnlyChanges,
+            limits: filterLimits,
+            dashboardRange,
+            playing,
+            onPlaying: changePlaying,
+            announce: setAnnouncement,
+            focusSignal: timeFocus,
+            help: <TimeHelp />,
+          }}
         />
       ) : null}
       {menu === null ? null : (

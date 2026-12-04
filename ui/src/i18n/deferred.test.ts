@@ -216,6 +216,7 @@ describe("keys of a deferred area", () => {
       "panels/graph/timebar/ReadAsTime.tsx",
       "panels/graph/timebar/TimeBar.tsx",
       "panels/graph/timebar/TimeHelp.tsx",
+      "panels/graph/timebar/TimeTip.tsx",
       // Node actions (their editor, list and missing values) and the interplay's marks.
       "panels/graph/ActionViews.tsx",
       "panels/graph/NodeSheet.tsx",
@@ -261,8 +262,9 @@ describe("keys of a deferred area", () => {
     apps: 5,
     // The graph panels, their editor and toolbar, and the table panel's rule code.
     graphStyle: 8,
-    // The graph panels' canvas, behind the same gates as the style rules.
-    graphCanvas: 6,
+    // The graph panels' canvas, behind the same gates as the style rules, and the time bar and
+    // its tip, which the drawn panel loads after it (GraphPanel.tsx, TIME_BAR and TIME_TIP).
+    graphCanvas: 8,
     // The handbook is one page behind one gate.
     handbook: 1,
     // The map's panel and its editor, the map under the graph layout "Karte" and Verwaltung >
