@@ -548,6 +548,8 @@
     --size-list-max: 16rem;
     --size-tooltip-max: 20rem;
     --size-text-max: 24rem;
+    /* A panel's state message (no data, failed) is never wider than this, on any panel width. */
+    --size-panel-message: 28rem;
     --size-form: 40rem;
     --size-dialog-sm: 32rem;
     --size-dialog-md: 44rem;

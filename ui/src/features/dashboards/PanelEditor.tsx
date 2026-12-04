@@ -36,7 +36,7 @@ import {
   withProjection,
 } from "../../documents/projection";
 import { schemaOf } from "../../documents/schema";
-import { useI18n } from "../../i18n/i18n";
+import { loadArea, useI18n } from "../../i18n/i18n";
 import { openLayerCount } from "../../lib/layers";
 import { tabForKey } from "../../lib/tabKeys";
 import { useOrgPermissions } from "../../org/useOrg";
@@ -51,6 +51,8 @@ import { isNumeric, seriesName } from "../../panels/frame";
 import { withResultRule } from "../../panels/graph/style/fromResult";
 import { parseGraphStyle, ruleCount } from "../../panels/graph/style/schema";
 import { PanelHostContext, usePanelHost } from "../../panels/host";
+import type { InterplayEditor } from "../../panels/interplay/InterplayEditor";
+import { dashboardKeys } from "../../panels/interplay/model";
 import {
   DefaultsCollector,
   isFiltering,
@@ -217,6 +219,46 @@ export function LinkedQueriesPiece({
   );
 }
 
+// The editor of the interplay group, loaded apart from the dashboard page with its texts (area
+// interplay): only the panel editor shows it. Once loaded it is drawn directly, so a group
+// opened later never waits.
+type InterplayEditorProps = ComponentProps<typeof InterplayEditor>;
+let loadedInterplayEditor: typeof InterplayEditor | undefined;
+const INTERPLAY_EDITOR = pieceSource<InterplayEditorProps>(() =>
+  loadArea("interplay").then(() =>
+    import("../../panels/interplay/InterplayEditor").then((module) => {
+      loadedInterplayEditor = module.InterplayEditor;
+      return { default: module.InterplayEditor };
+    }),
+  ),
+);
+
+/**
+ * The interplay editor, drawn directly when its code is here (the panel editor fetches it as it
+ * opens, together with the panel's own plugin) and through a lazy piece otherwise. The choice is
+ * made once per mount, so the editor's own state survives the code arriving.
+ */
+function InterplayEditorPiece(props: InterplayEditorProps) {
+  const { t } = useI18n();
+  const [Loaded] = useState(() => loadedInterplayEditor);
+  return Loaded === undefined ? (
+    <LazyPiece
+      source={INTERPLAY_EDITOR}
+      props={props}
+      failed={(retry) => (
+        <div className="notice notice--danger" role="alert">
+          <p>{errorText(t, new ApiError("network", 0, "chunk failed to load"))}</p>
+          <button type="button" className="button button--secondary button--small" onClick={retry}>
+            {t("common.retry")}
+          </button>
+        </div>
+      )}
+    />
+  ) : (
+    <Loaded {...props} />
+  );
+}
+
 type LowerTab = "queries" | "steps";
 const LOWER_TABS: readonly LowerTab[] = ["queries", "steps"];
 
@@ -294,6 +336,13 @@ export function PanelEditor({
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     headingRef.current?.focus();
+  }, []);
+  // The interplay group's code comes along while the panel's plugin loads; a failure here is
+  // left to the group, which says so with a way to try again.
+  useEffect(() => {
+    if (loadedInterplayEditor === undefined) {
+      INTERPLAY_EDITOR.load().catch(() => undefined);
+    }
   }, []);
   // A click-to-filter the editor could not add, until the next run or source change.
   const [filterError, setFilterError] = useState<string | null>(null);
@@ -434,6 +483,8 @@ export function PanelEditor({
     }
     return [...counts].map(([label, count]) => ({ label, count }));
   }, [outcomes]);
+  // The keys the other panels pass on or take, for the interplay group (Graph084, frame 20).
+  const interplayKeys = useMemo(() => dashboardKeys(otherPanels), [otherPanels]);
   // The preview's graphs and the other panels' style rules, for the editor of style rules.
   const styleSources = useMemo<StyleSources>(
     () => ({
@@ -1031,6 +1082,7 @@ export function PanelEditor({
         libraryName={look.libraryPanelId === undefined ? undefined : libraryName}
         seriesNames={seriesNames}
         graphLabels={graphLabels}
+        interplayKeys={interplayKeys}
         fields={fieldChoices}
         tableColumns={tableColumns}
         onLook={setLook}
@@ -1484,6 +1536,7 @@ function OptionsPane({
   libraryName,
   seriesNames,
   graphLabels,
+  interplayKeys,
   fields,
   tableColumns,
   onLook,
@@ -1501,6 +1554,8 @@ function OptionsPane({
   libraryName: string | undefined;
   seriesNames: readonly string[];
   graphLabels: readonly { label: string; count: number }[];
+  /** The interplay keys the dashboard's other panels name. */
+  interplayKeys: ReadonlySet<string>;
   fields: readonly PanelField[];
   tableColumns: readonly TableColumn[];
   onLook: (change: (panel: PanelModel) => PanelModel) => void;
@@ -1573,6 +1628,7 @@ function OptionsPane({
                 libraryName={undefined}
                 seriesNames={seriesNames}
                 graphLabels={graphLabels}
+                interplayKeys={interplayKeys}
                 fields={fields}
                 tableColumns={tableColumns}
                 onLook={ignoreChange}
@@ -1637,6 +1693,7 @@ function OptionsPane({
             libraryName={libraryName}
             seriesNames={seriesNames}
             graphLabels={graphLabels}
+            interplayKeys={interplayKeys}
             fields={fields}
             tableColumns={tableColumns}
             onLook={onLook}
@@ -1665,6 +1722,7 @@ function OptionGroups({
   libraryName,
   seriesNames,
   graphLabels,
+  interplayKeys,
   fields,
   tableColumns,
   onLook,
@@ -1678,6 +1736,7 @@ function OptionGroups({
   libraryName: string | undefined;
   seriesNames: readonly string[];
   graphLabels: readonly { label: string; count: number }[];
+  interplayKeys: ReadonlySet<string>;
   fields: readonly PanelField[];
   tableColumns: readonly TableColumn[];
   onLook: (change: (panel: PanelModel) => PanelModel) => void;
@@ -1770,6 +1829,38 @@ function OptionGroups({
             graphLabels={graphLabels}
             fields={fields}
             tableColumns={tableColumns}
+          />
+        </OptionGroup>
+      )}
+      {plugin === undefined ||
+      !(STYLED_GRAPH_PANELS.has(look.type) || plugin.shapes.includes("frame")) ? null : (
+        <OptionGroup
+          id={`${titleId}-interplay`}
+          title={t("panels.interplay.editor.title")}
+          open={look.interplay !== undefined}
+        >
+          <InterplayEditorPiece
+            value={look.interplay}
+            graph={STYLED_GRAPH_PANELS.has(look.type)}
+            labels={graphLabels.map((l) => l.label).filter((l) => l !== "")}
+            fields={fields.map((f) => f.name)}
+            dashboardKeys={interplayKeys}
+            onChange={(interplay) =>
+              onLook((p) => {
+                const next = { ...p };
+                if (
+                  !interplay.give &&
+                  !interplay.take &&
+                  interplay.keys.length === 0 &&
+                  interplay.fields.length === 0
+                ) {
+                  delete next.interplay;
+                } else {
+                  next.interplay = interplay;
+                }
+                return next;
+              })
+            }
           />
         </OptionGroup>
       )}

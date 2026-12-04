@@ -304,9 +304,11 @@ Abfrage.
 
 ### Datenlinks aus Feldern, Knoten und Kanten
 
-Der Dokument-Explorer, die Dokumentkarte und die Graph-Panels nehmen **Datenlinks**: einen Link an
-einem **Feldpfad** (`customer.id`) oder, in Graph-Panels, an einer **Property des Knotens oder der
-Kante** (`customerId`; `id` fällt auf die eigene ID des Elements zurück). Ein Link hat einen
+Der Dokument-Explorer, die Dokumentkarte und das Panel Pfade nehmen **Datenlinks**: einen Link an
+einem **Feldpfad** (`customer.id`) oder, im Panel Pfade, an einer **Property des Knotens oder der
+Kante** (`customerId`; `id` fällt auf die eigene ID des Elements zurück). Die Panels Netzwerk und
+Hierarchie haben stattdessen [Aktionen](#aktionen-an-knoten); Datenlinks, die sie vorher
+gespeichert haben, erscheinen als Aktionen. Ein Link hat einen
 **Titel**, eine **Adresse** und **In neuem Tab öffnen**. Die Adresse beginnt mit `https://`,
 `http://` oder `/` für eine Seite von Kalzit; `${__value}` ist der Wert des Felds und `${__field}`
 sein Name, Dashboard-Variablen wie `${region}` gehen auch, und jeder Wert wird für die Adresse
@@ -320,8 +322,7 @@ gehören in Pfad, Abfrageteil oder Fragment, nie in den Host. Der Panel-Editor h
 
 Wo Links erscheinen: Der Dokument-Explorer bietet die Links eines Felds an, solange sein Wert
 ausgewählt ist (bei einem ganzen ausgewählten Dokument die Links all seiner Felder), die
-Dokumentkarte unter ihrem Titel, die Panels Netzwerk und Hierarchie in den Details des Knotens
-(und die einer Kante mit dem Nachbarn, zu dem sie führt) und das Panel Pfade mit jedem Knoten und
+Dokumentkarte unter ihrem Titel und das Panel Pfade mit jedem Knoten und
 jeder Kante eines Pfads. Ein Link erscheint nur, wo das Feld einen einfachen Wert hat. Der Server
 lehnt beim Speichern des Dashboards andere Adressen ab (`javascript:`, `data:`, `mailto:` oder
 eine andere Website ohne Schema), höchstens 20 Links pro Panel, und Links öffnen sich immer mit
@@ -364,8 +365,54 @@ Die Optionen sind wie im Panel-Editor gruppiert:
   unten.
 - **Explorer**, **Limits und Gruppen** (**Knotenlimit**, **Knoten nach Label gruppieren**) und
   **Zeit** (eine Kanten-Property mit einem Zeitstempel fügt einen Zeitregler hinzu).
-- **Datenlinks**: Links aus einer Property eines Knotens oder einer Kante, siehe
-  [Datenlinks](#datenlinks-aus-feldern-knoten-und-kanten).
+- **Aktionen**: ein Dashboard, eine Seite von Kalzit oder eine Adresse, geöffnet mit Werten eines
+  Knotens, siehe [Aktionen an Knoten](#aktionen-an-knoten).
+
+### Aktionen an Knoten
+
+Eine Aktion öffnet etwas für einen Knoten: **Ein Dashboard** (seine Variablen aus dem Knoten
+gefüllt), **Eine Seite von Kalzit** (ein Pfad wie `/explore?q=${name}`) oder **Eine Adresse
+außerhalb von Kalzit** (`https://`, `http://` oder `mailto:`). Jede Aktion hat einen **Titel**,
+**Für Knoten mit Label** (oder **Jeder Knoten**) und **Parameter**: einen Namen und woher sein
+Wert kommt, eine **Property des Knotens**, der **Name des Knotens**, sein **Label**, seine **Id**
+oder eine **Dashboard-Variable**. Eine Dashboard-Aktion gibt jeden Parameter als
+Dashboard-Variable dieses Namens weiter; eine Adresse setzt ihn dort ein, wo `${name}` steht.
+**Zeitraum mitgeben** hängt den Zeitraum des Dashboards an ein Dashboard oder eine Seite an. Werte
+werden für die Adresse kodiert, und Schema und Host stehen fest in der Aktion, nie aus einem Wert.
+
+Knoten bieten ihre Aktionen im Kontextmenü (Gruppe **Aktionen**) und in ihren Details an. Fehlt
+einem Knoten die Property eines Parameters, bleibt die Aktion ausgegraut, mit dem Grund („Diesem
+Knoten fehlt customerId.“). Adressen außerhalb von Kalzit sind mit „verlässt Kalzit“ und ihrem
+Host markiert und öffnen in einem neuen Tab ohne Weg zurück zur Seite. Kanten bieten die Aktionen
+für jeden Knoten an, die nur Properties lesen, wo die Kante sie hat. In öffentlichen Links
+erscheinen nur Aktionen mit **Auch in öffentlichen Links zeigen**, und nie solche in Kalzit
+hinein; ihre Properties werden Teil der öffentlichen Antwort. Höchstens 20 Aktionen pro Panel, 10
+Parameter pro Aktion.
+
+Datenlinks, die ein Graph-Panel vor den Aktionen gespeichert hat, erscheinen als Aktionen (ein
+Parameter `__value` liest die Property des Links) und funktionieren weiter; das Panel speichert
+sie beim nächsten Speichern als Aktionen.
+
+### Zusammenspiel
+
+Die Panels eines Dashboards können sich eine Auswahl weitergeben (**Zusammenspiel** im
+Panel-Editor). **Auswahl geben** gibt weiter, was du in diesem Panel auswählst: Knoten in einem
+Graphen, Zeilen in einer Tabelle (Klick, Strg oder Cmd für mehrere, Umschalt für einen Block, oder
+die Kästchen), Balken in einem Balkendiagramm. **Auswahl annehmen** lässt dieses Panel der Auswahl
+eines anderen folgen: Eine Tabelle oder ein Diagramm behält nur ihre geladenen Zeilen mit einem
+ausgewählten Wert, darüber **Auswahl** und „6 von 15 Zeilen · gefiltert durch die Auswahl in …“;
+ein Graph markiert die passenden Knoten (der Rest wird blass) und behält seine eigene Auswahl, mit
+**Markierte wählen** und **Aufheben**.
+
+Panels treffen sich über gemeinsame Schlüssel wie `kundennr`. Ein Graph-Panel nennt sie je Label
+(Label, Property, Schlüssel); eine Tabelle oder ein Diagramm nimmt einen Schlüssel über ein Feld
+gleichen Namens oder ein Feld, das du ihm zuordnest, und der Editor zeigt jeden Schlüssel des
+Dashboards mit dem Feld, das ihn trägt, und schlägt Felder mit ähnlichem Namen vor. Nichts wird
+verbunden, ohne dass es dort steht. Das Dashboard zeigt, woher die Auswahl kommt („Auswahl aus …:
+2 Knoten“), mit einem Kreuz zum Aufheben; Esc hebt sie auch auf, nach einem offenen Menü oder
+einer Karte. Alles läuft im Browser auf dem, was die Panels geladen haben, dafür läuft keine
+Abfrage, und die Auswahl steht nicht in der Adresse. Bis zu 1.000 Werte pro Schlüssel werden
+weitergegeben.
 
 ### Stilregeln
 
@@ -504,3 +551,35 @@ nächstgelegenen Knoten, Eingabe lädt Nachbarn oder öffnet eine Gruppe, Esc he
 Graph-Schritte (Anzahl je Label, Grad, Top N, gemeinsame Nachbarn, eine Tabelle aus dem Graphen)
 wirken auf das Ergebnis eines Graph-Panels wie in Explore; siehe
 [Graph-Schritte](explore.md#graph-schritte).
+
+## Wenn ein Panel einen Fehler zeigt
+
+Ein Panel, dessen Abfrage fehlschlägt, bleibt ruhig: Im Kopf erscheint neben dem Titel ein kleines
+Warnzeichen. Zeig darauf oder klick es an, um zu sehen, was schiefging: zuerst ein Satz in
+einfachen Worten, der Text der Datenquelle selbst unter **Technische Einzelheiten** (mit
+**Einzelheiten kopieren**), dazu **Erneut versuchen**, **Untersuchen** und ein Link zu diesem
+Abschnitt.
+
+- **Das letzte Ergebnis bleibt.** Schlägt eine Aktualisierung fehl, zeigt das Panel weiter sein
+  letztes Ergebnis, und im Kopf steht, von wann es ist, etwa „Stand 09:41“. Nichts auf dem
+  Bildschirm ist neuer als diese Zeit.
+- **Eine von mehreren Abfragen ist fehlgeschlagen.** Das Panel zeichnet, was die anderen
+  geantwortet haben; im Kopf steht, welche fehlt, etwa „Abfrage B fehlt“.
+- **Noch kein Ergebnis.** Im Panel steht „Die Abfrage ist fehlgeschlagen“ mit einem Satz zum Grund,
+  dazu **Erneut versuchen** und **Untersuchen**.
+
+Was die Sätze bedeuten und was meist hilft:
+
+| Das Panel sagt | Was meist hilft |
+|---|---|
+| Kalzit konnte die Abfrage nicht lesen | Prüf die Schreibweise der Abfrage, etwa ein Komma oder eine Klammer zu viel. Die technischen Einzelheiten nennen die Stelle. |
+| Kalzit führt nur lesende Abfragen aus | Entfern Anweisungen, die Daten ändern, und schick eine Anweisung auf einmal; siehe [Nur lesend](data-sources.md#nur-lesend). |
+| Die Datenquelle hat nicht geantwortet | Prüf, ob die Datenbank läuft und vom Kalzit-Server aus erreichbar ist; siehe [Eine Verbindung testen](data-sources.md#eine-verbindung-testen). |
+| Die Abfrage hat zu lange gedauert | Wähl einen kürzeren Zeitraum oder grenz die Abfrage ein. |
+| Die Datenquelle hat die hinterlegte Anmeldung nicht angenommen | Prüf Benutzer und Passwort oder Token der Datenquelle. |
+| Du darfst diese Abfrage nicht ausführen | Bitte eine Administratorin oder einen Administrator um Zugriff auf die Datenquelle. |
+| Die Datenquelle gibt es nicht mehr, oder du darfst sie nicht nutzen | Wähl im Panel-Editor eine andere Datenquelle. |
+| Das Ergebnis ist größer, als der Server erlaubt | Grenz die Abfrage oder den Zeitraum ein. |
+
+Wer eine Datenquelle nicht lesen darf, sieht, dass die Abfrage fehlgeschlagen ist, aber nicht den
+Text der Quelle. Öffentliche Links und Snapshots zeigen nie Fehlertexte.

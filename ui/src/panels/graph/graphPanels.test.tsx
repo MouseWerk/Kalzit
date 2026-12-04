@@ -393,7 +393,8 @@ describe("option texts", () => {
   });
 });
 
-describe("data links of graph panels", () => {
+describe("actions of graph panels", () => {
+  // Data links as graph panels stored them before actions: they are read as actions.
   const links = [
     {
       field: "customerId",
@@ -410,7 +411,7 @@ describe("data links of graph panels", () => {
     { field: "name", title: "Unsafe", url: "javascript:alert('${__value}')" },
   ];
 
-  it("offers a node's links in its details and an edge's with the neighbour it leads to", async () => {
+  it("offers stored data links as actions of nodes and edges, nothing lost", async () => {
     const user = userEvent.setup();
     await renderGraph(
       "network",
@@ -420,7 +421,7 @@ describe("data links of graph panels", () => {
     );
     await user.click(screen.getByRole("button", { name: "Ada" }));
     const details = screen.getByRole("region", { name: "Details of Ada" });
-    const own = within(details).getByRole("list", { name: "Data links of Ada" });
+    const own = within(details).getByRole("list", { name: "Actions of Ada" });
     const customer = within(own).getByRole("link", { name: "Customer dashboard" });
     expect(customer.getAttribute("href")).toBe(
       "/dashboards/d-cust?var-customer=42&region=eu%20west",
@@ -435,6 +436,8 @@ describe("data links of graph panels", () => {
     expect(within(details).getAllByRole("link", { name: "Element" })).toHaveLength(1);
     // A link whose address is not allowed never shows.
     expect(within(details).queryByRole("link", { name: "Unsafe" })).toBeNull();
+    // The node lacks `quantity`: the action stays, greyed, and says what is missing.
+    expect(within(own).getByText("This node has no quantity.")).toBeTruthy();
     const edge = within(details).getAllByRole("link", { name: "Order lines" });
     expect(edge.map((a) => a.getAttribute("href")).sort()).toEqual([
       "https://erp.example/q/1",
@@ -442,6 +445,65 @@ describe("data links of graph panels", () => {
     ]);
     expect(edge[0]?.getAttribute("target")).toBe("_blank");
     expect(edge[0]?.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
+  it("opens a dashboard with the node's values, the variables and the time range", async () => {
+    const user = userEvent.setup();
+    await renderGraph(
+      "network",
+      FAKE_GRAPH,
+      {
+        actions: [
+          {
+            title: "Orders of the customer",
+            label: "Customer",
+            target: "dashboard",
+            dashboardId: "d-orders",
+            params: [
+              { name: "customer", from: "property", property: "customerId" },
+              { name: "region", from: "variable", variable: "region" },
+            ],
+            keepTime: true,
+            newTab: false,
+            public: false,
+          },
+          {
+            title: "Search the shop",
+            label: "",
+            target: "url",
+            url: "https://shop.example/search?q=${name}",
+            params: [{ name: "name", from: "caption" }],
+            keepTime: false,
+            newTab: false,
+            public: false,
+          },
+        ],
+      },
+      { linkValues: { region: "eu west" }, linkRange: { from: "now-7d", to: "now" } },
+    );
+    await user.click(screen.getByRole("button", { name: "Ada" }));
+    const own = within(screen.getByRole("region", { name: "Details of Ada" })).getByRole("list", {
+      name: "Actions of Ada",
+    });
+    expect(
+      within(own).getByRole("link", { name: "Orders of the customer" }).getAttribute("href"),
+    ).toBe("/dashboards/d-orders?var-customer=42&var-region=eu+west&from=now-7d&to=now");
+    // An address outside Kalzit says so, with its host, and opens in a new tab.
+    const shop = within(own).getByRole("link", { name: /Search the shop/ });
+    expect(shop.getAttribute("href")).toBe("https://shop.example/search?q=Ada");
+    expect(shop.getAttribute("target")).toBe("_blank");
+    expect(shop.textContent).toContain("leaves Kalzit · shop.example");
+    // A product is no customer: only the action for every node.
+    await user.click(
+      within(screen.getByRole("table", { name: "Nodes of Shop: 4" })).getByRole("button", {
+        name: "Lamp",
+      }),
+    );
+    const lamp = within(screen.getByRole("region", { name: "Details of Lamp" })).getByRole("list", {
+      name: "Actions of Lamp",
+    });
+    expect(within(lamp).queryByRole("link", { name: "Orders of the customer" })).toBeNull();
+    expect(within(lamp).getByRole("link", { name: /Search the shop/ })).toBeTruthy();
   });
 
   it("offers the links of each node and edge of a path", async () => {
@@ -462,30 +524,43 @@ describe("data links of graph panels", () => {
     ).toBe("https://erp.example/q/5");
   });
 
-  it("edits the links of a graph panel and says when an address is not allowed", async () => {
+  it("edits the actions of a graph panel, stores data links as actions and checks addresses", async () => {
+    const user = userEvent.setup();
     const plugin = getPanel("network") as AnyPanelPlugin;
     const { Editor } = plugin;
     const onChange = vi.fn();
     const options = plugin.options({
-      dataLinks: [{ field: "customerId", title: "Open", url: "javascript:x" }],
+      // A value may not choose the host: the stored link is shown as an action, with the error.
+      dataLinks: [{ field: "customerId", title: "Open", url: "https://${__value}.example/" }],
     });
     render(<Editor options={options} onChange={onChange} />);
+    const address = await screen.findByRole("textbox", { name: "Address" });
+    expect(screen.getByDisplayValue("Open")).toBeTruthy();
     expect(
-      await screen.findByText("The address must start with https://, http:// or /."),
+      screen.getByText(
+        "The address must start with https://, http:// or mailto: and name its host without a parameter.",
+      ),
     ).toBeTruthy();
-    fireEvent.change(screen.getByRole("textbox", { name: "Address" }), {
-      target: { value: "/dashboards/d-1?var-c=${__value}" },
-    });
-    expect(onChange.mock.lastCall?.[0].dataLinks).toEqual([
+    fireEvent.change(address, { target: { value: "https://crm.example/c/${__value}" } });
+    expect(onChange.mock.lastCall?.[0].actions).toEqual([
       {
-        field: "customerId",
         title: "Open",
-        url: "/dashboards/d-1?var-c=${__value}",
+        label: "",
+        target: "url",
+        url: "https://crm.example/c/${__value}",
+        params: [{ name: "__value", from: "property", property: "customerId" }],
+        keepTime: false,
         newTab: false,
+        public: false,
       },
     ]);
-    fireEvent.click(screen.getByRole("button", { name: "Add data link" }));
-    expect(onChange.mock.lastCall?.[0].dataLinks).toHaveLength(2);
+    expect(onChange.mock.lastCall?.[0].dataLinks).toBeUndefined();
+    await user.click(screen.getByRole("button", { name: "Add action" }));
+    expect(onChange.mock.lastCall?.[0].actions).toHaveLength(2);
+    expect(onChange.mock.lastCall?.[0].actions[1]).toMatchObject({
+      target: "dashboard",
+      keepTime: true,
+    });
   });
 });
 

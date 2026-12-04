@@ -537,6 +537,87 @@ pub struct Panel {
     /// Drawn without the card's surface and border, straight on the dashboard.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub transparent: bool,
+    /// How the panel takes part in the dashboard's interplay ("Zusammenspiel", Graph084 board,
+    /// frames 18 to 20): whether its selection goes to other panels and whether it takes
+    /// theirs, through shared keys. Absent: it takes no part. It all runs in the viewer's
+    /// browser on the loaded results; no query runs for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interplay: Option<PanelInterplay>,
+}
+
+/// A panel's part in the interplay (`ui/src/panels/interplay/model.ts`). A key is a name the
+/// panels of a dashboard agree on (`kundennr`): a graph panel says per node label which property
+/// carries it (`keys`), any other panel which field of its result does (`fields`); a field or
+/// property named like a key carries it without an entry.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PanelInterplay {
+    /// "Auswahl an andere Panels geben".
+    #[serde(default)]
+    pub give: bool,
+    /// "Auswahl von anderen annehmen": rows are filtered, nodes marked.
+    #[serde(default)]
+    pub take: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keys: Vec<InterplayKey>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<InterplayField>,
+}
+
+/// Per node label of a graph panel: the property that carries the key.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InterplayKey {
+    pub label: String,
+    pub property: String,
+    pub key: String,
+}
+
+/// A field of a panel's result that carries the key.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InterplayField {
+    pub field: String,
+    pub key: String,
+}
+
+/// Keys and fields per panel, and the longest label, property, field or key name.
+pub const MAX_INTERPLAY_ENTRIES: usize = 20;
+pub const MAX_INTERPLAY_TEXT_CHARS: usize = 100;
+
+fn check_interplay(at: &str, interplay: &PanelInterplay) -> Result<(), String> {
+    for (name, count) in [("keys", interplay.keys.len()), ("fields", interplay.fields.len())] {
+        if count > MAX_INTERPLAY_ENTRIES {
+            return Err(format!("{at}.interplay.{name} takes at most {MAX_INTERPLAY_ENTRIES} entries"));
+        }
+    }
+    let text = |what: String, value: &str| -> Result<(), String> {
+        check_text(&what, value, 1, MAX_INTERPLAY_TEXT_CHARS)?;
+        if value.trim() != value {
+            return Err(format!("{what} must not start or end with spaces"));
+        }
+        check_visible(&what, value)
+    };
+    let mut labels = BTreeSet::new();
+    for (j, k) in interplay.keys.iter().enumerate() {
+        let at = format!("{at}.interplay.keys[{j}]");
+        text(format!("{at}.label"), &k.label)?;
+        text(format!("{at}.property"), &k.property)?;
+        text(format!("{at}.key"), &k.key)?;
+        if !labels.insert((k.label.as_str(), k.key.as_str())) {
+            return Err(format!("{at}: the label {} carries the key {} twice", k.label, k.key));
+        }
+    }
+    let mut fields = BTreeSet::new();
+    for (j, f) in interplay.fields.iter().enumerate() {
+        let at = format!("{at}.interplay.fields[{j}]");
+        text(format!("{at}.field"), &f.field)?;
+        text(format!("{at}.key"), &f.key)?;
+        if !fields.insert((f.field.as_str(), f.key.as_str())) {
+            return Err(format!("{at}: the field {} carries the key {} twice", f.field, f.key));
+        }
+    }
+    Ok(())
 }
 
 fn empty_object() -> Value {
@@ -1102,6 +1183,9 @@ pub fn validate(model: &DashboardModel) -> Result<(), String> {
         check_panel_time(&at, p.time_from.as_deref(), p.time_shift.as_deref())?;
         check_query_options(&at, p)?;
         check_panel_links(&at, &p.links)?;
+        if let Some(interplay) = &p.interplay {
+            check_interplay(&at, interplay)?;
+        }
         check_id(&format!("{at}.type"), &p.kind)?;
         check_text(&format!("{at}.title"), &p.title, 0, MAX_TITLE_CHARS)?;
         check_visible(&format!("{at}.title"), &p.title)?;
@@ -1518,6 +1602,46 @@ mod tests {
         ]);
         m["panels"][0]["targets"][1]["datasourceId"] = json!("$quelle");
         m
+    }
+
+    #[test]
+    fn interplay_is_kept_and_checked() {
+        let interplay = json!({
+            "give": true, "take": true,
+            "keys": [{ "label": "Kunde", "property": "kundennr", "key": "kundennr" },
+                     { "label": "Produkt", "property": "sku", "key": "artikel" }],
+            "fields": [{ "field": "sku", "key": "artikel" }]
+        });
+        let ok = parse(with(sample(), &["panels", "0", "interplay"], interplay.clone())).unwrap();
+        let kept = ok.panels[0].interplay.as_ref().unwrap();
+        assert!(kept.give && kept.take);
+        assert_eq!(kept.keys[1].key, "artikel");
+        assert_eq!(serde_json::to_value(&ok).unwrap()["panels"][0]["interplay"], interplay, "stored as given");
+        // Off by default: a panel without the entry takes no part, and an empty one stays small.
+        assert!(ok.panels[1].interplay.is_none());
+        let off = parse(with(sample(), &["panels", "0", "interplay"], json!({}))).unwrap();
+        assert_eq!(
+            serde_json::to_value(&off).unwrap()["panels"][0]["interplay"],
+            json!({ "give": false, "take": false })
+        );
+        let many: Vec<Value> =
+            (0..=MAX_INTERPLAY_ENTRIES).map(|i| json!({ "field": format!("f{i}"), "key": "k" })).collect();
+        for (value, wanted) in [
+            (json!({ "fields": many }), "at most 20"),
+            (json!({ "keys": [{ "label": "", "property": "p", "key": "k" }] }), "keys[0].label"),
+            (json!({ "keys": [{ "label": "L", "property": " p", "key": "k" }] }), "keys[0].property"),
+            (json!({ "keys": [{ "label": "L", "property": "p", "key": "k\u{0}" }] }), "keys[0].key"),
+            (json!({ "fields": [{ "field": "a", "key": "k" }, { "field": "a", "key": "k" }] }), "twice"),
+            (
+                json!({ "fields": [{ "field": "x".repeat(MAX_INTERPLAY_TEXT_CHARS + 1), "key": "k" }] }),
+                "fields[0].field",
+            ),
+            (json!({ "give": "yes" }), "model"),
+            (json!({ "filter": true }), "model"),
+        ] {
+            let err = parse(with(sample(), &["panels", "0", "interplay"], value.clone())).unwrap_err();
+            assert!(err.contains(wanted), "{value}: {err}");
+        }
     }
 
     #[test]

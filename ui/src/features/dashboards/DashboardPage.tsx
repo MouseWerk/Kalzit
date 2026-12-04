@@ -43,6 +43,9 @@ import { liveClient } from "../../live/client";
 import { useCurrentOrg, useOrgPermissions } from "../../org/useOrg";
 import { CrosshairContext, createCrosshair } from "../../panels/crosshair";
 import { PanelHostContext } from "../../panels/host";
+import { InterplayChip } from "../../panels/interplay/InterplayChip";
+import { dashboardKeys } from "../../panels/interplay/model";
+import { createInterplayStore, InterplayContext } from "../../panels/interplay/store";
 import { PinButton } from "../../shell/PinButton";
 import { StarButton, useRecordView } from "../../shell/StarButton";
 import { useWideLayout } from "../../shell/sidebarState";
@@ -1601,6 +1604,7 @@ function DashboardView({
     orgId,
     dashboardId: dashboard.id,
     linkValues: sent,
+    linkRange: { from: textRange.from, to: textRange.to },
     openInExplore: (datasourceId: string, query: unknown) => {
       handOffToExplore({ datasourceId, query });
       void navigate({ to: "/explore", search: {} });
@@ -1845,6 +1849,12 @@ function DashboardView({
   // Time panels share the pointer's time as the dashboard says; one store per setting.
   const sharedCursor = model.sharedCursor ?? "off";
   const crosshair = useMemo(() => createCrosshair(sharedCursor), [sharedCursor]);
+  // The panels' interplay: one shared selection per set of keys the panels name.
+  const interplayKeys = [...dashboardKeys(model.panels)].sort().join("\n");
+  const interplay = useMemo(
+    () => createInterplayStore(new Set(interplayKeys === "" ? [] : interplayKeys.split("\n"))),
+    [interplayKeys],
+  );
   const canAccess = mayManageAccess("dashboard", dashboard.access?.permissions, permissions);
   // "Bericht anlegen" takes the range and the values chosen here along (board Reports.dc.html).
   const dashboardReports = useDashboardReports(dashboard.id);
@@ -2168,6 +2178,9 @@ function DashboardView({
           <div className="live-region" role="status">
             {notice === null ? null : <p className="dashboard__mode">{notice}</p>}
           </div>
+          <InterplayContext value={interplay}>
+            <InterplayChip />
+          </InterplayContext>
           {imported && mode === "normal" && editorView === null ? (
             <LazyPiece source={IMPORT_NOTICE} props={{ dashboardId: dashboard.id }} />
           ) : null}
@@ -2234,26 +2247,28 @@ function DashboardView({
                   <div className="dash-canvas__main">
                     <PanelHostContext value={host}>
                       <CrosshairContext value={crosshair}>
-                        <DashboardGrid
-                          panels={model.panels}
-                          rows={rows}
-                          libraryPanels={library}
-                          analyses={analyses}
-                          now={now}
-                          query={gridQuery}
-                          storedPanels={dashboard.model.panels}
-                          collapsed={(row) =>
-                            openRows[row.id] === undefined ? row.collapsed : !openRows[row.id]
-                          }
-                          onToggleRow={(row) =>
-                            setOpenRows((current) => {
-                              const open = current[row.id] ?? !row.collapsed;
-                              return { ...current, [row.id]: !open };
-                            })
-                          }
-                          view={viewActions}
-                          edit={editActions}
-                        />
+                        <InterplayContext value={interplay}>
+                          <DashboardGrid
+                            panels={model.panels}
+                            rows={rows}
+                            libraryPanels={library}
+                            analyses={analyses}
+                            now={now}
+                            query={gridQuery}
+                            storedPanels={dashboard.model.panels}
+                            collapsed={(row) =>
+                              openRows[row.id] === undefined ? row.collapsed : !openRows[row.id]
+                            }
+                            onToggleRow={(row) =>
+                              setOpenRows((current) => {
+                                const open = current[row.id] ?? !row.collapsed;
+                                return { ...current, [row.id]: !open };
+                              })
+                            }
+                            view={viewActions}
+                            edit={editActions}
+                          />
+                        </InterplayContext>
                       </CrosshairContext>
                     </PanelHostContext>
                     {draft === null ? null : (
