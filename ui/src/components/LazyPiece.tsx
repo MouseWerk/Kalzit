@@ -33,7 +33,17 @@ export class PieceLoadError extends Error {
 export interface PieceSource<P> {
   load: Loader<P>;
   current: LazyExoticComponent<ComponentType<P>>;
+  /**
+   * The component once an import of it has arrived (a preload, or an earlier mount). A mount
+   * draws it at once: through `lazy` alone, a first mount always suspends for a round, even when
+   * the code is there, and React then holds the piece back for up to 300 ms
+   * (`FALLBACK_THROTTLE_MS`) before it shows.
+   */
+  loaded: ComponentType<P> | undefined;
 }
+
+/** Every piece named so far, for `loadAllPieces`. */
+const PIECES: { load: () => Promise<unknown> }[] = [];
 
 /** Names a piece once, at module level, as `lazy` does: `const DIALOG = pieceSource(() => import(...))`. */
 export function pieceSource<P>(load: Loader<P>): PieceSource<P> {
@@ -41,12 +51,32 @@ export function pieceSource<P>(load: Loader<P>): PieceSource<P> {
   // catch it any more (the dialog was closed while it loaded): the next mount imports anew.
   // Pieces already drawn keep the import they have.
   const again: Loader<P> = () =>
-    load().catch((error: unknown) => {
-      source.current = lazy(again);
-      throw new PieceLoadError(error);
-    });
-  const source: PieceSource<P> = { load: again, current: lazy(again) };
+    load().then(
+      (module) => {
+        source.loaded = module.default;
+        return module;
+      },
+      (error: unknown) => {
+        source.current = lazy(again);
+        throw new PieceLoadError(error);
+      },
+    );
+  const source: PieceSource<P> = { load: again, current: lazy(again), loaded: undefined };
+  PIECES.push(source);
   return source;
+}
+
+/**
+ * Imports every piece named so far, and the pieces those name in turn. For tests, which load the
+ * app's lazy code before they run (src/test/renderApp.tsx), so no test waits on an import.
+ */
+export async function loadAllPieces(): Promise<void> {
+  let done = 0;
+  while (done < PIECES.length) {
+    const next = PIECES.slice(done);
+    done = PIECES.length;
+    await Promise.all(next.map((piece) => piece.load()));
+  }
 }
 
 interface BoundaryProps {
@@ -104,7 +134,10 @@ export function LazyPiece<P extends object>({
   failed?: (retry: () => void) => ReactNode;
 }) {
   // This mount's own import, and the attempts made: a new one mounts a fresh boundary.
-  const [state, setState] = useState(() => ({ Loaded: source.current, attempt: 0 }));
+  const [state, setState] = useState<{ Loaded: ComponentType<P>; attempt: number }>(() => ({
+    Loaded: source.loaded ?? source.current,
+    attempt: 0,
+  }));
   const { Loaded, attempt } = state;
   // The source already holds a fresh import after the failure; this piece takes it up.
   const retry = () => setState({ Loaded: source.current, attempt: attempt + 1 });
