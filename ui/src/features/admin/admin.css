@@ -311,23 +311,6 @@
     gap: var(--space-2);
   }
 
-  .admin-row--setting {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-  }
-
-  /* Settings are a form: they keep the reading width while lists use the whole window. */
-  .admin-list:has(> .admin-row--setting) {
-    max-width: var(--content-max-width);
-  }
-
-  @media (max-width: 48rem) {
-    .admin-row--setting {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-
   .admin-badge {
     display: inline-flex;
     align-items: center;
@@ -507,62 +490,6 @@
   /* It reads as a link, so it answers the pointer as one: a stronger line, no box around it. */
   .admin-link-button:hover {
     text-decoration-thickness: var(--link-underline-hover);
-  }
-
-  /* Settings */
-
-  .admin-setting__header {
-    display: grid;
-    gap: var(--space-1);
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .admin-setting__key {
-    font-weight: var(--font-weight-medium);
-  }
-
-  /* The key under the label, quiet, for KALZIT_SETTING_* and kalzit.toml. */
-  .admin-setting__name {
-    color: var(--text-muted);
-    font-size: var(--font-size-xs);
-  }
-
-  .admin-setting__description {
-    display: grid;
-    justify-items: start;
-    gap: var(--space-1);
-  }
-
-  .admin-setting__text,
-  .admin-setting__reason {
-    color: var(--text-muted);
-    font-size: var(--font-size-sm);
-  }
-
-  .admin-setting__value {
-    overflow-wrap: anywhere;
-  }
-
-  .admin-setting__check {
-    justify-self: start;
-    width: var(--icon-size);
-    height: var(--icon-size);
-  }
-
-  .admin-setting__input {
-    display: grid;
-    gap: var(--space-1);
-  }
-
-  /* A picker button (the default time range) keeps its own width, like a select's text. */
-  .admin-setting__input > .button {
-    justify-self: start;
-  }
-
-  .admin-setting__json {
-    min-height: 6rem;
-    resize: vertical;
   }
 
   .admin-conflict {

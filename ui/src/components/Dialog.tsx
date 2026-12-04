@@ -270,27 +270,12 @@ export function ConfirmDialog({
           <Button onClick={onCancel} data-autofocus>
             {cancelLabel ?? t("common.dialog.cancel")}
           </Button>
-          <Button
-            variant="danger"
-            loading={busy}
-            onClick={() => {
-              if (!busy) {
-                onConfirm();
-              }
-            }}
-          >
+          {/* While busy the button answers no click (the kit's loading state). */}
+          <Button variant="danger" loading={busy} onClick={onConfirm}>
             {confirmLabel}
           </Button>
           {primary === undefined ? null : (
-            <Button
-              variant="primary"
-              loading={busy}
-              onClick={() => {
-                if (!busy) {
-                  primary.onClick();
-                }
-              }}
-            >
+            <Button variant="primary" loading={busy} onClick={primary.onClick}>
               {primary.label}
             </Button>
           )}
