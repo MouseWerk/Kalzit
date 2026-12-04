@@ -15,10 +15,11 @@
     "Raised with #417: the language catalogs to 185 kB, since the German one reached 175.6 kB with the step catalog and its nine table steps, and the parity batch merged with it (#415 axes, legend and tooltip, #410 XY chart and Trend, #416, #418, #419 and #421 variables) brings it to about 181 kB; these texts show in the panel editor, Explore and the variable bar, so they cannot load with one page. Splitting the catalogs per area stays M8 work (Performance und Tempo).",
     "Measured on 2026-11-27 with the graph style rules, layouts, algorithms and export (#353): ELK shipped twice, its worker build and elk.bundled.js for browsers without workers (437 kB gzip, the same code); ELK now ships once, as the worker build, and the whole bundle is 2.86 MB. The graph canvas texts load with the graph panels (deferred area graphCanvas), so the German catalog is 183.6 kB. No limit raised.",
     "DashboardPage gets its own limit with #487 (2026-12-04): 119,000 bytes. The panel interplay and node actions brought it from 113.9 to 116.9 kB; their editor now loads on its own with its texts (area interplay), the action and graph interplay texts load with the graph panels (area graphCanvas), and the stored interplay's parser is all the first page load takes from it, which leaves 114.7 kB for the interplay's wiring in the dashboard and the panel editor (store, chip, group, checks). The German catalog stays below its limit (184.5 kB); every other chunk keeps the limit of 117,000.",
+    "Raised with #487: the language catalogs to 195 kB (owner decision of 2026-12-04), one raise for all of 0.8.4: the German one reached 185.1 kB with the calm panel errors (#492) and the panel interplay (#487, its editor texts already deferred), and the open 0.8.4 work (rights rework, graph filters and time bar, Grafana import, shared UI building blocks) adds texts that show in the navigation, Verwaltung, the panel editor and Explore. Splitting the catalogs per area stays M8 work (Performance und Tempo).",
     "Raise a limit only in the pull request that needs it, and say why there."
   ],
   "start": 290000,
-  "language": 189440,
+  "language": 199680,
   "languages": ["en", "de"],
   "lazy": ["RangePopover"],
   "chunk": 117000,
