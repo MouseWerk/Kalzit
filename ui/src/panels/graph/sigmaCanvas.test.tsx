@@ -28,6 +28,7 @@ import {
 let restore: () => void;
 let SigmaClass: typeof import("sigma").default;
 let createRenderer: typeof import("./SigmaCanvas").createRenderer;
+let countRedraws: typeof import("./SigmaCanvas").countRedraws;
 let collidingLabels: typeof import("./labelRoom").collidingLabels;
 let drawnFrame: typeof import("./labelRoom").drawnFrame;
 let keysStamp: typeof import("./labelRoom").keysStamp;
@@ -37,7 +38,7 @@ beforeAll(async () => {
   restore = installWebGLStub();
   // Sigma reads WebGL constants while its module loads, so it loads after the stand-in.
   SigmaClass = (await import("sigma")).default;
-  ({ createRenderer, SigmaCanvas } = await import("./SigmaCanvas"));
+  ({ countRedraws, createRenderer, SigmaCanvas } = await import("./SigmaCanvas"));
   ({ collidingLabels, drawnFrame, keysStamp } = await import("./labelRoom"));
 });
 
@@ -343,6 +344,68 @@ describe("labels with room, on every frame", () => {
 });
 
 describe("the stamp of what the canvas drew", () => {
+  it("counts a redraw once the frame that shows it is drawn, not when it is asked for", () => {
+    const frames: (() => void)[] = [];
+    const asked: unknown[] = [];
+    const renderer = {
+      refresh: (opts?: unknown) => {
+        asked.push(opts);
+        return renderer;
+      },
+      on: (event: string, listener: () => void) => {
+        if (event === "afterRender") frames.push(listener);
+        return renderer;
+      },
+    };
+    let count = 0;
+    const mark = countRedraws(renderer as unknown as Parameters<typeof countRedraws>[0], () => {
+      count += 1;
+    });
+    const drawFrame = () => {
+      for (const frame of frames) frame();
+    };
+    // A scheduled refresh: the reducers' output is asked for now, the labels come next frame.
+    renderer.refresh({ schedule: true });
+    expect(asked).toEqual([{ schedule: true }]);
+    expect(count).toBe(0);
+    drawFrame();
+    expect(count).toBe(1);
+    // Frames with nothing new leave the count.
+    drawFrame();
+    expect(count).toBe(1);
+    // Several changes before one frame count once; a graph event marks the same way.
+    renderer.refresh();
+    mark();
+    expect(count).toBe(1);
+    drawFrame();
+    expect(count).toBe(2);
+  });
+
+  it("keeps the count of a real renderer until its scheduled frame is drawn", async () => {
+    const view = bigView(10);
+    const live: { current: LiveProps } = {
+      current: { ratioBucket: 0, props: canvasProps(view, { current: null }) },
+    };
+    const handover = handOver(view, seedPositions(view.nodes.length), (graph) => {
+      const element = host();
+      Object.defineProperty(element, "offsetWidth", { configurable: true, value: 400 });
+      Object.defineProperty(element, "offsetHeight", { configurable: true, value: 300 });
+      return createRenderer(graph, element, live);
+    });
+    const renderer = handover.renderer;
+    let count = 0;
+    countRedraws(renderer, () => {
+      count += 1;
+    });
+    renderer.scheduleRefresh();
+    expect(count).toBe(0);
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    expect(count).toBe(1);
+    handover.cancel();
+    renderer.kill();
+  });
+
   it("changes with a node move, a visibility change, a selection, a redraw and a resize", async () => {
     let width = 400;
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
