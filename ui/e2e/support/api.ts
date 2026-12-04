@@ -1,4 +1,7 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { type APIRequestContext, type APIResponse, request } from "@playwright/test";
+import { base32Decode, step, totp } from "./totp";
 
 /** The owner the first-run test creates; every other test builds on this account. */
 export const OWNER = {
@@ -28,6 +31,56 @@ export const OWNER_CONTRAST = {
   email: "owner.contrast@kalzit.test",
   password: "owner-contrast-password-e2e",
 } as const;
+
+/**
+ * A server admin with an authenticator app, in no organization: making someone a server admin
+ * needs a server admin's second factor confirmed within 10 minutes (docs/api/access.md, "Server
+ * administration"), and the owner signs in with the password alone. The first-run setup creates
+ * it (`Api.createRoot`); `Api.root` signs it in.
+ */
+export const ROOT = {
+  name: "Root",
+  email: "root@kalzit.test",
+  password: "root-password-e2e",
+} as const;
+
+/** Where the first-run setup keeps `ROOT`'s authenticator key: the run's own folder. */
+function rootKeyFile(): string {
+  const run = process.env.KALZIT_E2E_RUN;
+  if (run === undefined || run === "") {
+    throw new Error("KALZIT_E2E_RUN is not set; run the suite through playwright.config.ts");
+  }
+  return join(run, "root-totp.key");
+}
+
+/**
+ * Sets up an authenticator app for the account signed in on `context` (its password confirmed
+ * first, as for any first factor) and confirms it in the session; answers the key.
+ */
+async function setUpFactor(context: APIRequestContext, password: string): Promise<Buffer> {
+  await json(
+    await context.post("/api/me/security/confirm/password", { data: { password } }),
+    "confirm the password",
+  );
+  const setup = await json<{ secret: string }>(
+    await context.post("/api/me/security/totp/setup", { data: {} }),
+    "authenticator app setup",
+  );
+  const secret = base32Decode(setup.secret);
+  const first = step();
+  await json(
+    await context.post("/api/me/security/totp", { data: { code: totp(secret, first) } }),
+    "authenticator app saved",
+  );
+  // Each step works once; one step ahead is accepted.
+  await json(
+    await context.post("/api/me/security/confirm", {
+      data: { method: "totp", code: totp(secret, first + 1) },
+    }),
+    "second factor confirmed",
+  );
+  return secret;
+}
 
 export function baseUrl(): string {
   const url = process.env.KALZIT_E2E_URL;
@@ -104,6 +157,78 @@ export class Api {
 
   static owner(): Promise<Api> {
     return Api.signIn(OWNER.email, OWNER.password);
+  }
+
+  /**
+   * Sets up an authenticator app for this session's account and confirms it, so the session may
+   * make server admins for the next 10 minutes (docs/api/access.md, "Server administration").
+   */
+  async setUpFactor(password: string): Promise<Buffer> {
+    return setUpFactor(this.context, password);
+  }
+
+  /** Removes the authenticator app `setUpFactor` set up, within its 10 minutes. */
+  async removeFactor(): Promise<void> {
+    const removed = await this.context.delete("/api/me/security/totp");
+    if (!removed.ok()) {
+      throw new Error(`remove the authenticator app: ${removed.status()} ${await removed.text()}`);
+    }
+  }
+
+  /**
+   * Creates `ROOT`, a server admin with an authenticator app whose key lies in the run's folder,
+   * for the tests that make server admins (`Api.root`). Needs `setUpFactor` before.
+   */
+  async createRoot(): Promise<void> {
+    await json(
+      await this.context.post("/api/admin/users", {
+        data: { name: ROOT.name, email: ROOT.email, password: ROOT.password, isServerAdmin: true },
+      }),
+      "create root",
+    );
+    const context = await request.newContext({ baseURL: baseUrl() });
+    try {
+      await json(
+        await context.post("/api/auth/login", {
+          data: { email: ROOT.email, password: ROOT.password },
+        }),
+        "sign in as root",
+      );
+      const secret = await setUpFactor(context, ROOT.password);
+      writeFileSync(rootKeyFile(), secret.toString("hex"));
+    } finally {
+      await context.dispose();
+    }
+  }
+
+  /**
+   * `ROOT` signed in with its authenticator app, so the session counts as confirmed for 10
+   * minutes. Each step's code works once per account: a code another run used meanwhile is
+   * refused, and the sign-in takes the next step's.
+   */
+  static async root(): Promise<APIRequestContext> {
+    const secret = Buffer.from(readFileSync(rootKeyFile(), "utf8").trim(), "hex");
+    const context = await request.newContext({ baseURL: baseUrl() });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await json(
+        await context.post("/api/auth/login", {
+          data: { email: ROOT.email, password: ROOT.password },
+        }),
+        "sign in as root",
+      );
+      const now = step();
+      const answer = await context.post("/api/auth/second-factor", {
+        data: { method: "totp", code: totp(secret, now) },
+      });
+      if (answer.ok()) {
+        return context;
+      }
+      while (step() === now) {
+        await new Promise((done) => setTimeout(done, 500));
+      }
+    }
+    await context.dispose();
+    throw new Error("root could not sign in with its authenticator app");
   }
 
   async dispose(): Promise<void> {

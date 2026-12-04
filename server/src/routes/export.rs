@@ -672,7 +672,7 @@ impl Pending {
         if tests::audit_fails(&self.ctx.org_id) && action == "data.exported" {
             return Err(ApiError::internal("export", "the audit entry could not be written"));
         }
-        tokio::spawn(async move {
+        tokio::spawn(crate::audit::carry(async move {
             record(
                 &self.state,
                 &self.ctx,
@@ -682,7 +682,7 @@ impl Pending {
                 Value::Object(self.summary),
             )
             .await
-        })
+        }))
         .await
         .map_err(|e| ApiError::internal("export", e))?
     }
@@ -798,7 +798,7 @@ fn attachment(file: Spooled, pending: Pending, title: &str) -> Response {
     let (tx, rx) = mpsc::channel::<Msg>(QUEUED_CHUNKS);
     let kind = file.kind;
     let limits = *pending.state.export_limits.read_or_recover();
-    tokio::spawn(send_file(file, tx, pending, limits));
+    tokio::spawn(crate::audit::carry(send_file(file, tx, pending, limits)));
     body_of(rx, kind.content_type, &name)
 }
 

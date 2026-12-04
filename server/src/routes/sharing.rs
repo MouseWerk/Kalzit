@@ -884,6 +884,8 @@ async fn panel_answer(
     let owner = format!("public:{}", row.org_id);
     let started = std::time::Instant::now();
     let run = run_stored_panel(state, &link.ctx, &link.model, &panel.panel, req, AllRights::Query);
+    // A creator who reaches the organization as server admin: what the run writes is marked so.
+    let run = crate::audit::as_server_admin_if(link.ctx.via_server_admin(), run);
     let response = match crate::datasources::with_slot_owner(owner, run).await {
         Ok(response) => response,
         // A busy server says nothing about the link and may be asked again.

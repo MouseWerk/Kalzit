@@ -108,6 +108,8 @@ fn context(identity: &Identity, org_id: &str, now: i64) -> OrgCtx {
         role: KIND.to_string(),
         permissions: PERMISSIONS.into_iter().collect::<BTreeSet<_>>(),
         at_ms: now,
+        via: crate::authz::AccessVia::Member,
+        member: true,
     }
 }
 

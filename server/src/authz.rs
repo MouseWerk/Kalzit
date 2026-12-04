@@ -67,6 +67,10 @@ permissions! {
     SettingsWrite => "settings:write",
     ProvisioningRead => "provisioning:read",
     ProvisioningWrite => "provisioning:write",
+    // API tokens of service accounts change rights (members, roles, teams, invitations, grants)
+    // only with this; people do not need it (docs/api/access.md, "API tokens and
+    // `rights:automate`").
+    RightsAutomate => "rights:automate",
     OrgWrite => "org:write",
     OrgDelete => "org:delete",
 }
@@ -161,6 +165,9 @@ impl BuiltinRole {
             set.extend(admin_extra);
         }
         if self == Self::Owner {
+            // Not for admins: an admin role on a service account would let its tokens hand out
+            // rights. Owners give it to a custom role on purpose.
+            set.insert(RightsAutomate);
             set.insert(OrgDelete);
         }
         set
@@ -179,18 +186,53 @@ pub enum Access {
     Org(Permission),
 }
 
+/// How the caller reached the organization (docs/api/access.md, "Server admins in every
+/// organization").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AccessVia {
+    /// Their membership: their role and their teams' roles.
+    Member,
+    /// The server-admin flag of their account, with every permission and no membership row. Only
+    /// for sessions of people, never for API tokens or service accounts.
+    ServerAdmin,
+}
+
 /// The caller of an organization-scoped route, inserted by the access layer.
 #[derive(Clone, Debug)]
 pub struct OrgCtx {
     pub user: SessionUser,
     pub org_id: String,
+    /// The member's role; `owner` for server-admin reach (`via`).
     pub role: String,
     pub permissions: BTreeSet<Permission>,
     /// When the request arrived (the app's clock), for audit entries written while checking access.
     pub at_ms: i64,
+    pub via: AccessVia,
+    /// Whether the caller is a member of the organization; a server admin may be one or not.
+    pub member: bool,
 }
 
 impl OrgCtx {
+    /// A server admin's reach into `org_id`: every permission of the catalog, as the owner role,
+    /// with no membership behind it. `member` says whether they are also a member there.
+    pub fn server_admin(user: SessionUser, org_id: String, at_ms: i64, member: bool) -> Self {
+        OrgCtx {
+            user,
+            org_id,
+            role: BuiltinRole::Owner.as_str().to_string(),
+            permissions: Permission::ALL.iter().copied().collect(),
+            at_ms,
+            via: AccessVia::ServerAdmin,
+            member,
+        }
+    }
+
+    /// Whether the request runs through server-admin reach.
+    pub fn via_server_admin(&self) -> bool {
+        self.via == AccessVia::ServerAdmin
+    }
+
     pub fn check(&self, permission: Permission) -> ApiResult<()> {
         if self.permissions.contains(&permission) {
             Ok(())
@@ -384,6 +426,9 @@ pub enum GrantSource {
     /// Membership in the team that owns the resource or a folder above it.
     #[serde(rename_all = "camelCase")]
     TeamOwner { team_id: String, team_name: String },
+    /// The caller's server-admin flag: every permission in every organization. `needed` is false
+    /// when their membership gives the permission anyway.
+    ServerAdmin { needed: bool },
     /// A grant on the resource or, for folders, on a folder above it.
     #[serde(rename_all = "camelCase")]
     Grant {
@@ -1163,7 +1208,44 @@ pub async fn explain(
     permission: Permission,
     resource: Option<Resource<'_>>,
 ) -> ApiResult<Vec<GrantSource>> {
-    let roles = role_sources(db, &ctx.user.id, &ctx.org_id, &ctx.role).await?;
+    let mut out = explain_member(db, ctx, permission, resource).await?;
+    // Server-admin reach holds every permission: the only source without a membership, otherwise
+    // the last one, saying whether it was needed.
+    if ctx.via_server_admin() {
+        let needed = out.is_empty();
+        out.push(GrantSource::ServerAdmin { needed });
+    }
+    Ok(out)
+}
+
+/// `explain` from the membership alone: role, team roles, grants and team ownership. Nothing
+/// for a server admin who is no member.
+async fn explain_member(
+    db: &sqlx::AnyPool,
+    ctx: &OrgCtx,
+    permission: Permission,
+    resource: Option<Resource<'_>>,
+) -> ApiResult<Vec<GrantSource>> {
+    // Under server-admin reach `ctx.role` is `owner`; the membership's own role decides here.
+    let role = if ctx.via_server_admin() {
+        let row: Option<(String,)> = sqlx::query_as("SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2")
+            .bind(&ctx.org_id)
+            .bind(&ctx.user.id)
+            .fetch_optional(db)
+            .await?;
+        row.map(|(r,)| r)
+    } else {
+        Some(ctx.role.clone())
+    };
+    if let (None, Some(resource)) = (&role, resource) {
+        // Still `not_found` for a resource out of reach, as in `check_resource`.
+        let facts = resource_facts(db, ctx, resource).await?;
+        if permissions_on(&ctx.permissions, resource.resource_type(), &facts).is_none() {
+            return Err(ApiError::not_found());
+        }
+    }
+    let Some(role) = role else { return Ok(Vec::new()) };
+    let roles = role_sources(db, &ctx.user.id, &ctx.org_id, &role).await?;
     let from_roles = roles.into_iter().filter(|(_, p)| p.contains(&permission)).map(|(source, _)| source);
     let Some(resource) = resource else { return Ok(from_roles.collect()) };
     let facts = resource_facts(db, ctx, resource).await?;
@@ -1402,13 +1484,14 @@ mod tests {
                 "analyses:read analyses:write data:export annotations:write alerts:read alerts:write alerts:contacts ",
                 "reports:read reports:write teams:read teams:write teams:members ",
                 "users:read users:invite users:write roles:read roles:write serviceaccounts:write audit:read ",
-                "plugins:configure settings:read settings:write provisioning:read provisioning:write org:write org:delete"
+                "plugins:configure settings:read settings:write provisioning:read provisioning:write rights:automate ",
+                "org:write org:delete"
             )
         );
         assert_eq!(BuiltinRole::Owner.permissions().len(), Permission::ALL.len());
         let admin_missing: Vec<_> =
             Permission::ALL.iter().filter(|p| !BuiltinRole::Admin.permissions().contains(p)).collect();
-        assert_eq!(admin_missing, [&Permission::OrgDelete]);
+        assert_eq!(admin_missing, [&Permission::RightsAutomate, &Permission::OrgDelete]);
     }
 
     #[test]
@@ -1434,6 +1517,8 @@ mod resource_tests {
             role: role.into(),
             permissions,
             at_ms: 0,
+            via: crate::authz::AccessVia::Member,
+            member: true,
         }
     }
 

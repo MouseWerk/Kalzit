@@ -64,16 +64,23 @@ interface Member {
   email: string;
   name: string;
   role: string;      // role key
+  roleName: string;  // a custom role's name, the key of a built-in one
   joinedAt: number;
-  joinedBy: "invitation" | "creator" | "scim_owned" | "mapping" | "direct" | "legacy";
+  // The fields up to serverAdmin only for callers with users:write.
+  secondFactor?: SecondFactorSummary;
+  idpManaged?: boolean;
+  joinedBy?: "invitation" | "creator" | "scim_owned" | "mapping" | "direct" | "server_admin" | "legacy";
+  serverAdmin?: boolean;           // a server admin, who reaches the organization without it
   signInProvider: string | null;   // the provider or directory last signed in through
   lastActiveAt: number | null;     // the last request of any of the member's sessions
   teams: string[];                 // team names in this organization (the list only; else [])
 }
 ```
 
-`signInProvider` and `lastActiveAt` are `null` for callers without `users:write`: activity is
-server-wide, so only those who manage members see it.
+The list is read-only for editors (`users:read`): name, address, role and teams. Second factor,
+origin, group mapping and server-admin flag are left out for callers without `users:write`, and
+`signInProvider` and `lastActiveAt` are `null`: activity is server-wide, so only those who manage
+members see it.
 
 `joinedBy` (`org_members.joined_by`) records how the person joined: `invitation` (they accepted
 an invitation), `creator` (they set up Kalzit with this organization, or a server admin made the
@@ -102,7 +109,9 @@ its `scim_owned` memberships become `direct`.
 **`POST`** `{ "email": string, "role": string }` adds an existing account that belongs to no
 organization yet (any case and surrounding spaces in the email are fine). A person who already
 belongs to an organization joins another one only by accepting an invitation
-(docs/api/mail.md, "Invitations"), so the person decides. The new membership is `direct`: this
+(docs/api/mail.md, "Invitations"), so the person decides. A server admin working through
+server-admin reach ("Server admins in every organization") also adds people who belong to other
+organizations; that membership is `server_admin`. The new membership is otherwise `direct`: this
 organization's sign-in rules apply to it on entering the organization, not at the sign-in. The
 account's row is locked before the
 organization's, as on every way of joining, so two organizations cannot add one account at the
@@ -209,8 +218,10 @@ values in force now) or `404`, and is audited as `org.sign_in_rules_reset`
 Only that organization is refused. The person's other organizations, their account (`/me`),
 the setup of a second factor (`/me/security/...`), leaving the organization ("Leaving an
 organization") and signing out stay open; the UI shows a page that explains the rule and offers
-the setup or the sign-in through a provider. Server admins are members like everyone else here;
-server administration (`/admin/...`) answers to the server's rules alone. API tokens of service
+the setup or the sign-in through a provider. A server admin who is a member is bound by these
+rules as a member; their server-admin reach needs a second factor proved in the session instead
+("Server admins in every organization"). Server administration (`/admin/...`) answers to the
+server's rules alone. API tokens of service
 accounts are not gated by an organization's sign-in rules: they have no session and no second
 factor, and they never sign in with a password; limit them with their role, expiry and allowed
 addresses ("Service accounts"), and they can never change these rules. Each session records how it was established (`password`, `break_glass`,
@@ -230,6 +241,8 @@ interface Team {
   roles: string[];      // role keys, sorted; never "owner"
   memberCount: number;
   createdAt: number;
+  admins: { userId: string; name: string }[];   // the team's admins (role "maintainer")
+  callerRole: "member" | "maintainer" | null;   // the caller's own role in the team
 }
 
 interface TeamMember {
@@ -248,12 +261,15 @@ interface TeamMember {
 | `GET /orgs/{orgId}/teams/{teamId}` | `teams:read` | `200 Team` |
 | `PATCH /orgs/{orgId}/teams/{teamId}` | `teams:write` | `200 Team` |
 | `DELETE /orgs/{orgId}/teams/{teamId}` | `teams:write` | `204` |
-| `GET /orgs/{orgId}/teams/{teamId}/members` | `teams:read` | `200 Page<TeamMember>` |
+| `GET /orgs/{orgId}/teams/{teamId}/members` | `teams:read`, and `users:read` or a member of the team | `200 Page<TeamMember>` |
 | `PUT /orgs/{orgId}/teams/{teamId}/members/{userId}` | `teams:members` or maintainer of the team | `200 TeamMember` |
 | `DELETE /orgs/{orgId}/teams/{teamId}/members/{userId}` | `teams:members` or maintainer of the team | `204` |
 | `PUT /orgs/{orgId}/teams/{teamId}/roles` | `teams:write` | `200 Team` |
 
-An unknown team id (or one of another organization) is `404` on every team route.
+An unknown team id (or one of another organization) is `404` on every team route. Viewers read
+the teams, their roles and admins; a team's member list (with addresses) only those who read the
+members (`users:read`) or belong to the team (`403` otherwise). The team role `maintainer` is
+shown as "Team-Admin".
 
 **`POST`** and **`PATCH`** `{ "name": string }` (trimmed, 1 to 100 characters, no control
 characters). Errors: `validation` `name`, `409 conflict` `name` (name taken in the organization,
@@ -554,7 +570,7 @@ resource, or it does not exist).
 ## Server administration
 
 Every `/admin/...` route needs a server admin. Server admins are not members of every
-organization.
+organization, but reach every one ("Server admins in every organization").
 
 ```ts
 interface AdminUser {
@@ -600,6 +616,67 @@ its owner. Errors: `validation` `name`, `validation` `ownerUserId` (no such acco
 
 **`PATCH /admin/orgs/{orgId}`** `{ "name" }`. Errors: `404`, `validation` `name`. Audit
 `org.renamed`.
+
+Granting and revoking the server-admin flag (`POST /admin/users` with `isServerAdmin`, `PATCH
+/admin/users/{userId}`) are audited on their own as `user.server_admin_granted` and
+`user.server_admin_revoked`, not as a field of `user.updated`.
+
+Creating a server admin, giving or taking the flag and setting a password need the admin's
+second factor confirmed in the session within the last 10 minutes (`POST /me/security/confirm`),
+so a stolen session cannot make a server admin of its own: `403 confirmation_required`, reason
+`server_admin.fresh_confirmation`, param `maxAgeMinutes`. An admin without a second factor sets
+one up first (`403 forbidden`, reason `second_factor.admin_needs_factor`, param `setupPath`).
+Resetting another person's second factor needs the admin's own factor confirmed within 5 minutes
+(plain `403 confirmation_required`, see "Second factor"). The flag is checked again in the
+saving transaction: a request that did not confirm because the flag was not going to change is
+refused when it changed meanwhile.
+
+### Server admins in every organization
+
+A server admin works in every organization with full access without joining it. The reach comes
+from the account's server-admin flag, read on every request; nobody in the organization can take
+it away, and it shows in no member list.
+
+- **Who reaches.** Only sessions of people. API tokens never do (they act in their service
+  account's organization only), and service accounts are never server admins, whatever their
+  account row says. A server admin who is an owner there works with their membership while the
+  organization's sign-in rules let the session in; one who is a member below owner, or whom the
+  rules refuse, works through the reach, so a weak membership never gives them less. Until the
+  session proved its second factor such a member keeps their membership; a route it does not
+  cover then answers with the reach's refusal below. Work they started there (reports, public
+  links, snapshots) runs the same way.
+- **What it gives.** The caller is the role `owner` with every permission. `GET /orgs/{orgId}`
+  answers `via: "serverAdmin"` and `member: false` (or `true` for a member whose membership did
+  not suffice); everyone else gets `via: "member"`. `GET /me` lists up to three organizations the
+  server admin opened this way and is no member of (`serverAdminOrgs: [{ id, name, openedAt }]`,
+  newest first; empty for everyone else).
+- **Second factor.** The reach needs a second factor proved in the session: at the sign-in, or
+  confirmed since (`POST /me/security/confirm`). Without one: `403
+  server_admin_second_factor_required` (reason `server_admin.set_up_second_factor`, params
+  `orgId`, `setupPath`) when the account has none, `403 server_admin_confirm_required` (reason
+  `server_admin.confirm_second_factor`) when it has one. A change of rights (members, roles,
+  teams, grants, invitations, service accounts) through the reach needs a confirmation of at most
+  10 minutes: `403 confirmation_required`, reason `server_admin.fresh_confirmation`, param
+  `maxAgeMinutes: 10`.
+- **Audit.** Every entry written through the reach goes into the organization's log with
+  `viaServerAdmin: true` (also in its summary). Opening the organization is recorded once per
+  session as `org.server_admin_access` (`{ "orgId", "member" }`), later activity at most every 10
+  minutes as `org.server_admin_read`, also when the organization is opened outside its own
+  routes (the live channel, the start dashboard in `GET /me/preferences`). Work a request starts
+  in a task of its own (AI calls and chats, exports) and work running with a server admin's reach
+  (reports, public links) is marked the same way. The audit list and export filter on it with
+  `viaServerAdmin=true|false`; the CSV has a `viaServerAdmin` column.
+- **Work that runs on.** Reports, public links and snapshots a server admin made in an
+  organization they are no member of keep running while the account is an enabled server admin,
+  and are suspended like any other when it loses the flag or is disabled.
+- **Group mappings and SCIM** never change or end a server admin's memberships.
+
+### API tokens and `rights:automate`
+
+The routes that change rights (members, roles, teams' members and roles, team deletion, grants,
+invitations) refuse API tokens unless the token's service account holds `rights:automate`: `403
+forbidden`, reason `token.rights_automate`. The owner role has it; custom roles may be given it by
+an owner. Service accounts and the SCIM token stay for people only (`token.not_for_this_route`).
 
 ## Administration overview
 
@@ -1327,6 +1404,16 @@ routes (docs/api/datasources.md, "Reasons"); the UI translates them. The request
 | `members.invite_instead` | `409 conflict` | adding an address that cannot be added directly (no account has it, it belongs to another organization, or it is unconfirmed; the answer does not say which): invite the person instead |
 | `members.last_owner` | `409 conflict` | the last owner of an organization leaving it |
 
+### Server-admin reach
+
+See "Server admins in every organization".
+
+| Reason | Code | When |
+|---|---|---|
+| `server_admin.set_up_second_factor` | `403 server_admin_second_factor_required` | a server admin without a second factor opens an organization through the reach; `params.orgId`, `params.setupPath` |
+| `server_admin.confirm_second_factor` | `403 server_admin_confirm_required` | a server admin whose session proved no second factor opens an organization through the reach; `params.orgId` |
+| `server_admin.fresh_confirmation` | `403 confirmation_required` | a change of rights through the reach without a confirmation of at most 10 minutes; `params.maxAgeMinutes` |
+
 ### Second factor
 
 | Reason | Code | When |
@@ -1351,7 +1438,7 @@ routes (docs/api/datasources.md, "Reasons"); the UI translates them. The request
 | `passkey_sign_in.busy` | `429 rate_limited` | too many new passkey dialogs from this address; the page falls back to the password |
 | `passkey_sign_in.expired` | `401 invalid_credentials` | no started passkey dialog for this answer, or it ended |
 | `passkey_sign_in.refused` | `401 invalid_credentials` | the passkey signs no one in (one answer for every reason) |
-| `second_factor.admin_needs_factor` | `403 forbidden` | a reset by an admin without a second factor of their own |
+| `second_factor.admin_needs_factor` | `403 forbidden` | a reset, a server-admin flag given or taken, a server admin created or a password set by an admin without a second factor of their own |
 | `second_factor.reset_self` | `403 forbidden` | an admin's reset of their own second factor |
 | `second_factor.reset_needs_server_admin` | `403 forbidden` | the account belongs to another organization or is a server admin |
 | `second_factor.org_required` | `403 org_second_factor_required` | the organization requires a second factor of this member and the session proved none; `params.orgId` |
@@ -1398,3 +1485,4 @@ The routes of docs/api/mail.md, "Self-registration".
 | `token.ip_too_many` | `max` | `422 validation` on `allowedIps`: more than `max` entries |
 | `token.not_for_this_route` | | `403 forbidden`: API tokens cannot manage service accounts or tokens, nor change an organization's sign-in rules (`security.two_factor_required`, `security.two_factor_methods`, `signin.local_password`) |
 | `token.org_routes_only` | | `403 forbidden`: an API token was sent to a route outside its organization |
+| `token.rights_automate` | | `403 forbidden`: an API token changes members, roles, teams, invitations or grants while its service account does not hold `rights:automate` |

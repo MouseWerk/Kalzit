@@ -580,6 +580,8 @@ fn feed_ctx(state: &AppState, org_id: &str) -> OrgCtx {
         role: String::new(),
         permissions: BTreeSet::new(),
         at_ms: state.clock.now_ms(),
+        via: crate::authz::AccessVia::Member,
+        member: true,
     }
 }
 
