@@ -821,16 +821,44 @@
     padding: var(--space-panel) var(--space-3) var(--space-3);
   }
 
+  /* The resize grip: a generous corner to grab, drawn as three short diagonal ridges that sit
+     inside the panel's round corner. Quiet at rest, clearer on hover or when the panel is
+     selected; neutral colours only. Shift with the arrow keys on the arrange handle resizes too. */
   .panel-card__resize {
     position: absolute;
     inset-block-end: 0;
     inset-inline-end: 0;
-    width: var(--space-3);
-    height: var(--space-3);
-    border-right: var(--border-width) solid var(--border-strong);
-    border-bottom: var(--border-width) solid var(--border-strong);
+    width: var(--space-6);
+    height: var(--space-6);
+    color: var(--border);
     cursor: nwse-resize;
     touch-action: none;
+  }
+
+  .panel-card__resize::after {
+    content: "";
+    position: absolute;
+    inset-block-end: calc(var(--space-1) + var(--space-half));
+    inset-inline-end: calc(var(--space-1) + var(--space-half));
+    width: var(--icon-size-small);
+    height: var(--icon-size-small);
+    background: repeating-linear-gradient(
+      135deg,
+      transparent 0 calc(var(--space-1) - var(--border-width)),
+      currentColor calc(var(--space-1) - var(--border-width)) var(--space-1)
+    );
+    clip-path: polygon(100% 0, 100% 100%, 0 100%);
+    transition: color var(--duration-fast) ease;
+  }
+
+  .panel-card:hover .panel-card__resize,
+  .panel-card.panel-card--selected .panel-card__resize {
+    color: var(--text-muted);
+  }
+
+  .panel-card .panel-card__resize:hover,
+  .panel-card.panel-card--resizing .panel-card__resize {
+    color: var(--text);
   }
 
   /* A transparent panel: no surface and no border, straight on the dashboard. */
