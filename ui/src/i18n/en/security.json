@@ -158,7 +158,6 @@
   "security.dialog.passkeyCreate": "Create",
   "security.dialog.lastTitle": "Remove the last method?",
   "security.dialog.lastText": "“{name}” is your last method for the second factor. A second factor is required for your account; set up another one first.",
-  "security.dialog.lastRemove": "Remove",
   "security.dialog.removeTitle": "Remove {name}?",
   "security.dialog.removeText": "You can set it up again later.",
   "security.dialog.removeConfirm": "Confirm and remove",

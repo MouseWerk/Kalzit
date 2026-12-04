@@ -158,7 +158,6 @@
   "security.dialog.passkeyCreate": "Erstellen",
   "security.dialog.lastTitle": "Letzte Methode entfernen?",
   "security.dialog.lastText": "„{name}“ ist deine letzte Methode für den zweiten Faktor. Für dein Konto ist einer Pflicht; richte zuerst eine andere ein.",
-  "security.dialog.lastRemove": "Entfernen",
   "security.dialog.removeTitle": "{name} entfernen?",
   "security.dialog.removeText": "Du kannst sie später wieder einrichten.",
   "security.dialog.removeConfirm": "Bestätigen und entfernen",
