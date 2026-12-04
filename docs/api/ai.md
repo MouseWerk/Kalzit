@@ -359,7 +359,9 @@ audit as `ai.called` with `purpose` and `promptVersion`) with the caller's right
   before anything runs; its `name` and `datasourceId` are named only to someone who may read the
   source, so a viewer of a panel learns only that one of its sources is closed. The results go
   through `ai::redact` (excluded values replaced, cut to `ai.max_rows_to_model`), with the panel's
-  title, the queries and the time range.
+  title, the queries and the time range. A failed query of a source the caller may not read or
+  query reaches neither the answer nor the model with its source's text: `the query failed` and a
+  `requestId`, as in docs/api/datasources.md; the chat's `run_panel` tool does the same.
 - A panel is summarized as it shows its data: its enabled steps (transformations) run on the
   server as for its export, and queries it hides are left out (a hidden one a step reads goes in
   only through that step's result). A frame the steps made may combine sources, so it is redacted

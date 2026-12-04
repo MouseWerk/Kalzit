@@ -729,7 +729,7 @@ pub async fn stream(
     let state = state.clone();
     let caller = caller.clone();
     let request = request.clone();
-    tokio::spawn(async move {
+    tokio::spawn(crate::audit::carry(async move {
         let _stop = call.clone().drop_guard();
         let input_estimate = estimate_tokens(request_chars(&request));
         let mut reported: Option<Usage> = None;
@@ -793,7 +793,7 @@ pub async fn stream(
         // The place is given back only after the call is settled and audited.
         finish(&state, &caller, &admitted, used, &result).await;
         drop(admitted);
-    });
+    }));
     match started_rx.await {
         Ok(Ok(())) => {}
         Ok(Err(e)) => return Err(e),

@@ -88,11 +88,14 @@ test("an admin connects a provider and turns AI on; Explore explains a query and
   const name = unique("Kim KI");
   const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@kalzit.test`;
   const password = `pw-${Math.random().toString(36).slice(2)}-e2e`;
-  const user = await owner.context.post("/api/admin/users", {
+  // Making a server admin takes a server admin's confirmed second factor (`ROOT`).
+  const root = await Api.root();
+  const user = await root.post("/api/admin/users", {
     data: { name, email, password, isServerAdmin: true },
   });
   expect(user.ok(), await user.text()).toBe(true);
   const userId = ((await user.json()) as { id: string }).id;
+  await root.dispose();
   const org = await owner.context.post("/api/admin/orgs", {
     data: { name: unique("KI Labor"), ownerUserId: userId },
   });

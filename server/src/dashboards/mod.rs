@@ -186,6 +186,8 @@ mod tests {
             role: "custom".into(),
             permissions: permissions.iter().copied().collect(),
             at_ms: 0,
+            via: crate::authz::AccessVia::Member,
+            member: true,
         }
     }
 

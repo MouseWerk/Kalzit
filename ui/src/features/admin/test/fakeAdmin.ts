@@ -193,6 +193,7 @@ const ALL_PERMISSIONS = [
   "settings:write",
   "provisioning:read",
   "provisioning:write",
+  "rights:automate",
   "org:write",
   "org:delete",
 ];
@@ -212,7 +213,9 @@ const EDITOR = [
   "users:read",
 ];
 const OWNER = ALL_PERMISSIONS;
-const ADMIN = ALL_PERMISSIONS.filter((permission) => permission !== "org:delete");
+const ADMIN = ALL_PERMISSIONS.filter(
+  (permission) => permission !== "org:delete" && permission !== "rights:automate",
+);
 
 function builtInRole(id: string, permissions: string[]): WireRole {
   return { id, name: id, description: "", builtin: true, permissions, createdAt: null };

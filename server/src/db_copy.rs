@@ -36,7 +36,7 @@ pub const TABLES: &[&str] = &[
     "server_secrets", "server_settings", "setup_lock", "sort_key_state", "sso_providers", "sso_sign_ins",
     "users", "ai_chats", "ai_providers", "ai_usage", "datasources", "email_confirmations",
     "ldap_deactivations", "ldap_sync_runs", "org_members", "org_settings", "password_resets", "playlists",
-    "plugin_org_blocks", "resource_grants", "restricted_tombstones", "roles", "scim_groups", "scim_managed",
+    "plugin_org_blocks", "resource_grants", "server_admin_visits", "restricted_tombstones", "roles", "scim_groups", "scim_managed",
     "scim_orgs", "scim_users", "second_factor_lockouts", "service_accounts", "sessions",
     "sign_in_challenges", "sso_identities", "sso_managed", "sso_pending_mappings", "sso_provider_secrets",
     "team_contexts", "teams", "usage_dashboard_views", "usage_panel_runs", "usage_source_queries",

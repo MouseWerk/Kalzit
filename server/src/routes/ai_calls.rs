@@ -378,7 +378,9 @@ async fn summarize_run(state: &AppState, ctx: &OrgCtx, caller: &Caller, run: Sum
     let order: Vec<String> = run.items.iter().map(|i| i.ref_id.clone()).collect();
     let queries: BTreeMap<String, (String, Value)> =
         run.items.iter().map(|i| (i.ref_id.clone(), (i.datasource_id.clone(), i.query.clone()))).collect();
-    let QueryResponse { mut results, .. } = run_queries_with(
+    let sources: BTreeMap<String, String> =
+        run.items.iter().map(|i| (i.ref_id.clone(), i.datasource_id.clone())).collect();
+    let mut response = run_queries_with(
         state,
         ctx,
         run.items,
@@ -389,6 +391,10 @@ async fn summarize_run(state: &AppState, ctx: &OrgCtx, caller: &Caller, run: Sum
         run.identifiers.as_ref(),
     )
     .await;
+    // A panel's reader may not read every source: a failure keeps the source's own words only for
+    // people who may read or query it, as on the panel route (`query::for_reader`).
+    super::query::withhold_unreadable(state, ctx, &mut response, &sources).await?;
+    let QueryResponse { mut results, .. } = response;
     // What the summary reads: (name, the query it is the result of, the result).
     let mut shown: Vec<(String, Option<String>, QueryResult)> = Vec::new();
     let mut first_error = None;

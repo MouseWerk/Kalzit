@@ -407,6 +407,11 @@ async fn search_names_only_what_the_caller_may_open(t: TestApp) {
     // Another organization's content never appears, and its search is not reachable.
     let (foreign_org, _) = t.foreign_org_with("Umsatz Fremd").await;
     assert!(hit(&t.search("q=umsatz", &t.owner).await, "Umsatz Fremd").is_none());
+    // The setup's owner is a server admin, whose reach waits for a second factor
+    // (tests/server_admin_reach.rs); without the flag the organization is unknown.
+    let r = t.get(&format!("/orgs/{foreign_org}/search?q=umsatz"), &t.owner).await;
+    assert_eq!((r.status, r.code()), (StatusCode::FORBIDDEN, "server_admin_second_factor_required"), "{}", r.body);
+    sqlx::query("UPDATE users SET is_server_admin = 0").execute(&t.state.db).await.unwrap();
     let r = t.get(&format!("/orgs/{foreign_org}/search?q=umsatz"), &t.owner).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 

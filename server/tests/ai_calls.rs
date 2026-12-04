@@ -543,6 +543,51 @@ async fn a_panel_summary_reads_the_result_after_its_steps_without_hidden_queries
     t.finish().await;
 }
 
+/// A panel summary that fails on a query answers the source's own error text only to someone who
+/// may read or query the source, with and without the panel's steps.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_panel_summary_keeps_the_source_error_for_who_may_read_the_source() {
+    let t = test_app().await;
+    let (owner, org) = t.setup().await;
+    let viewer = t.member(&owner, &org, "vera@example.de", "viewer").await;
+    let ds = t.source(&owner, &org).await;
+    let mock = mock().await;
+    t.enable(&owner, &mock).await;
+    t.ack(&org, &viewer).await;
+    t.ack(&org, &owner).await;
+    t.open_source(&org, &ds, &[], &owner).await;
+    let target = json!([{ "refId": "A", "datasourceId": ds, "query": { "sql": "SELECT name FROM geheim_tabelle" } }]);
+    let model = json!({
+        "schemaVersion": SCHEMA_VERSION,
+        "title": "Fehler",
+        "timeRange": { "from": "now-6h", "to": "now" },
+        "panels": [
+            { "id": "plain", "type": "table", "title": "Ohne Schritte", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+              "targets": target },
+            { "id": "stepped", "type": "table", "title": "Mit Schritt", "grid": { "x": 0, "y": 8, "w": 12, "h": 8 },
+              "targets": target,
+              "transformations": [
+                  { "id": "1", "type": "calculate", "frame": "A", "name": "Doppelt", "expression": "1 * 2" }
+              ] }
+        ]
+    });
+    let r = t.post(&format!("/api/orgs/{org}/dashboards"), json!({ "folderId": null, "model": model }), &owner).await;
+    assert!(r.status.is_success(), "{}", r.body);
+    let dashboard = r.body["id"].as_str().unwrap().to_string();
+    for panel in ["plain", "stepped"] {
+        let path = format!("/api/orgs/{org}/dashboards/{dashboard}/panels/{panel}/ai/summarize");
+        let full = t.post(&path, json!({ "timeRange": range() }), &owner).await;
+        assert!(full.text.contains("geheim_tabelle"), "{panel}: {}", full.text);
+        let r = t.post(&path, json!({ "timeRange": range() }), &viewer).await;
+        assert_eq!((r.status, &r.body["error"]["code"]), (full.status, &full.body["error"]["code"]), "{}", r.text);
+        assert_eq!(r.body["error"]["message"], "the query failed", "{panel}: {}", r.text);
+        assert!(!r.body["error"]["requestId"].as_str().unwrap_or("").is_empty(), "{panel}: {}", r.text);
+        assert!(!r.text.contains("geheim"), "{panel}: {}", r.text);
+    }
+    assert_eq!(mock.requests(), 0, "nothing reached the model");
+    t.finish().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_panel_summary_runs_within_the_panels_query_options() {
     let t = test_app().await;

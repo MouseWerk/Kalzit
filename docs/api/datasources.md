@@ -2495,6 +2495,27 @@ with one outcome per stored target of the panel (empty `results` for a panel wit
 with `cursors`, only the targets they name run, each continuing its set.
 Per-target errors are as for free queries, including `query_rejected` for a stored statement that
 is not a single read-only `SELECT`.
+A data source's own error text (`message`, `reason`, `params`) reaches only callers with
+`datasources:read` or `datasources:query` on that source (role or grant); everyone else gets the
+same `code` with the message `the query failed`, no reason, and a `requestId` under which the
+server log keeps the original. Kalzit's own refusals of what the caller sent stay as they are,
+never with `datasource_error`: reasons `<kind>.cursor…` (any reason whose part after the kind
+starts with `cursor`), `<kind>.filter_…` and `<kind>.variable_…`, and `distribution.…`. Withheld
+like a source's words, as they tell something of the source: `<kind>.filter_key` and
+`<kind>.filter_value` (whether a column exists and what type it has: ad hoc filter keys are typed
+freely, viewers are offered no keys from the schema), `gsql.variable_text`,
+`sql.variable_name_invalid`, `mongodb.variable_name_invalid`, `redis.variable_name_invalid` and
+`sql.variable_format_unknown` (they repeat parts of the stored query).
+
+The same rule holds wherever reading a dashboard or saved analysis runs its stored queries: a
+whole-request `variables.all_options_failed` (on the variable's source), `POST
+/analyses/{analysisId}/query`, the options of a query variable (below, on the variable's source)
+and the preview of one that fills in another variable's "All", annotation queries, field
+distributions of stored queries (panel and analysis), the choices of a template parameter, live
+panel subscriptions (docs/api/live.md), the panel export, snapshot creation (a failed "All"), and
+AI summaries and the chat's panel tool (docs/api/ai.md). Report runs keep the code and the log id
+only, never the source's text, since their recipients, run history and failure mail need no
+rights on the source.
 
 ### Variable options: `POST /orgs/{orgId}/dashboards/{dashboardId}/variables/{name}/options`
 
@@ -2662,7 +2683,9 @@ browser-side export would need the data in the browser first and could not be re
   `PanelExportRequest` (`timeRange`, `intervalMs`, `maxDataPoints`, `variables`, `format`,
   `language`, `frame`, `timeZone`, `weekStart`): the panel's stored queries and stored steps, with
   the rules of the panel query route (`dashboards:read` on the dashboard, variables checked
-  against it). Named after the panel's title, or the dashboard's.
+  against it). Named after the panel's title, or the dashboard's. A failing query's error keeps
+  the source's own text only for callers who may read or query that source, as on the panel
+  query route ("Panel" above).
 - `timeZone` (an IANA name such as `Europe/Berlin`) and `weekStart` (`monday`, `sunday` or
   `saturday`) are the calendar calculated fields read times in, so the file shows what the panel
   shows: the UI sends the dashboard's zone and week start, else the viewer's. Absent: UTC and

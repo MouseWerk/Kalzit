@@ -13,8 +13,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodFilter, MethodRouter, on};
 
 use crate::app::AppState;
-use crate::auth::{CurrentUser, SessionUser, api_token};
-use crate::authz::{Access, OrgCtx, effective_permissions};
+use crate::auth::{CurrentUser, SessionUser, api_token, server_admin};
+use crate::authz::{Access, AccessVia, OrgCtx, Permission, effective_permissions};
 use crate::error::ApiError;
 use crate::net::RequestInfo;
 
@@ -29,9 +29,23 @@ pub struct RouteDef {
     /// none of the organization's kept answers any more (none at all for a server route; a new
     /// generation, `datasources::cache::Stamp`).
     pub changes_rights: bool,
+    /// The route changes who holds which rights in an organization (members, roles, teams,
+    /// invitations, grants, service accounts): API tokens need `rights:automate` for it, and
+    /// server-admin reach a confirmation of the second factor within `server_admin::FRESH_MS`.
+    pub rights: bool,
+    /// Only people may call the route; API tokens are refused (`api_token::refuse_tokens`).
+    pub people_only: bool,
     /// The route answers within `http_limits::REQUEST_TIMEOUT`; off for `long_running` routes.
     pub request_timeout: bool,
     handler: MethodRouter<AppState>,
+}
+
+/// What the access layer checks besides the route's `Access`.
+#[derive(Clone, Copy)]
+struct Flags {
+    changes_rights: bool,
+    rights: bool,
+    people_only: bool,
 }
 
 /// `route(Method::GET, "/orgs/{orgId}", Access::OrgMember, handler)`. The method router is built
@@ -42,7 +56,16 @@ where
     T: 'static,
 {
     let filter = MethodFilter::try_from(method.clone()).expect("route tables use standard HTTP methods");
-    RouteDef { method, path, access, changes_rights: false, request_timeout: true, handler: on(filter, handler) }
+    RouteDef {
+        method,
+        path,
+        access,
+        changes_rights: false,
+        rights: false,
+        people_only: false,
+        request_timeout: true,
+        handler: on(filter, handler),
+    }
 }
 
 impl RouteDef {
@@ -56,6 +79,18 @@ impl RouteDef {
     /// Marks a route that changes rights (`changes_rights`).
     pub fn changes_rights(mut self) -> Self {
         self.changes_rights = true;
+        self
+    }
+
+    /// Marks a route that hands out or takes away rights (`rights`).
+    pub fn rights(mut self) -> Self {
+        self.rights = true;
+        self
+    }
+
+    /// Marks a route only people may call (`people_only`).
+    pub fn people_only(mut self) -> Self {
+        self.people_only = true;
         self
     }
 
@@ -74,8 +109,8 @@ impl RouteDef {
 pub fn build(defs: Vec<RouteDef>, state: &AppState) -> Router<AppState> {
     let mut by_path: BTreeMap<&'static str, MethodRouter<AppState>> = BTreeMap::new();
     for def in defs {
-        let mut layered =
-            def.handler.route_layer(from_fn_with_state((state.clone(), def.access, def.changes_rights), enforce));
+        let flags = Flags { changes_rights: def.changes_rights, rights: def.rights, people_only: def.people_only };
+        let mut layered = def.handler.route_layer(from_fn_with_state((state.clone(), def.access, flags), enforce));
         if def.request_timeout {
             let limit = crate::http_limits::REQUEST_TIMEOUT;
             layered = layered.route_layer(from_fn_with_state(limit, crate::http_limits::request_timeout));
@@ -97,12 +132,12 @@ async fn method_not_allowed() -> ApiError {
 }
 
 async fn enforce(
-    State((state, access, changes_rights)): State<(AppState, Access, bool)>,
+    State((state, access, flags)): State<(AppState, Access, Flags)>,
     req: Request,
     next: Next,
 ) -> Response {
-    match authorize(&state, access, req).await {
-        Ok(req) if changes_rights => {
+    match authorize(&state, access, flags, req).await {
+        Ok(req) if flags.changes_rights => {
             let org_id = req.extensions().get::<OrgCtx>().map(|c| c.org_id.clone());
             // Bumped when the handler ends, also when the client goes away and the request is
             // dropped mid-change, after a commit it can no longer see; not for a refused change.
@@ -124,15 +159,19 @@ async fn enforce(
 }
 
 /// Runs the handler; a request made with an API token runs with the token known to the audit log,
-/// so every entry it writes names the token.
+/// so every entry it writes names the token, and one made through server-admin reach marks every
+/// entry it writes `viaServerAdmin`.
 async fn run(next: Next, req: Request) -> Response {
+    if req.extensions().get::<OrgCtx>().is_some_and(OrgCtx::via_server_admin) {
+        return crate::audit::as_server_admin(next.run(req)).await;
+    }
     match req.extensions().get::<api_token::TokenCaller>().map(api_token::TokenCaller::acting) {
         Some(token) => crate::audit::with_token(token, next.run(req)).await,
         None => next.run(req).await,
     }
 }
 
-async fn authorize(state: &AppState, access: Access, req: Request) -> Result<Request, ApiError> {
+async fn authorize(state: &AppState, access: Access, flags: Flags, req: Request) -> Result<Request, ApiError> {
     if matches!(access, Access::Public) {
         return Ok(req);
     }
@@ -149,6 +188,17 @@ async fn authorize(state: &AppState, access: Access, req: Request) -> Result<Req
         let ctx = org_ctx(state, user.clone(), org_id).await?;
         if let Access::Org(permission) = access {
             ctx.check(permission)?;
+        }
+        if flags.people_only {
+            api_token::refuse_tokens(Some(&caller))?;
+        }
+        // Provisioning is the documented way to manage rights from files; a token changes them
+        // only when its service account was given `rights:automate` on purpose.
+        if flags.rights && !ctx.permissions.contains(&Permission::RightsAutomate) {
+            return Err(ApiError::forbidden(
+                "API tokens change members, roles, teams, invitations and grants only with rights:automate",
+            )
+            .because("token.rights_automate"));
         }
         // Only a use that passed every check counts as the token's last use.
         api_token::record_use(state, &caller, &info);
@@ -170,9 +220,21 @@ async fn authorize(state: &AppState, access: Access, req: Request) -> Result<Req
             let secure = parts.extensions.get::<RequestInfo>().is_some_and(|i| i.https);
             let token =
                 crate::auth::session::read_cookie(&parts.headers, secure).ok_or_else(ApiError::unauthenticated)?;
-            let ctx = session_org_ctx(state, user.clone(), org_id, &token).await?;
+            let hash = crate::auth::session::hash_token(&token);
+            let declared = match access {
+                Access::Org(permission) => Some(permission),
+                _ => None,
+            };
+            let ctx = session_org_ctx_for(state, user.clone(), org_id, &hash, declared).await?;
             if let Access::Org(permission) = access {
                 ctx.check(permission)?;
+            }
+            if ctx.via_server_admin() {
+                if flags.rights {
+                    server_admin::require_fresh(state, &ctx.user.id, &hash, state.clock.now_ms()).await?;
+                }
+                let info = parts.extensions.get::<RequestInfo>().cloned().ok_or_else(ApiError::unauthenticated)?;
+                server_admin::record_visit(state, &ctx, &hash, Some(info.client_ip.to_string())).await?;
             }
             parts.extensions.insert(ctx);
         }
@@ -193,29 +255,84 @@ async fn path_org_id(parts: &mut Parts, state: &AppState) -> Result<String, ApiE
     Ok(org_id)
 }
 
-/// `org_ctx` for a person signed in with the session `token`, once the organization's sign-in
-/// rules let the session in (`auth::org_gate`).
+/// The caller of a session with the token `token` in `org_id`, as for a route without a declared
+/// permission (`session_org_ctx_for`).
 pub(crate) async fn session_org_ctx(
     state: &AppState,
     user: SessionUser,
     org_id: String,
     token: &str,
 ) -> Result<OrgCtx, ApiError> {
-    let ctx = org_ctx(state, user, org_id).await?;
-    let hash = crate::auth::session::hash_token(token);
-    crate::auth::org_gate::check(state, &ctx.user, &hash, &ctx.org_id, &ctx.role).await?;
-    Ok(ctx)
+    session_org_ctx_for(state, user, org_id, &crate::auth::session::hash_token(token), None).await
 }
 
-/// The caller's membership in `org_id`. Non-members get `not_found`, so organization ids cannot
-/// be probed. Read through the read pool, so a queue of writers never holds up the check.
+/// The caller of the session `session_hash` in `org_id`, for a route that needs `declared`:
+/// - a member, once the organization's sign-in rules let the session in (`auth::org_gate`);
+/// - a server admin through server-admin reach (`auth::server_admin`): always when they are no
+///   member, and also when they are a member below owner or the organization's sign-in rules refuse
+///   the session, so a weak membership never gives them less than the reach. Without the reach (no
+///   second factor proved) a member keeps their membership; the reach's refusal stands when the
+///   membership lacks `declared`, the rules' refusal when the rules refuse the session;
+/// - everyone else `not_found`, so organization ids cannot be probed.
+pub(crate) async fn session_org_ctx_for(
+    state: &AppState,
+    user: SessionUser,
+    org_id: String,
+    session_hash: &str,
+    declared: Option<Permission>,
+) -> Result<OrgCtx, ApiError> {
+    let admin = user.is_server_admin != 0;
+    let Some(ctx) = member_ctx(state, &user, &org_id).await? else {
+        return if admin {
+            server_admin::reach(state, user, org_id, session_hash, false).await
+        } else {
+            Err(ApiError::not_found())
+        };
+    };
+    // The rules' refusal, if they refuse the session.
+    let refused = match crate::auth::org_gate::check(state, &ctx.user, session_hash, &ctx.org_id, &ctx.role).await {
+        Ok(()) => None,
+        Err(e) if crate::auth::org_gate::is_gate_error(&e) => Some(e),
+        Err(e) => return Err(e),
+    };
+    if !admin || (refused.is_none() && ctx.role == crate::authz::BuiltinRole::Owner.as_str()) {
+        return refused.map_or(Ok(ctx), Err);
+    }
+    match server_admin::reach(state, user, org_id, session_hash, true).await {
+        Ok(reached) => Ok(reached),
+        Err(e) if server_admin::is_reach_error(&e) => match refused {
+            Some(gate) => Err(gate),
+            None if declared.is_some_and(|p| !ctx.permissions.contains(&p)) => Err(e),
+            None => Ok(ctx),
+        },
+        Err(e) => Err(e),
+    }
+}
+
+/// The caller's membership in `org_id`, never server-admin reach: for API tokens and the creator
+/// checks that ask for a membership. Non-members get `not_found`, so organization ids cannot be
+/// probed.
 pub(crate) async fn org_ctx(state: &AppState, user: SessionUser, org_id: String) -> Result<OrgCtx, ApiError> {
+    member_ctx(state, &user, &org_id).await?.ok_or_else(ApiError::not_found)
+}
+
+/// The membership of `user` in `org_id` with their current permissions, or `None`. Read through
+/// the read pool, so a queue of writers never holds up the check.
+pub(crate) async fn member_ctx(state: &AppState, user: &SessionUser, org_id: &str) -> Result<Option<OrgCtx>, ApiError> {
     let role: Option<(String,)> = sqlx::query_as("SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2")
-        .bind(&org_id)
+        .bind(org_id)
         .bind(&user.id)
         .fetch_optional(&state.read_db)
         .await?;
-    let Some((role,)) = role else { return Err(ApiError::not_found()) };
-    let permissions = effective_permissions(&state.read_db, &user.id, &org_id, &role).await?;
-    Ok(OrgCtx { user, org_id, role, permissions, at_ms: state.clock.now_ms() })
+    let Some((role,)) = role else { return Ok(None) };
+    let permissions = effective_permissions(&state.read_db, &user.id, org_id, &role).await?;
+    Ok(Some(OrgCtx {
+        user: user.clone(),
+        org_id: org_id.to_string(),
+        role,
+        permissions,
+        at_ms: state.clock.now_ms(),
+        via: AccessVia::Member,
+        member: true,
+    }))
 }

@@ -2161,6 +2161,8 @@ async fn the_locked_source_of_a_rule_is_checked_through_the_transaction() {
         role: key.into(),
         permissions: role.permissions(),
         at_ms: t.now(),
+        via: kalzit::authz::AccessVia::Member,
+        member: true,
     };
     let viewer = ctx(kalzit::authz::BuiltinRole::Viewer, "viewer");
     let admin = ctx(kalzit::authz::BuiltinRole::Admin, "admin");

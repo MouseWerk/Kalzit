@@ -1487,9 +1487,10 @@ async fn run(
     let model = analysis.as_dashboard()?;
     let panel = model.panels.first().ok_or_else(|| ApiError::internal("analyses", "the analysis has no panel"))?;
     req.refresh = Some(super::query::wants_refresh(&headers, req.refresh));
-    Ok(super::query::answer(
-        super::query::run_stored_panel(&state, &ctx, &model, panel, req, super::query::AllRights::Reader).await?,
-    ))
+    // A source's error text only for people who may read or query it, as on a dashboard.
+    let ran =
+        super::query::run_stored_panel_sourced(&state, &ctx, &model, panel, req, super::query::AllRights::Reader).await;
+    Ok(super::query::answer(super::query::for_reader(&state, &ctx, &model, ran).await?))
 }
 
 /// The field distribution of one of the analysis's stored queries (`refId`) over its whole
@@ -1585,10 +1586,16 @@ async fn choices(
     let variables =
         std::collections::BTreeMap::from([("kz_search".to_string(), pattern::choices_search(dialect, &search))]);
     let run = |query: Value| super::datasources::graph::run_one(&state, &ctx, &ds, query, variables.clone());
-    let result = match run(query(true)?).await {
+    let ran = match run(query(true)?).await {
         // A server without `valueType` (Neo4j before 5.13): once more without the list filter.
-        Err(e) if lacks_value_type(&e.message) => run(query(false)?).await?,
-        other => other?,
+        // The source's message is read here on the server only.
+        Err(e) if lacks_value_type(&e.message) => run(query(false)?).await,
+        other => other,
+    };
+    // A source's error text only for people who may read or query it, as for the panels.
+    let result = match ran {
+        Ok(result) => result,
+        Err(e) => return Err(super::query::reader_source_error(&state, &ctx, &ds.id, e).await?),
     };
     // Cypher already searched and sorted; the same here keeps every engine alike.
     let needle = search.to_lowercase();

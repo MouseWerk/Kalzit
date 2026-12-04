@@ -268,6 +268,14 @@ async fn apply_to(
 ) -> ApiResult<(Vec<Value>, BTreeSet<String>)> {
     let mut changes = Vec::new();
     let mut touched = BTreeSet::new();
+    // A server admin's memberships are never changed or ended by a mapping, as SCIM leaves them
+    // alone (`scim::provision::protection`): their reach into every organization comes from the
+    // server-admin flag, and a membership they hold stays as an organization set it.
+    let (server_admin,): (i64,) = sqlx::query_as("SELECT COALESCE(MAX(is_server_admin), 0) FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_one(&mut *conn)
+        .await?;
+    let server_admin = server_admin != 0;
     let before: Vec<(String, String)> =
         sqlx::query_as(managed.select()).bind(user_id).bind(managed.key()).fetch_all(&mut *conn).await?;
     let mut managed_now: BTreeSet<(String, String)> = BTreeSet::new();
@@ -317,7 +325,7 @@ async fn apply_to(
                 changes.push(json!({ "orgId": org.org_id, "added": org.role }));
                 touched.insert(org.org_id.clone());
             }
-            Some((role,)) if role != "owner" => {
+            Some((role,)) if role != "owner" && !server_admin => {
                 let decided = org.idp_decides || was_managed;
                 let change = match rank(&role) {
                     Some(have) => have < rank(&org.role).unwrap_or(0) || (decided && role != org.role),
@@ -337,7 +345,7 @@ async fn apply_to(
             }
             Some(_) => {}
         }
-        if org.idp_decides {
+        if org.idp_decides && !server_admin {
             managed_now.insert((org.org_id.clone(), String::new()));
         }
         for (team, idp) in &org.teams {
@@ -383,7 +391,7 @@ async fn apply_to(
                     .bind(user_id)
                     .fetch_optional(&mut *conn)
                     .await?;
-            if role.as_ref().is_some_and(|(r,)| r != "owner") {
+            if role.as_ref().is_some_and(|(r,)| r != "owner") && !server_admin {
                 crate::routes::members::remove_membership(&mut *conn, org_id, user_id).await?;
                 changes.push(json!({ "orgId": org_id, "removed": true }));
                 touched.insert(org_id.clone());

@@ -309,7 +309,7 @@ pub async fn run(scope: &ToolScope<'_>, name: &str, args: &Value) -> ToolRecord 
         // Written in a task of its own, so a stop that arrives meanwhile cannot drop it; awaited
         // here, so the entry is there when the answer ends.
         let ended = record.clone();
-        let _ = tokio::spawn(async move { entry.write(Some(&ended)).await }).await;
+        let _ = tokio::spawn(crate::audit::carry(async move { entry.write(Some(&ended)).await })).await;
     }
     record
 }
@@ -331,7 +331,7 @@ struct PendingAudit(Option<AuditEntry>);
 impl Drop for PendingAudit {
     fn drop(&mut self) {
         if let Some(entry) = self.0.take() {
-            tokio::spawn(async move { entry.write(None).await });
+            tokio::spawn(crate::audit::carry(async move { entry.write(None).await }));
         }
     }
 }
@@ -953,8 +953,9 @@ async fn run_panel(scope: &ToolScope<'_>, args: &Value) -> ApiResult<ToolRecord>
     let (variables, identifiers) = if all_sources.is_empty() {
         (run.variables, run.identifiers)
     } else {
-        // A failed options query is the answer, never a run with an empty list.
-        let filled = crate::routes::query::expand_all(
+        // A failed options query is the answer, never a run with an empty list; its source's own
+        // words only for people who may read or query that source (`query::for_reader`).
+        let filled = match crate::routes::query::expand_all(
             scope.state,
             scope.ctx,
             &model,
@@ -963,7 +964,13 @@ async fn run_panel(scope: &ToolScope<'_>, args: &Value) -> ApiResult<ToolRecord>
             &crate::routes::query::panel_uses(panel),
             crate::routes::query::AllRights::Reader,
         )
-        .await?;
+        .await
+        {
+            Ok(filled) => filled,
+            Err(e) => {
+                return Err(crate::routes::query::reader_request_error(scope.state, scope.ctx, &model, e).await?);
+            }
+        };
         let again =
             crate::routes::query::stored_items(scope.state, scope.ctx, &model, panel, &filled, None, &BTreeMap::new())
                 .await?;
@@ -971,7 +978,7 @@ async fn run_panel(scope: &ToolScope<'_>, args: &Value) -> ApiResult<ToolRecord>
     };
     // The panel's query options bound the run as every run of the panel (`query::PanelLimits`).
     let (interval_ms, max_data_points) = run.limits.apply(range, None, None);
-    let QueryResponse { mut results, .. } = run_queries_cached(
+    let mut response = run_queries_cached(
         scope.state,
         scope.ctx,
         items,
@@ -983,6 +990,12 @@ async fn run_panel(scope: &ToolScope<'_>, args: &Value) -> ApiResult<ToolRecord>
         &ai_cache(&policies.values().collect::<Vec<_>>()).at_most(run.limits.cache_ttl_ms),
     )
     .await;
+    // The panel's reader may not read every source: a failure keeps the source's own words only
+    // for people who may read or query it, as on the panel route (`query::for_reader`), before
+    // it reaches the model or the chat.
+    let sources: BTreeMap<String, String> = queries.iter().map(|(r, (ds, _))| (r.clone(), ds.clone())).collect();
+    crate::routes::query::withhold_unreadable(scope.state, scope.ctx, &mut response, &sources).await?;
+    let QueryResponse { mut results, .. } = response;
     let records: Vec<ResultRecord> = if steps.is_empty() {
         order
             .iter()

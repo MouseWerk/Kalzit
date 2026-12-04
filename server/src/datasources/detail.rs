@@ -130,6 +130,8 @@ mod tests {
         "passkey_sign_in",
         // Members joining and leaving organizations (docs/api/access.md).
         "members",
+        // Server admins in every organization (docs/api/access.md).
+        "server_admin",
         // Single sign-on (docs/api/sso.md), with the causes it records in the audit log.
         "sso",
         // Service accounts and API tokens (docs/api/access.md).

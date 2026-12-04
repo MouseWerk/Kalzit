@@ -264,6 +264,8 @@ pub async fn member_ctx(state: &AppState, org_id: &str, user_id: &str) -> ApiRes
         role,
         permissions,
         at_ms: state.clock.now_ms(),
+        via: crate::authz::AccessVia::Member,
+        member: true,
     }))
 }
 
@@ -296,9 +298,11 @@ fn problem(code: &str, message: impl Into<String>) -> Problem {
     Problem { code: code.to_string(), message: message.into() }
 }
 
-/// The creator as the caller the report runs as, or what is missing.
+/// The creator as the caller the report runs as, or what is missing. A server admin without a
+/// membership runs it through their reach while they stay an enabled server admin
+/// (`auth::server_admin::background_ctx`).
 pub async fn creator_ctx(state: &AppState, report: &Stored) -> ApiResult<Result<OrgCtx, Problem>> {
-    let Some(ctx) = member_ctx(state, &report.org_id, &report.owner_id).await? else {
+    let Some(ctx) = crate::auth::server_admin::background_ctx(state, &report.org_id, &report.owner_id).await? else {
         return Ok(Err(problem(
             "reports.creator_gone",
             "the person who created this report is no longer an active member of the organization",
@@ -807,6 +811,21 @@ async fn attempt(
         Ok(ctx) => ctx,
         Err(p) => return Ok(Outcome::Suspended(p)),
     };
+    // A creator who reaches the organization as server admin: what the run writes is marked so.
+    let via = ctx.via_server_admin();
+    crate::audit::as_server_admin_if(via, attempt_as(state, mailer, report, run_id, sent_before, &ctx, now)).await
+}
+
+/// `attempt` once the creator's context `ctx` holds.
+async fn attempt_as(
+    state: &AppState,
+    mailer: &dyn Mailer,
+    report: &Stored,
+    run_id: &str,
+    sent_before: &[String],
+    ctx: &OrgCtx,
+    now: i64,
+) -> ApiResult<Outcome> {
     let fail = |problem: Problem, retry: bool| Outcome::Failed { problem, retry, sent_to: sent_before.to_vec() };
     let (targets, mut skipped) = targets(state, report).await?;
     if targets.is_empty() {
@@ -821,7 +840,7 @@ async fn attempt(
         Err(p) => return Ok(fail(p, true)),
     };
     let budget = super::gather::Budget::new(limits.max_attachment_bytes, !csv_wanted);
-    let g = match make(state, &ctx, report, now, &budget).await? {
+    let g = match make(state, ctx, report, now, &budget).await? {
         Ok(g) => g,
         Err(p) => return Ok(fail(p, true)),
     };

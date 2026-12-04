@@ -530,6 +530,10 @@ async fn people_in_another_organization_are_invited_not_added() {
     let paul_id = app.get("/api/me", &paul).await.body["id"].as_str().unwrap().to_string();
     let r = app.post("/api/admin/orgs", json!({ "name": "Weber", "ownerUserId": paul_id }), &owner).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    app.user(&owner, "Nora Neu", "nora@example.com").await;
+    // From here on the owner is an organization owner only: a server admin sees every account and
+    // adds people from elsewhere directly (docs/api/access.md, "Server admins in every organization").
+    sqlx::query("UPDATE users SET is_server_admin = 0").execute(&app.state.db).await.unwrap();
 
     // Adding him directly is refused: this organization's sign-in rules would bind his account.
     let members = format!("/api/orgs/{org}/members");
@@ -539,7 +543,6 @@ async fn people_in_another_organization_are_invited_not_added() {
     // The answer does not say that the account belongs to another organization.
     assert!(!r.body.to_string().contains("organization"), "{}", r.body);
     // An account in no organization yet is still added directly.
-    app.user(&owner, "Nora Neu", "nora@example.com").await;
     let r = app.post(&members, json!({ "email": "nora@example.com", "role": "viewer" }), &owner).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
 

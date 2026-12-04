@@ -531,6 +531,8 @@ mod tests {
             role: role.as_str().into(),
             permissions: role.permissions(),
             at_ms: 0,
+            via: crate::authz::AccessVia::Member,
+            member: true,
         }
     }
 

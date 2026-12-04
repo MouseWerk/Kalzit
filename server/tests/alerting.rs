@@ -426,8 +426,18 @@ async fn nothing_crosses_organizations() {
             "{rest}: {text}"
         );
     }
-    // Their organization's routes: not a member.
-    let r = t.raw(Method::GET, &format!("/api/orgs/{other}/alerting/rules"), None, Some(&owner)).await;
+    // Their organization's routes: not a member. The setup's owner is a server admin, whose reach
+    // waits for a second factor (tests/server_admin_reach.rs); without the flag it is unknown.
+    let path = format!("/api/orgs/{other}/alerting/rules");
+    let r = t.raw(Method::GET, &path, None, Some(&owner)).await;
+    assert_eq!(
+        (r.status, r.body["error"]["code"].as_str()),
+        (StatusCode::FORBIDDEN, Some("server_admin_second_factor_required")),
+        "{}",
+        r.body
+    );
+    sqlx::query("UPDATE users SET is_server_admin = 0").execute(&t.state.db).await.unwrap();
+    let r = t.raw(Method::GET, &path, None, Some(&owner)).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     t.finish().await;
 }

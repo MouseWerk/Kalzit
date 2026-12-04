@@ -493,6 +493,53 @@ async fn a_shared_feed_ends_only_for_who_lost_the_right() {
     t.finish().await;
 }
 
+/// A live panel's errors keep the source's own words only for subscribers who may read or query
+/// the source; the others get the code, a neutral message and an id for the server log. People
+/// with other rights do not share a feed.
+#[tokio::test]
+async fn live_panel_errors_keep_the_source_text_for_who_may_read_the_source() {
+    let t = T::new().await;
+    let (ds, _) = t.sqlite_source().await;
+    let model = json!({
+        "schemaVersion": 1, "title": "Live", "timeRange": { "from": "now-6h", "to": "now" },
+        "panels": [{
+            "id": "p1", "type": "table", "title": "Fehler", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+            "targets": [{ "refId": "A", "datasourceId": ds, "query": { "sql": "SELECT n FROM geheim_tabelle" } }],
+            "transformations": [], "options": {}, "fieldConfig": {}
+        }]
+    });
+    let created = t.post("/dashboards", json!({ "model": model })).await;
+    let dashboard = created["id"].as_str().unwrap().to_string();
+    let granted = t.session(Some("viewer")).await;
+    let (granted_id,): (String,) =
+        sqlx::query_as("SELECT user_id FROM org_members WHERE role = 'viewer'").fetch_one(&t.state.db).await.unwrap();
+    t.post(
+        "/grants",
+        json!({ "subjectType": "user", "subjectId": granted_id, "resourceType": "datasource",
+                "resourceId": ds, "level": "query" }),
+    )
+    .await;
+    let viewer = t.session(Some("viewer")).await;
+    let panel = json!({ "dashboardId": dashboard, "panelId": "p1" });
+    let msg = json!({ "type": "subscribe", "id": "p", "panel": panel, "timeRange": range() });
+
+    let mut ws = t.connect(&viewer).await;
+    let feed = subscribe(&mut ws, msg.clone()).await;
+    let error = next_for(&mut ws, "result", &feed).await["results"]["A"]["error"].clone();
+    assert_eq!(error["message"], "the query failed", "{error}");
+    assert!(error.get("reason").is_none() && error.get("params").is_none(), "{error}");
+    assert!(!error["requestId"].as_str().unwrap_or("").is_empty(), "{error}");
+    assert!(!error.to_string().contains("geheim"), "{error}");
+
+    let mut granted_ws = t.connect(&granted).await;
+    let granted_feed = subscribe(&mut granted_ws, msg).await;
+    assert_ne!(granted_feed, feed, "other rights, another feed");
+    let full = next_for(&mut granted_ws, "result", &granted_feed).await["results"]["A"]["error"].clone();
+    assert_eq!(full["code"], error["code"], "{full}");
+    assert!(full["message"].as_str().unwrap().contains("geheim_tabelle"), "{full}");
+    t.finish().await;
+}
+
 #[tokio::test]
 async fn an_ended_session_closes_the_connection() {
     let t = T::new().await;

@@ -1316,6 +1316,7 @@
   "datasources.reason.token.ip_too_many": "Gib höchstens {max} Adressen oder Bereiche an.",
   "datasources.reason.token.not_for_this_route": "Mit einem API-Token lassen sich keine Dienstkonten oder Tokens verwalten.",
   "datasources.reason.token.org_routes_only": "Ein API-Token gilt nur für die Organisation seines Dienstkontos.",
+  "datasources.reason.token.rights_automate": "Ein API-Token ändert Mitglieder, Rollen, Teams, Einladungen und Zugriffe nur, wenn sein Dienstkonto „Rechte automatisieren“ hat.",
   "datasources.justNow": "gerade eben",
   "datasources.team.none": "nicht geteilt",
   "datasources.team.more": "+{count} Teams",
