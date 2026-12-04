@@ -723,11 +723,22 @@ async fn check_organization_rules_apply_to_every_member_on_entering_it(t: TestAp
     // refused there, however the members joined; the first organization stays open to Lea.
     // (Stored directly: the API takes "off" only from a session signed in through a provider.)
     store_org_setting(&t, &other, "signin.local_password", json!("off")).await;
-    for who in [&lea, &dirk, &owner] {
+    for who in [&lea, &dirk] {
         let r = t.get(&format!("/api/orgs/{other}/members"), who).await;
         assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
         assert_eq!((r.code(), r.reason()), ("org_provider_sign_in_required", "sso.org_password_off"));
     }
+    // The owner is a server admin whose session confirmed a second factor: server-admin reach
+    // gets in, and the organization's rules do not apply on top (docs/api/access.md, "Server
+    // admins in every organization").
+    assert_eq!(t.get(&format!("/api/orgs/{other}/members"), &owner).await.status, StatusCode::OK);
+    let r = t.get(&format!("/api/orgs/{other}"), &owner).await;
+    assert_eq!(
+        (r.status, &r.body["via"], &r.body["member"]),
+        (StatusCode::OK, &json!("serverAdmin"), &json!(true)),
+        "{}",
+        r.body
+    );
     assert_eq!(t.get(&format!("/api/orgs/{org}"), &lea).await.status, StatusCode::OK);
     let r = t.send(Method::DELETE, &format!("/api/me/orgs/{other}"), None, &lea).await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
