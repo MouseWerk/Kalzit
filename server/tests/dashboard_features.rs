@@ -258,6 +258,8 @@ on_both_databases! {
     colour_options_are_stored_and_checked,
     pins_keep_their_order_limit_and_access,
     panel_view_state_is_personal_and_follows_the_dashboard_access,
+    graph_filters_are_kept_within_the_limits,
+    library_panel_filters_meet_the_org_limits,
     panel_descriptions_and_transparency_are_stored_and_checked,
     name_lists_follow_the_language_order,
 }
@@ -995,6 +997,154 @@ async fn panel_view_state_is_personal_and_follows_the_dashboard_access(t: TestAp
     let removed = t.delete(&format!("~/members/{vera}"), &t.owner).await;
     assert_eq!(removed.status, StatusCode::NO_CONTENT, "{}", removed.body);
     assert_eq!(t.count("SELECT COUNT(*) FROM panel_view_state WHERE user_id = $1", &vera).await, 0);
+}
+
+/// A dashboard with one network panel whose options hold `filters`.
+fn graph_model(title: &str, filters: Value) -> Value {
+    json!({
+        "schemaVersion": SCHEMA_VERSION,
+        "title": title,
+        "timeRange": { "from": "now-6h", "to": "now" },
+        "panels": [
+            { "id": "g1", "type": "network", "title": "Kunden", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+              "options": { "filters": filters },
+              "targets": [ { "refId": "A", "datasourceId": "ds-1", "query": { "cypher": "MATCH (n) RETURN n" } } ] }
+        ]
+    })
+}
+
+/// `n` price filters with distinct ids and, for `values` above 0, a value list that long.
+fn graph_filters(n: usize, values: usize) -> Value {
+    let mut list: Vec<Value> = (0..n)
+        .map(|i| {
+            json!({ "id": format!("f{i}"), "target": { "kind": "node", "label": "Produkt" }, "property": "preis",
+                    "keepMissing": true, "condition": { "kind": "range", "min": 25.0, "max": 200.0 } })
+        })
+        .collect();
+    if values > 0 {
+        list.push(json!({ "id": "v", "target": { "kind": "node" }, "property": "region", "keepMissing": false,
+                          "condition": { "kind": "values", "values": (0..values).map(|i| format!("r{i}")).collect::<Vec<_>>() } }));
+    }
+    json!({ "mode": "hide", "filters": list })
+}
+
+async fn graph_filters_are_kept_within_the_limits(t: TestApp) {
+    let viewer = t.member("Vera", "viewer").await;
+    // Every member reads the limits in effect: the defaults first.
+    let limits = t.get("~/graph/limits", &viewer).await;
+    assert_eq!(limits.status, StatusCode::OK, "{}", limits.body);
+    assert_eq!(limits.body, json!({ "maxFilters": 20, "maxFilterValues": 200 }));
+
+    // A panel keeps its filters for everyone, as sent.
+    let board = t.dashboard(None, graph_model("Filter", graph_filters(2, 3)), &t.owner).await;
+    let stored = t.get(&format!("~/dashboards/{board}"), &viewer).await;
+    assert_eq!(stored.body["model"]["panels"][0]["options"]["filters"], graph_filters(2, 3), "{}", stored.body);
+    // Beyond the limits, or malformed, is refused naming the model.
+    for bad in [
+        graph_filters(21, 0),
+        graph_filters(1, 201),
+        json!({ "filters": [{ "id": "a", "target": { "kind": "node" }, "property": "p",
+                              "condition": { "kind": "range", "min": 5, "max": 1 } }] }),
+        json!({ "filters": [{ "id": "a", "target": { "kind": "node" }, "property": "p",
+                              "condition": { "kind": "regex" } }] }),
+    ] {
+        let refused = t.post("~/dashboards", json!({ "model": graph_model("Zu viel", bad.clone()) }), &t.owner).await;
+        assert_eq!((refused.code(), refused.field()), ("validation", "model"), "{bad}: {}", refused.body);
+    }
+
+    // A viewer keeps their own filters in their view state; others see none of them.
+    let path = format!("~/dashboards/{board}/panels/g1/view-state");
+    let own = json!({ "pinned": [], "selected": [], "filters": graph_filters(1, 2) });
+    let saved = t.put(&path, own.clone(), &viewer).await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    assert_eq!(t.get(&path, &viewer).await.body, own);
+    assert_eq!(t.get(&path, &t.owner).await.body, json!({ "pinned": [], "selected": [] }));
+    // Filters alone keep the row, also none at all (the viewer removed the panel's).
+    let none = json!({ "pinned": [], "selected": [], "filters": { "mode": "dim", "filters": [] } });
+    assert_eq!(t.put(&path, none.clone(), &viewer).await.status, StatusCode::OK);
+    assert_eq!(t.get(&path, &viewer).await.body, none);
+    for bad in [
+        json!({ "filters": graph_filters(21, 0) }),
+        json!({ "filters": { "mode": "fade", "filters": [] } }),
+        json!({ "filters": { "filters": [{ "id": "a b", "target": { "kind": "node" }, "property": "p",
+                                           "condition": { "kind": "range" } }] } }),
+    ] {
+        let refused = t.put(&path, bad.clone(), &viewer).await;
+        assert_eq!(refused.code(), "validation", "{bad}: {}", refused.body);
+    }
+
+    // A value beyond the ceiling is no setting at all.
+    let wild =
+        t.patch("/admin/settings/graph.max_filter_values", json!({ "value": 10_001, "version": 0 }), &t.owner).await;
+    assert_eq!(wild.code(), "validation", "{}", wild.body);
+    // The server admin lowers the limits; an organization may lower them further, never raise them.
+    let server = t.patch("/admin/settings/graph.max_filters", json!({ "value": 2, "version": 0 }), &t.owner).await;
+    assert_eq!(server.status, StatusCode::OK, "{}", server.body);
+    let org = t.patch("~/settings/graph.max_filters", json!({ "value": 5, "version": 0 }), &t.owner).await;
+    assert_eq!(org.status, StatusCode::OK, "{}", org.body);
+    let org = t.patch("~/settings/graph.max_filter_values", json!({ "value": 2, "version": 0 }), &t.owner).await;
+    assert_eq!(org.status, StatusCode::OK, "{}", org.body);
+    assert_eq!(t.get("~/graph/limits", &viewer).await.body, json!({ "maxFilters": 2, "maxFilterValues": 2 }));
+
+    // New or changed filters meet the new limits; what was kept before stays and can be sent again.
+    let refused = t.put(&path, json!({ "filters": graph_filters(3, 0) }), &viewer).await;
+    assert_eq!((refused.code(), refused.field()), ("validation", "filters"), "{}", refused.body);
+    let kept = json!({ "pinned": [], "selected": [], "filters": graph_filters(1, 3) });
+    sqlx::query("UPDATE panel_view_state SET state = $1 WHERE dashboard_id = $2")
+        .bind(kept.to_string())
+        .bind(&board)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    let again = t.put(&path, json!({ "selected": ["17"], "filters": graph_filters(1, 3) }), &viewer).await;
+    assert_eq!(again.status, StatusCode::OK, "kept filters stay: {}", again.body);
+    let refused = t.put(&path, json!({ "filters": graph_filters(1, 4) }), &viewer).await;
+    assert_eq!(refused.code(), "validation", "{}", refused.body);
+    let refused = t.post("~/dashboards", json!({ "model": graph_model("Neu", graph_filters(2, 3)) }), &t.owner).await;
+    assert_eq!((refused.code(), refused.field()), ("validation", "model"), "{}", refused.body);
+    let mut renamed = graph_model("Filter umbenannt", graph_filters(2, 3));
+    let same =
+        t.put(&format!("~/dashboards/{board}"), json!({ "model": renamed.clone(), "version": 1 }), &t.owner).await;
+    assert!(same.status.is_success(), "unchanged filters stay: {}", same.body);
+    renamed["panels"][0]["options"]["filters"] = graph_filters(3, 0);
+    let changed = t.put(&format!("~/dashboards/{board}"), json!({ "model": renamed, "version": 2 }), &t.owner).await;
+    assert_eq!((changed.code(), changed.field()), ("validation", "model"), "{}", changed.body);
+}
+
+async fn library_panel_filters_meet_the_org_limits(t: TestApp) {
+    let content = |filters: Value| {
+        json!({ "schemaVersion": SCHEMA_VERSION, "type": "network", "title": "Kunden",
+                "options": { "filters": filters },
+                "targets": [ { "refId": "A", "datasourceId": "ds-1", "query": { "cypher": "MATCH (n) RETURN n" } } ] })
+    };
+    let lib =
+        t.post("~/library-panels", json!({ "name": "Netz", "model": content(graph_filters(3, 3)) }), &t.owner).await;
+    assert!(lib.status.is_success(), "{}", lib.body);
+    let lib = lib.id();
+    // The organization lowers the limits below what the library panel holds.
+    let org = t.patch("~/settings/graph.max_filters", json!({ "value": 2, "version": 0 }), &t.owner).await;
+    assert_eq!(org.status, StatusCode::OK, "{}", org.body);
+    let org = t.patch("~/settings/graph.max_filter_values", json!({ "value": 2, "version": 0 }), &t.owner).await;
+    assert_eq!(org.status, StatusCode::OK, "{}", org.body);
+    for bad in [graph_filters(3, 0), graph_filters(1, 3)] {
+        let refused =
+            t.post("~/library-panels", json!({ "name": "Neu", "model": content(bad.clone()) }), &t.owner).await;
+        assert_eq!((refused.code(), refused.field()), ("validation", "model"), "{bad}: {}", refused.body);
+    }
+    let path = format!("~/library-panels/{lib}");
+    // Unchanged filters stay, above the lowered limits too; changed ones meet them.
+    let same = t
+        .put(&path, json!({ "version": 1, "name": "Netz neu", "model": content(graph_filters(3, 3)) }), &t.owner)
+        .await;
+    assert!(same.status.is_success(), "unchanged filters stay: {}", same.body);
+    let changed = t
+        .put(&path, json!({ "version": 2, "name": "Netz neu", "model": content(graph_filters(3, 1)) }), &t.owner)
+        .await;
+    assert_eq!((changed.code(), changed.field()), ("validation", "model"), "{}", changed.body);
+    let within = t
+        .put(&path, json!({ "version": 2, "name": "Netz neu", "model": content(graph_filters(1, 2)) }), &t.owner)
+        .await;
+    assert!(within.status.is_success(), "{}", within.body);
 }
 
 async fn annotations_follow_the_dashboard_access(t: TestApp) {

@@ -63,6 +63,16 @@ export interface DrawState {
   styled?: StyledView | null | undefined;
   /** A path or a quick action's answer, held up while everything else is dimmed. */
   emphasis?: Emphasis | null | undefined;
+  /**
+   * What the filter bar dims (filters/, mode "dim"): 1 where a node or an edge does not match.
+   * Dimmed like the rest of a selection, unnamed, never in a colour of its own.
+   */
+  faded?: Visibility | null | undefined;
+}
+
+/** Whether the filter bar dims a node or an edge (view indexes). */
+function fadedNode(p: Pick<DrawState, "faded">, index: number): boolean {
+  return p.faded?.nodes[index] === 1;
 }
 
 /**
@@ -87,8 +97,9 @@ export function singlesOut(p: Pick<DrawState, "selected" | "selectedEdges" | "em
 /** Whether a node is lit: nothing singled out, or it is selected, a neighbour or held up. */
 export function nodeLit(
   index: number,
-  p: Pick<DrawState, "selected" | "selectedEdges" | "neighbours" | "emphasis">,
+  p: Pick<DrawState, "selected" | "selectedEdges" | "neighbours" | "emphasis" | "faded">,
 ): boolean {
+  if (fadedNode(p, index) && !p.selected.has(index)) return false;
   if (p.emphasis !== null && p.emphasis !== undefined) return p.emphasis.nodes.has(index);
   return !singlesOut(p) || p.selected.has(index) || p.neighbours.has(index);
 }
@@ -168,6 +179,7 @@ export function labelWish(
     | "selectedEdges"
     | "drawStyle"
     | "emphasis"
+    | "faded"
   >,
   ratio: number,
   budget: number = LABEL_BUDGET,
@@ -175,6 +187,8 @@ export function labelWish(
   const node = p.view.nodes[index];
   if (node === undefined || p.visibility.nodes[index] === 0) return "hidden";
   if (p.selected.has(index)) return "visible";
+  // What the filters dim goes unnamed, so the matching nodes read first.
+  if (fadedNode(p, index)) return "hidden";
   // A path's nodes carry their name tags; the rest of the drawing is dimmed and unnamed.
   if (p.emphasis !== null && p.emphasis !== undefined) {
     return p.emphasis.nodes.has(index) ? "visible" : "hidden";
@@ -272,11 +286,14 @@ function touches(edge: { source: number; target: number }, selected: ReadonlySet
  */
 export function edgeColor(
   edge: { source: number; target: number },
-  p: Pick<DrawState, "view" | "palette" | "selected" | "selectedEdges" | "emphasis">,
+  p: Pick<DrawState, "view" | "palette" | "selected" | "selectedEdges" | "emphasis" | "faded">,
   index = -1,
   rule?: StyleColor,
 ): string {
   if (p.selectedEdges?.has(index) === true) return p.palette.text;
+  if (p.faded?.edges[index] === 1) {
+    return rule === undefined ? p.palette.edgeDimmed : ruleColor(p.palette, rule, false);
+  }
   if (p.emphasis !== null && p.emphasis !== undefined) {
     if (p.emphasis.strong.has(index)) return p.palette.text;
     const held = p.emphasis.edges.has(index);

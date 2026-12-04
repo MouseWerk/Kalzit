@@ -310,6 +310,17 @@ export const SECTIONS: readonly SectionDef[] = [
     visible: serverAdmin,
   },
   {
+    // Board Graph084.dc.html, frame 23: the limits of the filter bar of graph panels.
+    id: "graph",
+    group: "server",
+    kind: "settings",
+    label: "settings.section.graph.label",
+    lead: "settings.section.graph.lead",
+    keywords: "settings.section.graph.keywords",
+    keys: ["graph.max_filters", "graph.max_filter_values"],
+    visible: serverAdmin,
+  },
+  {
     // The board docs/design/blueprint/Plugins.dc.html: tabs for the installed plugins, the
     // catalog and the trusted keys; each plugin has its own page (`/settings/plugins/<id>`).
     id: "plugins",
@@ -533,6 +544,17 @@ export const SECTIONS: readonly SectionDef[] = [
     lead: "settings.section.orgReports.lead",
     keywords: "settings.section.orgReports.keywords",
     keys: ["reports.org_enabled", "reports.allow_external_recipients", "reports.external_domains"],
+    visible: (access) => access.orgId !== undefined && access.permissions.has("settings:read"),
+  },
+  {
+    // An organization may only lower the server's limits of the filter bar (Graph084, decision 18).
+    id: "org-graph",
+    group: "org",
+    kind: "settings",
+    label: "settings.section.orgGraph.label",
+    lead: "settings.section.orgGraph.lead",
+    keywords: "settings.section.orgGraph.keywords",
+    keys: ["graph.max_filters", "graph.max_filter_values"],
     visible: (access) => access.orgId !== undefined && access.permissions.has("settings:read"),
   },
   {

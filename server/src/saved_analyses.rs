@@ -327,6 +327,20 @@ pub fn check_visualization(
     })
 }
 
+/// The filters of a graph visualization within the organization's limits, unless they are the
+/// same as in `previous` (`dashboards::graph_filters::check_dashboard`).
+pub async fn check_filters(
+    state: &crate::app::AppState,
+    org_id: &str,
+    analysis: &AnalysisModel,
+    previous: Option<&AnalysisModel>,
+) -> ApiResult<()> {
+    let model = analysis.as_dashboard()?;
+    let previous = previous.map(AnalysisModel::as_dashboard).transpose()?;
+    let limits = crate::dashboards::graph_filters::Limits::load(state, org_id).await?;
+    crate::dashboards::graph_filters::check_dashboard(&model, previous.as_ref(), limits)
+}
+
 /// Saving needs the right to query every data source the new or changed queries use, exactly as
 /// for a dashboard's stored queries (`dashboards::check_dashboard_sources`): whoever may read the
 /// analysis runs them later without that right of their own.

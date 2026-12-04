@@ -208,6 +208,10 @@ describe("keys of a deferred area", () => {
       "panels/graph/layouts/LayoutNotes.tsx",
       "panels/graph/layouts/GuideLayer.tsx",
       "panels/graph/GraphToolbar.tsx",
+      // The filter bar (board Graph084, frames 8 to 10).
+      "panels/graph/filters/FilterBar.tsx",
+      "panels/graph/filters/FilterHelp.tsx",
+      "panels/graph/filters/describe.ts",
       // Node actions (their editor, list and missing values) and the interplay's marks.
       "panels/graph/ActionViews.tsx",
       "panels/graph/NodeSheet.tsx",

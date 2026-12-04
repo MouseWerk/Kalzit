@@ -897,6 +897,51 @@ const MAX_SHOWN_PATHS: usize = 50;
 /// Options of a graph panel that name a node or edge property (the caption is picked per node,
 /// `caption_of`).
 const PROPERTY_OPTIONS: &[&str] = &["colorProperty", "sizeBy", "edgeWidthBy", "timeProperty", "variableProperty"];
+
+/// The properties the panel's saved filters read (`options.filters.filters[].property`), each on
+/// its target only: a node filter on the nodes of its label (all nodes without one), an edge
+/// filter on the edges of its type (all edges without one). The derived ones (`@label`, `@type`,
+/// `@degree`) are left out; the page works them out itself.
+#[derive(Default)]
+struct FilterReads<'a> {
+    /// (label, property); no label is every node.
+    nodes: Vec<(Option<&'a str>, &'a str)>,
+    /// (type, property); no type is every edge.
+    edges: Vec<(Option<&'a str>, &'a str)>,
+}
+
+impl<'a> FilterReads<'a> {
+    fn of(options: &'a Value) -> Self {
+        let mut reads = Self::default();
+        for filter in options.pointer("/filters/filters").and_then(Value::as_array).into_iter().flatten() {
+            let Some(property) = filter.get("property").and_then(Value::as_str) else { continue };
+            if property.is_empty() || property.starts_with('@') {
+                continue;
+            }
+            let target = filter.get("target");
+            let kind = target.and_then(|t| t.get("kind")).and_then(Value::as_str);
+            let named = |key: &str| target.and_then(|t| t.get(key)).and_then(Value::as_str);
+            match kind {
+                Some("node") => reads.nodes.push((named("label"), property)),
+                Some("edge") => reads.edges.push((named("type"), property)),
+                _ => {}
+            }
+        }
+        reads
+    }
+
+    /// Whether a filter reads `key` on a node with these labels.
+    fn node_reads(&self, labels: &[String], key: &str) -> bool {
+        self.nodes
+            .iter()
+            .any(|(label, property)| *property == key && label.is_none_or(|label| labels.iter().any(|l| l == label)))
+    }
+
+    /// Whether a filter reads `key` on an edge of this type.
+    fn edge_reads(&self, edge_type: &str, key: &str) -> bool {
+        self.edges.iter().any(|(kind, property)| *property == key && kind.is_none_or(|kind| edge_type == kind))
+    }
+}
 /// The layouts of the network panel that place nodes by their own values (`layoutX`, `layoutY`,
 /// `layoutPoint`, else a choice of their own); no other layout or panel keeps a place.
 const COORDINATES_LAYOUT: &str = "coordinates";
@@ -1135,6 +1180,9 @@ fn shown(
                 .filter(|v| !v.is_empty())
                 .chain(extra.iter().map(String::as_str))
                 .collect();
+            // The panel's saved filters (`options.filters`, docs/api/dashboard-features.md) run on
+            // the page and read their properties there: without them a hidden node would show.
+            let reads = FilterReads::of(&panel.options);
             let caption = option("caption");
             // A node keeps only the coordinates of its place, never the object around them: on
             // the network panel's layouts that place nodes by their values, the properties the
@@ -1161,7 +1209,7 @@ fn shown(
                     results.get_mut(*name)
                 {
                     let keep_place = |id: &str| plan.get(&(index, id.to_string())).cloned().unwrap_or_default();
-                    prune_graph(graph, &named, caption, keep_place);
+                    prune_graph(graph, &named, &reads, caption, keep_place);
                 }
             }
         }
@@ -1238,18 +1286,23 @@ fn keep_scalars(properties: &mut BTreeMap<String, Value>) {
     });
 }
 
-/// Keeps the properties `named` and the one each node is shown with (`caption_of`) as scalars
-/// (`keep_scalars`), plus what `also` gives; the schema lists only what is left.
+/// Keeps the properties `named`, the ones the saved filters read on that node or edge (`reads`)
+/// and the one each node is shown with (`caption_of`) as scalars (`keep_scalars`), plus what
+/// `also` gives; the schema lists only what is left.
 fn prune_graph(
     graph: &mut crate::shapes::GraphSet,
     named: &BTreeSet<&str>,
+    reads: &FilterReads<'_>,
     caption: &str,
     also: impl Fn(&str) -> BTreeMap<String, Value>,
 ) {
     for node in &mut graph.nodes {
         let shown = caption_of(&node.properties, caption).map(str::to_string);
         let extra = also(&node.id);
-        node.properties.retain(|k, _| named.contains(k.as_str()) || shown.as_deref() == Some(k.as_str()));
+        let labels = &node.labels;
+        node.properties.retain(|k, _| {
+            named.contains(k.as_str()) || reads.node_reads(labels, k) || shown.as_deref() == Some(k.as_str())
+        });
         keep_scalars(&mut node.properties);
         // What a layout reads in its own form; a value kept above under the same name is a
         // scalar by now and stays as it is.
@@ -1258,7 +1311,8 @@ fn prune_graph(
         }
     }
     for edge in &mut graph.edges {
-        edge.properties.retain(|k, _| named.contains(k.as_str()));
+        let kind = edge.edge_type.as_str();
+        edge.properties.retain(|k, _| named.contains(k.as_str()) || reads.edge_reads(kind, k));
         keep_scalars(&mut edge.properties);
     }
     prune_schema(graph);
@@ -1368,18 +1422,34 @@ impl Cut {
     }
 }
 
-/// The schema lists only the property keys a node or an edge still has.
+/// The schema names only the labels of the nodes and the types of the edges left, and per label
+/// and edge type only the property keys those nodes or edges still have.
 fn prune_schema(graph: &mut crate::shapes::GraphSet) {
-    let kept: BTreeSet<String> = graph
-        .nodes
-        .iter()
-        .flat_map(|n| n.properties.keys())
-        .chain(graph.edges.iter().flat_map(|e| e.properties.keys()))
-        .cloned()
-        .collect();
-    for keys in graph.schema.property_keys.values_mut() {
-        keys.retain(|k| kept.contains(k));
+    // Labels and edge types apart: a name can be both, and what one holds is not listed for the
+    // other. A key kept on the nodes of one label (or the edges of one type) is not listed for
+    // another either.
+    let mut node_keys: HashMap<String, BTreeSet<String>> = HashMap::new();
+    for node in &graph.nodes {
+        for label in &node.labels {
+            node_keys.entry(label.clone()).or_default().extend(node.properties.keys().cloned());
+        }
     }
+    let mut edge_keys: HashMap<String, BTreeSet<String>> = HashMap::new();
+    for edge in &graph.edges {
+        edge_keys.entry(edge.edge_type.clone()).or_default().extend(edge.properties.keys().cloned());
+    }
+    // A label or type whose nodes or edges were all left out is not named: the page shows none.
+    let schema = &mut graph.schema;
+    schema.labels.retain(|label| node_keys.contains_key(label));
+    schema.edge_types.retain(|kind| edge_keys.contains_key(kind));
+    schema.property_keys.retain(|name, keys| {
+        // `propertyKeys` is keyed by name alone; a name that is a label left reads as the label.
+        let Some(held) = node_keys.get(name).or_else(|| edge_keys.get(name)) else {
+            return false;
+        };
+        keys.retain(|k| held.contains(k));
+        true
+    });
 }
 
 /// A number as the map reads one (`readNumber` in `ui/src/panels/graph/adapter.ts`): a finite
@@ -2631,6 +2701,118 @@ mod tests {
         assert_eq!(g["nodes"][0]["properties"], json!({ "name": "Ana", "team": "A" }));
         let full = with(true, "");
         assert_eq!(full["results"]["A"]["result"]["graph"]["nodes"][0]["properties"]["salary"], 9000);
+    }
+
+    #[test]
+    fn graph_panels_without_details_keep_what_their_filters_read() {
+        let graph = json!({ "shape": "graph", "graph": {
+            "nodes": [ { "id": "1", "labels": ["Person"], "properties": { "name": "Ana", "salary": 9000, "city": "Kiel", "secret": "x" } },
+                       { "id": "2", "labels": ["Person"], "properties": { "name": "Ben", "salary": 100, "city": "Bonn", "secret": "y" } },
+                       { "id": "3", "labels": ["Company"], "properties": { "name": "Werft", "salary": 5, "city": "Kiel", "since": 1999 } } ],
+            "edges": [ { "id": "e", "type": "KENNT", "from": "1", "to": "2", "properties": { "since": 2020, "salary": 1, "weight": 2, "note": "x" } },
+                       { "id": "w", "type": "ARBEITET", "from": "1", "to": "3", "properties": { "since": 2010, "salary": 7, "weight": 3 } } ],
+            "schema": { "labels": ["Person", "Company"], "edgeTypes": ["KENNT", "ARBEITET"],
+                        "propertyKeys": { "Person": ["name", "salary", "city", "secret"], "Company": ["name", "salary", "city", "since"],
+                                          "KENNT": ["since", "salary", "weight", "note"], "ARBEITET": ["since", "salary", "weight"] } } } });
+        let p = panel(json!({
+            "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+            "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
+            "options": { "clickDetails": false, "filters": { "mode": "hide", "filters": [
+                { "id": "a", "target": { "kind": "node", "label": "Person" }, "property": "salary",
+                  "condition": { "kind": "range", "min": 1000 } },
+                { "id": "b", "target": { "kind": "node" }, "property": "city",
+                  "condition": { "kind": "values", "values": ["Kiel"] } },
+                { "id": "c", "target": { "kind": "edge", "type": "KENNT" }, "property": "since",
+                  "condition": { "kind": "range", "max": 2021 } },
+                { "id": "d", "target": { "kind": "edge" }, "property": "weight",
+                  "condition": { "kind": "range", "min": 1 } },
+                { "id": "f", "target": { "kind": "node" }, "property": "@degree",
+                  "condition": { "kind": "range", "min": 1 } } ] } }
+        }));
+        let response = QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph))]) };
+        let shown = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
+        let g = &shown["results"]["A"]["result"]["graph"];
+        let find = |list: &str, id: &str| {
+            g[list].as_array().unwrap().iter().find(|item| item["id"] == id).unwrap()["properties"].clone()
+        };
+        // The page filters the same values as the panel: each filter's property stays on its
+        // target only; what nothing reads there still goes.
+        assert_eq!(find("nodes", "1"), json!({ "name": "Ana", "salary": 9000, "city": "Kiel" }), "{shown}");
+        assert_eq!(find("nodes", "2"), json!({ "name": "Ben", "salary": 100, "city": "Bonn" }), "{shown}");
+        // The salary filter is about Person: a Company keeps no salary, and no edge either.
+        assert_eq!(find("nodes", "3"), json!({ "name": "Werft", "city": "Kiel" }), "{shown}");
+        assert_eq!(find("edges", "e"), json!({ "since": 2020, "weight": 2 }), "{shown}");
+        // The since filter is about KENNT, the weight filter about every edge.
+        assert_eq!(find("edges", "w"), json!({ "weight": 3 }), "{shown}");
+        // The schema lists per label and type only what is left there.
+        assert_eq!(
+            g["schema"]["propertyKeys"],
+            json!({ "Person": ["name", "salary", "city"], "Company": ["name", "city"],
+                    "KENNT": ["since", "weight"], "ARBEITET": ["weight"] }),
+            "{shown}"
+        );
+    }
+
+    #[test]
+    fn the_public_schema_names_only_what_is_left() {
+        let mut graph: crate::shapes::GraphSet = serde_json::from_value(json!({
+            "nodes": [
+                { "id": "a", "labels": ["Person"], "properties": { "name": "Ada" } },
+                { "id": "b", "labels": ["Company"], "properties": { "city": "Bonn" } },
+            ],
+            "edges": [{ "id": "e", "type": "KENNT", "from": "a", "to": "a", "properties": {} }],
+            "schema": {
+                "labels": ["Person", "Whistleblower", "Company"],
+                "edgeTypes": ["MELDET", "KENNT"],
+                "propertyKeys": {
+                    "Person": ["name", "city"], "Company": ["name", "city"],
+                    "Whistleblower": ["name"], "KENNT": ["since"], "MELDET": ["at"],
+                },
+            },
+        }))
+        .unwrap();
+        prune_schema(&mut graph);
+        // Labels and types the cut left without a node or edge are not named, in the order kept.
+        assert_eq!(graph.schema.labels, ["Person", "Company"]);
+        assert_eq!(graph.schema.edge_types, ["KENNT"]);
+        // A key left on one label is not listed for another; KENNT stays, as one edge does, with
+        // no key, as that edge has none.
+        assert_eq!(
+            serde_json::to_value(&graph.schema.property_keys).unwrap(),
+            json!({ "Person": ["name"], "Company": ["city"], "KENNT": [] })
+        );
+    }
+
+    #[test]
+    fn a_label_and_an_edge_type_of_one_name_keep_their_own_keys() {
+        let schema = json!({
+            "labels": ["Rolle", "Person"],
+            "edgeTypes": ["Rolle"],
+            "propertyKeys": { "Rolle": ["titel", "seit"], "Person": ["name"] },
+        });
+        let graph = |nodes: Value, edges: Value| -> crate::shapes::GraphSet {
+            let mut graph: crate::shapes::GraphSet =
+                serde_json::from_value(json!({ "nodes": nodes, "edges": edges, "schema": schema })).unwrap();
+            prune_schema(&mut graph);
+            graph
+        };
+        let person = json!({ "id": "p", "labels": ["Person"], "properties": { "name": "Ada" } });
+        let node = json!({ "id": "r", "labels": ["Rolle"], "properties": { "titel": "Chefin" } });
+        let edge = json!({ "id": "e", "type": "Rolle", "from": "p", "to": "p", "properties": { "seit": 2020 } });
+        // Both left: the name reads as the label, and an edge's key does not join the label's.
+        let both = graph(json!([person, node]), json!([edge]));
+        assert_eq!(both.schema.labels, ["Rolle", "Person"]);
+        assert_eq!(both.schema.edge_types, ["Rolle"]);
+        assert_eq!(both.schema.property_keys["Rolle"], ["titel"]);
+        // Only the edge left: the label is not named, and the name lists the edge's keys.
+        let edge_only = graph(json!([person]), json!([edge]));
+        assert_eq!(edge_only.schema.labels, ["Person"]);
+        assert_eq!(edge_only.schema.edge_types, ["Rolle"]);
+        assert_eq!(edge_only.schema.property_keys["Rolle"], ["seit"]);
+        // Only the node left: the edge type is not named, and the edge's key is not listed.
+        let node_only = graph(json!([person, node]), json!([]));
+        assert_eq!(node_only.schema.edge_types, Vec::<String>::new());
+        assert_eq!(node_only.schema.property_keys["Rolle"], ["titel"]);
     }
 
     #[test]
