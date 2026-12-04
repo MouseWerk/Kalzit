@@ -1,0 +1,45 @@
+/*
+ * Notices (Notice.tsx, FormAlert.tsx): a tinted fill plus icon, never a colored frame or left
+ * bar. The one place their look is defined (kit.test.ts, "keeps the kit in its own files").
+ */
+@layer components {
+  .notice {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--bg-hover);
+    color: var(--text);
+    font-size: var(--font-size-sm);
+  }
+
+  .notice--danger {
+    background: var(--danger-bg);
+  }
+
+  .notice--danger .icon {
+    color: var(--danger-text);
+  }
+
+  /* The text of a notice takes the room its actions leave. */
+  .notice__body {
+    flex: 1 1 var(--size-notice-text-min);
+    min-width: 0;
+  }
+
+  /* An action under a notice's text, such as Retry after a failed load. */
+  .notice__action {
+    margin-block-start: var(--space-2);
+  }
+
+  /* Buttons at the end of a notice (Undo, Dismiss), wrapping under the text when narrow. */
+  .notice--actions {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .form-alert:not(:empty) {
+    margin-block-end: var(--space-4);
+  }
+}

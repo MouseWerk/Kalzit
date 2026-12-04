@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { isApiError } from "../../api/client";
+import { Button } from "../../components/Button";
 import { useI18n } from "../../i18n/i18n";
 import { Dialog } from "../admin/components/Dialog";
 import { errorText } from "../admin/errors";
@@ -90,27 +91,13 @@ export function ConfirmFactorDialog({
       describedBy={textId}
       footer={
         <>
-          <button
-            ref={cancelRef}
-            type="button"
-            className="button button--secondary"
-            onClick={onClose}
-          >
+          <Button ref={cancelRef} onClick={onClose}>
             {t("security.dialog.cancel")}
-          </button>
+          </Button>
           {confirmed ? (
-            <button
-              type="button"
-              className="button button--danger"
-              aria-disabled={busy}
-              onClick={() => {
-                if (!busy) {
-                  void run();
-                }
-              }}
-            >
+            <Button variant="danger" loading={busy} onClick={() => void run()}>
               {confirmLabel}
-            </button>
+            </Button>
           ) : null}
         </>
       }

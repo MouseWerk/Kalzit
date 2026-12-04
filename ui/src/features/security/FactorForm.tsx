@@ -2,7 +2,7 @@ import { type FormEvent, useRef, useState } from "react";
 import { isApiError } from "../../api/client";
 import { AccessNotice } from "../../auth/AccessLayout";
 import { formatWait, useCountdown } from "../../auth/countdown";
-import { Icon } from "../../components/Icon";
+import { Button } from "../../components/Button";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
 import { errorText } from "../admin/errors";
@@ -115,6 +115,9 @@ export function FactorForm({
 
   function onCodeSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (locked) {
+      return;
+    }
     const digits = digitsOf(code);
     if (!/^\d{6}$/.test(digits)) {
       setFieldError(t("security.factor.codeRequired"));
@@ -126,6 +129,9 @@ export function FactorForm({
 
   function onRecoverySubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (locked) {
+      return;
+    }
     if (recovery.trim() === "") {
       setFieldError(t("security.factor.recoveryRequired"));
       recoveryRef.current?.focus();
@@ -181,19 +187,16 @@ export function FactorForm({
   const passkeyFirst = hasPasskey && (lastUsed !== "totp" || !hasApp);
 
   const passkeyButton = hasPasskey ? (
-    <button
-      type="button"
-      className={
-        passkeyFirst
-          ? "button button--primary button--block"
-          : "button button--secondary button--block"
-      }
-      aria-disabled={busy || passkey === "waiting"}
+    <Button
+      variant={passkeyFirst ? "primary" : "secondary"}
+      block
+      icon="passkey"
+      loading={passkey === "waiting"}
+      aria-disabled={busy}
       onClick={() => void confirmWithPasskey()}
     >
-      <Icon name="passkey" />
       {passkey === "waiting" ? t("security.factor.passkeyWaiting") : t("security.factor.passkey")}
-    </button>
+    </Button>
   ) : null;
 
   return (
@@ -237,19 +240,17 @@ export function FactorForm({
                 }}
                 error={codeError}
               />
-              <button
+              <Button
+                variant={passkeyFirst ? "secondary" : "primary"}
+                block
                 type="submit"
-                className={
-                  passkeyFirst
-                    ? "button button--secondary button--block"
-                    : "button button--primary button--block"
-                }
-                aria-disabled={busy || locked}
+                loading={busy}
+                aria-disabled={locked}
               >
                 {locked
                   ? t("security.factor.retryIn", { time: formatWait(left) })
                   : (submitLabel ?? t("security.factor.confirm"))}
-              </button>
+              </Button>
             </form>
           ) : null}
           {passkeyFirst ? null : passkeyButton}
@@ -273,15 +274,11 @@ export function FactorForm({
             }}
             error={codeError}
           />
-          <button
-            type="submit"
-            className="button button--primary button--block"
-            aria-disabled={busy || locked}
-          >
+          <Button variant="primary" block type="submit" loading={busy} aria-disabled={locked}>
             {locked
               ? t("security.factor.retryIn", { time: formatWait(left) })
               : (submitLabel ?? t("security.factor.confirm"))}
-          </button>
+          </Button>
         </form>
       )}
       <div className="factor__links">

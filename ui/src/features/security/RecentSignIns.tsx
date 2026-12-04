@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { Button } from "../../components/Button";
 import { useI18n } from "../../i18n/i18n";
 import { Dialog } from "../admin/components/Dialog";
 import { usePagedList } from "../admin/components/lists";
@@ -222,11 +223,7 @@ export function UserSignInsDialog({
       wide
       title={t("security.signIns.adminTitle", { name: user.name })}
       onClose={onClose}
-      footer={
-        <button type="button" className="button button--secondary" onClick={onClose}>
-          {t("security.dialog.close")}
-        </button>
-      }
+      footer={<Button onClick={onClose}>{t("security.dialog.close")}</Button>}
     >
       <p className="admin-dialog__text">{t("security.signIns.adminLead")}</p>
       {list.items === undefined ? (
@@ -238,14 +235,9 @@ export function UserSignInsDialog({
         />
       )}
       {list.hasMore ? (
-        <button
-          type="button"
-          className="button button--secondary"
-          aria-disabled={list.loadingMore}
-          onClick={list.loadMore}
-        >
+        <Button loading={list.loadingMore} onClick={list.loadMore}>
           {t("admin.common.showMore")}
-        </button>
+        </Button>
       ) : null}
     </Dialog>
   );

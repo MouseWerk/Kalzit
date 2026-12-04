@@ -537,6 +537,11 @@
     --size-variable-chip: 9.375rem;
     --size-sidebar-min: 12rem;
     --size-field: 14rem;
+    /* Below these widths a row's text, a row's detail and a notice's text wrap their actions
+       under them. */
+    --size-row-main-min: 14rem;
+    --size-row-detail-min: 12rem;
+    --size-notice-text-min: 12rem;
     --size-column: 16rem;
     /* The least height of a sticky side column (the dashboard rail and pane) in a very low window. */
     --size-sticky-column-min: 6rem;
@@ -1345,6 +1350,7 @@
     --font-size-unit: 0.6em;
     --link-underline: 1px;
     --link-underline-hover: 2px;
+    --link-underline-offset: 0.2em;
     --line-height-relaxed: 1.6;
   }
 

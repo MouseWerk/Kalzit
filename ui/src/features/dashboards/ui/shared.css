@@ -5,16 +5,6 @@
    * to styles/components.css unchanged once that file takes them.
    */
 
-  .button--danger {
-    background: var(--danger-bg);
-    color: var(--danger-text);
-  }
-
-  /* Hover keeps the danger tint; the underline shows the button reacts. */
-  .button--danger:hover:not(:disabled, [aria-disabled="true"]) {
-    text-decoration: underline;
-  }
-
   .toolbar {
     display: flex;
     flex-wrap: wrap;

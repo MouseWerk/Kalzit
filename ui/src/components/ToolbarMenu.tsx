@@ -2,10 +2,11 @@ import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFloatingMenu } from "../shell/useFloatingMenu";
 import { useMenuButton } from "../shell/useMenuButton";
-import { Keys } from "../shortcuts/Keys";
-import { type ShortcutId, shortcutProps } from "../shortcuts/registry";
+import type { ShortcutId } from "../shortcuts/registry";
+import { buttonClass } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { type ShortcutKeys, WithTooltip } from "./IconButton";
+import { Menu, MenuHeading, MenuItem, MenuSeparator } from "./Menu";
 import "../shell/shellUx.css";
 import "./iconButton.css";
 
@@ -71,15 +72,15 @@ export function ToolbarMenu({
   const [host, setHost] = useState<Element | null>(null);
   const pickHost = (button: HTMLElement) => setHost(button.closest("main") ?? document.body);
 
-  const base =
+  const look =
     appearance === "button"
-      ? "button button--secondary toolbar-menu__button"
-      : "button button--ghost icon-button";
+      ? buttonClass({ variant: "secondary", className: "toolbar-menu__button" })
+      : buttonClass({ variant: "ghost", className: "icon-button" });
   const button = (
     <button
       ref={buttonRef}
       type="button"
-      className={className === undefined ? base : `${base} ${className}`}
+      className={className === undefined ? look : `${look} ${className}`}
       aria-haspopup="menu"
       aria-expanded={open}
       aria-controls={open ? menuId : undefined}
@@ -118,107 +119,53 @@ export function ToolbarMenu({
       )}
       {open
         ? createPortal(
-            <div
+            <Menu
               ref={menuRef}
               id={menuId}
-              role="menu"
-              aria-label={label}
-              className="menu toolbar-menu__list"
+              label={label}
+              className="toolbar-menu__list"
               onKeyDown={onMenuKeyDown}
             >
               {entries.map((entry) => {
                 switch (entry.kind) {
                   case "separator":
-                    return <hr key={entry.key} className="toolbar-menu__separator" />;
+                    return <MenuSeparator key={entry.key} />;
                   case "heading":
-                    return (
-                      <div key={entry.key} className="menu__label" role="presentation">
-                        {entry.label}
-                      </div>
-                    );
+                    return <MenuHeading key={entry.key}>{entry.label}</MenuHeading>;
                   case "radio":
-                    return (
-                      <button
-                        key={entry.key}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={entry.checked}
-                        className="menu__item"
-                        onClick={() => {
-                          closeMenu(true);
-                          entry.onSelect();
-                        }}
-                      >
-                        <span className="toolbar-menu__check" aria-hidden="true">
-                          {entry.checked ? <Icon name="check" /> : null}
-                        </span>
-                        {entry.label}
-                      </button>
-                    );
                   case "checkbox":
                     return (
-                      <button
+                      <MenuItem
                         key={entry.key}
-                        type="button"
-                        role="menuitemcheckbox"
-                        aria-checked={entry.checked}
-                        className="menu__item"
-                        onClick={() => {
+                        kind={entry.kind}
+                        checked={entry.checked}
+                        label={entry.label}
+                        onSelect={() => {
                           closeMenu(true);
                           entry.onSelect();
                         }}
-                      >
-                        <span className="toolbar-menu__check" aria-hidden="true">
-                          {entry.checked ? <Icon name="check" /> : null}
-                        </span>
-                        {entry.label}
-                      </button>
+                      />
                     );
                   default:
                     return (
-                      <button
+                      <MenuItem
                         key={entry.key}
-                        type="button"
-                        role="menuitem"
-                        className={
-                          entry.danger === true
-                            ? "menu__item toolbar-menu__item--danger"
-                            : "menu__item"
-                        }
-                        // aria-disabled, not disabled: the item stays in the arrow-key order,
-                        // so its name and that it is unavailable are still announced.
-                        aria-disabled={entry.disabled === true ? true : undefined}
-                        {...(entry.shortcut === undefined ? {} : shortcutProps(entry.shortcut))}
-                        onClick={() => {
-                          if (entry.disabled === true) {
-                            return;
-                          }
+                        label={entry.label}
+                        description={entry.description}
+                        icon={entry.icon}
+                        danger={entry.danger}
+                        disabled={entry.disabled}
+                        shortcut={entry.shortcut}
+                        note={entry.note}
+                        onSelect={() => {
                           closeMenu(true);
                           entry.onSelect();
                         }}
-                      >
-                        {entry.icon === undefined ? (
-                          <span className="toolbar-menu__check" aria-hidden="true" />
-                        ) : (
-                          <Icon name={entry.icon} />
-                        )}
-                        <span className="toolbar-menu__label">
-                          {entry.label}
-                          {entry.description === undefined ? null : (
-                            <span className="toolbar-menu__description">{entry.description}</span>
-                          )}
-                        </span>
-                        {entry.shortcut === undefined ? null : (
-                          <Keys id={entry.shortcut} className="toolbar-menu__key" />
-                        )}
-                        {entry.note === undefined ? null : (
-                          <span className="toolbar-menu__key toolbar-menu__note">{entry.note}</span>
-                        )}
-                      </button>
+                      />
                     );
                 }
               })}
-            </div>,
+            </Menu>,
             host ?? document.body,
           )
         : null}

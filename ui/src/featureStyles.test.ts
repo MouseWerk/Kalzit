@@ -39,7 +39,17 @@ function classesOf(css: string): Set<string> {
 }
 
 const sheets = listCssFiles(SRC).map((path) => resolve(SRC, path));
-const globalSheets = sheets.filter((path) => rel(path).startsWith("styles/"));
+// The app's entry sheet and what it imports (the UI kit's sheets under components/ among them)
+// load before any module renders.
+const INDEX = resolve(SRC, "styles/index.css");
+const indexImports = new Set(
+  [...readFileSync(INDEX, "utf8").matchAll(/@import "([^"]+)";/g)].map(([, spec]) =>
+    resolve(dirname(INDEX), spec ?? ""),
+  ),
+);
+const globalSheets = sheets.filter(
+  (path) => rel(path).startsWith("styles/") || indexImports.has(path),
+);
 const featureSheets = sheets.filter((path) => !rel(path).startsWith("styles/"));
 // Buttons, fields and the like are always loaded; a feature sheet only refines them in context.
 const globalClasses = new Set(

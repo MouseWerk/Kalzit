@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { Button } from "../components/Button";
 import { Segmented } from "../features/settings/rows";
 import { type MessageKey, useI18n } from "../i18n/i18n";
 import {
@@ -98,9 +99,9 @@ export function ThemeChoice({
       />
       {own ? (
         <div>
-          <button
-            type="button"
-            className="button button--ghost button--small"
+          <Button
+            variant="ghost"
+            size="small"
             aria-disabled={busy}
             onClick={() => change({ theme: null, themeLight: null, themeDark: null })}
           >
@@ -111,7 +112,7 @@ export function ThemeChoice({
                 t(`theme.variant.${defaultDark}`),
               ].join(" · "),
             })}
-          </button>
+          </Button>
         </div>
       ) : null}
     </fieldset>

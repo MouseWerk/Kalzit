@@ -8,6 +8,7 @@ import {
   useRef,
 } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "../../../components/Button";
 import { useI18n } from "../../../i18n/i18n";
 import { useEscapeLayer } from "../../../lib/layers";
 import { showToast } from "../../../lib/toasts";
@@ -183,17 +184,11 @@ export function ConfirmDialog({
       role={alert ? "alertdialog" : "dialog"}
       footer={
         <>
-          <button
-            ref={cancelRef}
-            type="button"
-            className="button button--secondary"
-            onClick={onClose}
-          >
+          <Button ref={cancelRef} onClick={onClose}>
             {t("admin.common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--danger"
+          </Button>
+          <Button
+            variant="danger"
             aria-disabled={busy}
             onClick={() => {
               if (!busy) {
@@ -202,7 +197,7 @@ export function ConfirmDialog({
             }}
           >
             {confirmLabel}
-          </button>
+          </Button>
         </>
       }
     >
