@@ -25,7 +25,7 @@ describe("panel header on a narrow screen", () => {
   });
 
   it("keeps the title at least a label wide, so it stays visible", () => {
-    expect(declarations(".panel-card__title")).toContainEqual({
+    expect(declarations(".panel-card__heading")).toContainEqual({
       property: "flex",
       value: "1 1 var(--size-label)",
     });

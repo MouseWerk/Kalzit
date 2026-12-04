@@ -70,6 +70,11 @@ test("a failed panel shows a calm marker with details, and Try again runs it aga
   expect((markerBox?.y ?? 0) + (markerBox?.height ?? 0)).toBeLessThanOrEqual(
     (headerBox?.y ?? 0) + (headerBox?.height ?? 0) + 1,
   );
+  // Right after the title, as the board draws it, not pushed to the header's far end.
+  const titleBox = await broken.locator(".panel-card__title").boundingBox();
+  const afterTitle = (markerBox?.x ?? 0) - ((titleBox?.x ?? 0) + (titleBox?.width ?? 0));
+  expect(afterTitle).toBeGreaterThanOrEqual(0);
+  expect(afterTitle).toBeLessThanOrEqual(16);
   const cardStyle = await broken.evaluate((card) => getComputedStyle(card).borderColor);
   const quiet = await page
     .getByRole("article", { name: GOOD, exact: true })

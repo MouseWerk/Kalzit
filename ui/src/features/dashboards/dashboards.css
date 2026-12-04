@@ -713,15 +713,26 @@
     }
   }
 
-  .panel-card__title {
+  /*
+   * The title and its error marker (Panels.dc.html, frame 3) share one group that takes the
+   * header's free width; inside it the title gives way first and the marker follows it directly.
+   */
+  .panel-card__heading {
+    display: flex;
     flex: 1 1 var(--size-label);
+    align-items: center;
+    min-width: 0;
+    gap: var(--space-2);
+  }
+
+  .panel-card--editing .panel-card__heading {
+    flex: 1 1 auto;
+  }
+
+  .panel-card__title {
     min-width: 0;
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-medium);
-  }
-
-  .panel-card--editing .panel-card__title {
-    flex: 1 1 auto;
   }
 
   /* A refresh keeps the last answer drawn; only the title quiets while the new one is on its way. */
@@ -758,7 +769,7 @@
       overflow: hidden;
     }
 
-    .panel-card:not(.panel-card--editing) .panel-card__title {
+    .panel-card:not(.panel-card--editing) .panel-card__heading {
       flex: 1 1 auto;
     }
 
@@ -932,15 +943,6 @@
     display: inline-flex;
     flex: 0 1 auto;
     min-width: 0;
-  }
-
-  /* Right after the title, as the board draws it; what follows keeps its place on the right. */
-  .panel-card .panel-card__header > .panel-card__title:has(+ .panel-problem__anchor) {
-    flex: 0 1 auto;
-  }
-
-  .panel-card__title + .panel-problem__anchor {
-    margin-inline-end: auto;
   }
 
   .panel-problem__marker {

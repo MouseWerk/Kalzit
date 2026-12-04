@@ -818,10 +818,12 @@ export function PanelCard({
           className="panel-card__header"
           onPointerDown={edit === undefined ? undefined : (event) => startDrag(event, "move")}
         >
-          <h2 className="panel-card__title truncate" id={titleId} title={title}>
-            {title}
-          </h2>
-          {marker}
+          <div className="panel-card__heading">
+            <h2 className="panel-card__title truncate" id={titleId} title={title}>
+              {title}
+            </h2>
+            {marker}
+          </div>
           {panel.libraryPanelId === undefined ? null : (
             <span className="panel-card__badge">{t("libraryPanels.badge")}</span>
           )}
@@ -1706,7 +1708,7 @@ export function isBodyDoubleClick(target: EventTarget | null, card: Element): bo
   if ((window.getSelection()?.toString() ?? "") !== "") {
     return false;
   }
-  if (target.closest(".panel-card__body, .panel-card__title") === null) {
+  if (target.closest(".panel-card__body, .panel-card__heading") === null) {
     return false;
   }
   const control = target.closest(`${OWN_CONTROLS}, ${OWN_POINTER_WIDGETS}`);

@@ -135,9 +135,11 @@ function BoardCard({ panel, top, body }: { panel: PublicPanel; top: number; body
       data-panel-id={panel.id}
     >
       <header className="panel-card__header">
-        <h2 className="panel-card__title truncate" id={titleId} title={panel.title}>
-          {panel.title}
-        </h2>
+        <div className="panel-card__heading">
+          <h2 className="panel-card__title truncate" id={titleId} title={panel.title}>
+            {panel.title}
+          </h2>
+        </div>
       </header>
       <div className="panel-card__body">{body(panel, panelModel(panel))}</div>
     </article>
