@@ -33,8 +33,10 @@ while the baseline is stale. Only a change of the scan itself (`kitScan.ts` find
 classes) may write higher counts, with `npm run kit:baseline -- --new-scan`; such a pull request
 says so in its description, and review rejects a raised count for any other reason. The test
 also compares the baseline with main's (`git show origin/main:...`): a count above main's fails
-unless `kitScan.ts` changed its scan, and `KIT_MODULES` may only gain new kit components, never a
-screen; without git or `origin/main` that one test is skipped with its reason. The guard also
+unless `kitScan.ts` changed its scan (comments and whitespace do not count), and `KIT_MODULES`
+may only gain new kit components, never a screen. Without git or `origin/main` that test fails in
+CI (`CI=true`; both CI paths fetch main) and is skipped on a developer's machine; while main has
+no baseline yet it is skipped everywhere. The guard also
 catches a kit class restyled inside `:is()` or `:where()`, on an element
 (`button.button--danger`) or under an ancestor every element has (`body .button`,
 `:root .button--danger`; a theme such as `:root[data-theme]` stays a context); the scan covers
