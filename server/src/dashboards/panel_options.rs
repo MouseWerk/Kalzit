@@ -841,7 +841,11 @@ struct GraphOptions {
     /// The timeline's time property per node label.
     layout_time: Option<std::collections::BTreeMap<String, String>>,
     layout_lanes: Option<LayoutLanes>,
+    /// Links stored before actions replaced them (0.8.4): still read, shown as actions.
     data_links: Option<Vec<DataLink>>,
+    /// Actions on nodes (Graph084 board, frame 21): a dashboard, a page of Kalzit or an
+    /// address, opened with properties of the node as parameters.
+    actions: Option<Vec<NodeAction>>,
     /// Style rules on top of the basis above (`panel_style`).
     style: Option<super::panel_style::GraphStyle>,
     /// Nodes pinned for everyone with the panel, each where it was dragged to (0.8.1).
@@ -881,6 +885,172 @@ struct DataLink {
     url: String,
     #[allow(dead_code)]
     new_tab: Option<bool>,
+}
+
+/// An action on the nodes of a graph panel (`ui/src/panels/graph/actions.ts`). It only opens:
+/// what the target shows is decided there, with the rights of the person. Values are filled in
+/// URL-encoded by the viewer's browser; the scheme and the host are written out here and never
+/// come from a value.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[allow(dead_code)]
+struct NodeAction {
+    title: String,
+    /// The node label the action is offered for; empty or absent: every node.
+    label: Option<String>,
+    target: ActionTarget,
+    /// The dashboard a `dashboard` action opens.
+    dashboard_id: Option<String>,
+    /// The address of a `page` (a path of this server) or `url` action, with `${name}`
+    /// placeholders for its parameters and the dashboard's variables.
+    url: Option<String>,
+    #[serde(default)]
+    params: Vec<ActionParam>,
+    /// Passes the dashboard's time range on (`dashboard` and `page` actions).
+    keep_time: Option<bool>,
+    new_tab: Option<bool>,
+    /// Offered on public links too; never for actions that lead into Kalzit.
+    public: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+enum ActionTarget {
+    Dashboard,
+    Page,
+    Url,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ActionParam {
+    name: String,
+    from: ActionSource,
+    /// The node property a `property` parameter reads.
+    property: Option<String>,
+    /// The dashboard variable a `variable` parameter passes on.
+    variable: Option<String>,
+}
+
+#[derive(Debug, Deserialize, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+enum ActionSource {
+    Property,
+    Caption,
+    Label,
+    Id,
+    Variable,
+}
+
+/// Parameters per action.
+pub const MAX_ACTION_PARAMS: usize = 10;
+
+/// An action's address: a page of this server (`/...`, not `//host`) for `page`; `http://` or
+/// `https://` with a written-out host, or `mailto:` with a written-out address, for `url`.
+fn is_action_url(target: ActionTarget, url: &str) -> bool {
+    if url.trim() != url || url.contains('\\') || url.chars().any(char::is_control) {
+        return false;
+    }
+    match target {
+        ActionTarget::Page => url.starts_with('/') && !url.starts_with("//") && !has_dot_segment(url),
+        ActionTarget::Url => {
+            let lower = url.to_ascii_lowercase();
+            if let Some(rest) = lower.strip_prefix("mailto:") {
+                let address = rest.split('?').next().unwrap_or_default();
+                return !address.is_empty() && !address.contains('$');
+            }
+            (lower.starts_with("https://") || lower.starts_with("http://")) && is_data_link_url(url)
+        }
+        ActionTarget::Dashboard => false,
+    }
+}
+
+/// Whether a page's path has a `.` or `..` segment, written out or percent-encoded (`%2e`): the
+/// browser resolves them, and `/..//host` would leave this server.
+fn has_dot_segment(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or_default();
+    path.split('/').any(|segment| {
+        let plain = segment.to_ascii_lowercase().replace("%2e", ".");
+        plain == "." || plain == ".."
+    })
+}
+
+fn check_actions(actions: Option<&Vec<NodeAction>>) -> Result<(), String> {
+    let Some(actions) = actions else { return Ok(()) };
+    if actions.len() > MAX_DATA_LINKS {
+        return Err(format!("options.actions takes at most {MAX_DATA_LINKS} entries"));
+    }
+    for (i, action) in actions.iter().enumerate() {
+        let at = format!("options.actions[{i}]");
+        if action.title.trim().is_empty() {
+            return Err(format!("{at}.title must not be empty"));
+        }
+        check_text(&format!("{at}.title"), &action.title, MAX_TEXT_CHARS, false)?;
+        if let Some(label) = &action.label {
+            check_text(&format!("{at}.label"), label, MAX_GRAPH_TEXT_CHARS, false)?;
+        }
+        match action.target {
+            ActionTarget::Dashboard => {
+                let id = action.dashboard_id.as_deref().unwrap_or_default();
+                if id.trim().is_empty() || id.trim() != id {
+                    return Err(format!("{at}.dashboardId must name a dashboard"));
+                }
+                check_text(&format!("{at}.dashboardId"), id, 64, false)?;
+                if action.url.is_some() {
+                    return Err(format!("{at}.url: a dashboard action opens its dashboard"));
+                }
+                if action.public == Some(true) {
+                    return Err(format!("{at}.public: actions into Kalzit are never offered on public links"));
+                }
+            }
+            target => {
+                let url = action.url.as_deref().unwrap_or_default();
+                check_text(&format!("{at}.url"), url, MAX_DATA_LINK_URL_CHARS, false)?;
+                if !is_action_url(target, url) {
+                    return Err(format!(
+                        "{at}.url must be a path of this server for a page, or start with https://, http:// or mailto: with the host written out"
+                    ));
+                }
+                if action.dashboard_id.is_some() {
+                    return Err(format!("{at}.dashboardId: only a dashboard action names a dashboard"));
+                }
+                if target == ActionTarget::Page && action.public == Some(true) {
+                    return Err(format!("{at}.public: actions into Kalzit are never offered on public links"));
+                }
+            }
+        }
+        if action.params.len() > MAX_ACTION_PARAMS {
+            return Err(format!("{at}.params takes at most {MAX_ACTION_PARAMS} entries"));
+        }
+        let mut names = std::collections::HashSet::new();
+        for (j, param) in action.params.iter().enumerate() {
+            let at = format!("{at}.params[{j}]");
+            let name = &param.name;
+            let identifier = name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            if !identifier || name.chars().count() > MAX_GRAPH_TEXT_CHARS {
+                return Err(format!(
+                    "{at}.name must be a name of letters, digits and _ (up to {MAX_GRAPH_TEXT_CHARS})"
+                ));
+            }
+            if !names.insert(name.as_str()) {
+                return Err(format!("{at}.name {name} is used twice"));
+            }
+            let (needed, value) = match param.from {
+                ActionSource::Property => (Some("property"), &param.property),
+                ActionSource::Variable => (Some("variable"), &param.variable),
+                _ => (None, &None),
+            };
+            if let Some(key) = needed {
+                let text = value.as_deref().unwrap_or_default();
+                if text.trim().is_empty() {
+                    return Err(format!("{at}.{key} must not be empty"));
+                }
+                check_text(&format!("{at}.{key}"), text, MAX_GRAPH_TEXT_CHARS, false)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Deserialize)]
@@ -1413,6 +1583,7 @@ pub fn check(kind: &str, options: &Value, field_config: &Value) -> Result<(), St
         "network" | "hierarchy" => {
             let o: GraphOptions = parse("options", options)?;
             check_data_links(o.data_links.as_ref(), MAX_GRAPH_TEXT_CHARS)?;
+            check_actions(o.actions.as_ref())?;
             check_graph_texts(&[
                 ("caption", &o.caption),
                 ("colorProperty", &o.color_property),
@@ -1759,6 +1930,75 @@ mod tests {
             assert!(err.contains(expect), "{kind} {options}: {err}");
         }
         assert!(check("documents", &json!({}), &json!({ "anything": 1 })).unwrap_err().contains("fieldConfig"));
+    }
+
+    #[test]
+    fn node_actions_pass_and_stored_data_links_stay_readable() {
+        let actions = json!([
+            {
+                "title": "Kunde im Detail", "label": "Kunde", "target": "dashboard", "dashboardId": "d-kunde",
+                "params": [{ "name": "kunde", "from": "property", "property": "kundennr" }],
+                "keepTime": true, "newTab": false
+            },
+            {
+                "title": "Im CRM", "target": "url", "url": "https://crm.example/k/${kunde}?q=${region}",
+                "params": [{ "name": "kunde", "from": "property", "property": "kundennr" },
+                           { "name": "name", "from": "caption" }, { "name": "art", "from": "label" },
+                           { "name": "knoten", "from": "id" }, { "name": "r", "from": "variable", "variable": "region" }],
+                "newTab": true, "public": true
+            },
+            { "title": "Mail", "target": "url", "url": "mailto:vertrieb@example.org?subject=${name}",
+              "params": [{ "name": "name", "from": "caption" }] },
+            { "title": "Explore", "target": "page", "url": "/explore?k=${k}", "params": [{ "name": "k", "from": "id" }] }
+        ]);
+        for kind in ["network", "hierarchy"] {
+            check(kind, &json!({ "actions": actions }), &json!({})).unwrap_or_else(|e| panic!("{kind}: {e}"));
+            // A panel saved before actions keeps its data links readable, also next to actions.
+            let links = json!([{ "field": "id", "title": "Open", "url": "/dashboards/x?var-id=${__value}" }]);
+            check(kind, &json!({ "dataLinks": links }), &json!({})).unwrap_or_else(|e| panic!("{kind}: {e}"));
+            check(kind, &json!({ "dataLinks": links, "actions": [] }), &json!({})).unwrap();
+        }
+        let too_many: Vec<Value> =
+            (0..=MAX_DATA_LINKS).map(|i| json!({ "title": format!("a{i}"), "target": "page", "url": "/x" })).collect();
+        let action = |patch: Value| {
+            let mut a = json!({ "title": "t", "target": "url", "url": "https://a.example/x" });
+            for (k, v) in patch.as_object().unwrap() {
+                a[k] = v.clone();
+            }
+            json!({ "actions": [a] })
+        };
+        for (options, expect) in [
+            (json!({ "actions": too_many }), "at most 20"),
+            (action(json!({ "title": " " })), "actions[0].title"),
+            (action(json!({ "url": "https://${host}/x" })), "actions[0].url"),
+            (action(json!({ "url": "https://shop.example${v}" })), "actions[0].url"),
+            (action(json!({ "url": "javascript:alert(1)" })), "actions[0].url"),
+            (action(json!({ "url": "//evil.example/x" })), "actions[0].url"),
+            (action(json!({ "url": "/x" })), "actions[0].url"),
+            (action(json!({ "url": "mailto:${to}" })), "actions[0].url"),
+            (action(json!({ "target": "page", "url": "https://a.example" })), "actions[0].url"),
+            (action(json!({ "target": "page", "url": "/..//evil.example" })), "actions[0].url"),
+            (action(json!({ "target": "page", "url": "/a/%2e%2e//evil.example" })), "actions[0].url"),
+            (action(json!({ "target": "page", "url": "/a/%2E./b?x=1" })), "actions[0].url"),
+            (action(json!({ "target": "page", "url": "/a/./b" })), "actions[0].url"),
+            (action(json!({ "target": "page", "url": "/x", "public": true })), "actions[0].public"),
+            (
+                json!({ "actions": [{ "title": "t", "target": "dashboard", "dashboardId": "d", "public": true }] }),
+                "public",
+            ),
+            (json!({ "actions": [{ "title": "t", "target": "dashboard" }] }), "dashboardId"),
+            (action(json!({ "dashboardId": "d" })), "dashboardId"),
+            (action(json!({ "params": [{ "name": "1x", "from": "id" }] })), "params[0].name"),
+            (action(json!({ "params": [{ "name": "a", "from": "id" }, { "name": "a", "from": "label" }] })), "twice"),
+            (action(json!({ "params": [{ "name": "a", "from": "property" }] })), "params[0].property"),
+            (action(json!({ "params": [{ "name": "a", "from": "variable", "variable": "" }] })), "params[0].variable"),
+            (action(json!({ "params": [{ "name": "a", "from": "query" }] })), "options"),
+            (action(json!({ "target": "file" })), "options"),
+            (action(json!({ "extra": 1 })), "options"),
+        ] {
+            let err = check("network", &options, &json!({})).unwrap_err();
+            assert!(err.contains(expect), "{options}: {err}");
+        }
     }
 
     #[test]

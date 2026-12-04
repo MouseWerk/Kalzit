@@ -1120,9 +1120,14 @@ the server become notices.
 Macros: `$__interval`, `$__interval_ms`, `$__rate_interval` (four intervals, at least `1m`); the
 interval is the step actually asked for (the panel's interval raised to `minStepMs` and to the point
 limit), so `[$__interval]` covers one step;
-`$__range`, `$__timeFrom`, `$__timeTo` (Unix seconds). Variables are allowed only inside quoted
-strings (`job="$job"`), escaped for the string; a list becomes `a|b` with regex characters escaped
-(use with `=~`). A variable outside a string is `query_rejected`.
+`$__range`, `$__range_s`, `$__range_ms`, `$__auto` (the interval), `$__timeFrom`, `$__timeTo`
+(Unix seconds). Variables are allowed inside quoted strings (`job="$job"`), escaped for the
+string; a list becomes `a|b` with regex characters escaped (use with `=~`). Outside a string a
+variable is allowed only where its single value fits and only when the server checked that value:
+a constant, or an interval or custom variable whose value is one of its own options; a
+duration (`5m`, `1h30m`) in a range `[...]` or after `offset`, a plain number elsewhere outside
+braces (`topk($n, ...)`). Every other variable outside a string is `query_rejected`
+(`promql.variable_outside_string`). The same holds for LogQL.
 
 #### Prometheus helpers
 

@@ -732,9 +732,14 @@ export type PublicPanel = { id: string, type: string, title: string, description
  */
 targets: Array<PublicTarget>, 
 /**
- * The panel's options and field settings without links (`dataLinks`, cell `link`).
+ * The panel's options and field settings without links (`dataLinks`, cell `link`); of a
+ * graph panel's actions only those marked for public links that leave Kalzit.
  */
-options: unknown, fieldConfig: unknown, };
+options: unknown, fieldConfig: unknown, 
+/**
+ * The panel's part in the interplay, which runs in the visitor's browser.
+ */
+interplay?: unknown, };
 
 export type PublicGrid = { x: number, y: number, w: number, h: number, };
 
@@ -984,7 +989,33 @@ export type GrafanaImportRequest = { dashboard: unknown, datasources: { [key in 
 /**
  * Converts and reports without saving.
  */
-dryRun: boolean, };
+dryRun: boolean, 
+/**
+ * Saves the import as a new version of this dashboard (an earlier import of the same
+ * Grafana dashboard) instead of a new dashboard; it keeps its id, folder, links and shares.
+ */
+replace?: string, 
+/**
+ * With `replace`: the version of that dashboard the caller saw (`previous.version`); one
+ * saved since answers `version_conflict` like `PUT /dashboards/{id}`.
+ */
+replaceVersion?: number, 
+/**
+ * The text of the panel left where a skipped panel was, in the caller's language, with
+ * `{title}` and `{type}` (`grafana::ConvertOptions`); English when absent.
+ */
+placeholder?: string, };
+
+export type PreviousImport = { dashboardId: string, title: string, 
+/**
+ * The folder as the caller sees it; `null` at the top level or when hidden from them.
+ */
+folderId: string | null, version: number, importedAt: number, 
+/**
+ * Whether the caller may replace it: `dashboards:write` on it, not managed by files, and
+ * `dashboards:public` when it has active public links (owner decision D1).
+ */
+canReplace: boolean, };
 
 export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
 

@@ -245,7 +245,61 @@ function editorOptions(type: string): unknown[] {
         }),
       ),
       parseGraphOptions({ sizeBy: "", nodeLimit: 1, expandLimit: 1, explorer: false }),
+      // Data links stored before actions, as the editor writes them back: as actions.
       parseGraphOptions({ dataLinks: dataLinks(LONGEST) }),
+      // Actions of every target and parameter source, with the longest texts.
+      parseGraphOptions({
+        actions: [
+          {
+            title: "t".repeat(MAX_DATA_LINK_TITLE),
+            label: LONGEST,
+            target: "dashboard",
+            dashboardId: "d".repeat(64),
+            params: [
+              { name: "p".repeat(100), from: "property", property: LONGEST },
+              { name: "v", from: "variable", variable: LONGEST },
+              { name: "c", from: "caption" },
+              { name: "l", from: "label" },
+              { name: "i", from: "id" },
+            ],
+            keepTime: true,
+            newTab: true,
+            public: false,
+          },
+          {
+            title: "Page",
+            label: "",
+            target: "page",
+            // biome-ignore lint/suspicious/noTemplateCurlyInString: a placeholder users type
+            url: "/explore?k=${k}",
+            params: [{ name: "k", from: "id" }],
+            keepTime: true,
+            newTab: false,
+            public: false,
+          },
+          {
+            title: "CRM",
+            label: "Customer",
+            target: "url",
+            url: `https://crm.example/${"u".repeat(MAX_DATA_LINK_URL - 40)}/\${k}`,
+            params: [{ name: "k", from: "property", property: "customerId" }],
+            keepTime: false,
+            newTab: true,
+            public: true,
+          },
+          {
+            title: "Mail",
+            label: "",
+            target: "url",
+            // biome-ignore lint/suspicious/noTemplateCurlyInString: a placeholder users type
+            url: "mailto:sales@example.org?subject=${name}",
+            params: [{ name: "name", from: "caption" }],
+            keepTime: false,
+            newTab: true,
+            public: false,
+          },
+        ],
+      }),
     ];
   }
   if (type === "path") {

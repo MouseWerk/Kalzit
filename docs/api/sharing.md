@@ -160,7 +160,9 @@ every source of its panels, all as they are now.
 `PublicDashboard` holds what draws the dashboard: title, time zone and week settings, rows, and
 per panel its id, type, title, description, grid, row, own range or shift, its shown queries as
 `targets` (`{ refId, hide: false }`), options and field settings without links (`dataLinks`,
-cell `link`). It never holds query text, data source ids or names, annotations, dashboard links,
+cell `link`), and its `interplay` (keys and switches; the visitor's browser runs it). A graph
+panel's `actions` keep only those marked `public` that open an address outside Kalzit; actions
+into Kalzit (dashboards, pages) never reach a public page. It never holds query text, data source ids or names, annotations, dashboard links,
 panel links, library panel or saved analysis ids, constants, tags, hidden queries or steps.
 Variables come with their fixed value.
 
@@ -168,7 +170,8 @@ Answers hold only what the panel shows (owner decision D2), worked out on the se
 and snapshots alike: the panel's enabled steps run there (the page draws the answers without
 steps), answers of hidden queries are left out, and a network or hierarchy panel whose
 property details are off (`clickDetails: false`) keeps only the node and edge properties its
-options name (colour, size, edge width, time, variable) and the one each node is shown with:
+options name (colour, size, edge width, time, variable, the properties of its interplay keys and
+those its public actions read) and the one each node is shown with:
 the panel's `caption` property when it has text, else the first of `name`, `title`, `label`,
 `displayName`, `caption`, `id` and `key` with text, as the panel picks it. Those properties
 keep only texts, numbers and yes/no, and the typed values the panel reads (`int64`, `decimal`,

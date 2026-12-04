@@ -41,6 +41,12 @@ interface Panel {                                // in addition to version 1
   templateInputs?: Record<string, { variable: string } | { value: unknown }>;  // with analysisId: a search template's inputs (docs/api/analyses.md, "Linked panels")
   description?: string;                          // 1 to 1000 characters, line breaks allowed, not only white space
   transparent?: boolean;                         // drawn without the card's surface and border; true or absent
+  interplay?: {                                  // linked panels (0.8.4): runs in the browser, never stored per viewer
+    give: boolean;                               // passes its selection on
+    take: boolean;                               // follows the others' selection (filters rows, marks nodes)
+    keys?: { label: string; property: string; key: string }[];  // graph panels; up to 20, each name 1 to 100 characters
+    fields?: { field: string; key: string }[];   // other panels: a field carrying a key; up to 20
+  };
 }
 interface Target {                               // in addition to version 1
   hide?: boolean;                                // kept with the panel but not run, unless an enabled step reads it; true or absent
@@ -58,6 +64,7 @@ interface Variable {                             // in addition to version 1
   datasourceKind?: string;                       // datasource only, required: the kind offered ("postgres")
   onValue?: string;                              // switch only, required: sent when on (up to 1000 characters)
   offValue?: string;                             // switch only, required: sent when off; differs from onValue
+  hide?: "label" | "variable";                   // what the variable bar leaves out; the value still applies
 }
 // Variable types after version 0.7.5 (schemaVersion 2):
 //   "datasource": current is the default source's id (required); regex filters source names.
@@ -131,8 +138,12 @@ checks and what reading the dashboard authorizes, another pick needs the viewer'
 the server builds into every target of its source (docs/api/datasources.md, "Ad hoc filters").
 A `switch` sends one of its two values, both checked like a custom variable's options.
 
+**Hidden variables.** `hide: "label"` shows the control without its name (the name stays for
+screen readers), `hide: "variable"` leaves the variable out of the bar; its value still applies,
+and public links and snapshots leave it out of their list of variables.
+
 `includeAll`, `allValue`, `allowCustom`, `regex`, `sort`, `refresh`, `staticOptions`, the types
-`datasource`, `adhoc` and `switch`, `datasourceKind`, `onValue` and `offValue` came after
+`datasource`, `adhoc` and `switch`, `datasourceKind`, `onValue`, `offValue` and `hide` came after
 version 0.7.5 under `schemaVersion` 2 (optional, left out while unset); a server from before them
 refuses a model that sets one.
 

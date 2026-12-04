@@ -28,6 +28,14 @@ import { useInView } from "../../live/useInView";
 import { useOrgPermissions } from "../../org/useOrg";
 import { parseFieldConfig, shownFieldConfig } from "../../panels/fieldConfig/fieldConfig";
 import { usePatternEngine, usesPatterns } from "../../panels/fieldConfig/pattern";
+import { cutFrames, isActive } from "../../panels/interplay/model";
+import {
+  type PanelPart,
+  PanelPartContext,
+  useInterplayStore,
+  useSharedSelection,
+} from "../../panels/interplay/store";
+import "../../panels/interplay/interplay.css";
 import { getPanel, isTraceList, useExternalPanels } from "../../panels/registry";
 import { inline } from "../../panels/text/markdown";
 // PanelBody's own layout; Explore shows it without the dashboard stylesheet.
@@ -1207,7 +1215,7 @@ export function PanelBody({
   onInspect,
   problemView,
 }: PanelBodyProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const calendar = useAnalysisCalendar();
   // Field option patterns need re2js, which loads with the first panel that uses one. The panel
   // is drawn again once it is there: until then its patterns matched nothing.
@@ -1221,10 +1229,30 @@ export function PanelBody({
     () => given ?? runPanelSteps(transformations, outcomes, calendar),
     [given, transformations, outcomes, calendar],
   );
-  const frames = useMemo(() => stepsRun.frames.map((f) => f.frame), [stepsRun]);
+  const ownFrames = useMemo(() => stepsRun.frames.map((f) => f.frame), [stepsRun]);
   // Drawn again when the plugins' panel types arrive.
   const plugins = useExternalPanels();
   const plugin = getPanel(panel.type, plugins);
+  // The dashboard's interplay (Graph084 board, frames 18 to 20): a panel that takes another
+  // panel's selection shows the loaded rows that carry one of its values, without a query.
+  const interplayStore = useInterplayStore();
+  const shared = useSharedSelection();
+  const interplay = interplayStore === null ? undefined : panel.interplay;
+  const takesRows = plugin?.shapes.includes("frame") === true;
+  const taken =
+    takesRows && interplay?.take === true && shared !== null && shared.source !== panel.id
+      ? shared
+      : null;
+  const cut = useMemo(
+    () =>
+      taken === null || interplay === undefined ? null : cutFrames(ownFrames, taken, interplay),
+    [ownFrames, taken, interplay],
+  );
+  const frames = cut?.frames ?? ownFrames;
+  const part = useMemo<PanelPart | null>(
+    () => (isActive(interplay) ? { settings: interplay, source: panel.id, title } : null),
+    [interplay, panel.id, title],
+  );
   // Parsed once per change of the stored options, for the same reason.
   const stored = panel.options;
   const options = useMemo(() => plugin?.options(stored), [plugin, stored]);
@@ -1432,56 +1460,77 @@ export function PanelBody({
               patterns,
             ]}
           >
-            <Panel
-              key={patterns}
-              frames={frames}
-              graphs={graphs}
-              traces={traces}
-              documents={documents.map((d) => d.documents)}
-              onFilter={
-                onFilter === undefined
-                  ? undefined
-                  : (filter: DocumentFilter) => {
-                      const refId = documents[filter.index]?.refId;
-                      if (refId !== undefined) {
-                        onFilter(refId, filter.path, filter.value);
+            <PanelPartContext value={part}>
+              <Panel
+                key={patterns}
+                frames={frames}
+                graphs={graphs}
+                traces={traces}
+                documents={documents.map((d) => d.documents)}
+                onFilter={
+                  onFilter === undefined
+                    ? undefined
+                    : (filter: DocumentFilter) => {
+                        const refId = documents[filter.index]?.refId;
+                        if (refId !== undefined) {
+                          onFilter(refId, filter.path, filter.value);
+                        }
                       }
-                    }
-              }
-              distribution={
-                distribution === undefined
-                  ? undefined
-                  : {
-                      // The set's target belongs to the question: sets keep their order.
-                      identity: JSON.stringify([
-                        distribution.identity,
-                        documents.map((d) => d.refId),
-                      ]),
-                      manual: distribution.manual,
-                      run: (index, ask, signal) => {
-                        const refId = documents[index]?.refId;
-                        return refId === undefined
-                          ? Promise.reject(new Error(`no document set ${index}`))
-                          : distribution.run(refId, ask, signal);
-                      },
-                    }
-              }
-              options={options}
-              fieldConfig={fieldConfig}
-              timeRange={range}
-              title={title}
-              revision={revision}
-              {...(variables === undefined ? {} : { variables })}
-              {...(plugin.external === true
-                ? { series: pluginSeries(stepsRun, documents, graphs, errors) }
-                : {})}
-            />
+                }
+                distribution={
+                  distribution === undefined
+                    ? undefined
+                    : {
+                        // The set's target belongs to the question: sets keep their order.
+                        identity: JSON.stringify([
+                          distribution.identity,
+                          documents.map((d) => d.refId),
+                        ]),
+                        manual: distribution.manual,
+                        run: (index, ask, signal) => {
+                          const refId = documents[index]?.refId;
+                          return refId === undefined
+                            ? Promise.reject(new Error(`no document set ${index}`))
+                            : distribution.run(refId, ask, signal);
+                        },
+                      }
+                }
+                options={options}
+                fieldConfig={fieldConfig}
+                timeRange={range}
+                title={title}
+                revision={revision}
+                {...(variables === undefined ? {} : { variables })}
+                {...(plugin.external === true
+                  ? { series: pluginSeries(stepsRun, documents, graphs, errors) }
+                  : {})}
+              />
+            </PanelPartContext>
           </PanelErrorBoundary>
         </div>
       ) : note === null ? (
         <EmptyPanel reason="noData" />
       ) : (
         <p className="panel-empty">{note}</p>
+      )}
+      {cut === null || taken === null || !drawable ? null : (
+        <p className="panel-note panel-interplay">
+          <span className="panel-interplay__badge">{t("panels.interplay.badge")}</span>
+          <span>
+            {t("panels.interplay.rows", {
+              shown: formatNumber(cut.shown, language),
+              total: formatNumber(cut.total, language),
+              title: taken.title,
+            })}
+          </span>
+          <button
+            type="button"
+            className="button button--ghost button--small"
+            onClick={() => interplayStore?.clear()}
+          >
+            {t("panels.interplay.clear")}
+          </button>
+        </p>
       )}
       {isTruncated(outcomes) ? (
         <p className="panel-note">{t("dashboards.panel.truncated")}</p>

@@ -1,5 +1,6 @@
 import {
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
   useId,
@@ -8,6 +9,7 @@ import {
 } from "react";
 import { FloatingTooltip, type FloatingTooltipHandle } from "../components/FloatingTooltip";
 import { useI18n } from "../i18n/i18n";
+import { isComposingKey } from "../lib/ime";
 import { useEscapeLayer } from "../lib/layers";
 import { POINTER_GAP_PX, type TooltipAnchor, visibleBox } from "../lib/tooltipPlace";
 import { shortcutSpoken } from "../shortcuts/registry";
@@ -38,6 +40,12 @@ interface ReadoutProps {
   items: readonly ReadoutItem[];
   tooltip: TooltipMode;
   className?: string;
+  /**
+   * Chooses an item (a bar given to other panels, the interplay): a click on the item under the
+   * pointer, or Enter and Space on the active one; with Ctrl or Cmd it is added or taken out.
+   * Absent: items are only read out.
+   */
+  onPick?: ((index: number, mode: "only" | "toggle") => void) | undefined;
   /** The drawing: it tints the active item and reports which item the pointer is over. */
   children: (active: number | null, hover: Hover) => ReactNode;
 }
@@ -51,7 +59,7 @@ interface ReadoutProps {
  * whole page (FloatingTooltip), beside the pointer and inside the viewport, so neither the
  * panel's edge nor a neighbour, a sticky heading or a bar cuts or covers it.
  */
-export function Readout({ title, items, tooltip, className, children }: ReadoutProps) {
+export function Readout({ title, items, tooltip, className, onPick, children }: ReadoutProps) {
   const { t } = useI18n();
   const hintId = useId();
   const boxRef = useRef<HTMLDivElement>(null);
@@ -96,6 +104,16 @@ export function Readout({ title, items, tooltip, className, children }: ReadoutP
       Home: 0,
       End: last,
     };
+    if (
+      onPick !== undefined &&
+      active !== null &&
+      (event.key === "Enter" || event.key === " ") &&
+      !isComposingKey(event)
+    ) {
+      event.preventDefault();
+      onPick(active, event.ctrlKey || event.metaKey ? "toggle" : "only");
+      return;
+    }
     const next = keys[event.key];
     if (next !== undefined) {
       event.preventDefault();
@@ -158,6 +176,15 @@ export function Readout({ title, items, tooltip, className, children }: ReadoutP
         setActive(null);
       }}
       onPointerMove={onPointerMove}
+      {...(onPick === undefined
+        ? {}
+        : {
+            onClick: (event: MouseEvent<HTMLDivElement>) => {
+              if (active !== null) {
+                onPick(active, event.ctrlKey || event.metaKey ? "toggle" : "only");
+              }
+            },
+          })}
       onPointerLeave={() => {
         if (!byKeyboard) {
           setActive(null);

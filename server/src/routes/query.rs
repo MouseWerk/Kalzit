@@ -434,7 +434,8 @@ fn custom_options(options: Option<&Value>) -> BTreeSet<String> {
 ///   custom value for "All". With `allowCustom` other values pass too, as free values.
 /// - Query, textbox and interval variables are free values. They are bound as parameters in SQL
 ///   and escaped into quoted strings in PromQL; they may not be identifiers, since nothing limits
-///   them to the dashboard's own list.
+///   them to the dashboard's own list. An interval that is one of the variable's own options is
+///   checked, so PromQL and LogQL may take it outside quotes as a duration.
 /// - A variable's custom value for "All" (`allValue`), sent alone, is the dashboard's own value:
 ///   it counts as checked (a pattern such as `.*` stays one in PromQL), whatever the type.
 pub(crate) fn resolve_variables(
@@ -493,7 +494,11 @@ pub(crate) fn resolve_variables(
             }
             VariableType::Query | VariableType::Textbox | VariableType::Interval => {
                 if let Some(given) = given {
-                    if is_all_value(v, given) {
+                    // An interval among the dashboard's own options counts as checked, so PromQL
+                    // and LogQL take it as a length outside quotes (`[$bucket]`).
+                    let own_interval = v.kind == VariableType::Interval
+                        && given.as_str().is_some_and(|g| custom_options(v.options.as_ref()).contains(g));
+                    if is_all_value(v, given) || own_interval {
                         identifiers.insert(v.name.clone());
                     }
                     values.insert(v.name.clone(), given.clone());
