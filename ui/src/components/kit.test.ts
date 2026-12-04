@@ -216,27 +216,32 @@ interface NotCompared {
 }
 
 /**
- * main's baseline, scan and kit modules (`git show origin/main:...`), or why they could not be
- * read. Without git or `origin/main` this fails in CI (`CI=true`), where the checkout must fetch
- * main, and is skipped on a developer's machine; main without a baseline yet is always a skip.
+ * The main to compare with: `origin/main`, or the commit CI pins in `KALZIT_KIT_BASE` (the main
+ * it fetched for the run), so a fetch during a run cannot move it and both legs see the same.
+ */
+const KIT_BASE = process.env.KALZIT_KIT_BASE || "origin/main";
+
+/**
+ * main's baseline, scan and kit modules (`git show <base>:...`), or why they could not be read.
+ * Without git or the base this fails in CI (`CI=true`), where the checkout must fetch main, and
+ * is skipped on a developer's machine; main without a baseline yet is always a skip.
  */
 function mainBaseline(): MainBaseline | NotCompared {
   const show = (path: string) =>
-    execFileSync("git", ["show", `origin/main:ui/src/${path}`], {
+    execFileSync("git", ["show", `${KIT_BASE}:ui/src/${path}`], {
       cwd: SRC,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     });
   try {
-    execFileSync("git", ["rev-parse", "--verify", "--quiet", "origin/main"], {
+    execFileSync("git", ["rev-parse", "--verify", "--quiet", `${KIT_BASE}^{commit}`], {
       cwd: SRC,
       stdio: "ignore",
     });
   } catch {
     return {
       fail: process.env.CI === "true",
-      reason:
-        "The kit baseline could not be compared with main's: git or origin/main is missing here. Fetch it (`git fetch origin +refs/heads/main:refs/remotes/origin/main`); CI must fetch it before the UI checks.",
+      reason: `The kit baseline could not be compared with main's: git or ${KIT_BASE} is missing here. Fetch it (\`git fetch origin +refs/heads/main:refs/remotes/origin/main\`); CI must fetch main before the UI checks.`,
     };
   }
   try {
@@ -248,7 +253,7 @@ function mainBaseline(): MainBaseline | NotCompared {
       modules: new Set([...block.matchAll(/"([^"]+)"/g)].map(([, name]) => name ?? "")),
     };
   } catch {
-    return { fail: false, reason: "Not checked: origin/main has no kit baseline yet." };
+    return { fail: false, reason: `Not checked: ${KIT_BASE} has no kit baseline yet.` };
   }
 }
 
