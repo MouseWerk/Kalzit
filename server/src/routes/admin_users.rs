@@ -102,6 +102,11 @@ struct CreateRequest {
     is_server_admin: bool,
 }
 
+/// Audit actions of giving and taking the server-admin flag (docs/api/access.md, "Server
+/// administration").
+const SERVER_ADMIN_GRANTED: &str = "user.server_admin_granted";
+const SERVER_ADMIN_REVOKED: &str = "user.server_admin_revoked";
+
 fn email_taken() -> ApiError {
     conflict("an account with this email exists already").with_field("email")
 }
@@ -110,11 +115,15 @@ async fn create(
     State(state): State<AppState>,
     Extension(admin): Extension<SessionUser>,
     Extension(info): Extension<RequestInfo>,
+    headers: HeaderMap,
     JsonBody(req): JsonBody<CreateRequest>,
 ) -> ApiResult<(StatusCode, Json<AdminUser>)> {
     let name = super::clean_name(&req.name, "name").map_err(|e| e.with_field("name"))?;
     let email = super::normalize_email(&req.email).map_err(|e| e.with_field("email"))?;
     password::check_policy(&req.password).map_err(|e| ApiError::validation(e).with_field("password"))?;
+    if req.is_server_admin {
+        crate::auth::server_admin::require_fresh_for(&state, &admin.id, &headers, &info).await?;
+    }
     let hash = password::hash(req.password).await?;
 
     let id = super::new_id();
@@ -142,6 +151,9 @@ async fn create(
     let actor = Actor { user_id: &admin.id, info: &info, at_ms: now };
     let summary = json!({ "userId": id, "isServerAdmin": req.is_server_admin });
     audit(&mut tx, &actor, None, "user.created", ("user", &id), summary).await?;
+    if req.is_server_admin {
+        audit(&mut tx, &actor, None, SERVER_ADMIN_GRANTED, ("user", &id), json!({ "userId": id })).await?;
+    }
     let user = load(&mut *tx, &id).await?;
     crate::db::commit(tx).await?;
     Ok((StatusCode::CREATED, Json(user)))
@@ -174,11 +186,25 @@ async fn update(
         None => None,
     };
 
+    // Checked before the transaction, which must not wait on reads of its own: whether the flag
+    // changes is known only from the stored row, so the transaction checks again below.
+    let flag_changes = match req.is_server_admin {
+        Some(wanted) => load(&state.db, &user_id).await?.is_server_admin.0 != wanted,
+        None => false,
+    };
+    let confirmed = flag_changes || hash.is_some();
+    if confirmed {
+        crate::auth::server_admin::require_fresh_for(&state, &admin.id, &headers, &info).await?;
+    }
     let mut tx = crate::db::begin(&state.db).await?;
     let admins = lock_server_admins(&mut tx).await?;
     let current = load(&mut *tx, &user_id).await?;
     let disabled = req.disabled.unwrap_or(current.disabled.0);
     let is_admin = req.is_server_admin.unwrap_or(current.is_server_admin.0);
+    // The flag changed meanwhile, so this request now changes it without the confirmation.
+    if is_admin != current.is_server_admin.0 && !confirmed {
+        return Err(crate::auth::server_admin::fresh_required());
+    }
     super::sso::ensure_break_glass_kept(&state, &user_id, disabled, is_admin).await?;
     ensure_admin_remains(current.is_server_admin.0 && !current.disabled.0, is_admin && !disabled, admins)?;
     if disabled && !current.disabled.0 && lock_orgs_left_without_owner(&mut tx, &user_id).await? > 0 {
@@ -202,7 +228,10 @@ async fn update(
             // A server admin's account is out of SCIM's hands for good (docs/api/scim.md).
             crate::scim::release(&mut tx, &user_id, None).await?;
         }
-        fields.push("isServerAdmin");
+        // The strongest change of rights there is gets an action of its own, so it can be found.
+        let action = if is_admin { SERVER_ADMIN_GRANTED } else { SERVER_ADMIN_REVOKED };
+        let actor = Actor { user_id: &admin.id, info: &info, at_ms: state.clock.now_ms() };
+        audit(&mut tx, &actor, None, action, ("user", &user_id), json!({ "userId": user_id })).await?;
     }
     if req.disabled.is_some() {
         // An admin decided whether the account is locked: a later SCIM reactivation must not undo

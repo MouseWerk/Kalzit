@@ -20,7 +20,7 @@ use serde_json::Value;
 use tokio::sync::{Notify, mpsc, watch};
 use tokio::time::Instant;
 
-use super::query::{PanelRun, check_variables, panel_run};
+use super::query::{PanelRun, check_variables, panel_run, unreadable_refs};
 use super::table::{RouteDef, route};
 use crate::app::AppState;
 use crate::auth::session;
@@ -63,9 +63,10 @@ async fn live(
         session::read_cookie(&headers, info.as_ref().is_some_and(|i| i.https)).ok_or_else(ApiError::unauthenticated)?;
     // Refusals are sent over the socket: a browser does not show a failed handshake's answer.
     let admitted = state.live.admit(&ctx.user.id);
+    let address = info.as_ref().map(|i| i.client_ip.to_string());
     Ok(ws.max_message_size(MAX_MESSAGE_BYTES).on_upgrade(move |socket| async move {
         match admitted {
-            Ok(slot) => Connection::new(state, token, ctx, slot).run(socket).await,
+            Ok(slot) => Connection::new(state, token, address, ctx, slot).run(socket).await,
             Err(e) => {
                 let code =
                     if e.code == "rate_limited" || e.reason.as_ref().is_some_and(|r| r.code == "live.server_busy") {
@@ -211,6 +212,8 @@ struct Subscription {
 struct Connection {
     state: AppState,
     token: String,
+    /// The client's address, for the audit entries of server-admin reach.
+    address: Option<String>,
     org_id: String,
     user_id: String,
     limits: Limits,
@@ -231,11 +234,12 @@ enum CtxError {
 }
 
 impl Connection {
-    fn new(state: AppState, token: String, ctx: OrgCtx, slot: Slot) -> Self {
+    fn new(state: AppState, token: String, address: Option<String>, ctx: OrgCtx, slot: Slot) -> Self {
         let limits = state.live.limits();
         Self {
             state,
             token,
+            address,
             org_id: ctx.org_id,
             user_id: ctx.user.id,
             limits,
@@ -257,10 +261,20 @@ impl Connection {
             .map_err(CtxError::Failed)?;
         let Some(user) = user.filter(|u| u.id == self.user_id) else { return Err(CtxError::Ended(unauthenticated())) };
         match super::table::session_org_ctx(s, user, self.org_id.clone(), &self.token).await {
+            Ok(ctx) if ctx.via_server_admin() => {
+                // Recorded as for a request (`auth::server_admin::record_visit`).
+                let hash = session::hash_token(&self.token);
+                crate::auth::server_admin::record_visit(s, &ctx, &hash, self.address.clone())
+                    .await
+                    .map_err(CtxError::Failed)?;
+                Ok(ctx)
+            }
             Ok(ctx) => Ok(ctx),
             Err(e) if e.code == "not_found" => Err(CtxError::Ended(no_longer_member())),
             // The organization's sign-in rules no longer let this session in.
-            Err(e) if crate::auth::org_gate::is_gate_error(&e) => Err(CtxError::Ended(close_with(CLOSE_FORBIDDEN, e))),
+            Err(e) if crate::auth::org_gate::is_gate_error(&e) || crate::auth::server_admin::is_reach_error(&e) => {
+                Err(CtxError::Ended(close_with(CLOSE_FORBIDDEN, e)))
+            }
             Err(e) => Err(CtxError::Failed(e)),
         }
     }
@@ -598,7 +612,7 @@ async fn resolve(state: &AppState, ctx: &OrgCtx, sub: &LiveSubscribe, limits: &L
     // they are worked out once.
     let mut interval_ms = sub.interval_ms;
     let mut max_data_points = sub.max_data_points;
-    let (items, variables, identifiers, unfiltered) = match (&sub.panel, &sub.queries) {
+    let (items, variables, identifiers, unfiltered, withheld) = match (&sub.panel, &sub.queries) {
         (Some(panel), None) => {
             let PanelRun { items, variables, identifiers, unfiltered, limits } =
                 panel_run(state, ctx, &panel.dashboard_id, &panel.panel_id, &sub.variables, sub.limit).await?;
@@ -606,7 +620,11 @@ async fn resolve(state: &AppState, ctx: &OrgCtx, sub: &LiveSubscribe, limits: &L
                 check_items(&items)?;
             }
             (interval_ms, max_data_points) = limits.apply(range.at(state.clock.now_ms()), interval_ms, max_data_points);
-            (items, variables, Some(identifiers), unfiltered)
+            // Errors of sources this subscriber may neither read nor query come without their
+            // text, as on the panel route (`query::for_reader`). Part of the spec, so only
+            // subscribers with the same rights share a feed.
+            let withheld = unreadable_refs(state, ctx, &items).await?;
+            (items, variables, Some(identifiers), unfiltered, withheld)
         }
         (None, Some(items)) => {
             check_items(items)?;
@@ -621,7 +639,7 @@ async fn resolve(state: &AppState, ctx: &OrgCtx, sub: &LiveSubscribe, limits: &L
             for item in items {
                 access.check(Permission::DatasourcesQuery, &item.datasource_id)?;
             }
-            (items.clone(), sub.variables.clone(), None, Default::default())
+            (items.clone(), sub.variables.clone(), None, Default::default(), Default::default())
         }
         _ => return Err(invalid_error("give either panel or queries")),
     };
@@ -636,5 +654,6 @@ async fn resolve(state: &AppState, ctx: &OrgCtx, sub: &LiveSubscribe, limits: &L
         refresh_ms,
         panel: sub.panel.as_ref().map(|p| (p.dashboard_id.clone(), p.panel_id.clone())),
         unfiltered,
+        withheld,
     })
 }

@@ -6,6 +6,7 @@ pub mod password;
 pub mod ratelimit;
 pub mod recovery;
 pub mod second_factor;
+pub mod server_admin;
 pub mod session;
 pub mod sign_ins;
 pub mod totp;

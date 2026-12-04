@@ -28,14 +28,17 @@ pub fn routes() -> Vec<RouteDef> {
         route(Method::POST, "/orgs/{orgId}/teams", Org(TeamsWrite), create),
         route(Method::GET, "/orgs/{orgId}/teams/{teamId}", Org(TeamsRead), get_one),
         route(Method::PATCH, "/orgs/{orgId}/teams/{teamId}", Org(TeamsWrite), rename),
-        route(Method::DELETE, "/orgs/{orgId}/teams/{teamId}", Org(TeamsWrite), delete).changes_rights(),
+        route(Method::DELETE, "/orgs/{orgId}/teams/{teamId}", Org(TeamsWrite), delete).changes_rights().rights(),
         route(Method::GET, "/orgs/{orgId}/teams/{teamId}/members", Org(TeamsRead), list_members),
         // Maintainers manage their own team's members without `teams:members`; the handlers
         // check either.
-        route(Method::PUT, "/orgs/{orgId}/teams/{teamId}/members/{userId}", OrgMember, put_member).changes_rights(),
+        route(Method::PUT, "/orgs/{orgId}/teams/{teamId}/members/{userId}", OrgMember, put_member)
+            .changes_rights()
+            .rights(),
         route(Method::DELETE, "/orgs/{orgId}/teams/{teamId}/members/{userId}", OrgMember, remove_member)
-            .changes_rights(),
-        route(Method::PUT, "/orgs/{orgId}/teams/{teamId}/roles", Org(TeamsWrite), set_roles).changes_rights(),
+            .changes_rights()
+            .rights(),
+        route(Method::PUT, "/orgs/{orgId}/teams/{teamId}/roles", Org(TeamsWrite), set_roles).changes_rights().rights(),
     ]
 }
 
@@ -48,6 +51,40 @@ pub struct Team {
     roles: Vec<String>,
     member_count: i64,
     created_at: i64,
+    /// The team's admins (team role `maintainer`, shown as "Team-Admin"), by name.
+    admins: Vec<TeamAdmin>,
+    /// The caller's role in this team (`member` or `maintainer`), `null` when they are not in it.
+    caller_role: Option<String>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamAdmin {
+    user_id: String,
+    name: String,
+}
+
+/// The admins of a team and the caller's role in it.
+async fn people<'c, E>(db: E, team_id: &str, caller: &str) -> ApiResult<(Vec<TeamAdmin>, Option<String>)>
+where
+    E: sqlx::Executor<'c, Database = sqlx::Any>,
+{
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT u.id, u.name, m.role FROM team_members m JOIN users u ON u.id = m.user_id \
+         WHERE m.team_id = $1 AND (m.role = 'maintainer' OR m.user_id = $2)",
+    )
+    .bind(team_id)
+    .bind(caller)
+    .fetch_all(db)
+    .await?;
+    let caller_role = rows.iter().find(|(id, _, _)| id == caller).map(|(_, _, role)| role.clone());
+    let mut admins: Vec<TeamAdmin> = rows
+        .into_iter()
+        .filter(|(_, _, role)| role == "maintainer")
+        .map(|(user_id, name, _)| TeamAdmin { user_id, name })
+        .collect();
+    admins.sort_by(|a, b| crate::collation::compare(&a.name, &b.name).then_with(|| a.user_id.cmp(&b.user_id)));
+    Ok((admins, caller_role))
 }
 
 #[derive(sqlx::FromRow)]
@@ -72,7 +109,8 @@ where
     Ok(rows.into_iter().map(|(r,)| r).collect())
 }
 
-async fn load(conn: &mut sqlx::AnyConnection, org_id: &str, team_id: &str) -> ApiResult<Team> {
+async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str) -> ApiResult<Team> {
+    let org_id = ctx.org_id.as_str();
     // Built from constants only, so nothing from the request reaches the SQL text.
     let row: TeamRow = sqlx::query_as(sqlx::AssertSqlSafe(format!("{TEAM_COLUMNS} WHERE t.org_id = $1 AND t.id = $2")))
         .bind(org_id)
@@ -81,7 +119,16 @@ async fn load(conn: &mut sqlx::AnyConnection, org_id: &str, team_id: &str) -> Ap
         .await?
         .ok_or_else(ApiError::not_found)?;
     let roles = team_roles(&mut *conn, &row.id).await?;
-    Ok(Team { id: row.id, name: row.name, roles, member_count: row.member_count, created_at: row.created_at })
+    let (admins, caller_role) = people(&mut *conn, &row.id, &ctx.user.id).await?;
+    Ok(Team {
+        id: row.id,
+        name: row.name,
+        roles,
+        member_count: row.member_count,
+        created_at: row.created_at,
+        admins,
+        caller_role,
+    })
 }
 
 async fn list(
@@ -104,12 +151,15 @@ async fn list(
     let mut items = Vec::with_capacity(page.items.len());
     for row in page.items {
         let roles = team_roles(&state.db, &row.id).await?;
+        let (admins, caller_role) = people(&state.db, &row.id, &ctx.user.id).await?;
         items.push(Team {
             id: row.id,
             name: row.name,
             roles,
             member_count: row.member_count,
             created_at: row.created_at,
+            admins,
+            caller_role,
         });
     }
     Ok(Json(Page { items, next_cursor: page.next_cursor }))
@@ -147,7 +197,7 @@ async fn create(
         .map_err(|e| if is_unique_violation(&e) { duplicate_name() } else { e.into() })?;
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: now };
     audit(&mut tx, &actor, Some(&ctx.org_id), "team.created", ("team", &id), json!({ "teamId": id })).await?;
-    let team = load(&mut tx, &ctx.org_id, &id).await?;
+    let team = load(&mut tx, &ctx, &id).await?;
     crate::db::commit(tx).await?;
     Ok((StatusCode::CREATED, Json(team)))
 }
@@ -157,7 +207,7 @@ async fn get_one(
     Extension(ctx): Extension<OrgCtx>,
     Path((_, team_id)): Path<(String, String)>,
 ) -> ApiResult<Json<Team>> {
-    Ok(Json(load(&mut *state.db.acquire().await?, &ctx.org_id, &team_id).await?))
+    Ok(Json(load(&mut *state.db.acquire().await?, &ctx, &team_id).await?))
 }
 
 async fn rename(
@@ -184,7 +234,7 @@ async fn rename(
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: state.clock.now_ms() };
     let summary = json!({ "teamId": team_id, "fields": ["name"] });
     audit(&mut tx, &actor, Some(&ctx.org_id), "team.renamed", ("team", &team_id), summary).await?;
-    let team = load(&mut tx, &ctx.org_id, &team_id).await?;
+    let team = load(&mut tx, &ctx, &team_id).await?;
     crate::db::commit(tx).await?;
     Ok(Json(team))
 }
@@ -240,7 +290,7 @@ async fn delete(
 ) -> ApiResult<StatusCode> {
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
-    load(&mut tx, &ctx.org_id, &team_id).await?;
+    load(&mut tx, &ctx, &team_id).await?;
     ensure_holds(&ctx.permissions, &team_permissions(&mut tx, &ctx.org_id, &team_id).await?)?;
     // A team's spaces, folders and dashboards are handed over before it goes: to another team, or
     // to the organization (where only org admins and grants reach team-only content).
@@ -353,7 +403,12 @@ async fn list_members(
     QueryParams(q): QueryParams<PageQuery>,
 ) -> ApiResult<Json<Page<TeamMember>>> {
     let paging = Paging::new(q.limit, q.cursor.as_deref())?;
-    load(&mut *state.db.acquire().await?, &ctx.org_id, &team_id).await?;
+    let team = load(&mut *state.db.acquire().await?, &ctx, &team_id).await?;
+    // Who is in a team names people: for those who may read the members (`users:read`), and for
+    // the team's own members (docs/api/access.md, "Teams").
+    if !ctx.permissions.contains(&Permission::UsersRead) && team.caller_role.is_none() {
+        return Err(ApiError::forbidden("missing permission users:read"));
+    }
     let rows: Vec<TeamMember> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{TEAM_MEMBER_COLUMNS} WHERE m.team_id = $1 AND (m.created_at < $2 OR (m.created_at = $2 AND u.id < $3)) \
          ORDER BY m.created_at DESC, u.id DESC LIMIT $4"
@@ -565,7 +620,7 @@ async fn set_roles(
     }
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
-    load(&mut tx, &ctx.org_id, &team_id).await?;
+    load(&mut tx, &ctx, &team_id).await?;
     let mut changed = team_permissions(&mut tx, &ctx.org_id, &team_id).await?;
     for key in &keys {
         // Owners are members with that org role, so the last-owner rule can hold.
@@ -590,7 +645,7 @@ async fn set_roles(
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: state.clock.now_ms() };
     let summary = json!({ "teamId": team_id, "roles": keys });
     audit(&mut tx, &actor, Some(&ctx.org_id), "team.roles_changed", ("team", &team_id), summary).await?;
-    let team = load(&mut tx, &ctx.org_id, &team_id).await?;
+    let team = load(&mut tx, &ctx, &team_id).await?;
     crate::db::commit(tx).await?;
     Ok(Json(team))
 }

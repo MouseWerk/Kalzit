@@ -96,7 +96,10 @@ once, however many of its subscriptions share it.
 - `result`: first right after the feed's first run, then whenever the results differ from the
   last ones (identical results are not sent again). `results` is the `results` object of
   `POST /query`, one outcome per `refId`; a failing query answers its error there, as in
-  `POST /query`. `at` is when the queries ran (Unix milliseconds).
+  `POST /query`. On a panel, a subscriber who may neither read nor query a target's source gets
+  its error without the source's own text, as on the panel route (docs/api/datasources.md,
+  "Panel"), with an id that names the feed in the server log; subscribers with other rights on
+  the sources do not share a feed. `at` is when the queries ran (Unix milliseconds).
 - `error`: a subscription that was refused or ended, with the `error` body of the REST API
   (`code`, `message`, `reason`, `params`). Without `id`: a message that was not understood
   (`live.invalid_message`). A feed that ends (its first result does not fit, `live.memory_limit`,

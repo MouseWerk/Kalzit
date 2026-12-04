@@ -416,6 +416,8 @@ async fn change_streams_where_the_deployment_has_them() {
         role: "owner".into(),
         permissions: Default::default(),
         at_ms: 0,
+        via: kalzit::authz::AccessVia::Member,
+        member: true,
     };
     let range = kalzit::shapes::TimeRange { from: 1_700_000_000_000, to: 1_800_000_000_000 };
     let vars = Default::default();

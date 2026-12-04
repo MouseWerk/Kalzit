@@ -32,17 +32,27 @@ pub fn routes() -> Vec<RouteDef> {
     let scim = Access::Org(Permission::ServiceAccountsWrite);
     vec![
         route(Method::GET, "/orgs/{orgId}/service-accounts", write, list),
-        route(Method::POST, "/orgs/{orgId}/service-accounts", write, create).changes_rights(),
+        route(Method::POST, "/orgs/{orgId}/service-accounts", write, create).changes_rights().rights().people_only(),
         route(Method::GET, "/orgs/{orgId}/service-accounts/{accountId}", write, detail),
-        route(Method::PATCH, "/orgs/{orgId}/service-accounts/{accountId}", write, update).changes_rights(),
-        route(Method::DELETE, "/orgs/{orgId}/service-accounts/{accountId}", write, delete).changes_rights(),
-        route(Method::POST, "/orgs/{orgId}/service-accounts/{accountId}/tokens", write, create_token),
-        route(Method::POST, "/orgs/{orgId}/service-accounts/{accountId}/tokens/{tokenId}/revoke", write, revoke_token),
+        route(Method::PATCH, "/orgs/{orgId}/service-accounts/{accountId}", write, update)
+            .changes_rights()
+            .rights()
+            .people_only(),
+        route(Method::DELETE, "/orgs/{orgId}/service-accounts/{accountId}", write, delete)
+            .changes_rights()
+            .rights()
+            .people_only(),
+        route(Method::POST, "/orgs/{orgId}/service-accounts/{accountId}/tokens", write, create_token)
+            .rights()
+            .people_only(),
+        route(Method::POST, "/orgs/{orgId}/service-accounts/{accountId}/tokens/{tokenId}/revoke", write, revoke_token)
+            .rights()
+            .people_only(),
         route(Method::GET, "/orgs/{orgId}/scim-token", scim, scim_token),
-        route(Method::POST, "/orgs/{orgId}/scim-token", scim, create_scim_token),
-        route(Method::DELETE, "/orgs/{orgId}/scim-token", scim, revoke_scim_token),
+        route(Method::POST, "/orgs/{orgId}/scim-token", scim, create_scim_token).rights().people_only(),
+        route(Method::DELETE, "/orgs/{orgId}/scim-token", scim, revoke_scim_token).rights().people_only(),
         route(Method::GET, "/orgs/{orgId}/scim", scim, scim_status),
-        route(Method::PUT, "/orgs/{orgId}/scim", scim, set_scim),
+        route(Method::PUT, "/orgs/{orgId}/scim", scim, set_scim).rights().people_only(),
     ]
 }
 

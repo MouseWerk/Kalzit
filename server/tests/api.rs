@@ -608,6 +608,16 @@ async fn org_routes_check_membership_and_report_permissions() {
         .execute(db)
         .await
         .unwrap();
+    // The setup's owner is a server admin: server-admin reach answers, and waits for a second
+    // factor (tests/server_admin_reach.rs covers the reach itself).
+    let other = t.get(&format!("/api/orgs/{other_id}"), Some(&cookie)).await;
+    assert_eq!(
+        (other.status, other.code()),
+        (StatusCode::FORBIDDEN, "server_admin_second_factor_required"),
+        "{}",
+        other.body
+    );
+    sqlx::query("UPDATE users SET is_server_admin = 0").execute(db).await.unwrap();
     let other = t.get(&format!("/api/orgs/{other_id}"), Some(&cookie)).await;
     assert_eq!((other.status, other.code()), (StatusCode::NOT_FOUND, "not_found"));
 
