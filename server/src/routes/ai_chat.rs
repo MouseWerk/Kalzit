@@ -364,7 +364,7 @@ async fn ask(
         address: Some(info.client_ip.to_string()),
         _running: running,
     };
-    tokio::spawn(run.run(tx));
+    tokio::spawn(crate::audit::carry(run.run(tx)));
     let stream = futures_util::stream::unfold(rx, |mut rx| async move {
         rx.recv().await.map(|event| (Ok::<_, Infallible>(event), rx))
     });

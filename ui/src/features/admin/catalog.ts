@@ -46,6 +46,7 @@ export const PERMISSION_TEXT: Record<Permission, MessageKey> = {
   "settings:write": "admin.permission.settings.write",
   "provisioning:read": "admin.permission.provisioning.read",
   "provisioning:write": "admin.permission.provisioning.write",
+  "rights:automate": "admin.permission.rights.automate",
   "org:write": "admin.permission.org.write",
   "org:delete": "admin.permission.org.delete",
 };
@@ -112,6 +113,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       "settings:write",
       "provisioning:read",
       "provisioning:write",
+      "rights:automate",
       "audit:read",
       "plugins:configure",
       "org:write",
@@ -316,7 +318,7 @@ export const BUILT_IN_ROLE_PERMISSIONS: Record<OrgRole, readonly Permission[]> =
   viewer: VIEWER,
   editor: EDITOR,
   admin: ADMIN,
-  owner: [...ADMIN, "org:delete"],
+  owner: [...ADMIN, "rights:automate", "org:delete"],
 };
 
 /** Permissions only the built-in owner role has; custom roles cannot hold them. */

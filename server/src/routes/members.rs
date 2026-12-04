@@ -29,11 +29,15 @@ pub fn routes() -> Vec<RouteDef> {
             Access::Org(Permission::SettingsWrite),
             password_only,
         ),
-        route(Method::POST, "/orgs/{orgId}/members", Access::Org(Permission::UsersWrite), add).changes_rights(),
+        route(Method::POST, "/orgs/{orgId}/members", Access::Org(Permission::UsersWrite), add)
+            .changes_rights()
+            .rights(),
         route(Method::PATCH, "/orgs/{orgId}/members/{userId}", Access::Org(Permission::UsersWrite), change_role)
-            .changes_rights(),
+            .changes_rights()
+            .rights(),
         route(Method::DELETE, "/orgs/{orgId}/members/{userId}", Access::Org(Permission::UsersWrite), remove)
-            .changes_rights(),
+            .changes_rights()
+            .rights(),
     ]
 }
 
@@ -45,11 +49,16 @@ pub struct Member {
     name: String,
     /// A built-in role name or a custom role id.
     role: String,
+    /// The role's display name: a custom role's name, the key of a built-in one.
+    #[sqlx(skip)]
+    role_name: String,
     joined_at: i64,
     /// The member's second factor (`auth::second_factor::Summary`); `required` by the server or
-    /// this organization.
+    /// this organization. Only for those who manage members (`users:write`), like the fields
+    /// below it.
     #[sqlx(skip)]
-    second_factor: crate::auth::second_factor::Summary,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    second_factor: Option<crate::auth::second_factor::Summary>,
     #[serde(skip)]
     sf_totp: i64,
     #[serde(skip)]
@@ -60,11 +69,17 @@ pub struct Member {
     sf_server_admin: i64,
     /// An "IdP entscheidet" group mapping decides the role (docs/api/sso.md).
     #[sqlx(try_from = "i64")]
+    #[serde(skip_serializing_if = "IdpManaged::hidden")]
     idp_managed: IdpManaged,
     /// How the member joined (`invitation`, `creator`, `scim_owned`, `mapping`, `direct`,
-    /// `legacy`). This organization's sign-in rules bind every member on entering it
-    /// (`auth::org_gate`); the first four also apply them at the sign-in.
-    joined_by: String,
+    /// `server_admin`, `legacy`). This organization's sign-in rules bind every member on
+    /// entering it (`auth::org_gate`); the first five also apply them at the sign-in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    joined_by: Option<String>,
+    /// The member is a server admin, who keeps full access here without this membership.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    server_admin: Option<bool>,
     /// The provider or directory the member last signed in through; none for a password account.
     sign_in_provider: Option<String>,
     /// The last request of any of the member's sessions.
@@ -74,14 +89,20 @@ pub struct Member {
     teams: Vec<String>,
 }
 
-/// A 0/1 column as a JSON boolean.
+/// A 0/1 column as a JSON boolean; `None` once hidden from someone who does not manage members.
 #[derive(Serialize, Clone, Copy)]
 #[serde(transparent)]
-struct IdpManaged(bool);
+struct IdpManaged(Option<bool>);
+
+impl IdpManaged {
+    fn hidden(&self) -> bool {
+        self.0.is_none()
+    }
+}
 
 impl From<i64> for IdpManaged {
     fn from(v: i64) -> Self {
-        Self(v != 0)
+        Self(Some(v != 0))
     }
 }
 
@@ -112,6 +133,21 @@ async fn with_teams(state: &AppState, org_id: &str, members: &mut [Member]) -> A
     Ok(())
 }
 
+/// Fills in the display names of the members' roles (a custom role's name, a built-in role's key).
+async fn with_role_names(state: &AppState, org_id: &str, members: &mut [Member]) -> ApiResult<()> {
+    let names: std::collections::HashMap<String, String> =
+        sqlx::query_as::<_, (String, String)>("SELECT id, name FROM roles WHERE org_id = $1")
+            .bind(org_id)
+            .fetch_all(&state.db)
+            .await?
+            .into_iter()
+            .collect();
+    for m in members.iter_mut() {
+        m.role_name = names.get(&m.role).cloned().unwrap_or_else(|| m.role.clone());
+    }
+    Ok(())
+}
+
 /// Fills in the members' second factor: whether the server or this organization requires one of
 /// them, what they have and a running lockout.
 async fn with_second_factor(state: &AppState, org_id: &str, members: &mut [Member]) -> ApiResult<()> {
@@ -133,7 +169,7 @@ async fn with_second_factor(state: &AppState, org_id: &str, members: &mut [Membe
         // they joined.
         let rule = sf::MembershipRule { org_id: org_id.into(), org_name: String::new(), requirement: own, admin };
         let required = sf::resolve(server, m.sf_server_admin != 0, std::slice::from_ref(&rule)).is_some();
-        m.second_factor = sf::summary(m.sf_totp, m.sf_passkeys, m.sf_locked_until, required, now);
+        m.second_factor = Some(sf::summary(m.sf_totp, m.sf_passkeys, m.sf_locked_until, required, now));
     }
     Ok(())
 }
@@ -152,6 +188,17 @@ where
     .ok_or_else(ApiError::not_found)
 }
 
+/// A member as the routes that change members answer it (for those who manage members), after
+/// the change's commit.
+async fn complete(state: &AppState, org_id: &str, member: Member) -> ApiResult<Member> {
+    let mut one = [member];
+    with_role_names(state, org_id, &mut one).await?;
+    with_second_factor(state, org_id, &mut one).await?;
+    let [mut member] = one;
+    member.server_admin = Some(member.sf_server_admin != 0);
+    Ok(member)
+}
+
 async fn list(
     State(state): State<AppState>,
     Extension(ctx): Extension<OrgCtx>,
@@ -168,13 +215,21 @@ async fn list(
     .bind(paging.fetch_limit())
     .fetch_all(&state.db)
     .await?;
-    with_second_factor(&state, &ctx.org_id, &mut rows).await?;
     with_teams(&state, &ctx.org_id, &mut rows).await?;
-    // Activity is server-wide and the sign-in names a provider: only for those who manage members.
-    if !ctx.permissions.contains(&Permission::UsersWrite) {
+    with_role_names(&state, &ctx.org_id, &mut rows).await?;
+    if ctx.permissions.contains(&Permission::UsersWrite) {
+        with_second_factor(&state, &ctx.org_id, &mut rows).await?;
+        for m in &mut rows {
+            m.server_admin = Some(m.sf_server_admin != 0);
+        }
+    } else {
+        // Editors and viewers read the list (docs/api/access.md, "Members"): name, address, role
+        // and teams. Second factor, origin, activity and sign-in are for those who manage members.
         for m in &mut rows {
             m.last_active_at = None;
             m.sign_in_provider = None;
+            m.joined_by = None;
+            m.idp_managed = IdpManaged(None);
         }
     }
     Ok(Json(paging.page(rows, |m| (m.joined_at, m.user_id.as_str()))))
@@ -255,27 +310,32 @@ async fn add(
     // Both answer the same, so the answer tells nothing about the account's other organizations.
     let (elsewhere,): (i64,) =
         sqlx::query_as("SELECT COUNT(*) FROM org_members WHERE user_id = $1").bind(subject).fetch_one(&mut *tx).await?;
+    // A server admin working through their reach sees every account anyway: they put a person who
+    // already works in another organization in directly (docs/api/access.md, "Server admins in
+    // every organization"), and they are told why an address cannot be added. Only through the
+    // reach, which has the second factor proved: as a member they are bound like everyone else.
+    let by_server_admin = ctx.via_server_admin();
     let Some(user_id) = user_id else {
         drop(tx);
         return Err(refuse_add(&state, &ctx, &info, &email, "no_account").await);
     };
-    if elsewhere > 0 || confirmed == 0 {
+    if (elsewhere > 0 && !by_server_admin) || confirmed == 0 {
         drop(tx);
         let why = if confirmed == 0 { "email_unconfirmed" } else { "other_organization" };
         return Err(refuse_add(&state, &ctx, &info, &email, why).await);
     }
     let now = state.clock.now_ms();
-    // Added by an admin, not by the person: this organization's sign-in rules apply to them on
-    // entering it (`auth::org_gate`), not at the sign-in (`authz::CONSENTED_JOINS`).
-    sqlx::query(
-        "INSERT INTO org_members (org_id, user_id, role, created_at, joined_by) VALUES ($1, $2, $3, $4, 'direct')",
-    )
-    .bind(&ctx.org_id)
-    .bind(&user_id)
-    .bind(&role.key)
-    .bind(now)
-    .execute(&mut *tx)
-    .await?;
+    // Added by an admin or a server admin, not by the person: this organization's sign-in rules
+    // apply to them on entering it (`auth::org_gate`), not at the sign-in (`authz::CONSENTED_JOINS`).
+    let joined_by = if by_server_admin { "server_admin" } else { "direct" };
+    sqlx::query("INSERT INTO org_members (org_id, user_id, role, created_at, joined_by) VALUES ($1, $2, $3, $4, $5)")
+        .bind(&ctx.org_id)
+        .bind(&user_id)
+        .bind(&role.key)
+        .bind(now)
+        .bind(joined_by)
+        .execute(&mut *tx)
+        .await?;
     crate::scim::release(&mut tx, &user_id, Some(&ctx.org_id)).await?;
     rejoined(&mut tx, &ctx.org_id, &user_id).await?;
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: now };
@@ -283,7 +343,7 @@ async fn add(
     audit(&mut tx, &actor, Some(&ctx.org_id), "member.added", ("user", &user_id), summary).await?;
     let member = load(&mut *tx, &ctx.org_id, &user_id).await?;
     crate::db::commit(tx).await?;
-    Ok((StatusCode::CREATED, Json(member)))
+    Ok((StatusCode::CREATED, Json(complete(&state, &ctx.org_id, member).await?)))
 }
 
 /// The user id the no-account path of `add` locks and counts with: no account has it.
@@ -321,9 +381,11 @@ async fn refuse_add(state: &AppState, ctx: &OrgCtx, info: &RequestInfo, email: &
     if let Err(err) = recorded {
         tracing::warn!("recording a refused member addition in the audit log failed: {err}");
     }
-    conflict("this account cannot be added directly; invite the person instead")
+    let refusal = conflict("this account cannot be added directly; invite the person instead")
         .with_field("email")
-        .because("members.invite_instead")
+        .because("members.invite_instead");
+    // Server admins see every account anyway; only they learn why.
+    if ctx.via_server_admin() { refusal.param("why", why) } else { refusal }
 }
 
 #[derive(Deserialize)]
@@ -433,7 +495,7 @@ async fn change_role(
     }
     let member = load(&mut *tx, &ctx.org_id, &user_id).await?;
     crate::db::commit(tx).await?;
-    Ok(Json(member))
+    Ok(Json(complete(&state, &ctx.org_id, member).await?))
 }
 
 async fn remove(

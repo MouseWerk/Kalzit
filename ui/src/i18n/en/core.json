@@ -78,6 +78,8 @@
   "errors.invalid_code": "The code is not correct. Codes change every 30 seconds; check the time of your phone too.",
   "errors.confirmation_required": "Confirm with your second factor first, then try again.",
   "errors.org_second_factor_required": "This organization requires a second factor. Set one up on your account, then try again.",
+  "errors.server_admin_second_factor_required": "As a server admin you need a second factor to work in other organizations. Set one up on your account.",
+  "errors.server_admin_confirm_required": "Confirm your second factor to work in this organization as a server admin.",
   "errors.org_provider_sign_in_required": "This organization requires a sign-in through its identity provider, not a password.",
   "errors.rate_limited": "Too many attempts. Wait a moment, then try again.",
   "errors.busy": "The server is busy right now. Try again in a moment.",

@@ -533,6 +533,60 @@ async fn failures_name_the_step_or_the_query() {
     assert_eq!(n, 0);
 }
 
+/// A panel export that fails names the source's own error only to people who may read or query
+/// the source; the others get the code, a neutral message and the request id.
+#[tokio::test]
+async fn panel_export_errors_keep_the_source_text_for_who_may_read_the_source() {
+    let t = T::new().await;
+    let ds = t.sqlite_source("umsatz", SALES).await;
+    let dashboard = t
+        .post(
+            "/dashboards",
+            json!({ "model": {
+                "schemaVersion": 2, "title": "Fehler", "timeRange": { "from": "now-6h", "to": "now" },
+                "panels": [{ "id": "p1", "type": "table", "title": "Fehler", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                    "targets": [{ "refId": "A", "datasourceId": ds, "query": { "sql": "SELECT land FROM geheim_tabelle" } }] }]
+            } }),
+            &t.owner,
+        )
+        .await;
+    assert_eq!(dashboard.status, StatusCode::CREATED, "{}", dashboard.text());
+    let id = dashboard.json()["id"].as_str().unwrap().to_string();
+    let panel = format!("/dashboards/{id}/panels/p1/export");
+    let body = json!({ "timeRange": range(), "format": "csv", "language": "en" });
+    // A role that may export what it sees, without any right on the source.
+    let role = t
+        .post(
+            "/roles",
+            json!({ "name": "Berichte", "permissions": ["dashboards:read", "folders:read", "data:export"] }),
+            &t.owner,
+        )
+        .await;
+    assert_eq!(role.status, StatusCode::CREATED, "{}", role.text());
+    let reporter = t.member("reporter", role.json()["id"].as_str().unwrap()).await;
+
+    let owner = t.post(&panel, body.clone(), &t.owner).await;
+    assert!(owner.text().contains("geheim_tabelle"), "{}", owner.text());
+    let r = t.post(&panel, body.clone(), &reporter).await;
+    assert_eq!((r.status, r.code()), (owner.status, owner.code()), "{}", r.text());
+    assert_eq!(r.json()["error"]["message"], "the query failed", "{}", r.text());
+    assert!(r.json()["error"].get("reason").is_none(), "{}", r.text());
+    assert!(!r.json()["error"]["requestId"].as_str().unwrap_or("").is_empty(), "{}", r.text());
+    assert!(!r.text().contains("geheim"), "{}", r.text());
+
+    // With a query grant on the source the reporter sees the source's words.
+    let (reporter_id,): (String,) = sqlx::query_as("SELECT id FROM users WHERE email = 'reporter@example.de'")
+        .fetch_one(&t.state.db)
+        .await
+        .unwrap();
+    let grant = json!({ "subjectType": "user", "subjectId": reporter_id, "resourceType": "datasource",
+                        "resourceId": ds, "level": "query" });
+    let granted = t.post("/grants", grant, &t.owner).await;
+    assert!(granted.status.is_success(), "{}", granted.text());
+    let r = t.post(&panel, body, &reporter).await;
+    assert!(r.text().contains("geheim_tabelle"), "{}", r.text());
+}
+
 /// More exports than the server makes at once are answered busy, before any query runs.
 #[tokio::test]
 async fn too_many_exports_at_once_are_busy() {
@@ -1464,7 +1518,7 @@ async fn the_audit_log_exports_as_csv_and_json_for_its_readers() {
     let lines: Vec<&str> = text.trim_start_matches('\u{FEFF}').split("\r\n").collect();
     assert_eq!(
         lines[0],
-        "createdAt;id;orgId;actorUserId;actorName;actorAddress;actorTokenId;actorTokenPrefix;action;\
+        "createdAt;id;orgId;actorUserId;actorName;actorAddress;actorTokenId;actorTokenPrefix;viaServerAdmin;action;\
          resourceType;resourceId;summary"
     );
     // Newest first, only this organization, the summary as JSON (quoted for its `;`) and a

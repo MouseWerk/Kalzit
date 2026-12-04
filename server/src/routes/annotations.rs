@@ -447,8 +447,11 @@ async fn run_annotation_query(
         steps: Vec::new(),
         filters: Vec::new(),
     };
-    let response =
+    let sources = std::collections::BTreeMap::from([(item.ref_id.clone(), item.datasource_id.clone())]);
+    let mut response =
         run_queries_with(&state, &ctx, vec![item], req.time_range, None, None, &variables, Some(&identifiers)).await;
+    // A source's error text only for people who may read or query it, as for the panels.
+    super::query::withhold_unreadable(&state, &ctx, &mut response, &sources).await?;
     Ok(Json(response))
 }
 

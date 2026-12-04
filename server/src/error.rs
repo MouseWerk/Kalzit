@@ -25,6 +25,8 @@ pub const ERROR_CODES: &[&str] = &[
     "confirmation_required",
     "org_second_factor_required",
     "org_provider_sign_in_required",
+    "server_admin_second_factor_required",
+    "server_admin_confirm_required",
     "setup_done",
     "invalid_setup_token",
     "setup_token_expired",

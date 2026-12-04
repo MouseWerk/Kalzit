@@ -22,7 +22,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::app::AppState;
-use crate::auth::SessionUser;
 use crate::auth::ratelimit::{Capacity, RateLimiter};
 use crate::authz::{DatasourceAccess, OrgCtx, Permission};
 use crate::dashboards::model::{self, DashboardModel, VariableType};
@@ -748,25 +747,13 @@ pub async fn check_snapshot_caps(
     Ok(())
 }
 
-/// The creator of a link or snapshot as a member of `org_id` now, with their current rights;
-/// `None` when the account is gone or disabled or no longer in the organization.
+/// The creator of a link or snapshot as a member of `org_id` now, with their current rights, or
+/// through server-admin reach while they are an enabled server admin without a membership there
+/// (`auth::server_admin::background_ctx`); `None` when the account is gone or disabled or neither
+/// applies.
 pub async fn creator_ctx(state: &AppState, org_id: &str, created_by: Option<&str>) -> ApiResult<Option<OrgCtx>> {
     let Some(user_id) = created_by else { return Ok(None) };
-    let row: Option<(String, String, String, i64, i64)> =
-        sqlx::query_as("SELECT id, email, name, is_server_admin, disabled FROM users WHERE id = $1")
-            .bind(user_id)
-            .fetch_optional(&state.read_db)
-            .await?;
-    let Some((id, email, name, is_server_admin, disabled)) = row else { return Ok(None) };
-    if disabled != 0 {
-        return Ok(None);
-    }
-    let user = SessionUser { id, email, name, is_server_admin };
-    match crate::routes::table::org_ctx(state, user, org_id.to_string()).await {
-        Ok(ctx) => Ok(Some(ctx)),
-        Err(e) if e.status == StatusCode::NOT_FOUND => Ok(None),
-        Err(e) => Err(e),
-    }
+    crate::auth::server_admin::background_ctx(state, org_id, user_id).await
 }
 
 /// `readable_model` as the creator: `None` when they may no longer read the dashboard or it is in

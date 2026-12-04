@@ -27,7 +27,9 @@ A report runs and mails with its creator's rights, so only the creator and organ
 reason `reports.not_owner`, and may still pause it.
 
 Run errors (`ReportRun.error.code`) and the reason of a suspension (`Report.suspended.code`) use
-the same reasons as the routes.
+the same reasons as the routes. A failed query keeps only its code and a log id in the run
+(`the query failed; the server log names the cause under <id>`), never the source's own text, as
+recipients, run history and the failure mail need no rights on the source.
 
 ## Reasons
 
