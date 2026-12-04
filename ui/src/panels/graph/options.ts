@@ -40,6 +40,17 @@ export type ColorRange = (typeof COLOR_RANGES)[number];
 /** When arrows and edge type labels are drawn. */
 export const SHOW_WHEN = ["selection", "always", "never"] as const;
 export type ShowWhen = (typeof SHOW_WHEN)[number];
+
+/**
+ * Whether edges carry texts: the type labels of the panel, or a text a style rule set. The
+ * canvas and the difference marks (which leave the middle of a line to its label) both ask here.
+ */
+export function edgeLabelsOn(p: {
+  drawStyle: { edgeLabels: ShowWhen };
+  styled?: { edgeLabels: boolean } | null | undefined;
+}): boolean {
+  return p.drawStyle.edgeLabels !== "never" || p.styled?.edgeLabels === true;
+}
 /** Which node labels show: by zoom level, all of them, or only those of the selection. */
 export const LABEL_MODES = ["zoom", "always", "selection"] as const;
 export type LabelMode = (typeof LABEL_MODES)[number];

@@ -135,6 +135,7 @@ import {
   AUTO_CLUSTER_NODES,
   canRearrange,
   type ElkSettings,
+  edgeLabelsOn,
   type GraphPanelOptions,
 } from "./options";
 import { labelGroupOf, type PropertyPaint, propertyPaint } from "./paint";
@@ -3259,7 +3260,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
                 view={view}
                 codes={diffCodes}
                 visible={visibility}
-                edgeLabels={options.edgeLabels !== "never"}
+                edgeLabels={edgeLabelsOn({ drawStyle: style, styled: panelStyle.styled })}
               />
             )}
             {showPins ? (

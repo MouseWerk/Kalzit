@@ -186,11 +186,11 @@ test.describe("graph time bar", () => {
     await expect(bar).toContainText(/new \d+ · removed \d+ · changed \d+/);
     const signs = panel.locator(".graph-diff__edge-sign");
     await expect(signs.first()).toBeVisible({ timeout: STEP_MS });
-    // Once the drawing rests, with its labels drawn: no sign over a node or a label.
+    // Once the drawing rests, with its labels drawn: every new edge of the fixture has its sign
+    // at this width, and no sign lies over a node or a label.
     await expect
       .poll(() => signsOverDrawing(panel), { timeout: STEP_MS })
-      .toEqual({ signs: expect.any(Number), covering: [] });
-    expect((await signsOverDrawing(panel)).signs).toBeGreaterThan(0);
+      .toEqual({ signs: 6, covering: [] });
   });
 
   test("the toolbar's Time button opens and closes the bar", async ({ page }) => {

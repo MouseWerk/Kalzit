@@ -35,6 +35,7 @@ import type { Scene } from "./export/scene";
 import { handOver } from "./handover";
 import { installLabelPickingFix } from "./labelPicking";
 import { drawnFrame, installLabelRoom, type LabelFrame, shownLabelsStamp } from "./labelRoom";
+import { edgeLabelsOn } from "./options";
 import { refreshVisibility } from "./refresh";
 import { boundingShape, SHAPE_SCALE } from "./shapes";
 import { type KeepOut, type Spread, STAGE_PADDING, spreadNodes } from "./spread";
@@ -791,6 +792,10 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
       "cleared",
     ] as const;
     for (const event of NODE_EVENTS) graph.on(event, nodesChanged);
+    // Every redraw of the reducers' output (selection, neighbours, emphasis, ranks, palette,
+    // style, budget, visibility) may change a node's size or its label: all of them go through
+    // the renderer's refresh, so the stamp counts them there, the renderer's own ones included.
+    countRedraws(renderer, nodesChanged);
     // A panel image reads the canvases right after this draw (panels/image.ts).
     const redraw = () => renderer.refresh();
     host.addEventListener(IMAGE_REDRAW, redraw);
@@ -1209,9 +1214,16 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
   );
 }
 
-/** Whether edges carry texts: the type labels of the panel, or a text a style rule set. */
-function edgeLabelsOn(p: SigmaCanvasProps): boolean {
-  return p.drawStyle.edgeLabels !== "never" || p.styled?.edgeLabels === true;
+/**
+ * Calls `changed` on every refresh of the renderer, its own (graph events, a restored context)
+ * and the canvas' (a reducer's output changed): what the reducers draw may differ after each.
+ */
+export function countRedraws(renderer: Sigma, changed: () => void): void {
+  const refresh = renderer.refresh.bind(renderer);
+  renderer.refresh = (opts) => {
+    changed();
+    return refresh(opts);
+  };
 }
 
 /** Camera animations, which reduced motion turns into jumps. */

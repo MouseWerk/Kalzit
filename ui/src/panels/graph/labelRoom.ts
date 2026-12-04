@@ -163,17 +163,48 @@ export function drawnFrame(renderer: Sigma, margin = 0): LabelFrame | null {
 }
 
 /**
- * Which labels the renderer shows, as a short text that changes when they change: their count and
- * the sum of their keys. Null when Sigma no longer has the label renderer this expects.
+ * Which labels the renderer shows, as a short text that changes when they change. Null when Sigma
+ * no longer has the label renderer this expects.
  */
 export function shownLabelsStamp(renderer: Sigma): string | null {
   const labels = (renderer as unknown as { labelRenderer?: unknown }).labelRenderer;
   if (!isLabelRenderer(labels)) return null;
   // While the camera moves none are drawn (drawnFrame).
   if (renderer.getSetting("hideLabelsOnMove") && moving(renderer)) return "moving";
+  return keysStamp(labels.displayedNodeLabels);
+}
+
+/**
+ * A set of node keys (view indexes as strings) as a short text, the same in any order: the count,
+ * the sum of the keys, and the sum and XOR of a mixed hash per key. Plain sums alone collide (1
+ * and 4 against 2 and 3), and so does a sum of keys times one constant; the mix is not linear, so
+ * two different sets give the same text only by rare chance. Exported for the tests.
+ */
+export function keysStamp(keys: Iterable<string>): string {
+  let count = 0;
   let sum = 0;
-  for (const key of labels.displayedNodeLabels) sum += Number(key) + 1;
-  return `${labels.displayedNodeLabels.size}:${sum}`;
+  let mixedSum = 0;
+  let mixedXor = 0;
+  for (const key of keys) {
+    const k = Number(key) + 1;
+    const h = mix32(k);
+    count += 1;
+    sum += k;
+    mixedSum = (mixedSum + h) | 0;
+    mixedXor ^= h;
+  }
+  return `${count}:${sum}:${mixedSum}:${mixedXor}`;
+}
+
+/** The 32-bit finaliser of MurmurHash3: spreads every bit of `k` over the whole word. */
+function mix32(k: number): number {
+  let h = k | 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return h;
 }
 
 /** Whether the renderer is moving the camera or following a gesture (its own test). */
