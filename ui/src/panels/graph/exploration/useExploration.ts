@@ -157,6 +157,10 @@ export function useExploration(input: {
     const controller = new AbortController();
     running.current?.abort();
     running.current = controller;
+    // The results these steps expand. The abort comes only when new results commit, but the
+    // explorer drops its steps while it renders them: an answer arriving in between is dropped.
+    const base = explorer.results;
+    const current = () => latest.current.input.explorer?.results === base;
     const troubles: { index: number; why: StepTrouble }[] = [...kept];
     setReplay((current) => ({
       done: 0,
@@ -202,6 +206,7 @@ export function useExploration(input: {
               direction: step.direction ?? "both",
             },
           };
+          if (!current()) return;
           explorer.adopt([loaded]);
         }
       } catch (error) {
@@ -240,8 +245,13 @@ export function useExploration(input: {
     if (explorer.unavailable === "loading") return;
     const last = replayed.current;
     if (last !== null && last.id === analysisId && last.results === results) return;
+    // Just saved here (also as a copy of the exploration open before): its steps are on screen
+    // on these results already, and running them again would add each step a second time.
+    if (host?.fresh === true && (last === null || last.results === results)) {
+      replayed.current = { id: analysisId, results };
+      return;
+    }
     replayed.current = { id: analysisId, results };
-    if (last === null && host?.fresh === true) return;
     if (stored.steps.length === 0) {
       setReplay({
         done: 0,

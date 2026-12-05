@@ -154,6 +154,37 @@ describe("replaying a stored exploration", () => {
     await waitFor(() => expect(step).toHaveBeenCalledTimes(2));
   });
 
+  it("replays nothing of a copy just saved from the exploration on screen", async () => {
+    step.mockImplementation(found);
+    const shown = explorer({});
+    const { rerender } = setup({ host: host(), explorer: shown });
+    await waitFor(() => expect(shown.adopt).toHaveBeenCalledTimes(2));
+    // "Speichern als…": the copy opens on the same results, its steps are on screen already.
+    rerender({ host: host({ analysisId: "an2", fresh: true }), explorer: { ...shown } });
+    await act(async () => {});
+    expect(step).toHaveBeenCalledTimes(2);
+    expect(shown.adopt).toHaveBeenCalledTimes(2);
+    // New results start the copy's steps over.
+    const next = explorer({});
+    rerender({ host: host({ analysisId: "an2", fresh: true }), explorer: next });
+    await waitFor(() => expect(next.adopt).toHaveBeenCalledTimes(2));
+  });
+
+  it("adds no step to results that changed before the answer came", async () => {
+    let answer: (value: Awaited<ReturnType<typeof found>>) => void = () => {};
+    step.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    step.mockImplementation(() => new Promise(() => {}));
+    const old = explorer({});
+    const { rerender } = setup({ host: host(), explorer: old });
+    await waitFor(() => expect(step).toHaveBeenCalledTimes(1));
+    // New results on screen, the old run not aborted (as between a render and its commit).
+    const abort = vi.spyOn(AbortController.prototype, "abort").mockImplementation(() => {});
+    rerender({ host: host(), explorer: explorer({}) });
+    await act(async () => answer(await found()));
+    abort.mockRestore();
+    expect(old.adopt).not.toHaveBeenCalled();
+  });
+
   it("stops at the first refusal and says why, without a retry", async () => {
     step.mockRejectedValue(new ApiError("forbidden", 403, "no"));
     const { result } = setup({ host: host(), explorer: explorer({}) });
