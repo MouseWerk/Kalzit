@@ -30,6 +30,7 @@ import {
 } from "../api";
 import { isBuiltInRole, roleLabel } from "../catalog";
 import { ConfirmDialog, Dialog } from "../components/Dialog";
+import { formatDateTime } from "../components/format";
 import { usePagedList } from "../components/lists";
 import { NameDialog } from "../components/NameDialog";
 import { Notice, useNotice } from "../components/Notice";
@@ -70,7 +71,8 @@ export function TeamPage({
   teamId: string;
   listPath: "/admin/teams" | "/teams";
 }) {
-  const { t } = useI18n();
+  const { t, language, timeZone } = useI18n();
+  const when = (ms: number) => formatDateTime(ms, language, timeZone);
   const access = useAdminAccess();
   const orgId = access.orgId ?? "";
   const queryClient = useQueryClient();
@@ -332,11 +334,11 @@ export function TeamPage({
                     {...keys.rowProps(index)}
                     title={member.name}
                     // Without users:read the server sends names only (board Access084, frame 10).
-                    // The groups that lead the member in stand next to it (frame 11).
-                    meta={memberMeta(
-                      access.has("users:read") && member.email !== "" ? member.email : "",
-                      groupsText(t, member.groups ?? []),
-                    )}
+                    meta={
+                      access.has("users:read") && member.email !== "" ? member.email : undefined
+                    }
+                    // "Herkunft" (frame 11): by hand with who and when, through a group, or both.
+                    detail={originText(t, member, when)}
                     actions={
                       canManageMembers ? (
                         <>
@@ -382,6 +384,12 @@ export function TeamPage({
                     count: team.data.memberCount,
                     shown: rows.length,
                   })}
+                  {team.data.groupMembers === undefined
+                    ? null
+                    : ` · ${t("admin.teams.origins", {
+                        group: team.data.groupMembers,
+                        hand: team.data.memberCount - team.data.groupMembers,
+                      })}`}
                 </p>
               </div>
             ) : null}
@@ -558,10 +566,34 @@ function removeErrorText(t: Translate, error: unknown): string {
   return said ?? errorText(t, error, TEAM_ERRORS);
 }
 
-/** A member's line under the name: the address and the groups, as far as they are known. */
-function memberMeta(email: string, groups: string): string | undefined {
-  const parts = [email, groups].filter((part) => part !== "");
-  return parts.length === 0 ? undefined : parts.join(" · ");
+/**
+ * Where a member comes from ("Herkunft", board Access084, frame 11): by hand, with who added them
+ * and when; through a group; or by hand with a group leading them in as well. Nothing for those
+ * the server does not tell.
+ */
+function originText(
+  t: Translate,
+  member: TeamMember,
+  when: (ms: number) => string,
+): string | undefined {
+  const groups = member.groups ?? [];
+  if (member.byHand === undefined) {
+    return groups.length === 0 ? undefined : groupsText(t, groups);
+  }
+  if (!member.byHand) {
+    return groups.length === 0 ? t("admin.teams.origin.group") : groupsText(t, groups);
+  }
+  if (groups.length > 0) {
+    return t("admin.teams.origin.handAndGroup", {
+      groups: groups
+        .map((origin) => t("admin.teams.origin.groupName", { group: origin.group }))
+        .join(", "),
+    });
+  }
+  const date = when(member.addedAt);
+  return member.addedByName === undefined
+    ? t("admin.teams.origin.hand", { date })
+    : t("admin.teams.origin.handBy", { name: member.addedByName, date });
 }
 
 /** Undo found the value changed by someone else since the change it would revert. */

@@ -74,7 +74,9 @@ export function TeamGroupsCard({
       title={t("admin.teamGroups.title")}
       headerEnd={
         canLink ? (
-          <Button onClick={() => setLinking(true)}>{t("admin.teamGroups.link")}</Button>
+          <Button size="small" onClick={() => setLinking(true)}>
+            {t("admin.teamGroups.link")}
+          </Button>
         ) : null
       }
     >

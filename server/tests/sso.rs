@@ -2139,12 +2139,22 @@ async fn team_links_lead_members_into_teams_only() {
     let r = app.get(&format!("/api/orgs/{org}/teams/{team}/members"), &admin).await;
     let row = r.body["items"].as_array().unwrap().iter().find(|m| m["userId"] == json!(kai_id)).unwrap().clone();
     assert_eq!(row["groups"][0]["group"], json!("plattform"), "{row}");
+    // A group brought him in, nobody by hand (board Access084, frame 11, "Herkunft").
+    assert_eq!((&row["byHand"], row.get("addedByName")), (&json!(false), None), "{row}");
+    let r = app.get(&format!("/api/orgs/{org}/teams/{team}"), &admin).await;
+    assert_eq!(r.body["groupMembers"], json!(1), "{}", r.body);
     let r = app.get(&groups, &admin).await;
     assert_eq!(r.body["links"][0]["people"], json!(1), "{}", r.body);
 
     // Viewers read the links and change nothing; another organization's admins reach nothing here.
     let r = app.get(&groups, &kai_session).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    // A member without users:read reads the names, not where they come from.
+    let r = app.get(&format!("/api/orgs/{org}/teams/{team}/members"), &kai_session).await;
+    let own = &r.body["items"][0];
+    assert!(own.get("byHand").is_none() && own.get("groups").is_none(), "{own}");
+    let r = app.get(&format!("/api/orgs/{org}/teams/{team}"), &kai_session).await;
+    assert!(r.body.get("groupMembers").is_none(), "{}", r.body);
     let r = app.post(&groups, json!({ "providerId": provider, "group": "x" }), &kai_session).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
     let r = app.put(&allow, json!({ "providerIds": [] }), &kai_session).await;
@@ -2173,6 +2183,15 @@ async fn team_links_lead_members_into_teams_only() {
     let r =
         app.put(&format!("/api/orgs/{org}/teams/{team}/members/{admin_id}"), json!({ "role": "member" }), &admin).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    // Both came by hand now, with who added them; Kai's group still leads him in as well.
+    let r = app.get(&format!("/api/orgs/{org}/teams/{team}/members"), &admin).await;
+    let admin_name = app.get("/api/me", &admin).await.body["name"].clone();
+    for id in [&kai_id, &admin_id] {
+        let row = r.body["items"].as_array().unwrap().iter().find(|m| m["userId"] == json!(id)).unwrap().clone();
+        assert_eq!((&row["byHand"], &row["addedByName"]), (&json!(true), &admin_name), "{row}");
+    }
+    let r = app.get(&format!("/api/orgs/{org}/teams/{team}"), &admin).await;
+    assert_eq!(r.body["groupMembers"], json!(0), "{}", r.body);
 
     let r = app.send(Method::DELETE, &format!("{groups}/{link_id}"), None, Some(&admin)).await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);

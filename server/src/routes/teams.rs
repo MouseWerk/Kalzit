@@ -72,6 +72,10 @@ pub struct Team {
     space_folder_id: Option<String>,
     /// The dashboards in that space and its folders that the caller sees; `null` without a space.
     space_dashboards: Option<i64>,
+    /// How many members a group keeps in the team (team sync, group mappings); the others came by
+    /// hand. Only in the answers that return one team, for those who read the members' origins.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    group_members: Option<i64>,
 }
 
 /// The first team space by name of each team that the caller may open: a top-level restricted
@@ -198,6 +202,17 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str, with_
     let (admins, caller_role) = people(&mut *conn, &row.id, &ctx.user.id).await?;
     let (space_folder_id, space_dashboards) =
         if with_space { Spaces::load(conn, ctx).await?.of(&row.id) } else { (None, None) };
+    let group_members = if with_space && reads_origins(ctx) {
+        let (count,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM team_members m WHERE m.team_id = $1 AND {MANAGED}"
+        )))
+        .bind(&row.id)
+        .fetch_one(&mut *conn)
+        .await?;
+        Some(count)
+    } else {
+        None
+    };
     Ok(Team {
         id: row.id,
         name: row.name,
@@ -208,8 +223,20 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str, with_
         caller_role,
         space_folder_id,
         space_dashboards,
+        group_members,
     })
 }
+
+/// Where members come from (groups, by hand, who added them) is for those who read the members
+/// (`users:read`) or manage teams (`teams:write`).
+fn reads_origins(ctx: &OrgCtx) -> bool {
+    ctx.permissions.contains(&Permission::UsersRead) || ctx.permissions.contains(&Permission::TeamsWrite)
+}
+
+/// A team row (`m`) a group keeps: made by a provider's group or a SCIM directory and still kept
+/// by it; every other row came by hand (or by invitation).
+const MANAGED: &str = "(EXISTS (SELECT 1 FROM sso_managed s WHERE s.team_id = m.team_id AND s.user_id = m.user_id) \
+     OR EXISTS (SELECT 1 FROM scim_managed c WHERE c.team_id = m.team_id AND c.user_id = m.user_id))";
 
 async fn list(
     State(state): State<AppState>,
@@ -244,6 +271,7 @@ async fn list(
             caller_role,
             space_folder_id,
             space_dashboards,
+            group_members: None,
         });
     }
     Ok(Json(Page { items, next_cursor: page.next_cursor }))
@@ -508,6 +536,16 @@ pub struct TeamMember {
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     groups: Option<Vec<super::members::GroupOrigin>>,
+    /// Whether the row came by hand (or by invitation) rather than from a group; for the same
+    /// readers as `groups`.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    by_hand: Option<bool>,
+    /// Who added the member by hand, when known; for the same readers as `groups`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    added_by_name: Option<String>,
+    #[serde(skip)]
+    managed: i64,
 }
 
 impl TeamMember {
@@ -517,12 +555,20 @@ impl TeamMember {
         if !ctx.permissions.contains(&Permission::UsersRead) {
             self.email = String::new();
         }
+        if reads_origins(ctx) {
+            self.by_hand = Some(self.managed == 0);
+        } else {
+            self.added_by_name = None;
+        }
         self
     }
 }
 
-const TEAM_MEMBER_COLUMNS: &str = "SELECT u.id AS user_id, u.email, u.name, m.role, m.created_at AS added_at \
-     FROM team_members m JOIN users u ON u.id = m.user_id";
+const TEAM_MEMBER_COLUMNS: &str = "SELECT u.id AS user_id, u.email, u.name, m.role, m.created_at AS added_at, \
+     a.name AS added_by_name, CAST(CASE WHEN (EXISTS (SELECT 1 FROM sso_managed s WHERE s.team_id = m.team_id \
+     AND s.user_id = m.user_id) OR EXISTS (SELECT 1 FROM scim_managed c WHERE c.team_id = m.team_id \
+     AND c.user_id = m.user_id)) THEN 1 ELSE 0 END AS BIGINT) AS managed \
+     FROM team_members m JOIN users u ON u.id = m.user_id LEFT JOIN users a ON a.id = m.added_by";
 
 async fn list_members(
     State(state): State<AppState>,
@@ -548,7 +594,7 @@ async fn list_members(
     .fetch_all(&state.db)
     .await?;
     let mut rows: Vec<TeamMember> = rows.into_iter().map(|m| m.for_caller(&ctx)).collect();
-    if ctx.permissions.contains(&Permission::UsersRead) || ctx.permissions.contains(&Permission::TeamsWrite) {
+    if reads_origins(&ctx) {
         let mut origins = super::members::group_origins(&state, &ctx.org_id, Some(&team_id)).await?;
         for m in &mut rows {
             m.groups = Some(origins.remove(&m.user_id).unwrap_or_default());
@@ -720,13 +766,16 @@ async fn put_member(
         None => {
             // Added by hand: a removal against the team's groups no longer holds.
             crate::sso::mapping::clear_hold(&mut tx, &user_id, &ctx.org_id, &team_id).await?;
-            sqlx::query("INSERT INTO team_members (team_id, user_id, role, created_at) VALUES ($1, $2, $3, $4)")
-                .bind(&team_id)
-                .bind(&user_id)
-                .bind(&role)
-                .bind(now)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(
+                "INSERT INTO team_members (team_id, user_id, role, created_at, added_by) VALUES ($1, $2, $3, $4, $5)",
+            )
+            .bind(&team_id)
+            .bind(&user_id)
+            .bind(&role)
+            .bind(now)
+            .bind(&ctx.user.id)
+            .execute(&mut *tx)
+            .await?;
             audit(&mut tx, &actor, Some(&ctx.org_id), "team.member_added", ("team", &team_id), summary.clone()).await?;
             if admin_access {
                 let access = json!({ "action": "team.member_added", "teamId": team_id, "userId": user_id });

@@ -33,6 +33,9 @@ interface WireTeamMember {
   name: string;
   role: "member" | "maintainer";
   addedAt: number;
+  groups?: { group: string; provider: string; since: number }[];
+  byHand?: boolean;
+  addedByName?: string;
 }
 
 interface WireTeam {
@@ -45,6 +48,7 @@ interface WireTeam {
   callerRole?: "member" | "maintainer" | null;
   spaceFolderId?: string | null;
   spaceDashboards?: number | null;
+  groupMembers?: number;
 }
 
 interface WireRole {

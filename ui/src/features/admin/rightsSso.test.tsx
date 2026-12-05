@@ -198,16 +198,17 @@ describe("team sync (RG-26, D7)", () => {
     expect(screen.queryByRole("button", { name: "Link…" })).toBeNull();
   });
 
-  it("shows team members' groups next to their address", async () => {
+  // Board Access084, frame 11: the groups stand in the "Herkunft" column, the address under the name.
+  it("shows team members' groups in their origin column", async () => {
     await openAdmin("/admin/teams/t1", {
       setup: (state) => {
         const member = state.teams[0]?.members[0];
         if (member !== undefined) Object.assign(member, { groups: [ENTRA] });
       },
     });
-    expect(
-      await screen.findByText("grace@example.com · Group “sa-analysten” · Entra ID"),
-    ).toBeTruthy();
+    const list = await screen.findByRole("list", { name: "Members" });
+    expect(within(list).getByText("grace@example.com")).toBeTruthy();
+    expect(within(list).getByText("Group “sa-analysten” · Entra ID")).toBeTruthy();
   });
 
   it("lets a server admin choose the providers an organization may link", async () => {

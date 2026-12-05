@@ -251,6 +251,8 @@ export interface Team {
   spaceFolderId?: string | null | undefined;
   /** The dashboards in that space the caller sees; `null` without a space. */
   spaceDashboards?: number | null | undefined;
+  /** How many members a group keeps in the team; for those who read where members come from. */
+  groupMembers?: number | undefined;
 }
 
 const isTeamAdmin = shape<{ userId: string; name: string }>({ userId: isString, name: isString });
@@ -265,6 +267,7 @@ const isTeam = shape<Team>({
   callerRole: (value) => value === undefined || value === null || oneOf(...TEAM_ROLES)(value),
   spaceFolderId: (value) => value === undefined || value === null || isString(value),
   spaceDashboards: (value) => value === undefined || value === null || isNumber(value),
+  groupMembers: (value) => value === undefined || isNumber(value),
 });
 
 /** Someone a Team-Admin may add to their team: a name, no address. */
@@ -298,6 +301,10 @@ export interface TeamMember {
   addedAt: number;
   /** The groups that lead the member into the team; for those who read members or manage teams. */
   groups?: GroupOrigin[] | undefined;
+  /** Whether the member came by hand rather than from a group; for the same readers. */
+  byHand?: boolean | undefined;
+  /** Who added the member by hand, when known; for the same readers. */
+  addedByName?: string | undefined;
 }
 
 const isTeamMember = shape<TeamMember>({
@@ -307,6 +314,8 @@ const isTeamMember = shape<TeamMember>({
   role: oneOf(...TEAM_ROLES),
   addedAt: isNumber,
   groups: optionalGroups,
+  byHand: (value) => value === undefined || typeof value === "boolean",
+  addedByName: (value) => value === undefined || isString(value),
 });
 
 /** A team linked to a group of a sign-in provider (team sync). */
