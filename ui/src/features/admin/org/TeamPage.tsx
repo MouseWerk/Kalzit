@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { type FormEvent, useDeferredValue, useId, useState } from "react";
-import { Badge } from "../../../components/Badge";
+import { Badge, BadgeItem, BadgeList } from "../../../components/Badge";
 import { Button, buttonClass } from "../../../components/Button";
-import { Card } from "../../../components/Card";
+import { Card, CardBody, CardGrid } from "../../../components/Card";
 import { Field, Input } from "../../../components/Field";
+import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
 import { List, Row } from "../../../components/List";
 import { Notice as KitNotice } from "../../../components/Notice";
@@ -28,8 +29,9 @@ import {
   type TeamMember,
   type TeamRole,
 } from "../api";
-import { roleLabel } from "../catalog";
+import { isBuiltInRole, roleLabel } from "../catalog";
 import { ConfirmDialog, Dialog } from "../components/Dialog";
+import { formatDateTime } from "../components/format";
 import { usePagedList } from "../components/lists";
 import { NameDialog } from "../components/NameDialog";
 import { Notice, useNotice } from "../components/Notice";
@@ -71,7 +73,8 @@ export function TeamPage({
   teamId: string;
   listPath: "/admin/teams" | "/teams";
 }) {
-  const { t } = useI18n();
+  const { t, language, timeZone } = useI18n();
+  const when = (ms: number) => formatDateTime(ms, language, timeZone);
   const access = useAdminAccess();
   const orgId = access.orgId ?? "";
   const queryClient = useQueryClient();
@@ -96,7 +99,18 @@ export function TeamPage({
   const [adding, setAdding] = useState(false);
   const [changingRoles, setChangingRoles] = useState(false);
   const [removing, setRemoving] = useState<TeamMember | null>(null);
-  const rows = members.items ?? [];
+  // "Mitglied suchen": a filter over the loaded members, by name or address (board frame 11).
+  const [search, setSearch] = useState("");
+  const loaded = members.items ?? [];
+  const needle = search.trim().toLowerCase();
+  const rows =
+    needle === ""
+      ? loaded
+      : loaded.filter(
+          (member) =>
+            member.name.toLowerCase().includes(needle) ||
+            member.email.toLowerCase().includes(needle),
+        );
   const keys = useRowKeys(rows.length);
   const assigned = team.data?.roles ?? [];
 
@@ -188,14 +202,50 @@ export function TeamPage({
   const offeredRoles = (roles.data ?? []).filter((role) => role.id !== "owner");
   const full = assigned.length >= MAX_TEAM_ROLES;
 
+  // The header's line (board frame 11): members, Team-Admins, and the space when it is offered.
+  const meta =
+    team.data === undefined
+      ? undefined
+      : [
+          t(
+            team.data.memberCount === 1
+              ? "admin.teams.meta.membersOne"
+              : "admin.teams.meta.members",
+            {
+              count: team.data.memberCount,
+            },
+          ),
+          t(
+            (team.data.admins ?? []).length === 1
+              ? "admin.teams.meta.adminsOne"
+              : "admin.teams.meta.admins",
+            { count: (team.data.admins ?? []).length },
+          ),
+          ...(team.data.spaceFolderId == null
+            ? []
+            : [
+                t(
+                  team.data.spaceDashboards === 1
+                    ? "admin.teams.meta.spaceOne"
+                    : "admin.teams.meta.space",
+                  { count: team.data.spaceDashboards ?? 0 },
+                ),
+              ]),
+        ].join(" · ");
+  const offersSpace = team.data?.spaceFolderId != null;
+  // A Team-Admin without teams:write gives and takes only roles they hold (board frame 11).
+  const heldRoles = offeredRoles.filter((role) => holdsRole(access, role.id, roles.data));
+  const givenByAdmin = assigned.filter((role) => !holdsRole(access, role, roles.data));
+
   return (
     <Section
       title="admin.teams.title"
       heading={team.data?.name}
       back={back}
+      leadText={meta}
       allowed={allowedWhen(access, canRead)}
       actions={
-        team.data === undefined ? undefined : (
+        team.data === undefined || (!offersSpace && !canRename) ? undefined : (
           <>
             {/* Board Access084, frame 11: the team's space, when the server says it may be opened. */}
             {team.data.spaceFolderId == null ? null : (
@@ -231,9 +281,22 @@ export function TeamPage({
         <>
           <Card
             title={t("admin.teams.members")}
+            // One header row (board frame 11): the title, a compact search, then "Hinzufügen…".
+            headerSearch={
+              seesMembers && loaded.length > 0 ? (
+                <Input
+                  type="search"
+                  aria-label={t("admin.teams.searchMember")}
+                  placeholder={t("admin.teams.searchMember")}
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              ) : null
+            }
             headerEnd={
               canManageMembers ? (
                 <Button
+                  size="small"
                   aria-label={t("admin.teams.addMemberNamed")}
                   onClick={() => setAdding(true)}
                 >
@@ -243,38 +306,42 @@ export function TeamPage({
             }
           >
             {!holdsTeamRoles && (access.has("teams:members") || isMaintainer) ? (
-              <div className="admin-card__body">
+              <CardBody>
                 <p className="admin-section__lead">{t("admin.teams.rolesAboveYou")}</p>
-              </div>
+              </CardBody>
             ) : null}
             {!seesMembers ? (
-              <div className="admin-card__body">
+              <CardBody>
                 <p className="admin-empty">{t("admin.read.namesHint")}</p>
-              </div>
+              </CardBody>
             ) : members.items === undefined ? (
-              <div className="admin-card__body">
+              <CardBody>
                 <LoadState
                   error={members.query.error}
                   onRetry={() => void members.query.refetch()}
                 />
-              </div>
-            ) : rows.length === 0 ? (
-              <div className="admin-card__body">
+              </CardBody>
+            ) : loaded.length === 0 ? (
+              <CardBody>
                 <p className="admin-empty">{t("admin.teams.noMembers")}</p>
-              </div>
+              </CardBody>
+            ) : rows.length === 0 ? (
+              <CardBody>
+                <p className="admin-empty">{t("admin.teams.noMatch")}</p>
+              </CardBody>
             ) : (
-              <List label={t("admin.teams.members")} {...keys.listProps}>
+              <List label={t("admin.teams.members")} flush {...keys.listProps}>
                 {rows.map((member, index) => (
                   <Row
                     key={member.userId}
                     {...keys.rowProps(index)}
                     title={member.name}
                     // Without users:read the server sends names only (board Access084, frame 10).
-                    // The groups that lead the member in stand next to it (frame 11).
-                    meta={memberMeta(
-                      access.has("users:read") && member.email !== "" ? member.email : "",
-                      groupsText(t, member.groups ?? []),
-                    )}
+                    meta={
+                      access.has("users:read") && member.email !== "" ? member.email : undefined
+                    }
+                    // "Herkunft" (frame 11): by hand with who and when, through a group, or both.
+                    detail={originText(t, member, when)}
                     actions={
                       canManageMembers ? (
                         <>
@@ -313,19 +380,36 @@ export function TeamPage({
                 ))}
               </List>
             )}
+            {seesMembers && members.items !== undefined && loaded.length > 0 ? (
+              <CardBody>
+                <Hint>
+                  {t(team.data.memberCount === 1 ? "admin.teams.shownOne" : "admin.teams.shown", {
+                    count: team.data.memberCount,
+                    shown: rows.length,
+                  })}
+                  {team.data.groupMembers === undefined
+                    ? null
+                    : ` · ${t("admin.teams.origins", {
+                        group: team.data.groupMembers,
+                        hand: team.data.memberCount - team.data.groupMembers,
+                      })}`}
+                </Hint>
+              </CardBody>
+            ) : null}
             {members.hasMore ? (
-              <div className="admin-card__body">
+              <CardBody>
                 <Button onClick={members.loadMore}>{t("admin.common.showMore")}</Button>
-              </div>
+              </CardBody>
             ) : null}
           </Card>
 
-          <div className="admin-card-pair">
+          <CardGrid>
             <Card
               title={t("admin.teams.roles")}
               headerEnd={
                 canSetRoles && roles.data !== undefined ? (
                   <Button
+                    size="small"
                     aria-label={t("admin.teams.changeRolesNamed")}
                     onClick={() => setChangingRoles(true)}
                   >
@@ -334,22 +418,49 @@ export function TeamPage({
                 ) : null
               }
             >
-              <div className="admin-card__body">
+              <CardBody>
                 {assigned.length === 0 ? (
                   <p className="admin-empty">{t("admin.teams.noRoles")}</p>
                 ) : (
-                  <ul className="admin-tags" aria-label={t("admin.teams.roles")}>
+                  <BadgeList label={t("admin.teams.roles")}>
                     {assigned.map((role) => (
-                      <li key={role} className="admin-badge">
+                      <BadgeItem key={role}>
                         {roleLabel(t, role, roles.data)}
-                      </li>
+                        {isBuiltInRole(role) ? null : t("admin.teams.customRoleSuffix")}
+                      </BadgeItem>
                     ))}
-                  </ul>
+                  </BadgeList>
                 )}
                 <p className="admin-section__lead">
                   {t("admin.teams.rolesLead", { count: MAX_TEAM_ROLES })}
                 </p>
-              </div>
+                {isMaintainer && !canWrite ? (
+                  <p className="admin-section__lead">
+                    {t("admin.teams.rolesYouHold", {
+                      roles:
+                        heldRoles.length === 0
+                          ? t("admin.teams.rolesYouHoldNone")
+                          : heldRoles.map((role) => roleLabel(t, role.id, roles.data)).join(", "),
+                    })}
+                    {givenByAdmin.length === 0
+                      ? null
+                      : ` ${t(
+                          givenByAdmin.length === 1
+                            ? "admin.teams.rolesGivenByAdminOne"
+                            : "admin.teams.rolesGivenByAdmin",
+                          {
+                            roles: givenByAdmin
+                              .map((role) =>
+                                t("admin.teams.quotedRole", {
+                                  role: roleLabel(t, role, roles.data),
+                                }),
+                              )
+                              .join(", "),
+                          },
+                        )}`}
+                  </p>
+                ) : null}
+              </CardBody>
             </Card>
             <TeamGroupsCard
               orgId={orgId}
@@ -358,7 +469,7 @@ export function TeamPage({
               canWrite={canWrite}
               notice={notice}
             />
-          </div>
+          </CardGrid>
         </>
       )}
       {changingRoles && roles.data !== undefined ? (
@@ -426,7 +537,7 @@ export function TeamPage({
         <AddTeamMemberDialog
           orgId={orgId}
           teamId={teamId}
-          present={rows.map((member) => member.userId)}
+          present={loaded.map((member) => member.userId)}
           pickByName={!access.has("users:read")}
           onClose={() => setAdding(false)}
           onAdded={async (name) => {
@@ -465,10 +576,34 @@ function removeErrorText(t: Translate, error: unknown): string {
   return said ?? errorText(t, error, TEAM_ERRORS);
 }
 
-/** A member's line under the name: the address and the groups, as far as they are known. */
-function memberMeta(email: string, groups: string): string | undefined {
-  const parts = [email, groups].filter((part) => part !== "");
-  return parts.length === 0 ? undefined : parts.join(" · ");
+/**
+ * Where a member comes from ("Herkunft", board Access084, frame 11): by hand, with who added them
+ * and when; through a group; or by hand with a group leading them in as well. Nothing for those
+ * the server does not tell.
+ */
+function originText(
+  t: Translate,
+  member: TeamMember,
+  when: (ms: number) => string,
+): string | undefined {
+  const groups = member.groups ?? [];
+  if (member.byHand === undefined) {
+    return groups.length === 0 ? undefined : groupsText(t, groups);
+  }
+  if (!member.byHand) {
+    return groups.length === 0 ? t("admin.teams.origin.group") : groupsText(t, groups);
+  }
+  if (groups.length > 0) {
+    return t("admin.teams.origin.handAndGroup", {
+      groups: groups
+        .map((origin) => t("admin.teams.origin.groupName", { group: origin.group }))
+        .join(", "),
+    });
+  }
+  const date = when(member.addedAt);
+  return member.addedByName === undefined
+    ? t("admin.teams.origin.hand", { date })
+    : t("admin.teams.origin.handBy", { name: member.addedByName, date });
 }
 
 /** Undo found the value changed by someone else since the change it would revert. */

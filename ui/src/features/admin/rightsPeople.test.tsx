@@ -6,7 +6,7 @@ import { openAdmin, sent } from "./test/openAdmin";
 
 /** Board Access084, frame 11: the team roles change in a dialog from the card's "Change…". */
 async function openTeamRoles(user: UserEvent): Promise<HTMLElement> {
-  await user.click(await screen.findByRole("button", { name: "Change team roles…" }));
+  await user.click(await screen.findByRole("button", { name: "Change… (team roles)" }));
   const dialog = await screen.findByRole("dialog", { name: /^Team roles of/ });
   return within(dialog).getByRole("group", { name: "Team roles" });
 }
@@ -58,7 +58,7 @@ describe("members and teams to read (D6)", () => {
     await user.click(screen.getByRole("button", { name: "More actions" }));
     expect(await screen.findByRole("menuitem", { name: "Rename…" })).toBeTruthy();
     await user.keyboard("{Escape}");
-    await user.click(screen.getByRole("button", { name: "Add member…" }));
+    await user.click(screen.getByRole("button", { name: "Add… (member)" }));
     const dialog = screen.getByRole("dialog", { name: "Add member to team" });
     await user.type(within(dialog).getByLabelText("Search members"), "Alan");
     await within(dialog).findByText("Alan Turing");

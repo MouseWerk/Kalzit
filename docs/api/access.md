@@ -301,6 +301,12 @@ interface Team {
   // team owns, not in the trash, that the caller sees and reads (folders:read, dashboards:read);
   // null otherwise.
   spaceFolderId: string | null;
+  // The dashboards in that space and its folders that the caller sees; null without a space.
+  // Both only in the answers that return a team (list, get, create, rename, set roles).
+  spaceDashboards: number | null;
+  // How many members a group keeps in the team (team sync, group mappings); the others came by
+  // hand. Only in the answers that return one team, for users:read or teams:write.
+  groupMembers?: number;
 }
 
 interface TeamMember {
@@ -309,6 +315,12 @@ interface TeamMember {
   name: string;
   role: "member" | "maintainer";
   addedAt: number;
+  // Where the member comes from ("Herkunft"), for users:read or teams:write: the groups that
+  // lead them in, whether the row came by hand (or by invitation) rather than from a group, and
+  // who added them by hand when that is known.
+  groups?: { group: string; provider: string; since: number }[];
+  byHand?: boolean;
+  addedByName?: string;
 }
 ```
 

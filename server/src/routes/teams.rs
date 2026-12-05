@@ -70,19 +70,25 @@ pub struct Team {
     /// The team's space the caller may open (its first by name), `null` when the team has none
     /// or the caller may not read it.
     space_folder_id: Option<String>,
+    /// The dashboards in that space and its folders that the caller sees; `null` without a space.
+    space_dashboards: Option<i64>,
+    /// How many members a group keeps in the team (team sync, group mappings); the others came by
+    /// hand. Only in the answers that return one team, for those who read the members' origins.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    group_members: Option<i64>,
 }
 
 /// The first team space by name of each team that the caller may open: a top-level restricted
 /// folder the team owns, not in the trash, visible to the caller, who also reads folders and
 /// dashboards at the organization level (the space opens in the dashboards list).
-struct Spaces(std::collections::HashMap<String, String>);
+struct Spaces(std::collections::HashMap<String, (String, i64)>);
 
 impl Spaces {
     async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx) -> ApiResult<Self> {
-        let mut first = std::collections::HashMap::new();
+        let mut first: std::collections::HashMap<String, String> = std::collections::HashMap::new();
         let reads = [Permission::FoldersRead, Permission::DashboardsRead];
         if !reads.iter().all(|p| ctx.permissions.contains(p)) {
-            return Ok(Self(first));
+            return Ok(Self(std::collections::HashMap::new()));
         }
         let tree = crate::folders::Tree::load(conn, ctx).await?;
         let mut spaces: Vec<(&str, &str, &str)> = tree
@@ -95,11 +101,44 @@ impl Spaces {
         for (team, _, id) in spaces {
             first.entry(team.to_string()).or_insert_with(|| id.to_string());
         }
-        Ok(Self(first))
+        if first.is_empty() {
+            return Ok(Self(std::collections::HashMap::new()));
+        }
+        // The dashboards the caller sees per folder (team-only ones and grants by the rule of
+        // `authz::check_resource`), counted once for every space offered.
+        let counts: Vec<(Option<String>, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "{} SELECT d.folder_id, COUNT(*) FROM dashboards d WHERE d.org_id = $1 AND d.deleted_at IS NULL \
+             AND {} GROUP BY d.folder_id",
+            crate::folders::VISIBILITY_CTE,
+            crate::folders::dashboard_visible("d")
+        )))
+        .bind(&ctx.org_id)
+        .bind(&ctx.user.id)
+        .bind(&ctx.role)
+        .bind(crate::folders::sees_every_folder(ctx))
+        .fetch_all(&mut *conn)
+        .await?;
+        let per_folder: std::collections::HashMap<String, i64> =
+            counts.into_iter().filter_map(|(folder, n)| folder.map(|f| (f, n))).collect();
+        let out = first
+            .into_iter()
+            .map(|(team, space)| {
+                let below = tree.descendants(&space);
+                let folders = std::iter::once(space.as_str()).chain(
+                    below.iter().filter(|r| r.deleted_at.is_none() && tree.visible(&r.id)).map(|r| r.id.as_str()),
+                );
+                let dashboards = folders.map(|f| per_folder.get(f).copied().unwrap_or(0)).sum();
+                (team, (space, dashboards))
+            })
+            .collect();
+        Ok(Self(out))
     }
 
-    fn of(&self, team_id: &str) -> Option<String> {
-        self.0.get(team_id).cloned()
+    fn of(&self, team_id: &str) -> (Option<String>, Option<i64>) {
+        match self.0.get(team_id) {
+            Some((space, dashboards)) => (Some(space.clone()), Some(*dashboards)),
+            None => (None, None),
+        }
     }
 }
 
@@ -155,7 +194,9 @@ where
     Ok(rows.into_iter().map(|(r,)| r).collect())
 }
 
-async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str) -> ApiResult<Team> {
+/// The team for an answer; `with_space` reads the space it offers (the routes that return a
+/// Team), the existence checks of other routes skip that.
+async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str, with_space: bool) -> ApiResult<Team> {
     let org_id = ctx.org_id.as_str();
     // Built from constants only, so nothing from the request reaches the SQL text.
     let row: TeamRow = sqlx::query_as(sqlx::AssertSqlSafe(format!("{TEAM_COLUMNS} WHERE t.org_id = $1 AND t.id = $2")))
@@ -166,7 +207,19 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str) -> Ap
         .ok_or_else(ApiError::not_found)?;
     let roles = team_roles(&mut *conn, &row.id).await?;
     let (admins, caller_role) = people(&mut *conn, &row.id, &ctx.user.id).await?;
-    let space_folder_id = Spaces::load(conn, ctx).await?.of(&row.id);
+    let (space_folder_id, space_dashboards) =
+        if with_space { Spaces::load(conn, ctx).await?.of(&row.id) } else { (None, None) };
+    let group_members = if with_space && reads_origins(ctx) {
+        let (count,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM team_members m WHERE m.team_id = $1 AND {MANAGED}"
+        )))
+        .bind(&row.id)
+        .fetch_one(&mut *conn)
+        .await?;
+        Some(count)
+    } else {
+        None
+    };
     Ok(Team {
         id: row.id,
         name: row.name,
@@ -176,8 +229,21 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str) -> Ap
         admins,
         caller_role,
         space_folder_id,
+        space_dashboards,
+        group_members,
     })
 }
+
+/// Where members come from (groups, by hand, who added them) is for those who read the members
+/// (`users:read`) or manage teams (`teams:write`).
+fn reads_origins(ctx: &OrgCtx) -> bool {
+    ctx.permissions.contains(&Permission::UsersRead) || ctx.permissions.contains(&Permission::TeamsWrite)
+}
+
+/// A team row (`m`) a group keeps: made by a provider's group or a SCIM directory and still kept
+/// by it; every other row came by hand (or by invitation).
+const MANAGED: &str = "(EXISTS (SELECT 1 FROM sso_managed s WHERE s.team_id = m.team_id AND s.user_id = m.user_id) \
+     OR EXISTS (SELECT 1 FROM scim_managed c WHERE c.team_id = m.team_id AND c.user_id = m.user_id))";
 
 async fn list(
     State(state): State<AppState>,
@@ -201,7 +267,7 @@ async fn list(
     for row in page.items {
         let roles = team_roles(&state.db, &row.id).await?;
         let (admins, caller_role) = people(&state.db, &row.id, &ctx.user.id).await?;
-        let space_folder_id = spaces.of(&row.id);
+        let (space_folder_id, space_dashboards) = spaces.of(&row.id);
         items.push(Team {
             id: row.id,
             name: row.name,
@@ -211,6 +277,8 @@ async fn list(
             admins,
             caller_role,
             space_folder_id,
+            space_dashboards,
+            group_members: None,
         });
     }
     Ok(Json(Page { items, next_cursor: page.next_cursor }))
@@ -248,7 +316,7 @@ async fn create(
         .map_err(|e| if is_unique_violation(&e) { duplicate_name() } else { e.into() })?;
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: now };
     audit(&mut tx, &actor, Some(&ctx.org_id), "team.created", ("team", &id), json!({ "teamId": id })).await?;
-    let team = load(&mut tx, &ctx, &id).await?;
+    let team = load(&mut tx, &ctx, &id, true).await?;
     crate::db::commit(tx).await?;
     Ok((StatusCode::CREATED, Json(team)))
 }
@@ -258,7 +326,7 @@ async fn get_one(
     Extension(ctx): Extension<OrgCtx>,
     Path((_, team_id)): Path<(String, String)>,
 ) -> ApiResult<Json<Team>> {
-    Ok(Json(load(&mut *state.db.acquire().await?, &ctx, &team_id).await?))
+    Ok(Json(load(&mut *state.db.acquire().await?, &ctx, &team_id, true).await?))
 }
 
 async fn rename(
@@ -286,7 +354,7 @@ async fn rename(
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: state.clock.now_ms() };
     let summary = json!({ "teamId": team_id, "fields": ["name"] });
     audit(&mut tx, &actor, Some(&ctx.org_id), "team.renamed", ("team", &team_id), summary).await?;
-    let team = load(&mut tx, &ctx, &team_id).await?;
+    let team = load(&mut tx, &ctx, &team_id, true).await?;
     crate::db::commit(tx).await?;
     Ok(Json(team))
 }
@@ -364,7 +432,7 @@ async fn delete(
 ) -> ApiResult<StatusCode> {
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
-    load(&mut tx, &ctx, &team_id).await?;
+    load(&mut tx, &ctx, &team_id, false).await?;
     ensure_holds(&ctx.permissions, &team_permissions(&mut tx, &ctx.org_id, &team_id).await?)?;
     // A team's spaces, folders and dashboards are handed over before it goes: to another team, or
     // to the organization (where only org admins and grants reach team-only content).
@@ -475,6 +543,16 @@ pub struct TeamMember {
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     groups: Option<Vec<super::members::GroupOrigin>>,
+    /// Whether the row came by hand (or by invitation) rather than from a group; for the same
+    /// readers as `groups`.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    by_hand: Option<bool>,
+    /// Who added the member by hand, when known; for the same readers as `groups`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    added_by_name: Option<String>,
+    #[serde(skip)]
+    managed: i64,
 }
 
 impl TeamMember {
@@ -484,12 +562,20 @@ impl TeamMember {
         if !ctx.permissions.contains(&Permission::UsersRead) {
             self.email = String::new();
         }
+        if reads_origins(ctx) {
+            self.by_hand = Some(self.managed == 0);
+        } else {
+            self.added_by_name = None;
+        }
         self
     }
 }
 
-const TEAM_MEMBER_COLUMNS: &str = "SELECT u.id AS user_id, u.email, u.name, m.role, m.created_at AS added_at \
-     FROM team_members m JOIN users u ON u.id = m.user_id";
+const TEAM_MEMBER_COLUMNS: &str = "SELECT u.id AS user_id, u.email, u.name, m.role, m.created_at AS added_at, \
+     a.name AS added_by_name, CAST(CASE WHEN (EXISTS (SELECT 1 FROM sso_managed s WHERE s.team_id = m.team_id \
+     AND s.user_id = m.user_id) OR EXISTS (SELECT 1 FROM scim_managed c WHERE c.team_id = m.team_id \
+     AND c.user_id = m.user_id)) THEN 1 ELSE 0 END AS BIGINT) AS managed \
+     FROM team_members m JOIN users u ON u.id = m.user_id LEFT JOIN users a ON a.id = m.added_by";
 
 async fn list_members(
     State(state): State<AppState>,
@@ -498,7 +584,7 @@ async fn list_members(
     QueryParams(q): QueryParams<PageQuery>,
 ) -> ApiResult<Json<Page<TeamMember>>> {
     let paging = Paging::new(q.limit, q.cursor.as_deref())?;
-    let team = load(&mut *state.db.acquire().await?, &ctx, &team_id).await?;
+    let team = load(&mut *state.db.acquire().await?, &ctx, &team_id, false).await?;
     // Who is in a team names people: for those who may read the members (`users:read`), and for
     // the team's own members (docs/api/access.md, "Teams").
     if !ctx.permissions.contains(&Permission::UsersRead) && team.caller_role.is_none() {
@@ -515,7 +601,7 @@ async fn list_members(
     .fetch_all(&state.db)
     .await?;
     let mut rows: Vec<TeamMember> = rows.into_iter().map(|m| m.for_caller(&ctx)).collect();
-    if ctx.permissions.contains(&Permission::UsersRead) || ctx.permissions.contains(&Permission::TeamsWrite) {
+    if reads_origins(&ctx) {
         let mut origins = super::members::group_origins(&state, &ctx.org_id, Some(&team_id)).await?;
         for m in &mut rows {
             m.groups = Some(origins.remove(&m.user_id).unwrap_or_default());
@@ -687,13 +773,16 @@ async fn put_member(
         None => {
             // Added by hand: a removal against the team's groups no longer holds.
             crate::sso::mapping::clear_hold(&mut tx, &user_id, &ctx.org_id, &team_id).await?;
-            sqlx::query("INSERT INTO team_members (team_id, user_id, role, created_at) VALUES ($1, $2, $3, $4)")
-                .bind(&team_id)
-                .bind(&user_id)
-                .bind(&role)
-                .bind(now)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(
+                "INSERT INTO team_members (team_id, user_id, role, created_at, added_by) VALUES ($1, $2, $3, $4, $5)",
+            )
+            .bind(&team_id)
+            .bind(&user_id)
+            .bind(&role)
+            .bind(now)
+            .bind(&ctx.user.id)
+            .execute(&mut *tx)
+            .await?;
             audit(&mut tx, &actor, Some(&ctx.org_id), "team.member_added", ("team", &team_id), summary.clone()).await?;
             if admin_access {
                 let access = json!({ "action": "team.member_added", "teamId": team_id, "userId": user_id });
@@ -811,7 +900,7 @@ async fn set_roles(
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
     ensure_team_admin(&mut tx, &ctx, &team_id, Permission::TeamsWrite).await?;
-    load(&mut tx, &ctx, &team_id).await?;
+    load(&mut tx, &ctx, &team_id, false).await?;
     let current: BTreeSet<String> = team_roles(&mut *tx, &team_id).await?.into_iter().collect();
     let mut changed = BTreeSet::new();
     for key in &keys {
@@ -846,7 +935,7 @@ async fn set_roles(
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: state.clock.now_ms() };
     let summary = json!({ "teamId": team_id, "roles": keys });
     audit(&mut tx, &actor, Some(&ctx.org_id), "team.roles_changed", ("team", &team_id), summary).await?;
-    let team = load(&mut tx, &ctx, &team_id).await?;
+    let team = load(&mut tx, &ctx, &team_id, true).await?;
     crate::db::commit(tx).await?;
     Ok(Json(team))
 }
@@ -898,7 +987,7 @@ async fn groups(
     Path((_, team_id)): Path<(String, String)>,
 ) -> ApiResult<Json<serde_json::Value>> {
     let mut conn = state.db.acquire().await?;
-    load(&mut conn, &ctx, &team_id).await?;
+    load(&mut conn, &ctx, &team_id, false).await?;
     let links: Vec<GroupLink> = sqlx::query_as(
         "SELECT m.id, m.provider_id, p.name AS provider, m.group_name AS \"group\", \
          (SELECT u.name FROM users u WHERE u.id = m.created_by) AS created_by_name, m.created_at, \
@@ -944,7 +1033,7 @@ async fn link_group(
     let group = super::sso::clean_group(&req.group)?;
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
-    let team = load(&mut tx, &ctx, &team_id).await?;
+    let team = load(&mut tx, &ctx, &team_id, false).await?;
     // Who joins the team gains its roles: linking needs holding them, as adding a member does.
     ensure_holds(&ctx.permissions, &team_permissions(&mut tx, &ctx.org_id, &team_id).await?)?;
     let allowed = allowed_providers(&mut tx, &ctx.org_id).await?;
@@ -1004,7 +1093,7 @@ async fn unlink_group(
 ) -> ApiResult<StatusCode> {
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
-    let team = load(&mut tx, &ctx, &team_id).await?;
+    let team = load(&mut tx, &ctx, &team_id, false).await?;
     let found: Option<(String, String)> = sqlx::query_as(
         "SELECT m.group_name, p.name FROM sso_group_mappings m JOIN sso_providers p ON p.id = m.provider_id \
          WHERE m.id = $1 AND m.org_id = $2 AND m.team_id = $3 AND m.team_only = 1",
