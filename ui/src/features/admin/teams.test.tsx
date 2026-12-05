@@ -118,6 +118,28 @@ describe("teams", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Team roles" })).toBeTruthy();
   });
 
+  // Board Access084, frame 11: "Open team space" opens the folder the server names.
+  it("opens the team's space, and offers it only when the server names one", async () => {
+    const { user, location } = await openAdmin("/admin/teams/t1", {
+      setup: (admin) => {
+        const team = admin.teams[0];
+        if (team !== undefined) {
+          team.spaceFolderId = "f-space";
+        }
+      },
+    });
+    await screen.findByRole("heading", { level: 1, name: "Analysts" });
+    await user.click(screen.getByRole("link", { name: "Open team space" }));
+    await waitFor(() => expect(location().pathname).toBe("/dashboards"));
+    expect(location().search).toMatchObject({ folder: "f-space" });
+  });
+
+  it("hides the team space without one the user may open", async () => {
+    await openAdmin("/admin/teams/t1");
+    await screen.findByRole("heading", { level: 1, name: "Analysts" });
+    expect(screen.queryByRole("link", { name: "Open team space" })).toBeNull();
+  });
+
   it("renames a team", async () => {
     const { user, admin } = await openAdmin("/admin/teams/t1");
     await screen.findByRole("heading", { level: 1, name: "Analysts" });

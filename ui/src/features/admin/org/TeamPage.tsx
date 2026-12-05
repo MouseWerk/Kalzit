@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { type FormEvent, useDeferredValue, useId, useState } from "react";
 import { Badge } from "../../../components/Badge";
-import { Button } from "../../../components/Button";
+import { Button, buttonClass } from "../../../components/Button";
 import { Card } from "../../../components/Card";
 import { Field, Input } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
@@ -194,15 +194,33 @@ export function TeamPage({
       back={back}
       allowed={allowedWhen(access, canRead)}
       actions={
-        canRename && team.data !== undefined ? (
-          <ToolbarMenu
-            label={t("admin.teams.moreActions")}
-            icon="more"
-            entries={[
-              { key: "rename", label: t("admin.teams.rename"), onSelect: () => setRenaming(true) },
-            ]}
-          />
-        ) : undefined
+        team.data === undefined ? undefined : (
+          <>
+            {/* Board Access084, frame 11: the team's space, when the server says it may be opened. */}
+            {team.data.spaceFolderId == null ? null : (
+              <Link
+                to="/dashboards"
+                search={{ folder: team.data.spaceFolderId }}
+                className={buttonClass()}
+              >
+                {t("admin.teams.openSpace")}
+              </Link>
+            )}
+            {canRename ? (
+              <ToolbarMenu
+                label={t("admin.teams.moreActions")}
+                icon="more"
+                entries={[
+                  {
+                    key: "rename",
+                    label: t("admin.teams.rename"),
+                    onSelect: () => setRenaming(true),
+                  },
+                ]}
+              />
+            ) : null}
+          </>
+        )
       }
     >
       {changingRoles ? null : <Notice notice={notice.notice} onDismiss={notice.clear} />}
