@@ -40,7 +40,16 @@ export interface AnalysisModel {
    * target declares its own; these are the ones of typed queries (docs/api/analyses.md).
    */
   parameters?: PatternParameter[] | undefined;
+  /**
+   * The explorer's steps, keys and view: the analysis is an exploration ("Erkundung",
+   * docs/api/explorations.md). Kept as the server sent it; the graph panel reads it
+   * (`panels/graph/exploration/model.ts`).
+   */
+  exploration?: Record<string, unknown> | undefined;
 }
+
+/** What a saved analysis is: a plain one, a search template or an exploration. */
+export type AnalysisKind = "analysis" | "template" | "exploration";
 
 export interface AnalysisAccess {
   write: boolean;
@@ -74,6 +83,9 @@ export interface Analysis {
   openedAt: number | null;
   /** A search template's parameters (its own and its patterns'); empty for other analyses. */
   parameters: PatternParameter[];
+  kind: AnalysisKind;
+  /** What an exploration holds; null for other analyses. */
+  exploration: { nodes: number; steps: number; notes: number } | null;
   /** Absent in list items. */
   model?: AnalysisModel | undefined;
 }
@@ -149,6 +161,9 @@ export function parseAnalysisModel(value: unknown): AnalysisModel {
   if (parameters.length > 0) {
     parsed.parameters = parameters;
   }
+  if (isRecord(model.exploration)) {
+    parsed.exploration = model.exploration;
+  }
   return parsed;
 }
 
@@ -194,6 +209,9 @@ export function modelBody(model: AnalysisModel): Record<string, unknown> {
   if (model.parameters !== undefined && model.parameters.length > 0) {
     body.parameters = model.parameters;
   }
+  if (model.exploration !== undefined) {
+    body.exploration = model.exploration;
+  }
   return body;
 }
 
@@ -237,6 +255,15 @@ function parseAnalysis(value: unknown): Analysis | null {
             isRecord(p) && typeof p.name === "string" && typeof p.type === "string",
         )
       : [],
+    kind:
+      value.kind === "exploration" || value.kind === "template" ? value.kind : "analysis",
+    exploration: isRecord(value.exploration)
+      ? {
+          nodes: num(value.exploration.nodes),
+          steps: num(value.exploration.steps),
+          notes: num(value.exploration.notes),
+        }
+      : null,
     model: value.model === undefined ? undefined : parseAnalysisModel(value.model),
   };
 }
@@ -274,6 +301,8 @@ export interface AnalysisFilter {
   ownerTeamId?: string | undefined;
   /** Only search templates ("Suchvorlagen"). */
   templates?: boolean | undefined;
+  /** true: only explorations ("Erkundungen"); false: none. */
+  explorations?: boolean | undefined;
   sort?: AnalysisSort | undefined;
   limit?: number | undefined;
   cursor?: string | undefined;
@@ -296,6 +325,7 @@ export async function fetchAnalyses(
   set("createdBy", filter.createdBy);
   set("ownerTeamId", filter.ownerTeamId);
   if (filter.templates === true) params.set("templates", "true");
+  if (filter.explorations !== undefined) params.set("explorations", String(filter.explorations));
   set("sort", filter.sort);
   set("limit", filter.limit === undefined ? undefined : String(filter.limit));
   set("cursor", filter.cursor);
@@ -318,14 +348,16 @@ export async function fetchCounts(
   orgId: string,
   filter: Pick<
     AnalysisFilter,
-    "q" | "team" | "datasourceId" | "createdBy" | "ownerTeamId" | "templates"
+    "q" | "team" | "datasourceId" | "createdBy" | "ownerTeamId" | "templates" | "explorations"
   >,
   signal?: AbortSignal,
 ): Promise<AnalysisCounts> {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(filter)) {
     if (typeof value === "string" && value !== "") params.set(name, value);
-    if (value === true) params.set(name, "true");
+    if (typeof value === "boolean" && (value || name === "explorations")) {
+      params.set(name, String(value));
+    }
   }
   const query = params.toString();
   const path = orgPath(orgId, "analyses", "counts") + (query === "" ? "" : `?${query}`);
