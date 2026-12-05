@@ -28,7 +28,7 @@ import {
   type TeamMember,
   type TeamRole,
 } from "../api";
-import { roleLabel } from "../catalog";
+import { isBuiltInRole, roleLabel } from "../catalog";
 import { ConfirmDialog, Dialog } from "../components/Dialog";
 import { usePagedList } from "../components/lists";
 import { NameDialog } from "../components/NameDialog";
@@ -95,7 +95,18 @@ export function TeamPage({
   const [adding, setAdding] = useState(false);
   const [changingRoles, setChangingRoles] = useState(false);
   const [removing, setRemoving] = useState<TeamMember | null>(null);
-  const rows = members.items ?? [];
+  // "Mitglied suchen": a filter over the loaded members, by name or address (board frame 11).
+  const [search, setSearch] = useState("");
+  const loaded = members.items ?? [];
+  const needle = search.trim().toLowerCase();
+  const rows =
+    needle === ""
+      ? loaded
+      : loaded.filter(
+          (member) =>
+            member.name.toLowerCase().includes(needle) ||
+            member.email.toLowerCase().includes(needle),
+        );
   const keys = useRowKeys(rows.length);
   const assigned = team.data?.roles ?? [];
 
@@ -187,14 +198,50 @@ export function TeamPage({
   const offeredRoles = (roles.data ?? []).filter((role) => role.id !== "owner");
   const full = assigned.length >= MAX_TEAM_ROLES;
 
+  // The header's line (board frame 11): members, Team-Admins, and the space when it is offered.
+  const meta =
+    team.data === undefined
+      ? undefined
+      : [
+          t(
+            team.data.memberCount === 1
+              ? "admin.teams.meta.membersOne"
+              : "admin.teams.meta.members",
+            {
+              count: team.data.memberCount,
+            },
+          ),
+          t(
+            (team.data.admins ?? []).length === 1
+              ? "admin.teams.meta.adminsOne"
+              : "admin.teams.meta.admins",
+            { count: (team.data.admins ?? []).length },
+          ),
+          ...(team.data.spaceFolderId == null
+            ? []
+            : [
+                t(
+                  team.data.spaceDashboards === 1
+                    ? "admin.teams.meta.spaceOne"
+                    : "admin.teams.meta.space",
+                  { count: team.data.spaceDashboards ?? 0 },
+                ),
+              ]),
+        ].join(" · ");
+  const offersSpace = team.data?.spaceFolderId != null;
+  // A Team-Admin without teams:write gives and takes only roles they hold (board frame 11).
+  const heldRoles = offeredRoles.filter((role) => holdsRole(access, role.id, roles.data));
+  const givenByAdmin = assigned.filter((role) => !holdsRole(access, role, roles.data));
+
   return (
     <Section
       title="admin.teams.title"
       heading={team.data?.name}
       back={back}
+      leadText={meta}
       allowed={allowedWhen(access, canRead)}
       actions={
-        team.data === undefined ? undefined : (
+        team.data === undefined || (!offersSpace && !canRename) ? undefined : (
           <>
             {/* Board Access084, frame 11: the team's space, when the server says it may be opened. */}
             {team.data.spaceFolderId == null ? null : (
@@ -231,14 +278,26 @@ export function TeamPage({
           <Card
             title={t("admin.teams.members")}
             headerEnd={
-              canManageMembers ? (
-                <Button
-                  aria-label={t("admin.teams.addMemberNamed")}
-                  onClick={() => setAdding(true)}
-                >
-                  {t("admin.teams.addMember")}
-                </Button>
-              ) : null
+              <>
+                {seesMembers && loaded.length > 0 ? (
+                  <Input
+                    type="search"
+                    aria-label={t("admin.teams.searchMember")}
+                    placeholder={t("admin.teams.searchMember")}
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                  />
+                ) : null}
+                {canManageMembers ? (
+                  <Button
+                    size="small"
+                    aria-label={t("admin.teams.addMemberNamed")}
+                    onClick={() => setAdding(true)}
+                  >
+                    {t("admin.teams.addMember")}
+                  </Button>
+                ) : null}
+              </>
             }
           >
             {!holdsTeamRoles && (access.has("teams:members") || isMaintainer) ? (
@@ -257,9 +316,13 @@ export function TeamPage({
                   onRetry={() => void members.query.refetch()}
                 />
               </div>
-            ) : rows.length === 0 ? (
+            ) : loaded.length === 0 ? (
               <div className="admin-card__body">
                 <p className="admin-empty">{t("admin.teams.noMembers")}</p>
+              </div>
+            ) : rows.length === 0 ? (
+              <div className="admin-card__body">
+                <p className="admin-empty">{t("admin.teams.noMatch")}</p>
               </div>
             ) : (
               <List label={t("admin.teams.members")} {...keys.listProps}>
@@ -312,6 +375,16 @@ export function TeamPage({
                 ))}
               </List>
             )}
+            {seesMembers && members.items !== undefined && loaded.length > 0 ? (
+              <div className="admin-card__body">
+                <p className="admin-table__muted">
+                  {t("admin.teams.shown", {
+                    count: team.data.memberCount,
+                    shown: rows.length,
+                  })}
+                </p>
+              </div>
+            ) : null}
             {members.hasMore ? (
               <div className="admin-card__body">
                 <Button onClick={members.loadMore}>{t("admin.common.showMore")}</Button>
@@ -325,6 +398,7 @@ export function TeamPage({
               headerEnd={
                 canSetRoles && roles.data !== undefined ? (
                   <Button
+                    size="small"
                     aria-label={t("admin.teams.changeRolesNamed")}
                     onClick={() => setChangingRoles(true)}
                   >
@@ -341,6 +415,7 @@ export function TeamPage({
                     {assigned.map((role) => (
                       <li key={role} className="admin-badge">
                         {roleLabel(t, role, roles.data)}
+                        {isBuiltInRole(role) ? null : t("admin.teams.customRoleSuffix")}
                       </li>
                     ))}
                   </ul>
@@ -348,6 +423,25 @@ export function TeamPage({
                 <p className="admin-section__lead">
                   {t("admin.teams.rolesLead", { count: MAX_TEAM_ROLES })}
                 </p>
+                {isMaintainer && !canWrite ? (
+                  <p className="admin-section__lead">
+                    {t("admin.teams.rolesYouHold", {
+                      roles:
+                        heldRoles.length === 0
+                          ? t("admin.teams.rolesYouHoldNone")
+                          : heldRoles.map((role) => roleLabel(t, role.id, roles.data)).join(", "),
+                    })}
+                    {givenByAdmin.length === 0
+                      ? null
+                      : ` ${t("admin.teams.rolesGivenByAdmin", {
+                          roles: givenByAdmin
+                            .map((role) =>
+                              t("admin.teams.quotedRole", { role: roleLabel(t, role, roles.data) }),
+                            )
+                            .join(", "),
+                        })}`}
+                  </p>
+                ) : null}
               </div>
             </Card>
             <TeamGroupsCard
@@ -425,7 +519,7 @@ export function TeamPage({
         <AddTeamMemberDialog
           orgId={orgId}
           teamId={teamId}
-          present={rows.map((member) => member.userId)}
+          present={loaded.map((member) => member.userId)}
           pickByName={!access.has("users:read")}
           onClose={() => setAdding(false)}
           onAdded={async (name) => {
