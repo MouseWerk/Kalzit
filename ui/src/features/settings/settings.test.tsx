@@ -917,6 +917,29 @@ describe("numbers in settings", () => {
     expect(parseNumber("en", "9,007,199,254,740,991", true)).toBe(Number.MAX_SAFE_INTEGER);
   });
 
+  it("leaves a value it shows alone, also one that would not read back as typed", async () => {
+    const { user, server } = await openAdmin("/settings/graph", {
+      isServerAdmin: true,
+      setup: (state) => {
+        const size = state.serverSettings.find((s) => s.key === "graph.max_exploration_bytes");
+        if (size !== undefined) size.value = 1_234_000;
+      },
+    });
+    const size = within(await row("graph.max_exploration_bytes"));
+    const field = size.getByRole("textbox") as HTMLInputElement;
+    // 1,234,000 bytes are "1.234" MB, which reads like a thousands group when typed.
+    expect(field.value).toBe("1.234");
+    await user.click(field);
+    await user.tab();
+    await user.click(field);
+    await user.keyboard("{Enter}");
+    expect(size.queryByText("Enter a number.")).toBeNull();
+    expect(
+      sent(server, "PATCH").filter((p) => p.endsWith("/graph.max_exploration_bytes")),
+    ).toHaveLength(0);
+    expect(field.value).toBe("1.234");
+  });
+
   it("refuses a fraction or a foreign separator in a whole number and sends nothing", async () => {
     const { user, server } = await openAdmin("/settings/graph", { isServerAdmin: true });
     const chars = within(await row("graph.max_note_chars"));

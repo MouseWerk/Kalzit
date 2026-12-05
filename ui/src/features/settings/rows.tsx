@@ -654,6 +654,12 @@ function TextField({ setting, inheritable, pending, labelled, invalid, onCommit 
   }
   const committed = useRef<string | null>(null);
   function commit() {
+    // What the field shows for the stored value is that value, also where it would not read
+    // back as typed (1,234,000 bytes shows as "1.234" MB): nothing to check or send.
+    if (draft === textOf(setting.value)) {
+      setLocal(undefined);
+      return;
+    }
     let next: unknown = draft;
     // An organization's value goes back to the server's with "inherit" where it inherits by default.
     const inherit = draft.trim() === INHERIT && (inheritable || setting.default === INHERIT);
