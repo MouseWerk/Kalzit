@@ -190,22 +190,6 @@
     gap: var(--space-3);
   }
 
-  /* Text and controls straight in a card with a title line and rows (board Access084, frame 11). */
-  .admin-card__body {
-    display: grid;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
-  }
-
-  /* Two cards side by side where there is room, as Team roles and groups (board Access084,
-     frame 11); stacked below that. */
-  .admin-card-pair {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
-    gap: var(--space-4);
-    align-items: start;
-  }
-
   .admin-subsection__header {
     display: flex;
     flex-wrap: wrap;
@@ -328,18 +312,6 @@
     gap: var(--space-2);
   }
 
-  .admin-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: var(--space-px) var(--space-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
-    color: var(--text);
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-medium);
-    white-space: nowrap;
-  }
-
   /* A role a group mapping of the identity provider sets: the role and a lock with its reason. */
   .admin-row__lock {
     display: inline-flex;
@@ -392,14 +364,6 @@
   .admin-row__lock .icon {
     width: var(--font-size-md);
     height: var(--font-size-md);
-  }
-
-  .admin-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    padding: 0;
-    list-style: none;
   }
 
   .admin-checks {

@@ -20,6 +20,19 @@ interface CardProps extends Omit<HTMLAttributes<HTMLElement>, "className" | "tit
 }
 
 /**
+ * Text and controls straight in a card that also holds rows (a `List`): the card's inset, the
+ * parts stacked with the kit's gap. A card of content only uses `padded` instead.
+ */
+export function CardBody({ children }: { children?: ReactNode }) {
+  return <div className="card__body">{children}</div>;
+}
+
+/** Cards side by side where there is room (at least 24rem each), stacked below that. */
+export function CardGrid({ children }: { children?: ReactNode }) {
+  return <div className="card-grid">{children}</div>;
+}
+
+/**
  * A raised, framed box for a group of settings, rows or facts. With a title, or named with
  * `aria-labelledby` or `aria-label`, it is a `section`; otherwise a plain `div`.
  */
