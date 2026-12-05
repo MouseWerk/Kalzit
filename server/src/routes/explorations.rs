@@ -166,11 +166,17 @@ fn step_model(kind: &str, e: &Exploration, step: &Step) -> ApiResult<(DashboardM
     Ok((model, variables))
 }
 
-/// The first number in the answer's frame, if it is one.
+/// The first number in the answer's frame, if it is one. Sources send whole numbers of an
+/// `int64` field as text, so they stay exact past 2^53 (Neo4j's and Memgraph's `count(...)`
+/// among them); other numbers as JSON numbers.
 fn frame_number(outcome: Option<&QueryOutcome>) -> Option<i64> {
     match outcome? {
         QueryOutcome::Ok { result: QueryResult::Frame { frame }, .. } => {
-            frame.fields().first()?.values.first().and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)))
+            let value = frame.fields().first()?.values.first()?;
+            match value {
+                Value::String(text) => text.trim().parse::<i64>().ok(),
+                _ => value.as_i64().or_else(|| value.as_f64().map(|f| f as i64)),
+            }
         }
         _ => None,
     }
@@ -1026,6 +1032,32 @@ async fn delete_snapshot(
 mod tests {
     use super::*;
     use crate::shapes::{GraphSchema, Node};
+
+    /// A count as the graph sources answer it: an `int64` field whose values are text.
+    fn counted(values: Value) -> QueryOutcome {
+        let values = values.as_array().unwrap().clone();
+        let field = crate::shapes::Field {
+            name: "found".into(),
+            field_type: crate::shapes::FieldType::Int64,
+            unit: None,
+            values,
+            labels: None,
+        };
+        let frame = crate::shapes::Frame::new(vec![field]).unwrap();
+        QueryOutcome::Ok { result: QueryResult::Frame { frame }, steps: None, cache: None, elapsed_ms: None }
+    }
+
+    #[test]
+    fn counts_are_read_as_the_sources_send_them() {
+        // Neo4j and Memgraph send `count(n)` as int64 text ("1"), as `datasources::neo4j` does.
+        assert_eq!(frame_number(Some(&counted(json!(["1"])))), Some(1));
+        assert_eq!(frame_number(Some(&counted(json!(["0"])))), Some(0));
+        assert_eq!(frame_number(Some(&counted(json!(["9007199254740993"])))), Some(9_007_199_254_740_993));
+        assert_eq!(frame_number(Some(&counted(json!([2])))), Some(2));
+        assert_eq!(frame_number(Some(&counted(json!(["zwei"])))), None);
+        assert_eq!(frame_number(Some(&counted(json!([])))), None);
+        assert_eq!(frame_number(None), None);
+    }
 
     fn graph(nodes: &[&str], label: &str) -> GraphSet {
         GraphSet {
