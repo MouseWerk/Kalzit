@@ -33,6 +33,34 @@
     font-weight: var(--font-weight-semibold);
   }
 
+  /* A compact search in the title line (headerSearch); on a phone it takes the next line. */
+  .card__search {
+    inline-size: var(--size-field);
+  }
+
+  @media (max-width: 48rem) {
+    .card__search {
+      order: 1;
+      flex-basis: 100%;
+      inline-size: 100%;
+    }
+  }
+
+  /* Cards side by side where there is room, stacked below that (CardGrid). */
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+    gap: var(--space-4);
+    align-items: start;
+  }
+
+  /* Text and controls straight in a card that also holds rows (CardBody). */
+  .card__body {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+
   /* Rows under a title line start with a divider, as between rows. */
   .card__head + .list {
     border-block-start: var(--border-width) solid var(--border);
