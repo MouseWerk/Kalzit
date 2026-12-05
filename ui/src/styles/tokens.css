@@ -198,9 +198,10 @@
     --content-max-width: 72rem;
     /*
      * The width a page's or section's title and lead keep before its actions move below them:
-     * a long lead wraps its own lines first, so the actions stay beside the title.
+     * a long lead wraps its own lines first, so the actions stay beside the title. On a phone
+     * the title keeps three fifths of the row, so a compact action such as "..." stays beside it.
      */
-    --size-header-heading: 20rem;
+    --size-header-heading: min(20rem, 60%);
     /* The gutter around the content, the gap of the dashboard grid and a panel's inner padding. */
     --space-gutter: var(--space-6);
     /*
