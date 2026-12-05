@@ -178,8 +178,14 @@ impl TestApp {
     /// Sets a server setting as the server admin.
     async fn setting(&self, key: &str, value: Value) {
         let path = format!("/api/admin/settings/{key}");
-        let current = self.send(Method::GET, &path, None, Some(&self.owner)).await;
-        let version = current.body["version"].as_i64().unwrap_or(0);
+        let all = self.send(Method::GET, "/api/admin/settings", None, Some(&self.owner)).await;
+        let version = all.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["key"] == key)
+            .map(|s| s["version"].as_i64().unwrap())
+            .unwrap();
         let r = self
             .send(Method::PATCH, &path, Some(json!({ "value": value, "version": version })), Some(&self.owner))
             .await;
@@ -261,6 +267,11 @@ on_both_databases! {
     notes_follow_the_exploration,
     snapshots_need_the_share_right,
     purge_takes_notes_and_snapshots,
+    every_route_checks_the_role,
+    hidden_explorations_stay_hidden,
+    other_organizations_reach_nothing,
+    snapshots_are_deleted_by_their_maker,
+    notes_come_along_with_a_copy,
 }
 
 async fn explorations_are_a_kind_of_saved_analysis(t: TestApp) {
@@ -528,4 +539,230 @@ async fn purge_takes_notes_and_snapshots(t: TestApp) {
         .await
         .unwrap();
     assert_eq!(left, 0);
+}
+
+/// One stored snapshot of `analysis` made by `maker` (the closed port makes none through the route).
+async fn stored_snapshot(t: &TestApp, id: &str, analysis: &str, maker: Option<&str>) {
+    sqlx::query(
+        "INSERT INTO exploration_snapshots (id, org_id, analysis_id, title, created_by, created_at, expires_at, \
+         graph, view, notes, size_bytes) VALUES ($1, $2, $3, 'Stand', $4, $5, $6, $7, '{}', NULL, 10)",
+    )
+    .bind(id)
+    .bind(&t.org)
+    .bind(analysis)
+    .bind(maker)
+    .bind(T0)
+    .bind(T0 + DAY)
+    .bind(r#"{"nodes":[],"edges":[],"schema":{"labels":[],"edgeTypes":[],"propertyKeys":{}}}"#)
+    .execute(&t.state.db)
+    .await
+    .unwrap();
+}
+
+/// Viewers read, run and look; editors and admins also save, write notes and make snapshots
+/// (board Graph084, frame 22). Every route answers for the role, not only the list.
+async fn every_route_checks_the_role(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let (_, viewer) = t.member("Vera", "viewer").await;
+    let (_, editor) = t.member("Erika", "editor").await;
+    let (_, admin) = t.member("Adam", "admin").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    let range = json!({ "from": T0 - DAY, "to": T0 });
+    let snapshot = json!({ "title": "Stand", "timeRange": range });
+    let step = json!({ "timeRange": range });
+    // A viewer opens it, runs its stored steps and reads its notes and snapshots.
+    assert_eq!(t.get(&format!("~/analyses/{id}"), &viewer).await.status, StatusCode::OK);
+    let r = t.post(&format!("~/analyses/{id}/exploration/steps/0"), step.clone(), &viewer).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(t.get(&format!("~/analyses/{id}/notes"), &viewer).await.status, StatusCode::OK);
+    assert_eq!(t.get(&format!("~/analyses/{id}/snapshots"), &viewer).await.status, StatusCode::OK);
+    // ...and changes nothing: no new exploration, no save, no note, no snapshot, no delete.
+    let r = t.post("~/analyses", json!({ "model": model("Von Vera", &source) }), &viewer).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    let body = json!({ "model": model("Von Vera", &source), "version": 1 });
+    let r = t.put(&format!("~/analyses/{id}"), body, &viewer).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    let r = t.post(&format!("~/analyses/{id}/notes"), note("Vera"), &viewer).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    let r = t.post(&format!("~/analyses/{id}/snapshots"), snapshot.clone(), &viewer).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    assert_eq!(t.delete(&format!("~/analyses/{id}"), &viewer).await.status, StatusCode::FORBIDDEN);
+    // Editors and admins save explorations with steps, write notes and reach the snapshot itself
+    // (which the closed port leaves empty).
+    for (name, cookie) in [("Erika", &editor), ("Adam", &admin)] {
+        let created = t.post("~/analyses", json!({ "model": model(name, &source) }), cookie).await;
+        assert_eq!(created.status, StatusCode::CREATED, "{name}: {}", created.body);
+        let own = created.body["id"].as_str().unwrap().to_string();
+        let mut changed = model(name, &source);
+        changed["exploration"]["steps"] = json!([{ "node": "4:a:9", "limit": 10 }]);
+        let r = t.put(&format!("~/analyses/{own}"), json!({ "model": changed, "version": 1 }), cookie).await;
+        assert_eq!(r.status, StatusCode::OK, "{name}: {}", r.body);
+        let r = t.post(&format!("~/analyses/{id}/notes"), note(name), cookie).await;
+        assert_eq!(r.status, StatusCode::CREATED, "{name}: {}", r.body);
+        let r = t.post(&format!("~/analyses/{id}/snapshots"), snapshot.clone(), cookie).await;
+        assert_eq!(r.body["error"]["reason"], "exploration.snapshot_failed", "{name}: {}", r.body);
+        assert_eq!(t.delete(&format!("~/analyses/{own}"), cookie).await.status, StatusCode::NO_CONTENT);
+    }
+    // An admin deletes an editor's note, and may not change it; a viewer does neither.
+    let notes = t.get(&format!("~/analyses/{id}/notes"), &viewer).await;
+    let erika = notes.body["items"].as_array().unwrap().iter().find(|n| n["text"] == "Erika").unwrap().clone();
+    let one = format!("~/analyses/{id}/notes/{}", erika["id"].as_str().unwrap());
+    let r = t.put(&one, json!({ "text": "Adam", "version": 1 }), &admin).await;
+    assert_eq!(r.body["error"]["reason"], "exploration.note_author", "{}", r.body);
+    assert_eq!(t.put(&one, json!({ "text": "Vera", "version": 1 }), &viewer).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.delete(&one, &viewer).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.delete(&one, &admin).await.status, StatusCode::NO_CONTENT);
+}
+
+/// Someone who may not read the exploration learns nothing about it on any route, and a note or
+/// snapshot is only reached through the exploration it belongs to.
+async fn hidden_explorations_stay_hidden(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let (vera_id, viewer) = t.member("Vera", "viewer").await;
+    let (_, editor) = t.member("Erika", "editor").await;
+    let folder = t.folder("Geheim", true).await;
+    let hidden =
+        id_of(t.post("~/analyses", json!({ "model": model("Geheim", &source), "folderId": folder }), &t.owner).await);
+    let open = id_of(t.post("~/analyses", json!({ "model": model("Offen", &source) }), &t.owner).await);
+    let note_id = id_of(t.post(&format!("~/analyses/{hidden}/notes"), note("Geheim"), &t.owner).await);
+    stored_snapshot(&t, "s1", &hidden, None).await;
+    let range = json!({ "from": T0 - DAY, "to": T0 });
+    for cookie in [&viewer, &editor] {
+        let base = format!("~/analyses/{hidden}");
+        assert_eq!(t.get(&base, cookie).await.status, StatusCode::NOT_FOUND);
+        let step = t.post(&format!("{base}/exploration/steps/0"), json!({ "timeRange": range }), cookie).await;
+        assert_eq!(step.status, StatusCode::NOT_FOUND);
+        assert_eq!(t.get(&format!("{base}/notes"), cookie).await.status, StatusCode::NOT_FOUND);
+        assert_eq!(t.post(&format!("{base}/notes"), note("x"), cookie).await.status, StatusCode::NOT_FOUND);
+        let r = t.put(&format!("{base}/notes/{note_id}"), json!({ "text": "x", "version": 1 }), cookie).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND);
+        assert_eq!(t.delete(&format!("{base}/notes/{note_id}"), cookie).await.status, StatusCode::NOT_FOUND);
+        assert_eq!(t.get(&format!("{base}/snapshots"), cookie).await.status, StatusCode::NOT_FOUND);
+        let r = t.post(&format!("{base}/snapshots"), json!({ "title": "x", "timeRange": range }), cookie).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND);
+        assert_eq!(t.get(&format!("{base}/snapshots/s1"), cookie).await.status, StatusCode::NOT_FOUND);
+        assert_eq!(t.delete(&format!("{base}/snapshots/s1"), cookie).await.status, StatusCode::NOT_FOUND);
+        // Through an exploration they may read, the other one's note and snapshot are unknown.
+        let r =
+            t.put(&format!("~/analyses/{open}/notes/{note_id}"), json!({ "text": "x", "version": 1 }), &editor).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND);
+        let r = t.delete(&format!("~/analyses/{open}/notes/{note_id}"), &editor).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND);
+        assert_eq!(t.get(&format!("~/analyses/{open}/snapshots/s1"), cookie).await.status, StatusCode::NOT_FOUND);
+    }
+    // A view grant on the folder lets the viewer open it and run its steps, without any right on
+    // the data source: the steps run as stored queries.
+    t.grant("user", &vera_id, "folder", &folder, "view").await;
+    let r = t.post(&format!("~/analyses/{hidden}/exploration/steps/0"), json!({ "timeRange": range }), &viewer).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let notes = t.get(&format!("~/analyses/{hidden}/notes"), &viewer).await;
+    assert_eq!(notes.body["items"].as_array().unwrap().len(), 1, "{}", notes.body);
+    assert_eq!(t.get(&format!("~/analyses/{hidden}/snapshots/s1"), &viewer).await.status, StatusCode::OK);
+}
+
+/// A member of another organization reaches nothing of this one's explorations, through their own
+/// organization's routes or this one's.
+async fn other_organizations_reach_nothing(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    let note_id = id_of(t.post(&format!("~/analyses/{id}/notes"), note("Intern"), &t.owner).await);
+    stored_snapshot(&t, "s1", &id, None).await;
+    let (stranger_id, stranger) = t.member("Fremd", "editor").await;
+    let body = json!({ "name": "Andere GmbH", "ownerUserId": stranger_id });
+    let other = id_of(t.post("/admin/orgs", body, &t.owner).await);
+    sqlx::query("DELETE FROM org_members WHERE org_id = $1 AND user_id = $2")
+        .bind(&t.org)
+        .bind(&stranger_id)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    let range = json!({ "from": T0 - DAY, "to": T0 });
+    let refused = |s: StatusCode| s == StatusCode::NOT_FOUND || s == StatusCode::FORBIDDEN;
+    for base in [format!("/orgs/{other}/analyses/{id}"), format!("~/analyses/{id}")] {
+        let r = t.post(&format!("{base}/exploration/steps/0"), json!({ "timeRange": range }), &stranger).await;
+        assert!(refused(r.status), "{base}: {}", r.status);
+        assert!(refused(t.get(&format!("{base}/notes"), &stranger).await.status), "{base}");
+        assert!(refused(t.post(&format!("{base}/notes"), note("x"), &stranger).await.status), "{base}");
+        let r = t.put(&format!("{base}/notes/{note_id}"), json!({ "text": "x", "version": 1 }), &stranger).await;
+        assert!(refused(r.status), "{base}");
+        assert!(refused(t.delete(&format!("{base}/notes/{note_id}"), &stranger).await.status), "{base}");
+        assert!(refused(t.get(&format!("{base}/snapshots"), &stranger).await.status), "{base}");
+        assert!(refused(t.get(&format!("{base}/snapshots/s1"), &stranger).await.status), "{base}");
+        assert!(refused(t.delete(&format!("{base}/snapshots/s1"), &stranger).await.status), "{base}");
+        let r = t.post(&format!("{base}/snapshots"), json!({ "title": "x", "timeRange": range }), &stranger).await;
+        assert!(refused(r.status), "{base}");
+    }
+    // An exploration there may not name this organization's data source for its steps.
+    let mut theirs = model("Klau", &source);
+    theirs["targets"] = json!([]);
+    let r = t.post(&format!("/orgs/{other}/analyses"), json!({ "model": theirs }), &stranger).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    // Nothing changed here.
+    let notes = t.get(&format!("~/analyses/{id}/notes"), &t.owner).await;
+    assert_eq!(notes.body["items"].as_array().unwrap().len(), 1);
+    let snapshots = t.get(&format!("~/analyses/{id}/snapshots"), &t.owner).await;
+    assert_eq!(snapshots.body["items"].as_array().unwrap().len(), 1);
+}
+
+/// The maker of a snapshot deletes it without the share right; others need it. Both are audited.
+async fn snapshots_are_deleted_by_their_maker(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let (vera_id, viewer) = t.member("Vera", "viewer").await;
+    let (_, editor) = t.member("Erika", "editor").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    stored_snapshot(&t, "von-vera", &id, Some(&vera_id)).await;
+    stored_snapshot(&t, "von-joerg", &id, None).await;
+    let path = format!("~/analyses/{id}/snapshots");
+    let listed = t.get(&path, &viewer).await;
+    let may: Vec<(String, bool)> = listed.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["id"].as_str().unwrap().to_string(), s["mayDelete"].as_bool().unwrap()))
+        .collect();
+    assert!(may.contains(&("von-vera".into(), true)) && may.contains(&("von-joerg".into(), false)), "{may:?}");
+    assert_eq!(t.delete(&format!("{path}/von-joerg"), &viewer).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.delete(&format!("{path}/von-vera"), &viewer).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(t.delete(&format!("{path}/von-joerg"), &editor).await.status, StatusCode::NO_CONTENT);
+    let deleted = ["analysis.created", "exploration.snapshot_deleted", "exploration.snapshot_deleted"];
+    assert_eq!(t.actions(&id).await, deleted);
+}
+
+/// "Speichern als…" takes the notes along when asked: copied with their authors and times, within
+/// the limit, for whoever may write the copy and read the original.
+async fn notes_come_along_with_a_copy(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let (_, editor) = t.member("Erika", "editor").await;
+    let (_, viewer) = t.member("Vera", "viewer").await;
+    let original = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    let written = t.post(&format!("~/analyses/{original}/notes"), note("Von Jörg"), &t.owner).await;
+    assert_eq!(written.status, StatusCode::CREATED, "{}", written.body);
+    let copy = id_of(t.post("~/analyses", json!({ "model": model("Käufe, Kopie", &source) }), &editor).await);
+    let path = format!("~/analyses/{copy}/notes/copy");
+    assert_eq!(t.post(&path, json!({ "from": original }), &viewer).await.status, StatusCode::FORBIDDEN);
+    let r = t.post(&path, json!({ "from": original }), &editor).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let items = r.body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["authorName"], "Jörg Müller");
+    assert_eq!(items[0]["createdAt"], written.body["createdAt"]);
+    assert_ne!(items[0]["id"], written.body["id"]);
+    // The original keeps its own; the copy's are its own from now on.
+    let id = items[0]["id"].as_str().unwrap();
+    assert_eq!(t.delete(&format!("~/analyses/{copy}/notes/{id}"), &editor).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        t.get(&format!("~/analyses/{original}/notes"), &editor).await.body["items"].as_array().unwrap().len(),
+        1
+    );
+    // Not onto itself, not past the limit, and audited without text.
+    let r = t.post(&format!("~/analyses/{original}/notes/copy"), json!({ "from": original }), &t.owner).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    t.setting("graph.max_notes", json!(1)).await;
+    assert_eq!(t.post(&format!("~/analyses/{copy}/notes"), note("Eigene"), &editor).await.status, StatusCode::CREATED);
+    let r = t.post(&path, json!({ "from": original }), &editor).await;
+    assert_eq!(r.body["error"]["reason"], "exploration.notes_limit", "{}", r.body);
+    let entries = t.audit(&copy).await;
+    let copied = entries.iter().find(|e| e["action"] == "exploration.notes_copied").unwrap();
+    assert_eq!(copied["summary"]["count"], 1, "{copied}");
+    assert!(!serde_json::to_string(&entries).unwrap().contains("Von Jörg"));
 }

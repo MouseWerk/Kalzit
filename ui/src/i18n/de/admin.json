@@ -519,6 +519,7 @@
   "admin.auditAction.analysis.owner_changed": "Eigentümer einer Auswertung geändert",
   "admin.auditAction.exploration.note_created": "Notiz an einer Erkundung geschrieben",
   "admin.auditAction.exploration.note_deleted": "Notiz an einer Erkundung gelöscht",
+  "admin.auditAction.exploration.notes_copied": "Notizen einer Erkundung übernommen",
   "admin.auditAction.exploration.snapshot_created": "Snapshot einer Erkundung erstellt",
   "admin.auditAction.exploration.snapshot_deleted": "Snapshot einer Erkundung gelöscht",
   "admin.auditAction.datasource.created": "Datenquelle hinzugefügt",

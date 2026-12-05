@@ -47,6 +47,7 @@ pub fn routes() -> Vec<RouteDef> {
             .long_running(),
         route(Method::GET, "/orgs/{orgId}/analyses/{analysisId}/notes", OrgMember, list_notes),
         route(Method::POST, "/orgs/{orgId}/analyses/{analysisId}/notes", OrgMember, create_note),
+        route(Method::POST, "/orgs/{orgId}/analyses/{analysisId}/notes/copy", OrgMember, copy_notes),
         route(Method::PUT, "/orgs/{orgId}/analyses/{analysisId}/notes/{noteId}", OrgMember, update_note),
         route(Method::DELETE, "/orgs/{orgId}/analyses/{analysisId}/notes/{noteId}", OrgMember, delete_note),
         route(Method::GET, "/orgs/{orgId}/analyses/{analysisId}/snapshots", OrgMember, list_snapshots),
@@ -495,6 +496,72 @@ async fn delete_note(
     audit::record(&mut tx, &event(&ctx, &info, "exploration.note_deleted", &id, summary, now)).await?;
     crate::db::commit(tx).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopyNotes {
+    /// The exploration whose notes come along ("Speichern als…").
+    from: String,
+}
+
+/// "Speichern als…" with the notes (board Graph084, frame 17): the notes of `from` are copied
+/// onto the exploration in the path, with their authors and times, as new notes. Needs
+/// `analyses:write` here and `analyses:read` on `from`; the copy stays within `graph.max_notes`.
+async fn copy_notes(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<OrgCtx>,
+    Extension(info): Extension<RequestInfo>,
+    Path((_, id)): Path<(String, String)>,
+    JsonBody(body): JsonBody<CopyNotes>,
+) -> ApiResult<Json<Notes>> {
+    exploration(&state, &ctx, &id, Permission::AnalysesWrite, true).await?;
+    exploration(&state, &ctx, &body.from, Permission::AnalysesRead, false).await?;
+    if body.from == id {
+        return Err(ApiError::validation("notes are copied from another exploration").with_field("from"));
+    }
+    let limits = Limits::load(&state, &ctx.org_id).await?;
+    let now = state.clock.now_ms();
+    let mut tx = crate::db::begin(&state.db).await?;
+    authz::lock_org(&mut tx, &ctx.org_id).await?;
+    let count = |analysis: &str| {
+        sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM exploration_notes WHERE org_id = $1 AND analysis_id = $2")
+            .bind(ctx.org_id.clone())
+            .bind(analysis.to_string())
+    };
+    let (here,) = count(&id).fetch_one(&mut *tx).await?;
+    let (there,) = count(&body.from).fetch_one(&mut *tx).await?;
+    if (here + there) as u64 > limits.max_notes {
+        return Err(conflict(format!("an exploration keeps at most {} notes", limits.max_notes))
+            .because("exploration.notes_limit")
+            .param("max", limits.max_notes));
+    }
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT id FROM exploration_notes WHERE org_id = $1 AND analysis_id = $2 ORDER BY created_at, id",
+    )
+    .bind(&ctx.org_id)
+    .bind(&body.from)
+    .fetch_all(&mut *tx)
+    .await?;
+    for (from_id,) in &rows {
+        sqlx::query(
+            "INSERT INTO exploration_notes (id, org_id, analysis_id, node_label, node_key, node_value, node_caption, \
+             body, author_id, created_at, updated_at, version) \
+             SELECT $1, org_id, $2, node_label, node_key, node_value, node_caption, body, author_id, created_at, \
+             updated_at, 1 FROM exploration_notes WHERE org_id = $3 AND analysis_id = $4 AND id = $5",
+        )
+        .bind(new_id())
+        .bind(&id)
+        .bind(&ctx.org_id)
+        .bind(&body.from)
+        .bind(from_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    let summary = json!({ "from": body.from, "count": rows.len() });
+    audit::record(&mut tx, &event(&ctx, &info, "exploration.notes_copied", &id, summary, now)).await?;
+    crate::db::commit(tx).await?;
+    Ok(Json(Notes { items: notes_of(&state.db, &ctx.org_id, &id).await? }))
 }
 
 // ---- snapshots ----

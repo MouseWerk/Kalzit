@@ -79,6 +79,7 @@ Admin settings (docs/api/settings-dashboards.md); an organization may only lower
 | open, run the stored query and steps, read notes and snapshots | `analyses:read` on the exploration |
 | save, rename, delete | `analyses:write` (in the folder) as for analyses; new or changed queries need `datasources:query` on their sources, and new or changed steps `datasources:query` on the exploration's source |
 | write a note, delete a note | `analyses:write` on the exploration |
+| copy the notes of another exploration | `analyses:write` on the exploration and `analyses:read` on the other |
 | change a note | its author, holding `analyses:write` |
 | make a snapshot | `analyses:read` and `dashboards:share` on the exploration |
 | delete a snapshot | its maker, or `dashboards:share` on the exploration |
@@ -100,6 +101,7 @@ many nodes it names, steps it holds and notes are written on it. `GET /analyses`
 | `POST /analyses/{analysisId}/exploration/steps/{index}` | runs stored step `index` (from 0): body `{ "timeRange": {from, to}, "refresh"?: boolean }`. Answers `{ "node", "outcome", "total" }`: `node` is `found`, `missing` (no node has the key value) or `ambiguous` (several have it; nothing is loaded), or `null` when the source could not be asked; `outcome` the neighbours as a `graph` answer or the error (a source's error text only for callers who may read or query the source, as for panels); `total` how many neighbours the step reaches in all, when the source said. `422`, reason `exploration.kind`, for a source the explorer cannot ask (Neo4j and Memgraph only). A trashed exploration, an unknown index and a plain analysis are `404` |
 | `GET /analyses/{analysisId}/notes` | `{ "items": Note[] }`, oldest first; also for an exploration in the trash |
 | `POST /analyses/{analysisId}/notes` | `{ "node": NoteNode, "text" }`: `201` the note |
+| `POST /analyses/{analysisId}/notes/copy` | `{ "from" }`: copies the notes of exploration `from` onto this one ("Speichern als…" with the notes), with their authors and times, as new notes of this one. Needs `analyses:write` here and `analyses:read` on `from`; `200 { "items": Note[] }`, every note of this one. `from` is another exploration (`422`); the copy stays within `graph.max_notes` (`409`, reason `exploration.notes_limit`) |
 | `PUT /analyses/{analysisId}/notes/{noteId}` | `{ "text", "version" }`: `200` the note with the next version; `403`, reason `exploration.note_author`, for anyone but its author; `409 version_conflict` with the stored note as `current` when it changed meanwhile |
 | `DELETE /analyses/{analysisId}/notes/{noteId}` | `204` |
 | `GET /analyses/{analysisId}/snapshots` | `{ "items": SnapshotSummary[] }`, newest first, without expired ones |
@@ -165,6 +167,7 @@ UI, with `message` as the English fallback.
 Explorations use the analyses' events (`analysis.created`, `analysis.updated`,
 `analysis.deleted`, ...) with `"kind": "exploration"` in the summary. Besides:
 `exploration.note_created` and `exploration.note_deleted` (`{noteId}`, never the text),
+`exploration.notes_copied` (`{from, count}`),
 `exploration.snapshot_created` (`{snapshotId, notes, expiresAt}`) and
 `exploration.snapshot_deleted` (`{snapshotId}`). Events are about the analysis (`resourceType`
 `analysis`) and follow its visibility in the audit log. Reading and running leave no entry.

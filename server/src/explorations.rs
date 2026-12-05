@@ -106,9 +106,9 @@ pub enum Direction {
 pub struct Step {
     pub node: String,
     pub limit: u32,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub skip: u32,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub types: Vec<String>,
     #[serde(default)]
     pub direction: Direction,
@@ -446,6 +446,11 @@ pub fn check_note(text: &str, max_chars: u64) -> ApiResult<()> {
         return Err(ApiError::validation("a note takes no control characters").with_field("text"));
     }
     Ok(())
+}
+
+/// `skip` is left out while nothing is skipped, as the UI keeps it.
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 #[cfg(test)]
