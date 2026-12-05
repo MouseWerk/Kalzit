@@ -102,13 +102,16 @@ pub struct Deletion {
 
 /// The content an account owns, per table: the table, the column that names the owner, and the
 /// condition for what still counts (outside the trash, not revoked). A handover changes every row,
-/// counted or not.
-const OWNED: [(&str, &str, &str); 5] = [
+/// counted or not. Explorations are analyses; their public links and snapshots count with the
+/// dashboards' ones.
+const OWNED: [(&str, &str, &str); 7] = [
     ("dashboards", "created_by", "t.deleted_at IS NULL"),
     ("analyses", "created_by", "t.deleted_at IS NULL"),
     ("reports", "owner_id", "1 = 1"),
     ("public_links", "created_by", "t.revoked_at IS NULL"),
     ("snapshots", "created_by", "t.revoked_at IS NULL"),
+    ("exploration_links", "created_by", "t.revoked_at IS NULL"),
+    ("exploration_snapshots", "created_by", "t.revoked_at IS NULL"),
 ];
 
 /// The account's content per organization outside the trash, and its memberships there.
@@ -139,11 +142,11 @@ async fn org_contents(conn: &mut sqlx::AnyConnection, user_id: &str) -> ApiResul
             let entry =
                 orgs.entry(org_id.clone()).or_insert_with(|| OrgContent { org_id, org_name, ..Default::default() });
             match index {
-                0 => entry.dashboards = n,
-                1 => entry.analyses = n,
-                2 => entry.reports = n,
-                3 => entry.public_links = n,
-                _ => entry.snapshots = n,
+                0 => entry.dashboards += n,
+                1 => entry.analyses += n,
+                2 => entry.reports += n,
+                3 | 5 => entry.public_links += n,
+                _ => entry.snapshots += n,
             }
         }
     }

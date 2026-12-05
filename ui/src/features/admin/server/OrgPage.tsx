@@ -1,16 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useContext, useId, useState } from "react";
 import { isApiError } from "../../../api/client";
 import { orgQuery } from "../../../api/orgs";
-import { appRoute } from "../../../app/baseRoutes";
 import { Button } from "../../../components/Button";
 import { Icon } from "../../../components/Icon";
 import { List, Row } from "../../../components/List";
 import { TabPanel, Tabs } from "../../../components/Tabs";
 import { ToolbarMenu } from "../../../components/ToolbarMenu";
 import { type MessageKey, useI18n } from "../../../i18n/i18n";
-import { isOrgGateCode, OrgGatePage } from "../../../org/OrgGate";
+import { isOrgGateCode, type OrgGateCode, OrgGatePageContext } from "../../../org/gateCodes";
 import { switchOrg } from "../../../org/useOrg";
 import { useConfirmedCalls } from "../../security/ConfirmFactorDialog";
 import { type AdminOrgDetail, fetchOrgDetail } from "../accountsApi";
@@ -63,6 +62,16 @@ const TAB_LABEL: Record<OrgTab, MessageKey> = {
 
 /** The tabs that work in the organization itself, through server-admin access (D5). */
 const REACH_TABS: readonly OrgTab[] = ["members", "teams", "roles", "audit"];
+
+// The route handle and the gate page come without imports of the app's start modules: a lazy
+// page that imports those pulls them out of the first page load's chunk into chunks of their own.
+// The shell hands the gate page down (`OrgGatePageContext`).
+const appRoute = getRouteApi("/_app");
+
+function Gate({ code, orgName }: { code: OrgGateCode; orgName: string }) {
+  const GatePage = useContext(OrgGatePageContext);
+  return GatePage === null ? null : <GatePage code={code} orgName={orgName} />;
+}
 
 const orgRoute = getRouteApi("/_app/admin/server/organizations/$orgId");
 const orgTeamRoute = getRouteApi("/_app/admin/server/organizations/$orgId/teams/$teamId");
@@ -245,7 +254,7 @@ function OrgPage({ orgId, tab }: { orgId: string; tab: OrgTab }) {
   if (data === undefined) {
     body = <LoadState error={detail.error} onRetry={() => void detail.refetch()} />;
   } else if (REACH_TABS.includes(shown) && gate !== undefined) {
-    body = <OrgGatePage code={gate} orgName={data.name} />;
+    body = <Gate code={gate} orgName={data.name} />;
   } else if (shown === "overview") {
     body = <Overview org={data} onRename={() => setRenaming(true)} />;
   } else if (shown === "settings") {
@@ -524,7 +533,7 @@ function ScopedPage({ orgId, kind }: { orgId: string; kind: { team: string } | {
   const name = detail.data?.name ?? "";
   const { scope, gate } = useOrgScope(orgId, name, false);
   if (gate !== undefined) {
-    return <OrgGatePage code={gate} orgName={name} />;
+    return <Gate code={gate} orgName={name} />;
   }
   return (
     <AdminScopeContext.Provider value={scope}>
