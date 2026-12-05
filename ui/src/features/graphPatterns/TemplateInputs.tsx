@@ -11,6 +11,9 @@ import { PatternList } from "./PatternBuilder";
 import { isListType, readList, typedSample } from "./pattern";
 import { patternSentence, TYPE_TEXT } from "./sentence";
 import "./patterns.css";
+import { Button } from "../../components/Button";
+import { Input, Textarea } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 
 /*
  * Search templates (board Graph083, frames 11 to 13): a saved analysis with named inputs that
@@ -105,8 +108,7 @@ export function TemplateInputsEditor({
                   <code>${p.name}</code>
                 </th>
                 <td>
-                  <input
-                    className="input"
+                  <Input
                     aria-label={t("graphPatterns.template.labelOf", { name: p.name })}
                     value={p.label ?? ""}
                     placeholder={p.name}
@@ -231,8 +233,8 @@ export function TemplateInputsEditor({
           })}
         </tbody>
       </table>
-      <p className="field__hint">{t("graphPatterns.template.who")}</p>
-      <p className="field__hint">{t("graphPatterns.template.what")}</p>
+      <Hint>{t("graphPatterns.template.who")}</Hint>
+      <Hint>{t("graphPatterns.template.what")}</Hint>
     </section>
   );
 }
@@ -268,9 +270,7 @@ function FixedValue({
           />
           {label}
         </label>
-        <p className="field__hint" id={`${id}-hint`}>
-          {hint}
-        </p>
+        <Hint id={`${id}-hint`}>{hint}</Hint>
       </>
     );
   }
@@ -284,16 +284,15 @@ function FixedValue({
   return (
     <>
       {isListType(p.type) ? (
-        <textarea
+        <Textarea
           {...field}
-          className="input input--mono"
+          mono
           rows={2}
           onChange={(event) => onChange(read(event.currentTarget.value))}
         />
       ) : (
-        <input
+        <Input
           {...field}
-          className="input"
           inputMode={p.type === "integer" || p.type === "float" ? "decimal" : undefined}
           onChange={(event) => onChange(read(event.currentTarget.value))}
         />
@@ -411,9 +410,9 @@ export function TemplateRunInputs({
                   </label>
                   {isListType(p.type) ? (
                     <>
-                      <textarea
+                      <Textarea
                         id={fieldId}
-                        className="input input--mono"
+                        mono
                         rows={3}
                         value={typeof raw === "string" ? raw : ""}
                         aria-invalid={error === undefined ? undefined : true}
@@ -422,13 +421,9 @@ export function TemplateRunInputs({
                           onValues({ ...values, [p.name]: event.currentTarget.value })
                         }
                       />
-                      <button
-                        type="button"
-                        className="button button--ghost button--small"
-                        onClick={() => setPaste(p)}
-                      >
+                      <Button variant="ghost" size="small" onClick={() => setPaste(p)}>
                         {t("graphPatterns.condition.paste")}
-                      </button>
+                      </Button>
                     </>
                   ) : p.choices !== undefined ? (
                     <ChoiceField
@@ -441,9 +436,8 @@ export function TemplateRunInputs({
                       onChange={(text) => onValues({ ...values, [p.name]: text })}
                     />
                   ) : (
-                    <input
+                    <Input
                       id={fieldId}
-                      className="input"
                       inputMode={p.type === "integer" || p.type === "float" ? "decimal" : undefined}
                       value={typeof raw === "string" || typeof raw === "number" ? String(raw) : ""}
                       aria-invalid={error === undefined ? undefined : true}
@@ -456,13 +450,13 @@ export function TemplateRunInputs({
                 </>
               )}
               {error === undefined ? (
-                <p className="field__hint" id={`${fieldId}-hint`}>
+                <Hint id={`${fieldId}-hint`}>
                   {isListType(p.type)
                     ? t("graphPatterns.template.listHint", {
                         count: readList(typeof raw === "string" ? raw : "", p.type).values.length,
                       })
                     : t(TYPE_TEXT[p.type])}
-                </p>
+                </Hint>
               ) : (
                 <p className="field__error" id={`${fieldId}-hint`}>
                   {error}
@@ -471,15 +465,11 @@ export function TemplateRunInputs({
             </div>
           );
         })}
-        <button
-          type="submit"
-          className="button button--primary pattern-template__run"
-          disabled={busy}
-        >
+        <Button type="submit" variant="primary" className="pattern-template__run" disabled={busy}>
           {t("graphPatterns.template.run")}
-        </button>
+        </Button>
       </div>
-      {ran ? null : <p className="field__hint">{t("graphPatterns.template.first")}</p>}
+      {ran ? null : <Hint>{t("graphPatterns.template.first")}</Hint>}
       {paste === null ? null : (
         <PasteValuesDialog
           name={name(paste)}
@@ -523,9 +513,8 @@ function ChoiceField({
   const listId = `${id}-choices`;
   return (
     <>
-      <input
+      <Input
         id={id}
-        className="input"
         list={listId}
         value={value}
         autoComplete="off"
@@ -538,12 +527,8 @@ function ChoiceField({
           <option key={String(v)} value={String(v)} />
         ))}
       </datalist>
-      {choices.data?.more === true ? (
-        <p className="field__hint">{t("graphPatterns.template.more")}</p>
-      ) : null}
-      {choices.isError ? (
-        <p className="field__hint">{t("graphPatterns.template.choicesFailed")}</p>
-      ) : null}
+      {choices.data?.more === true ? <Hint>{t("graphPatterns.template.more")}</Hint> : null}
+      {choices.isError ? <Hint>{t("graphPatterns.template.choicesFailed")}</Hint> : null}
     </>
   );
 }
@@ -602,7 +587,7 @@ export function AboutTemplate({
         <>
           <h3 className="pattern-schema__caption">{t("graphPatterns.about.query")}</h3>
           <pre className="pattern__text">{query}</pre>
-          <p className="field__hint">{t("graphPatterns.about.queryHint")}</p>
+          <Hint>{t("graphPatterns.about.queryHint")}</Hint>
         </>
       )}
       <h3 className="pattern-schema__caption">{t("graphPatterns.about.source")}</h3>

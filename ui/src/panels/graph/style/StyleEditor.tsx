@@ -7,6 +7,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { Button } from "../../../components/Button";
+import { Field, Input } from "../../../components/Field";
+import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
 import { IconButton } from "../../../components/IconButton";
 import { Select } from "../../../components/Select";
@@ -177,7 +180,7 @@ export function StyleEditor({
   const sources = copySources.filter((source) => ruleCount(source.style) > 0);
   if (newer) {
     // Rules of a newer Kalzit stay as they are: editing them here would write the older form.
-    return <p className="field__hint">{t("graphStyle.newer")}</p>;
+    return <Hint>{t("graphStyle.newer")}</Hint>;
   }
 
   return (
@@ -195,7 +198,7 @@ export function StyleEditor({
           })}
         </ConfirmDialog>
       )}
-      <p className="field__hint">{t("graphStyle.forGraphData")}</p>
+      <Hint>{t("graphStyle.forGraphData")}</Hint>
       {sources.length > 0 ? (
         <div className="graph-style-editor__copy">
           <label className="field__label" htmlFor={copyId}>
@@ -210,9 +213,8 @@ export function StyleEditor({
                 </option>
               ))}
             </Select>
-            <button
-              type="button"
-              className="button button--secondary button--small"
+            <Button
+              size="small"
               disabled={copyFrom === ""}
               onClick={() => {
                 const source = sources.find((s) => s.id === copyFrom);
@@ -223,9 +225,9 @@ export function StyleEditor({
               }}
             >
               {t("graphStyle.copy.apply")}
-            </button>
+            </Button>
           </div>
-          <p className="field__hint">{t("graphStyle.copy.hint")}</p>
+          <Hint>{t("graphStyle.copy.hint")}</Hint>
         </div>
       ) : null}
       {basis === undefined ? null : (
@@ -259,26 +261,21 @@ export function StyleEditor({
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          className="button button--secondary button--small"
+        <Button
+          size="small"
           disabled={full}
           title={full ? t("graphStyle.limit", { max: MAX_STYLE_RULES }) : undefined}
           onClick={add}
         >
           <Icon name="plus" />
           {t("graphStyle.add")}
-        </button>
+        </Button>
       </div>
-      {full ? (
-        <p className="field__hint">{t("graphStyle.limit", { max: MAX_STYLE_RULES })}</p>
-      ) : null}
+      {full ? <Hint>{t("graphStyle.limit", { max: MAX_STYLE_RULES })}</Hint> : null}
       {rules.length === 0 ? (
         <div className="graph-style-editor__empty">
           <p className="graph-style-editor__empty-title">{t("graphStyle.empty.title")}</p>
-          <p className="field__hint">
-            {t(kind === "nodes" ? "graphStyle.empty.nodes" : "graphStyle.empty.edges")}
-          </p>
+          <Hint>{t(kind === "nodes" ? "graphStyle.empty.nodes" : "graphStyle.empty.edges")}</Hint>
         </div>
       ) : (
         <ol className="graph-style-editor__list" id={listId}>
@@ -307,9 +304,9 @@ export function StyleEditor({
           ))}
         </ol>
       )}
-      <p className="field__hint">
+      <Hint>
         <KeysInText text={t("graphStyle.order", { keys: KEYS_SLOT })} id="graphStyle.move" />
-      </p>
+      </Hint>
       <p className="visually-hidden" role="status">
         {said}
       </p>
@@ -572,11 +569,11 @@ function RuleForm({
               total: number.format(report.inScope),
             })}
       </p>
-      <div className="field">
-        <label className="field__label" htmlFor={scopeId}>
-          {t(kind === "nodes" ? "graphStyle.form.label" : "graphStyle.form.edgeType")}
-        </label>
-        <Select id={scopeId} value={rule.scope} onChange={(scope) => onChange({ ...rule, scope })}>
+      <Field
+        label={t(kind === "nodes" ? "graphStyle.form.label" : "graphStyle.form.edgeType")}
+        id={scopeId}
+      >
+        <Select value={rule.scope} onChange={(scope) => onChange({ ...rule, scope })}>
           <option value="">
             {t(kind === "nodes" ? "graphStyle.scope.allNodes" : "graphStyle.scope.allEdges")}
           </option>
@@ -586,7 +583,7 @@ function RuleForm({
             </option>
           ))}
         </Select>
-      </div>
+      </Field>
       <fieldset className="graph-style-form__group">
         <legend className="field__label">{t("graphStyle.form.when")}</legend>
         {/* biome-ignore lint/a11y/useSemanticElements: toggle buttons inside the field set */}
@@ -641,9 +638,7 @@ function RuleForm({
       </fieldset>
       <fieldset className="graph-style-form__group">
         <legend className="field__label">{t("graphStyle.form.then")}</legend>
-        {when.kind === "values" ? (
-          <p className="field__hint">{t("graphStyle.form.colorPerValue")}</p>
-        ) : null}
+        {when.kind === "values" ? <Hint>{t("graphStyle.form.colorPerValue")}</Hint> : null}
         {targetList
           .filter((key) => set[key] !== undefined)
           .map((key) => (
@@ -654,11 +649,7 @@ function RuleForm({
               onChange={(value) => setTarget(key, value)}
             />
           ))}
-        {status ? (
-          <p className="field__hint" role="note">
-            {t("graphStyle.form.secondCue")}
-          </p>
-        ) : null}
+        {status ? <Hint role="note">{t("graphStyle.form.secondCue")}</Hint> : null}
         {free.length > 0 ? (
           <div className="field">
             <label className="visually-hidden" htmlFor={targetId}>
@@ -682,22 +673,22 @@ function RuleForm({
         ) : null}
       </fieldset>
       <div className="graph-style-form__actions">
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        <Button
+          variant="ghost"
+          size="small"
           disabled={onDuplicate === null}
           onClick={() => onDuplicate?.()}
         >
           <Icon name="copy" />
           {t("graphStyle.rule.duplicate")}
-        </button>
-        <button type="button" className="button button--ghost button--small" onClick={onRemove}>
+        </Button>
+        <Button variant="ghost" size="small" onClick={onRemove}>
           <Icon name="trash" />
           {t("graphStyle.rule.delete")}
-        </button>
-        <button type="button" className="button button--secondary button--small" onClick={onDone}>
+        </Button>
+        <Button size="small" onClick={onDone}>
           {t("graphStyle.rule.done")}
-        </button>
+        </Button>
       </div>
     </section>
   );
@@ -777,9 +768,9 @@ function TextField({
           {hint}
         </p>
       )}
-      <input
+      <Input
         id={id}
-        className={mono ? "input input--mono" : "input"}
+        mono={mono}
         value={text}
         list={list}
         maxLength={maxLength}
@@ -826,12 +817,8 @@ function ConditionFields({
   return (
     <>
       <div className="graph-style-form__pair">
-        <div className="field">
-          <label className="field__label" htmlFor={typeId}>
-            {t("graphStyle.form.type")}
-          </label>
+        <Field label={t("graphStyle.form.type")} id={typeId}>
           <Select
-            id={typeId}
             value={condition.type}
             onChange={(next) => {
               const type = next as ValueType;
@@ -846,13 +833,9 @@ function ConditionFields({
               </option>
             ))}
           </Select>
-        </div>
-        <div className="field">
-          <label className="field__label" htmlFor={opId}>
-            {t("graphStyle.form.op")}
-          </label>
+        </Field>
+        <Field label={t("graphStyle.form.op")} id={opId}>
           <Select
-            id={opId}
             value={condition.op}
             onChange={(op) => onChange({ ...condition, op: op as ConditionOp })}
           >
@@ -862,7 +845,7 @@ function ConditionFields({
               </option>
             ))}
           </Select>
-        </div>
+        </Field>
       </div>
       {count >= 1 ? (
         <div className="graph-style-form__pair">
@@ -903,9 +886,7 @@ function ConditionFields({
           {t("graphStyle.form.caseSensitive")}
         </label>
       ) : null}
-      {condition.type !== "boolean" ? (
-        <p className="field__hint">{t("graphStyle.form.listHint")}</p>
-      ) : null}
+      {condition.type !== "boolean" ? <Hint>{t("graphStyle.form.listHint")}</Hint> : null}
     </>
   );
 }
@@ -991,7 +972,7 @@ function ValueTable({
           ) : null}
         </tbody>
       </table>
-      <p className="field__hint">{t("graphStyle.values.hint")}</p>
+      <Hint>{t("graphStyle.values.hint")}</Hint>
     </div>
   );
 }
@@ -1091,7 +1072,7 @@ function TargetField({
             value={by.color}
             onChange={(color) => onChange({ ...by, color })}
           />
-          <p className="field__hint">{t("graphStyle.colorBy.hint")}</p>
+          <Hint>{t("graphStyle.colorBy.hint")}</Hint>
         </fieldset>
       );
       break;
@@ -1121,7 +1102,7 @@ function TargetField({
             max={RULE_SIZE.max}
             onChange={(max) => onChange({ ...by, max, min: Math.min(max, by.min) })}
           />
-          <p className="field__hint">{t("graphStyle.sizeBy.hint")}</p>
+          <Hint>{t("graphStyle.sizeBy.hint")}</Hint>
         </fieldset>
       );
       break;
@@ -1299,10 +1280,7 @@ function RangeField({
 }) {
   const id = useId();
   return (
-    <div className="field">
-      <label className="field__label" htmlFor={id}>
-        {label}
-      </label>
+    <Field label={label} id={id}>
       <div className="graph-style-range">
         <input
           id={id}
@@ -1315,6 +1293,6 @@ function RangeField({
         />
         <output htmlFor={id}>{value}</output>
       </div>
-    </div>
+    </Field>
   );
 }

@@ -9,6 +9,9 @@ import { TYPE_TEXT } from "./sentence";
 import "../analyses/analyses.css";
 import "../dashboards/ui/shared.css";
 import "./patterns.css";
+import { buttonClass } from "../../components/Button";
+import { Input } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 
 /*
  * Search templates where people find and use them (board Graph083, frame 13): the kind filter and
@@ -66,7 +69,7 @@ export function TemplateMark({
       <Link
         to="/explore/saved/$analysisId"
         params={{ analysisId }}
-        className="button button--ghost button--small"
+        className={buttonClass({ variant: "ghost", size: "small" })}
       >
         {t("graphPatterns.template.run")}
       </Link>
@@ -117,7 +120,7 @@ export function TemplatePanelInputs({
       <h3 className="pattern-schema__caption" id={`${id}-title`}>
         {t("graphPatterns.slot.title")}
       </h3>
-      <p className="field__hint">{t("graphPatterns.slot.lead")}</p>
+      <Hint>{t("graphPatterns.slot.lead")}</Hint>
       <table className="pattern-table">
         <thead>
           <tr>
@@ -196,8 +199,7 @@ export function TemplatePanelInputs({
                         {t("graphPatterns.slot.valueOf", { name })}
                       </label>
                     ) : (
-                      <input
-                        className="input"
+                      <Input
                         aria-label={t("graphPatterns.slot.valueOf", { name })}
                         aria-invalid={wrong ? true : undefined}
                         aria-describedby={hintId}
@@ -220,13 +222,9 @@ export function TemplatePanelInputs({
                       {t("graphPatterns.template.wrong", { name, type: t(TYPE_TEXT[p.type]) })}
                     </p>
                   ) : choice === "" && !sameName ? (
-                    <p className="field__hint" id={hintId}>
-                      {t("graphPatterns.slot.noVariable", { name: p.name })}
-                    </p>
+                    <Hint id={hintId}>{t("graphPatterns.slot.noVariable", { name: p.name })}</Hint>
                   ) : (
-                    <p className="field__hint" id={hintId}>
-                      {t(TYPE_TEXT[p.type])}
-                    </p>
+                    <Hint id={hintId}>{t(TYPE_TEXT[p.type])}</Hint>
                   )}
                 </td>
               </tr>
@@ -235,9 +233,9 @@ export function TemplatePanelInputs({
         </tbody>
       </table>
       {afterSave ? (
-        <p className="field__hint pattern-template__note" role="status">
+        <Hint className="pattern-template__note" role="status">
           {t("graphPatterns.slot.afterSave")}
-        </p>
+        </Hint>
       ) : null}
     </section>
   );

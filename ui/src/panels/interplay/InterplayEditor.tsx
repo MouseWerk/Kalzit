@@ -15,6 +15,9 @@ import {
 import "./interplay.css";
 import "../../features/dashboards/dashboardTools.css";
 import "../../features/dashboards/ui/shared.css";
+import { Button } from "../../components/Button";
+import { Field } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 
 /** Whether a name may be stored: not empty, no spaces at the ends (the server's rule). */
 function nameProblem(value: string): boolean {
@@ -61,7 +64,7 @@ export function InterplayEditor({
       value={value}
       className="interplay-editor"
     >
-      <p className="field__hint">{t("interplay.editor.hint")}</p>
+      <Hint>{t("interplay.editor.hint")}</Hint>
       <label className="checkbox" htmlFor={`${id}-give`}>
         <input
           id={`${id}-give`}
@@ -74,9 +77,9 @@ export function InterplayEditor({
         />
         {t("interplay.editor.give")}
       </label>
-      <p className="field__hint" id={`${id}-give-hint`}>
+      <Hint id={`${id}-give-hint`}>
         {t(graph ? "interplay.editor.giveHintGraph" : "interplay.editor.giveHint")}
-      </p>
+      </Hint>
       <label className="checkbox" htmlFor={`${id}-take`}>
         <input
           id={`${id}-take`}
@@ -89,9 +92,9 @@ export function InterplayEditor({
         />
         {t("interplay.editor.take")}
       </label>
-      <p className="field__hint" id={`${id}-take-hint`}>
+      <Hint id={`${id}-take-hint`}>
         {t(graph ? "interplay.editor.takeHintGraph" : "interplay.editor.takeHint")}
-      </p>
+      </Hint>
       {!on ? null : graph ? (
         <GraphKeys value={value.keys} labels={labels} onChange={(k) => set({ keys: k })} />
       ) : (
@@ -123,7 +126,7 @@ function GraphKeys({
   return (
     <fieldset className="interplay-editor__list">
       <legend className="field__label">{t("interplay.editor.keys")}</legend>
-      {value.length === 0 ? <p className="field__hint">{t("interplay.editor.noKeys")}</p> : null}
+      {value.length === 0 ? <Hint>{t("interplay.editor.noKeys")}</Hint> : null}
       {value.map((entry, at) => {
         const choices = [...new Set([...labels, ...(entry.label === "" ? [] : [entry.label])])];
         const duplicate = value.some(
@@ -132,15 +135,8 @@ function GraphKeys({
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: entries keep their order
           <div key={at} className="settings__item interplay-editor__entry">
-            <div className="field">
-              <label className="field__label" htmlFor={`${id}-${at}-label`}>
-                {t("interplay.editor.label")}
-              </label>
-              <Select
-                id={`${id}-${at}-label`}
-                value={entry.label}
-                onChange={(label) => change(at, { label })}
-              >
+            <Field label={t("interplay.editor.label")} id={`${id}-${at}-label`}>
+              <Select value={entry.label} onChange={(label) => change(at, { label })}>
                 <option value="" disabled>
                   {t("interplay.editor.chooseLabel")}
                 </option>
@@ -150,7 +146,7 @@ function GraphKeys({
                   </option>
                 ))}
               </Select>
-            </div>
+            </Field>
             <TextField
               label={t("interplay.editor.property")}
               value={entry.property}
@@ -177,26 +173,23 @@ function GraphKeys({
               autoComplete="off"
             />
             <div>
-              <button
-                type="button"
-                className="button button--ghost button--small"
+              <Button
+                variant="ghost"
+                size="small"
                 onClick={() => onChange(value.filter((_, i) => i !== at))}
               >
                 {t("interplay.editor.removeKey", { key: entry.key || entry.property })}
-              </button>
+              </Button>
             </div>
           </div>
         );
       })}
       {value.length >= MAX_INTERPLAY_ENTRIES ? (
-        <p className="field__hint">
-          {t("interplay.editor.full", { count: MAX_INTERPLAY_ENTRIES })}
-        </p>
+        <Hint>{t("interplay.editor.full", { count: MAX_INTERPLAY_ENTRIES })}</Hint>
       ) : (
         <div>
-          <button
-            type="button"
-            className="button button--secondary button--small"
+          <Button
+            size="small"
             onClick={() =>
               onChange([
                 ...value,
@@ -209,7 +202,7 @@ function GraphKeys({
             }
           >
             {t("interplay.editor.addKey")}
-          </button>
+          </Button>
         </div>
       )}
     </fieldset>
@@ -252,7 +245,7 @@ function FieldKeys({
     <fieldset className="interplay-editor__list">
       <legend className="field__label">{t("interplay.editor.fields")}</legend>
       {keys.length === 0 ? (
-        <p className="field__hint">{t("interplay.editor.noDashboardKeys")}</p>
+        <Hint>{t("interplay.editor.noDashboardKeys")}</Hint>
       ) : (
         <ul className="interplay-editor__status" aria-label={t("interplay.editor.status")}>
           {status.map(({ key, field }) => (
@@ -268,14 +261,14 @@ function FieldKeys({
       {suggestions.length === 0 || full ? null : (
         <div className="interplay-editor__suggestions">
           {suggestions.map(({ key, field }) => (
-            <button
+            <Button
+              variant="ghost"
+              size="small"
               key={key}
-              type="button"
-              className="button button--ghost button--small"
               onClick={() => onChange([...value.fields, { field, key }])}
             >
               {t("interplay.editor.suggest", { field, key })}
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -287,15 +280,8 @@ function FieldKeys({
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: entries keep their order
           <div key={at} className="settings__item interplay-editor__entry">
-            <div className="field">
-              <label className="field__label" htmlFor={`${id}-${at}-field`}>
-                {t("interplay.editor.field")}
-              </label>
-              <Select
-                id={`${id}-${at}-field`}
-                value={entry.field}
-                onChange={(field) => change(at, { field })}
-              >
+            <Field label={t("interplay.editor.field")} id={`${id}-${at}-field`}>
+              <Select value={entry.field} onChange={(field) => change(at, { field })}>
                 <option value="" disabled>
                   {t("interplay.editor.chooseField")}
                 </option>
@@ -305,7 +291,7 @@ function FieldKeys({
                   </option>
                 ))}
               </Select>
-            </div>
+            </Field>
             <TextField
               label={t("interplay.editor.key")}
               hint={t("interplay.editor.keyHint")}
@@ -323,30 +309,24 @@ function FieldKeys({
               autoComplete="off"
             />
             <div>
-              <button
-                type="button"
-                className="button button--ghost button--small"
+              <Button
+                variant="ghost"
+                size="small"
                 onClick={() => onChange(value.fields.filter((_, i) => i !== at))}
               >
                 {t("interplay.editor.removeField", { field: entry.field || entry.key })}
-              </button>
+              </Button>
             </div>
           </div>
         );
       })}
       {full ? (
-        <p className="field__hint">
-          {t("interplay.editor.full", { count: MAX_INTERPLAY_ENTRIES })}
-        </p>
+        <Hint>{t("interplay.editor.full", { count: MAX_INTERPLAY_ENTRIES })}</Hint>
       ) : (
         <div>
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            onClick={() => onChange([...value.fields, { field: "", key: "" }])}
-          >
+          <Button size="small" onClick={() => onChange([...value.fields, { field: "", key: "" }])}>
             {t("interplay.editor.addField")}
-          </button>
+          </Button>
         </div>
       )}
     </fieldset>

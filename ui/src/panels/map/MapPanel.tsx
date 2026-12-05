@@ -56,6 +56,7 @@ import { type MapInfo, useMapInfo } from "./source";
 import { TileLayer, visibleTiles } from "./tiles";
 import { useOutlines } from "./useOutlines";
 import "./map.css";
+import { Button } from "../../components/Button";
 
 /** Region borders join the outlines from this zoom on; below, they would be a grey mass. */
 const REGIONS_FROM_ZOOM = 3;
@@ -312,30 +313,22 @@ function NothingHint({
         {host.editOptions !== undefined && actions.length > 0 ? (
           <div className="map-hint__actions">
             {actions.map((action, i) => (
-              <button
+              <Button
                 key={action.label}
-                type="button"
-                className={
-                  i === 0
-                    ? "button button--secondary button--small"
-                    : "button button--ghost button--small"
-                }
+                variant={i === 0 ? "secondary" : "ghost"}
+                size="small"
                 onClick={action.run}
               >
                 {action.label}
-              </button>
+              </Button>
             ))}
           </div>
         ) : host.editQuery === undefined ? (
           <p className="map-hint__more">{t("map.nothing.editor")}</p>
         ) : (
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            onClick={host.editQuery}
-          >
+          <Button size="small" onClick={host.editQuery}>
             {t("map.nothing.choose")}
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -400,14 +393,14 @@ function CodeHints({ layers, options }: { layers: readonly LayerData[]; options:
       </ul>
       {host.editOptions !== undefined && addable.length > 0 ? (
         <div className="map-hint__actions">
-          <button type="button" className="button button--secondary button--small" onClick={addAll}>
+          <Button size="small" onClick={addAll}>
             {addable.length === 1 && addable[0]?.code.suggestion
               ? t("map.codes.addOne", {
                   key: addable[0].code.key,
                   code: addable[0].code.suggestion.alpha2,
                 })
               : t("map.codes.addAll", { count: number.format(addable.length) })}
-          </button>
+          </Button>
         </div>
       ) : null}
       {host.editOptions !== undefined && addable.length < suggested.length ? (
@@ -1036,36 +1029,36 @@ function MapCanvas({
         }}
       </Readout>
       <div className="map__tools">
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        <Button
+          variant="ghost"
+          size="small"
           aria-label={t("map.tools.zoomIn")}
           title={t("map.tools.zoomIn")}
           {...shortcutProps("map.zoomIn")}
           onClick={() => zoom(1)}
         >
           <Icon name="plus" />
-        </button>
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        </Button>
+        <Button
+          variant="ghost"
+          size="small"
           aria-label={t("map.tools.zoomOut")}
           title={t("map.tools.zoomOut")}
           {...shortcutProps("map.zoomOut")}
           onClick={() => zoom(-1)}
         >
           <Icon name="minus" />
-        </button>
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        </Button>
+        <Button
+          variant="ghost"
+          size="small"
           aria-label={t("map.tools.fit")}
           title={t("map.tools.fit")}
           {...shortcutProps("map.zoomReset")}
           onClick={showAll}
         >
           <Icon name="expand" />
-        </button>
+        </Button>
       </div>
       <div className="map__scale" aria-hidden="true">
         <span className="map__scale-bar" ref={barWidth(bar.pixels)} />
@@ -1101,15 +1094,15 @@ function MapCanvas({
         <section id={listId} className="map__missing-list" aria-label={missingTitle}>
           <div className="map__missing-head">
             <p className="map__missing-title">{missingTitle}</p>
-            <button
-              type="button"
-              className="button button--ghost button--small"
+            <Button
+              variant="ghost"
+              size="small"
               aria-label={t("map.missing.close")}
               title={t("map.missing.close")}
               onClick={() => setListOpen(false)}
             >
               <Icon name="close" />
-            </button>
+            </Button>
           </div>
           <ul>
             {missing.slice(0, MISSING_LISTED).map((row) => (

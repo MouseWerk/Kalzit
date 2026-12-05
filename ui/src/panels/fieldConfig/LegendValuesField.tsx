@@ -1,4 +1,7 @@
 import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { Button } from "../../components/Button";
+import { Input } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { Icon } from "../../components/Icon";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { isComposingKey } from "../../lib/ime";
@@ -120,9 +123,7 @@ export function LegendValuesField({
       <span className="field__label" id={`${id}-label`}>
         {t("panels.legend.values")}
       </span>
-      <p className="field__hint" id={`${id}-hint`}>
-        {t("panels.legend.valuesHint")}
-      </p>
+      <Hint id={`${id}-hint`}>{t("panels.legend.valuesHint")}</Hint>
       <span className="visually-hidden" id={`${id}-move`}>
         {t("panels.legend.moveHint")}
       </span>
@@ -168,33 +169,29 @@ export function LegendValuesField({
           </li>
         ))}
         <li>
-          <button
-            type="button"
-            className="button button--secondary button--small"
+          <Button
+            size="small"
             aria-expanded={open}
             aria-controls={`${id}-picker`}
             onClick={() => setOpen((current) => !current)}
           >
             <Icon name="plus" />
             {t("panels.legend.addValue")}
-          </button>
+          </Button>
         </li>
       </ul>
-      {full ? (
-        <p className="field__hint">{t("panels.legend.valuesFull", { max: MAX_CALCS })}</p>
-      ) : null}
+      {full ? <Hint>{t("panels.legend.valuesFull", { max: MAX_CALCS })}</Hint> : null}
       {!open ? null : (
         // biome-ignore lint/a11y/noStaticElementInteractions: the keys of the search and the list go through here
         <div className="legend-values__picker" id={`${id}-picker`} onKeyDown={onListKey}>
-          <input
-            className="input"
+          <Input
             type="search"
             value={search}
             placeholder={t("panels.legend.searchValue")}
             aria-label={t("panels.legend.searchValue")}
             aria-controls={`${id}-list`}
             aria-activedescendant={entries[active] === undefined ? undefined : `${id}-${active}`}
-            // biome-ignore lint/a11y/noAutofocus: the picker opened on purpose; typing searches right away
+            // The picker opened on purpose; typing searches right away.
             autoFocus
             onChange={(event) => {
               setSearch(event.currentTarget.value);
@@ -252,22 +249,17 @@ export function LegendValuesField({
             })}
           </div>
           {more || query !== "" ? null : (
-            <button
-              type="button"
-              className="button button--ghost button--small"
-              onClick={() => setMore(true)}
-            >
+            <Button variant="ghost" size="small" onClick={() => setMore(true)}>
               {t("panels.legend.moreValues")}
-            </button>
+            </Button>
           )}
           {askPercentile ? (
             <div className="legend-values__percentile">
               <label className="field__label" htmlFor={`${id}-p`}>
                 {t("panels.legend.percentileNumber")}
               </label>
-              <input
+              <Input
                 id={`${id}-p`}
-                className="input"
                 type="number"
                 inputMode="numeric"
                 min={PERCENTILE.min}
@@ -284,14 +276,9 @@ export function LegendValuesField({
                   }
                 }}
               />
-              <button
-                type="button"
-                className="button button--secondary button--small"
-                disabled={percentInvalid || full}
-                onClick={addPercentile}
-              >
+              <Button size="small" disabled={percentInvalid || full} onClick={addPercentile}>
                 {t("panels.legend.addPercentile")}
-              </button>
+              </Button>
             </div>
           ) : null}
           <p className="legend-values__status" role="status">

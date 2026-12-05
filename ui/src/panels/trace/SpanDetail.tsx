@@ -10,6 +10,8 @@ import { showToast } from "../../lib/toasts";
 import { formatDuration, type TraceView, valueText } from "./model";
 import { coversWaterfall } from "./sheet";
 import "./trace.css";
+import { Button } from "../../components/Button";
+import { Notice } from "../../components/Notice";
 
 const TABS = ["attributes", "events", "links", "resource"] as const;
 type DetailTab = (typeof TABS)[number];
@@ -150,10 +152,7 @@ export function SpanDetail({
         )}
       </dl>
       {span.status === "error" && span.statusMessage !== undefined ? (
-        <p className="notice notice--danger">
-          <Icon name="alert" />
-          <span>{span.statusMessage}</span>
-        </p>
+        <Notice tone="danger">{span.statusMessage}</Notice>
       ) : null}
       <div className="tabs" role="tablist" aria-label={t("traces.span")} onKeyDown={onKeyDown}>
         {TABS.map((name) => (
@@ -336,14 +335,10 @@ function Links({ span, actions }: { span: Span; actions: SpanActions }) {
             )}
             {other && openTrace !== undefined ? (
               <div>
-                <button
-                  type="button"
-                  className="button button--secondary button--small"
-                  onClick={() => openTrace(link.traceId)}
-                >
+                <Button size="small" onClick={() => openTrace(link.traceId)}>
                   <Icon name="external" />
                   {t("traces.openLinked")}
-                </button>
+                </Button>
               </div>
             ) : null}
           </div>

@@ -2,6 +2,9 @@ import "./patterns.css";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import type { ElementSchema, GraphSourceSchema, SchemaLink } from "../../api/generated/shapes";
+import { Button } from "../../components/Button";
+import { Input } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { errorMessage } from "../dashboards/ui/errors";
 import { countInSchema, fetchGraphSchema, graphSchemaQuery } from "./api";
@@ -78,7 +81,7 @@ export function GraphSchemaView({ orgId, datasource, onUseLabel }: GraphSchemaVi
     return (
       <div className="pattern-schema" data-sizing="content" role="status">
         <p>{t("graphPatterns.schema.loading")}</p>
-        <p className="field__hint">{t("graphPatterns.schema.loadingHint")}</p>
+        <Hint>{t("graphPatterns.schema.loadingHint")}</Hint>
       </div>
     );
   }
@@ -88,13 +91,9 @@ export function GraphSchemaView({ orgId, datasource, onUseLabel }: GraphSchemaVi
         <div className="pattern-note" role="alert">
           <p>{t("graphPatterns.schema.failed")}</p>
           <div className="pattern-note__actions">
-            <button
-              type="button"
-              className="button button--secondary button--small"
-              onClick={() => void schema.refetch()}
-            >
+            <Button size="small" onClick={() => void schema.refetch()}>
               {t("graphPatterns.schema.retry")}
-            </button>
+            </Button>
           </div>
           <details>
             <summary>{t("graphPatterns.schema.details")}</summary>
@@ -123,14 +122,9 @@ export function GraphSchemaView({ orgId, datasource, onUseLabel }: GraphSchemaVi
         }).format(data.readAt),
         size: (data.sampleSize ?? 0).toLocaleString(language),
       })}{" "}
-      <button
-        type="button"
-        className="button button--ghost button--small"
-        disabled={reloading}
-        onClick={() => void reload()}
-      >
+      <Button variant="ghost" size="small" disabled={reloading} onClick={() => void reload()}>
         {t("graphPatterns.schema.reload")}
-      </button>
+      </Button>
     </p>
   );
   if (data.labels.length === 0) {
@@ -167,8 +161,8 @@ export function GraphSchemaView({ orgId, datasource, onUseLabel }: GraphSchemaVi
             </button>
           ))}
         </div>
-        <input
-          className="input pattern-schema__search"
+        <Input
+          className="pattern-schema__search"
           type="search"
           aria-label={t("graphPatterns.schema.search")}
           placeholder={t("graphPatterns.schema.search")}
@@ -191,13 +185,9 @@ export function GraphSchemaView({ orgId, datasource, onUseLabel }: GraphSchemaVi
           <p>
             {t("graphPatterns.schema.many", { shown: MAX_DRAWN_LABELS, count: data.labels.length })}
           </p>
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            onClick={() => setView("list")}
-          >
+          <Button size="small" onClick={() => setView("list")}>
             {t("graphPatterns.schema.toList")}
-          </button>
+          </Button>
         </div>
       ) : null}
       <div className="pattern-schema__body">
@@ -217,34 +207,29 @@ export function GraphSchemaView({ orgId, datasource, onUseLabel }: GraphSchemaVi
             <h3 id={`${id}-detail`} className="pattern-panel__title">
               {selected.name}
             </h3>
-            <p className="field__hint">
+            <Hint>
               {labelCount(selected) === undefined
                 ? t("graphPatterns.schema.labelNoCount")
                 : t("graphPatterns.schema.labelCount", {
                     count: (labelCount(selected) ?? 0).toLocaleString(language),
                   })}
-            </p>
+            </Hint>
             <PropertiesTable element={selected} />
             <LinksTable name={selected.name} links={data.links} />
             <div className="pattern-note__actions">
               {onUseLabel === undefined ? null : (
-                <button
-                  type="button"
-                  className="button button--secondary button--small"
-                  onClick={() => onUseLabel(selected.name)}
-                >
+                <Button size="small" onClick={() => onUseLabel(selected.name)}>
                   {t("graphPatterns.schema.use")}
-                </button>
+                </Button>
               )}
               {labelCount(selected) === undefined ? (
-                <button
-                  type="button"
-                  className="button button--secondary button--small"
+                <Button
+                  size="small"
                   disabled={counts[selected.name] === "busy"}
                   onClick={() => void count(selected.name)}
                 >
                   {t("graphPatterns.schema.count")}
-                </button>
+                </Button>
               ) : null}
               {counts[selected.name] === "failed" ? (
                 <span className="field__error">{t("graphPatterns.schema.countFailed")}</span>
@@ -478,7 +463,7 @@ function PropertyList({ element }: { element: ElementSchema }) {
 function PropertiesTable({ element }: { element: ElementSchema }) {
   const { t } = useI18n();
   if (element.properties.length === 0) {
-    return <p className="field__hint">{t("graphPatterns.schema.noProperties")}</p>;
+    return <Hint>{t("graphPatterns.schema.noProperties")}</Hint>;
   }
   return (
     <table className="pattern-table">

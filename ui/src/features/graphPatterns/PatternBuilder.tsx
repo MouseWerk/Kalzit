@@ -45,6 +45,9 @@ import {
 import { conditionPhrase, nodePhrase, patternSentence, TYPE_TEXT } from "./sentence";
 import "../datasources/editors/editors.css";
 import "./patterns.css";
+import { Button } from "../../components/Button";
+import { Input } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 
 /** How long the drawing rests before the query beside it is written again. */
 const COMPILE_SETTLE_MS = 300;
@@ -343,13 +346,9 @@ export function PatternBuilder({
     // biome-ignore lint/a11y/noStaticElementInteractions: the builder's keys work wherever its focus is
     <div className="pattern" onKeyDown={onKey}>
       <div className="pattern__bar">
-        <button
-          type="button"
-          className="button button--secondary button--small"
-          onClick={() => addFirstNode()}
-        >
+        <Button size="small" onClick={() => addFirstNode()}>
           {t("graphPatterns.bar.addNode")}
-        </button>
+        </Button>
         {/* biome-ignore lint/a11y/useSemanticElements: two toggle buttons, not a field set */}
         <div className="pattern-segmented" role="group" aria-label={t("graphPatterns.bar.view")}>
           {(["drawing", "list"] as const).map((v) => (
@@ -364,23 +363,24 @@ export function PatternBuilder({
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        <Button
+          variant="ghost"
+          size="small"
           aria-pressed={schemaOpen}
           onClick={() => setSchemaOpen((open) => !open)}
         >
           {t("graphPatterns.bar.schema")}
-        </button>
+        </Button>
         {onSaveTemplate === undefined ? null : (
-          <button
-            type="button"
-            className="button button--ghost button--small pattern__save"
+          <Button
+            variant="ghost"
+            size="small"
+            className="pattern__save"
             disabled={pattern.nodes.length === 0}
             onClick={onSaveTemplate}
           >
             {t("graphPatterns.bar.saveTemplate")}
-          </button>
+          </Button>
         )}
       </div>
       {schemaOpen ? (
@@ -415,7 +415,7 @@ export function PatternBuilder({
                   );
                 }}
               />
-              <p className="field__hint">{t("graphPatterns.drawing.hint")}</p>
+              <Hint>{t("graphPatterns.drawing.hint")}</Hint>
             </>
           ) : (
             <PatternList
@@ -428,11 +428,11 @@ export function PatternBuilder({
         </div>
         <div className="pattern__side" ref={panel}>
           {current === null ? (
-            <p className="field__hint">
+            <Hint>
               {pattern.nodes.length === 0
                 ? t("graphPatterns.panel.startHint")
                 : t("graphPatterns.panel.chooseHint")}
-            </p>
+            </Hint>
           ) : (
             <ElementPanel
               key={`${current.kind}:${current.id}`}
@@ -464,9 +464,9 @@ export function PatternBuilder({
           <label className="pattern-panel__hops" htmlFor={`${id}-limit`}>
             {t("graphPatterns.limit.before")}
           </label>
-          <input
+          <Input
             id={`${id}-limit`}
-            className="input pattern-panel__number"
+            className="pattern-panel__number"
             inputMode="numeric"
             value={limitText}
             aria-describedby={`${id}-limit-hint`}
@@ -483,14 +483,14 @@ export function PatternBuilder({
             }}
           />
           <span>{t("graphPatterns.limit.after")}</span>
-          <button
-            type="button"
-            className="button button--ghost button--small"
+          <Button
+            variant="ghost"
+            size="small"
             disabled={pending || counted?.state === "busy"}
             onClick={() => void countMatches()}
           >
             {t("graphPatterns.count.button")}
-          </button>
+          </Button>
           <span role="status" className="pattern__counted">
             {counted === null || counted.state === "busy"
               ? ""
@@ -498,9 +498,9 @@ export function PatternBuilder({
                 ? t("graphPatterns.count.done", { count: counted.n.toLocaleString(language) })
                 : counted.message}
           </span>
-          <p className="field__hint pattern__limit-hint" id={`${id}-limit-hint`}>
+          <Hint className="pattern__limit-hint" id={`${id}-limit-hint`}>
             {t("graphPatterns.limit.hint")}
-          </p>
+          </Hint>
         </div>
       )}
       {pattern.nodes.length === 0 ? null : (
@@ -512,27 +512,26 @@ export function PatternBuilder({
             <span className="field__hint">
               {t("graphPatterns.query.follows", { language: languageName })}
             </span>
-            <button
-              type="button"
-              className="button button--ghost button--small"
+            <Button
+              variant="ghost"
+              size="small"
               disabled={compiled.data === undefined}
               onClick={() =>
                 void writeClipboard(compiled.data?.text ?? "").then((ok) => setCopied(ok))
               }
             >
               {copied ? t("graphPatterns.query.copied") : t("graphPatterns.query.copy")}
-            </button>
-            <button
-              type="button"
-              className="button button--secondary button--small"
+            </Button>
+            <Button
+              size="small"
               disabled={compiled.data === undefined || compiled.isError}
               onClick={() => onEditAsText(editable.text, editable.params)}
             >
               {t("graphPatterns.query.editAsText", { language: languageName })}
-            </button>
+            </Button>
           </div>
           {gsqlOptional ? (
-            <p className="field__hint">{t("graphPatterns.query.gsqlOptional")}</p>
+            <Hint>{t("graphPatterns.query.gsqlOptional")}</Hint>
           ) : compiled.isError ? (
             <p className="field__error" role="alert">
               {errorMessage(t, compiled.error)}
@@ -554,7 +553,7 @@ export function PatternBuilder({
                   )}
             </pre>
           )}
-          <p className="field__hint">{t("graphPatterns.query.hint")}</p>
+          <Hint>{t("graphPatterns.query.hint")}</Hint>
         </section>
       )}
       {parameters.length === 0 ? null : (
@@ -571,7 +570,7 @@ export function PatternBuilder({
           onPaste={setPaste}
         />
       )}
-      <p className="field__hint">{t("graphPatterns.keys")}</p>
+      <Hint>{t("graphPatterns.keys")}</Hint>
       <p className="visually-hidden" role="status">
         {announcement}
       </p>
@@ -612,41 +611,29 @@ function EmptyPattern({
       <h3 className="pattern-empty__title">{t("graphPatterns.empty.title")}</h3>
       <p>{t("graphPatterns.empty.text")}</p>
       {schema === undefined || schema.labels.length === 0 ? (
-        <button
-          type="button"
-          className="button button--secondary button--small"
-          onClick={() => onAdd()}
-        >
+        <Button size="small" onClick={() => onAdd()}>
           {t("graphPatterns.bar.addNode")}
-        </button>
+        </Button>
       ) : (
         <>
           <ul className="pattern-empty__labels" aria-label={t("graphPatterns.empty.labels")}>
             {schema.labels.slice(0, 12).map((l) => (
               <li key={l.name}>
-                <button
-                  type="button"
-                  className="button button--secondary button--small"
-                  onClick={() => onAdd(l.name)}
-                >
+                <Button size="small" onClick={() => onAdd(l.name)}>
                   {l.count === undefined
                     ? l.name
                     : t("graphPatterns.panel.labelCount", {
                         name: l.name,
                         count: l.count.toLocaleString(language),
                       })}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
-          <p className="field__hint">{t("graphPatterns.empty.labelsHint")}</p>
-          <button
-            type="button"
-            className="button button--ghost button--small"
-            onClick={() => onAdd()}
-          >
+          <Hint>{t("graphPatterns.empty.labelsHint")}</Hint>
+          <Button variant="ghost" size="small" onClick={() => onAdd()}>
             {t("graphPatterns.empty.anyNode")}
-          </button>
+          </Button>
         </>
       )}
     </div>
@@ -728,9 +715,9 @@ export function PatternList({
         })}
       </ul>
       {onAdd === undefined ? null : (
-        <button type="button" className="button button--secondary button--small" onClick={onAdd}>
+        <Button size="small" onClick={onAdd}>
           {t("graphPatterns.bar.addNode")}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -754,13 +741,9 @@ function Warnings({
         w.kind === "open" ? (
           <div key="open" className="pattern-note" role="note">
             <p>{t("graphPatterns.warning.open")}</p>
-            <button
-              type="button"
-              className="button button--secondary button--small"
-              onClick={onChooseType}
-            >
+            <Button size="small" onClick={onChooseType}>
               {t("graphPatterns.warning.chooseType")}
-            </button>
+            </Button>
           </div>
         ) : w.kind === "edgeNotInSchema" ? (
           <div key={`edge-${w.edge}`} className="pattern-note" role="note">
@@ -857,13 +840,9 @@ function ParametersTable({
                             ? t("graphPatterns.parameters.values", { count: typed.length })
                             : t("graphPatterns.parameters.noValues")}
                         </span>
-                        <button
-                          type="button"
-                          className="button button--ghost button--small"
-                          onClick={() => onPaste(p)}
-                        >
+                        <Button variant="ghost" size="small" onClick={() => onPaste(p)}>
                           {t("graphPatterns.condition.paste")}
-                        </button>
+                        </Button>
                       </span>
                     ) : p.type === "boolean" ? (
                       <label className="checkbox">
@@ -877,8 +856,7 @@ function ParametersTable({
                         {t("graphPatterns.parameters.true")}
                       </label>
                     ) : (
-                      <input
-                        className="input"
+                      <Input
                         aria-label={t("graphPatterns.parameters.sampleOf", { name: p.name })}
                         value={
                           typeof raw === "string" || typeof raw === "number" ? String(raw) : ""
@@ -908,13 +886,13 @@ function ParametersTable({
           })}
         </tbody>
       </table>
-      <p className="field__hint">
+      <Hint>
         {t(
           onSamples === undefined
             ? "graphPatterns.parameters.hintDashboard"
             : "graphPatterns.parameters.hint",
         )}
-      </p>
+      </Hint>
     </section>
   );
 }
@@ -947,22 +925,14 @@ export function ModeNote({ kind, pattern, onRestore, onDismiss }: ModeNoteProps)
         </div>
       )}
       {onRestore === undefined ? null : (
-        <button
-          type="button"
-          className="button button--secondary button--small"
-          onClick={onRestore}
-        >
+        <Button size="small" onClick={onRestore}>
           {t("graphPatterns.modes.restore")}
-        </button>
+        </Button>
       )}
       {onDismiss === undefined ? null : (
-        <button
-          type="button"
-          className="button button--secondary button--small"
-          onClick={onDismiss}
-        >
+        <Button size="small" onClick={onDismiss}>
           {t("graphPatterns.modes.understood")}
-        </button>
+        </Button>
       )}
     </>
   );

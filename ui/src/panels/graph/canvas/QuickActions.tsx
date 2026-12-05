@@ -1,6 +1,8 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { summaryNumber, summarySentence } from "../../../analysis/algoText";
 import { isApiError, request } from "../../../api/client";
+import { Button } from "../../../components/Button";
+import { Hint } from "../../../components/Hint";
 import { errorReason, reasonText } from "../../../features/datasources/reasons";
 import { useI18n } from "../../../i18n/i18n";
 import { isComposingKey } from "../../../lib/ime";
@@ -347,10 +349,10 @@ function PathMenu({
     quick.path(kind, from, to, weight);
   };
   const item = (key: string, label: string, onSelect: () => void, why?: string) => (
-    <button
+    <Button
+      variant="ghost"
+      size="small"
       key={key}
-      type="button"
-      className="button button--ghost button--small"
       aria-disabled={why === undefined ? undefined : true}
       onClick={() => {
         if (why === undefined) onSelect();
@@ -358,7 +360,7 @@ function PathMenu({
     >
       {label}
       {why === undefined ? null : <span className="graph-quick__why">{why}</span>}
-    </button>
+    </Button>
   );
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the menu from any of its controls
@@ -372,9 +374,7 @@ function PathMenu({
         }
       }}
     >
-      <p className="field__hint">
-        {t("graphCanvas.quick.fromTo", { from: caption(from), to: caption(to) })}
-      </p>
+      <Hint>{t("graphCanvas.quick.fromTo", { from: caption(from), to: caption(to) })}</Hint>
       {item("shortest", t("graphCanvas.quick.path.shortest"), () => run("shortest"))}
       {item("allShortest", t("graphCanvas.quick.path.allShortest"), () => run("allShortest"))}
       {quick.weights.length === 0
@@ -438,15 +438,15 @@ export function QuickBar({
     <div className="graph-quick" role="group" aria-label={t("graphCanvas.quick.bar")}>
       {two ? (
         <div className="graph-quick__menu" id={menuId}>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="small"
             ref={opener}
-            className="button button--ghost button--small"
             aria-expanded={menu}
             onClick={() => setMenu(!menu)}
           >
             {t("graphCanvas.quick.findPath")}
-          </button>
+          </Button>
           {menu ? (
             <PathMenu
               quick={quick}
@@ -461,29 +461,29 @@ export function QuickBar({
         </div>
       ) : null}
       {many ? (
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        <Button
+          variant="ghost"
+          size="small"
           aria-disabled={tooMany ? true : undefined}
           aria-describedby={tooMany ? `${menuId}-many` : undefined}
           onClick={() => quick.connect(chosen)}
         >
           {t("graphCanvas.quick.connect")}
-        </button>
+        </Button>
       ) : null}
       {many && tooMany ? (
         <span className="graph-quick__why" id={`${menuId}-many`}>
           {t("graphCanvas.quick.tooMany", { max: String(MAX_CONNECT_NODES) })}
         </span>
       ) : null}
-      <button
-        type="button"
-        className="button button--ghost button--small"
+      <Button
+        variant="ghost"
+        size="small"
         aria-pressed={quick.state?.kind === "top"}
         onClick={() => (quick.state?.kind === "top" ? quick.close() : quick.top("pageRank"))}
       >
         {t("graphCanvas.quick.top")}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -515,19 +515,18 @@ function Measures({ quick, measure }: { quick: QuickActions; measure: TopMeasure
       ref={group}
     >
       {MEASURES.map((m) => (
-        // biome-ignore lint/a11y/useSemanticElements: a segmented choice of buttons
-        <button
+        <Button
           key={m}
-          type="button"
+          variant="ghost"
+          size="small"
           role="radio"
           aria-checked={measure === m}
           tabIndex={measure === m ? 0 : -1}
-          className="button button--ghost button--small"
           onClick={() => quick.top(m)}
           onKeyDown={move}
         >
           {t(`graphCanvas.quick.measure.${m}`)}
-        </button>
+        </Button>
       ))}
     </div>
   );
@@ -562,9 +561,9 @@ export function QuickSheet({
     return at === undefined ? id : (model.nodes[at]?.caption ?? id);
   };
   const button = (label: string, onClick: () => void) => (
-    <button type="button" className="button button--ghost button--small" onClick={onClick}>
+    <Button variant="ghost" size="small" onClick={onClick}>
       {label}
-    </button>
+    </Button>
   );
 
   let title = "";
@@ -626,12 +625,12 @@ export function QuickSheet({
             ))}
           </ol>
           {paths.length > 1 ? (
-            <p className="field__hint">
+            <Hint>
               {t("graphCanvas.quick.walkHint", {
                 next: shortcutSpoken("graph.nextPath", language),
                 previous: shortcutSpoken("graph.previousPath", language),
               })}
-            </p>
+            </Hint>
           ) : null}
           {details === null ? null : (
             <table className="data-table graph-quick__details">
@@ -700,10 +699,8 @@ export function QuickSheet({
           >
             {connectSentence(t, state.ids, answers, caption)}
           </p>
-          <p className="field__hint">{t("graphCanvas.quick.connectHint")}</p>
-          {onAdopt === undefined ? null : (
-            <p className="field__hint">{t("graphCanvas.quick.connectNoAdopt")}</p>
-          )}
+          <Hint>{t("graphCanvas.quick.connectHint")}</Hint>
+          {onAdopt === undefined ? null : <Hint>{t("graphCanvas.quick.connectNoAdopt")}</Hint>}
           <div className="graph-quick__actions">
             {button(t("graphCanvas.quick.selectAll"), () => onSelect(nodes))}
             {button(t("graphCanvas.quick.onlyThese"), () => onOnly(nodes))}
@@ -738,9 +735,9 @@ export function QuickSheet({
               ))}
             </ol>
             {ranked.length > shown.length ? (
-              <p className="field__hint">
+              <Hint>
                 {t("graphCanvas.quick.andMore", { count: String(ranked.length - shown.length) })}
-              </p>
+              </Hint>
             ) : null}
             <div className="graph-quick__actions">
               {button(t("graphCanvas.quick.selectAll"), () => onSelect(ranked.map((r) => r.id)))}
@@ -764,23 +761,19 @@ export function QuickSheet({
       <h3 className="graph-quick__title" id={titleId}>
         {title}
       </h3>
-      {quick.pending ? <p className="field__hint">{t("graphCanvas.quick.running")}</p> : null}
+      {quick.pending ? <Hint>{t("graphCanvas.quick.running")}</Hint> : null}
       {quick.failure === null ? null : <p className="steps__error">{quick.failure}</p>}
       {body}
-      <p className="field__hint">{t("graphCanvas.quick.honest")}</p>
+      <Hint>{t("graphCanvas.quick.honest")}</Hint>
       <div className="graph-quick__actions">
         {adopt !== null && onAdopt !== undefined ? (
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            onClick={() => onAdopt(adopt)}
-          >
+          <Button size="small" onClick={() => onAdopt(adopt)}>
             {t("graphCanvas.quick.adopt")}
-          </button>
+          </Button>
         ) : null}
-        <button type="button" className="button button--ghost button--small" onClick={quick.close}>
+        <Button variant="ghost" size="small" onClick={quick.close}>
           {t("graphCanvas.quick.close")}
-        </button>
+        </Button>
       </div>
     </section>
   );

@@ -5,6 +5,8 @@ import { rowCount } from "./frame";
 import { useOptionShown } from "./optionFilter";
 import "./panels.css";
 import "../features/dashboards/ui/shared.css";
+import { Input } from "../components/Field";
+import { Hint } from "../components/Hint";
 import { Select } from "../components/Select";
 
 const EMPTY_REASONS = {
@@ -57,11 +59,7 @@ export function SelectField<T extends string>({
       <label className="field__label" htmlFor={fieldId}>
         {label}
       </label>
-      {hint === undefined ? null : (
-        <p className="field__hint" id={`${fieldId}-hint`}>
-          {hint}
-        </p>
-      )}
+      {hint === undefined ? null : <Hint id={`${fieldId}-hint`}>{hint}</Hint>}
       <Select
         id={fieldId}
         value={value}
@@ -116,14 +114,9 @@ export function NumberField({
       <label className="field__label" htmlFor={id}>
         {label}
       </label>
-      {hint === undefined ? null : (
-        <p className="field__hint" id={`${id}-hint`}>
-          {hint}
-        </p>
-      )}
-      <input
+      {hint === undefined ? null : <Hint id={`${id}-hint`}>{hint}</Hint>}
+      <Input
         id={id}
-        className="input"
         type="number"
         inputMode="decimal"
         min={min}
@@ -177,14 +170,10 @@ export function TextField({
       <label className="field__label" htmlFor={id}>
         {label}
       </label>
-      {hint === undefined ? null : (
-        <p className="field__hint" id={`${id}-hint`}>
-          {hint}
-        </p>
-      )}
-      <input
+      {hint === undefined ? null : <Hint id={`${id}-hint`}>{hint}</Hint>}
+      <Input
         id={id}
-        className={mono === true ? "input input--mono" : "input"}
+        mono={mono === true}
         value={value}
         maxLength={maxLength}
         aria-describedby={hint === undefined ? undefined : `${id}-hint`}
@@ -228,9 +217,7 @@ export function CheckboxField({
   ) : (
     <div className="field">
       {box}
-      <p className="field__hint" id={`${id}-hint`}>
-        {hint}
-      </p>
+      <Hint id={`${id}-hint`}>{hint}</Hint>
     </div>
   );
 }

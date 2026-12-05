@@ -1,4 +1,6 @@
 import { type ReactNode, useId, useState } from "react";
+import { Input } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { useI18n } from "../../i18n/i18n";
 import { usePanelHost } from "../host";
 import type { PanelEditorProps } from "../types";
@@ -67,9 +69,9 @@ function TextOption({
           {hint}
         </p>
       )}
-      <input
+      <Input
         id={id}
-        className="input input--mono"
+        mono
         value={text}
         maxLength={100}
         aria-describedby={hint === undefined ? undefined : `${id}-hint`}
@@ -113,9 +115,8 @@ function NumberOption({
       <p className="field__hint" id={`${id}-hint`}>
         {hint}
       </p>
-      <input
+      <Input
         id={id}
-        className="input"
         inputMode="numeric"
         value={text}
         aria-invalid={valid ? undefined : true}
@@ -193,9 +194,8 @@ function OptionalNumber({
       <label className="field__label" htmlFor={id}>
         {label}
       </label>
-      <input
+      <Input
         id={id}
-        className="input"
         inputMode="decimal"
         value={text}
         aria-invalid={valid ? undefined : true}
@@ -589,10 +589,8 @@ function LabelStyles({
           ? t("graphCanvas.options.labelShapes")
           : t("graphCanvas.options.labelStyles")}
       </legend>
-      {colors === null ? null : (
-        <p className="field__hint">{t("graphCanvas.options.labelColorsHint")}</p>
-      )}
-      <p className="field__hint">{t("graphCanvas.options.labelShapesHint")}</p>
+      {colors === null ? null : <Hint>{t("graphCanvas.options.labelColorsHint")}</Hint>}
+      <Hint>{t("graphCanvas.options.labelShapesHint")}</Hint>
       {labels.map(({ label, count }) => (
         <div
           key={label}

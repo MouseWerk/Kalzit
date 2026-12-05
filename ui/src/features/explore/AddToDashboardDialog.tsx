@@ -7,6 +7,8 @@ import {
 } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
+import { Button } from "../../components/Button";
+import { Field, Input } from "../../components/Field";
 import { FormAlert } from "../../components/FormAlert";
 import { QueryPreview } from "../../components/QueryPreview";
 import { Select } from "../../components/Select";
@@ -113,17 +115,10 @@ export function AddToDashboardDialog({
       onClose={onClose}
       actions={
         <>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("dashboards.dialog.cancel")}
-          </button>
-          <button
-            type="submit"
-            form={formId}
-            className="button button--primary"
-            disabled={add.isPending}
-          >
+          <Button onClick={onClose}>{t("dashboards.dialog.cancel")}</Button>
+          <Button variant="primary" type="submit" form={formId} disabled={add.isPending}>
             {t("explore.add.submit")}
-          </button>
+          </Button>
         </>
       }
     >
@@ -182,10 +177,9 @@ export function AddToDashboardDialog({
             <label className="field__label" htmlFor={`${pickId}-search`}>
               {t("dashboards.search")}
             </label>
-            <input
+            <Input
               id={`${pickId}-search`}
               type="search"
-              className="input"
               value={search}
               onChange={(event) => setSearch(event.currentTarget.value)}
             />
@@ -215,14 +209,14 @@ export function AddToDashboardDialog({
               </p>
             )}
             {dashboards.hasNextPage ? (
-              <button
-                type="button"
-                className="button button--ghost button--small"
+              <Button
+                variant="ghost"
+                size="small"
                 onClick={() => void dashboards.fetchNextPage()}
                 disabled={dashboards.isFetchingNextPage}
               >
                 {t("dashboards.loadMore")}
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : (
@@ -237,11 +231,8 @@ export function AddToDashboardDialog({
               error={problem}
               autoComplete="off"
             />
-            <div className="field">
-              <label className="field__label" htmlFor={folderId}>
-                {t("dashboards.column.folder")}
-              </label>
-              <Select id={folderId} value={folder} onChange={(next) => setFolder(next)}>
+            <Field label={t("dashboards.column.folder")} id={folderId}>
+              <Select value={folder} onChange={(next) => setFolder(next)}>
                 <option value="">{t("dashboards.folders.none")}</option>
                 {(folders.data ?? []).map((f) => (
                   <option key={f.id} value={f.id}>
@@ -249,7 +240,7 @@ export function AddToDashboardDialog({
                   </option>
                 ))}
               </Select>
-            </div>
+            </Field>
           </>
         )}
       </form>

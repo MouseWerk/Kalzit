@@ -50,6 +50,9 @@ import {
   variableText,
 } from "../variableClick";
 import "../viz.css";
+import { Button } from "../../components/Button";
+import { Input } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { Icon } from "../../components/Icon";
 import { Select } from "../../components/Select";
 import { FooterEditor } from "./FooterEditor";
@@ -990,9 +993,9 @@ function FrameTable({
                         <label className="visually-hidden" htmlFor={`${filterId}-${index}`}>
                           {t("panels.table.filterColumn", { column: column.name })}
                         </label>
-                        <input
+                        <Input
                           id={`${filterId}-${index}`}
-                          className="input vt__filter-input"
+                          className="vt__filter-input"
                           value={filterTexts[index] ?? ""}
                           placeholder={t("panels.table.filterPlaceholder")}
                           onChange={(event) => {
@@ -1089,25 +1092,25 @@ function FrameTable({
       )}
       {options.pagination && total > 0 ? (
         <nav className="vt__pages" aria-label={t("panels.table.pages")}>
-          <button
-            type="button"
-            className="button button--ghost button--small"
+          <Button
+            variant="ghost"
+            size="small"
             disabled={currentPage === 0}
             onClick={() => setPage(currentPage - 1)}
           >
             {t("panels.table.previous")}
-          </button>
+          </Button>
           <span className="vt__page" aria-live="polite">
             {t("panels.table.pageOf", { page: currentPage + 1, pages })}
           </span>
-          <button
-            type="button"
-            className="button button--ghost button--small"
+          <Button
+            variant="ghost"
+            size="small"
             disabled={currentPage >= pages - 1}
             onClick={() => setPage(currentPage + 1)}
           >
             {t("panels.table.next")}
-          </button>
+          </Button>
         </nav>
       ) : null}
     </div>
@@ -1161,7 +1164,7 @@ function TableEditor({ options, onChange, tableColumns = [] }: PanelEditorProps<
   );
   return (
     <>
-      <p className="field__hint">{t("dashboards.panels.tableHint")}</p>
+      <Hint>{t("dashboards.panels.tableHint")}</Hint>
       <CheckboxField
         label={t("panels.table.columnFilters")}
         checked={options.columnFilters}
@@ -1209,7 +1212,7 @@ function TableEditor({ options, onChange, tableColumns = [] }: PanelEditorProps<
         }
       />
       {withStyle ? (
-        <Suspense fallback={<p className="field__hint">{t("common.loading")}</p>}>
+        <Suspense fallback={<Hint>{t("common.loading")}</Hint>}>
           <LazyStyleSection
             table
             rules={options.style}

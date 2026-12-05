@@ -20,6 +20,9 @@ import { FolderPicker } from "./ToolDialogs";
 import { Dialog } from "./ui/Dialog";
 import { errorMessage } from "./ui/errors";
 import "./dashboardTools.css";
+import { Button } from "../../components/Button";
+import { Field, Input, Textarea } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { Select } from "../../components/Select";
 
 /**
@@ -109,27 +112,25 @@ export function ImportDialog({
       size="large"
       actions={
         <>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("dashboards.dialog.cancel")}
-          </button>
+          <Button onClick={onClose}>{t("dashboards.dialog.cancel")}</Button>
           {checked === null ? (
-            <button
+            <Button
+              variant="primary"
               type="submit"
               form={formId}
-              className="button button--primary"
               disabled={text.trim() === "" || check.isPending}
             >
               {t("dashboardTools.import.check")}
-            </button>
+            </Button>
           ) : (
-            <button
+            <Button
+              variant="primary"
               type="submit"
               form={formId}
-              className="button button--primary"
               disabled={unmapped || create.isPending}
             >
               {t("dashboardTools.import.confirm")}
-            </button>
+            </Button>
           )}
         </>
       }
@@ -153,25 +154,17 @@ export function ImportDialog({
         </FormAlert>
         {checked === null ? (
           <>
-            <div className="field">
-              <label className="field__label" htmlFor={`${formId}-file`}>
-                {t("dashboardTools.import.file")}
-              </label>
-              <input
-                id={`${formId}-file`}
+            <Field label={t("dashboardTools.import.file")} id={`${formId}-file`}>
+              <Input
                 type="file"
                 accept="application/json,.json"
-                className="input"
                 onChange={(event) => void readFile(event.currentTarget.files?.[0])}
               />
-            </div>
-            <div className="field">
-              <label className="field__label" htmlFor={`${formId}-text`}>
-                {t("dashboardTools.import.text")}
-              </label>
-              <textarea
-                id={`${formId}-text`}
-                className="input input--mono json-editor"
+            </Field>
+            <Field label={t("dashboardTools.import.text")} id={`${formId}-text`}>
+              <Textarea
+                mono
+                className="json-editor"
                 value={text}
                 spellCheck={false}
                 onChange={(event) => {
@@ -180,7 +173,7 @@ export function ImportDialog({
                 }}
                 data-autofocus
               />
-            </div>
+            </Field>
           </>
         ) : (
           <>
@@ -193,11 +186,11 @@ export function ImportDialog({
               topLevel={permissions.has("dashboards:write")}
             />
             {checked.sources.length === 0 ? (
-              <p className="field__hint">{t("dashboardTools.import.noSources")}</p>
+              <Hint>{t("dashboardTools.import.noSources")}</Hint>
             ) : (
               <fieldset className="settings__group">
                 <legend className="section-title">{t("dashboardTools.import.mapping")}</legend>
-                <p className="field__hint">{t("dashboardTools.import.mappingHint")}</p>
+                <Hint>{t("dashboardTools.import.mappingHint")}</Hint>
                 {checked.sources.map((source) => {
                   const label =
                     source.name === undefined
@@ -207,12 +200,8 @@ export function ImportDialog({
                           kind: source.kind ?? "",
                         });
                   return (
-                    <div key={source.id} className="field">
-                      <label className="field__label" htmlFor={`${formId}-${source.id}`}>
-                        {label}
-                      </label>
+                    <Field key={source.id} label={label} id={`${formId}-${source.id}`}>
                       <Select
-                        id={`${formId}-${source.id}`}
                         value={mapping[source.id] ?? ""}
                         onChange={(next) => {
                           const value = next;
@@ -228,7 +217,7 @@ export function ImportDialog({
                             </option>
                           ))}
                       </Select>
-                    </div>
+                    </Field>
                   );
                 })}
               </fieldset>

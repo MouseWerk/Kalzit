@@ -15,6 +15,7 @@ import {
 import type { CameraState } from "sigma/types";
 import type { StepKind } from "../../analysis/steps";
 import type { GraphSet } from "../../api/generated/shapes";
+import { Button } from "../../components/Button";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { SEQUENCE_MS } from "../../features/dashboards/timeShortcuts";
 import { noticeText } from "../../features/datasources/reasons";
@@ -3119,14 +3120,14 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
         {suggestedView.length > 0 ? (
           <>
             {` ${t("graphCanvas.quick.suggested", { count: number.format(suggestedView.length) })} `}
-            <button
-              type="button"
-              className="button button--ghost button--small"
+            <Button
+              variant="ghost"
+              size="small"
               aria-pressed={showSuggested}
               onClick={toggleSuggestions}
             >
               {t("graphCanvas.quick.suggestionsToggle")}
-            </button>{" "}
+            </Button>{" "}
           </>
         ) : null}
         {selectedList.length === 0 && selectedEdges.size === 0 ? null : (
@@ -3169,21 +3170,13 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
         <p className="graph__summary graph__marked">
           {markedText}{" "}
           {marked.nodes.length > 0 ? (
-            <button
-              type="button"
-              className="button button--ghost button--small"
-              onClick={() => selectMany(marked.nodes)}
-            >
+            <Button variant="ghost" size="small" onClick={() => selectMany(marked.nodes)}>
               {t("graphCanvas.interplay.selectMarked")}
-            </button>
+            </Button>
           ) : null}
-          <button
-            type="button"
-            className="button button--ghost button--small"
-            onClick={interplay.clear}
-          >
+          <Button variant="ghost" size="small" onClick={interplay.clear}>
             {t("graphCanvas.interplay.clear")}
-          </button>
+          </Button>
           {marked.missing > 0 ? (
             <span className="graph__marked-missing">
               {t("graphCanvas.interplay.missing", { count: number.format(marked.missing) })}
@@ -3211,13 +3204,9 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
               visibility.edges.reduce((sum, v) => sum + v, 0),
             ),
           })}{" "}
-          <button
-            type="button"
-            className="button button--ghost button--small"
-            onClick={() => setOnly(false)}
-          >
+          <Button variant="ghost" size="small" onClick={() => setOnly(false)}>
             {t("graph.selection.showAll")}
-          </button>
+          </Button>
         </p>
       ) : null}
       {placedNote === null ? null : <p className="graph__summary">{placedNote}</p>}
@@ -3228,25 +3217,21 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
             <li className="graph-layouts__refused">
               {refusedNote}
               {plans.chosen.reason === "tooLarge" && (open.size > 0 || unclustered) ? (
-                <button
-                  type="button"
-                  className="button button--ghost button--small"
+                <Button
+                  variant="ghost"
+                  size="small"
                   onClick={() => {
                     setOpen(new Set());
                     setUnclustered(false);
                   }}
                 >
                   {t("graph.cluster.closeAll")}
-                </button>
+                </Button>
               ) : null}
               {plans.chosen.reason === "tooLarge" && host.editQuery !== undefined ? (
-                <button
-                  type="button"
-                  className="button button--ghost button--small"
-                  onClick={host.editQuery}
-                >
+                <Button variant="ghost" size="small" onClick={host.editQuery}>
                   {t("graph.editQuery")}
-                </button>
+                </Button>
               ) : null}
             </li>
           )}
@@ -3260,13 +3245,9 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
                 nodes: number.format(AUTO_CLUSTER_NODES),
                 edges: number.format(AUTO_CLUSTER_EDGES),
               })}{" "}
-              <button
-                type="button"
-                className="button button--ghost button--small"
-                onClick={() => setUnclustered(true)}
-              >
+              <Button variant="ghost" size="small" onClick={() => setUnclustered(true)}>
                 {t("graph.cluster.showAll")}
-              </button>
+              </Button>
             </li>
           ) : null}
         </ul>
@@ -3332,13 +3313,9 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
           <GraphState
             icon="alert"
             actions={
-              <button
-                type="button"
-                className="button button--secondary button--small"
-                onClick={() => changeLayout({ mode: "force" })}
-              >
+              <Button size="small" onClick={() => changeLayout({ mode: "force" })}>
                 {t("graph.hierarchy.asNetwork")}
-              </button>
+              </Button>
             }
           >
             {t("graph.hierarchy.tooLarge", {
@@ -3424,13 +3401,9 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
                 <GraphState
                   icon="eyeOff"
                   actions={
-                    <button
-                      type="button"
-                      className="button button--secondary button--small"
-                      onClick={() => showItems()}
-                    >
+                    <Button size="small" onClick={() => showItems()}>
                       {t("graphCanvas.hidden.showAll")}
-                    </button>
+                    </Button>
                   }
                 >
                   {t("graphCanvas.hidden.allHidden", {

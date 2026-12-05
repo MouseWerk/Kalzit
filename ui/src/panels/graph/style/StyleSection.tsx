@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { Hint } from "../../../components/Hint";
 import { useI18n } from "../../../i18n/i18n";
 import { useStyleSources } from "../../styleSources";
 import type { StyleItem } from "./evaluate";
@@ -69,7 +70,7 @@ export function StyleSection({
   return (
     <section aria-label={t("graphStyle.title")}>
       <h4 className="field__label">{t("graphStyle.title")}</h4>
-      <p className="field__hint">{t("graphStyle.table.hint")}</p>
+      <Hint>{t("graphStyle.table.hint")}</Hint>
       {editor}
     </section>
   );

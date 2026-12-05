@@ -1,4 +1,6 @@
 import { useId, useState } from "react";
+import { Input } from "../../../components/Field";
+import { Hint } from "../../../components/Hint";
 import { useI18n } from "../../../i18n/i18n";
 import { useIcons } from "./icons/load";
 import "./style.css";
@@ -27,7 +29,7 @@ export function IconPicker({
   const searchId = useId();
   const countId = useId();
   if (set === null) {
-    return <p className="field__hint">{t("graphStyle.icon.loading")}</p>;
+    return <Hint>{t("graphStyle.icon.loading")}</Hint>;
   }
   const found = set.searchIcons(query);
   // The chosen icon stays in view, also when the search would leave it out.
@@ -41,23 +43,22 @@ export function IconPicker({
       <label className="visually-hidden" htmlFor={searchId}>
         {t("graphStyle.icon.search")}
       </label>
-      <input
+      <Input
         id={searchId}
-        className="input"
         type="search"
         value={query}
         placeholder={t("graphStyle.icon.search")}
         aria-describedby={countId}
         onChange={(event) => setQuery(event.currentTarget.value)}
       />
-      <p className="field__hint" id={countId} aria-live="polite">
+      <Hint id={countId} aria-live="polite">
         {found.length === 0
           ? t("graphStyle.icon.none")
           : t("graphStyle.icon.count", {
               shown: number.format(Math.min(found.length, ICONS_SHOWN)),
               total: number.format(found.length),
             })}
-      </p>
+      </Hint>
       <div className="graph-style-icons__grid">
         {shown.map((name) => {
           const icon = set.iconOf(name);

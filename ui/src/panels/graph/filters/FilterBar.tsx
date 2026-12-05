@@ -10,6 +10,8 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "../../../components/Button";
+import { Input } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
 import { placeMenu } from "../../../components/menuPlacement";
 import { isInsideSelectPopup } from "../../../components/Select";
@@ -275,24 +277,26 @@ export function FilterBar({
                       </span>
                     )}
                   </button>
-                  <button
-                    type="button"
-                    className="button button--ghost button--small icon-button graph-filterbar__chip-remove"
+                  <Button
+                    variant="ghost"
+                    size="small"
+                    className="icon-button graph-filterbar__chip-remove"
                     aria-label={t("graphCanvas.filter.removeOne", { name })}
                     title={t("graphCanvas.filter.removeOne", { name })}
                     onClick={() => remove(filter.id)}
                   >
                     <Icon name="close" />
-                  </button>
+                  </Button>
                 </li>
               );
             })}
           </ul>
         ) : null}
-        <button
+        <Button
+          variant="ghost"
+          size="small"
+          className="graph-filterbar__add"
           ref={addRef}
-          type="button"
-          className="button button--ghost button--small graph-filterbar__add"
           aria-haspopup="dialog"
           aria-expanded={open?.kind === "add"}
           aria-label={t("graphCanvas.filter.addLabel")}
@@ -312,7 +316,7 @@ export function FilterBar({
         >
           <Icon name="plus" />
           {t("graphCanvas.filter.add")}
-        </button>
+        </Button>
         {set.filters.length > 0 ? (
           <div className="graph-filterbar__end">
             <span className="graph-filterbar__count">
@@ -351,9 +355,9 @@ export function FilterBar({
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              className="button button--ghost button--small"
+            <Button
+              variant="ghost"
+              size="small"
               onClick={() => {
                 close(false);
                 onChange(
@@ -365,7 +369,7 @@ export function FilterBar({
               }}
             >
               {t("graphCanvas.filter.removeAll")}
-            </button>
+            </Button>
           </div>
         ) : (
           <p className="graph-filterbar__empty">
@@ -375,14 +379,15 @@ export function FilterBar({
               <>
                 {t("graphCanvas.filter.empty")}{" "}
                 {suggestions.map((entry) => (
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="small"
+                    className="graph-filterbar__suggestion"
                     key={entry.key}
-                    type="button"
-                    className="button button--ghost button--small graph-filterbar__suggestion"
                     onClick={() => add(entry)}
                   >
                     {filterName(t, entry)}
-                  </button>
+                  </Button>
                 ))}
               </>
             )}{" "}
@@ -397,13 +402,9 @@ export function FilterBar({
             ? `${t("graphCanvas.filter.nothingLast", { name: filterName(t, last) })} `
             : null}
           {last !== undefined && set.filters.length > 1 ? (
-            <button
-              type="button"
-              className="button button--ghost button--small"
-              onClick={() => remove(last.id)}
-            >
+            <Button variant="ghost" size="small" onClick={() => remove(last.id)}>
               {t("graphCanvas.filter.removeLast")}
-            </button>
+            </Button>
           ) : null}
         </p>
       ) : null}
@@ -579,10 +580,10 @@ function AddFilter({
       <label className="visually-hidden" htmlFor={searchId}>
         {t("graphCanvas.filter.search")}
       </label>
-      <input
+      <Input
         id={searchId}
         type="search"
-        className="input graph-filterbar__search"
+        className="graph-filterbar__search"
         placeholder={t("graphCanvas.filter.search")}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
@@ -707,9 +708,9 @@ function FilterCard(props: CardProps) {
         </>
       )}
       <p className="graph-filterbar__card-foot">
-        <button type="button" className="button button--ghost button--small" onClick={onRemove}>
+        <Button variant="ghost" size="small" onClick={onRemove}>
           {t("graphCanvas.filter.remove")}
-        </button>
+        </Button>
       </p>
     </div>
   );
@@ -877,14 +878,14 @@ function RangeCard({
           />
         </span>
         {bins.length === 0 ? null : (
-          <button
-            type="button"
-            className="button button--ghost button--small"
+          <Button
+            variant="ghost"
+            size="small"
             aria-pressed={table}
             onClick={() => setTable(!table)}
           >
             {t("graphCanvas.filter.asTable")}
-          </button>
+          </Button>
         )}
       </div>
       {report === null || entry === null || entry.min === null || entry.max === null ? null : (
@@ -932,10 +933,10 @@ function EndInput({
   }
   if (time) {
     return (
-      <input
+      <Input
         id={id}
         type="date"
-        className="input graph-filterbar__end-input"
+        className="graph-filterbar__end-input"
         value={shown}
         onChange={(event) => {
           const text = event.target.value;
@@ -950,11 +951,11 @@ function EndInput({
     );
   }
   return (
-    <input
+    <Input
       id={id}
       type="text"
       inputMode="decimal"
-      className="input graph-filterbar__end-input"
+      className="graph-filterbar__end-input"
       value={draft ?? shown}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => {
@@ -1012,10 +1013,10 @@ function ValuesCard({
       <label className="visually-hidden" htmlFor={searchId}>
         {t("graphCanvas.filter.searchValues")}
       </label>
-      <input
+      <Input
         id={searchId}
         type="search"
-        className="input graph-filterbar__search"
+        className="graph-filterbar__search"
         placeholder={t("graphCanvas.filter.searchValues")}
         value={search}
         onChange={(event) => setSearch(event.target.value)}
@@ -1067,27 +1068,19 @@ function ValuesCard({
         </p>
       ) : null}
       <p className="graph-filterbar__value-tools">
-        <button
-          type="button"
-          className="button button--ghost button--small"
-          onClick={() => choose(usable)}
-        >
+        <Button variant="ghost" size="small" onClick={() => choose(usable)}>
           {t("graphCanvas.filter.all")}
-        </button>
-        <button
-          type="button"
-          className="button button--ghost button--small"
-          onClick={() => choose([])}
-        >
+        </Button>
+        <Button variant="ghost" size="small" onClick={() => choose([])}>
           {t("graphCanvas.filter.none")}
-        </button>
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        </Button>
+        <Button
+          variant="ghost"
+          size="small"
           onClick={() => choose(usable.filter((v) => !chosen.has(v)))}
         >
           {t("graphCanvas.filter.invert")}
-        </button>
+        </Button>
       </p>
       {tooMany === null ? null : (
         <p className="graph-filterbar__note" role="alert">

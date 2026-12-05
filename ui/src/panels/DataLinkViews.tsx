@@ -15,6 +15,8 @@ import { usePanelHost } from "./host";
 import "./dataLinks.css";
 // `settings__item`, the frame of each link in the editor, as for the panel links.
 import "../features/dashboards/dashboardTools.css";
+import { Button, LinkButton } from "../components/Button";
+import { Hint } from "../components/Hint";
 import { OptionField } from "./optionFilter";
 
 const NO_VALUES: VariableValues = {};
@@ -37,14 +39,15 @@ export function DataLinkList({ links, label }: { links: readonly OpenLink[]; lab
       {links.map((link, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: links keep their order; titles can repeat
         <li key={index}>
-          <a
-            className="button button--ghost button--small"
+          <LinkButton
+            variant="ghost"
+            size="small"
             href={link.href}
             rel="noopener noreferrer"
             {...(link.newTab ? { target: "_blank" } : {})}
           >
             {link.title}
-          </a>
+          </LinkButton>
         </li>
       ))}
     </ul>
@@ -80,7 +83,7 @@ export function DataLinksEditor({
     onChange(links.map((link, i) => (i === index ? { ...link, ...patch } : link)));
   return (
     <OptionField label={t("panels.dataLinks.title")} value={links} className="data-links-editor">
-      <p className="field__hint">{t("panels.dataLinks.hint", { value: VALUE_PLACEHOLDER })}</p>
+      <Hint>{t("panels.dataLinks.hint", { value: VALUE_PLACEHOLDER })}</Hint>
       {links.map((link, index) => (
         <div key={keys[index] ?? index} className="settings__item">
           <TextField
@@ -120,9 +123,9 @@ export function DataLinksEditor({
             {t("panels.dataLinks.newTab")}
           </label>
           <div>
-            <button
-              type="button"
-              className="button button--ghost button--small"
+            <Button
+              variant="ghost"
+              size="small"
               onClick={() => {
                 onChange(links.filter((_, i) => i !== index));
                 setKeys(keys.filter((_, i) => i !== index));
@@ -131,24 +134,23 @@ export function DataLinksEditor({
               {t("panels.dataLinks.remove", {
                 title: link.title.trim() === "" ? t("panels.dataLinks.untitled") : link.title,
               })}
-            </button>
+            </Button>
           </div>
         </div>
       ))}
       {links.length >= MAX_DATA_LINKS ? (
-        <p className="field__hint">{t("panels.dataLinks.full", { count: MAX_DATA_LINKS })}</p>
+        <Hint>{t("panels.dataLinks.full", { count: MAX_DATA_LINKS })}</Hint>
       ) : (
         <div>
-          <button
-            type="button"
-            className="button button--secondary button--small"
+          <Button
+            size="small"
             onClick={() => {
               onChange([...links, { field: "", title: "", url: "https://", newTab: false }]);
               setKeys([...keys, crypto.randomUUID()]);
             }}
           >
             {t("panels.dataLinks.add")}
-          </button>
+          </Button>
         </div>
       )}
     </OptionField>

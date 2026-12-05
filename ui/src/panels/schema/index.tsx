@@ -9,6 +9,8 @@ import { useStyleVars } from "../styleVars";
 import type { PanelEditorProps, PanelPlugin, PanelProps } from "../types";
 import { useElementSize } from "../useElementSize";
 import "../../documents/documents.css";
+import { Input } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { SchemaPreview } from "../picker/previews";
 
 export type SchemaOptions = Record<string, never>;
@@ -113,9 +115,8 @@ function SchemaPanel({ documents = [], title }: PanelProps<SchemaOptions>) {
         <SetPicker count={documents.length} index={position} onChange={setIndex} />
         <div className="preference">
           <label htmlFor={searchId}>{t("documents.schema.search")}</label>
-          <input
+          <Input
             id={searchId}
-            className="input"
             type="search"
             value={search}
             onChange={(event) => setSearch(event.currentTarget.value)}
@@ -186,7 +187,7 @@ function SchemaPanel({ documents = [], title }: PanelProps<SchemaOptions>) {
 
 function SchemaEditor(_: PanelEditorProps<SchemaOptions>) {
   const { t } = useI18n();
-  return <p className="field__hint">{t("documents.panels.schemaHint")}</p>;
+  return <Hint>{t("documents.panels.schemaHint")}</Hint>;
 }
 
 export const schemaPanel: PanelPlugin<SchemaOptions> = {
