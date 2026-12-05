@@ -145,6 +145,10 @@ export interface CanvasHandle {
   overview(): Overview | null;
   /** Moves the camera's centre to a point of the overview. */
   panTo(x: number, y: number): void;
+  /** Where the camera is now (a saved exploration keeps it); null before the first draw. */
+  cameraState(): CameraState | null;
+  /** Puts the camera where a saved exploration had it, without moving there slowly. */
+  setCameraState(state: CameraState): void;
   /** Calls back after every frame drawn, until the returned function is called. */
   subscribe(listener: () => void): () => void;
 }
@@ -1143,6 +1147,12 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
         (i) => renderer.getNodeDisplayData(String(i)),
         (point) => renderer.framedGraphToViewport(point),
       );
+    },
+    cameraState() {
+      return sigmaRef.current?.getCamera().getState() ?? null;
+    },
+    setCameraState(state) {
+      sigmaRef.current?.getCamera().setState(state);
     },
     reveal(node) {
       const renderer = sigmaRef.current;

@@ -119,7 +119,10 @@ export async function fetchNotes(
   analysisId: string,
   signal?: AbortSignal,
 ): Promise<Note[]> {
-  return readItems(await send("GET", path(orgId, analysisId, "notes"), undefined, signal), readNote);
+  return readItems(
+    await send("GET", path(orgId, analysisId, "notes"), undefined, signal),
+    readNote,
+  );
 }
 
 export async function createNote(
@@ -203,7 +206,12 @@ export async function fetchSnapshot(
   snapshotId: string,
   signal?: AbortSignal,
 ): Promise<Snapshot | null> {
-  const body = await send("GET", path(orgId, analysisId, "snapshots", snapshotId), undefined, signal);
+  const body = await send(
+    "GET",
+    path(orgId, analysisId, "snapshots", snapshotId),
+    undefined,
+    signal,
+  );
   const summary = readSummary(body);
   if (summary === null || !isRecord(body) || !isRecord(body.graph)) return null;
   const graph = body.graph as unknown as GraphSet;

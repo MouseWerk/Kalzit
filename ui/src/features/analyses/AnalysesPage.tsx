@@ -42,11 +42,7 @@ import { errorMessage } from "../dashboards/ui/errors";
 import { datasourcesQuery } from "../datasources/api";
 import { KindMark, kindSummary } from "../datasources/kindMarks";
 import { AddToDashboardDialog } from "../explore/AddToDashboardDialog";
-import type {
-  SavedKind,
-  TemplateKindFilter,
-  TemplateMark,
-} from "../graphPatterns/SavedTemplates";
+import type { SavedKind, TemplateKindFilter, TemplateMark } from "../graphPatterns/SavedTemplates";
 import {
   ANALYSES_KEY,
   type Analysis,
@@ -60,6 +56,7 @@ import {
   saveAnalysis,
   trashAnalysis,
 } from "./api";
+import { analysisKind, explorationCounts } from "./kind";
 import { placeLabel } from "./places";
 import { SaveAnalysisDialog } from "./SaveAnalysisDialog";
 import "../dashboards/dashboards.css";
@@ -578,6 +575,7 @@ export function AnalysisList({
   });
 
   const relative = new Intl.RelativeTimeFormat(language, { numeric: "auto", style: "short" });
+  const number = new Intl.NumberFormat(language);
   const now = Date.now();
   // The list names who created and who saved; a removed account has no name any more.
   const nameOf = (id: string | null, name: string | null) => {
@@ -813,6 +811,9 @@ export function AnalysisList({
               {t("analyses.column.name")}
             </th>
             <th scope="col" {...STACK_ROLES.columnheader}>
+              {t("analyses.column.kind")}
+            </th>
+            <th scope="col" {...STACK_ROLES.columnheader}>
               {t("analyses.column.source")}
             </th>
             <th scope="col" {...STACK_ROLES.columnheader}>
@@ -836,6 +837,7 @@ export function AnalysisList({
         <tbody {...STACK_ROLES.rowgroup}>
           {items.map((item) => {
             const datasource = sourceOf(item);
+            const counts = explorationCounts(item);
             const updatedBy = nameOf(item.updatedBy, item.updatedByName);
             return (
               <tr key={item.id} {...STACK_ROLES.row}>
@@ -871,6 +873,20 @@ export function AnalysisList({
                       />
                     )}
                   </div>
+                </td>
+                <td {...STACK_ROLES.cell} data-label={t("analyses.column.kind")}>
+                  <span className="analysis-row__title">
+                    <span>{t(`analyses.kind.${analysisKind(item)}`)}</span>
+                    {counts === null ? null : (
+                      <span className="analysis-row__detail">
+                        {t("analyses.list.explorationContent", {
+                          nodes: number.format(counts.nodes),
+                          steps: number.format(counts.steps),
+                          notes: number.format(counts.notes),
+                        })}
+                      </span>
+                    )}
+                  </span>
                 </td>
                 <td {...STACK_ROLES.cell} data-label={t("analyses.column.source")}>
                   {datasource === undefined ? (

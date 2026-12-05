@@ -46,7 +46,9 @@ export function SaveKeys({ suggestions, keys, counts, onChange }: SaveKeysProps)
             pinned: number.format(counts.pinned),
           })}
         </li>
-        <li>{t("graphCanvas.exploration.save.selected", { count: number.format(counts.selected) })}</li>
+        <li>
+          {t("graphCanvas.exploration.save.selected", { count: number.format(counts.selected) })}
+        </li>
         <li>{t("graphCanvas.exploration.save.hidden", { count: number.format(counts.hidden) })}</li>
       </ul>
       <p className="exploration-keys__lead">{t("graphCanvas.exploration.save.lead")}</p>

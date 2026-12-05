@@ -42,12 +42,31 @@ export interface HiddenEdge {
   type: string;
 }
 
+/** Zoom and section of the canvas (frame 11: "Zoom und Ausschnitt gehören dazu"). */
+export interface ExplorationCamera {
+  x: number;
+  y: number;
+  ratio: number;
+}
+
 export interface ExplorationView {
   positions?: { id: string; x: number; y: number }[];
   pinned?: string[];
   selected?: string[];
   hidden?: string[];
   hiddenEdges?: HiddenEdge[];
+  camera?: ExplorationCamera;
+}
+
+/** A camera as the server keeps it: finite coordinates and a positive ratio; else none. */
+function cameraOf(value: unknown): ExplorationCamera | undefined {
+  if (!isRecord(value)) return undefined;
+  const { x, y, ratio } = value;
+  if (typeof x !== "number" || typeof y !== "number" || typeof ratio !== "number") return undefined;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(ratio) || ratio <= 0) {
+    return undefined;
+  }
+  return { x, y, ratio };
 }
 
 /** The server's bounds (`crate::explorations`): longer names and more nodes are not kept. */
@@ -143,7 +162,11 @@ export function suggestKeys(
       .sort((a, b) => keyRank(a) - keyRank(b) || a.localeCompare(b));
     const wanted = chosen[label];
     const key =
-      wanted === null ? null : wanted !== undefined && unique.includes(wanted) ? wanted : (unique[0] ?? null);
+      wanted === null
+        ? null
+        : wanted !== undefined && unique.includes(wanted)
+          ? wanted
+          : (unique[0] ?? null);
     out.push({ label, key, unique, nodes: list.length });
   }
   return out;
@@ -168,6 +191,8 @@ export function captureExploration(input: {
   keys: Readonly<Record<string, string | null>>;
   steps: readonly CapturedStep[];
   view: PanelViewState;
+  /** Where the canvas's camera is; null before the first draw. */
+  camera?: { x: number; y: number; ratio: number } | null;
   node: (id: string) => Node | undefined;
   edge: (id: string) => Edge | undefined;
   caption: (node: Node) => string;
@@ -224,6 +249,8 @@ export function captureExploration(input: {
     return [{ from: edge.from, to: edge.to, type: edge.type }];
   });
   if (hiddenEdges.length > 0) view.hiddenEdges = hiddenEdges;
+  const camera = cameraOf(input.camera);
+  if (camera !== undefined) view.camera = camera;
   return { datasourceId: input.datasourceId, keys, nodes: [...refs.values()], steps, view };
 }
 
@@ -270,7 +297,10 @@ export function readExploration(value: unknown): Exploration | null {
     Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : undefined;
   const positions = Array.isArray(view.positions)
     ? view.positions.flatMap((p) =>
-        isRecord(p) && typeof p.id === "string" && typeof p.x === "number" && typeof p.y === "number"
+        isRecord(p) &&
+        typeof p.id === "string" &&
+        typeof p.x === "number" &&
+        typeof p.y === "number"
           ? [{ id: p.id, x: p.x, y: p.y }]
           : [],
       )
@@ -294,6 +324,8 @@ export function readExploration(value: unknown): Exploration | null {
   const hidden = idList(view.hidden);
   if (hidden !== undefined) out.hidden = hidden;
   if (hiddenEdges !== undefined) out.hiddenEdges = hiddenEdges;
+  const camera = cameraOf(view.camera);
+  if (camera !== undefined) out.camera = camera;
   return { datasourceId: value.datasourceId, keys, nodes, steps, view: out };
 }
 
@@ -398,8 +430,24 @@ export function missingCounts(
       goneRefs.some(
         (ref) =>
           ref.label === note.node.label &&
-          (ref.value === undefined ? note.node.value === ref.id : sameValue(note.node.value, ref.value)),
+          (ref.value === undefined
+            ? note.node.value === ref.id
+            : sameValue(note.node.value, ref.value)),
       ),
     ).length,
   };
+}
+
+/**
+ * Whether `node` is the one a note names: by the key the note was written with (its label's key
+ * then), or by the internal id when it was written without one.
+ */
+export function noteMatches(
+  note: { label: string; key?: string | undefined; value: unknown },
+  node: Pick<Node, "id" | "labels" | "properties">,
+): boolean {
+  if (!node.labels.includes(note.label)) return false;
+  if (note.key === undefined) return node.id === String(note.value);
+  const value = keyValue(note.value);
+  return value !== null && sameValue(node.properties[note.key], value);
 }

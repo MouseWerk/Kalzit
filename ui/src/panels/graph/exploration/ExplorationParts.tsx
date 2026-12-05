@@ -30,6 +30,8 @@ import {
 } from "./api";
 import { type Exploration, keyValue, type NodeRef } from "./model";
 import type { ReplayState } from "./useExploration";
+import "../graph.css";
+import "../../../features/dashboards/ui/shared.css";
 import "./exploration.css";
 
 /*
@@ -80,23 +82,32 @@ export function noteNodeOf(
 }
 
 function sameNode(a: NoteNode, b: NoteNode): boolean {
-  return a.label === b.label && (a.key ?? null) === (b.key ?? null) && String(a.value) === String(b.value);
+  return (
+    a.label === b.label &&
+    (a.key ?? null) === (b.key ?? null) &&
+    String(a.value) === String(b.value)
+  );
 }
 
 // ---- the menu ----
 
 export interface ExplorationMenuProps {
   host: ExplorationHost;
-  notes: number;
   onNotes: () => void;
   onSnapshot: () => void;
   onDifference: () => void;
 }
 
 /** "Erkundung" in the panel's toolbar (frame 11): save, save as, link, notes, snapshot, difference. */
-export function ExplorationMenu({ host, notes, onNotes, onSnapshot, onDifference }: ExplorationMenuProps) {
+export function ExplorationMenu({ host, onNotes, onSnapshot, onDifference }: ExplorationMenuProps) {
   const { t } = useI18n();
   const saved = host.analysisId;
+  const notes =
+    useQuery({
+      queryKey: notesKey(host.orgId, saved ?? ""),
+      queryFn: ({ signal }) => fetchNotes(host.orgId, saved as string, signal),
+      enabled: saved !== null,
+    }).data?.length ?? 0;
   const entries: ToolbarMenuEntry[] = [
     {
       kind: "heading",
@@ -117,7 +128,11 @@ export function ExplorationMenu({ host, notes, onNotes, onSnapshot, onDifference
     });
   }
   if (host.saveAs !== undefined && saved !== null) {
-    entries.push({ key: "saveAs", label: t("graphCanvas.exploration.menu.saveAs"), onSelect: host.saveAs });
+    entries.push({
+      key: "saveAs",
+      label: t("graphCanvas.exploration.menu.saveAs"),
+      onSelect: host.saveAs,
+    });
   }
   if (saved !== null) {
     entries.push({ kind: "separator", key: "sep" });
@@ -179,7 +194,12 @@ export interface ExplorationNoticesProps {
 }
 
 /** While the stored steps run, the steps that failed, and the nodes not found again (frames 12, 13). */
-export function ExplorationNotices({ exploration, replay, onCancel, onRetry }: ExplorationNoticesProps) {
+export function ExplorationNotices({
+  exploration,
+  replay,
+  onCancel,
+  onRetry,
+}: ExplorationNoticesProps) {
   const { t, language } = useI18n();
   const number = new Intl.NumberFormat(language);
   const failed = replay.troubles.filter((trouble) => trouble.why === "failed");
@@ -245,7 +265,15 @@ export interface NodeNotesProps {
 }
 
 /** The notes of a node in the node sheet (frames 16, 17): read by everyone, written with the right. */
-export function NodeNotes({ orgId, host, exploration, node, userId, maxChars, focusKey }: NodeNotesProps) {
+export function NodeNotes({
+  orgId,
+  host,
+  exploration,
+  node,
+  userId,
+  maxChars,
+  focusKey,
+}: NodeNotesProps) {
   const { t, language } = useI18n();
   const id = useId();
   const client = useQueryClient();
@@ -258,7 +286,9 @@ export function NodeNotes({ orgId, host, exploration, node, userId, maxChars, fo
   const target = noteNodeOf(exploration, node);
   // Notes deleted a moment ago, still to be brought back (frame 17: 10 seconds).
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const mine = (notes.data ?? []).filter((note) => sameNode(note.node, target) && !hidden.has(note.id));
+  const mine = (notes.data ?? []).filter(
+    (note) => sameNode(note.node, target) && !hidden.has(note.id),
+  );
   const [text, setText] = useState("");
   const [editing, setEditing] = useState<Note | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -542,7 +572,14 @@ export interface SnapshotDialogProps {
 }
 
 /** "Snapshot erstellen" (frame 14): the graph as it is now, kept in Kalzit, for 30 days by default. */
-export function SnapshotDialog({ orgId, analysisId, title, timeRange, view, onClose }: SnapshotDialogProps) {
+export function SnapshotDialog({
+  orgId,
+  analysisId,
+  title,
+  timeRange,
+  view,
+  onClose,
+}: SnapshotDialogProps) {
   const { t, language } = useI18n();
   const client = useQueryClient();
   const formId = useId();
@@ -556,7 +593,12 @@ export function SnapshotDialog({ orgId, analysisId, title, timeRange, view, onCl
   const [error, setError] = useState<string | null>(null);
   const make = useMutation({
     mutationFn: () =>
-      createSnapshot(orgId, analysisId, { title: name.trim(), timeRange, notes: withNotes, view: view() }),
+      createSnapshot(orgId, analysisId, {
+        title: name.trim(),
+        timeRange,
+        notes: withNotes,
+        view: view(),
+      }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: snapshotsKey(orgId, analysisId) });
       showToast({ message: t("graphCanvas.exploration.snapshot.made") });
@@ -573,20 +615,20 @@ export function SnapshotDialog({ orgId, analysisId, title, timeRange, view, onCl
         if (name.trim() !== "" && !make.isPending) make.mutate();
       }}
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            {t("graphCanvas.exploration.cancel")}
-          </Button>
-          <Button type="submit" variant="primary" disabled={name.trim() === "" || make.isPending}>
-            {t("graphCanvas.exploration.snapshot.make")}
-          </Button>
-        </>
+        <Button type="submit" variant="primary" disabled={name.trim() === "" || make.isPending}>
+          {t("graphCanvas.exploration.snapshot.make")}
+        </Button>
       }
     >
       <p className="graph__note">{t("graphCanvas.exploration.snapshot.lead")}</p>
       {error === null ? null : <Notice tone="danger">{error}</Notice>}
       <Field label={t("graphCanvas.exploration.snapshot.name")} id={`${formId}-name`}>
-        <Input value={name} maxLength={200} onChange={(event) => setName(event.currentTarget.value)} data-autofocus />
+        <Input
+          value={name}
+          maxLength={200}
+          onChange={(event) => setName(event.currentTarget.value)}
+          data-autofocus
+        />
       </Field>
       <label className="checkbox">
         <input
@@ -660,7 +702,13 @@ export interface DifferenceDialogProps {
 }
 
 /** "Unterschied zu einem Snapshot…" (frames 5, 11): what is new, gone or changed since one. */
-export function DifferenceDialog({ orgId, analysisId, exploration, nodes, onClose }: DifferenceDialogProps) {
+export function DifferenceDialog({
+  orgId,
+  analysisId,
+  exploration,
+  nodes,
+  onClose,
+}: DifferenceDialogProps) {
   const { t, language } = useI18n();
   const id = useId();
   const list = useQuery({

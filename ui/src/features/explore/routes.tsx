@@ -28,6 +28,7 @@ export interface SavedSearch {
 }
 
 const text = (value: unknown) => (typeof value === "string" && value !== "" ? value : undefined);
+const flag = (value: unknown) => (value === true || value === "true" ? true : undefined);
 
 // The explore area's pages. Nested routes of this area go here too.
 const exploreRoute = createRoute({
@@ -49,11 +50,10 @@ const savedRoute = createRoute({
     folder: text(search.folder),
     q: text(search.q),
     source: text(search.source),
-    mine: search.mine === true || search.mine === "true" ? true : undefined,
+    mine: flag(search.mine),
     ownerTeam: text(search.ownerTeam),
-    templates: search.templates === true || search.templates === "true" ? true : undefined,
-    explorations:
-      search.explorations === true || search.explorations === "true" ? true : undefined,
+    templates: flag(search.templates),
+    explorations: flag(search.explorations),
     sort: search.sort === "title" || search.sort === "opened" ? search.sort : undefined,
   }),
   component: lazyRouteComponent(() => import("../analyses/AnalysesPage"), "AnalysesPage"),

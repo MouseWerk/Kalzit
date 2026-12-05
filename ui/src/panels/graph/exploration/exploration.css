@@ -115,6 +115,7 @@
     display: inline-block;
     min-inline-size: 1ch;
     font-family: var(--font-mono);
+    font-variant-ligatures: none;
     font-weight: var(--font-weight-semibold);
   }
 }

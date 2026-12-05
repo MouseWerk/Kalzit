@@ -35,9 +35,7 @@ export function TemplateKindFilter({
       <Select
         id={id}
         value={kind}
-        onChange={(next) =>
-          onChange(next === "templates" || next === "explorations" ? next : "")
-        }
+        onChange={(next) => onChange(next === "templates" || next === "explorations" ? next : "")}
       >
         <option value="">{t("graphPatterns.saved.kindAll")}</option>
         <option value="templates">{t("graphPatterns.saved.kindTemplates")}</option>

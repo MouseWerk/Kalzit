@@ -110,7 +110,6 @@
   "analyses.list.byYou": "von dir",
   "analyses.list.ownedBy": "gehört Team {team}",
   "analyses.list.teamOnly": "nur Team {team}",
-  "analyses.list.exploration": "Erkundung",
   "analyses.list.explorationContent": "{nodes} Knoten · {steps} Schritte · {notes} Notizen",
   "analyses.list.sourceHidden": "eine Datenquelle, die du nicht siehst",
   "analyses.list.noQueryRight": "kein Abfragerecht für dich",
@@ -251,5 +250,11 @@
   "analyses.leave.text": "„{title}“ hat Änderungen, die noch nicht gespeichert sind. Verwirfst du sie, bleiben nur ausgeführte Abfragen im Explore-Verlauf.",
   "analyses.leave.discard": "Verwerfen",
   "analyses.leave.stay": "Bleiben",
-  "analyses.export.missing": "{count} Panels zeigen eine Auswertung, die du nicht lesen kannst. Diese Panels bleiben in der Datei verknüpft und laufen nur, wo es die Auswertung gibt."
+  "analyses.export.missing": "{count} Panels zeigen eine Auswertung, die du nicht lesen kannst. Diese Panels bleiben in der Datei verknüpft und laufen nur, wo es die Auswertung gibt.",
+  "analyses.save.explorationTitle": "Erkundung speichern",
+  "analyses.saveAs.withNotes": "Notizen mitnehmen ({count})",
+  "analyses.column.kind": "Art",
+  "analyses.kind.analysis": "Auswertung",
+  "analyses.kind.template": "Suchvorlage",
+  "analyses.kind.exploration": "Erkundung"
 }

@@ -110,7 +110,6 @@
   "analyses.list.byYou": "by you",
   "analyses.list.ownedBy": "owned by team {team}",
   "analyses.list.teamOnly": "team {team} only",
-  "analyses.list.exploration": "Exploration",
   "analyses.list.explorationContent": "{nodes} nodes · {steps} steps · {notes} notes",
   "analyses.list.sourceHidden": "a data source hidden from you",
   "analyses.list.noQueryRight": "no query access for you",
@@ -251,5 +250,11 @@
   "analyses.leave.text": "“{title}” has changes that are not saved. If you discard them, only queries you ran stay in the Explore history.",
   "analyses.leave.discard": "Discard",
   "analyses.leave.stay": "Stay",
-  "analyses.export.missing": "{count} panels show an analysis you cannot read. They stay linked in the file and run only where that analysis exists."
+  "analyses.export.missing": "{count} panels show an analysis you cannot read. They stay linked in the file and run only where that analysis exists.",
+  "analyses.save.explorationTitle": "Save exploration",
+  "analyses.saveAs.withNotes": "Take the notes along ({count})",
+  "analyses.column.kind": "Kind",
+  "analyses.kind.analysis": "Analysis",
+  "analyses.kind.template": "Search template",
+  "analyses.kind.exploration": "Exploration"
 }

@@ -48,9 +48,6 @@ export interface AnalysisModel {
   exploration?: Record<string, unknown> | undefined;
 }
 
-/** What a saved analysis is: a plain one, a search template or an exploration. */
-export type AnalysisKind = "analysis" | "template" | "exploration";
-
 export interface AnalysisAccess {
   write: boolean;
   delete: boolean;
@@ -83,9 +80,11 @@ export interface Analysis {
   openedAt: number | null;
   /** A search template's parameters (its own and its patterns'); empty for other analyses. */
   parameters: PatternParameter[];
-  kind: AnalysisKind;
-  /** What an exploration holds; null for other analyses. */
-  exploration: { nodes: number; steps: number; notes: number } | null;
+  /**
+   * What an exploration holds (nodes, steps, notes) as the server sent it; null for other
+   * analyses. Read through ./kind, kept out of this module, which the first page load carries.
+   */
+  exploration: Record<string, unknown> | null;
   /** Absent in list items. */
   model?: AnalysisModel | undefined;
 }
@@ -255,15 +254,7 @@ function parseAnalysis(value: unknown): Analysis | null {
             isRecord(p) && typeof p.name === "string" && typeof p.type === "string",
         )
       : [],
-    kind:
-      value.kind === "exploration" || value.kind === "template" ? value.kind : "analysis",
-    exploration: isRecord(value.exploration)
-      ? {
-          nodes: num(value.exploration.nodes),
-          steps: num(value.exploration.steps),
-          notes: num(value.exploration.notes),
-        }
-      : null,
+    exploration: isRecord(value.exploration) ? value.exploration : null,
     model: value.model === undefined ? undefined : parseAnalysisModel(value.model),
   };
 }
@@ -301,7 +292,7 @@ export interface AnalysisFilter {
   ownerTeamId?: string | undefined;
   /** Only search templates ("Suchvorlagen"). */
   templates?: boolean | undefined;
-  /** true: only explorations ("Erkundungen"); false: none. */
+  /** Only explorations ("Erkundungen"). */
   explorations?: boolean | undefined;
   sort?: AnalysisSort | undefined;
   limit?: number | undefined;
@@ -325,7 +316,7 @@ export async function fetchAnalyses(
   set("createdBy", filter.createdBy);
   set("ownerTeamId", filter.ownerTeamId);
   if (filter.templates === true) params.set("templates", "true");
-  if (filter.explorations !== undefined) params.set("explorations", String(filter.explorations));
+  if (filter.explorations === true) params.set("explorations", "true");
   set("sort", filter.sort);
   set("limit", filter.limit === undefined ? undefined : String(filter.limit));
   set("cursor", filter.cursor);
@@ -355,9 +346,7 @@ export async function fetchCounts(
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(filter)) {
     if (typeof value === "string" && value !== "") params.set(name, value);
-    if (typeof value === "boolean" && (value || name === "explorations")) {
-      params.set(name, String(value));
-    }
+    if (value === true) params.set(name, "true");
   }
   const query = params.toString();
   const path = orgPath(orgId, "analyses", "counts") + (query === "" ? "" : `?${query}`);

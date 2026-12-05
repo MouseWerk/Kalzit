@@ -60,6 +60,26 @@ function describedBy(field: FieldControlProps | null, own: string | undefined): 
   return joined === "" ? undefined : joined;
 }
 
+/**
+ * What a control of the kit carries: the field's wiring, then its own attributes, then the id,
+ * the class (`base` plus its own) and the description joined from both.
+ */
+function controlProps<T extends { "aria-describedby"?: string | undefined }>(
+  field: FieldControlProps | null,
+  rest: T,
+  base: string,
+  className: string | undefined,
+  id: string | undefined,
+) {
+  return {
+    ...field,
+    ...rest,
+    id: controlId(field, id),
+    className: className === undefined ? base : `${base} ${className}`,
+    "aria-describedby": describedBy(field, rest["aria-describedby"]),
+  };
+}
+
 export interface FieldProps {
   label: ReactNode;
   /**
@@ -175,18 +195,8 @@ export interface InputProps extends Without<InputHTMLAttributes<HTMLInputElement
 
 /** A text input in the kit's look; inside a `<Field>` it is labelled and described by it. */
 export function Input({ mono = false, className, id, ref, ...rest }: InputProps) {
-  const field = useFieldControl();
   const base = mono ? "input input--mono" : "input";
-  return (
-    <input
-      ref={ref}
-      {...field}
-      {...rest}
-      id={controlId(field, id)}
-      className={className === undefined ? base : `${base} ${className}`}
-      aria-describedby={describedBy(field, rest["aria-describedby"])}
-    />
-  );
+  return <input ref={ref} {...controlProps(useFieldControl(), rest, base, className, id)} />;
 }
 
 export interface TextareaProps extends Without<TextareaHTMLAttributes<HTMLTextAreaElement>> {
@@ -198,18 +208,8 @@ export interface TextareaProps extends Without<TextareaHTMLAttributes<HTMLTextAr
 
 /** A multi-line text input in the kit's look. */
 export function Textarea({ mono = false, className, id, ref, ...rest }: TextareaProps) {
-  const field = useFieldControl();
   const base = mono ? "input input--mono" : "input";
-  return (
-    <textarea
-      ref={ref}
-      {...field}
-      {...rest}
-      id={controlId(field, id)}
-      className={className === undefined ? base : `${base} ${className}`}
-      aria-describedby={describedBy(field, rest["aria-describedby"])}
-    />
-  );
+  return <textarea ref={ref} {...controlProps(useFieldControl(), rest, base, className, id)} />;
 }
 
 export interface NativeSelectProps extends Without<SelectHTMLAttributes<HTMLSelectElement>> {
@@ -223,15 +223,5 @@ export interface NativeSelectProps extends Without<SelectHTMLAttributes<HTMLSele
  * wanted (a page size); longer or searchable lists use the kit's `Select`.
  */
 export function NativeSelect({ className, id, ref, ...rest }: NativeSelectProps) {
-  const field = useFieldControl();
-  return (
-    <select
-      ref={ref}
-      {...field}
-      {...rest}
-      id={controlId(field, id)}
-      className={className === undefined ? "select" : `select ${className}`}
-      aria-describedby={describedBy(field, rest["aria-describedby"])}
-    />
-  );
+  return <select ref={ref} {...controlProps(useFieldControl(), rest, "select", className, id)} />;
 }

@@ -8,6 +8,7 @@ import { runStoredStep } from "./api";
 import {
   captureExploration,
   type Exploration,
+  type ExplorationCamera,
   type NodeRef,
   readExploration,
   resolveNodes,
@@ -65,6 +66,10 @@ export function useExploration(input: {
   view: () => PanelViewState;
   /** Puts a view back (pins, places, hidden, selection). */
   apply: (state: PanelViewState) => void;
+  /** Where the canvas's camera is now; null before the first draw. */
+  camera: () => ExplorationCamera | null;
+  /** Puts the camera back (zoom and section). */
+  setCamera: (camera: ExplorationCamera) => void;
 }): ExplorationState {
   const { host, explorer, timeRange, model } = input;
   const storedText = host?.stored === undefined ? "" : JSON.stringify(host.stored);
@@ -92,12 +97,14 @@ export function useExploration(input: {
         direction: step.settings.direction,
       })),
       view: input.view(),
+      camera: input.camera(),
       node: (id) => {
         const index = model.index.get(id);
         return index === undefined ? undefined : model.nodes[index];
       },
       edge: (id) => edgeOf(model, id),
-      caption: (node) => ("caption" in node && typeof node.caption === "string" ? node.caption : node.id),
+      caption: (node) =>
+        "caption" in node && typeof node.caption === "string" ? node.caption : node.id,
     }),
   );
   const suggestions = useEffectEvent((chosen?: Readonly<Record<string, string | null>>) =>
@@ -180,6 +187,8 @@ export function useExploration(input: {
     if (stored === null || analysisId === null || explorer === null) return;
     if (explorer.unavailable === "loading" || replayed.current === analysisId) return;
     replayed.current = analysisId;
+    // Saved from this screen: its steps are already drawn, nothing to replay.
+    if (explorer.steps.length > 0) return;
     if (stored.steps.length === 0) {
       setReplay({ done: 0, total: 0, running: false, troubles: [], missing: [], ambiguous: [] });
       setViewPending(true);
@@ -205,10 +214,9 @@ export function useExploration(input: {
       return edge === undefined ? [] : [edge];
     });
     input.apply(viewStateOf(stored, found.ids, edges));
+    if (stored.view.camera !== undefined) input.setCamera(stored.view.camera);
     setReplay((current) =>
-      current === null
-        ? null
-        : { ...current, missing: found.missing, ambiguous: found.ambiguous },
+      current === null ? null : { ...current, missing: found.missing, ambiguous: found.ambiguous },
     );
   });
   useEffect(() => {

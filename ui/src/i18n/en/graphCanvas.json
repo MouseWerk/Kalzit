@@ -718,7 +718,6 @@
   "graphCanvas.exploration.notes.noneAtAll": "No notes.",
   "graphCanvas.exploration.notes.orphans": "Without a node",
   "graphCanvas.exploration.notes.orphansLead": "These notes belong to nodes that are missing right now. They come back when the node is there again.",
-  "graphCanvas.exploration.cancel": "Cancel",
   "graphCanvas.exploration.snapshot.title": "Make a snapshot",
   "graphCanvas.exploration.snapshot.lead": "A snapshot freezes the graph as it is now. No query runs any more; it never changes.",
   "graphCanvas.exploration.snapshot.name": "Name",
@@ -728,7 +727,7 @@
   "graphCanvas.exploration.snapshot.make": "Make the snapshot",
   "graphCanvas.exploration.snapshot.made": "Snapshot made.",
   "graphCanvas.exploration.difference.title": "Difference to a snapshot",
-  "graphCanvas.exploration.difference.lead": "Compares a snapshot of this exploration (A) with the graph now (B), by the nodes' keys.",
+  "graphCanvas.exploration.difference.lead": "Compares a snapshot of this exploration (A) with the graph now (B), by the nodes’ keys.",
   "graphCanvas.exploration.difference.none": "This exploration has no snapshot yet.",
   "graphCanvas.exploration.difference.pick": "Snapshot",
   "graphCanvas.exploration.difference.choose": "Choose a snapshot",
@@ -755,5 +754,5 @@
   "graphCanvas.exploration.save.notStable": "not stable",
   "graphCanvas.exploration.save.uniqueCount": "{count} of {count}",
   "graphCanvas.exploration.save.unstable": "{labels}: no stable key. Internal ids can change when the database is loaded again; then Kalzit does not find these nodes again. Choose a unique property.",
-  "graphCanvas.exploration.save.way": "Filters and the time bar belong to the view and are saved with it; the view's history (undo) is not."
+  "graphCanvas.exploration.save.way": "Filters and the time bar belong to the view and are saved with it; the view’s history (undo) is not."
 }

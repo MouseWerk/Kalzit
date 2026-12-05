@@ -88,6 +88,16 @@ import { type GraphPalette, prefersReducedMotion, readPalette, useThemeVersion }
 import { hierarchyElk, useViewDirection } from "./direction";
 import type { DrawStyle, Emphasis } from "./drawing";
 import { ExplorerBar } from "./ExplorerBar";
+import type {
+  DifferenceDialogProps,
+  ExplorationMenuProps,
+  ExplorationNoticesProps,
+  NodeNotesProps,
+  NotesDialogProps,
+  SnapshotDialogProps,
+} from "./exploration/ExplorationParts";
+import { noteMatches } from "./exploration/model";
+import { useExploration } from "./exploration/useExploration";
 import { type ExportOpen, GraphExport } from "./export/GraphExport";
 import {
   evaluateFilters,
@@ -179,16 +189,6 @@ import {
   visibleAt,
 } from "./view";
 import { MAX_VIEW_IDS, usePanelViewState } from "./viewState";
-import type {
-  DifferenceDialogProps,
-  ExplorationMenuProps,
-  ExplorationNoticesProps,
-  NodeNotesProps,
-  NotesDialogProps,
-  SnapshotDialogProps,
-} from "./exploration/ExplorationParts";
-import { useExploration } from "./exploration/useExploration";
-import { fetchNotes, notesKey } from "./exploration/api";
 import "./graph.css";
 import "../panels.css";
 import { isInsideSelectPopup } from "../../components/Select";
@@ -211,8 +211,7 @@ const TIME_BAR = pieceSource<TimeBarProps>(() =>
  * and difference) load after the panel drew, like the time bar, and only where the page offers
  * an exploration (Explore, a saved analysis's page).
  */
-const EXPLORATION_PIECES = () =>
-  loadArea("graphCanvas").then(() => import("./exploration/pieces"));
+const EXPLORATION_PIECES = () => loadArea("graphCanvas").then(() => import("./exploration/pieces"));
 const EXPLORATION_MENU = pieceSource<ExplorationMenuProps>(() =>
   EXPLORATION_PIECES().then((module) => ({ default: module.ExplorationMenu })),
 );
@@ -1064,12 +1063,12 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
       viewEdits.restore(state);
       setSelection(state.selected.map((id) => `n:${id}`));
     },
-  });
-  const explorationNotes = useQuery({
-    queryKey: notesKey(host.orgId ?? "", explorationHost?.analysisId ?? ""),
-    queryFn: ({ signal }) =>
-      fetchNotes(host.orgId as string, explorationHost?.analysisId as string, signal),
-    enabled: host.orgId !== undefined && (explorationHost?.analysisId ?? null) !== null,
+    camera: () => canvasRef.current?.cameraState() ?? camera.current,
+    setCamera: (saved) => {
+      // Kept for the next renderer too: restoring the view may draw the nodes anew.
+      camera.current = { ...saved, angle: 0 };
+      canvasRef.current?.setCameraState(camera.current);
+    },
   });
 
   const variable =
@@ -2886,20 +2885,6 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
               }
         }
         onCloseGroups={open.size > 0 ? closeGroups : null}
-        exploration={
-          explorationHost === undefined ? undefined : (
-            <LazyPiece
-              source={EXPLORATION_MENU}
-              props={{
-                host: explorationHost,
-                notes: explorationNotes.data?.length ?? 0,
-                onNotes: () => setExplorationDialog("notes"),
-                onSnapshot: () => setExplorationDialog("snapshot"),
-                onDifference: () => setExplorationDialog("difference"),
-              }}
-            />
-          )
-        }
         styleRules={panelStyle.button}
         filters={{
           count: filters.set.filters.length,
@@ -2939,6 +2924,17 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
             disabled={palette === null}
           />
         ) : null}
+        {explorationHost === undefined ? null : (
+          <LazyPiece
+            source={EXPLORATION_MENU}
+            props={{
+              host: explorationHost,
+              onNotes: () => setExplorationDialog("notes"),
+              onSnapshot: () => setExplorationDialog("snapshot"),
+              onDifference: () => setExplorationDialog("difference"),
+            }}
+          />
+        )}
         <GraphExport
           title={title}
           scene={drawn ? () => canvasRef.current?.scene() ?? null : null}
@@ -3535,6 +3531,49 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
           }}
         />
       ) : null}
+      {explorationHost === undefined ||
+      explorationHost.analysisId === null ||
+      explorationDialog === null ? null : explorationDialog === "notes" ? (
+        <LazyPiece
+          source={NOTES_DIALOG}
+          props={{
+            orgId: explorationHost.orgId,
+            analysisId: explorationHost.analysisId,
+            find: (node) => {
+              const found = model.nodes.find((n) => noteMatches(node, n));
+              return found === undefined ? null : found.id;
+            },
+            onJump: (id) => {
+              setExplorationDialog(null);
+              setSelection([`n:${id}`]);
+            },
+            onClose: () => setExplorationDialog(null),
+          }}
+        />
+      ) : explorationDialog === "snapshot" ? (
+        <LazyPiece
+          source={SNAPSHOT_DIALOG}
+          props={{
+            orgId: explorationHost.orgId,
+            analysisId: explorationHost.analysisId,
+            title: explorationHost.title ?? title,
+            timeRange,
+            view: () => ({ ...stateFromEdits(viewEdits.edits, keptSelection) }),
+            onClose: () => setExplorationDialog(null),
+          }}
+        />
+      ) : (
+        <LazyPiece
+          source={DIFFERENCE_DIALOG}
+          props={{
+            orgId: explorationHost.orgId,
+            analysisId: explorationHost.analysisId,
+            exploration: exploration.stored,
+            nodes: model.nodes,
+            onClose: () => setExplorationDialog(null),
+          }}
+        />
+      )}
       {menu === null ? null : (
         <ContextMenu
           {...menuOf(menu)}
