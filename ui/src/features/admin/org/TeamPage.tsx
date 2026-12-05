@@ -4,6 +4,7 @@ import { type FormEvent, useDeferredValue, useId, useState } from "react";
 import { Badge, BadgeItem, BadgeList } from "../../../components/Badge";
 import { Button, buttonClass } from "../../../components/Button";
 import { Card, CardBody, CardGrid } from "../../../components/Card";
+import { Checkbox } from "../../../components/Checkbox";
 import { Field, Input } from "../../../components/Field";
 import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
@@ -489,27 +490,25 @@ export function TeamPage({
                 const held = holdsRole(access, role.id, roles.data);
                 const blocked = !held || (!checked && full);
                 return (
-                  <label key={role.id} className="admin-check">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={blocked}
-                      aria-disabled={changeRoles.isPending}
-                      onChange={() => {
-                        if (changeRoles.isPending) {
-                          return;
-                        }
-                        changeRoles.mutate({
-                          next: checked
-                            ? assigned.filter((id) => id !== role.id)
-                            : [...assigned, role.id],
-                          previous: assigned,
-                          undo: false,
-                        });
-                      }}
-                    />
-                    <span>{roleLabel(t, role.id, roles.data)}</span>
-                  </label>
+                  <Checkbox
+                    key={role.id}
+                    checked={checked}
+                    disabled={blocked}
+                    aria-disabled={changeRoles.isPending}
+                    onChange={() => {
+                      if (changeRoles.isPending) {
+                        return;
+                      }
+                      changeRoles.mutate({
+                        next: checked
+                          ? assigned.filter((id) => id !== role.id)
+                          : [...assigned, role.id],
+                        previous: assigned,
+                        undo: false,
+                      });
+                    }}
+                    label={roleLabel(t, role.id, roles.data)}
+                  />
                 );
               })}
             </div>
