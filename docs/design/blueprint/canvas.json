@@ -337,6 +337,14 @@
       "w": 1440,
       "x": 48640,
       "y": 0
+    },
+    "Jira.dc.html": {
+      "expand": "fill",
+      "h": 16960,
+      "title": "Jira: data source, contact point, annotations",
+      "w": 1440,
+      "x": 50160,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -399,7 +407,8 @@
     "Graph082.dc.html",
     "Graph083.dc.html",
     "Graph084.dc.html",
-    "Access084.dc.html"
+    "Access084.dc.html",
+    "Jira.dc.html"
   ],
   "pages": [],
   "title": "Kalzit Design Blueprint"

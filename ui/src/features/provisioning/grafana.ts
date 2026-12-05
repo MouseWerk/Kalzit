@@ -22,10 +22,22 @@ export interface GrafanaSource {
   variable: boolean;
 }
 
+/** A constant an export for another instance asks for (`__inputs` of type `constant`). */
+export interface GrafanaConstant {
+  name: string;
+  /** How the file names it. */
+  label: string;
+  /** The value the export holds; Grafana asks for it on import. */
+  value: string;
+}
+
 export interface GrafanaFile {
   /** What goes to the server: the file as read. */
   document: unknown;
   title: string;
+  /** The folder Grafana's API answer names (`meta.folderTitle`); empty when it names none. */
+  folderTitle: string;
+  constants: GrafanaConstant[];
   schemaVersion: number | null;
   panels: number;
   rows: number;
@@ -232,10 +244,18 @@ export function readGrafana(source: string): GrafanaFile | GrafanaProblem {
     return "notDashboard";
   }
   const inputs = new Map<string, string>();
+  const constants: GrafanaConstant[] = [];
   for (const input of list(document.__inputs ?? dashboard.__inputs)) {
     const name = text(input.name);
     const label = text(input.label) || text(input.pluginName);
     if (name !== "" && label !== "" && input.type !== "constant") inputs.set(name, label);
+    if (name !== "" && input.type === "constant") {
+      constants.push({
+        name,
+        label: label || name,
+        value: typeof input.value === "string" ? input.value : "",
+      });
+    }
   }
   // Library panels an export for another instance carries (`__elements`): their queries count.
   const library = new Map<string, Record<string, unknown>>();
@@ -309,6 +329,8 @@ export function readGrafana(source: string): GrafanaFile | GrafanaProblem {
   return {
     document,
     title: text(dashboard.title),
+    folderTitle: isRecord(document.meta) ? text(document.meta.folderTitle) : "",
+    constants,
     schemaVersion: typeof version === "number" ? version : null,
     panels: panels.length,
     rows:
@@ -331,6 +353,35 @@ export function withTitle(document: unknown, title: string): unknown {
     return { ...document, dashboard: { ...document.dashboard, title } };
   }
   return { ...document, title };
+}
+
+/**
+ * The file with other values for its constants (`__inputs` of type `constant`), as people may
+ * change them before the import, as Grafana asks for them on its import.
+ */
+export function withConstants(
+  document: unknown,
+  values: Readonly<Record<string, string>>,
+): unknown {
+  if (!isRecord(document)) return document;
+  const fill = (inputs: unknown) =>
+    Array.isArray(inputs)
+      ? inputs.map((input) =>
+          isRecord(input) && input.type === "constant" && typeof input.name === "string"
+            ? { ...input, value: values[input.name.trim()] ?? input.value }
+            : input,
+        )
+      : inputs;
+  if (Array.isArray(document.__inputs)) {
+    return { ...document, __inputs: fill(document.__inputs) };
+  }
+  if (isRecord(document.dashboard) && Array.isArray(document.dashboard.__inputs)) {
+    return {
+      ...document,
+      dashboard: { ...document.dashboard, __inputs: fill(document.dashboard.__inputs) },
+    };
+  }
+  return document;
 }
 
 /** Kalzit's data source kind for a Grafana plugin id; undefined for one the import does not know. */

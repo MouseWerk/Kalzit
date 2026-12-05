@@ -961,7 +961,16 @@ export function PanelCard({
             data-no-image=""
             aria-hidden="true"
             onPointerDown={(event) => startDrag(event, "resize")}
-          />
+          >
+            <svg
+              className="panel-card__resize-ridges"
+              aria-hidden="true"
+              viewBox="0 0 12 12"
+              focusable="false"
+            >
+              <path d="M11 2 2 11M11 5.5 5.5 11M11 9 9 11" />
+            </svg>
+          </div>
         )}
         {inspecting ? (
           <Dialog
