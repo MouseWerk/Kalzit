@@ -131,6 +131,30 @@ describe("server users", () => {
     expect(admin.endedSessions.has("u2")).toBe(true);
   });
 
+  // RG-8: the role changes in the row, with undo; removing takes only the membership.
+  it("changes an account's role in an organization and removes it from there", async () => {
+    const { user, admin } = await openAdmin("/admin/server/users/u2", { isServerAdmin: true });
+    await screen.findByRole("list", { name: "Organizations" });
+    await pickOption(user, screen.getByLabelText("Role in Analytical Engines"), "Admin");
+    expect(await screen.findByText("Role in Analytical Engines changed.")).toBeTruthy();
+    expect(admin.members.find((member) => member.userId === "u2")?.role).toBe("admin");
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(admin.members.find((member) => member.userId === "u2")?.role).toBe("editor"),
+    );
+    await user.click(screen.getByRole("button", { name: "More actions for Analytical Engines" }));
+    await user.click(screen.getByRole("menuitem", { name: "Remove from organization…" }));
+    const dialog = screen.getByRole("dialog", {
+      name: "Remove Grace Hopper from Analytical Engines?",
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    expect(
+      await screen.findByText("Grace Hopper is no longer a member of Analytical Engines."),
+    ).toBeTruthy();
+    expect(admin.members.some((member) => member.userId === "u2")).toBe(false);
+    expect(admin.users.some((account) => account.id === "u2")).toBe(true);
+  });
+
   it("adds an account to an organization directly", async () => {
     const { user, admin, server } = await openAdmin("/admin/server/users/u4", {
       isServerAdmin: true,

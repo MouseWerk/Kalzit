@@ -60,6 +60,33 @@ describe("roles", () => {
     expect(admin.teams[0]?.roles).toEqual(["editor"]);
   });
 
+  // Board Access084, frame 13 (RG-43): who has the role, and moving several at once.
+  it("lists who has a role and moves the selected ones to another role", async () => {
+    const { user, admin } = await openAdmin("/admin/roles/r1", {
+      setup: (state) => {
+        for (const id of ["u2", "u3"]) {
+          const member = state.members.find((candidate) => candidate.userId === id);
+          if (member !== undefined) member.role = "r1";
+        }
+        const team = state.teams[0];
+        if (team !== undefined) team.roles = ["r1"];
+      },
+    });
+    const card = await screen.findByRole("list", { name: "Who has this role" });
+    expect(within(card).getByText("Grace Hopper")).toBeTruthy();
+    expect(within(card).getByText("Analysts")).toBeTruthy();
+    await user.click(within(card).getByRole("checkbox", { name: "Select Alan Turing" }));
+    await user.click(within(card).getByRole("checkbox", { name: "Select Analysts" }));
+    await user.click(screen.getByRole("button", { name: "Change selected…" }));
+    const dialog = screen.getByRole("dialog", { name: "Change the role of 2 selected" });
+    await pickOption(user, within(dialog).getByLabelText("They get this role"), "Viewer");
+    await user.click(within(dialog).getByRole("button", { name: "Change" }));
+    expect(await screen.findByText("Changed: 2.")).toBeTruthy();
+    expect(admin.members.find((member) => member.userId === "u3")?.role).toBe("viewer");
+    expect(admin.members.find((member) => member.userId === "u2")?.role).toBe("r1");
+    expect(admin.teams[0]?.roles).toEqual(["viewer"]);
+  });
+
   it("shows a built-in role read-only, grouped by area with what each permission allows", async () => {
     await openAdmin("/admin/roles/editor");
     expect(await screen.findByRole("heading", { level: 1, name: "Editor" })).toBeTruthy();

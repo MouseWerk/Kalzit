@@ -44,6 +44,7 @@ import { type AdminAccess, allowedWhen, useAdminAccess } from "../sections";
 import { nameMessage } from "../validation";
 import { useRoles } from "./shared";
 import "../admin.css";
+import { RoleHolders } from "./RoleHolders";
 
 const roleRoute = getRouteApi("/_app/admin/roles/$roleId");
 
@@ -122,6 +123,10 @@ export function RoleEditorPage({ roleId }: { roleId: string }) {
       allowed={allowedWhen(access, canRead)}
     >
       {body}
+      {/* Who holds it, with moving several to another role at once (RG-43). */}
+      {role === undefined || isNew || roles.data === undefined ? null : (
+        <RoleHolders role={role} roles={roles.data} access={access} />
+      )}
     </Section>
   );
 }
