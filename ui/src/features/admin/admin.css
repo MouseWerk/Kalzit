@@ -563,6 +563,18 @@
     list-style: none;
   }
 
+  /* "Rechte, die du nicht hast": folded below the held ones, each with "Warum nicht?". */
+  .admin-permission-missing {
+    display: grid;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+    color: var(--text-muted);
+  }
+
+  .admin-permission-missing > summary {
+    cursor: pointer;
+  }
+
   .admin-permission-list__item {
     display: flex;
     flex-wrap: wrap;

@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { openOptions, pickOption } from "../../test/select";
@@ -108,6 +108,20 @@ describe("members", () => {
     expect(admin.members.find((member) => member.userId === "u2")?.role).toBe("editor");
   });
 
+  it("reads the own permissions again after a change of rights", async () => {
+    const { user, server } = await openAdmin("/admin/members");
+    const list = await membersList();
+    const reads = () => sent(server, "GET").filter((path) => path === "/api/orgs/o1").length;
+    const before = reads();
+    await pickOption(
+      user,
+      within(list).getByRole("combobox", { name: "Role of Grace Hopper" }),
+      "viewer",
+    );
+    expect(await screen.findByText("Grace Hopper is now Viewer.")).toBeTruthy();
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  });
+
   it("explains that the last owner cannot be demoted", async () => {
     const { user, admin } = await openAdmin("/admin/members");
     const list = await membersList();
@@ -116,7 +130,10 @@ describe("members", () => {
       within(list).getByRole("combobox", { name: "Role of Ada Lovelace" }),
       "admin",
     );
-    const message = await screen.findByText(
+    // Ada is the signed-in person: her own role asks first.
+    const dialog = screen.getByRole("dialog", { name: "Change your own role" });
+    await user.click(within(dialog).getByRole("button", { name: "Change role" }));
+    const message = await within(dialog).findByText(
       "This is the last owner of the organization. Make another member an owner first; an organization always needs one.",
     );
     expect(message.closest('[role="alert"]')).not.toBeNull();
@@ -142,6 +159,71 @@ describe("members", () => {
       await within(screen.getByRole("dialog")).findByText(/This is the last owner/),
     ).toBeTruthy();
     expect(admin.members).toHaveLength(3);
+  });
+
+  it("asks before changing the own role and says what it may take away", async () => {
+    const { user, admin } = await openAdmin("/admin/members", {
+      setup: (state) => {
+        const grace = state.members.find((member) => member.userId === "u2");
+        if (grace !== undefined) grace.role = "owner";
+      },
+    });
+    const list = await membersList();
+    await pickOption(
+      user,
+      within(list).getByRole("combobox", { name: "Role of Ada Lovelace" }),
+      "admin",
+    );
+    const dialog = screen.getByRole("dialog", { name: "Change your own role" });
+    expect(dialog.textContent).toContain("Change your own role to Admin?");
+    expect(admin.members.find((member) => member.userId === "u1")?.role).toBe("owner");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(admin.members.find((member) => member.userId === "u1")?.role).toBe("owner");
+
+    await pickOption(
+      user,
+      within(list).getByRole("combobox", { name: "Role of Ada Lovelace" }),
+      "admin",
+    );
+    await user.click(screen.getByRole("button", { name: "Change role" }));
+    expect(await screen.findByText("Ada Lovelace is now Admin.")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(admin.members.find((member) => member.userId === "u1")?.role).toBe("admin");
+  });
+
+  it("removing oneself says so in the question", async () => {
+    const { user } = await openAdmin("/admin/members");
+    await membersList();
+    await chooseRemove(user, "Ada Lovelace");
+    const dialog = screen.getByRole("dialog", { name: "Remove member" });
+    expect(dialog.textContent).toContain("Remove yourself from this organization?");
+  });
+
+  it("offers only what the server allows per member", async () => {
+    const { user } = await openAdmin("/admin/members", {
+      setup: (state) => {
+        for (const member of state.members) {
+          member.canChange = member.userId !== "u3";
+          member.canRemove = member.userId === "u2";
+        }
+        const grace = state.members.find((member) => member.userId === "u2");
+        if (grace !== undefined) grace.serverAdmin = true;
+      },
+    });
+    const list = await membersList();
+    // Alan's role holds nothing beyond the caller, but the server says no: text, no menu.
+    expect(within(list).queryByRole("combobox", { name: "Role of Alan Turing" })).toBeNull();
+    expect(within(list).queryByRole("button", { name: "More for Alan Turing" })).toBeNull();
+    // The last owner can be changed but not removed.
+    await user.click(within(list).getByRole("button", { name: "More for Ada Lovelace" }));
+    expect(screen.queryByRole("menuitem", { name: "Remove…" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(within(list).getByRole("button", { name: "More for Grace Hopper" }));
+    expect(screen.getByRole("menuitem", { name: "Remove…" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    // A member who is a server admin keeps full access anyway, said quietly.
+    const badge = within(list).getByText("Server admin");
+    expect(badge.getAttribute("title")).toContain("full access");
   });
 
   it("removes a member after confirming", async () => {

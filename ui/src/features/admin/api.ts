@@ -68,7 +68,7 @@ async function send<T>(
   return expectShape(await request(method, path, body), guard, what);
 }
 
-function query(params: Record<string, string | number | undefined>): string {
+function query(params: Record<string, string | number | boolean | undefined>): string {
   const search = new URLSearchParams();
   for (const [name, value] of Object.entries(params)) {
     if (value !== undefined && value !== "") {
@@ -121,6 +121,14 @@ export interface Member {
   groups?: GroupOrigin[] | undefined;
   /** A role lowered by hand while groups lead in; the groups do not raise it again. */
   lowered?: LoweredRole | undefined;
+  /** The member is a server admin, who keeps full access here anyway; for those who manage members. */
+  serverAdmin?: boolean | undefined;
+  /**
+   * What the caller may do with this member, by the server's own guards (lists, for those who
+   * manage members): change the role, remove them. Absent from older answers.
+   */
+  canChange?: boolean | undefined;
+  canRemove?: boolean | undefined;
 }
 
 /** A group of a sign-in provider that leads someone into an organization or a team. */
@@ -165,6 +173,9 @@ const isMember = shape<Member>({
   joinedBy: (value) => value === undefined || value === null || isString(value),
   groups: optionalGroups,
   lowered: (value) => value === undefined || isLowered(value),
+  serverAdmin: (value) => value === undefined || isBoolean(value),
+  canChange: (value) => value === undefined || isBoolean(value),
+  canRemove: (value) => value === undefined || isBoolean(value),
 });
 
 /** Someone removed by hand while groups still lead them in; they stay out until readmitted. */
@@ -656,8 +667,31 @@ export function updateRole(orgId: string, roleId: string, input: Partial<RoleInp
   return send("PATCH", orgPath(orgId, `/roles/${enc(roleId)}`), input, isRole, "role");
 }
 
-export async function deleteRole(orgId: string, roleId: string) {
-  await request("DELETE", orgPath(orgId, `/roles/${enc(roleId)}`));
+/** Deletes a custom role; with `moveTo` its holders get that role instead. */
+export async function deleteRole(orgId: string, roleId: string, moveTo?: string) {
+  await request("DELETE", orgPath(orgId, `/roles/${enc(roleId)}${query({ moveTo })}`));
+}
+
+/** Who holds a role: people (names with `users:read`), teams and service accounts. */
+export interface RoleHolders {
+  memberCount: number;
+  members: { id: string; name: string }[] | null;
+  teams: { id: string; name: string }[];
+  serviceAccounts: { id: string; name: string }[];
+}
+
+const isNamed = shape<{ id: string; name: string }>({ id: isString, name: isString });
+
+const isRoleHolders = shape<RoleHolders>({
+  memberCount: isNumber,
+  members: (value) => value === null || arrayOf(isNamed)(value),
+  teams: arrayOf(isNamed),
+  serviceAccounts: arrayOf(isNamed),
+});
+
+export async function getRoleHolders(orgId: string, roleId: string): Promise<RoleHolders> {
+  const path = orgPath(orgId, `/roles/${enc(roleId)}/holders`);
+  return expectShape(await request("GET", path), isRoleHolders, "role holders");
 }
 
 // Grants and explain
@@ -735,6 +769,8 @@ export type GrantSource =
   | { kind: "customRole"; roleId: string; roleName: string }
   | { kind: "teamRole"; teamId: string; teamName: string; role: string; roleName: string }
   | { kind: "teamOwner"; teamId: string; teamName: string }
+  /** Server-admin reach; `needed` is false when the membership gives it anyway. */
+  | { kind: "serverAdmin"; needed: boolean }
   | {
       kind: "grant";
       grantId: string;
@@ -755,6 +791,7 @@ const SOURCE_CHECKS: Record<GrantSource["kind"], (value: Record<string, unknown>
     roleName: isString,
   }),
   teamOwner: shape<{ teamId: string; teamName: string }>({ teamId: isString, teamName: isString }),
+  serverAdmin: shape<{ needed: boolean }>({ needed: isBoolean }),
   grant: shape<Omit<Extract<GrantSource, { kind: "grant" }>, "kind">>({
     grantId: isString,
     subjectType: oneOf(...SUBJECT_TYPES),
@@ -778,12 +815,17 @@ export interface Explanation {
   permission: string;
   allowed: boolean;
   sources: GrantSource[];
+  /** When not allowed: the organization's roles that give the permission ("why not"). */
+  givenBy?: { role: string; roleName: string }[] | undefined;
 }
+
+const isRoleRef = shape<{ role: string; roleName: string }>({ role: isString, roleName: isString });
 
 const isExplanation = shape<Explanation>({
   permission: isString,
   allowed: isBoolean,
   sources: arrayOf(isGrantSource),
+  givenBy: (value) => value === undefined || arrayOf(isRoleRef)(value),
 });
 
 export async function explainPermission(
@@ -944,6 +986,8 @@ export interface AuditFilter {
   to?: number | undefined;
   /** Server audit log only: one organization. */
   orgId?: string | undefined;
+  /** Only what was done through server-admin reach (`true`), or only the rest (`false`). */
+  viaServerAdmin?: boolean | undefined;
 }
 
 /** Org audit log, or the server's when `orgId` is null. */
@@ -1083,6 +1127,12 @@ export interface NewUserInput {
   email: string;
   password: string;
   isServerAdmin: boolean;
+  /**
+   * The organization the account joins at once, with `role`; without it the server's rule for new
+   * accounts applies (docs/api/access.md, "Server administration").
+   */
+  orgId?: string | undefined;
+  role?: string | undefined;
 }
 
 export type UserPatch = Partial<{

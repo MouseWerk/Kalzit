@@ -57,6 +57,37 @@ describe("own account", () => {
     expect(server.state.user.orgs.map((org) => org.id)).toEqual(["o1", "o3"]);
   });
 
+  it("names a custom role by its name, never by its id", async () => {
+    await openAdmin("/account", {
+      user: {
+        orgs: [
+          { id: "o1", name: "Analytical Engines", role: "r-7f3a", roleName: "Shift lead" },
+          { id: "o2", name: "Difference Works", role: "viewer" },
+        ],
+      },
+    });
+    const section = await screen.findByRole("region", { name: "Your organizations" });
+    expect(within(section).getByText("Shift lead")).toBeTruthy();
+    expect(within(section).getByText("Viewer")).toBeTruthy();
+    expect(within(section).queryByText("r-7f3a")).toBeNull();
+  });
+
+  it("lists what the member does not hold, each with the roles that would give it", async () => {
+    const { user } = await openAdmin("/account", {
+      permissions: ["dashboards:read", "users:read"],
+    });
+    const summary = await screen.findByText(/^Permissions you do not have \(\d+\)$/);
+    await user.click(summary);
+    const why = screen.getByRole("button", {
+      name: /^Why not\? Why don’t I have this permission\? .*users and teams of this organization access to dashboards/,
+    });
+    await user.click(why);
+    const popover = screen.getByRole("dialog", { name: "Why you do not have this permission" });
+    expect(
+      await within(popover).findByText(/These roles give it: Owner, Admin, Editor\./),
+    ).toBeTruthy();
+  });
+
   it("lists the member's own teams, read-only, and leaves out teams they are not in", async () => {
     await openAdmin("/account", {
       setupServer: (server) => {

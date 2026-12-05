@@ -226,6 +226,17 @@ export function setSessionEndHandler(handler: (() => void) | undefined): void {
   onSessionEnd = handler;
 }
 
+let onRightsChanged: (() => void) | undefined;
+
+/**
+ * What runs after a change of rights the server confirmed (`Kalzit-Rights-Changed`,
+ * docs/api/access.md, "The guards"): the app reads the caller's own permissions again, since the
+ * change may have been to their own role, team or grants.
+ */
+export function setRightsChangedHandler(handler: (() => void) | undefined): void {
+  onRightsChanged = handler;
+}
+
 /** True while a session ends: nothing of it is reported any more. */
 export function isSessionEnding(): boolean {
   return ending !== null;
@@ -377,6 +388,9 @@ async function sendRequest(
     throw new ApiError("network", 0, cause instanceof Error ? cause.message : String(cause));
   }
 
+  if (response.ok && response.headers.get("Kalzit-Rights-Changed") !== null) {
+    onRightsChanged?.();
+  }
   if (response.status === 204) {
     return undefined;
   }

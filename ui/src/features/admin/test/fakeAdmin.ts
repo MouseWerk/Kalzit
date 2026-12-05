@@ -25,6 +25,11 @@ interface WireMember {
   idpManaged?: boolean;
   /** The names of the member's teams. */
   teams?: string[];
+  /** A server admin, who keeps full access anyway. */
+  serverAdmin?: boolean;
+  /** What the caller may do with the member, by the server's guards (lists). */
+  canChange?: boolean;
+  canRemove?: boolean;
 }
 
 interface WireTeamMember {
@@ -91,6 +96,8 @@ interface WireAuditEvent {
   createdAt: number;
   /** The resource's current name, as the list (not the export) sends it. */
   resourceName?: string;
+  /** Done through server-admin reach, without a membership. */
+  viaServerAdmin?: boolean;
 }
 
 interface WireAdminUser {
@@ -227,6 +234,8 @@ interface WireSession {
 type WireExplainSource = Record<string, unknown> & { kind: string };
 
 export interface FakeAdminState {
+  /** Accounts made in the server administration that joined an organization at once. */
+  createdJoins: { userId: string; orgId: string; role: string }[];
   /** What the signed-in member holds in the organization; every permission by default. */
   callerPermissions: Set<string>;
   /** Whether the caller manages access to every resource (from a role or an admin grant). */
@@ -391,6 +400,7 @@ function initialState(server: FakeServer): FakeAdminState {
   const me = server.state.user;
   const orgId = me.orgs[0]?.id ?? null;
   return {
+    createdJoins: [],
     callerPermissions: new Set(ALL_PERMISSIONS),
     managesResources: true,
     endedSessions: new Set(),
@@ -794,6 +804,19 @@ function name(value: unknown, field = "name"): string {
  * Answers an administration route, or undefined when the path is not one of them. Registered in
  * test/fakeServer.ts before its final not_found.
  */
+/** The parts of an organization whose changes change rights, as the server marks them. */
+const RIGHTS_PARTS = new Set(["members", "teams", "roles", "grants"]);
+
+/** A successful change of rights carries `Kalzit-Rights-Changed`, as on the server. */
+function rightsChanged(answer: Response): Response {
+  if (!answer.ok) {
+    return answer;
+  }
+  const headers = new Headers(answer.headers);
+  headers.set("Kalzit-Rights-Changed", "1");
+  return new Response(answer.body, { status: answer.status, headers });
+}
+
 export function handleAdminRoute(
   server: FakeServer,
   rawPath: string,
@@ -828,7 +851,8 @@ export function handleAdminRoute(
     if (!server.state.user.orgs.some((org) => org.id === orgId)) {
       return error(404, "not_found");
     }
-    return handleOrg(server, state, orgId, rest, method, input, url.searchParams);
+    const answer = handleOrg(server, state, orgId, rest, method, input, url.searchParams);
+    return method !== "GET" && RIGHTS_PARTS.has(rest[0] ?? "") ? rightsChanged(answer) : answer;
   } catch (caught) {
     if (caught instanceof Refusal) {
       return error(STATUS[caught.code] ?? 500, caught.code, caught.field, caught.extra);
@@ -1005,7 +1029,7 @@ function handleOrg(
     return teams(server, state, id, sub, subId, method, input, search);
   }
   if (area === "roles") {
-    return roles(state, id, method, input, search);
+    return roles(state, id, sub, method, input, search);
   }
   if (area === "grants") {
     return grants(state, id, method, input, search);
@@ -1020,7 +1044,14 @@ function handleOrg(
       refuse("validation", "resourceType");
     }
     const sources = state.callerPermissions.has(permission) ? state.explain : [];
-    return json(200, { permission, allowed: sources.length > 0, sources });
+    if (sources.length > 0) {
+      return json(200, { permission, allowed: true, sources });
+    }
+    // "Why not": the roles that give it, built-in ones strongest first, then custom ones.
+    const givenBy = state.roles
+      .filter((role) => role.permissions.includes(permission))
+      .map((role) => ({ role: role.id, roleName: role.name }));
+    return json(200, { permission, allowed: false, sources, givenBy });
   }
   if (area === "sign-in" && id === "password-only" && method === "GET") {
     needs(state, "settings:write");
@@ -1073,7 +1104,7 @@ function members(
       refuse("validation", "role");
     }
     if (user !== undefined && state.members.some((member) => member.userId === user.id)) {
-      refuse("conflict", "email");
+      refuse("conflict", "email", { reason: "members.already_member" });
     }
     // No account answers as one that cannot be added directly: the answer does not tell which
     // addresses have an account.
@@ -1117,14 +1148,14 @@ function members(
     }
     holds(state, permissions);
     if (lastOwner && fields.role !== "owner") {
-      refuse("conflict");
+      refuse("conflict", undefined, { reason: "members.last_owner" });
     }
     member.role = String(fields.role);
     return json(200, member);
   }
   if (method === "DELETE") {
     if (lastOwner) {
-      refuse("conflict");
+      refuse("conflict", undefined, { reason: "members.last_owner" });
     }
     state.members = state.members.filter((candidate) => candidate !== member);
     return noContent();
@@ -1422,6 +1453,7 @@ function description(value: unknown): string {
 function roles(
   state: FakeAdminState,
   id: string | undefined,
+  sub: string | undefined,
   method: string,
   input: unknown,
   search: URLSearchParams,
@@ -1453,6 +1485,20 @@ function roles(
   if (role === undefined) {
     refuse("not_found");
   }
+  if (sub === "holders" && method === "GET") {
+    needs(state, "roles:read");
+    const people = state.members.filter((member) => member.role === role.id);
+    return json(200, {
+      memberCount: people.length,
+      members: state.callerPermissions.has("users:read")
+        ? people.map((member) => ({ id: member.userId, name: member.name }))
+        : null,
+      teams: state.teams
+        .filter((team) => team.roles.includes(role.id))
+        .map((team) => ({ id: team.id, name: team.name })),
+      serviceAccounts: [],
+    });
+  }
   if (role.builtin) {
     refuse("forbidden");
   }
@@ -1471,6 +1517,23 @@ function roles(
     return json(200, role);
   }
   if (method === "DELETE") {
+    params(search, ["moveTo"]);
+    const moveTo = search.get("moveTo");
+    if (moveTo !== null) {
+      const target = state.roles.find((candidate) => candidate.id === moveTo);
+      if (target === undefined || target === role) {
+        refuse("validation", "moveTo");
+      }
+      holds(state, target.permissions);
+      for (const member of state.members) {
+        if (member.role === role.id) member.role = target.id;
+      }
+      for (const team of state.teams) {
+        if (team.roles.includes(role.id)) {
+          team.roles = [...new Set(team.roles.map((key) => (key === role.id ? target.id : key)))];
+        }
+      }
+    }
     if (state.members.some((member) => member.role === role.id)) {
       refuse("conflict");
     }
@@ -1750,6 +1813,7 @@ function audit(
     "resourceId",
     "from",
     "to",
+    "viaServerAdmin",
     ...(server ? ["orgId"] : []),
     ...PAGING,
   ]);
@@ -1772,8 +1836,13 @@ function audit(
   const actor = search.get("actor");
   const action = search.get("action");
   const orgId = search.get("orgId");
+  const via = search.get("viaServerAdmin");
+  if (via !== null && via !== "true" && via !== "false") {
+    refuse("validation", "viaServerAdmin");
+  }
   const matching = events.filter(
     (event) =>
+      (via === null || (event.viaServerAdmin === true) === (via === "true")) &&
       (actor === null || event.actorUserId === actor) &&
       (action === null || event.action.startsWith(action)) &&
       (orgId === null || event.orgId === orgId) &&
@@ -1892,7 +1961,16 @@ function handleServerAdmin(
       }
     }
     if (id === undefined && method === "POST") {
-      const fields = body(input, ["name", "email", "password"], ["isServerAdmin"]);
+      const fields = body(input, ["name", "email", "password"], ["isServerAdmin", "orgId", "role"]);
+      if (fields.role !== undefined && fields.orgId === undefined) {
+        refuse("validation", "orgId");
+      }
+      if (fields.orgId !== undefined && !state.orgs.some((org) => org.id === fields.orgId)) {
+        refuse("validation", "orgId");
+      }
+      if (fields.role === "owner") {
+        refuse("validation", "role");
+      }
       const email = String(fields.email).trim().toLowerCase();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
         refuse("validation", "email");
@@ -1912,6 +1990,13 @@ function handleServerAdmin(
         createdAt: T0 + 20 * DAY,
       };
       state.users.push(user);
+      if (fields.orgId !== undefined) {
+        state.createdJoins.push({
+          userId: user.id,
+          orgId: String(fields.orgId),
+          role: String(fields.role ?? "viewer"),
+        });
+      }
       return json(201, user);
     }
     const user = state.users.find((candidate) => candidate.id === id);

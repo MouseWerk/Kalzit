@@ -8,7 +8,7 @@ use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::support::{Actor, audit, clean_text, conflict, is_unique_violation};
+use super::support::{Actor, QueryParams, audit, clean_text, conflict, is_unique_violation};
 use super::table::{RouteDef, route};
 use crate::app::AppState;
 use crate::authz::{
@@ -31,6 +31,7 @@ pub fn routes() -> Vec<RouteDef> {
         route(Method::POST, "/orgs/{orgId}/roles", Org(RolesWrite), create).changes_rights().rights(),
         route(Method::PATCH, "/orgs/{orgId}/roles/{roleId}", Org(RolesWrite), update).changes_rights().rights(),
         route(Method::DELETE, "/orgs/{orgId}/roles/{roleId}", Org(RolesWrite), delete).changes_rights().rights(),
+        route(Method::GET, "/orgs/{orgId}/roles/{roleId}/holders", Org(RolesRead), holders),
     ]
 }
 
@@ -276,24 +277,124 @@ async fn update(
     Ok(Json(role))
 }
 
+/// Who holds a role: members (people), teams and service accounts (RG-43). Names of people only
+/// for those who may read the members (`users:read`); the others get the counts.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Holders {
+    member_count: i64,
+    members: Option<Vec<Holder>>,
+    teams: Vec<Holder>,
+    service_accounts: Vec<Holder>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+struct Holder {
+    id: String,
+    name: String,
+}
+
+async fn holders(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<OrgCtx>,
+    Path((_, role_id)): Path<(String, String)>,
+) -> ApiResult<Json<Holders>> {
+    if BuiltinRole::parse(&role_id).is_none() {
+        let mut conn = state.db.acquire().await?;
+        custom_role(&mut conn, &ctx.org_id, &role_id).await?;
+    }
+    let people: Vec<Holder> = sqlx::query_as(
+        "SELECT u.id, u.name FROM org_members m JOIN users u ON u.id = m.user_id \
+         WHERE m.org_id = $1 AND m.role = $2 AND u.service_account = 0 ORDER BY u.name, u.id",
+    )
+    .bind(&ctx.org_id)
+    .bind(&role_id)
+    .fetch_all(&state.db)
+    .await?;
+    let teams: Vec<Holder> = sqlx::query_as(
+        "SELECT t.id, t.name FROM team_roles r JOIN teams t ON t.id = r.team_id \
+         WHERE t.org_id = $1 AND r.role = $2 ORDER BY t.name, t.id",
+    )
+    .bind(&ctx.org_id)
+    .bind(&role_id)
+    .fetch_all(&state.db)
+    .await?;
+    let service_accounts: Vec<Holder> = sqlx::query_as(
+        "SELECT u.id, u.name FROM org_members m JOIN users u ON u.id = m.user_id \
+         WHERE m.org_id = $1 AND m.role = $2 AND u.service_account = 1 ORDER BY u.name, u.id",
+    )
+    .bind(&ctx.org_id)
+    .bind(&role_id)
+    .fetch_all(&state.db)
+    .await?;
+    let member_count = i64::try_from(people.len()).unwrap_or(i64::MAX);
+    let members = ctx.permissions.contains(&Permission::UsersRead).then_some(people);
+    Ok(Json(Holders { member_count, members, teams, service_accounts }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DeleteQuery {
+    /// The role its holders (members, service accounts, teams) get instead; without it a role
+    /// that members still hold is refused.
+    move_to: Option<String>,
+}
+
 async fn delete(
     State(state): State<AppState>,
     Extension(ctx): Extension<OrgCtx>,
     Extension(info): Extension<RequestInfo>,
     Path((_, role_id)): Path<(String, String)>,
+    QueryParams(q): QueryParams<DeleteQuery>,
 ) -> ApiResult<StatusCode> {
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
     let current = custom_role(&mut tx, &ctx.org_id, &role_id).await?;
     ensure_holds(&ctx.permissions, &current.permissions)?;
-    // Members whose org role this is would be left with no role; they get another one first.
+    // The role the holders move to: one the caller may give (they hold all of it), never the role
+    // itself. Owners are made by owners only, which `ensure_holds` keeps (`org:delete`).
+    let target = match q.move_to.as_deref() {
+        None => None,
+        Some(key) if key == role_id => {
+            return Err(ApiError::validation("move the holders to another role").with_field("moveTo"));
+        }
+        Some(key) => {
+            let role = lock_role(&mut tx, &ctx.org_id, key)
+                .await?
+                .ok_or_else(|| ApiError::validation("no such role").with_field("moveTo"))?;
+            ensure_holds(&ctx.permissions, &role.permissions)?;
+            Some(role)
+        }
+    };
+    // Members whose org role this is would be left with no role; they get another one first, or
+    // the one named in `moveTo`.
     let (holders,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM org_members WHERE org_id = $1 AND role = $2")
         .bind(&ctx.org_id)
         .bind(&role_id)
         .fetch_one(&mut *tx)
         .await?;
-    if holders > 0 {
+    if holders > 0 && target.is_none() {
         return Err(conflict("members still have this role; give them another role first"));
+    }
+    if let Some(target) = &target {
+        sqlx::query("UPDATE org_members SET role = $1 WHERE org_id = $2 AND role = $3")
+            .bind(&target.key)
+            .bind(&ctx.org_id)
+            .bind(&role_id)
+            .execute(&mut *tx)
+            .await?;
+        // A team that had both keeps the target once.
+        sqlx::query(
+            "INSERT INTO team_roles (team_id, role) SELECT r.team_id, $1 FROM team_roles r \
+             JOIN teams t ON t.id = r.team_id WHERE t.org_id = $2 AND r.role = $3 \
+             AND NOT EXISTS (SELECT 1 FROM team_roles o WHERE o.team_id = r.team_id AND o.role = $1)",
+        )
+        .bind(&target.key)
+        .bind(&ctx.org_id)
+        .bind(&role_id)
+        .execute(&mut *tx)
+        .await?;
     }
     sqlx::query("DELETE FROM team_roles WHERE role = $1 AND team_id IN (SELECT id FROM teams WHERE org_id = $2)")
         .bind(&role_id)
@@ -311,7 +412,11 @@ async fn delete(
         .execute(&mut *tx)
         .await?;
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: state.clock.now_ms() };
-    audit(&mut tx, &actor, Some(&ctx.org_id), "role.deleted", ("role", &role_id), json!({ "roleId": role_id })).await?;
+    let summary = match &target {
+        Some(target) => json!({ "roleId": role_id, "movedTo": target.key, "members": holders }),
+        None => json!({ "roleId": role_id }),
+    };
+    audit(&mut tx, &actor, Some(&ctx.org_id), "role.deleted", ("role", &role_id), summary).await?;
     crate::db::commit(tx).await?;
     Ok(StatusCode::NO_CONTENT)
 }

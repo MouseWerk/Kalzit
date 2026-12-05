@@ -11,6 +11,7 @@ import {
   trimWhitespace,
   validateSetup,
 } from "../../../auth/validation";
+import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
 import { Field, Input } from "../../../components/Field";
 import { Notice as KitNotice } from "../../../components/Notice";
@@ -24,6 +25,7 @@ import {
   type AdminUser,
   adminKeys,
   createUser,
+  listOrgs,
   listUsers,
   USER_FILTERS,
   USER_SORTS,
@@ -40,7 +42,8 @@ import { NameDialog } from "../components/NameDialog";
 import { Notice, setFlash, useNotice } from "../components/Notice";
 import { useRowKeys } from "../components/rows";
 import { LoadState, Section } from "../components/Section";
-import { errorText, LOCK_ERRORS, SERVER_ADMIN_ERRORS } from "../errors";
+import { errorText } from "../errors";
+import { LOCK_ERRORS, SERVER_ADMIN_ERRORS } from "../errorTexts";
 import { allowedWhen, useAdminAccess } from "../sections";
 import { fetchSignInOverview, ssoKeys } from "../sso/api";
 import { newPasswordMessage } from "../validation";
@@ -231,6 +234,7 @@ export function UsersPage() {
                   {user.id === me.id ? (
                     <span className="admin-row__meta"> {t("admin.users.you")}</span>
                   ) : null}
+                  {user.disabled ? <Badge>{t("admin.users.lockedLabel")}</Badge> : null}
                 </span>
                 <span className="admin-row__meta">{user.email}</span>
                 <span className="admin-row__meta">
@@ -299,7 +303,12 @@ export function UsersPage() {
                           setConfirming({ kind: "lock", user });
                           return;
                         }
-                        update.mutate({ user, patch: { disabled: false }, undo: null });
+                        // Unlocking has an undo like every other instant change (RG-16).
+                        update.mutate({
+                          user,
+                          patch: { disabled: false },
+                          undo: { disabled: true },
+                        });
                       }}
                     />
                     <span aria-hidden="true">{t("admin.users.lockedLabel")}</span>
@@ -446,6 +455,13 @@ function CreateUserDialog({
   const { t } = useI18n();
   const [values, setValues] = useState({ name: "", email: "", password: "" });
   const [isServerAdmin, setIsServerAdmin] = useState(false);
+  // The organization the account joins at once, and its role there (RG-8).
+  const [orgId, setOrgId] = useState("");
+  const [role, setRole] = useState("viewer");
+  const orgs = useQuery({
+    queryKey: ["admin", "orgs", "all"],
+    queryFn: () => listOrgs(undefined, 200),
+  });
   const [errors, setErrors] = useState<FieldErrors<NewUserField>>({});
   const refs = {
     name: useRef<HTMLInputElement>(null),
@@ -459,6 +475,7 @@ function CreateUserDialog({
         email: trimWhitespace(values.email),
         password: values.password,
         isServerAdmin,
+        ...(orgId === "" ? {} : { orgId, role }),
       }),
     onSuccess: (created) => onCreated(created.name),
     onError: (error) => {
@@ -565,6 +582,27 @@ function CreateUserDialog({
         />
         <span>{t("admin.users.serverAdmin")}</span>
       </label>
+      <Field label={t("admin.users.createOrg")} hint={t("admin.users.createOrgHint")}>
+        <Select value={orgId} onChange={setOrgId}>
+          <option value="">{t("admin.users.createNoOrg")}</option>
+          {(orgs.data?.items ?? []).map((org) => (
+            <option key={org.id} value={org.id}>
+              {org.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {orgId === "" ? null : (
+        <Field label={t("admin.users.createRole")}>
+          <Select value={role} onChange={setRole}>
+            {(["viewer", "editor", "admin"] as const).map((key) => (
+              <option key={key} value={key}>
+                {t(`admin.role.${key}`)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
       {create.error === null ||
       fieldFromServer(NEW_USER_FIELDS, create.error) !== undefined ||
       conflictField(create.error) !== undefined ? null : (

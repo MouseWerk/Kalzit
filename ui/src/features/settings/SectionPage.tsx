@@ -61,6 +61,11 @@ const REGISTRATION_SECTION = pieceSource<NoProps>(() =>
     .then(() => import("./RegistrationSection"))
     .then((m) => ({ default: m.RegistrationSection })),
 );
+const ACCOUNT_RULES_SECTION = pieceSource<NoProps>(() =>
+  loadArea("serverAdmin")
+    .then(() => import("./AccountRulesSection"))
+    .then((m) => ({ default: m.AccountRulesSection })),
+);
 const MAP_SECTION = pieceSource<NoProps>(() =>
   loadArea("map")
     .then(() => import("./MapSection"))
@@ -259,6 +264,8 @@ function SectionBody({ section }: { section: SectionDef }) {
       return <LazySection source={CORS_SECTION} />;
     case "registration":
       return <LazySection source={REGISTRATION_SECTION} />;
+    case "accountRules":
+      return <LazySection source={ACCOUNT_RULES_SECTION} />;
     case "backups":
       return <LazySection source={BACKUPS_SECTION} />;
     case "map":

@@ -741,3 +741,82 @@ async fn a_server_admin_who_is_a_weak_member_gets_the_reach() {
     assert_eq!(t.count(&org, "org.server_admin_access").await, opened + 1);
     t.finish().await;
 }
+
+/// New accounts made in the server administration join the organization the admin picks, else
+/// the server's rule for new accounts (RG-8, RG-38); the members list says per row what the caller
+/// may do (RG-18).
+#[tokio::test]
+async fn new_accounts_join_the_picked_or_the_default_organization() {
+    let t = TestApp::new().await;
+    let (admin, org) = t.setup().await;
+    let members = format!("/api/orgs/{org}/members");
+    let role_of = |body: &Value, id: &str| {
+        body["items"].as_array().unwrap().iter().find(|m| m["userId"] == id).map(|m| m["role"].clone())
+    };
+
+    // Picked: the organization and role given here, as a server admin's add.
+    let body =
+        json!({ "name": "Ada", "email": "ada@example.de", "password": PASSWORD, "orgId": org, "role": "editor" });
+    let r = t.post("/api/admin/users", body, &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let ada = r.body["id"].as_str().unwrap().to_string();
+    let list = t.get(&members, &admin).await;
+    assert_eq!(role_of(&list.body, &ada), Some(json!("editor")));
+    let row = list.body["items"].as_array().unwrap().iter().find(|m| m["userId"] == ada.as_str()).unwrap().clone();
+    assert_eq!(row["joinedBy"], "server_admin");
+    assert_eq!((row["canChange"].as_bool(), row["canRemove"].as_bool()), (Some(true), Some(true)));
+    // The last owner can be changed by an owner, but not removed.
+    let me =
+        list.body["items"].as_array().unwrap().iter().find(|m| m["userId"] == admin.user_id.as_str()).unwrap().clone();
+    assert_eq!((me["canChange"].as_bool(), me["canRemove"].as_bool()), (Some(true), Some(false)));
+    assert!(t.count(&org, "member.added").await >= 1);
+
+    // Owners are made by owners; a role needs an organization; an unknown organization is refused.
+    for (body, field) in [
+        (json!({ "name": "B", "email": "b@example.de", "password": PASSWORD, "orgId": org, "role": "owner" }), "role"),
+        (json!({ "name": "B", "email": "b@example.de", "password": PASSWORD, "role": "viewer" }), "orgId"),
+        (json!({ "name": "B", "email": "b@example.de", "password": PASSWORD, "orgId": "nope" }), "orgId"),
+    ] {
+        let r = t.post("/api/admin/users", body, &admin).await;
+        assert_eq!((r.status, r.body["error"]["field"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some(field)));
+    }
+
+    // Without a pick, the rule for new accounts places them, as viewer or editor.
+    let set = |key: &'static str, value: Value| {
+        let t = &t;
+        let admin = &admin;
+        async move {
+            let current = t.get("/api/admin/settings", admin).await;
+            let version =
+                current.body["items"].as_array().unwrap().iter().find(|s| s["key"] == key).unwrap()["version"]
+                    .as_i64()
+                    .unwrap();
+            let r = t
+                .patch(&format!("/api/admin/settings/{key}"), json!({ "value": value, "version": version }), admin)
+                .await;
+            assert_eq!(r.status, StatusCode::OK, "{key}: {}", r.body);
+        }
+    };
+    let r = t
+        .post("/api/admin/users", json!({ "name": "Cem", "email": "cem@example.de", "password": PASSWORD }), &admin)
+        .await;
+    let cem = r.body["id"].as_str().unwrap().to_string();
+    assert_eq!(role_of(&t.get(&members, &admin).await.body, &cem), None, "no rule, no organization");
+    set("accounts.default_org", json!(org)).await;
+    set("accounts.default_role", json!("editor")).await;
+    let r = t
+        .post("/api/admin/users", json!({ "name": "Dana", "email": "dana@example.de", "password": PASSWORD }), &admin)
+        .await;
+    let dana = r.body["id"].as_str().unwrap().to_string();
+    assert_eq!(role_of(&t.get(&members, &admin).await.body, &dana), Some(json!("editor")));
+    let r =
+        t.patch("/api/admin/settings/accounts.default_role", json!({ "value": "admin", "version": 1 }), &admin).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    // The rule's organization gone: the account is still made, in no organization.
+    set("accounts.default_org", json!("0000-gone")).await;
+    let r = t
+        .post("/api/admin/users", json!({ "name": "Eli", "email": "eli@example.de", "password": PASSWORD }), &admin)
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    t.finish().await;
+}

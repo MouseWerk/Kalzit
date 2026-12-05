@@ -23,7 +23,7 @@ use crate::shapes::Page;
 pub fn routes() -> Vec<RouteDef> {
     vec![
         route(Method::GET, "/admin/users", Access::ServerAdmin, list),
-        route(Method::POST, "/admin/users", Access::ServerAdmin, create),
+        route(Method::POST, "/admin/users", Access::ServerAdmin, create).changes_rights(),
         route(Method::GET, "/admin/users/{userId}", Access::ServerAdmin, get_one),
         route(Method::PATCH, "/admin/users/{userId}", Access::ServerAdmin, update).changes_rights(),
         route(Method::GET, "/admin/users/{userId}/sessions", Access::ServerAdmin, list_sessions),
@@ -388,6 +388,59 @@ struct CreateRequest {
     password: String,
     #[serde(default)]
     is_server_admin: bool,
+    /// The organization the account joins at once, with `role`; without it the server's rule for
+    /// new accounts applies (`accounts.default_org`, RG-38).
+    #[serde(default)]
+    org_id: Option<String>,
+    #[serde(default)]
+    role: Option<String>,
+}
+
+/// Where a new account made here should join, read before the transaction (settings come from
+/// the pool): the organization and role the server admin picked (`true`), else the server's rule
+/// for new accounts (`accounts.default_org` and `accounts.default_role`, `false`), else nowhere.
+async fn wanted_join(state: &AppState, req: &CreateRequest) -> ApiResult<Option<(String, String, bool)>> {
+    Ok(match (&req.org_id, &req.role) {
+        (Some(org), role) => Some((org.clone(), role.clone().unwrap_or_else(|| "viewer".to_string()), true)),
+        (None, Some(_)) => return Err(ApiError::validation("a role needs an organization").with_field("orgId")),
+        (None, None) => {
+            let org = crate::settings::get(state, "accounts.default_org").await?;
+            let org = org.as_str().unwrap_or_default().trim().to_string();
+            if org.is_empty() {
+                return Ok(None);
+            }
+            let role = crate::settings::get(state, "accounts.default_role").await?;
+            Some((org, role.as_str().unwrap_or("viewer").to_string(), false))
+        }
+    })
+}
+
+/// Checks the join `wanted_join` found, inside the transaction that makes the account. A picked
+/// organization that does not exist or rests in the trash is a field error; the rule's
+/// organization gone is skipped (the account is still made).
+async fn joins_on_create(
+    defaults: &crate::orgs::Defaults,
+    conn: &mut sqlx::AnyConnection,
+    wanted: Option<(String, String, bool)>,
+) -> ApiResult<Option<(String, crate::authz::RoleInfo)>> {
+    let Some((org_id, role, picked)) = wanted else { return Ok(None) };
+    let live: Option<(String,)> = sqlx::query_as("SELECT id FROM orgs WHERE id = $1 AND deleted_at IS NULL")
+        .bind(&org_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    if live.is_none() {
+        return if picked { Err(ApiError::validation("no such organization").with_field("orgId")) } else { Ok(None) };
+    }
+    crate::authz::lock_org(conn, &org_id).await?;
+    let role = crate::authz::lock_role(conn, &org_id, &role)
+        .await?
+        .ok_or_else(|| ApiError::validation("no such role").with_field("role"))?;
+    // Owners are made by owners, in Members.
+    if role.key == crate::authz::BuiltinRole::Owner.as_str() {
+        return Err(ApiError::validation("a new account cannot start as owner").with_field("role"));
+    }
+    crate::orgs::ensure_room_with(defaults, conn, &org_id, crate::orgs::Quota::Members, 1).await?;
+    Ok(Some((org_id, role)))
 }
 
 /// Audit actions of giving and taking the server-admin flag (docs/api/access.md, "Server
@@ -412,6 +465,8 @@ async fn create(
     if req.is_server_admin {
         crate::auth::server_admin::require_fresh_for(&state, &admin.id, &headers, &info).await?;
     }
+    let wanted = wanted_join(&state, &req).await?;
+    let defaults = crate::orgs::Defaults::load(&state).await?;
     let hash = password::hash(req.password).await?;
 
     let id = super::new_id();
@@ -439,6 +494,21 @@ async fn create(
     let actor = Actor { user_id: &admin.id, info: &info, at_ms: now };
     let summary = json!({ "userId": id, "isServerAdmin": req.is_server_admin });
     audit(&mut tx, &actor, None, "user.created", ("user", &id), summary).await?;
+    // A server admin's add, not the person's own consent: the organization's sign-in rules apply
+    // on entering it (`joined_by = 'server_admin'`, as for adding in Members).
+    if let Some((org_id, role)) = joins_on_create(&defaults, &mut tx, wanted).await? {
+        sqlx::query(
+            "INSERT INTO org_members (org_id, user_id, role, created_at, joined_by) VALUES ($1, $2, $3, $4, 'server_admin')",
+        )
+        .bind(&org_id)
+        .bind(&id)
+        .bind(&role.key)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+        let summary = json!({ "userId": id, "role": role.key, "viaServerAdmin": true });
+        audit(&mut tx, &actor, Some(&org_id), "member.added", ("user", &id), summary).await?;
+    }
     if req.is_server_admin {
         audit(&mut tx, &actor, None, SERVER_ADMIN_GRANTED, ("user", &id), json!({ "userId": id })).await?;
     }

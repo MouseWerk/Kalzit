@@ -1405,6 +1405,20 @@ pub const REGISTRY: &[SettingDef] = &[
         description: "Days a deleted organization stays in the trash, where a server admin can restore it, before it is removed with everything in it.",
     },
     SettingDef {
+        key: "accounts.default_org",
+        scope: Scope::Server,
+        default: || json!(""),
+        ui_editable: true,
+        description: "The id of the organization every new account joins when no other rule places it (an invitation, a group mapping, self-registration); empty for none.",
+    },
+    SettingDef {
+        key: "accounts.default_role",
+        scope: Scope::Server,
+        default: || json!("viewer"),
+        ui_editable: true,
+        description: "The role new accounts get in that organization: viewer or editor, never more.",
+    },
+    SettingDef {
         key: "quotas.members",
         scope: Scope::Server,
         default: || json!(0),
@@ -1779,6 +1793,8 @@ fn rule(key: &str) -> Option<Rule> {
         "registration.default_org" => Rule::Text { max_chars: 64, multiline: false, required: false },
         // Never above editor: a stranger with an address never becomes an admin by registering.
         "registration.default_role" => Rule::OneOf(&["viewer", "editor"]),
+        "accounts.default_org" => Rule::Text { max_chars: 64, multiline: false, required: false },
+        "accounts.default_role" => Rule::OneOf(&["viewer", "editor"]),
         "registration.max_per_ip_hour" => Rule::Int { min: 1, max: 1_000 },
         "registration.max_per_email_day" => Rule::Int { min: 1, max: 100 },
         "registration.max_per_server_day" => Rule::Int { min: 1, max: 100_000 },

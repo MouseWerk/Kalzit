@@ -1,12 +1,14 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Badge } from "../../../components/Badge";
 import { Button, buttonClass } from "../../../components/Button";
+import { Field } from "../../../components/Field";
 import { List, Row } from "../../../components/List";
+import { Select } from "../../../components/Select";
 import { useI18n } from "../../../i18n/i18n";
 import { isLocked, ManagedBadge, useManagedOf } from "../../provisioning/Managed";
-import { adminKeys, deleteRole, MAX_CUSTOM_ROLES, type Role } from "../api";
+import { adminKeys, deleteRole, getRoleHolders, MAX_CUSTOM_ROLES, type Role } from "../api";
 import { holdsAll, roleLabel } from "../catalog";
 import { ConfirmDialog } from "../components/Dialog";
 import { Notice, useNotice } from "../components/Notice";
@@ -27,6 +29,13 @@ export function RolesPage() {
   const roles = useRoles(access.orgId, canRead);
   const notice = useNotice();
   const [deleting, setDeleting] = useState<Role | null>(null);
+  // Who still holds the role being deleted, and the role they move to (RG-43).
+  const holders = useQuery({
+    queryKey: [...adminKeys.org(orgId), "role-holders", deleting?.id ?? ""],
+    queryFn: () => getRoleHolders(orgId, deleting?.id ?? ""),
+    enabled: deleting !== null,
+  });
+  const [moveTo, setMoveTo] = useState("viewer");
   const list = roles.data ?? [];
   const atLimit = list.filter((role) => !role.builtin).length >= MAX_CUSTOM_ROLES;
   const keys = useRowKeys(list.length);
@@ -34,13 +43,18 @@ export function RolesPage() {
   const managed = useManagedOf("role");
 
   const remove = useMutation({
-    mutationFn: (role: Role) => deleteRole(orgId, role.id),
-    onSuccess: async (_, role) => {
+    mutationFn: (input: { role: Role; moveTo: string | undefined }) =>
+      deleteRole(orgId, input.role.id, input.moveTo),
+    onSuccess: async (_, { role }) => {
       setDeleting(null);
       await queryClient.invalidateQueries({ queryKey: adminKeys.org(orgId) });
       notice.show({ message: t("admin.roles.deleted", { name: role.name }) });
     },
   });
+
+  const held =
+    holders.data !== undefined &&
+    holders.data.memberCount + holders.data.teams.length + holders.data.serviceAccounts.length > 0;
 
   return (
     <Section
@@ -97,6 +111,7 @@ export function RolesPage() {
                       aria-label={t("admin.roles.deleteNamed", { name: role.name })}
                       onClick={() => {
                         remove.reset();
+                        setMoveTo("viewer");
                         setDeleting(role);
                       }}
                     >
@@ -120,13 +135,47 @@ export function RolesPage() {
             : errorText(t, remove.error, { conflict: "admin.roles.inUse" })
         }
         onClose={() => setDeleting(null)}
+        confirmBlocked={deleting !== null && holders.data === undefined}
         onConfirm={() => {
-          if (deleting !== null) {
-            remove.mutate(deleting);
+          if (deleting !== null && holders.data !== undefined) {
+            remove.mutate({ role: deleting, moveTo: held ? moveTo : undefined });
           }
         }}
       >
         {t("admin.roles.deleteText", { name: deleting?.name ?? "" })}
+        {holders.data === undefined || !held ? null : (
+          <>
+            <p>
+              {t("admin.roles.heldBy", {
+                members: holders.data.memberCount + holders.data.serviceAccounts.length,
+                teams: holders.data.teams.length,
+              })}
+            </p>
+            {holders.data.members === null ? null : (
+              <p className="admin-table__muted">
+                {[...holders.data.members, ...holders.data.teams, ...holders.data.serviceAccounts]
+                  .map((holder) => holder.name)
+                  .join(", ")}
+              </p>
+            )}
+            <Field label={t("admin.roles.moveTo")}>
+              <Select value={moveTo} onChange={setMoveTo}>
+                {list
+                  .filter(
+                    (role) =>
+                      role.id !== deleting?.id &&
+                      role.id !== "owner" &&
+                      holdsAll(access.has, role.permissions),
+                  )
+                  .map((role) => (
+                    <option key={role.id} value={role.id}>
+                      {roleLabel(t, role.id, list)}
+                    </option>
+                  ))}
+              </Select>
+            </Field>
+          </>
+        )}
       </ConfirmDialog>
     </Section>
   );

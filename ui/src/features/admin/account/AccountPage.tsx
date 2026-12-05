@@ -31,7 +31,7 @@ import {
   type Session,
   updateMyName,
 } from "../api";
-import { PERMISSION_GROUPS, PERMISSION_TEXT, roleLabel } from "../catalog";
+import { membershipRoleLabel, PERMISSION_GROUPS, PERMISSION_TEXT } from "../catalog";
 import { ConfirmDialog } from "../components/Dialog";
 import { formatDateTime } from "../components/format";
 import { usePagedList } from "../components/lists";
@@ -451,7 +451,7 @@ function OrganizationsSection() {
             key={org.id}
             {...keys.rowProps(index)}
             title={org.name}
-            meta={roleLabel(t, org.role, undefined)}
+            meta={membershipRoleLabel(t, org)}
             actions={
               <Button
                 aria-label={t("admin.account.orgLeaveNamed", { name: org.name })}
@@ -531,15 +531,15 @@ function PermissionsSection() {
   if (org === undefined) {
     return null;
   }
-  const held = PERMISSION_GROUPS.flatMap((group) => group.permissions).filter((permission) =>
-    permissions.has(permission),
-  );
+  const all = PERMISSION_GROUPS.flatMap((group) => group.permissions);
+  const held = all.filter((permission) => permissions.has(permission));
+  const missing = all.filter((permission) => !permissions.has(permission));
   return (
     <AccountSection
       title={t("admin.account.permissions")}
       lead={t("admin.account.permissionsLead", {
         org: org.name,
-        role: roleLabel(t, org.role, undefined),
+        role: membershipRoleLabel(t, org),
       })}
     >
       {!permissions.loaded ? null : held.length === 0 ? (
@@ -554,6 +554,23 @@ function PermissionsSection() {
             </li>
           ))}
         </ul>
+      )}
+      {/* What is missing, each with the roles that would give it (RG-45). */}
+      {!permissions.loaded || missing.length === 0 ? null : (
+        <details className="admin-permission-missing">
+          <summary>{t("admin.account.missingPermissions", { count: missing.length })}</summary>
+          <ul className="admin-permission-list">
+            {missing.map((permission) => (
+              <li key={permission} className="admin-permission-list__item">
+                <code>{permission}</code>
+                <span className="admin-permission-list__text">
+                  {t(PERMISSION_TEXT[permission])}
+                </span>
+                <WhyCanI permission={permission} held={false} />
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </AccountSection>
   );

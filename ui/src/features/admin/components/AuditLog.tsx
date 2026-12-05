@@ -29,9 +29,11 @@ interface FilterInput {
   from: string;
   to: string;
   orgId: string;
+  /** "", "yes" (only through server-admin reach) or "no". */
+  via: string;
 }
 
-const NO_FILTER: FilterInput = { actor: "", action: "", from: "", to: "", orgId: "" };
+const NO_FILTER: FilterInput = { actor: "", action: "", from: "", to: "", orgId: "", via: "" };
 
 /** The day filter covers whole days in the user's time zone. */
 function toFilter(input: FilterInput, zone: string | null): AuditFilter {
@@ -41,6 +43,7 @@ function toFilter(input: FilterInput, zone: string | null): AuditFilter {
     from: startOfDay(input.from, zone),
     to: startOfNextDay(input.to, zone),
     orgId: input.orgId === "" ? undefined : input.orgId,
+    viaServerAdmin: input.via === "" ? undefined : input.via === "yes",
   };
 }
 
@@ -64,7 +67,14 @@ export function AuditLog({
   action?: string;
 }) {
   const { t, language, timeZone } = useI18n();
-  const ids = { actor: useId(), action: useId(), from: useId(), to: useId(), org: useId() };
+  const ids = {
+    actor: useId(),
+    action: useId(),
+    from: useId(),
+    to: useId(),
+    org: useId(),
+    via: useId(),
+  };
   const [input, setInput] = useState<FilterInput>({ ...NO_FILTER, action });
   const [exporting, setExporting] = useState(false);
   // Cursors of the pages before the current one; the last entry is the current page's cursor.
@@ -143,6 +153,14 @@ export function AuditLog({
             </optgroup>
           </Select>
         </div>
+        {/* What server admins did here without being members (RG-4). */}
+        <Field id={ids.via} label={t("admin.audit.via")}>
+          <Select value={input.via} onChange={(next) => change("via", next)}>
+            <option value="">{t("admin.audit.viaAll")}</option>
+            <option value="yes">{t("admin.audit.viaServerAdmin")}</option>
+            <option value="no">{t("admin.audit.viaMembers")}</option>
+          </Select>
+        </Field>
         <Field id={ids.from} label={t("admin.audit.from")}>
           <Input
             type="date"

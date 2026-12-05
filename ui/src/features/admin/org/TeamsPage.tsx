@@ -13,7 +13,8 @@ import { NameDialog } from "../components/NameDialog";
 import { Notice, useNotice } from "../components/Notice";
 import { useRowKeys } from "../components/rows";
 import { LoadState, Section } from "../components/Section";
-import { errorText, TEAM_ERRORS } from "../errors";
+import { errorText } from "../errors";
+import { TEAM_ERRORS } from "../errorTexts";
 import { allowedWhen, useAdminAccess } from "../sections";
 import { holdsRole, useRoles } from "./shared";
 

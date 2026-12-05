@@ -1318,7 +1318,9 @@ pub const CONSENTED_JOINS: &str = "('invitation', 'creator', 'scim_owned', 'mapp
 pub fn ensure_owner_remains(current_role: &str, new_role: Option<&str>, other_owners: i64) -> ApiResult<()> {
     let leaves_owners = current_role == BuiltinRole::Owner.as_str() && new_role != Some(BuiltinRole::Owner.as_str());
     if leaves_owners && other_owners == 0 {
-        return Err(conflict("the last owner of an organization cannot be removed or demoted"));
+        return Err(
+            conflict("the last owner of an organization cannot be removed or demoted").because("members.last_owner")
+        );
     }
     Ok(())
 }
@@ -2096,6 +2098,10 @@ mod resource_tests {
         // The count is of the other enabled owners.
         assert_eq!(ensure_owner_remains("owner", Some("admin"), 0).unwrap_err().code, "conflict");
         assert_eq!(ensure_owner_remains("owner", None, 0).unwrap_err().code, "conflict");
+        assert_eq!(
+            ensure_owner_remains("owner", None, 0).unwrap_err().reason.map(|r| r.code).as_deref(),
+            Some("members.last_owner")
+        );
         assert!(ensure_owner_remains("owner", Some("owner"), 0).is_ok());
         assert!(ensure_owner_remains("owner", None, 1).is_ok());
         assert!(ensure_owner_remains("admin", None, 0).is_ok());

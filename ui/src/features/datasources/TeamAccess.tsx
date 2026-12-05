@@ -17,7 +17,8 @@ import {
 } from "../admin/api";
 import { LEVEL_TEXT } from "../admin/catalog";
 import { usePagedList } from "../admin/components/lists";
-import { errorText, GRANT_ERRORS } from "../admin/errors";
+import { errorText } from "../admin/errors";
+import { GRANT_ERRORS } from "../admin/errorTexts";
 import { DATASOURCES_KEY, type DatasourceSummary } from "./api";
 import { initials } from "./listCells";
 import "./datasources.css";

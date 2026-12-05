@@ -12,8 +12,8 @@ use super::support::{Actor, PageQuery, Paging, QueryParams, audit, conflict};
 use super::table::{RouteDef, route};
 use crate::app::AppState;
 use crate::authz::{
-    Access, OrgCtx, Permission, ResourceType, RoleInfo, ensure_holds, ensure_owner_remains, level_permissions,
-    lock_org, lock_owners, lock_role, resolve_role,
+    Access, BuiltinRole, OrgCtx, Permission, ResourceType, RoleInfo, ensure_holds, ensure_owner_remains,
+    level_permissions, lock_org, lock_owners, lock_role, resolve_role,
 };
 use crate::error::{ApiError, ApiResult};
 use crate::extract::JsonBody;
@@ -101,6 +101,17 @@ pub struct Member {
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     lowered: Option<Decision>,
+    /// The caller may change this member's role: they hold the member's role and no group mapping
+    /// decides it (the guards of `PATCH`). For those who manage members, in lists (RG-18).
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    can_change: Option<bool>,
+    /// The caller may remove this member: they hold what the member loses (role, team roles,
+    /// grants), no group mapping decides it, and it is not the last enabled owner (the guards of
+    /// `DELETE`). For those who manage members, in lists.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    can_remove: Option<bool>,
 }
 
 /// A group that leads someone into an organization or team, and the provider it comes from.
@@ -224,6 +235,43 @@ async fn with_role_names(state: &AppState, org_id: &str, members: &mut [Member])
     Ok(())
 }
 
+/// Fills in what the caller may do with each member, by the same guards the changes pass
+/// (`current_role_checked`, `ensure_not_idp_managed`), so the UI offers exactly what the server
+/// allows (RG-18). Read without locks: a change meanwhile is still refused by the change itself.
+async fn with_actions(state: &AppState, ctx: &OrgCtx, members: &mut [Member]) -> ApiResult<()> {
+    let mut conn = state.db.acquire().await?;
+    let mut roles: std::collections::HashMap<String, BTreeSet<Permission>> = std::collections::HashMap::new();
+    for m in members.iter_mut() {
+        if !roles.contains_key(&m.role) {
+            let held = resolve_role(&mut *conn, &ctx.org_id, &m.role).await?.map(|r| r.permissions).unwrap_or_default();
+            roles.insert(m.role.clone(), held);
+        }
+        let role = roles.get(&m.role).cloned().unwrap_or_default();
+        let managed = m.idp_managed.0.unwrap_or(false);
+        let holds_role = role.is_subset(&ctx.permissions);
+        let mut taken = role;
+        taken.extend(held_through_membership(&mut conn, &ctx.org_id, &m.user_id).await?);
+        let last_owner =
+            m.role == BuiltinRole::Owner.as_str() && other_owners(&mut conn, &ctx.org_id, &m.user_id).await? == 0;
+        m.can_change = Some(holds_role && !managed);
+        m.can_remove = Some(taken.is_subset(&ctx.permissions) && !managed && !last_owner);
+    }
+    Ok(())
+}
+
+/// The enabled owners of `org_id` besides `user_id`, as `authz::lock_owners` counts them, without
+/// its lock.
+async fn other_owners(conn: &mut sqlx::AnyConnection, org_id: &str, user_id: &str) -> ApiResult<i64> {
+    let (owners,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM org_members m JOIN users u ON u.id = m.user_id          WHERE m.org_id = $1 AND m.role = 'owner' AND m.user_id <> $2 AND u.disabled = 0",
+    )
+    .bind(org_id)
+    .bind(user_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(owners)
+}
+
 /// Fills in the members' second factor: whether the server or this organization requires one of
 /// them, what they have and a running lockout.
 async fn with_second_factor(state: &AppState, org_id: &str, members: &mut [Member]) -> ApiResult<()> {
@@ -297,6 +345,7 @@ async fn list(
     if ctx.permissions.contains(&Permission::UsersWrite) {
         with_second_factor(&state, &ctx.org_id, &mut rows).await?;
         with_origins(&state, &ctx.org_id, &mut rows).await?;
+        with_actions(&state, &ctx, &mut rows).await?;
         for m in &mut rows {
             m.server_admin = Some(m.sf_server_admin != 0);
         }
@@ -379,7 +428,7 @@ async fn add(
         .fetch_one(&mut *tx)
         .await?;
     if existing > 0 {
-        return Err(conflict("this account is already a member").with_field("email"));
+        return Err(conflict("this account is already a member").with_field("email").because("members.already_member"));
     }
     // Only an account in no organization yet whose owner confirmed its address is added directly.
     // A person who already belongs to an organization joins another one only by accepting an
@@ -715,7 +764,7 @@ async fn readmit(
         .fetch_one(&mut *tx)
         .await?;
     if existing > 0 {
-        return Err(conflict("this account is already a member"));
+        return Err(conflict("this account is already a member").because("members.already_member"));
     }
     // An owner comes back as an admin at most: owners are made by owners, in Members.
     let key = if held.group_role == "owner" { "admin" } else { held.group_role.as_str() };

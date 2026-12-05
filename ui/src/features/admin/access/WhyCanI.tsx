@@ -16,6 +16,11 @@ export interface WhyCanIProps {
   resource?: { type: ResourceType; id: string } | undefined;
   /** The organization; the current one if absent. */
   orgId?: string | undefined;
+  /**
+   * False asks "why not": the popover names the roles that would give the permission. True (the
+   * default) asks where a held permission comes from.
+   */
+  held?: boolean | undefined;
 }
 
 /** One reason the permission is held, in words. */
@@ -32,6 +37,8 @@ function sourceText(t: Translate, source: GrantSource, resource: WhyCanIProps["r
       });
     case "teamOwner":
       return t("admin.why.teamOwner", { team: source.teamName });
+    case "serverAdmin":
+      return t(source.needed ? "admin.why.serverAdmin" : "admin.why.serverAdminAlso");
     case "grant": {
       // A grant on the resource itself, or (for folders) on a folder above it.
       const onThis = resource !== undefined && source.resourceId === resource.id;
@@ -53,7 +60,7 @@ const EDGE = 8;
  * server only when opened. The popover is placed fixed to the window, so a dialog that scrolls
  * does not clip it.
  */
-export function WhyCanI({ permission, resource, orgId }: WhyCanIProps) {
+export function WhyCanI({ permission, resource, orgId, held = true }: WhyCanIProps) {
   const { t } = useI18n();
   const current = useCurrentOrg();
   const org = orgId ?? current?.id;
@@ -149,10 +156,12 @@ export function WhyCanI({ permission, resource, orgId }: WhyCanIProps) {
         className="admin-link-button"
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
-        aria-label={t("admin.why.buttonLabel", { permission: t(PERMISSION_TEXT[permission]) })}
+        aria-label={t(held ? "admin.why.buttonLabel" : "admin.why.notButtonLabel", {
+          permission: t(PERMISSION_TEXT[permission]),
+        })}
         onClick={() => (open ? close(false) : setOpen(true))}
       >
-        {t("admin.why.button")}
+        {t(held ? "admin.why.button" : "admin.why.notButton")}
       </button>
       {open ? (
         <div
@@ -172,7 +181,7 @@ export function WhyCanI({ permission, resource, orgId }: WhyCanIProps) {
           }}
         >
           <h3 className="admin-popover__title" id={titleId} ref={titleRef} tabIndex={-1}>
-            {t("admin.why.title")}
+            {t(held ? "admin.why.title" : "admin.why.notTitle")}
           </h3>
           <p className="admin-popover__text">
             <code>{permission}</code> {t(PERMISSION_TEXT[permission])}
@@ -180,7 +189,22 @@ export function WhyCanI({ permission, resource, orgId }: WhyCanIProps) {
           {explain.data === undefined ? (
             <LoadState error={explain.error} onRetry={() => void explain.refetch()} />
           ) : sources.length === 0 ? (
-            <p className="admin-popover__text">{t("admin.why.none")}</p>
+            <>
+              <p className="admin-popover__text">{t("admin.why.none")}</p>
+              {(explain.data.givenBy ?? []).length === 0 ? null : (
+                <p className="admin-popover__text">
+                  {t("admin.why.givenBy", {
+                    roles: (explain.data.givenBy ?? [])
+                      .map((role) =>
+                        isBuiltInRole(role.role)
+                          ? roleLabel(t, role.role, undefined)
+                          : t("admin.why.givenByCustom", { role: role.roleName }),
+                      )
+                      .join(", "),
+                  })}
+                </p>
+              )}
+            </>
           ) : (
             <ul className="admin-popover__list">
               {sources.map((source, index) => (

@@ -393,6 +393,14 @@
   "settings.section.orgGraph.lead": "Engere Grenzen der Filterleiste und der Zeitleiste von Graph-Panels als die des Servers.",
   "settings.section.orgGraph.keywords": "graph filter filterleiste werte werte-liste grenzen zeitleiste zeit balken abspielen",
   "settings.section.quotas.label": "Kontingente",
+  "settings.section.accountRules.label": "Regeln für Konten",
+  "settings.section.accountRules.lead": "Was für neue Konten und für Organisationen gilt. Änderungen gelten sofort. Jede lässt sich rückgängig machen.",
+  "settings.section.accountRules.keywords": "neue Konten Organisation Rolle automatisch zuordnen Organisationen anlegen Papierkorb",
+  "settings.accountRules.noOrg": "Keine",
+  "settings.accountRules.createTitle": "Wer Organisationen anlegt",
+  "settings.accountRules.createText": "Nur Server-Admins. Das lässt sich in dieser Version nicht ändern.",
+  "settings.accountRules.fixed": "Fest eingestellt.",
+  "settings.accountRules.createValue": "Server-Admins",
   "settings.section.quotas.lead": "Wie viel jede Organisation haben darf, wenn ein Server-Admin nichts anderes festlegt.",
   "settings.section.quotas.keywords": "kontingent quota grenze limit mitglieder dashboards datenquellen dienstkonten tokens organisationen"
 }

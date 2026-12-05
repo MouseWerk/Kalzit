@@ -350,6 +350,8 @@ async fn members_are_listed_added_changed_and_removed() {
     assert_eq!((r.code(), r.field()), ("validation", "role"));
     let r = t.post(&members, json!({ "email": "ADA@example.de", "role": "viewer" }), &owner).await;
     assert_eq!((r.status, r.code()), (StatusCode::CONFLICT, "conflict"));
+    assert_eq!(r.body["error"]["reason"], "members.already_member", "each conflict says which (RG-19)");
+    assert!(r.headers.get("kalzit-rights-changed").is_none(), "a refused change changed nothing");
     let r = t.post(&members, json!({ "email": "bob@example.de", "role": "viewer" }), &owner).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
     assert_eq!(r.body["role"], "viewer");
@@ -357,6 +359,12 @@ async fn members_are_listed_added_changed_and_removed() {
     let ada_path = format!("{members}/{}", ada.user_id);
     let r = t.patch(&ada_path, json!({ "role": "admin" }), &owner).await;
     assert_eq!((r.status, r.body["role"].as_str()), (StatusCode::OK, Some("admin")), "{}", r.body);
+    // The UI reads its own permissions again after every change of rights (RG-22).
+    assert_eq!(r.headers.get("kalzit-rights-changed").and_then(|v| v.to_str().ok()), Some("1"));
+    assert!(t.get(&members, &owner).await.headers.get("kalzit-rights-changed").is_none());
+    let owner_path = format!("{members}/{}", owner.user_id);
+    let r = t.patch(&owner_path, json!({ "role": "admin" }), &owner).await;
+    assert_eq!((r.status, r.body["error"]["reason"].as_str()), (StatusCode::CONFLICT, Some("members.last_owner")));
     assert!(has(&t.permissions(&org, &ada).await, "users:write"));
     assert_eq!(
         t.patch(&format!("{members}/{}", uuid()), json!({ "role": "viewer" }), &owner).await.status,
@@ -966,6 +974,19 @@ async fn custom_roles_are_created_assigned_changed_and_deleted() {
     // A role in use as an org role stays until its members have another one.
     let r = t.delete(&role, &ada).await;
     assert_eq!((r.status, r.code()), (StatusCode::CONFLICT, "conflict"));
+    // Who has it (RG-43), and moving them needs another real role.
+    let h = t.get(&format!("{role}/holders"), &ada).await;
+    assert_eq!(h.status, StatusCode::OK, "{}", h.body);
+    assert_eq!(
+        (h.body["memberCount"].as_i64(), h.body["members"][0]["id"].as_str()),
+        (Some(1), Some(bob.user_id.as_str()))
+    );
+    assert_eq!(t.get(&format!("{roles}/{}/holders", uuid()), &ada).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.get(&format!("{roles}/owner/holders"), &ada).await.body["memberCount"], 1);
+    for bad in [role_id.as_str(), "nope"] {
+        let r = t.delete(&format!("{role}?moveTo={bad}"), &ada).await;
+        assert_eq!((r.status, r.field()), (StatusCode::UNPROCESSABLE_ENTITY, "moveTo"), "{bad}");
+    }
     t.patch(&format!("/api/orgs/{org}/members/{}", bob.user_id), json!({ "role": "viewer" }), &ada).await;
     let team = t.post(&format!("/api/orgs/{org}/teams"), json!({ "name": "Revision" }), &ada).await;
     let team_roles = format!("/api/orgs/{org}/teams/{}/roles", team.body["id"].as_str().unwrap());
@@ -977,6 +998,19 @@ async fn custom_roles_are_created_assigned_changed_and_deleted() {
         5,
         "four built-ins and Rollenpflege"
     );
+    // Deleting a held role can move its holders to another one at once.
+    let r = t.post(&roles, json!({ "name": "Kurzzeit", "permissions": ["audit:read"] }), &ada).await;
+    let short_id = r.body["id"].as_str().unwrap().to_string();
+    let short = format!("{roles}/{short_id}");
+    t.patch(&format!("/api/orgs/{org}/members/{}", bob.user_id), json!({ "role": short_id }), &ada).await;
+    assert_eq!(t.put(&team_roles, json!({ "roles": [short_id] }), &ada).await.status, StatusCode::OK);
+    assert_eq!(t.delete(&format!("{short}?moveTo=editor"), &ada).await.status, StatusCode::NO_CONTENT);
+    let bob_row = t.get(&format!("/api/orgs/{org}/members"), &ada).await;
+    let bob_role =
+        bob_row.body["items"].as_array().unwrap().iter().find(|m| m["userId"] == bob.user_id.as_str()).unwrap()["role"]
+            .clone();
+    assert_eq!(bob_role, "editor");
+    assert_eq!(t.get(&team_roles.replace("/roles", ""), &ada).await.body["roles"], json!(["editor"]));
 
     let actions = t.audit_actions().await;
     for action in ["role.created", "role.updated", "role.deleted"] {

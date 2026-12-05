@@ -393,6 +393,14 @@
   "settings.section.orgGraph.lead": "Stricter limits of the filter bar and the time bar of graph panels than the server’s.",
   "settings.section.orgGraph.keywords": "graph filter filter bar values value list limits time bar time bars playback",
   "settings.section.quotas.label": "Quotas",
+  "settings.section.accountRules.label": "Rules for accounts",
+  "settings.section.accountRules.lead": "What applies to new accounts and to organizations. Changes apply at once, and each can be undone.",
+  "settings.section.accountRules.keywords": "new accounts default organization role auto assign create organizations trash",
+  "settings.accountRules.noOrg": "None",
+  "settings.accountRules.createTitle": "Who creates organizations",
+  "settings.accountRules.createText": "Only server admins. This cannot be changed in this version.",
+  "settings.accountRules.fixed": "Fixed.",
+  "settings.accountRules.createValue": "Server admins",
   "settings.section.quotas.lead": "How much each organization may have unless a server admin sets something else.",
   "settings.section.quotas.keywords": "quota limit members dashboards data sources service accounts tokens organizations"
 }
