@@ -465,7 +465,9 @@ async fn check_exploration(
     let Some(e) = &model.exploration else { return Ok(None) };
     let limits = crate::explorations::Limits::load(state, &ctx.org_id).await?;
     let before = stored.and_then(|s| s.exploration.as_ref());
-    let steps_changed = before.is_none_or(|b| b.datasource_id != e.datasource_id || b.steps != e.steps);
+    // What the steps run, not only the steps: a step names its node, whose label, key and value
+    // decide which node it expands.
+    let steps_changed = before.is_none_or(|b| b.datasource_id != e.datasource_id || b.step_inputs() != e.step_inputs());
     if steps_changed && e.steps.len() as u64 > limits.max_exploration_steps {
         let max = limits.max_exploration_steps;
         return Err(ApiError::validation(format!("model.exploration.steps takes at most {max} steps"))
