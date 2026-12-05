@@ -279,27 +279,28 @@ export function TeamPage({
         <>
           <Card
             title={t("admin.teams.members")}
+            // One header row (board frame 11): the title, a compact search, then "Hinzufügen…".
+            headerSearch={
+              seesMembers && loaded.length > 0 ? (
+                <Input
+                  type="search"
+                  aria-label={t("admin.teams.searchMember")}
+                  placeholder={t("admin.teams.searchMember")}
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              ) : null
+            }
             headerEnd={
-              <>
-                {seesMembers && loaded.length > 0 ? (
-                  <Input
-                    type="search"
-                    aria-label={t("admin.teams.searchMember")}
-                    placeholder={t("admin.teams.searchMember")}
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                  />
-                ) : null}
-                {canManageMembers ? (
-                  <Button
-                    size="small"
-                    aria-label={t("admin.teams.addMemberNamed")}
-                    onClick={() => setAdding(true)}
-                  >
-                    {t("admin.teams.addMember")}
-                  </Button>
-                ) : null}
-              </>
+              canManageMembers ? (
+                <Button
+                  size="small"
+                  aria-label={t("admin.teams.addMemberNamed")}
+                  onClick={() => setAdding(true)}
+                >
+                  {t("admin.teams.addMember")}
+                </Button>
+              ) : null
             }
           >
             {!holdsTeamRoles && (access.has("teams:members") || isMaintainer) ? (
@@ -327,7 +328,7 @@ export function TeamPage({
                 <p className="admin-empty">{t("admin.teams.noMatch")}</p>
               </div>
             ) : (
-              <List label={t("admin.teams.members")} {...keys.listProps}>
+              <List label={t("admin.teams.members")} flush {...keys.listProps}>
                 {rows.map((member, index) => (
                   <Row
                     key={member.userId}
@@ -380,7 +381,7 @@ export function TeamPage({
             {seesMembers && members.items !== undefined && loaded.length > 0 ? (
               <div className="admin-card__body">
                 <p className="admin-table__muted">
-                  {t("admin.teams.shown", {
+                  {t(team.data.memberCount === 1 ? "admin.teams.shownOne" : "admin.teams.shown", {
                     count: team.data.memberCount,
                     shown: rows.length,
                   })}
@@ -441,13 +442,20 @@ export function TeamPage({
                     })}
                     {givenByAdmin.length === 0
                       ? null
-                      : ` ${t("admin.teams.rolesGivenByAdmin", {
-                          roles: givenByAdmin
-                            .map((role) =>
-                              t("admin.teams.quotedRole", { role: roleLabel(t, role, roles.data) }),
-                            )
-                            .join(", "),
-                        })}`}
+                      : ` ${t(
+                          givenByAdmin.length === 1
+                            ? "admin.teams.rolesGivenByAdminOne"
+                            : "admin.teams.rolesGivenByAdmin",
+                          {
+                            roles: givenByAdmin
+                              .map((role) =>
+                                t("admin.teams.quotedRole", {
+                                  role: roleLabel(t, role, roles.data),
+                                }),
+                              )
+                              .join(", "),
+                          },
+                        )}`}
                   </p>
                 ) : null}
               </div>

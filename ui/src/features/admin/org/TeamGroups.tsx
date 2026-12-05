@@ -95,7 +95,7 @@ export function TeamGroupsCard({
           </p>
         </div>
       ) : (
-        <List label={t("admin.teamGroups.title")}>
+        <List label={t("admin.teamGroups.title")} flush>
           {data.links.map((link) => (
             <Row
               key={link.id}
