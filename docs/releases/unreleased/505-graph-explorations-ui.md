@@ -5,7 +5,7 @@
   pins, selection, what was hidden, zoom and section) as an exploration next to the saved
   analyses. Opening it runs the steps again with your rights and says which nodes were not
   found again.
-- Notes on the nodes of an exploration, listed with author and time; "Speichern als…" asks
+- The notes an exploration holds are listed with author and time; "Speichern als…" asks
   whether they come along. Snapshots keep the graph as it was, and the difference to a snapshot
   shows what is new, gone or changed.
 - "Gespeichert" has a column for the kind (analysis, search template, exploration) and shows how

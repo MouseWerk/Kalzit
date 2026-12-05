@@ -92,7 +92,6 @@ import type {
   DifferenceDialogProps,
   ExplorationMenuProps,
   ExplorationNoticesProps,
-  NodeNotesProps,
   NotesDialogProps,
   SnapshotDialogProps,
 } from "./exploration/ExplorationParts";
@@ -217,9 +216,6 @@ const EXPLORATION_MENU = pieceSource<ExplorationMenuProps>(() =>
 );
 const EXPLORATION_NOTICES = pieceSource<ExplorationNoticesProps>(() =>
   EXPLORATION_PIECES().then((module) => ({ default: module.ExplorationNotices })),
-);
-const NODE_NOTES = pieceSource<NodeNotesProps>(() =>
-  EXPLORATION_PIECES().then((module) => ({ default: module.NodeNotes })),
 );
 const NOTES_DIALOG = pieceSource<NotesDialogProps>(() =>
   EXPLORATION_PIECES().then((module) => ({ default: module.NotesDialog })),
@@ -3482,24 +3478,6 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
               setValues: multi && values.length > 0 ? setVariableValuesFromSelection : null,
               toggleOnly,
             }}
-            notes={
-              explorationHost === undefined || host.orgId === undefined
-                ? undefined
-                : (node) => (
-                    <LazyPiece
-                      source={NODE_NOTES}
-                      props={{
-                        orgId: host.orgId as string,
-                        host: explorationHost,
-                        exploration: exploration.stored,
-                        node,
-                        userId: host.userId,
-                        maxChars: filterLimits.maxNoteChars,
-                        focusKey: 0,
-                      }}
-                    />
-                  )
-            }
           />
         ) : null}
       </div>
@@ -3570,6 +3548,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
             analysisId: explorationHost.analysisId,
             exploration: exploration.stored,
             nodes: model.nodes,
+            captionProperty: options.caption,
             onClose: () => setExplorationDialog(null),
           }}
         />

@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
-import { isApiError } from "../../../api/client";
+import { useId, useState } from "react";
 import type { GraphSet, TimeRange } from "../../../api/generated/shapes";
 import { Button } from "../../../components/Button";
 import { Dialog } from "../../../components/Dialog";
-import { Field, Input, NativeSelect, Textarea } from "../../../components/Field";
+import { Field, Input, NativeSelect } from "../../../components/Field";
 import { Notice } from "../../../components/Notice";
 import { ToolbarMenu, type ToolbarMenuEntry } from "../../../components/ToolbarMenu";
 import { errorMessage } from "../../../features/dashboards/ui/errors";
@@ -13,20 +12,17 @@ import { type MessageKey, type Translate, useI18n } from "../../../i18n/i18n";
 import { withBase } from "../../../lib/basePath";
 import { showErrorToast, showToast } from "../../../lib/toasts";
 import type { ExplorationHost } from "../../host";
+import { nodeCaption } from "../adapter";
 import type { ModelNode } from "../model";
 import {
-  createNote,
   createSnapshot,
-  deleteNote,
   fetchNotes,
   fetchSnapshot,
   fetchSnapshots,
   type Note,
   type NoteNode,
   notesKey,
-  readNote,
   snapshotsKey,
-  updateNote,
 } from "./api";
 import { type Exploration, keyValue, type NodeRef } from "./model";
 import type { ReplayState } from "./useExploration";
@@ -65,28 +61,6 @@ export function explorationError(t: Translate, error: unknown): string {
     return t(key, { max: params.max ?? "", size: params.size ?? "" });
   }
   return errorMessage(t, error);
-}
-
-/** The node a note is written on, by the label's key in the exploration (or the internal id). */
-export function noteNodeOf(
-  exploration: Exploration | null,
-  node: Pick<ModelNode, "id" | "labels" | "properties" | "caption">,
-): NoteNode {
-  const label = node.labels[0] ?? "";
-  const key = exploration?.keys[label] ?? null;
-  const value = key === null ? null : keyValue(node.properties[key]);
-  if (key !== null && value !== null) {
-    return { label, key, value, caption: node.caption };
-  }
-  return { label, value: node.id, caption: node.caption };
-}
-
-function sameNode(a: NoteNode, b: NoteNode): boolean {
-  return (
-    a.label === b.label &&
-    (a.key ?? null) === (b.key ?? null) &&
-    String(a.value) === String(b.value)
-  );
 }
 
 // ---- the menu ----
@@ -204,6 +178,17 @@ export function ExplorationNotices({
   const number = new Intl.NumberFormat(language);
   const failed = replay.troubles.filter((trouble) => trouble.why === "failed");
   const lost = [...replay.missing, ...replay.ambiguous];
+  if (replay.blocked !== null) {
+    return (
+      <div className="exploration-notices" role="status">
+        <Notice tone="danger">
+          {replay.blocked === "gone"
+            ? t("graphCanvas.exploration.replay.gone")
+            : t("graphCanvas.exploration.replay.rights")}
+        </Notice>
+      </div>
+    );
+  }
   return (
     <div className="exploration-notices" role="status">
       {replay.running ? (
@@ -251,244 +236,6 @@ export function ExplorationNotices({
 }
 
 // ---- notes ----
-
-export interface NodeNotesProps {
-  orgId: string;
-  host: ExplorationHost;
-  exploration: Exploration | null;
-  node: ModelNode;
-  /** The person, so only their own notes can be changed. */
-  userId: string | undefined;
-  maxChars: number;
-  /** Focuses the field to write ("N" on the selected node). */
-  focusKey: number;
-}
-
-/** The notes of a node in the node sheet (frames 16, 17): read by everyone, written with the right. */
-export function NodeNotes({
-  orgId,
-  host,
-  exploration,
-  node,
-  userId,
-  maxChars,
-  focusKey,
-}: NodeNotesProps) {
-  const { t, language } = useI18n();
-  const id = useId();
-  const client = useQueryClient();
-  const analysisId = host.analysisId;
-  const notes = useQuery({
-    queryKey: notesKey(orgId, analysisId ?? ""),
-    queryFn: ({ signal }) => fetchNotes(orgId, analysisId as string, signal),
-    enabled: analysisId !== null,
-  });
-  const target = noteNodeOf(exploration, node);
-  // Notes deleted a moment ago, still to be brought back (frame 17: 10 seconds).
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const mine = (notes.data ?? []).filter(
-    (note) => sameNode(note.node, target) && !hidden.has(note.id),
-  );
-  const [text, setText] = useState("");
-  const [editing, setEditing] = useState<Note | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [conflict, setConflict] = useState<Note | null>(null);
-  const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    if (focusKey > 0) field.current?.focus();
-  }, [focusKey]);
-  const date = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
-  const chars = [...text].length;
-  const tooLong = chars > maxChars;
-  const refresh = () => client.invalidateQueries({ queryKey: notesKey(orgId, analysisId ?? "") });
-  const save = useMutation({
-    mutationFn: () =>
-      editing === null
-        ? createNote(orgId, analysisId as string, target, text)
-        : updateNote(orgId, analysisId as string, editing.id, text, editing.version),
-    onSuccess: () => {
-      setText("");
-      setEditing(null);
-      setError(null);
-      setConflict(null);
-      void refresh();
-    },
-    onError: (failure) => {
-      if (isApiError(failure, "version_conflict")) {
-        setConflict(readNote(failure.current));
-        setError(t("graphCanvas.exploration.notes.conflict"));
-        return;
-      }
-      setError(explorationError(t, failure));
-    },
-  });
-
-  function remove(note: Note) {
-    setHidden((current) => new Set([...current, note.id]));
-    let undone = false;
-    const timer = setTimeout(() => {
-      if (undone) return;
-      deleteNote(orgId, analysisId as string, note.id).then(
-        () => void refresh(),
-        (failure) => {
-          setHidden((current) => new Set([...current].filter((n) => n !== note.id)));
-          showErrorToast(explorationError(t, failure));
-        },
-      );
-    }, NOTE_UNDO_MS);
-    showToast({
-      message: t("graphCanvas.exploration.notes.deleted"),
-      undo: () => {
-        undone = true;
-        clearTimeout(timer);
-        setHidden((current) => new Set([...current].filter((n) => n !== note.id)));
-      },
-    });
-  }
-
-  return (
-    <section className="exploration-notes" aria-labelledby={`${id}-title`}>
-      <h4 className="graph-sheet__heading" id={`${id}-title`}>
-        {t("graphCanvas.exploration.notes.title", { count: mine.length })}
-      </h4>
-      {analysisId === null ? (
-        <Notice
-          actions={
-            host.save === undefined ? undefined : (
-              <Button variant="ghost" size="small" onClick={host.save}>
-                {t("graphCanvas.exploration.menu.save")}
-              </Button>
-            )
-          }
-        >
-          {t("graphCanvas.exploration.notes.unsaved")}
-        </Notice>
-      ) : (
-        <>
-          {mine.length === 0 ? (
-            <p className="graph__note">{t("graphCanvas.exploration.notes.none")}</p>
-          ) : (
-            <ul className="exploration-notes__list">
-              {mine.map((note) => (
-                <li key={note.id} className="exploration-note">
-                  <p className="exploration-note__meta">
-                    <span className="exploration-note__author">
-                      {note.authorId !== null && note.authorId === userId
-                        ? t("graphCanvas.exploration.notes.you")
-                        : (note.authorName ?? t("graphCanvas.exploration.notes.formerMember"))}
-                    </span>{" "}
-                    {date.format(note.createdAt)}
-                    {note.updatedAt === null
-                      ? ""
-                      : ` · ${t("graphCanvas.exploration.notes.edited", { at: date.format(note.updatedAt) })}`}
-                  </p>
-                  <p className="exploration-note__text">{note.text}</p>
-                  {host.mayWrite ? (
-                    <div className="exploration-note__actions">
-                      {note.authorId !== null && note.authorId === userId ? (
-                        <Button
-                          variant="ghost"
-                          size="small"
-                          onClick={() => {
-                            setEditing(note);
-                            setText(note.text);
-                            setError(null);
-                            field.current?.focus();
-                          }}
-                        >
-                          {t("graphCanvas.exploration.notes.edit")}
-                        </Button>
-                      ) : null}
-                      <Button variant="ghost-danger" size="small" onClick={() => remove(note)}>
-                        {t("graphCanvas.exploration.notes.delete")}
-                      </Button>
-                    </div>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-          {host.mayWrite ? (
-            <form
-              className="exploration-notes__form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (text.trim() === "" || tooLong || save.isPending) return;
-                save.mutate();
-              }}
-            >
-              <Field
-                label={
-                  editing === null
-                    ? t("graphCanvas.exploration.notes.write")
-                    : t("graphCanvas.exploration.notes.change")
-                }
-                hint={t("graphCanvas.exploration.notes.count", {
-                  count: new Intl.NumberFormat(language).format(chars),
-                  max: new Intl.NumberFormat(language).format(maxChars),
-                })}
-                error={error ?? (tooLong ? t("graphCanvas.exploration.notes.tooLong") : undefined)}
-              >
-                <Textarea
-                  ref={field}
-                  rows={3}
-                  value={text}
-                  onChange={(event) => setText(event.currentTarget.value)}
-                />
-              </Field>
-              {conflict === null ? null : (
-                <p className="graph__note">
-                  {t("graphCanvas.exploration.notes.theirs", { text: conflict.text })}
-                </p>
-              )}
-              <div className="exploration-notes__buttons">
-                {editing === null ? null : (
-                  <Button
-                    variant="ghost"
-                    size="small"
-                    onClick={() => {
-                      setEditing(null);
-                      setText("");
-                      setError(null);
-                      setConflict(null);
-                    }}
-                  >
-                    {t("graphCanvas.exploration.notes.cancel")}
-                  </Button>
-                )}
-                {conflict === null ? null : (
-                  <Button
-                    variant="ghost"
-                    size="small"
-                    onClick={() => {
-                      setEditing(conflict);
-                      setConflict(null);
-                      setError(null);
-                    }}
-                  >
-                    {t("graphCanvas.exploration.notes.keepMine")}
-                  </Button>
-                )}
-                <Button
-                  type="submit"
-                  variant="secondary"
-                  size="small"
-                  disabled={text.trim() === "" || tooLong || save.isPending}
-                >
-                  {t("graphCanvas.exploration.notes.save")}
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <p className="graph__note">{t("graphCanvas.exploration.notes.readOnly")}</p>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
-// ---- the list of notes ----
 
 export interface NotesDialogProps {
   orgId: string;
@@ -698,6 +445,8 @@ export interface DifferenceDialogProps {
   analysisId: string;
   exploration: Exploration | null;
   nodes: readonly ModelNode[];
+  /** The panel's caption property, so a removed node is named as the canvas named it. */
+  captionProperty: string;
   onClose: () => void;
 }
 
@@ -707,6 +456,7 @@ export function DifferenceDialog({
   analysisId,
   exploration,
   nodes,
+  captionProperty,
   onClose,
 }: DifferenceDialogProps) {
   const { t, language } = useI18n();
@@ -726,10 +476,9 @@ export function DifferenceDialog({
   const difference =
     snapshot.data === undefined || snapshot.data === null
       ? null
-      : differenceOf(exploration, snapshot.data.graph, nodes, (node) => {
-          const value = Object.values(node.properties).find((v) => typeof v === "string");
-          return typeof value === "string" ? value : node.id;
-        });
+      : differenceOf(exploration, snapshot.data.graph, nodes, (node) =>
+          nodeCaption(node, captionProperty),
+        );
   return (
     <Dialog title={t("graphCanvas.exploration.difference.title")} onClose={onClose} size="large">
       <p className="graph__note">{t("graphCanvas.exploration.difference.lead")}</p>

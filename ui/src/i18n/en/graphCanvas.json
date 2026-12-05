@@ -694,6 +694,8 @@
   "graphCanvas.exploration.replay.cancel": "Cancel",
   "graphCanvas.exploration.replay.failed": "Step {steps} of {total} failed. The graph is incomplete.",
   "graphCanvas.exploration.replay.retry": "Retry the step",
+  "graphCanvas.exploration.replay.gone": "The stored steps cannot run: the exploration or its data source is gone.",
+  "graphCanvas.exploration.replay.rights": "The stored steps cannot run: you may no longer read this exploration or its data source.",
   "graphCanvas.exploration.notes.title": "Notes ({count})",
   "graphCanvas.exploration.notes.unsaved": "Notes need a saved exploration.",
   "graphCanvas.exploration.notes.none": "No note on this node yet.",

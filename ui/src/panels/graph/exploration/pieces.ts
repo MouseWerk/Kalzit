@@ -7,7 +7,6 @@ export {
   DifferenceDialog,
   ExplorationMenu,
   ExplorationNotices,
-  NodeNotes,
   NotesDialog,
   SnapshotDialog,
 } from "./ExplorationParts";

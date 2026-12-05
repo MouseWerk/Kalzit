@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { isApiError } from "../../../api/client";
 import type { Edge, TimeRange } from "../../../api/generated/shapes";
 import type { ExplorationHost } from "../../host";
 import type { GraphModel } from "../model";
@@ -20,6 +21,12 @@ import {
 /** Why a stored step did not load when the exploration opened. */
 export type StepTrouble = "missing" | "ambiguous" | "failed";
 
+/**
+ * Why no stored step can run at all: the exploration or its source is gone, or the person may no
+ * longer read it. Shown once, without a retry.
+ */
+export type ReplayBlocked = "gone" | "rights";
+
 export interface ReplayState {
   /** Steps run so far, of `total`. */
   done: number;
@@ -31,6 +38,8 @@ export interface ReplayState {
   missing: NodeRef[];
   /** Saved nodes several loaded nodes matched: none was taken. */
   ambiguous: NodeRef[];
+  /** Set when the server refused the steps: nothing more is asked. */
+  blocked: ReplayBlocked | null;
 }
 
 export interface ExplorationState {
@@ -38,7 +47,7 @@ export interface ExplorationState {
   stored: Exploration | null;
   replay: ReplayState | null;
   cancel: () => void;
-  /** Runs the steps that did not load once more. */
+  /** Runs the steps that failed once more; the ones whose node is missing stay listed. */
   retry: () => void;
 }
 
@@ -51,11 +60,23 @@ function edgeOf(model: GraphModel, id: string): Edge | undefined {
   return { id: edge.id, type: edge.type, from: from.id, to: to.id, properties: edge.properties };
 }
 
+/** What a refusal of the step route means for the whole replay, or null for a single failure. */
+function blockedBy(error: unknown): ReplayBlocked | null {
+  if (!isApiError(error)) return null;
+  if (error.status === 404) return "gone";
+  if (error.status === 403 || error.status === 401) return "rights";
+  return null;
+}
+
 /**
  * A graph panel's exploration (board Graph084, frames 11 to 13): it hands what saving reads to
  * the page, and when a saved exploration opens it runs the stored steps one by one on the server
  * (with the rights of the person who opens it), adds each as an explorer step, and then puts the
  * view back by the nodes' keys. What is not found again is listed, never guessed.
+ *
+ * The replay belongs to the results it expanded: when the panel's results change (another run, a
+ * new time range, the opened analysis's own results arriving), the explorer starts over without
+ * steps and the stored steps run again on the new results.
  */
 export function useExploration(input: {
   host: ExplorationHost | undefined;
@@ -81,57 +102,73 @@ export function useExploration(input: {
   const [replay, setReplay] = useState<ReplayState | null>(null);
   // The view waits for the model that holds the steps' nodes.
   const [viewPending, setViewPending] = useState(false);
-  const replayed = useRef<string | null>(null);
+  // Which analysis was replayed on which results.
+  const replayed = useRef<{ id: string; results: object } | null>(null);
   const running = useRef<AbortController | null>(null);
 
-  // What saving reads, from the model on screen at that moment.
-  const capture = useEffectEvent((keys: Readonly<Record<string, string | null>>) =>
-    captureExploration({
-      datasourceId: explorer?.datasourceId ?? "",
-      keys,
-      steps: (explorer?.steps ?? []).map((step) => ({
-        nodeId: step.nodeId,
-        limit: step.settings.limit,
-        skip: step.skipped,
-        types: step.settings.types,
-        direction: step.settings.direction,
-      })),
-      view: input.view(),
-      camera: input.camera(),
-      node: (id) => {
-        const index = model.index.get(id);
-        return index === undefined ? undefined : model.nodes[index];
-      },
-      edge: (id) => edgeOf(model, id),
-      caption: (node) =>
-        "caption" in node && typeof node.caption === "string" ? node.caption : node.id,
-    }),
-  );
-  const suggestions = useEffectEvent((chosen?: Readonly<Record<string, string | null>>) =>
-    suggestKeys(model.nodes, { ...(stored?.keys ?? {}), ...(chosen ?? {}) }),
-  );
+  // What saving reads, from the model on screen when the page asks: kept in a ref that follows
+  // every render, so the page may ask from its handlers (never during its render).
+  const latest = useRef({ input, stored, model });
+  useLayoutEffect(() => {
+    latest.current = { input, stored, model };
+  });
   const register = host?.register;
   useEffect(() => {
     if (register === undefined) return;
-    register({ capture: (keys) => capture(keys), suggestions: (chosen) => suggestions(chosen) });
+    register({
+      capture: (keys) => {
+        const { input: now, model: shown } = latest.current;
+        return captureExploration({
+          datasourceId: now.explorer?.datasourceId ?? "",
+          keys,
+          steps: (now.explorer?.steps ?? []).map((step) => ({
+            nodeId: step.nodeId,
+            limit: step.settings.limit,
+            skip: step.skipped,
+            types: step.settings.types,
+            direction: step.settings.direction,
+          })),
+          view: now.view(),
+          camera: now.camera(),
+          node: (id) => {
+            const index = shown.index.get(id);
+            return index === undefined ? undefined : shown.nodes[index];
+          },
+          edge: (id) => edgeOf(shown, id),
+          caption: (node) =>
+            "caption" in node && typeof node.caption === "string" ? node.caption : node.id,
+        });
+      },
+      suggestions: (chosen) => {
+        const { stored: open, model: shown } = latest.current;
+        return suggestKeys(shown.nodes, { ...(open?.keys ?? {}), ...(chosen ?? {}) });
+      },
+    });
     return () => register(null);
   }, [register]);
 
-  async function run(indexes: readonly number[], exploration: Exploration, id: string) {
+  async function run(
+    indexes: readonly number[],
+    exploration: Exploration,
+    id: string,
+    kept: readonly { index: number; why: StepTrouble }[],
+  ) {
     if (host === undefined || explorer === null) return;
     const controller = new AbortController();
     running.current?.abort();
     running.current = controller;
-    const troubles: { index: number; why: StepTrouble }[] = [];
+    const troubles: { index: number; why: StepTrouble }[] = [...kept];
     setReplay((current) => ({
       done: 0,
       total: indexes.length,
       running: true,
-      troubles: [],
+      troubles: [...kept],
       missing: current?.missing ?? [],
       ambiguous: current?.ambiguous ?? [],
+      blocked: null,
     }));
     let done = 0;
+    let blocked: ReplayBlocked | null = null;
     for (const index of indexes) {
       const step = exploration.steps[index];
       const ref = exploration.nodes.find((node) => node.id === step?.node);
@@ -167,8 +204,12 @@ export function useExploration(input: {
           };
           explorer.adopt([loaded]);
         }
-      } catch {
+      } catch (error) {
         if (controller.signal.aborted) return;
+        // The exploration or its source is gone, or the right to read it: the next steps would
+        // be refused the same, so none is asked and nothing offers to try again.
+        blocked = blockedBy(error);
+        if (blocked !== null) break;
         troubles.push({ index, why: "failed" });
       }
       done += 1;
@@ -178,19 +219,39 @@ export function useExploration(input: {
       );
     }
     if (running.current === controller) running.current = null;
-    setReplay((current) => (current === null ? null : { ...current, running: false }));
+    const refused = blocked;
+    setReplay((current) =>
+      current === null
+        ? null
+        : refused === null
+          ? { ...current, running: false }
+          : { ...current, running: false, troubles: [], blocked: refused },
+    );
     setViewPending(true);
   }
 
-  // Once the panel knows whether the source may be asked, the stored steps run, once per open.
+  // Once the panel knows whether the source may be asked, the stored steps run: once per opened
+  // analysis and results. What was just saved on this screen is drawn already.
+  const results = explorer?.results;
   const start = useEffectEvent(() => {
-    if (stored === null || analysisId === null || explorer === null) return;
-    if (explorer.unavailable === "loading" || replayed.current === analysisId) return;
-    replayed.current = analysisId;
-    // Saved from this screen: its steps are already drawn, nothing to replay.
-    if (explorer.steps.length > 0) return;
+    if (stored === null || analysisId === null || explorer === null || results === undefined) {
+      return;
+    }
+    if (explorer.unavailable === "loading") return;
+    const last = replayed.current;
+    if (last !== null && last.id === analysisId && last.results === results) return;
+    replayed.current = { id: analysisId, results };
+    if (last === null && host?.fresh === true) return;
     if (stored.steps.length === 0) {
-      setReplay({ done: 0, total: 0, running: false, troubles: [], missing: [], ambiguous: [] });
+      setReplay({
+        done: 0,
+        total: 0,
+        running: false,
+        troubles: [],
+        missing: [],
+        ambiguous: [],
+        blocked: null,
+      });
       setViewPending(true);
       return;
     }
@@ -198,12 +259,15 @@ export function useExploration(input: {
       stored.steps.map((_, i) => i),
       stored,
       analysisId,
+      [],
     );
   });
   const unavailable = explorer?.unavailable;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `start` reads the rest when it runs
-  useEffect(() => start(), [stored, analysisId, unavailable]);
-  useEffect(() => () => running.current?.abort(), []);
+  useEffect(() => start(), [stored, analysisId, unavailable, results]);
+  // Steps of other results must not be added to these.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `results` stands for the results
+  useEffect(() => () => running.current?.abort(), [results]);
 
   // After the steps: the view by the ids the saved nodes have now, and what is missing.
   const applyView = useEffectEvent(() => {
@@ -237,7 +301,8 @@ export function useExploration(input: {
     retry: () => {
       if (stored === null || analysisId === null || replay === null) return;
       const indexes = replay.troubles.filter((t) => t.why === "failed").map((t) => t.index);
-      if (indexes.length > 0) void run(indexes, stored, analysisId);
+      const kept = replay.troubles.filter((t) => t.why !== "failed");
+      if (indexes.length > 0) void run(indexes, stored, analysisId, kept);
     },
   };
 }

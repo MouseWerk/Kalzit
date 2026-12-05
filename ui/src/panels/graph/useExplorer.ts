@@ -82,6 +82,11 @@ export interface Explorer {
   adopt: (steps: readonly Omit<ExplorerStep, "id">[]) => void;
   /** Nodes fetched by id (pins kept from an earlier visit), drawn with the steps. */
   restored: GraphSet | null;
+  /**
+   * The base results the steps belong to: a new object whenever they change (another run, a new
+   * time range), when the steps start over. A saved exploration replays once per results.
+   */
+  results: object;
   restore: (ids: readonly string[]) => void;
   /**
    * Node id to community by the database's own algorithm (Neo4j GDS, Memgraph MAGE), or null
@@ -281,6 +286,7 @@ export function useExplorer(
 
   return {
     steps,
+    results: base,
     unavailable,
     kind: source?.kind ?? "",
     datasourceId,

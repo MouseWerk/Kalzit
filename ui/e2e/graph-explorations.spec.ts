@@ -104,7 +104,9 @@ test.describe("Neo4j explorations", () => {
     }
   });
 
-  test("an exploration opens with its steps run again, found by their keys", async ({ page }) => {
+  test("an exploration opens with its steps run again, found by their keys", {
+    tag: "@smoke",
+  }, async ({ page }) => {
     await signInOwner(page);
     await page.goto(`/explore/saved/${savedId}`, { timeout: STEP_MS });
     const main = page.getByRole("main");

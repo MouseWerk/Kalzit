@@ -155,6 +155,11 @@ export interface ExplorationHost {
   mayShare: boolean;
   /** The panel hands over what saving reads, and takes it back as it goes away. */
   register: (source: ExplorationSource | null) => void;
+  /**
+   * The exploration open was just saved from this screen: what it holds is drawn already, so its
+   * steps do not run again until the results change.
+   */
+  fresh?: boolean | undefined;
   /** "Erkundung speichern" and "Speichern als…": absent where the page offers no saving. */
   save?: (() => void) | undefined;
   saveAs?: (() => void) | undefined;

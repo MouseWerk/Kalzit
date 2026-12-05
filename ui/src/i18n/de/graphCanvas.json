@@ -694,6 +694,8 @@
   "graphCanvas.exploration.replay.cancel": "Abbrechen",
   "graphCanvas.exploration.replay.failed": "Schritt {steps} von {total} ist fehlgeschlagen. Der Graph ist unvollständig.",
   "graphCanvas.exploration.replay.retry": "Schritt wiederholen",
+  "graphCanvas.exploration.replay.gone": "Die gespeicherten Schritte können nicht laufen: Die Erkundung oder ihre Datenquelle gibt es nicht mehr.",
+  "graphCanvas.exploration.replay.rights": "Die gespeicherten Schritte können nicht laufen: Du darfst diese Erkundung oder ihre Datenquelle nicht mehr lesen.",
   "graphCanvas.exploration.notes.title": "Notizen ({count})",
   "graphCanvas.exploration.notes.unsaved": "Notizen brauchen eine gespeicherte Erkundung.",
   "graphCanvas.exploration.notes.none": "Noch keine Notiz an diesem Knoten.",
