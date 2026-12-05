@@ -23,7 +23,8 @@ import { Dialog } from "../components/Dialog";
 import { formatDateTime } from "../components/format";
 import type { useNotice } from "../components/Notice";
 import { LoadState } from "../components/Section";
-import { errorText, TEAM_ERRORS } from "../errors";
+import { errorText } from "../errors";
+import { TEAM_ERRORS } from "../errorTexts";
 
 /**
  * "Gruppen aus der Anmeldung" (board Access084, frame 11; D7): the groups of the providers a

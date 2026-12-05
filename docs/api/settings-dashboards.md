@@ -129,6 +129,8 @@ Server settings:
 | `datasources.cache_max_bytes` | `268435456` (256 MiB) | whole number 1 MiB to 64 GiB; the memory of all kept answers, counted as their serialized size |
 | `datasources.trash_retention_days` | `30` | whole number 1 to 3650; days a deleted data source stays in the trash with its secrets before the hourly job deletes it for good, fixed at its deletion: a shorter value applies only to sources deleted afterwards, a longer one also extends those in the trash (docs/api/datasources.md, "Purge") |
 | `orgs.trash_retention_days` | `30` | whole number 1 to 3650; days a deleted organization stays in the trash, where a server admin can restore it, before the hourly job removes it with everything in it; fixed at its deletion (docs/api/access.md, "Deleting an organization") |
+| `accounts.default_org` | `""` | an organization id or empty; the organization every account made in the server administration joins when none is picked (docs/api/access.md, "Server administration"); a missing or deleted organization places nobody |
+| `accounts.default_role` | `"viewer"` | `viewer` or `editor`; the role there |
 | `quotas.members` | `0` | whole number 0 to 10,000,000; members one organization may have by default, service accounts not counted; 0 for no limit (docs/api/access.md, "Quotas") |
 | `quotas.dashboards` | `0` | as `quotas.members`, for dashboards outside the trash |
 | `quotas.datasources` | `0` | as `quotas.members`, for data sources outside the trash |
@@ -492,7 +494,10 @@ version), `branding.logo_removed` and `branding.logo_restored`.
 ### `GET /orgs/{orgId}/appearance`
 
 Any member. The organization's look: `{accent, density, fontSize, startPage, timeZone, weekStart}`,
-each the organization's own value or, where it is `inherit`, the server's.
+each the organization's own value or, where it is `inherit`, the server's. For a member of a team
+that sets a time zone, `timeZone` is the team's (their first such team by name). Plus
+`teamStartDashboardId`: the start dashboard of the caller's first team by name that sets one the
+caller may open, `null` otherwise; it applies to members who chose no start dashboard themselves.
 
 ## Audit log
 

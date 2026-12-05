@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { type FormEvent, useDeferredValue, useId, useState } from "react";
+import { orgAppearanceQuery } from "../../../appearance/api";
 import { Badge, BadgeItem, BadgeList } from "../../../components/Badge";
 import { Button, buttonClass } from "../../../components/Button";
 import { Card, CardBody, CardGrid } from "../../../components/Card";
@@ -10,7 +11,6 @@ import { Icon } from "../../../components/Icon";
 import { List, Row } from "../../../components/List";
 import { Notice as KitNotice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
-import { ToolbarMenu } from "../../../components/ToolbarMenu";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { errorReason, reasonText } from "../../datasources/reasons";
 import {
@@ -23,7 +23,6 @@ import {
   MAX_TEAM_ROLES,
   putTeamMember,
   removeTeamMember,
-  renameTeam,
   setTeamRoles,
   TEAM_ROLES,
   type TeamMember,
@@ -33,15 +32,16 @@ import { isBuiltInRole, roleLabel } from "../catalog";
 import { ConfirmDialog, Dialog } from "../components/Dialog";
 import { formatDateTime } from "../components/format";
 import { usePagedList } from "../components/lists";
-import { NameDialog } from "../components/NameDialog";
 import { Notice, useNotice } from "../components/Notice";
 import { PagedSelect } from "../components/PagedSelect";
 import { useRowKeys } from "../components/rows";
 import { LoadState, Section } from "../components/Section";
-import { errorText, TEAM_ERRORS } from "../errors";
+import { errorText } from "../errors";
+import { TEAM_ERRORS } from "../errorTexts";
 import { allowedWhen, useAdminAccess } from "../sections";
 import { groupsText, holdsRole, useRoles } from "./shared";
 import { TeamGroupsCard } from "./TeamGroups";
+import { TeamSettingsCard } from "./TeamSettings";
 
 const TEAM_ROLE_TEXT = {
   member: "admin.teams.teamRole.member",
@@ -94,7 +94,6 @@ export function TeamPage({
   );
   const roles = useRoles(access.orgId, access.has("roles:read"));
   const notice = useNotice();
-  const [renaming, setRenaming] = useState(false);
   const [adding, setAdding] = useState(false);
   const [changingRoles, setChangingRoles] = useState(false);
   const [removing, setRemoving] = useState<TeamMember | null>(null);
@@ -117,14 +116,21 @@ export function TeamPage({
   // them, plus teams:members or being a maintainer of this team (docs/api/access.md, Teams).
   // The server says the caller's own role, also before (or without) the member list (RG-25).
   const isMaintainer = callerRole === "maintainer";
-  // Team-Admins rename their team and set the roles they hold themselves (RG-24, D9).
+  // Team-Admins rename their team in its settings and set the roles they hold themselves
+  // (RG-24, RG-42, D9).
   const canRename = canWrite || isMaintainer;
   const canSetRoles = canWrite || isMaintainer;
   const holdsTeamRoles = assigned.every((role) => holdsRole(access, role, roles.data));
   const canManageMembers =
     (access.has("teams:members") || isMaintainer) && holdsTeamRoles && team.data !== undefined;
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: adminKeys.teams(orgId) });
+  // A team's settings and memberships change what the organization's look gives its members
+  // (their team's time zone and start dashboard, RG-42), so that is read again too.
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: adminKeys.teams(orgId) }),
+      queryClient.invalidateQueries({ queryKey: orgAppearanceQuery(orgId).queryKey }),
+    ]);
 
   // Team memberships carry no version: undo puts back the team role as it was when changed here.
   const changeTeamRole = useMutation({
@@ -244,7 +250,7 @@ export function TeamPage({
       leadText={meta}
       allowed={allowedWhen(access, canRead)}
       actions={
-        team.data === undefined || (!offersSpace && !canRename) ? undefined : (
+        team.data === undefined || !offersSpace ? undefined : (
           <>
             {/* Board Access084, frame 11: the team's space, when the server says it may be opened. */}
             {team.data.spaceFolderId == null ? null : (
@@ -256,19 +262,6 @@ export function TeamPage({
                 {t("admin.teams.openSpace")}
               </Link>
             )}
-            {canRename ? (
-              <ToolbarMenu
-                label={t("admin.teams.moreActions")}
-                icon="more"
-                entries={[
-                  {
-                    key: "rename",
-                    label: t("admin.teams.rename"),
-                    onSelect: () => setRenaming(true),
-                  },
-                ]}
-              />
-            ) : null}
           </>
         )
       }
@@ -469,6 +462,9 @@ export function TeamPage({
               notice={notice}
             />
           </CardGrid>
+          {canRename ? (
+            <TeamSettingsCard orgId={orgId} team={team.data} notice={notice} onChanged={refresh} />
+          ) : null}
         </>
       )}
       {changingRoles && roles.data !== undefined ? (
@@ -515,22 +511,6 @@ export function TeamPage({
             </div>
           </fieldset>
         </Dialog>
-      ) : null}
-      {renaming && team.data !== undefined ? (
-        <NameDialog
-          open
-          title={t("admin.teams.renameTitle")}
-          label={t("admin.teams.name")}
-          initial={team.data.name}
-          submitLabel={t("admin.common.save")}
-          errors={TEAM_ERRORS}
-          onClose={() => setRenaming(false)}
-          onSubmit={async (name) => {
-            await renameTeam(orgId, teamId, name);
-            await refresh();
-            notice.show({ message: t("admin.teams.renamed", { name }) });
-          }}
-        />
       ) : null}
       {adding ? (
         <AddTeamMemberDialog

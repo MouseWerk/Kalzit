@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { generatedUnion } from "../../test/generated";
+import { pickOption } from "../../test/select";
 import { PERMISSION_GROUPS, PERMISSION_TEXT } from "./catalog";
 import { openAdmin, sent } from "./test/openAdmin";
 
@@ -30,6 +31,60 @@ describe("roles", () => {
     expect(
       within(rows[4] as HTMLElement).getByRole("button", { name: "Delete Auditor…" }),
     ).toBeTruthy();
+  });
+
+  it("deletes a held role by moving its holders to another role", async () => {
+    const { user, admin } = await openAdmin("/admin/roles", {
+      setup: (state) => {
+        const alan = state.members.find((member) => member.userId === "u3");
+        if (alan !== undefined) alan.role = "r1";
+        const team = state.teams[0];
+        if (team !== undefined) team.roles = ["r1"];
+      },
+    });
+    const list = await screen.findByRole("list", { name: "Roles" });
+    await user.click(within(list).getByRole("button", { name: "Delete Auditor…" }));
+    const dialog = screen.getByRole("dialog");
+    // Who has it, by name, and the role they get instead (RG-43).
+    expect(
+      await within(dialog).findByText(
+        "Members and service accounts with this role: 1. Teams with it: 1. They get another role instead.",
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).getByText("Alan Turing, Analysts")).toBeTruthy();
+    await pickOption(user, within(dialog).getByLabelText("They get this role"), "Editor");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText(/Auditor/)).toBeTruthy();
+    await waitFor(() => expect(admin.roles.some((role) => role.id === "r1")).toBe(false));
+    expect(admin.members.find((member) => member.userId === "u3")?.role).toBe("editor");
+    expect(admin.teams[0]?.roles).toEqual(["editor"]);
+  });
+
+  // Board Access084, frame 13 (RG-43): who has the role, and moving several at once.
+  it("lists who has a role and moves the selected ones to another role", async () => {
+    const { user, admin } = await openAdmin("/admin/roles/r1", {
+      setup: (state) => {
+        for (const id of ["u2", "u3"]) {
+          const member = state.members.find((candidate) => candidate.userId === id);
+          if (member !== undefined) member.role = "r1";
+        }
+        const team = state.teams[0];
+        if (team !== undefined) team.roles = ["r1"];
+      },
+    });
+    const card = await screen.findByRole("list", { name: "Who has this role" });
+    expect(within(card).getByText("Grace Hopper")).toBeTruthy();
+    expect(within(card).getByText("Analysts")).toBeTruthy();
+    await user.click(within(card).getByRole("checkbox", { name: "Select Alan Turing" }));
+    await user.click(within(card).getByRole("checkbox", { name: "Select Analysts" }));
+    await user.click(screen.getByRole("button", { name: "Change selected…" }));
+    const dialog = screen.getByRole("dialog", { name: "Change the role of 2 selected" });
+    await pickOption(user, within(dialog).getByLabelText("They get this role"), "Viewer");
+    await user.click(within(dialog).getByRole("button", { name: "Change" }));
+    expect(await screen.findByText("Changed: 2.")).toBeTruthy();
+    expect(admin.members.find((member) => member.userId === "u3")?.role).toBe("viewer");
+    expect(admin.members.find((member) => member.userId === "u2")?.role).toBe("r1");
+    expect(admin.teams[0]?.roles).toEqual(["viewer"]);
   });
 
   it("shows a built-in role read-only, grouped by area with what each permission allows", async () => {

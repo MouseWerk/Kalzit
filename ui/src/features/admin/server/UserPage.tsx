@@ -7,6 +7,7 @@ import { Icon } from "../../../components/Icon";
 import { List, Row } from "../../../components/List";
 import { Notice as KitNotice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
+import { ToolbarMenu } from "../../../components/ToolbarMenu";
 import { useI18n } from "../../../i18n/i18n";
 import { useConfirmedCalls } from "../../security/ConfirmFactorDialog";
 import { SecondFactorBadge } from "../../security/ResetDialog";
@@ -14,20 +15,24 @@ import {
   type AdminUser,
   addMember,
   adminKeys,
+  changeMemberRole,
   endUserSession,
   endUserSessions,
   fetchUser,
   listOrgs,
   listUserSessions,
   MAX_PAGE_SIZE,
+  removeMember,
+  type UserOrg,
 } from "../api";
-import { Dialog } from "../components/Dialog";
+import { ConfirmDialog, Dialog } from "../components/Dialog";
 import { formatDateTime } from "../components/format";
 import { usePagedList } from "../components/lists";
 import { Notice, useNotice } from "../components/Notice";
 import { PagedSelect } from "../components/PagedSelect";
 import { LoadState, Section } from "../components/Section";
 import { errorText } from "../errors";
+import { MEMBER_ERRORS } from "../errorTexts";
 import { allowedWhen, useAdminAccess } from "../sections";
 import { roleText } from "./UsersPage";
 
@@ -64,6 +69,8 @@ function UserPage({ userId }: { userId: string }) {
   );
   const [adding, setAdding] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  // The membership being removed ("Aus Organisation entfernen"; the account stays, RG-8).
+  const [removing, setRemoving] = useState<UserOrg | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: adminKeys.server });
   const when = (ms: number) => formatDateTime(ms, language, timeZone);
 
@@ -82,6 +89,32 @@ function UserPage({ userId }: { userId: string }) {
       notice.show({ message: t("admin.userPage.sessionEnded") });
     },
     onError: (error) => notice.showError(errorText(t, error)),
+  });
+
+  // A role change applies at once, with undo; the server's member guards decide (RG-8).
+  const changeRole = useMutation({
+    mutationFn: (input: { org: UserOrg; role: string; undo: boolean }) =>
+      changeMemberRole(input.org.id, userId, input.role),
+    onSuccess: async (_, { org, undo }) => {
+      await refresh();
+      const message = t("admin.userPage.roleChanged", { org: org.name });
+      notice.show(
+        undo
+          ? { message }
+          : { message, undo: () => changeRole.mutate({ org, role: org.role, undo: true }) },
+      );
+    },
+    onError: (error) => notice.showError(errorText(t, error, MEMBER_ERRORS)),
+  });
+  const remove = useMutation({
+    mutationFn: (org: UserOrg) => removeMember(org.id, userId),
+    onSuccess: async (_, org) => {
+      setRemoving(null);
+      await refresh();
+      notice.show({
+        message: t("admin.userPage.removed", { name: user.data?.name ?? "", org: org.name }),
+      });
+    },
   });
 
   const data = user.data;
@@ -150,7 +183,44 @@ function UserPage({ userId }: { userId: string }) {
                     key={org.id}
                     title={org.name}
                     meta={t("admin.userPage.joined", { date: when(org.joinedAt) })}
-                    detail={roleText(t, org)}
+                    actions={
+                      <>
+                        <Select
+                          aria-label={t("admin.userPage.roleIn", { org: org.name })}
+                          value={org.role}
+                          disabled={changeRole.isPending}
+                          onChange={(role) => {
+                            if (role !== org.role) {
+                              changeRole.mutate({ org, role, undo: false });
+                            }
+                          }}
+                        >
+                          {/* A custom role stays as it is; built-in ones can be picked. */}
+                          {ADD_ROLES.some((role) => role === org.role) ? null : (
+                            <option value={org.role}>{roleText(t, org)}</option>
+                          )}
+                          {ADD_ROLES.map((role) => (
+                            <option key={role} value={role}>
+                              {t(`admin.role.${role}`)}
+                            </option>
+                          ))}
+                        </Select>
+                        <ToolbarMenu
+                          label={t("admin.userPage.orgActions", { org: org.name })}
+                          icon="more"
+                          entries={[
+                            {
+                              key: "remove",
+                              label: t("admin.userPage.removeFromOrg"),
+                              onSelect: () => {
+                                remove.reset();
+                                setRemoving(org);
+                              },
+                            },
+                          ]}
+                        />
+                      </>
+                    }
                   />
                 ))}
               </List>
@@ -211,6 +281,24 @@ function UserPage({ userId }: { userId: string }) {
           </div>
         </>
       )}
+      <ConfirmDialog
+        open={removing !== null}
+        title={t("admin.userPage.removeTitle", {
+          name: data?.name ?? "",
+          org: removing?.name ?? "",
+        })}
+        confirmLabel={t("admin.userPage.removeConfirm")}
+        busy={remove.isPending}
+        error={remove.error === null ? undefined : errorText(t, remove.error, MEMBER_ERRORS)}
+        onClose={() => setRemoving(null)}
+        onConfirm={() => {
+          if (removing !== null && !remove.isPending) {
+            remove.mutate(removing);
+          }
+        }}
+      >
+        {t("admin.userPage.removeText")}
+      </ConfirmDialog>
       {adding && data !== undefined ? (
         <AddToOrgDialog
           user={data}

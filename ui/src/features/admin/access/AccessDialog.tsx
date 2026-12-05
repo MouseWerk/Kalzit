@@ -32,7 +32,8 @@ import { Notice, useNotice } from "../components/Notice";
 import { PagedSelect, type PickerOption } from "../components/PagedSelect";
 import { useRowKeys } from "../components/rows";
 import { LoadState } from "../components/Section";
-import { errorText, GRANT_ERRORS } from "../errors";
+import { errorText } from "../errors";
+import { GRANT_ERRORS } from "../errorTexts";
 import { useRoles } from "../org/shared";
 import { WhyCanI } from "./WhyCanI";
 

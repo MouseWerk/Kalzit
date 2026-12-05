@@ -611,6 +611,21 @@ describe("start page", () => {
     await waitFor(() => expect(location().pathname).toBe("/"));
     expect(await screen.findByRole("region", { name: "Favorites" })).toBeTruthy();
   });
+
+  it("opens the team's start dashboard on entry when the user chose none (RG-42)", async () => {
+    const server = setup();
+    server.state.appearance = { ...server.state.appearance, teamStartDashboardId: "d-stock" };
+    const { location } = renderApp("/");
+    await waitFor(() => expect(location().pathname).toBe("/dashboards/d-stock"));
+  });
+
+  it("prefers the user's own start dashboard to the team's", async () => {
+    const server = setup();
+    server.state.preferences.startDashboard = { orgId: "o1", dashboardId: "d-sales" };
+    server.state.appearance = { ...server.state.appearance, teamStartDashboardId: "d-stock" };
+    const { location } = renderApp("/");
+    await waitFor(() => expect(location().pathname).toBe("/dashboards/d-sales"));
+  });
 });
 
 describe("dashboard page", () => {

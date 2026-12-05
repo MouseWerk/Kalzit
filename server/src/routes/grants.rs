@@ -11,8 +11,8 @@ use super::support::{Actor, Paging, QueryParams, audit, conflict};
 use super::table::{RouteDef, route};
 use crate::app::AppState;
 use crate::authz::{
-    Access, GrantSource, OrgCtx, Permission, Resource, ResourceType, ensure_holds, explain, level_permissions,
-    lock_org, resolve_role, resource_exists, resource_permissions_for,
+    Access, BuiltinRole, GrantSource, OrgCtx, Permission, Resource, ResourceType, ensure_holds, explain,
+    level_permissions, lock_org, resolve_role, resource_exists, resource_permissions_for,
 };
 use crate::error::{ApiError, ApiResult};
 use crate::extract::JsonBody;
@@ -327,6 +327,53 @@ pub struct Explanation {
     allowed: bool,
     /// Every role, team role and grant that gives the caller the permission.
     sources: Vec<GrantSource>,
+    /// When the caller does not hold the permission: the roles of the organization that give it,
+    /// strongest built-in role first, then custom roles by name ("Warum darf ich das nicht?",
+    /// RG-45). Custom roles are named only to callers with `roles:read`. Absent when it is held.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    given_by: Option<Vec<RoleRef>>,
+    /// For callers without `roles:read`: how many custom roles also give it (their names are left
+    /// out of `givenBy`). Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    custom_roles_giving: Option<i64>,
+}
+
+/// A role by its key and the name it is shown with.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoleRef {
+    /// A built-in role name or a custom role id.
+    role: String,
+    /// A custom role's name, the key of a built-in one.
+    role_name: String,
+}
+
+/// The roles of `org_id` that hold `permission`: built-in ones strongest first, then custom
+/// roles by name.
+async fn roles_giving(
+    state: &AppState,
+    ctx: &OrgCtx,
+    permission: Permission,
+) -> ApiResult<(Vec<RoleRef>, Option<i64>)> {
+    let mut out: Vec<RoleRef> = BuiltinRole::ALL
+        .into_iter()
+        .filter(|role| role.permissions().contains(&permission))
+        .map(|role| RoleRef { role: role.as_str().to_string(), role_name: role.as_str().to_string() })
+        .collect();
+    let custom: Vec<(String, String)> = sqlx::query_as(
+        "SELECT r.id, r.name FROM roles r JOIN role_permissions p ON p.role_id = r.id \
+         WHERE r.org_id = $1 AND p.permission = $2 ORDER BY r.name, r.id",
+    )
+    .bind(&ctx.org_id)
+    .bind(permission.as_str())
+    .fetch_all(&state.db)
+    .await?;
+    // Custom roles' names are for those who may read the roles; the others get the count.
+    if !ctx.permissions.contains(&Permission::RolesRead) {
+        return Ok((out, Some(i64::try_from(custom.len()).unwrap_or(i64::MAX))));
+    }
+    out.extend(custom.into_iter().map(|(role, role_name)| RoleRef { role, role_name }));
+    Ok((out, None))
 }
 
 async fn explain_permission(
@@ -352,5 +399,12 @@ async fn explain_permission(
         (Some(_), None) => return Err(ApiError::validation("resourceId is required").with_field("resourceId")),
     };
     let sources = explain(&state.db, &ctx, permission, resource).await?;
-    Ok(Json(Explanation { permission: permission.as_str(), allowed: !sources.is_empty(), sources }))
+    let allowed = !sources.is_empty();
+    let (given_by, custom_roles_giving) = if allowed {
+        (None, None)
+    } else {
+        let (roles, custom) = roles_giving(&state, &ctx, permission).await?;
+        (Some(roles), custom)
+    };
+    Ok(Json(Explanation { permission: permission.as_str(), allowed, sources, given_by, custom_roles_giving }))
 }

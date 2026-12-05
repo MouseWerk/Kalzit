@@ -131,6 +131,10 @@ async fn method_not_allowed() -> ApiError {
     ApiError::new(StatusCode::METHOD_NOT_ALLOWED, "method_not_allowed", "this method is not supported here")
 }
 
+/// Sent with the answer of every successful change of rights (`RouteDef::changes_rights`), so the
+/// UI reads its own permissions again (docs/api/access.md, "Rights changes").
+pub const RIGHTS_CHANGED: &str = "kalzit-rights-changed";
+
 async fn enforce(
     State((state, access, flags)): State<(AppState, Access, Flags)>,
     req: Request,
@@ -143,9 +147,12 @@ async fn enforce(
             // dropped mid-change, after a commit it can no longer see; not for a refused change.
             let cache = state.datasources.query_cache();
             let mut bump = cache.bump_on_drop(org_id.clone());
-            let res = run(next, req).await;
+            let mut res = run(next, req).await;
             bump.disarm();
             if res.status().is_success() {
+                // Tells the UI to read its own permissions again (RG-22): the change may have been
+                // to the caller's own role, team or grants.
+                res.headers_mut().insert(RIGHTS_CHANGED, axum::http::HeaderValue::from_static("1"));
                 // Here, and written for the other servers on the same database before the
                 // answer goes out (`cluster`).
                 cache.rights_changed_here(org_id.as_deref());
