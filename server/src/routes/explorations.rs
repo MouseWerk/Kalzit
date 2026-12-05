@@ -439,6 +439,7 @@ pub struct ChangedNote {
 async fn update_note(
     State(state): State<AppState>,
     Extension(ctx): Extension<OrgCtx>,
+    Extension(info): Extension<RequestInfo>,
     Path((_, id, note_id)): Path<(String, String, String)>,
     JsonBody(body): JsonBody<ChangedNote>,
 ) -> ApiResult<Json<Note>> {
@@ -453,6 +454,7 @@ async fn update_note(
         return Err(ApiError::version_conflict(json!(stored)));
     }
     let now = state.clock.now_ms();
+    let mut tx = crate::db::begin(&state.db).await?;
     let changed = sqlx::query(
         "UPDATE exploration_notes SET body = $1, updated_at = $2, version = version + 1 \
          WHERE org_id = $3 AND analysis_id = $4 AND id = $5 AND version = $6",
@@ -463,13 +465,17 @@ async fn update_note(
     .bind(&id)
     .bind(&note_id)
     .bind(body.version)
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await?
     .rows_affected();
-    let current = note_by_id(&state.db, &ctx.org_id, &id, &note_id).await?.ok_or_else(ApiError::not_found)?;
+    let current = note_by_id(&mut *tx, &ctx.org_id, &id, &note_id).await?.ok_or_else(ApiError::not_found)?;
     if changed == 0 {
         return Err(ApiError::version_conflict(json!(current)));
     }
+    // The audit names the note and its new version, never its text.
+    let summary = json!({ "noteId": note_id, "version": current.version });
+    audit::record(&mut tx, &event(&ctx, &info, "exploration.note_updated", &id, summary, now)).await?;
+    crate::db::commit(tx).await?;
     Ok(Json(current))
 }
 
@@ -535,6 +541,25 @@ async fn copy_notes(
         return Err(conflict(format!("an exploration keeps at most {} notes", limits.max_notes))
             .because("exploration.notes_limit")
             .param("max", limits.max_notes));
+    }
+    // Notes longer than the limit allows now (it was lowered since) are not copied silently
+    // shorter or left behind: the copy is refused, so no note goes missing.
+    let (too_long,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM exploration_notes WHERE org_id = $1 AND analysis_id = $2 AND LENGTH(body) > $3",
+    )
+    .bind(&ctx.org_id)
+    .bind(&body.from)
+    .bind(i64::try_from(limits.max_note_chars).unwrap_or(i64::MAX))
+    .fetch_one(&mut *tx)
+    .await?;
+    if too_long > 0 {
+        return Err(ApiError::validation(format!(
+            "{too_long} notes of the other exploration are longer than {} characters",
+            limits.max_note_chars
+        ))
+        .with_field("from")
+        .because("exploration.note_too_long")
+        .param("max", limits.max_note_chars));
     }
     let rows: Vec<(String,)> = sqlx::query_as(
         "SELECT id FROM exploration_notes WHERE org_id = $1 AND analysis_id = $2 ORDER BY created_at, id",
@@ -738,10 +763,12 @@ async fn current_graph(
             merge(&mut graph, g);
         }
     }
-    if !e.steps.is_empty() {
-        let kind = step_kind(state, ctx, e).await?;
+    // A source the explorer cannot ask, or a step that fails, leaves its part out.
+    if !e.steps.is_empty()
+        && let Ok(kind) = step_kind(state, ctx, e).await
+    {
         for step in &e.steps {
-            let answer = run_one(state, ctx, &kind, e, step, time_range, false).await?;
+            let Ok(answer) = run_one(state, ctx, &kind, e, step, time_range, false).await else { continue };
             if let Some(QueryOutcome::Ok { result: QueryResult::Graph { graph: g }, .. }) = answer.outcome {
                 merge(&mut graph, g);
             }
@@ -750,6 +777,32 @@ async fn current_graph(
     graph.ok_or_else(|| {
         ApiError::validation("the exploration loaded no graph to keep").because("exploration.snapshot_failed")
     })
+}
+
+/// Refuses a snapshot of `size` bytes when the exploration keeps `MAX_SNAPSHOTS` unexpired ones,
+/// or the organization's snapshots (dashboards' and explorations' together) would pass `caps`.
+async fn check_snapshot_room(
+    conn: &mut sqlx::AnyConnection,
+    org_id: &str,
+    id: &str,
+    now: i64,
+    caps: crate::sharing::SnapshotCaps,
+    size: i64,
+) -> ApiResult<()> {
+    let (count,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM exploration_snapshots WHERE org_id = $1 AND analysis_id = $2 AND expires_at > $3",
+    )
+    .bind(org_id)
+    .bind(id)
+    .bind(now)
+    .fetch_one(&mut *conn)
+    .await?;
+    if count >= MAX_SNAPSHOTS {
+        return Err(conflict(format!("an exploration keeps at most {MAX_SNAPSHOTS} snapshots"))
+            .because("exploration.snapshots_limit")
+            .param("max", MAX_SNAPSHOTS));
+    }
+    crate::sharing::check_snapshot_caps(conn, org_id, caps, size).await
 }
 
 async fn create_snapshot(
@@ -766,19 +819,9 @@ async fn create_snapshot(
     crate::datasources::check_range(body.time_range)?;
     let now = state.clock.now_ms();
     let expires_at = crate::sharing::expiry_or(&state, body.expires_at, now, SNAPSHOT_DAYS).await?;
-    let (count,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM exploration_snapshots WHERE org_id = $1 AND analysis_id = $2 AND expires_at > $3",
-    )
-    .bind(&ctx.org_id)
-    .bind(&id)
-    .bind(now)
-    .fetch_one(&state.db)
-    .await?;
-    if count >= MAX_SNAPSHOTS {
-        return Err(conflict(format!("an exploration keeps at most {MAX_SNAPSHOTS} snapshots"))
-            .because("exploration.snapshots_limit")
-            .param("max", MAX_SNAPSHOTS));
-    }
+    let caps = crate::sharing::snapshot_caps(&state).await?;
+    // Refused before the source is asked; counted again with the insert, under the lock.
+    check_snapshot_room(&mut *state.db.acquire().await?, &ctx.org_id, &id, now, caps, 0).await?;
     let graph = current_graph(&state, &ctx, &model, body.time_range).await?;
     let graph = serde_json::to_string(&graph).map_err(|e| ApiError::internal("explorations", e))?;
     let view = serde_json::to_string(&body.view).map_err(|e| ApiError::internal("explorations", e))?;
@@ -798,6 +841,10 @@ async fn create_snapshot(
     }
     let snapshot_id = new_id();
     let mut tx = crate::db::begin(&state.db).await?;
+    // Concurrent snapshots of one organization are stored one after the other, so together they
+    // stay within the exploration's and the organization's caps.
+    authz::lock_org(&mut tx, &ctx.org_id).await?;
+    check_snapshot_room(&mut tx, &ctx.org_id, &id, now, caps, size as i64).await?;
     sqlx::query(
         "INSERT INTO exploration_snapshots (id, org_id, analysis_id, title, created_by, created_at, expires_at, \
          graph, view, notes, size_bytes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",

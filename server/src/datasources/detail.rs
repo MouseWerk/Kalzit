@@ -172,6 +172,7 @@ mod tests {
         "graph.max_note_chars",
         "exploration.note_created",
         "exploration.note_deleted",
+        "exploration.note_updated",
         "exploration.notes_copied",
         "exploration.snapshot_created",
         "exploration.snapshot_deleted",

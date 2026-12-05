@@ -171,12 +171,28 @@ impl View {
         for id in ids {
             text("view", id)?;
         }
+        for e in &self.hidden_edges {
+            text("view.hiddenEdges.from", &e.from)?;
+            text("view.hiddenEdges.to", &e.to)?;
+            text("view.hiddenEdges.type", &e.edge_type)?;
+        }
         let within = |c: f64| c.is_finite() && c.abs() <= MAX_COORDINATE;
         if !self.positions.iter().all(|p| within(p.x) && within(p.y)) {
             return Err("view.positions takes coordinates within 1e9 of zero".into());
         }
+        if let Some(c) = &self.camera
+            && !camera_within(c)
+        {
+            return Err("view.camera takes finite coordinates and a positive ratio".into());
+        }
         Ok(())
     }
+}
+
+/// A camera Kalzit keeps: coordinates within 1e9 of zero and a ratio above 0, at most 1e6.
+fn camera_within(c: &Camera) -> bool {
+    let within = |v: f64| v.is_finite() && v.abs() <= MAX_COORDINATE;
+    within(c.x) && within(c.y) && c.ratio.is_finite() && c.ratio > 0.0 && c.ratio <= 1.0e6
 }
 
 /// The limits in effect for an organization.
@@ -233,6 +249,38 @@ impl Exploration {
     /// The node an id of `nodes` names.
     pub fn node(&self, id: &str) -> Option<&NodeRef> {
         self.nodes.iter().find(|n| n.id == id)
+    }
+
+    /// What each step runs (`step_query`): the source, the step's limit, skip, types and
+    /// direction, its node's label, the label's key and the node's value. A node without a key is
+    /// found by its id; with a key the id only decides whether ids are numbers. Equal inputs run
+    /// equal queries, so a save that keeps them needs no right to query the source.
+    pub fn step_inputs(&self) -> Vec<Value> {
+        self.steps
+            .iter()
+            .map(|s| {
+                let node = self.node(&s.node);
+                let key = node.and_then(|n| self.keys.get(&n.label).cloned().flatten());
+                let id = node.map(|n| {
+                    if key.is_some() {
+                        Value::Bool(n.id.chars().all(|c| c.is_ascii_digit()))
+                    } else {
+                        Value::String(n.id.clone())
+                    }
+                });
+                serde_json::json!({
+                    "source": self.datasource_id,
+                    "limit": s.limit,
+                    "skip": s.skip,
+                    "types": s.types,
+                    "direction": s.direction,
+                    "label": node.map(|n| &n.label),
+                    "key": key,
+                    "value": node.and_then(|n| n.value.as_ref()),
+                    "id": id,
+                })
+            })
+            .collect()
     }
 
     /// Checks the exploration's shape against the fixed bounds and the organization's step
@@ -326,7 +374,7 @@ impl Exploration {
             return Err(format!("model.exploration.view.hiddenEdges takes at most {MAX_NODES} edges"));
         }
         if let Some(c) = &v.camera
-            && !(within(c.x) && within(c.y) && c.ratio.is_finite() && c.ratio > 0.0 && c.ratio <= 1.0e6)
+            && !camera_within(c)
         {
             return Err("model.exploration.view.camera takes finite coordinates and a positive ratio".into());
         }
@@ -559,5 +607,34 @@ mod tests {
         assert_eq!(check_note("   ", 2000).unwrap_err().reason.unwrap().code, "exploration.note_empty");
         assert_eq!(check_note(&"x".repeat(11), 10).unwrap_err().reason.unwrap().code, "exploration.note_too_long");
         assert!(check_note("a\u{7}", 10).is_err());
+    }
+
+    #[test]
+    fn a_snapshot_view_is_bounded_like_an_exploration_view() {
+        let view = |v: Value| serde_json::from_value::<View>(v).unwrap().check_bounds();
+        assert!(
+            view(json!({ "hiddenEdges": [{ "from": "1", "to": "2", "type": "KAUFT" }],
+                         "camera": { "x": 0.5, "y": 0.5, "ratio": 1.5 } }))
+            .is_ok()
+        );
+        assert!(view(json!({ "hiddenEdges": [{ "from": "1", "to": "2", "type": "" }] })).is_err());
+        assert!(view(json!({ "hiddenEdges": [{ "from": "1\u{0}", "to": "2", "type": "KAUFT" }] })).is_err());
+        assert!(view(json!({ "camera": { "x": 0.0, "y": 0.0, "ratio": 0.0 } })).is_err());
+        assert!(view(json!({ "camera": { "x": 2.0e9, "y": 0.0, "ratio": 1.0 } })).is_err());
+    }
+
+    #[test]
+    fn steps_run_the_same_while_their_node_keeps_label_key_and_value() {
+        let e = exploration(sample());
+        let mut moved = sample();
+        moved["nodes"][0]["id"] = json!("4:b:1");
+        moved["steps"][0]["node"] = json!("4:b:1");
+        assert_eq!(e.step_inputs(), exploration(moved).step_inputs());
+        let mut other = sample();
+        other["nodes"][0]["value"] = json!("K-9999");
+        assert_ne!(e.step_inputs(), exploration(other).step_inputs());
+        let mut by_id = sample();
+        by_id["steps"][0]["node"] = json!("4:a:7");
+        assert_ne!(e.step_inputs(), exploration(by_id).step_inputs());
     }
 }

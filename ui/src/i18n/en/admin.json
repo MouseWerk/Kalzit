@@ -519,6 +519,7 @@
   "admin.auditAction.analysis.owner_changed": "Owner of an analysis changed",
   "admin.auditAction.exploration.note_created": "Note written on an exploration",
   "admin.auditAction.exploration.note_deleted": "Note on an exploration deleted",
+  "admin.auditAction.exploration.note_updated": "Note on an exploration changed",
   "admin.auditAction.exploration.notes_copied": "Notes of an exploration copied",
   "admin.auditAction.exploration.snapshot_created": "Snapshot of an exploration made",
   "admin.auditAction.exploration.snapshot_deleted": "Snapshot of an exploration deleted",

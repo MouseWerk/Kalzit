@@ -271,6 +271,7 @@ on_both_databases! {
     hidden_explorations_stay_hidden,
     other_organizations_reach_nothing,
     snapshots_are_deleted_by_their_maker,
+    snapshots_per_exploration_are_bounded,
     notes_come_along_with_a_copy,
 }
 
@@ -381,9 +382,38 @@ async fn steps_need_the_query_right_to_be_saved(t: TestApp) {
     more["exploration"]["steps"] = json!([{ "node": "4:a:1", "limit": 5 }, { "node": "4:a:9", "limit": 5 }]);
     let r = t.put(&format!("~/analyses/{id}"), json!({ "model": more.clone(), "version": 2 }), &vera).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    // So does a step that expands another node with the same step: another key value, another
+    // key, another label, or another internal id where the label has no key.
+    let mut retargets = Vec::new();
+    let mut value = model("Käufe", &source);
+    value["exploration"]["nodes"][0]["value"] = json!("K-9999");
+    retargets.push(value);
+    let mut key = model("Käufe", &source);
+    key["exploration"]["keys"]["Kunde"] = json!("email");
+    key["exploration"]["nodes"][0]["value"] = json!("anna@example.org");
+    retargets.push(key);
+    let mut label = model("Käufe", &source);
+    label["exploration"]["keys"]["Partner"] = json!("kundennr");
+    label["exploration"]["nodes"][0]["label"] = json!("Partner");
+    retargets.push(label);
+    let mut by_id = model("Käufe", &source);
+    by_id["exploration"]["steps"][0]["node"] = json!("4:a:9");
+    retargets.push(by_id);
+    for retarget in retargets {
+        let r = t.put(&format!("~/analyses/{id}"), json!({ "model": retarget.clone(), "version": 2 }), &vera).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{retarget}: {}", r.body);
+    }
+    // The same node under another id (found again after a reload) still runs the same step.
+    let mut moved = model("Käufe, umbenannt", &source);
+    moved["exploration"]["nodes"][0]["id"] = json!("4:b:1");
+    moved["exploration"]["steps"][0]["node"] = json!("4:b:1");
+    moved["exploration"]["view"] = json!({ "pinned": ["4:b:1"] });
+    let r = t.put(&format!("~/analyses/{id}"), json!({ "model": moved, "version": 2 }), &vera).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let more_version = 3;
     // A query grant on the source is enough.
     t.grant("user", &vera_id, "datasource", &source, "query").await;
-    let r = t.put(&format!("~/analyses/{id}"), json!({ "model": more, "version": 2 }), &vera).await;
+    let r = t.put(&format!("~/analyses/{id}"), json!({ "model": more, "version": more_version }), &vera).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
 }
 
@@ -474,7 +504,12 @@ async fn notes_follow_the_exploration(t: TestApp) {
     assert_eq!(t.delete(&one, &viewer).await.status, StatusCode::FORBIDDEN);
     assert_eq!(t.delete(&one, &t.owner).await.status, StatusCode::NO_CONTENT);
     assert_eq!(t.delete(&one, &t.owner).await.status, StatusCode::NOT_FOUND);
-    assert_eq!(t.actions(&id).await, ["analysis.created", "exploration.note_created", "exploration.note_deleted"]);
+    assert_eq!(
+        t.actions(&id).await,
+        ["analysis.created", "exploration.note_created", "exploration.note_updated", "exploration.note_deleted"]
+    );
+    let updated = t.audit(&id).await.into_iter().find(|e| e["action"] == "exploration.note_updated").unwrap();
+    assert_eq!(updated["summary"], json!({ "noteId": note_id, "version": 2 }), "{updated}");
     let entries = serde_json::to_string(&t.audit(&id).await).unwrap();
     assert!(!entries.contains("Geprüft") && !entries.contains("Support"), "the audit holds no note text");
     // In the trash, notes can be read and not written.
@@ -519,9 +554,42 @@ async fn snapshots_need_the_share_right(t: TestApp) {
     assert_eq!(one.body["mayDelete"], false);
     assert_eq!(t.get(&path, &viewer).await.body["items"].as_array().unwrap().len(), 1);
     assert_eq!(t.delete(&format!("{path}/s1"), &viewer).await.status, StatusCode::FORBIDDEN);
+    // Snapshots of explorations count against the organization's caps with the dashboards':
+    // a full organization is refused before the source is asked.
+    t.setting("sharing.snapshots_per_org", json!(1)).await;
+    let r = t.post(&path, body_again(), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "sharing.too_many_snapshots", "{}", r.body);
+    t.setting("sharing.snapshots_per_org", json!(500)).await;
+    // The bytes count too: the stored one takes 2 MB of an organization's 1 MB.
+    sqlx::query("UPDATE exploration_snapshots SET size_bytes = 2097152 WHERE id = 's1'")
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    t.setting("sharing.snapshot_bytes_per_org", json!(1_048_576)).await;
+    let r = t.post(&path, body_again(), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "sharing.snapshot_storage_full", "{}", r.body);
+    t.setting("sharing.snapshot_bytes_per_org", json!(1_073_741_824)).await;
     t.clock.advance_ms(2 * DAY);
     assert_eq!(t.get(&format!("{path}/s1"), &viewer).await.status, StatusCode::NOT_FOUND);
     assert_eq!(t.get(&path, &viewer).await.body["items"], json!([]));
+}
+
+fn body_again() -> Value {
+    json!({ "title": "Käufe, 1. Dez", "timeRange": { "from": T0 - DAY, "to": T0 } })
+}
+
+/// Fifty unexpired snapshots are all one exploration keeps, counted before the source is asked.
+async fn snapshots_per_exploration_are_bounded(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    for i in 0..50 {
+        stored_snapshot(&t, &format!("s{i}"), &id, None).await;
+    }
+    let r = t.post(&format!("~/analyses/{id}/snapshots"), body_again(), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "exploration.snapshots_limit", "{}", r.body);
 }
 
 async fn purge_takes_notes_and_snapshots(t: TestApp) {
@@ -761,6 +829,13 @@ async fn notes_come_along_with_a_copy(t: TestApp) {
     assert_eq!(t.post(&format!("~/analyses/{copy}/notes"), note("Eigene"), &editor).await.status, StatusCode::CREATED);
     let r = t.post(&path, json!({ "from": original }), &editor).await;
     assert_eq!(r.body["error"]["reason"], "exploration.notes_limit", "{}", r.body);
+    // A note longer than the limit allows now is not cut or left behind: nothing is copied.
+    t.setting("graph.max_notes", json!(500)).await;
+    t.setting("graph.max_note_chars", json!(5)).await;
+    let r = t.post(&path, json!({ "from": original }), &editor).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "exploration.note_too_long", "{}", r.body);
+    assert_eq!(t.get(&format!("~/analyses/{copy}/notes"), &editor).await.body["items"].as_array().unwrap().len(), 1);
     let entries = t.audit(&copy).await;
     let copied = entries.iter().find(|e| e["action"] == "exploration.notes_copied").unwrap();
     assert_eq!(copied["summary"]["count"], 1, "{copied}");
