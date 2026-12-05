@@ -61,7 +61,7 @@ describe("teams", () => {
     expect(await screen.findByText("Grace Hopper is now Member of the team.")).toBeTruthy();
     expect(admin.teams[0]?.members[0]?.role).toBe("member");
     await user.click(screen.getByRole("button", { name: "Undo" }));
-    expect(await screen.findByText("Grace Hopper is now Maintainer of the team.")).toBeTruthy();
+    expect(await screen.findByText("Grace Hopper is now Team admin of the team.")).toBeTruthy();
     expect(admin.teams[0]?.members[0]?.role).toBe("maintainer");
 
     await user.click(screen.getByRole("button", { name: "Add member…" }));
@@ -90,15 +90,17 @@ describe("teams", () => {
   });
 
   it("hides changes without teams:write and teams:members", async () => {
-    await openAdmin("/admin/teams/t1", { permissions: ["teams:read", "roles:read", "audit:read"] });
+    // users:read: the names of a team one is not in (docs/api/access.md, Teams).
+    await openAdmin("/admin/teams/t1", {
+      permissions: ["teams:read", "users:read", "roles:read", "audit:read"],
+    });
     const members = await screen.findByRole("list", { name: "Members" });
     expect(within(members).queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Add member…" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Rename…" })).toBeNull();
+    // Values stand as text, no greyed-out controls (board Access084, D6).
     const roles = await screen.findByRole("group", { name: "Roles of the team" });
-    for (const box of await within(roles).findAllByRole("checkbox")) {
-      expect((box as HTMLInputElement).disabled).toBe(true);
-    }
+    expect(within(roles).queryAllByRole("checkbox")).toEqual([]);
   });
 
   it("renames a team", async () => {
@@ -237,7 +239,9 @@ describe("teams", () => {
     expect(
       await within(dialog).findByText("Every member of the organization is already in this team."),
     ).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    // One way out: the close button in the title; the footer holds no Cancel.
+    expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(open);
   });

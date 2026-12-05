@@ -27,9 +27,12 @@ pub fn routes() -> Vec<RouteDef> {
         route(Method::GET, "/orgs/{orgId}/teams", Org(TeamsRead), list),
         route(Method::POST, "/orgs/{orgId}/teams", Org(TeamsWrite), create),
         route(Method::GET, "/orgs/{orgId}/teams/{teamId}", Org(TeamsRead), get_one),
-        route(Method::PATCH, "/orgs/{orgId}/teams/{teamId}", Org(TeamsWrite), rename),
+        // Team-Admins (maintainers) rename their own team and give it roles they hold, without
+        // `teams:write`; the handlers check either (board Access084, D13).
+        route(Method::PATCH, "/orgs/{orgId}/teams/{teamId}", OrgMember, rename),
         route(Method::DELETE, "/orgs/{orgId}/teams/{teamId}", Org(TeamsWrite), delete).changes_rights().rights(),
         route(Method::GET, "/orgs/{orgId}/teams/{teamId}/members", Org(TeamsRead), list_members),
+        route(Method::GET, "/orgs/{orgId}/teams/{teamId}/candidates", OrgMember, candidates),
         // Maintainers manage their own team's members without `teams:members`; the handlers
         // check either.
         route(Method::PUT, "/orgs/{orgId}/teams/{teamId}/members/{userId}", OrgMember, put_member)
@@ -38,7 +41,7 @@ pub fn routes() -> Vec<RouteDef> {
         route(Method::DELETE, "/orgs/{orgId}/teams/{teamId}/members/{userId}", OrgMember, remove_member)
             .changes_rights()
             .rights(),
-        route(Method::PUT, "/orgs/{orgId}/teams/{teamId}/roles", Org(TeamsWrite), set_roles).changes_rights().rights(),
+        route(Method::PUT, "/orgs/{orgId}/teams/{teamId}/roles", OrgMember, set_roles).changes_rights().rights(),
     ]
 }
 
@@ -220,6 +223,7 @@ async fn rename(
     let name = super::clean_name(&req.name, "name").map_err(|e| e.with_field("name"))?;
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
+    ensure_team_admin(&mut tx, &ctx, &team_id, Permission::TeamsWrite).await?;
     let done = sqlx::query("UPDATE teams SET name = $1, name_key = $2 WHERE org_id = $3 AND id = $4")
         .bind(&name)
         .bind(name.to_lowercase())
@@ -274,6 +278,28 @@ async fn hand_over(conn: &mut sqlx::AnyConnection, org_id: &str, team_id: &str, 
         moved += sqlx::query(sql).bind(to).bind(org_id).bind(team_id).execute(&mut *conn).await?.rows_affected();
     }
     Ok(moved)
+}
+
+/// The team exists in the organization (`404` otherwise) and the caller holds `permission` or is
+/// one of its Team-Admins (maintainers), who manage their own team (board Access084, D13).
+async fn ensure_team_admin(
+    conn: &mut sqlx::AnyConnection,
+    ctx: &OrgCtx,
+    team_id: &str,
+    permission: Permission,
+) -> ApiResult<()> {
+    let found: Option<(String,)> = sqlx::query_as("SELECT id FROM teams WHERE org_id = $1 AND id = $2")
+        .bind(&ctx.org_id)
+        .bind(team_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    if found.is_none() {
+        return Err(ApiError::not_found());
+    }
+    if ctx.permissions.contains(&permission) || maintains(conn, ctx, team_id).await? {
+        return Ok(());
+    }
+    Err(ApiError::forbidden(format!("missing permission {}", permission.as_str())))
 }
 
 /// Whether the caller maintains the team.
@@ -420,6 +446,56 @@ async fn list_members(
     .fetch_all(&state.db)
     .await?;
     Ok(Json(paging.page(rows, |m| (m.added_at, m.user_id.as_str()))))
+}
+
+/// Someone a Team-Admin may add to their team: a name, no address (docs/api/access.md, "Teams").
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Candidate {
+    user_id: String,
+    name: String,
+}
+
+/// `?q=`: a part of the name; at most `CANDIDATES` answers.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CandidatesQuery {
+    q: Option<String>,
+}
+
+/// How many people one search for team candidates answers.
+const CANDIDATES: i64 = 20;
+
+/// Members of the organization who are not in the team yet, by name only: for Team-Admins without
+/// `users:read`, who may add members to their own team but not read the member list (RG-24).
+async fn candidates(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<OrgCtx>,
+    Path((_, team_id)): Path<(String, String)>,
+    QueryParams(q): QueryParams<CandidatesQuery>,
+) -> ApiResult<Json<Vec<Candidate>>> {
+    let mut conn = state.db.acquire().await?;
+    ensure_may_manage_members(&mut conn, &ctx, &team_id).await?;
+    let pattern = q
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| super::dashboards::like_contains(&s.to_lowercase()));
+    let mut rows: Vec<Candidate> = sqlx::query_as(
+        "SELECT u.id AS user_id, u.name FROM org_members m JOIN users u ON u.id = m.user_id \
+         WHERE m.org_id = $1 AND u.service_account = 0 AND u.disabled = 0 \
+         AND NOT EXISTS (SELECT 1 FROM team_members t WHERE t.team_id = $2 AND t.user_id = u.id) \
+         AND (CAST($3 AS TEXT) IS NULL OR LOWER(u.name) LIKE $3 ESCAPE '\\') ORDER BY u.name, u.id LIMIT $4",
+    )
+    .bind(&ctx.org_id)
+    .bind(&team_id)
+    .bind(pattern)
+    .bind(CANDIDATES)
+    .fetch_all(&mut *conn)
+    .await?;
+    rows.sort_by(|a, b| crate::collation::compare(&a.name, &b.name).then_with(|| a.user_id.cmp(&b.user_id)));
+    Ok(Json(rows))
 }
 
 /// The team exists in the organization and the caller may manage its members: through
@@ -620,8 +696,10 @@ async fn set_roles(
     }
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
+    ensure_team_admin(&mut tx, &ctx, &team_id, Permission::TeamsWrite).await?;
     load(&mut tx, &ctx, &team_id).await?;
-    let mut changed = team_permissions(&mut tx, &ctx.org_id, &team_id).await?;
+    let current: BTreeSet<String> = team_roles(&mut *tx, &team_id).await?.into_iter().collect();
+    let mut changed = BTreeSet::new();
     for key in &keys {
         // Owners are members with that org role, so the last-owner rule can hold.
         if key == BuiltinRole::Owner.as_str() {
@@ -630,9 +708,18 @@ async fn set_roles(
         let info = lock_role(&mut tx, &ctx.org_id, key)
             .await?
             .ok_or_else(|| ApiError::validation(format!("no such role: {key}")).with_field("roles"))?;
-        changed.extend(info.permissions);
+        if !current.contains(key) {
+            changed.extend(info.permissions);
+        }
     }
-    // Both what the members gain and what they lose.
+    for key in current.difference(&keys) {
+        if let Some(info) = resolve_role(&mut *tx, &ctx.org_id, key).await? {
+            changed.extend(info.permissions);
+        }
+    }
+    // Both what the members gain and what they lose: the roles given and the roles taken. A role
+    // that stays changes nothing, so a Team-Admin keeps a stronger role an admin gave and still
+    // changes the others (board Access084, D13).
     ensure_holds(&ctx.permissions, &changed)?;
     sqlx::query("DELETE FROM team_roles WHERE team_id = $1").bind(&team_id).execute(&mut *tx).await?;
     for key in &keys {

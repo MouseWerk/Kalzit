@@ -29,6 +29,7 @@ import { setOverlay, useOverlay } from "./overlay";
 import { PinnedSection, RailPins } from "./PinnedSection";
 import { scrollPageByKey } from "./pageScroll";
 import { RailTooltip } from "./RailTooltip";
+import { ServerAdminBand, ServerAdminField, useBandFolded } from "./ServerAdminBand";
 import { SetupChecklist } from "./SetupChecklist";
 import {
   isHelpShortcut,
@@ -88,6 +89,9 @@ export function AppShell() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const gated = gate !== undefined && currentOrg !== undefined && !isOpenWhileGated(pathname);
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  // Server-admin reach into an organization without a membership: a band, foldable, never gone.
+  const [bandFolded, setBandFolded] = useBandFolded(me.id);
+  const reach = currentOrg?.viaServerAdmin === true ? currentOrg : undefined;
   // While signing out the page is taken off screen, with everything it polls or streams.
   const [leaving, setLeaving] = useState(false);
   // Focus mode hides the sidebar completely; it peeks in from the window's edge.
@@ -441,7 +445,15 @@ export function AppShell() {
           sidebarId={sidebarId}
           onToggleSidebar={toggleSidebar}
           crumbSlot={setCrumbSlot}
+          lead={
+            reach !== undefined && bandFolded ? (
+              <ServerAdminField onUnfold={() => setBandFolded(false)} />
+            ) : null
+          }
         />
+        {reach !== undefined && !bandFolded ? (
+          <ServerAdminBand me={me} org={reach} onFold={() => setBandFolded(true)} />
+        ) : null}
         <div className="shell__content">
           <CrumbSlotContext value={crumbSlot}>
             <SidebarColumnContext value={wide && layout === "column"}>

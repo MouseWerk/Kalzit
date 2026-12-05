@@ -1371,6 +1371,113 @@ pub fn test_mail(lang: Lang, brand: &Brand, t: &TestServer<'_>) -> Content {
     .render(brand)
 }
 
+/// To the other server admins: `actor` gave (`granted`) or took the server-admin role of `person`.
+pub fn server_admin_changed(
+    lang: Lang,
+    brand: &Brand,
+    actor: &str,
+    person: &str,
+    granted: bool,
+    at: &str,
+    audit_link: Option<&str>,
+) -> Content {
+    let heading = if granted {
+        de_en(lang, format!("{person} ist jetzt Server-Admin"), format!("{person} is now a server admin"))
+    } else {
+        de_en(lang, format!("{person} ist kein Server-Admin mehr"), format!("{person} is no longer a server admin"))
+    };
+    let paragraph = if granted {
+        de_en(
+            lang,
+            format!(
+                "{actor} hat {person} zum Server-Admin gemacht. Server-Admins verwalten den Server und haben vollen \
+                 Zugriff in jeder Organisation, auch ohne dort Mitglied zu sein."
+            ),
+            format!(
+                "{actor} made {person} a server admin. Server admins manage the server and have full access in every \
+                 organization, also without being a member there."
+            ),
+        )
+    } else {
+        de_en(
+            lang,
+            format!("{actor} hat {person} die Rolle Server-Admin genommen."),
+            format!("{actor} took the server admin role from {person}."),
+        )
+    };
+    Mail {
+        lang,
+        subject: heading.clone(),
+        kind: de_en(lang, "Verwaltung · Sicherheit", "Administration · Security"),
+        heading,
+        paragraphs: vec![paragraph],
+        facts: vec![
+            (de_en(lang, "Wann", "When"), at.to_string()),
+            (de_en(lang, "Von", "By"), actor.to_string()),
+            ("Server".to_string(), brand.host.clone()),
+        ],
+        button: audit_link.map(|link| (de_en(lang, "Audit-Log öffnen", "Open the audit log"), link.to_string())),
+        note: Some((
+            de_en(lang, "War das abgesprochen? Dann ist nichts zu tun.", "Was that agreed on? Then there is nothing to do."),
+            de_en(
+                lang,
+                "Wenn nicht: prüfe das Audit-Log des Servers und die Liste der Server-Admins.",
+                "If not: check the server's audit log and the list of server admins.",
+            ),
+        )),
+        why: de_en(
+            lang,
+            "Du bekommst diese Mail, weil du Server-Admin bist. Sie geht an alle anderen Server-Admins, wenn jemand die \
+             Rolle bekommt oder verliert.",
+            "You get this mail because you are a server admin. It goes to every other server admin when someone gets \
+             or loses the role.",
+        ),
+        org: None,
+    }
+    .render(brand)
+}
+
+/// To a person a server admin put into another organization directly (docs/api/access.md).
+pub fn added_to_org(lang: Lang, brand: &Brand, actor: &str, org: &str, role: &str, link: Option<&str>) -> Content {
+    let heading = de_en(lang, format!("Du bist jetzt Mitglied in {org}"), format!("You are now a member of {org}"));
+    Mail {
+        lang,
+        subject: heading.clone(),
+        kind: de_en(lang, "Organisation", "Organization"),
+        heading,
+        paragraphs: vec![de_en(
+            lang,
+            format!(
+                "{actor} hat dich als Server-Admin zur Organisation {org} hinzugefügt. Du findest sie im Menü der \
+                 Organisation."
+            ),
+            format!(
+                "{actor} added you to the organization {org} as a server admin. You find it in the organization menu."
+            ),
+        )],
+        facts: vec![(de_en(lang, "Organisation", "Organization"), org.to_string()), (de_en(lang, "Rolle", "Role"), role.to_string())],
+        button: link.map(|link| {
+            let product = &brand.product;
+            (de_en(lang, format!("{product} öffnen"), format!("Open {product}")), link.to_string())
+        }),
+        note: Some((
+            de_en(lang, "Beim ersten Öffnen gelten die Anmelderegeln der Organisation.", "The organization's sign-in rules apply when you first open it."),
+            de_en(
+                lang,
+                "Nicht erwartet? Dann frag die Server-Admins deiner Firma. Verlassen kannst du die Organisation unter Konto.",
+                "Not expected? Then ask your company's server admins. You can leave the organization under Account.",
+            ),
+        )),
+        why: de_en(
+            lang,
+            "Du bekommst diese Mail, weil ein Server-Admin dich zu einer Organisation hinzugefügt hat.",
+            "You get this mail because a server admin added you to an organization.",
+        ),
+        org: None,
+    }
+    .render(brand)
+}
+
 /// A built-in role as the recipient reads it; custom roles keep their name.
 pub fn role_label(lang: Lang, key: &str, name: &str) -> String {
     let label = match (lang, key) {

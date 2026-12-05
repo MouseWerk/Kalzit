@@ -21,7 +21,7 @@ außerdem einen eigenen Eintrag in der Seitenleiste.
   abmelden…**.
 - **Deine Rechte**: was deine Rolle in der aktuellen Organisation erlaubt.
 - **Deine Teams**: die Teams, zu denen du in der aktuellen Organisation gehörst, mit deiner Rolle in
-  jedem (Mitglied oder Betreuer). Nur lesbar; Teams verwalten Admins und Betreuer.
+  jedem (Mitglied oder Team-Admin). Nur lesbar; Teams verwalten Admins und Team-Admins.
 - **Einstellungen für dich**: **Sprache**, **Darstellung** (System, Hell, Dunkel, Hoher Kontrast),
   **Zeitzone** (alle Zeiten in Kalzit richten sich danach), **Start-Dashboard**, **Erster Tag der
   Woche**. Sie gelten sofort, lassen sich rückgängig machen und begleiten dich in jeden Browser.
@@ -78,14 +78,14 @@ Eingabe), eine Rolle und optional ein Team. Jeder Einladungslink gilt sieben Tag
 
 **Teams** fassen Mitglieder zusammen, die Rollen und Zugriff gemeinsam erhalten.
 
-- **Neues Team…**, umbenennen und löschen. Ein Teammitglied ist **Mitglied** oder **Betreuer** (darf
+- **Neues Team…**, umbenennen und löschen. Ein Teammitglied ist **Mitglied** oder **Team-Admin** (darf
   Mitglieder dieses Teams hinzufügen und entfernen).
 - **Rollen des Teams**: Jedes Mitglied bekommt die Rechte dieser Rollen zusätzlich zu seinen eigenen
   (höchstens 20; nie die Eigentümer-Rolle).
 - Teams können wie einzelne Benutzer Zugriff auf Ordner, Dashboards und Datenquellen bekommen.
 - Ein Team kann **Team-Bereiche**, Ordner und Dashboards besitzen (siehe
   [Dashboards](dashboards.md#team-bereiche-und-eigentümer-teams)). Mitglieder zu so einem Team
-  hinzufügen dürfen seine Betreuer und Admins; tut es ein Admin, steht das im Audit-Log.
+  hinzufügen dürfen seine Team-Admins und Admins; tut es ein Admin, steht das im Audit-Log.
 - Beim Löschen eines Teams fragt Kalzit, wer übernimmt, was ihm gehört: ein anderes Team oder die
   Organisation. Geht es an die Organisation, bleiben Inhalte mit „Nur Team“ für alle außer Admins
   und Freigaben verborgen, bis ein Admin anders entscheidet.

@@ -21,7 +21,11 @@ pub fn routes() -> Vec<RouteDef> {
     vec![
         route(Method::GET, "/admin/users", Access::ServerAdmin, list),
         route(Method::POST, "/admin/users", Access::ServerAdmin, create),
+        route(Method::GET, "/admin/users/{userId}", Access::ServerAdmin, get_one),
         route(Method::PATCH, "/admin/users/{userId}", Access::ServerAdmin, update).changes_rights(),
+        route(Method::GET, "/admin/users/{userId}/sessions", Access::ServerAdmin, list_sessions),
+        route(Method::DELETE, "/admin/users/{userId}/sessions", Access::ServerAdmin, end_sessions),
+        route(Method::DELETE, "/admin/users/{userId}/sessions/{sessionId}", Access::ServerAdmin, end_session),
     ]
 }
 
@@ -39,6 +43,30 @@ pub struct AdminUser {
     /// The account's second factor; `required` by the server or any of its organizations.
     #[sqlx(skip)]
     second_factor: crate::auth::second_factor::Summary,
+    /// The provider or directory the account last signed in through; none for a password account.
+    sign_in_provider: Option<String>,
+    /// The last request of any of the account's sessions.
+    last_active_at: Option<i64>,
+    /// The organizations the account is a member of, sorted by name.
+    #[sqlx(skip)]
+    orgs: Vec<UserOrg>,
+}
+
+/// One membership of an account, as server administration lists it.
+#[derive(Serialize, sqlx::FromRow, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct UserOrg {
+    #[serde(skip)]
+    user_id: String,
+    id: String,
+    name: String,
+    /// A built-in role name or a custom role id.
+    role: String,
+    /// The role's display name: a custom role's name, the key of a built-in one.
+    role_name: String,
+    /// How the account joined (`routes::members::Member::joined_by`).
+    joined_by: Option<String>,
+    joined_at: i64,
 }
 
 /// A 0/1 column (portable SQL has no boolean) as a JSON boolean.
@@ -53,8 +81,52 @@ impl From<i64> for Flag {
 }
 
 /// People only: service accounts are managed in their organization (`routes::service_accounts`).
-const USER_COLUMNS: &str =
-    "SELECT id, email, name, is_server_admin, disabled, created_at FROM users WHERE service_account = 0";
+const USER_COLUMNS: &str = "SELECT id, email, name, is_server_admin, disabled, created_at, \
+     (SELECT p.name FROM sso_identities i JOIN sso_providers p ON p.id = i.provider_id WHERE i.user_id = users.id \
+     ORDER BY i.last_sign_in_at DESC LIMIT 1) AS sign_in_provider, \
+     (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.user_id = users.id) AS last_active_at \
+     FROM users WHERE service_account = 0";
+
+/// Accounts without a request for this long count as inactive (`ListFilter::Inactive`).
+const INACTIVE_MS: i64 = 90 * 24 * 60 * 60_000;
+
+/// Fills in the accounts' memberships, sorted by organization name.
+async fn with_orgs(db: &sqlx::AnyPool, users: &mut [AdminUser]) -> ApiResult<()> {
+    if users.is_empty() {
+        return Ok(());
+    }
+    // Numbered from the ids' count only, so nothing from the request reaches the SQL text.
+    let marks = (1..=users.len()).map(|i| format!("${i}")).collect::<Vec<_>>().join(", ");
+    let sql = format!(
+        "SELECT m.user_id, o.id, o.name, m.role, COALESCE(r.name, m.role) AS role_name, m.joined_by, \
+         m.created_at AS joined_at FROM org_members m JOIN orgs o ON o.id = m.org_id \
+         LEFT JOIN roles r ON r.org_id = m.org_id AND r.id = m.role WHERE m.user_id IN ({marks})"
+    );
+    let mut query = sqlx::query_as::<_, UserOrg>(sqlx::AssertSqlSafe(sql));
+    for user in users.iter() {
+        query = query.bind(user.id.clone());
+    }
+    let rows = query.fetch_all(db).await?;
+    for user in users.iter_mut() {
+        user.orgs = rows.iter().filter(|o| o.user_id == user.id).cloned().collect();
+        user.orgs.sort_by(|a, b| crate::collation::compare(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
+    }
+    Ok(())
+}
+
+/// Fills in the accounts' second factor.
+async fn with_second_factor(state: &AppState, users: &mut [AdminUser]) -> ApiResult<()> {
+    use crate::auth::second_factor as sf;
+    let now = state.clock.now_ms();
+    for user in users.iter_mut() {
+        let has = sf::methods(&state.db, &user.id).await?;
+        let required = sf::required_for(state, &user.id, user.is_server_admin.0).await?.is_some();
+        let locked = sf::locked_until(&state.db, &user.id, now).await?;
+        user.second_factor =
+            sf::summary(i64::from(has.totp.is_some()), has.passkeys.len() as i64, locked, required, now);
+    }
+    Ok(())
+}
 
 async fn load<'c, E>(db: E, user_id: &str) -> ApiResult<AdminUser>
 where
@@ -67,29 +139,178 @@ where
         .ok_or_else(ApiError::not_found)
 }
 
+/// `?q=&filter=&limit=&cursor=`: a search in names and addresses, and one filter.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ListQuery {
+    q: Option<String>,
+    filter: Option<ListFilter>,
+    limit: Option<u32>,
+    cursor: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum ListFilter {
+    /// Server admins only.
+    ServerAdmins,
+    /// Locked accounts.
+    Locked,
+    /// Accounts in no organization.
+    NoOrg,
+    /// Accounts without a request for 90 days (`INACTIVE_MS`), accounts never active included.
+    Inactive,
+}
+
 async fn list(
     State(state): State<AppState>,
-    QueryParams(q): QueryParams<PageQuery>,
+    QueryParams(q): QueryParams<ListQuery>,
 ) -> ApiResult<Json<Page<AdminUser>>> {
     let paging = Paging::new(q.limit, q.cursor.as_deref())?;
-    let mut rows: Vec<AdminUser> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{USER_COLUMNS} AND (created_at < $1 OR (created_at = $1 AND id < $2)) ORDER BY created_at DESC, id DESC LIMIT $3"
-    )))
+    let pattern = q
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| super::dashboards::like_contains(&s.to_lowercase()));
+    // One constant condition per filter, so nothing from the request reaches the SQL text.
+    let filter = match q.filter {
+        None => "",
+        Some(ListFilter::ServerAdmins) => " AND is_server_admin = 1",
+        Some(ListFilter::Locked) => " AND disabled = 1",
+        Some(ListFilter::NoOrg) => " AND NOT EXISTS (SELECT 1 FROM org_members m WHERE m.user_id = users.id)",
+        Some(ListFilter::Inactive) => {
+            " AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = users.id AND s.last_seen_at > $5)"
+        }
+    };
+    let sql = format!(
+        "{USER_COLUMNS}{filter} AND (CAST($4 AS TEXT) IS NULL OR LOWER(name) LIKE $4 ESCAPE '\\' \
+         OR LOWER(email) LIKE $4 ESCAPE '\\') AND (created_at < $1 OR (created_at = $1 AND id < $2)) \
+         ORDER BY created_at DESC, id DESC LIMIT $3"
+    );
+    let mut query = sqlx::query_as::<_, AdminUser>(sqlx::AssertSqlSafe(sql))
+        .bind(paging.before_time())
+        .bind(paging.before_id().to_string())
+        .bind(paging.fetch_limit())
+        .bind(pattern);
+    if q.filter == Some(ListFilter::Inactive) {
+        query = query.bind(state.clock.now_ms() - INACTIVE_MS);
+    }
+    let mut rows = query.fetch_all(&state.db).await?;
+    with_second_factor(&state, &mut rows).await?;
+    with_orgs(&state.db, &mut rows).await?;
+    Ok(Json(paging.page(rows, |u| (u.created_at, u.id.as_str()))))
+}
+
+/// One account with its memberships.
+async fn get_one(State(state): State<AppState>, Path(user_id): Path<String>) -> ApiResult<Json<AdminUser>> {
+    let mut one = [load(&state.db, &user_id).await?];
+    with_second_factor(&state, &mut one).await?;
+    with_orgs(&state.db, &mut one).await?;
+    let [user] = one;
+    Ok(Json(user))
+}
+
+/// A session of an account as server administration sees it: no token, no address.
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct UserSession {
+    id: String,
+    created_at: i64,
+    last_seen_at: i64,
+    expires_at: i64,
+    /// `password`, `break_glass`, `directory`, `provider`, or empty for older sessions.
+    sign_in_method: String,
+    /// The session of this request.
+    #[sqlx(skip)]
+    current: bool,
+    #[serde(skip)]
+    token_hash: String,
+}
+
+async fn list_sessions(
+    State(state): State<AppState>,
+    Extension(info): Extension<RequestInfo>,
+    headers: HeaderMap,
+    Path(user_id): Path<String>,
+    QueryParams(q): QueryParams<PageQuery>,
+) -> ApiResult<Json<Page<UserSession>>> {
+    load(&state.db, &user_id).await?;
+    let paging = Paging::new(q.limit, q.cursor.as_deref())?;
+    let now = state.clock.now_ms();
+    let mut rows: Vec<UserSession> = sqlx::query_as(
+        "SELECT id, token_hash, created_at, last_seen_at, expires_at, sign_in_method FROM sessions \
+         WHERE user_id = $1 AND (created_at < $2 OR (created_at = $2 AND id < $3)) \
+         AND expires_at > $5 AND last_seen_at > $6 ORDER BY created_at DESC, id DESC LIMIT $4",
+    )
+    .bind(&user_id)
     .bind(paging.before_time())
     .bind(paging.before_id())
     .bind(paging.fetch_limit())
+    // Ended sessions wait for the hourly cleanup, but they are gone for everyone (`routes::me`).
+    .bind(now)
+    .bind(session::idle_cutoff(&state.config.sessions, now))
     .fetch_all(&state.db)
     .await?;
-    let now = state.clock.now_ms();
-    for user in &mut rows {
-        use crate::auth::second_factor as sf;
-        let has = sf::methods(&state.db, &user.id).await?;
-        let required = sf::required_for(&state, &user.id, user.is_server_admin.0).await?.is_some();
-        let locked = sf::locked_until(&state.db, &user.id, now).await?;
-        user.second_factor =
-            sf::summary(i64::from(has.totp.is_some()), has.passkeys.len() as i64, locked, required, now);
+    let own = session::read_cookie(&headers, info.https).map(|t| session::hash_token(&t));
+    for row in &mut rows {
+        row.current = own.as_deref() == Some(row.token_hash.as_str());
     }
-    Ok(Json(paging.page(rows, |u| (u.created_at, u.id.as_str()))))
+    Ok(Json(paging.page(rows, |s| (s.created_at, s.id.as_str()))))
+}
+
+/// How many sessions a sign-out ended.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ended {
+    ended: u64,
+}
+
+/// Signs an account out everywhere, for a stolen session or device: every session ends, the
+/// admin's own one too when it is their own account. Needs the admin's second factor confirmed
+/// within `server_admin::FRESH_MS`.
+async fn end_sessions(
+    State(state): State<AppState>,
+    Extension(admin): Extension<SessionUser>,
+    Extension(info): Extension<RequestInfo>,
+    headers: HeaderMap,
+    Path(user_id): Path<String>,
+) -> ApiResult<Json<Ended>> {
+    crate::auth::server_admin::require_fresh_for(&state, &admin.id, &headers, &info).await?;
+    let mut tx = crate::db::begin(&state.db).await?;
+    load(&mut *tx, &user_id).await?;
+    let ended = session::delete_for_user(&mut *tx, &user_id, None).await?;
+    let actor = Actor { user_id: &admin.id, info: &info, at_ms: state.clock.now_ms() };
+    let summary = json!({ "userId": user_id, "sessionsEnded": ended });
+    audit(&mut tx, &actor, None, "user.sessions_ended", ("user", &user_id), summary).await?;
+    crate::db::commit(tx).await?;
+    Ok(Json(Ended { ended }))
+}
+
+/// Ends one session of an account, with a confirmation as for `end_sessions`.
+async fn end_session(
+    State(state): State<AppState>,
+    Extension(admin): Extension<SessionUser>,
+    Extension(info): Extension<RequestInfo>,
+    headers: HeaderMap,
+    Path((user_id, session_id)): Path<(String, String)>,
+) -> ApiResult<StatusCode> {
+    crate::auth::server_admin::require_fresh_for(&state, &admin.id, &headers, &info).await?;
+    let mut tx = crate::db::begin(&state.db).await?;
+    // Another account's session id answers like an unknown one.
+    let done = sqlx::query("DELETE FROM sessions WHERE id = $1 AND user_id = $2")
+        .bind(&session_id)
+        .bind(&user_id)
+        .execute(&mut *tx)
+        .await?;
+    if done.rows_affected() == 0 {
+        return Err(ApiError::not_found());
+    }
+    let actor = Actor { user_id: &admin.id, info: &info, at_ms: state.clock.now_ms() };
+    let summary = json!({ "userId": user_id, "sessionId": session_id, "sessionsEnded": 1 });
+    audit(&mut tx, &actor, None, "user.sessions_ended", ("user", &user_id), summary).await?;
+    crate::db::commit(tx).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
@@ -156,6 +377,9 @@ async fn create(
     }
     let user = load(&mut *tx, &id).await?;
     crate::db::commit(tx).await?;
+    if req.is_server_admin {
+        crate::mail::notify_server_admin_change(&state, &admin.id, &id, true);
+    }
     Ok((StatusCode::CREATED, Json(user)))
 }
 
@@ -178,6 +402,12 @@ async fn update(
 ) -> ApiResult<Json<AdminUser>> {
     let name =
         req.name.as_deref().map(|n| super::clean_name(n, "name").map_err(|e| e.with_field("name"))).transpose()?;
+    // Your own password goes through Konto, which needs the current one.
+    if user_id == admin.id && req.password.is_some() {
+        return Err(ApiError::validation("change your own password under Account, with your current one")
+            .with_field("password")
+            .because("users.own_password"));
+    }
     let hash = match req.password {
         Some(new) => {
             password::check_policy(&new).map_err(|e| ApiError::validation(e).with_field("password"))?;
@@ -211,6 +441,13 @@ async fn update(
         return Err(conflict(
             "this account is the last enabled owner of an organization; make someone else owner first",
         ));
+    }
+    // Locking your own account here would end your own work at once; the protections above name
+    // their own reason first.
+    if user_id == admin.id && disabled && !current.disabled.0 {
+        return Err(ApiError::validation("you cannot lock your own account")
+            .with_field("disabled")
+            .because("users.lock_self"));
     }
 
     let mut fields = Vec::new();
@@ -280,5 +517,8 @@ async fn update(
     }
     let user = load(&mut *tx, &user_id).await?;
     crate::db::commit(tx).await?;
+    if is_admin != current.is_server_admin.0 {
+        crate::mail::notify_server_admin_change(&state, &admin.id, &user_id, is_admin);
+    }
     Ok(Json(user))
 }

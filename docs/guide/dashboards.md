@@ -367,7 +367,7 @@ in the trash is read-only until restored.
 
 A **team space** (Team-Bereich) is a folder at the top of the tree that belongs to one team. Only
 the team sees it; its members work in it with their role (an editor edits, a viewer reads).
-Maintainers of a team and admins create one with **Create team space**. The tree marks team spaces
+Team admins of a team and admins create one with **Create team space**. The tree marks team spaces
 and team folders with the team icon and the team's name. To let another team in, open **Access...**
 on the space or a folder in it and give that team **Can view** or **Can edit**.
 
@@ -380,16 +380,16 @@ on the space or a folder in it and give that team **Can view** or **Can edit**.
 
 Who may change this:
 
-- Content of your own team: its editors (for dashboards) and maintainers (for folders).
+- Content of your own team: its editors (for dashboards) and team admins (for folders).
 - Content without a team, or another team's: whoever manages the folder's access (admins, or an
   admin grant on the folder).
 - A team space's owner and visibility: admins only.
 - Inside a team space, content belongs to that space's team; only admins hand it to another team.
 
 Moving content out of a team space (into the shared tree or another team's space) is for
-maintainers of the team and admins; editors move within the space. Each such move is recorded in
+team admins of the team and admins; editors move within the space. Each such move is recorded in
 the audit log. Another team's content goes into a team space only through admins, and a library
-panel kept in a team space shows on dashboards outside it only when the team's maintainers or
+panel kept in a team space shows on dashboards outside it only when the team's team admins or
 admins put it there.
 
 If you make a folder or dashboard **Team only** for a team you are not in, you keep access to it

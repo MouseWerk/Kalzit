@@ -41,6 +41,8 @@ interface WireTeam {
   roles: string[];
   memberCount: number;
   createdAt: number;
+  admins?: { userId: string; name: string }[];
+  callerRole?: "member" | "maintainer" | null;
 }
 
 interface WireRole {
@@ -123,6 +125,8 @@ export interface FakeAdminState {
   /** Whether the caller manages access to every resource (from a role or an admin grant). */
   managesResources: boolean;
   members: WireMember[];
+  /** Accounts signed out everywhere through the server administration. */
+  endedSessions: Set<string>;
   teams: (WireTeam & { members: WireTeamMember[] })[];
   roles: WireRole[];
   grants: WireGrant[];
@@ -248,6 +252,7 @@ function initialState(server: FakeServer): FakeAdminState {
   return {
     callerPermissions: new Set(ALL_PERMISSIONS),
     managesResources: true,
+    endedSessions: new Set(),
     members: [
       { userId: me.id, email: me.email, name: me.name, role: "owner", joinedAt: T0 },
       {
@@ -905,9 +910,17 @@ function members(
   return refuse("not_found");
 }
 
-function teamView(team: FakeAdminState["teams"][number]): WireTeam {
+/** A team as the server answers it: its Team-Admins and the caller's own role in it. */
+function teamView(team: FakeAdminState["teams"][number], caller: string): WireTeam {
   const { members: _members, ...view } = team;
-  return { ...view, memberCount: team.members.length };
+  return {
+    ...view,
+    memberCount: team.members.length,
+    admins: team.members
+      .filter((member) => member.role === "maintainer")
+      .map((member) => ({ userId: member.userId, name: member.name })),
+    callerRole: team.members.find((member) => member.userId === caller)?.role ?? null,
+  };
 }
 
 function teams(
@@ -922,7 +935,12 @@ function teams(
 ): Response {
   if (id === undefined && method === "GET") {
     needs(state, "teams:read");
-    return page(state.teams.map(teamView), params(search, PAGING), state.pageSize);
+    const caller = server.state.user.id;
+    return page(
+      state.teams.map((team) => teamView(team, caller)),
+      params(search, PAGING),
+      state.pageSize,
+    );
   }
   if (id === undefined && method === "POST") {
     needs(state, "teams:write");
@@ -939,19 +957,26 @@ function teams(
       members: [],
     };
     state.teams.push(team);
-    return json(201, teamView(team));
+    return json(201, teamView(team, server.state.user.id));
   }
   const team = state.teams.find((candidate) => candidate.id === id);
   if (team === undefined) {
     refuse("not_found");
   }
+  const caller = server.state.user.id;
+  // Team-Admins rename their team and set the roles they hold (docs/api/access.md, Teams).
+  const teamAdmin = team.members.some(
+    (member) => member.userId === caller && member.role === "maintainer",
+  );
   if (sub === undefined) {
     if (method === "GET") {
       needs(state, "teams:read");
-      return json(200, teamView(team));
+      return json(200, teamView(team, caller));
     }
-    needs(state, "teams:write");
     if (method === "PATCH") {
+      if (!teamAdmin) {
+        needs(state, "teams:write");
+      }
       const teamName = name(body(input, ["name"]).name);
       if (
         state.teams.some(
@@ -961,8 +986,9 @@ function teams(
         refuse("conflict", "name");
       }
       team.name = teamName;
-      return json(200, teamView(team));
+      return json(200, teamView(team, caller));
     }
+    needs(state, "teams:write");
     if (method === "DELETE") {
       holdsRoles(state, team.roles);
       state.teams = state.teams.filter((candidate) => candidate !== team);
@@ -970,7 +996,9 @@ function teams(
     }
   }
   if (sub === "roles" && method === "PUT") {
-    needs(state, "teams:write");
+    if (!teamAdmin) {
+      needs(state, "teams:write");
+    }
     const roles = body(input, ["roles"]).roles;
     if (!Array.isArray(roles)) {
       refuse("validation", "roles");
@@ -982,20 +1010,38 @@ function teams(
     ) {
       refuse("validation", "roles");
     }
-    holdsRoles(state, [...team.roles, ...next]);
+    // Only the roles added or removed are checked against what the caller holds.
+    holdsRoles(state, [
+      ...next.filter((key) => !team.roles.includes(key)),
+      ...team.roles.filter((key) => !next.includes(key)),
+    ]);
     team.roles = next;
-    return json(200, teamView(team));
+    return json(200, teamView(team, caller));
+  }
+  if (sub === "candidates" && method === "GET") {
+    if (!state.callerPermissions.has("teams:members") && !teamAdmin) {
+      refuse("forbidden");
+    }
+    const needle = (search.get("q") ?? "").toLowerCase();
+    return json(
+      200,
+      state.members
+        .filter((member) => !team.members.some((inTeam) => inTeam.userId === member.userId))
+        .filter((member) => member.name.toLowerCase().includes(needle))
+        .slice(0, 20)
+        .map((member) => ({ userId: member.userId, name: member.name })),
+    );
   }
   if (sub === "members") {
     if (subId === undefined && method === "GET") {
       needs(state, "teams:read");
+      // The names need users:read or a place in the team.
+      if (!team.members.some((member) => member.userId === caller)) {
+        needs(state, "users:read");
+      }
       return page(team.members, params(search, PAGING), state.pageSize);
     }
-    const caller = server.state.user.id;
-    const maintainer = team.members.some(
-      (member) => member.userId === caller && member.role === "maintainer",
-    );
-    if (!state.callerPermissions.has("teams:members") && !maintainer) {
+    if (!state.callerPermissions.has("teams:members") && !teamAdmin) {
       refuse("forbidden");
     }
     holdsRoles(state, team.roles);
@@ -1434,6 +1480,28 @@ function audit(
   return page(matching, search, size);
 }
 
+/** An account with its organizations, as the server lists them (the fake has one organization). */
+function withOrgs(server: FakeServer, state: FakeAdminState, user: WireAdminUser) {
+  const org = server.state.user.orgs[0];
+  const membership = state.members.find((member) => member.userId === user.id);
+  return {
+    ...user,
+    orgs:
+      org === undefined || membership === undefined
+        ? []
+        : [
+            {
+              id: org.id,
+              name: org.name,
+              role: membership.role,
+              roleName: membership.role,
+              joinedBy: "invitation",
+              joinedAt: membership.joinedAt,
+            },
+          ],
+  };
+}
+
 function handleServerAdmin(
   server: FakeServer,
   state: FakeAdminState,
@@ -1457,7 +1525,57 @@ function handleServerAdmin(
   }
   if (area === "users") {
     if (id === undefined && method === "GET") {
-      return page(state.users, params(search, PAGING), state.pageSize);
+      // Search and the filters of the real server, as far as the fake knows the facts.
+      const q = (search.get("q") ?? "").toLowerCase();
+      const filter = search.get("filter");
+      const matching = state.users.filter(
+        (user) =>
+          (q === "" ||
+            user.name.toLowerCase().includes(q) ||
+            user.email.toLowerCase().includes(q)) &&
+          (filter !== "serverAdmins" || user.isServerAdmin) &&
+          (filter !== "locked" || user.disabled) &&
+          (filter !== "noOrg" || !state.members.some((member) => member.userId === user.id)),
+      );
+      const searchParams = new URLSearchParams(search);
+      searchParams.delete("q");
+      searchParams.delete("filter");
+      return page(
+        matching.map((user) => withOrgs(server, state, user)),
+        params(searchParams, PAGING),
+        state.pageSize,
+      );
+    }
+    if (id !== undefined && part === undefined && method === "GET") {
+      const user = state.users.find((candidate) => candidate.id === id);
+      if (user === undefined) {
+        refuse("not_found");
+      }
+      return json(200, withOrgs(server, state, user));
+    }
+    if (id !== undefined && part === "sessions") {
+      if (!state.users.some((candidate) => candidate.id === id)) {
+        refuse("not_found");
+      }
+      const open = state.endedSessions.has(id)
+        ? []
+        : [
+            {
+              id: `s-${id}`,
+              createdAt: T0,
+              lastSeenAt: T0 + DAY,
+              expiresAt: T0 + 30 * DAY,
+              signInMethod: "password",
+              current: false,
+            },
+          ];
+      if (method === "GET") {
+        return page(open, params(search, PAGING), state.pageSize);
+      }
+      if (method === "DELETE") {
+        state.endedSessions.add(id);
+        return json(200, { ended: open.length });
+      }
     }
     if (id === undefined && method === "POST") {
       const fields = body(input, ["name", "email", "password"], ["isServerAdmin"]);

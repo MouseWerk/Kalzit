@@ -1,0 +1,152 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { openAdmin, sent } from "./test/openAdmin";
+
+/** Board Access084: read pages, Team-Admins, server users and the server-admin band. */
+
+describe("members and teams to read (D6)", () => {
+  it("leads an editor from the administration's Members to the read page", async () => {
+    await openAdmin("/admin/members", { permissions: ["users:read", "teams:read"] });
+    expect(await screen.findByRole("heading", { level: 1, name: "Members" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Who works in Analytical Engines. Read only. Admins manage members: Ada Lovelace.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "No access" })).toBeNull();
+    const list = await screen.findByRole("list", { name: "Members" });
+    expect(within(list).getByText("Grace Hopper")).toBeTruthy();
+    // Values as text, no controls.
+    expect(within(list).queryByRole("combobox")).toBeNull();
+    expect(within(list).queryByRole("button")).toBeNull();
+    const tabs = screen.getByRole("navigation", { name: "Members and teams" });
+    expect(within(tabs).getByRole("link", { name: "Teams" })).toBeTruthy();
+  });
+
+  it("lists teams with their Team-Admins and explains the names it cannot show", async () => {
+    await openAdmin("/admin/teams", { permissions: ["teams:read"] });
+    const list = await screen.findByRole("list", { name: "Teams" });
+    expect(within(list).getByRole("link", { name: "Analysts" })).toBeTruthy();
+    expect(within(list).getByText(/Team admin: Grace Hopper/)).toBeTruthy();
+    expect(screen.getByText(/You see the names of members in your own teams/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "New team…" })).toBeNull();
+  });
+
+  it("lets a Team-Admin without users:read rename the team and add someone by name", async () => {
+    const { user, admin } = await openAdmin("/teams/t1", {
+      permissions: ["teams:read"],
+      setup: (state) => {
+        state.teams[0]?.members.push({
+          userId: "u1",
+          email: "ada@example.com",
+          name: "Ada Lovelace",
+          role: "maintainer",
+          addedAt: 0,
+        });
+      },
+    });
+    expect(await screen.findByRole("heading", { level: 1, name: "Analysts" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Rename…" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Add member…" }));
+    const dialog = screen.getByRole("dialog", { name: "Add member to team" });
+    await user.type(within(dialog).getByLabelText("Search members"), "Alan");
+    await within(dialog).findByText("Alan Turing");
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+    expect(await screen.findByText("Alan Turing was added to the team.")).toBeTruthy();
+    expect(admin.teams[0]?.members.map((member) => member.userId)).toContain("u3");
+  });
+});
+
+describe("server users", () => {
+  it("searches on the server and offers no lock or password for oneself", async () => {
+    const { user, server } = await openAdmin("/admin/server/users", { isServerAdmin: true });
+    const list = await screen.findByRole("list", { name: "Users" });
+    expect(within(list).queryByRole("checkbox", { name: "Ada Lovelace is locked" })).toBeNull();
+    expect(within(list).getByRole("checkbox", { name: "Grace Hopper is locked" })).toBeTruthy();
+    expect(
+      within(list).queryByRole("button", { name: "Set password for Ada Lovelace…" }),
+    ).toBeNull();
+    await user.type(screen.getByLabelText("Search name or email"), "grace");
+    await waitFor(() =>
+      expect(sent(server, "GET").some((path) => path.includes("q=grace"))).toBe(true),
+    );
+    // The list loads again for the search; only Grace matches.
+    await waitFor(() => {
+      const found = screen.getByRole("list", { name: "Users" });
+      expect(within(found).queryByText("Alan Turing")).toBeNull();
+      expect(within(found).getByText("Grace Hopper")).toBeTruthy();
+    });
+  });
+
+  it("shows one account with its organizations and sessions, and signs it out", async () => {
+    const { user, admin } = await openAdmin("/admin/server/users/u2", { isServerAdmin: true });
+    expect(await screen.findByRole("heading", { level: 1, name: "Grace Hopper" })).toBeTruthy();
+    const orgs = await screen.findByRole("list", { name: "Organizations" });
+    expect(within(orgs).getByText("Analytical Engines")).toBeTruthy();
+    expect(within(orgs).getByText("Editor")).toBeTruthy();
+    await screen.findByRole("list", { name: "Sessions" });
+    await user.click(screen.getByRole("button", { name: "Sign out everywhere" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Sign out everywhere" });
+    expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Sign out everywhere" }));
+    expect(await screen.findByText("Sessions ended: 1")).toBeTruthy();
+    expect(admin.endedSessions.has("u2")).toBe(true);
+  });
+
+  it("adds an account to an organization directly", async () => {
+    const { user, admin } = await openAdmin("/admin/server/users/u4", {
+      isServerAdmin: true,
+      setup: (state) => {
+        state.users.push({
+          id: "u4",
+          email: "mary@example.com",
+          name: "Mary Somerville",
+          isServerAdmin: false,
+          disabled: false,
+          createdAt: 0,
+        });
+      },
+    });
+    expect(await screen.findByText("No organization")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Add to organization" }));
+    const dialog = screen.getByRole("dialog", {
+      name: "Add Mary Somerville to an organization",
+    });
+    await user.click(await within(dialog).findByRole("button", { name: "Add" }));
+    expect(
+      await screen.findByText("Mary Somerville is now a member of Analytical Engines."),
+    ).toBeTruthy();
+    expect(admin.members.some((member) => member.userId === "u4")).toBe(true);
+  });
+});
+
+describe("server-admin band (D14)", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+
+  it("says where a server admin works without a membership, and folds into the top bar", async () => {
+    window.localStorage.setItem("kalzit.org.u1", "o9");
+    const { user } = await openAdmin("/admin/server/instances", {
+      isServerAdmin: true,
+      user: { serverAdminOrgs: [{ id: "o9", name: "Werk Nord", openedAt: 0 }] },
+    });
+    const text = await screen.findByText(/You are working in Werk Nord/);
+    const band = text.closest("section") as HTMLElement;
+    expect(band.getAttribute("aria-label")).toBe("Server admin access notice");
+    expect(
+      within(band).getByText(
+        "You are working in Werk Nord as a server admin without being a member. Your changes appear in the organization’s audit log.",
+      ),
+    ).toBeTruthy();
+    expect(within(band).getByRole("button", { name: "Back to Analytical Engines" })).toBeTruthy();
+    await user.click(within(band).getByRole("button", { name: "Collapse" }));
+    expect(screen.queryByText(/You are working in Werk Nord/)).toBeNull();
+    // Never gone completely: the field in the top bar opens it again.
+    const field = document.querySelector<HTMLElement>(".top-bar__tools .server-admin-field");
+    expect(field?.textContent).toBe("Server admin access");
+    await user.click(field as HTMLElement);
+    expect(await screen.findByText(/You are working in Werk Nord/)).toBeTruthy();
+  });
+});

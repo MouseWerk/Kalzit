@@ -259,17 +259,24 @@ interface TeamMember {
 | `GET /orgs/{orgId}/teams` | `teams:read` | `200 Page<Team>` |
 | `POST /orgs/{orgId}/teams` | `teams:write` | `201 Team` |
 | `GET /orgs/{orgId}/teams/{teamId}` | `teams:read` | `200 Team` |
-| `PATCH /orgs/{orgId}/teams/{teamId}` | `teams:write` | `200 Team` |
+| `PATCH /orgs/{orgId}/teams/{teamId}` | `teams:write` or Team-Admin of the team | `200 Team` |
 | `DELETE /orgs/{orgId}/teams/{teamId}` | `teams:write` | `204` |
 | `GET /orgs/{orgId}/teams/{teamId}/members` | `teams:read`, and `users:read` or a member of the team | `200 Page<TeamMember>` |
+| `GET /orgs/{orgId}/teams/{teamId}/candidates` | `teams:members` or Team-Admin of the team | `200 { userId, name }[]` |
 | `PUT /orgs/{orgId}/teams/{teamId}/members/{userId}` | `teams:members` or maintainer of the team | `200 TeamMember` |
 | `DELETE /orgs/{orgId}/teams/{teamId}/members/{userId}` | `teams:members` or maintainer of the team | `204` |
-| `PUT /orgs/{orgId}/teams/{teamId}/roles` | `teams:write` | `200 Team` |
+| `PUT /orgs/{orgId}/teams/{teamId}/roles` | `teams:write` or Team-Admin of the team | `200 Team` |
 
 An unknown team id (or one of another organization) is `404` on every team route. Viewers read
 the teams, their roles and admins; a team's member list (with addresses) only those who read the
 members (`users:read`) or belong to the team (`403` otherwise). The team role `maintainer` is
-shown as "Team-Admin".
+shown as "Team-Admin" ("Team admin"): it manages the team's members, its name, the content of
+its team spaces and its roles, up to what the Team-Admin holds (board Access084, D13). The routes
+a Team-Admin uses are declared for every member (`OrgMember`); the handlers require the
+permission or being a Team-Admin of this team (`403` otherwise, `404` for an unknown team).
+
+**`GET .../candidates`** `?q=` lists up to 20 enabled members of the organization who are not in
+the team yet, by name only (no address): the picker of Team-Admins without `users:read`.
 
 **`POST`** and **`PATCH`** `{ "name": string }` (trimmed, 1 to 100 characters, no control
 characters). Errors: `validation` `name`, `409 conflict` `name` (name taken in the organization,
@@ -300,7 +307,9 @@ not a member of the organization), `validation` `role`, `403`. Audit `team.membe
 `team.member_removed`.
 
 **`PUT .../roles`** `{ "roles": string[] }` replaces the team's roles (duplicates collapse, at most
-20). The caller must hold both the old and the new roles' permissions. Errors: `validation` `roles`
+20). The caller must hold the permissions of every role given and every role taken; a role that
+stays changes nothing, so a Team-Admin keeps a stronger role an admin gave and still changes the
+others. Errors: `validation` `roles`
 (unknown key, `owner`, more than 20), `403`. Audit `team.roles_changed`.
 
 ## Team spaces
@@ -463,6 +472,12 @@ with the changed field names.
 (built-in, or more permissions than the caller), `404`, `409 conflict` (members have it as their
 org role; give them another role first). Audit `role.deleted`.
 
+Who may edit a custom role held by people stronger than the editor: whoever holds every permission
+the role had before and has after the change (`ensure_holds`). That can take permissions from a
+member whom the same person could not remove from the organization (removing needs also what the
+member holds through teams and grants); only the role's own permissions change, so the rule
+stands, and the role editor names how many people and teams the change reaches before saving.
+
 ## Grants
 
 A grant gives a subject a level on one folder, dashboard, saved analysis or data source. One grant
@@ -580,6 +595,28 @@ interface AdminUser {
   isServerAdmin: boolean;
   disabled: boolean;
   createdAt: number;
+  secondFactor: SecondFactorSummary;   // see "Second factor"
+  signInProvider: string | null;       // the provider or directory of the last sign-in
+  lastActiveAt: number | null;         // the last request of any of the account's sessions
+  orgs: UserOrg[];                     // the account's memberships, by organization name
+}
+
+interface UserOrg {
+  id: string;
+  name: string;
+  role: string;           // role key
+  roleName: string;       // a custom role's name, a built-in role's key
+  joinedBy: string | null;   // as for Member.joinedBy
+  joinedAt: number;
+}
+
+interface UserSession {
+  id: string;
+  createdAt: number;
+  lastSeenAt: number;
+  expiresAt: number;
+  signInMethod: string;   // "password", "break_glass", "directory", "provider", or "" (older)
+  current: boolean;       // the session of this request
 }
 
 interface AdminOrg {
@@ -594,18 +631,34 @@ interface AdminOrg {
 |---|---|
 | `GET /admin/users` | `200 Page<AdminUser>`, newest first |
 | `POST /admin/users` | `201 AdminUser` |
+| `GET /admin/users/{userId}` | `200 AdminUser` |
 | `PATCH /admin/users/{userId}` | `200 AdminUser` |
+| `GET /admin/users/{userId}/sessions` | `200 Page<UserSession>`, newest first |
+| `DELETE /admin/users/{userId}/sessions` | `200 { "ended": number }` |
+| `DELETE /admin/users/{userId}/sessions/{sessionId}` | `204` |
 | `GET /admin/orgs` | `200 Page<AdminOrg>`, newest first |
 | `POST /admin/orgs` | `201 AdminOrg` |
 | `PATCH /admin/orgs/{orgId}` | `200 AdminOrg` |
+
+**`GET /admin/users`** `?q=&filter=&limit=&cursor=`: `q` searches names and addresses (a part,
+without regard to case); `filter` is one of `serverAdmins`, `locked`, `noOrg` (in no
+organization) and `inactive` (no request for 90 days, never active included). An unknown filter
+is `422 validation`.
+
+**`DELETE /admin/users/{userId}/sessions`** signs the account out everywhere (for a stolen
+session or device); **`DELETE .../sessions/{sessionId}`** ends one session (`404` for a session of
+another account). Both need the admin's second factor confirmed within 10 minutes, as below.
+Audit `user.sessions_ended` (server log) with `sessionsEnded`.
 
 **`POST /admin/users`** `{ "name", "email", "password", "isServerAdmin"?: boolean }` (default
 `false`). Password: 12 to 1024 characters. Errors: `validation` `name` / `email` / `password`,
 `409 conflict` `email` (taken). Audit `user.created`.
 
 **`PATCH /admin/users/{userId}`** `{ "name"?, "disabled"?, "isServerAdmin"?, "password"? }`.
-Disabling ends all the account's sessions at once. A new password ends the account's sessions
-(when admins set their own, except the session of this request). Errors: `404`, validation of
+Disabling ends all the account's sessions at once. A new password ends the account's sessions.
+Your own account is changed under Konto: locking it here is `422 validation` field `disabled`
+(reason `users.lock_self`, after the protections below), your own password `422 validation`
+field `password` (reason `users.own_password`). Errors: `404`, validation of
 `name` / `password`, `409 conflict` (last active server admin, or disabling the last enabled
 owner of an organization). Audit `user.updated` (fields
 `name`, `isServerAdmin`, `password`), `user.disabled`, `user.enabled`.
@@ -619,7 +672,9 @@ its owner. Errors: `validation` `name`, `validation` `ownerUserId` (no such acco
 
 Granting and revoking the server-admin flag (`POST /admin/users` with `isServerAdmin`, `PATCH
 /admin/users/{userId}`) are audited on their own as `user.server_admin_granted` and
-`user.server_admin_revoked`, not as a field of `user.updated`.
+`user.server_admin_revoked`, not as a field of `user.updated`. Every other enabled server admin
+gets a mail about it (not the person acting, not the person changed), when the server can send
+mail.
 
 Creating a server admin, giving or taking the flag and setting a password need the admin's
 second factor confirmed in the session within the last 10 minutes (`POST /me/security/confirm`),

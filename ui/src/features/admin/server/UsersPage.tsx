@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
-import { type FormEvent, useRef, useState } from "react";
+import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { type FormEvent, useDeferredValue, useRef, useState } from "react";
 import { meQuery } from "../../../api/auth";
 import { isApiError } from "../../../api/client";
 import {
@@ -12,8 +12,9 @@ import {
   validateSetup,
 } from "../../../auth/validation";
 import { Button } from "../../../components/Button";
-
+import { Field, Input } from "../../../components/Field";
 import { Notice as KitNotice } from "../../../components/Notice";
+import { Select } from "../../../components/Select";
 import { TextField } from "../../../components/TextField";
 import { useI18n } from "../../../i18n/i18n";
 import { resetUserSecondFactor } from "../../security/api";
@@ -24,6 +25,9 @@ import {
   adminKeys,
   createUser,
   listUsers,
+  USER_FILTERS,
+  type UserFilter,
+  type UserOrg,
   type UserPatch,
   updateUser,
 } from "../api";
@@ -40,6 +44,15 @@ import { newPasswordMessage } from "../validation";
 
 const appRoute = getRouteApi("/_app");
 
+/** A role in an organization as text: built-in roles translated, custom ones by name. */
+export function roleText(t: ReturnType<typeof useI18n>["t"], org: UserOrg): string {
+  return BUILT_IN.some((role) => role === org.role)
+    ? t(`admin.role.${org.role as (typeof BUILT_IN)[number]}`)
+    : t("admin.read.customRole", { name: org.roleName });
+}
+
+const BUILT_IN = ["owner", "admin", "editor", "viewer"] as const;
+
 /** Every account on the server: create, rename, lock, make server admin, set a password. */
 export function UsersPage() {
   const { t, language, timeZone } = useI18n();
@@ -48,7 +61,19 @@ export function UsersPage() {
   const queryClient = useQueryClient();
   const router = useRouter();
   const navigate = useNavigate();
-  const list = usePagedList(adminKeys.users, (cursor) => listUsers(cursor), access.isServerAdmin);
+  // Search and filters run on the server (docs/api/access.md, "Server administration").
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<UserFilter | "">("");
+  const q = useDeferredValue(search.trim());
+  const list = usePagedList(
+    [...adminKeys.users, "list", q, filter],
+    (cursor) =>
+      listUsers(cursor, undefined, {
+        q: q === "" ? undefined : q,
+        filter: filter === "" ? undefined : filter,
+      }),
+    access.isServerAdmin,
+  );
   const notice = useNotice();
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<AdminUser | null>(null);
@@ -127,6 +152,32 @@ export function UsersPage() {
       }
     >
       <Notice notice={notice.notice} onDismiss={notice.clear} />
+      <div className="admin-filters">
+        <Field label={t("admin.users.search")}>
+          <Input
+            type="search"
+            value={search}
+            autoComplete="off"
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </Field>
+        <Field label={t("admin.users.filter")}>
+          <Select
+            value={filter}
+            onChange={(next) => setFilter(USER_FILTERS.find((option) => option === next) ?? "")}
+          >
+            <option value="">{t("admin.users.filterAll")}</option>
+            {USER_FILTERS.map((option) => (
+              <option key={option} value={option}>
+                {t(`admin.users.filter.${option}`)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      {list.items !== undefined && users.length === 0 && (q !== "" || filter !== "") ? (
+        <p className="admin-empty">{t("admin.users.noMatch")}</p>
+      ) : null}
       {list.items === undefined ? (
         <LoadState error={list.query.error} onRetry={() => void list.query.refetch()} />
       ) : (
@@ -135,16 +186,34 @@ export function UsersPage() {
             <li key={user.id} className="admin-row" {...keys.rowProps(index)}>
               <div className="admin-row__main">
                 <span className="admin-row__title">
-                  {user.name}
+                  <Link to="/admin/server/users/$userId" params={{ userId: user.id }}>
+                    {user.name}
+                  </Link>
                   {user.id === me.id ? (
                     <span className="admin-row__meta"> {t("admin.users.you")}</span>
                   ) : null}
                 </span>
                 <span className="admin-row__meta">{user.email}</span>
                 <span className="admin-row__meta">
-                  {t("admin.users.createdAt", {
-                    date: formatDateTime(user.createdAt, language, timeZone),
-                  })}
+                  {(user.orgs ?? []).length === 0
+                    ? t("admin.users.noOrg")
+                    : (user.orgs ?? [])
+                        .map((org) =>
+                          t("admin.users.orgRole", { org: org.name, role: roleText(t, org) }),
+                        )
+                        .join(", ")}
+                </span>
+                <span className="admin-row__meta">
+                  {[
+                    user.lastActiveAt == null
+                      ? t("admin.users.neverActive")
+                      : t("admin.users.lastActive", {
+                          date: formatDateTime(user.lastActiveAt, language, timeZone),
+                        }),
+                    user.signInProvider == null
+                      ? t("admin.users.viaPassword")
+                      : t("admin.users.viaProvider", { provider: user.signInProvider }),
+                  ].join(" · ")}
                 </span>
                 <SecondFactorBadge summary={user.secondFactor} />
               </div>
@@ -174,39 +243,43 @@ export function UsersPage() {
                   />
                   <span aria-hidden="true">{t("admin.users.serverAdmin")}</span>
                 </label>
-                <label className="admin-check">
-                  <input
-                    type="checkbox"
-                    checked={user.disabled}
-                    aria-disabled={update.isPending}
-                    aria-label={t("admin.users.lockedOf", { name: user.name })}
-                    onChange={() => {
-                      if (update.isPending) {
-                        return;
-                      }
-                      if (!user.disabled) {
-                        // Locking ends every session of the account at once: ask first.
-                        confirm.reset();
-                        setConfirming({ kind: "lock", user });
-                        return;
-                      }
-                      update.mutate({ user, patch: { disabled: false }, undo: null });
-                    }}
-                  />
-                  <span aria-hidden="true">{t("admin.users.lockedLabel")}</span>
-                </label>
+                {user.id === me.id ? null : (
+                  <label className="admin-check">
+                    <input
+                      type="checkbox"
+                      checked={user.disabled}
+                      aria-disabled={update.isPending}
+                      aria-label={t("admin.users.lockedOf", { name: user.name })}
+                      onChange={() => {
+                        if (update.isPending) {
+                          return;
+                        }
+                        if (!user.disabled) {
+                          // Locking ends every session of the account at once: ask first.
+                          confirm.reset();
+                          setConfirming({ kind: "lock", user });
+                          return;
+                        }
+                        update.mutate({ user, patch: { disabled: false }, undo: null });
+                      }}
+                    />
+                    <span aria-hidden="true">{t("admin.users.lockedLabel")}</span>
+                  </label>
+                )}
                 <Button
                   aria-label={t("admin.users.renameNamed", { name: user.name })}
                   onClick={() => setRenaming(user)}
                 >
                   {t("admin.common.rename")}
                 </Button>
-                <Button
-                  aria-label={t("admin.users.setPasswordNamed", { name: user.name })}
-                  onClick={() => setSettingPassword(user)}
-                >
-                  {t("admin.users.setPassword")}
-                </Button>
+                {user.id === me.id ? null : (
+                  <Button
+                    aria-label={t("admin.users.setPasswordNamed", { name: user.name })}
+                    onClick={() => setSettingPassword(user)}
+                  >
+                    {t("admin.users.setPassword")}
+                  </Button>
+                )}
                 <Button
                   aria-label={t("security.signIns.adminShowNamed", { name: user.name })}
                   onClick={() => setSignIns(user)}

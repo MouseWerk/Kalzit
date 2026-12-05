@@ -11,8 +11,22 @@ export type OrgRole = (typeof ORG_ROLES)[number];
 export interface OrgMembership {
   id: string;
   name: string;
-  /** One of the fixed roles, or the name of a custom role (planned), which grants no extras here. */
+  /** One of the fixed roles, or a custom role's id. */
   role: OrgRole | (string & {});
+  /** The role's display name: a custom role's name, a built-in role's key. */
+  roleName?: string | undefined;
+  /**
+   * Opened through server-admin reach, without a membership (docs/api/access.md, "Server admins
+   * in every organization"); set by the UI, never by the server's list of memberships.
+   */
+  viaServerAdmin?: boolean | undefined;
+}
+
+/** An organization a server admin opened lately through their reach, without a membership. */
+export interface RecentServerAdminOrg {
+  id: string;
+  name: string;
+  openedAt: number;
 }
 
 export interface Me {
@@ -26,6 +40,8 @@ export interface Me {
    */
   emailConfirmed?: boolean;
   orgs: OrgMembership[];
+  /** For server admins: the organizations opened lately without a membership, newest first. */
+  serverAdminOrgs?: RecentServerAdminOrg[] | undefined;
 }
 
 /** Where the setup code can be found on this server; sent only while setup is needed. */

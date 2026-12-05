@@ -359,7 +359,7 @@ bis es wiederhergestellt ist.
 
 Ein **Team-Bereich** ist ein Ordner ganz oben im Baum, der einem Team gehört. Nur das Team sieht
 ihn; seine Mitglieder arbeiten darin mit ihrer Rolle (ein Bearbeiter bearbeitet, ein Betrachter
-liest). Betreuer eines Teams und Admins legen einen mit **Team-Bereich anlegen** an. Der Baum
+liest). Team-Admins eines Teams und Admins legen einen mit **Team-Bereich anlegen** an. Der Baum
 kennzeichnet Team-Bereiche und Team-Ordner mit dem Team-Symbol und dem Namen des Teams. Um ein
 anderes Team hereinzulassen, öffne **Zugriff…** am Bereich oder an einem Ordner darin und gib
 diesem Team **Darf ansehen** oder **Darf bearbeiten**.
@@ -373,7 +373,7 @@ diesem Team **Darf ansehen** oder **Darf bearbeiten**.
 
 Wer das ändern darf:
 
-- Inhalte deines eigenen Teams: seine Bearbeiter (bei Dashboards) und Betreuer (bei Ordnern).
+- Inhalte deines eigenen Teams: seine Bearbeiter (bei Dashboards) und Team-Admins (bei Ordnern).
 - Inhalte ohne Team oder eines anderen Teams: wer den Zugriff auf den Ordner verwaltet (Admins
   oder eine Admin-Freigabe am Ordner).
 - Eigentümer und Sichtbarkeit eines Team-Bereichs: nur Admins.
@@ -381,10 +381,10 @@ Wer das ändern darf:
   ein anderes Team.
 
 Inhalte aus einem Team-Bereich hinaus zu verschieben (in den gemeinsamen Baum oder den Bereich
-eines anderen Teams) ist Sache der Betreuer des Teams und der Admins; Bearbeiter verschieben
+eines anderen Teams) ist Sache der Team-Admins des Teams und der Admins; Bearbeiter verschieben
 innerhalb des Bereichs. Jede solche Verschiebung wird im Audit-Log festgehalten. Inhalte eines
 anderen Teams kommen nur über Admins in einen Team-Bereich, und ein Bibliothekspanel, das in
-einem Team-Bereich liegt, erscheint auf Dashboards außerhalb nur, wenn die Betreuer des Teams oder
+einem Team-Bereich liegt, erscheint auf Dashboards außerhalb nur, wenn die Team-Admins des Teams oder
 Admins es dort einsetzen.
 
 Machst du einen Ordner oder ein Dashboard **Nur Team** für ein Team, in dem du nicht bist,
