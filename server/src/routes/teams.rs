@@ -58,6 +58,40 @@ pub struct Team {
     admins: Vec<TeamAdmin>,
     /// The caller's role in this team (`member` or `maintainer`), `null` when they are not in it.
     caller_role: Option<String>,
+    /// The team's space the caller may open (its first by name), `null` when the team has none
+    /// or the caller may not read it.
+    space_folder_id: Option<String>,
+}
+
+/// The first team space by name of each team that the caller may open: a top-level restricted
+/// folder the team owns, not in the trash, visible to the caller, who also reads folders and
+/// dashboards at the organization level (the space opens in the dashboards list).
+struct Spaces(std::collections::HashMap<String, String>);
+
+impl Spaces {
+    async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx) -> ApiResult<Self> {
+        let mut first = std::collections::HashMap::new();
+        let reads = [Permission::FoldersRead, Permission::DashboardsRead];
+        if !reads.iter().all(|p| ctx.permissions.contains(p)) {
+            return Ok(Self(first));
+        }
+        let tree = crate::folders::Tree::load(conn, ctx).await?;
+        let mut spaces: Vec<(&str, &str, &str)> = tree
+            .rows
+            .values()
+            .filter(|r| r.parent_id.is_none() && r.restricted != 0 && r.deleted_at.is_none() && tree.visible(&r.id))
+            .filter_map(|r| r.owner_team_id.as_deref().map(|team| (team, r.name.as_str(), r.id.as_str())))
+            .collect();
+        spaces.sort_by(|a, b| crate::collation::compare(a.1, b.1).then(a.2.cmp(b.2)));
+        for (team, _, id) in spaces {
+            first.entry(team.to_string()).or_insert_with(|| id.to_string());
+        }
+        Ok(Self(first))
+    }
+
+    fn of(&self, team_id: &str) -> Option<String> {
+        self.0.get(team_id).cloned()
+    }
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -123,6 +157,7 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str) -> Ap
         .ok_or_else(ApiError::not_found)?;
     let roles = team_roles(&mut *conn, &row.id).await?;
     let (admins, caller_role) = people(&mut *conn, &row.id, &ctx.user.id).await?;
+    let space_folder_id = Spaces::load(conn, ctx).await?.of(&row.id);
     Ok(Team {
         id: row.id,
         name: row.name,
@@ -131,6 +166,7 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str) -> Ap
         created_at: row.created_at,
         admins,
         caller_role,
+        space_folder_id,
     })
 }
 
@@ -151,10 +187,12 @@ async fn list(
     .fetch_all(&state.db)
     .await?;
     let page = paging.page(rows, |t| (t.created_at, t.id.as_str()));
+    let spaces = Spaces::load(&mut *state.db.acquire().await?, &ctx).await?;
     let mut items = Vec::with_capacity(page.items.len());
     for row in page.items {
         let roles = team_roles(&state.db, &row.id).await?;
         let (admins, caller_role) = people(&state.db, &row.id, &ctx.user.id).await?;
+        let space_folder_id = spaces.of(&row.id);
         items.push(Team {
             id: row.id,
             name: row.name,
@@ -163,6 +201,7 @@ async fn list(
             created_at: row.created_at,
             admins,
             caller_role,
+            space_folder_id,
         });
     }
     Ok(Json(Page { items, next_cursor: page.next_cursor }))

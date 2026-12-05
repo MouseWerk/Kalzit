@@ -123,6 +123,7 @@
   "admin.teams.changeRolesNamed": "Change team roles…",
   "admin.teams.changeRolesTitle": "Team roles of “{name}”",
   "admin.teams.noRoles": "The team gives no roles.",
+  "admin.teams.openSpace": "Open team space",
   "admin.teams.rename": "Rename…",
   "admin.teams.renameTitle": "Rename team",
   "admin.teams.renamed": "The team is now called “{name}”.",
