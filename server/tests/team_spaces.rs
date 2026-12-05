@@ -292,6 +292,7 @@ on_both_databases! {
     a_spaces_library_panel_stays_in_the_space;
     admins_reading_shared_content_leave_no_trace;
     other_teams_content_goes_into_a_space_through_admins;
+    the_team_answer_names_the_space_the_caller_may_open;
 }
 
 /// Two teams with an editor each and a space each: (team a, team b, a's editor, b's editor).
@@ -1069,4 +1070,34 @@ async fn other_teams_content_goes_into_a_space_through_admins(t: TestApp) {
     assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
     // An org admin may.
     assert_eq!(t.save(&theirs, "Vertriebszahlen", Some(Some(&s.space_a)), &t.owner).await.status, StatusCode::OK);
+}
+
+async fn the_team_answer_names_the_space_the_caller_may_open(t: TestApp) {
+    let s = two_teams(&t).await;
+    let space_of = |r: &Reply| r.body["spaceFolderId"].clone();
+    // Anna opens her team's space; Bert, in another team, may not read it.
+    let r = t.get(&format!("~/teams/{}", s.a), &s.anna).await;
+    assert_eq!(space_of(&r), s.space_a.as_str(), "{}", r.body);
+    let r = t.get(&format!("~/teams/{}", s.a), &s.bert).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(space_of(&r), Value::Null, "{}", r.body);
+    // A team without a space has none.
+    let c = t.team("Einkauf").await;
+    let r = t.get(&format!("~/teams/{c}"), &t.owner).await;
+    assert_eq!(space_of(&r), Value::Null, "{}", r.body);
+    // The list carries it per team, with the same rule.
+    let list = t.get("~/teams", &s.anna).await;
+    let item = |id: &str| list.items().iter().find(|x| x["id"] == id).cloned().unwrap();
+    assert_eq!(item(&s.a)["spaceFolderId"], s.space_a.as_str(), "{}", list.body);
+    assert_eq!(item(&s.b)["spaceFolderId"], Value::Null, "{}", list.body);
+    // Shared with team B, Bert may open it too.
+    t.grant_team(&s.b, "folder", &s.space_a, "view").await;
+    let r = t.get(&format!("~/teams/{}", s.a), &s.bert).await;
+    assert_eq!(space_of(&r), s.space_a.as_str(), "{}", r.body);
+    // A space in the trash is not offered.
+    let r = t.delete(&format!("~/folders/{}", s.space_a), &s.anna).await;
+    assert!(r.status.is_success(), "{}", r.body);
+    let r = t.get(&format!("~/teams/{}", s.a), &s.anna).await;
+    assert_eq!(space_of(&r), Value::Null, "{}", r.body);
+    let _ = (&s.anna_id, &s.bert_id, &s.space_b);
 }
