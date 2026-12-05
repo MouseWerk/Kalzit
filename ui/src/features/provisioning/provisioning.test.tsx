@@ -6,10 +6,10 @@ import { type Translate, translate } from "../../i18n/i18n";
 import type { installFakeServer } from "../../test/fakeServer";
 import { openAdmin } from "../admin/test/openAdmin";
 import { emptyModel, type PanelModel } from "../dashboards/model";
-import { addDashboard } from "../dashboards/test/fakeDashboards";
+import { addDashboard, addFolder } from "../dashboards/test/fakeDashboards";
 import { errorMessage } from "../dashboards/ui/errors";
 import { PG_ID } from "../datasources/test/fakeDatasources";
-import { kindOf, readGrafana, suggestSource, withTitle } from "./grafana";
+import { kindOf, readGrafana, suggestSource, withConstants, withTitle } from "./grafana";
 import { itemTitle, noteText } from "./ImportReport";
 import { noticeKey, parseNotice } from "./importNotice";
 import { isLocked } from "./Managed";
@@ -140,6 +140,35 @@ describe("reading a Grafana file", () => {
       { key: "pg-filters", label: "pg-filters", type: "postgres", uses: 1, variable: false },
     ]);
     expect(file.sources.some((source) => source.key === DS_VARIABLE)).toBe(false);
+  });
+
+  it("reads the constants an export asks for and the folder Grafana's answer names", () => {
+    const wrapped = {
+      dashboard: {
+        ...GRAFANA,
+        __inputs: [
+          ...GRAFANA.__inputs,
+          { name: "VAR_SITE", label: "Site", type: "constant", value: "Nord" },
+          { name: "VAR_ZONE", type: "constant" },
+        ],
+      },
+      meta: { folderTitle: "Lager" },
+    };
+    const file = readGrafana(JSON.stringify(wrapped));
+    if (typeof file === "string") throw new Error(file);
+    expect(file.folderTitle).toBe("Lager");
+    expect(file.constants).toEqual([
+      { name: "VAR_SITE", label: "Site", value: "Nord" },
+      { name: "VAR_ZONE", label: "VAR_ZONE", value: "" },
+    ]);
+    // A constant is no data source to map.
+    expect(file.sources.some((source) => source.key.includes("VAR_"))).toBe(false);
+    const filled = withConstants(wrapped, { VAR_SITE: "Süd" }) as typeof wrapped;
+    expect(filled.dashboard.__inputs[1]).toMatchObject({ name: "VAR_SITE", value: "Süd" });
+    // Inputs without a new value and data source inputs stay as they were.
+    expect(filled.dashboard.__inputs[2]).toEqual({ name: "VAR_ZONE", type: "constant" });
+    expect(filled.dashboard.__inputs[0]).toBe(GRAFANA.__inputs[0]);
+    expect(withConstants({ panels: [] }, { VAR_SITE: "x" })).toEqual({ panels: [] });
   });
 
   it("reads Grafana's v1 and v2 resources and library panels the file carries", () => {
@@ -688,6 +717,55 @@ describe("the Grafana import", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(await screen.findByRole("button", { name: "See what changes" }));
   }
+
+  it("asks for constants, proposes Grafana's folder and maps panels without a source", async () => {
+    const { user, server } = await openAdmin("/dashboards/import/grafana", {
+      // Dashboards may go into the folder.
+      permissions: [...ADMIN, "folders:write"],
+      setupServer: (server) => {
+        addFolder(server.areas.dashboards, "f-lager", "Lager");
+      },
+    });
+    const file = {
+      dashboard: {
+        ...GRAFANA,
+        __inputs: [
+          ...GRAFANA.__inputs,
+          { name: "VAR_SITE", label: "Site", type: "constant", value: "Nord" },
+        ],
+        panels: [
+          ...GRAFANA.panels,
+          { id: 7, type: "stat", title: "Ohne Quelle", targets: [{ refId: "A", expr: "up" }] },
+        ],
+      },
+      meta: { folderTitle: "lager" },
+    };
+    await user.click(await screen.findByRole("radio", { name: "Paste JSON" }));
+    const json = screen.getByRole("textbox", { name: "JSON text" });
+    await user.click(json);
+    await user.paste(JSON.stringify(file));
+    await user.click(screen.getByRole("button", { name: "Read JSON" }));
+    expect(screen.getByText(t("provisioning.import.constantsHint"))).toBeTruthy();
+    const site = screen.getByLabelText(t("provisioning.import.constant", { name: "Site" }));
+    expect((site as HTMLInputElement).value).toBe("Nord");
+    await user.clear(site);
+    await user.type(site, "Süd");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+
+    // Panels without a source use Grafana's default: it has its own row (GI-45).
+    await screen.findByRole("heading", { name: "Map the data sources" });
+    expect(
+      screen.getByRole("row", { name: new RegExp(t("provisioning.import.defaultSource")) }),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "See what changes" }));
+    await screen.findByRole("heading", { name: "What becomes of “Lager”" });
+    const sent = server.areas.provisioning.requests.at(-1)?.body;
+    // The folder of the same name (any case) is proposed; the value typed goes along.
+    expect(sent?.folderId).toBe("f-lager");
+    expect(sent?.dashboard).toMatchObject({
+      dashboard: { __inputs: [GRAFANA.__inputs[0], { name: "VAR_SITE", value: "Süd" }] },
+    });
+  });
 
   it("offers to replace an earlier import of the same dashboard, or to add a copy", async () => {
     const { user, server, location } = await openAdmin("/dashboards/import/grafana", {

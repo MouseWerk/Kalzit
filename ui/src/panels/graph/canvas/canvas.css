@@ -618,6 +618,32 @@
     stroke-width: 1;
   }
 
+  /* Notes (Graph084, frame 16): a small leaf in the surface and line colours, never the accent. */
+  .graph__note-mark {
+    fill: var(--bg-surface);
+    stroke: var(--text-muted);
+    stroke-width: 1;
+  }
+
+  .graph__note-count {
+    fill: var(--text-muted);
+    font-size: var(--font-size-xs);
+    dominant-baseline: middle;
+  }
+
+  /* Nodes not found again (frame 13): dashed neutral outlines with "fehlt". */
+  .graph__placeholder {
+    fill: none;
+    stroke: var(--text-muted);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+  }
+
+  .graph__placeholder-text {
+    fill: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
   /* The rectangle and the lasso: neutral dashed lines with a barely visible area. */
   .graph__marquee {
     position: absolute;
@@ -677,6 +703,20 @@
     .graph__pin-mark {
       fill: CanvasText;
       stroke: Canvas;
+    }
+
+    .graph__note-mark {
+      fill: Canvas;
+      stroke: CanvasText;
+    }
+
+    .graph__note-count,
+    .graph__placeholder-text {
+      fill: CanvasText;
+    }
+
+    .graph__placeholder {
+      stroke: CanvasText;
     }
 
     .graph-search__mark {

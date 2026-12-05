@@ -200,3 +200,135 @@ export function PinMarks({
     </svg>
   );
 }
+
+/**
+ * The marks of notes (board Graph084, frame 16): a small neutral leaf at every drawn node with a
+ * note, with the count from two notes on. Decoration only: the node sheet, the list of notes and
+ * the table's "Notiz" column name them.
+ */
+export function NoteMarks({
+  canvas,
+  ready,
+  stage,
+  counts,
+}: {
+  canvas: RefObject<CanvasHandle | null>;
+  ready: boolean;
+  stage: RefObject<HTMLElement | null>;
+  /** The drawn nodes with notes (view indexes) and how many; keep its identity while unchanged. */
+  counts: ReadonlyMap<number, number>;
+}) {
+  const [marks, setMarks] = useState<{ key: number; x: number; y: number; count: number }[]>([]);
+  useEffect(() => {
+    const handle = canvas.current;
+    if (!ready || handle === null) return;
+    const read = () => {
+      const box = stage.current?.getBoundingClientRect();
+      if (box === undefined) return;
+      const next = [...counts].flatMap(([node, count]) => {
+        const at = handle.targetOf("node", node);
+        return at === null
+          ? []
+          : [
+              {
+                key: node,
+                x: at.x - box.left - at.reach * 0.7,
+                y: at.y - box.top - at.reach * 0.7,
+                count,
+              },
+            ];
+      });
+      setMarks((current) =>
+        current.length === next.length &&
+        current.every((m, i) => {
+          const n = next[i];
+          return n !== undefined && m.key === n.key && m.x === n.x && m.y === n.y;
+        })
+          ? current
+          : next,
+      );
+    };
+    return followCanvas(handle, read);
+  }, [canvas, ready, stage, counts]);
+  return (
+    <svg className="graph__marks" aria-hidden="true">
+      {marks.map((mark) => (
+        <g key={mark.key} transform={`translate(${mark.x} ${mark.y})`}>
+          {/* A leaf: two arcs meeting at the tips, in the surface and line colours. */}
+          <path className="graph__note-mark" d="M -4 4 Q -4 -4 4 -4 Q 4 4 -4 4 Z" />
+          {mark.count < 2 ? null : (
+            <text className="graph__note-count" x={-6} y={0} textAnchor="end">
+              {mark.count}
+            </text>
+          )}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** A saved node that was not found again, at the place the exploration keeps for it. */
+export interface Placeholder {
+  id: string;
+  caption: string;
+  /** Where it stood, in the drawing's own units. */
+  x: number;
+  y: number;
+}
+
+/**
+ * Placeholders for nodes not found again (board Graph084, frame 13): dashed outlines with
+ * "fehlt" at their saved place. They are no data: no steps, no export, nothing to select; the
+ * notice above the canvas names them and takes them away.
+ */
+export function Placeholders({
+  canvas,
+  ready,
+  stage,
+  places,
+}: {
+  canvas: RefObject<CanvasHandle | null>;
+  ready: boolean;
+  stage: RefObject<HTMLElement | null>;
+  /** Keep its identity while it holds the same. */
+  places: readonly Placeholder[];
+}) {
+  const { t } = useI18n();
+  const [shown, setShown] = useState<{ id: string; caption: string; x: number; y: number }[]>([]);
+  useEffect(() => {
+    const handle = canvas.current;
+    if (!ready || handle === null) return;
+    const read = () => {
+      const box = stage.current?.getBoundingClientRect();
+      if (box === undefined) return;
+      const next = places.flatMap((place) => {
+        const at = handle.pointOf(place.x, place.y);
+        return at === null
+          ? []
+          : [{ id: place.id, caption: place.caption, x: at.x - box.left, y: at.y - box.top }];
+      });
+      setShown((current) =>
+        current.length === next.length &&
+        current.every((m, i) => {
+          const n = next[i];
+          return n !== undefined && m.id === n.id && m.x === n.x && m.y === n.y;
+        })
+          ? current
+          : next,
+      );
+    };
+    return followCanvas(handle, read);
+  }, [canvas, ready, stage, places]);
+  return (
+    <svg className="graph__marks" aria-hidden="true">
+      {shown.map((place) => (
+        <g key={place.id} transform={`translate(${place.x} ${place.y})`}>
+          <circle className="graph__placeholder" r={10} />
+          <text className="graph__placeholder-text" y={22} textAnchor="middle">
+            {t("graphCanvas.exploration.placeholder", { name: place.caption })}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}

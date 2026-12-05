@@ -51,8 +51,10 @@ function Harness({
   onChange,
   onPlaying,
   announce = () => undefined,
+  snapshot,
 }: {
   start?: TimeBarSettings;
+  snapshot?: { title: string | null; onPick: () => void; onEnd: () => void };
   onChange?: (change: TimeChange, step?: string) => void;
   onPlaying?: (next: boolean) => void;
   announce?: (text: string) => void;
@@ -105,6 +107,7 @@ function Harness({
         announce={announce}
         focusSignal={0}
         help={null}
+        snapshot={snapshot}
       />
     </main>
   );
@@ -171,6 +174,25 @@ describe("the time bar", () => {
     expect(screen.getByText(/new \d+ · removed \d+ · changed \d+/)).toBeTruthy();
     // Playing has no meaning for a difference.
     expect((screen.getByRole("button", { name: "Play" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("offers a saved exploration's snapshot as A in place of a date", async () => {
+    const onPick = vi.fn();
+    const onEnd = vi.fn();
+    const { rerender } = render(<Harness snapshot={{ title: null, onPick, onEnd }} />);
+    // Only the difference compares: no choice in the range.
+    expect(screen.queryByRole("button", { name: "Snapshot as A…" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Difference" }));
+    await userEvent.click(screen.getByRole("button", { name: "Snapshot as A…" }));
+    expect(onPick).toHaveBeenCalledTimes(1);
+    // While one is compared it stands for A, and the dates come back on request.
+    rerender(<Harness snapshot={{ title: "Stand 2. Jun", onPick, onEnd }} />);
+    expect(screen.getByText("A = snapshot “Stand 2. Jun”, B = now")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Dates as A and B" }));
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    // Without snapshots to choose there is no choice.
+    rerender(<Harness />);
+    expect(screen.queryByRole("button", { name: "Snapshot as A…" })).toBeNull();
   });
 
   it("plays one step per second at 1× and stops at the end", async () => {

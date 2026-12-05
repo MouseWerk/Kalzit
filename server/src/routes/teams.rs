@@ -315,10 +315,9 @@ fn reads_origins(ctx: &OrgCtx) -> bool {
     ctx.permissions.contains(&Permission::UsersRead) || ctx.permissions.contains(&Permission::TeamsWrite)
 }
 
-/// A team row (`m`) a group keeps: made by a provider's group or a SCIM directory and still kept
-/// by it; every other row came by hand (or by invitation).
-const MANAGED: &str = "(EXISTS (SELECT 1 FROM sso_managed s WHERE s.team_id = m.team_id AND s.user_id = m.user_id) \
-     OR EXISTS (SELECT 1 FROM scim_managed c WHERE c.team_id = m.team_id AND c.user_id = m.user_id))";
+/// A team row (`m`) a group made (a provider's group or a SCIM directory, through a group mapping
+/// or team sync); every other row came by hand or by invitation.
+const MANAGED: &str = "m.added_via = 'group'";
 
 async fn list(
     State(state): State<AppState>,
@@ -738,9 +737,7 @@ impl TeamMember {
 }
 
 const TEAM_MEMBER_COLUMNS: &str = "SELECT u.id AS user_id, u.email, u.name, m.role, m.created_at AS added_at, \
-     a.name AS added_by_name, CAST(CASE WHEN (EXISTS (SELECT 1 FROM sso_managed s WHERE s.team_id = m.team_id \
-     AND s.user_id = m.user_id) OR EXISTS (SELECT 1 FROM scim_managed c WHERE c.team_id = m.team_id \
-     AND c.user_id = m.user_id)) THEN 1 ELSE 0 END AS BIGINT) AS managed \
+     a.name AS added_by_name, CAST(CASE WHEN m.added_via = 'group' THEN 1 ELSE 0 END AS BIGINT) AS managed \
      FROM team_members m JOIN users u ON u.id = m.user_id LEFT JOIN users a ON a.id = m.added_by";
 
 async fn list_members(
@@ -937,10 +934,13 @@ async fn put_member(
     let summary = json!({ "teamId": team_id, "userId": user_id, "role": role });
     match current {
         None => {
-            // Added by hand: a removal against the team's groups no longer holds.
+            // Added by hand: a removal against the team's groups no longer holds, and no group
+            // keeps the row, so sync never takes it away.
             crate::sso::mapping::clear_hold(&mut tx, &user_id, &ctx.org_id, &team_id).await?;
+            crate::sso::mapping::release_team_row(&mut tx, &user_id, &ctx.org_id, &team_id).await?;
             sqlx::query(
-                "INSERT INTO team_members (team_id, user_id, role, created_at, added_by) VALUES ($1, $2, $3, $4, $5)",
+                "INSERT INTO team_members (team_id, user_id, role, created_at, added_by, added_via) \
+                 VALUES ($1, $2, $3, $4, $5, 'hand')",
             )
             .bind(&team_id)
             .bind(&user_id)
@@ -1017,6 +1017,8 @@ async fn remove_member(
     if done.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
+    // No group keeps a row that is gone: one added again by hand stays by hand.
+    crate::sso::mapping::release_team_row(&mut tx, &user_id, &ctx.org_id, &team_id).await?;
     // A team context on a team the member left falls back on the next read; dropping it here
     // keeps the stored choice honest.
     sqlx::query("DELETE FROM team_contexts WHERE org_id = $1 AND user_id = $2 AND team_id = $3")

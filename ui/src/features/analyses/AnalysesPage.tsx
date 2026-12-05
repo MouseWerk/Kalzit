@@ -42,7 +42,7 @@ import { errorMessage } from "../dashboards/ui/errors";
 import { datasourcesQuery } from "../datasources/api";
 import { KindMark, kindSummary } from "../datasources/kindMarks";
 import { AddToDashboardDialog } from "../explore/AddToDashboardDialog";
-import type { TemplateKindFilter, TemplateMark } from "../graphPatterns/SavedTemplates";
+import type { SavedKind, TemplateKindFilter, TemplateMark } from "../graphPatterns/SavedTemplates";
 import {
   ANALYSES_KEY,
   type Analysis,
@@ -56,6 +56,7 @@ import {
   saveAnalysis,
   trashAnalysis,
 } from "./api";
+import { analysisKind, explorationCounts } from "./kind";
 import { placeLabel } from "./places";
 import { SaveAnalysisDialog } from "./SaveAnalysisDialog";
 import "../dashboards/dashboards.css";
@@ -202,7 +203,8 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
     search.source !== undefined ||
     search.mine === true ||
     search.ownerTeam !== undefined ||
-    search.templates === true;
+    search.templates === true ||
+    search.explorations === true;
   // The owner filter: everyone, the caller, or one of the caller's teams.
   const myTeams = teams.context.teams.filter((team) => team.member);
 
@@ -317,10 +319,19 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
             <LazyPiece
               source={KIND_FILTER}
               props={{
-                templates: search.templates === true,
-                onChange: (templates: boolean) =>
+                kind:
+                  search.templates === true
+                    ? "templates"
+                    : search.explorations === true
+                      ? "explorations"
+                      : "",
+                onChange: (kind: SavedKind) =>
                   void navigate({
-                    search: (prev) => ({ ...prev, templates: templates ? true : undefined }),
+                    search: (prev) => ({
+                      ...prev,
+                      templates: kind === "templates" ? true : undefined,
+                      explorations: kind === "explorations" ? true : undefined,
+                    }),
                     replace: true,
                   }),
               }}
@@ -353,6 +364,7 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
             mine={search.mine === true}
             ownerTeam={search.ownerTeam}
             templates={search.templates === true}
+            explorations={search.explorations === true}
             sort={search.sort ?? "updated"}
             team={teams.scope}
             enabled={teams.settled}
@@ -385,6 +397,8 @@ interface AnalysisListProps {
   ownerTeam: string | undefined;
   /** Only search templates. */
   templates?: boolean | undefined;
+  /** Only explorations. */
+  explorations?: boolean | undefined;
   sort: AnalysisSort;
   team: string | undefined;
   enabled: boolean;
@@ -405,6 +419,7 @@ export function AnalysisList({
   mine,
   ownerTeam,
   templates = false,
+  explorations = false,
   sort,
   team,
   enabled,
@@ -430,6 +445,7 @@ export function AnalysisList({
       mine,
       ownerTeam ?? null,
       templates,
+      explorations,
       sort,
       team ?? null,
     ],
@@ -444,6 +460,7 @@ export function AnalysisList({
           // "Me" is what the caller created and no team owns.
           ownerTeamId: mine ? "none" : ownerTeam,
           templates,
+          explorations: explorations ? true : undefined,
           sort,
           team,
           cursor: pageParam,
@@ -470,6 +487,7 @@ export function AnalysisList({
       mine,
       ownerTeam ?? null,
       templates,
+      explorations,
     ],
     queryFn: ({ signal }) =>
       fetchCounts(
@@ -481,6 +499,7 @@ export function AnalysisList({
           createdBy: mine ? meId : undefined,
           ownerTeamId: mine ? "none" : ownerTeam,
           templates,
+          explorations: explorations ? true : undefined,
         },
         signal,
       ),
@@ -556,6 +575,7 @@ export function AnalysisList({
   });
 
   const relative = new Intl.RelativeTimeFormat(language, { numeric: "auto", style: "short" });
+  const number = new Intl.NumberFormat(language);
   const now = Date.now();
   // The list names who created and who saved; a removed account has no name any more.
   const nameOf = (id: string | null, name: string | null) => {
@@ -791,6 +811,9 @@ export function AnalysisList({
               {t("analyses.column.name")}
             </th>
             <th scope="col" {...STACK_ROLES.columnheader}>
+              {t("analyses.column.kind")}
+            </th>
+            <th scope="col" {...STACK_ROLES.columnheader}>
               {t("analyses.column.source")}
             </th>
             <th scope="col" {...STACK_ROLES.columnheader}>
@@ -814,6 +837,7 @@ export function AnalysisList({
         <tbody {...STACK_ROLES.rowgroup}>
           {items.map((item) => {
             const datasource = sourceOf(item);
+            const counts = explorationCounts(item);
             const updatedBy = nameOf(item.updatedBy, item.updatedByName);
             return (
               <tr key={item.id} {...STACK_ROLES.row}>
@@ -849,6 +873,20 @@ export function AnalysisList({
                       />
                     )}
                   </div>
+                </td>
+                <td {...STACK_ROLES.cell} data-label={t("analyses.column.kind")}>
+                  <span className="analysis-row__title">
+                    <span>{t(`analyses.kind.${analysisKind(item)}`)}</span>
+                    {counts === null ? null : (
+                      <span className="analysis-row__detail">
+                        {t("analyses.list.explorationContent", {
+                          nodes: number.format(counts.nodes),
+                          steps: number.format(counts.steps),
+                          notes: number.format(counts.notes),
+                        })}
+                      </span>
+                    )}
+                  </span>
                 </td>
                 <td {...STACK_ROLES.cell} data-label={t("analyses.column.source")}>
                   {datasource === undefined ? (

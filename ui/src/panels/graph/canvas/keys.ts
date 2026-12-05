@@ -39,6 +39,7 @@ export type CanvasKeyAction =
   | { kind: "hide" }
   | { kind: "showAll" }
   | { kind: "neighbours" }
+  | { kind: "note" }
   | { kind: "walk" }
   | { kind: "tool"; tool: "pointer" | "rect" | "lasso" }
   | { kind: "search" }
@@ -87,6 +88,7 @@ const SIMPLE: readonly (readonly [ShortcutId, CanvasKeyAction])[] = [
   ["graph.only", { kind: "only" }],
   ["graph.hide", { kind: "hide" }],
   ["graph.showAll", { kind: "showAll" }],
+  ["graph.note", { kind: "note" }],
   ["graph.neighbours", { kind: "neighbours" }],
   ["graph.edges", { kind: "walk" }],
   ["graph.toolPointer", { kind: "tool", tool: "pointer" }],

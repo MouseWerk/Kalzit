@@ -23,7 +23,10 @@ data sources and other Grafana content are not imported.
   trend (with its X field), state timeline, status history, text, node graph (as a network
   panel), geomap (as a map), logs (as a documents panel) and traces (as a trace panel). A panel
   none of whose queries could be converted is skipped, and one that lost some of its queries is
-  approximated. A skipped panel leaves a text panel in its place that names it and points to the
+  approximated. The old graph and singlestat panels bring their unit, limits, decimals, legend,
+  thresholds and value maps along; options the new panels lack are reported. HTML text panels
+  become Markdown (headings, emphasis, code, lists, links, line breaks); scripts, styles and
+  other tags are dropped and reported. A skipped panel leaves a text panel in its place that names it and points to the
   report, so the layout keeps its gaps visible.
 - **Library panels**: an export made with "Export for sharing externally" carries them
   (`__elements`); they become normal panels of the dashboard, and the report says so. A library
@@ -32,15 +35,21 @@ data sources and other Grafana content are not imported.
 - **Geomap**: marker layers become point layers with their place (coordinates, geohash or a
   country code lookup), size field, sizes and query; the base map becomes the bundled outlines.
   Heatmap, route, GeoJSON and other layers, lookup lists other than countries and a fixed view
-  are named in the report.
+  are named in the report, and so is a lookup by country, since Kalzit's map takes country codes
+  only.
 - **Queries** for Prometheus (PromQL), Loki (LogQL), PostgreSQL, MySQL, SQL Server, SQLite and
   ClickHouse (the SQL text; `$__timeFilter`, `$__timeFrom`, `$__timeTo` and `$__interval` work in
   Kalzit, other macros are reported), Elasticsearch and OpenSearch (the Lucene query; a date
-  histogram with a terms bucket and average, sum, min, max, unique count or count becomes the
+  histogram with a terms, histogram or filters bucket and average, sum, min, max, unique count,
+  count, extended stats, percentiles, derivative, cumulative sum or serial difference becomes the
   same aggregation, others are reported), InfluxDB (InfluxQL or Flux text), Tempo (TraceQL or a
   trace id) and Jaeger (service and operation, or a trace id). Queries made with Grafana's query
-  builders without text are skipped. `[[name]]` becomes `$name`; formats such as `${name:csv}`
-  are dropped, since Kalzit binds variable values as parameters. A SQL variable Grafana needs in
+  builders without text are skipped. `[[name]]` becomes `$name`. Kalzit binds variable values as
+  parameters, so formats that only quote or join values (`:sqlstring`, `:singlequote`, `:csv` in
+  `IN (...)`, `:regex` and `:pipe` in a PromQL or LogQL regex match) become the plain variable,
+  `:raw` and `:doublequote` used as a name become `${name:identifier}`, and other formats are
+  reported. Prometheus and Loki step options become the query's minimum step, instant Loki
+  queries stay instant, and other query options are reported. A SQL variable Grafana needs in
   quotes (`host = '$host'`) loses them, since a bound value needs none; a quoted text around a
   variable (`'%$host%'`) becomes a concatenation, and a comparison with a variable that may
   hold several values (multi-value or with "All") becomes a list test (`channel = $channel` to
@@ -119,7 +128,9 @@ through the same checks as every save, including the right to query each mapped 
 ## In the interface
 
 **Dashboards > Import from Grafana** leads through four steps; the last, Done, opens the dashboard. First the file: upload it or
-paste its JSON, name the dashboard and choose its folder. Then the data sources: each one the
+paste its JSON, name the dashboard and choose its folder (a folder of the name Grafana's answer
+gives, `meta.folderTitle`, is proposed when you may add dashboards there). Constants an export
+for another instance asks for get a field each, as in Grafana's import. Then the data sources: each one the
 file names gets one of Kalzit's, proposed by name and kind (Grafana's default source: the
 organization's [default data source](data-sources.md#default-data-source)), or is left out, which skips its
 panels. Last the report, before anything exists; **Import** creates the dashboard and opens it
@@ -135,14 +146,22 @@ links, shares and history; the default when you may change it) or **Import as a 
 
 ```text
 kalzit provision import-grafana lager.json --server https://kalzit.example.com --org ID \
-  --map '${DS_LAGER}=0199...' --map prom-uid=0199... [--folder-id ID | --replace DASHBOARD_ID] \
-  [--dry-run] [--output json]
+  --map '${DS_LAGER}=0199...' --map prom-uid=Prometheus [--input VAR_SITE=Nord] \
+  [--folder-id ID | --replace DASHBOARD_ID [--replace-version N]] [--dry-run] [--output json]
+kalzit provision import-grafana lager.json --server https://kalzit.example.com --org ID --list-sources
 ```
 
-`--replace` saves the import as a new version of an earlier import of the same dashboard; the
-command names such an earlier import when it finds one.
+`--list-sources` imports nothing: it lists each data source the file names with its uses and the
+Kalzit source the mapping step would propose, with the `--map` to use (with `--output json` as
+`suggested`, its `id` and `name`, or null). `--replace` saves the
+import as a new version of an earlier import of the same dashboard; the command names such an
+earlier import and its version when it finds one. `--replace-version` is the version you checked:
+when the dashboard was saved since, the import stops. Without it the version the dashboard has
+when the command starts is used. `--input` sets a constant an export for another instance asks
+for.
 
-`kalzit import grafana` is the same command. `--map` maps a Grafana data source to the id of a Kalzit data source: by its uid, its name, the
+`kalzit import grafana` is the same command. `--map` maps a Grafana data source to a Kalzit
+data source, given by its id or its name (a name several sources share needs the id): by its uid, its name, the
 `${DS_X}` input of an export, or `default` for panels without one (left out, `default` is the
 organization's default data source, if it has one). `--dry-run` converts and shows
 the report without saving. The token comes from `KALZIT_API_TOKEN`, as for

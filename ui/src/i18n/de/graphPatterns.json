@@ -351,6 +351,7 @@
   "graphPatterns.saved.kind": "Art",
   "graphPatterns.saved.kindAll": "Alle Auswertungen",
   "graphPatterns.saved.kindTemplates": "Suchvorlagen",
+  "graphPatterns.saved.kindExplorations": "Erkundungen",
   "graphPatterns.saved.template": "Suchvorlage",
   "graphPatterns.saved.inputs": "Eingaben: {inputs}",
   "graphPatterns.slot.title": "Aus Suchvorlage",

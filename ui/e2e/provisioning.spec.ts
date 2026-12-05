@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { Api, fixturesDir, SQL, unique } from "./support/api";
+import { Api, baseUrl, fixturesDir, SQL, unique } from "./support/api";
 import { t } from "./support/i18n";
 import { findOverflow } from "./support/overflow";
 import { selectOption } from "./support/select";
@@ -192,4 +192,95 @@ test("a Grafana dashboard is imported in steps, with its report kept", async ({ 
     page.getByRole("heading", { name: t("provisioning.import.reportTitle"), level: 1 }),
   ).toBeVisible();
   await expect(page.getByRole("row", { name: /Standorte/ })).toBeVisible();
+});
+
+test("replacing an earlier import keeps its public live link live", async ({ page, browser }) => {
+  // The server's switch for public links; the sharing specs turn it on the same way.
+  // Turned on only when it is off, so a sharing spec running alongside meets no version conflict.
+  const settings = (await (await owner.context.get("/api/admin/settings")).json()) as {
+    items: { key: string; version: number; value: unknown }[];
+  };
+  const setting = settings.items.find((item) => item.key === "sharing.public_enabled");
+  if (setting?.value !== true) {
+    const turnedOn = await owner.context.patch("/api/admin/settings/sharing.public_enabled", {
+      data: { value: true, version: setting?.version ?? 0 },
+    });
+    expect(turnedOn.status(), await turnedOn.text()).toBe(200);
+  }
+
+  const sourceName = unique("Lager SQLite");
+  const sourceId = await owner.createSqliteSource(sourceName, join(fixturesDir(), "sales.db"));
+  const title = unique("Lager live");
+  const uid = unique("lager-live")
+    .replace(/[^A-Za-z0-9_-]/g, "-")
+    .slice(-40);
+  const grafana = (panel: string) => ({
+    uid,
+    title,
+    schemaVersion: 39,
+    panels: [
+      {
+        id: 1,
+        type: "timeseries",
+        title: panel,
+        gridPos: { x: 0, y: 0, w: 12, h: 8 },
+        datasource: { type: "frser-sqlite-datasource", uid: "lager-sqlite" },
+        targets: [{ refId: "A", rawSql: SQL.series }],
+      },
+    ],
+  });
+
+  // The first import, as the command line sends it, and a public live link on it.
+  const imported = await owner.context.post(`/api/orgs/${owner.orgId}/dashboards/import/grafana`, {
+    data: { dashboard: grafana("Durchsatz"), datasources: { "lager-sqlite": sourceId } },
+  });
+  expect(imported.status(), await imported.text()).toBe(200);
+  const dashboardId = ((await imported.json()) as { dashboard: { id: string } }).dashboard.id;
+  const created = await owner.context.post(
+    `/api/orgs/${owner.orgId}/dashboards/${dashboardId}/public-links`,
+    { data: { maxWindowMs: 6 * 3_600_000, timeRange: { from: "now-6h", to: "now" } } },
+  );
+  expect(created.status(), await created.text()).toBe(201);
+  const { token } = (await created.json()) as { token: string };
+
+  // The same Grafana dashboard again, changed: the report offers to replace the earlier import.
+  await signInOwner(page);
+  await page.goto("/dashboards/import/grafana");
+  await page.getByText(t("provisioning.import.paste"), { exact: true }).click();
+  await page
+    .getByLabel(t("provisioning.import.json"))
+    .fill(JSON.stringify(grafana("Durchsatz neu")));
+  await page.getByRole("button", { name: t("provisioning.import.readJson") }).click();
+  await page.getByRole("button", { name: t("provisioning.import.next") }).click();
+  await selectOption(
+    page.getByRole("combobox", {
+      name: t("provisioning.import.sourceFor", { name: "lager-sqlite" }),
+    }),
+    sourceName,
+  );
+  await page.getByRole("button", { name: t("provisioning.import.showReport") }).click();
+  const again = page.getByRole("group", { name: t("provisioning.import.againTitle", { title }) });
+  await expect(again).toBeVisible();
+  await expect(
+    again.getByRole("radio", { name: t("provisioning.import.againReplace") }),
+  ).toBeChecked();
+  // The owner holds dashboards:public, so a dashboard with a live link may be replaced (D1).
+  await page
+    .getByRole("button", { name: t("provisioning.import.runReplace"), exact: true })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/dashboards/${dashboardId}`));
+  await expect(page.getByRole("group", { name: "Durchsatz neu" })).toBeVisible();
+
+  // The link stays live and shows the new version to a visitor without an account.
+  const visitor = await browser.newContext({ baseURL: baseUrl() });
+  try {
+    const publicPage = await visitor.newPage();
+    await publicPage.goto(`/public/dashboards/${token}`);
+    await expect(publicPage.getByRole("article", { name: "Durchsatz neu" })).toBeVisible();
+    await expect(publicPage.getByRole("article", { name: "Durchsatz", exact: true })).toHaveCount(
+      0,
+    );
+  } finally {
+    await visitor.close();
+  }
 });

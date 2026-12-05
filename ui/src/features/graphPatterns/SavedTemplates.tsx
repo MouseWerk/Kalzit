@@ -16,13 +16,16 @@ import "./patterns.css";
  * come from dashboard variables or fixed values (docs/api/analyses.md, "Linked panels").
  */
 
-/** "Art": all analyses, or search templates only. */
+/** What the kind filter of the list shows: everything, search templates or explorations. */
+export type SavedKind = "" | "templates" | "explorations";
+
+/** "Art": all analyses, search templates only, or explorations only (Graph084, frame 12). */
 export function TemplateKindFilter({
-  templates,
+  kind,
   onChange,
 }: {
-  templates: boolean;
-  onChange: (templates: boolean) => void;
+  kind: SavedKind;
+  onChange: (kind: SavedKind) => void;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -31,11 +34,12 @@ export function TemplateKindFilter({
       <label htmlFor={id}>{t("graphPatterns.saved.kind")}</label>
       <Select
         id={id}
-        value={templates ? "templates" : ""}
-        onChange={(next) => onChange(next === "templates")}
+        value={kind}
+        onChange={(next) => onChange(next === "templates" || next === "explorations" ? next : "")}
       >
         <option value="">{t("graphPatterns.saved.kindAll")}</option>
         <option value="templates">{t("graphPatterns.saved.kindTemplates")}</option>
+        <option value="explorations">{t("graphPatterns.saved.kindExplorations")}</option>
       </Select>
     </div>
   );

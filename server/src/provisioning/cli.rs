@@ -200,9 +200,37 @@ fn t(lang: Lang, key: &str) -> &'static str {
         }
         "previous" => {
             if de {
-                "Dieses Grafana-Dashboard ist schon als \"{title}\" ({id}) importiert. Mit --replace {id} wird es ersetzt; ohne entsteht eine Kopie."
+                "Dieses Grafana-Dashboard ist schon als \"{title}\" ({id}, Version {version}) importiert. Mit --replace {id} --replace-version {version} wird es ersetzt; ohne entsteht eine Kopie."
             } else {
-                "This Grafana dashboard is already imported as \"{title}\" ({id}). --replace {id} replaces it; without it a copy is made."
+                "This Grafana dashboard is already imported as \"{title}\" ({id}, version {version}). --replace {id} --replace-version {version} replaces it; without it a copy is made."
+            }
+        }
+        "sources_header" => {
+            if de {
+                "Datenquelle in der Datei      Typ            Verwendungen  Vorschlag in Kalzit"
+            } else {
+                "Data source in the file       Type           Uses          Suggested in Kalzit"
+            }
+        }
+        "default_source" => {
+            if de {
+                "(Standard-Datenquelle)"
+            } else {
+                "(default data source)"
+            }
+        }
+        "no_suggestion" => {
+            if de {
+                "keiner: mit --map {key}=NAME_ODER_ID wählen"
+            } else {
+                "none: pick one with --map {key}=NAME_OR_ID"
+            }
+        }
+        "no_sources" => {
+            if de {
+                "Die Datei nennt keine Datenquelle."
+            } else {
+                "The file names no data source."
             }
         }
         "previous_copy_only" => {
@@ -774,42 +802,229 @@ pub fn report_text(lang: Lang, report: &ImportReport) -> String {
     out
 }
 
-/// `--map GRAFANA=KALZIT`: a Grafana data source (uid, name, `${DS_X}` input or `default`) to the
-/// id of a Kalzit data source.
+/// `--map GRAFANA=KALZIT`: a Grafana data source (uid, name, `${DS_X}` input or `default`) to a
+/// Kalzit data source, by its id or its name ([`resolve_mapping`]).
 pub fn parse_mapping(raw: &[String]) -> Result<BTreeMap<String, String>> {
     let mut out = BTreeMap::new();
     for m in raw {
         let (from, to) =
-            m.rsplit_once('=').with_context(|| format!("--map {m}: expected GRAFANA=KALZIT_DATA_SOURCE_ID"))?;
+            m.rsplit_once('=').with_context(|| format!("--map {m}: expected GRAFANA=KALZIT_DATA_SOURCE"))?;
         if from.trim().is_empty() || to.trim().is_empty() {
-            bail!("--map {m}: expected GRAFANA=KALZIT_DATA_SOURCE_ID");
+            bail!("--map {m}: expected GRAFANA=KALZIT_DATA_SOURCE");
         }
         out.insert(from.trim().to_string(), to.trim().to_string());
     }
     Ok(out)
 }
 
+/// `--input NAME=VALUE`: the value of a constant an export for another instance asks for
+/// (`__inputs` of type `constant`), as Grafana asks on its import.
+pub fn parse_inputs(raw: &[String]) -> Result<BTreeMap<String, String>> {
+    let mut out = BTreeMap::new();
+    for i in raw {
+        let (name, value) = i.split_once('=').with_context(|| format!("--input {i}: expected NAME=VALUE"))?;
+        if name.trim().is_empty() {
+            bail!("--input {i}: expected NAME=VALUE");
+        }
+        out.insert(name.trim().to_string(), value.to_string());
+    }
+    Ok(out)
+}
+
+/// A Kalzit data source as the list answers it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OrgSource {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub is_default: bool,
+    /// Whether the caller may query it.
+    pub query: bool,
+}
+
+/// The data sources of the organization the caller can open or query, every page of the list.
+async fn org_sources(client: &Client, org: &str) -> Result<Vec<OrgSource>> {
+    let mut out = Vec::new();
+    let mut cursor: Option<String> = None;
+    // 200 per page; 50 pages is far beyond any organization.
+    for _ in 0..50 {
+        let mut url = client.url(org, &["datasources"], Some(("limit", "200")))?;
+        if let Some(c) = &cursor {
+            url.query_pairs_mut().append_pair("cursor", c);
+        }
+        let page = client.call(Method::GET, url, None).await?;
+        for item in page["items"].as_array().into_iter().flatten() {
+            let (Some(id), Some(name), Some(kind)) =
+                (item["id"].as_str(), item["name"].as_str(), item["kind"].as_str())
+            else {
+                continue;
+            };
+            if !item["deletedAt"].is_null() {
+                continue;
+            }
+            out.push(OrgSource {
+                id: id.to_string(),
+                name: name.to_string(),
+                kind: kind.to_string(),
+                is_default: item["isDefault"] == json!(true),
+                query: item["access"]["query"] == json!(true),
+            });
+        }
+        match page["nextCursor"].as_str() {
+            Some(next) => cursor = Some(next.to_string()),
+            None => break,
+        }
+    }
+    Ok(out)
+}
+
+/// The mapping with each Kalzit side as an id (GI-34): an id stays, a name (any case) becomes the
+/// id of the one source of that name; a name several sources share must be given as an id. What
+/// is neither goes to the server as it is, which names it in its answer.
+pub fn resolve_mapping(mapping: &BTreeMap<String, String>, sources: &[OrgSource]) -> Result<BTreeMap<String, String>> {
+    let mut out = BTreeMap::new();
+    for (grafana, kalzit) in mapping {
+        let id = if sources.iter().any(|s| s.id == *kalzit) {
+            kalzit.clone()
+        } else {
+            let named: Vec<&OrgSource> =
+                sources.iter().filter(|s| s.name.trim().eq_ignore_ascii_case(kalzit.trim())).collect();
+            match named.as_slice() {
+                [one] => one.id.clone(),
+                [] => kalzit.clone(),
+                several => bail!(
+                    "--map {grafana}={kalzit}: {} data sources have that name ({}); give the id",
+                    several.len(),
+                    several.iter().map(|s| s.id.as_str()).collect::<Vec<_>>().join(", ")
+                ),
+            }
+        };
+        out.insert(grafana.clone(), id);
+    }
+    Ok(out)
+}
+
+/// The Kalzit source proposed for one of the file, as the import page proposes it: for Grafana's
+/// default the organization's default (when the caller may query it), else the one of the same
+/// name and kind, else the only one of its kind.
+fn suggest<'a>(source: &super::grafana::FileSource, sources: &'a [OrgSource]) -> Option<&'a OrgSource> {
+    if source.key == "default" {
+        return sources.iter().find(|s| s.is_default && s.query);
+    }
+    let fits = |s: &&OrgSource| source.kind.as_deref().is_none_or(|k| k == s.kind);
+    let named: Vec<&OrgSource> = sources
+        .iter()
+        .filter(|s| !source.label.is_empty() && s.name.trim().eq_ignore_ascii_case(source.label.trim()))
+        .filter(fits)
+        .collect();
+    if let [one] = named.as_slice() {
+        return Some(one);
+    }
+    let kind = source.kind.as_deref()?;
+    let of_kind: Vec<&OrgSource> = sources.iter().filter(|s| s.kind == kind).collect();
+    if let [one] = of_kind.as_slice() { Some(one) } else { None }
+}
+
+/// `--list-sources`: each data source the file names, its uses and the Kalzit source proposed.
+pub fn sources_text(lang: Lang, file: &[super::grafana::FileSource], sources: &[OrgSource]) -> String {
+    if file.is_empty() {
+        return t(lang, "no_sources").to_string();
+    }
+    let mut out = t(lang, "sources_header").to_string();
+    for s in file {
+        let shown = if s.key == "default" { t(lang, "default_source").to_string() } else { s.key.clone() };
+        let suggestion = match suggest(s, sources) {
+            Some(k) => format!("{} ({}): --map {}={}", k.name, k.id, s.key, k.id),
+            None => fill(t(lang, "no_suggestion"), &[("key", s.key.clone())]),
+        };
+        out.push_str(&format!("\n{shown:<29} {:<14} {:<13} {suggestion}", s.grafana_type, s.uses));
+    }
+    out
+}
+
+/// `--list-sources --output json`: the file's sources, each with the Kalzit source proposed
+/// (`suggested: { id, name }`, null when there is none), as the text output shows them.
+pub fn sources_json(file: &[super::grafana::FileSource], sources: &[OrgSource]) -> Value {
+    let list: Vec<Value> = file
+        .iter()
+        .map(|s| {
+            let mut entry = serde_json::to_value(s).unwrap_or_else(|_| json!({}));
+            entry["suggested"] = suggest(s, sources).map_or(Value::Null, |k| json!({ "id": k.id, "name": k.name }));
+            entry
+        })
+        .collect();
+    json!({ "sources": list })
+}
+
+/// What `kalzit provision import-grafana` is asked to do.
+pub struct GrafanaImport {
+    pub file: PathBuf,
+    pub mapping: BTreeMap<String, String>,
+    pub inputs: BTreeMap<String, String>,
+    pub folder_id: Option<String>,
+    pub dry_run: bool,
+    pub replace: Option<String>,
+    /// With `replace`: the version of that dashboard the caller saw.
+    pub replace_version: Option<i64>,
+    pub list_sources: bool,
+}
+
+/// The file with the constants given by `--input` filled in (`__inputs` of type `constant`).
+fn with_inputs(mut dashboard: Value, inputs: &BTreeMap<String, String>) -> Value {
+    let fill = |list: &mut Value| {
+        for i in list.as_array_mut().into_iter().flatten() {
+            if i["type"] == json!("constant")
+                && let Some(value) = i["name"].as_str().and_then(|n| inputs.get(n.trim()))
+            {
+                i["value"] = json!(value);
+            }
+        }
+    };
+    if dashboard.get("__inputs").is_some() {
+        fill(&mut dashboard["__inputs"]);
+    } else if dashboard.pointer("/dashboard/__inputs").is_some() {
+        fill(&mut dashboard["dashboard"]["__inputs"]);
+    }
+    dashboard
+}
+
 /// `kalzit provision import-grafana`: what the import screens do, through the same API and
 /// rights. `replace` saves into an earlier import of the same Grafana dashboard (owner decision
-/// D5); the placeholder of skipped panels follows the system language.
-pub async fn import_grafana(
-    file: &Path,
-    conn: &Connection,
-    mapping: BTreeMap<String, String>,
-    folder_id: Option<String>,
-    dry_run: bool,
-    replace: Option<String>,
-) -> Result<String> {
+/// D5), checked against the version the caller saw (`--replace-version`, else the version it has
+/// when the command starts); the placeholder of skipped panels follows the system language.
+pub async fn import_grafana(conn: &Connection, job: GrafanaImport) -> Result<String> {
+    let GrafanaImport { file, mapping, inputs, folder_id, dry_run, replace, replace_version, list_sources } = job;
+    let file = file.as_path();
     let lang = system_lang();
     let org = conn.org.clone().context("name the organization with --org")?;
     let text = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
     let dashboard: Value = serde_json::from_slice(&text).with_context(|| format!("{} is not JSON", file.display()))?;
+    let dashboard = with_inputs(dashboard, &inputs);
     let client = client(&conn.server)?;
+    let org_list = if list_sources || !mapping.is_empty() { org_sources(&client, &org).await? } else { Vec::new() };
+    if list_sources {
+        let file_list = super::grafana::file_sources(&dashboard).map_err(|e| anyhow::anyhow!("{e}"))?;
+        if conn.json {
+            return Ok(pretty(&sources_json(&file_list, &org_list)));
+        }
+        return Ok(sources_text(lang, &file_list, &org_list));
+    }
+    let mapping = resolve_mapping(&mapping, &org_list)?;
     let placeholder = if lang == Lang::De { super::grafana::PLACEHOLDER_DE } else { super::grafana::PLACEHOLDER_EN };
     let mut body = json!({ "dashboard": dashboard, "datasources": mapping, "folderId": folder_id, "dryRun": dry_run,
                            "placeholder": placeholder });
     if let Some(id) = &replace {
         body["replace"] = json!(id);
+        // The version the caller saw: a save in between answers `version_conflict`.
+        let version = match replace_version {
+            Some(v) => v,
+            None => {
+                let url = client.url(&org, &["dashboards", id], None)?;
+                let current = client.call(Method::GET, url, None).await?;
+                current["version"].as_i64().context("reading the server's answer: the dashboard has no version")?
+            }
+        };
+        body["replaceVersion"] = json!(version);
     }
     let url = client.url(&org, &["dashboards", "import", "grafana"], None)?;
     let answer = client.call(Method::POST, url, Some(&body)).await?;
@@ -825,7 +1040,11 @@ pub async fn import_grafana(
             (answer["previous"]["dashboardId"].as_str(), answer["previous"]["title"].as_str())
     {
         let key = if answer["previous"]["canReplace"] == json!(true) { "previous" } else { "previous_copy_only" };
-        out.push_str(&fill(t(lang, key), &[("id", id.to_string()), ("title", title.to_string())]));
+        let version = answer["previous"]["version"].as_i64().unwrap_or_default().to_string();
+        out.push_str(&fill(
+            t(lang, key),
+            &[("id", id.to_string()), ("title", title.to_string()), ("version", version)],
+        ));
         out.push('\n');
     }
     match (answer["dashboard"]["id"].as_str(), &replace) {
@@ -1014,6 +1233,66 @@ mod tests {
         assert!(e.contains("KALZIT_API_TOKEN") && !e.contains("kz_sa_0123456789"), "{e}");
         assert!(refuse_own_values(&secrets(&[("OTHER", "kz_sa_0123456789")]), own).is_err());
     }
+
+    fn source(id: &str, name: &str, kind: &str, is_default: bool) -> OrgSource {
+        OrgSource { id: id.into(), name: name.into(), kind: kind.into(), is_default, query: true }
+    }
+
+    #[test]
+    fn mappings_take_names_and_sources_are_suggested() {
+        let org = [
+            source("01", "Prometheus", "prometheus", true),
+            source("02", "Shop DB", "postgres", false),
+            source("03", "Logs", "loki", false),
+            source("04", "logs", "loki", false),
+        ];
+        let raw = ["a=01".into(), "b=shop db".into(), "c=unknown".into()];
+        let m = resolve_mapping(&parse_mapping(&raw).unwrap(), &org).unwrap();
+        assert_eq!((m["a"].as_str(), m["b"].as_str(), m["c"].as_str()), ("01", "02", "unknown"));
+        let e = resolve_mapping(&parse_mapping(&["d=Logs".into()]).unwrap(), &org).unwrap_err().to_string();
+        assert!(e.contains("03, 04"), "{e}");
+
+        let inputs = parse_inputs(&["CLUSTER=eu-1".into(), "EMPTY=".into()]).unwrap();
+        assert_eq!((inputs["CLUSTER"].as_str(), inputs["EMPTY"].as_str()), ("eu-1", ""));
+        assert!(parse_inputs(&["novalue".into()]).is_err());
+        let filled = with_inputs(
+            json!({ "__inputs": [{ "name": "CLUSTER", "type": "constant", "value": "x" },
+                                 { "name": "DS_P", "type": "datasource" }] }),
+            &inputs,
+        );
+        assert_eq!(filled["__inputs"][0]["value"], "eu-1");
+        assert!(filled["__inputs"][1].get("value").is_none());
+
+        let file = |key: &str, label: &str, kind: Option<&str>| FileSourceT {
+            key: key.into(),
+            label: label.into(),
+            grafana_type: kind.unwrap_or("x").into(),
+            kind: kind.map(Into::into),
+            uses: 2,
+        };
+        let list = [
+            file("default", "", None),
+            file("${DS_SHOP}", "shop db", Some("postgres")),
+            file("loki-uid", "Loki", Some("loki")),
+            file("graphite", "graphite", None),
+        ];
+        let text = sources_text(Lang::En, &list, &org);
+        assert!(text.contains("(default data source)") && text.contains("--map default=01"), "{text}");
+        assert!(text.contains("--map ${DS_SHOP}=02"), "{text}");
+        // Two Loki sources and none named Loki: no guess.
+        assert!(text.contains("none: pick one with --map loki-uid=NAME_OR_ID"), "{text}");
+        assert!(text.contains("--map graphite=NAME_OR_ID"), "{text}");
+        assert_eq!(sources_text(Lang::De, &[], &org), "Die Datei nennt keine Datenquelle.");
+        // The JSON output carries the same proposal per source.
+        let listed = sources_json(&list, &org);
+        let listed = listed["sources"].as_array().unwrap();
+        assert_eq!(listed[0]["suggested"], json!({ "id": "01", "name": "Prometheus" }));
+        assert_eq!(listed[1]["suggested"], json!({ "id": "02", "name": "Shop DB" }));
+        assert_eq!((listed[2]["suggested"].clone(), listed[3]["suggested"].clone()), (Value::Null, Value::Null));
+        assert_eq!(listed[1]["key"], "${DS_SHOP}");
+    }
+
+    use super::super::grafana::FileSource as FileSourceT;
 
     #[test]
     fn mappings_and_servers_are_checked() {

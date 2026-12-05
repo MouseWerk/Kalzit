@@ -55,7 +55,11 @@ export function RevokeDialog({
       onConfirm={() => revoke.mutate()}
       onCancel={onClose}
     >
-      {t(share.kind === "link" ? "sharing.revoke.textLink" : "sharing.revoke.textSnapshot")}
+      {t(
+        share.kind === "link" || share.kind === "explorationLink"
+          ? "sharing.revoke.textLink"
+          : "sharing.revoke.textSnapshot",
+      )}
       <span className="share-confirm__facts">
         <span>
           {item.createdByName === null

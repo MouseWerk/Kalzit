@@ -261,6 +261,7 @@ export const AUDIT_AREAS: Record<string, MessageKey> = {
   "folder.": "admin.auditArea.folder",
   "dashboard.": "admin.auditArea.dashboard",
   "analysis.": "admin.auditArea.analysis",
+  "exploration.": "admin.auditArea.exploration",
   "datasource.": "admin.auditArea.datasource",
   "annotation.": "admin.auditArea.annotation",
   "library_panel.": "admin.auditArea.library_panel",

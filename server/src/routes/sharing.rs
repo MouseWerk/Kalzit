@@ -293,17 +293,17 @@ struct ListQuery {
     dashboard_id: Option<String>,
 }
 
-fn public_off() -> ApiError {
+pub(super) fn public_off() -> ApiError {
     ApiError::new(StatusCode::CONFLICT, "conflict", "public sharing is turned off for this server or organization")
         .because("sharing.public_off")
 }
 
-fn sources_forbidden() -> ApiError {
+pub(super) fn sources_forbidden() -> ApiError {
     ApiError::forbidden("public sharing needs query rights on every data source of the dashboard's panels")
         .because("sharing.sources_forbidden")
 }
 
-fn ended(status: ShareStatus) -> ApiError {
+pub(super) fn ended(status: ShareStatus) -> ApiError {
     match status {
         ShareStatus::Revoked => ApiError::new(StatusCode::CONFLICT, "conflict", "it was revoked; revoking is final")
             .because("sharing.revoked"),
@@ -312,7 +312,7 @@ fn ended(status: ShareStatus) -> ApiError {
 }
 
 /// Revoked or expired, before any check of rights: what can no longer change.
-fn ended_status(revoked_at: Option<i64>, expires_at: i64, now: i64) -> Option<ShareStatus> {
+pub(super) fn ended_status(revoked_at: Option<i64>, expires_at: i64, now: i64) -> Option<ShareStatus> {
     if revoked_at.is_some() {
         Some(ShareStatus::Revoked)
     } else if expires_at <= now {
@@ -331,12 +331,12 @@ fn raw(text: String) -> ApiResult<Box<RawValue>> {
 }
 
 /// Whether the caller manages every link and snapshot of the organization.
-fn manages_all(ctx: &OrgCtx) -> bool {
+pub(super) fn manages_all(ctx: &OrgCtx) -> bool {
     ctx.permissions.contains(&Permission::OrgWrite)
 }
 
 /// Whether the caller made it or manages all: who sees its status, changes and revokes it.
-fn manages(ctx: &OrgCtx, created_by: Option<&str>) -> bool {
+pub(super) fn manages(ctx: &OrgCtx, created_by: Option<&str>) -> bool {
     manages_all(ctx) || created_by == Some(ctx.user.id.as_str())
 }
 
@@ -443,7 +443,7 @@ struct OpenLink {
     panels: Vec<SharedPanel>,
 }
 
-type Closed = (ShareStatus, Option<SuspendedReason>);
+pub(super) type Closed = (ShareStatus, Option<SuspendedReason>);
 
 /// Every check a link passes before it is served, or where it stands instead. For visitors
 /// (`equalize`) the checks of the creator run for revoked and expired links too, so they cannot
@@ -708,7 +708,12 @@ pub(super) fn public(answer: impl IntoResponse) -> Response {
 /// unknown one counts against the address alone and answers `unavailable`. A token whose row was
 /// deleted within 90 days (`share_tombstones`) counts as known, so old links people still open do
 /// not use up their address's budget; it answers `unavailable` too.
-async fn known_token(state: &AppState, info: &RequestInfo, token: &str, sql: &'static str) -> ApiResult<String> {
+pub(super) async fn known_token(
+    state: &AppState,
+    info: &RequestInfo,
+    token: &str,
+    sql: &'static str,
+) -> ApiResult<String> {
     known_token_as(state, info, token, sql, Admission::Page).await
 }
 
@@ -798,7 +803,7 @@ pub(super) async fn link_showing_map(state: &AppState, info: &RequestInfo, token
 
 /// Writes the page loads counted so far before a list shows them; a failed write leaves them for
 /// the next one and the list shows what is written.
-async fn current_views(state: &AppState) {
+pub(super) async fn current_views(state: &AppState) {
     if let Err(e) = sharing::flush_views(state).await {
         tracing::debug!("writing the views of shared dashboards: {}", e.message);
     }

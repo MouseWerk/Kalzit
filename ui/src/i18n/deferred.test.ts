@@ -129,6 +129,10 @@ describe("keys of a deferred area", () => {
       "features/sharing/SharedBoard.tsx",
       "features/sharing/limits.ts",
       "features/sharing/model.ts",
+      // Sharing an exploration (board Graph084, frames 14 and 15): the dialog behind the graph
+      // panel's gate for both areas, the pages for visitors behind the route's.
+      "features/sharing/ExplorationShareDialog.tsx",
+      "features/sharing/PublicExploration.tsx",
     ],
     provisioning: [
       "features/provisioning/ManagedBadge.tsx",
@@ -221,6 +225,13 @@ describe("keys of a deferred area", () => {
       // Node actions (their editor, list and missing values) and the interplay's marks.
       "panels/graph/ActionViews.tsx",
       "panels/graph/NodeSheet.tsx",
+      // Saved explorations (board Graph084, frames 11 to 17): menu, notices, notes, snapshot,
+      // difference and the save dialog's key table.
+      "panels/graph/exploration/ExplorationParts.tsx",
+      "panels/graph/exploration/SaveKeys.tsx",
+      "panels/graph/exploration/pieces.ts",
+      "panels/graph/exploration/errors.ts",
+      "features/sharing/ExplorationShareDialog.tsx",
     ],
     graphSteps: [
       "analysis/graphCatalog.ts",
@@ -255,7 +266,8 @@ describe("keys of a deferred area", () => {
    * new one is added here, and one that went away is noticed.
    */
   const GATES: Record<(typeof DEFERRED_AREAS)[number], number> = {
-    sharing: 7,
+    // With an exploration's share dialog and its two pages for visitors (Graph084, 14 and 15).
+    sharing: 10,
     provisioning: 5,
     reports: 4,
     traces: 4,
@@ -265,7 +277,9 @@ describe("keys of a deferred area", () => {
     graphStyle: 8,
     // The graph panels' canvas, behind the same gates as the style rules, and the time bar's
     // pieces, which the drawn panel loads after it (GraphPanel.tsx, TIME_PIECES).
-    graphCanvas: 7,
+    // The exploration's parts: after the panel drew, and the key table of Explore's save dialog.
+    // And the exploration's share dialog, behind both areas.
+    graphCanvas: 10,
     // The handbook is one page behind one gate.
     handbook: 1,
     // The map's panel and its editor, the map under the graph layout "Karte" and Verwaltung >

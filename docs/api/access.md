@@ -322,8 +322,10 @@ interface TeamMember {
   role: "member" | "maintainer";
   addedAt: number;
   // Where the member comes from ("Herkunft"), for users:read or teams:write: the groups that
-  // lead them in, whether the row came by hand (or by invitation) rather than from a group, and
-  // who added them by hand when that is known.
+  // lead them in, whether the row came by hand (or by invitation) rather than from a group (a
+  // group mapping or team sync made it), and who added them by hand or invited them when that is
+  // known. A row removed or added again by hand is no group's any more: it stays when the group
+  // goes.
   groups?: { group: string; provider: string; since: number }[];
   byHand?: boolean;
   addedByName?: string;

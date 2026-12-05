@@ -69,6 +69,10 @@ pub struct AnalysisModel {
     /// The parameters of a search template, asked for when it runs (`$name` in its queries).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parameters: Vec<PatternParameter>,
+    /// The explorer's steps, keys and view: the analysis is an exploration ("Erkundung",
+    /// `crate::explorations`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exploration: Option<crate::explorations::Exploration>,
 }
 
 /// How the result is shown: a panel type with its options and field options.
@@ -245,8 +249,28 @@ pub fn parse(raw: Value) -> Result<AnalysisModel, String> {
         return Err("model.targets needs at least one query".into());
     }
     check_parameters(&analysis)?;
+    check_exploration(&analysis)?;
     model::parse(analysis.dashboard_json()).map_err(rename)?;
     Ok(analysis)
+}
+
+/// An exploration within the fixed bounds (`explorations::Exploration::check`; the organization's
+/// limits are the routes'), shown as a graph and asking one of the analysis's own sources, so the
+/// query right checked for the queries covers the steps' source too. A search template is no
+/// exploration: its steps would name nodes of one set of values.
+fn check_exploration(analysis: &AnalysisModel) -> Result<(), String> {
+    let Some(e) = &analysis.exploration else { return Ok(()) };
+    e.check(crate::explorations::MAX_STEPS_CEILING)?;
+    if analysis.visualization.kind != crate::map::NETWORK_PANEL {
+        return Err(format!("model.visualization.type must be {} for an exploration", crate::map::NETWORK_PANEL));
+    }
+    if !analysis.targets.iter().any(|t| t.datasource_id == e.datasource_id) {
+        return Err("model.exploration.datasourceId must be the source of one of model.targets".into());
+    }
+    if !analysis.template_parameters().is_empty() {
+        return Err("model.exploration is not allowed in a search template".into());
+    }
+    Ok(())
 }
 
 /// Template parameters: valid, distinct names, at most `pattern::MAX_PARAMETERS`; every pattern
