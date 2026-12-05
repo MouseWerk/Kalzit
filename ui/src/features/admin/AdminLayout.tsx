@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, Outlet, useLocation } from "@tanstack/react-router";
+import { Link, Navigate, Outlet, useLocation } from "@tanstack/react-router";
 import { useId } from "react";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { EmptyState } from "../../components/EmptyState";
@@ -23,6 +23,16 @@ import { canOpenAdministration } from "./visibility";
 export function AdminLayout() {
   const { t } = useI18n();
   const permissions = useOrgPermissions();
+  const { pathname } = useLocation();
+
+  // Members and Teams have read pages outside the administration for everyone else (board
+  // Access084, D6): a link into the administration leads there instead of to "No access".
+  if (permissions.loaded && !canOpenAdministration(permissions)) {
+    const read = readPageOf(pathname);
+    if (read !== null) {
+      return read;
+    }
+  }
 
   let body = null;
   if (canOpenAdministration(permissions)) {
@@ -45,6 +55,20 @@ export function AdminLayout() {
         {body}
       </div>
     </>
+  );
+}
+
+/** The read page in place of an administration page for Members or Teams, else null. */
+function readPageOf(pathname: string) {
+  if (pathname === "/admin/members") {
+    return <Navigate to="/members" replace />;
+  }
+  if (pathname === "/admin/teams") {
+    return <Navigate to="/teams" replace />;
+  }
+  const team = /^\/admin\/teams\/([^/]+)$/.exec(pathname)?.[1];
+  return team === undefined ? null : (
+    <Navigate to="/teams/$teamId" params={{ teamId: decodeURIComponent(team) }} replace />
   );
 }
 

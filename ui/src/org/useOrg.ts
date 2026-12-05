@@ -13,21 +13,45 @@ function orgKey(userId: string): string {
   return `kalzit.org.${userId}`;
 }
 
+/** The name of the organization last switched to, for one opened through server-admin reach. */
+function orgNameKey(userId: string): string {
+  return `kalzit.orgName.${userId}`;
+}
+
 /**
  * The organization the UI works in: the one last picked in the workspace menu while the user is
  * still a member of it, else the first membership from /api/me; a server admin may belong to none.
+ * A server admin also works in an organization they opened through their reach, without a
+ * membership (`viaServerAdmin`); losing the role falls back to the first membership (board
+ * Access084, frame 6).
  */
 export function currentOrgOf(me: Me): OrgMembership | undefined {
   const chosen = readPreference(orgKey(me.id));
-  return me.orgs.find((org) => org.id === chosen) ?? me.orgs[0];
+  const member = me.orgs.find((org) => org.id === chosen);
+  if (member !== undefined) {
+    return member;
+  }
+  if (me.isServerAdmin && chosen !== null) {
+    const name =
+      me.serverAdminOrgs?.find((org) => org.id === chosen)?.name ??
+      readPreference(orgNameKey(me.id));
+    if (name !== null && name !== "") {
+      return { id: chosen, name, role: "owner", roleName: "owner", viaServerAdmin: true };
+    }
+  }
+  return me.orgs[0];
 }
 
 /**
  * Works in another organization from now on. Every page reads its organization when it loads, so
- * the app starts over on the start page of the new one.
+ * the app starts over on the start page of the new one. `name` names an organization the server
+ * admin opens without a membership.
  */
-export function switchOrg(me: Me, orgId: string): void {
+export function switchOrg(me: Me, orgId: string, name?: string): void {
   writePreference(orgKey(me.id), orgId);
+  if (name !== undefined) {
+    writePreference(orgNameKey(me.id), name);
+  }
   window.location.assign(withBase("/"));
 }
 

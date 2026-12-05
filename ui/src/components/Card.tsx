@@ -7,11 +7,24 @@ interface CardProps extends Omit<HTMLAttributes<HTMLElement>, "className" | "tit
   titleAs?: "h2" | "h3" | "h4";
   /** At the end of the title line: a badge with the state, or an action. */
   headerEnd?: ReactNode;
+  /**
+   * A compact search over the card's rows, in the title line before `headerEnd`. On a phone it
+   * takes the line under the title, while `headerEnd` stays on the title's line.
+   */
+  headerSearch?: ReactNode;
   /** Content straight in the card gets the card's inset; rows bring their own. */
   padded?: boolean;
   className?: string | undefined;
   ref?: Ref<HTMLElement>;
   children?: ReactNode;
+}
+
+/**
+ * Text and controls straight in a card that also holds rows (a `List`): the card's inset, the
+ * parts stacked with the kit's gap. A card of content only uses `padded` instead.
+ */
+export function CardBody({ children }: { children?: ReactNode }) {
+  return <div className="card__body">{children}</div>;
 }
 
 /**
@@ -22,6 +35,7 @@ export function Card({
   title,
   titleAs: Title = "h3",
   headerEnd,
+  headerSearch,
   padded = false,
   className,
   ref,
@@ -54,6 +68,9 @@ export function Card({
         <Title className="card__title" id={titleId}>
           {title}
         </Title>
+        {headerSearch === undefined || headerSearch === null ? null : (
+          <div className="card__search">{headerSearch}</div>
+        )}
         {headerEnd}
       </div>
       {children}

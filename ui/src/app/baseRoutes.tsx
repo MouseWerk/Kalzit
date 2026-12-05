@@ -19,6 +19,7 @@ import { loadArea } from "../i18n/i18n";
 import { ErrorPage, NotFoundPage } from "../pages/StatusPages";
 import { AppShell } from "../shell/AppShell";
 import { primeShell } from "../shell/primeShell";
+import { preloadServerAdminBand } from "../shell/serverAdminBandSource";
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -300,8 +301,9 @@ export const appRoute = createRoute({
       });
     }
     if (!preload) {
-      // The sidebar's data before its first frame (cached after the first page load).
-      await primeShell(context.queryClient, me);
+      // The sidebar's data before its first frame (cached after the first page load), and the
+      // server-admin band, which sits above the page.
+      await Promise.all([primeShell(context.queryClient, me), preloadServerAdminBand(me)]);
       // Permissions can change with the role, like the session; refresh them in the background.
       void context.queryClient.invalidateQueries({ queryKey: [ORG_QUERY_KEY] });
     }

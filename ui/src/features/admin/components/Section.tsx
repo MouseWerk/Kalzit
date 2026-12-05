@@ -16,6 +16,8 @@ export function Section({
   heading,
   back,
   lead,
+  leadText,
+  tabs,
   actions,
   allowed,
   children,
@@ -26,6 +28,10 @@ export function Section({
   /** A link back to the list above this page. */
   back?: ReactNode;
   lead?: MessageKey;
+  /** A lead line with values in it, in place of `lead`. */
+  leadText?: ReactNode;
+  /** Below the header, before the content: a page's tabs. */
+  tabs?: ReactNode;
   actions?: ReactNode;
   allowed: boolean | undefined;
   children: ReactNode;
@@ -60,10 +66,12 @@ export function Section({
           <div className="admin-section__heading">
             <h1 id={titleId}>{heading ?? t(title)}</h1>
             {lead === undefined ? null : <p className="admin-section__lead">{t(lead)}</p>}
+            {leadText === undefined ? null : <p className="admin-section__lead">{leadText}</p>}
           </div>
           {actions === undefined ? null : <div className="admin-section__actions">{actions}</div>}
         </div>
       </div>
+      {tabs}
       {children}
     </section>
   );

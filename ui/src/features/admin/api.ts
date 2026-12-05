@@ -96,6 +96,8 @@ export interface Member {
   name: string;
   /** A role key: a built-in name (owner, admin, editor, viewer) or a custom role id. */
   role: string;
+  /** The role as shown: a custom role's name, a built-in role's key. */
+  roleName?: string | undefined;
   joinedAt: number;
   /**
    * An "IdP decides" group mapping sets the role (docs/api/sso.md): it is locked here, and
@@ -120,6 +122,7 @@ const isMember = shape<Member>({
   email: isString,
   name: isString,
   role: isString,
+  roleName: (value) => value === undefined || isString(value),
   joinedAt: isNumber,
   idpManaged: (value) => value === undefined || isBoolean(value),
   secondFactor: optionalSummary,
@@ -160,7 +163,17 @@ export interface Team {
   roles: string[];
   memberCount: number;
   createdAt: number;
+  /** The team's Team-Admins (team role `maintainer`), by name. */
+  admins?: { userId: string; name: string }[] | undefined;
+  /** The caller's own role in the team, `null` when they are not in it. */
+  callerRole?: TeamRole | null | undefined;
+  /** The team's space the caller may open, `null` when there is none they may read. */
+  spaceFolderId?: string | null | undefined;
+  /** The dashboards in that space the caller sees; `null` without a space. */
+  spaceDashboards?: number | null | undefined;
 }
+
+const isTeamAdmin = shape<{ userId: string; name: string }>({ userId: isString, name: isString });
 
 const isTeam = shape<Team>({
   id: isString,
@@ -168,7 +181,34 @@ const isTeam = shape<Team>({
   roles: arrayOf(isString),
   memberCount: isNumber,
   createdAt: isNumber,
+  admins: (value) => value === undefined || arrayOf(isTeamAdmin)(value),
+  callerRole: (value) => value === undefined || value === null || oneOf(...TEAM_ROLES)(value),
+  spaceFolderId: (value) => value === undefined || value === null || isString(value),
+  spaceDashboards: (value) => value === undefined || value === null || isNumber(value),
 });
+
+/** Someone a Team-Admin may add to their team: a name, no address. */
+export interface TeamCandidate {
+  userId: string;
+  name: string;
+}
+
+const isTeamCandidate = shape<TeamCandidate>({ userId: isString, name: isString });
+
+/** Up to 20 members of the organization not in the team yet, by name (for Team-Admins). */
+export async function listTeamCandidates(
+  orgId: string,
+  teamId: string,
+  search: string,
+  signal?: AbortSignal,
+): Promise<TeamCandidate[]> {
+  const path = orgPath(orgId, `/teams/${enc(teamId)}/candidates${query({ q: search })}`);
+  return expectShape(
+    await request("GET", path, undefined, { signal }),
+    arrayOf(isTeamCandidate) as (value: unknown) => value is TeamCandidate[],
+    "team candidates",
+  );
+}
 
 export interface TeamMember {
   userId: string;
@@ -817,7 +857,33 @@ export interface AdminUser {
   createdAt: number;
   /** The account's second factor; `required` by the server or any of its organizations. */
   secondFactor?: SecondFactorSummary | undefined;
+  /** The provider or directory of the last sign-in; null for a password account. */
+  signInProvider?: string | null | undefined;
+  /** The last request of any of the account's sessions. */
+  lastActiveAt?: number | null | undefined;
+  /** The account's memberships, by organization name. */
+  orgs?: UserOrg[] | undefined;
 }
+
+/** One membership of an account, as server administration sees it. */
+export interface UserOrg {
+  id: string;
+  name: string;
+  role: string;
+  /** A custom role's name, a built-in role's key. */
+  roleName: string;
+  joinedBy: string | null;
+  joinedAt: number;
+}
+
+const isUserOrg = shape<UserOrg>({
+  id: isString,
+  name: isString,
+  role: isString,
+  roleName: isString,
+  joinedBy: nullable(isString),
+  joinedAt: isNumber,
+});
 
 const isAdminUser = shape<AdminUser>({
   id: isString,
@@ -827,7 +893,54 @@ const isAdminUser = shape<AdminUser>({
   disabled: isBoolean,
   createdAt: isNumber,
   secondFactor: optionalSummary,
+  signInProvider: (value) => value === undefined || nullable(isString)(value),
+  lastActiveAt: (value) => value === undefined || nullable(isNumber)(value),
+  orgs: (value) => value === undefined || arrayOf(isUserOrg)(value),
 });
+
+/** The filters of the server's account list (docs/api/access.md, "Server administration"). */
+export const USER_FILTERS = ["serverAdmins", "locked", "noOrg", "inactive"] as const;
+export type UserFilter = (typeof USER_FILTERS)[number];
+
+/** A session of an account, as server administration sees it. */
+export interface UserSession {
+  id: string;
+  createdAt: number;
+  lastSeenAt: number;
+  expiresAt: number;
+  /** `password`, `break_glass`, `directory`, `provider`, or empty for older sessions. */
+  signInMethod: string;
+  current: boolean;
+}
+
+const isUserSession = shape<UserSession>({
+  id: isString,
+  createdAt: isNumber,
+  lastSeenAt: isNumber,
+  expiresAt: isNumber,
+  signInMethod: isString,
+  current: isBoolean,
+});
+
+export async function fetchUser(userId: string): Promise<AdminUser> {
+  return expectShape(await request("GET", `/api/admin/users/${enc(userId)}`), isAdminUser, "user");
+}
+
+export function listUserSessions(userId: string, cursor?: string) {
+  const path = `/api/admin/users/${enc(userId)}/sessions${query({ cursor })}`;
+  return getPage(path, isUserSession, "sessions");
+}
+
+/** Signs the account out everywhere; answers how many sessions ended. */
+export async function endUserSessions(userId: string): Promise<number> {
+  const body = await request("DELETE", `/api/admin/users/${enc(userId)}/sessions`);
+  const ended = isRecord(body) ? body.ended : undefined;
+  return expectShape(ended, (value): value is number => isNumber(value), "sessions ended");
+}
+
+export async function endUserSession(userId: string, sessionId: string) {
+  await request("DELETE", `/api/admin/users/${enc(userId)}/sessions/${enc(sessionId)}`);
+}
 
 export interface NewUserInput {
   name: string;
@@ -843,8 +956,13 @@ export type UserPatch = Partial<{
   password: string;
 }>;
 
-export function listUsers(cursor?: string, limit?: number) {
-  return getPage(`/api/admin/users${query({ cursor, limit })}`, isAdminUser, "users");
+export function listUsers(
+  cursor?: string,
+  limit?: number,
+  search?: { q?: string | undefined; filter?: UserFilter | undefined },
+) {
+  const params = { cursor, limit, q: search?.q, filter: search?.filter };
+  return getPage(`/api/admin/users${query(params)}`, isAdminUser, "users");
 }
 
 export function createUser(input: NewUserInput) {
@@ -869,8 +987,22 @@ const isAdminOrg = shape<AdminOrg>({
   createdAt: isNumber,
 });
 
-export function listOrgs(cursor?: string, limit?: number) {
-  return getPage(`/api/admin/orgs${query({ cursor, limit })}`, isAdminOrg, "organizations");
+/** A page of organizations, how many there are and how many match `q` (all without it). */
+export type OrgPage = ListPage<AdminOrg> & { total: number; matched: number };
+
+function isOrgPage(value: unknown): value is OrgPage {
+  return (
+    pageOf(isAdminOrg)(value) &&
+    isRecord(value) &&
+    typeof value.total === "number" &&
+    typeof value.matched === "number"
+  );
+}
+
+/** Organizations on the server, newest first; `q` searches the names on the server. */
+export async function listOrgs(cursor?: string, limit?: number, q?: string): Promise<OrgPage> {
+  const path = `/api/admin/orgs${query({ cursor, limit, q: q?.trim() })}`;
+  return expectShape(await request("GET", path), isOrgPage, "organizations");
 }
 
 export function createOrg(input: { name: string; ownerUserId: string }) {
@@ -974,6 +1106,9 @@ export const adminKeys = {
     ["admin", "audit", orgId ?? "server", filter] as const,
   server: ["admin", "server"] as const,
   users: ["admin", "server", "users"] as const,
+  user: (userId: string) => ["admin", "server", "users", "one", userId] as const,
+  userSessions: (userId: string) =>
+    ["admin", "server", "users", "one", userId, "sessions"] as const,
   orgs: ["admin", "server", "orgs"] as const,
   serverSettings: ["admin", "server", "settings"] as const,
   sessions: ["admin", "me", "sessions"] as const,

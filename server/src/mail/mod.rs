@@ -225,6 +225,108 @@ pub fn notify_second_factor(state: &AppState, user_id: &str, notice: crate::auth
     });
 }
 
+/// Tells every other enabled server admin by mail that `actor_id` gave (`granted`) or took the
+/// server-admin role of `user_id` (docs/api/access.md, "Server administration"): in the
+/// background, each in their language, when the server can send mail. The person acting and the
+/// person changed get none; the audit log has the entry either way.
+pub fn notify_server_admin_change(state: &AppState, actor_id: &str, user_id: &str, granted: bool) {
+    let background = state.clone();
+    let (actor_id, user_id) = (actor_id.to_string(), user_id.to_string());
+    state.mail.spawn(state, async move {
+        let run = async {
+            let effective = settings::effective(&background).await?;
+            if !effective.configured() {
+                return Ok(());
+            }
+            let names: Vec<(String, String)> = sqlx::query_as("SELECT id, name FROM users WHERE id IN ($1, $2)")
+                .bind(&actor_id)
+                .bind(&user_id)
+                .fetch_all(&background.db)
+                .await?;
+            let name_of = |id: &str| names.iter().find(|(i, _)| i == id).map(|(_, n)| n.clone()).unwrap_or_default();
+            let (actor, person) = (name_of(&actor_id), name_of(&user_id));
+            let admins: Vec<(String, String)> = sqlx::query_as(
+                "SELECT id, email FROM users WHERE is_server_admin = 1 AND disabled = 0 AND service_account = 0 \
+                 AND id <> $1 AND id <> $2 ORDER BY id",
+            )
+            .bind(&actor_id)
+            .bind(&user_id)
+            .fetch_all(&background.db)
+            .await?;
+            let now = background.clock.now_ms();
+            let zone = time_zone(&background, None).await?;
+            let brand = brand(&background).await?;
+            let audit = public_url(&background).map(|p| format!("{p}/admin/server/audit"));
+            for (admin_id, email) in admins {
+                let lang = language(&background, Some(&admin_id)).await?;
+                let at = templates::moment(now, zone.as_deref(), lang);
+                let content =
+                    templates::server_admin_changed(lang, &brand, &actor, &person, granted, &at, audit.as_deref());
+                if let Err(e) = send(&background, &effective, &email, &content).await {
+                    tracing::warn!(admin = %admin_id, "a server-admin notice was not sent: {}", e.message);
+                }
+            }
+            Ok::<(), ApiError>(())
+        };
+        if let Err(e) = run.await {
+            tracing::warn!(user = %user_id, "a server-admin notice was not sent: {}", e.message);
+        }
+    });
+}
+
+/// Tells `user_id` by mail that the server admin `actor_id` added them to `org_id` with a role
+/// (docs/api/access.md, "Server admins in every organization"): in the background, in their
+/// language, when the server can send mail.
+pub fn notify_added_by_server_admin(state: &AppState, actor_id: &str, user_id: &str, org_id: &str, role: &str) {
+    let background = state.clone();
+    let (actor_id, user_id, org_id, role) =
+        (actor_id.to_string(), user_id.to_string(), org_id.to_string(), role.to_string());
+    state.mail.spawn(state, async move {
+        let run = async {
+            let effective = settings::effective(&background).await?;
+            if !effective.configured() {
+                return Ok(());
+            }
+            let row: Option<(String,)> =
+                sqlx::query_as("SELECT email FROM users WHERE id = $1 AND disabled = 0 AND service_account = 0")
+                    .bind(&user_id)
+                    .fetch_optional(&background.db)
+                    .await?;
+            let Some((email,)) = row else { return Ok(()) };
+            let actor: Option<(String,)> = sqlx::query_as("SELECT name FROM users WHERE id = $1")
+                .bind(&actor_id)
+                .fetch_optional(&background.db)
+                .await?;
+            let org: Option<(String,)> = sqlx::query_as("SELECT name FROM orgs WHERE id = $1")
+                .bind(&org_id)
+                .fetch_optional(&background.db)
+                .await?;
+            let Some((org,)) = org else { return Ok(()) };
+            let role_name: Option<(String,)> = sqlx::query_as("SELECT name FROM roles WHERE org_id = $1 AND id = $2")
+                .bind(&org_id)
+                .bind(&role)
+                .fetch_optional(&background.db)
+                .await?;
+            let lang = language(&background, Some(&user_id)).await?;
+            let role = templates::role_label(lang, &role, &role_name.map(|(n,)| n).unwrap_or_else(|| role.clone()));
+            let link = public_url(&background);
+            let content = templates::added_to_org(
+                lang,
+                &brand(&background).await?,
+                &actor.map(|(n,)| n).unwrap_or_default(),
+                &org,
+                &role,
+                link.as_deref(),
+            );
+            send(&background, &effective, &email, &content).await.map_err(smtp::SendError::into_api)?;
+            Ok::<(), ApiError>(())
+        };
+        if let Err(e) = run.await {
+            tracing::warn!(user = %user_id, "a notice about a new organization was not sent: {}", e.message);
+        }
+    });
+}
+
 /// Tells every enabled server admin by mail that the break-glass admin `user_id` signed in with a
 /// password (docs/api/sso.md): in the background, each in their language, when the server can send
 /// mail. The audit log has the entry either way.

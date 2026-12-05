@@ -92,7 +92,7 @@ catalog.
 | Wartungsfenster | Maintenance window | Die Zeit am Tag, in der geplante Updates laufen dürfen. | Wartungszeitraum |
 | Passkey | Passkey | Anmeldung mit Fingerabdruck, Gesicht, Geräte-PIN oder Sicherheitsschlüssel (WebAuthn). | Hauptschlüssel |
 | Wiederherstellungscode | Recovery code | Einmal gültiger Code, der den zweiten Faktor ersetzt, wenn das Gerät fehlt. | Backup-Code, Notfallcode |
-| Betreuer | Maintainer | Rolle in einem Team: darf Mitglieder des Teams hinzufügen und entfernen. | Maintainer (im Deutschen) |
+| Team-Admin | Team admin | Rolle in einem Team: darf das Team umbenennen, seine Rollen setzen (nur solche, deren Rechte die Person selbst hat) und Mitglieder hinzufügen und entfernen. | Betreuer, Maintainer |
 | Gesperrt | Locked | Ein Konto, das sich nicht anmelden kann, bis ein Server-Admin es entsperrt. Nur für diese Sperre durch Admins; Wartezeiten nach Fehlversuchen heißen „Pause“. | Deaktiviert, Disabled (in English) |
 | Pause | Pause | Die Wartezeit nach zu vielen Fehlversuchen beim Anmelden, beim Code des zweiten Faktors oder beim Einrichtungscode; endet von selbst, die Seite nennt die Zeit. Das Konto ist dabei nicht gesperrt. | vorübergehend gesperrt (im Deutschen), temporarily locked (in English) |
 | E-Mail-Adresse | Email address | Kennung zum Anmelden. | Mail-Adresse, E-mail |

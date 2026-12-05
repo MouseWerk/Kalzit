@@ -21,7 +21,7 @@ Open your name at the bottom of the sidebar, then your account (**Your account**
   else...**.
 - **Your permissions**: what your role allows in the current organization.
 - **Your teams**: the teams you belong to in the current organization, with your role in each
-  (member or maintainer). Read-only; admins and maintainers manage teams.
+  (member or team admin). Read-only; admins and team admins manage teams.
 - **Preferences**: **Language**, **Theme** (System, Light, Dark, High contrast), **Time zone**
   (all times in Kalzit follow it), **Start dashboard**, **First day of the week**. They apply at
   once, can be undone, and follow you to every browser.
@@ -75,14 +75,14 @@ an optional team. Each invitation link works for seven days and once.
 
 **Teams** are groups of members that receive roles and access together.
 
-- **New team...**, rename and delete. A team member is a **Member** or a **Maintainer** (who can add
+- **New team...**, rename and delete. A team member is a **Member** or a **Team admin** (who can add
   and remove members of that team).
 - **Roles of the team**: every member gets the permissions of these roles on top of their own
   (at most 20; never the owner role).
 - Teams can be given access to folders, dashboards and data sources like individual users.
 - A team can own **team spaces**, folders and dashboards (see
   [Dashboards](dashboards.md#team-spaces-and-team-ownership)). Adding members to such a team is for
-  its maintainers and admins; an admin doing it is recorded in the audit log.
+  its team admins and admins; an admin doing it is recorded in the audit log.
 - Deleting a team asks who takes over what it owns: another team, or the organization. Handed to
   the organization, team-only content stays hidden from everyone but admins and grants, until an
   admin decides otherwise.

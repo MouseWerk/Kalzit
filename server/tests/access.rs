@@ -62,6 +62,10 @@ impl Reply {
         self.body["error"]["field"].as_str().unwrap_or("")
     }
 
+    fn reason(&self) -> &str {
+        self.body["error"]["reason"].as_str().unwrap_or("")
+    }
+
     fn session_cookie(&self) -> String {
         let set = self.headers.get(header::SET_COOKIE).expect("Set-Cookie").to_str().unwrap();
         set.split(';').next().unwrap().to_string()
@@ -598,6 +602,290 @@ async fn teams_members_and_team_roles() {
     t.finish().await;
 }
 
+/// Team-Admins (the team role `maintainer`) rename their own team, give it roles up to what they
+/// hold and find people to add by name, without `teams:write`, `teams:members` or `users:read`
+/// (board Access084, D13; RG-24, RG-47). Others are refused, other organizations' teams unknown.
+#[tokio::test]
+async fn team_admins_rename_their_team_set_roles_they_hold_and_find_candidates() {
+    let t = test_app(None).await;
+    let (owner, org) = t.setup().await;
+    let teams = format!("/api/orgs/{org}/teams");
+    let vera = t.member(&owner, &org, "Vera", "vera@example.de", "viewer").await;
+    let max = t.member(&owner, &org, "Max", "max@example.de", "viewer").await;
+    let ed = t.member(&owner, &org, "Edda", "edda@example.de", "editor").await;
+    let lea = t.member(&owner, &org, "Lea", "lea@example.de", "viewer").await;
+    let team_id = t.post(&teams, json!({ "name": "Betrieb" }), &owner).await.body["id"].as_str().unwrap().to_string();
+    let team = format!("{teams}/{team_id}");
+    let other_id = t.post(&teams, json!({ "name": "Vertrieb" }), &owner).await.body["id"].as_str().unwrap().to_string();
+    let other = format!("{teams}/{other_id}");
+    for (who, role) in [(&vera, "maintainer"), (&max, "member")] {
+        let r = t.put(&format!("{team}/members/{}", who.user_id), json!({ "role": role }), &owner).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    }
+    // Lea is locked: she is nobody's candidate.
+    t.confirm_factor(&owner).await;
+    let r = t.patch(&format!("/api/admin/users/{}", lea.user_id), json!({ "disabled": true }), &owner).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    // Another organization with a team of its own.
+    let fremd = t.user(&owner, "Fremd", "fremd@example.de").await;
+    let r = t.post("/api/admin/orgs", json!({ "name": "Zweite GmbH", "ownerUserId": fremd.user_id }), &owner).await;
+    let org2 = r.body["id"].as_str().unwrap().to_string();
+    let r = t.post(&format!("/api/orgs/{org2}/teams"), json!({ "name": "Fremdteam" }), &fremd).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let foreign_id = r.body["id"].as_str().unwrap().to_string();
+
+    // Renaming: the Team-Admin of this team and those with teams:write; nobody else.
+    let r = t.patch(&team, json!({ "name": "Betrieb Nord" }), &vera).await;
+    assert_eq!((r.status, r.body["name"].as_str()), (StatusCode::OK, Some("Betrieb Nord")), "{}", r.body);
+    for who in [&max, &ed] {
+        let r = t.patch(&team, json!({ "name": "Gekapert" }), who).await;
+        assert_eq!((r.status, r.code()), (StatusCode::FORBIDDEN, "forbidden"), "{}", r.body);
+    }
+    assert_eq!(t.patch(&other, json!({ "name": "Gekapert" }), &vera).await.status, StatusCode::FORBIDDEN);
+    // An unknown team, or one of another organization, is unknown, also for its own members.
+    assert_eq!(
+        t.patch(&format!("{teams}/{}", uuid()), json!({ "name": "X" }), &vera).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        t.patch(&format!("{teams}/{foreign_id}"), json!({ "name": "X" }), &owner).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let foreign = format!("/api/orgs/{org2}/teams/{foreign_id}");
+    assert_eq!(t.patch(&foreign, json!({ "name": "X" }), &vera).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.get(&team, &owner).await.body["name"], "Betrieb Nord");
+
+    // Team roles: a Team-Admin gives and takes only roles they hold.
+    let roles = format!("{team}/roles");
+    let r = t.put(&roles, json!({ "roles": ["viewer"] }), &vera).await;
+    assert_eq!((r.status, &r.body["roles"]), (StatusCode::OK, &json!(["viewer"])), "{}", r.body);
+    let r = t.put(&roles, json!({ "roles": ["editor"] }), &vera).await;
+    assert_eq!((r.status, r.code()), (StatusCode::FORBIDDEN, "forbidden"), "{}", r.body);
+    assert_eq!(t.put(&roles, json!({ "roles": ["viewer"] }), &max).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.put(&roles, json!({ "roles": ["viewer"] }), &ed).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        t.put(&format!("{other}/roles"), json!({ "roles": ["viewer"] }), &vera).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(t.put(&format!("{foreign}/roles"), json!({ "roles": [] }), &vera).await.status, StatusCode::NOT_FOUND);
+    // A role an admin gave stays when the Team-Admin changes the others: only the roles given and
+    // taken are checked.
+    let body = json!({ "name": "Prüfer", "permissions": ["audit:read"] });
+    let auditor =
+        t.post(&format!("/api/orgs/{org}/roles"), body, &owner).await.body["id"].as_str().unwrap().to_string();
+    let r = t.put(&roles, json!({ "roles": ["viewer", auditor] }), &owner).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(has(&t.permissions(&org, &max).await, "audit:read"));
+    let r = t.put(&roles, json!({ "roles": [auditor] }), &vera).await;
+    assert_eq!((r.status, &r.body["roles"]), (StatusCode::OK, &json!([auditor])), "{}", r.body);
+
+    // Candidates: members of the organization not in the team, enabled people only, by name
+    // without their address; for Team-Admins and teams:members, not for plain members or editors.
+    let candidates = format!("{team}/candidates");
+    let r = t.get(&candidates, &vera).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let names: Vec<&str> = r.body.as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Edda", "Jörg Müller"], "{}", r.body);
+    assert!(r.body.as_array().unwrap().iter().all(|c| c.get("email").is_none() && c["userId"].is_string()));
+    let r = t.get(&format!("{candidates}?q=EDD"), &vera).await;
+    assert_eq!(r.body, json!([{ "userId": ed.user_id, "name": "Edda" }]));
+    assert_eq!(t.get(&format!("{candidates}?q=%25"), &vera).await.body, json!([]), "a percent sign is literal");
+    assert_eq!(t.get(&candidates, &owner).await.status, StatusCode::OK);
+    for who in [&max, &ed] {
+        assert_eq!(t.get(&candidates, who).await.status, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(t.get(&format!("{other}/candidates"), &vera).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.get(&format!("{teams}/{}/candidates", uuid()), &vera).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.get(&format!("{teams}/{foreign_id}/candidates"), &owner).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.get(&format!("{foreign}/candidates"), &vera).await.status, StatusCode::NOT_FOUND);
+    // The candidate the Team-Admin picked joins.
+    let r = t.put(&format!("{team}/members/{}", ed.user_id), json!({}), &vera).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!((&r.body["name"], &r.body["email"]), (&json!("Edda"), &json!("")), "names only: {}", r.body);
+    let r = t.get(&candidates, &vera).await;
+    assert_eq!(r.body.as_array().unwrap().len(), 1, "{}", r.body);
+
+    // The member list: names only for team members without users:read, addresses for those
+    // who read the members (board Access084, frame 10).
+    let r = t.get(&format!("{team}/members"), &vera).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let items = r.body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 3, "{}", r.body);
+    assert!(items.iter().all(|m| m["email"] == "" && m["name"].is_string()), "{}", r.body);
+    let r = t.get(&format!("{team}/members"), &owner).await;
+    let mut emails: Vec<&str> =
+        r.body["items"].as_array().unwrap().iter().map(|m| m["email"].as_str().unwrap()).collect();
+    emails.sort_unstable();
+    assert_eq!(emails, ["edda@example.de", "max@example.de", "vera@example.de"], "{}", r.body);
+
+    let actions = t.audit_actions().await;
+    for action in ["team.renamed", "team.roles_changed", "team.member_added"] {
+        assert!(has(&actions, action), "{action} in {actions:?}");
+    }
+    t.finish().await;
+}
+
+/// The account detail of server administration: memberships, last activity, the list's search and
+/// filters, and the sessions, which a server admin ends with a fresh confirmation (RG-12, RG-14,
+/// RG-37). Nobody else reaches it.
+#[tokio::test]
+async fn server_admins_read_an_account_filter_the_list_and_end_its_sessions() {
+    let t = test_app(None).await;
+    let (admin, org) = t.setup().await;
+    let users = "/api/admin/users";
+    let ada = t.member(&admin, &org, "Ada", "ada@example.de", "editor").await;
+    let r = t.post("/api/admin/orgs", json!({ "name": "Analytik AG", "ownerUserId": ada.user_id }), &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let org2 = r.body["id"].as_str().unwrap().to_string();
+    // Carl never signed in and belongs to no organization.
+    let r = t.post(users, json!({ "name": "Carl", "email": "carl@example.de", "password": PASSWORD }), &admin).await;
+    let carl_id = r.body["id"].as_str().unwrap().to_string();
+
+    // One account with its organizations, sorted by name.
+    let ada_path = format!("{users}/{}", ada.user_id);
+    let r = t.get(&ada_path, &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let orgs: Vec<(&str, &str)> = r.body["orgs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| (o["id"].as_str().unwrap(), o["role"].as_str().unwrap()))
+        .collect();
+    assert_eq!(orgs, [(org2.as_str(), "owner"), (org.as_str(), "editor")], "{}", r.body);
+    assert_eq!(r.body["orgs"][1]["name"], "Müller & Söhne");
+    assert!(r.body["lastActiveAt"].is_i64() && r.body["signInProvider"].is_null(), "{}", r.body);
+    assert!(r.body["secondFactor"].is_object() && r.body.get("passwordHash").is_none(), "{}", r.body);
+    assert_eq!(t.get(&format!("{users}/{carl_id}"), &admin).await.body["lastActiveAt"], Value::Null);
+    assert_eq!(t.get(&format!("{users}/{}", uuid()), &admin).await.status, StatusCode::NOT_FOUND);
+
+    // Search and filters.
+    let ids = |r: &Reply| -> Vec<String> {
+        r.body["items"].as_array().unwrap().iter().map(|u| u["id"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(ids(&t.get(&format!("{users}?q=ADA%40EX"), &admin).await), std::slice::from_ref(&ada.user_id));
+    assert_eq!(ids(&t.get(&format!("{users}?q=%25"), &admin).await), Vec::<String>::new());
+    assert_eq!(
+        ids(&t.get(&format!("{users}?filter=serverAdmins"), &admin).await),
+        std::slice::from_ref(&admin.user_id)
+    );
+    assert_eq!(ids(&t.get(&format!("{users}?filter=noOrg"), &admin).await), std::slice::from_ref(&carl_id));
+    assert_eq!(ids(&t.get(&format!("{users}?filter=inactive"), &admin).await), std::slice::from_ref(&carl_id));
+    assert_eq!(ids(&t.get(&format!("{users}?filter=locked"), &admin).await), Vec::<String>::new());
+    t.patch(&format!("{users}/{carl_id}"), json!({ "disabled": true }), &admin).await;
+    assert_eq!(ids(&t.get(&format!("{users}?filter=locked&q=carl"), &admin).await), std::slice::from_ref(&carl_id));
+    let r = t.get(&format!("{users}?filter=everyone"), &admin).await;
+    assert_eq!((r.status, r.code()), (StatusCode::UNPROCESSABLE_ENTITY, "validation"), "{}", r.body);
+
+    // Sessions: newest first, without token or address; this request's session is marked.
+    let ada2 = t.login("ada@example.de").await;
+    let sessions = format!("{ada_path}/sessions");
+    let r = t.get(&sessions, &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let items = r.body["items"].as_array().unwrap().clone();
+    assert_eq!(items.len(), 2, "{}", r.body);
+    assert!(items.iter().all(|s| s["current"] == false && s.get("tokenHash").is_none()), "{}", r.body);
+    assert!(items[0]["createdAt"].as_i64() > items[1]["createdAt"].as_i64());
+    assert_eq!(items[0]["signInMethod"], "password");
+    let own = t.get(&format!("{users}/{}/sessions", admin.user_id), &admin).await;
+    assert_eq!(own.body["items"][0]["current"], true, "{}", own.body);
+
+    // Nobody without the server-admin flag reaches any of it, not even for their own account.
+    for path in [ada_path.clone(), sessions.clone(), format!("{users}?filter=locked")] {
+        assert_eq!(t.get(&path, &ada).await.status, StatusCode::FORBIDDEN, "{path}");
+    }
+    assert_eq!(t.delete(&sessions, &ada).await.status, StatusCode::FORBIDDEN);
+    let one = format!("{sessions}/{}", items[0]["id"].as_str().unwrap());
+    assert_eq!(t.delete(&one, &ada).await.status, StatusCode::FORBIDDEN);
+
+    // Ending sessions needs the admin's second factor confirmed within ten minutes.
+    let r = t.delete(&one, &admin).await;
+    assert_eq!(r.body["error"]["reason"], "second_factor.admin_needs_factor", "{}", r.body);
+    t.confirm_factor(&admin).await;
+    t.clock.advance_ms(11 * 60_000);
+    let r = t.delete(&sessions, &admin).await;
+    assert_eq!((r.status, r.code()), (StatusCode::FORBIDDEN, "confirmation_required"), "{}", r.body);
+    t.confirm_factor(&admin).await;
+    // One session: the newest (Ada's second browser) ends, the first stays.
+    assert_eq!(t.delete(&one, &admin).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(t.get("/api/me", &ada2).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(t.get("/api/me", &ada).await.status, StatusCode::OK);
+    assert_eq!(t.delete(&one, &admin).await.status, StatusCode::NOT_FOUND);
+    // Another account's session through Ada's path is unknown, and stays.
+    let admin_session = own.body["items"][0]["id"].as_str().unwrap();
+    assert_eq!(t.delete(&format!("{sessions}/{admin_session}"), &admin).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.delete(&format!("{users}/{}/sessions", uuid()), &admin).await.status, StatusCode::NOT_FOUND);
+    // Everywhere: every session of the account ends.
+    t.login("ada@example.de").await;
+    let r = t.delete(&sessions, &admin).await;
+    assert_eq!((r.status, &r.body), (StatusCode::OK, &json!({ "ended": 2 })), "{}", r.body);
+    assert_eq!(t.get("/api/me", &ada).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(t.get(&sessions, &admin).await.body["items"], json!([]));
+    assert_eq!(t.get("/api/me", &admin).await.status, StatusCode::OK);
+
+    let ended = t.audit_actions().await.iter().filter(|a| *a == "user.sessions_ended").count();
+    assert_eq!(ended, 2);
+    t.finish().await;
+}
+
+/// A server admin changes their own account under Konto: locking it or setting its password here
+/// is refused with a reason of its own, after the protections of the last admin and owner (RG-13).
+#[tokio::test]
+async fn server_admins_lock_and_set_passwords_of_others_only() {
+    let t = test_app(None).await;
+    let (admin, org) = t.setup().await;
+    let me = format!("/api/admin/users/{}", admin.user_id);
+    // The only server admin: the last-admin protection answers first.
+    let r = t.patch(&me, json!({ "disabled": true }), &admin).await;
+    assert_eq!((r.status, r.code()), (StatusCode::CONFLICT, "conflict"), "{}", r.body);
+
+    // A second server admin, also an owner of the organization.
+    t.confirm_factor(&admin).await;
+    let body = json!({ "name": "Root", "email": "root@example.de", "password": PASSWORD, "isServerAdmin": true });
+    assert_eq!(t.post("/api/admin/users", body, &admin).await.status, StatusCode::CREATED);
+    let root = t.login("root@example.de").await;
+    let r = t
+        .post(&format!("/api/orgs/{org}/members"), json!({ "email": "root@example.de", "role": "owner" }), &admin)
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+
+    let hash_before = password_hash(&t, &admin.user_id).await;
+    let r = t.patch(&me, json!({ "disabled": true }), &admin).await;
+    assert_eq!(
+        (r.status, r.field(), r.reason()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "disabled", "users.lock_self"),
+        "{}",
+        r.body
+    );
+    let r = t.patch(&me, json!({ "password": "Ein neues langes Passwort" }), &admin).await;
+    assert_eq!(
+        (r.status, r.field(), r.reason()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "password", "users.own_password"),
+        "{}",
+        r.body
+    );
+    // Nothing changed: the session stays and the old password still holds.
+    assert_eq!(t.get("/api/me", &admin).await.status, StatusCode::OK);
+    assert_eq!(password_hash(&t, &admin.user_id).await, hash_before);
+    // Other changes of one's own account stay possible here.
+    let r = t.patch(&me, json!({ "name": "Jörg M.", "disabled": false }), &admin).await;
+    assert_eq!((r.status, r.body["name"].as_str()), (StatusCode::OK, Some("Jörg M.")), "{}", r.body);
+
+    // Another server admin locks the account.
+    let r = t.patch(&me, json!({ "disabled": true }), &root).await;
+    assert_eq!((r.status, r.body["disabled"].as_bool()), (StatusCode::OK, Some(true)), "{}", r.body);
+    assert_eq!(t.get("/api/me", &admin).await.status, StatusCode::UNAUTHORIZED);
+    t.finish().await;
+}
+
+async fn password_hash(t: &TestApp, user_id: &str) -> String {
+    let (hash,): (String,) = sqlx::query_as("SELECT password_hash FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_one(&t.state.db)
+        .await
+        .unwrap();
+    hash
+}
+
 #[tokio::test]
 async fn custom_roles_are_created_assigned_changed_and_deleted() {
     let t = test_app(None).await;
@@ -953,6 +1241,22 @@ async fn server_admins_create_and_rename_organizations() {
     let list = t.get("/api/admin/orgs?limit=1", &admin).await;
     assert_eq!(list.body["items"][0]["id"], org.as_str());
     assert!(list.body["nextCursor"].is_string());
+    assert_eq!((&list.body["total"], &list.body["matched"]), (&json!(2), &json!(2)), "{}", list.body);
+    // The search runs on the server, over every organization, and counts what it found.
+    let found = t.get("/api/admin/orgs?q=%20zweite%20", &admin).await;
+    assert_eq!(found.status, StatusCode::OK, "{}", found.body);
+    let names: Vec<&str> =
+        found.body["items"].as_array().unwrap().iter().map(|o| o["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Zweite AG"]);
+    assert_eq!((&found.body["total"], &found.body["matched"]), (&json!(2), &json!(1)), "{}", found.body);
+    let none = t.get("/api/admin/orgs?q=%25", &admin).await;
+    assert_eq!(
+        (none.body["items"].as_array().unwrap().len(), &none.body["matched"]),
+        (0, &json!(0)),
+        "a percent sign is literal"
+    );
+    assert_eq!(t.get("/api/admin/orgs?q=zweite", &ada).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.get("/api/admin/orgs?search=x", &admin).await.code(), "validation");
     assert_eq!(t.get("/api/admin/orgs", &ada).await.status, StatusCode::FORBIDDEN);
 
     let actions = t.audit_actions().await;

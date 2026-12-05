@@ -289,6 +289,9 @@ async fn a_server_admin_reaches_every_organization_with_a_second_factor_audited(
     assert_eq!(joined_by, "server_admin");
     let r = t.put(&format!("{team}/members/{}", bob.user_id), json!({ "role": "maintainer" }), &admin).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    // The team's candidates by name, as its Team-Admins see them (RG-24).
+    let r = t.get(&format!("{team}/candidates"), &admin).await;
+    assert_eq!((r.status, &r.body), (StatusCode::OK, &json!([{ "userId": ada.user_id, "name": "Ada" }])), "{}", r.body);
 
     // Every entry written through the reach is marked, opening is recorded once per session.
     let audit = t.audit(&org).await;

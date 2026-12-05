@@ -10,6 +10,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useAppearanceSync } from "../appearance/api";
+import { LazyPiece, pieceSource } from "../components/LazyPiece";
 import { Toaster } from "../components/Toaster";
 import { NAV_SECTIONS } from "../features/nav";
 import { type MessageKey, useI18n } from "../i18n/i18n";
@@ -30,14 +31,11 @@ import { PinnedSection, RailPins } from "./PinnedSection";
 import { scrollPageByKey } from "./pageScroll";
 import { RailTooltip } from "./RailTooltip";
 import { SetupChecklist } from "./SetupChecklist";
-import {
-  isHelpShortcut,
-  isPaletteShortcut,
-  isSearchShortcut,
-  ShortcutsHelp,
-} from "./ShortcutsHelp";
 import { SidebarResizer } from "./SidebarResizer";
+import { SERVER_ADMIN_BAND } from "./serverAdminBandSource";
+import { ServerAdminField, useBandFolded } from "./serverAdminFold";
 import { CrumbSlotContext, SidebarColumnContext } from "./shellContext";
+import { isHelpShortcut, isPaletteShortcut, isSearchShortcut } from "./shortcutKeys";
 import { withSidebarMotion } from "./sidebarMotion";
 import {
   isFocusShortcut,
@@ -55,6 +53,11 @@ import { TopBar } from "./TopBar";
 import { UserMenu } from "./UserMenu";
 import { useSidebarPeek } from "./useSidebarPeek";
 import "./shellUx.css";
+
+// The shortcuts overlay loads when it is first opened.
+const SHORTCUTS_HELP = pieceSource<{ onClose: () => void }>(() =>
+  import("./ShortcutsHelp").then((module) => ({ default: module.ShortcutsHelp })),
+);
 
 const appRoute = getRouteApi("/_app");
 
@@ -88,6 +91,9 @@ export function AppShell() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const gated = gate !== undefined && currentOrg !== undefined && !isOpenWhileGated(pathname);
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  // Server-admin reach into an organization without a membership: a band, foldable, never gone.
+  const [bandFolded, setBandFolded] = useBandFolded(me.id);
+  const reach = currentOrg?.viaServerAdmin === true ? currentOrg : undefined;
   // While signing out the page is taken off screen, with everything it polls or streams.
   const [leaving, setLeaving] = useState(false);
   // Focus mode hides the sidebar completely; it peeks in from the window's edge.
@@ -441,7 +447,18 @@ export function AppShell() {
           sidebarId={sidebarId}
           onToggleSidebar={toggleSidebar}
           crumbSlot={setCrumbSlot}
+          lead={
+            reach !== undefined && bandFolded ? (
+              <ServerAdminField onUnfold={() => setBandFolded(false)} />
+            ) : null
+          }
         />
+        {reach !== undefined && !bandFolded ? (
+          <LazyPiece
+            source={SERVER_ADMIN_BAND}
+            props={{ me, org: reach, onFold: () => setBandFolded(true) }}
+          />
+        ) : null}
         <div className="shell__content">
           <CrumbSlotContext value={crumbSlot}>
             <SidebarColumnContext value={wide && layout === "column"}>
@@ -471,7 +488,9 @@ export function AppShell() {
           }}
         />
       ) : null}
-      {overlay === "shortcuts" ? <ShortcutsHelp onClose={() => setOverlay(null)} /> : null}
+      {overlay === "shortcuts" ? (
+        <LazyPiece source={SHORTCUTS_HELP} props={{ onClose: () => setOverlay(null) }} />
+      ) : null}
     </div>
   );
 }

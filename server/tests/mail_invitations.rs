@@ -1446,6 +1446,61 @@ async fn second_factor_notices_go_by_mail() {
     app.finish().await;
 }
 
+/// A change of the server-admin role goes by mail to every other enabled server admin, never to
+/// the person acting or the person changed; a person a server admin put into an organization is
+/// told so (docs/api/access.md, "Server administration"; RG-11, board Access084 D4).
+#[tokio::test]
+async fn server_admin_changes_and_direct_adds_are_told_by_mail() {
+    let app = test_app(Setup::Mail).await;
+    let (owner, org) = app.setup().await;
+    for (name, email) in
+        [("Bea Berg", "bea@example.com"), ("Cara Clausen", "cara@example.com"), ("Dan Dorn", "dan@example.com")]
+    {
+        app.user(&owner, name, email).await;
+    }
+    // Bea is another server admin, Cara a locked one.
+    sqlx::query("UPDATE users SET is_server_admin = 1 WHERE email IN ('bea@example.com', 'cara@example.com')")
+        .execute(&app.state.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE users SET disabled = 1 WHERE email = 'cara@example.com'").execute(&app.state.db).await.unwrap();
+    let id = |email: &'static str| {
+        let db = app.state.db.clone();
+        async move {
+            let (id,): (String,) =
+                sqlx::query_as("SELECT id FROM users WHERE email = $1").bind(email).fetch_one(&db).await.unwrap();
+            id
+        }
+    };
+    let (jonas, dan) = (id("jonas@example.com").await, id("dan@example.com").await);
+
+    kalzit::mail::notify_server_admin_change(&app.state, &jonas, &dan, true);
+    app.state.mail.settle().await;
+    let mails = app.mails();
+    assert_eq!(mails.iter().map(|m| m.to.as_str()).collect::<Vec<_>>(), ["bea@example.com"]);
+    // Lines are wrapped at 72 characters.
+    let flat = |m: &Mail| m.text().split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = flat(&mails[0]);
+    assert!(text.contains("Jonas Albers hat Dan Dorn zum Server-Admin gemacht"), "{text}");
+    assert!(text.contains(&format!("{PUBLIC_URL}/admin/server/audit")), "{text}");
+    kalzit::mail::notify_server_admin_change(&app.state, &jonas, &dan, false);
+    app.state.mail.settle().await;
+    assert!(flat(&app.mails()[1]).contains("Jonas Albers hat Dan Dorn die Rolle Server-Admin genommen"));
+
+    kalzit::mail::notify_added_by_server_admin(&app.state, &jonas, &dan, &org, "editor");
+    app.state.mail.settle().await;
+    let mails = app.mails();
+    assert_eq!((mails.len(), mails[2].to.as_str()), (3, "dan@example.com"));
+    let text = flat(&mails[2]);
+    assert!(text.contains("Müller & Söhne") && text.contains("Jonas Albers hat dich als Server-Admin"), "{text}");
+    // A locked account hears nothing.
+    let cara = id("cara@example.com").await;
+    kalzit::mail::notify_added_by_server_admin(&app.state, &jonas, &cara, &org, "viewer");
+    app.state.mail.settle().await;
+    assert_eq!(app.mails().len(), 3);
+    app.finish().await;
+}
+
 /// Service accounts get no mail: their made-up address cannot be invited, asked for a password
 /// link or sent one by an admin.
 #[tokio::test]
