@@ -18,6 +18,7 @@ pub mod branding;
 pub mod dashboards;
 pub mod datasources;
 pub mod email_confirmation;
+pub mod exploration_sharing;
 pub mod explorations;
 pub mod explore_history;
 pub mod export;
@@ -102,6 +103,7 @@ pub fn all() -> Vec<table::RouteDef> {
         instances::routes(),
         explore_history::routes(),
         explorations::routes(),
+        exploration_sharing::routes(),
         live::routes(),
         export::routes(),
         graph_actions::routes(),
@@ -480,6 +482,9 @@ mod access_guard {
         "GET /public/dashboards/{token}/map",
         "GET /public/dashboards/{token}/map/tiles/{z}/{x}/{y}",
         "GET /public/snapshots/{token}",
+        // Public links and snapshots of explorations (`exploration_sharing`), under the same rules.
+        "GET /public/explorations/{token}",
+        "GET /public/exploration-snapshots/{token}",
         "GET /auth/password-reset",
         "POST /auth/password-reset",
         "POST /auth/password-reset/inspect",

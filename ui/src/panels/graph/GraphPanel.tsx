@@ -18,7 +18,8 @@ import type { GraphSet } from "../../api/generated/shapes";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { SEQUENCE_MS } from "../../features/dashboards/timeShortcuts";
 import { noticeText } from "../../features/datasources/reasons";
-import { loadArea, translate, useI18n } from "../../i18n/i18n";
+import type { ExplorationShareDialogProps } from "../../features/sharing/ExplorationShareDialog";
+import { loadArea, loadAreas, translate, useI18n } from "../../i18n/i18n";
 import { isComposingKey } from "../../lib/ime";
 import { useEscapeLayer } from "../../lib/layers";
 import { matchesShortcut, shortcutSpoken } from "../../shortcuts/registry";
@@ -35,7 +36,14 @@ import type { PanelGraph, PanelProps } from "../types";
 import { missingText } from "./ActionViews";
 import { edgeActions, nodeActions, runAction } from "./actions";
 import { explorationQuery, MAX_QUERY_NODES, propertyText } from "./adapter";
-import { HiddenList, PinMarks, SelectionBar } from "./canvas/CanvasParts";
+import {
+  HiddenList,
+  NoteMarks,
+  PinMarks,
+  type Placeholder,
+  Placeholders,
+  SelectionBar,
+} from "./canvas/CanvasParts";
 import { type CanvasMenu, type CanvasMenuEntry, ContextMenu } from "./canvas/ContextMenu";
 import { CARD_DELAY_MS } from "./canvas/cardContent";
 import { EdgeSheet } from "./canvas/EdgeSheet";
@@ -92,8 +100,10 @@ import type {
   DifferenceDialogProps,
   ExplorationMenuProps,
   ExplorationNoticesProps,
+  NodeNotesProps,
   NotesDialogProps,
-  SnapshotDialogProps,
+  NotesSourceProps,
+  SnapshotDifference,
 } from "./exploration/ExplorationParts";
 import { noteMatches } from "./exploration/model";
 import { useExploration } from "./exploration/useExploration";
@@ -136,7 +146,15 @@ import {
   communitiesFrom,
   components,
 } from "./metrics";
-import { buildGraphModel, edgeTimes, edgeWidths, GRAPH_COLORS, nodeSizes } from "./model";
+import {
+  buildGraphModel,
+  edgeTimes,
+  edgeWidths,
+  GRAPH_COLORS,
+  type GraphModel,
+  type ModelNode,
+  nodeSizes,
+} from "./model";
 import { NodeSheet, type PinEntry } from "./NodeSheet";
 import {
   AUTO_CLUSTER_EDGES,
@@ -220,8 +238,21 @@ const EXPLORATION_NOTICES = pieceSource<ExplorationNoticesProps>(() =>
 const NOTES_DIALOG = pieceSource<NotesDialogProps>(() =>
   EXPLORATION_PIECES().then((module) => ({ default: module.NotesDialog })),
 );
-const SNAPSHOT_DIALOG = pieceSource<SnapshotDialogProps>(() =>
-  EXPLORATION_PIECES().then((module) => ({ default: module.SnapshotDialog })),
+// It speaks with the sharing texts and the exploration's: both areas before it loads.
+const SHARE_DIALOG = pieceSource<ExplorationShareDialogProps>(() =>
+  loadAreas("graphCanvas", "sharing")
+    .then(() => import("../../features/sharing/ExplorationShareDialog"))
+    .then((module) => ({ default: module.ExplorationShareDialog })),
+);
+const SNAPSHOT_DIFFERENCE = pieceSource<{
+  difference: SnapshotDifference;
+  onEnd: () => void;
+}>(() => EXPLORATION_PIECES().then((module) => ({ default: module.SnapshotDifferenceNotice })));
+const NOTES_SOURCE = pieceSource<NotesSourceProps>(() =>
+  EXPLORATION_PIECES().then((module) => ({ default: module.NotesSource })),
+);
+const NODE_NOTES = pieceSource<NodeNotesProps>(() =>
+  EXPLORATION_PIECES().then((module) => ({ default: module.NodeNotes })),
 );
 const DIFFERENCE_DIALOG = pieceSource<DifferenceDialogProps>(() =>
   EXPLORATION_PIECES().then((module) => ({ default: module.DifferenceDialog })),
@@ -433,8 +464,10 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
   const explorationHost = host.exploration;
   const explorationOpen = explorationHost !== undefined && explorationHost.stored !== undefined;
   const [explorationDialog, setExplorationDialog] = useState<
-    "notes" | "snapshot" | "difference" | null
+    "notes" | "org" | "snapshot" | "difference" | null
   >(null);
+  // Bumped to put the focus into the note field of the node sheet (Shift+N, "Notiz").
+  const [noteFocus, setNoteFocus] = useState(0);
   // Selected view keys in the order they were selected; the cursor is the node the keyboard
   // moves from and the details are of.
   const [selection, setSelection] = useState<readonly string[]>([]);
@@ -765,9 +798,20 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
         : null,
     [model, timeBar.mode, timeBar.a, timeBar.b, timeBar.sources],
   );
+  // The difference to a snapshot (board Graph084, frame 5) in the time bar's marks; it holds for
+  // the graph it was worked out on, and the time bar's own difference goes first.
+  const [snapshotDiff, setSnapshotDiff] = useState<{
+    model: GraphModel;
+    difference: SnapshotDifference;
+  } | null>(null);
+  const snapshotDifference =
+    snapshotDiff !== null && snapshotDiff.model === model && timeDifference === null
+      ? snapshotDiff.difference
+      : null;
+  const shownDifference = timeDifference ?? snapshotDifference?.outcome ?? null;
   const diffCodes = useMemo(
-    () => (timeDifference === null ? null : diffInView(view, timeDifference)),
-    [view, timeDifference],
+    () => (shownDifference === null ? null : diffInView(view, shownDifference)),
+    [view, shownDifference],
   );
   const filterMatched = useMemo(
     () => (filterOutcome.active ? matchedInView(view, filterOutcome) : null),
@@ -1065,7 +1109,56 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
       camera.current = { ...saved, angle: 0 };
       canvasRef.current?.setCameraState(camera.current);
     },
+    shown: host.shownExploration,
   });
+
+  // Notes on the nodes (board Graph084, frames 16 and 17): a saved exploration's and the drafts of
+  // this tab before the first save come from the exploration's piece (NOTES_SOURCE), a public
+  // page's as given along. Per model node id, the notes' texts, first written first.
+  const [sourceNotes, setSourceNotes] = useState<ReadonlyMap<string, readonly string[]>>(
+    () => new Map(),
+  );
+  const shownNotes = host.shownExploration?.notes ?? null;
+  const notesOn = explorationHost !== undefined || (shownNotes !== null && shownNotes.length > 0);
+  const nodeNotes = useMemo(() => {
+    let byId: ReadonlyMap<string, readonly string[]> = sourceNotes;
+    if (explorationHost === undefined) {
+      const shown = new Map<string, string[]>();
+      for (const note of shownNotes ?? []) {
+        shown.set(note.nodeId, [...(shown.get(note.nodeId) ?? []), note.text]);
+      }
+      byId = shown;
+    }
+    const byNode = new Map<number, readonly string[]>();
+    if (byId.size === 0) return byNode;
+    view.nodes.forEach((node, index) => {
+      const data = node.node >= 0 ? model.nodes[node.node] : undefined;
+      const texts = data === undefined ? undefined : byId.get(data.id);
+      if (texts !== undefined && texts.length > 0) byNode.set(index, texts);
+    });
+    return byNode;
+  }, [view, model, explorationHost, shownNotes, sourceNotes]);
+  const noteCounts = useMemo(
+    () => new Map([...nodeNotes].map(([index, texts]) => [index, texts.length])),
+    [nodeNotes],
+  );
+
+  // Placeholders where nodes not found again stood (frame 13), until they are taken away.
+  const [placeholdersCleared, setPlaceholdersCleared] = useState<object | null>(null);
+  const missingRefs = exploration.replay?.missing;
+  const placeholders = useMemo((): readonly Placeholder[] => {
+    const stored = exploration.stored;
+    if (stored === null || missingRefs === undefined || missingRefs.length === 0) return [];
+    const at = new Map((stored.view.positions ?? []).map((place) => [place.id, place]));
+    return missingRefs.flatMap((ref) => {
+      const place = at.get(ref.id);
+      return place === undefined
+        ? []
+        : [{ id: ref.id, caption: ref.caption ?? ref.id, x: place.x, y: place.y }];
+    });
+  }, [exploration.stored, missingRefs]);
+  const placeholdersShown =
+    placeholders.length > 0 && placeholdersCleared !== missingRefs ? placeholders : null;
 
   const variable =
     options.variable !== "" &&
@@ -1464,6 +1557,13 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
    * Pins these nodes (view indexes) where they stand, or releases them when all of them are
    * pinned, as one step. A group cannot be pinned.
    */
+  /** Opens the node's sheet with the focus in its note field (frame 16). */
+  function writeNoteOn(index: number) {
+    if (!selected.has(index) || selectedList.length > 1) select(index);
+    setSheetOpen(true);
+    setNoteFocus(Date.now());
+  }
+
   function togglePins(indexes: readonly number[]) {
     const nodes = indexes.flatMap((i) => {
       const id = idOf(i);
@@ -2102,6 +2202,14 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
         event.preventDefault();
         addNeighbours();
         return;
+      case "note": {
+        if (!notesOn || explorationHost === undefined || cursorAt === null) return;
+        const node = view.nodes[cursorAt];
+        if (node === undefined || node.node < 0) return;
+        event.preventDefault();
+        writeNoteOn(cursorAt);
+        return;
+      }
       case "walk":
         event.preventDefault();
         walkEdges(cursorAt);
@@ -2679,6 +2787,14 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
           onSelect: () => togglePins([open.index]),
         });
       }
+      if (data !== undefined && explorationHost !== undefined) {
+        entries.push({
+          key: "note",
+          label: t("graphCanvas.exploration.notes.menu"),
+          shortcut: "graph.note",
+          onSelect: () => writeNoteOn(open.index),
+        });
+      }
       entries.push(
         {
           key: "hide",
@@ -2926,7 +3042,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
             props={{
               host: explorationHost,
               onNotes: () => setExplorationDialog("notes"),
-              onSnapshot: () => setExplorationDialog("snapshot"),
+              onShare: (tab) => setExplorationDialog(tab),
               onDifference: () => setExplorationDialog("difference"),
             }}
           />
@@ -3166,9 +3282,30 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
             replay: exploration.replay,
             onCancel: exploration.cancel,
             onRetry: exploration.retry,
+            onClearPlaceholders:
+              placeholdersShown === null
+                ? undefined
+                : () => setPlaceholdersCleared(missingRefs ?? null),
           }}
         />
       ) : null}
+      {explorationHost === undefined ? null : (
+        <LazyPiece
+          source={NOTES_SOURCE}
+          props={{
+            host: explorationHost,
+            exploration: exploration.stored,
+            nodes: model.nodes,
+            onNotes: setSourceNotes,
+          }}
+        />
+      )}
+      {snapshotDifference === null ? null : (
+        <LazyPiece
+          source={SNAPSHOT_DIFFERENCE}
+          props={{ difference: snapshotDifference, onEnd: () => setSnapshotDiff(null) }}
+        />
+      )}
       {explorerOn ? (
         <ExplorerBar
           explorer={explorer}
@@ -3359,6 +3496,22 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
                 }}
               />
             )}
+            {noteCounts.size === 0 ? null : (
+              <NoteMarks
+                canvas={canvasRef}
+                ready={canvasReady}
+                stage={stageRef}
+                counts={noteCounts}
+              />
+            )}
+            {placeholdersShown === null ? null : (
+              <Placeholders
+                canvas={canvasRef}
+                ready={canvasReady}
+                stage={stageRef}
+                places={placeholdersShown}
+              />
+            )}
             {showPins ? (
               <PinMarks
                 canvas={canvasRef}
@@ -3395,6 +3548,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
             onKeyDown={onTableKey}
             onSelectMany={selectMany}
             onRowMenu={(row, at) => openMenu({ ...row, x: at.x, y: at.y, reach: 0 }, at)}
+            noteOf={notesOn ? (index) => nodeNotes.get(index)?.[0] : undefined}
           />
         )}
         {/* One sheet at a time: a quick action's answer wins while it is open (board, frame 9). */}
@@ -3467,6 +3621,22 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
             moreText={moreText}
             links={primaryLinks}
             edgeLinksOf={edgeLinksOf}
+            notes={
+              !notesOn || primary === null || (view.nodes[primary]?.node ?? -1) < 0 ? null : (
+                <LazyPiece
+                  source={NODE_NOTES}
+                  props={{
+                    host: explorationHost,
+                    exploration: exploration.stored,
+                    node: model.nodes[view.nodes[primary]?.node ?? -1] as ModelNode,
+                    userId: host.userId,
+                    maxChars: filterLimits.maxNoteChars,
+                    focusKey: noteFocus,
+                    shown: shownNotes,
+                  }}
+                />
+              )
+            }
             actions={{
               select: (index) => select(index),
               deselect: (index) => select(index, true),
@@ -3528,15 +3698,17 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
             onClose: () => setExplorationDialog(null),
           }}
         />
-      ) : explorationDialog === "snapshot" ? (
+      ) : explorationDialog === "org" || explorationDialog === "snapshot" ? (
         <LazyPiece
-          source={SNAPSHOT_DIALOG}
+          source={SHARE_DIALOG}
           props={{
             orgId: explorationHost.orgId,
             analysisId: explorationHost.analysisId,
             title: explorationHost.title ?? title,
             timeRange,
             view: () => ({ ...stateFromEdits(viewEdits.edits, keptSelection) }),
+            mayShare: explorationHost.mayShare,
+            tab: explorationDialog,
             onClose: () => setExplorationDialog(null),
           }}
         />
@@ -3547,8 +3719,9 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
             orgId: explorationHost.orgId,
             analysisId: explorationHost.analysisId,
             exploration: exploration.stored,
-            nodes: model.nodes,
+            model,
             captionProperty: options.caption,
+            onShow: (difference) => setSnapshotDiff({ model, difference }),
             onClose: () => setExplorationDialog(null),
           }}
         />

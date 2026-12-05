@@ -176,6 +176,12 @@ mod tests {
         "exploration.notes_copied",
         "exploration.snapshot_created",
         "exploration.snapshot_deleted",
+        "graph.public_exploration_refresh_secs",
+        "exploration.public_link_created",
+        "exploration.public_link_expiry_changed",
+        "exploration.public_link_revoked",
+        "exploration.snapshot_expiry_changed",
+        "exploration.snapshot_revoked",
         // Report settings keys.
         "reports.allow_external_recipients",
         "reports.enabled",

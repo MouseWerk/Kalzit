@@ -523,6 +523,11 @@
   "admin.auditAction.exploration.notes_copied": "Notizen einer Erkundung übernommen",
   "admin.auditAction.exploration.snapshot_created": "Snapshot einer Erkundung erstellt",
   "admin.auditAction.exploration.snapshot_deleted": "Snapshot einer Erkundung gelöscht",
+  "admin.auditAction.exploration.public_link_created": "Öffentlichen Link auf eine Erkundung erstellt",
+  "admin.auditAction.exploration.public_link_expiry_changed": "Ablauf eines öffentlichen Links auf eine Erkundung geändert",
+  "admin.auditAction.exploration.public_link_revoked": "Öffentlichen Link auf eine Erkundung zurückgezogen",
+  "admin.auditAction.exploration.snapshot_expiry_changed": "Ablauf eines Snapshots einer Erkundung geändert",
+  "admin.auditAction.exploration.snapshot_revoked": "Snapshot einer Erkundung zurückgezogen",
   "admin.auditAction.datasource.created": "Datenquelle hinzugefügt",
   "admin.auditAction.datasource.updated": "Datenquelle geändert",
   "admin.auditAction.datasource.deleted": "Datenquelle in den Papierkorb verschoben",
@@ -1329,9 +1334,11 @@
   "admin.settings.graph.max_exploration_steps.label": "Schritte pro Erkundung",
   "admin.settings.graph.max_exploration_steps.description": "So viele Schritte des Explorers behält eine Erkundung höchstens. Organisationen dürfen weniger erlauben. Höchstens 1.000.",
   "admin.settings.graph.max_exploration_bytes.label": "Größe einer Erkundung",
-  "admin.settings.graph.max_exploration_bytes.description": "So groß darf eine gespeicherte Erkundung höchstens sein, in Bytes. Organisationen dürfen weniger erlauben. 10.000 bis 64.000.000.",
+  "admin.settings.graph.max_exploration_bytes.description": "So groß darf eine gespeicherte Erkundung höchstens sein, in Megabyte. Organisationen dürfen weniger erlauben. 0,01 bis 64 MB.",
   "admin.settings.graph.max_notes.label": "Notizen pro Erkundung",
   "admin.settings.graph.max_notes.description": "So viele Notizen trägt eine Erkundung höchstens. Organisationen dürfen weniger erlauben.",
   "admin.settings.graph.max_note_chars.label": "Zeichen pro Notiz",
-  "admin.settings.graph.max_note_chars.description": "So lang darf eine Notiz höchstens sein, in Zeichen. Organisationen dürfen weniger erlauben."
+  "admin.settings.graph.max_note_chars.description": "So lang darf eine Notiz höchstens sein, in Zeichen. Organisationen dürfen weniger erlauben.",
+  "admin.settings.graph.public_exploration_refresh_secs.label": "Aktualisierung öffentlicher Erkundungen",
+  "admin.settings.graph.public_exploration_refresh_secs.description": "So lange zeigt ein öffentlicher Link zu einer Erkundung den letzten Stand, bevor er neu lädt, in Sekunden."
 }

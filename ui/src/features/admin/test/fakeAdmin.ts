@@ -408,6 +408,8 @@ function initialState(server: FakeServer): FakeAdminState {
       setting("appearance.default_theme_light", "server", "light"),
       setting("appearance.default_theme_dark", "server", "dark"),
       setting("datasources.max_rows", "server", 100000),
+      setting("graph.max_exploration_bytes", "server", 2_000_000),
+      setting("graph.max_note_chars", "server", 2000),
       setting("sessions.lifetime_hours", "server", 720, { editable: false }),
     ],
     sessions: [

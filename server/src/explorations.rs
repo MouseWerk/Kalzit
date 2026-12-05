@@ -35,6 +35,12 @@ pub const DEFAULT_MAX_STEPS: u64 = 50;
 pub const DEFAULT_MAX_BYTES: u64 = 2_000_000;
 pub const DEFAULT_MAX_NOTES: u64 = 500;
 pub const DEFAULT_MAX_NOTE_CHARS: u64 = 2_000;
+/// A public link to an exploration runs its steps again at most this often (board frame 23,
+/// "Öffentliche Erkundung: Schritte neu frühestens nach"); visitors in between get the last answer.
+pub const SETTING_PUBLIC_REFRESH_SECS: &str = "graph.public_exploration_refresh_secs";
+pub const DEFAULT_PUBLIC_REFRESH_SECS: u64 = 300;
+pub const MIN_PUBLIC_REFRESH_SECS: u64 = 30;
+pub const MAX_PUBLIC_REFRESH_SECS: u64 = 86_400;
 /// The largest values the settings take.
 pub const MAX_EXPLORATIONS_CEILING: u64 = 1_000_000;
 pub const MAX_STEPS_CEILING: u64 = 1_000;
@@ -204,6 +210,8 @@ pub struct Limits {
     pub max_exploration_bytes: u64,
     pub max_notes: u64,
     pub max_note_chars: u64,
+    /// How often a public link runs the exploration again at most (server-wide).
+    pub public_exploration_refresh_secs: u64,
 }
 
 impl Limits {
@@ -221,6 +229,11 @@ impl Limits {
             max_exploration_bytes: get(SETTING_MAX_BYTES, DEFAULT_MAX_BYTES, MAX_BYTES_CEILING).await?,
             max_notes: get(SETTING_MAX_NOTES, DEFAULT_MAX_NOTES, MAX_NOTES_CEILING).await?,
             max_note_chars: get(SETTING_MAX_NOTE_CHARS, DEFAULT_MAX_NOTE_CHARS, MAX_NOTE_CHARS_CEILING).await?,
+            public_exploration_refresh_secs: crate::settings::get(state, SETTING_PUBLIC_REFRESH_SECS)
+                .await?
+                .as_u64()
+                .unwrap_or(DEFAULT_PUBLIC_REFRESH_SECS)
+                .clamp(MIN_PUBLIC_REFRESH_SECS, MAX_PUBLIC_REFRESH_SECS),
         })
     }
 }
@@ -499,6 +512,69 @@ pub fn check_note(text: &str, max_chars: u64) -> ApiResult<()> {
 /// `skip` is left out while nothing is skipped, as the UI keeps it.
 fn is_zero(n: &u32) -> bool {
     *n == 0
+}
+
+/// The node of `graph` that a label, its key (`None`: the internal id) and the key's value (the
+/// id without a key) name: the only one, or none when no node or more than one has it.
+pub fn find_node<'g>(
+    graph: &'g crate::shapes::GraphSet,
+    label: &str,
+    key: Option<&str>,
+    value: &Value,
+) -> Option<&'g crate::shapes::Node> {
+    let wanted = key_value(value);
+    let mut found = graph.nodes.iter().filter(|n| n.labels.iter().any(|l| l == label)).filter(|n| match key {
+        None => value.as_str() == Some(n.id.as_str()),
+        Some(k) => wanted.is_some() && n.properties.get(k).and_then(key_value) == wanted,
+    });
+    let first = found.next()?;
+    found.next().is_none().then_some(first)
+}
+
+impl Exploration {
+    /// Per node of `nodes`, the id it has in `graph` now, found by its label's key; nodes found
+    /// no more (or not uniquely) are left out.
+    pub fn ids_in(&self, graph: &crate::shapes::GraphSet) -> BTreeMap<String, String> {
+        self.nodes
+            .iter()
+            .filter_map(|node| {
+                let key = self.keys.get(&node.label).cloned().flatten();
+                let value = node_value(node, key.as_deref());
+                find_node(graph, &node.label, key.as_deref(), &value).map(|n| (node.id.clone(), n.id.clone()))
+            })
+            .collect()
+    }
+}
+
+impl View {
+    /// The view with its node ids put through `ids` (stored id to id in the graph drawn): what
+    /// names a node not in `ids` is left out. The selection stays behind: it belongs to whoever
+    /// looks.
+    pub fn moved(&self, ids: &BTreeMap<String, String>) -> View {
+        let id = |old: &String| ids.get(old).cloned();
+        View {
+            positions: self
+                .positions
+                .iter()
+                .filter_map(|p| Some(Position { id: id(&p.id)?, x: p.x, y: p.y }))
+                .collect(),
+            pinned: self.pinned.iter().filter_map(id).collect(),
+            selected: Vec::new(),
+            hidden: self.hidden.iter().filter_map(id).collect(),
+            hidden_edges: self
+                .hidden_edges
+                .iter()
+                .filter_map(|e| Some(EdgeRef { from: id(&e.from)?, to: id(&e.to)?, edge_type: e.edge_type.clone() }))
+                .collect(),
+            camera: self.camera.clone(),
+        }
+    }
+
+    /// The view without what names a node outside `kept` (the nodes a public answer holds).
+    pub fn within(&self, kept: &BTreeSet<String>) -> View {
+        let ids: BTreeMap<String, String> = kept.iter().map(|id| (id.clone(), id.clone())).collect();
+        self.moved(&ids)
+    }
 }
 
 #[cfg(test)]

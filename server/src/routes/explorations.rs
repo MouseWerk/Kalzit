@@ -10,6 +10,7 @@
 //! - Writing a note: `analyses:write`. Changing one: its author, who still holds `analyses:write`.
 //!   Deleting one: `analyses:write` (the author and everyone who edits the exploration).
 //! - A snapshot: `dashboards:share` on the exploration; deleting one, its maker or the same right.
+//!   A public snapshot needs what a public link needs (`exploration_sharing`).
 
 use std::collections::BTreeMap;
 
@@ -603,6 +604,9 @@ pub struct SnapshotSummary {
     size_bytes: i64,
     /// Whether the maker gave the notes along.
     notes: bool,
+    /// Whether anyone with its link sees it (`exploration_sharing`); it then holds only what the
+    /// drawing shows.
+    public: bool,
     /// Whether the caller may delete it (its maker, or `dashboards:share` on the exploration).
     may_delete: bool,
 }
@@ -630,11 +634,12 @@ struct SnapshotRow {
     expires_at: i64,
     size_bytes: i64,
     has_notes: i64,
+    public: i64,
 }
 
 const SNAPSHOT_COLUMNS: &str = "id, title, created_by, \
      (SELECT u.name FROM users u WHERE u.id = exploration_snapshots.created_by) AS created_by_name, created_at, \
-     expires_at, size_bytes, CASE WHEN notes IS NULL THEN 0 ELSE 1 END AS has_notes";
+     expires_at, size_bytes, CASE WHEN notes IS NULL THEN 0 ELSE 1 END AS has_notes, public";
 
 impl SnapshotRow {
     fn summary(self, ctx: &OrgCtx, share: bool) -> SnapshotSummary {
@@ -648,6 +653,7 @@ impl SnapshotRow {
             expires_at: self.expires_at,
             size_bytes: self.size_bytes,
             notes: self.has_notes != 0,
+            public: self.public != 0,
             may_delete: mine || share,
         }
     }
@@ -667,7 +673,7 @@ pub struct Snapshots {
     items: Vec<SnapshotSummary>,
 }
 
-/// The exploration's snapshots that have not expired, newest first.
+/// The exploration's snapshots that have not expired and were not revoked, newest first.
 async fn list_snapshots(
     State(state): State<AppState>,
     Extension(ctx): Extension<OrgCtx>,
@@ -677,7 +683,7 @@ async fn list_snapshots(
     let share = may_share(&state, &ctx, &id).await?;
     let rows: Vec<SnapshotRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {SNAPSHOT_COLUMNS} FROM exploration_snapshots WHERE org_id = $1 AND analysis_id = $2 \
-         AND expires_at > $3 ORDER BY created_at DESC, id DESC"
+         AND expires_at > $3 AND revoked_at IS NULL ORDER BY created_at DESC, id DESC"
     )))
     .bind(&ctx.org_id)
     .bind(&id)
@@ -697,9 +703,26 @@ pub struct NewSnapshot {
     /// The view to draw the graph with, by the ids of the graph in view.
     #[serde(default)]
     view: explorations::View,
-    /// Gives the notes along.
+    /// Gives the notes along (in a public snapshot without their authors).
     #[serde(default)]
     notes: bool,
+    /// Anyone with the link sees it, without an account (board frame 14): needs what a public
+    /// link needs, and it holds only what the drawing shows.
+    #[serde(default)]
+    public: bool,
+}
+
+/// The answer to a new snapshot; a public one's token is shown this once.
+#[derive(Serialize)]
+pub struct CreatedSnapshot {
+    #[serde(flatten)]
+    summary: SnapshotSummary,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    token: Option<String>,
+}
+
+fn text<T: Serialize + ?Sized>(value: &T) -> ApiResult<String> {
+    serde_json::to_string(value).map_err(|e| ApiError::internal("explorations", e))
 }
 
 /// Merges `from` into `into` by node and edge id; the first answer's schema lists grow.
@@ -733,14 +756,15 @@ fn merge(into: &mut Option<GraphSet>, from: GraphSet) {
 }
 
 /// Runs the stored query and every stored step, with the caller's reading rights, and keeps the
-/// graph answers together: what a snapshot freezes. A query or step that fails, or finds no node,
-/// leaves its part out; `422` (`exploration.snapshot_failed`) when nothing was loaded at all.
-async fn current_graph(
+/// graph answers together: what a snapshot freezes and a public link shows. A query or step that
+/// fails, or finds no node, leaves its part out; then the second value is `false`. `422`
+/// (`exploration.snapshot_failed`) when nothing was loaded at all.
+pub(super) async fn current_graph(
     state: &AppState,
     ctx: &OrgCtx,
     model: &AnalysisModel,
     time_range: TimeRange,
-) -> ApiResult<GraphSet> {
+) -> ApiResult<(GraphSet, bool)> {
     let e = model.exploration.as_ref().ok_or_else(ApiError::not_found)?;
     let dashboard = model.as_dashboard()?;
     let panel = dashboard.panels.first().ok_or_else(|| ApiError::internal("explorations", "no panel"))?;
@@ -758,25 +782,35 @@ async fn current_graph(
             .await;
     let response = super::query::for_reader(state, ctx, &dashboard, ran).await?;
     let mut graph = None;
+    let mut complete = true;
     for outcome in response.results.into_values() {
-        if let QueryOutcome::Ok { result: QueryResult::Graph { graph: g }, .. } = outcome {
-            merge(&mut graph, g);
+        match outcome {
+            QueryOutcome::Ok { result: QueryResult::Graph { graph: g }, .. } => merge(&mut graph, g),
+            QueryOutcome::Err { .. } => complete = false,
+            QueryOutcome::Ok { .. } => {}
         }
     }
     // A source the explorer cannot ask, or a step that fails, leaves its part out.
-    if !e.steps.is_empty()
-        && let Ok(kind) = step_kind(state, ctx, e).await
-    {
-        for step in &e.steps {
-            let Ok(answer) = run_one(state, ctx, &kind, e, step, time_range, false).await else { continue };
-            if let Some(QueryOutcome::Ok { result: QueryResult::Graph { graph: g }, .. }) = answer.outcome {
-                merge(&mut graph, g);
+    if !e.steps.is_empty() {
+        match step_kind(state, ctx, e).await {
+            Ok(kind) => {
+                for step in &e.steps {
+                    match run_one(state, ctx, &kind, e, step, time_range, false).await {
+                        Ok(StepAnswer {
+                            outcome: Some(QueryOutcome::Ok { result: QueryResult::Graph { graph: g }, .. }),
+                            ..
+                        }) => merge(&mut graph, g),
+                        _ => complete = false,
+                    }
+                }
             }
+            Err(_) => complete = false,
         }
     }
-    graph.ok_or_else(|| {
+    let graph = graph.ok_or_else(|| {
         ApiError::validation("the exploration loaded no graph to keep").because("exploration.snapshot_failed")
-    })
+    })?;
+    Ok((graph, complete))
 }
 
 /// Refuses a snapshot of `size` bytes when the exploration keeps `MAX_SNAPSHOTS` unexpired ones,
@@ -809,11 +843,16 @@ async fn create_snapshot(
     State(state): State<AppState>,
     Extension(ctx): Extension<OrgCtx>,
     Extension(info): Extension<RequestInfo>,
+    caller: Option<Extension<crate::auth::api_token::TokenCaller>>,
     Path((_, id)): Path<(String, String)>,
     JsonBody(body): JsonBody<NewSnapshot>,
-) -> ApiResult<(StatusCode, Json<SnapshotSummary>)> {
+) -> ApiResult<(StatusCode, Json<CreatedSnapshot>)> {
     let (_, model) = exploration(&state, &ctx, &id, Permission::AnalysesRead, true).await?;
-    authz::check_resource(&state.db, &ctx, Permission::DashboardsShare, Resource::Analysis(&id)).await?;
+    if body.public {
+        super::exploration_sharing::check_public(&state, &ctx, caller.as_deref(), &model).await?;
+    } else {
+        authz::check_resource(&state.db, &ctx, Permission::DashboardsShare, Resource::Analysis(&id)).await?;
+    }
     let title = super::clean_name(&body.title, "title")?;
     body.view.check_bounds().map_err(|e| ApiError::validation(e).with_field("view"))?;
     crate::datasources::check_range(body.time_range)?;
@@ -822,16 +861,20 @@ async fn create_snapshot(
     let caps = crate::sharing::snapshot_caps(&state).await?;
     // Refused before the source is asked; counted again with the insert, under the lock.
     check_snapshot_room(&mut *state.db.acquire().await?, &ctx.org_id, &id, now, caps, 0).await?;
-    let graph = current_graph(&state, &ctx, &model, body.time_range).await?;
-    let graph = serde_json::to_string(&graph).map_err(|e| ApiError::internal("explorations", e))?;
-    let view = serde_json::to_string(&body.view).map_err(|e| ApiError::internal("explorations", e))?;
-    let notes = if body.notes {
-        let list = notes_of(&state.db, &ctx.org_id, &id).await?;
-        Some(serde_json::to_string(&list).map_err(|e| ApiError::internal("explorations", e))?)
+    let (graph, _) = current_graph(&state, &ctx, &model, body.time_range).await?;
+    let (graph, view, notes, panel, sources, token) = if body.public {
+        // Only what the drawing shows, the view and the notes on the nodes left (rule D2).
+        use super::exploration_sharing::{public_parts, sources_of, stored_parts};
+        let parts = public_parts(&state, &ctx.org_id, &id, &model, graph, &body.view, body.notes).await?;
+        let (graph, panel, view, notes) = stored_parts(parts)?;
+        let notes = notes.as_ref().map(text).transpose()?;
+        let token = Some(crate::sharing::new_token());
+        (text(&graph)?, text(&view)?, notes, Some(text(&panel)?), text(&sources_of(&model))?, token)
     } else {
-        None
+        let notes = if body.notes { Some(text(&notes_of(&state.db, &ctx.org_id, &id).await?)?) } else { None };
+        (text(&graph)?, text(&body.view)?, notes, None, "[]".to_string(), None)
     };
-    let size = graph.len() + view.len() + notes.as_ref().map_or(0, String::len);
+    let size = graph.len() + view.len() + notes.as_ref().map_or(0, String::len) + panel.as_ref().map_or(0, String::len);
     let max = crate::sharing::snapshot_max_bytes(&state).await?;
     if size > max {
         return Err(ApiError::validation(format!("the snapshot would take {size} bytes; at most {max} are kept"))
@@ -847,7 +890,8 @@ async fn create_snapshot(
     check_snapshot_room(&mut tx, &ctx.org_id, &id, now, caps, size as i64).await?;
     sqlx::query(
         "INSERT INTO exploration_snapshots (id, org_id, analysis_id, title, created_by, created_at, expires_at, \
-         graph, view, notes, size_bytes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+         graph, view, notes, size_bytes, public, token_hash, datasource_ids, panel) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
     )
     .bind(&snapshot_id)
     .bind(&ctx.org_id)
@@ -860,9 +904,14 @@ async fn create_snapshot(
     .bind(&view)
     .bind(notes.as_deref())
     .bind(size as i64)
+    .bind(i64::from(body.public))
+    .bind(token.as_ref().map(|(_, hash)| hash.as_str()))
+    .bind(&sources)
+    .bind(panel.as_deref())
     .execute(&mut *tx)
     .await?;
-    let summary = json!({ "snapshotId": snapshot_id, "notes": body.notes, "expiresAt": expires_at });
+    let summary =
+        json!({ "snapshotId": snapshot_id, "notes": body.notes, "public": body.public, "expiresAt": expires_at });
     audit::record(&mut tx, &event(&ctx, &info, "exploration.snapshot_created", &id, summary, now)).await?;
     let row: SnapshotRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {SNAPSHOT_COLUMNS} FROM exploration_snapshots WHERE id = $1"
@@ -871,7 +920,8 @@ async fn create_snapshot(
     .fetch_one(&mut *tx)
     .await?;
     crate::db::commit(tx).await?;
-    Ok((StatusCode::CREATED, Json(row.summary(&ctx, true))))
+    let summary = row.summary(&ctx, true);
+    Ok((StatusCode::CREATED, Json(CreatedSnapshot { summary, token: token.map(|(raw, _)| raw) })))
 }
 
 async fn get_snapshot(
@@ -882,7 +932,7 @@ async fn get_snapshot(
     exploration(&state, &ctx, &id, Permission::AnalysesRead, false).await?;
     let row: Option<(String, String, Option<String>)> = sqlx::query_as(
         "SELECT graph, view, notes FROM exploration_snapshots WHERE org_id = $1 AND analysis_id = $2 AND id = $3 \
-         AND expires_at > $4",
+         AND expires_at > $4 AND revoked_at IS NULL",
     )
     .bind(&ctx.org_id)
     .bind(&id)
@@ -914,20 +964,30 @@ async fn delete_snapshot(
     Path((_, id, snapshot_id)): Path<(String, String, String)>,
 ) -> ApiResult<StatusCode> {
     exploration(&state, &ctx, &id, Permission::AnalysesRead, false).await?;
-    let maker: Option<(Option<String>,)> = sqlx::query_as(
-        "SELECT created_by FROM exploration_snapshots WHERE org_id = $1 AND analysis_id = $2 AND id = $3",
+    let maker: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT created_by, token_hash FROM exploration_snapshots WHERE org_id = $1 AND analysis_id = $2 AND id = $3",
     )
     .bind(&ctx.org_id)
     .bind(&id)
     .bind(&snapshot_id)
     .fetch_optional(&state.db)
     .await?;
-    let (maker,) = maker.ok_or_else(ApiError::not_found)?;
+    let (maker, token_hash) = maker.ok_or_else(ApiError::not_found)?;
     if maker.as_deref() != Some(ctx.user.id.as_str()) && !may_share(&state, &ctx, &id).await? {
         return Err(ApiError::forbidden("missing permission dashboards:share"));
     }
     let now = state.clock.now_ms();
     let mut tx = crate::db::begin(&state.db).await?;
+    // A public one's link answers like any link that ended (`sharing::purge_ended`).
+    if let Some(hash) = &token_hash {
+        sqlx::query(
+            "INSERT INTO share_tombstones (token_hash, purged_at) VALUES ($1, $2) ON CONFLICT (token_hash) DO NOTHING",
+        )
+        .bind(hash)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+    }
     sqlx::query("DELETE FROM exploration_snapshots WHERE org_id = $1 AND analysis_id = $2 AND id = $3")
         .bind(&ctx.org_id)
         .bind(&id)

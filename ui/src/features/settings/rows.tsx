@@ -38,6 +38,38 @@ export interface Choice {
 
 const INHERIT = "inherit";
 
+/**
+ * Sizes entered in a larger unit than they are stored in: the field shows and takes megabytes,
+ * the setting keeps bytes as before.
+ */
+const UNITS: Readonly<Record<string, { scale: number; unit: string }>> = {
+  "graph.max_exploration_bytes": { scale: 1_000_000, unit: "MB" },
+};
+
+/** A number as the language writes it (10,000 or 10.000). */
+export function numberText(language: string, value: number): string {
+  return new Intl.NumberFormat(language, { maximumFractionDigits: 6 }).format(value);
+}
+
+/**
+ * A number typed as the language writes it, with or without its group separators; undefined for
+ * anything else.
+ */
+export function parseNumber(language: string, text: string): number | undefined {
+  const parts = new Intl.NumberFormat(language).formatToParts(12345.6);
+  const group = parts.find((part) => part.type === "group")?.value ?? ",";
+  const decimal = parts.find((part) => part.type === "decimal")?.value ?? ".";
+  const plain = text
+    .replace(/[\s\u00a0\u202f]/g, "")
+    .split(group)
+    .join("")
+    .split(decimal)
+    .join(".");
+  if (plain === "" || !/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(plain)) return undefined;
+  const value = Number(plain);
+  return Number.isFinite(value) ? value : undefined;
+}
+
 /** Settings chosen from a fixed list, with readable names. */
 function choicesOf(t: Translate, key: string): Choice[] | undefined {
   switch (key) {
@@ -165,6 +197,12 @@ export function shownValue(
   }
   if (isTextRange(value)) {
     return rangeLabel(t, extra.language as "de" | "en", value, extra.timeZone);
+  }
+  if (typeof value === "number") {
+    const unit = UNITS[key];
+    return unit === undefined
+      ? numberText(extra.language, value)
+      : `${numberText(extra.language, value / unit.scale)} ${unit.unit}`;
   }
   return typeof value === "string" ? value : formatValue(value);
 }
@@ -318,7 +356,9 @@ export function SettingRow({
     const shown = shownValue(t, setting.key, setting.value, { language, timeZone });
     // Addresses, paths and numbers in the code font; words ("not set", "On") in the text font.
     const raw =
-      shown === String(setting.value) || (Array.isArray(setting.value) && setting.value.length > 0);
+      shown === String(setting.value) ||
+      typeof setting.value === "number" ||
+      (Array.isArray(setting.value) && setting.value.length > 0);
     control = (
       <output
         className={raw ? "settings-value settings-value--code" : "settings-value"}
@@ -568,26 +608,38 @@ function Control(props: ControlProps) {
 }
 
 function TextField({ setting, pending, labelled, invalid, onCommit }: ControlProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const numeric = typeof setting.value === "number";
-  const [draft, setDraft] = useState(String(setting.value ?? ""));
+  const unit = UNITS[setting.key];
+  // Numbers as the language writes them, sizes in their unit (megabytes, kept as bytes).
+  const textOf = (value: unknown): string =>
+    typeof value === "number"
+      ? numberText(language, unit === undefined ? value : value / unit.scale)
+      : String(value ?? "");
+  const [draft, setDraft] = useState(() => textOf(setting.value));
   const [shown, setShown] = useState(setting.value);
   const [local, setLocal] = useState<string | undefined>(undefined);
   if (shown !== setting.value) {
     setShown(setting.value);
-    setDraft(String(setting.value ?? ""));
+    setDraft(textOf(setting.value));
     setLocal(undefined);
   }
   const committed = useRef<string | null>(null);
   function commit() {
     let next: unknown = draft;
     if (numeric) {
-      const number = Number(draft);
-      if (draft.trim() === "" || !Number.isFinite(number)) {
+      const number = parseNumber(language, draft);
+      if (number === undefined) {
         setLocal(t("admin.settings.invalidNumber"));
         return;
       }
-      next = number;
+      next = unit === undefined ? number : Math.round(number * unit.scale);
+    } else if (setting.value === INHERIT && draft.trim() !== INHERIT) {
+      // An organization's own value in place of the server's: a number where one was typed.
+      const number = parseNumber(language, draft);
+      if (number !== undefined) {
+        next = unit === undefined ? number : Math.round(number * unit.scale);
+      }
     }
     setLocal(undefined);
     const textValue = JSON.stringify(next);
@@ -596,27 +648,38 @@ function TextField({ setting, pending, labelled, invalid, onCommit }: ControlPro
       onCommit(next);
     }
   }
+  const input = (
+    <input
+      className={numeric ? "input settings-input settings-input--number" : "input settings-input"}
+      type="text"
+      inputMode={numeric ? "decimal" : undefined}
+      value={draft}
+      readOnly={pending}
+      aria-invalid={invalid || local !== undefined ? true : undefined}
+      {...labelled}
+      onChange={(event) => {
+        committed.current = null;
+        setDraft(event.currentTarget.value);
+      }}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          commit();
+        }
+      }}
+    />
+  );
   return (
     <span className="settings-field">
-      <input
-        className={numeric ? "input settings-input settings-input--number" : "input settings-input"}
-        type={numeric ? "number" : "text"}
-        value={draft}
-        readOnly={pending}
-        aria-invalid={invalid || local !== undefined ? true : undefined}
-        {...labelled}
-        onChange={(event) => {
-          committed.current = null;
-          setDraft(event.currentTarget.value);
-        }}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            commit();
-          }
-        }}
-      />
+      {unit === undefined ? (
+        input
+      ) : (
+        <span className="settings-unit">
+          {input}
+          <span className="settings-unit__name">{unit.unit}</span>
+        </span>
+      )}
       {local === undefined ? null : <span className="field__error">{local}</span>}
     </span>
   );

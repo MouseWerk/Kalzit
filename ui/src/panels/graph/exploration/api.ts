@@ -163,6 +163,8 @@ export interface SnapshotSummary {
   expiresAt: number;
   sizeBytes: number;
   notes: boolean;
+  /** Anyone with its link sees it. */
+  public: boolean;
   mayDelete: boolean;
 }
 
@@ -182,6 +184,7 @@ function readSummary(value: unknown): SnapshotSummary | null {
     expiresAt: num(value.expiresAt),
     sizeBytes: num(value.sizeBytes),
     notes: value.notes === true,
+    public: value.public === true,
     mayDelete: value.mayDelete === true,
   };
 }
@@ -237,11 +240,15 @@ export async function createSnapshot(
     notes: boolean;
     expiresAt?: number | undefined;
     view?: Record<string, unknown> | undefined;
+    /** Anyone with the link sees it; the answer then holds its token, shown this once. */
+    public?: boolean | undefined;
   },
-): Promise<SnapshotSummary> {
-  const summary = readSummary(await send("POST", path(orgId, analysisId, "snapshots"), body));
+): Promise<{ summary: SnapshotSummary; token: string | null }> {
+  const answer = await send("POST", path(orgId, analysisId, "snapshots"), body);
+  const summary = readSummary(answer);
   if (summary === null) throw new Error("unreadable snapshot");
-  return summary;
+  const token = isRecord(answer) && typeof answer.token === "string" ? answer.token : null;
+  return { summary, token };
 }
 
 export async function deleteSnapshot(orgId: string, analysisId: string, snapshotId: string) {

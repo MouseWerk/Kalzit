@@ -340,6 +340,13 @@ pub const REGISTRY: &[SettingDef] = &[
         description: "Longest note in characters.",
     },
     SettingDef {
+        key: "graph.public_exploration_refresh_secs",
+        scope: Scope::Server,
+        default: || json!(crate::explorations::DEFAULT_PUBLIC_REFRESH_SECS),
+        ui_editable: true,
+        description: "How long a public link to an exploration answers visitors with its last run before it runs again.",
+    },
+    SettingDef {
         key: "graph.max_explorations",
         scope: Scope::Org,
         default: || json!(INHERIT),
@@ -1704,6 +1711,10 @@ fn rule(key: &str) -> Option<Rule> {
         "graph.max_exploration_bytes" => Rule::Int { min: 10_000, max: crate::explorations::MAX_BYTES_CEILING as i64 },
         "graph.max_notes" => Rule::Int { min: 1, max: crate::explorations::MAX_NOTES_CEILING as i64 },
         "graph.max_note_chars" => Rule::Int { min: 1, max: crate::explorations::MAX_NOTE_CHARS_CEILING as i64 },
+        "graph.public_exploration_refresh_secs" => Rule::Int {
+            min: crate::explorations::MIN_PUBLIC_REFRESH_SECS as i64,
+            max: crate::explorations::MAX_PUBLIC_REFRESH_SECS as i64,
+        },
         "ai.enabled" | "ai.org_enabled" | "ai.allow_org_providers" => Rule::Bool,
         "ai.request_timeout_secs" => Rule::Int { min: 5, max: 900 },
         "ai.user_requests_per_day" => Rule::Int { min: 0, max: 10_000_000 },

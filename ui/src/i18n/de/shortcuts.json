@@ -98,6 +98,7 @@
   "shortcuts.graph.select": "Zur Auswahl dazu oder heraus",
   "shortcuts.graph.edges": "Zu den Kanten des Knotens und zurück",
   "shortcuts.graph.neighbours": "Nachbarn der Auswahl dazu wählen",
+  "shortcuts.graph.note": "Notiz zum Knoten schreiben",
   "shortcuts.graph.selectAll": "Alles Sichtbare wählen",
   "shortcuts.graph.invert": "Auswahl umkehren",
   "shortcuts.graph.only": "„Nur Auswahl zeigen“ an und aus",

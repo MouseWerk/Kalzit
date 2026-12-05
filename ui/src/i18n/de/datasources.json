@@ -1510,6 +1510,7 @@
   "datasources.reason.sql.path_table": "{name} liest Dateien direkt und ist nicht erlaubt; frag stattdessen eine Tabelle ab.",
   "datasources.reason.provisioning.read_only": "Aus Dateien verwaltet (Satz „{set}“, {path}) und deshalb schreibgeschützt. Ändere die Datei und wende sie mit kalzit provision apply an; Organisations-Admins können die Sperre im Notfall lösen.",
   "datasources.reason.sharing.public_links_active": "Aktive öffentliche Links auf diesem Dashboard: {links}. Besucher sähen die Änderung sofort; Speichern braucht deshalb das Recht dashboards:public.",
+  "datasources.reason.exploration.public_links_active": "Aktive öffentliche Links auf dieser Erkundung: {links}. Besucher sähen die Änderung sofort; Speichern braucht deshalb das Recht dashboards:public.",
   "datasources.reason.steps.algorithm_timeout": "Nach {seconds} s gestoppt. Das ist das Zeitlimit für einen Graph-Schritt; ein kleinerer Ausschnitt rechnet schneller.",
   "datasources.reason.steps.algorithm_too_large": "Zu groß für diesen Schritt: er rechnet bis {maxNodes} Knoten, das Ergebnis hat {nodes}. Gerechnet wurde nichts.",
   "datasources.reason.steps.algorithm_memory": "Der Schritt braucht etwa {neededMb} MB; erlaubt sind {maxMb} MB je Schritt.",

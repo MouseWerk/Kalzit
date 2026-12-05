@@ -62,7 +62,8 @@ interface Step {
 
 Admin settings (docs/api/settings-dashboards.md); an organization may only lower them.
 `GET /orgs/{orgId}/graph/limits` answers the values in effect as `maxExplorations`,
-`maxExplorationSteps`, `maxExplorationBytes`, `maxNotes` and `maxNoteChars`.
+`maxExplorationSteps`, `maxExplorationBytes`, `maxNotes` and `maxNoteChars`, and the server's
+`publicExplorationRefreshSecs` (`graph.public_exploration_refresh_secs`).
 
 | Limit | Default | Refusal |
 |---|---|---|
@@ -104,8 +105,8 @@ many nodes it names, steps it holds and notes are written on it. `GET /analyses`
 | `POST /analyses/{analysisId}/notes/copy` | `{ "from" }`: copies the notes of exploration `from` onto this one ("Speichern als…" with the notes), with their authors and times, as new notes of this one. Needs `analyses:write` here and `analyses:read` on `from`; `200 { "items": Note[] }`, every note of this one. `from` is another exploration (`422`); the copy stays within `graph.max_notes` (`409`, reason `exploration.notes_limit`); when a note of `from` is longer than `graph.max_note_chars` allows now (the limit was lowered since), nothing is copied (`422`, reason `exploration.note_too_long`, `max`), so no note is cut or left behind |
 | `PUT /analyses/{analysisId}/notes/{noteId}` | `{ "text", "version" }`: `200` the note with the next version; `403`, reason `exploration.note_author`, for anyone but its author; `409 version_conflict` with the stored note as `current` when it changed meanwhile |
 | `DELETE /analyses/{analysisId}/notes/{noteId}` | `204` |
-| `GET /analyses/{analysisId}/snapshots` | `{ "items": SnapshotSummary[] }`, newest first, without expired ones |
-| `POST /analyses/{analysisId}/snapshots` | `{ "title", "timeRange", "expiresAt"?, "view"?, "notes"? }`: runs the stored query and every stored step with the caller's reading rights and keeps the graph they loaded together, in the `graph` shape, with `view` (by the ids of the graph in view) and, with `notes: true`, the notes as they are now. `201` the summary. `expiresAt` defaults to 30 days and is at most `sharing.max_expiry_days` away (`sharing.expiry_invalid`); the size is at most `sharing.snapshot_max_bytes` (`422`, reason `exploration.snapshot_too_large`, `max`, `size`); nothing loaded is `422`, reason `exploration.snapshot_failed`; more than 50 snapshots of one exploration is `409`, reason `exploration.snapshots_limit`; snapshots of explorations count against the organization's `sharing.snapshots_per_org` and `sharing.snapshot_bytes_per_org` together with the dashboards' (`409`, reasons `sharing.too_many_snapshots` and `sharing.snapshot_storage_full`). A step that fails or finds no node leaves its part out |
+| `GET /analyses/{analysisId}/snapshots` | `{ "items": SnapshotSummary[] }`, newest first, without expired or revoked ones |
+| `POST /analyses/{analysisId}/snapshots` | `{ "title", "timeRange", "expiresAt"?, "view"?, "notes"?, "public"? }`: runs the stored query and every stored step with the caller's reading rights and keeps the graph they loaded together, in the `graph` shape, with `view` (by the ids of the graph in view) and, with `notes: true`, the notes as they are now. `201` the summary. `expiresAt` defaults to 30 days and is at most `sharing.max_expiry_days` away (`sharing.expiry_invalid`); the size is at most `sharing.snapshot_max_bytes` (`422`, reason `exploration.snapshot_too_large`, `max`, `size`); nothing loaded is `422`, reason `exploration.snapshot_failed`; more than 50 snapshots of one exploration is `409`, reason `exploration.snapshots_limit`; snapshots of explorations count against the organization's `sharing.snapshots_per_org` and `sharing.snapshot_bytes_per_org` together with the dashboards' (`409`, reasons `sharing.too_many_snapshots` and `sharing.snapshot_storage_full`). A step that fails or finds no node leaves its part out. With `public: true` see "Public links and public snapshots"; the answer then carries the `token`, shown this once |
 | `GET /analyses/{analysisId}/snapshots/{snapshotId}` | the summary with `graph`, `view` and `notesList` (`null` without notes) |
 | `DELETE /analyses/{analysisId}/snapshots/{snapshotId}` | `204` |
 
@@ -131,6 +132,7 @@ interface SnapshotSummary {
   createdBy: string | null; createdByName: string | null;
   createdAt: number; expiresAt: number; sizeBytes: number;
   notes: boolean;                     // the notes were given along
+  public: boolean;                    // anyone with its link sees it
   mayDelete: boolean;
 }
 ```
@@ -142,6 +144,85 @@ interface SnapshotSummary {
 - A snapshot never changes. Expired snapshots are no longer listed or read, and are deleted 30 days
   after they expired. The time bar compares the graph in view with one ("Unterschied zu einem
   Snapshot").
+
+## Public links and public snapshots
+
+Board Graph084, frames 14 and 15. The rules of the dashboards' public links and snapshots
+(docs/api/sharing.md) on an exploration:
+
+- Making one needs a signed-in person (API tokens are refused), `dashboards:public`, read on the
+  exploration, query rights on its sources and public sharing on for the server and the
+  organization (`sharing.public_off`, `sharing.sources_forbidden`). An expiry is required: 30 days
+  by default, at most `sharing.max_expiry_days`.
+- A **public link** runs the exploration's stored query and steps with the rights its creator
+  holds at that moment, over the exploration's stored range (else the last 6 hours), at most once
+  per `graph.public_exploration_refresh_secs` (server setting, default 300, 30 to 86400); in
+  between visitors get the last answer. Every request checks the token, expiry, revocation, the
+  switches and the creator's rights first, also when the last answer is served. Saving the
+  exploration starts a new run.
+- A **public snapshot** (`POST /analyses/{analysisId}/snapshots` with `public: true`) is the
+  graph as it is now, stored as visitors get it. It needs the same as a link and is served only
+  while the creator keeps those rights on the sources it came from.
+- Visitors get only what the drawing shows (rule D2): the panel's steps run on the server and
+  properties the drawing does not show are left out; the view (positions, pins, hidden nodes and
+  edges, camera) by the ids of that answer, without a selection; with `notes` the notes on its
+  nodes, without their authors. No source name, query text or error text. Every unavailable case
+  (unknown, expired, revoked, suspended, nothing loaded) is the same `404`, which the page shows
+  as "Dieser Link ist nicht verfügbar."
+- A link or snapshot is suspended while public sharing is off, the creator is gone or lost a
+  right, or the exploration is in the trash (`suspendedReason` `explorationTrashed`); it resumes
+  when that changes, until it expires. Revoking is final; a revoked snapshot's content is deleted
+  at once. Revoked and expired ones are deleted 30 days later.
+- Saving an exploration with active public links needs `dashboards:public` (`403`, reason
+  `exploration.public_links_active`, `links`, on the field `model` or `version`).
+- A link whose last run left a part out (a step failed, a node was not found again) carries
+  `failedAt` for its creator; visitors only learn that the graph is not complete.
+
+| Route | Answer |
+|---|---|
+| `POST /analyses/{analysisId}/public-links` | `{ "expiresAt"?, "notes"? }`: `201 { "link": ExplorationLink, "token" }`; the token is shown this once |
+| `GET /exploration-links` | `Page<ExplorationLink>`, newest first; `mine=true` only the caller's own (organization admins see everyone's without it, others only their own); `analysisId` one exploration's |
+| `PATCH /exploration-links/{linkId}` | `{ "expiresAt" }`: the link; the creator or an organization admin; not for an ended link |
+| `POST /exploration-links/{linkId}/revoke` | `204`; final |
+| `GET /exploration-snapshots` | `Page<ExplorationSnapshotShare>`: internal and public snapshots of explorations, as the links |
+| `PATCH /exploration-snapshots/{snapshotId}` | `{ "expiresAt" }`: the snapshot |
+| `POST /exploration-snapshots/{snapshotId}/revoke` | `204`; final, its content is deleted |
+| `GET /public/explorations/{token}` | without an account: `PublicExploration` with `expiresAt` and `now` |
+| `GET /public/exploration-snapshots/{token}` | without an account: `PublicExploration` with `expiresAt` and `now` |
+
+```ts
+interface ExplorationLink {
+  id: string; analysisId: string;
+  analysisTitle?: string;             // left out when the caller may not read the exploration
+  createdBy: string | null; createdByName: string | null;
+  createdAt: number; expiresAt: number;
+  notes: boolean;                     // the notes go along, without their authors
+  views: number; lastViewedAt: number | null;
+  revokedAt: number | null;
+  failedAt: number | null;            // the last run left a part out
+  status: "active" | "suspended" | "expired" | "revoked";
+  suspendedReason?: "sharingOff" | "creatorRemoved" | "creatorRights" | "explorationTrashed";
+}
+interface ExplorationSnapshotShare {
+  id: string; analysisId: string; analysisTitle?: string; title: string;
+  public: boolean;
+  createdBy: string | null; createdByName: string | null;
+  createdAt: number; expiresAt: number; sizeBytes: number;
+  views: number; lastViewedAt: number | null; revokedAt: number | null;
+  status: "active" | "suspended" | "expired" | "revoked";
+  suspendedReason?: "sharingOff" | "creatorRemoved" | "creatorRights" | "explorationTrashed";
+}
+interface PublicExploration {
+  title: string;
+  panel: PublicPanel;                 // as on a public dashboard (docs/api/sharing.md)
+  response: QueryResponse;            // the graph as the panel draws it
+  view: View;                         // by the ids of `response`, no selection
+  notes?: { nodeId: string; text: string; createdAt: number; updatedAt: number | null }[];
+  complete: boolean;                  // false: a part could not be loaded
+  found: number; named: number;       // nodes of the exploration found again, of all it names
+  loadedAt: number;                   // when the answer was loaded or the snapshot made
+}
+```
 
 ## Reasons
 
@@ -161,6 +242,7 @@ UI, with `message` as the English fallback.
 | `exploration.snapshots_limit` | `max` | `409 conflict`: the exploration keeps 50 snapshots |
 | `exploration.snapshot_too_large` | `max`, `size` | `422 validation`: the snapshot would be larger than `sharing.snapshot_max_bytes` |
 | `exploration.snapshot_failed` | | `422 validation`: neither the query nor a step loaded anything to keep |
+| `exploration.public_links_active` | `links` | `403 forbidden`: saving an exploration with active public links needs `dashboards:public` |
 
 ## Audit
 
@@ -169,6 +251,11 @@ Explorations use the analyses' events (`analysis.created`, `analysis.updated`,
 `exploration.note_created` and `exploration.note_deleted` (`{noteId}`, never the text),
 `exploration.note_updated` (`{noteId, version}`, never the text),
 `exploration.notes_copied` (`{from, count}`),
-`exploration.snapshot_created` (`{snapshotId, notes, expiresAt}`) and
-`exploration.snapshot_deleted` (`{snapshotId}`). Events are about the analysis (`resourceType`
+`exploration.snapshot_created` (`{snapshotId, notes, public, expiresAt}`),
+`exploration.snapshot_deleted` (`{snapshotId}`),
+`exploration.snapshot_expiry_changed` (`{snapshotId, from, to}`),
+`exploration.snapshot_revoked` (`{snapshotId, public, views}`),
+`exploration.public_link_created` (`{linkId, expiresAt, notes}`),
+`exploration.public_link_expiry_changed` (`{linkId, from, to}`) and
+`exploration.public_link_revoked` (`{linkId, createdBy, views}`); never a token. Events are about the analysis (`resourceType`
 `analysis`) and follow its visibility in the audit log. Reading and running leave no entry.

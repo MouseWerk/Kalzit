@@ -6,6 +6,7 @@ import { generatedUnion } from "../../test/generated";
 import { renderApp } from "../../test/renderApp";
 import { pickOption } from "../../test/select";
 import { openAdmin, sent } from "../admin/test/openAdmin";
+import { numberText, parseNumber } from "./rows";
 import { buildIndex, search } from "./search";
 import { SECTIONS } from "./sections";
 
@@ -192,21 +193,21 @@ describe("server settings rows", () => {
     expect(timeout.getByText("locked")).toBeTruthy();
     expect(timeout.queryByText(/from kalzit\.toml/)).toBeNull();
     // The control stays, turned off, with the sentence that says where the value is set.
-    const field = timeout.getByRole("spinbutton") as HTMLInputElement;
+    const field = timeout.getByRole("textbox") as HTMLInputElement;
     expect(field.value).toBe("30");
     expect(field.matches(":disabled")).toBe(true);
     const hint = timeout.getByText(
       "Set in kalzit.toml. Change it there; it cannot be changed here.",
     );
     expect(field.getAttribute("aria-describedby")?.split(" ")).toContain(hint.id);
-    const free = within(await row("datasources.max_rows")).getByRole("spinbutton");
+    const free = within(await row("datasources.max_rows")).getByRole("textbox");
     expect(free.matches(":disabled")).toBe(false);
   });
 
   it("commits nothing from a locked value, so there is nothing to undo", async () => {
     const { user, server } = await openAdmin("/settings/datasources", { isServerAdmin: true });
     const timeout = within(await row("datasources.query_timeout_secs"));
-    const field = timeout.getByRole("spinbutton");
+    const field = timeout.getByRole("textbox");
     await user.click(field);
     await user.keyboard("45{Enter}");
     expect(sent(server, "PATCH")).toEqual([]);
@@ -219,7 +220,7 @@ describe("server settings rows", () => {
     expect(
       retention.getByText(/^Set by an environment variable \(KALZIT_\*\)\. Change it there/),
     ).toBeTruthy();
-    expect(retention.getByRole("spinbutton").matches(":disabled")).toBe(true);
+    expect(retention.getByRole("textbox").matches(":disabled")).toBe(true);
   });
 
   it("names a long choice in the select's title, so a cut value stays readable", async () => {
@@ -283,7 +284,7 @@ describe("server settings rows", () => {
     await screen.findByRole("heading", { level: 2, name: "Storage and retention" });
     const trash = within(await row("datasources.trash_retention_days"));
     expect(trash.getByText("Data source trash (days)")).toBeTruthy();
-    const days = trash.getByRole("spinbutton") as HTMLInputElement;
+    const days = trash.getByRole("textbox") as HTMLInputElement;
     expect(days.value).toBe("30");
     await user.clear(days);
     await user.type(days, "14{Enter}");
@@ -592,7 +593,7 @@ describe("server settings rows", () => {
     });
     await screen.findByRole("heading", { level: 2, name: "Data sources and targets" });
     const field = within(await row("datasources.max_rows")).getByRole(
-      "spinbutton",
+      "textbox",
     ) as HTMLInputElement;
     await user.clear(field);
     await user.type(field, "5000{Enter}");
@@ -611,7 +612,7 @@ describe("server settings rows", () => {
   it("does not save on the Enter that confirms an input method's candidate", async () => {
     const { user, server } = await openAdmin("/settings/datasources", { isServerAdmin: true });
     await screen.findByRole("heading", { level: 2, name: "Data sources and targets" });
-    const field = within(await row("datasources.max_rows")).getByRole("spinbutton");
+    const field = within(await row("datasources.max_rows")).getByRole("textbox");
     await user.clear(field);
     await user.type(field, "7");
     fireEvent.keyDown(field, { key: "Enter", isComposing: true });
@@ -859,5 +860,44 @@ describe("accent contrast", () => {
       expect(check?.darkLabel, hex).toBe(dark);
     }
     expect(checkAccent("red")).toBeNull();
+  });
+});
+
+describe("numbers in settings", () => {
+  it("reads numbers as the language writes them, with or without group separators", () => {
+    expect(numberText("en", 10_000)).toBe("10,000");
+    expect(numberText("de", 10_000)).toBe("10.000");
+    expect(parseNumber("en", "1,500")).toBe(1500);
+    expect(parseNumber("de", "1.500")).toBe(1500);
+    expect(parseNumber("de", "0,5")).toBe(0.5);
+    expect(parseNumber("en", " 2 000 ")).toBe(2000);
+    expect(parseNumber("en", "")).toBeUndefined();
+    expect(parseNumber("en", "12abc")).toBeUndefined();
+  });
+
+  it("shows a size in megabytes and keeps it in bytes", async () => {
+    const { user, admin } = await openAdmin("/settings/graph", { isServerAdmin: true });
+    const size = within(await row("graph.max_exploration_bytes"));
+    const field = size.getByRole("textbox") as HTMLInputElement;
+    expect(field.value).toBe("2");
+    expect(size.getByText("MB")).toBeTruthy();
+    const chars = within(await row("graph.max_note_chars")).getByRole(
+      "textbox",
+    ) as HTMLInputElement;
+    expect(chars.value).toBe("2,000");
+    await user.clear(field);
+    await user.type(field, "0.5{Enter}");
+    await waitFor(() =>
+      expect(admin.serverSettings.find((s) => s.key === "graph.max_exploration_bytes")?.value).toBe(
+        500_000,
+      ),
+    );
+    expect(field.value).toBe("0.5");
+    await user.clear(chars);
+    await user.type(chars, "1,500{Enter}");
+    await waitFor(() =>
+      expect(admin.serverSettings.find((s) => s.key === "graph.max_note_chars")?.value).toBe(1500),
+    );
+    expect(chars.value).toBe("1,500");
   });
 });

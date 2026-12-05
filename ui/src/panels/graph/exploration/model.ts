@@ -451,3 +451,17 @@ export function noteMatches(
   const value = keyValue(note.value);
   return value !== null && sameValue(node.properties[note.key], value);
 }
+
+/** The node a note is written on, by the label's key in the exploration (or the internal id). */
+export function noteNodeOf(
+  exploration: Pick<Exploration, "keys"> | null,
+  node: Pick<Node, "id" | "labels" | "properties"> & { caption: string },
+): { label: string; key?: string; value: KeyValue; caption: string } {
+  const label = node.labels[0] ?? "";
+  const key = exploration?.keys[label] ?? null;
+  const value = key === null ? null : keyValue(node.properties[key]);
+  if (key !== null && value !== null) {
+    return { label, key, value, caption: node.caption };
+  }
+  return { label, value: node.id, caption: node.caption };
+}
