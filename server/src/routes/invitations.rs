@@ -714,6 +714,8 @@ pub struct Found {
     pub token_hash: String,
     /// `sent`: the link went by mail, so whoever opens it reads that mailbox.
     pub delivery: String,
+    /// Who sent the invitation; empty when they were deleted since.
+    pub invited_by: Option<String>,
     org_name: String,
     team_name: Option<String>,
     invited_by_name: Option<String>,
@@ -735,7 +737,7 @@ async fn find(state: &AppState, info: &RequestInfo, token: &str) -> ApiResult<Fo
     let found: Option<Found> = if links::is_token(token) {
         sqlx::query_as(
             "SELECT i.id, i.org_id, i.email, i.role, i.team_id, i.expires_at, i.accepted_at, i.token_hash, \
-             i.delivery, i.role_permissions, o.name AS org_name, \
+             i.delivery, i.role_permissions, i.invited_by, o.name AS org_name, \
              t.name AS team_name, u.name AS invited_by_name FROM invitations i JOIN orgs o ON o.id = i.org_id AND o.deleted_at IS NULL \
              LEFT JOIN teams t ON t.id = i.team_id LEFT JOIN users u ON u.id = i.invited_by WHERE i.token_hash = $1",
         )
@@ -992,12 +994,17 @@ pub async fn redeem(
                 .fetch_one(&mut *tx)
                 .await?;
         if in_team == 0 {
-            sqlx::query("INSERT INTO team_members (team_id, user_id, role, created_at) VALUES ($1, $2, 'member', $3)")
-                .bind(team_id)
-                .bind(user_id)
-                .bind(now)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(
+                "INSERT INTO team_members (team_id, user_id, role, created_at, added_by, added_via) \
+                 VALUES ($1, $2, 'member', $3, $4, 'invitation')",
+            )
+            .bind(team_id)
+            .bind(user_id)
+            .bind(now)
+            .bind(&found.invited_by)
+            .execute(&mut *tx)
+            .await?;
+            crate::sso::mapping::release_team_row(&mut *tx, user_id, &found.org_id, team_id).await?;
             crate::sso::mapping::clear_hold(&mut *tx, user_id, &found.org_id, team_id).await?;
             return Ok(true);
         }

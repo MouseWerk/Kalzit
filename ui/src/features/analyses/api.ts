@@ -40,6 +40,12 @@ export interface AnalysisModel {
    * target declares its own; these are the ones of typed queries (docs/api/analyses.md).
    */
   parameters?: PatternParameter[] | undefined;
+  /**
+   * The explorer's steps, keys and view: the analysis is an exploration ("Erkundung",
+   * docs/api/explorations.md). Kept as the server sent it; the graph panel reads it
+   * (`panels/graph/exploration/model.ts`).
+   */
+  exploration?: Record<string, unknown> | undefined;
 }
 
 export interface AnalysisAccess {
@@ -74,6 +80,11 @@ export interface Analysis {
   openedAt: number | null;
   /** A search template's parameters (its own and its patterns'); empty for other analyses. */
   parameters: PatternParameter[];
+  /**
+   * What an exploration holds (nodes, steps, notes) as the server sent it; null for other
+   * analyses. Read through ./kind, kept out of this module, which the first page load carries.
+   */
+  exploration: Record<string, unknown> | null;
   /** Absent in list items. */
   model?: AnalysisModel | undefined;
 }
@@ -149,6 +160,9 @@ export function parseAnalysisModel(value: unknown): AnalysisModel {
   if (parameters.length > 0) {
     parsed.parameters = parameters;
   }
+  if (isRecord(model.exploration)) {
+    parsed.exploration = model.exploration;
+  }
   return parsed;
 }
 
@@ -194,6 +208,9 @@ export function modelBody(model: AnalysisModel): Record<string, unknown> {
   if (model.parameters !== undefined && model.parameters.length > 0) {
     body.parameters = model.parameters;
   }
+  if (model.exploration !== undefined) {
+    body.exploration = model.exploration;
+  }
   return body;
 }
 
@@ -237,6 +254,7 @@ function parseAnalysis(value: unknown): Analysis | null {
             isRecord(p) && typeof p.name === "string" && typeof p.type === "string",
         )
       : [],
+    exploration: isRecord(value.exploration) ? value.exploration : null,
     model: value.model === undefined ? undefined : parseAnalysisModel(value.model),
   };
 }
@@ -274,6 +292,8 @@ export interface AnalysisFilter {
   ownerTeamId?: string | undefined;
   /** Only search templates ("Suchvorlagen"). */
   templates?: boolean | undefined;
+  /** Only explorations ("Erkundungen"). */
+  explorations?: boolean | undefined;
   sort?: AnalysisSort | undefined;
   limit?: number | undefined;
   cursor?: string | undefined;
@@ -296,6 +316,7 @@ export async function fetchAnalyses(
   set("createdBy", filter.createdBy);
   set("ownerTeamId", filter.ownerTeamId);
   if (filter.templates === true) params.set("templates", "true");
+  if (filter.explorations === true) params.set("explorations", "true");
   set("sort", filter.sort);
   set("limit", filter.limit === undefined ? undefined : String(filter.limit));
   set("cursor", filter.cursor);
@@ -318,7 +339,7 @@ export async function fetchCounts(
   orgId: string,
   filter: Pick<
     AnalysisFilter,
-    "q" | "team" | "datasourceId" | "createdBy" | "ownerTeamId" | "templates"
+    "q" | "team" | "datasourceId" | "createdBy" | "ownerTeamId" | "templates" | "explorations"
   >,
   signal?: AbortSignal,
 ): Promise<AnalysisCounts> {

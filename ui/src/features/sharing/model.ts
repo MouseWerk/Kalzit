@@ -116,8 +116,16 @@ export function bytesText(bytes: number, language: string): string {
 }
 
 /** The page a visitor opens for a public link or public snapshot. */
-export function publicUrl(kind: "link" | "snapshot", token: string): string {
-  const path = kind === "link" ? "/public/dashboards/" : "/public/snapshots/";
+export function publicUrl(
+  kind: "link" | "snapshot" | "explorationLink" | "explorationSnapshot",
+  token: string,
+): string {
+  const path = {
+    link: "/public/dashboards/",
+    snapshot: "/public/snapshots/",
+    explorationLink: "/public/explorations/",
+    explorationSnapshot: "/public/exploration-snapshots/",
+  }[kind];
   return new URL(withBase(`${path}${encodeURIComponent(token)}`), window.location.origin).href;
 }
 
@@ -148,6 +156,7 @@ const REASON_TEXT: Record<SuspendedReason, MessageKey> = {
   creatorRemoved: "sharing.suspended.creatorRemoved",
   creatorRights: "sharing.suspended.creatorRights",
   dashboardTrashed: "sharing.suspended.dashboardTrashed",
+  explorationTrashed: "sharing.suspended.explorationTrashed",
 };
 
 /** Why a link or public snapshot is suspended, for its creator and the admins. */
@@ -160,13 +169,35 @@ export function suspendedText(t: Translate, reason: SuspendedReason | undefined)
  * may not read the dashboard (a snapshot's title is the dashboard's by default).
  */
 export function shareName(t: Translate, share: Share): string {
-  if (share.kind === "snapshot") return share.snapshot.title ?? t("sharing.list.hiddenSnapshot");
-  return share.link.dashboardTitle ?? t("sharing.list.hiddenDashboard");
+  switch (share.kind) {
+    case "snapshot":
+      return share.snapshot.title ?? t("sharing.list.hiddenSnapshot");
+    case "link":
+      return share.link.dashboardTitle ?? t("sharing.list.hiddenDashboard");
+    case "explorationSnapshot":
+      return share.snapshot.analysisTitle === undefined
+        ? t("sharing.list.hiddenSnapshot")
+        : share.snapshot.title;
+    case "explorationLink":
+      return share.link.analysisTitle ?? t("sharing.list.hiddenExploration");
+  }
 }
 
 export function kindText(t: Translate, share: Share): string {
-  if (share.kind === "link") return t("sharing.kind.link");
-  return t(share.snapshot.public ? "sharing.kind.snapshotPublic" : "sharing.kind.snapshotOrg");
+  switch (share.kind) {
+    case "link":
+      return t("sharing.kind.link");
+    case "snapshot":
+      return t(share.snapshot.public ? "sharing.kind.snapshotPublic" : "sharing.kind.snapshotOrg");
+    case "explorationLink":
+      return t("sharing.kind.explorationLink");
+    case "explorationSnapshot":
+      return t(
+        share.snapshot.public
+          ? "sharing.kind.explorationSnapshotPublic"
+          : "sharing.kind.explorationSnapshotOrg",
+      );
+  }
 }
 
 /** A fixed variable value as text; several values are joined by commas. */

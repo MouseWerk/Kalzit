@@ -949,9 +949,20 @@ impl Fields<'_> {
         let mut dropped = BTreeSet::new();
         let mut unknown = BTreeSet::new();
         for o in raw {
+            // A legend click in Grafana writes this override; it is how the panel was last looked
+            // at, not a setting of it (GI-28).
+            if o.pointer("/__systemRef").and_then(Value::as_str) == Some("hideSeriesFrom") {
+                continue;
+            }
             let matcher = o.get("matcher").cloned().unwrap_or(Value::Null);
             let id = text(&matcher, "id").unwrap_or_default();
             let options = matcher.get("options").cloned().unwrap_or(Value::Null);
+            // `byNames` in the exclude form matches every field but the names; Kalzit has no
+            // matcher for that.
+            if id == "byNames" && text(&options, "mode").as_deref() == Some("exclude") {
+                dropped.insert("byNames (exclude)".to_string());
+                continue;
+            }
             // Without control characters; names longer than Kalzit keeps are left out below.
             let name_of = |n: &str| truncate(renamed.get(n).map_or(n, String::as_str), MAX_TEXT_CHARS + 1);
             let matchers: Vec<Value> = match id.as_str() {

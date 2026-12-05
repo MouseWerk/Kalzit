@@ -826,6 +826,8 @@ export interface Setting {
   source: SettingSource;
   /** False: set in the environment or kalzit.toml, or never changeable in the UI. */
   editable: boolean;
+  /** A whole number, also while an organization's value inherits the server's. */
+  integer?: boolean;
   /** The stored version an update must name; 0 when never saved. */
   version: number;
   /** English, from the server; shown only for a key this UI has no texts for (catalog.ts). */
@@ -841,6 +843,7 @@ export const isSetting = shape<Setting>({
   default: isAny,
   source: oneOf(...SETTING_SOURCES),
   editable: isBoolean,
+  integer: (value) => value === undefined || isBoolean(value),
   version: isNumber,
   description: isString,
   updatedAt: nullable(isNumber),

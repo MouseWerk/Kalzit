@@ -57,6 +57,8 @@ pub struct SettingView {
     /// False when the value comes from the environment or `kalzit.toml`, or the setting is never
     /// changed in the UI (network, TLS, sessions).
     editable: bool,
+    /// A whole number, also when an organization's value inherits the server's.
+    integer: bool,
     /// The stored version an update must name; 0 when it was never saved.
     version: i64,
     description: &'static str,
@@ -69,6 +71,7 @@ fn view(def: &'static SettingDef, e: Effective) -> SettingView {
         key: def.key,
         scope: def.scope,
         editable: settings::editable(def, &e),
+        integer: settings::integer(def),
         default: (def.default)(),
         value: e.value,
         source: e.source,
