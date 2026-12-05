@@ -3,11 +3,13 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { type FormEvent, useDeferredValue, useId, useState } from "react";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
+import { Card } from "../../../components/Card";
 import { Field, Input } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
 import { List, Row } from "../../../components/List";
 import { Notice as KitNotice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
+import { ToolbarMenu } from "../../../components/ToolbarMenu";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { errorReason, reasonText } from "../../datasources/reasons";
 import {
@@ -91,6 +93,7 @@ export function TeamPage({
   const notice = useNotice();
   const [renaming, setRenaming] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [changingRoles, setChangingRoles] = useState(false);
   const [removing, setRemoving] = useState<TeamMember | null>(null);
   const rows = members.items ?? [];
   const keys = useRowKeys(rows.length);
@@ -192,31 +195,54 @@ export function TeamPage({
       allowed={allowedWhen(access, canRead)}
       actions={
         canRename && team.data !== undefined ? (
-          <Button onClick={() => setRenaming(true)}>{t("admin.teams.rename")}</Button>
+          <ToolbarMenu
+            label={t("admin.teams.moreActions")}
+            icon="more"
+            entries={[
+              { key: "rename", label: t("admin.teams.rename"), onSelect: () => setRenaming(true) },
+            ]}
+          />
         ) : undefined
       }
     >
-      <Notice notice={notice.notice} onDismiss={notice.clear} />
+      {changingRoles ? null : <Notice notice={notice.notice} onDismiss={notice.clear} />}
       {team.data === undefined ? (
         <LoadState error={team.error} onRetry={() => void team.refetch()} />
       ) : (
         <>
-          <div className="admin-subsection">
-            <div className="admin-subsection__header">
-              <h3>{t("admin.teams.members")}</h3>
-              {canManageMembers ? (
-                <Button onClick={() => setAdding(true)}>{t("admin.teams.addMember")}</Button>
-              ) : null}
-            </div>
+          <Card
+            title={t("admin.teams.members")}
+            headerEnd={
+              canManageMembers ? (
+                <Button
+                  aria-label={t("admin.teams.addMemberNamed")}
+                  onClick={() => setAdding(true)}
+                >
+                  {t("admin.teams.addMember")}
+                </Button>
+              ) : null
+            }
+          >
             {!holdsTeamRoles && (access.has("teams:members") || isMaintainer) ? (
-              <p className="admin-section__lead">{t("admin.teams.rolesAboveYou")}</p>
+              <div className="admin-card__body">
+                <p className="admin-section__lead">{t("admin.teams.rolesAboveYou")}</p>
+              </div>
             ) : null}
             {!seesMembers ? (
-              <p className="admin-empty">{t("admin.read.namesHint")}</p>
+              <div className="admin-card__body">
+                <p className="admin-empty">{t("admin.read.namesHint")}</p>
+              </div>
             ) : members.items === undefined ? (
-              <LoadState error={members.query.error} onRetry={() => void members.query.refetch()} />
+              <div className="admin-card__body">
+                <LoadState
+                  error={members.query.error}
+                  onRetry={() => void members.query.refetch()}
+                />
+              </div>
             ) : rows.length === 0 ? (
-              <p className="admin-empty">{t("admin.teams.noMembers")}</p>
+              <div className="admin-card__body">
+                <p className="admin-empty">{t("admin.teams.noMembers")}</p>
+              </div>
             ) : (
               <List label={t("admin.teams.members")} {...keys.listProps}>
                 {rows.map((member, index) => (
@@ -269,71 +295,98 @@ export function TeamPage({
               </List>
             )}
             {members.hasMore ? (
-              <Button onClick={members.loadMore}>{t("admin.common.showMore")}</Button>
-            ) : null}
-          </div>
-
-          <fieldset className="admin-subsection admin-fieldset">
-            <legend>
-              <h3>{t("admin.teams.roles")}</h3>
-            </legend>
-            <p className="admin-section__lead">
-              {t("admin.teams.rolesLead", { count: MAX_TEAM_ROLES })}
-            </p>
-            {roles.data === undefined || !canSetRoles ? (
-              <ul className="admin-tags">
-                {assigned.map((role) => (
-                  <li key={role} className="admin-badge">
-                    {roleLabel(t, role, undefined)}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="admin-checks">
-                {offeredRoles.map((role) => {
-                  const checked = assigned.includes(role.id);
-                  // Giving and taking a team role both need holding its permissions. A role
-                  // that stays changes nothing, so a stronger role an admin gave does not block
-                  // the others (docs/api/access.md, Teams; board Access084, D13).
-                  const held = holdsRole(access, role.id, roles.data);
-                  const blocked = !held || (!checked && full);
-                  return (
-                    <label key={role.id} className="admin-check">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={blocked}
-                        aria-disabled={changeRoles.isPending}
-                        onChange={() => {
-                          if (changeRoles.isPending) {
-                            return;
-                          }
-                          changeRoles.mutate({
-                            next: checked
-                              ? assigned.filter((id) => id !== role.id)
-                              : [...assigned, role.id],
-                            previous: assigned,
-                            undo: false,
-                          });
-                        }}
-                      />
-                      <span>{roleLabel(t, role.id, roles.data)}</span>
-                    </label>
-                  );
-                })}
+              <div className="admin-card__body">
+                <Button onClick={members.loadMore}>{t("admin.common.showMore")}</Button>
               </div>
-            )}
-          </fieldset>
+            ) : null}
+          </Card>
 
-          <TeamGroupsCard
-            orgId={orgId}
-            teamId={teamId}
-            teamName={team.data.name}
-            canWrite={canWrite}
-            notice={notice}
-          />
+          <div className="admin-card-pair">
+            <Card
+              title={t("admin.teams.roles")}
+              headerEnd={
+                canSetRoles && roles.data !== undefined ? (
+                  <Button
+                    aria-label={t("admin.teams.changeRolesNamed")}
+                    onClick={() => setChangingRoles(true)}
+                  >
+                    {t("admin.teams.changeRoles")}
+                  </Button>
+                ) : null
+              }
+            >
+              <div className="admin-card__body">
+                {assigned.length === 0 ? (
+                  <p className="admin-empty">{t("admin.teams.noRoles")}</p>
+                ) : (
+                  <ul className="admin-tags" aria-label={t("admin.teams.roles")}>
+                    {assigned.map((role) => (
+                      <li key={role} className="admin-badge">
+                        {roleLabel(t, role, roles.data)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="admin-section__lead">
+                  {t("admin.teams.rolesLead", { count: MAX_TEAM_ROLES })}
+                </p>
+              </div>
+            </Card>
+            <TeamGroupsCard
+              orgId={orgId}
+              teamId={teamId}
+              teamName={team.data.name}
+              canWrite={canWrite}
+              notice={notice}
+            />
+          </div>
         </>
       )}
+      {changingRoles && roles.data !== undefined ? (
+        <Dialog
+          open
+          title={t("admin.teams.changeRolesTitle", { name: team.data?.name ?? "" })}
+          onClose={() => setChangingRoles(false)}
+        >
+          <Notice notice={notice.notice} onDismiss={notice.clear} />
+          <fieldset className="admin-fieldset">
+            <legend>{t("admin.teams.roles")}</legend>
+            <div className="admin-checks">
+              {offeredRoles.map((role) => {
+                const checked = assigned.includes(role.id);
+                // Giving and taking a team role both need holding its permissions. A role
+                // that stays changes nothing, so a stronger role an admin gave does not block
+                // the others (docs/api/access.md, Teams; board Access084, D13).
+                const held = holdsRole(access, role.id, roles.data);
+                const blocked = !held || (!checked && full);
+                return (
+                  <label key={role.id} className="admin-check">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={blocked}
+                      aria-disabled={changeRoles.isPending}
+                      onChange={() => {
+                        if (changeRoles.isPending) {
+                          return;
+                        }
+                        changeRoles.mutate({
+                          next: checked
+                            ? assigned.filter((id) => id !== role.id)
+                            : [...assigned, role.id],
+                          previous: assigned,
+                          undo: false,
+                        });
+                      }}
+                    />
+                    <span>{roleLabel(t, role.id, roles.data)}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        </Dialog>
+      ) : null}
       {renaming && team.data !== undefined ? (
         <NameDialog
           open
