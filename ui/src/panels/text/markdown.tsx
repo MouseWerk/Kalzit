@@ -56,10 +56,22 @@ export function interpolate(text: string, variables: Readonly<Record<string, str
 
 // Every part has an upper length, so a long run of "[", "*" or "`" without a closing mark costs
 // a bounded scan per position instead of one to the end of the text: parsing stays linear. A
-// backslash before ASCII punctuation keeps that character as text (`\*`, `\[`, `\#`), as in
-// CommonMark.
+// backslash keeps a mark as text only before the marks themselves (`\*`, `\_`, `` \` ``, `\[`,
+// `\]`) and before a backslash that precedes one (`\\*`), so other backslashes stay as typed:
+// `C:\Users\me\.ssh`, `\\server\share`, `\$name`.
 const INLINE =
-  /(`{1,10})([\s\S]{0,2000}?)\1|\*\*([^*]{1,500})\*\*|__([^_]{1,500})__|\*([^*\s][^*]{0,499})\*|_([^_\s][^_]{0,499})_|\[([^\]]{1,500})\]\(((?:[^()\s]|\([^()\s]{0,200}\)){1,2000})\)|\\([!-/:-@[-`{-~])/;
+  /(`{1,10})([\s\S]{0,2000}?)\1|\*\*([^*]{1,500})\*\*|__([^_]{1,500})__|\*([^*\s][^*]{0,499})\*|_([^_\s][^_]{0,499})_|\[([^\]]{1,500})\]\(((?:[^()\s]|\([^()\s]{0,200}\)){1,2000})\)|\\([*_`[\]]|\\(?=[\\*_`[\]]))/;
+
+/**
+ * A line of a paragraph with the escape of a mark that would start a block taken off: `\#`,
+ * `\>`, `\-`, `\+` at its start and `\.` or `\)` after leading digits (`\\#` keeps one
+ * backslash).
+ */
+function lineStart(line: string): string {
+  return line
+    .replace(/^(\s*)\\(\\?)([#>+-])/, "$1$2$3")
+    .replace(/^(\s*\d+)\\(\\?)([.)])/, "$1$2$3");
+}
 
 /** Inline Markdown: code, strong, emphasis, links and escapes; the rest is text. */
 export function inline(
@@ -250,12 +262,12 @@ export function markdown(
       (lines[i] as string).trim() !== "" &&
       !/^\s*(#{1,6}\s|```|~~~|>|[-*+]\s|\d+[.)]\s)/.test(lines[i] as string)
     ) {
-      paragraph.push((lines[i] as string).trim());
+      paragraph.push(lineStart((lines[i] as string).trim()));
       i++;
     }
     if (paragraph.length === 0) {
       // A line no block takes (such as a lone "|"): shown as text so nothing is lost.
-      paragraph.push(line.trim());
+      paragraph.push(lineStart(line.trim()));
       i++;
     }
     blocks.push(<p key={key()}>{text(paragraph.join(" "))}</p>);

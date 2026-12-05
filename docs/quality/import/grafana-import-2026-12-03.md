@@ -662,6 +662,18 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   `${x:identifier}`.
 - Status: fixed in PR #503 (unit tests for `]]` escapes and apostrophes inside brackets).
 
+## Review findings of PR #503
+
+**F4** (minor) PDF reports print a text panel's Markdown as it is written
+- Where: `server/src/reports/gather.rs:263` (the text panel's content taken as it is),
+  `server/src/reports/pdf.rs:623` (`Body::Text`, only a leading `#` is read).
+- Problem: imported text panels are now Markdown (GI-40) with escapes such as `\*` and marks such
+  as `**bold**` and `[label](address)`; the report's PDF shows those characters instead of the
+  formatting the panel shows in the UI.
+- Proposed fix: read the panel's Markdown in the PDF renderer (headings, emphasis, code, lists,
+  links as their label, escapes), as the UI does.
+- Status: not fixed; outside the import, moved to 0.8.5 (report renderer).
+
 ## Decisions checked
 
 The follow-up import PR checked D1 to D7 against the code: D1 `grafana/v2.rs` converts v2 and

@@ -735,6 +735,23 @@ describe("text panel", () => {
     expect(container.textContent).toBe("# not a heading1. not a list *a* [x](/y) \\* a\\b");
   });
 
+  it("leaves every other backslash as typed and still fills in variables after one", () => {
+    const paths = String.raw`C:\Users\me\.ssh \\server\share C:\$Recycle.Bin \(a\) a\\\*b \$name`;
+    const { container } = render(
+      <div>
+        {markdown(`${paths}\n\n${String.raw`\\# one backslash,`}\n${String.raw`1\\. too`}`, {
+          name: "Nord",
+        })}
+      </div>,
+    );
+    expect(container.querySelector("h3")).toBeNull();
+    expect(container.querySelector("em")).toBeNull();
+    expect([...container.querySelectorAll("p")].map((p) => p.textContent)).toEqual([
+      String.raw`C:\Users\me\.ssh \\server\share C:\$Recycle.Bin \(a\) a\*b \Nord`,
+      String.raw`\# one backslash, 1\. too`,
+    ]);
+  });
+
   it("parses long runs of unclosed marks in linear time", () => {
     const start = performance.now();
     const { container } = render(

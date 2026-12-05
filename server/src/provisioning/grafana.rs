@@ -928,42 +928,35 @@ fn starts_select_item(lhs: &str) -> bool {
 }
 
 /// `sql` without the comments and white space at its end: `select /* note */` and
-/// `a, -- note` followed by a line break end in `select` and `a,`.
+/// `a, -- note` followed by a line break end in `select` and `a,`. One pass from the start, so
+/// quotes, brackets and block comments hide a `--` (`/* a -- b */ x` ends in `x`).
 fn without_trailing_comments(sql: &str) -> &str {
-    let mut s = sql.trim_end();
-    loop {
-        if let Some(open) = s.strip_suffix("*/").and_then(|b| b.rfind("/*")) {
-            s = s[..open].trim_end();
-            continue;
-        }
-        // A `--` outside quotes and brackets on the last line starts a comment to its end.
-        let line_start = s.rfind('\n').map_or(0, |p| p + 1);
-        let mut quote: Option<u8> = None;
-        let mut comment = None;
-        let line = &s.as_bytes()[line_start..];
-        let mut k = 0;
-        while k < line.len() {
-            let c = line[k];
-            match quote {
-                Some(q) if c == q => quote = None,
-                Some(_) => {}
-                None => match c {
-                    b'\'' | b'"' => quote = Some(c),
-                    b'[' => quote = Some(b']'),
-                    b'-' if line.get(k + 1) == Some(&b'-') => {
-                        comment = Some(line_start + k);
-                        break;
-                    }
-                    _ => {}
-                },
+    let bytes = sql.as_bytes();
+    // The end of the last character outside comments that is not white space.
+    let mut end = 0;
+    let mut k = 0;
+    while k < bytes.len() {
+        match bytes[k] {
+            b'-' if bytes.get(k + 1) == Some(&b'-') => {
+                k = sql[k..].find('\n').map_or(bytes.len(), |p| k + p + 1);
             }
-            k += 1;
-        }
-        match comment {
-            Some(at) => s = s[..at].trim_end(),
-            None => return s,
+            b'/' if bytes.get(k + 1) == Some(&b'*') => {
+                k = sql[k + 2..].find("*/").map_or(bytes.len(), |p| k + 2 + p + 2);
+            }
+            q @ (b'\'' | b'"' | b'[') => {
+                let close = if q == b'[' { b']' } else { q };
+                k = bytes[k + 1..].iter().position(|&c| c == close).map_or(bytes.len(), |p| k + 1 + p + 1);
+                end = k;
+            }
+            c => {
+                k += 1;
+                if !c.is_ascii_whitespace() {
+                    end = k;
+                }
+            }
         }
     }
+    &sql[..end]
 }
 
 /// Macros of PromQL and LogQL that Kalzit expands.
@@ -5863,6 +5856,9 @@ mod tests {
             "SELECT a, -- note\n label = $channel FROM t",
             "SELECT a, /* x */ -- y\n /* z */ label /* w */ = $channel FROM t",
             "SELECT a, 'x--y' AS b, label = $channel FROM t",
+            "SELECT /* a -- b */ x, label = $channel FROM t",
+            "SELECT /* a\n -- b */ x, label = $channel FROM t",
+            "SELECT [a--b], label = $channel FROM t",
             "SELECT DISTINCT label = $channel FROM t",
             "SELECT TOP 10 label = $channel FROM t",
             "SELECT TOP (5) PERCENT WITH TIES [label] = $channel FROM t",

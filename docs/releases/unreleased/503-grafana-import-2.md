@@ -17,7 +17,9 @@
 - On the command line: `--list-sources` shows the data sources a file names and the Kalzit
   source proposed for each, `--map` takes a Kalzit data source by name too, `--input` sets a
   constant, and `--replace-version` stops the import when the dashboard was saved since.
-- Text panels keep a character after a backslash as text (`\*`, `\#`, `\[`), as Markdown does.
+- Text panels show a Markdown mark after a backslash as text: `\*`, `\_`, `` \` ``, `\[`, `\]`,
+  and `\#`, `\>`, `\-`, `\+` or `1\.` at the start of a line. Every other backslash stays as
+  typed, such as in `C:\Users`.
 
 ## Fixed
 
