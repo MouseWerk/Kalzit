@@ -152,7 +152,8 @@ describe("teams", () => {
     ).toBeTruthy();
     const list = await screen.findByRole("list", { name: "Members" });
     const all = within(list).getAllByRole("listitem").length;
-    expect(screen.getByText(new RegExp(`members, ${all} shown$`))).toBeTruthy();
+    expect(all).toBe(1);
+    expect(screen.getByText("1 member, 1 shown")).toBeTruthy();
     await user.type(screen.getByRole("searchbox", { name: "Search members" }), "zzz-nobody");
     expect(await screen.findByText("No member matches the search.")).toBeTruthy();
     const roles = screen.getByRole("list", { name: "Team roles" });
@@ -305,6 +306,29 @@ describe("teams", () => {
     expect(
       await screen.findByText(
         "You can give and take roles whose permissions you hold yourself: Auditor. “Editor” was given by an admin; only someone who holds its permissions can change it.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("names several roles an admin gave in the plural", async () => {
+    await openAdmin("/admin/teams/t1", {
+      permissions: ["teams:read", "users:read", "roles:read", "audit:read"],
+      setup: (state) => {
+        const team = state.teams[0];
+        if (team === undefined) return;
+        team.roles = ["editor", "admin"];
+        team.members.push({
+          userId: "u1",
+          email: "ada@example.com",
+          name: "Ada Lovelace",
+          role: "maintainer",
+          addedAt: 0,
+        });
+      },
+    });
+    expect(
+      await screen.findByText(
+        /“Admin”, “Editor” were given by an admin; only someone who holds their permissions can change them\.$|“Editor”, “Admin” were given by an admin; only someone who holds their permissions can change them\.$/,
       ),
     ).toBeTruthy();
   });

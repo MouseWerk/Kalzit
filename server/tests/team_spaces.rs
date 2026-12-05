@@ -1099,6 +1099,14 @@ async fn the_team_answer_names_the_space_the_caller_may_open(t: TestApp) {
     t.grant_team(&s.b, "folder", &s.space_a, "view").await;
     let r = t.get(&format!("~/teams/{}", s.a), &s.bert).await;
     assert_eq!(space_of(&r), s.space_a.as_str(), "{}", r.body);
+    // A team-only dashboard in the space counts only for those who see it: Anna's team, not Bert.
+    let only = t.dashboard("Nur Netz", Some(&s.space_a), &s.anna).await;
+    let r = t.set_owner("dashboards", &only, Some(&s.a), "team", &s.anna).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = t.get(&format!("~/teams/{}", s.a), &s.anna).await;
+    assert_eq!(r.body["spaceDashboards"], 3, "{}", r.body);
+    let r = t.get(&format!("~/teams/{}", s.a), &s.bert).await;
+    assert_eq!(r.body["spaceDashboards"], 2, "{}", r.body);
     // A space in the trash is not offered.
     let r = t.delete(&format!("~/folders/{}", s.space_a), &s.anna).await;
     assert!(r.status.is_success(), "{}", r.body);

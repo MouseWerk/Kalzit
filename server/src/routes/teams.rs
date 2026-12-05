@@ -91,11 +91,17 @@ impl Spaces {
         if first.is_empty() {
             return Ok(Self(std::collections::HashMap::new()));
         }
-        // Dashboards per folder, counted once for every space offered.
-        let counts: Vec<(Option<String>, i64)> = sqlx::query_as(
-            "SELECT folder_id, COUNT(*) FROM dashboards WHERE org_id = $1 AND deleted_at IS NULL GROUP BY folder_id",
-        )
+        // The dashboards the caller sees per folder (team-only ones and grants by the rule of
+        // `authz::check_resource`), counted once for every space offered.
+        let counts: Vec<(Option<String>, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "{} SELECT d.folder_id, COUNT(*) FROM dashboards d WHERE d.org_id = $1 AND d.deleted_at IS NULL              AND {} GROUP BY d.folder_id",
+            crate::folders::VISIBILITY_CTE,
+            crate::folders::dashboard_visible("d")
+        )))
         .bind(&ctx.org_id)
+        .bind(&ctx.user.id)
+        .bind(&ctx.role)
+        .bind(crate::folders::sees_every_folder(ctx))
         .fetch_all(&mut *conn)
         .await?;
         let per_folder: std::collections::HashMap<String, i64> =

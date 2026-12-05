@@ -181,12 +181,39 @@
   .admin-section__actions {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-2);
   }
 
   .admin-subsection {
     display: grid;
     gap: var(--space-3);
+  }
+
+  /* Controls at the end of a card's title line: side by side, the search compact. */
+  .admin-card__tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+
+  .admin-card__search {
+    inline-size: var(--size-field);
+  }
+
+  /* On a phone the button stays on the title's line and the search takes the next one. */
+  @media (max-width: 48rem) {
+    .admin-card__tools {
+      display: contents;
+    }
+
+    .admin-card__search {
+      order: 1;
+      flex-basis: 100%;
+      inline-size: 100%;
+    }
   }
 
   /* Text and controls straight in a card with a title line and rows (board Access084, frame 11). */
