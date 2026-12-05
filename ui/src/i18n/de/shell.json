@@ -95,6 +95,7 @@
   "shell.org.allCurrent": "Geöffnet",
   "shell.org.open": "Öffnen",
   "shell.org.openNamed": "{name} öffnen",
+  "shell.org.allMore": "Mehr anzeigen",
   "shell.org.allDetails": "Organisationen in der Verwaltung",
   "shell.serverAdmin.region": "Hinweis zum Server-Admin-Zugriff",
   "shell.serverAdmin.text": "Du arbeitest als Server-Admin in {name}, ohne Mitglied zu sein. Deine Änderungen stehen im Audit-Log der Organisation.",

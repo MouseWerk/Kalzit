@@ -1,12 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useEffect, useState } from "react";
 import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { Field, Input } from "../components/Field";
 import { List, Row } from "../components/List";
 import { adminKeys, listOrgs, MAX_PAGE_SIZE } from "../features/admin/api";
+import { usePagedList } from "../features/admin/components/lists";
 import { useI18n } from "../i18n/i18n";
+import { SERVER_ADMIN_BAND } from "./serverAdminBandSource";
 
 /**
  * "All organizations…" for server admins (board Access084, frame 6): a search over every
@@ -25,12 +26,21 @@ export function AllOrgsDialog({ currentId, memberOf, onClose, onOpen }: AllOrgsD
   const [search, setSearch] = useState("");
   // The server searches the names, so every organization is found, not only a first page.
   const q = useDeferredValue(search.trim());
-  const orgs = useQuery({
-    queryKey: [...adminKeys.orgs, "all", q],
-    queryFn: () => listOrgs(undefined, MAX_PAGE_SIZE, q),
-    placeholderData: (previous) => previous,
-  });
-  const shown = orgs.data?.items ?? [];
+  // Page by page: beyond the first 200 matches "Show more" loads the next ones.
+  const orgs = usePagedList(
+    [...adminKeys.orgs, "all", q],
+    (cursor) => listOrgs(cursor, MAX_PAGE_SIZE, q),
+    true,
+    true,
+  );
+  // Opening an organization without a membership shows the server-admin band above the page;
+  // loading it now keeps the page from moving down after the switch.
+  useEffect(() => {
+    if (SERVER_ADMIN_BAND.loaded === undefined) {
+      void SERVER_ADMIN_BAND.load().catch(() => undefined);
+    }
+  }, []);
+  const shown = orgs.items ?? [];
   return (
     <Dialog title={t("shell.org.allTitle")} onClose={onClose} size="medium">
       <Field label={t("shell.org.allSearchLabel")}>
@@ -42,16 +52,19 @@ export function AllOrgsDialog({ currentId, memberOf, onClose, onOpen }: AllOrgsD
           onChange={(event) => setSearch(event.target.value)}
         />
       </Field>
-      {orgs.isError ? (
+      {orgs.query.isError ? (
         <p role="alert">{t("errors.internal")}</p>
-      ) : orgs.data === undefined ? (
+      ) : orgs.firstPage === undefined ? (
         <p className="loading" role="status">
           {t("common.loading")}
         </p>
       ) : (
         <>
           <p role="status">
-            {t("shell.org.allCount", { shown: orgs.data.matched, total: orgs.data.total })}
+            {t("shell.org.allCount", {
+              shown: orgs.firstPage.matched,
+              total: orgs.firstPage.total,
+            })}
           </p>
           <List label={t("shell.org.allTitle")}>
             {shown.map((org) => {
@@ -80,6 +93,18 @@ export function AllOrgsDialog({ currentId, memberOf, onClose, onOpen }: AllOrgsD
               );
             })}
           </List>
+          {orgs.hasMore ? (
+            <Button
+              aria-disabled={orgs.loadingMore}
+              onClick={() => {
+                if (!orgs.loadingMore) {
+                  orgs.loadMore();
+                }
+              }}
+            >
+              {t("shell.org.allMore")}
+            </Button>
+          ) : null}
         </>
       )}
       <p>
