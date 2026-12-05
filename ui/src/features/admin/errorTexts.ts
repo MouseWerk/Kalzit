@@ -28,6 +28,9 @@ export const ADD_MEMBER_ERRORS: ErrorTexts = {
 export const TEAM_ERRORS: ErrorTexts = {
   "conflict:name": "admin.teams.nameTaken",
   "validation:roles": "admin.teams.rolesInvalid",
+  "reason:teams.contact_email_invalid": "admin.teams.settings.contactEmailInvalid",
+  "reason:teams.time_zone_invalid": "admin.teams.settings.timeZoneInvalid",
+  "reason:teams.start_dashboard_unknown": "admin.teams.settings.startDashboardUnknown",
   forbidden: "admin.teams.rolesExceedYou",
 };
 

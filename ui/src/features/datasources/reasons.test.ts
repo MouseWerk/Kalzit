@@ -26,12 +26,13 @@ function documentedReasons(): Map<string, Set<string>> {
     const doc = readFileSync(resolve(import.meta.dirname, "../../../../docs/api", file), "utf8");
     readReasons(doc, reasons, heading);
   }
-  // Refusals of other areas that reach every save of a dashboard, data source, rule or role (and
-  // a full quota every create), so the shared lookup has their texts; the rest of those areas'
-  // reasons load with their pages.
+  // Refusals of other areas that reach every save of a dashboard, exploration, data source, rule
+  // or role (and a full quota every create), so the shared lookup has their texts; the rest of
+  // those areas' reasons load with their pages.
   for (const [file, reason] of [
     ["sharing.md", "sharing.public_links_active"],
     ["provisioning.md", "provisioning.read_only"],
+    ["explorations.md", "exploration.public_links_active"],
     ["access.md", "orgs.quota_full"],
   ] as const) {
     const doc = readFileSync(resolve(import.meta.dirname, "../../../../docs/api", file), "utf8");

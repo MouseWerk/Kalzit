@@ -130,6 +130,8 @@ mod tests {
         "passkey_sign_in",
         // Members joining and leaving organizations (docs/api/access.md).
         "members",
+        // A team's settings (docs/api/access.md, "Teams").
+        "teams",
         // Server admins in every organization (docs/api/access.md).
         "server_admin",
         // Deleting organizations and their quotas (docs/api/access.md, "Deleting an organization"
@@ -158,6 +160,8 @@ mod tests {
         "sharing",
         // Provisioning sets (docs/api/provisioning.md).
         "provisioning",
+        // Explorations and their notes (docs/api/explorations.md).
+        "exploration",
     ];
 
     /// Literals in these namespaces that are not reasons: audit actions and secret store files.
@@ -167,6 +171,23 @@ mod tests {
         "graph.max_filters",
         "graph.max_time_bins",
         "graph.min_play_step_ms",
+        // Settings keys and audit actions of explorations.
+        "graph.max_explorations",
+        "graph.max_exploration_steps",
+        "graph.max_exploration_bytes",
+        "graph.max_notes",
+        "graph.max_note_chars",
+        "exploration.note_created",
+        "exploration.note_deleted",
+        "exploration.note_updated",
+        "exploration.notes_copied",
+        "exploration.snapshot_created",
+        "exploration.snapshot_deleted",
+        "exploration.public_link_created",
+        "exploration.public_link_expiry_changed",
+        "exploration.public_link_revoked",
+        "exploration.snapshot_expiry_changed",
+        "exploration.snapshot_revoked",
         // Report settings keys.
         "reports.allow_external_recipients",
         "reports.enabled",
@@ -460,6 +481,7 @@ mod tests {
             "reports.md",
             "sharing.md",
             "map.md",
+            "explorations.md",
         ] {
             let doc = std::fs::read_to_string(root.join("../docs/api").join(file)).unwrap().replace("\r\n", "\n");
             docs.extend(reasons_in_docs(&doc));

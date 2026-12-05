@@ -723,12 +723,80 @@ describe("text panel", () => {
     expect(container.textContent).toContain("Hallo [Login](https://evil.example), see docs and x");
   });
 
+  it("keeps backslash-escaped marks as text", () => {
+    const { container } = render(
+      <div>{markdown("\\# not a heading\n\n1\\. not a list \\*a\\* \\[x\\](/y) `\\*` a\\b")}</div>,
+    );
+    expect(container.querySelector("h3")).toBeNull();
+    expect(container.querySelector("ol")).toBeNull();
+    expect(container.querySelector("em")).toBeNull();
+    expect(container.querySelector("a")).toBeNull();
+    expect(container.querySelector("code")?.textContent).toBe("\\*");
+    expect(container.textContent).toBe("# not a heading1. not a list *a* [x](/y) \\* a\\b");
+  });
+
+  it("leaves every other backslash as typed and still fills in variables after one", () => {
+    const paths = String.raw`C:\Users\me\.ssh \\server\share C:\$Recycle.Bin \(a\) a\\\*b \$name`;
+    const { container } = render(
+      <div>
+        {markdown(`${paths}\n\n${String.raw`\\# one backslash,`}\n${String.raw`1\\. too`}`, {
+          name: "Nord",
+        })}
+      </div>,
+    );
+    expect(container.querySelector("h3")).toBeNull();
+    expect(container.querySelector("em")).toBeNull();
+    expect([...container.querySelectorAll("p")].map((p) => p.textContent)).toEqual([
+      String.raw`C:\Users\me\.ssh \\server\share C:\$Recycle.Bin \(a\) a\*b \Nord`,
+      String.raw`\# one backslash, 1\. too`,
+    ]);
+  });
+
+  it("halves a run of backslashes only where it ends at a mark", () => {
+    const { container } = render(<div>{markdown(String.raw`a\\\ b\\\\x c\\\\\*d e\\\\*f*`)}</div>);
+    expect(container.querySelector("em")?.textContent).toBe("f");
+    expect(container.textContent).toBe(String.raw`a\\\ b\\\\x c\\*d e\\f`);
+  });
+
+  it("counts long runs of backslashes whole, at any length", () => {
+    const { container } = render(
+      <div>
+        {markdown(
+          `a${"\\".repeat(601)}*b* c${"\\".repeat(1001)}d\n\n${"\\".repeat(1001)}# e\n\n${"\\".repeat(1000)}# f`,
+        )}
+      </div>,
+    );
+    expect(container.querySelector("em")).toBeNull();
+    expect(container.querySelector("h3")).toBeNull();
+    expect([...container.querySelectorAll("p")].map((p) => p.textContent)).toEqual([
+      `a${"\\".repeat(300)}*b* c${"\\".repeat(1001)}d`,
+      `${"\\".repeat(500)}# e`,
+      `${"\\".repeat(500)}# f`,
+    ]);
+  });
+
+  it("takes off the padding of a code span that starts or ends with a backtick", () => {
+    const { container } = render(
+      <div>{markdown("`` `x `` and ``a`b`` and `  ` and `` a ``")}</div>,
+    );
+    expect([...container.querySelectorAll("code")].map((c) => c.textContent)).toEqual([
+      "`x",
+      "a`b",
+      "  ",
+      "a",
+    ]);
+  });
+
   it("parses long runs of unclosed marks in linear time", () => {
     const start = performance.now();
     const { container } = render(
-      <div>{markdown(`${"[".repeat(20_000)} ${"*".repeat(20_000)} ${"`".repeat(5_000)}`)}</div>,
+      <div>
+        {markdown(
+          `${"[".repeat(20_000)} ${"*".repeat(20_000)} ${"`".repeat(5_000)} ${"\\".repeat(20_000)}`,
+        )}
+      </div>,
     );
-    expect(container.textContent?.length).toBeGreaterThan(40_000);
+    expect(container.textContent?.length).toBeGreaterThan(60_000);
     expect(performance.now() - start).toBeLessThan(2000);
   });
 

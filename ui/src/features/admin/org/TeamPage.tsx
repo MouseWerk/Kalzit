@@ -10,7 +10,6 @@ import { Icon } from "../../../components/Icon";
 import { List, Row } from "../../../components/List";
 import { Notice as KitNotice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
-import { ToolbarMenu } from "../../../components/ToolbarMenu";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { errorReason, reasonText } from "../../datasources/reasons";
 import {
@@ -23,7 +22,6 @@ import {
   MAX_TEAM_ROLES,
   putTeamMember,
   removeTeamMember,
-  renameTeam,
   setTeamRoles,
   TEAM_ROLES,
   type TeamMember,
@@ -33,7 +31,6 @@ import { isBuiltInRole, roleLabel } from "../catalog";
 import { ConfirmDialog, Dialog } from "../components/Dialog";
 import { formatDateTime } from "../components/format";
 import { usePagedList } from "../components/lists";
-import { NameDialog } from "../components/NameDialog";
 import { Notice, useNotice } from "../components/Notice";
 import { PagedSelect } from "../components/PagedSelect";
 import { useRowKeys } from "../components/rows";
@@ -43,6 +40,7 @@ import { TEAM_ERRORS } from "../errorTexts";
 import { type AdminTo, allowedWhen, useAdminAccess } from "../sections";
 import { groupsText, holdsRole, useRoles } from "./shared";
 import { TeamGroupsCard } from "./TeamGroups";
+import { TeamSettingsCard } from "./TeamSettings";
 
 const TEAM_ROLE_TEXT = {
   member: "admin.teams.teamRole.member",
@@ -89,7 +87,6 @@ export function TeamPage({ teamId, listPath }: { teamId: string; listPath: Admin
   );
   const roles = useRoles(access.orgId, access.has("roles:read"));
   const notice = useNotice();
-  const [renaming, setRenaming] = useState(false);
   const [adding, setAdding] = useState(false);
   const [changingRoles, setChangingRoles] = useState(false);
   const [removing, setRemoving] = useState<TeamMember | null>(null);
@@ -112,7 +109,8 @@ export function TeamPage({ teamId, listPath }: { teamId: string; listPath: Admin
   // them, plus teams:members or being a maintainer of this team (docs/api/access.md, Teams).
   // The server says the caller's own role, also before (or without) the member list (RG-25).
   const isMaintainer = callerRole === "maintainer";
-  // Team-Admins rename their team and set the roles they hold themselves (RG-24, D9).
+  // Team-Admins rename their team in its settings and set the roles they hold themselves
+  // (RG-24, RG-42, D9).
   const canRename = canWrite || isMaintainer;
   const canSetRoles = canWrite || isMaintainer;
   const holdsTeamRoles = assigned.every((role) => holdsRole(access, role, roles.data));
@@ -239,7 +237,7 @@ export function TeamPage({ teamId, listPath }: { teamId: string; listPath: Admin
       leadText={meta}
       allowed={allowedWhen(access, canRead)}
       actions={
-        team.data === undefined || (!offersSpace && !canRename) ? undefined : (
+        team.data === undefined || !offersSpace ? undefined : (
           <>
             {/* Board Access084, frame 11: the team's space, when the server says it may be opened. */}
             {team.data.spaceFolderId == null ? null : (
@@ -251,19 +249,6 @@ export function TeamPage({ teamId, listPath }: { teamId: string; listPath: Admin
                 {t("admin.teams.openSpace")}
               </Link>
             )}
-            {canRename ? (
-              <ToolbarMenu
-                label={t("admin.teams.moreActions")}
-                icon="more"
-                entries={[
-                  {
-                    key: "rename",
-                    label: t("admin.teams.rename"),
-                    onSelect: () => setRenaming(true),
-                  },
-                ]}
-              />
-            ) : null}
           </>
         )
       }
@@ -464,6 +449,9 @@ export function TeamPage({ teamId, listPath }: { teamId: string; listPath: Admin
               notice={notice}
             />
           </CardGrid>
+          {canRename ? (
+            <TeamSettingsCard orgId={orgId} team={team.data} notice={notice} onChanged={refresh} />
+          ) : null}
         </>
       )}
       {changingRoles && roles.data !== undefined ? (
@@ -510,22 +498,6 @@ export function TeamPage({ teamId, listPath }: { teamId: string; listPath: Admin
             </div>
           </fieldset>
         </Dialog>
-      ) : null}
-      {renaming && team.data !== undefined ? (
-        <NameDialog
-          open
-          title={t("admin.teams.renameTitle")}
-          label={t("admin.teams.name")}
-          initial={team.data.name}
-          submitLabel={t("admin.common.save")}
-          errors={TEAM_ERRORS}
-          onClose={() => setRenaming(false)}
-          onSubmit={async (name) => {
-            await renameTeam(orgId, teamId, name);
-            await refresh();
-            notice.show({ message: t("admin.teams.renamed", { name }) });
-          }}
-        />
       ) : null}
       {adding ? (
         <AddTeamMemberDialog

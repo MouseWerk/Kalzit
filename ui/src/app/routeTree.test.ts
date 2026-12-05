@@ -10,6 +10,8 @@ import {
   localLoginRoute,
   loginRoute,
   publicDashboardRoute,
+  publicExplorationRoute,
+  publicExplorationSnapshotRoute,
   publicOtherRoute,
   publicSnapshotRoute,
   registerRoute,
@@ -44,6 +46,8 @@ describe("route tree", () => {
     const publicRoutes = new Set([
       publicDashboardRoute.id,
       publicSnapshotRoute.id,
+      publicExplorationRoute.id,
+      publicExplorationSnapshotRoute.id,
       publicOtherRoute.id,
       setupRoute.id,
       helpRoute.id,

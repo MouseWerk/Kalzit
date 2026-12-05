@@ -313,6 +313,12 @@ interface Team {
   // How many members a group keeps in the team (team sync, group mappings); the others came by
   // hand. Only in the answers that return one team, for users:read or teams:write.
   groupMembers?: number;
+  // The team's settings ("Einstellungen", RG-42): a contact address, and the time zone (IANA
+  // name) and start dashboard for members who chose none themselves; null when not set.
+  contactEmail: string | null;
+  timeZone: string | null;
+  // Only in the answers that return one team, and only when the caller may open the dashboard.
+  startDashboard: { id: string; title: string } | null;
 }
 
 interface TeamMember {
@@ -322,8 +328,10 @@ interface TeamMember {
   role: "member" | "maintainer";
   addedAt: number;
   // Where the member comes from ("Herkunft"), for users:read or teams:write: the groups that
-  // lead them in, whether the row came by hand (or by invitation) rather than from a group, and
-  // who added them by hand when that is known.
+  // lead them in, whether the row came by hand (or by invitation) rather than from a group (a
+  // group mapping or team sync made it), and who added them by hand or invited them when that is
+  // known. A row removed or added again by hand is no group's any more: it stays when the group
+  // goes.
   groups?: { group: string; provider: string; since: number }[];
   byHand?: boolean;
   addedByName?: string;
@@ -359,6 +367,22 @@ the team yet, by name only (no address): the picker of Team-Admins without `user
 characters). Errors: `validation` `name`, `409 conflict` `name` (name taken in the organization,
 compared without regard to case, umlauts included).
 Audit `team.created`, `team.renamed`.
+
+**`PATCH`** also takes the team's settings, each optional: absent keeps it, `null` (or an empty
+string) clears it.
+
+- `contactEmail`: an address (`validation` `contactEmail`, reason `teams.contact_email_invalid`).
+- `timeZone`: an IANA name such as `Europe/Berlin` (`validation` `timeZone`, reason
+  `teams.time_zone_invalid`). It stands in for the organization's time zone for the team's
+  members (`GET /orgs/{orgId}/appearance`).
+- `startDashboardId`: a dashboard of the organization, not in the trash, that the caller may
+  open (`validation` `startDashboardId`, reason `teams.start_dashboard_unknown`, also for one the
+  caller does not see). Members who chose no start dashboard themselves open it on Start, when
+  they may open it.
+
+A body with nothing to change is `validation`. A change of the name alone is audited as
+`team.renamed`, anything else as `team.settings_changed` with `fields` (the field names, never
+the address).
 
 **`DELETE`** `?transferTo=<teamId>|org` removes the team, its memberships, its roles, the grants to
 it and the team contexts that named it. Needs the caller to hold the team's roles. What the team
@@ -1804,6 +1828,14 @@ routes (docs/api/datasources.md, "Reasons"); the UI translates them. The request
 | `orgs.password_required` | | `422 validation` on `password`: an owner without a second factor deletes the organization without their password |
 | `orgs.quota_full` | `kind`, `limit`, `used` | `409 conflict`: adding would pass the organization's quota of `kind` (see "Quotas") |
 | `orgs.quota_above_server` | `limit` | `422 validation` on the kind: an organization raises a quota above what the server allows it |
+
+### Teams
+
+| Reason | Code | When |
+|---|---|---|
+| `teams.contact_email_invalid` | `422 validation` | `contactEmail` is not an address |
+| `teams.time_zone_invalid` | `422 validation` | `timeZone` is not a time zone the server knows |
+| `teams.start_dashboard_unknown` | `422 validation` | `startDashboardId` names no dashboard of the organization that the caller may open (unknown, in the trash, or hidden from them) |
 
 ### Server-admin reach
 

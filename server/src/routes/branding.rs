@@ -342,6 +342,9 @@ pub struct OrgAppearance {
     start_page: Value,
     time_zone: Value,
     week_start: Value,
+    /// The start dashboard of the caller's first team that sets one they may open (RG-42), for
+    /// members without their own; `null` otherwise.
+    team_start_dashboard_id: Option<String>,
 }
 
 async fn effective(state: &AppState, org_id: &str, key: &str) -> ApiResult<Value> {
@@ -354,13 +357,20 @@ async fn get_org_appearance(
     Extension(ctx): Extension<OrgCtx>,
 ) -> ApiResult<Json<OrgAppearance>> {
     let org = ctx.org_id.as_str();
+    // A team's time zone stands in for the organization's for its members (RG-42).
+    let (team_zone, team_start) = super::teams::member_defaults(&mut *state.db.acquire().await?, &ctx).await?;
+    let time_zone = match team_zone {
+        Some(zone) => Value::String(zone),
+        None => effective(&state, org, "appearance.time_zone").await?,
+    };
     Ok(Json(OrgAppearance {
         accent: effective(&state, org, "appearance.accent").await?,
         density: effective(&state, org, "appearance.density").await?,
         font_size: effective(&state, org, "appearance.font_size").await?,
         start_page: effective(&state, org, "appearance.start_page").await?,
-        time_zone: effective(&state, org, "appearance.time_zone").await?,
+        time_zone,
         week_start: effective(&state, org, "appearance.week_start").await?,
+        team_start_dashboard_id: team_start.map(|start| start.id),
     }))
 }
 

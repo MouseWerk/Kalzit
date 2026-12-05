@@ -188,6 +188,28 @@ pub async fn is_managed(conn: &mut sqlx::AnyConnection, org_id: &str, user_id: &
     Ok(row.is_some())
 }
 
+/// Forgets that a group keeps `user_id`'s row in `team_id` (`sso_managed`, `scim_managed`): the
+/// row was removed or added by hand, so a group leaving later does not take it away.
+pub async fn release_team_row(
+    conn: &mut sqlx::AnyConnection,
+    user_id: &str,
+    org_id: &str,
+    team_id: &str,
+) -> ApiResult<()> {
+    for table in ["sso_managed", "scim_managed"] {
+        // The table name comes from the list above, never from the request.
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE user_id = $1 AND org_id = $2 AND team_id = $3"
+        )))
+        .bind(user_id)
+        .bind(org_id)
+        .bind(team_id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
 /// Where the memberships an "IdP entscheidet" mapping gave are kept: per provider
 /// (`sso_managed`), or per organization for its SCIM directory (`scim_managed`).
 #[derive(Clone, Copy)]
@@ -802,8 +824,8 @@ async fn team_row(
         return Ok(None);
     }
     let added = sqlx::query(
-        "INSERT INTO team_members (team_id, user_id, role, created_at) VALUES ($1, $2, 'member', $3) \
-         ON CONFLICT (team_id, user_id) DO NOTHING",
+        "INSERT INTO team_members (team_id, user_id, role, created_at, added_via) \
+         VALUES ($1, $2, 'member', $3, 'group') ON CONFLICT (team_id, user_id) DO NOTHING",
     )
     .bind(team)
     .bind(user_id)

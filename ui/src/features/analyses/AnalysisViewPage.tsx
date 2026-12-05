@@ -46,6 +46,7 @@ import "../explore/explore.css";
 import "./analyses.css";
 
 const viewRoute = getRouteApi("/_app/explore/saved/$analysisId");
+const appRoute = getRouteApi("/_app");
 
 // A search template's inputs and "Über diese Suche" load with the texts of graph patterns.
 const TEMPLATE_RUN = pieceSource<ComponentProps<typeof TemplateRunInputs>>(() =>
@@ -58,6 +59,9 @@ const ABOUT = pieceSource<ComponentProps<typeof AboutTemplate>>(() =>
     .then(() => import("../graphPatterns/TemplateInputs"))
     .then((module) => ({ default: module.AboutTemplate })),
 );
+
+/** The view page saves nothing, so it reads nothing from the graph panel. */
+const ignoreSource = () => undefined;
 
 /** The range an analysis opens with when it keeps none. */
 const DEFAULT_RANGE: TextRange = { from: "now-1h", to: "now" };
@@ -129,6 +133,7 @@ function AnalysisView({
 }) {
   const { t, language } = useI18n();
   const permissions = useOrgPermissions();
+  const meId = appRoute.useRouteContext().me.id;
   const folders = useQuery({ ...foldersQuery(orgId), enabled: permissions.has("folders:read") });
   const sources = useQuery(datasourcesQuery(orgId));
   // The kept range, or one picked here (not saved), resolved once per run so the result and its
@@ -296,7 +301,28 @@ function AnalysisView({
           <div className="explore__panels">
             <div className="explore__panel">
               {timeRange === null || (template && given === null) ? null : (
-                <PanelHostContext value={{ orgId }}>
+                <PanelHostContext
+                  value={
+                    model.exploration === undefined
+                      ? { orgId }
+                      : {
+                          orgId,
+                          userId: meId,
+                          // A saved exploration replays its stored steps for its reader (board
+                          // Graph084, frames 12 and 15); its notes are read here and written
+                          // with the right to change it.
+                          exploration: {
+                            orgId,
+                            analysisId: analysis.id,
+                            title: analysis.title,
+                            stored: model.exploration,
+                            mayWrite: analysis.access.write,
+                            mayShare: permissions.has("dashboards:share"),
+                            register: ignoreSource,
+                          },
+                        }
+                  }
+                >
                   <PanelBody
                     panel={panel}
                     title={analysis.title}

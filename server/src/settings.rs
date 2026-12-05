@@ -303,6 +303,77 @@ pub const REGISTRY: &[SettingDef] = &[
         ui_editable: true,
         description: "A slower fastest playback step of the time bar than the server's, or inherit.",
     },
+    // Explorations and their notes (board Graph084, frame 23): `crate::explorations`.
+    SettingDef {
+        key: "graph.max_explorations",
+        scope: Scope::Server,
+        default: || json!(crate::explorations::DEFAULT_MAX_EXPLORATIONS),
+        ui_editable: true,
+        description: "Most explorations one organization keeps outside the trash.",
+    },
+    SettingDef {
+        key: "graph.max_exploration_steps",
+        scope: Scope::Server,
+        default: || json!(crate::explorations::DEFAULT_MAX_STEPS),
+        ui_editable: true,
+        description: "Most explorer steps one exploration keeps.",
+    },
+    SettingDef {
+        key: "graph.max_exploration_bytes",
+        scope: Scope::Server,
+        default: || json!(crate::explorations::DEFAULT_MAX_BYTES),
+        ui_editable: true,
+        description: "Largest exploration in bytes: positions, filters, rules and keys, without the result.",
+    },
+    SettingDef {
+        key: "graph.max_notes",
+        scope: Scope::Server,
+        default: || json!(crate::explorations::DEFAULT_MAX_NOTES),
+        ui_editable: true,
+        description: "Most notes on the nodes of one exploration.",
+    },
+    SettingDef {
+        key: "graph.max_note_chars",
+        scope: Scope::Server,
+        default: || json!(crate::explorations::DEFAULT_MAX_NOTE_CHARS),
+        ui_editable: true,
+        description: "Longest note in characters.",
+    },
+    SettingDef {
+        key: "graph.max_explorations",
+        scope: Scope::Org,
+        default: || json!(INHERIT),
+        ui_editable: true,
+        description: "Fewer explorations per organization than the server allows, or inherit.",
+    },
+    SettingDef {
+        key: "graph.max_exploration_steps",
+        scope: Scope::Org,
+        default: || json!(INHERIT),
+        ui_editable: true,
+        description: "Fewer steps per exploration than the server allows, or inherit.",
+    },
+    SettingDef {
+        key: "graph.max_exploration_bytes",
+        scope: Scope::Org,
+        default: || json!(INHERIT),
+        ui_editable: true,
+        description: "A smaller largest exploration than the server allows, or inherit.",
+    },
+    SettingDef {
+        key: "graph.max_notes",
+        scope: Scope::Org,
+        default: || json!(INHERIT),
+        ui_editable: true,
+        description: "Fewer notes per exploration than the server allows, or inherit.",
+    },
+    SettingDef {
+        key: "graph.max_note_chars",
+        scope: Scope::Org,
+        default: || json!(INHERIT),
+        ui_editable: true,
+        description: "Shorter notes than the server allows, or inherit.",
+    },
     SettingDef {
         key: "ai.enabled",
         scope: Scope::Server,
@@ -1684,6 +1755,11 @@ fn rule(key: &str) -> Option<Rule> {
             min: crate::dashboards::graph_timebar::MIN_PLAY_STEP_FLOOR as i64,
             max: crate::dashboards::graph_timebar::MAX_PLAY_STEP_MS as i64,
         },
+        "graph.max_explorations" => Rule::Int { min: 1, max: crate::explorations::MAX_EXPLORATIONS_CEILING as i64 },
+        "graph.max_exploration_steps" => Rule::Int { min: 1, max: crate::explorations::MAX_STEPS_CEILING as i64 },
+        "graph.max_exploration_bytes" => Rule::Int { min: 10_000, max: crate::explorations::MAX_BYTES_CEILING as i64 },
+        "graph.max_notes" => Rule::Int { min: 1, max: crate::explorations::MAX_NOTES_CEILING as i64 },
+        "graph.max_note_chars" => Rule::Int { min: 1, max: crate::explorations::MAX_NOTE_CHARS_CEILING as i64 },
         "ai.enabled" | "ai.org_enabled" | "ai.allow_org_providers" => Rule::Bool,
         "ai.request_timeout_secs" => Rule::Int { min: 5, max: 900 },
         "ai.user_requests_per_day" => Rule::Int { min: 0, max: 10_000_000 },
@@ -2287,6 +2363,16 @@ pub async fn list(state: &AppState, org_id: Option<&str>) -> ApiResult<Vec<(&'st
     let scope = if org_id.is_some() { Scope::Org } else { Scope::Server };
     let rows = stored_rows(state, org_id).await?;
     REGISTRY.iter().filter(|d| d.scope == scope).map(|d| Ok((d, resolved(state, d, rows.get(d.key))?))).collect()
+}
+
+/// Whether the setting holds a whole number (also when an organization's value inherits the
+/// server's): the UI takes no fractions for it and sends a typed value as a number.
+pub fn integer(def: &SettingDef) -> bool {
+    let mut rule = rule_for(def.key, def.scope);
+    while let Some(Rule::Inherit(inner)) = rule {
+        rule = Some(*inner);
+    }
+    matches!(rule, Some(Rule::Int { .. } | Rule::IntOneOf(_)))
 }
 
 /// Whether the UI may change a setting given where its value comes from now.

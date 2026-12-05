@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { redirect } from "@tanstack/react-router";
+import { isRedirect, redirect } from "@tanstack/react-router";
 import type { Me } from "../api/auth";
 import { orgAppearanceQuery } from "../appearance/api";
 import { currentOrgOf } from "../org/useOrg";
@@ -43,15 +43,24 @@ export async function redirectToStartDashboard(
       replace: true,
     });
   }
-  // Without a start dashboard of their own, members land where their organization says
-  // (setting `appearance.start_page`).
+  // Without a start dashboard of their own, members open their team's (RG-42), else land where
+  // their organization says (setting `appearance.start_page`).
   if (orgId === undefined) {
     return;
   }
   let page: string;
   try {
-    page = (await queryClient.ensureQueryData(orgAppearanceQuery(orgId))).startPage;
-  } catch {
+    const appearance = await queryClient.ensureQueryData(orgAppearanceQuery(orgId));
+    if (appearance.teamStartDashboardId != null) {
+      throw redirect({
+        to: "/dashboards/$dashboardId",
+        params: { dashboardId: appearance.teamStartDashboardId },
+        replace: true,
+      });
+    }
+    page = appearance.startPage;
+  } catch (caught) {
+    if (isRedirect(caught)) throw caught;
     return;
   }
   if (page === "dashboards") {

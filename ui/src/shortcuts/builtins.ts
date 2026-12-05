@@ -402,6 +402,8 @@ export const BUILTIN_SHORTCUTS = [
     keys: [combo("N")],
     label: "shortcuts.graph.neighbours",
   },
+  // A note on the node (board Graph084, frame 16): N stays "neighbours", so Shift+N.
+  { id: "graph.note", area: "graph", keys: [combo("Shift", "N")], label: "shortcuts.graph.note" },
   {
     id: "graph.selectAll",
     area: "graph",

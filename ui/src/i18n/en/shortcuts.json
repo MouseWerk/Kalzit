@@ -98,6 +98,7 @@
   "shortcuts.graph.select": "Add to the selection or take out",
   "shortcuts.graph.edges": "To the node’s edges and back",
   "shortcuts.graph.neighbours": "Add the selection’s neighbours",
+  "shortcuts.graph.note": "Write a note on the node",
   "shortcuts.graph.selectAll": "Select everything visible",
   "shortcuts.graph.invert": "Invert the selection",
   "shortcuts.graph.only": "“Show only the selection” on and off",

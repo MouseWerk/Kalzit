@@ -27,6 +27,7 @@ pub mod datasources;
 pub mod db;
 pub mod db_copy;
 pub mod error;
+pub mod explorations;
 pub mod extract;
 pub mod folders;
 pub mod http;
