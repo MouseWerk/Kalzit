@@ -53,6 +53,27 @@ pub struct AdminUser {
     /// The organizations the account is a member of, sorted by name.
     #[sqlx(skip)]
     orgs: Vec<UserOrg>,
+    /// Only in the answer of a create: the organization of the server's rule for new accounts
+    /// that the account did not join, and why (`orgs.quota_full`).
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    not_joined: Option<NotJoined>,
+}
+
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct NotJoined {
+    org_id: String,
+    org_name: String,
+    reason: String,
+}
+
+/// What `joins_on_create` decided.
+enum Join {
+    None,
+    Joined(String, crate::authz::RoleInfo),
+    /// The rule's organization has no room; the account is made without it.
+    Skipped(NotJoined),
 }
 
 /// One membership of an account, as server administration lists it.
@@ -416,21 +437,26 @@ async fn wanted_join(state: &AppState, req: &CreateRequest) -> ApiResult<Option<
 }
 
 /// Checks the join `wanted_join` found, inside the transaction that makes the account. A picked
-/// organization that does not exist or rests in the trash is a field error; the rule's
-/// organization gone is skipped (the account is still made).
+/// organization that does not exist or rests in the trash is a field error, a full member quota
+/// refuses the create; the rule's organization gone is skipped silently, and full is skipped with
+/// a notice in the answer (the account is still made).
 async fn joins_on_create(
     defaults: &crate::orgs::Defaults,
     conn: &mut sqlx::AnyConnection,
     wanted: Option<(String, String, bool)>,
-) -> ApiResult<Option<(String, crate::authz::RoleInfo)>> {
-    let Some((org_id, role, picked)) = wanted else { return Ok(None) };
-    let live: Option<(String,)> = sqlx::query_as("SELECT id FROM orgs WHERE id = $1 AND deleted_at IS NULL")
+) -> ApiResult<Join> {
+    let Some((org_id, role, picked)) = wanted else { return Ok(Join::None) };
+    let live: Option<(String,)> = sqlx::query_as("SELECT name FROM orgs WHERE id = $1 AND deleted_at IS NULL")
         .bind(&org_id)
         .fetch_optional(&mut *conn)
         .await?;
-    if live.is_none() {
-        return if picked { Err(ApiError::validation("no such organization").with_field("orgId")) } else { Ok(None) };
-    }
+    let Some((org_name,)) = live else {
+        return if picked {
+            Err(ApiError::validation("no such organization").with_field("orgId"))
+        } else {
+            Ok(Join::None)
+        };
+    };
     crate::authz::lock_org(conn, &org_id).await?;
     let role = crate::authz::lock_role(conn, &org_id, &role)
         .await?
@@ -439,8 +465,12 @@ async fn joins_on_create(
     if role.key == crate::authz::BuiltinRole::Owner.as_str() {
         return Err(ApiError::validation("a new account cannot start as owner").with_field("role"));
     }
-    crate::orgs::ensure_room_with(defaults, conn, &org_id, crate::orgs::Quota::Members, 1).await?;
-    Ok(Some((org_id, role)))
+    if picked {
+        crate::orgs::ensure_room_with(defaults, conn, &org_id, crate::orgs::Quota::Members, 1).await?;
+    } else if !crate::orgs::has_room(defaults, conn, &org_id, crate::orgs::Quota::Members).await? {
+        return Ok(Join::Skipped(NotJoined { org_id, org_name, reason: "orgs.quota_full".to_string() }));
+    }
+    Ok(Join::Joined(org_id, role))
 }
 
 /// Audit actions of giving and taking the server-admin flag (docs/api/access.md, "Server
@@ -492,11 +522,18 @@ async fn create(
     .await
     .map_err(|e| if is_unique_violation(&e) { email_taken() } else { e.into() })?;
     let actor = Actor { user_id: &admin.id, info: &info, at_ms: now };
-    let summary = json!({ "userId": id, "isServerAdmin": req.is_server_admin });
+    let join = joins_on_create(&defaults, &mut tx, wanted).await?;
+    let mut summary = json!({ "userId": id, "isServerAdmin": req.is_server_admin });
+    // The rule's organization without room: recorded here, said in the answer.
+    let mut not_joined = None;
+    if let Join::Skipped(skipped) = &join {
+        summary["notJoined"] = json!({ "orgId": skipped.org_id, "reason": skipped.reason });
+        not_joined = Some(skipped.clone());
+    }
     audit(&mut tx, &actor, None, "user.created", ("user", &id), summary).await?;
     // A server admin's add, not the person's own consent: the organization's sign-in rules apply
     // on entering it (`joined_by = 'server_admin'`, as for adding in Members).
-    if let Some((org_id, role)) = joins_on_create(&defaults, &mut tx, wanted).await? {
+    if let Join::Joined(org_id, role) = join {
         sqlx::query(
             "INSERT INTO org_members (org_id, user_id, role, created_at, joined_by) VALUES ($1, $2, $3, $4, 'server_admin')",
         )
@@ -512,7 +549,8 @@ async fn create(
     if req.is_server_admin {
         audit(&mut tx, &actor, None, SERVER_ADMIN_GRANTED, ("user", &id), json!({ "userId": id })).await?;
     }
-    let user = load(&mut *tx, &id).await?;
+    let mut user = load(&mut *tx, &id).await?;
+    user.not_joined = not_joined;
     crate::db::commit(tx).await?;
     if req.is_server_admin {
         crate::mail::notify_server_admin_change(&state, &admin.id, &id, true);

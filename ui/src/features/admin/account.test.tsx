@@ -88,6 +88,20 @@ describe("own account", () => {
     ).toBeTruthy();
   });
 
+  // Custom roles are named only to those who read roles; the others get a count (RG-45).
+  it("counts the custom roles that give a permission without naming them", async () => {
+    const { user } = await openAdmin("/account", { permissions: ["dashboards:read"] });
+    await user.click(await screen.findByText(/^Permissions you do not have \(\d+\)$/));
+    await user.click(
+      screen.getByRole("button", { name: /^Why not\? .*Read the audit log of the organization/ }),
+    );
+    const popover = screen.getByRole("dialog", { name: "Why you do not have this permission" });
+    expect(
+      await within(popover).findByText("1 custom role of this organization gives it too."),
+    ).toBeTruthy();
+    expect(within(popover).queryByText(/Auditor/)).toBeNull();
+  });
+
   it("lists the member's own teams, read-only, and leaves out teams they are not in", async () => {
     await openAdmin("/account", {
       setupServer: (server) => {

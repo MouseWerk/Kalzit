@@ -1,9 +1,9 @@
 ## Improved
 
 - Verwaltung > Regeln für Konten: new accounts made by a server admin join a chosen organization with a chosen role, and the page says that only server admins create organizations.
-- The dialog for a new user offers an organization and a role, so the account joins at once.
+- The dialog for a new user offers an organization and a role, so the account joins at once. When the organization of the rule for new accounts is full, the account is made without it and the notice says so.
 - Deleting a role that people or teams still have moves them to another role instead of refusing.
-- Konto > Rechte lists the permissions you do not have; "Warum nicht?" names the roles that give each one.
+- Konto > Rechte lists the permissions you do not have; "Warum nicht?" names the roles that give each one (custom roles by name for those who may read the roles, otherwise as a count).
 - "Warum darf ich das?" says when the access comes from being a server admin.
 - The members list offers only what you may really do with each person, and marks members who are server admins.
 - Changing your own role or removing yourself asks first and says what you may lose; afterwards the page follows your new rights.

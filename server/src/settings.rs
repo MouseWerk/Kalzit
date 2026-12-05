@@ -1409,14 +1409,14 @@ pub const REGISTRY: &[SettingDef] = &[
         scope: Scope::Server,
         default: || json!(""),
         ui_editable: true,
-        description: "The id of the organization every new account joins when no other rule places it (an invitation, a group mapping, self-registration); empty for none.",
+        description: "The id of the organization an account made in the server administration (Verwaltung > Server > Benutzer) joins when no organization is picked; empty for none. Invitations, group mappings and self-registration have their own rules.",
     },
     SettingDef {
         key: "accounts.default_role",
         scope: Scope::Server,
         default: || json!("viewer"),
         ui_editable: true,
-        description: "The role new accounts get in that organization: viewer or editor, never more.",
+        description: "The role such an account gets in that organization: viewer or editor, never more.",
     },
     SettingDef {
         key: "quotas.members",

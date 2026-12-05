@@ -812,6 +812,23 @@ async fn new_accounts_join_the_picked_or_the_default_organization() {
     let r =
         t.patch("/api/admin/settings/accounts.default_role", json!({ "value": "admin", "version": 1 }), &admin).await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    // The rule's organization full: the account is made without it, and the answer says so; a
+    // picked organization that is full refuses the create.
+    let count = t.get(&members, &admin).await.body["items"].as_array().unwrap().len();
+    let quotas = json!({ "quotas": [{ "kind": "members", "max": count }] });
+    let r = t.put(&format!("/api/admin/orgs/{org}/quotas"), quotas, &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = t
+        .post("/api/admin/users", json!({ "name": "Fay", "email": "fay@example.de", "password": PASSWORD }), &admin)
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    assert_eq!(r.body["notJoined"]["orgId"], org.as_str(), "{}", r.body);
+    assert_eq!(r.body["notJoined"]["reason"], "orgs.quota_full", "{}", r.body);
+    let fay = r.body["id"].as_str().unwrap().to_string();
+    assert_eq!(role_of(&t.get(&members, &admin).await.body, &fay), None);
+    let body = json!({ "name": "Gil", "email": "gil@example.de", "password": PASSWORD, "orgId": org });
+    let r = t.post("/api/admin/users", body, &admin).await;
+    assert_eq!((r.status, r.body["error"]["reason"].as_str()), (StatusCode::CONFLICT, Some("orgs.quota_full")), "{}", r.body);
     // The rule's organization gone: the account is still made, in no organization.
     set("accounts.default_org", json!("0000-gone")).await;
     let r = t

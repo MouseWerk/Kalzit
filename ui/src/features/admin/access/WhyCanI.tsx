@@ -204,6 +204,16 @@ export function WhyCanI({ permission, resource, orgId, held = true }: WhyCanIPro
                   })}
                 </p>
               )}
+              {(explain.data.customRolesGiving ?? 0) === 0 ? null : (
+                <p className="admin-popover__text">
+                  {t(
+                    explain.data.customRolesGiving === 1
+                      ? "admin.why.givenByCustomCountOne"
+                      : "admin.why.givenByCustomCount",
+                    { count: explain.data.customRolesGiving ?? 0 },
+                  )}
+                </p>
+              )}
             </>
           ) : (
             <ul className="admin-popover__list">

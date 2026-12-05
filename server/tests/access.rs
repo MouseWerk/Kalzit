@@ -983,10 +983,13 @@ async fn custom_roles_are_created_assigned_changed_and_deleted() {
     );
     assert_eq!(t.get(&format!("{roles}/{}/holders", uuid()), &ada).await.status, StatusCode::NOT_FOUND);
     assert_eq!(t.get(&format!("{roles}/owner/holders"), &ada).await.body["memberCount"], 1);
-    for bad in [role_id.as_str(), "nope"] {
+    for bad in [role_id.as_str(), "nope", "owner"] {
         let r = t.delete(&format!("{role}?moveTo={bad}"), &ada).await;
         assert_eq!((r.status, r.field()), (StatusCode::UNPROCESSABLE_ENTITY, "moveTo"), "{bad}");
     }
+    // Not even an owner moves holders to the owner role: owners are made one by one.
+    let r = t.delete(&format!("{role}?moveTo=owner"), &owner).await;
+    assert_eq!((r.status, r.field()), (StatusCode::UNPROCESSABLE_ENTITY, "moveTo"), "{}", r.body);
     t.patch(&format!("/api/orgs/{org}/members/{}", bob.user_id), json!({ "role": "viewer" }), &ada).await;
     let team = t.post(&format!("/api/orgs/{org}/teams"), json!({ "name": "Revision" }), &ada).await;
     let team_roles = format!("/api/orgs/{org}/teams/{}/roles", team.body["id"].as_str().unwrap());
@@ -1118,6 +1121,25 @@ async fn grants_extend_access_per_resource() {
     );
     let r = t.get(&format!("/api/orgs/{org}/explain?permission=org:delete"), &owner).await;
     assert_eq!((r.body["allowed"].as_bool(), r.body["sources"][0]["kind"].as_str()), (Some(true), Some("orgRole")));
+
+    // Not held: the roles that give it. Custom roles by name only for those who read roles; the
+    // others get the built-in roles and a count (RG-45).
+    let roles = format!("/api/orgs/{org}/roles");
+    let r = t.post(&roles, json!({ "name": "Prüfung", "permissions": ["audit:read"] }), &owner).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let r = t.post(&roles, json!({ "name": "Rollenblick", "permissions": ["roles:read"] }), &owner).await;
+    let reader_role = r.body["id"].as_str().unwrap().to_string();
+    let rita = t.member(&owner, &org, "Rita", "rita@example.de", &reader_role).await;
+    let why_not = format!("/api/orgs/{org}/explain?permission=audit:read");
+    let r = t.get(&why_not, &vic).await;
+    assert_eq!(r.body["allowed"], false, "{}", r.body);
+    let names: Vec<&str> = r.body["givenBy"].as_array().unwrap().iter().map(|g| g["roleName"].as_str().unwrap()).collect();
+    assert!(!names.contains(&"Prüfung") && names.contains(&"admin"), "{}", r.body);
+    assert_eq!(r.body["customRolesGiving"], 1, "{}", r.body);
+    let r = t.get(&why_not, &rita).await;
+    let names: Vec<&str> = r.body["givenBy"].as_array().unwrap().iter().map(|g| g["roleName"].as_str().unwrap()).collect();
+    assert!(names.contains(&"Prüfung"), "{}", r.body);
+    assert!(r.body.get("customRolesGiving").is_none(), "{}", r.body);
 
     // Strangers and other organizations: the grant does not exist for them.
     assert_eq!(t.delete(&format!("{grants}/{grant_id}"), &stranger).await.status, StatusCode::NOT_FOUND);

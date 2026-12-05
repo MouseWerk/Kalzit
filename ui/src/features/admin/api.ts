@@ -817,6 +817,8 @@ export interface Explanation {
   sources: GrantSource[];
   /** When not allowed: the organization's roles that give the permission ("why not"). */
   givenBy?: { role: string; roleName: string }[] | undefined;
+  /** Without `roles:read`: how many custom roles also give it; their names are left out. */
+  customRolesGiving?: number | undefined;
 }
 
 const isRoleRef = shape<{ role: string; roleName: string }>({ role: isString, roleName: isString });
@@ -826,6 +828,7 @@ const isExplanation = shape<Explanation>({
   allowed: isBoolean,
   sources: arrayOf(isGrantSource),
   givenBy: (value) => value === undefined || arrayOf(isRoleRef)(value),
+  customRolesGiving: (value) => value === undefined || isNumber(value),
 });
 
 export async function explainPermission(
@@ -1043,7 +1046,18 @@ export interface AdminUser {
   lastActiveAt?: number | null | undefined;
   /** The account's memberships, by organization name. */
   orgs?: UserOrg[] | undefined;
+  /** Only after a create: the rule's organization the account did not join, and why. */
+  notJoined?: NotJoined | undefined;
 }
+
+/** The organization of the rule for new accounts that a new account did not join (quota full). */
+export interface NotJoined {
+  orgId: string;
+  orgName: string;
+  reason: string;
+}
+
+const isNotJoined = shape<NotJoined>({ orgId: isString, orgName: isString, reason: isString });
 
 /** One membership of an account, as server administration sees it. */
 export interface UserOrg {
@@ -1076,6 +1090,7 @@ const isAdminUser = shape<AdminUser>({
   signInProvider: (value) => value === undefined || nullable(isString)(value),
   lastActiveAt: (value) => value === undefined || nullable(isNumber)(value),
   orgs: (value) => value === undefined || arrayOf(isUserOrg)(value),
+  notJoined: (value) => value === undefined || isNotJoined(value),
 });
 
 /** The filters of the server's account list (docs/api/access.md, "Server administration"). */

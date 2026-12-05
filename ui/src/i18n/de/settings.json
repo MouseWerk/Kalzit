@@ -397,6 +397,7 @@
   "settings.section.accountRules.lead": "Was für neue Konten und für Organisationen gilt. Änderungen gelten sofort. Jede lässt sich rückgängig machen.",
   "settings.section.accountRules.keywords": "neue Konten Organisation Rolle automatisch zuordnen Organisationen anlegen Papierkorb",
   "settings.accountRules.noOrg": "Keine",
+  "settings.accountRules.moreOrgs": "Weitere Organisationen laden",
   "settings.accountRules.createTitle": "Wer Organisationen anlegt",
   "settings.accountRules.createText": "Nur Server-Admins. Das lässt sich in dieser Version nicht ändern.",
   "settings.accountRules.fixed": "Fest eingestellt.",

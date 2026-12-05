@@ -202,6 +202,31 @@ describe("server users", () => {
     expect(admin.createdJoins).toEqual([{ userId: created?.id, orgId: org.id, role: "editor" }]);
   });
 
+  // The rule's organization is full: the account is made, and the notice says where it is not.
+  it("says when a new user could not join the rule's full organization", async () => {
+    const { user } = await openAdmin("/admin/server/users", {
+      isServerAdmin: true,
+      setup: (admin) => {
+        admin.fullRuleOrg = { orgId: "o-full", orgName: "Lagerhaus" };
+      },
+    });
+    await usersList();
+    await user.click(screen.getByRole("button", { name: "New user…" }));
+    const dialog = screen.getByRole("dialog", { name: "New user" });
+    await user.click(within(dialog).getByLabelText("Name"));
+    await user.paste("Ida Rhodes");
+    await user.click(within(dialog).getByLabelText("Email address"));
+    await user.paste("ida@example.com");
+    await user.click(within(dialog).getByLabelText("Password"));
+    await user.paste("a long enough password");
+    await user.click(within(dialog).getByRole("button", { name: "Create user" }));
+    expect(
+      await screen.findByText(
+        "Ida Rhodes was created but not added to Lagerhaus: it has reached its member limit.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("sets a password for a user and says that it signs them out", async () => {
     const { user, server } = await openAdmin("/admin/server/users", { isServerAdmin: true });
     await usersList();

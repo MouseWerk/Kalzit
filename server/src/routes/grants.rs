@@ -329,9 +329,13 @@ pub struct Explanation {
     sources: Vec<GrantSource>,
     /// When the caller does not hold the permission: the roles of the organization that give it,
     /// strongest built-in role first, then custom roles by name ("Warum darf ich das nicht?",
-    /// RG-45). Absent when it is held.
+    /// RG-45). Custom roles are named only to callers with `roles:read`. Absent when it is held.
     #[serde(skip_serializing_if = "Option::is_none")]
     given_by: Option<Vec<RoleRef>>,
+    /// For callers without `roles:read`: how many custom roles also give it (their names are left
+    /// out of `givenBy`). Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    custom_roles_giving: Option<i64>,
 }
 
 /// A role by its key and the name it is shown with.
@@ -346,21 +350,26 @@ pub struct RoleRef {
 
 /// The roles of `org_id` that hold `permission`: built-in ones strongest first, then custom
 /// roles by name.
-async fn roles_giving(state: &AppState, org_id: &str, permission: Permission) -> ApiResult<Vec<RoleRef>> {
+async fn roles_giving(state: &AppState, ctx: &OrgCtx, permission: Permission) -> ApiResult<(Vec<RoleRef>, Option<i64>)> {
     let mut out: Vec<RoleRef> = BuiltinRole::ALL
         .into_iter()
         .filter(|role| role.permissions().contains(&permission))
         .map(|role| RoleRef { role: role.as_str().to_string(), role_name: role.as_str().to_string() })
         .collect();
     let custom: Vec<(String, String)> = sqlx::query_as(
-        "SELECT r.id, r.name FROM roles r JOIN role_permissions p ON p.role_id = r.id          WHERE r.org_id = $1 AND p.permission = $2 ORDER BY r.name, r.id",
+        "SELECT r.id, r.name FROM roles r JOIN role_permissions p ON p.role_id = r.id \
+         WHERE r.org_id = $1 AND p.permission = $2 ORDER BY r.name, r.id",
     )
-    .bind(org_id)
+    .bind(&ctx.org_id)
     .bind(permission.as_str())
     .fetch_all(&state.db)
     .await?;
+    // Custom roles' names are for those who may read the roles; the others get the count.
+    if !ctx.permissions.contains(&Permission::RolesRead) {
+        return Ok((out, Some(i64::try_from(custom.len()).unwrap_or(i64::MAX))));
+    }
     out.extend(custom.into_iter().map(|(role, role_name)| RoleRef { role, role_name }));
-    Ok(out)
+    Ok((out, None))
 }
 
 async fn explain_permission(
@@ -387,6 +396,11 @@ async fn explain_permission(
     };
     let sources = explain(&state.db, &ctx, permission, resource).await?;
     let allowed = !sources.is_empty();
-    let given_by = if allowed { None } else { Some(roles_giving(&state, &ctx.org_id, permission).await?) };
-    Ok(Json(Explanation { permission: permission.as_str(), allowed, sources, given_by }))
+    let (given_by, custom_roles_giving) = if allowed {
+        (None, None)
+    } else {
+        let (roles, custom) = roles_giving(&state, &ctx, permission).await?;
+        (Some(roles), custom)
+    };
+    Ok(Json(Explanation { permission: permission.as_str(), allowed, sources, given_by, custom_roles_giving }))
 }

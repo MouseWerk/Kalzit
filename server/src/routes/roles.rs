@@ -359,6 +359,10 @@ async fn delete(
         Some(key) if key == role_id => {
             return Err(ApiError::validation("move the holders to another role").with_field("moveTo"));
         }
+        // Owners are made one by one: never in bulk, never for service accounts or teams.
+        Some("owner") => {
+            return Err(ApiError::validation("holders cannot be moved to the owner role").with_field("moveTo"));
+        }
         Some(key) => {
             let role = lock_role(&mut tx, &ctx.org_id, key)
                 .await?
@@ -376,6 +380,27 @@ async fn delete(
         .await?;
     if holders > 0 && target.is_none() {
         return Err(conflict("members still have this role; give them another role first"));
+    }
+    // Who moves, for the audit entry (people and service accounts, and teams).
+    let mut moved_users: Vec<String> = Vec::new();
+    let mut moved_teams: Vec<String> = Vec::new();
+    if target.is_some() {
+        let rows: Vec<(String,)> =
+            sqlx::query_as("SELECT user_id FROM org_members WHERE org_id = $1 AND role = $2 ORDER BY user_id")
+                .bind(&ctx.org_id)
+                .bind(&role_id)
+                .fetch_all(&mut *tx)
+                .await?;
+        moved_users = rows.into_iter().map(|(id,)| id).collect();
+        let rows: Vec<(String,)> = sqlx::query_as(
+            "SELECT r.team_id FROM team_roles r JOIN teams t ON t.id = r.team_id \
+             WHERE t.org_id = $1 AND r.role = $2 ORDER BY r.team_id",
+        )
+        .bind(&ctx.org_id)
+        .bind(&role_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        moved_teams = rows.into_iter().map(|(id,)| id).collect();
     }
     if let Some(target) = &target {
         sqlx::query("UPDATE org_members SET role = $1 WHERE org_id = $2 AND role = $3")
@@ -413,7 +438,13 @@ async fn delete(
         .await?;
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: state.clock.now_ms() };
     let summary = match &target {
-        Some(target) => json!({ "roleId": role_id, "movedTo": target.key, "members": holders }),
+        Some(target) => json!({
+            "roleId": role_id,
+            "movedTo": target.key,
+            "members": holders,
+            "movedUserIds": moved_users,
+            "movedTeamIds": moved_teams,
+        }),
         None => json!({ "roleId": role_id }),
     };
     audit(&mut tx, &actor, Some(&ctx.org_id), "role.deleted", ("role", &role_id), summary).await?;

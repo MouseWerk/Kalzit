@@ -1,8 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
+import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { useI18n } from "../../i18n/i18n";
-import { listOrgs } from "../admin/api";
+import { adminKeys, listOrgs, MAX_PAGE_SIZE } from "../admin/api";
+import { usePagedList } from "../admin/components/lists";
 import { LoadState } from "../admin/components/Section";
 import { RowFrame, SettingRow } from "./rows";
 import { useFoundRow } from "./SectionPage";
@@ -19,15 +20,22 @@ export function AccountRulesSection() {
   const { settings, changes, byKey } = useServerRows();
   const found = useFoundRow();
   const createId = useId();
-  const orgs = useQuery({
-    queryKey: ["admin", "orgs", "all"],
-    queryFn: () => listOrgs(undefined, 200),
-  });
+  // Every organization, page by page: "Load more" below the row loads the next page.
+  const orgs = usePagedList([...adminKeys.orgs, "picker"], (cursor) =>
+    listOrgs(cursor, MAX_PAGE_SIZE),
+  );
   if (settings.data === undefined) {
     return <LoadState error={settings.error} onRetry={() => void settings.refetch()} />;
   }
   const orgSetting = byKey.get("accounts.default_org");
   const roleSetting = byKey.get("accounts.default_role");
+  const loaded = (orgs.items ?? []).map((org) => ({ value: org.id, label: org.name }));
+  const current = typeof orgSetting?.value === "string" ? orgSetting.value : "";
+  // The chosen organization stays a choice before its page is loaded.
+  const chosen =
+    current === "" || loaded.some((choice) => choice.value === current)
+      ? []
+      : [{ value: current, label: current }];
   return (
     <Card>
       {orgSetting === undefined ? null : (
@@ -38,12 +46,24 @@ export function AccountRulesSection() {
           canWrite
           inheritable={false}
           found={found === orgSetting.key}
-          choices={[
-            { value: "", label: t("settings.accountRules.noOrg") },
-            ...(orgs.data?.items ?? []).map((org) => ({ value: org.id, label: org.name })),
-          ]}
+          choices={[{ value: "", label: t("settings.accountRules.noOrg") }, ...loaded, ...chosen]}
         />
       )}
+      {orgSetting === undefined ? null : orgs.query.error !== null ? (
+        <LoadState error={orgs.query.error} onRetry={() => void orgs.query.refetch()} />
+      ) : orgs.hasMore ? (
+        <Button
+          variant="link"
+          aria-disabled={orgs.loadingMore}
+          onClick={() => {
+            if (!orgs.loadingMore) {
+              orgs.loadMore();
+            }
+          }}
+        >
+          {t("settings.accountRules.moreOrgs")}
+        </Button>
+      ) : null}
       {roleSetting === undefined || orgSetting?.value === "" ? null : (
         <SettingRow
           setting={roleSetting}

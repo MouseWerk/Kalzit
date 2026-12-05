@@ -236,6 +236,8 @@ type WireExplainSource = Record<string, unknown> & { kind: string };
 export interface FakeAdminState {
   /** Accounts made in the server administration that joined an organization at once. */
   createdJoins: { userId: string; orgId: string; role: string }[];
+  /** The rule for new accounts names an organization that is full: creates without a pick skip it. */
+  fullRuleOrg?: { orgId: string; orgName: string } | undefined;
   /** What the signed-in member holds in the organization; every permission by default. */
   callerPermissions: Set<string>;
   /** Whether the caller manages access to every resource (from a role or an admin grant). */
@@ -1048,10 +1050,20 @@ function handleOrg(
       return json(200, { permission, allowed: true, sources });
     }
     // "Why not": the roles that give it, built-in ones strongest first, then custom ones.
-    const givenBy = state.roles
-      .filter((role) => role.permissions.includes(permission))
+    // Custom roles by name only for those who read roles; the others get a count.
+    const giving = state.roles.filter((role) => role.permissions.includes(permission));
+    const named = state.callerPermissions.has("roles:read");
+    const givenBy = giving
+      .filter((role) => named || role.builtin)
       .map((role) => ({ role: role.id, roleName: role.name }));
-    return json(200, { permission, allowed: false, sources, givenBy });
+    const custom = giving.filter((role) => !role.builtin).length;
+    return json(200, {
+      permission,
+      allowed: false,
+      sources,
+      givenBy,
+      ...(named ? {} : { customRolesGiving: custom }),
+    });
   }
   if (area === "sign-in" && id === "password-only" && method === "GET") {
     needs(state, "settings:write");
@@ -1995,6 +2007,11 @@ function handleServerAdmin(
           userId: user.id,
           orgId: String(fields.orgId),
           role: String(fields.role ?? "viewer"),
+        });
+      } else if (state.fullRuleOrg !== undefined) {
+        return json(201, {
+          ...user,
+          notJoined: { ...state.fullRuleOrg, reason: "orgs.quota_full" },
         });
       }
       return json(201, user);

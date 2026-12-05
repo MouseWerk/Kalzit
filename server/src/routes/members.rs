@@ -239,37 +239,57 @@ async fn with_role_names(state: &AppState, org_id: &str, members: &mut [Member])
 /// (`current_role_checked`, `ensure_not_idp_managed`), so the UI offers exactly what the server
 /// allows (RG-18). Read without locks: a change meanwhile is still refused by the change itself.
 async fn with_actions(state: &AppState, ctx: &OrgCtx, members: &mut [Member]) -> ApiResult<()> {
+    use std::collections::HashMap;
     let mut conn = state.db.acquire().await?;
-    let mut roles: std::collections::HashMap<String, BTreeSet<Permission>> = std::collections::HashMap::new();
-    for m in members.iter_mut() {
-        if !roles.contains_key(&m.role) {
-            let held = resolve_role(&mut *conn, &ctx.org_id, &m.role).await?.map(|r| r.permissions).unwrap_or_default();
-            roles.insert(m.role.clone(), held);
+    // One read each for the whole list: the enabled owners, the team roles and the direct grants
+    // of the organization's people; roles resolve once per key.
+    let owners: Vec<(String,)> = sqlx::query_as(
+        "SELECT m.user_id FROM org_members m JOIN users u ON u.id = m.user_id \
+         WHERE m.org_id = $1 AND m.role = 'owner' AND u.disabled = 0",
+    )
+    .bind(&ctx.org_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let team_roles: Vec<(String, String)> = sqlx::query_as(
+        "SELECT m.user_id, r.role FROM team_roles r JOIN teams t ON t.id = r.team_id \
+         JOIN team_members m ON m.team_id = t.id WHERE t.org_id = $1",
+    )
+    .bind(&ctx.org_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let grants: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT subject_id, resource_type, level FROM resource_grants WHERE org_id = $1 AND subject_type = 'user'",
+    )
+    .bind(&ctx.org_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut roles: HashMap<String, BTreeSet<Permission>> = HashMap::new();
+    let keys = members.iter().map(|m| m.role.clone()).chain(team_roles.iter().map(|(_, role)| role.clone()));
+    for key in keys.collect::<BTreeSet<_>>() {
+        let held = resolve_role(&mut *conn, &ctx.org_id, &key).await?.map(|r| r.permissions).unwrap_or_default();
+        roles.insert(key, held);
+    }
+    let mut through: HashMap<&str, BTreeSet<Permission>> = HashMap::new();
+    for (user_id, role) in &team_roles {
+        through.entry(user_id.as_str()).or_default().extend(roles.get(role).cloned().unwrap_or_default());
+    }
+    for (user_id, resource_type, level) in &grants {
+        if let Some(t) = ResourceType::parse(resource_type) {
+            through.entry(user_id.as_str()).or_default().extend(level_permissions(t, level).unwrap_or_default());
         }
+    }
+    for m in members.iter_mut() {
         let role = roles.get(&m.role).cloned().unwrap_or_default();
         let managed = m.idp_managed.0.unwrap_or(false);
         let holds_role = role.is_subset(&ctx.permissions);
         let mut taken = role;
-        taken.extend(held_through_membership(&mut conn, &ctx.org_id, &m.user_id).await?);
-        let last_owner =
-            m.role == BuiltinRole::Owner.as_str() && other_owners(&mut conn, &ctx.org_id, &m.user_id).await? == 0;
+        taken.extend(through.get(m.user_id.as_str()).cloned().unwrap_or_default());
+        // As `authz::ensure_owner_remains` counts: an enabled owner other than this one.
+        let last_owner = m.role == BuiltinRole::Owner.as_str() && owners.iter().all(|(id,)| *id == m.user_id);
         m.can_change = Some(holds_role && !managed);
         m.can_remove = Some(taken.is_subset(&ctx.permissions) && !managed && !last_owner);
     }
     Ok(())
-}
-
-/// The enabled owners of `org_id` besides `user_id`, as `authz::lock_owners` counts them, without
-/// its lock.
-async fn other_owners(conn: &mut sqlx::AnyConnection, org_id: &str, user_id: &str) -> ApiResult<i64> {
-    let (owners,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM org_members m JOIN users u ON u.id = m.user_id          WHERE m.org_id = $1 AND m.role = 'owner' AND m.user_id <> $2 AND u.disabled = 0",
-    )
-    .bind(org_id)
-    .bind(user_id)
-    .fetch_one(&mut *conn)
-    .await?;
-    Ok(owners)
 }
 
 /// Fills in the members' second factor: whether the server or this organization requires one of

@@ -652,8 +652,11 @@ interface Explanation {
   allowed: boolean;          // sources is not empty
   sources: GrantSource[];
   // Only when not allowed: the organization's roles that give the permission, built-in ones
-  // strongest first, then custom roles by name ("Warum darf ich das nicht?").
+  // strongest first, then custom roles by name ("Warum darf ich das nicht?"). Custom roles are
+  // named only to callers with roles:read.
   givenBy?: { role: string; roleName: string }[];
+  // Only when not allowed and the caller lacks roles:read: how many custom roles also give it.
+  customRolesGiving?: number;
 }
 
 type GrantSource =
@@ -766,11 +769,13 @@ organization except `owner`, which only owners give); without it the server's ru
 accounts applies: `accounts.default_org` with `accounts.default_role` (`viewer` or `editor`), when
 set and the organization exists and is not in the trash (otherwise the account joins nothing).
 Either way the membership is `server_admin`, so the organization's sign-in rules apply on
-entering it, and it counts against the organization's member quota. Organizations are created by
+entering it, and it counts against the organization's member quota: a picked organization that is
+full refuses the create, the rule's organization that is full is skipped and the answer carries
+`notJoined: { orgId, orgName, reason: "orgs.quota_full" }` (also in the `user.created` summary). Organizations are created by
 server admins only (`POST /admin/orgs`); no setting lets other people create them. Errors:
 `validation` `name` / `email` / `password`, `validation` `orgId` (no such organization, or a
 `role` without `orgId`), `validation` `role` (no such role, or `owner`), `409 conflict` `email`
-(taken), `409 conflict` reason `orgs.quota_full`. Audit `user.created`, and `member.added` in the
+(taken), `409 conflict` reason `orgs.quota_full` (a picked organization). Audit `user.created`, and `member.added` in the
 organization with `viaServerAdmin`.
 
 **`PATCH /admin/users/{userId}`** `{ "name"?, "disabled"?, "isServerAdmin"?, "password"? }`.

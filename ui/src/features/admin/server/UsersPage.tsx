@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { type FormEvent, useDeferredValue, useRef, useState } from "react";
+import { type FormEvent, useDeferredValue, useId, useRef, useState } from "react";
 import { meQuery } from "../../../api/auth";
 import { isApiError } from "../../../api/client";
 import {
@@ -27,6 +27,8 @@ import {
   createUser,
   listOrgs,
   listUsers,
+  MAX_PAGE_SIZE,
+  type NotJoined,
   USER_FILTERS,
   USER_SORTS,
   type UserFilter,
@@ -40,6 +42,7 @@ import { formatDateTime } from "../components/format";
 import { usePagedList } from "../components/lists";
 import { NameDialog } from "../components/NameDialog";
 import { Notice, setFlash, useNotice } from "../components/Notice";
+import { PagedSelect } from "../components/PagedSelect";
 import { useRowKeys } from "../components/rows";
 import { LoadState, Section } from "../components/Section";
 import { errorText } from "../errors";
@@ -353,10 +356,16 @@ export function UsersPage() {
       {creating ? (
         <CreateUserDialog
           onClose={() => setCreating(false)}
-          onCreated={async (name) => {
+          onCreated={async (name, notJoined) => {
             setCreating(false);
             await refresh();
-            notice.show({ message: t("admin.users.created", { name }) });
+            // The rule's organization was full: made, but not added there (RG-38).
+            notice.show({
+              message:
+                notJoined === undefined
+                  ? t("admin.users.created", { name })
+                  : t("admin.users.createdNotJoined", { name, org: notJoined.orgName }),
+            });
           }}
         />
       ) : null}
@@ -450,7 +459,7 @@ function CreateUserDialog({
   onCreated,
 }: {
   onClose: () => void;
-  onCreated: (name: string) => void;
+  onCreated: (name: string, notJoined: NotJoined | undefined) => void;
 }) {
   const { t } = useI18n();
   const [values, setValues] = useState({ name: "", email: "", password: "" });
@@ -458,10 +467,10 @@ function CreateUserDialog({
   // The organization the account joins at once, and its role there (RG-8).
   const [orgId, setOrgId] = useState("");
   const [role, setRole] = useState("viewer");
-  const orgs = useQuery({
-    queryKey: ["admin", "orgs", "all"],
-    queryFn: () => listOrgs(undefined, 200),
-  });
+  const orgPickerId = useId();
+  const orgs = usePagedList([...adminKeys.orgs, "picker"], (cursor) =>
+    listOrgs(cursor, MAX_PAGE_SIZE),
+  );
   const [errors, setErrors] = useState<FieldErrors<NewUserField>>({});
   const refs = {
     name: useRef<HTMLInputElement>(null),
@@ -477,7 +486,7 @@ function CreateUserDialog({
         isServerAdmin,
         ...(orgId === "" ? {} : { orgId, role }),
       }),
-    onSuccess: (created) => onCreated(created.name),
+    onSuccess: (created) => onCreated(created.name, created.notJoined),
     onError: (error) => {
       // A field the server names gets the error at the field, where it is announced.
       const field = fieldFromServer(NEW_USER_FIELDS, error) ?? conflictField(error);
@@ -582,15 +591,18 @@ function CreateUserDialog({
         />
         <span>{t("admin.users.serverAdmin")}</span>
       </label>
-      <Field label={t("admin.users.createOrg")} hint={t("admin.users.createOrgHint")}>
-        <Select value={orgId} onChange={setOrgId}>
-          <option value="">{t("admin.users.createNoOrg")}</option>
-          {(orgs.data?.items ?? []).map((org) => (
-            <option key={org.id} value={org.id}>
-              {org.name}
-            </option>
-          ))}
-        </Select>
+      <Field
+        id={orgPickerId}
+        label={t("admin.users.createOrg")}
+        hint={t("admin.users.createOrgHint")}
+      >
+        <PagedSelect
+          id={orgPickerId}
+          value={orgId}
+          onChange={setOrgId}
+          anyLabel={t("admin.users.createNoOrg")}
+          {...orgs.picker((org) => ({ id: org.id, label: org.name }))}
+        />
       </Field>
       {orgId === "" ? null : (
         <Field label={t("admin.users.createRole")}>
