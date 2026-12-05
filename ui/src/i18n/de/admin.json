@@ -129,6 +129,7 @@
   "admin.teams.changeRolesNamed": "Team-Rollen ändern…",
   "admin.teams.changeRolesTitle": "Team-Rollen von „{name}“",
   "admin.teams.noRoles": "Das Team gibt keine Rollen.",
+  "admin.teams.openSpace": "Team-Bereich öffnen",
   "admin.teams.rename": "Umbenennen…",
   "admin.teams.renameTitle": "Team umbenennen",
   "admin.teams.renamed": "Das Team heißt jetzt „{name}“.",

@@ -297,6 +297,10 @@ interface Team {
   createdAt: number;
   admins: { userId: string; name: string }[];   // the team's admins (role "maintainer")
   callerRole: "member" | "maintainer" | null;   // the caller's own role in the team
+  // The team's space the caller may open (its first by name): a top-level restricted folder the
+  // team owns, not in the trash, that the caller sees and reads (folders:read, dashboards:read);
+  // null otherwise.
+  spaceFolderId: string | null;
 }
 
 interface TeamMember {

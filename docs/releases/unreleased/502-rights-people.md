@@ -2,6 +2,7 @@
 
 - Editors and viewers read the organization's members and teams on pages of their own, without controls they cannot use; the menu no longer leads them to "No access".
 - The team role "Maintainer" is now called "Team admin". Team admins rename their team, give it roles they hold themselves, and add people by name, also without seeing the whole member list.
+- A team's page has "Open team space", which opens the team's space when you may read it.
 - Server admins open every organization through "All organizations" in the organization menu, with a search over all organizations on the server. While they work in one they are not a member of, a calm band says so; it folds into a field in the top bar.
 - Administration > Server > Users has a search and filters (server admins, locked, without organization, inactive for 90 days) and shows each account's organizations, last activity, sign-in and second factor.
 - Each account has a page with its organizations and sessions. Server admins add the account to an organization there, end one of its sessions or sign it out everywhere, after confirming their second factor.

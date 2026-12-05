@@ -258,6 +258,8 @@ export interface Team {
   admins?: { userId: string; name: string }[] | undefined;
   /** The caller's own role in the team, `null` when they are not in it. */
   callerRole?: TeamRole | null | undefined;
+  /** The team's space the caller may open, `null` when there is none they may read. */
+  spaceFolderId?: string | null | undefined;
 }
 
 const isTeamAdmin = shape<{ userId: string; name: string }>({ userId: isString, name: isString });
@@ -270,6 +272,7 @@ const isTeam = shape<Team>({
   createdAt: isNumber,
   admins: (value) => value === undefined || arrayOf(isTeamAdmin)(value),
   callerRole: (value) => value === undefined || value === null || oneOf(...TEAM_ROLES)(value),
+  spaceFolderId: (value) => value === undefined || value === null || isString(value),
 });
 
 /** Someone a Team-Admin may add to their team: a name, no address. */
