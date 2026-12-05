@@ -95,7 +95,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   published migration and add what it moves); above the newest known version, convert anyway with
   a dashboard note "schema N is newer than the import knows; check the report" instead of refusing.
   Keep the lower bound.
-- Status: fixed in PR #491.
+- Status: converter part fixed in PR #491 (`current_reset`). Not fixed: the run-time part (validate only the variables a query uses) changes the query route's variable check, a security path, and goes with its own review (moved to 0.8.5).
 
 **GI-2** (blocker) Grafana 13's default export (v2 resource) is refused; the v1 resource is refused as "v2"
 - Where: `grafana.rs:2552-2562`; `ui/src/features/provisioning/grafana.ts:117-123`.
@@ -179,7 +179,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   to Kalzit's Elasticsearch aggregation form if the source has one, else add a visible Group step
   over the documents (time bucket + aggregation); treat `logs`/`raw_data`/`raw_document` metrics
   as plain document queries without a note.
-- Status: fixed in PR #491 for date histograms with an optional terms bucket and avg, sum, min, max, cardinality or count; a Lucene query with variables keeps documents with the note `aggregations` (other aggregations: not fixed; moved to the follow-up import PR (0.8.4)).
+- Status: fixed in PR #491 for date histograms with an optional terms bucket and avg, sum, min, max, cardinality or count; PR #NEXT adds extended stats, percentiles, derivative, cumulative sum and serial difference, histogram and filters buckets, and names any other aggregation in the note `aggregations`. Not fixed: geohash grid, nested, moving functions, bucket scripts, top metrics and rate; they need new aggregations in Kalzit's Elasticsearch source (moved to the M8 Explore work, 0.8.6).
 
 **GI-13** (major) SQL `time_series` format with a `metric` column becomes one series
 - Where: `grafana.rs:396-401`.
@@ -205,7 +205,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   `${x:identifier}`; `:sqlstring`, `:singlequote`, `:csv` inside `IN (...)` become `$x` without a
   note (Kalzit expands lists there); `:regex` in PromQL becomes `$x` in a `=~` matcher; the rest
   keep the note, naming each format.
-- Status: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: fixed in PR #NEXT: `[[x:fmt]]` takes Kalzit syntax; in SQL `:sqlstring`, `:singlequote` and `:raw`/`:csv` inside `IN (...)` become the bound `$x`, `:raw` and `:doublequote` as names become `${x:identifier}` (`variable_format_identifier`); in PromQL and LogQL `:regex` and `:pipe` inside `=~"..."` become `$x`; every other format is named in `variable_formats`.
 
 **GI-19** (minor) OpenSearch and the old ClickHouse plugin are offered but never converted
 - Where: `ui/src/features/provisioning/grafana.ts:208-210` (`vertamedia-clickhouse-datasource`,
@@ -228,7 +228,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: carry `queryType: instant` (Loki) like `instant` (Prometheus); per-target
   `interval` becomes the panel's `minInterval` when the panel has none; the rest get one note
   `query_options` naming them.
-- Status: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: fixed in PR #NEXT: Prometheus and Loki `interval`/`step` become the query's minimum step (`minStepMs`) or `query_step`; Loki instant queries stay instant; interval factor, exemplars, resolution and formats other than time series are named in `query_options`.
 
 **GI-38** (major) A panel that lost queries is still reported as "converted"
 - Where: `grafana.rs:1208-1210` and `grafana.rs:1346` (the panel's notes do not include its
@@ -299,7 +299,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/library-panels-export.json` variable `site`.
 - Proposed fix: replace `${VAR_X}` by the input's `value`; in the UI let people edit those
   values next to the mapping.
-- Status: fixed in PR #491: constant inputs are filled in from `__inputs`; editing them in the UI: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: fixed: PR #491 fills constant inputs from `__inputs`; PR #NEXT shows one field per constant in the file step and `--input NAME=VALUE` on the command line.
 
 **GI-45** (minor) A panel without a data source (Grafana's default) is skipped
 - Where: `server/src/routes/dashboards.rs:1067-1078`; `grafana.rs:193-232`.
@@ -310,7 +310,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: list "Grafana's default source" as its own entry in the mapping step (UI and
   `--map default=...`) whenever a panel, variable or annotation relies on it; combine with the kind
   check of GI-9.
-- Status: not fixed; moved to the follow-up import PR (0.8.4) (the default is mapped when the organization has one of a fitting kind; its own row in the mapping step is not done).
+- Status: fixed in PR #NEXT: the mapping step has a row for the default data source (key `default`, as `--map default=...`), so panels without a data source follow the choice; a test covers the row.
 
 ### Panels and layout
 
@@ -364,7 +364,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: one skipped item per capped item (or one per kind with the count); keep
   `now/d`-style panel times (`model::is_time` accepts them); a non-numeric limit is skipped with
   `step_dropped`-like note.
-- Status: partly fixed in PR #491: variables and annotations past their caps are reported, a variable-driven limit or name filter is reported (`step_by_variable`); the link caps and `now/d` panel times: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: fixed: PR #491 reports variables and annotations past their caps and variable-driven steps; PR #NEXT reports dashboard links past 50 (`links_capped`) and panel links past 20 (`panel_links_capped`), takes `now/d` panel times as `now-0d/d` and names any other panel time it cannot take (`time_from`).
 
 **GI-21** (minor) Stat, gauge and pie chart: "all values" and the field pick are dropped silently
 - Where: `grafana.rs:563-580`, `grafana.rs:833-906`.
@@ -378,7 +378,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: note `values: true` and `fields` (or, for stat, map them if Kalzit's stat gains
   "one per row"); widen `Reducer` to the CALCS the stat can compute; one mapping table for all
   calculation names.
-- Status: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: partly fixed in PR #NEXT: "all values" (`reduce_all_values`) and the field pick (`reduce_fields`) are named in the report. Not fixed: showing every value and picking fields in Kalzit's stat, gauge, bar gauge and pie chart is a panel feature across the editors and the PDF renderer, not an import fix (moved to the M8 panel work, 0.8.6).
 
 **GI-22** (minor) Old graph and singlestat panels lose their unit, thresholds and legend switch silently
 - Where: `grafana.rs:1158-1168`, legend `grafana.rs:664-735`.
@@ -390,7 +390,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: map `yaxes[0]` (format, min, max, decimals), `legend.show`, singlestat `format`,
   `thresholds`+`colors`, `valueMaps`, `valueName` (reducer), `prefix`/`postfix` (suffix unit) the
   way Grafana's own panel migration does; note the rest by name.
-- Status: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: fixed in PR #NEXT: graph and singlestat options move to the new panels before conversion (unit, min, max, decimals, legend, tooltip, thresholds, value and range maps, value name, background or value colour, sparkline, postfix); what has no place is named in `old_panel_options`.
 
 **GI-24** (minor) Old rows layout: row repeats and panel heights are dropped silently
 - Where: `grafana.rs:2648-2686`.
@@ -399,7 +399,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/legacy-rows-schema-12.json` row 2, panel 2, `sharedCrosshair`.
 - Proposed fix: read row `repeat` as in the `gridPos` path; panel `height` sets its `h`; map
   `sharedCrosshair: true` to `sharedCursor: "crosshair"`.
-- Status: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: fixed in PR #NEXT: old-layout row repeats are kept on multi-value variables (otherwise `repeat_dropped`) and a panel's own `height` sets its grid height.
 
 **GI-27** (minor) Panels without `gridPos` or with a duplicate id
 - Where: `grafana.rs:2606-2608`, `grafana.rs:1116-1126`.
@@ -421,7 +421,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   `05-kalzit-panels-all-types-top.jpg`.
 - Proposed fix: write `seriesName` for every panel kind whose Kalzit options have it; where a kind
   has none, add the note `legend_format` naming the template.
-- Status: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: partly fixed in PR #NEXT: `legend_format` names the template. Not fixed: series names on bar gauge, state timeline, status history and the other panels are a panel feature (moved to the M8 panel work, 0.8.6).
 
 **GI-40** (minor) HTML text panels show their markup
 - Where: `grafana.rs:950-965` (`html` becomes `plain` with the note `html_text`).
@@ -432,7 +432,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: convert the common tags (`b`, `strong`, `i`, `em`, `a`, `ul`/`ol`/`li`, `h1`-`h6`,
   `p`, `br`, `code`, `pre`) to Markdown and drop all others (scripts and styles with their content),
   keeping the note when anything was dropped.
-- Status: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: fixed in PR #NEXT: HTML text panels become Markdown (headings, paragraphs, emphasis, code, lists, safe links, line breaks); scripts, styles and other tags are dropped with `html_text`.
 
 **GI-41** (minor) Geomap lookup by country name finds nothing, without a note
 - Where: `grafana.rs:1809-1825`.
@@ -443,7 +443,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   `06-kalzit-panels-geomap-timeline.jpg`.
 - Proposed fix: let Kalzit's lookup also accept English country names; until then always add the
   note "Kalzit looks up ISO country codes" for lookup layers.
-- Status: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: partly fixed in PR #NEXT: lookups by country or an empty gazetteer are named in `geomap_lookup_codes`. Not fixed: a country-name lookup in Kalzit's map panel is a map feature (moved to the M8 map panel work, 0.8.6).
 
 **GI-42** (polish) Old `[[var]]` syntax stays in row and panel titles
 - Where: `grafana.rs:1137-1145` (titles are taken as they are), `grafana.rs:277-290`
@@ -498,7 +498,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/transformations-fields.json` panel 3 (last override).
 - Proposed fix: skip overrides with `__systemRef: hideSeriesFrom` silently; for `byNames` read
   `mode` and drop (with a note) the exclude form.
-- Status: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: fixed in PR #NEXT: the override the legend click leaves (`__systemRef: hideSeriesFrom`) is dropped without a note; `byNames` with `mode: exclude` is named as a dropped matcher.
 
 ### Variables
 
@@ -510,7 +510,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/templating-all.json` variable `app`.
 - Proposed fix: Loki `type` 0/1 → Kalzit's Loki label names/values helper (or the LogQL text from
   `definition`); fall back to `definition` for other kinds with a note.
-- Status: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: partly fixed in PR #NEXT: Elasticsearch `find: terms` lookups become a terms query of the source; every other object form is skipped with `variable_query_object`, which names the lookup. Loki and Tempo lookups: not fixed, Kalzit's Loki and Tempo sources have no variable helper queries yet (moved to the M8 variables work, 0.8.6).
 
 **GI-29** (minor) Custom variables: escaped commas and hidden variables
 - Where: `grafana.rs:1470-1484`; model `server/src/dashboards/model.rs:341-410` (no hide).
@@ -519,7 +519,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   None of this is in the report.
 - Repro: `corpus/templating-all.json` variables `quoted`, `env`, `hidden_label`.
 - Proposed fix: split on unescaped commas; note `hide` until Kalzit can hide a variable (D4).
-- Status: fixed in PR #491: escaped commas stay in one value; `hide` is kept (decision D4, new variable field `hide`). The description: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: fixed: PR #491 keeps escaped commas and `hide`; PR #NEXT names a variable's description in `variable_description` (Kalzit variables have none).
 
 **GI-30** (minor) Interval variables lose "auto" and their current value may break the import
 - Where: `grafana.rs:1495-1508`, current at `grafana.rs:1534-1544`.
@@ -556,7 +556,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/annotations-links-time.json` "Restarts (Prometheus)", "Errors (Loki)", "Refunds".
 - Proposed fix: carry what Kalzit's annotation query has (colour, title/text templates, tags);
   note the rest by name so the item is approximated.
-- Status: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: fixed in PR #NEXT: `iconColor` becomes the nearest of Kalzit's eight annotation colours (else `annotation_color`); title and text formats, tag keys, step, filters and `useValueForTime` are named in `annotation_options`.
 
 **GI-32** (polish) Link options dropped without a note
 - Where: `grafana.rs:1692-1750`, `grafana.rs:1322-1339`.
@@ -566,7 +566,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/annotations-links-time.json` links and panel 1 links.
 - Proposed fix: map `keepTime`/`includeVars` if Kalzit links have them, else note; rewrite the
   data link variables Kalzit knows (`${__value...}`, `${__field...}`) and note the others.
-- Status: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: fixed in PR #NEXT: `keepTime`, `includeVars` and tooltips of dashboard links are named in `link_options`; Grafana's link variables (`${__url_time_range}`, `$__all_variables`, ...) in `link_variables`.
 
 **GI-44** (minor) Relative dashboard links and untitled links are refused
 - Where: `grafana.rs:1724-1732` (`link_invalid`).
@@ -576,7 +576,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Repro: `corpus/annotations-links-time.json` (the `d/...` link and the untitled link).
 - Proposed fix: treat `d/...` as `/d/...` (Kalzit resolves `/d/<uid>` for imported dashboards,
   see GI-33); an untitled link gets its URL as title with a note.
-- Status: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: fixed in PR #NEXT: `d/...` links become `/d/...`; untitled links take their address as title with `link_untitled`.
 
 ### Import flow, re-import and rights
 
@@ -624,7 +624,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: accept a Kalzit source name or id on the right side (`--map prom=Prometheus`); a
   `--list-sources` (or the dry run's first lines) prints each Grafana source with its uses and the
   suggested Kalzit source, as the UI's step 2 does.
-- Status: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: fixed in PR #NEXT: `--map` takes a Kalzit id or name (a name several sources share is refused with their ids), `--list-sources` prints each source of the file with its uses and the suggested Kalzit source, as the mapping step does.
 
 **GI-35** (polish) Texts and docs out of step with the screens
 - Where: `docs/guide/grafana-import.md` ("three steps", the UI has four; "6 to 41"; the
@@ -642,7 +642,35 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   the Kalzit folder of that name.
 - Repro: `corpus/api-wrapper-meta.json`.
 - Proposed fix: preselect a folder with the same name when the importer may write there.
-- Status: not fixed; moved to the follow-up import PR (0.8.4).
+- Status: fixed in PR #NEXT: the folder named in `meta.folderTitle` is preselected when the importer may write there and no folder was given.
+
+## Review findings of PR #491
+
+**N7** (low) A `CASE` at the top level of an MSSQL select list was not rewritten
+- Where: `server/src/provisioning/grafana.rs`, `list_comparisons`.
+- Problem: `=` after a name in an MSSQL select list was taken as an alias (`label = expr`)
+  anywhere, so `CASE WHEN channel = $channel` at the top level of the list kept a single-value
+  comparison for a multi-value variable.
+- Proposed fix: take `=` as an alias only right after `select`, `distinct`, `all`, `top n` or a
+  comma.
+- Status: fixed in PR #NEXT (`starts_select_item`, unit test).
+
+**N8** (low) `list_comparisons` did not skip `[...]` names for MSSQL
+- Where: `server/src/provisioning/grafana.rs`, `list_comparisons` and `quoted_sql_variables`.
+- Problem: `[a = $channel]` is a bracketed name, not a comparison, but was rewritten to `IN`.
+- Proposed fix: skip bracketed names in the MSSQL dialect like quoted ones; `[$x]` becomes
+  `${x:identifier}`.
+- Status: fixed in PR #NEXT (unit tests for `]]` escapes and apostrophes inside brackets).
+
+## Decisions checked
+
+The follow-up import PR checked D1 to D7 against the code: D1 `grafana/v2.rs` converts v2 and
+v1 resources in the server; D2 the Prometheus and Loki expanders accept checked interval,
+constant and custom variables in duration and number positions; D3 `__elements` models become
+normal panels with `library_panel_converted`; D4 `hide` is kept on variables; D5 `previous` and
+`replace` with `replaceVersion` in the API and the UI, and since PR #NEXT `--replace-version` on the
+command line (the current version is used when it is left out); D6 quoted SQL variables are
+rewritten per dialect with a note; D7 skipped panels leave a text placeholder. All complete.
 
 ## Live results
 
