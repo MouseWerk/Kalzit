@@ -1,10 +1,9 @@
-import { type ReactNode, type Ref, useId, useState } from "react";
-import { Button, LinkButton } from "../../components/Button";
-import { Checkbox } from "../../components/Checkbox";
-import { Icon } from "../../components/Icon";
+import type { Ref } from "react";
+import { LinkButton } from "../../components/Button";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
 import type { TotpSetup } from "./api";
+import { CopyButton } from "./CopyButton";
 import "./security.css";
 
 /** Six digits, with or without spaces; what the person typed otherwise stays as it is. */
@@ -82,24 +81,6 @@ export function QrImage({ setup }: { setup: TotpSetup }) {
   );
 }
 
-/** Copies `text` and says so on the button for a moment. */
-function CopyButton({ text, label, done }: { text: string; label: string; done: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <Button
-      onClick={() => {
-        void navigator.clipboard?.writeText(text).then(() => {
-          setCopied(true);
-          window.setTimeout(() => setCopied(false), 2000);
-        });
-      }}
-    >
-      <Icon name={copied ? "check" : "copy"} />
-      <span aria-live="polite">{copied ? done : label}</span>
-    </Button>
-  );
-}
-
 /**
  * Setting up an authenticator app (frame 4B): the QR code and the key to type by hand, then the
  * first code from the app, which the server checks before it keeps the key.
@@ -137,7 +118,7 @@ export function TotpSetupPanel({
           </span>
         </div>
       </div>
-      <div className="recovery-codes__actions">
+      <div className="totp-setup__actions">
         <CopyButton
           text={setup.secret.replace(/\s/g, "")}
           label={t("security.totp.copyKey")}
@@ -158,73 +139,6 @@ export function TotpSetupPanel({
         onComplete={onComplete}
         error={error}
       />
-    </div>
-  );
-}
-
-/** The codes as a text file. */
-function download(codes: readonly string[], header: string) {
-  const text = [header, "", ...codes, ""].join("\n");
-  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "kalzit-recovery-codes.txt";
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-/**
- * Recovery codes, shown once (frame 4C): download, copy and print, and a check that they were put
- * away; `children` is the button that goes on, which the caller enables with `saved`.
- */
-export function RecoveryCodesPanel({
-  codes,
-  account,
-  saved,
-  onSavedChange,
-  children,
-}: {
-  codes: readonly string[];
-  account: string;
-  saved: boolean;
-  onSavedChange: (saved: boolean) => void;
-  children?: ReactNode;
-}) {
-  const { t } = useI18n();
-  const listId = useId();
-  return (
-    <div className="recovery-codes">
-      <ol className="recovery-codes__list" id={listId} aria-label={t("security.codes.list")}>
-        {codes.map((code, index) => (
-          <li key={code} className="recovery-codes__item">
-            <span className="recovery-codes__number" aria-hidden="true">
-              {index + 1}
-            </span>
-            <span translate="no">{code}</span>
-          </li>
-        ))}
-      </ol>
-      <div className="recovery-codes__actions">
-        <Button onClick={() => download(codes, t("security.codes.fileHeader", { account }))}>
-          <Icon name="download" />
-          {t("security.codes.download")}
-        </Button>
-        <CopyButton
-          text={codes.join("\n")}
-          label={t("security.codes.copy")}
-          done={t("security.codes.copied")}
-        />
-        <Button onClick={() => window.print()}>{t("security.codes.print")}</Button>
-      </div>
-      <p className="recovery-codes__note">{t("security.codes.note")}</p>
-      <Checkbox
-        label={t("security.codes.saved")}
-        checked={saved}
-        onChange={(event) => onSavedChange(event.currentTarget.checked)}
-      />
-      {children}
     </div>
   );
 }

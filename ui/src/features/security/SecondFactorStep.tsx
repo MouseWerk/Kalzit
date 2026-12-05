@@ -12,6 +12,7 @@ import { PasswordField } from "../../auth/PasswordField";
 import { Button } from "../../components/Button";
 import { Hint } from "../../components/Hint";
 import { Icon } from "../../components/Icon";
+import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { useI18n } from "../../i18n/i18n";
 import { errorText } from "../admin/errors";
 import {
@@ -28,9 +29,15 @@ import {
   type TotpSetup,
 } from "./api";
 import { FactorForm } from "./FactorForm";
-import { RecoveryCodesPanel, TotpSetupPanel } from "./parts";
+import { TotpSetupPanel } from "./parts";
+import type { RecoveryCodesPanelProps } from "./RecoveryCodesPanel";
 import { createPasskey, isPasskeyCancelled, passkeysAvailable } from "./webauthn";
 import "./security.css";
+
+/** The recovery codes of the last step: loaded when that step comes, not with the first page. */
+const RECOVERY_CODES = pieceSource<RecoveryCodesPanelProps>(() =>
+  import("./RecoveryCodesPanel").then((module) => ({ default: module.RecoveryCodesPanel })),
+);
 
 /**
  * Who is signing in, with the way to another account (board Auth.dc.html, frame 6A): the context
@@ -329,6 +336,8 @@ export function SecondFactorSetup({
   async function finish(input: Parameters<typeof finishSetup>[0]) {
     setBusy(true);
     setError(null);
+    // The codes come next: their piece loads while the server checks the factor.
+    void RECOVERY_CODES.load().catch(() => {});
     try {
       const result = await finishSetup(input);
       setDone({ me: result.me, codes: result.recoveryCodes ?? [] });
@@ -509,25 +518,29 @@ export function SecondFactorSetup({
           </div>
         ) : null}
         {step === 3 && done !== null ? (
-          <RecoveryCodesPanel
-            codes={done.codes}
-            account={prompt.email}
-            saved={saved}
-            onSavedChange={setSaved}
-          >
-            <Button
-              variant="primary"
-              block
-              aria-disabled={!saved}
-              onClick={() => {
-                if (saved) {
-                  onSignedIn(done.me);
-                }
-              }}
-            >
-              {t("security.setup.done")}
-            </Button>
-          </RecoveryCodesPanel>
+          <LazyPiece
+            source={RECOVERY_CODES}
+            props={{
+              codes: done.codes,
+              account: prompt.email,
+              saved,
+              onSavedChange: setSaved,
+              children: (
+                <Button
+                  variant="primary"
+                  block
+                  aria-disabled={!saved}
+                  onClick={() => {
+                    if (saved) {
+                      onSignedIn(done.me);
+                    }
+                  }}
+                >
+                  {t("security.setup.done")}
+                </Button>
+              ),
+            }}
+          />
         ) : null}
       </div>
     </>

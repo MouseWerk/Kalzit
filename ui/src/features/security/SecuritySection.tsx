@@ -39,8 +39,9 @@ import {
 } from "./api";
 import { ConfirmFactorDialog, isConfirmed, methodsOf } from "./ConfirmFactorDialog";
 import { FactorForm } from "./FactorForm";
-import { RecoveryCodesPanel, TotpSetupPanel } from "./parts";
+import { TotpSetupPanel } from "./parts";
 import { RecentSignIns } from "./RecentSignIns";
+import { RecoveryCodesPanel } from "./RecoveryCodesPanel";
 import { createPasskey, isPasskeyCancelled, passkeysAvailable } from "./webauthn";
 import "../settings/settings.css";
 import "./security.css";

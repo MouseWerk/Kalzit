@@ -1,11 +1,4 @@
-import {
-  type InputHTMLAttributes,
-  type ReactNode,
-  type Ref,
-  useEffect,
-  useId,
-  useRef,
-} from "react";
+import { type InputHTMLAttributes, type ReactNode, type Ref, useId } from "react";
 
 export interface CheckboxProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "className" | "children"> {
@@ -34,38 +27,37 @@ export function Checkbox({
   description,
   indeterminate = false,
   className,
-  id: givenId,
+  id,
   ref,
   "aria-describedby": describedBy,
   ...rest
 }: CheckboxProps) {
   const generated = useId();
-  const id = givenId ?? generated;
-  const descriptionId = `${id}-description`;
-  const own = useRef<HTMLInputElement | null>(null);
-  // `indeterminate` exists only as a property of the element, never as an attribute.
-  useEffect(() => {
-    if (own.current !== null) {
-      own.current.indeterminate = indeterminate;
-    }
-  }, [indeterminate]);
-  const hasDescription = description !== undefined && description !== null && description !== false;
-  const described = [describedBy, hasDescription ? descriptionId : null].filter(Boolean).join(" ");
+  const boxId = id ?? generated;
+  const hintId =
+    description === undefined || description === null || description === false
+      ? undefined
+      : `${boxId}-description`;
+  const described = [describedBy, hintId].filter(Boolean).join(" ") || undefined;
+  const extra = className === undefined || className === "" ? "" : ` ${className}`;
 
   const box = (
     <input
+      // `indeterminate` exists only as a property of the element, never as an attribute.
       ref={(element) => {
-        own.current = element;
+        if (element !== null) {
+          element.indeterminate = indeterminate;
+        }
         if (typeof ref === "function") {
           ref(element);
-        } else if (ref !== undefined && ref !== null) {
+        } else if (ref) {
           ref.current = element;
         }
       }}
       type="checkbox"
-      id={id}
-      className={label === undefined ? withClass("checkbox__box", className) : "checkbox__box"}
-      aria-describedby={described === "" ? undefined : described}
+      id={boxId}
+      className={label === undefined ? `checkbox__box${extra}` : "checkbox__box"}
+      aria-describedby={described}
       {...rest}
     />
   );
@@ -73,26 +65,22 @@ export function Checkbox({
     return box;
   }
   const labelled = (
-    <label className={hasDescription ? "checkbox" : withClass("checkbox", className)} htmlFor={id}>
+    <label className={hintId === undefined ? `checkbox${extra}` : "checkbox"} htmlFor={boxId}>
       {box}
       <span className="checkbox__label">{label}</span>
     </label>
   );
-  if (!hasDescription) {
+  if (hintId === undefined) {
     return labelled;
   }
   // The description stays outside the label: the box is named by its label alone and described
   // by this line.
   return (
-    <div className={withClass("checkbox-field", className)}>
+    <div className={`checkbox-field${extra}`}>
       {labelled}
-      <span className="checkbox__description" id={descriptionId}>
+      <span className="checkbox__description" id={hintId}>
         {description}
       </span>
     </div>
   );
-}
-
-function withClass(base: string, extra: string | undefined): string {
-  return extra === undefined || extra === "" ? base : `${base} ${extra}`;
 }
