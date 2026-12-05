@@ -152,6 +152,7 @@ import { HISTORY_KEY, type HistoryEntry } from "./history";
 import { LAST_DATASOURCE_KEY } from "./lastSource";
 import { useLogsVolume } from "./logsVolume";
 import { decodeShare, encodeShare, MAX_SHARE_CHARS, type SharedExplore, shareUrl } from "./share";
+import { useSavedHere } from "./useSavedHere";
 import "./explore.css";
 import { Select } from "../../components/Select";
 
@@ -402,8 +403,7 @@ function Explore({
   // What the save dialog shows of the exploration: captured when it opens and when a key
   // changes, in handlers, never while the page renders.
   const [explorationDraft, setExplorationDraft] = useState<ExplorationDraft | null>(null);
-  // The exploration saved from this screen: it is drawn already, nothing to replay.
-  const [savedHere, setSavedHere] = useState<string | null>(null);
+  const [savedHere, setSavedHere] = useSavedHere(saved?.analysis.id ?? null);
   const [opening, setOpening] = useState(false);
   // `retry` sends the refused save again over the newer version (a rename or a move); without
   // it, overwriting saves the editor.
@@ -2036,7 +2036,7 @@ function Explore({
                                     stored: saved?.analysis.model.exploration,
                                     mayWrite,
                                     mayShare: permissions.has("dashboards:share"),
-                                    fresh: savedHere !== null && savedHere === saved?.analysis.id,
+                                    fresh: savedHere,
                                     register: registerExploration,
                                     ...(mayCreate || mayWrite
                                       ? {
