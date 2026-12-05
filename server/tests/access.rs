@@ -813,7 +813,14 @@ async fn team_admins_set_their_teams_settings_and_members_take_them() {
     // A start dashboard a member may not open never reaches them.
     let r = t.patch(&team, json!({ "startDashboardId": hidden }), &owner).await;
     assert_eq!(r.status, StatusCode::OK, "the owner sees it: {}", r.body);
-    assert_eq!(t.get(&team, &vera).await.body["startDashboard"], json!(null));
+    let r = t.get(&team, &vera).await;
+    assert_eq!(
+        (&r.body["startDashboard"], &r.body["startDashboardHidden"]),
+        (&json!(null), &json!(true)),
+        "set, not named"
+    );
+    assert!(!r.body.to_string().contains(&hidden), "{}", r.body);
+    assert!(t.get(&team, &owner).await.body.get("startDashboardHidden").is_none());
     assert_eq!(t.get(&appearance, &max).await.body["teamStartDashboardId"], json!(null));
 
     // null and an empty string clear a setting.

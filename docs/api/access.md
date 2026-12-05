@@ -313,6 +313,9 @@ interface Team {
   timeZone: string | null;
   // Only in the answers that return one team, and only when the caller may open the dashboard.
   startDashboard: { id: string; title: string } | null;
+  // A start dashboard is set that the caller may not open; it is not named. Only in the answers
+  // that return one team, and only when true.
+  startDashboardHidden?: true;
 }
 
 interface TeamMember {

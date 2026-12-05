@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { type FormEvent, useDeferredValue, useId, useState } from "react";
+import { orgAppearanceQuery } from "../../../appearance/api";
 import { Badge, BadgeItem, BadgeList } from "../../../components/Badge";
 import { Button, buttonClass } from "../../../components/Button";
 import { Card, CardBody, CardGrid } from "../../../components/Card";
@@ -123,7 +124,13 @@ export function TeamPage({
   const canManageMembers =
     (access.has("teams:members") || isMaintainer) && holdsTeamRoles && team.data !== undefined;
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: adminKeys.teams(orgId) });
+  // A team's settings and memberships change what the organization's look gives its members
+  // (their team's time zone and start dashboard, RG-42), so that is read again too.
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: adminKeys.teams(orgId) }),
+      queryClient.invalidateQueries({ queryKey: orgAppearanceQuery(orgId).queryKey }),
+    ]);
 
   // Team memberships carry no version: undo puts back the team role as it was when changed here.
   const changeTeamRole = useMutation({

@@ -15,6 +15,9 @@ import { TEAM_ERRORS } from "../errorTexts";
 /** Dashboards offered as start dashboard, as on the account page. */
 const START_CHOICES = 200;
 
+/** The choice that stands for a start dashboard the caller may not open. */
+const HIDDEN = "hidden";
+
 type SettingField = "name" | "contactEmail" | "startDashboardId" | "timeZone";
 
 /** The patch that puts back what `patch` changes. */
@@ -23,7 +26,9 @@ function undoPatch(patch: TeamPatch, team: Team): TeamPatch {
   if (patch.name !== undefined) undo.name = team.name;
   if (patch.contactEmail !== undefined) undo.contactEmail = team.contactEmail ?? null;
   if (patch.timeZone !== undefined) undo.timeZone = team.timeZone ?? null;
-  if (patch.startDashboardId !== undefined) {
+  // A start dashboard the caller may not open is not named: undo leaves it alone rather than
+  // clearing it.
+  if (patch.startDashboardId !== undefined && team.startDashboardHidden !== true) {
     undo.startDashboardId = team.startDashboard?.id ?? null;
   }
   return undo;
@@ -70,7 +75,9 @@ export function TeamSettingsCard({
       );
       const back = undoPatch(patch, team);
       notice.show(
-        undo ? { message } : { message, undo: () => change.mutate({ patch: back, undo: true }) },
+        undo || Object.keys(back).length === 0
+          ? { message }
+          : { message, undo: () => change.mutate({ patch: back, undo: true }) },
       );
     },
     onError: (error) => {
@@ -114,7 +121,6 @@ export function TeamSettingsCard({
         />
         <TextSetting
           label={t("admin.teams.settings.contactEmail")}
-          hint={t("admin.teams.settings.contactEmailHint")}
           type="email"
           value={team.contactEmail ?? ""}
           error={errors.contactEmail}
@@ -127,13 +133,18 @@ export function TeamSettingsCard({
           error={errors.startDashboardId}
         >
           <Select
-            value={start?.id ?? ""}
+            value={team.startDashboardHidden === true ? HIDDEN : (start?.id ?? "")}
             aria-disabled={change.isPending}
             onChange={(value) => {
-              if (!change.isPending) apply({ startDashboardId: value === "" ? null : value });
+              if (!change.isPending && value !== HIDDEN) {
+                apply({ startDashboardId: value === "" ? null : value });
+              }
             }}
           >
             <option value="">{t("admin.teams.settings.startDashboardNone")}</option>
+            {team.startDashboardHidden === true ? (
+              <option value={HIDDEN}>{t("admin.teams.settings.startDashboardHidden")}</option>
+            ) : null}
             {startChoices.map((choice) => (
               <option key={choice.id} value={choice.id}>
                 {choice.label}

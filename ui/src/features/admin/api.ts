@@ -270,6 +270,8 @@ export interface Team {
   timeZone?: string | null | undefined;
   /** The start dashboard for members without their own, when the caller may open it. */
   startDashboard?: { id: string; title: string } | null | undefined;
+  /** A start dashboard is set that the caller may not open; it is not named. */
+  startDashboardHidden?: boolean | undefined;
 }
 
 /** What `PATCH` changes: absent keeps a setting, `null` clears it (not the name). */
@@ -298,6 +300,7 @@ const isTeam = shape<Team>({
   contactEmail: (value) => value === undefined || nullable(isString)(value),
   timeZone: (value) => value === undefined || nullable(isString)(value),
   startDashboard: (value) => value === undefined || nullable(isTeamStart)(value),
+  startDashboardHidden: (value) => value === undefined || typeof value === "boolean",
 });
 
 /** Someone a Team-Admin may add to their team: a name, no address. */
