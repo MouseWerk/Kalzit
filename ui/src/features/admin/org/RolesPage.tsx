@@ -15,13 +15,14 @@ import { Notice, useNotice } from "../components/Notice";
 import { useRowKeys } from "../components/rows";
 import { LoadState, Section } from "../components/Section";
 import { errorText } from "../errors";
-import { allowedWhen, useAdminAccess } from "../sections";
+import { allowedWhen, useAdminAccess, useAdminLinks } from "../sections";
 import { useRoles } from "./shared";
 
 /** Built-in roles (read only) and the organization's own roles. */
 export function RolesPage() {
   const { t } = useI18n();
   const access = useAdminAccess();
+  const links = useAdminLinks();
   const orgId = access.orgId ?? "";
   const queryClient = useQueryClient();
   const canRead = access.has("roles:read");
@@ -67,11 +68,7 @@ export function RolesPage() {
             {t("admin.roles.limitReached", { count: MAX_CUSTOM_ROLES })}
           </p>
         ) : (
-          <Link
-            to="/admin/roles/$roleId"
-            params={{ roleId: "new" }}
-            className={buttonClass({ variant: "primary" })}
-          >
+          <Link to={links.role("new")} className={buttonClass({ variant: "primary" })}>
             {t("admin.roles.create")}
           </Link>
         )
@@ -86,11 +83,7 @@ export function RolesPage() {
             <Row
               key={role.id}
               {...keys.rowProps(index)}
-              title={
-                <Link to="/admin/roles/$roleId" params={{ roleId: role.id }}>
-                  {roleLabel(t, role.id, list)}
-                </Link>
-              }
+              title={<Link to={links.role(role.id)}>{roleLabel(t, role.id, list)}</Link>}
               meta={role.builtin ? t("admin.roles.builtinText") : role.description}
               detail={t(
                 role.permissions.length === 1

@@ -75,6 +75,7 @@ interface Member {
   idpManaged?: boolean;
   joinedBy?: "invitation" | "creator" | "scim_owned" | "mapping" | "direct" | "server_admin" | "legacy";
   serverAdmin?: boolean;           // a server admin, who reaches the organization without it
+  technical?: boolean;             // a technical account ("Technical accounts" below)
   signInProvider: string | null;   // the provider or directory last signed in through
   lastActiveAt: number | null;     // the last request of any of the member's sessions
   teams: string[];                 // team names in this organization (the list only; else [])
@@ -85,6 +86,11 @@ The list is read-only for editors (`users:read`): name, address, role and teams.
 origin, group mapping and server-admin flag are left out for callers without `users:write`, and
 `signInProvider` and `lastActiveAt` are `null`: activity is server-wide, so only those who manage
 members see it.
+
+`GET /orgs/{orgId}/members?picker=true` is the list for choosing a person (access, team members,
+report recipients): it leaves technical accounts out for everyone. Without `picker` they are
+listed, marked `technical: true`, only for callers with `users:write`; for everyone else they are
+left out as well. `picker` takes `true` or `false`; anything else is `422 validation`.
 
 `joinedBy` (`org_members.joined_by`) records how the person joined: `invitation` (they accepted
 an invitation), `creator` (they set up Kalzit with this organization, or a server admin made the
@@ -737,6 +743,10 @@ interface AdminUser {
   signInProvider: string | null;       // the provider or directory of the last sign-in
   lastActiveAt: number | null;         // the last request of any of the account's sessions
   orgs: UserOrg[];                     // the account's memberships, by organization name
+  technical: boolean;                  // see "Technical accounts"
+  // One account (GET and PATCH /admin/users/{userId}) only:
+  emailManagedBy?: string;             // "SCIM" or the directory that manages the address
+  pendingEmail?: { email: string; expiresAt: number };   // a new address waiting for its link
 }
 
 interface UserOrg {
@@ -779,6 +789,10 @@ interface AdminOrg {
 | `POST /admin/users` | `201 AdminUser` |
 | `GET /admin/users/{userId}` | `200 AdminUser` |
 | `PATCH /admin/users/{userId}` | `200 AdminUser` |
+| `GET /admin/users/{userId}/deletion` | `200 AccountDeletion`, see "Deleting an account" |
+| `DELETE /admin/users/{userId}` | `{ email, transferTo }` → `204`, see "Deleting an account" |
+| `POST /admin/users/{userId}/email` | `{ email }` → `202 { pendingEmail, expiresAt }`, see "A new address" |
+| `DELETE /admin/users/{userId}/email` | `200 AdminUser`, see "A new address" |
 | `GET /admin/users/{userId}/sessions` | `200 Page<UserSession>`, newest first |
 | `DELETE /admin/users/{userId}/sessions` | `200 { "ended": number }` |
 | `DELETE /admin/users/{userId}/sessions/{sessionId}` | `204` |
@@ -786,6 +800,7 @@ interface AdminOrg {
 | `PUT /admin/orgs/{orgId}/team-groups` | `{providerIds}` → the same answer; audit `org.team_groups_changed` in the organization |
 | `GET /admin/orgs?q=&filter=&sort=` | `200 Page<AdminOrg>` plus `total` (every organization outside the trash), `inTrash` and `matched` (those the search and filter find) |
 | `POST /admin/orgs` | `201 AdminOrg` |
+| `GET /admin/orgs/{orgId}` | `200 OrgDetail`, see "One organization" |
 | `PATCH /admin/orgs/{orgId}` | `200 AdminOrg` |
 | `GET /admin/orgs/{orgId}/deletion` | `200 Deletion`, see "Deleting an organization" |
 | `DELETE /admin/orgs/{orgId}` | `{name}` → `204`, see "Deleting an organization" |
@@ -821,14 +836,95 @@ server admins only (`POST /admin/orgs`); no setting lets other people create the
 (taken), `409 conflict` reason `orgs.quota_full` (a picked organization). Audit `user.created`, and `member.added` in the
 organization with `viaServerAdmin`.
 
-**`PATCH /admin/users/{userId}`** `{ "name"?, "disabled"?, "isServerAdmin"?, "password"? }`.
+**`PATCH /admin/users/{userId}`** `{ "name"?, "disabled"?, "isServerAdmin"?, "password"?,
+"technical"? }`.
 Disabling ends all the account's sessions at once. A new password ends the account's sessions.
 Your own account is changed under Konto: locking it here is `422 validation` field `disabled`
 (reason `users.lock_self`, after the protections below), your own password `422 validation`
 field `password` (reason `users.own_password`). Errors: `404`, validation of
 `name` / `password`, `409 conflict` (last active server admin, or disabling the last enabled
 owner of an organization). Audit `user.updated` (fields
-`name`, `isServerAdmin`, `password`), `user.disabled`, `user.enabled`.
+`name`, `isServerAdmin`, `password`, `technical`), `user.disabled`, `user.enabled`.
+
+### One organization
+
+`GET /admin/orgs/{orgId}` is the organization's page for server admins (board Access084, frame 3;
+RG-2): the fields of `AdminOrg` and the counts of its overview. It answers for an organization in
+the trash too. Its tabs Members, Teams, Roles and Audit log use the organization's own routes
+through server-admin reach ("Server admins in every organization"); Quotas and the delete use the
+routes below.
+
+```ts
+interface OrgDetail extends AdminOrg {
+  owners: { userId: string; name: string }[];
+  alertRules: number; reports: number; teams: number;
+  customRoles: number; serviceAccounts: number;
+  publicLinks: number;                 // not revoked
+  signIn: { localPassword: unknown; twoFactorRequired: unknown };   // the organization's rules
+}
+```
+
+### Technical accounts
+
+A server admin marks an account as technical (`PATCH /admin/users/{userId}` `{ "technical": true }`;
+RG-41): an account for a machine or a shared mailbox that signs in like a person. It stays a
+member with its role, but no list for choosing a person offers it (`?picker=true` above), the
+candidates for a team leave it out, and only those who manage members see it in the member list.
+Service accounts are a different thing ("Service accounts" below) and are never in these lists.
+
+### Deleting an account
+
+Deleting an account removes the person from the server (board Access084, frames 8 and 9; RG-7):
+the account with its sessions, password, passkeys, second factor, linked sign-ins, AI chats, its
+memberships, team memberships and grants. What the person made in an organization (dashboards,
+saved analyses, reports, public links and snapshots) goes to a person the server admin picks in
+that organization; where nobody can take it over it stays without an owner, and what runs with
+its owner's rights (reports, public links) rests. The audit log keeps its entries; the account's
+name is no longer there, so the UI shows "deleted account".
+
+```ts
+interface AccountDeletion {
+  name: string;
+  email: string;
+  blocked?: { reason: string; orgId?: string; orgName?: string };   // a rule below holds
+  orgs: {
+    orgId: string; orgName: string;
+    role: string | null; roleName: string | null;   // null: content without a membership
+    dashboards: number; analyses: number; reports: number; publicLinks: number; snapshots: number;
+    candidates: { userId: string; name: string; email: string; role: string; roleName: string }[];
+  }[];
+}
+```
+
+`candidates` are the enabled members of the organization who are not technical accounts, owners
+and admins first. **`DELETE /admin/users/{userId}`** `{ "email", "transferTo": { [orgId]: userId } }`:
+`email` must be the account's address (case and spaces at the ends do not count; `422 validation`
+field `email`, reason `users.email_mismatch`); `transferTo` names one candidate for each
+organization that has content and candidates (`422 validation` field `transferTo`, reasons
+`users.transfer_needed` and `users.transfer_invalid` with `params.orgId`). The server admin
+confirms their second factor within the last 10 minutes first (`403 confirmation_required`, reason
+`server_admin.fresh_confirmation`). Refused with `409 conflict` and the rule as the reason: one's
+own account (`users.delete_self`), the last active server admin (`users.last_server_admin`), the
+emergency admin of the local sign-in (`sso.break_glass_protected`) and the last enabled owner of
+an organization (`users.last_owner`, `params.orgId` and `params.orgName`). Service accounts are
+`404` here. Audit `user.deleted` in the server log (`userId`, `orgIds`, `handedOver`,
+`takenOverBy`; no name or address) and `member.removed` with `accountDeleted: true` in each
+organization.
+
+### A new address
+
+**`POST /admin/users/{userId}/email`** `{ "email" }` (board Access084, frame 9; RG-15) sends a
+link to the new address and a message about the change to the old one (docs/api/mail.md). The old
+address stays until the person, signed in, opens the link: the same page and route as confirming
+an address (`POST /me/email-confirmation/confirm`); the link is valid for 24 hours and only for
+that account's session. Confirming sets the new address as confirmed and ends the account's open
+address and password links. A new request replaces the waiting one; **`DELETE`** withdraws it.
+Errors: `validation` `email` (not an address, or `users.email_same`), `409 conflict` `email` (an
+account has it; at confirmation: reason `users.email_taken`), `409 conflict` reason
+`users.email_managed` with `params.by` (SCIM or a directory manages the address: change it there),
+`409 conflict` reason `mail.reset_unavailable` (no mail server or no public address). Audit
+`user.email_change_requested`, `user.email_change_cancelled` and, at the confirmation,
+`user.email_changed` (with `requestedBy`).
 
 **`POST /admin/orgs`** `{ "name", "ownerUserId" }` creates the organization with that account as
 its owner. Errors: `validation` `name`, `validation` `ownerUserId` (no such account, or it is disabled). Audit
@@ -1760,6 +1856,15 @@ See "Server admins in every organization".
 |---|---|---|
 | `users.lock_self` | `422 validation` | a server admin locks their own account in the server administration (field `disabled`); it is changed under Konto |
 | `users.own_password` | `422 validation` | a server admin sets their own password in the server administration (field `password`); Konto changes it with the current one |
+| `users.delete_self` | `409 conflict` | deleting one's own account in the server administration |
+| `users.last_server_admin` | `409 conflict` | deleting the last active server admin |
+| `users.last_owner` | `409 conflict` | deleting the last enabled owner of an organization; `params.orgId`, `params.orgName` |
+| `users.email_mismatch` | `422 validation` | deleting an account with an address that is not its own (field `email`) |
+| `users.transfer_needed` | `422 validation` | deleting an account without naming who takes over its content in an organization (field `transferTo`; `params.orgId`) |
+| `users.transfer_invalid` | `422 validation` | the named person cannot take over the content there (field `transferTo`; `params.orgId`) |
+| `users.email_managed` | `409 conflict` | a new address for an account whose address SCIM or a directory manages; `params.by` |
+| `users.email_same` | `422 validation` | a new address that is the account's address already (field `email`) |
+| `users.email_taken` | `409 conflict` | confirming a new address another account took meanwhile |
 
 ### Second factor
 

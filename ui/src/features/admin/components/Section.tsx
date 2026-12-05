@@ -4,6 +4,7 @@ import { type MessageKey, useI18n } from "../../../i18n/i18n";
 import { useDocumentTitle } from "../../../lib/useDocumentTitle";
 import { usePublishCrumbTitle } from "../../../shell/crumbTitle";
 import { errorText } from "../errors";
+import { useEmbeddedSection } from "../sections";
 import "../admin.css";
 
 /**
@@ -38,9 +39,29 @@ export function Section({
 }) {
   const { t } = useI18n();
   const titleId = useId();
-  useDocumentTitle(title);
-  // The breadcrumbs end with this page's own name, such as the team's.
-  usePublishCrumbTitle(heading);
+  const embedded = useEmbeddedSection();
+  // A tab of the organization detail (`AdminScope`): the detail page owns the title, the
+  // breadcrumbs and the heading; the section brings its actions and its content.
+  useDocumentTitle(embedded ? undefined : title);
+  usePublishCrumbTitle(heading, !embedded);
+  if (embedded) {
+    return (
+      <div className="admin-section__embedded">
+        {allowed === false ? (
+          <EmptyState icon="lock" title={t("admin.forbidden.title")}>
+            {t("admin.forbidden.section")}
+          </EmptyState>
+        ) : allowed === undefined ? null : (
+          <>
+            {back}
+            {actions === undefined ? null : <div className="admin-section__actions">{actions}</div>}
+            {tabs}
+            {children}
+          </>
+        )}
+      </div>
+    );
+  }
   // The page keeps its heading while permissions load and when the section is not open to the
   // user, so it never lacks an h1.
   if (allowed === undefined || !allowed) {

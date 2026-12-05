@@ -16,7 +16,7 @@ import { errorReason, reasonText } from "../../datasources/reasons";
 import {
   adminKeys,
   fetchTeam,
-  listMembers,
+  listPickableMembers,
   listTeamCandidates,
   listTeamMembers,
   MAX_PAGE_SIZE,
@@ -38,7 +38,7 @@ import { useRowKeys } from "../components/rows";
 import { LoadState, Section } from "../components/Section";
 import { errorText } from "../errors";
 import { TEAM_ERRORS } from "../errorTexts";
-import { allowedWhen, useAdminAccess } from "../sections";
+import { type AdminTo, allowedWhen, useAdminAccess } from "../sections";
 import { groupsText, holdsRole, useRoles } from "./shared";
 import { TeamGroupsCard } from "./TeamGroups";
 import { TeamSettingsCard } from "./TeamSettings";
@@ -65,13 +65,7 @@ function sameRoles(a: readonly string[], b: readonly string[]): boolean {
  * administration and, for everyone else, as a read page (`listPath` "/teams"), where the team's
  * Team-Admins manage it: rename, roles they hold, members (board Access084, D9).
  */
-export function TeamPage({
-  teamId,
-  listPath,
-}: {
-  teamId: string;
-  listPath: "/admin/teams" | "/teams";
-}) {
+export function TeamPage({ teamId, listPath }: { teamId: string; listPath: AdminTo }) {
   const { t, language, timeZone } = useI18n();
   const when = (ms: number) => formatDateTime(ms, language, timeZone);
   const access = useAdminAccess();
@@ -608,7 +602,7 @@ function AddTeamMemberDialog({
   const memberId = useId();
   const candidates = usePagedList(
     [...adminKeys.members(orgId), "picker"],
-    (cursor) => listMembers(orgId, cursor, MAX_PAGE_SIZE),
+    (cursor) => listPickableMembers(orgId, cursor, MAX_PAGE_SIZE),
     !pickByName,
   );
   const [search, setSearch] = useState("");

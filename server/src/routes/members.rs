@@ -8,7 +8,7 @@ use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::support::{Actor, PageQuery, Paging, QueryParams, audit, conflict};
+use super::support::{Actor, Paging, QueryParams, audit, conflict};
 use super::table::{RouteDef, route};
 use crate::app::AppState;
 use crate::authz::{
@@ -84,6 +84,13 @@ pub struct Member {
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     server_admin: Option<bool>,
+    /// A technical account (RG-41). In lists, for those who manage members only: nobody else
+    /// sees technical accounts in the list at all.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    technical: Option<bool>,
+    #[serde(skip)]
+    technical_flag: i64,
     /// The provider or directory the member last signed in through; none for a password account.
     sign_in_provider: Option<String>,
     /// The last request of any of the member's sessions.
@@ -194,7 +201,7 @@ impl From<i64> for IdpManaged {
 }
 
 const MEMBER_COLUMNS: &str = "SELECT u.id AS user_id, u.email, u.name, m.role, m.created_at AS joined_at, \
-     u.is_server_admin AS sf_server_admin, (SELECT COUNT(*) FROM user_totp t WHERE t.user_id = u.id) AS sf_totp, \
+     u.is_server_admin AS sf_server_admin, u.technical AS technical_flag, (SELECT COUNT(*) FROM user_totp t WHERE t.user_id = u.id) AS sf_totp, \
      (SELECT COUNT(*) FROM user_passkeys p WHERE p.user_id = u.id) AS sf_passkeys, \
      (SELECT l.locked_until FROM second_factor_lockouts l WHERE l.user_id = u.id) AS sf_locked_until, \
      CASE WHEN EXISTS (SELECT 1 FROM sso_managed s WHERE s.user_id = m.user_id AND s.org_id = m.org_id \
@@ -341,28 +348,47 @@ async fn complete(state: &AppState, org_id: &str, member: Member) -> ApiResult<M
     with_origins(state, org_id, &mut one).await?;
     let [mut member] = one;
     member.server_admin = Some(member.sf_server_admin != 0);
+    member.technical = Some(member.technical_flag != 0);
     Ok(member)
+}
+
+/// `?picker=&limit=&cursor=`: `picker=true` lists the people to pick from (a team's new member, a
+/// grant, a report's recipients), without technical accounts (RG-41).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ListQuery {
+    picker: Option<bool>,
+    limit: Option<u32>,
+    cursor: Option<String>,
 }
 
 async fn list(
     State(state): State<AppState>,
     Extension(ctx): Extension<OrgCtx>,
-    QueryParams(q): QueryParams<PageQuery>,
+    QueryParams(q): QueryParams<ListQuery>,
 ) -> ApiResult<Json<Page<Member>>> {
     let paging = Paging::new(q.limit, q.cursor.as_deref())?;
+    let manages = ctx.permissions.contains(&Permission::UsersWrite);
+    // Technical accounts are left out of every picker, and of the list for those who do not
+    // manage members (board Access084, frame 7).
+    let shows_technical = manages && q.picker != Some(true);
     let mut rows: Vec<Member> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{MEMBER_COLUMNS} WHERE m.org_id = $1 AND u.service_account = 0 AND (m.created_at < $2 OR (m.created_at = $2 AND u.id < $3)) \
-         ORDER BY m.created_at DESC, u.id DESC LIMIT $4"
+         AND (u.technical = 0 OR $5 = 1) ORDER BY m.created_at DESC, u.id DESC LIMIT $4"
     )))
     .bind(&ctx.org_id)
     .bind(paging.before_time())
     .bind(paging.before_id())
     .bind(paging.fetch_limit())
+    .bind(i64::from(shows_technical))
     .fetch_all(&state.db)
     .await?;
     with_teams(&state, &ctx.org_id, &mut rows).await?;
     with_role_names(&state, &ctx.org_id, &mut rows).await?;
-    if ctx.permissions.contains(&Permission::UsersWrite) {
+    if manages {
+        for m in &mut rows {
+            m.technical = Some(m.technical_flag != 0);
+        }
         with_second_factor(&state, &ctx.org_id, &mut rows).await?;
         with_origins(&state, &ctx.org_id, &mut rows).await?;
         with_actions(&state, &ctx, &mut rows).await?;

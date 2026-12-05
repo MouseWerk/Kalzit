@@ -248,7 +248,10 @@ function AuditRow({
   language: Language;
 }) {
   const { t, timeZone } = useI18n();
-  const name = event.actorName ?? event.actorUserId ?? t("admin.audit.system");
+  // An actor id without a name is an account deleted since (RG-7): the entry stays, the name goes.
+  const name =
+    event.actorName ??
+    (event.actorUserId == null ? t("admin.audit.system") : t("admin.audit.deletedAccount"));
   const token = event.actorTokenPrefix;
   const actor =
     token === undefined || token === null

@@ -12,12 +12,12 @@ import { isSummary, type SecondFactorSummary } from "../security/api";
 
 type Check = (value: unknown) => boolean;
 
-const isString: Check = (value) => typeof value === "string";
-const isNumber: Check = (value) => typeof value === "number" && Number.isFinite(value);
+export const isString: Check = (value) => typeof value === "string";
+export const isNumber: Check = (value) => typeof value === "number" && Number.isFinite(value);
 const isBoolean: Check = (value) => typeof value === "boolean";
 const isAny: Check = () => true;
 
-function nullable(check: Check): Check {
+export function nullable(check: Check): Check {
   return (value) => value === null || check(value);
 }
 
@@ -25,11 +25,11 @@ function oneOf(...values: readonly string[]): Check {
   return (value) => typeof value === "string" && values.includes(value);
 }
 
-function arrayOf(check: Check): Check {
+export function arrayOf(check: Check): Check {
   return (value) => Array.isArray(value) && value.every(check);
 }
 
-function shape<T>(fields: Record<keyof T, Check>): (value: unknown) => value is T {
+export function shape<T>(fields: Record<keyof T, Check>): (value: unknown) => value is T {
   return (value): value is T =>
     isRecord(value) && Object.entries<Check>(fields).every(([name, check]) => check(value[name]));
 }
@@ -79,7 +79,7 @@ function query(params: Record<string, string | number | boolean | undefined>): s
   return text === "" ? "" : `?${text}`;
 }
 
-const enc = encodeURIComponent;
+export const enc = encodeURIComponent;
 
 function orgPath(orgId: string, rest: string): string {
   return `/api/orgs/${enc(orgId)}${rest}`;
@@ -123,6 +123,8 @@ export interface Member {
   lowered?: LoweredRole | undefined;
   /** The member is a server admin, who keeps full access here anyway; for those who manage members. */
   serverAdmin?: boolean | undefined;
+  /** A technical account (RG-41); for those who manage members, who alone see them in the list. */
+  technical?: boolean | undefined;
   /**
    * What the caller may do with this member, by the server's own guards (lists, for those who
    * manage members): change the role, remove them. Absent from older answers.
@@ -174,6 +176,7 @@ const isMember = shape<Member>({
   groups: optionalGroups,
   lowered: (value) => value === undefined || isLowered(value),
   serverAdmin: (value) => value === undefined || isBoolean(value),
+  technical: (value) => value === undefined || isBoolean(value),
   canChange: (value) => value === undefined || isBoolean(value),
   canRemove: (value) => value === undefined || isBoolean(value),
 });
@@ -224,6 +227,20 @@ export function readmitMember(orgId: string, userId: string) {
 
 export function listMembers(orgId: string, cursor?: string, limit?: number, signal?: AbortSignal) {
   const path = orgPath(orgId, `/members${query({ cursor, limit })}`);
+  return getPage(path, isMember, "members", signal);
+}
+
+/**
+ * The members to pick from (a team's new member, a grant, a report's recipients): without
+ * technical accounts, which the server leaves out of every picker (RG-41).
+ */
+export function listPickableMembers(
+  orgId: string,
+  cursor?: string,
+  limit?: number,
+  signal?: AbortSignal,
+) {
+  const path = orgPath(orgId, `/members${query({ picker: true, cursor, limit })}`);
   return getPage(path, isMember, "members", signal);
 }
 
@@ -1093,7 +1110,21 @@ export interface AdminUser {
   orgs?: UserOrg[] | undefined;
   /** Only after a create: the rule's organization the account did not join, and why. */
   notJoined?: NotJoined | undefined;
+  /** A technical account: left out of person pickers (RG-41). Absent from older answers. */
+  technical?: boolean | undefined;
+  /** Who keeps the address up to date (`SCIM` or a directory's name); one account only. */
+  emailManagedBy?: string | undefined;
+  /** A new address waiting for the person's confirmation; one account only. */
+  pendingEmail?: PendingEmail | undefined;
 }
+
+/** A change of address that waits for the person to confirm it (RG-15). */
+export interface PendingEmail {
+  email: string;
+  expiresAt: number;
+}
+
+const isPendingEmail = shape<PendingEmail>({ email: isString, expiresAt: isNumber });
 
 /** The organization of the rule for new accounts that a new account did not join (quota full). */
 export interface NotJoined {
@@ -1124,7 +1155,7 @@ const isUserOrg = shape<UserOrg>({
   joinedAt: isNumber,
 });
 
-const isAdminUser = shape<AdminUser>({
+export const isAdminUser = shape<AdminUser>({
   id: isString,
   email: isString,
   name: isString,
@@ -1136,6 +1167,9 @@ const isAdminUser = shape<AdminUser>({
   lastActiveAt: (value) => value === undefined || nullable(isNumber)(value),
   orgs: (value) => value === undefined || arrayOf(isUserOrg)(value),
   notJoined: (value) => value === undefined || isNotJoined(value),
+  technical: (value) => value === undefined || isBoolean(value),
+  emailManagedBy: (value) => value === undefined || isString(value),
+  pendingEmail: (value) => value === undefined || isPendingEmail(value),
 });
 
 /** The filters of the server's account list (docs/api/access.md, "Server administration"). */
@@ -1200,6 +1234,7 @@ export type UserPatch = Partial<{
   disabled: boolean;
   isServerAdmin: boolean;
   password: string;
+  technical: boolean;
 }>;
 
 /** The order of the account list: newest first (default), by name, or most recently active. */
@@ -1255,7 +1290,7 @@ export interface AdminOrg {
   yourRole: string | null;
 }
 
-const isAdminOrg = shape<AdminOrg>({
+export const isAdminOrg = shape<AdminOrg>({
   id: isString,
   name: isString,
   memberCount: isNumber,
@@ -1576,6 +1611,9 @@ export const adminKeys = {
   userSessions: (userId: string) =>
     ["admin", "server", "users", "one", userId, "sessions"] as const,
   orgs: ["admin", "server", "orgs"] as const,
+  orgDetail: (orgId: string) => ["admin", "server", "orgs", "one", orgId] as const,
+  accountDeletion: (userId: string) =>
+    ["admin", "server", "users", "one", userId, "deletion"] as const,
   serverSettings: ["admin", "server", "settings"] as const,
   sessions: ["admin", "me", "sessions"] as const,
 };

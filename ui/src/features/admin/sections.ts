@@ -1,4 +1,5 @@
 import type { LinkProps } from "@tanstack/react-router";
+import { createContext, useContext } from "react";
 import type { Permission } from "../../api/generated/shapes";
 import type { IconName } from "../../components/Icon";
 import type { MessageKey } from "../../i18n/i18n";
@@ -14,13 +15,62 @@ export interface AdminAccess {
   loaded: boolean;
 }
 
+/** An address in the administration, as the links and redirects of its pages take it. */
+export type AdminTo = NonNullable<LinkProps["to"]>;
+
+/**
+ * Where the organization pages link to: the administration of the current organization, or the
+ * organization detail of server administration (RG-2), which shows the same lists for another
+ * organization without switching the workspace.
+ */
+export interface AdminLinks {
+  teams: AdminTo;
+  team: (teamId: string) => AdminTo;
+  roles: AdminTo;
+  role: (roleId: string) => AdminTo;
+}
+
+const OWN_LINKS: AdminLinks = {
+  teams: "/admin/teams",
+  team: (teamId) => `/admin/teams/${encodeURIComponent(teamId)}` as AdminTo,
+  roles: "/admin/roles",
+  role: (roleId) => `/admin/roles/${encodeURIComponent(roleId)}` as AdminTo,
+};
+
+/**
+ * Another organization the administration's pages work on: the organization detail of server
+ * administration renders the members, teams and roles pages inside it. `embedded`: the pages
+ * leave out their own heading, as tabs of the detail page.
+ */
+export interface AdminScope {
+  access: AdminAccess;
+  links: AdminLinks;
+  embedded: boolean;
+}
+
+export const AdminScopeContext = createContext<AdminScope | undefined>(undefined);
+
+/** The addresses the organization pages link to (`AdminLinks`). */
+export function useAdminLinks(): AdminLinks {
+  return useContext(AdminScopeContext)?.links ?? OWN_LINKS;
+}
+
+/** Whether the page renders as a tab of the organization detail, without its own heading. */
+export function useEmbeddedSection(): boolean {
+  return useContext(AdminScopeContext)?.embedded ?? false;
+}
+
 /**
  * What the signed-in user may do in the administration. Only for hiding: the server checks
  * every request on its own.
  */
 export function useAdminAccess(): AdminAccess {
+  const scope = useContext(AdminScopeContext);
   const org = useCurrentOrg();
   const permissions = useOrgPermissions();
+  if (scope !== undefined) {
+    return scope.access;
+  }
   return {
     orgId: org?.id,
     orgName: org?.name,

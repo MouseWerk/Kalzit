@@ -1632,3 +1632,110 @@ async fn a_role_grown_since_the_invitation_refuses_it_and_team_joins_are_logged(
     assert_eq!(accepted.status, StatusCode::OK, "{}", accepted.body);
     app.finish().await;
 }
+
+// --- A new address for an account (RG-15) ---
+
+impl TestApp {
+    async fn id_of(&self, who: &Session) -> String {
+        self.get("/api/me", who).await.body["id"].as_str().unwrap().to_string()
+    }
+
+    async fn email_of(&self, id: &str) -> String {
+        let (email,): (String,) =
+            sqlx::query_as("SELECT email FROM users WHERE id = $1").bind(id).fetch_one(&self.state.db).await.unwrap();
+        email
+    }
+}
+
+#[tokio::test]
+async fn a_new_address_counts_once_its_owner_confirms_the_link() {
+    let app = test_app(Setup::Mail).await;
+    let (admin, _org) = app.setup().await;
+    let nora = app.user(&admin, "Nora", "nora@example.com").await;
+    let mira = app.user(&admin, "Mira", "mira@example.com").await;
+    let nora_id = app.id_of(&nora).await;
+    let path = format!("/api/admin/users/{nora_id}/email");
+
+    // Only server admins; the same address and one another account has are refused.
+    let r = app.post(&path, json!({ "email": "nora.neu@example.com" }), &mira).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    let r = app.post(&path, json!({ "email": " NORA@example.com" }), &admin).await;
+    assert_eq!((r.status, r.reason(), r.field()), (StatusCode::UNPROCESSABLE_ENTITY, "users.email_same", "email"));
+    let r = app.post(&path, json!({ "email": "mira@example.com" }), &admin).await;
+    assert_eq!((r.status, r.field()), (StatusCode::CONFLICT, "email"), "{}", r.body);
+    let r = app.post(&path, json!({ "email": "not an address" }), &admin).await;
+    assert_eq!((r.status, r.field()), (StatusCode::UNPROCESSABLE_ENTITY, "email"), "{}", r.body);
+    assert!(app.mails().is_empty());
+
+    // The link goes to the new address, a notice to the old one; the old one stays until then.
+    let r = app.post(&path, json!({ "email": "Nora.Neu@example.com" }), &admin).await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.body);
+    assert_eq!(r.body["pendingEmail"], "nora.neu@example.com");
+    let mails = app.mails();
+    assert_eq!(mails.len(), 2, "{mails:?}");
+    let link = mails.iter().find(|m| m.to.contains("nora.neu@example.com")).expect("a link to the new address");
+    let notice = mails.iter().find(|m| m.to.contains("nora@example.com")).expect("a notice to the old address");
+    assert!(!notice.text().contains("/confirm-email#"), "no link in the notice: {}", notice.text());
+    let token = link.token("confirm-email");
+    assert_eq!(app.email_of(&nora_id).await, "nora@example.com");
+    let r = app.get(&format!("/api/admin/users/{nora_id}"), &admin).await;
+    assert_eq!(r.body["pendingEmail"]["email"], "nora.neu@example.com", "{}", r.body);
+
+    // Another signed-in account cannot use the link; its owner can, once.
+    let r = app.post("/api/me/email-confirmation/confirm", json!({ "token": token }), &mira).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.body);
+    let r = app.post("/api/me/email-confirmation/confirm", json!({ "token": token }), &nora).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    assert_eq!(app.email_of(&nora_id).await, "nora.neu@example.com");
+    let r = app.post("/api/me/email-confirmation/confirm", json!({ "token": token }), &nora).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.body);
+    assert_eq!(app.login("nora.neu@example.com", PASSWORD).await.status, StatusCode::OK);
+    assert_eq!(app.login("nora@example.com", PASSWORD).await.status, StatusCode::UNAUTHORIZED);
+    let actions: Vec<String> = app.audit().await.into_iter().map(|(a, _)| a).collect();
+    for action in ["user.email_change_requested", "user.email_changed"] {
+        assert!(actions.iter().any(|a| a == action), "{action}: {actions:?}");
+    }
+    app.finish().await;
+}
+
+#[tokio::test]
+async fn a_withdrawn_or_expired_address_change_does_nothing() {
+    let app = test_app(Setup::Mail).await;
+    let (admin, _org) = app.setup().await;
+    let nora = app.user(&admin, "Nora", "nora@example.com").await;
+    let nora_id = app.id_of(&nora).await;
+    let path = format!("/api/admin/users/{nora_id}/email");
+    let r = app.post(&path, json!({ "email": "nora.neu@example.com" }), &admin).await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.body);
+    let first = app.mails().iter().find(|m| m.to.contains("nora.neu@")).unwrap().token("confirm-email");
+
+    // Withdrawn: the link no longer works and the account shows no waiting address.
+    let r = app.send(Method::DELETE, &path, None, Some(&admin)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(r.body.get("pendingEmail").is_none(), "{}", r.body);
+    let r = app.post("/api/me/email-confirmation/confirm", json!({ "token": first }), &nora).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.body);
+    assert!(app.audit().await.iter().any(|(a, _)| a == "user.email_change_cancelled"));
+
+    // Expired after a day.
+    let r = app.post(&path, json!({ "email": "nora.neu@example.com" }), &admin).await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.body);
+    let second = app.mails().iter().rev().find(|m| m.to.contains("nora.neu@")).unwrap().token("confirm-email");
+    app.clock.advance_ms(24 * 3_600_000 + 1);
+    let r = app.post("/api/me/email-confirmation/confirm", json!({ "token": second }), &nora).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.body);
+    assert_eq!(app.email_of(&nora_id).await, "nora@example.com");
+    app.finish().await;
+}
+
+#[tokio::test]
+async fn an_address_change_needs_a_mail_server() {
+    let app = test_app(Setup::NoMail).await;
+    let (admin, _org) = app.setup().await;
+    let nora = app.user(&admin, "Nora", "nora@example.com").await;
+    let nora_id = app.id_of(&nora).await;
+    let path = format!("/api/admin/users/{nora_id}/email");
+    let r = app.post(&path, json!({ "email": "nora.neu@example.com" }), &admin).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::CONFLICT, "mail.reset_unavailable"), "{}", r.body);
+    app.finish().await;
+}

@@ -829,7 +829,7 @@ async fn candidates(
             .map(|s| super::dashboards::like_contains(&s.to_lowercase()));
     let mut rows: Vec<Candidate> = sqlx::query_as(
         "SELECT u.id AS user_id, u.name FROM org_members m JOIN users u ON u.id = m.user_id \
-         WHERE m.org_id = $1 AND u.service_account = 0 AND u.disabled = 0 \
+         WHERE m.org_id = $1 AND u.service_account = 0 AND u.disabled = 0 AND u.technical = 0 \
          AND NOT EXISTS (SELECT 1 FROM team_members t WHERE t.team_id = $2 AND t.user_id = u.id) \
          AND (CAST($3 AS TEXT) IS NULL OR LOWER(u.name) LIKE $3 ESCAPE '\\') ORDER BY u.name, u.id LIMIT $4",
     )

@@ -40,7 +40,7 @@ import { Notice, setFlash, useNotice } from "../components/Notice";
 import { LoadState, Section } from "../components/Section";
 import { errorText } from "../errors";
 import { ROLE_ERRORS } from "../errorTexts";
-import { type AdminAccess, allowedWhen, useAdminAccess } from "../sections";
+import { type AdminAccess, allowedWhen, useAdminAccess, useAdminLinks } from "../sections";
 import { nameMessage } from "../validation";
 import { useRoles } from "./shared";
 import "../admin.css";
@@ -58,13 +58,14 @@ export function RoleRoutePage() {
 export function RoleEditorPage({ roleId }: { roleId: string }) {
   const { t } = useI18n();
   const access = useAdminAccess();
+  const links = useAdminLinks();
   const canRead = access.has("roles:read");
   const roles = useRoles(access.orgId, canRead);
   const isNew = roleId === "new";
   const role = roles.data?.find((candidate) => candidate.id === roleId);
 
   const back = (
-    <Link to="/admin/roles" className="back-link">
+    <Link to={links.roles} className="back-link">
       <Icon name="back" />
       {t("admin.roles.back")}
     </Link>
@@ -184,6 +185,7 @@ function NewRoleForm({ access }: { access: AdminAccess }) {
   const { t } = useI18n();
   const orgId = access.orgId ?? "";
   const navigate = useNavigate();
+  const links = useAdminLinks();
   const queryClient = useQueryClient();
   const nameText = useNameError();
   const [name, setName] = useState("");
@@ -200,7 +202,7 @@ function NewRoleForm({ access }: { access: AdminAccess }) {
     onSuccess: async (created) => {
       await queryClient.invalidateQueries({ queryKey: adminKeys.roles(orgId) });
       setFlash({ message: t("admin.roles.created", { name: created.name }) });
-      await navigate({ to: "/admin/roles/$roleId", params: { roleId: created.id } });
+      await navigate({ to: links.role(created.id) });
     },
     onError: (error) => {
       const field = fieldOf(error);
