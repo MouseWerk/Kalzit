@@ -1439,12 +1439,20 @@ Ausreißer, MCP-Server, allgemeine Performance, Nachzügler aus M6, Einstellungs
 was davon den Graph-Stufen hilft, wird vorgezogen (das Karten-Panel in 0.8.1). Über das
 Parity-Programm kamen schon mit 0.8.1 das XY-Panel und Teile der tieferen Variablen.
 
+### Kleine Zabbix-Quelle (nach 0.8.4)
+
+Entscheidung des Inhabers vom 04.12.2026: eine kleine, nur lesende Zabbix-Quelle als erster PR
+nach der Freigabe von 0.8.4. Sie liest Items und ihren Verlauf über die Zabbix-API (`item.get`,
+`history.get`) als `frame`, mit API-Token und einem CA-Zertifikat für interne
+Zertifizierungsstellen; die Zertifikatsprüfung lässt sich nicht abschalten. Die vollständige
+Zabbix-Unterstützung (Probleme, Ereignisse, Hosts, Karten) bleibt in M11 (Abschnitt 12).
+
 ### Jira-Integration (nach 0.8.4)
 
 Entscheidung des Inhabers vom 04.12.2026: eine volle Jira-Anbindung für Jira Cloud und für selbst
 betriebenes Jira (Data Center und Server), gebaut nach der Freigabe von 0.8.4 neben der kleinen
-Zabbix-Quelle. Die Oberfläche folgt dem Board `docs/design/blueprint/Jira.dc.html` (Entwurf vom
-05.12.2026); seine offenen Fragen D1 bis D23 entscheidet der Inhaber vor dem Bau. Jira bleibt
+Zabbix-Quelle. Die Oberfläche folgt dem Board `docs/design/blueprint/Jira.dc.html`, das der Inhaber
+am 05.12.2026 mit allen Empfehlungen (D1 bis D23) freigegeben hat. Jira bleibt
 freiwillig: Nichts in Kalzit hängt davon ab, dass Jira erreichbar ist. KI ist nicht Teil davon.
 
 - Datenquelle, nur lesend: Vorgänge über JQL mit einer Ergebnisart je Abfrage. Vorgänge, Zeitreihe
