@@ -130,6 +130,8 @@ mod tests {
         "passkey_sign_in",
         // Members joining and leaving organizations (docs/api/access.md).
         "members",
+        // A team's settings (docs/api/access.md, "Teams").
+        "teams",
         // Server admins in every organization (docs/api/access.md).
         "server_admin",
         // Deleting organizations and their quotas (docs/api/access.md, "Deleting an organization"

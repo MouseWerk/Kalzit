@@ -1733,6 +1733,14 @@ routes (docs/api/datasources.md, "Reasons"); the UI translates them. The request
 | `orgs.quota_full` | `kind`, `limit`, `used` | `409 conflict`: adding would pass the organization's quota of `kind` (see "Quotas") |
 | `orgs.quota_above_server` | `limit` | `422 validation` on the kind: an organization raises a quota above what the server allows it |
 
+### Teams
+
+| Reason | Code | When |
+|---|---|---|
+| `teams.contact_email_invalid` | `422 validation` | `contactEmail` is not an address |
+| `teams.time_zone_invalid` | `422 validation` | `timeZone` is not a time zone the server knows |
+| `teams.start_dashboard_unknown` | `422 validation` | `startDashboardId` names no dashboard of the organization that the caller may open (unknown, in the trash, or hidden from them) |
+
 ### Server-admin reach
 
 See "Server admins in every organization".
