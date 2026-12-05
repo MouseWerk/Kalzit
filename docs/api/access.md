@@ -180,6 +180,9 @@ sign-in and directory sync. What an organization decides by hand is kept against
 - **Per provider:** each provider's groups count on their own. A sign-in through one provider
   compares only that provider's groups with the ones recorded; the groups of another provider
   (for example OIDC next to LDAP) stay as they were, so the decision holds while both lead in.
+  When one provider stops leading into the organization, its part of the decision stays until
+  the other provider's groups change: the person stays out a little longer rather than coming
+  back early.
 - **Default organization:** a provider's default organization and role (the unmapped rule)
   counts like a group, so a person removed there also stays out.
 - A row an "IdP entscheidet" group keeps in a team is not removed by hand (`409 conflict`,
