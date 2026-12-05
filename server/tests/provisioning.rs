@@ -665,7 +665,8 @@ fn grafana_fixtures_convert_with_their_report() {
     assert_eq!(status_of(r, "panel 4 \"Ohne Zuordnung\""), ItemStatus::Skipped);
     // Its value mapping is taken over.
     assert_eq!(status_of(r, "panel 6 \"Alle Werte\""), ItemStatus::Converted);
-    assert_eq!(status_of(r, "panel 7 \"Hinweis\""), ItemStatus::Approximated);
+    // Its HTML has a Markdown form throughout (GI-40).
+    assert_eq!(status_of(r, "panel 7 \"Hinweis\""), ItemStatus::Converted);
     assert_eq!(status_of(r, "panel 8 \"Weitere\""), ItemStatus::Skipped);
     assert_eq!(status_of(r, "panel 9 \"Library\""), ItemStatus::Skipped);
     assert_eq!(status_of(r, "variable host"), ItemStatus::Converted);
@@ -698,7 +699,10 @@ fn grafana_fixtures_convert_with_their_report() {
     assert_eq!(m["panels"][0]["fieldConfig"]["defaults"]["thresholds"]["steps"][1]["tone"], "critical");
     assert_eq!((panel(m, "p6")["rowId"].clone(), panel(m, "p6")["grid"]["y"].clone()), (json!("row-5"), json!(0)));
     assert_eq!(m["rows"][0]["collapsed"], true);
-    assert_eq!(panel(m, "p7")["options"]["mode"], "plain");
+    assert_eq!(
+        panel(m, "p7")["options"],
+        json!({ "mode": "markdown", "content": "**Lager** wird stündlich gezählt." })
+    );
     assert_eq!(m["timeRange"], json!({ "from": "now-24h", "to": "now" }));
     assert_eq!((m["refreshSeconds"].clone(), m["timeZone"].clone()), (json!(60), json!("Europe/Berlin")));
     assert_eq!(m["refreshIntervals"], json!([10, 60, 300]));

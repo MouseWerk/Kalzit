@@ -1351,12 +1351,14 @@ impl Converter<'_> {
     }
 
     /// The first calculation of `reduceOptions.calcs`, as Kalzit's reducer; one without a
-    /// counterpart is reported and the panel keeps its default.
-    fn reducer(options: &Value, notes: &mut Vec<ImportNote>) -> Option<&'static str> {
+    /// counterpart is reported and the panel keeps its default. `per_row` says the panel already
+    /// shows one value per row where Grafana's "all values" does: Kalzit's pie chart gives a table
+    /// with a text column one slice per row.
+    fn reducer(options: &Value, per_row: bool, notes: &mut Vec<ImportNote>) -> Option<&'static str> {
         let reduce = options.get("reduceOptions")?;
-        // One value per row and a field pick have no counterpart: the panel reduces every number
-        // column (GI-21).
-        if reduce.get("values").and_then(Value::as_bool) == Some(true) {
+        // One value per row (outside the pie chart) and a field pick have no counterpart: the
+        // panel reduces every number column (GI-21).
+        if !per_row && reduce.get("values").and_then(Value::as_bool) == Some(true) {
             notes.push(note(
                 "reduce_all_values",
                 "\"all values\" (one per row) is not taken over; the panel shows one calculated value per column",
@@ -1647,7 +1649,7 @@ impl Converter<'_> {
                 }
             }
             "stat" => {
-                if let Some(r) = Self::reducer(&o, notes) {
+                if let Some(r) = Self::reducer(&o, false, notes) {
                     out.insert("reducer".into(), json!(r));
                 }
                 let color_mode = match o.get("colorMode").and_then(Value::as_str) {
@@ -1675,7 +1677,7 @@ impl Converter<'_> {
                 }
             }
             "gauge" => {
-                if let Some(r) = Self::reducer(&o, notes) {
+                if let Some(r) = Self::reducer(&o, false, notes) {
                     out.insert("reducer".into(), json!(r));
                 }
                 if let Some(b) = o.get("showThresholdMarkers").and_then(Value::as_bool) {
@@ -1683,7 +1685,7 @@ impl Converter<'_> {
                 }
             }
             "bargauge" => {
-                if let Some(r) = Self::reducer(&o, notes) {
+                if let Some(r) = Self::reducer(&o, false, notes) {
                     out.insert("reducer".into(), json!(r));
                 }
                 match o.get("displayMode").and_then(Value::as_str) {
@@ -1707,7 +1709,7 @@ impl Converter<'_> {
                 if let Some(v) = pick(o.get("pieType").and_then(Value::as_str), &["pie", "donut"]) {
                     out.insert("pieType".into(), v);
                 }
-                if let Some(r) = Self::reducer(&o, notes) {
+                if let Some(r) = Self::reducer(&o, true, notes) {
                     out.insert("reducer".into(), json!(r));
                 }
                 let mut values: Vec<&str> = Vec::new();

@@ -95,7 +95,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   published migration and add what it moves); above the newest known version, convert anyway with
   a dashboard note "schema N is newer than the import knows; check the report" instead of refusing.
   Keep the lower bound.
-- Status: converter part fixed in PR #491 (`current_reset`). Not fixed: the run-time part (validate only the variables a query uses) changes the query route's variable check, a security path, and goes with its own review (moved to 0.8.5).
+- Status: fixed in PR #491.
 
 **GI-2** (blocker) Grafana 13's default export (v2 resource) is refused; the v1 resource is refused as "v2"
 - Where: `grafana.rs:2552-2562`; `ui/src/features/provisioning/grafana.ts:117-123`.
@@ -378,7 +378,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: note `values: true` and `fields` (or, for stat, map them if Kalzit's stat gains
   "one per row"); widen `Reducer` to the CALCS the stat can compute; one mapping table for all
   calculation names.
-- Status: partly fixed in PR #NEXT: "all values" (`reduce_all_values`) and the field pick (`reduce_fields`) are named in the report. Not fixed: showing every value and picking fields in Kalzit's stat, gauge, bar gauge and pie chart is a panel feature across the editors and the PDF renderer, not an import fix (moved to the M8 panel work, 0.8.6).
+- Status: partly fixed in PR #NEXT: "all values" (`reduce_all_values`) and the field pick (`reduce_fields`) are named in the report; the pie chart takes "all values" over, since Kalzit's pie gives a table with a text column one slice per row. Not fixed: showing every value in Kalzit's stat, gauge and bar gauge and picking fields in them and the pie chart is a panel feature across the editors and the PDF renderer, not an import fix (moved to the M8 panel work, 0.8.6).
 
 **GI-22** (minor) Old graph and singlestat panels lose their unit, thresholds and legend switch silently
 - Where: `grafana.rs:1158-1168`, legend `grafana.rs:664-735`.
@@ -544,7 +544,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   variable takes custom values), otherwise take the first option with a note `current_reset`; at
   run time, an invalid value of a variable a query does not use must not fail that query (check
   what the dashboard run validates and limit it to the variables the query uses).
-- Status: converter part fixed in PR #491 (`current_reset`); the run-time part (validate only the variables a query uses): not fixed; moved to the follow-up import PR (0.8.4).
+- Status: converter part fixed in PR #491 (`current_reset`). Not fixed: the run-time part (validate only the variables a query uses) changes the query route's variable check, a security path, and goes with its own review (moved to 0.8.5).
 
 ### Annotations and links
 
