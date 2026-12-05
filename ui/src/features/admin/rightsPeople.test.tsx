@@ -55,9 +55,8 @@ describe("members and teams to read (D6)", () => {
       },
     });
     expect(await screen.findByRole("heading", { level: 1, name: "Analysts" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "More actions" }));
-    expect(await screen.findByRole("menuitem", { name: "Rename…" })).toBeTruthy();
-    await user.keyboard("{Escape}");
+    const settings = await screen.findByRole("region", { name: "Settings" });
+    expect(within(settings).getByLabelText("Team name")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Add… (member)" }));
     const dialog = screen.getByRole("dialog", { name: "Add member to team" });
     await user.type(within(dialog).getByLabelText("Search members"), "Alan");

@@ -9,6 +9,8 @@
 - Changing your own role or removing yourself asks first and says what you may lose; afterwards the page follows your new rights.
 - The audit log of an organization filters what server admins did there without being members.
 - Locked accounts show a "Gesperrt" badge, and unlocking can be undone.
+- Each role shows who has it (members, teams and service accounts), and a server admin can change or remove a role from an account's page.
+- A team's page has an "Einstellungen" card: name, contact email, and a start dashboard and time zone for members who chose none themselves. Renaming moved there from the "..." menu.
 
 ## Fixed
 

@@ -54,6 +54,9 @@ interface WireTeam {
   spaceFolderId?: string | null;
   spaceDashboards?: number | null;
   groupMembers?: number;
+  contactEmail?: string | null;
+  timeZone?: string | null;
+  startDashboard?: { id: string; title: string } | null;
 }
 
 interface WireRole {
@@ -1250,15 +1253,33 @@ function teams(
       if (!teamAdmin) {
         needs(state, "teams:write");
       }
-      const teamName = name(body(input, ["name"]).name);
-      if (
-        state.teams.some(
-          (other) => other !== team && other.name.toLowerCase() === teamName.toLowerCase(),
-        )
-      ) {
-        refuse("conflict", "name");
+      // The name and the settings (RG-42): absent keeps, null clears.
+      const patch = body(input, [], ["name", "contactEmail", "startDashboardId", "timeZone"]);
+      if (patch.name !== undefined) {
+        const teamName = name(patch.name);
+        if (
+          state.teams.some(
+            (other) => other !== team && other.name.toLowerCase() === teamName.toLowerCase(),
+          )
+        ) {
+          refuse("conflict", "name");
+        }
+        team.name = teamName;
       }
-      team.name = teamName;
+      if (patch.contactEmail !== undefined) {
+        const email = typeof patch.contactEmail === "string" ? patch.contactEmail.trim() : "";
+        if (email !== "" && !email.includes("@")) {
+          refuse("validation", "contactEmail", { reason: "teams.contact_email_invalid" });
+        }
+        team.contactEmail = email === "" ? null : email;
+      }
+      if (patch.timeZone !== undefined) {
+        team.timeZone = typeof patch.timeZone === "string" ? patch.timeZone : null;
+      }
+      if (patch.startDashboardId !== undefined) {
+        const id = patch.startDashboardId;
+        team.startDashboard = typeof id === "string" ? { id, title: id } : null;
+      }
       return json(200, teamView(team, caller));
     }
     needs(state, "teams:write");

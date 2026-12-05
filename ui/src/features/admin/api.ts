@@ -264,7 +264,23 @@ export interface Team {
   spaceDashboards?: number | null | undefined;
   /** How many members a group keeps in the team; for those who read where members come from. */
   groupMembers?: number | undefined;
+  /** The team's contact address (RG-42), `null` when none is set. */
+  contactEmail?: string | null | undefined;
+  /** The time zone for members without their own, `null` for the organization's. */
+  timeZone?: string | null | undefined;
+  /** The start dashboard for members without their own, when the caller may open it. */
+  startDashboard?: { id: string; title: string } | null | undefined;
 }
+
+/** What `PATCH` changes: absent keeps a setting, `null` clears it (not the name). */
+export interface TeamPatch {
+  name?: string;
+  contactEmail?: string | null;
+  startDashboardId?: string | null;
+  timeZone?: string | null;
+}
+
+const isTeamStart = shape<{ id: string; title: string }>({ id: isString, title: isString });
 
 const isTeamAdmin = shape<{ userId: string; name: string }>({ userId: isString, name: isString });
 
@@ -279,6 +295,9 @@ const isTeam = shape<Team>({
   spaceFolderId: (value) => value === undefined || value === null || isString(value),
   spaceDashboards: (value) => value === undefined || value === null || isNumber(value),
   groupMembers: (value) => value === undefined || isNumber(value),
+  contactEmail: (value) => value === undefined || nullable(isString)(value),
+  timeZone: (value) => value === undefined || nullable(isString)(value),
+  startDashboard: (value) => value === undefined || nullable(isTeamStart)(value),
 });
 
 /** Someone a Team-Admin may add to their team: a name, no address. */
@@ -398,7 +417,12 @@ export function createTeam(orgId: string, name: string) {
 }
 
 export function renameTeam(orgId: string, teamId: string, name: string) {
-  return send("PATCH", orgPath(orgId, `/teams/${enc(teamId)}`), { name }, isTeam, "team");
+  return updateTeam(orgId, teamId, { name });
+}
+
+/** Renames a team and changes its settings (RG-42); Team-Admins may. */
+export function updateTeam(orgId: string, teamId: string, patch: TeamPatch) {
+  return send("PATCH", orgPath(orgId, `/teams/${enc(teamId)}`), patch, isTeam, "team");
 }
 
 /**

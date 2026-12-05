@@ -52,6 +52,8 @@ export interface OrgAppearance {
   /** An IANA zone, or null for the browser's. */
   timeZone: string | null;
   weekStart: WeekStart;
+  /** The start dashboard of the member's team (RG-42), for members without their own. */
+  teamStartDashboardId?: string | null | undefined;
 }
 
 function text(value: unknown, fallback = ""): string {
@@ -117,6 +119,8 @@ export async function fetchOrgAppearance(
     startPage: START_PAGES.find((page) => page === value.startPage) ?? "home",
     timeZone: zone === "browser" ? null : zone,
     weekStart: WEEK_STARTS.find((start) => start === value.weekStart) ?? "monday",
+    teamStartDashboardId:
+      typeof value.teamStartDashboardId === "string" ? value.teamStartDashboardId : null,
   };
 }
 
