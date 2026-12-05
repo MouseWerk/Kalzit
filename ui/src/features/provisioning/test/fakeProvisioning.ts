@@ -138,7 +138,12 @@ export function provisioningFake(_areas: FakeAreaStates): FakeArea<FakeProvision
     }
     if (tail === "/dashboards/import/grafana" && method === "POST") {
       state.requests.push({ method, route, body });
-      const dashboard = body.dashboard as Record<string, unknown> | null | undefined;
+      const file = body.dashboard as Record<string, unknown> | null | undefined;
+      // The `{ dashboard, meta }` form of Grafana's API answer carries it one level down.
+      const dashboard =
+        file !== null && typeof file === "object" && typeof file.dashboard === "object"
+          ? (file.dashboard as Record<string, unknown> | null)
+          : file;
       if (
         state.refusal !== null ||
         dashboard === null ||

@@ -351,6 +351,7 @@
   "graphPatterns.saved.kind": "Kind",
   "graphPatterns.saved.kindAll": "All analyses",
   "graphPatterns.saved.kindTemplates": "Search templates",
+  "graphPatterns.saved.kindExplorations": "Explorations",
   "graphPatterns.saved.template": "Search template",
   "graphPatterns.saved.inputs": "Inputs: {inputs}",
   "graphPatterns.slot.title": "From a search template",

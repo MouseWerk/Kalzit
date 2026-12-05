@@ -180,7 +180,7 @@ function usePanelsWithoutResult(
 }
 
 /** Copies the text; false when the browser does not allow the clipboard. */
-async function tryCopy(text: string): Promise<boolean> {
+export async function tryCopy(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;
@@ -189,7 +189,7 @@ async function tryCopy(text: string): Promise<boolean> {
   }
 }
 
-async function copyText(text: string, done: string, failed: string): Promise<void> {
+export async function copyText(text: string, done: string, failed: string): Promise<void> {
   if (await tryCopy(text)) {
     showToast({ message: done });
   } else {
@@ -348,7 +348,7 @@ export function ShareDialog(props: ShareDialogProps) {
  * "created" view are gone then, and without this the focus would fall to the page behind the
  * dialog. Runs after the question has closed and tried to hand the focus back.
  */
-function useFocusAfterRevoke(revoked: boolean) {
+export function useFocusAfterRevoke(revoked: boolean) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (revoked) ref.current?.focus();
@@ -356,7 +356,7 @@ function useFocusAfterRevoke(revoked: boolean) {
   return ref;
 }
 
-function Footer({ note, children }: { note?: ReactNode; children: ReactNode }) {
+export function Footer({ note, children }: { note?: ReactNode; children: ReactNode }) {
   return (
     <div className="share__footer">
       <span className="share__footer-note">{note}</span>
@@ -366,7 +366,7 @@ function Footer({ note, children }: { note?: ReactNode; children: ReactNode }) {
 }
 
 /** One setting of the dialog: its name and what it means on the left, the control on the right. */
-function Row({
+export function Row({
   title,
   text,
   labelId,
@@ -390,7 +390,15 @@ function Row({
   );
 }
 
-function Address({ label, url, onCopy }: { label: string; url: string; onCopy: () => void }) {
+export function Address({
+  label,
+  url,
+  onCopy,
+}: {
+  label: string;
+  url: string;
+  onCopy: () => void;
+}) {
   const { t } = useI18n();
   const id = useId();
   return (
@@ -593,7 +601,7 @@ function OrgLinkTab({
   );
 }
 
-const BLOCK_TEXT: Record<PublicBlock, MessageKey> = {
+export const BLOCK_TEXT: Record<PublicBlock, MessageKey> = {
   server: "sharing.block.server",
   org: "sharing.block.org",
   off: "sharing.block.off",
@@ -601,7 +609,7 @@ const BLOCK_TEXT: Record<PublicBlock, MessageKey> = {
 };
 
 /** Why nothing public can be made here, in plain words, above the locked form. */
-function BlockNotice({ block }: { block: PublicBlock }) {
+export function BlockNotice({ block }: { block: PublicBlock }) {
   const { t } = useI18n();
   return (
     <p className="share-block" role="note">
@@ -611,7 +619,7 @@ function BlockNotice({ block }: { block: PublicBlock }) {
   );
 }
 
-function ExpiryRow({
+export function ExpiryRow({
   days,
   choices,
   onDays,
@@ -660,7 +668,7 @@ function ExpiryRow({
 }
 
 /** The links and snapshots already on this dashboard, with their state and what can be done. */
-function ExistingList({
+export function ExistingList({
   title,
   shares,
   now,
@@ -693,6 +701,8 @@ function ExistingList({
                     >
                       {share.snapshot.title}
                     </Link>
+                  ) : share.kind === "explorationSnapshot" ? (
+                    share.snapshot.title
                   ) : (
                     t("sharing.existing.linkFrom", {
                       date: dateText(item.createdAt, language, timeZone),
@@ -702,7 +712,7 @@ function ExistingList({
                 <span className="share-existing__meta">
                   {[
                     item.createdByName,
-                    share.kind === "snapshot"
+                    share.kind === "snapshot" || share.kind === "explorationSnapshot"
                       ? t(share.snapshot.public ? "sharing.scope.public" : "sharing.scope.org")
                       : null,
                     t("sharing.expiresOn", {

@@ -75,8 +75,20 @@ export interface Explorer {
   remove: (id: number) => void;
   /** Puts a step that was taken back in place again, without asking the source: its redo. */
   putBack: (step: ExplorerStep) => void;
+  /**
+   * Adds steps loaded elsewhere (the stored steps of an exploration, run by the server for the
+   * person who opens it) after the current ones, as if the explorer had loaded them. `results`
+   * names the base results they expand: when other results are on screen by then (even ones
+   * rendered but not yet committed), nothing is added.
+   */
+  adopt: (steps: readonly Omit<ExplorerStep, "id">[], results: object) => void;
   /** Nodes fetched by id (pins kept from an earlier visit), drawn with the steps. */
   restored: GraphSet | null;
+  /**
+   * The base results the steps belong to: a new object whenever they change (another run, a new
+   * time range), when the steps start over. A saved exploration replays once per results.
+   */
+  results: object;
   restore: (ids: readonly string[]) => void;
   /**
    * Node id to community by the database's own algorithm (Neo4j GDS, Memgraph MAGE), or null
@@ -118,7 +130,6 @@ export function useExplorer(
   const { t } = useI18n();
   const permissions = useOrgPermissions();
   const sources = useQuery(datasourcesQuery(orgId));
-  const [steps, setSteps] = useState<ExplorerStep[]>([]);
   const [pending, setPending] = useState<{ nodeId: string; caption: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState<StepSettings>({
@@ -133,13 +144,28 @@ export function useExplorer(
   const datasourceId = graphs[0]?.datasourceId ?? "";
   // The steps belong to the results they expanded; other results start over.
   const [base, setBase] = useState({ datasourceId, graphs: graphs.map((g) => g.graph) });
+  // The steps with the base results they expand, in one state: an answer for other results is
+  // dropped in the update itself, also when it arrives after new results rendered but before
+  // they committed.
+  const [held, setHeld] = useState<{ base: object; steps: ExplorerStep[] }>(() => ({
+    base,
+    steps: [],
+  }));
+  const steps = held.steps;
+  const setSteps = (change: (current: ExplorerStep[]) => ExplorerStep[], forBase?: object) =>
+    setHeld((current) =>
+      forBase !== undefined && current.base !== forBase
+        ? current
+        : { base: current.base, steps: change(current.steps) },
+    );
   if (
     base.datasourceId !== datasourceId ||
     base.graphs.length !== graphs.length ||
     base.graphs.some((graph, i) => graph !== graphs[i]?.graph)
   ) {
-    setBase({ datasourceId, graphs: graphs.map((g) => g.graph) });
-    setSteps([]);
+    const next = { datasourceId, graphs: graphs.map((g) => g.graph) };
+    setBase(next);
+    setHeld({ base: next, steps: [] });
     setPending(null);
     setError(null);
   }
@@ -194,6 +220,7 @@ export function useExplorer(
     }
     const controller = new AbortController();
     running.current = controller;
+    const expanding = base;
     setPending({ nodeId, caption });
     setError(null);
     try {
@@ -222,10 +249,13 @@ export function useExplorer(
               : null;
         const loaded = answer.graph.nodes.filter((n) => n.id !== nodeId).length;
         const id = nextId.current++;
-        setSteps((current) => [
-          ...current,
-          { id, nodeId, caption, graph: answer.graph, loaded, skipped, total, settings: step },
-        ]);
+        setSteps(
+          (current) => [
+            ...current,
+            { id, nodeId, caption, graph: answer.graph, loaded, skipped, total, settings: step },
+          ],
+          expanding,
+        );
       }
     } catch (failure) {
       if (!controller.signal.aborted) setError(errorMessage(t, failure));
@@ -276,6 +306,7 @@ export function useExplorer(
 
   return {
     steps,
+    results: base,
     unavailable,
     kind: source?.kind ?? "",
     datasourceId,
@@ -304,6 +335,10 @@ export function useExplorer(
     },
     putBack: (step) => {
       setSteps((current) => (current.some((s) => s.id === step.id) ? current : [...current, step]));
+    },
+    adopt: (loaded, results) => {
+      const added = loaded.map((step) => ({ ...step, id: nextId.current++ }));
+      setSteps((current) => [...current, ...added], results);
     },
     restored,
     restore: (ids) => void restore(ids),

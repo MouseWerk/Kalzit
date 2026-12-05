@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useI18n } from "../../i18n/i18n";
 import { Keys, KeysInText, keysSlot } from "../../shortcuts/Keys";
 import { shortcutProps } from "../../shortcuts/registry";
@@ -65,6 +66,7 @@ export function NodeSheet({
   moreText,
   links = [],
   edgeLinksOf,
+  notes,
   actions,
 }: {
   model: GraphModel;
@@ -92,6 +94,8 @@ export function NodeSheet({
   links?: readonly OpenAction[];
   /** The actions of an edge (a model index), shown with the neighbour it leads to. */
   edgeLinksOf?: (edge: number) => readonly OpenLink[];
+  /** The notes on the primary node, in an exploration (board Graph084, frame 16). */
+  notes?: ReactNode;
   actions: SheetActions;
 }) {
   const { t, language } = useI18n();
@@ -164,6 +168,7 @@ export function NodeSheet({
                   />
                 </>
               )}
+              {notes}
               <h4 className="graph-sheet__heading">{t("graph.sheet.metrics")}</h4>
               <dl className="graph__properties">
                 <div>

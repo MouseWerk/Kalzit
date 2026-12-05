@@ -17,6 +17,7 @@ interface AnalysisModel {
   steps?: Step[];                                // analysis steps (settings-dashboards.md, "Analysis steps")
   visualization: { type: string; options?: object; fieldConfig?: object };  // a panel type with its options
   parameters?: { name: string; type: ParameterType; label?: string; choices?: Choices; fixed?: unknown }[];  // a search template's parameters, at most 20
+  exploration?: Exploration;                     // the explorer's steps, keys and view: an exploration (docs/api/explorations.md)
 }
 ```
 
@@ -101,6 +102,8 @@ interface Analysis {
   uses: number;                  // dashboards linking it that the caller may read (trashed ones too)
   openedAt: number | null;       // when the caller last opened it; null when never, and outside lists
   parameters: PatternParameter[]; // a search template's parameters (its own and its patterns'); [] for other analyses
+  kind: "analysis" | "template" | "exploration";
+  exploration: { nodes: number; steps: number; notes: number } | null;  // what an exploration holds; null for others
   model: AnalysisModel;          // not in list items
 }
 ```
@@ -109,8 +112,8 @@ interface Analysis {
 
 | Route | Answer |
 |---|---|
-| `GET /analyses?folderId=&q=&trashed=&team=&datasourceId=&createdBy=&ownerTeamId=&templates=&sort=&limit=&cursor=` | `200 Page<Analysis>` without `model`. `q` matches part of the title in any case; `team` is a team context as for dashboards; `ownerTeamId=none` lists only what no team owns; `templates=true` lists only search templates (an analysis whose model has parameters): the server reads on until `limit` templates or the end (at most 20 pages of rows per request; past that a shorter page with `nextCursor`); `sort` is `title` (default, then id), `updated` (newest change first, then id) or `opened` (what the caller opened last first, then the never opened ones by newest change, then id; only the caller's own opens count). Needs `analyses:read` org-wide |
-| `GET /analyses/counts?q=&team=&datasourceId=&createdBy=&ownerTeamId=&templates=` | `{"total", "folders": [{"folderId", "count"}], "trashed"}`: how many analyses the list shows with these filters, outside the trash in all and per folder (`null`: the top level; folders without any, and folders hidden from the caller, are left out, while their analyses reached through grants still count in `total`), and how many are in the trash. Same visibility as the list. Needs `analyses:read` org-wide |
+| `GET /analyses?folderId=&q=&trashed=&team=&datasourceId=&createdBy=&ownerTeamId=&templates=&explorations=&sort=&limit=&cursor=` | `200 Page<Analysis>` without `model`. `explorations=true` lists only explorations, `false` none (docs/api/explorations.md). `q` matches part of the title in any case; `team` is a team context as for dashboards; `ownerTeamId=none` lists only what no team owns; `templates=true` lists only search templates (an analysis whose model has parameters): the server reads on until `limit` templates or the end (at most 20 pages of rows per request; past that a shorter page with `nextCursor`); `sort` is `title` (default, then id), `updated` (newest change first, then id) or `opened` (what the caller opened last first, then the never opened ones by newest change, then id; only the caller's own opens count). Needs `analyses:read` org-wide |
+| `GET /analyses/counts?q=&team=&datasourceId=&createdBy=&ownerTeamId=&templates=&explorations=` | `{"total", "folders": [{"folderId", "count"}], "trashed"}`: how many analyses the list shows with these filters, outside the trash in all and per folder (`null`: the top level; folders without any, and folders hidden from the caller, are left out, while their analyses reached through grants still count in `total`), and how many are in the trash. Same visibility as the list. Needs `analyses:read` org-wide |
 | `POST /analyses` | `{"model", "folderId"?}`: `201` the analysis, version 1 |
 | `GET /analyses/{analysisId}` | the analysis; one in the trash too |
 | `PUT /analyses/{analysisId}` | `{"model", "version", "folderId"?}`: `200` the analysis with the next version. `version` is the one the caller started from; a newer stored one is `409 version_conflict` with the stored analysis as `current`. To overwrite, send again with `current.version`: that needs only the right to save, and the overwritten version stays in the history. `folderId` moves it (`null`: the top level); a folder hidden from the caller reads as `null`, and sending that back is no move. `409 conflict` while in the trash; `409`, reason `analysis.in_use`, for a move that a linking dashboard's audience does not allow (see "Linked panels") |

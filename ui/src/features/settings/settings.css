@@ -442,6 +442,18 @@
     width: 10rem;
   }
 
+  /* A size in its unit (MB): the field and the unit's name on one line. */
+  .settings-unit {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    max-width: 100%;
+  }
+
+  .settings-unit__name {
+    color: var(--text-muted);
+  }
+
   .settings-list {
     width: 20rem;
     max-width: 100%;

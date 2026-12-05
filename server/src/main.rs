@@ -215,10 +215,18 @@ enum ImportCommand {
 #[derive(clap::Args)]
 struct GrafanaArgs {
     file: PathBuf,
-    /// A Grafana data source (uid, name, ${DS_X} input, or `default`) and the id of the Kalzit
-    /// data source it becomes: --map prom-uid=0199...; repeat for each.
-    #[arg(long = "map", value_name = "GRAFANA=ID")]
+    /// A Grafana data source (uid, name, ${DS_X} input, or `default`) and the Kalzit data source
+    /// it becomes, by id or name: --map prom-uid=0199... or --map prom-uid=Prometheus; repeat for
+    /// each. --list-sources shows what the file names and a suggestion for each.
+    #[arg(long = "map", value_name = "GRAFANA=KALZIT")]
     map: Vec<String>,
+    /// The value of a constant the file asks for (`__inputs` of type constant); repeat for each.
+    #[arg(long = "input", value_name = "NAME=VALUE")]
+    input: Vec<String>,
+    /// List the data sources the file names, their uses and the Kalzit source suggested for each;
+    /// imports nothing.
+    #[arg(long, conflicts_with_all = ["dry_run", "replace"])]
+    list_sources: bool,
     /// The folder to put the dashboard in; the top level without it.
     #[arg(long, value_name = "ID")]
     folder_id: Option<String>,
@@ -229,6 +237,10 @@ struct GrafanaArgs {
     /// (a dry run names it), instead of a new one.
     #[arg(long, value_name = "DASHBOARD_ID", conflicts_with = "folder_id")]
     replace: Option<String>,
+    /// With --replace: the version of that dashboard you checked; a save in between stops the
+    /// import. Without it, the version the dashboard has when the command starts.
+    #[arg(long, value_name = "VERSION", requires = "replace")]
+    replace_version: Option<i64>,
     #[command(flatten)]
     remote: RemoteArgs,
 }
@@ -682,10 +694,19 @@ fn import(action: ImportCommand) -> ExitCode {
 
 fn import_grafana(runtime: &tokio::runtime::Runtime, args: GrafanaArgs) -> ExitCode {
     use kalzit::provisioning::cli;
-    let GrafanaArgs { file, map, folder_id, dry_run, replace, remote } = args;
+    let GrafanaArgs { file, map, input, list_sources, folder_id, dry_run, replace, replace_version, remote } = args;
     finish(runtime.block_on(async {
-        let mapping = cli::parse_mapping(&map)?;
-        cli::import_grafana(&file, &remote.connection(), mapping, folder_id, dry_run, replace).await
+        let job = cli::GrafanaImport {
+            file,
+            mapping: cli::parse_mapping(&map)?,
+            inputs: cli::parse_inputs(&input)?,
+            folder_id,
+            dry_run,
+            replace,
+            replace_version,
+            list_sources,
+        };
+        cli::import_grafana(&remote.connection(), job).await
     }))
 }
 

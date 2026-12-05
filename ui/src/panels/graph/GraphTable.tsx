@@ -43,6 +43,11 @@ interface GraphTableProps {
    * as the column "A → B" (board Graph084, frame 26); absent outside the difference.
    */
   diff?: { nodes: Uint8Array; edges: Uint8Array } | null;
+  /**
+   * The first note on a view node, shown in the column "Notiz" (board Graph084, frame 16); absent
+   * outside an exploration.
+   */
+  noteOf?: ((index: number) => string | undefined) | undefined;
 }
 
 /** The words of the column "A → B" by `DIFF` code: new, removed, changed. */
@@ -76,6 +81,7 @@ export function GraphTable({
   onSelectMany,
   onRowMenu,
   diff = null,
+  noteOf,
 }: GraphTableProps) {
   const { t, language } = useI18n();
   const [nodeRows, setNodeRows] = useState(TABLE_PAGE);
@@ -183,6 +189,9 @@ export function GraphTable({
             <th scope="col">{t("graph.table.degree")}</th>
             <th scope="col">{t("graphCanvas.table.place")}</th>
             {diff === null ? null : <th scope="col">{t("graphCanvas.time.diff.column")}</th>}
+            {noteOf === undefined ? null : (
+              <th scope="col">{t("graphCanvas.exploration.notes.column")}</th>
+            )}
             {onTogglePin === undefined ? null : (
               <th scope="col">
                 <span className="visually-hidden">{t("graphCanvas.table.actions")}</span>
@@ -244,6 +253,11 @@ export function GraphTable({
                 </td>
                 <td>{isPinned ? t("graph.pin.pinned") : ""}</td>
                 {diff === null ? null : <td>{diffWord(diff.nodes[i])}</td>}
+                {noteOf === undefined ? null : (
+                  <td>
+                    <span className="graph-table__note">{noteOf(i) ?? ""}</span>
+                  </td>
+                )}
                 {onTogglePin === undefined ? null : (
                   <td>
                     {data === undefined ? null : (

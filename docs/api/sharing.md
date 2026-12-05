@@ -35,7 +35,8 @@ params? } }`).
   again, so a suspended link works again once the cause is gone, until it expires. Reasons:
   `sharingOff` (a switch is off), `creatorRemoved` (account deleted or disabled, or left the
   organization), `creatorRights` (no longer holds `dashboards:public`, read on the dashboard or
-  query rights on one of its sources), `dashboardTrashed`.
+  query rights on one of its sources), `dashboardTrashed`, and for explorations
+  `explorationTrashed` (docs/api/explorations.md).
 - **Managing**: organization admins (`org:write`) list, change and revoke every link and
   snapshot of the organization; everyone else only their own (`mine`). Someone else's link is
   `404 not_found` for them.

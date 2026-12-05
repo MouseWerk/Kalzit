@@ -3,6 +3,7 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import {
   type ComponentProps,
   type KeyboardEvent,
+  useCallback,
   useDeferredValue,
   useEffect,
   useEffectEvent,
@@ -60,7 +61,7 @@ import { LogsView } from "../../logs/LogsView";
 import { logSourceOf, logsOfferFor, resolveFields } from "../../logs/model";
 import { readFieldChoice } from "../../logs/prefs";
 import { useCurrentOrg, useOrgPermissions } from "../../org/useOrg";
-import { PanelHostContext } from "../../panels/host";
+import { type ExplorationSource, PanelHostContext } from "../../panels/host";
 import { PANELS, panelsForShapes, suggestPanel } from "../../panels/registry";
 import { useCrumbTitle, usePublishCrumbTitle } from "../../shell/crumbTitle";
 import { KEYS_SLOT, KeysInText } from "../../shortcuts/Keys";
@@ -81,10 +82,14 @@ import {
 } from "../analyses/api";
 import { ConflictDialog, ConflictNotice, type NewerVersion } from "../analyses/Conflict";
 import { SaveControls, SavedAgo, SavedHeading, SaveShortcuts } from "../analyses/ExploreSaved";
+import { draftCounts, draftOf, type ExplorationDraft } from "../analyses/explorationDraft";
+import { copyNotes } from "../analyses/explorationNotes";
+import { explorationCounts } from "../analyses/kind";
 import { OpenDialog } from "../analyses/OpenDialog";
 import { placeGroups, placeLabel } from "../analyses/places";
 import {
   SaveAnalysisDialog,
+  type SaveExploration,
   type SaveMode,
   type SaveTemplate,
   type SaveValues,
@@ -147,6 +152,7 @@ import { HISTORY_KEY, type HistoryEntry } from "./history";
 import { LAST_DATASOURCE_KEY } from "./lastSource";
 import { useLogsVolume } from "./logsVolume";
 import { decodeShare, encodeShare, MAX_SHARE_CHARS, type SharedExplore, shareUrl } from "./share";
+import { useSavedHere } from "./useSavedHere";
 import "./explore.css";
 import { Select } from "../../components/Select";
 
@@ -200,6 +206,9 @@ function editedPart(model: AnalysisModel): string {
     model.parameters ?? [],
   ]);
 }
+
+/** Sources whose graphs the explorer steps through, so they can be saved as explorations. */
+const EXPLORABLE: ReadonlySet<string> = new Set(["neo4j", "memgraph"]);
 
 function withModel(analysis: Analysis): (Analysis & { model: AnalysisModel }) | null {
   return analysis.model === undefined ? null : { ...analysis, model: analysis.model };
@@ -384,6 +393,17 @@ function Explore({
     options: Record<string, unknown>;
   } | null>(null);
   const [saveDialog, setSaveDialog] = useState<SaveMode | null>(null);
+  // The graph panel's exploration (board Graph084, frames 11 to 13): what saving reads from it,
+  // the keys chosen per label, and whether the dialog open saves one.
+  const explorationSource = useRef<ExplorationSource | null>(null);
+  const registerExploration = useCallback((source: ExplorationSource | null) => {
+    explorationSource.current = source;
+  }, []);
+  const [explorationKeys, setExplorationKeys] = useState<Record<string, string | null>>({});
+  // What the save dialog shows of the exploration: captured when it opens and when a key
+  // changes, in handlers, never while the page renders.
+  const [explorationDraft, setExplorationDraft] = useState<ExplorationDraft | null>(null);
+  const [savedHere, setSavedHere] = useSavedHere(saved?.analysis.id ?? null);
   const [opening, setOpening] = useState(false);
   // `retry` sends the refused save again over the newer version (a rename or a move); without
   // it, overwriting saves the editor.
@@ -731,6 +751,8 @@ function Explore({
   useEffect(() => {
     if (saveDialog === null) {
       setSavingHandoff(false);
+      // The next dialog captures the exploration anew, or saves none.
+      setExplorationDraft(null);
     }
   }, [saveDialog]);
   const mayCreateAny =
@@ -1260,27 +1282,73 @@ function Explore({
     setConflict({ newer: { analysis: full, authorName }, compareOnly, retry });
   }
 
-  function saveCurrent(version?: number) {
+  /** The keys per label an exploration is saved with: stored, then chosen. */
+  function chosenKeys(
+    chosen: Readonly<Record<string, string | null>> = explorationKeys,
+  ): Record<string, string | null> {
+    const stored = saved?.analysis.model.exploration?.keys;
+    const kept: Record<string, string | null> = {};
+    if (stored !== null && typeof stored === "object") {
+      for (const [label, key] of Object.entries(stored as Record<string, unknown>)) {
+        if (key === null || typeof key === "string") kept[label] = key;
+      }
+    }
+    return { ...kept, ...chosen };
+  }
+
+  /** Opens the save dialog's exploration part (or none), captured from the panel now. */
+  function startDraft(asked: boolean) {
+    const source = explorationSource.current;
+    setExplorationDraft(asked && source !== null ? draftOf(source, chosenKeys()) : null);
+  }
+
+  /**
+   * The model with the exploration on screen (board Graph084, frame 11) when it is saved as one:
+   * asked for ("Erkundung speichern"), or the open analysis already is one.
+   */
+  function withExploration(model: AnalysisModel, asked: boolean): AnalysisModel {
+    const source = explorationSource.current;
+    if (source === null || (!asked && saved?.analysis.model.exploration === undefined)) {
+      return model;
+    }
+    const exploration = draftOf(source, chosenKeys()).captured;
+    return { ...model, exploration: exploration as unknown as Record<string, unknown> };
+  }
+
+  function saveCurrent(version?: number, asExploration = false) {
     if (datasource === undefined || query === null || saving.current) {
       return;
     }
     if (saved === null) {
       if (mayCreate) {
         persist.reset();
+        startDraft(asExploration);
         setSaveDialog("save");
       }
       return;
     }
     if (!mayWrite) {
       persist.reset();
+      startDraft(asExploration || saved.analysis.model.exploration !== undefined);
       setSaveDialog("saveAs");
       return;
     }
-    const model = currentModel(
-      saved.analysis.model,
-      saved.analysis.model.timeRange !== null,
-      datasource,
-      query,
+    // A plain analysis saved as an exploration (frame 11): the dialog asks how its nodes are
+    // found again, and it is kept as an exploration of its own next to the analysis.
+    if (asExploration && saved.analysis.model.exploration === undefined) {
+      persist.reset();
+      startDraft(true);
+      setSaveDialog("saveAs");
+      return;
+    }
+    const model = withExploration(
+      currentModel(
+        saved.analysis.model,
+        saved.analysis.model.timeRange !== null,
+        datasource,
+        query,
+      ),
+      asExploration,
     );
     saving.current = true;
     persist.mutate(
@@ -1291,6 +1359,7 @@ function Explore({
         }),
       {
         onSuccess: (analysis) => {
+          if (model.exploration !== undefined) setSavedHere(analysis.id);
           adopt(analysis, editedPart(model));
           showToast({ message: t("analyses.explore.savedToast", { title: analysis.title }) });
         },
@@ -1311,7 +1380,7 @@ function Explore({
       return;
     }
     if (mode === "save" || mode === "saveAs") {
-      const model = withInputs(
+      const plain = withInputs(
         {
           ...currentModel(saved?.analysis.model, values.keepRange, datasource, query),
           title: values.title,
@@ -1319,6 +1388,19 @@ function Explore({
         },
         values.parameters,
       );
+      // The exploration as the dialog showed it, with the keys chosen there.
+      const model: AnalysisModel =
+        explorationDraft === null
+          ? plain
+          : {
+              ...plain,
+              exploration: explorationDraft.captured as unknown as Record<string, unknown>,
+            };
+      // "Speichern als…" of an exploration with its notes (frame 17): copied once it exists.
+      const notesFrom =
+        mode === "saveAs" && values.withNotes === true && model.exploration !== undefined
+          ? (saved?.analysis.id ?? null)
+          : null;
       // The labels and choices of a pattern's inputs belong to the pattern in the editor too.
       if (values.parameters !== undefined && patternOf(query) !== undefined) {
         setQueries((all) => ({ ...all, [datasource.id]: model.targets[0]?.query }));
@@ -1327,6 +1409,12 @@ function Explore({
       persist.mutate(() => createAnalysis(orgId, { model, folderId: values.folderId }), {
         onSuccess: (analysis) => {
           setSaveDialog(null);
+          if (model.exploration !== undefined) setSavedHere(analysis.id);
+          if (notesFrom !== null) {
+            copyNotes(orgId, analysis.id, notesFrom).catch((error: unknown) =>
+              showErrorToast(errorMessage(t, error)),
+            );
+          }
           adopt(analysis, editedPart(model));
           showToast({
             message: t("analyses.explore.savedIn", {
@@ -1394,6 +1482,21 @@ function Explore({
     send(saved.analysis.version);
   }
 
+  /** What the save dialog shows of the exploration on screen (frames 11 and 13). */
+  function explorationSaving(draft: ExplorationDraft): SaveExploration {
+    return {
+      keys: draft.keys,
+      suggestions: draft.suggestions,
+      counts: draftCounts(draft),
+      onKeys: (keys) => {
+        setExplorationKeys(keys);
+        const source = explorationSource.current;
+        if (source !== null) setExplorationDraft(draftOf(source, chosenKeys(keys)));
+      },
+      notes: saved === null ? 0 : (explorationCounts(saved.analysis)?.notes ?? 0),
+    };
+  }
+
   const groups = placeGroups(t, allFolders, permissions.has("analyses:write"));
   const firstPlace = groups[0]?.places[0]?.id ?? null;
 
@@ -1405,6 +1508,7 @@ function Explore({
         onSaveAs={() => {
           if (mayCreate) {
             persist.reset();
+            startDraft(saved?.analysis.model.exploration !== undefined);
             setSaveDialog(saved === null ? "save" : "saveAs");
           }
         }}
@@ -1917,6 +2021,36 @@ function Explore({
                             orgId,
                             userId: meId,
                             ...(traceHost === undefined ? {} : { traces: traceHost }),
+                            ...(EXPLORABLE.has(datasource.kind)
+                              ? {
+                                  exploration: {
+                                    orgId,
+                                    analysisId:
+                                      saved?.analysis.model.exploration === undefined
+                                        ? null
+                                        : saved.analysis.id,
+                                    title:
+                                      saved?.analysis.model.exploration === undefined
+                                        ? null
+                                        : saved.analysis.title,
+                                    stored: saved?.analysis.model.exploration,
+                                    mayWrite,
+                                    mayShare: permissions.has("dashboards:share"),
+                                    fresh: savedHere,
+                                    register: registerExploration,
+                                    ...(mayCreate || mayWrite
+                                      ? {
+                                          save: () => saveCurrent(undefined, true),
+                                          saveAs: () => {
+                                            persist.reset();
+                                            startDraft(true);
+                                            setSaveDialog("saveAs");
+                                          },
+                                        }
+                                      : {}),
+                                  },
+                                }
+                              : {}),
                             keepViewOptions: (patch) =>
                               setViewLook((current) => ({
                                 type,
@@ -2233,6 +2367,11 @@ function Explore({
           template={
             saveDialog === "save" || saveDialog === "saveAs"
               ? templateOf(query, datasource)
+              : undefined
+          }
+          exploration={
+            (saveDialog === "save" || saveDialog === "saveAs") && explorationDraft !== null
+              ? explorationSaving(explorationDraft)
               : undefined
           }
           onSubmit={(values) => submitDialog(saveDialog, values)}

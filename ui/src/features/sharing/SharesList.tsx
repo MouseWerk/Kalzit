@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { Select } from "../../components/Select";
 import { ToolbarMenu } from "../../components/ToolbarMenu";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
-import { type Share, shareOf } from "./api";
+import { isExplorationShare, type Share, shareOf } from "./api";
 import {
   dateText,
   kindText,
@@ -17,13 +17,21 @@ import { ExpiryDialog, RevokeDialog } from "./ShareDialogs";
 import "../admin/admin.css";
 import "./sharing.css";
 
-type KindFilter = "all" | "link" | "snapshot";
+type KindFilter = "all" | "link" | "snapshot" | "exploration";
 
 const KINDS: readonly { value: KindFilter; label: MessageKey }[] = [
   { value: "all", label: "sharing.list.all" },
   { value: "link", label: "sharing.list.links" },
   { value: "snapshot", label: "sharing.list.snapshots" },
+  { value: "exploration", label: "sharing.list.explorations" },
 ];
+
+/** Whether a share is of the kind the filter asks for: explorations have their own. */
+function ofKind(share: Share, kind: KindFilter): boolean {
+  if (kind === "all") return true;
+  if (kind === "exploration") return isExplorationShare(share);
+  return share.kind === kind;
+}
 
 const STATUSES: readonly ShownStatus[] = [
   "active",
@@ -75,7 +83,7 @@ export function SharesList({
   const needle = text.trim().toLocaleLowerCase(language);
   const rows = shares.filter((share) => {
     const item = shareOf(share);
-    if (kind !== "all" && share.kind !== kind) return false;
+    if (!ofKind(share, kind)) return false;
     if (status !== "all" && shownStatus(share, now) !== status) return false;
     if (creator !== "all" && item.createdBy !== creator) return false;
     if (needle === "") return true;
@@ -205,6 +213,13 @@ export function SharesList({
                       {[
                         share.kind === "snapshot"
                           ? (item.dashboardTitle ?? t("sharing.list.hiddenDashboard"))
+                          : share.kind === "explorationSnapshot"
+                            ? (item.dashboardTitle ?? t("sharing.list.hiddenExploration"))
+                            : null,
+                        share.kind === "explorationLink" && share.link.failedAt !== null && !ended
+                          ? t("sharing.list.incomplete", {
+                              date: dateText(share.link.failedAt, language, timeZone),
+                            })
                           : null,
                         org,
                         detail,

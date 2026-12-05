@@ -254,6 +254,7 @@ async fn limits(State(state): State<AppState>, Extension(ctx): Extension<OrgCtx>
     Ok(Json(GraphLimits {
         filters: Limits::load(&state, &ctx.org_id).await?,
         time: TimeLimits::load(&state, &ctx.org_id).await?,
+        explorations: crate::explorations::Limits::load(&state, &ctx.org_id).await?,
     }))
 }
 
@@ -264,6 +265,8 @@ struct GraphLimits {
     filters: Limits,
     #[serde(flatten)]
     time: TimeLimits,
+    #[serde(flatten)]
+    explorations: crate::explorations::Limits,
 }
 
 /// Forgets the caller's state of the panel; also of a dashboard they can no longer read, and
