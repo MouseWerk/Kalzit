@@ -823,14 +823,15 @@
 
   /* The resize grip: a generous corner to grab, drawn as three short diagonal ridges that sit
      inside the panel's round corner. Quiet at rest, clearer on hover or when the panel is
-     selected; neutral colours only. Shift with the arrow keys on the arrange handle resizes too. */
+     selected; neutral colours only. Placed physically bottom right because the drag maths is
+     left-to-right only. Shift with the arrow keys on the arrange handle resizes too. */
   .panel-card__resize {
     position: absolute;
-    inset-block-end: 0;
-    inset-inline-end: 0;
+    bottom: 0;
+    right: 0;
     width: var(--space-6);
     height: var(--space-6);
-    color: var(--border);
+    color: var(--border-strong);
     cursor: nwse-resize;
     touch-action: none;
   }
@@ -838,8 +839,8 @@
   .panel-card__resize::after {
     content: "";
     position: absolute;
-    inset-block-end: calc(var(--space-1) + var(--space-half));
-    inset-inline-end: calc(var(--space-1) + var(--space-half));
+    bottom: calc(var(--space-1) + var(--space-half));
+    right: calc(var(--space-1) + var(--space-half));
     width: var(--icon-size-small);
     height: var(--icon-size-small);
     background-color: currentColor;
@@ -857,6 +858,13 @@
   .panel-card .panel-card__resize:hover,
   .panel-card.panel-card--resizing .panel-card__resize {
     color: var(--text);
+  }
+
+  @media (forced-colors: active) {
+    .panel-card__resize::after {
+      forced-color-adjust: none;
+      background-color: CanvasText;
+    }
   }
 
   /* A transparent panel: no surface and no border, straight on the dashboard. */
