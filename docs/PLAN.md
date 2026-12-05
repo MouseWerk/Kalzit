@@ -1438,3 +1438,25 @@ Die übrigen Punkte von M8 (Explore und Variablen, Dashboard-Tabs, XY-Panel, Pro
 Ausreißer, MCP-Server, allgemeine Performance, Nachzügler aus M6, Einstellungslücken) ab 0.8.8;
 was davon den Graph-Stufen hilft, wird vorgezogen (das Karten-Panel in 0.8.1). Über das
 Parity-Programm kamen schon mit 0.8.1 das XY-Panel und Teile der tieferen Variablen.
+
+### Jira-Integration (nach 0.8.4)
+
+Entscheidung des Inhabers vom 04.12.2026: eine volle Jira-Anbindung für Jira Cloud und für selbst
+betriebenes Jira (Data Center und Server), gebaut nach der Freigabe von 0.8.4 neben der kleinen
+Zabbix-Quelle. Die Oberfläche folgt dem Board `docs/design/blueprint/Jira.dc.html` (Entwurf vom
+05.12.2026); seine offenen Fragen D1 bis D23 entscheidet der Inhaber vor dem Bau. Jira bleibt
+freiwillig: Nichts in Kalzit hängt davon ab, dass Jira erreichbar ist. KI ist nicht Teil davon.
+
+- Datenquelle, nur lesend: Vorgänge über JQL mit einer Ergebnisart je Abfrage. Vorgänge, Zeitreihe
+  (erstellt und erledigt je Intervall), Sprints und Arbeitsprotokolle sind `frame`, Verknüpfungen
+  zwischen Vorgängen sind `graph`; Umwandlungen bleiben sichtbare Schritte. Anmeldung mit E-Mail
+  und API-Token (Cloud) oder persönlichem Zugriffstoken (Data Center), CA-Zertifikat für interne
+  Zertifizierungsstellen, nie ein Abschalten der Zertifikatsprüfung. Der Server ruft nur eine feste
+  Liste lesender Endpunkte auf.
+- Kontaktpunkt „Jira“ in Alerting: Eine feuernde Gruppe legt einen Vorgang an; beim Beheben ein
+  Kommentar oder ein Übergang (einstellbar); derselbe Fingerabdruck legt keinen zweiten Vorgang an.
+  Das ist eine Benachrichtigung mit eigenem Zugang im Geheimnisspeicher, kein Schreiben in eine
+  Datenquelle; es gelten Outbox, Grenzen und die Regeln für Verborgenes aus Abschnitt 13.
+- Anmerkungen: Jira als Quelle einer Anmerkungsabfrage, mit Vorlagen für Versionen eines Projekts
+  und für Vorgänge zu einer JQL.
+- Die Quelle kommt beim Bau in die Tabelle in Abschnitt 3.
