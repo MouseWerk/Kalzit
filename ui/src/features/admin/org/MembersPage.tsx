@@ -171,7 +171,14 @@ export function MembersPage() {
       await refresh();
       notice.show({ message: t("admin.members.readmitted", { name: person.name }) });
     },
-    onError: (error) => notice.showError(errorText(t, error, MEMBER_ERRORS)),
+    onError: (error) => {
+      // A locked account, or one that is a member again meanwhile.
+      notice.showError(
+        errorReason(error)?.reason === "members.account_locked"
+          ? t("admin.members.readmitLocked")
+          : errorText(t, error, ADD_MEMBER_ERRORS),
+      );
+    },
   });
 
   const remove = useMutation({

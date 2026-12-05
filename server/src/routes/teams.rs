@@ -402,7 +402,12 @@ async fn delete(
         .await?;
     // Explicit rather than through ON DELETE CASCADE, which SQLite applies only with foreign keys
     // switched on for the connection.
-    for sql in ["DELETE FROM team_members WHERE team_id = $1", "DELETE FROM team_roles WHERE team_id = $1"] {
+    for sql in [
+        "DELETE FROM team_members WHERE team_id = $1",
+        "DELETE FROM team_roles WHERE team_id = $1",
+        "DELETE FROM membership_groups WHERE team_id = $1",
+        "DELETE FROM membership_holds WHERE team_id = $1",
+    ] {
         sqlx::query(sql).bind(&team_id).execute(&mut *tx).await?;
     }
     sqlx::query("DELETE FROM teams WHERE org_id = $1 AND id = $2")
@@ -687,6 +692,29 @@ async fn remove_member(
     lock_org(&mut tx, &ctx.org_id).await?;
     ensure_may_manage_members(&mut tx, &ctx, &team_id).await?;
     ensure_holds(&ctx.permissions, &team_permissions(&mut tx, &ctx.org_id, &team_id).await?)?;
+    // An "IdP entscheidet" group keeps this person in the team, as it keeps a member's role in
+    // the organization: a removal by hand would only fight the provider (`sso.team_managed`).
+    // Team links (team sync) do not: a removal by hand sticks against them (D15).
+    let managed: Option<(i64,)> = sqlx::query_as(
+        "SELECT 1 FROM sso_managed s WHERE s.org_id = $1 AND s.team_id = $2 AND s.user_id = $3 \
+         AND EXISTS (SELECT 1 FROM membership_groups g JOIN sso_group_mappings m ON m.provider_id = g.provider_id \
+         AND m.group_name = g.group_name AND m.org_id = g.org_id AND m.team_id = g.team_id \
+         WHERE g.user_id = s.user_id AND g.org_id = s.org_id AND g.team_id = s.team_id \
+         AND g.provider_id = s.provider_id AND m.idp_decides = 1 AND m.team_only = 0) \
+         UNION ALL SELECT 1 FROM scim_managed WHERE org_id = $4 AND team_id = $5 AND user_id = $6",
+    )
+    .bind(&ctx.org_id)
+    .bind(&team_id)
+    .bind(&user_id)
+    .bind(&ctx.org_id)
+    .bind(&team_id)
+    .bind(&user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if managed.is_some() {
+        return Err(conflict("a group mapping of the identity provider keeps this member in the team")
+            .because("sso.team_managed"));
+    }
     let done = sqlx::query("DELETE FROM team_members WHERE team_id = $1 AND user_id = $2")
         .bind(&team_id)
         .bind(&user_id)

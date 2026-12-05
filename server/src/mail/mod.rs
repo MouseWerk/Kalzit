@@ -473,6 +473,27 @@ fn internal_send_error(message: &str) -> smtp::SendError {
 /// Tells the admins and owners of `org_id` that the creator of its SCIM token lost the admin
 /// permissions there (RG-34): in the background, each in their language, when the server can send
 /// mail. The audit log has the entry either way.
+/// The people of `org_id` who hold the admin permissions there, through a built-in or a custom
+/// role and their teams' roles, as `(id, email)`: those told about the organization's SCIM token.
+pub async fn org_admins(db: &sqlx::AnyPool, org_id: &str) -> ApiResult<Vec<(String, String)>> {
+    let members: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT u.id, u.email, m.role FROM org_members m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 \
+         AND u.disabled = 0 AND u.service_account = 0 ORDER BY u.id",
+    )
+    .bind(org_id)
+    .fetch_all(db)
+    .await?;
+    let admin = crate::authz::BuiltinRole::Admin.permissions();
+    let mut out = Vec::new();
+    for (user_id, email, role) in members {
+        let held = crate::authz::effective_permissions(db, &user_id, org_id, &role).await?;
+        if admin.is_subset(&held) {
+            out.push((user_id, email));
+        }
+    }
+    Ok(out)
+}
+
 pub fn notify_scim_creator_lost_admin(state: &AppState, org_id: &str, creator_id: &str) {
     let background = state.clone();
     let (org_id, creator_id) = (org_id.to_string(), creator_id.to_string());
@@ -492,13 +513,7 @@ pub fn notify_scim_creator_lost_admin(state: &AppState, org_id: &str, creator_id
                 .fetch_optional(&background.db)
                 .await?;
             let creator = creator.map(|(n,)| n).unwrap_or_default();
-            let recipients: Vec<(String, String)> = sqlx::query_as(
-                "SELECT u.id, u.email FROM org_members m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 \
-                 AND m.role IN ('admin', 'owner') AND u.disabled = 0 AND u.service_account = 0 ORDER BY u.id",
-            )
-            .bind(&org_id)
-            .fetch_all(&background.db)
-            .await?;
+            let recipients = org_admins(&background.db, &org_id).await?;
             let link = public_url(&background);
             for (user_id, email) in recipients {
                 let lang = language(&background, Some(&user_id)).await?;

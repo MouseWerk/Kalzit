@@ -292,9 +292,29 @@ pub async fn apply_scim(
     apply_to(conn, Managed::Scim(org_id), user_id, outcome, now).await
 }
 
-/// The groups that lead into an organization (`team_id` empty) or a team, as one comparable key.
-pub fn group_key(groups: &BTreeSet<String>) -> String {
-    groups.iter().map(String::as_str).collect::<Vec<_>>().join("\n")
+/// The group name that stands for a provider's default organization and role (the unmapped rule):
+/// it leads in without a group, and a removal against it holds the same way (RG-27).
+pub const DEFAULT_GROUP: &str = "";
+
+/// The groups that lead into an organization (`team_id` empty) or a team, as one comparable key:
+/// one `provider<TAB>group` line each, sorted, so that the part of each provider can be compared
+/// on its own (a sign-in through one provider knows only that provider's groups).
+pub fn group_key(groups: &BTreeSet<(String, String)>) -> String {
+    groups.iter().map(|(provider, group)| format!("{provider}\t{group}")).collect::<Vec<_>>().join("\n")
+}
+
+/// Whether a key made for every provider's groups still holds when `provider_id` now leads in with
+/// `groups`: the other providers' parts stay as recorded, this provider's part must be the same.
+fn same_groups(key: &str, provider_id: &str, groups: &BTreeSet<String>) -> bool {
+    let prefix = format!("{provider_id}\t");
+    let mut now: BTreeSet<(String, String)> = key
+        .split('\n')
+        .filter(|line| !line.is_empty() && !line.starts_with(&prefix))
+        .filter_map(|line| line.split_once('\t'))
+        .map(|(p, g)| (p.to_string(), g.to_string()))
+        .collect();
+    now.extend(groups.iter().map(|g| (provider_id.to_string(), g.clone())));
+    group_key(&now) == key
 }
 
 /// A decision against a group (`membership_holds`): `removed` or `lowered`.
@@ -369,22 +389,53 @@ fn higher(hand: &str, group: &str) -> String {
     }
 }
 
-/// The groups that led `user_id` into `org_id` (or one of its teams) at the last sign-in.
+/// The groups that led `user_id` into `org_id` (or one of its teams) at the last sign-in through
+/// each provider, as `(provider, group)`; [`DEFAULT_GROUP`] for a provider's default organization.
 pub async fn groups_into(
     conn: &mut sqlx::AnyConnection,
     user_id: &str,
     org_id: &str,
     team_id: &str,
-) -> ApiResult<BTreeSet<String>> {
-    let rows: Vec<(String,)> = sqlx::query_as(
-        "SELECT DISTINCT group_name FROM membership_groups WHERE user_id = $1 AND org_id = $2 AND team_id = $3",
+) -> ApiResult<BTreeSet<(String, String)>> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT provider_id, group_name FROM membership_groups WHERE user_id = $1 AND org_id = $2 AND team_id = $3",
     )
     .bind(user_id)
     .bind(org_id)
     .bind(team_id)
     .fetch_all(&mut *conn)
     .await?;
-    Ok(rows.into_iter().map(|(g,)| g).collect())
+    Ok(rows.into_iter().collect())
+}
+
+/// The highest role the mappings of the groups that lead `user_id` into `org_id` give now (the
+/// server's default role for a provider's default organization), for "Die Gruppe gäbe ..." next
+/// to a role lowered by hand. `None` when no group leads in.
+pub async fn group_role(
+    conn: &mut sqlx::AnyConnection,
+    user_id: &str,
+    org_id: &str,
+    default_role: &str,
+) -> ApiResult<Option<String>> {
+    let roles: Vec<(String,)> = sqlx::query_as(
+        "SELECT m.role FROM membership_groups g JOIN sso_group_mappings m ON m.provider_id = g.provider_id \
+         AND m.group_name = g.group_name AND m.org_id = g.org_id AND m.team_only = 0 \
+         WHERE g.user_id = $1 AND g.org_id = $2 AND g.team_id = ''",
+    )
+    .bind(user_id)
+    .bind(org_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let groups = groups_into(&mut *conn, user_id, org_id, "").await?;
+    let by_default = groups.iter().any(|(_, g)| g == DEFAULT_GROUP);
+    let mut best: Option<String> = None;
+    for role in roles.into_iter().map(|(r,)| r).chain(by_default.then(|| default_role.to_string())) {
+        best = Some(match best {
+            Some(have) if rank(&have).unwrap_or(0) >= rank(&role).unwrap_or(0) => have,
+            _ => role,
+        });
+    }
+    Ok(best)
 }
 
 /// Records a decision against the groups that lead `user_id` into `org_id` or a team: a removal
@@ -435,12 +486,10 @@ async fn live_hold(
     groups: Option<&BTreeSet<String>>,
 ) -> ApiResult<Option<Hold>> {
     // SCIM keeps its own record of who left (`scim_users.left_at`).
-    if matches!(managed, Managed::Scim(_)) {
-        return Ok(None);
-    }
+    let Managed::Provider(provider_id) = managed else { return Ok(None) };
     let Some(found) = hold(&mut *conn, user_id, org_id, team_id).await? else { return Ok(None) };
-    let key = groups.map(group_key).unwrap_or_default();
-    if found.group_key == key {
+    let none = BTreeSet::new();
+    if same_groups(&found.group_key, provider_id, groups.unwrap_or(&none)) {
         return Ok(Some(found));
     }
     clear_hold(&mut *conn, user_id, org_id, team_id).await?;
@@ -473,6 +522,9 @@ async fn apply_to(
     for org in &outcome.orgs {
         if !org.groups.is_empty() {
             led.insert((org.org_id.clone(), String::new()), org.groups.clone());
+        } else if org.default {
+            // The provider's default organization leads in without a group (RG-27).
+            led.insert((org.org_id.clone(), String::new()), BTreeSet::from([DEFAULT_GROUP.to_string()]));
         }
         for (team, groups) in &org.team_groups {
             led.entry((org.org_id.clone(), team.clone())).or_default().extend(groups.iter().cloned());
@@ -782,7 +834,8 @@ async fn remember_groups(
                 .map_or(now, |(_, _, _, since)| *since);
             sqlx::query(
                 "INSERT INTO membership_groups (user_id, org_id, team_id, provider_id, group_name, since) \
-                 SELECT $1, $2, $3, $4, $5, $6 WHERE EXISTS (SELECT 1 FROM orgs WHERE id = $7)                  AND EXISTS (SELECT 1 FROM sso_providers WHERE id = $8)",
+                 SELECT $1, $2, $3, $4, $5, $6 WHERE EXISTS (SELECT 1 FROM orgs WHERE id = $7) \
+                 AND EXISTS (SELECT 1 FROM sso_providers WHERE id = $8)",
             )
             .bind(user_id)
             .bind(org_id)
@@ -924,13 +977,23 @@ mod tests {
 
     #[test]
     fn group_keys_compare_the_same_groups() {
-        let a = BTreeSet::from(["b".to_string(), "a".to_string()]);
-        assert_eq!(
-            group_key(&a),
-            "a
-b"
-        );
+        let pair = |p: &str, g: &str| (p.to_string(), g.to_string());
+        let a = BTreeSet::from([pair("p2", "b"), pair("p1", "a"), pair("p1", "c")]);
+        assert_eq!(group_key(&a), "p1\ta\np1\tc\np2\tb");
         assert_eq!(group_key(&BTreeSet::new()), "");
+        // Each provider's part is compared on its own: the other provider's groups stay as
+        // recorded while a sign-in through one provider knows only its own.
+        let key = group_key(&a);
+        let groups = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<BTreeSet<_>>();
+        assert!(same_groups(&key, "p1", &groups(&["c", "a"])));
+        assert!(same_groups(&key, "p2", &groups(&["b"])));
+        assert!(!same_groups(&key, "p1", &groups(&["a"])));
+        assert!(!same_groups(&key, "p2", &groups(&["b", "d"])));
+        assert!(!same_groups(&key, "p3", &groups(&["x"])));
+        // The default organization counts as a group of its own.
+        let default = group_key(&BTreeSet::from([pair("p1", DEFAULT_GROUP)]));
+        assert!(same_groups(&default, "p1", &groups(&[DEFAULT_GROUP])));
+        assert!(!same_groups(&default, "p1", &groups(&["a"])));
     }
 
     #[test]

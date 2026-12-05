@@ -79,6 +79,55 @@ describe("where a membership comes from (RG-27, frame 13)", () => {
     expect(sent(server, "POST")).toContain("/api/orgs/o1/members-removed/u9");
   });
 
+  it("says why a locked account is not readmitted", async () => {
+    const { user, admin } = await openAdmin("/admin/members", {
+      setup: (state) => {
+        state.removed.push({
+          userId: "u9",
+          email: "emil@example.com",
+          name: "Emil Brandt",
+          role: "editor",
+          byName: "Ada Lovelace",
+          removedAt: 0,
+          groups: [ENTRA],
+          locked: true,
+        });
+      },
+    });
+    await screen.findByRole("table", { name: "Members" });
+    await pickOption(user, screen.getByLabelText("Show"), "With removed people");
+    const table = screen.getByRole("table", { name: "Members" });
+    await user.click(await within(table).findByRole("button", { name: "Readmit Emil Brandt" }));
+    expect(
+      await screen.findByText(
+        "This account is locked. Unlock it in the server administration first.",
+      ),
+    ).toBeTruthy();
+    expect(admin.members.some((member) => member.userId === "u9")).toBe(false);
+  });
+
+  it("says why a team row an IdP group keeps is not removed by hand", async () => {
+    const { user } = await openAdmin("/admin/teams/t1", {
+      setup: (state) => {
+        const team = state.teams[0];
+        const member = team?.members[0];
+        if (team !== undefined && member !== undefined) {
+          state.teamKept.push(`${team.id}:${member.userId}`);
+        }
+      },
+    });
+    await user.click(
+      await screen.findByRole("button", { name: "Remove Grace Hopper from the team…" }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "Remove from team" });
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    expect(
+      await within(dialog).findByText(
+        "An “IdP decides” group mapping keeps this person in the team. Change it at the provider or in Settings > Sign-in.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("offers no filter of removed people to those who only read members", async () => {
     await openAdmin("/admin/members", { permissions: ["users:read", "teams:read"] });
     await screen.findByRole("list", { name: "Members" });

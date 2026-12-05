@@ -926,6 +926,16 @@ async fn set_scim(
     Ok(Json(load_scim_status(&state, &info, &ctx.org_id, None).await?))
 }
 
+/// Runs [`check_scim_creators`] in the background, after a change of rights has been committed.
+pub fn spawn_scim_creator_check(state: &AppState, org_id: Option<String>) {
+    let background = state.clone();
+    tokio::spawn(async move {
+        if let Err(e) = check_scim_creators(&background, org_id.as_deref()).await {
+            tracing::warn!("the creators of SCIM tokens were not checked: {}", e.message);
+        }
+    });
+}
+
 /// After a change of rights in `org_id` (every organization when `None`): a SCIM token whose
 /// creator no longer holds the admin permissions there is reported to the organization's admins and
 /// owners, once per token (RG-34, D8). The token keeps working; it is theirs to keep or replace.
@@ -939,12 +949,13 @@ pub async fn check_scim_creators(state: &AppState, org_id: Option<&str>) -> ApiR
     .await?;
     let admin = BuiltinRole::Admin.permissions();
     for (token_id, org, creator) in tokens {
-        let (server_admin,): (i64,) =
-            sqlx::query_as("SELECT COALESCE(MAX(is_server_admin * (1 - disabled)), 0) FROM users WHERE id = $1")
-                .bind(&creator)
-                .fetch_one(&state.db)
-                .await?;
-        if server_admin != 0 {
+        // A locked creator holds nothing any more; a server admin holds everything.
+        let account: Option<(i64, i64)> = sqlx::query_as("SELECT is_server_admin, disabled FROM users WHERE id = $1")
+            .bind(&creator)
+            .fetch_optional(&state.db)
+            .await?;
+        let locked = account.is_none_or(|(_, disabled)| disabled != 0);
+        if account.is_some_and(|(server_admin, _)| server_admin != 0) && !locked {
             continue;
         }
         let role: Option<(String,)> = sqlx::query_as("SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2")
@@ -953,6 +964,7 @@ pub async fn check_scim_creators(state: &AppState, org_id: Option<&str>) -> ApiR
             .fetch_optional(&state.db)
             .await?;
         let holds = match role {
+            Some(_) if locked => false,
             Some((role,)) => {
                 let held = crate::authz::effective_permissions(&state.db, &creator, &org, &role).await?;
                 admin.is_subset(&held)

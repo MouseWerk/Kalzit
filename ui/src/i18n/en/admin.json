@@ -1409,6 +1409,7 @@
   "admin.members.removedOrigin": "Removed by hand ({by}, {date}). Still in {groups}; stays out until someone readmits them.",
   "admin.members.readmit": "Readmit",
   "admin.members.readmitNamed": "Readmit {name}",
+  "admin.members.readmitLocked": "This account is locked. Unlock it in the server administration first.",
   "admin.members.readmitted": "{name} is a member again.",
   "admin.members.noneRemoved": "Nobody is kept out against their groups.",
   "admin.members.removeTextGroups": "{name} came in through {groups} and is still in it. If you remove {name}, they stay out, also at their next sign-in. They come back when you readmit them, or when they leave the group and join it again later. The account stays.",

@@ -1189,6 +1189,7 @@
   "datasources.reason.sso.org_unknown": "This organization does not exist.",
   "datasources.reason.sso.team_unknown": "This team does not exist in the organization.",
   "datasources.reason.sso.role_managed": "An “IdP decides” group mapping sets this role. Change it at the provider or in Settings > Sign-in.",
+  "datasources.reason.sso.team_managed": "An “IdP decides” group mapping keeps this person in the team. Change it at the provider or in Settings > Sign-in.",
   "datasources.reason.sso.password_sign_in_off": "Password sign-in is turned off for your account. Sign in through a provider.",
   "datasources.reason.sso.local_off_blocked": "Password sign-in cannot be turned off yet: a check is not met.",
   "datasources.reason.sso.break_glass_invalid": "The break-glass admin must be an active server admin with a password.",

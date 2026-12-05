@@ -177,12 +177,20 @@ sign-in and directory sync. What an organization decides by hand is kept against
   existed before the group (by invitation or by hand) stays when the group goes. While the group
   applies, it sets the role (locked as usual); when it goes, the role given by hand applies again,
   raised only by what remaining groups give. Only rows the mapping created end with the group.
+- **Per provider:** each provider's groups count on their own. A sign-in through one provider
+  compares only that provider's groups with the ones recorded; the groups of another provider
+  (for example OIDC next to LDAP) stay as they were, so the decision holds while both lead in.
+- **Default organization:** a provider's default organization and role (the unmapped rule)
+  counts like a group, so a person removed there also stays out.
+- A row an "IdP entscheidet" group keeps in a team is not removed by hand (`409 conflict`,
+  `sso.team_managed`), as its role in the organization is not changed by hand.
 - The same holds per team: a person removed from a team by hand stays out of it while the same
   groups lead in; adding them by hand again lifts that.
 
 For those who manage members (`users:write`), each `Member` has `groups` (`[{group, provider,
 since}]`, the groups that led the person in at their last sign-in through each provider; empty for
-none) and `lowered` (`{byName, at, groupRole}` while a role lowered by hand holds, else absent),
+none) and `lowered` (`{byName, at, groupRole}` while a role lowered by hand holds, else absent;
+`groupRole` is the highest role the groups leading in give now),
 next to `joinedBy`.
 
 | Method and path | Access | Answer |
@@ -191,9 +199,10 @@ next to `joinedBy`.
 | `POST /orgs/{orgId}/members-removed/{userId}` | `users:write` | `201 Member`: "Wieder aufnehmen" |
 
 Readmitting gives the role the person had (an owner comes back as admin; a deleted custom role
-as viewer), within what the caller holds (`403` otherwise), and lifts the hold; the person's teams
-follow at their next sign-in. `404` when nobody removed is kept out under that id. Audit
-`member.readmitted`.
+as viewer), within what the caller holds (`403` otherwise), and lifts the hold; the membership
+counts as given by hand (`joinedBy: "direct"`), so "IdP entscheidet" does not end it. The
+person's teams follow at their next sign-in. `404` when nobody removed is kept out under that id,
+`409 conflict` `members.account_locked` for a locked account. Audit `member.readmitted`.
 
 Sign-ins, directory syncs and registrations write their membership changes into each affected
 organization's log as well (RG-31): `sso.memberships_changed` with `cause` (`sso_mapping`,
@@ -301,7 +310,7 @@ interface TeamMember {
 | `GET /orgs/{orgId}/teams/{teamId}/members` | `teams:read`, and `users:read` or a member of the team | `200 Page<TeamMember>` |
 | `GET /orgs/{orgId}/teams/{teamId}/candidates` | `teams:members` or Team-Admin of the team | `200 { userId, name }[]` |
 | `PUT /orgs/{orgId}/teams/{teamId}/members/{userId}` | `teams:members` or maintainer of the team | `200 TeamMember` |
-| `DELETE /orgs/{orgId}/teams/{teamId}/members/{userId}` | `teams:members` or maintainer of the team | `204` |
+| `DELETE /orgs/{orgId}/teams/{teamId}/members/{userId}` | `teams:members` or maintainer of the team | `204`; `409` `sso.team_managed` for a row an "IdP entscheidet" group keeps |
 | `PUT /orgs/{orgId}/teams/{teamId}/roles` | `teams:write` or Team-Admin of the team | `200 Team` |
 
 An unknown team id (or one of another organization) is `404` on every team route. Viewers read
@@ -1528,6 +1537,7 @@ routes (docs/api/datasources.md, "Reasons"); the UI translates them. The request
 |---|---|---|
 | `members.invite_instead` | `409 conflict` | adding an address that cannot be added directly (no account has it, it belongs to another organization, or it is unconfirmed; the answer does not say which): invite the person instead |
 | `members.last_owner` | `409 conflict` | the last owner of an organization leaving it |
+| `members.account_locked` | `409 conflict` | readmitting a person whose account is locked |
 
 ### Server-admin reach
 

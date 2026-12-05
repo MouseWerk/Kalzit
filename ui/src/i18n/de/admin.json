@@ -1409,6 +1409,7 @@
   "admin.members.removedOrigin": "Von Hand entfernt ({by}, {date}). Weiter in {groups}; bleibt draußen, bis jemand die Person wieder aufnimmt.",
   "admin.members.readmit": "Wieder aufnehmen",
   "admin.members.readmitNamed": "{name} wieder aufnehmen",
+  "admin.members.readmitLocked": "Dieses Konto ist gesperrt. Entsperre es zuerst in der Server-Verwaltung.",
   "admin.members.readmitted": "{name} ist wieder Mitglied.",
   "admin.members.noneRemoved": "Niemand wird gegen seine Gruppen draußen gehalten.",
   "admin.members.removeTextGroups": "{name} kam über {groups} und ist dort weiter Mitglied. Entfernst du {name}, bleibt die Person draußen, auch bei der nächsten Anmeldung. Zurück kommt die Person, wenn du sie wieder aufnimmst oder wenn sie die Gruppe verlässt und später neu hineinkommt. Das Konto bleibt bestehen.",

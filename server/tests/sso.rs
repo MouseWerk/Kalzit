@@ -2201,3 +2201,176 @@ async fn team_links_lead_members_into_teams_only() {
     assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
     app.finish().await;
 }
+
+/// A second provider next to "Müller SSO" (a directory beside OIDC, say).
+async fn add_second_provider(app: &TestApp, issuer: &str, admin: &str) -> String {
+    let mut body = form(issuer, Some(CLIENT_SECRET));
+    body["slug"] = json!("verzeichnis");
+    body["name"] = json!("Verzeichnis");
+    let r = app.post("/api/admin/sign-in/providers/check", body.clone(), admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    body["checkToken"] = r.body["checkToken"].clone();
+    let r = app.post("/api/admin/sign-in/providers", body, admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    r.body["id"].as_str().unwrap().to_string()
+}
+
+/// Waits for the background check of SCIM tokens after a change of rights (RG-34).
+async fn creator_reported(app: &TestApp, creator: &str) -> bool {
+    for _ in 0..200 {
+        let (count,): (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM audit_events WHERE action = 'scim.token_creator_lost_admin' AND summary LIKE $1",
+        )
+        .bind(format!("%{creator}%"))
+        .fetch_one(&app.state.db)
+        .await
+        .unwrap();
+        if count > 0 {
+            return true;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    false
+}
+
+/// Decisions by hand hold per provider and on the default organization too (D15, RG-27): a sign-in
+/// through one provider compares only that provider's groups, so people led in by two providers
+/// stay out once removed. A lowered role names what the groups give now; readmitting is a
+/// membership by hand and refuses locked accounts; a team row an "IdP entscheidet" group keeps is
+/// not removed by hand; a deleted team takes its groups along; a group that ends an admin's
+/// membership reports their SCIM token (RG-34).
+#[tokio::test]
+async fn holds_follow_each_provider_and_the_default_organization() {
+    let app = test_app().await;
+    let idp = fake_idp().await;
+    let issuer = idp.lock().unwrap().issuer.clone();
+    let (admin, _, org) = app.setup().await;
+    let provider = add_provider(&app, &issuer, &admin).await;
+    let second_idp = fake_idp().await;
+    let second_issuer = second_idp.lock().unwrap().issuer.clone();
+    let directory = add_second_provider(&app, &second_issuer, &admin).await;
+    mapping(&app, &admin, json!({ "providerId": provider, "group": "alle", "orgId": org, "role": "viewer" })).await;
+    mapping(
+        &app,
+        &admin,
+        json!({ "providerId": directory, "group": "ldap-redaktion", "orgId": org, "role": "editor" }),
+    )
+    .await;
+
+    // Lea comes in through "alle"; the directory's group leads her in as well (as its last sync
+    // recorded it).
+    let lea = Who { sub: "sub-lea", email: "lea@example.de", verified: true, groups: &["alle"] };
+    signed_in(&app, &idp, &lea).await;
+    let lea_id = user_id(&app, "lea@example.de").await;
+    sqlx::query(
+        "INSERT INTO membership_groups (user_id, org_id, team_id, provider_id, group_name, since) \
+         VALUES ($1, $2, '', $3, 'ldap-redaktion', 0)",
+    )
+    .bind(&lea_id)
+    .bind(&org)
+    .bind(&directory)
+    .execute(&app.state.db)
+    .await
+    .unwrap();
+
+    // Lowered by hand from admin: the line names what the groups give now, not the old role.
+    let members = format!("/api/orgs/{org}/members/{lea_id}");
+    for role in ["admin", "viewer"] {
+        let r = app.send(Method::PATCH, &members, Some(json!({ "role": role })), Some(&admin)).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    }
+    let row = member_row(&app, &org, &admin, &lea_id).await;
+    assert_eq!(row["lowered"]["groupRole"], json!("editor"), "{row}");
+
+    // Removed by hand while both providers lead her in: a sign-in through one keeps her out.
+    let r = app.send(Method::DELETE, &members, None, Some(&admin)).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    signed_in(&app, &idp, &lea).await;
+    assert_eq!(role_in(&app, &org, &lea_id).await, None, "the hold counts each provider's groups");
+    signed_in(&app, &idp, &lea).await;
+    assert_eq!(role_in(&app, &org, &lea_id).await, None);
+
+    // Readmitted: a membership by hand. A locked account is not readmitted.
+    let readmit = format!("/api/orgs/{org}/members-removed/{lea_id}");
+    let r = app.post(&readmit, json!({}), &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    assert_eq!(r.body["joinedBy"], json!("direct"), "{}", r.body);
+    let r = app.send(Method::DELETE, &members, None, Some(&admin)).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    let lock = format!("/api/admin/users/{lea_id}");
+    let r = app.send(Method::PATCH, &lock, Some(json!({ "disabled": true })), Some(&admin)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = app.post(&readmit, json!({}), &admin).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::CONFLICT, "members.account_locked"), "{}", r.body);
+    assert_eq!(role_in(&app, &org, &lea_id).await, None);
+
+    // A team row an "IdP entscheidet" group keeps is not removed by hand; a deleted team takes the
+    // groups that led into it along.
+    let team = app.post(&format!("/api/orgs/{org}/teams"), json!({ "name": "Plattform" }), &admin).await;
+    let team = team.body["id"].as_str().unwrap().to_string();
+    mapping(
+        &app,
+        &admin,
+        json!({ "providerId": provider, "group": "plattform", "orgId": org, "teamId": team, "role": "viewer",
+                "idpDecides": true }),
+    )
+    .await;
+    let max = Who { sub: "sub-max", email: "max@example.de", verified: true, groups: &["plattform"] };
+    signed_in(&app, &idp, &max).await;
+    let max_id = user_id(&app, "max@example.de").await;
+    assert!(in_team(&app, &team, &max_id).await);
+    let r =
+        app.send(Method::DELETE, &format!("/api/orgs/{org}/teams/{team}/members/{max_id}"), None, Some(&admin)).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::CONFLICT, "sso.team_managed"), "{}", r.body);
+    assert!(in_team(&app, &team, &max_id).await);
+    let r = app.send(Method::DELETE, &format!("/api/orgs/{org}/teams/{team}"), None, Some(&admin)).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    for sql in [
+        "SELECT COUNT(*) FROM membership_groups WHERE team_id = $1",
+        "SELECT COUNT(*) FROM membership_holds WHERE team_id = $1",
+    ] {
+        let (left,): (i64,) = sqlx::query_as(sql).bind(&team).fetch_one(&app.state.db).await.unwrap();
+        assert_eq!(left, 0, "{sql}");
+    }
+
+    // An admin by an "IdP entscheidet" group made the SCIM token; the group goes and with it the
+    // membership: the token is reported, after the sign-in as after any change of rights.
+    mapping(
+        &app,
+        &admin,
+        json!({ "providerId": provider, "group": "chefs", "orgId": org, "role": "admin", "idpDecides": true }),
+    )
+    .await;
+    let nina = Who { sub: "sub-nina", email: "nina@example.de", verified: true, groups: &["chefs"] };
+    let nina_session = signed_in(&app, &idp, &nina).await.expect("a session");
+    let nina_id = user_id(&app, "nina@example.de").await;
+    assert_eq!(role_in(&app, &org, &nina_id).await.as_deref(), Some("admin"));
+    let r = app.post(&format!("/api/orgs/{org}/scim-token"), json!({}), &nina_session).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    signed_in(&app, &idp, &Who { groups: &[], ..nina }).await;
+    assert_eq!(role_in(&app, &org, &nina_id).await, None);
+    assert!(creator_reported(&app, &nina_id).await, "the token's creator was checked after the sign-in");
+
+    // The provider's default organization counts like a group: removed there, Ole stays out.
+    let r = app
+        .put(
+            "/api/admin/sign-in/unmapped",
+            json!({ "rule": "default", "defaultOrgId": org, "defaultRole": "viewer" }),
+            &admin,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let ole = Who { sub: "sub-ole", email: "ole@example.de", verified: true, groups: &[] };
+    signed_in(&app, &idp, &ole).await;
+    let ole_id = user_id(&app, "ole@example.de").await;
+    assert_eq!(role_in(&app, &org, &ole_id).await.as_deref(), Some("viewer"));
+    assert_eq!(member_row(&app, &org, &admin, &ole_id).await["groups"], json!([]), "the default is no group");
+    let r = app.send(Method::DELETE, &format!("/api/orgs/{org}/members/{ole_id}"), None, Some(&admin)).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    signed_in(&app, &idp, &ole).await;
+    assert_eq!(role_in(&app, &org, &ole_id).await, None, "a removal on the default path sticks");
+    // A group leads him in now: the groups changed, he comes back.
+    signed_in(&app, &idp, &Who { groups: &["alle"], ..ole }).await;
+    assert_eq!(role_in(&app, &org, &ole_id).await.as_deref(), Some("viewer"));
+    app.finish().await;
+}

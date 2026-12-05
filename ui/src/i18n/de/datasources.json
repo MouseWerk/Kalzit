@@ -1189,6 +1189,7 @@
   "datasources.reason.sso.org_unknown": "Diese Organisation gibt es nicht.",
   "datasources.reason.sso.team_unknown": "Dieses Team gibt es in der Organisation nicht.",
   "datasources.reason.sso.role_managed": "Eine Gruppen-Zuordnung mit „IdP entscheidet“ legt diese Rolle fest. Ändere sie beim Anbieter oder in Einstellungen > Anmeldung.",
+  "datasources.reason.sso.team_managed": "Eine Gruppen-Zuordnung mit „IdP entscheidet“ hält diese Person im Team. Ändere sie beim Anbieter oder in Einstellungen > Anmeldung.",
   "datasources.reason.sso.password_sign_in_off": "Für dein Konto ist die Anmeldung mit Passwort abgeschaltet. Melde dich über einen Anbieter an.",
   "datasources.reason.sso.local_off_blocked": "Die Anmeldung mit Passwort lässt sich noch nicht abschalten: Eine Prüfung ist nicht erfüllt.",
   "datasources.reason.sso.break_glass_invalid": "Der Notfall-Admin muss ein aktiver Server-Admin mit Passwort sein.",

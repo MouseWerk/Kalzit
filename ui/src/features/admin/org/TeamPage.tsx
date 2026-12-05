@@ -8,7 +8,8 @@ import { Icon } from "../../../components/Icon";
 import { List, Row } from "../../../components/List";
 import { Notice as KitNotice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
-import { useI18n } from "../../../i18n/i18n";
+import { type Translate, useI18n } from "../../../i18n/i18n";
+import { errorReason, reasonText } from "../../datasources/reasons";
 import {
   adminKeys,
   fetchTeam,
@@ -368,7 +369,7 @@ export function TeamPage({
         title={t("admin.teams.removeMemberTitle")}
         confirmLabel={t("admin.common.remove")}
         busy={remove.isPending}
-        error={remove.error === null ? null : errorText(t, remove.error, TEAM_ERRORS)}
+        error={remove.error === null ? null : removeErrorText(t, remove.error)}
         onClose={() => setRemoving(null)}
         onConfirm={() => {
           if (removing !== null) {
@@ -383,6 +384,13 @@ export function TeamPage({
       </ConfirmDialog>
     </Section>
   );
+}
+
+/** Why a removal from the team failed: an "IdP entscheidet" group keeps the person in it. */
+function removeErrorText(t: Translate, error: unknown): string {
+  const reason = errorReason(error);
+  const said = reason === undefined ? undefined : reasonText(t, reason);
+  return said ?? errorText(t, error, TEAM_ERRORS);
 }
 
 /** A member's line under the name: the address and the groups, as far as they are known. */

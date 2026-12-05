@@ -131,7 +131,7 @@ pub(crate) async fn group_origins(
     let rows: Vec<(String, String, String, i64)> = sqlx::query_as(
         "SELECT g.user_id, g.group_name, p.name, g.since FROM membership_groups g \
          JOIN sso_providers p ON p.id = g.provider_id WHERE g.org_id = $1 AND g.team_id = $2 \
-         ORDER BY g.since, g.group_name",
+         AND g.group_name <> '' ORDER BY g.since, g.group_name",
     )
     .bind(org_id)
     .bind(team_id.unwrap_or(""))
@@ -581,7 +581,13 @@ async fn change_role(
         };
         if lower {
             let by = Some(ctx.user.id.as_str());
-            crate::sso::mapping::record_hold(&mut tx, &user_id, &ctx.org_id, "", "lowered", &previous, by, now).await?;
+            // What the groups would give now, for "Die Gruppe gäbe ..." (nothing when none leads in).
+            let default_role = crate::sso::unmapped(&state).await?.role;
+            let given = crate::sso::mapping::group_role(&mut tx, &user_id, &ctx.org_id, &default_role).await?;
+            if let Some(given) = given {
+                crate::sso::mapping::record_hold(&mut tx, &user_id, &ctx.org_id, "", "lowered", &given, by, now)
+                    .await?;
+            }
         } else {
             crate::sso::mapping::clear_hold(&mut tx, &user_id, &ctx.org_id, "").await?;
         }
@@ -698,8 +704,9 @@ async fn readmit(
         .bind(&user_id)
         .fetch_optional(&mut *tx)
         .await?;
-    if account.is_none() {
-        return Err(ApiError::not_found());
+    let Some((disabled,)) = account else { return Err(ApiError::not_found()) };
+    if disabled != 0 {
+        return Err(conflict("this account is locked").because("members.account_locked"));
     }
     let (existing,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM org_members WHERE org_id = $1 AND user_id = $2")
         .bind(&ctx.org_id)
@@ -718,8 +725,10 @@ async fn readmit(
     };
     ensure_holds(&ctx.permissions, &role.permissions)?;
     let now = state.clock.now_ms();
+    // An admin's decision, like adding: a membership by hand, which "IdP entscheidet" does not end
+    // (RG-28).
     sqlx::query(
-        "INSERT INTO org_members (org_id, user_id, role, created_at, joined_by) VALUES ($1, $2, $3, $4, 'mapping')",
+        "INSERT INTO org_members (org_id, user_id, role, created_at, joined_by) VALUES ($1, $2, $3, $4, 'direct')",
     )
     .bind(&ctx.org_id)
     .bind(&user_id)

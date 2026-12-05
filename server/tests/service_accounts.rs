@@ -833,5 +833,65 @@ async fn a_scim_token_whose_creator_lost_admin_is_reported_once() {
             .await
             .unwrap();
     assert_eq!(count, 1);
+
+    // The notice goes to everyone who holds the admin permissions, a custom role included.
+    let permissions: Vec<&str> =
+        kalzit::authz::BuiltinRole::Admin.permissions().into_iter().map(|p| p.as_str()).collect();
+    let r = t.owner(Method::POST, "/roles", Some(json!({ "name": "Verwaltung", "permissions": permissions }))).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let role_id = r.body["id"].as_str().unwrap().to_string();
+    let r = t
+        .send(
+            Method::POST,
+            "/api/admin/users",
+            Some(json!({ "name": "Kim", "email": "kim@example.de", "password": PASSWORD })),
+            Some(Who::Cookie(&cookie)),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let kim_id = r.body["id"].as_str().unwrap().to_string();
+    let r = t.owner(Method::POST, "/members", Some(json!({ "email": "kim@example.de", "role": role_id }))).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let told: Vec<String> =
+        kalzit::mail::org_admins(&t.state.db, &t.org).await.unwrap().into_iter().map(|(id, _)| id).collect();
+    assert!(told.contains(&kim_id), "{told:?}");
+    assert!(!told.contains(&lea_id), "{told:?}");
+
+    // A token whose creator is locked is reported: a locked account holds nothing any more.
+    let saved = std::mem::take(&mut t.owner);
+    let r = t
+        .send(Method::POST, "/api/auth/login", Some(json!({ "email": "kim@example.de", "password": PASSWORD })), None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let kim = std::mem::replace(&mut t.owner, saved);
+    let r = t.send(Method::POST, &path, Some(json!({})), Some(Who::Cookie(&kim))).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let r = t
+        .send(
+            Method::PATCH,
+            &format!("/api/admin/users/{kim_id}"),
+            Some(json!({ "disabled": true })),
+            Some(Who::Cookie(&cookie)),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = t.owner(Method::POST, "/teams", Some(json!({ "name": "Nach der Sperre" }))).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let mut reported = false;
+    for _ in 0..200 {
+        let (count,): (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM audit_events WHERE action = 'scim.token_creator_lost_admin' AND summary LIKE $1",
+        )
+        .bind(format!("%{kim_id}%"))
+        .fetch_one(&t.state.db)
+        .await
+        .unwrap();
+        if count == 1 {
+            reported = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(reported, "a locked creator is reported");
     t.finish().await;
 }

@@ -164,7 +164,11 @@ export interface FakeAdminState {
     byName: string | null;
     removedAt: number;
     groups: { group: string; provider: string; since: number }[];
+    /** A locked account: readmitting it is refused (`members.account_locked`). */
+    locked?: boolean;
   }[];
+  /** Team rows an "IdP entscheidet" group keeps, as `teamId:userId` (`sso.team_managed`). */
+  teamKept: string[];
   /** Sign-in providers, and whether the organization may link teams to their groups. */
   providers: { id: string; name: string; allowed: boolean }[];
   /** Team sync: teams linked to groups of providers (`/teams/{id}/groups`). */
@@ -422,6 +426,7 @@ function initialState(server: FakeServer): FakeAdminState {
     ],
     orgs: me.orgs.map((org) => ({ id: org.id, name: org.name, memberCount: 3, createdAt: T0 })),
     removed: [],
+    teamKept: [],
     providers: [{ id: "p1", name: "Entra ID", allowed: true }],
     teamLinks: [],
     serverSettings: [
@@ -817,6 +822,11 @@ function handleOrg(
     if (person === undefined || method !== "POST") {
       refuse("not_found");
     }
+    if (person.locked === true) {
+      return json(409, {
+        error: { code: "conflict", message: "locked", reason: "members.account_locked" },
+      });
+    }
     const role = person.role === "owner" ? "admin" : person.role;
     holds(state, roleKeyPermissions(state, role) ?? ALL_PERMISSIONS);
     state.removed = state.removed.filter((candidate) => candidate !== person);
@@ -826,7 +836,7 @@ function handleOrg(
       name: person.name,
       role,
       joinedAt: T0 + 30 * DAY,
-      joinedBy: "mapping",
+      joinedBy: "direct",
       groups: person.groups,
     };
     state.members.push(member);
@@ -1202,6 +1212,11 @@ function teams(
     if (method === "DELETE") {
       if (!team.members.some((member) => member.userId === subId)) {
         refuse("not_found");
+      }
+      if (state.teamKept.includes(`${team.id}:${subId}`)) {
+        return json(409, {
+          error: { code: "conflict", message: "kept", reason: "sso.team_managed" },
+        });
       }
       team.members = team.members.filter((member) => member.userId !== subId);
       return noContent();

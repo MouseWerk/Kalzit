@@ -816,6 +816,7 @@ Pausing, ordering, removing and the group mapping are the routes of every provid
 | `sso.org_unknown` | | `422` on `orgId` or `defaultOrgId`: no such organization |
 | `sso.team_unknown` | | `422` on `teamId`: no such team in the organization |
 | `sso.role_managed` | | `409 conflict`: an "IdP entscheidet" group mapping decides this member's role |
+| `sso.team_managed` | | `409 conflict`: an "IdP entscheidet" group mapping keeps this member in the team |
 | `sso.password_sign_in_off` | | `403 forbidden` when accepting an invitation with a password: password sign-in is off there; sign in through a provider |
 | `sso.local_off_blocked` | `check` | `409 conflict`: password sign-in cannot be turned off while `check` is not met |
 | `sso.break_glass_invalid` | | `422` on `breakGlassUserId`: not an enabled server admin with a password |
