@@ -1469,6 +1469,13 @@ See "Server admins in every organization".
 | `server_admin.confirm_second_factor` | `403 server_admin_confirm_required` | a server admin whose session proved no second factor opens an organization through the reach; `params.orgId` |
 | `server_admin.fresh_confirmation` | `403 confirmation_required` | a change of rights through the reach without a confirmation of at most 10 minutes; `params.maxAgeMinutes` |
 
+### Server administration
+
+| Reason | Code | When |
+|---|---|---|
+| `users.lock_self` | `422 validation` | a server admin locks their own account in the server administration (field `disabled`); it is changed under Konto |
+| `users.own_password` | `422 validation` | a server admin sets their own password in the server administration (field `password`); Konto changes it with the current one |
+
 ### Second factor
 
 | Reason | Code | When |

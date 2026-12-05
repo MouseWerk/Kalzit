@@ -132,6 +132,8 @@ mod tests {
         "members",
         // Server admins in every organization (docs/api/access.md).
         "server_admin",
+        // Server administration of accounts (docs/api/access.md, "Server administration").
+        "users",
         // Single sign-on (docs/api/sso.md), with the causes it records in the audit log.
         "sso",
         // Service accounts and API tokens (docs/api/access.md).

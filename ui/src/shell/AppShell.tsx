@@ -32,15 +32,10 @@ import { scrollPageByKey } from "./pageScroll";
 import { RailTooltip } from "./RailTooltip";
 import type { ServerAdminBandProps } from "./ServerAdminBand";
 import { SetupChecklist } from "./SetupChecklist";
-import {
-  isHelpShortcut,
-  isPaletteShortcut,
-  isSearchShortcut,
-  ShortcutsHelp,
-} from "./ShortcutsHelp";
 import { SidebarResizer } from "./SidebarResizer";
 import { ServerAdminField, useBandFolded } from "./serverAdminFold";
 import { CrumbSlotContext, SidebarColumnContext } from "./shellContext";
+import { isHelpShortcut, isPaletteShortcut, isSearchShortcut } from "./shortcutKeys";
 import { withSidebarMotion } from "./sidebarMotion";
 import {
   isFocusShortcut,
@@ -58,6 +53,11 @@ import { TopBar } from "./TopBar";
 import { UserMenu } from "./UserMenu";
 import { useSidebarPeek } from "./useSidebarPeek";
 import "./shellUx.css";
+
+// The shortcuts overlay loads when it is first opened.
+const SHORTCUTS_HELP = pieceSource<{ onClose: () => void }>(() =>
+  import("./ShortcutsHelp").then((module) => ({ default: module.ShortcutsHelp })),
+);
 
 // The band about server-admin reach loads only for server admins working without a membership.
 const SERVER_ADMIN_BAND = pieceSource<ServerAdminBandProps>(() =>
@@ -493,7 +493,9 @@ export function AppShell() {
           }}
         />
       ) : null}
-      {overlay === "shortcuts" ? <ShortcutsHelp onClose={() => setOverlay(null)} /> : null}
+      {overlay === "shortcuts" ? (
+        <LazyPiece source={SHORTCUTS_HELP} props={{ onClose: () => setOverlay(null) }} />
+      ) : null}
     </div>
   );
 }
