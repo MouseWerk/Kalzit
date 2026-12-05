@@ -828,7 +828,12 @@ async fn new_accounts_join_the_picked_or_the_default_organization() {
     assert_eq!(role_of(&t.get(&members, &admin).await.body, &fay), None);
     let body = json!({ "name": "Gil", "email": "gil@example.de", "password": PASSWORD, "orgId": org });
     let r = t.post("/api/admin/users", body, &admin).await;
-    assert_eq!((r.status, r.body["error"]["reason"].as_str()), (StatusCode::CONFLICT, Some("orgs.quota_full")), "{}", r.body);
+    assert_eq!(
+        (r.status, r.body["error"]["reason"].as_str()),
+        (StatusCode::CONFLICT, Some("orgs.quota_full")),
+        "{}",
+        r.body
+    );
     // The rule's organization gone: the account is still made, in no organization.
     set("accounts.default_org", json!("0000-gone")).await;
     let r = t

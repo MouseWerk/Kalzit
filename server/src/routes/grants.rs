@@ -350,7 +350,11 @@ pub struct RoleRef {
 
 /// The roles of `org_id` that hold `permission`: built-in ones strongest first, then custom
 /// roles by name.
-async fn roles_giving(state: &AppState, ctx: &OrgCtx, permission: Permission) -> ApiResult<(Vec<RoleRef>, Option<i64>)> {
+async fn roles_giving(
+    state: &AppState,
+    ctx: &OrgCtx,
+    permission: Permission,
+) -> ApiResult<(Vec<RoleRef>, Option<i64>)> {
     let mut out: Vec<RoleRef> = BuiltinRole::ALL
         .into_iter()
         .filter(|role| role.permissions().contains(&permission))

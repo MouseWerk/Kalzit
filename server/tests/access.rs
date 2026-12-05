@@ -1133,11 +1133,13 @@ async fn grants_extend_access_per_resource() {
     let why_not = format!("/api/orgs/{org}/explain?permission=audit:read");
     let r = t.get(&why_not, &vic).await;
     assert_eq!(r.body["allowed"], false, "{}", r.body);
-    let names: Vec<&str> = r.body["givenBy"].as_array().unwrap().iter().map(|g| g["roleName"].as_str().unwrap()).collect();
+    let names: Vec<&str> =
+        r.body["givenBy"].as_array().unwrap().iter().map(|g| g["roleName"].as_str().unwrap()).collect();
     assert!(!names.contains(&"Prüfung") && names.contains(&"admin"), "{}", r.body);
     assert_eq!(r.body["customRolesGiving"], 1, "{}", r.body);
     let r = t.get(&why_not, &rita).await;
-    let names: Vec<&str> = r.body["givenBy"].as_array().unwrap().iter().map(|g| g["roleName"].as_str().unwrap()).collect();
+    let names: Vec<&str> =
+        r.body["givenBy"].as_array().unwrap().iter().map(|g| g["roleName"].as_str().unwrap()).collect();
     assert!(names.contains(&"Prüfung"), "{}", r.body);
     assert!(r.body.get("customRolesGiving").is_none(), "{}", r.body);
 
