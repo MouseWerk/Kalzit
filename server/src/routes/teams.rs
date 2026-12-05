@@ -296,7 +296,21 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str, with_
         (Some(id), true) => visible_dashboard(conn, ctx, id).await?.map(|title| TeamStart { id: id.clone(), title }),
         _ => None,
     };
-    let start_dashboard_hidden = with_space && row.start_dashboard_id.is_some() && start_dashboard.is_none();
+    // Those who may change the settings learn that a start dashboard they may not open is set (so
+    // undo leaves it alone); one in the trash or gone counts as none.
+    let edits = ctx.permissions.contains(&Permission::TeamsWrite) || caller_role.as_deref() == Some("maintainer");
+    let start_dashboard_hidden = match (&row.start_dashboard_id, with_space && edits && start_dashboard.is_none()) {
+        (Some(id), true) => {
+            let live: Option<(i64,)> =
+                sqlx::query_as("SELECT 1 FROM dashboards WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL")
+                    .bind(&ctx.org_id)
+                    .bind(id)
+                    .fetch_optional(&mut *conn)
+                    .await?;
+            live.is_some()
+        }
+        _ => false,
+    };
     Ok(Team {
         id: row.id,
         name: row.name,

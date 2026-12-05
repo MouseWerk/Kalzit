@@ -822,6 +822,13 @@ async fn team_admins_set_their_teams_settings_and_members_take_them() {
     assert!(!r.body.to_string().contains(&hidden), "{}", r.body);
     assert!(t.get(&team, &owner).await.body.get("startDashboardHidden").is_none());
     assert_eq!(t.get(&appearance, &max).await.body["teamStartDashboardId"], json!(null));
+    // Only those who may change the settings learn of it; a plain member does not.
+    let r = t.get(&team, &max).await;
+    assert!(r.body.get("startDashboardHidden").is_none() && r.body["startDashboard"].is_null(), "{}", r.body);
+    // One in the trash counts as none, also for the Team-Admin.
+    sqlx::query("UPDATE dashboards SET deleted_at = 1 WHERE id = $1").bind(&hidden).execute(&t.state.db).await.unwrap();
+    let r = t.get(&team, &vera).await;
+    assert!(r.body.get("startDashboardHidden").is_none() && r.body["startDashboard"].is_null(), "{}", r.body);
 
     // null and an empty string clear a setting.
     let r = t.patch(&team, json!({ "contactEmail": "", "timeZone": null, "startDashboardId": null }), &vera).await;
