@@ -3,6 +3,16 @@
  * their look is defined (kit.test.ts, "keeps the kit in its own files").
  */
 @layer components {
+  /* Badges side by side that wrap (BadgeList). */
+  .badge-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
   .badge {
     display: inline-flex;
     flex: none;

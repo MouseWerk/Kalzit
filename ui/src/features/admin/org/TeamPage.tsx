@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { type FormEvent, useDeferredValue, useId, useState } from "react";
-import { Badge } from "../../../components/Badge";
+import { Badge, BadgeItem, BadgeList } from "../../../components/Badge";
 import { Button, buttonClass } from "../../../components/Button";
-import { Card } from "../../../components/Card";
+import { Card, CardBody } from "../../../components/Card";
 import { Field, Input } from "../../../components/Field";
+import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
 import { List, Row } from "../../../components/List";
 import { Notice as KitNotice } from "../../../components/Notice";
@@ -300,29 +301,29 @@ export function TeamPage({
             }
           >
             {!holdsTeamRoles && (access.has("teams:members") || isMaintainer) ? (
-              <div className="admin-card__body">
+              <CardBody>
                 <p className="admin-section__lead">{t("admin.teams.rolesAboveYou")}</p>
-              </div>
+              </CardBody>
             ) : null}
             {!seesMembers ? (
-              <div className="admin-card__body">
+              <CardBody>
                 <p className="admin-empty">{t("admin.read.namesHint")}</p>
-              </div>
+              </CardBody>
             ) : members.items === undefined ? (
-              <div className="admin-card__body">
+              <CardBody>
                 <LoadState
                   error={members.query.error}
                   onRetry={() => void members.query.refetch()}
                 />
-              </div>
+              </CardBody>
             ) : loaded.length === 0 ? (
-              <div className="admin-card__body">
+              <CardBody>
                 <p className="admin-empty">{t("admin.teams.noMembers")}</p>
-              </div>
+              </CardBody>
             ) : rows.length === 0 ? (
-              <div className="admin-card__body">
+              <CardBody>
                 <p className="admin-empty">{t("admin.teams.noMatch")}</p>
-              </div>
+              </CardBody>
             ) : (
               <List label={t("admin.teams.members")} flush {...keys.listProps}>
                 {rows.map((member, index) => (
@@ -373,19 +374,19 @@ export function TeamPage({
               </List>
             )}
             {seesMembers && members.items !== undefined && loaded.length > 0 ? (
-              <div className="admin-card__body">
-                <p className="admin-table__muted">
+              <CardBody>
+                <Hint>
                   {t(team.data.memberCount === 1 ? "admin.teams.shownOne" : "admin.teams.shown", {
                     count: team.data.memberCount,
                     shown: rows.length,
                   })}
-                </p>
-              </div>
+                </Hint>
+              </CardBody>
             ) : null}
             {members.hasMore ? (
-              <div className="admin-card__body">
+              <CardBody>
                 <Button onClick={members.loadMore}>{t("admin.common.showMore")}</Button>
-              </div>
+              </CardBody>
             ) : null}
           </Card>
 
@@ -403,18 +404,18 @@ export function TeamPage({
               ) : null
             }
           >
-            <div className="admin-card__body">
+            <CardBody>
               {assigned.length === 0 ? (
                 <p className="admin-empty">{t("admin.teams.noRoles")}</p>
               ) : (
-                <ul className="admin-tags" aria-label={t("admin.teams.roles")}>
+                <BadgeList label={t("admin.teams.roles")}>
                   {assigned.map((role) => (
-                    <li key={role} className="admin-badge">
+                    <BadgeItem key={role}>
                       {roleLabel(t, role, roles.data)}
                       {isBuiltInRole(role) ? null : t("admin.teams.customRoleSuffix")}
-                    </li>
+                    </BadgeItem>
                   ))}
-                </ul>
+                </BadgeList>
               )}
               <p className="admin-section__lead">
                 {t("admin.teams.rolesLead", { count: MAX_TEAM_ROLES })}
@@ -443,7 +444,7 @@ export function TeamPage({
                       )}`}
                 </p>
               ) : null}
-            </div>
+            </CardBody>
           </Card>
         </>
       )}

@@ -94,7 +94,8 @@ impl Spaces {
         // The dashboards the caller sees per folder (team-only ones and grants by the rule of
         // `authz::check_resource`), counted once for every space offered.
         let counts: Vec<(Option<String>, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "{} SELECT d.folder_id, COUNT(*) FROM dashboards d WHERE d.org_id = $1 AND d.deleted_at IS NULL              AND {} GROUP BY d.folder_id",
+            "{} SELECT d.folder_id, COUNT(*) FROM dashboards d WHERE d.org_id = $1 AND d.deleted_at IS NULL \
+             AND {} GROUP BY d.folder_id",
             crate::folders::VISIBILITY_CTE,
             crate::folders::dashboard_visible("d")
         )))

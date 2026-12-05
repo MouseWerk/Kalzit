@@ -46,6 +46,13 @@
     }
   }
 
+  /* Text and controls straight in a card that also holds rows (CardBody). */
+  .card__body {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+
   /* Rows under a title line start with a divider, as between rows. */
   .card__head + .list {
     border-block-start: var(--border-width) solid var(--border);
