@@ -665,7 +665,8 @@ fn grafana_fixtures_convert_with_their_report() {
     assert_eq!(status_of(r, "panel 4 \"Ohne Zuordnung\""), ItemStatus::Skipped);
     // Its value mapping is taken over.
     assert_eq!(status_of(r, "panel 6 \"Alle Werte\""), ItemStatus::Converted);
-    assert_eq!(status_of(r, "panel 7 \"Hinweis\""), ItemStatus::Approximated);
+    // Its HTML has a Markdown form throughout (GI-40).
+    assert_eq!(status_of(r, "panel 7 \"Hinweis\""), ItemStatus::Converted);
     assert_eq!(status_of(r, "panel 8 \"Weitere\""), ItemStatus::Skipped);
     assert_eq!(status_of(r, "panel 9 \"Library\""), ItemStatus::Skipped);
     assert_eq!(status_of(r, "variable host"), ItemStatus::Converted);
@@ -698,7 +699,10 @@ fn grafana_fixtures_convert_with_their_report() {
     assert_eq!(m["panels"][0]["fieldConfig"]["defaults"]["thresholds"]["steps"][1]["tone"], "critical");
     assert_eq!((panel(m, "p6")["rowId"].clone(), panel(m, "p6")["grid"]["y"].clone()), (json!("row-5"), json!(0)));
     assert_eq!(m["rows"][0]["collapsed"], true);
-    assert_eq!(panel(m, "p7")["options"]["mode"], "plain");
+    assert_eq!(
+        panel(m, "p7")["options"],
+        json!({ "mode": "markdown", "content": "**Lager** wird stündlich gezählt." })
+    );
     assert_eq!(m["timeRange"], json!({ "from": "now-24h", "to": "now" }));
     assert_eq!((m["refreshSeconds"].clone(), m["timeZone"].clone()), (json!(60), json!("Europe/Berlin")));
     assert_eq!(m["refreshIntervals"], json!([10, 60, 300]));
@@ -1884,4 +1888,75 @@ fn grafana_corpus_panels_variables_and_steps_carry_over() {
     assert!(has_note(&c.report, "annotation Deploys (Grafana tags)", "grafana_source"));
     assert!(has_note(&c.report, "annotation Bulk 22", "annotations_capped"));
     assert!(c.model["annotations"].as_array().unwrap().len() <= 20);
+}
+
+fn panel_titled<'a>(model: &'a Value, title: &str) -> &'a Value {
+    let all = model["panels"].as_array().unwrap().iter().chain(
+        model["rows"].as_array().into_iter().flatten().flat_map(|r| r["panels"].as_array().into_iter().flatten()),
+    );
+    all.into_iter().find(|p| p["title"] == title).unwrap_or_else(|| panic!("no panel {title}"))
+}
+
+fn any_note<'a>(report: &'a grafana::ImportReport, code: &str) -> Option<&'a grafana::ImportItem> {
+    report.items.iter().find(|i| i.notes.iter().any(|n| n.code == code))
+}
+
+/// The follow-ups of the audit (GI-12 to GI-45) on the corpus files they were found with.
+#[test]
+fn grafana_corpus_follow_ups_carry_over_or_say_why() {
+    let sources = corpus_sources();
+    // GI-14: formats Kalzit has a form of become it; a raw name becomes a checked identifier.
+    let c = grafana::convert(&corpus("queries-sources.json"), &sources).unwrap();
+    let sql = target_of(&c.model, "SQL: quoted variables", 2)["query"]["sql"].as_str().unwrap().to_string();
+    assert!(sql.contains("max(${metric:identifier})") && sql.contains("IN ($hosts)"), "{sql}");
+    assert!(has_note(&c.report, "query C of panel \"SQL: quoted variables\"", "variable_format_identifier"));
+
+    // GI-22, GI-24: the old graph and singlestat keep unit, limits, thresholds and colour; the
+    // old rows layout keeps a row repeat and a panel's own height.
+    let c = grafana::convert(&corpus("legacy-rows-schema-12.json"), &sources).unwrap();
+    let graph = panel_titled(&c.model, "Scrape duration");
+    assert!(graph["fieldConfig"]["defaults"]["unit"].is_string(), "{graph}");
+    assert_eq!(graph["fieldConfig"]["defaults"]["min"], 0.0, "{graph}");
+    let stat = panel_titled(&c.model, "Targets up");
+    assert_eq!(stat["fieldConfig"]["defaults"]["thresholds"]["steps"].as_array().map(Vec::len), Some(3), "{stat}");
+    assert_eq!(stat["options"]["colorMode"], "value", "{stat}");
+    let row = c.model["rows"].as_array().unwrap().iter().find(|r| r["title"] == "Per job $job").unwrap();
+    assert!(!row["repeat"].is_null(), "{row}");
+    assert!(graph["grid"]["h"].as_u64().unwrap() > panel_titled(&c.model, "Targets up")["grid"]["h"].as_u64().unwrap());
+
+    // GI-18, GI-31, GI-32, GI-44: links, annotation colours and options, `now/d`.
+    let c = grafana::convert(&corpus("annotations-links-time.json"), &sources).unwrap();
+    let r = &c.report;
+    assert!(has_note(r, "link Related", "link_options"));
+    assert!(has_note(r, "link Runbook for $env", "link_options"));
+    assert_eq!(item(r, "link Relative").status, ItemStatus::Converted);
+    let model = serde_json::to_string(&c.model).unwrap();
+    assert!(model.contains("\"/d/audit-panels/audit-every-panel-type?orgId=1\""), "{model}");
+    let untitled = any_note(r, "link_untitled").expect("an untitled link is noted");
+    assert_ne!(untitled.status, ItemStatus::Skipped);
+    assert!(model.contains("\"title\":\"https://example.com/untitled\""));
+    assert!(has_note(r, "annotation Restarts (Prometheus)", "annotation_options"));
+    assert!(has_note(r, "annotation Refunds (PostgreSQL)", "annotation_options"));
+    let colors: Vec<&Value> = c.model["annotations"].as_array().unwrap().iter().map(|a| &a["color"]).collect();
+    assert!(colors.iter().all(|c| c.as_u64().is_some_and(|n| (1..=8).contains(&n))), "{colors:?}");
+    assert_eq!(panel_titled(&c.model, "Panel with its own time")["timeFrom"], "now-0d/d");
+    assert!(any_note(r, "link_variables").is_some());
+
+    // GI-15, GI-29: an object-form lookup Kalzit cannot run says which; a description is named.
+    let c = grafana::convert(&corpus("templating-all.json"), &sources).unwrap();
+    assert!(has_note(&c.report, "variable app", "variable_query_object"));
+    assert!(has_note(&c.report, "variable hidden_label", "variable_description"));
+
+    // GI-40, GI-41: HTML text becomes Markdown; a lookup by country is named.
+    let c = grafana::convert(&corpus("panels-all-types.json"), &sources).unwrap();
+    let html = panel_titled(&c.model, "Text (HTML)");
+    assert_eq!(html["options"]["content"], "### Status\n\nAll **green**.", "{html}");
+    assert!(has_note(&c.report, "panel 11 \"Geomap\"", "geomap_lookup_codes"));
+
+    // GI-21, GI-28: "all values" and the field pick are named; the legend click's override is not.
+    let c = grafana::convert(&corpus("transformations-fields.json"), &sources).unwrap();
+    let stat = "panel 4 \"Stat over all values with field pick\"";
+    assert!(has_note(&c.report, stat, "reduce_all_values") && has_note(&c.report, stat, "reduce_fields"));
+    let overrides = item(&c.report, "panel 3 \"Field config and overrides\"");
+    assert!(overrides.notes.iter().all(|n| !n.params.values().any(|v| v.contains("exclude"))), "{:?}", overrides.notes);
 }
