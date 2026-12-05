@@ -42,11 +42,7 @@ import { errorMessage } from "../dashboards/ui/errors";
 import { datasourcesQuery } from "../datasources/api";
 import { KindMark, kindSummary } from "../datasources/kindMarks";
 import { AddToDashboardDialog } from "../explore/AddToDashboardDialog";
-import type {
-  SavedKind,
-  TemplateKindFilter,
-  TemplateMark,
-} from "../graphPatterns/SavedTemplates";
+import type { TemplateKindFilter, TemplateMark } from "../graphPatterns/SavedTemplates";
 import {
   ANALYSES_KEY,
   type Analysis,
@@ -206,8 +202,7 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
     search.source !== undefined ||
     search.mine === true ||
     search.ownerTeam !== undefined ||
-    search.templates === true ||
-    search.explorations === true;
+    search.templates === true;
   // The owner filter: everyone, the caller, or one of the caller's teams.
   const myTeams = teams.context.teams.filter((team) => team.member);
 
@@ -322,19 +317,10 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
             <LazyPiece
               source={KIND_FILTER}
               props={{
-                kind:
-                  search.templates === true
-                    ? "templates"
-                    : search.explorations === true
-                      ? "explorations"
-                      : "",
-                onChange: (kind: SavedKind) =>
+                templates: search.templates === true,
+                onChange: (templates: boolean) =>
                   void navigate({
-                    search: (prev) => ({
-                      ...prev,
-                      templates: kind === "templates" ? true : undefined,
-                      explorations: kind === "explorations" ? true : undefined,
-                    }),
+                    search: (prev) => ({ ...prev, templates: templates ? true : undefined }),
                     replace: true,
                   }),
               }}
@@ -367,7 +353,6 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
             mine={search.mine === true}
             ownerTeam={search.ownerTeam}
             templates={search.templates === true}
-            explorations={search.explorations === true}
             sort={search.sort ?? "updated"}
             team={teams.scope}
             enabled={teams.settled}
@@ -400,8 +385,6 @@ interface AnalysisListProps {
   ownerTeam: string | undefined;
   /** Only search templates. */
   templates?: boolean | undefined;
-  /** Only explorations. */
-  explorations?: boolean | undefined;
   sort: AnalysisSort;
   team: string | undefined;
   enabled: boolean;
@@ -422,7 +405,6 @@ export function AnalysisList({
   mine,
   ownerTeam,
   templates = false,
-  explorations = false,
   sort,
   team,
   enabled,
@@ -448,7 +430,6 @@ export function AnalysisList({
       mine,
       ownerTeam ?? null,
       templates,
-      explorations,
       sort,
       team ?? null,
     ],
@@ -463,7 +444,6 @@ export function AnalysisList({
           // "Me" is what the caller created and no team owns.
           ownerTeamId: mine ? "none" : ownerTeam,
           templates,
-          explorations: explorations ? true : undefined,
           sort,
           team,
           cursor: pageParam,
@@ -490,7 +470,6 @@ export function AnalysisList({
       mine,
       ownerTeam ?? null,
       templates,
-      explorations,
     ],
     queryFn: ({ signal }) =>
       fetchCounts(
@@ -502,7 +481,6 @@ export function AnalysisList({
           createdBy: mine ? meId : undefined,
           ownerTeamId: mine ? "none" : ownerTeam,
           templates,
-          explorations: explorations ? true : undefined,
         },
         signal,
       ),

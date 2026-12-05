@@ -3,7 +3,6 @@ import type { StepKind } from "../analysis/steps";
 import type { DownloadedFile } from "../api/client";
 import type { ExportFormat, ExportLanguage, GraphExportScope } from "../api/generated/shapes";
 import type { VariableValues } from "../features/dashboards/model";
-import type { Exploration, KeySuggestion } from "./graph/exploration/model";
 
 /** A file of the panel's data a panel asks its page for (`PanelHost.exportData`). */
 export interface PanelExportChoice {
@@ -127,37 +126,6 @@ export interface PanelHost {
    * ("Zeitraum wie hier"). Absent outside a dashboard.
    */
   linkRange?: { from: string; to: string };
-  /**
-   * In Explore and on a saved analysis's page: the exploration a graph panel shows or is saved
-   * as (board Graph084, frames 11 to 17). Absent on dashboards and public pages.
-   */
-  exploration?: ExplorationHost;
-}
-
-/** What a graph panel tells the page about its exploration, read when it is saved. */
-export interface ExplorationSource {
-  /** Per label of the loaded nodes, the properties they could be found by, and the suggestion. */
-  suggestions: (chosen?: Readonly<Record<string, string | null>>) => KeySuggestion[];
-  /** The exploration on screen, with these keys per label. */
-  capture: (keys: Readonly<Record<string, string | null>>) => Exploration;
-}
-
-export interface ExplorationHost {
-  orgId: string;
-  /** The saved exploration open; null for a graph not saved as one yet. */
-  analysisId: string | null;
-  title: string | null;
-  /** The stored exploration to replay once it is open, as the analysis model holds it. */
-  stored: unknown;
-  /** Whether the person may write notes on it (`analyses:write`). */
-  mayWrite: boolean;
-  /** Whether the person may make snapshots of it (`dashboards:share`). */
-  mayShare: boolean;
-  /** The panel hands over what saving reads, and takes it back as it goes away. */
-  register: (source: ExplorationSource | null) => void;
-  /** "Erkundung speichern" and "Speichern als…": absent where the page offers no saving. */
-  save?: (() => void) | undefined;
-  saveAs?: (() => void) | undefined;
 }
 
 export const PanelHostContext = createContext<PanelHost>({});

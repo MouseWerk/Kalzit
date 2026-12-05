@@ -110,8 +110,6 @@
   "analyses.list.byYou": "von dir",
   "analyses.list.ownedBy": "gehört Team {team}",
   "analyses.list.teamOnly": "nur Team {team}",
-  "analyses.list.exploration": "Erkundung",
-  "analyses.list.explorationContent": "{nodes} Knoten · {steps} Schritte · {notes} Notizen",
   "analyses.list.sourceHidden": "eine Datenquelle, die du nicht siehst",
   "analyses.list.noQueryRight": "kein Abfragerecht für dich",
   "analyses.list.unused": "nirgends",

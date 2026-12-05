@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { useI18n } from "../../i18n/i18n";
 import { Keys, KeysInText, keysSlot } from "../../shortcuts/Keys";
 import { shortcutProps } from "../../shortcuts/registry";
@@ -9,7 +8,7 @@ import type { OpenAction } from "./actions";
 import { propertyText } from "./adapter";
 import { edgeSummary, neighbourGroups, propertyType } from "./inspect";
 import type { Communities } from "./metrics";
-import type { GraphModel, ModelNode } from "./model";
+import type { GraphModel } from "./model";
 import type { GraphView } from "./view";
 import "./graph.css";
 import "../../features/dashboards/ui/shared.css";
@@ -67,7 +66,6 @@ export function NodeSheet({
   links = [],
   edgeLinksOf,
   actions,
-  notes,
 }: {
   model: GraphModel;
   view: GraphView;
@@ -95,8 +93,6 @@ export function NodeSheet({
   /** The actions of an edge (a model index), shown with the neighbour it leads to. */
   edgeLinksOf?: (edge: number) => readonly OpenLink[];
   actions: SheetActions;
-  /** The notes of a node of a saved exploration (exploration/NodeNotes.tsx); absent elsewhere. */
-  notes?: ((node: ModelNode) => ReactNode) | undefined;
 }) {
   const { t, language } = useI18n();
   const number = new Intl.NumberFormat(language);
@@ -159,7 +155,6 @@ export function NodeSheet({
                   ))}
                 </dl>
               )}
-              {notes === undefined ? null : notes(data)}
               {links.length === 0 ? null : (
                 <>
                   <h4 className="graph-sheet__heading">{t("graphCanvas.actions.title")}</h4>

@@ -21,8 +21,6 @@ export interface SavedSearch {
   ownerTeam?: string | undefined;
   /** Only search templates ("Suchvorlagen"). */
   templates?: true | undefined;
-  /** Only explorations ("Erkundungen"). */
-  explorations?: true | undefined;
   /** Newest change first (the default), by name, or what the caller opened last first. */
   sort?: "updated" | "title" | "opened" | undefined;
 }
@@ -52,8 +50,6 @@ const savedRoute = createRoute({
     mine: search.mine === true || search.mine === "true" ? true : undefined,
     ownerTeam: text(search.ownerTeam),
     templates: search.templates === true || search.templates === "true" ? true : undefined,
-    explorations:
-      search.explorations === true || search.explorations === "true" ? true : undefined,
     sort: search.sort === "title" || search.sort === "opened" ? search.sort : undefined,
   }),
   component: lazyRouteComponent(() => import("../analyses/AnalysesPage"), "AnalysesPage"),

@@ -480,11 +480,9 @@ describe("fixed values, the list and panels", () => {
 
   it("filters the list by kind", () => {
     const onChange = vi.fn();
-    render(<TemplateKindFilter kind="" onChange={onChange} />);
+    render(<TemplateKindFilter templates={false} onChange={onChange} />);
     pick(screen.getByRole("combobox", { name: t("graphPatterns.saved.kind") }), "templates");
-    expect(onChange).toHaveBeenCalledWith("templates");
-    pick(screen.getByRole("combobox", { name: t("graphPatterns.saved.kind") }), "explorations");
-    expect(onChange).toHaveBeenLastCalledWith("explorations");
+    expect(onChange).toHaveBeenCalledWith(true);
   });
 
   it("binds a template's inputs in a panel to a dashboard variable or a fixed value", () => {
