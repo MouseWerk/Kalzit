@@ -88,6 +88,16 @@ import { type GraphPalette, prefersReducedMotion, readPalette, useThemeVersion }
 import { hierarchyElk, useViewDirection } from "./direction";
 import type { DrawStyle, Emphasis } from "./drawing";
 import { ExplorerBar } from "./ExplorerBar";
+import type {
+  DifferenceDialogProps,
+  ExplorationMenuProps,
+  ExplorationNoticesProps,
+  NotesDialogProps,
+  SnapshotDialogProps,
+} from "./exploration/ExplorationParts";
+import { noteMatches } from "./exploration/model";
+import { useExploration } from "./exploration/useExploration";
+import { useExplorerOnOpen } from "./exploration/useExplorerOnOpen";
 import { type ExportOpen, GraphExport } from "./export/GraphExport";
 import {
   evaluateFilters,
@@ -194,6 +204,28 @@ const TIME_PIECES = () => loadArea("graphCanvas").then(() => import("./timebar/p
 
 const TIME_BAR = pieceSource<TimeBarProps>(() =>
   TIME_PIECES().then((module) => ({ default: module.TimeBar })),
+);
+
+/**
+ * The exploration's parts (board Graph084, frames 11 to 17: its menu, notices, notes, snapshot
+ * and difference) load after the panel drew, like the time bar, and only where the page offers
+ * an exploration (Explore, a saved analysis's page).
+ */
+const EXPLORATION_PIECES = () => loadArea("graphCanvas").then(() => import("./exploration/pieces"));
+const EXPLORATION_MENU = pieceSource<ExplorationMenuProps>(() =>
+  EXPLORATION_PIECES().then((module) => ({ default: module.ExplorationMenu })),
+);
+const EXPLORATION_NOTICES = pieceSource<ExplorationNoticesProps>(() =>
+  EXPLORATION_PIECES().then((module) => ({ default: module.ExplorationNotices })),
+);
+const NOTES_DIALOG = pieceSource<NotesDialogProps>(() =>
+  EXPLORATION_PIECES().then((module) => ({ default: module.NotesDialog })),
+);
+const SNAPSHOT_DIALOG = pieceSource<SnapshotDialogProps>(() =>
+  EXPLORATION_PIECES().then((module) => ({ default: module.SnapshotDialog })),
+);
+const DIFFERENCE_DIALOG = pieceSource<DifferenceDialogProps>(() =>
+  EXPLORATION_PIECES().then((module) => ({ default: module.DifferenceDialog })),
 );
 
 /** Sigma loads with the first drawn graph, so the start bundle does not carry WebGL code. */
@@ -396,8 +428,14 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
   const [display, setDisplay] = useState<GraphDisplay>(DRAWABLE ? "graph" : "table");
   // The hierarchy's direction, chosen per view; it starts where the panel's options put it.
   const [direction, setDirection] = useViewDirection(options.elkDirection);
-  // The explorer is the viewer's: on as the panel says, switched for this view only.
+  // The explorer is the viewer's: on as the panel says, switched for this view only; an open
+  // exploration draws its steps whether or not it is on.
   const [exploring, setExploring] = useState(options.explorer);
+  const explorationHost = host.exploration;
+  const explorationOpen = explorationHost !== undefined && explorationHost.stored !== undefined;
+  const [explorationDialog, setExplorationDialog] = useState<
+    "notes" | "snapshot" | "difference" | null
+  >(null);
   // Selected view keys in the order they were selected; the cursor is the node the keyboard
   // moves from and the details are of.
   const [selection, setSelection] = useState<readonly string[]>([]);
@@ -546,7 +584,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
   const [palette, setPalette] = useState<GraphPalette | null>(null);
 
   const explorerOn = explorer !== null && exploring && explorer.unavailable === null;
-  const steps = explorerOn ? explorer.steps : NO_STEPS;
+  const steps = explorer !== null && (explorerOn || explorationOpen) ? explorer.steps : NO_STEPS;
   // Pins kept from an earlier visit show whether or not the explorer is on.
   const restored = explorer?.restored ?? null;
   const fromResults = useSameList([
@@ -1009,6 +1047,31 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
       });
     }
   }, [restoredState, keptEdits, keptSelection, keptFilters, keptTimeBar]);
+
+  // The exploration (board Graph084, frames 11 to 13): what saving reads, and the stored steps
+  // and view put back when a saved one opens.
+  const exploration = useExploration({
+    host: explorationHost,
+    explorer,
+    timeRange,
+    model,
+    view: () => stateFromEdits(viewEdits.edits, keptSelection),
+    apply: (state) => {
+      viewEdits.restore(state);
+      setSelection(state.selected.map((id) => `n:${id}`));
+    },
+    camera: () => canvasRef.current?.cameraState() ?? camera.current,
+    setCamera: (saved) => {
+      // Kept for the next renderer too: restoring the view may draw the nodes anew.
+      camera.current = { ...saved, angle: 0 };
+      canvasRef.current?.setCameraState(camera.current);
+    },
+  });
+  useExplorerOnOpen(
+    exploration.stored === null ? null : (explorationHost?.analysisId ?? null),
+    explorationHost?.fresh === true,
+    () => setExploring(true),
+  );
 
   const variable =
     options.variable !== "" &&
@@ -2863,6 +2926,17 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
             disabled={palette === null}
           />
         ) : null}
+        {explorationHost === undefined ? null : (
+          <LazyPiece
+            source={EXPLORATION_MENU}
+            props={{
+              host: explorationHost,
+              onNotes: () => setExplorationDialog("notes"),
+              onSnapshot: () => setExplorationDialog("snapshot"),
+              onDifference: () => setExplorationDialog("difference"),
+            }}
+          />
+        )}
         <GraphExport
           title={title}
           scene={drawn ? () => canvasRef.current?.scene() ?? null : null}
@@ -3089,6 +3163,17 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
         <p className="graph__note graph__note--error" role="alert">
           {explorer.error}
         </p>
+      ) : null}
+      {exploration.stored !== null && exploration.replay !== null ? (
+        <LazyPiece
+          source={EXPLORATION_NOTICES}
+          props={{
+            exploration: exploration.stored,
+            replay: exploration.replay,
+            onCancel: exploration.cancel,
+            onRetry: exploration.retry,
+          }}
+        />
       ) : null}
       {explorerOn ? (
         <ExplorerBar
@@ -3430,6 +3515,50 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
           }}
         />
       ) : null}
+      {explorationHost === undefined ||
+      explorationHost.analysisId === null ||
+      explorationDialog === null ? null : explorationDialog === "notes" ? (
+        <LazyPiece
+          source={NOTES_DIALOG}
+          props={{
+            orgId: explorationHost.orgId,
+            analysisId: explorationHost.analysisId,
+            find: (node) => {
+              const found = model.nodes.find((n) => noteMatches(node, n));
+              return found === undefined ? null : found.id;
+            },
+            onJump: (id) => {
+              setExplorationDialog(null);
+              setSelection([`n:${id}`]);
+            },
+            onClose: () => setExplorationDialog(null),
+          }}
+        />
+      ) : explorationDialog === "snapshot" ? (
+        <LazyPiece
+          source={SNAPSHOT_DIALOG}
+          props={{
+            orgId: explorationHost.orgId,
+            analysisId: explorationHost.analysisId,
+            title: explorationHost.title ?? title,
+            timeRange,
+            view: () => ({ ...stateFromEdits(viewEdits.edits, keptSelection) }),
+            onClose: () => setExplorationDialog(null),
+          }}
+        />
+      ) : (
+        <LazyPiece
+          source={DIFFERENCE_DIALOG}
+          props={{
+            orgId: explorationHost.orgId,
+            analysisId: explorationHost.analysisId,
+            exploration: exploration.stored,
+            nodes: model.nodes,
+            captionProperty: options.caption,
+            onClose: () => setExplorationDialog(null),
+          }}
+        />
+      )}
       {menu === null ? null : (
         <ContextMenu
           {...menuOf(menu)}

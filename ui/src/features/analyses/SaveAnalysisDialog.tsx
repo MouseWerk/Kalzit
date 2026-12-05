@@ -5,6 +5,8 @@ import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { QueryPreview } from "../../components/QueryPreview";
 import { TextField } from "../../components/TextField";
 import { loadArea, useI18n } from "../../i18n/i18n";
+import { SAVE_KEYS } from "../../panels/explorationKeys";
+import type { SaveKeysProps } from "../../panels/graph/exploration/SaveKeys";
 import { Keys } from "../../shortcuts/Keys";
 import type { Folder } from "../dashboards/api";
 import { Dialog } from "../dashboards/ui/Dialog";
@@ -29,6 +31,8 @@ export interface SaveValues {
   keepRange: boolean;
   /** A search template's inputs, as the dialog set their labels and choices. */
   parameters?: PatternParameter[] | undefined;
+  /** "Speichern als…" of an exploration: its notes come along (board Graph084, frame 17). */
+  withNotes?: boolean | undefined;
 }
 
 /** The inputs of a query saved as a search template (board Graph083, frame 11). */
@@ -39,6 +43,16 @@ export interface SaveTemplate {
   /** A template from typed text: each input's type is set here. */
   typesEditable: boolean;
   refId: string;
+}
+
+/** An exploration's keys per label and what is kept (board Graph084, frames 11 and 13). */
+export interface SaveExploration {
+  keys: SaveKeysProps["keys"];
+  suggestions: SaveKeysProps["suggestions"];
+  counts: SaveKeysProps["counts"];
+  onKeys: (keys: Record<string, string | null>) => void;
+  /** How many notes the exploration being copied carries; 0 asks nothing. */
+  notes: number;
 }
 
 const TEMPLATE_EDITOR = pieceSource<ComponentProps<typeof TemplateInputsEditor>>(() =>
@@ -73,6 +87,8 @@ interface SaveAnalysisDialogProps {
   query?: unknown;
   /** The query has parameters: it is saved as a search template with these inputs. */
   template?: SaveTemplate | undefined;
+  /** The result is saved as an exploration ("Erkundung speichern"). */
+  exploration?: SaveExploration | undefined;
   onSubmit: (values: SaveValues) => void;
   onClose: () => void;
 }
@@ -98,6 +114,7 @@ export function SaveAnalysisDialog({
   error,
   query,
   template,
+  exploration,
   onSubmit,
   onClose,
 }: SaveAnalysisDialogProps) {
@@ -126,7 +143,11 @@ export function SaveAnalysisDialog({
 
   return (
     <Dialog
-      title={t(TITLES[mode])}
+      title={
+        exploration !== undefined && mode === "save"
+          ? t("analyses.save.explorationTitle")
+          : t(TITLES[mode])
+      }
       onClose={onClose}
       actions={
         <>
@@ -247,6 +268,27 @@ export function SaveAnalysisDialog({
               onChange: (parameters) => set({ parameters }),
             }}
           />
+        ) : null}
+        {full && exploration !== undefined ? (
+          <LazyPiece
+            source={SAVE_KEYS}
+            props={{
+              keys: exploration.keys,
+              suggestions: exploration.suggestions,
+              counts: exploration.counts,
+              onChange: exploration.onKeys,
+            }}
+          />
+        ) : null}
+        {mode === "saveAs" && exploration !== undefined && exploration.notes > 0 ? (
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={values.withNotes === true}
+              onChange={(event) => set({ withNotes: event.currentTarget.checked })}
+            />
+            {t("analyses.saveAs.withNotes", { count: exploration.notes })}
+          </label>
         ) : null}
         {full && summary !== undefined ? (
           <div className="analysis-save__summary">

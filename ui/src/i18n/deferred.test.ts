@@ -221,6 +221,11 @@ describe("keys of a deferred area", () => {
       // Node actions (their editor, list and missing values) and the interplay's marks.
       "panels/graph/ActionViews.tsx",
       "panels/graph/NodeSheet.tsx",
+      // Saved explorations (board Graph084, frames 11 to 17): menu, notices, notes, snapshot,
+      // difference and the save dialog's key table.
+      "panels/graph/exploration/ExplorationParts.tsx",
+      "panels/graph/exploration/SaveKeys.tsx",
+      "panels/graph/exploration/pieces.ts",
     ],
     graphSteps: [
       "analysis/graphCatalog.ts",
@@ -265,7 +270,8 @@ describe("keys of a deferred area", () => {
     graphStyle: 8,
     // The graph panels' canvas, behind the same gates as the style rules, and the time bar's
     // pieces, which the drawn panel loads after it (GraphPanel.tsx, TIME_PIECES).
-    graphCanvas: 7,
+    // The exploration's parts: after the panel drew, and the key table of Explore's save dialog.
+    graphCanvas: 9,
     // The handbook is one page behind one gate.
     handbook: 1,
     // The map's panel and its editor, the map under the graph layout "Karte" and Verwaltung >

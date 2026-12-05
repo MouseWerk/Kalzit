@@ -15,12 +15,15 @@ import {
 export interface GraphLimits extends FilterLimits {
   maxTimeBins: number;
   minPlayStepMs: number;
+  /** The longest note on an exploration (`graph.max_note_chars`). */
+  maxNoteChars: number;
 }
 
 export const DEFAULT_GRAPH_LIMITS: GraphLimits = {
   ...DEFAULT_LIMITS,
   maxTimeBins: DEFAULT_MAX_TIME_BINS,
   minPlayStepMs: DEFAULT_MIN_PLAY_STEP_MS,
+  maxNoteChars: 2000,
 };
 
 /**
@@ -50,6 +53,7 @@ export function useFilterLimits(orgId: string | undefined): GraphLimits {
           ),
           maxTimeBins: count(body.maxTimeBins, 5_000, DEFAULT_MAX_TIME_BINS),
           minPlayStepMs: count(body.minPlayStepMs, 1_000, DEFAULT_MIN_PLAY_STEP_MS),
+          maxNoteChars: count(body.maxNoteChars, 100_000, DEFAULT_GRAPH_LIMITS.maxNoteChars),
         });
       },
       // Unreadable (an older server, a lost connection): the defaults stay; filtering goes on.
