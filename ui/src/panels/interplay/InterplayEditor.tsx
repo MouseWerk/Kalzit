@@ -1,4 +1,8 @@
 import { useId } from "react";
+import { Button } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
+import { Field } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { Select } from "../../components/Select";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
@@ -15,10 +19,6 @@ import {
 import "./interplay.css";
 import "../../features/dashboards/dashboardTools.css";
 import "../../features/dashboards/ui/shared.css";
-import { Button } from "../../components/Button";
-import { Checkbox } from "../../components/Checkbox";
-import { Field } from "../../components/Field";
-import { Hint } from "../../components/Hint";
 
 /** Whether a name may be stored: not empty, no spaces at the ends (the server's rule). */
 function nameProblem(value: string): boolean {

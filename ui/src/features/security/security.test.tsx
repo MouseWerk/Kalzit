@@ -1,9 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import { lazy } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { PieceLoadError } from "../../components/LazyPiece";
 import { leavePage } from "../../lib/leavePage";
+import { expectConsoleOutput } from "../../test/console";
 import { installFakeServer, TEST_PASSWORD, TEST_USER } from "../../test/fakeServer";
 import { renderApp } from "../../test/renderApp";
 import { openAdmin, sent } from "../admin/test/openAdmin";
+import { RECOVERY_CODES } from "./SecondFactorStep";
 import { deviceOf, type SignIn } from "./signIns";
 import { base64UrlForTests } from "./webauthn";
 
@@ -142,6 +146,52 @@ describe("forced setup", () => {
     await user.click(screen.getByRole("checkbox", { name: "I have stored the codes safely" }));
     await user.click(done);
     await waitFor(() => expect(location().pathname).toBe("/"));
+  });
+
+  it("says when the codes cannot be loaded, keeps Done on the page and loads them again", async () => {
+    const loaded = RECOVERY_CODES.loaded;
+    const current = RECOVERY_CODES.current;
+    const load = RECOVERY_CODES.load;
+    if (loaded === undefined) {
+      throw new Error("the tests load every piece before they run");
+    }
+    // The chunk of the codes is gone, as after a deploy that replaced it: the early load fails
+    // too.
+    RECOVERY_CODES.loaded = undefined;
+    RECOVERY_CODES.load = async () => {
+      throw new PieceLoadError(new Error("chunk gone"));
+    };
+    RECOVERY_CODES.current = lazy(async () => {
+      throw new PieceLoadError(new Error("chunk gone"));
+    });
+    try {
+      const server = installFakeServer();
+      server.security.required = { kind: "org", id: "o1", name: "Analytical Engines" };
+      server.security.allowed = { passkey: false, totp: true };
+      const { user } = await enterPassword("/login");
+      await user.click(await screen.findByRole("button", { name: "Continue" }));
+      await user.type(await screen.findByLabelText("Six-digit code"), server.security.code);
+
+      const message = await screen.findByText(/The recovery codes could not be loaded/);
+      const alert = message.closest<HTMLElement>(".notice");
+      if (alert === null) {
+        throw new Error("the message stands in a notice");
+      }
+      expect(alert.getAttribute("role")).toBe("alert");
+      expect(screen.getByRole("button", { name: "Done" }).getAttribute("aria-disabled")).toBe(
+        "true",
+      );
+      // The next attempt finds the chunk again.
+      RECOVERY_CODES.current = lazy(async () => ({ default: loaded }));
+      await user.click(within(alert).getByRole("button", { name: "Try again" }));
+      expect(await screen.findByRole("list", { name: "Recovery codes" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Done" })).toBeTruthy();
+      expectConsoleOutput(/could not be imported/);
+    } finally {
+      RECOVERY_CODES.loaded = loaded;
+      RECOVERY_CODES.current = current;
+      RECOVERY_CODES.load = load;
+    }
   });
 });
 

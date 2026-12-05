@@ -72,6 +72,24 @@ describe("Checkbox", () => {
     expect(box.indeterminate).toBe(false);
   });
 
+  it("hands a ref callback's cleanup back to React", () => {
+    const cleanup = vi.fn();
+    const seen = vi.fn();
+    const { unmount } = render(
+      <Checkbox
+        label="Archiv"
+        ref={(element) => {
+          seen(element);
+          return cleanup;
+        }}
+      />,
+    );
+    expect(seen).toHaveBeenCalledWith(screen.getByRole("checkbox", { name: "Archiv" }));
+    unmount();
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(seen).not.toHaveBeenCalledWith(null);
+  });
+
   it("keeps an id given to it, for a label elsewhere", () => {
     render(
       <>

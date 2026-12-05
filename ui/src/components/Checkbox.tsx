@@ -20,7 +20,10 @@ export interface CheckboxProps
  * A check box: the system's box in the text color, never the accent, with its label as the
  * pointer target (at least 24 px high) and an optional description under it. One native
  * `input type="checkbox"` for the keyboard and screen readers; `onChange` is the input's own.
- * An on/off setting that applies at once is a switch, not this.
+ * An on/off setting that applies at once is a switch (`settings-switch`), not this. One
+ * exception: a box that reads as a check box but means on/off for a screen reader (the panel
+ * editor's "transparent", the interplay's give and take) keeps this look and passes
+ * `role="switch"` with `aria-checked`; the guard does not count it as a hand-written box.
  */
 export function Checkbox({
   label,
@@ -49,10 +52,13 @@ export function Checkbox({
           element.indeterminate = indeterminate;
         }
         if (typeof ref === "function") {
-          ref(element);
-        } else if (ref) {
+          // A React 19 ref callback may return its cleanup; hand it back to React.
+          return ref(element);
+        }
+        if (ref) {
           ref.current = element;
         }
+        return undefined;
       }}
       type="checkbox"
       id={boxId}

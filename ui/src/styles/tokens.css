@@ -585,6 +585,10 @@
     --size-checkbox: 0.8125rem;
     /* A check box's description starts under its label's text. */
     --space-checkbox-indent: calc(var(--size-checkbox) + var(--space-2));
+    /* The box in the middle of its label's first line (`lh` is the line of the element using it). */
+    --space-checkbox-offset: calc((1lh - var(--size-checkbox)) / 2);
+    /* A one-line label in the middle of the 24 px target; nothing once the line is that high. */
+    --space-checkbox-pad: max(0rem, calc((var(--size-target-min) - 1lh) / 2));
     /* The on/off switch of a settings row: a pill with a round knob. */
     --size-switch-width: 2.125rem;
     --size-switch-height: 1.25rem;

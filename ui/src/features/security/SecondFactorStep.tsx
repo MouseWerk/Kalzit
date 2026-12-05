@@ -13,6 +13,8 @@ import { Button } from "../../components/Button";
 import { Hint } from "../../components/Hint";
 import { Icon } from "../../components/Icon";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
+import { Notice } from "../../components/Notice";
+import { Skeleton } from "../../components/Skeleton";
 import { useI18n } from "../../i18n/i18n";
 import { errorText } from "../admin/errors";
 import {
@@ -34,8 +36,11 @@ import type { RecoveryCodesPanelProps } from "./RecoveryCodesPanel";
 import { createPasskey, isPasskeyCancelled, passkeysAvailable } from "./webauthn";
 import "./security.css";
 
-/** The recovery codes of the last step: loaded when that step comes, not with the first page. */
-const RECOVERY_CODES = pieceSource<RecoveryCodesPanelProps>(() =>
+/**
+ * The recovery codes of the last step: loaded when that step comes, not with the first page.
+ * Exported for the tests of a failed load.
+ */
+export const RECOVERY_CODES = pieceSource<RecoveryCodesPanelProps>(() =>
   import("./RecoveryCodesPanel").then((module) => ({ default: module.RecoveryCodesPanel })),
 );
 
@@ -518,29 +523,47 @@ export function SecondFactorSetup({
           </div>
         ) : null}
         {step === 3 && done !== null ? (
-          <LazyPiece
-            source={RECOVERY_CODES}
-            props={{
-              codes: done.codes,
-              account: prompt.email,
-              saved,
-              onSavedChange: setSaved,
-              children: (
-                <Button
-                  variant="primary"
-                  block
-                  aria-disabled={!saved}
-                  onClick={() => {
-                    if (saved) {
-                      onSignedIn(done.me);
-                    }
-                  }}
+          <div className="factor">
+            {/*
+             * The codes load with this step. While they come a skeleton holds their place; when
+             * they cannot be loaded the step says so with a retry, and Done stays on the page.
+             */}
+            <LazyPiece
+              source={RECOVERY_CODES}
+              props={{
+                codes: done.codes,
+                account: prompt.email,
+                saved,
+                onSavedChange: setSaved,
+              }}
+              pending={<Skeleton lines={4} />}
+              failed={(retry) => (
+                <Notice
+                  tone="danger"
+                  role="alert"
+                  actions={
+                    <Button size="small" onClick={retry}>
+                      {t("common.retry")}
+                    </Button>
+                  }
                 >
-                  {t("security.setup.done")}
-                </Button>
-              ),
-            }}
-          />
+                  {t("security.codes.loadFailed")}
+                </Notice>
+              )}
+            />
+            <Button
+              variant="primary"
+              block
+              aria-disabled={!saved}
+              onClick={() => {
+                if (saved) {
+                  onSignedIn(done.me);
+                }
+              }}
+            >
+              {t("security.setup.done")}
+            </Button>
+          </div>
         ) : null}
       </div>
     </>

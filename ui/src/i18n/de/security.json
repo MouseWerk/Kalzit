@@ -80,6 +80,7 @@
   "security.codes.print": "Drucken",
   "security.codes.note": "Jeder Code ersetzt einmal deinen zweiten Faktor, zum Beispiel wenn das Telefon weg ist. Bewahre sie getrennt vom Passwort auf.",
   "security.codes.saved": "Ich habe die Codes sicher abgelegt",
+  "security.codes.loadFailed": "Die Wiederherstellungscodes konnten nicht geladen werden. Prüf die Verbindung und versuch es noch einmal.",
   "security.codes.fileHeader": "Kalzit-Wiederherstellungscodes für {account}",
   "security.account.required": "Für dein Konto ist ein zweiter Faktor Pflicht.",
   "security.account.requiredOrg": "Vorgabe der Organisation {org}. Du kannst Methoden ergänzen und tauschen; die letzte entfernen geht nicht.",

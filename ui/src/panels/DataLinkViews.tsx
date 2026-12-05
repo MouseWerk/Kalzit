@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { Button, LinkButton } from "../components/Button";
 import { Checkbox } from "../components/Checkbox";
+import { Hint } from "../components/Hint";
 import { TextField } from "../components/TextField";
 import type { VariableValues } from "../features/dashboards/model";
 import { useI18n } from "../i18n/i18n";
@@ -13,12 +15,10 @@ import {
   VALUE_PLACEHOLDER,
 } from "./dataLinks";
 import { usePanelHost } from "./host";
+import { OptionField } from "./optionFilter";
 import "./dataLinks.css";
 // `settings__item`, the frame of each link in the editor, as for the panel links.
 import "../features/dashboards/dashboardTools.css";
-import { Button, LinkButton } from "../components/Button";
-import { Hint } from "../components/Hint";
-import { OptionField } from "./optionFilter";
 
 const NO_VALUES: VariableValues = {};
 

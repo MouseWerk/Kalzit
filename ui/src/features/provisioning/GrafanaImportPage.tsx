@@ -4,7 +4,10 @@ import { type DragEvent, useEffect, useId, useRef, useState } from "react";
 import { isApiError } from "../../api/client";
 import type { ImportReport, PreviousImport } from "../../api/generated/shapes";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
+import { Button, buttonClass } from "../../components/Button";
+import { Field, Input, Textarea } from "../../components/Field";
 import { Icon } from "../../components/Icon";
+import { Notice } from "../../components/Notice";
 import { Select } from "../../components/Select";
 import { STACK_ROLES } from "../../components/stackTable";
 import { TextField } from "../../components/TextField";
@@ -33,9 +36,6 @@ import { panelCounts, ReportView } from "./ImportReport";
 import { noticeKey } from "./importNotice";
 import "../admin/admin.css";
 import "./provisioning.css";
-import { Button, buttonClass } from "../../components/Button";
-import { Field, Input, Textarea } from "../../components/Field";
-import { Notice } from "../../components/Notice";
 
 /** Spelled out like the other roles of the stacking table (components/stackTable.ts). */
 const ROW_HEADER = { role: "rowheader" } as const;
