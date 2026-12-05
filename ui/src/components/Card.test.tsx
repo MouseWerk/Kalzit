@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Badge } from "./Badge";
-import { Card } from "./Card";
+import { Badge, BadgeItem, BadgeList } from "./Badge";
+import { Card, CardBody } from "./Card";
 import { Hint } from "./Hint";
 import { Notice } from "./Notice";
 
@@ -16,6 +16,37 @@ describe("Card", () => {
     expect(section.className).toBe("card");
     expect(screen.getByRole("heading", { level: 3, name: "Authenticator-App" })).toBeTruthy();
     expect(section.querySelector(".card__head .badge--outlined")?.textContent).toBe("Aktiv");
+  });
+
+  it("puts a compact search in the title line, before the action at its end", () => {
+    render(
+      <Card
+        title="Mitglieder"
+        headerSearch={<input type="search" aria-label="Mitglied suchen" />}
+        headerEnd={<button type="button">Hinzufügen…</button>}
+      >
+        <p>Inhalt</p>
+      </Card>,
+    );
+    const head = screen.getByRole("region", { name: "Mitglieder" }).querySelector(".card__head");
+    const parts = [...(head?.children ?? [])].map((child) => child.className || child.tagName);
+    expect(parts).toEqual(["card__title", "card__search", "BUTTON"]);
+    expect(
+      screen.getByRole("searchbox", { name: "Mitglied suchen" }).closest(".card__search"),
+    ).toBeTruthy();
+  });
+
+  it("holds inset content next to its rows in a CardBody", () => {
+    render(
+      <Card title="Team-Rollen">
+        <CardBody>
+          <p>Text</p>
+        </CardBody>
+      </Card>,
+    );
+    const body = screen.getByText("Text").parentElement;
+    expect(body?.className).toBe("card__body");
+    expect(body?.parentElement?.getAttribute("aria-labelledby")).toBeTruthy();
   });
 
   it("without a title is a plain box, padded when its content needs the inset", () => {
@@ -91,5 +122,21 @@ describe("Notice", () => {
     const notice = screen.getByRole("status");
     expect(notice.className).toBe("notice notice--actions");
     expect(notice.lastElementChild?.textContent).toBe("Rückgängig");
+  });
+});
+
+describe("BadgeList", () => {
+  it("is a named list of badges", () => {
+    render(
+      <BadgeList label="Team-Rollen">
+        <BadgeItem>Bearbeiter</BadgeItem>
+        <BadgeItem tone="quiet">Prüfer</BadgeItem>
+      </BadgeList>,
+    );
+    const list = screen.getByRole("list", { name: "Team-Rollen" });
+    expect(list.className).toBe("badge-list");
+    const badges = [...list.querySelectorAll("li > .badge")].map((badge) => badge.textContent);
+    expect(badges).toEqual(["Bearbeiter", "Prüfer"]);
+    expect(list.querySelector(".badge--quiet")?.textContent).toBe("Prüfer");
   });
 });

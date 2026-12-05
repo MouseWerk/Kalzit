@@ -73,7 +73,7 @@ describe("own account", () => {
     const rows = within(list)
       .getAllByRole("listitem")
       .map((row) => row.textContent);
-    expect(rows).toEqual(["SalesMember", "OpsMaintainer"]);
+    expect(rows).toEqual(["SalesMember", "OpsTeam admin"]);
     expect(within(section).queryByRole("button")).toBeNull();
   });
 

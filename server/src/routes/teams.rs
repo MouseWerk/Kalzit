@@ -27,9 +27,12 @@ pub fn routes() -> Vec<RouteDef> {
         route(Method::GET, "/orgs/{orgId}/teams", Org(TeamsRead), list),
         route(Method::POST, "/orgs/{orgId}/teams", Org(TeamsWrite), create),
         route(Method::GET, "/orgs/{orgId}/teams/{teamId}", Org(TeamsRead), get_one),
-        route(Method::PATCH, "/orgs/{orgId}/teams/{teamId}", Org(TeamsWrite), rename),
+        // Team-Admins (maintainers) rename their own team and give it roles they hold, without
+        // `teams:write`; the handlers check either (board Access084, D13).
+        route(Method::PATCH, "/orgs/{orgId}/teams/{teamId}", OrgMember, rename),
         route(Method::DELETE, "/orgs/{orgId}/teams/{teamId}", Org(TeamsWrite), delete).changes_rights().rights(),
         route(Method::GET, "/orgs/{orgId}/teams/{teamId}/members", Org(TeamsRead), list_members),
+        route(Method::GET, "/orgs/{orgId}/teams/{teamId}/candidates", OrgMember, candidates),
         // Maintainers manage their own team's members without `teams:members`; the handlers
         // check either.
         route(Method::PUT, "/orgs/{orgId}/teams/{teamId}/members/{userId}", OrgMember, put_member)
@@ -38,7 +41,7 @@ pub fn routes() -> Vec<RouteDef> {
         route(Method::DELETE, "/orgs/{orgId}/teams/{teamId}/members/{userId}", OrgMember, remove_member)
             .changes_rights()
             .rights(),
-        route(Method::PUT, "/orgs/{orgId}/teams/{teamId}/roles", Org(TeamsWrite), set_roles).changes_rights().rights(),
+        route(Method::PUT, "/orgs/{orgId}/teams/{teamId}/roles", OrgMember, set_roles).changes_rights().rights(),
     ]
 }
 
@@ -55,6 +58,75 @@ pub struct Team {
     admins: Vec<TeamAdmin>,
     /// The caller's role in this team (`member` or `maintainer`), `null` when they are not in it.
     caller_role: Option<String>,
+    /// The team's space the caller may open (its first by name), `null` when the team has none
+    /// or the caller may not read it.
+    space_folder_id: Option<String>,
+    /// The dashboards in that space and its folders that the caller sees; `null` without a space.
+    space_dashboards: Option<i64>,
+}
+
+/// The first team space by name of each team that the caller may open: a top-level restricted
+/// folder the team owns, not in the trash, visible to the caller, who also reads folders and
+/// dashboards at the organization level (the space opens in the dashboards list).
+struct Spaces(std::collections::HashMap<String, (String, i64)>);
+
+impl Spaces {
+    async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx) -> ApiResult<Self> {
+        let mut first: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        let reads = [Permission::FoldersRead, Permission::DashboardsRead];
+        if !reads.iter().all(|p| ctx.permissions.contains(p)) {
+            return Ok(Self(std::collections::HashMap::new()));
+        }
+        let tree = crate::folders::Tree::load(conn, ctx).await?;
+        let mut spaces: Vec<(&str, &str, &str)> = tree
+            .rows
+            .values()
+            .filter(|r| r.parent_id.is_none() && r.restricted != 0 && r.deleted_at.is_none() && tree.visible(&r.id))
+            .filter_map(|r| r.owner_team_id.as_deref().map(|team| (team, r.name.as_str(), r.id.as_str())))
+            .collect();
+        spaces.sort_by(|a, b| crate::collation::compare(a.1, b.1).then(a.2.cmp(b.2)));
+        for (team, _, id) in spaces {
+            first.entry(team.to_string()).or_insert_with(|| id.to_string());
+        }
+        if first.is_empty() {
+            return Ok(Self(std::collections::HashMap::new()));
+        }
+        // The dashboards the caller sees per folder (team-only ones and grants by the rule of
+        // `authz::check_resource`), counted once for every space offered.
+        let counts: Vec<(Option<String>, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "{} SELECT d.folder_id, COUNT(*) FROM dashboards d WHERE d.org_id = $1 AND d.deleted_at IS NULL \
+             AND {} GROUP BY d.folder_id",
+            crate::folders::VISIBILITY_CTE,
+            crate::folders::dashboard_visible("d")
+        )))
+        .bind(&ctx.org_id)
+        .bind(&ctx.user.id)
+        .bind(&ctx.role)
+        .bind(crate::folders::sees_every_folder(ctx))
+        .fetch_all(&mut *conn)
+        .await?;
+        let per_folder: std::collections::HashMap<String, i64> =
+            counts.into_iter().filter_map(|(folder, n)| folder.map(|f| (f, n))).collect();
+        let out = first
+            .into_iter()
+            .map(|(team, space)| {
+                let below = tree.descendants(&space);
+                let folders = std::iter::once(space.as_str()).chain(
+                    below.iter().filter(|r| r.deleted_at.is_none() && tree.visible(&r.id)).map(|r| r.id.as_str()),
+                );
+                let dashboards = folders.map(|f| per_folder.get(f).copied().unwrap_or(0)).sum();
+                (team, (space, dashboards))
+            })
+            .collect();
+        Ok(Self(out))
+    }
+
+    fn of(&self, team_id: &str) -> (Option<String>, Option<i64>) {
+        match self.0.get(team_id) {
+            Some((space, dashboards)) => (Some(space.clone()), Some(*dashboards)),
+            None => (None, None),
+        }
+    }
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -109,7 +181,9 @@ where
     Ok(rows.into_iter().map(|(r,)| r).collect())
 }
 
-async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str) -> ApiResult<Team> {
+/// The team for an answer; `with_space` reads the space it offers (the routes that return a
+/// Team), the existence checks of other routes skip that.
+async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str, with_space: bool) -> ApiResult<Team> {
     let org_id = ctx.org_id.as_str();
     // Built from constants only, so nothing from the request reaches the SQL text.
     let row: TeamRow = sqlx::query_as(sqlx::AssertSqlSafe(format!("{TEAM_COLUMNS} WHERE t.org_id = $1 AND t.id = $2")))
@@ -120,6 +194,8 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str) -> Ap
         .ok_or_else(ApiError::not_found)?;
     let roles = team_roles(&mut *conn, &row.id).await?;
     let (admins, caller_role) = people(&mut *conn, &row.id, &ctx.user.id).await?;
+    let (space_folder_id, space_dashboards) =
+        if with_space { Spaces::load(conn, ctx).await?.of(&row.id) } else { (None, None) };
     Ok(Team {
         id: row.id,
         name: row.name,
@@ -128,6 +204,8 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str) -> Ap
         created_at: row.created_at,
         admins,
         caller_role,
+        space_folder_id,
+        space_dashboards,
     })
 }
 
@@ -148,10 +226,12 @@ async fn list(
     .fetch_all(&state.db)
     .await?;
     let page = paging.page(rows, |t| (t.created_at, t.id.as_str()));
+    let spaces = Spaces::load(&mut *state.db.acquire().await?, &ctx).await?;
     let mut items = Vec::with_capacity(page.items.len());
     for row in page.items {
         let roles = team_roles(&state.db, &row.id).await?;
         let (admins, caller_role) = people(&state.db, &row.id, &ctx.user.id).await?;
+        let (space_folder_id, space_dashboards) = spaces.of(&row.id);
         items.push(Team {
             id: row.id,
             name: row.name,
@@ -160,6 +240,8 @@ async fn list(
             created_at: row.created_at,
             admins,
             caller_role,
+            space_folder_id,
+            space_dashboards,
         });
     }
     Ok(Json(Page { items, next_cursor: page.next_cursor }))
@@ -197,7 +279,7 @@ async fn create(
         .map_err(|e| if is_unique_violation(&e) { duplicate_name() } else { e.into() })?;
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: now };
     audit(&mut tx, &actor, Some(&ctx.org_id), "team.created", ("team", &id), json!({ "teamId": id })).await?;
-    let team = load(&mut tx, &ctx, &id).await?;
+    let team = load(&mut tx, &ctx, &id, true).await?;
     crate::db::commit(tx).await?;
     Ok((StatusCode::CREATED, Json(team)))
 }
@@ -207,7 +289,7 @@ async fn get_one(
     Extension(ctx): Extension<OrgCtx>,
     Path((_, team_id)): Path<(String, String)>,
 ) -> ApiResult<Json<Team>> {
-    Ok(Json(load(&mut *state.db.acquire().await?, &ctx, &team_id).await?))
+    Ok(Json(load(&mut *state.db.acquire().await?, &ctx, &team_id, true).await?))
 }
 
 async fn rename(
@@ -220,6 +302,7 @@ async fn rename(
     let name = super::clean_name(&req.name, "name").map_err(|e| e.with_field("name"))?;
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
+    ensure_team_admin(&mut tx, &ctx, &team_id, Permission::TeamsWrite).await?;
     let done = sqlx::query("UPDATE teams SET name = $1, name_key = $2 WHERE org_id = $3 AND id = $4")
         .bind(&name)
         .bind(name.to_lowercase())
@@ -234,7 +317,7 @@ async fn rename(
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: state.clock.now_ms() };
     let summary = json!({ "teamId": team_id, "fields": ["name"] });
     audit(&mut tx, &actor, Some(&ctx.org_id), "team.renamed", ("team", &team_id), summary).await?;
-    let team = load(&mut tx, &ctx, &team_id).await?;
+    let team = load(&mut tx, &ctx, &team_id, true).await?;
     crate::db::commit(tx).await?;
     Ok(Json(team))
 }
@@ -276,6 +359,28 @@ async fn hand_over(conn: &mut sqlx::AnyConnection, org_id: &str, team_id: &str, 
     Ok(moved)
 }
 
+/// The team exists in the organization (`404` otherwise) and the caller holds `permission` or is
+/// one of its Team-Admins (maintainers), who manage their own team (board Access084, D13).
+async fn ensure_team_admin(
+    conn: &mut sqlx::AnyConnection,
+    ctx: &OrgCtx,
+    team_id: &str,
+    permission: Permission,
+) -> ApiResult<()> {
+    let found: Option<(String,)> = sqlx::query_as("SELECT id FROM teams WHERE org_id = $1 AND id = $2")
+        .bind(&ctx.org_id)
+        .bind(team_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    if found.is_none() {
+        return Err(ApiError::not_found());
+    }
+    if ctx.permissions.contains(&permission) || maintains(conn, ctx, team_id).await? {
+        return Ok(());
+    }
+    Err(ApiError::forbidden(format!("missing permission {}", permission.as_str())))
+}
+
 /// Whether the caller maintains the team.
 async fn maintains(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str) -> ApiResult<bool> {
     Ok(authz::team_membership(&mut *conn, ctx, team_id).await?.as_deref() == Some("maintainer"))
@@ -290,7 +395,7 @@ async fn delete(
 ) -> ApiResult<StatusCode> {
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
-    load(&mut tx, &ctx, &team_id).await?;
+    load(&mut tx, &ctx, &team_id, false).await?;
     ensure_holds(&ctx.permissions, &team_permissions(&mut tx, &ctx.org_id, &team_id).await?)?;
     // A team's spaces, folders and dashboards are handed over before it goes: to another team, or
     // to the organization (where only org admins and grants reach team-only content).
@@ -393,6 +498,17 @@ pub struct TeamMember {
     added_at: i64,
 }
 
+impl TeamMember {
+    /// Team members without `users:read` see their team by names only: the address is left
+    /// blank (docs/api/access.md, "Teams"; board Access084, frame 10).
+    fn for_caller(mut self, ctx: &OrgCtx) -> Self {
+        if !ctx.permissions.contains(&Permission::UsersRead) {
+            self.email = String::new();
+        }
+        self
+    }
+}
+
 const TEAM_MEMBER_COLUMNS: &str = "SELECT u.id AS user_id, u.email, u.name, m.role, m.created_at AS added_at \
      FROM team_members m JOIN users u ON u.id = m.user_id";
 
@@ -403,7 +519,7 @@ async fn list_members(
     QueryParams(q): QueryParams<PageQuery>,
 ) -> ApiResult<Json<Page<TeamMember>>> {
     let paging = Paging::new(q.limit, q.cursor.as_deref())?;
-    let team = load(&mut *state.db.acquire().await?, &ctx, &team_id).await?;
+    let team = load(&mut *state.db.acquire().await?, &ctx, &team_id, false).await?;
     // Who is in a team names people: for those who may read the members (`users:read`), and for
     // the team's own members (docs/api/access.md, "Teams").
     if !ctx.permissions.contains(&Permission::UsersRead) && team.caller_role.is_none() {
@@ -419,7 +535,57 @@ async fn list_members(
     .bind(paging.fetch_limit())
     .fetch_all(&state.db)
     .await?;
+    let rows = rows.into_iter().map(|m| m.for_caller(&ctx)).collect();
     Ok(Json(paging.page(rows, |m| (m.added_at, m.user_id.as_str()))))
+}
+
+/// Someone a Team-Admin may add to their team: a name, no address (docs/api/access.md, "Teams").
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Candidate {
+    user_id: String,
+    name: String,
+}
+
+/// `?q=`: a part of the name; at most `CANDIDATES` answers.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CandidatesQuery {
+    q: Option<String>,
+}
+
+/// How many people one search for team candidates answers.
+const CANDIDATES: i64 = 20;
+
+/// Members of the organization who are not in the team yet, by name only: for Team-Admins without
+/// `users:read`, who may add members to their own team but not read the member list (RG-24).
+async fn candidates(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<OrgCtx>,
+    Path((_, team_id)): Path<(String, String)>,
+    QueryParams(q): QueryParams<CandidatesQuery>,
+) -> ApiResult<Json<Vec<Candidate>>> {
+    let mut conn = state.db.acquire().await?;
+    ensure_may_manage_members(&mut conn, &ctx, &team_id).await?;
+    let pattern =
+        q.q.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| super::dashboards::like_contains(&s.to_lowercase()));
+    let mut rows: Vec<Candidate> = sqlx::query_as(
+        "SELECT u.id AS user_id, u.name FROM org_members m JOIN users u ON u.id = m.user_id \
+         WHERE m.org_id = $1 AND u.service_account = 0 AND u.disabled = 0 \
+         AND NOT EXISTS (SELECT 1 FROM team_members t WHERE t.team_id = $2 AND t.user_id = u.id) \
+         AND (CAST($3 AS TEXT) IS NULL OR LOWER(u.name) LIKE $3 ESCAPE '\\') ORDER BY u.name, u.id LIMIT $4",
+    )
+    .bind(&ctx.org_id)
+    .bind(&team_id)
+    .bind(pattern)
+    .bind(CANDIDATES)
+    .fetch_all(&mut *conn)
+    .await?;
+    rows.sort_by(|a, b| crate::collation::compare(&a.name, &b.name).then_with(|| a.user_id.cmp(&b.user_id)));
+    Ok(Json(rows))
 }
 
 /// The team exists in the organization and the caller may manage its members: through
@@ -565,7 +731,7 @@ async fn put_member(
             .fetch_one(&mut *tx)
             .await?;
     crate::db::commit(tx).await?;
-    Ok(Json(member))
+    Ok(Json(member.for_caller(&ctx)))
 }
 
 async fn remove_member(
@@ -620,8 +786,10 @@ async fn set_roles(
     }
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
-    load(&mut tx, &ctx, &team_id).await?;
-    let mut changed = team_permissions(&mut tx, &ctx.org_id, &team_id).await?;
+    ensure_team_admin(&mut tx, &ctx, &team_id, Permission::TeamsWrite).await?;
+    load(&mut tx, &ctx, &team_id, false).await?;
+    let current: BTreeSet<String> = team_roles(&mut *tx, &team_id).await?.into_iter().collect();
+    let mut changed = BTreeSet::new();
     for key in &keys {
         // Owners are members with that org role, so the last-owner rule can hold.
         if key == BuiltinRole::Owner.as_str() {
@@ -630,9 +798,18 @@ async fn set_roles(
         let info = lock_role(&mut tx, &ctx.org_id, key)
             .await?
             .ok_or_else(|| ApiError::validation(format!("no such role: {key}")).with_field("roles"))?;
-        changed.extend(info.permissions);
+        if !current.contains(key) {
+            changed.extend(info.permissions);
+        }
     }
-    // Both what the members gain and what they lose.
+    for key in current.difference(&keys) {
+        if let Some(info) = resolve_role(&mut *tx, &ctx.org_id, key).await? {
+            changed.extend(info.permissions);
+        }
+    }
+    // Both what the members gain and what they lose: the roles given and the roles taken. A role
+    // that stays changes nothing, so a Team-Admin keeps a stronger role an admin gave and still
+    // changes the others (board Access084, D13).
     ensure_holds(&ctx.permissions, &changed)?;
     sqlx::query("DELETE FROM team_roles WHERE team_id = $1").bind(&team_id).execute(&mut *tx).await?;
     for key in &keys {
@@ -645,7 +822,7 @@ async fn set_roles(
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: state.clock.now_ms() };
     let summary = json!({ "teamId": team_id, "roles": keys });
     audit(&mut tx, &actor, Some(&ctx.org_id), "team.roles_changed", ("team", &team_id), summary).await?;
-    let team = load(&mut tx, &ctx, &team_id).await?;
+    let team = load(&mut tx, &ctx, &team_id, true).await?;
     crate::db::commit(tx).await?;
     Ok(Json(team))
 }

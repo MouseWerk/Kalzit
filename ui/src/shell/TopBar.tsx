@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { Icon } from "../components/Icon";
 import { ToolbarMenu, type ToolbarMenuEntry } from "../components/ToolbarMenu";
 import { REPOSITORY_URL } from "../help/docs";
@@ -20,6 +20,8 @@ interface TopBarProps {
   onToggleSidebar: () => void;
   /** Receives the element the page's breadcrumbs are drawn into. */
   crumbSlot: (element: HTMLElement | null) => void;
+  /** A field before the search, such as the folded server-admin band. */
+  lead?: ReactNode;
 }
 
 /**
@@ -27,7 +29,7 @@ interface TopBarProps {
  * right the search (it opens the command palette, also with / or Ctrl+K), a New menu with what
  * the person may create, and Help. On a phone the search is an icon button.
  */
-export function TopBar({ wide, rail, sidebarId, onToggleSidebar, crumbSlot }: TopBarProps) {
+export function TopBar({ wide, rail, sidebarId, onToggleSidebar, crumbSlot, lead }: TopBarProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const permissions = useOrgPermissions();
@@ -120,6 +122,7 @@ export function TopBar({ wide, rail, sidebarId, onToggleSidebar, crumbSlot }: To
       ) : null}
       <div ref={crumbSlot} className="shell__crumbs" />
       <div className="top-bar__tools">
+        {lead}
         {/* No tooltip: the button already shows its name and keys; a tip below it only
             covered the page's toolbar. The second key ("/") stays in aria-keyshortcuts. */}
         <button

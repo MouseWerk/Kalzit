@@ -33,7 +33,7 @@
   "features/admin/org/MembersPage.tsx": 4,
   "features/admin/org/RoleEditorPage.tsx": 8,
   "features/admin/org/ServiceAccountsPage.tsx": 12,
-  "features/admin/org/TeamPage.tsx": 7,
+  "features/admin/org/TeamPage.tsx": 1,
   "features/admin/org/TeamsPage.tsx": 2,
   "features/admin/server/OrgsPage.tsx": 3,
   "features/admin/server/UpdatesPage.tsx": 7,

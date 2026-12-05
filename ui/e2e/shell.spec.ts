@@ -47,7 +47,10 @@ test("/ opens the search, and the workspace card opens the organization menu", a
   const card = page.locator("button.org-switcher");
   await card.click();
   const menu = page.getByRole("menu", { name: t("shell.org.menu") });
-  await expect(menu.getByRole("menuitem", { name: t("shell.org.settings") })).toBeFocused();
+  // Focus starts on the first entry. A server admin's menu starts with the organizations ("All
+  // organizations…", board Access084 frame 6); the organization's own links follow.
+  await expect(menu.getByRole("menuitem", { name: t("shell.org.allSearch") })).toBeFocused();
+  await expect(menu.getByRole("menuitem", { name: t("shell.org.settings") })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(card).toBeFocused();

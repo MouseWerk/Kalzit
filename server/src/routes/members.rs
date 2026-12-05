@@ -343,6 +343,10 @@ async fn add(
     audit(&mut tx, &actor, Some(&ctx.org_id), "member.added", ("user", &user_id), summary).await?;
     let member = load(&mut *tx, &ctx.org_id, &user_id).await?;
     crate::db::commit(tx).await?;
+    // A server admin decided for the person, so the person is told (board Access084, D4).
+    if by_server_admin && user_id != ctx.user.id {
+        crate::mail::notify_added_by_server_admin(&state, &ctx.user.id, &user_id, &ctx.org_id, &role.key);
+    }
     Ok((StatusCode::CREATED, Json(complete(&state, &ctx.org_id, member).await?)))
 }
 

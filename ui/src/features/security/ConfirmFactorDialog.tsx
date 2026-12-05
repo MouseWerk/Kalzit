@@ -155,7 +155,12 @@ export function useConfirmedCalls() {
     try {
       return await call();
     } catch (error) {
-      if (!isApiError(error, "confirmation_required")) {
+      // A server admin acting in an organization without a membership confirms once per
+      // session (`server_admin_confirm_required`), the same dialog.
+      if (
+        !isApiError(error, "confirmation_required") &&
+        !isApiError(error, "server_admin_confirm_required")
+      ) {
         throw error;
       }
       return new Promise<T>((resolve, reject) => {

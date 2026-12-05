@@ -108,6 +108,12 @@ const usersRoute = createRoute({
   component: lazyRouteComponent(() => import("./server/UsersPage"), "UsersPage"),
 });
 
+const userRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "/server/users/$userId",
+  component: lazyRouteComponent(() => import("./server/UserPage"), "UserRoutePage"),
+});
+
 const orgsRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/server/organizations",
@@ -150,7 +156,30 @@ const serverAuditRoute = createRoute({
   component: lazyRouteComponent(() => import("./server/ServerAuditPage"), "ServerAuditPage"),
 });
 
+// Members and Teams to read, outside the administration (board Access084, D6): for editors and
+// viewers. Who manages them is sent on to the administration's pages.
+const membersReadRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/members",
+  component: lazyRouteComponent(() => import("./org/ReadPages"), "MembersReadPage"),
+});
+
+const teamsReadRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/teams",
+  component: lazyRouteComponent(() => import("./org/ReadPages"), "TeamsReadPage"),
+});
+
+const teamReadRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/teams/$teamId",
+  component: lazyRouteComponent(() => import("./org/ReadPages"), "TeamReadRoutePage"),
+});
+
 export const adminRoutes = [
+  membersReadRoute,
+  teamsReadRoute,
+  teamReadRoute,
   adminRoute.addChildren([
     overviewRoute,
     membersRoute,
@@ -165,6 +194,7 @@ export const adminRoutes = [
     provisioningRoute,
     usageRoute,
     usersRoute,
+    userRoute,
     orgsRoute,
     serverSettingsRoute,
     updatesRoute,

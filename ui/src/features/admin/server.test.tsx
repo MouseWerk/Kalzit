@@ -115,19 +115,24 @@ describe("server users", () => {
     const { user, admin } = await openAdmin("/admin/server/users", {
       isServerAdmin: true,
       setup: (state) => {
-        // Another server admin exists; Ada is still the only owner of the organization.
+        // Another server admin exists; Grace is the only owner of the organization. Locking
+        // oneself is refused on its own (RG-13), so the test locks someone else.
         Object.assign(state.users[1] ?? {}, { isServerAdmin: true });
+        for (const member of state.members) {
+          member.role =
+            member.userId === "u2" ? "owner" : member.role === "owner" ? "admin" : member.role;
+        }
       },
     });
     const list = await usersList();
-    await user.click(within(list).getByRole("checkbox", { name: "Ada Lovelace is locked" }));
+    await user.click(within(list).getByRole("checkbox", { name: "Grace Hopper is locked" }));
     await user.click(screen.getByRole("button", { name: "Lock" }));
     expect(
       await within(screen.getByRole("dialog")).findByText(
         /cannot be locked: it is the last server admin, or the last owner of an organization/,
       ),
     ).toBeTruthy();
-    expect(admin.users[0]?.disabled).toBe(false);
+    expect(admin.users[1]?.disabled).toBe(false);
   });
 
   it("creates a user, checking fields first and showing the server's answer at the field", async () => {

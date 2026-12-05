@@ -2043,4 +2043,23 @@
   .nav-link[aria-current="page"] .rail-pin {
     color: var(--text);
   }
+
+  /*
+   * Server-admin reach (board Access084, D14): a calm band under the top bar in the well fill,
+   * no accent and no bar on the left; folded, a quiet field in the top bar opens it again.
+   */
+  .server-admin-band {
+    margin-block-start: var(--space-3);
+  }
+
+  .server-admin-band__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+  }
+
+  .server-admin-field {
+    color: var(--text-muted);
+  }
 }
