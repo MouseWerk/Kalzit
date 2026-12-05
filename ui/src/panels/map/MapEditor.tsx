@@ -19,6 +19,7 @@ import {
   POINT_SIZE,
 } from "./options";
 import "./map.css";
+import { Button } from "../../components/Button";
 
 /** Results a layer can be set to read, besides all of them. */
 const RESULT_CHOICES = 4;
@@ -60,24 +61,14 @@ export function MapEditor({ options, onChange }: PanelEditorProps<MapOptions>) {
           />
         ))}
         <div className="map-editor__add">
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            disabled={full}
-            onClick={() => add("points")}
-          >
+          <Button size="small" disabled={full} onClick={() => add("points")}>
             <Icon name="plus" />
             {t("map.editor.addPoints")}
-          </button>
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            disabled={full}
-            onClick={() => add("areas")}
-          >
+          </Button>
+          <Button size="small" disabled={full} onClick={() => add("areas")}>
             <Icon name="plus" />
             {t("map.editor.addAreas")}
-          </button>
+          </Button>
         </div>
         {full ? <p className="field__hint">{t("map.editor.layersFull")}</p> : null}
       </section>
@@ -165,30 +156,20 @@ function LayerEditor({
     <fieldset className="map-editor__layer">
       <legend className="map-editor__layer-name">{name}</legend>
       <div className="map-editor__layer-tools">
-        <button
-          type="button"
-          className="button button--ghost button--small"
-          disabled={index === 0}
-          onClick={() => onMove(-1)}
-        >
+        <Button variant="ghost" size="small" disabled={index === 0} onClick={() => onMove(-1)}>
           {t("map.editor.up")}
-        </button>
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        </Button>
+        <Button
+          variant="ghost"
+          size="small"
           disabled={index === count - 1}
           onClick={() => onMove(1)}
         >
           {t("map.editor.down")}
-        </button>
-        <button
-          type="button"
-          className="button button--ghost button--small"
-          disabled={count === 1}
-          onClick={onRemove}
-        >
+        </Button>
+        <Button variant="ghost" size="small" disabled={count === 1} onClick={onRemove}>
           {t("map.editor.remove")}
-        </button>
+        </Button>
       </div>
       <SelectField<LayerKind>
         label={t("map.editor.kind")}
@@ -341,9 +322,9 @@ function LayerEditor({
                 <span className="map-editor__alias">
                   {from} → {code}
                 </span>
-                <button
-                  type="button"
-                  className="button button--ghost button--small"
+                <Button
+                  variant="ghost"
+                  size="small"
                   aria-label={t("map.editor.aliasRemove", { from, code })}
                   title={t("map.editor.aliasRemove", { from, code })}
                   onClick={() => {
@@ -353,7 +334,7 @@ function LayerEditor({
                   }}
                 >
                   <Icon name="close" />
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

@@ -29,6 +29,8 @@ import { patternStatus, usePatternEngine } from "./pattern";
 import { toneLabel } from "./toneLabel";
 import { CUSTOM_PREFIX, isKnownUnit, UNIT_GROUPS, UNITS } from "./units";
 import "../viz.css";
+import { Button } from "../../components/Button";
+import { Hint } from "../../components/Hint";
 import { Select } from "../../components/Select";
 
 /*
@@ -210,13 +212,9 @@ function ThresholdsEditor({
   const { t } = useI18n();
   if (value === undefined) {
     return (
-      <button
-        type="button"
-        className="button button--secondary button--small"
-        onClick={() => onChange(DEFAULT_THRESHOLDS)}
-      >
+      <Button size="small" onClick={() => onChange(DEFAULT_THRESHOLDS)}>
         {t("panels.thresholds.add")}
-      </button>
+      </Button>
     );
   }
   const steps = value.steps;
@@ -243,7 +241,7 @@ function ThresholdsEditor({
           // biome-ignore lint/suspicious/noArrayIndexKey: steps are edited in place
           <li key={`${index}-${steps.length}`} className="viz-editor__row">
             {index === 0 ? (
-              <p className="field__hint">{t("panels.thresholds.base")}</p>
+              <Hint>{t("panels.thresholds.base")}</Hint>
             ) : (
               <NumberField
                 label={t("panels.thresholds.from")}
@@ -270,21 +268,20 @@ function ThresholdsEditor({
               }}
             />
             {index === 0 ? null : (
-              <button
-                type="button"
-                className="button button--ghost button--small"
+              <Button
+                variant="ghost"
+                size="small"
                 onClick={() => onChange({ ...value, steps: steps.filter((_, i) => i !== index) })}
               >
                 {t("panels.remove")}
-              </button>
+              </Button>
             )}
           </li>
         ))}
       </ol>
       <div className="toolbar">
-        <button
-          type="button"
-          className="button button--secondary button--small"
+        <Button
+          size="small"
           disabled={steps.length >= LIMITS.thresholdSteps}
           onClick={() => {
             const last = steps.at(-1)?.value ?? 0;
@@ -292,14 +289,10 @@ function ThresholdsEditor({
           }}
         >
           {t("panels.thresholds.addStep")}
-        </button>
-        <button
-          type="button"
-          className="button button--ghost button--small"
-          onClick={() => onChange(undefined)}
-        >
+        </Button>
+        <Button variant="ghost" size="small" onClick={() => onChange(undefined)}>
           {t("panels.thresholds.clear")}
-        </button>
+        </Button>
       </div>
       {display === undefined ? null : (
         <SelectField
@@ -381,7 +374,7 @@ function MappingEditor({
               {t("panels.invalidPattern")}
             </p>
           ) : status === "checking" ? (
-            <p className="field__hint">{t("panels.checkingPattern")}</p>
+            <Hint>{t("panels.checkingPattern")}</Hint>
           ) : null}
         </>
       ) : null}
@@ -403,9 +396,9 @@ function MappingEditor({
           onChange(tone === undefined ? rest : { ...rest, tone });
         }}
       />
-      <button type="button" className="button button--ghost button--small" onClick={onRemove}>
+      <Button variant="ghost" size="small" onClick={onRemove}>
         {t("panels.remove")}
-      </button>
+      </Button>
     </li>
   );
 }
@@ -511,7 +504,7 @@ function OptionsFields({
       ) : null}
       {groups.includes("mappings") ? (
         <Section title={t("panels.section.mappings")}>
-          <p className="field__hint">{t("panels.mappings.hint")}</p>
+          <Hint>{t("panels.mappings.hint")}</Hint>
           <ol className="viz-editor__list">
             {mappings.map((mapping, index) => (
               <MappingEditor
@@ -536,14 +529,13 @@ function OptionsFields({
               />
             ))}
           </ol>
-          <button
-            type="button"
-            className="button button--secondary button--small"
+          <Button
+            size="small"
             disabled={mappings.length >= LIMITS.mappings}
             onClick={() => onChange({ ...options, mappings: [...mappings, newMapping("value")] })}
           >
             {t("panels.mappings.add")}
-          </button>
+          </Button>
         </Section>
       ) : null}
       {groups.includes("color") || (groups.includes("colors") && !colorsAbove) ? (
@@ -649,7 +641,7 @@ function OverrideEditor({
           {t("panels.invalidPattern")}
         </p>
       ) : status === "checking" ? (
-        <p className="field__hint">{t("panels.checkingPattern")}</p>
+        <Hint>{t("panels.checkingPattern")}</Hint>
       ) : null}
       <OptionsFields
         options={setOptions(override.properties)}
@@ -671,9 +663,9 @@ function OverrideEditor({
                 {t(`panels.option.${key}`)}
                 {override.properties[key] === null ? ` (${t("panels.overrides.cleared")})` : ""}
               </span>
-              <button
-                type="button"
-                className="button button--ghost button--small"
+              <Button
+                variant="ghost"
+                size="small"
                 aria-label={t("panels.overrides.resetNamed", { option: t(`panels.option.${key}`) })}
                 onClick={() => {
                   const properties = { ...override.properties };
@@ -682,7 +674,7 @@ function OverrideEditor({
                 }}
               >
                 {t("panels.overrides.reset")}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -703,9 +695,9 @@ function OverrideEditor({
           }
         }}
       />
-      <button type="button" className="button button--ghost button--small" onClick={onRemove}>
+      <Button variant="ghost" size="small" onClick={onRemove}>
         {t("panels.overrides.remove")}
-      </button>
+      </Button>
     </li>
   );
 }
@@ -756,7 +748,7 @@ export function FieldConfigEditor({
       />
       {groups.includes("overrides") ? (
         <Section title={t("panels.section.overrides")} overrides>
-          <p className="field__hint">{t("panels.overrides.hint")}</p>
+          <Hint>{t("panels.overrides.hint")}</Hint>
           <ol className="viz-editor__list">
             {overrides.map((override, index) => (
               <OverrideEditor
@@ -776,9 +768,8 @@ export function FieldConfigEditor({
               />
             ))}
           </ol>
-          <button
-            type="button"
-            className="button button--secondary button--small"
+          <Button
+            size="small"
             disabled={overrides.length >= LIMITS.overrides}
             onClick={() =>
               onChange({
@@ -788,7 +779,7 @@ export function FieldConfigEditor({
             }
           >
             {t("panels.overrides.add")}
-          </button>
+          </Button>
         </Section>
       ) : null}
     </div>

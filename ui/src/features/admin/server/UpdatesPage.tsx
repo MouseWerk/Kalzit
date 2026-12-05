@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { type DragEvent, useId, useRef, useState } from "react";
 import { Badge } from "../../../components/Badge";
 import { Button, buttonClass } from "../../../components/Button";
+import { Checkbox } from "../../../components/Checkbox";
 import { Field, Input } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
 import { type Language, type MessageKey, type Translate, useI18n } from "../../../i18n/i18n";
@@ -1378,15 +1379,13 @@ function ConfirmDialog({
             })}
           </p>
           {needsAck ? (
-            <label className="updates-ack" htmlFor={ackId}>
-              <input
-                id={ackId}
-                type="checkbox"
-                checked={acknowledged}
-                onChange={(event) => setAcknowledged(event.target.checked)}
-              />
-              {t("admin.updates.confirm.postgres")}
-            </label>
+            <Checkbox
+              id={ackId}
+              label={t("admin.updates.confirm.postgres")}
+              className="updates-ack"
+              checked={acknowledged}
+              onChange={(event) => setAcknowledged(event.target.checked)}
+            />
           ) : null}
         </>
       ) : (

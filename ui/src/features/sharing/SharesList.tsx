@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
+import { Hint } from "../../components/Hint";
 import { Select } from "../../components/Select";
 import { ToolbarMenu } from "../../components/ToolbarMenu";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
@@ -147,7 +148,6 @@ export function SharesList({
             ))}
           </Select>
         ) : null}
-        <span className="share-filters__note">{t("sharing.list.kept")}</span>
       </div>
       <div className="admin-table-card share-table-card">
         <table className="admin-table share-table">
@@ -297,6 +297,8 @@ export function SharesList({
           </p>
         ) : null}
       </div>
+      {/* Under the table it explains, never alone on a second line of the filters. */}
+      <Hint>{t("sharing.list.kept")}</Hint>
       {managing?.what === "revoke" ? (
         <RevokeDialog share={managing.share} onClose={() => setManaging(null)} />
       ) : null}

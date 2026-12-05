@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, Fragment, type ReactNode, useDeferredValue, useId, useState } from "react";
 import { Button } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
 import { type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { showToast } from "../../lib/toasts";
@@ -632,14 +633,12 @@ function Browse({
               ))}
             </Fragment>
           ))}
-          <label className="plugin-check catalog-nav__trusted">
-            <input
-              type="checkbox"
-              checked={trustedOnly}
-              onChange={(event) => setTrustedOnly(event.currentTarget.checked)}
-            />
-            <span>{t("plugins.catalog.trustedOnly")}</span>
-          </label>
+          <Checkbox
+            label={t("plugins.catalog.trustedOnly")}
+            className="catalog-nav__trusted"
+            checked={trustedOnly}
+            onChange={(event) => setTrustedOnly(event.currentTarget.checked)}
+          />
         </nav>
         <div className="catalog-results">
           <label className="catalog-search">

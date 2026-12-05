@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react";
 import type { FieldSchema } from "../../api/generated/shapes";
+import { Checkbox } from "../../components/Checkbox";
 import { typeLabel } from "../../documents/labels";
 import { outliersOf, schemaOf } from "../../documents/schema";
 import { SetPicker } from "../../documents/shared";
@@ -9,6 +10,8 @@ import { useStyleVars } from "../styleVars";
 import type { PanelEditorProps, PanelPlugin, PanelProps } from "../types";
 import { useElementSize } from "../useElementSize";
 import "../../documents/documents.css";
+import { Input } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { SchemaPreview } from "../picker/previews";
 
 export type SchemaOptions = Record<string, never>;
@@ -113,23 +116,19 @@ function SchemaPanel({ documents = [], title }: PanelProps<SchemaOptions>) {
         <SetPicker count={documents.length} index={position} onChange={setIndex} />
         <div className="preference">
           <label htmlFor={searchId}>{t("documents.schema.search")}</label>
-          <input
+          <Input
             id={searchId}
-            className="input"
             type="search"
             value={search}
             onChange={(event) => setSearch(event.currentTarget.value)}
           />
         </div>
-        <label className="checkbox" htmlFor={onlyId}>
-          <input
-            id={onlyId}
-            type="checkbox"
-            checked={onlyOutliers}
-            onChange={(event) => setOnlyOutliers(event.currentTarget.checked)}
-          />
-          {t("documents.schema.onlyOutliers")}
-        </label>
+        <Checkbox
+          id={onlyId}
+          label={t("documents.schema.onlyOutliers")}
+          checked={onlyOutliers}
+          onChange={(event) => setOnlyOutliers(event.currentTarget.checked)}
+        />
         <p className="doc-panel__summary">
           {t("documents.schema.summary", {
             paths: number.format(schema.length),
@@ -186,7 +185,7 @@ function SchemaPanel({ documents = [], title }: PanelProps<SchemaOptions>) {
 
 function SchemaEditor(_: PanelEditorProps<SchemaOptions>) {
   const { t } = useI18n();
-  return <p className="field__hint">{t("documents.panels.schemaHint")}</p>;
+  return <Hint>{t("documents.panels.schemaHint")}</Hint>;
 }
 
 export const schemaPanel: PanelPlugin<SchemaOptions> = {

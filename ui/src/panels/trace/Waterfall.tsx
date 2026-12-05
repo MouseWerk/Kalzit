@@ -17,6 +17,7 @@ import { type SpanActions, SpanDetail } from "./SpanDetail";
 import { clockTime } from "./TraceList";
 import { cssVars } from "./vars";
 import "./trace.css";
+import { Button } from "../../components/Button";
 
 type Show = "all" | "errors" | "critical";
 
@@ -280,30 +281,26 @@ export function Waterfall({
         </div>
         <span className="trace__spacer" />
         {zoom.from > 0 || zoom.to < 1 ? (
-          <button
-            type="button"
-            className="button button--ghost button--small"
-            onClick={() => setZoom({ from: 0, to: 1 })}
-          >
+          <Button variant="ghost" size="small" onClick={() => setZoom({ from: 0, to: 1 })}>
             {t("traces.zoomOut")}
-          </button>
+          </Button>
         ) : null}
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        <Button
+          variant="ghost"
+          size="small"
           disabled={closed.size === 0}
           onClick={() => setClosed(new Set())}
         >
           {t("traces.expand")}
-        </button>
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        </Button>
+        <Button
+          variant="ghost"
+          size="small"
           disabled={parents.length === 0 || closed.size === parents.length}
           onClick={() => setClosed(new Set(parents.map((row) => row.span.spanId)))}
         >
           {t("traces.collapse")}
-        </button>
+        </Button>
       </div>
       <div className="trace-body">
         <div className="trace-main">

@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { Button } from "../../../components/Button";
+import { Checkbox } from "../../../components/Checkbox";
 import { Input, NativeSelect } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
 import { type Translate, useI18n } from "../../../i18n/i18n";
@@ -1531,14 +1532,12 @@ function SourceMenu({
                 <li key={sourceKey(source)}>
                   <span className="graph-timebar__setup-name">{sourceName(t, source)}</span>
                   {source.until === undefined ? (
-                    <label className="graph-timebar__setup-changed">
-                      <input
-                        type="checkbox"
-                        checked={source.changed === true}
-                        onChange={() => onChanged(index)}
-                      />
-                      {t("graphCanvas.time.asChange")}
-                    </label>
+                    <Checkbox
+                      label={t("graphCanvas.time.asChange")}
+                      className="graph-timebar__setup-changed"
+                      checked={source.changed === true}
+                      onChange={() => onChanged(index)}
+                    />
                   ) : null}
                   <Button
                     variant="ghost"
@@ -1838,9 +1837,8 @@ function ExactRange({
       ) : null}
       {canFollow ? (
         <p className="graph-filterbar__keep">
-          <input
+          <Checkbox
             id={followId}
-            type="checkbox"
             checked={following}
             aria-describedby={followHint}
             onChange={(event) => onFollow(event.target.checked)}

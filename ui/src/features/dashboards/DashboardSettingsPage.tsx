@@ -58,6 +58,7 @@ import { AllOptionEditor, QueryVariableOptions, VariablePreview } from "./Variab
 import { initialVariables } from "./Variables";
 import "./dashboards.css";
 import "./dashboardTools.css";
+import { Checkbox } from "../../components/Checkbox";
 import { Select } from "../../components/Select";
 
 // The history is its own page as well; it loads only when its section opens.
@@ -1088,49 +1089,40 @@ function VariableEditor({
         <SwitchVariableForm variable={variable} onChange={onChange} />
       ) : null}
       {variable.type === "custom" || variable.type === "query" ? (
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={variable.multi === true}
-            onChange={(event) => {
-              const multi = event.currentTarget.checked;
-              onChange({
-                multi,
-                current: opensAll
-                  ? multi
-                    ? [ALL_VALUE]
-                    : ALL_VALUE
-                  : multi
-                    ? currentValues(variable)
-                    : (currentValue(variable) ?? ""),
-              });
-            }}
-          />
-          {t("dashboardTools.variables.multi")}
-        </label>
+        <Checkbox
+          checked={variable.multi === true}
+          onChange={(event) => {
+            const multi = event.currentTarget.checked;
+            onChange({
+              multi,
+              current: opensAll
+                ? multi
+                  ? [ALL_VALUE]
+                  : ALL_VALUE
+                : multi
+                  ? currentValues(variable)
+                  : (currentValue(variable) ?? ""),
+            });
+          }}
+          label={t("dashboardTools.variables.multi")}
+        />
       ) : null}
       {variable.type === "custom" || variable.type === "query" ? (
         <>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={variable.allowCustom === true}
-              onChange={(event) => onChange({ allowCustom: event.currentTarget.checked })}
-            />
-            {t("dashboards.variables.allowCustom")}
-          </label>
+          <Checkbox
+            checked={variable.allowCustom === true}
+            onChange={(event) => onChange({ allowCustom: event.currentTarget.checked })}
+            label={t("dashboards.variables.allowCustom")}
+          />
           <AllOptionEditor variable={variable} onChange={onChange} />
         </>
       ) : null}
       {(variable.type === "custom" || variable.type === "query") && variable.multi === true ? (
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={variable.allByDefault === true}
-            onChange={(event) => onChange({ allByDefault: event.currentTarget.checked })}
-          />
-          {t("dashboardTools.variables.allByDefault")}
-        </label>
+        <Checkbox
+          checked={variable.allByDefault === true}
+          onChange={(event) => onChange({ allByDefault: event.currentTarget.checked })}
+          label={t("dashboardTools.variables.allByDefault")}
+        />
       ) : null}
       {variable.type === "constant" ? (
         <TextField

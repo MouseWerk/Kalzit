@@ -31,6 +31,8 @@ import { templateGraph } from "../datasources/editors/GsqlQueryEditor";
 import { familyOf, queryText } from "../datasources/queryKinds";
 import "../../help/help.css";
 import "./explore.css";
+import { Button, buttonClass } from "../../components/Button";
+import { Field, Input } from "../../components/Field";
 import { Select } from "../../components/Select";
 
 /**
@@ -148,22 +150,15 @@ export function ExploreStart({
       lead={t(guide.holds)}
       picker={
         guide.pick === null || choices.length === 0 ? null : (
-          <div className="field explore-guide__pick">
-            <label className="field__label" htmlFor={pickId}>
-              {t(guide.pick.label)}
-            </label>
-            <Select
-              id={pickId}
-              value={context.object?.name ?? ""}
-              onChange={(next) => state.pick(next)}
-            >
+          <Field label={t(guide.pick.label)} id={pickId} className="explore-guide__pick">
+            <Select value={context.object?.name ?? ""} onChange={(next) => state.pick(next)}>
               {choices.map((object) => (
                 <option key={`${object.schema ?? ""}.${object.name}`} value={object.name}>
                   {objectLabel(object)}
                 </option>
               ))}
             </Select>
-          </div>
+          </Field>
         )
       }
       actions={actions}
@@ -177,32 +172,28 @@ export function ExploreStart({
       footer={
         <>
           {guide.steps && first !== undefined && firstValue !== undefined ? (
-            <button
-              type="button"
-              className="button button--ghost button--small"
-              onClick={() => onUse(firstValue, { steps: true })}
-            >
+            <Button variant="ghost" size="small" onClick={() => onUse(firstValue, { steps: true })}>
               <Icon name="rows" />
               {t("explore.guide.noCode")}
-            </button>
+            </Button>
           ) : null}
           {family === "plugin" || family === "file" || family === "http" ? null : (
-            <button
-              type="button"
-              className="button button--ghost button--small"
+            <Button
+              variant="ghost"
+              size="small"
               onClick={onCheatSheet}
               aria-keyshortcuts={shortcutAria("explore.helpPanel")}
               title={t("help.panel.shortcut", { keys: shortcutText("explore.helpPanel") })}
             >
               <Icon name="code" />
               {t("explore.guide.openCheatSheet")}
-            </button>
+            </Button>
           )}
           <AiGate feature="chat">
             <Link
               to="/ask"
               search={{ source: source.id }}
-              className="button button--ghost button--small"
+              className={buttonClass({ variant: "ghost", size: "small" })}
             >
               <Icon name="ask" />
               {t("explore.guide.ask")}
@@ -246,19 +237,14 @@ export function SchemaList({
       <h2 className="explore-schema__title" id={headingId}>
         {t("explore.schema.title")}
       </h2>
-      <div className="field">
-        <label className="field__label" htmlFor={searchId}>
-          {t("explore.schema.search")}
-        </label>
-        <input
-          id={searchId}
+      <Field label={t("explore.schema.search")} id={searchId}>
+        <Input
           ref={searchRef}
-          className="input"
           type="search"
           value={search}
           onChange={(event) => setSearch(event.currentTarget.value)}
         />
-      </div>
+      </Field>
       <ul className="explore-schema__list">
         {shown.map((object) => {
           const label = objectLabel(object);
@@ -295,16 +281,16 @@ export function SchemaList({
               {actions.length === 0 ? null : (
                 <div className="explore-schema__actions">
                   {actions.map(({ action, value }) => (
-                    <button
+                    <Button
+                      variant="ghost"
+                      size="small"
                       key={action}
-                      type="button"
-                      className="button button--ghost button--small"
                       onClick={() => onUse(value)}
                       aria-label={t(`explore.schema.${action}Named`, { name: label })}
                       title={codeOf(value)}
                     >
                       {t(`explore.schema.${action}` as `explore.schema.${ObjectAction}`)}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               )}
@@ -387,22 +373,14 @@ export function ErrorHelp({
       <p className="help-hint__text">{t(hint.text, hint.params)}</p>
       <div className="help-hint__actions">
         {topic === undefined || onCheatSheet === undefined ? null : (
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            onClick={() => onCheatSheet(topic)}
-          >
+          <Button size="small" onClick={() => onCheatSheet(topic)}>
             {t("explore.hint.cheatSheet")}
-          </button>
+          </Button>
         )}
         {hint.schema === true && onSchema !== undefined ? (
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            onClick={onSchema}
-          >
+          <Button size="small" onClick={onSchema}>
             {t("explore.hint.schema")}
-          </button>
+          </Button>
         ) : null}
       </div>
     </div>
@@ -435,13 +413,9 @@ export function StepsQuery({
   return (
     <div className="explore-steps-query">
       <ShowQuery code={folded.sql} label={t("explore.guide.stepsQuery")} />
-      <button
-        type="button"
-        className="button button--secondary button--small"
-        onClick={() => onTakeOver({ sql: folded.sql }, folded.stepId)}
-      >
+      <Button size="small" onClick={() => onTakeOver({ sql: folded.sql }, folded.stepId)}>
         {t("explore.guide.takeOver")}
-      </button>
+      </Button>
     </div>
   );
 }

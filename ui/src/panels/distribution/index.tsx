@@ -17,6 +17,9 @@ import { EmptyPanel } from "../shared";
 import { useStyleVars } from "../styleVars";
 import type { PanelEditorProps, PanelPlugin, PanelProps } from "../types";
 import "../../documents/documents.css";
+import { Button } from "../../components/Button";
+import { Input } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { Select } from "../../components/Select";
 import { OptionField } from "../optionFilter";
 import { DistributionPreview } from "../picker/previews";
@@ -204,9 +207,9 @@ function DistributionPanel({
                 message: errorMessage(t, whole.error),
               })}
             </span>
-            <button type="button" className="button button--ghost button--small" onClick={retry}>
+            <Button variant="ghost" size="small" onClick={retry}>
               {t("common.retry")}
-            </button>
+            </Button>
           </p>
         ) : null}
         <dl className="dist__stats">
@@ -280,9 +283,9 @@ function DistributionPanel({
               pathFilterable &&
               entry.truncated !== true &&
               filterable(entry.value) ? (
-                <button
-                  type="button"
-                  className="button button--ghost button--small"
+                <Button
+                  variant="ghost"
+                  size="small"
                   aria-label={t("documents.distribution.filterValue", {
                     value: valueSummary(t, entry.value, language),
                   })}
@@ -291,7 +294,7 @@ function DistributionPanel({
                   }
                 >
                   {t("documents.tree.filter")}
-                </button>
+                </Button>
               ) : null}
             </li>
           ))}
@@ -310,12 +313,10 @@ function DistributionEditor({ options, onChange }: PanelEditorProps<Distribution
       <label className="field__label" htmlFor={id}>
         {t("documents.distribution.path")}
       </label>
-      <p className="field__hint" id={hintId}>
-        {t("documents.distribution.pathHint")}
-      </p>
-      <input
+      <Hint id={hintId}>{t("documents.distribution.pathHint")}</Hint>
+      <Input
         id={id}
-        className="input input--mono"
+        mono
         value={options.path}
         maxLength={MAX_PATH_CHARS}
         aria-describedby={hintId}

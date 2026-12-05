@@ -1,3 +1,5 @@
+import { Button } from "../components/Button";
+import { Hint } from "../components/Hint";
 import { useI18n } from "../i18n/i18n";
 import {
   type AlgoStepKind,
@@ -49,26 +51,22 @@ export function AlgoOutcome({ step, outcome, onServer, onFilterBefore, onUse }: 
   return (
     <div className="algo-outcome">
       {sentence === null ? null : <p className="algo-outcome__sentence">{sentence}</p>}
-      {reason === null ? null : <p className="field__hint">{reason}</p>}
+      {reason === null ? null : <Hint>{reason}</Hint>}
       {variant?.varies === true && outcome?.ranIn === "database" ? (
-        <p className="field__hint">{t("graphSteps.algo.varies")}</p>
+        <Hint>{t("graphSteps.algo.varies")}</Hint>
       ) : null}
       {error === "steps.algorithm_answer" ? (
-        <button type="button" className="button button--secondary button--small" onClick={onServer}>
+        <Button size="small" onClick={onServer}>
           {t("graphSteps.algo.computeOnServer")}
-        </button>
+        </Button>
       ) : null}
       {error !== undefined && SMALLER_HELPS.has(error) ? (
         <>
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            onClick={onFilterBefore}
-          >
+          <Button size="small" onClick={onFilterBefore}>
             {t("graphSteps.algo.filterBefore")}
-          </button>
+          </Button>
           {error === "steps.algorithm_too_large" ? (
-            <p className="field__hint">{t("graphSteps.algo.limitAdmin")}</p>
+            <Hint>{t("graphSteps.algo.limitAdmin")}</Hint>
           ) : null}
         </>
       ) : null}
@@ -76,30 +74,18 @@ export function AlgoOutcome({ step, outcome, onServer, onFilterBefore, onUse }: 
         <div className="algo-outcome__uses">
           {algoPropertyIsScore(step) ? (
             <>
-              <button
-                type="button"
-                className="button button--ghost button--small"
-                onClick={() => onUse("size", property)}
-              >
+              <Button variant="ghost" size="small" onClick={() => onUse("size", property)}>
                 {t("graphSteps.algo.useSize")}
-              </button>
-              <button
-                type="button"
-                className="button button--ghost button--small"
-                onClick={() => onUse("color", property)}
-              >
+              </Button>
+              <Button variant="ghost" size="small" onClick={() => onUse("color", property)}>
                 {t("graphSteps.algo.useColor")}
-              </button>
+              </Button>
             </>
           ) : null}
           {algoPropertyIsGroup(step) ? (
-            <button
-              type="button"
-              className="button button--ghost button--small"
-              onClick={() => onUse("groups", property)}
-            >
+            <Button variant="ghost" size="small" onClick={() => onUse("groups", property)}>
               {t("graphSteps.algo.useGroups")}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}

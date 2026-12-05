@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
 import { useCurrentOrg } from "../../org/useOrg";
@@ -63,17 +64,22 @@ export function RulePreview({
       <section className="alert-card alert-pad alert-preview">
         <header className="alert-preview__head">
           <h2 className="alert-step__title">{t("alerting.preview.title")}</h2>
-          <button
-            type="button"
-            className="button button--secondary button--small"
+        </header>
+        {/*
+         * The card's own action opens its body on the left, so it never stands right under the
+         * page's Cancel and Save in the title row.
+         */}
+        <div>
+          <Button
+            size="small"
+            icon="refresh"
             aria-disabled={!canRun || run.isPending || undefined}
             aria-busy={run.isPending || undefined}
             onClick={() => canRun && !run.isPending && run.mutate()}
           >
-            <Icon name="refresh" />
             {t("alerting.preview.run")}
-          </button>
-        </header>
+          </Button>
+        </div>
         <div aria-live="polite">
           {run.isPending ? <p className="loading">{t("alerting.preview.running")}</p> : null}
           {run.isError ? (

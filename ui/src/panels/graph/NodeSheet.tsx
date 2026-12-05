@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Button } from "../../components/Button";
 import { useI18n } from "../../i18n/i18n";
 import { Keys, KeysInText, keysSlot } from "../../shortcuts/Keys";
 import { shortcutProps } from "../../shortcuts/registry";
@@ -119,13 +120,9 @@ export function NodeSheet({
                 {t("graph.cluster.members", { count: number.format(node.members) })}
               </p>
               <div className="graph__actions">
-                <button
-                  type="button"
-                  className="button button--secondary button--small"
-                  onClick={() => actions.open(primary as number)}
-                >
+                <Button size="small" onClick={() => actions.open(primary as number)}>
                   {t("graph.cluster.open")}
-                </button>
+                </Button>
               </div>
             </>
           ) : (
@@ -207,33 +204,25 @@ export function NodeSheet({
               {moreText === null ? null : <p className="graph__note">{moreText}</p>}
               <div className="graph__actions">
                 {expandText === null || actions.expand === null ? null : (
-                  <button
-                    type="button"
-                    className="button button--secondary button--small"
-                    onClick={() => actions.expand?.(primary as number)}
-                  >
+                  <Button size="small" onClick={() => actions.expand?.(primary as number)}>
                     {expandText}
-                  </button>
+                  </Button>
                 )}
                 {variable === null || actions.setVariable === null ? null : (
-                  <button
-                    type="button"
-                    className="button button--secondary button--small"
-                    onClick={() => actions.setVariable?.(primary as number)}
-                  >
+                  <Button size="small" onClick={() => actions.setVariable?.(primary as number)}>
                     {t("graph.variable.set", { name: variable })}
-                  </button>
+                  </Button>
                 )}
-                <button
-                  type="button"
-                  className="button button--ghost button--small"
+                <Button
+                  variant="ghost"
+                  size="small"
                   aria-pressed={pinned.has(data.id)}
                   {...shortcutProps("graph.pin")}
                   onClick={() => actions.togglePin(data.id)}
                 >
                   {pinned.has(data.id) ? t("graph.pin.remove") : t("graph.pin.add")}{" "}
                   <Keys id="graph.pin" />
-                </button>
+                </Button>
               </div>
             </>
           )}
@@ -264,14 +253,14 @@ export function NodeSheet({
                     {id !== undefined && pinned.has(id) ? (
                       <span className="graph-sheet__muted">{t("graph.pin.pinned")}</span>
                     ) : null}
-                    <button
-                      type="button"
-                      className="button button--ghost button--small"
+                    <Button
+                      variant="ghost"
+                      size="small"
                       aria-label={t("graph.selection.removeNamed", { name: entry.caption })}
                       onClick={() => actions.deselect(index)}
                     >
                       {t("graph.selection.remove")}
-                    </button>
+                    </Button>
                   </li>
                 );
               })}
@@ -289,35 +278,27 @@ export function NodeSheet({
             </p>
           ) : null}
           <div className="graph__actions">
-            <button
-              type="button"
-              className="button button--ghost button--small"
+            <Button
+              variant="ghost"
+              size="small"
               aria-pressed={only}
               {...shortcutProps("graph.only")}
               onClick={actions.toggleOnly}
             >
               {t("graph.selection.only")} <Keys id="graph.only" />
-            </button>
+            </Button>
             {variable === null || actions.setValues === null ? null : (
-              <button
-                type="button"
-                className="button button--secondary button--small"
-                onClick={actions.setValues}
-              >
+              <Button size="small" onClick={actions.setValues}>
                 {t("graph.variable.setMany", {
                   name: variable,
                   count: number.format(values.length),
                 })}
-              </button>
+              </Button>
             )}
             {selected.length > 1 ? (
-              <button
-                type="button"
-                className="button button--ghost button--small"
-                onClick={actions.clear}
-              >
+              <Button variant="ghost" size="small" onClick={actions.clear}>
                 {t("graph.selection.clear")}
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>
@@ -347,14 +328,14 @@ export function NodeSheet({
                     ? t("graph.pin.fromQuery")
                     : t("graph.pin.fromStep", { number: number.format(pin.step) })}
                 </span>
-                <button
-                  type="button"
-                  className="button button--ghost button--small"
+                <Button
+                  variant="ghost"
+                  size="small"
                   aria-label={t("graph.pin.removeNamed", { name: pin.caption })}
                   onClick={() => actions.togglePin(pin.id)}
                 >
                   {t("graph.pin.remove")}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

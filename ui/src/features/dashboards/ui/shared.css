@@ -21,7 +21,6 @@
     font-weight: var(--font-weight-semibold);
   }
 
-  .checkbox,
   .radio {
     display: flex;
     align-items: center;

@@ -1,5 +1,6 @@
 import { type ReactNode, useDeferredValue, useEffect, useId, useRef, useState } from "react";
 import type { Field, Frame, GraphSet, RanIn } from "../api/generated/shapes";
+import { Checkbox } from "../components/Checkbox";
 import { LazyPiece, pieceSource } from "../components/LazyPiece";
 import { reasonText } from "../features/datasources/reasons";
 import { hasMessage, loadArea, type MessageKey, type Translate, useI18n } from "../i18n/i18n";
@@ -785,22 +786,19 @@ export function StepsEditor({
                       </>
                     )}
                     <ShapeChip from={shapesOf(step)[0]} to={shapesOf(step)[1]} />
-                    <label className="checkbox">
-                      <input
-                        type="checkbox"
-                        checked={step.disabled !== true}
-                        onChange={(event) => {
-                          const { disabled: _, ...rest } = step;
-                          update(
-                            index,
-                            event.currentTarget.checked
-                              ? (rest as Step)
-                              : { ...step, disabled: true },
-                          );
-                        }}
-                      />
-                      <span>{t("analysis.steps.enabled")}</span>
-                    </label>
+                    <Checkbox
+                      label={t("analysis.steps.enabled")}
+                      checked={step.disabled !== true}
+                      onChange={(event) => {
+                        const { disabled: _, ...rest } = step;
+                        update(
+                          index,
+                          event.currentTarget.checked
+                            ? (rest as Step)
+                            : { ...step, disabled: true },
+                        );
+                      }}
+                    />
                     <div className="step__actions">
                       <button
                         type="button"

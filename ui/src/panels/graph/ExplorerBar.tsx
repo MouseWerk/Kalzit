@@ -1,4 +1,7 @@
 import { useId, useState } from "react";
+import { Button } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
+import { Input } from "../../components/Field";
 import { ConfirmDialog } from "../../features/dashboards/ui/Dialog";
 import { useI18n } from "../../i18n/i18n";
 import { Keys } from "../../shortcuts/Keys";
@@ -106,20 +109,16 @@ export function ExplorerBar({
           {pending === null ? null : (
             <li className="graph-steps__pending" aria-live="polite">
               <span>{t("graph.steps.loading", { name: pending.caption })}</span>
-              <button
-                type="button"
-                className="button button--ghost button--small"
-                onClick={() => explorer.cancel()}
-              >
+              <Button variant="ghost" size="small" onClick={() => explorer.cancel()}>
                 {t("graph.steps.cancel")}
-              </button>
+              </Button>
             </li>
           )}
         </ol>
         <div className="graph-steps__actions">
-          <button
-            type="button"
-            className="button button--ghost button--small"
+          <Button
+            variant="ghost"
+            size="small"
             disabled={steps.length === 0 && pending === null}
             aria-keyshortcuts={shortcutAria("graph.undo")}
             onClick={() => {
@@ -129,25 +128,25 @@ export function ExplorerBar({
             }}
           >
             {t("graph.steps.undo")} <Keys id="graph.undo" />
-          </button>
-          <button
-            type="button"
-            className="button button--ghost button--small"
+          </Button>
+          <Button
+            variant="ghost"
+            size="small"
             disabled={steps.length === 0}
             onClick={() => backTo(0)}
           >
             {t("graph.steps.reset")}
-          </button>
+          </Button>
           {compact ? (
-            <button
-              type="button"
-              className="button button--ghost button--small"
+            <Button
+              variant="ghost"
+              size="small"
               aria-expanded={nextOpen}
               aria-controls={nextOpen ? nextId : undefined}
               onClick={() => setNextOpen(!nextOpen)}
             >
               {t("graph.steps.next")}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>
@@ -210,9 +209,9 @@ function NextStep({
           <label className="field__label" htmlFor={limitId}>
             {t("graph.steps.limit")}
           </label>
-          <input
+          <Input
             id={limitId}
-            className="input graph-steps__limit"
+            className="graph-steps__limit"
             inputMode="numeric"
             value={limitText}
             aria-describedby={`${limitId}-hint`}
@@ -234,30 +233,26 @@ function NextStep({
         {edgeTypes.length === 0 ? null : (
           <fieldset className="graph-steps__types">
             <legend className="field__label">{t("graph.steps.types")}</legend>
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={allTypes}
-                onChange={() => set({ types: [] })}
-                disabled={allTypes}
-              />
-              {t("graph.steps.allTypes", { count: number.format(edgeTypes.length) })}
-            </label>
+            <Checkbox
+              label={t("graph.steps.allTypes", { count: number.format(edgeTypes.length) })}
+              checked={allTypes}
+              onChange={() => set({ types: [] })}
+              disabled={allTypes}
+            />
             {edgeTypes.map((type) => (
-              <label key={type} className="checkbox graph-steps__type">
-                <input
-                  type="checkbox"
-                  checked={!allTypes && settings.types.includes(type)}
-                  onChange={(event) => {
-                    const on = event.currentTarget.checked;
-                    const next = on
-                      ? [...settings.types, type]
-                      : settings.types.filter((x) => x !== type);
-                    set({ types: next.length === edgeTypes.length ? [] : next });
-                  }}
-                />
-                {type}
-              </label>
+              <Checkbox
+                key={type}
+                label={type}
+                className="graph-steps__type"
+                checked={!allTypes && settings.types.includes(type)}
+                onChange={(event) => {
+                  const on = event.currentTarget.checked;
+                  const next = on
+                    ? [...settings.types, type]
+                    : settings.types.filter((x) => x !== type);
+                  set({ types: next.length === edgeTypes.length ? [] : next });
+                }}
+              />
             ))}
           </fieldset>
         )}
@@ -285,13 +280,9 @@ function NextStep({
       {queryNote === null ? null : <p className="graph__note">{queryNote}</p>}
       {onOpenQuery === null ? null : (
         <div>
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            onClick={onOpenQuery}
-          >
+          <Button size="small" onClick={onOpenQuery}>
             {t("graph.steps.openQuery")}
-          </button>
+          </Button>
         </div>
       )}
     </div>

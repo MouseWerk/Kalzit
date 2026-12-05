@@ -35,6 +35,7 @@ import { SearchQueryEditor } from "./SearchQueryEditor";
 import { InfluxQueryEditor, LokiQueryEditor } from "./TimeSeriesQueryEditors";
 import "./editors.css";
 import "../../dashboards/ui/shared.css";
+import { Checkbox } from "../../../components/Checkbox";
 import { editorHintKeys } from "./editorKeys";
 
 // The search form of the trace sources loads with the texts of the trace screens.
@@ -355,15 +356,12 @@ function PromqlQueryEditor({ orgId, datasource, query, onChange, onRun, label }:
             </p>
           )}
         </div>
-        <label className="checkbox" htmlFor={instantId}>
-          <input
-            id={instantId}
-            type="checkbox"
-            checked={value.instant === true}
-            onChange={(event) => update({ instant: event.currentTarget.checked })}
-          />
-          {t("datasources.editor.instant")}
-        </label>
+        <Checkbox
+          id={instantId}
+          checked={value.instant === true}
+          onChange={(event) => update({ instant: event.currentTarget.checked })}
+          label={t("datasources.editor.instant")}
+        />
       </div>
       <MacroHelp macros={PROMQL_MACROS} lead="datasources.editor.promMacrosLead" />
     </div>

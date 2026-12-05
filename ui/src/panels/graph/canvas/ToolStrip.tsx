@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "../../../components/Button";
 import { Icon } from "../../../components/Icon";
 import { IconButton } from "../../../components/IconButton";
+import { Menu, MenuHeading } from "../../../components/Menu";
 import { ToolbarMenu, type ToolbarMenuEntry } from "../../../components/ToolbarMenu";
 import { useI18n } from "../../../i18n/i18n";
 import { useFloatingMenu } from "../../../shell/useFloatingMenu";
@@ -298,10 +300,10 @@ function HistoryButton({
           }
         }}
       />
-      <button
+      <Button
+        variant="ghost"
+        className="icon-button graph-tools__history-open"
         ref={buttonRef}
-        type="button"
-        className="button button--ghost icon-button graph-tools__history-open"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -315,23 +317,22 @@ function HistoryButton({
         }}
       >
         <Icon name="chevronDown" />
-      </button>
+      </Button>
       {open
         ? createPortal(
-            <div
+            <Menu
               ref={menuRef}
               id={menuId}
-              role="menu"
-              aria-label={t("graphCanvas.history.title")}
-              className="menu toolbar-menu__list graph-history"
+              label={t("graphCanvas.history.title")}
+              className="toolbar-menu__list graph-history"
               onKeyDown={onMenuKeyDown}
             >
-              <div className="menu__label" role="presentation">
+              <MenuHeading>
                 {t("graphCanvas.history.count", {
                   count: number.format(history.steps.length),
                   max: number.format(HISTORY_LIMIT),
                 })}
-              </div>
+              </MenuHeading>
               {history.steps
                 .map((step, index) => ({ step, index }))
                 .reverse()
@@ -378,7 +379,7 @@ function HistoryButton({
               <p className="graph-history__note" role="presentation">
                 {t("graphCanvas.history.note")}
               </p>
-            </div>,
+            </Menu>,
             host ?? document.body,
           )
         : null}
