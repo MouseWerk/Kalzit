@@ -41,11 +41,12 @@ function nodeTable(scope: Locator, title: string, count: number): Locator {
   return scope.getByRole("table", { name: t("graph.table.nodes", { title, count }), exact: true });
 }
 
-function stepOfAna(scope: Locator): Locator {
+/** Ana's step with `count` of her two orders loaded (the saved one loads 1, Explore all). */
+function stepOfAna(scope: Locator, count = 1): Locator {
   return scope
     .getByRole("region", { name: t("graph.steps.title"), exact: true })
     .getByRole("button", {
-      name: t("graph.steps.stepOf", { name: "Ana", count: 1, total: 2 }),
+      name: t("graph.steps.stepOf", { name: "Ana", count, total: 2 }),
       exact: true,
     });
 }
@@ -129,13 +130,25 @@ test.describe("Neo4j explorations", () => {
     await signInOwner(page);
     const result = await exploreAna(page, sourceName);
     const resultTitle = t("explore.result");
+    // Explore starts with the explorer off; a click then only selects.
+    const explorerSwitch = result.getByRole("button", {
+      name: t("graph.explorer.toggle"),
+      exact: true,
+    });
+    await explorerSwitch.click({ timeout: STEP_MS });
+    await expect(explorerSwitch).toHaveAttribute("aria-pressed", "true");
     await showTables(result, resultTitle);
     await nodeTable(result, resultTitle, 1)
       .getByRole("button", { name: "Ana", exact: true })
       .click({ timeout: STEP_MS });
-    await expect(stepOfAna(result)).toBeVisible({ timeout: STEP_MS });
+    // Explore's click opens the details; their button loads the neighbours.
+    await result
+      .getByRole("region", { name: t("graph.details", { name: "Ana" }), exact: true })
+      .getByRole("button", { name: t("graph.explorer.expand"), exact: true })
+      .click({ timeout: STEP_MS });
+    await expect(stepOfAna(result, 2)).toBeVisible({ timeout: STEP_MS });
 
-    const title = unique("Ana and an order");
+    const title = unique("Ana and her orders");
     await result
       .getByRole("button", { name: t("graphCanvas.exploration.menu.button"), exact: true })
       .click({ timeout: STEP_MS });
@@ -153,7 +166,7 @@ test.describe("Neo4j explorations", () => {
       await page.goto("/explore/saved?explorations=true", { timeout: STEP_MS });
       await page.getByRole("link", { name: title, exact: true }).click({ timeout: STEP_MS });
       const main = page.getByRole("main");
-      await expect(stepOfAna(main)).toBeVisible({ timeout: STEP_MS });
+      await expect(stepOfAna(main, 2)).toBeVisible({ timeout: STEP_MS });
     });
   });
 });

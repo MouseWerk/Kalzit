@@ -1066,6 +1066,12 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
       canvasRef.current?.setCameraState(camera.current);
     },
   });
+  // An exploration is the explorer's state (frame 11): one that opens turns the explorer on, so
+  // its steps show and can be taken back; switching it off afterwards stays the viewer's choice.
+  const openedExploration = exploration.stored;
+  useEffect(() => {
+    if (openedExploration !== null) setExploring(true);
+  }, [openedExploration]);
 
   const variable =
     options.variable !== "" &&
