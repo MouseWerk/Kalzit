@@ -843,7 +843,8 @@
     width: var(--icon-size-small);
     height: var(--icon-size-small);
     background-color: currentColor;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M11 2 2 11M11 5.5 5.5 11M11 9 9 11' stroke='%23000' stroke-width='1.25' stroke-linecap='round' fill='none'/%3E%3C/svg%3E")
+    mask:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M11 2 2 11M11 5.5 5.5 11M11 9 9 11' stroke='%23000' stroke-width='1.25' stroke-linecap='round' fill='none'/%3E%3C/svg%3E")
       center / contain no-repeat;
     transition: color var(--duration-fast) ease;
   }
