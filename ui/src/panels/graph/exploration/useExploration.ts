@@ -157,10 +157,9 @@ export function useExploration(input: {
     const controller = new AbortController();
     running.current?.abort();
     running.current = controller;
-    // The results these steps expand. The abort comes only when new results commit, but the
-    // explorer drops its steps while it renders them: an answer arriving in between is dropped.
+    // The results these steps expand: the explorer adds nothing to other results, also between
+    // their render and their commit, before the abort comes.
     const base = explorer.results;
-    const current = () => latest.current.input.explorer?.results === base;
     const troubles: { index: number; why: StepTrouble }[] = [...kept];
     setReplay((current) => ({
       done: 0,
@@ -206,8 +205,7 @@ export function useExploration(input: {
               direction: step.direction ?? "both",
             },
           };
-          if (!current()) return;
-          explorer.adopt([loaded]);
+          explorer.adopt([loaded], base);
         }
       } catch (error) {
         if (controller.signal.aborted) return;

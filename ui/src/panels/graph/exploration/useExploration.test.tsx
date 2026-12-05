@@ -170,19 +170,13 @@ describe("replaying a stored exploration", () => {
     await waitFor(() => expect(next.adopt).toHaveBeenCalledTimes(2));
   });
 
-  it("adds no step to results that changed before the answer came", async () => {
-    let answer: (value: Awaited<ReturnType<typeof found>>) => void = () => {};
-    step.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-    step.mockImplementation(() => new Promise(() => {}));
-    const old = explorer({});
-    const { rerender } = setup({ host: host(), explorer: old });
-    await waitFor(() => expect(step).toHaveBeenCalledTimes(1));
-    // New results on screen, the old run not aborted (as between a render and its commit).
-    const abort = vi.spyOn(AbortController.prototype, "abort").mockImplementation(() => {});
-    rerender({ host: host(), explorer: explorer({}) });
-    await act(async () => answer(await found()));
-    abort.mockRestore();
-    expect(old.adopt).not.toHaveBeenCalled();
+  it("names the results each step expands when it hands it to the explorer", async () => {
+    step.mockImplementation(found);
+    const shown = explorer({});
+    const { result } = setup({ host: host(), explorer: shown });
+    await waitFor(() => expect(result.current.replay?.running).toBe(false));
+    // The explorer drops a step for other results itself (useExplorer.test.tsx).
+    expect(shown.adopt).toHaveBeenCalledWith(expect.any(Array), shown.results);
   });
 
   it("stops at the first refusal and says why, without a retry", async () => {
