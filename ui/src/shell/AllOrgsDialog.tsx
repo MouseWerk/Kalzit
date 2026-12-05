@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useDeferredValue, useState } from "react";
 import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { Field, Input } from "../components/Field";
@@ -23,13 +23,14 @@ export interface AllOrgsDialogProps {
 export function AllOrgsDialog({ currentId, memberOf, onClose, onOpen }: AllOrgsDialogProps) {
   const { t } = useI18n();
   const [search, setSearch] = useState("");
+  // The server searches the names, so every organization is found, not only a first page.
+  const q = useDeferredValue(search.trim());
   const orgs = useQuery({
-    queryKey: [...adminKeys.orgs, "all"],
-    queryFn: () => listOrgs(undefined, MAX_PAGE_SIZE),
+    queryKey: [...adminKeys.orgs, "all", q],
+    queryFn: () => listOrgs(undefined, MAX_PAGE_SIZE, q),
+    placeholderData: (previous) => previous,
   });
-  const needle = search.trim().toLocaleLowerCase();
-  const all = orgs.data?.items ?? [];
-  const shown = all.filter((org) => needle === "" || org.name.toLocaleLowerCase().includes(needle));
+  const shown = orgs.data?.items ?? [];
   return (
     <Dialog title={t("shell.org.allTitle")} onClose={onClose} size="medium">
       <Field label={t("shell.org.allSearchLabel")}>
@@ -49,8 +50,8 @@ export function AllOrgsDialog({ currentId, memberOf, onClose, onOpen }: AllOrgsD
         </p>
       ) : (
         <>
-          <p role="status" className="all-orgs__count">
-            {t("shell.org.allCount", { shown: shown.length, total: all.length })}
+          <p role="status">
+            {t("shell.org.allCount", { shown: orgs.data.matched, total: orgs.data.total })}
           </p>
           <List label={t("shell.org.allTitle")}>
             {shown.map((org) => {

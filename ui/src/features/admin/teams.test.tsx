@@ -180,19 +180,24 @@ describe("teams", () => {
     expect(screen.queryByRole("button", { name: "Add member…" })).toBeNull();
   });
 
-  it("does not offer any team role while the team has one the user does not hold", async () => {
-    await openAdmin("/admin/teams/t1", {
+  it("offers the roles the user holds while the team keeps one the user does not hold", async () => {
+    const { user, admin } = await openAdmin("/admin/teams/t1", {
       permissions: ALL_PERMISSIONS.filter((permission) => permission !== "audit:read"),
       setup: (admin) => {
         Object.assign(admin.teams[0] ?? {}, { roles: ["r1"] });
       },
     });
     const roles = await screen.findByRole("group", { name: "Roles of the team" });
-    // The user holds everything the viewer role has, but the server also checks the Auditor role
-    // the team has now, so adding the viewer role would be refused.
+    // The server checks only the roles given and taken; the Auditor role the team keeps is
+    // not touched, so the viewer role can be added (board Access084, D13). The Auditor role
+    // itself stays out of reach.
     const viewer = await within(roles).findByRole("checkbox", { name: "Viewer" });
-    expect((viewer as HTMLInputElement).checked).toBe(false);
-    expect((viewer as HTMLInputElement).disabled).toBe(true);
+    const auditor = within(roles).getByRole("checkbox", { name: "Auditor" }) as HTMLInputElement;
+    expect(auditor.disabled).toBe(true);
+    expect(auditor.checked).toBe(true);
+    expect((viewer as HTMLInputElement).disabled).toBe(false);
+    await user.click(viewer);
+    await waitFor(() => expect(admin.teams[0]?.roles).toEqual(["r1", "viewer"]));
   });
 
   it("lets a maintainer of the team manage its members without teams:members", async () => {

@@ -268,8 +268,9 @@ interface TeamMember {
 | `PUT /orgs/{orgId}/teams/{teamId}/roles` | `teams:write` or Team-Admin of the team | `200 Team` |
 
 An unknown team id (or one of another organization) is `404` on every team route. Viewers read
-the teams, their roles and admins; a team's member list (with addresses) only those who read the
-members (`users:read`) or belong to the team (`403` otherwise). The team role `maintainer` is
+the teams, their roles and admins; a team's member list only those who read the members
+(`users:read`, with addresses) or belong to the team (`403` otherwise; names only, `email` is
+empty, also in the answer of adding a member). The team role `maintainer` is
 shown as "Team-Admin" ("Team admin"): it manages the team's members, its name, the content of
 its team spaces and its roles, up to what the Team-Admin holds (board Access084, D13). The routes
 a Team-Admin uses are declared for every member (`OrgMember`); the handlers require the
@@ -636,7 +637,7 @@ interface AdminOrg {
 | `GET /admin/users/{userId}/sessions` | `200 Page<UserSession>`, newest first |
 | `DELETE /admin/users/{userId}/sessions` | `200 { "ended": number }` |
 | `DELETE /admin/users/{userId}/sessions/{sessionId}` | `204` |
-| `GET /admin/orgs` | `200 Page<AdminOrg>`, newest first |
+| `GET /admin/orgs?q=` | `200 Page<AdminOrg>` plus `total` (every organization) and `matched` (those whose name contains `q`; all without it), newest first |
 | `POST /admin/orgs` | `201 AdminOrg` |
 | `PATCH /admin/orgs/{orgId}` | `200 AdminOrg` |
 

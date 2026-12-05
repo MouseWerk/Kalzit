@@ -30,9 +30,9 @@ import { setOverlay, useOverlay } from "./overlay";
 import { PinnedSection, RailPins } from "./PinnedSection";
 import { scrollPageByKey } from "./pageScroll";
 import { RailTooltip } from "./RailTooltip";
-import type { ServerAdminBandProps } from "./ServerAdminBand";
 import { SetupChecklist } from "./SetupChecklist";
 import { SidebarResizer } from "./SidebarResizer";
+import { SERVER_ADMIN_BAND } from "./serverAdminBandSource";
 import { ServerAdminField, useBandFolded } from "./serverAdminFold";
 import { CrumbSlotContext, SidebarColumnContext } from "./shellContext";
 import { isHelpShortcut, isPaletteShortcut, isSearchShortcut } from "./shortcutKeys";
@@ -57,11 +57,6 @@ import "./shellUx.css";
 // The shortcuts overlay loads when it is first opened.
 const SHORTCUTS_HELP = pieceSource<{ onClose: () => void }>(() =>
   import("./ShortcutsHelp").then((module) => ({ default: module.ShortcutsHelp })),
-);
-
-// The band about server-admin reach loads only for server admins working without a membership.
-const SERVER_ADMIN_BAND = pieceSource<ServerAdminBandProps>(() =>
-  import("./ServerAdminBand").then((module) => ({ default: module.ServerAdminBand })),
 );
 
 const appRoute = getRouteApi("/_app");

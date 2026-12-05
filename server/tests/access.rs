@@ -701,8 +701,22 @@ async fn team_admins_rename_their_team_set_roles_they_hold_and_find_candidates()
     // The candidate the Team-Admin picked joins.
     let r = t.put(&format!("{team}/members/{}", ed.user_id), json!({}), &vera).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!((&r.body["name"], &r.body["email"]), (&json!("Edda"), &json!("")), "names only: {}", r.body);
     let r = t.get(&candidates, &vera).await;
     assert_eq!(r.body.as_array().unwrap().len(), 1, "{}", r.body);
+
+    // The member list: names only for team members without users:read, addresses for those
+    // who read the members (board Access084, frame 10).
+    let r = t.get(&format!("{team}/members"), &vera).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let items = r.body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 3, "{}", r.body);
+    assert!(items.iter().all(|m| m["email"] == "" && m["name"].is_string()), "{}", r.body);
+    let r = t.get(&format!("{team}/members"), &owner).await;
+    let mut emails: Vec<&str> =
+        r.body["items"].as_array().unwrap().iter().map(|m| m["email"].as_str().unwrap()).collect();
+    emails.sort_unstable();
+    assert_eq!(emails, ["edda@example.de", "max@example.de", "vera@example.de"], "{}", r.body);
 
     let actions = t.audit_actions().await;
     for action in ["team.renamed", "team.roles_changed", "team.member_added"] {
@@ -1227,6 +1241,22 @@ async fn server_admins_create_and_rename_organizations() {
     let list = t.get("/api/admin/orgs?limit=1", &admin).await;
     assert_eq!(list.body["items"][0]["id"], org.as_str());
     assert!(list.body["nextCursor"].is_string());
+    assert_eq!((&list.body["total"], &list.body["matched"]), (&json!(2), &json!(2)), "{}", list.body);
+    // The search runs on the server, over every organization, and counts what it found.
+    let found = t.get("/api/admin/orgs?q=%20zweite%20", &admin).await;
+    assert_eq!(found.status, StatusCode::OK, "{}", found.body);
+    let names: Vec<&str> =
+        found.body["items"].as_array().unwrap().iter().map(|o| o["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Zweite AG"]);
+    assert_eq!((&found.body["total"], &found.body["matched"]), (&json!(2), &json!(1)), "{}", found.body);
+    let none = t.get("/api/admin/orgs?q=%25", &admin).await;
+    assert_eq!(
+        (none.body["items"].as_array().unwrap().len(), &none.body["matched"]),
+        (0, &json!(0)),
+        "a percent sign is literal"
+    );
+    assert_eq!(t.get("/api/admin/orgs?q=zweite", &ada).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.get("/api/admin/orgs?search=x", &admin).await.code(), "validation");
     assert_eq!(t.get("/api/admin/orgs", &ada).await.status, StatusCode::FORBIDDEN);
 
     let actions = t.audit_actions().await;

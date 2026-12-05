@@ -336,6 +336,8 @@
   "admin.userPage.addToOrg": "Zu Organisation hinzufügen",
   "admin.userPage.addTitle": "{name} zu einer Organisation hinzufügen",
   "admin.userPage.org": "Organisation",
+  "admin.userPage.orgSearch": "Organisationen suchen",
+  "admin.userPage.noOrgFound": "Keine Organisation gefunden.",
   "admin.userPage.role": "Rolle",
   "admin.userPage.addHint": "Ohne Einladung. Die Person bekommt eine Mail; im Audit-Log der Organisation steht der Schritt mit „als Server-Admin“.",
   "admin.userPage.addSubmit": "Hinzufügen",

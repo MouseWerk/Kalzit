@@ -61,7 +61,7 @@ function ReadTabs() {
     return null;
   }
   return (
-    <nav className="tabs admin-read__tabs" aria-label={t("admin.read.tabs")}>
+    <nav className="tabs" aria-label={t("admin.read.tabs")}>
       <Link to="/members" className="tabs__tab" activeOptions={{ exact: true }}>
         {t("admin.members.title")}
       </Link>
@@ -126,7 +126,7 @@ function MembersRead() {
       tabs={<ReadTabs />}
       allowed={allowedWhen(access, canRead)}
     >
-      <Field label={t("admin.read.search")} className="admin-read__search">
+      <Field label={t("admin.read.search")}>
         <Input
           type="search"
           value={search}
@@ -151,7 +151,7 @@ function MembersRead() {
           ))}
         </List>
       )}
-      <p className="admin-read__count" role="status">
+      <p role="status">
         {t(members.length === 1 ? "admin.teams.memberOne" : "admin.teams.memberMany", {
           count: members.length,
         })}

@@ -55,6 +55,33 @@ describe("members and teams to read (D6)", () => {
     expect(await screen.findByText("Alan Turing was added to the team.")).toBeTruthy();
     expect(admin.teams[0]?.members.map((member) => member.userId)).toContain("u3");
   });
+
+  it("lets a Team-Admin change the roles they hold while a stronger one stays (D13)", async () => {
+    const { user, admin } = await openAdmin("/teams/t1", {
+      permissions: ["teams:read", "roles:read", "audit:read"],
+      setup: (state) => {
+        const team = state.teams[0];
+        team?.members.push({
+          userId: "u1",
+          email: "ada@example.com",
+          name: "Ada Lovelace",
+          role: "maintainer",
+          addedAt: 0,
+        });
+        if (team !== undefined) {
+          team.roles = ["admin"];
+        }
+      },
+    });
+    const roles = await screen.findByRole("group", { name: "Roles of the team" });
+    const auditor = await within(roles).findByRole("checkbox", { name: "Auditor" });
+    expect(
+      (within(roles).getByRole("checkbox", { name: "Admin" }) as HTMLInputElement).disabled,
+    ).toBe(true);
+    expect((auditor as HTMLInputElement).disabled).toBe(false);
+    await user.click(auditor);
+    await waitFor(() => expect(admin.teams[0]?.roles).toEqual(["admin", "r1"]));
+  });
 });
 
 describe("server users", () => {
@@ -94,7 +121,7 @@ describe("server users", () => {
   });
 
   it("adds an account to an organization directly", async () => {
-    const { user, admin } = await openAdmin("/admin/server/users/u4", {
+    const { user, admin, server } = await openAdmin("/admin/server/users/u4", {
       isServerAdmin: true,
       setup: (state) => {
         state.users.push({
@@ -105,6 +132,7 @@ describe("server users", () => {
           disabled: false,
           createdAt: 0,
         });
+        state.orgs.push({ id: "o2", name: "Difference Engines", memberCount: 2, createdAt: 0 });
       },
     });
     expect(await screen.findByText("No organization")).toBeTruthy();
@@ -112,11 +140,46 @@ describe("server users", () => {
     const dialog = screen.getByRole("dialog", {
       name: "Add Mary Somerville to an organization",
     });
+    // The search runs on the server.
+    await user.type(await within(dialog).findByLabelText("Search organizations"), "analytical");
+    await waitFor(() =>
+      expect(
+        sent(server, "GET").some(
+          (path) => path.includes("/api/admin/orgs?") && path.includes("q=analytical"),
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(within(dialog).queryByRole("option", { name: "Difference Engines" })).toBeNull(),
+    );
     await user.click(await within(dialog).findByRole("button", { name: "Add" }));
     expect(
       await screen.findByText("Mary Somerville is now a member of Analytical Engines."),
     ).toBeTruthy();
     expect(admin.members.some((member) => member.userId === "u4")).toBe(true);
+  });
+
+  it("searches every organization on the server from the organization menu", async () => {
+    const { user, server } = await openAdmin("/admin/members", {
+      isServerAdmin: true,
+      setup: (state) => {
+        state.orgs.push({ id: "o2", name: "Difference Engines", memberCount: 2, createdAt: 0 });
+      },
+    });
+    await user.click(document.querySelector("button.org-switcher") as HTMLElement);
+    await user.click(await screen.findByRole("menuitem", { name: "All organizations…" }));
+    const dialog = await screen.findByRole("dialog", { name: "All organizations" });
+    expect(await within(dialog).findByText("2 of 2")).toBeTruthy();
+    await user.type(within(dialog).getByLabelText("Search organizations"), "difference");
+    expect(await within(dialog).findByText("1 of 2")).toBeTruthy();
+    const list = within(dialog).getByRole("list", { name: "All organizations" });
+    expect(within(list).getByText("Difference Engines")).toBeTruthy();
+    expect(within(list).queryByText("Analytical Engines")).toBeNull();
+    expect(
+      sent(server, "GET").some(
+        (path) => path.includes("/api/admin/orgs?") && path.includes("q=difference"),
+      ),
+    ).toBe(true);
   });
 });
 

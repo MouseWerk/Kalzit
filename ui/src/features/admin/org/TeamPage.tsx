@@ -222,7 +222,10 @@ export function TeamPage({
                     key={member.userId}
                     {...keys.rowProps(index)}
                     title={member.name}
-                    meta={member.email}
+                    // Without users:read the server sends names only (board Access084, frame 10).
+                    meta={
+                      access.has("users:read") && member.email !== "" ? member.email : undefined
+                    }
                     actions={
                       canManageMembers ? (
                         <>
@@ -285,10 +288,11 @@ export function TeamPage({
               <div className="admin-checks">
                 {offeredRoles.map((role) => {
                   const checked = assigned.includes(role.id);
-                  // Giving and taking a team role both need holding its permissions, and the
-                  // server checks every role the team has now as well (docs/api/access.md, Teams).
+                  // Giving and taking a team role both need holding its permissions. A role
+                  // that stays changes nothing, so a stronger role an admin gave does not block
+                  // the others (docs/api/access.md, Teams; board Access084, D13).
                   const held = holdsRole(access, role.id, roles.data);
-                  const blocked = !held || !holdsTeamRoles || (!checked && full);
+                  const blocked = !held || (!checked && full);
                   return (
                     <label key={role.id} className="admin-check">
                       <input

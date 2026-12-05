@@ -978,8 +978,22 @@ const isAdminOrg = shape<AdminOrg>({
   createdAt: isNumber,
 });
 
-export function listOrgs(cursor?: string, limit?: number) {
-  return getPage(`/api/admin/orgs${query({ cursor, limit })}`, isAdminOrg, "organizations");
+/** A page of organizations, how many there are and how many match `q` (all without it). */
+export type OrgPage = ListPage<AdminOrg> & { total: number; matched: number };
+
+function isOrgPage(value: unknown): value is OrgPage {
+  return (
+    pageOf(isAdminOrg)(value) &&
+    isRecord(value) &&
+    typeof value.total === "number" &&
+    typeof value.matched === "number"
+  );
+}
+
+/** Organizations on the server, newest first; `q` searches the names on the server. */
+export async function listOrgs(cursor?: string, limit?: number, q?: string): Promise<OrgPage> {
+  const path = `/api/admin/orgs${query({ cursor, limit, q: q?.trim() })}`;
+  return expectShape(await request("GET", path), isOrgPage, "organizations");
 }
 
 export function createOrg(input: { name: string; ownerUserId: string }) {

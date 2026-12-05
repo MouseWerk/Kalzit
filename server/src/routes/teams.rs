@@ -419,6 +419,17 @@ pub struct TeamMember {
     added_at: i64,
 }
 
+impl TeamMember {
+    /// Team members without `users:read` see their team by names only: the address is left
+    /// blank (docs/api/access.md, "Teams"; board Access084, frame 10).
+    fn for_caller(mut self, ctx: &OrgCtx) -> Self {
+        if !ctx.permissions.contains(&Permission::UsersRead) {
+            self.email = String::new();
+        }
+        self
+    }
+}
+
 const TEAM_MEMBER_COLUMNS: &str = "SELECT u.id AS user_id, u.email, u.name, m.role, m.created_at AS added_at \
      FROM team_members m JOIN users u ON u.id = m.user_id";
 
@@ -445,6 +456,7 @@ async fn list_members(
     .bind(paging.fetch_limit())
     .fetch_all(&state.db)
     .await?;
+    let rows = rows.into_iter().map(|m| m.for_caller(&ctx)).collect();
     Ok(Json(paging.page(rows, |m| (m.added_at, m.user_id.as_str()))))
 }
 
@@ -640,7 +652,7 @@ async fn put_member(
             .fetch_one(&mut *tx)
             .await?;
     crate::db::commit(tx).await?;
-    Ok(Json(member))
+    Ok(Json(member.for_caller(&ctx)))
 }
 
 async fn remove_member(

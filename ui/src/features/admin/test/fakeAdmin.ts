@@ -582,6 +582,10 @@ function params(search: URLSearchParams, allowed: readonly string[]): URLSearchP
 const PAGING = ["limit", "cursor"];
 
 function page<T>(items: readonly T[], search: URLSearchParams, size: number): Response {
+  return json(200, pageBody(items, search, size));
+}
+
+function pageBody<T>(items: readonly T[], search: URLSearchParams, size: number) {
   const limitText = search.get("limit");
   const limit = limitText === null ? size : Number(limitText);
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
@@ -593,10 +597,10 @@ function page<T>(items: readonly T[], search: URLSearchParams, size: number): Re
     refuse("validation", "cursor");
   }
   const end = start + Math.min(limit, size);
-  return json(200, {
+  return {
     items: items.slice(start, end),
     nextCursor: end < items.length ? String(end) : null,
-  });
+  };
 }
 
 let nextId = 100;
@@ -1632,7 +1636,13 @@ function handleServerAdmin(
   }
   if (area === "orgs") {
     if (id === undefined && method === "GET") {
-      return page(state.orgs, params(search, PAGING), state.pageSize);
+      const needle = (params(search, [...PAGING, "q"]).get("q") ?? "").trim().toLowerCase();
+      const found = state.orgs.filter((org) => org.name.toLowerCase().includes(needle));
+      return json(200, {
+        ...pageBody(found, search, state.pageSize),
+        total: state.orgs.length,
+        matched: found.length,
+      });
     }
     if (id === undefined && method === "POST") {
       const fields = body(input, ["name", "ownerUserId"]);

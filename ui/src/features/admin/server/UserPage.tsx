@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useDeferredValue, useState } from "react";
 import { Button } from "../../../components/Button";
-import { Field } from "../../../components/Field";
+import { Field, Input } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
 import { List, Row } from "../../../components/List";
 import { Notice as KitNotice } from "../../../components/Notice";
@@ -285,9 +285,13 @@ function AddToOrgDialog({
   onAdded: (org: string) => void;
 }) {
   const { t } = useI18n();
+  // The server searches the names, so every organization can be found, not only a first page.
+  const [search, setSearch] = useState("");
+  const q = useDeferredValue(search.trim());
   const orgs = useQuery({
-    queryKey: [...adminKeys.orgs, "all"],
-    queryFn: () => listOrgs(undefined, MAX_PAGE_SIZE),
+    queryKey: [...adminKeys.orgs, "all", q],
+    queryFn: () => listOrgs(undefined, MAX_PAGE_SIZE, q),
+    placeholderData: (previous) => previous,
   });
   const member = new Set((user.orgs ?? []).map((org) => org.id));
   const options = orgs.data?.items.filter((org) => !member.has(org.id));
@@ -327,19 +331,32 @@ function AddToOrgDialog({
     >
       {options === undefined ? (
         <LoadState error={orgs.error} onRetry={() => void orgs.refetch()} />
-      ) : options.length === 0 ? (
+      ) : options.length === 0 && q === "" ? (
         <p>{t("admin.userPage.inEveryOrg")}</p>
       ) : (
         <>
-          <Field label={t("admin.userPage.org")}>
-            <Select value={chosen?.id ?? ""} onChange={setOrgId}>
-              {options.map((org) => (
-                <option key={org.id} value={org.id}>
-                  {org.name}
-                </option>
-              ))}
-            </Select>
+          <Field label={t("admin.userPage.orgSearch")}>
+            <Input
+              type="search"
+              value={search}
+              autoComplete="off"
+              data-autofocus
+              onChange={(event) => setSearch(event.target.value)}
+            />
           </Field>
+          {options.length === 0 ? (
+            <p role="status">{t("admin.userPage.noOrgFound")}</p>
+          ) : (
+            <Field label={t("admin.userPage.org")}>
+              <Select value={chosen?.id ?? ""} onChange={setOrgId}>
+                {options.map((org) => (
+                  <option key={org.id} value={org.id}>
+                    {org.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
           <Field label={t("admin.userPage.role")} hint={t("admin.userPage.addHint")}>
             <Select
               value={role}

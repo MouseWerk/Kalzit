@@ -7,7 +7,7 @@ use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::support::{Actor, PageQuery, Paging, QueryParams, audit};
+use super::support::{Actor, Paging, QueryParams, audit};
 use super::table::{RouteDef, route};
 use crate::app::AppState;
 use crate::auth::SessionUser;
@@ -51,21 +51,51 @@ where
         .ok_or_else(ApiError::not_found)
 }
 
-async fn list(
-    State(state): State<AppState>,
-    QueryParams(q): QueryParams<PageQuery>,
-) -> ApiResult<Json<Page<AdminOrg>>> {
+/// `?q=&limit=&cursor=`: a part of the name, and the page.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ListQuery {
+    q: Option<String>,
+    limit: Option<u32>,
+    cursor: Option<String>,
+}
+
+/// One page of organizations, with how many there are and how many match the search (all of them
+/// without one), so a search over many organizations can say how many it found.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OrgPage {
+    #[serde(flatten)]
+    page: Page<AdminOrg>,
+    total: i64,
+    matched: i64,
+}
+
+async fn list(State(state): State<AppState>, QueryParams(q): QueryParams<ListQuery>) -> ApiResult<Json<OrgPage>> {
     let paging = Paging::new(q.limit, q.cursor.as_deref())?;
+    let pattern =
+        q.q.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| super::dashboards::like_contains(&s.to_lowercase()));
+    const MATCHES: &str = "(CAST($1 AS TEXT) IS NULL OR LOWER(o.name) LIKE $1 ESCAPE '\\')";
     let rows: Vec<AdminOrg> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{ORG_COLUMNS} WHERE o.created_at < $1 OR (o.created_at = $1 AND o.id < $2) \
-         ORDER BY o.created_at DESC, o.id DESC LIMIT $3"
+        "{ORG_COLUMNS} WHERE {MATCHES} AND (o.created_at < $2 OR (o.created_at = $2 AND o.id < $3)) \
+         ORDER BY o.created_at DESC, o.id DESC LIMIT $4"
     )))
+    .bind(pattern.clone())
     .bind(paging.before_time())
     .bind(paging.before_id())
     .bind(paging.fetch_limit())
     .fetch_all(&state.db)
     .await?;
-    Ok(Json(paging.page(rows, |o| (o.created_at, o.id.as_str()))))
+    let (total, matched): (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT COUNT(*), COALESCE(SUM(CASE WHEN {MATCHES} THEN 1 ELSE 0 END), 0) FROM orgs o"
+    )))
+    .bind(pattern)
+    .fetch_one(&state.db)
+    .await?;
+    Ok(Json(OrgPage { page: paging.page(rows, |o| (o.created_at, o.id.as_str())), total, matched }))
 }
 
 #[derive(Deserialize)]
