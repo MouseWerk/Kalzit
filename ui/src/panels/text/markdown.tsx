@@ -55,11 +55,45 @@ export function interpolate(text: string, variables: Readonly<Record<string, str
 }
 
 // Every part has an upper length, so a long run of "[", "*" or "`" without a closing mark costs
-// a bounded scan per position instead of one to the end of the text: parsing stays linear.
+// a bounded scan per position instead of one to the end of the text: parsing stays linear. A
+// backslash keeps a mark as text only before the marks themselves (`\*`, `\_`, `` \` ``, `\[`,
+// `\]`), and two backslashes become one only in a run that ends at such a mark (`\\\*` is `\*`),
+// so other backslashes stay as typed: `C:\Users\me\.ssh`, `\\server\share`, `\\\`, `\$name`.
+// A run of backslashes is matched whole, of any length, and `backslashes` decides what it shows.
 const INLINE =
-  /(`{1,10})([\s\S]{0,2000}?)\1|\*\*([^*]{1,500})\*\*|__([^_]{1,500})__|\*([^*\s][^*]{0,499})\*|_([^_\s][^_]{0,499})_|\[([^\]]{1,500})\]\(((?:[^()\s]|\([^()\s]{0,200}\)){1,2000})\)/;
+  /(`{1,10})([\s\S]{0,2000}?)\1|\*\*([^*]{1,500})\*\*|__([^_]{1,500})__|\*([^*\s][^*]{0,499})\*|_([^_\s][^_]{0,499})_|\[([^\]]{1,500})\]\(((?:[^()\s]|\([^()\s]{0,200}\)){1,2000})\)|(\\+)/;
 
-/** Inline Markdown: code, strong, emphasis and links; the rest is text. */
+/** The marks a backslash keeps as text inside a line. */
+const INLINE_MARKS = new Set(["*", "_", "`", "[", "]"]);
+
+/**
+ * What a run of backslashes shows before `next`: before a mark every two become one and an odd
+ * one left over escapes the mark (`taken` is then 1: the mark is shown as text); otherwise the
+ * run as typed.
+ */
+function backslashes(run: string, next: string | undefined): { shown: string; taken: number } {
+  if (next === undefined || !INLINE_MARKS.has(next)) {
+    return { shown: run, taken: 0 };
+  }
+  const half = "\\".repeat(Math.floor(run.length / 2));
+  return run.length % 2 === 1 ? { shown: `${half}${next}`, taken: 1 } : { shown: half, taken: 0 };
+}
+
+/** A run of backslashes and the mark after it, with every two backslashes made one. */
+function halve(_: string, before: string, run: string, mark: string): string {
+  return `${before}${"\\".repeat(Math.floor(run.length / 2))}${mark}`;
+}
+
+/**
+ * A line of a paragraph with the escape of a mark that would start a block taken off: `\#`,
+ * `\>`, `\-`, `\+` at its start and `\.` or `\)` after leading digits. In a run of backslashes
+ * before such a mark two become one (`\\#` and `\\\#` both show `\#`).
+ */
+function lineStart(line: string): string {
+  return line.replace(/^(\s*)(\\+)([#>+-])/, halve).replace(/^(\s*\d+)(\\+)([.)])/, halve);
+}
+
+/** Inline Markdown: code, strong, emphasis, links and escapes; the rest is text. */
 export function inline(
   text: string,
   key = "i",
@@ -80,9 +114,17 @@ export function inline(
       nodes.push(fill(rest.slice(0, match.index)));
     }
     const id = `${key}-${n++}`;
-    const [whole, , code, strong1, strong2, em1, em2, label, href] = match;
-    if (code !== undefined) {
-      nodes.push(<code key={id}>{fill(code)}</code>);
+    const [whole, , code, strong1, strong2, em1, em2, label, href, run] = match;
+    let taken = 0;
+    if (run !== undefined) {
+      const after = backslashes(run, rest[match.index + whole.length]);
+      nodes.push(after.shown);
+      taken = after.taken;
+    } else if (code !== undefined) {
+      // One space on each side pads a code that starts or ends with a backtick (CommonMark).
+      const padded =
+        code.length > 2 && code.startsWith(" ") && code.endsWith(" ") && code.trim() !== "";
+      nodes.push(<code key={id}>{fill(padded ? code.slice(1, -1) : code)}</code>);
     } else if (strong1 !== undefined || strong2 !== undefined) {
       nodes.push(
         <strong key={id}>{inline(strong1 ?? strong2 ?? "", id, variables, links)}</strong>,
@@ -107,7 +149,7 @@ export function inline(
         ),
       );
     }
-    rest = rest.slice(match.index + whole.length);
+    rest = rest.slice(match.index + whole.length + taken);
   }
   return nodes;
 }
@@ -246,12 +288,12 @@ export function markdown(
       (lines[i] as string).trim() !== "" &&
       !/^\s*(#{1,6}\s|```|~~~|>|[-*+]\s|\d+[.)]\s)/.test(lines[i] as string)
     ) {
-      paragraph.push((lines[i] as string).trim());
+      paragraph.push(lineStart((lines[i] as string).trim()));
       i++;
     }
     if (paragraph.length === 0) {
       // A line no block takes (such as a lone "|"): shown as text so nothing is lost.
-      paragraph.push(line.trim());
+      paragraph.push(lineStart(line.trim()));
       i++;
     }
     blocks.push(<p key={key()}>{text(paragraph.join(" "))}</p>);
