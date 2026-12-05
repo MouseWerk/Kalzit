@@ -357,6 +357,9 @@ async fn an_invitation_goes_by_mail_and_makes_a_member_once() {
     assert_eq!(me.body["name"], "Nora Becker");
     let members = app.get(&format!("/api/orgs/{org}/teams/{team_id}/members"), &owner).await;
     assert!(members.body.to_string().contains("nora.becker@example.com"), "{}", members.body);
+    // She came by invitation, from the person who invited her ("Herkunft").
+    let row = &members.body["items"][0];
+    assert_eq!((&row["byHand"], &row["addedByName"]), (&json!(true), &json!("Jonas Albers")), "{row}");
 
     // Once only.
     let again = app

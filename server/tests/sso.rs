@@ -2193,6 +2193,37 @@ async fn team_links_lead_members_into_teams_only() {
     let r = app.get(&format!("/api/orgs/{org}/teams/{team}"), &admin).await;
     assert_eq!(r.body["groupMembers"], json!(0), "{}", r.body);
 
+    // A server admin's group mapping into the team, without "IdP entscheidet": its rows came
+    // through a group too, not by hand.
+    let netz = json!({ "providerId": provider, "group": "netz", "orgId": org, "teamId": team, "role": "viewer" });
+    mapping(&app, &admin, netz).await;
+    let lia = Who { sub: "sub-lia", email: "lia@example.de", verified: true, groups: &["netz"] };
+    signed_in(&app, &idp, &lia).await;
+    let lia_id = user_id(&app, "lia@example.de").await;
+    assert!(in_team(&app, &team, &lia_id).await);
+    // Removed and added again by hand before the next sign-in: no group keeps the row any more,
+    // so it stays when the group goes.
+    let mia = Who { sub: "sub-mia", email: "mia@example.de", verified: true, groups: &["alle", "plattform"] };
+    signed_in(&app, &idp, &mia).await;
+    let mia_id = user_id(&app, "mia@example.de").await;
+    assert!(in_team(&app, &team, &mia_id).await);
+    let mia_in_team = format!("/api/orgs/{org}/teams/{team}/members/{mia_id}");
+    let r = app.send(Method::DELETE, &mia_in_team, None, Some(&admin)).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    let r = app.put(&mia_in_team, json!({ "role": "member" }), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    signed_in(&app, &idp, &mia).await;
+    signed_in(&app, &idp, &Who { groups: &["alle"], ..mia }).await;
+    assert!(in_team(&app, &team, &mia_id).await, "added again by hand: kept when the group goes");
+    let r = app.get(&format!("/api/orgs/{org}/teams/{team}/members"), &admin).await;
+    let row = |id: &str| r.body["items"].as_array().unwrap().iter().find(|m| m["userId"] == json!(id)).unwrap().clone();
+    let lia_row = row(&lia_id);
+    assert_eq!((&lia_row["byHand"], lia_row.get("addedByName")), (&json!(false), None), "{lia_row}");
+    let mia_row = row(&mia_id);
+    assert_eq!((&mia_row["byHand"], &mia_row["addedByName"]), (&json!(true), &admin_name), "{mia_row}");
+    let r = app.get(&format!("/api/orgs/{org}/teams/{team}"), &admin).await;
+    assert_eq!(r.body["groupMembers"], json!(1), "Lia's row: {}", r.body);
+
     let r = app.send(Method::DELETE, &format!("{groups}/{link_id}"), None, Some(&admin)).await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
     assert_eq!(org_log(&app, &org, "team.group_unlinked").await.len(), 1);
