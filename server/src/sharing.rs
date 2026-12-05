@@ -2456,6 +2456,8 @@ pub async fn purge_ended(db: &sqlx::AnyPool, now: i64) -> ApiResult<u64> {
     for sql in [
         "DELETE FROM public_links WHERE expires_at <= $1 OR revoked_at <= $1",
         "DELETE FROM snapshots WHERE expires_at <= $1 OR revoked_at <= $1",
+        // Snapshots of explorations inside the organization (`routes::explorations`).
+        "DELETE FROM exploration_snapshots WHERE expires_at <= $1",
     ] {
         deleted += sqlx::query(sql).bind(before).execute(&mut *tx).await?.rows_affected();
     }

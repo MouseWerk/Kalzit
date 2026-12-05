@@ -110,6 +110,8 @@
   "analyses.list.byYou": "by you",
   "analyses.list.ownedBy": "owned by team {team}",
   "analyses.list.teamOnly": "team {team} only",
+  "analyses.list.exploration": "Exploration",
+  "analyses.list.explorationContent": "{nodes} nodes · {steps} steps · {notes} notes",
   "analyses.list.sourceHidden": "a data source hidden from you",
   "analyses.list.noQueryRight": "no query access for you",
   "analyses.list.unused": "nowhere",

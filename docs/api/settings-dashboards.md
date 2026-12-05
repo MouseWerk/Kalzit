@@ -1319,6 +1319,11 @@ the server's); `GET /orgs/{orgId}/graph/limits` answers the values in effect.
 | `graph.max_filter_values` | 200 | values in one value list of a filter; the list shows the most frequent, the search finds all; at most 10,000 |
 | `graph.max_time_bins` | 400 | bars of the time bar's histogram; a finer step is not offered beyond it; 60 to 5,000 |
 | `graph.min_play_step_ms` | 250 | shortest step of the time bar's playback in milliseconds, also at 4x; 50 to 1,000; an organization may only make it longer |
+| `graph.max_explorations` | 2,000 | explorations one organization keeps outside the trash (docs/api/explorations.md); at most 1,000,000 |
+| `graph.max_exploration_steps` | 50 | explorer steps one exploration keeps; at most 1,000 |
+| `graph.max_exploration_bytes` | 2,000,000 | largest exploration as stored (nodes and keys, steps, view, filters), without the result; 10,000 to 64,000,000 |
+| `graph.max_notes` | 500 | notes on the nodes of one exploration; at most 100,000 |
+| `graph.max_note_chars` | 2,000 | longest note in characters; at most 100,000 |
 
 Every step on the server looks at its deadline and at the request: a request that goes away stops
 it. In Neo4j a step that runs too long is stopped with its transaction.

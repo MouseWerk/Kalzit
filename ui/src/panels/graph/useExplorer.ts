@@ -75,6 +75,11 @@ export interface Explorer {
   remove: (id: number) => void;
   /** Puts a step that was taken back in place again, without asking the source: its redo. */
   putBack: (step: ExplorerStep) => void;
+  /**
+   * Adds steps loaded elsewhere (the stored steps of an exploration, run by the server for the
+   * person who opens it) after the current ones, as if the explorer had loaded them.
+   */
+  adopt: (steps: readonly Omit<ExplorerStep, "id">[]) => void;
   /** Nodes fetched by id (pins kept from an earlier visit), drawn with the steps. */
   restored: GraphSet | null;
   restore: (ids: readonly string[]) => void;
@@ -304,6 +309,10 @@ export function useExplorer(
     },
     putBack: (step) => {
       setSteps((current) => (current.some((s) => s.id === step.id) ? current : [...current, step]));
+    },
+    adopt: (loaded) => {
+      const added = loaded.map((step) => ({ ...step, id: nextId.current++ }));
+      setSteps((current) => [...current, ...added]);
     },
     restored,
     restore: (ids) => void restore(ids),

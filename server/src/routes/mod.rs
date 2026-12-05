@@ -18,6 +18,7 @@ pub mod branding;
 pub mod dashboards;
 pub mod datasources;
 pub mod email_confirmation;
+pub mod explorations;
 pub mod explore_history;
 pub mod export;
 pub mod folders;
@@ -100,6 +101,7 @@ pub fn all() -> Vec<table::RouteDef> {
         query_cache::routes(),
         instances::routes(),
         explore_history::routes(),
+        explorations::routes(),
         live::routes(),
         export::routes(),
         graph_actions::routes(),
