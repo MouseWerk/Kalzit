@@ -275,29 +275,28 @@ export function TeamPage({
         <>
           <Card
             title={t("admin.teams.members")}
+            // One header row (board frame 11): the title, a compact search, then "Hinzufügen…".
+            headerSearch={
+              seesMembers && loaded.length > 0 ? (
+                <Input
+                  type="search"
+                  aria-label={t("admin.teams.searchMember")}
+                  placeholder={t("admin.teams.searchMember")}
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              ) : null
+            }
             headerEnd={
-              // One header row (board frame 11): a compact search, then "Hinzufügen…".
-              <div className="admin-card__tools">
-                {seesMembers && loaded.length > 0 ? (
-                  <Input
-                    className="admin-card__search"
-                    type="search"
-                    aria-label={t("admin.teams.searchMember")}
-                    placeholder={t("admin.teams.searchMember")}
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                  />
-                ) : null}
-                {canManageMembers ? (
-                  <Button
-                    size="small"
-                    aria-label={t("admin.teams.addMemberNamed")}
-                    onClick={() => setAdding(true)}
-                  >
-                    {t("admin.teams.addMember")}
-                  </Button>
-                ) : null}
-              </div>
+              canManageMembers ? (
+                <Button
+                  size="small"
+                  aria-label={t("admin.teams.addMemberNamed")}
+                  onClick={() => setAdding(true)}
+                >
+                  {t("admin.teams.addMember")}
+                </Button>
+              ) : null
             }
           >
             {!holdsTeamRoles && (access.has("teams:members") || isMaintainer) ? (

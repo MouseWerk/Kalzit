@@ -18,6 +18,24 @@ describe("Card", () => {
     expect(section.querySelector(".card__head .badge--outlined")?.textContent).toBe("Aktiv");
   });
 
+  it("puts a compact search in the title line, before the action at its end", () => {
+    render(
+      <Card
+        title="Mitglieder"
+        headerSearch={<input type="search" aria-label="Mitglied suchen" />}
+        headerEnd={<button type="button">Hinzufügen…</button>}
+      >
+        <p>Inhalt</p>
+      </Card>,
+    );
+    const head = screen.getByRole("region", { name: "Mitglieder" }).querySelector(".card__head");
+    const parts = [...(head?.children ?? [])].map((child) => child.className || child.tagName);
+    expect(parts).toEqual(["card__title", "card__search", "BUTTON"]);
+    expect(
+      screen.getByRole("searchbox", { name: "Mitglied suchen" }).closest(".card__search"),
+    ).toBeTruthy();
+  });
+
   it("without a title is a plain box, padded when its content needs the inset", () => {
     const { container } = render(<Card padded>Text</Card>);
     const box = container.firstElementChild;
