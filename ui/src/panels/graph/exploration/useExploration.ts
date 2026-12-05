@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
 import type { Edge, TimeRange } from "../../../api/generated/shapes";
-import type { ExplorationHost } from "../../host";
+import type { ExplorationHost, ShownExploration } from "../../host";
 import type { GraphModel } from "../model";
 import type { Explorer, ExplorerStep } from "../useExplorer";
 import type { PanelViewState } from "../viewState";
@@ -91,6 +91,11 @@ export function useExploration(input: {
   camera: () => ExplorationCamera | null;
   /** Puts the camera back (zoom and section). */
   setCamera: (camera: ExplorationCamera) => void;
+  /**
+   * An exploration as a public page shows it (frame 15): its view, by the ids of the answer
+   * drawn, put back once the nodes are there. No steps run.
+   */
+  shown?: ShownExploration | undefined;
 }): ExplorationState {
   const { host, explorer, timeRange, model } = input;
   const storedText = host?.stored === undefined ? "" : JSON.stringify(host.stored);
@@ -296,6 +301,33 @@ export function useExploration(input: {
     setViewPending(false);
     applyView();
   }, [viewPending]);
+
+  // A public page's view: by the ids of the answer it came with, once its nodes are drawn.
+  const shownRaw = input.shown?.view;
+  const shownView = useMemo(
+    () =>
+      shownRaw === undefined
+        ? undefined
+        : (readExploration({ datasourceId: "", keys: {}, nodes: [], steps: [], view: shownRaw })
+            ?.view ?? {}),
+    [shownRaw],
+  );
+  const shownApplied = useRef<object | null>(null);
+  const applyShown = useEffectEvent(() => {
+    if (shownView === undefined || shownApplied.current === shownView) return;
+    if (model.nodes.length === 0) return;
+    shownApplied.current = shownView;
+    const ids = new Map(model.nodes.map((node) => [node.id, node.id]));
+    const edges: Edge[] = model.edges.flatMap((e) => {
+      const edge = edgeOf(model, e.id);
+      return edge === undefined ? [] : [edge];
+    });
+    const open: Exploration = { datasourceId: "", keys: {}, nodes: [], steps: [], view: shownView };
+    input.apply(viewStateOf(open, ids, edges));
+    if (shownView.camera !== undefined) input.setCamera(shownView.camera);
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `applyShown` reads the rest when it runs
+  useEffect(() => applyShown(), [shownView, model]);
 
   return {
     stored,

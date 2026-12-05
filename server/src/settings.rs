@@ -2303,6 +2303,16 @@ pub async fn list(state: &AppState, org_id: Option<&str>) -> ApiResult<Vec<(&'st
     REGISTRY.iter().filter(|d| d.scope == scope).map(|d| Ok((d, resolved(state, d, rows.get(d.key))?))).collect()
 }
 
+/// Whether the setting holds a whole number (also when an organization's value inherits the
+/// server's): the UI takes no fractions for it and sends a typed value as a number.
+pub fn integer(def: &SettingDef) -> bool {
+    let mut rule = rule_for(def.key, def.scope);
+    while let Some(Rule::Inherit(inner)) = rule {
+        rule = Some(*inner);
+    }
+    matches!(rule, Some(Rule::Int { .. } | Rule::IntOneOf(_)))
+}
+
 /// Whether the UI may change a setting given where its value comes from now.
 pub fn editable(def: &SettingDef, effective: &Effective) -> bool {
     def.ui_editable && matches!(effective.source, Source::Database | Source::Default)

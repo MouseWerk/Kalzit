@@ -250,6 +250,25 @@ export const publicSnapshotRoute = createRoute({
   ),
 });
 
+/** A public link and a public snapshot of an exploration (docs/api/explorations.md). */
+export const publicExplorationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/public/explorations/$token",
+  component: lazyRouteComponent(
+    () => loadArea("sharing").then(() => import("../features/sharing/PublicExploration")),
+    "PublicExplorationLinkPage",
+  ),
+});
+
+export const publicExplorationSnapshotRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/public/exploration-snapshots/$token",
+  component: lazyRouteComponent(
+    () => loadArea("sharing").then(() => import("../features/sharing/PublicExploration")),
+    "PublicExplorationSnapshotPage",
+  ),
+});
+
 /**
  * Any other address under `/public` (no token, more segments): the same neutral page as a token
  * that does not work, never the app's "not found" with its way into the app.

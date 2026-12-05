@@ -106,6 +106,12 @@
     vertical-align: middle;
   }
 
+  .exploration-difference__buttons {
+    display: flex;
+    justify-content: flex-end;
+    margin-block-start: var(--space-2);
+  }
+
   .exploration-difference {
     display: grid;
     gap: var(--space-2);

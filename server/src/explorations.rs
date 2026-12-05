@@ -501,6 +501,69 @@ fn is_zero(n: &u32) -> bool {
     *n == 0
 }
 
+/// The node of `graph` that a label, its key (`None`: the internal id) and the key's value (the
+/// id without a key) name: the only one, or none when no node or more than one has it.
+pub fn find_node<'g>(
+    graph: &'g crate::shapes::GraphSet,
+    label: &str,
+    key: Option<&str>,
+    value: &Value,
+) -> Option<&'g crate::shapes::Node> {
+    let wanted = key_value(value);
+    let mut found = graph.nodes.iter().filter(|n| n.labels.iter().any(|l| l == label)).filter(|n| match key {
+        None => value.as_str() == Some(n.id.as_str()),
+        Some(k) => wanted.is_some() && n.properties.get(k).and_then(key_value) == wanted,
+    });
+    let first = found.next()?;
+    found.next().is_none().then_some(first)
+}
+
+impl Exploration {
+    /// Per node of `nodes`, the id it has in `graph` now, found by its label's key; nodes found
+    /// no more (or not uniquely) are left out.
+    pub fn ids_in(&self, graph: &crate::shapes::GraphSet) -> BTreeMap<String, String> {
+        self.nodes
+            .iter()
+            .filter_map(|node| {
+                let key = self.keys.get(&node.label).cloned().flatten();
+                let value = node_value(node, key.as_deref());
+                find_node(graph, &node.label, key.as_deref(), &value).map(|n| (node.id.clone(), n.id.clone()))
+            })
+            .collect()
+    }
+}
+
+impl View {
+    /// The view with its node ids put through `ids` (stored id to id in the graph drawn): what
+    /// names a node not in `ids` is left out. The selection stays behind: it belongs to whoever
+    /// looks.
+    pub fn moved(&self, ids: &BTreeMap<String, String>) -> View {
+        let id = |old: &String| ids.get(old).cloned();
+        View {
+            positions: self
+                .positions
+                .iter()
+                .filter_map(|p| Some(Position { id: id(&p.id)?, x: p.x, y: p.y }))
+                .collect(),
+            pinned: self.pinned.iter().filter_map(id).collect(),
+            selected: Vec::new(),
+            hidden: self.hidden.iter().filter_map(id).collect(),
+            hidden_edges: self
+                .hidden_edges
+                .iter()
+                .filter_map(|e| Some(EdgeRef { from: id(&e.from)?, to: id(&e.to)?, edge_type: e.edge_type.clone() }))
+                .collect(),
+            camera: self.camera.clone(),
+        }
+    }
+
+    /// The view without what names a node outside `kept` (the nodes a public answer holds).
+    pub fn within(&self, kept: &BTreeSet<String>) -> View {
+        let ids: BTreeMap<String, String> = kept.iter().map(|id| (id.clone(), id.clone())).collect();
+        self.moved(&ids)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

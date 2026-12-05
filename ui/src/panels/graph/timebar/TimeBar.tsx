@@ -94,6 +94,12 @@ export interface TimeBarProps {
   focusSignal: number;
   /** The link to the handbook's page about time, where the page has one. */
   help: ReactNode;
+  /**
+   * A saved exploration's snapshot as A in place of a date (board Graph084, frame 5: "Unterschied
+   * zu…"): `title` names the one compared while it is, `onPick` lets the person choose one,
+   * `onEnd` goes back to the dates. Absent where there are no snapshots to choose.
+   */
+  snapshot?: { title: string | null; onPick: () => void; onEnd: () => void } | undefined;
 }
 
 type Open = "source" | "exact" | "play" | "readAs" | null;
@@ -188,6 +194,7 @@ export function TimeBar(props: TimeBarProps) {
     announce,
     focusSignal,
     help,
+    snapshot,
   } = props;
   const { t, language, timeZone } = useI18n();
   const number = new Intl.NumberFormat(language);
@@ -707,7 +714,11 @@ export function TimeBar(props: TimeBarProps) {
             />
           )}
           <div className="graph-timebar__foot">
-            {bar.mode === "difference" ? (
+            {bar.mode === "difference" && snapshot?.title != null ? (
+              <span className="graph-timebar__range">
+                {t("graphCanvas.time.snapshotA", { title: snapshot.title })}
+              </span>
+            ) : bar.mode === "difference" ? (
               <Button
                 variant="ghost"
                 size="small"
@@ -738,6 +749,22 @@ export function TimeBar(props: TimeBarProps) {
             <span className="graph-timebar__count" aria-live="off">
               {playing ? playingText() : bar.mode === "difference" ? diffText() : countText()}
             </span>
+            {bar.mode === "difference" && snapshot !== undefined ? (
+              snapshot.title === null ? (
+                <Button
+                  variant="ghost"
+                  size="small"
+                  aria-haspopup="dialog"
+                  onClick={snapshot.onPick}
+                >
+                  {t("graphCanvas.time.snapshotPick")}
+                </Button>
+              ) : (
+                <Button variant="ghost" size="small" onClick={snapshot.onEnd}>
+                  {t("graphCanvas.time.snapshotEnd")}
+                </Button>
+              )
+            ) : null}
           </div>
           {bar.mode === "difference" && diff !== null ? (
             <DiffSummary diff={diff} onlyChanges={onlyChanges} onOnlyChanges={onOnlyChanges} />

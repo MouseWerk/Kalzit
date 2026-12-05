@@ -884,4 +884,21 @@
       flex: 1 1 100%;
     }
   }
+
+  /* A public exploration (Graph084, frame 15): one graph filling the page below its strip. */
+  .share-exploration {
+    display: flex;
+    flex-direction: column;
+    block-size: calc(100dvh - var(--space-16) * 3);
+    min-block-size: var(--space-16);
+  }
+
+  .share-exploration > .panel-card__body {
+    flex: 1;
+    min-block-size: 0;
+  }
+
+  .share-exploration__notice {
+    margin-block-end: var(--space-3);
+  }
 }

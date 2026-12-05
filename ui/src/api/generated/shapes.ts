@@ -696,7 +696,7 @@ export type AiStatusUsage = { requests: number, tokens: number, requestsLimit: n
 
 export type SharedTimeRange = { from: string, to: string, };
 
-export type SuspendedReason = "sharingOff" | "creatorRemoved" | "creatorRights" | "dashboardTrashed";
+export type SuspendedReason = "sharingOff" | "creatorRemoved" | "creatorRights" | "dashboardTrashed" | "explorationTrashed";
 
 export type PublicDashboard = { title: string, refreshSeconds?: number, timeZone?: string, 
 /**

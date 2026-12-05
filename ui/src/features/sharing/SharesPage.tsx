@@ -32,10 +32,13 @@ export function SharesPage() {
   const soon = list.filter((share) => shownStatus(share, now) === "expiresSoon");
   const suspended = list.filter((share) => shownStatus(share, now) === "suspended");
   const active = [...live, ...soon];
-  const activeLinks = active.filter((share) => share.kind === "link").length;
+  const activeLinks = active.filter(
+    (share) => share.kind === "link" || share.kind === "explorationLink",
+  ).length;
   const stored = list.reduce(
     (sum, share) =>
-      share.kind === "snapshot" && share.snapshot.revokedAt === null
+      (share.kind === "snapshot" || share.kind === "explorationSnapshot") &&
+      share.snapshot.revokedAt === null
         ? sum + share.snapshot.sizeBytes
         : sum,
     0,

@@ -132,6 +132,8 @@ export interface PanelHost {
    * as (board Graph084, frames 11 to 17). Absent on dashboards and public pages.
    */
   exploration?: ExplorationHost;
+  /** A public page's exploration: its view and notes, read-only. */
+  shownExploration?: ShownExploration;
 }
 
 /** What a graph panel tells the page about its exploration, read when it is saved. */
@@ -140,6 +142,18 @@ export interface ExplorationSource {
   suggestions: (chosen?: Readonly<Record<string, string | null>>) => KeySuggestion[];
   /** The exploration on screen, with these keys per label. */
   capture: (keys: Readonly<Record<string, string | null>>) => Exploration;
+}
+
+/**
+ * An exploration as a public link or public snapshot shows it (board Graph084, frame 15): the view
+ * by the ids of the answer drawn, and the notes given along, without their authors.
+ */
+export interface ShownExploration {
+  /** As the server sends it; the graph panel reads it like a stored exploration's view. */
+  view: unknown;
+  notes:
+    | readonly { nodeId: string; text: string; createdAt: number; updatedAt: number | null }[]
+    | null;
 }
 
 export interface ExplorationHost {

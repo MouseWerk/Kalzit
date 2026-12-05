@@ -194,6 +194,105 @@ pub async fn fake_graphite() -> (std::net::SocketAddr, GraphiteAsked) {
     (addr, asked)
 }
 
+/// A TigerGraph (GSQL server, 4.x paths) whose graph `kunden` answers every interpreted query
+/// with live graph data: customers `Kunde:1` (K-1003, Anna Weber) and `Kunde:2` (K-2001, Bernd
+/// Verborgen), supplier `Lieferant:9`, `KAUFT` from both customers, `KENNT` between them and
+/// `LIEFERT` from the supplier to Anna. Every vertex carries `geheim`, a property no panel names.
+/// A query with `FEHLER` in it fails with a message that names the server's insides. The user
+/// `leser` only reads (a queryreader). Its address and how many queries it ran.
+#[expect(clippy::disallowed_methods, reason = "a fake data source, not an API route")]
+pub async fn fake_tigergraph() -> (std::net::SocketAddr, Arc<std::sync::atomic::AtomicUsize>) {
+    let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = runs.clone();
+    use axum::routing::{get, post};
+    use serde_json::json;
+    fn reply(status: u16, v: serde_json::Value) -> axum::response::Response {
+        use axum::response::IntoResponse;
+        let status = axum::http::StatusCode::from_u16(status).unwrap();
+        (status, [("content-type", "application/json")], v.to_string()).into_response()
+    }
+    let vertex = |ty: &str, id: &str, attributes: serde_json::Value| json!({ "v_id": id, "v_type": ty, "attributes": attributes });
+    let edge = |ty: &str, from: (&str, &str), to: (&str, &str)| {
+        json!({ "e_type": ty, "from_type": from.0, "from_id": from.1, "to_type": to.0, "to_id": to.1,
+                "directed": true, "attributes": {} })
+    };
+    let results = json!([
+        { "R": [
+            vertex("Kunde", "1", json!({ "kundennr": "K-1003", "name": "Anna Weber", "geheim": "IBAN-4711" })),
+            vertex("Kunde", "2", json!({ "kundennr": "K-2001", "name": "Bernd Verborgen", "geheim": "IBAN-4712" })),
+            vertex("Lieferant", "9", json!({ "name": "Südvertrieb KG", "geheim": "IBAN-4719" }))
+        ] },
+        { "@@edges": [
+            edge("KAUFT", ("Kunde", "1"), ("Lieferant", "9")),
+            edge("KAUFT", ("Kunde", "2"), ("Lieferant", "9")),
+            edge("KENNT", ("Kunde", "1"), ("Kunde", "2")),
+            edge("LIEFERT", ("Lieferant", "9"), ("Kunde", "1"))
+        ] }
+    ]);
+    let schema = json!({ "error": false, "results": {
+        "GraphName": "kunden",
+        "VertexTypes": [
+            { "Name": "Kunde", "PrimaryId": { "AttributeName": "id", "AttributeType": { "Name": "STRING" } },
+              "Attributes": [{ "AttributeName": "kundennr", "AttributeType": { "Name": "STRING" } },
+                             { "AttributeName": "name", "AttributeType": { "Name": "STRING" } },
+                             { "AttributeName": "geheim", "AttributeType": { "Name": "STRING" } }] },
+            { "Name": "Lieferant", "PrimaryId": { "AttributeName": "id", "AttributeType": { "Name": "STRING" } },
+              "Attributes": [{ "AttributeName": "name", "AttributeType": { "Name": "STRING" } },
+                             { "AttributeName": "geheim", "AttributeType": { "Name": "STRING" } }] }
+        ],
+        "EdgeTypes": [
+            { "Name": "KAUFT", "IsDirected": true, "FromVertexTypeName": "Kunde", "ToVertexTypeName": "Lieferant", "Config": {}, "Attributes": [] },
+            { "Name": "KENNT", "IsDirected": true, "FromVertexTypeName": "Kunde", "ToVertexTypeName": "Kunde", "Config": {}, "Attributes": [] },
+            { "Name": "LIEFERT", "IsDirected": true, "FromVertexTypeName": "Lieferant", "ToVertexTypeName": "Kunde", "Config": {}, "Attributes": [] }
+        ]
+    } });
+    let app = axum::Router::new()
+        .route("/gsql/v1/schema/graphs/{g}", get(move || {
+            let schema = schema.clone();
+            async move { reply(200, schema) }
+        }))
+        .route(
+            "/gsql/v1/users/{name}",
+            get(|| async {
+                reply(
+                    200,
+                    json!({ "error": false, "message": "", "results": { "name": "leser", "isSuperUser": false,
+                        "disabled": false, "roles": { "kunden": ["queryreader"] },
+                        "privileges": { "kunden": { "privileges": ["READ_SCHEMA", "READ_DATA"] } } } }),
+                )
+            }),
+        )
+        .route("/gsql/v1/queries", get(|| async { reply(200, json!({ "error": false, "message": "", "results": [] })) }))
+        .route(
+            "/gsql/v1/queries/info",
+            get(|| async { reply(200, json!({ "error": false, "message": "", "results": [] })) }),
+        )
+        .route(
+            "/gsql/v1/queries/interpret",
+            post(move |body: String| {
+                let results = results.clone();
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                async move {
+                if body.contains("FEHLER") {
+                    return reply(
+                        400,
+                        json!({ "error": true, "message": "Interner Fehler auf tg-intern.kunden.example bei FEHLER" }),
+                    );
+                }
+                reply(200, json!({ "error": false, "message": "", "results": results }))
+                }
+            }),
+        )
+        .route(
+            "/restpp/version",
+            get(|| async { reply(200, json!({ "error": false, "message": "TigerGraph version: 4.1.2" })) }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (addr, runs)
+}
+
 /// The database for a test app that runs on either database: a throwaway schema on PostgreSQL
 /// where `KALZIT_TEST_POSTGRES_URL` is set (its `url` goes into `database.url`, and the app keeps
 /// the guard), otherwise `None` (SQLite in the data directory).

@@ -7,7 +7,9 @@ export {
   DifferenceDialog,
   ExplorationMenu,
   ExplorationNotices,
+  NodeNotes,
   NotesDialog,
-  SnapshotDialog,
+  NotesSource,
+  SnapshotDifferenceNotice,
 } from "./ExplorationParts";
 export { SaveKeys } from "./SaveKeys";

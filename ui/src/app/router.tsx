@@ -24,6 +24,8 @@ import {
   localLoginRoute,
   loginRoute,
   publicDashboardRoute,
+  publicExplorationRoute,
+  publicExplorationSnapshotRoute,
   publicOtherRoute,
   publicSnapshotRoute,
   registerRoute,
@@ -57,6 +59,8 @@ const routeTree = rootRoute.addChildren([
   registerRoute,
   publicDashboardRoute,
   publicSnapshotRoute,
+  publicExplorationRoute,
+  publicExplorationSnapshotRoute,
   publicOtherRoute,
   appRoute.addChildren([
     homeRoute,

@@ -1087,6 +1087,8 @@ async fn save(
     let showing =
         crate::sharing::dashboards_showing(&state, &ctx.org_id, crate::sharing::Linked::Analysis, &id).await?;
     crate::sharing::check_live_links(&state, &ctx, &showing, "model").await?;
+    // So does an exploration with live public links of its own (rule D1, board Graph084 frame 14).
+    crate::sharing::check_exploration_links(&state, &ctx, &id, "model").await?;
     // The caller names the folder as they see it; a folder hidden from them reads as `null`, and
     // sending that back unchanged is no move.
     let index = AccessIndex::load(&mut *state.db.acquire().await?, &ctx).await?;
@@ -1600,6 +1602,8 @@ async fn restore_version(
     let showing =
         crate::sharing::dashboards_showing(&state, &ctx.org_id, crate::sharing::Linked::Analysis, &id).await?;
     crate::sharing::check_live_links(&state, &ctx, &showing, "version").await?;
+    // So does an exploration with live public links of its own (rule D1, board Graph084 frame 14).
+    crate::sharing::check_exploration_links(&state, &ctx, &id, "version").await?;
     let (summary, raw) = load_version(&state, &id, &number).await?;
     // Rules may have tightened since that version was saved; it must pass today's.
     let model = parse_model(stored_value(&raw)?)?;

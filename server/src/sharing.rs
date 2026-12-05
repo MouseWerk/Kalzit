@@ -142,6 +142,10 @@ struct RangeWindow {
 pub enum Viewed {
     Link,
     Snapshot,
+    /// A public link to an exploration (`routes::exploration_sharing`).
+    ExplorationLink,
+    /// A public snapshot of an exploration.
+    ExplorationSnapshot,
 }
 
 /// Page loads counted in memory and the latest of them.
@@ -559,6 +563,14 @@ async fn write_views(db: &sqlx::AnyPool, pending: &[((Viewed, String), PendingVi
                 "UPDATE snapshots SET views = views + $1, last_viewed_at = CASE WHEN last_viewed_at IS NULL \
                  OR last_viewed_at < $2 THEN $2 ELSE last_viewed_at END WHERE id = $3"
             }
+            Viewed::ExplorationLink => {
+                "UPDATE exploration_links SET views = views + $1, last_viewed_at = CASE WHEN last_viewed_at IS NULL \
+                 OR last_viewed_at < $2 THEN $2 ELSE last_viewed_at END WHERE id = $3"
+            }
+            Viewed::ExplorationSnapshot => {
+                "UPDATE exploration_snapshots SET views = views + $1, last_viewed_at = CASE WHEN last_viewed_at \
+                 IS NULL OR last_viewed_at < $2 THEN $2 ELSE last_viewed_at END WHERE id = $3"
+            }
         };
         sqlx::query(sql).bind(views.count).bind(views.last).bind(id).execute(&mut *tx).await?;
     }
@@ -705,7 +717,8 @@ pub async fn stored_snapshots(conn: &mut sqlx::AnyConnection, org_id: &str) -> A
          SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS b FROM snapshots \
          WHERE org_id = $1 AND revoked_at IS NULL \
          UNION ALL \
-         SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS b FROM exploration_snapshots WHERE org_id = $1 \
+         SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS b FROM exploration_snapshots \
+         WHERE org_id = $1 AND revoked_at IS NULL \
          ) kept",
     )
     .bind(org_id)
@@ -851,6 +864,56 @@ pub async fn check_live_links(
     ))
     .with_field(field)
     .because("sharing.public_links_active")
+    .param("links", links))
+}
+
+/// Saving an exploration with active public links needs `dashboards:public` (rule D1, board
+/// Graph084 frame 14): the change goes live to people without an account. Refused with the
+/// number of links, on `field`.
+pub async fn check_exploration_links(
+    state: &AppState,
+    ctx: &OrgCtx,
+    analysis_id: &str,
+    field: &'static str,
+) -> ApiResult<()> {
+    check_links_of(state, ctx, analysis_id, field, false).await
+}
+
+/// Writing a note (new, changed or copied) on an exploration whose active public links show
+/// notes needs `dashboards:public` too (rule D1): the text goes live to people without an
+/// account. Links without notes are not reached.
+pub async fn check_note_links(state: &AppState, ctx: &OrgCtx, analysis_id: &str, field: &'static str) -> ApiResult<()> {
+    check_links_of(state, ctx, analysis_id, field, true).await
+}
+
+async fn check_links_of(
+    state: &AppState,
+    ctx: &OrgCtx,
+    analysis_id: &str,
+    field: &'static str,
+    with_notes: bool,
+) -> ApiResult<()> {
+    if ctx.permissions.contains(&Permission::DashboardsPublic) {
+        return Ok(());
+    }
+    let (links,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM exploration_links WHERE org_id = $1 AND analysis_id = $2 AND revoked_at IS NULL \
+         AND expires_at > $3 AND (notes <> 0 OR $4 = 0)",
+    )
+    .bind(&ctx.org_id)
+    .bind(analysis_id)
+    .bind(state.clock.now_ms())
+    .bind(i64::from(with_notes))
+    .fetch_one(&state.db)
+    .await?;
+    if links == 0 {
+        return Ok(());
+    }
+    Err(ApiError::forbidden(format!(
+        "this exploration has {links} active public link(s); saving it needs dashboards:public"
+    ))
+    .with_field(field)
+    .because("exploration.public_links_active")
     .param("links", links))
 }
 
@@ -2023,6 +2086,8 @@ pub enum SuspendedReason {
     CreatorRights,
     /// The dashboard is in the trash.
     DashboardTrashed,
+    /// The exploration is in the trash (a public link or snapshot of an exploration).
+    ExplorationTrashed,
 }
 
 /// The outcome of `creator_gate`.
@@ -2453,6 +2518,10 @@ pub async fn purge_ended(db: &sqlx::AnyPool, now: i64) -> ApiResult<u64> {
          WHERE expires_at <= $1 OR revoked_at <= $1 ON CONFLICT (token_hash) DO NOTHING",
         "INSERT INTO share_tombstones (token_hash, purged_at) SELECT token_hash, $2 FROM snapshots \
          WHERE token_hash IS NOT NULL AND (expires_at <= $1 OR revoked_at <= $1) ON CONFLICT (token_hash) DO NOTHING",
+        "INSERT INTO share_tombstones (token_hash, purged_at) SELECT token_hash, $2 FROM exploration_links \
+         WHERE expires_at <= $1 OR revoked_at <= $1 ON CONFLICT (token_hash) DO NOTHING",
+        "INSERT INTO share_tombstones (token_hash, purged_at) SELECT token_hash, $2 FROM exploration_snapshots \
+         WHERE token_hash IS NOT NULL AND (expires_at <= $1 OR revoked_at <= $1) ON CONFLICT (token_hash) DO NOTHING",
     ] {
         sqlx::query(sql).bind(before).bind(now).execute(&mut *tx).await?;
     }
@@ -2460,8 +2529,9 @@ pub async fn purge_ended(db: &sqlx::AnyPool, now: i64) -> ApiResult<u64> {
     for sql in [
         "DELETE FROM public_links WHERE expires_at <= $1 OR revoked_at <= $1",
         "DELETE FROM snapshots WHERE expires_at <= $1 OR revoked_at <= $1",
-        // Snapshots of explorations inside the organization (`routes::explorations`).
-        "DELETE FROM exploration_snapshots WHERE expires_at <= $1",
+        // Public links and snapshots of explorations (`routes::exploration_sharing`).
+        "DELETE FROM exploration_links WHERE expires_at <= $1 OR revoked_at <= $1",
+        "DELETE FROM exploration_snapshots WHERE expires_at <= $1 OR revoked_at <= $1",
     ] {
         deleted += sqlx::query(sql).bind(before).execute(&mut *tx).await?.rows_affected();
     }
