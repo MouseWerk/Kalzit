@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
-import { Card } from "../../../components/Card";
+import { Card, CardBody } from "../../../components/Card";
 import { Field } from "../../../components/Field";
+import { Hint } from "../../../components/Hint";
 import { List, Row } from "../../../components/List";
 import { Select } from "../../../components/Select";
 import { useI18n } from "../../../i18n/i18n";
@@ -164,13 +165,13 @@ export function RoleHolders({
     >
       <Notice notice={notice.notice} onDismiss={notice.clear} />
       {holders.data === undefined ? (
-        <div className="admin-card__body">
+        <CardBody>
           <LoadState error={holders.error} onRetry={() => void holders.refetch()} />
-        </div>
+        </CardBody>
       ) : rows.length === 0 && holders.data.memberCount === 0 ? (
-        <div className="admin-card__body">
+        <CardBody>
           <p className="admin-empty">{t("admin.roles.holders.none")}</p>
-        </div>
+        </CardBody>
       ) : (
         <>
           <List label={t("admin.roles.holders.title")} flush>
@@ -202,12 +203,12 @@ export function RoleHolders({
               );
             })}
           </List>
-          <div className="admin-card__body">
+          <CardBody>
             {holders.data.members === null && holders.data.memberCount > 0 ? (
               <p className="admin-section__lead">{t("admin.read.namesHint")}</p>
             ) : null}
-            <p className="admin-table__muted">{counts}</p>
-          </div>
+            <Hint>{counts}</Hint>
+          </CardBody>
         </>
       )}
       <ConfirmDialog
