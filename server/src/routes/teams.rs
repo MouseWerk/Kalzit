@@ -61,19 +61,21 @@ pub struct Team {
     /// The team's space the caller may open (its first by name), `null` when the team has none
     /// or the caller may not read it.
     space_folder_id: Option<String>,
+    /// The dashboards in that space and its folders that the caller sees; `null` without a space.
+    space_dashboards: Option<i64>,
 }
 
 /// The first team space by name of each team that the caller may open: a top-level restricted
 /// folder the team owns, not in the trash, visible to the caller, who also reads folders and
 /// dashboards at the organization level (the space opens in the dashboards list).
-struct Spaces(std::collections::HashMap<String, String>);
+struct Spaces(std::collections::HashMap<String, (String, i64)>);
 
 impl Spaces {
     async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx) -> ApiResult<Self> {
-        let mut first = std::collections::HashMap::new();
+        let mut first: std::collections::HashMap<String, String> = std::collections::HashMap::new();
         let reads = [Permission::FoldersRead, Permission::DashboardsRead];
         if !reads.iter().all(|p| ctx.permissions.contains(p)) {
-            return Ok(Self(first));
+            return Ok(Self(std::collections::HashMap::new()));
         }
         let tree = crate::folders::Tree::load(conn, ctx).await?;
         let mut spaces: Vec<(&str, &str, &str)> = tree
@@ -86,11 +88,37 @@ impl Spaces {
         for (team, _, id) in spaces {
             first.entry(team.to_string()).or_insert_with(|| id.to_string());
         }
-        Ok(Self(first))
+        if first.is_empty() {
+            return Ok(Self(std::collections::HashMap::new()));
+        }
+        // Dashboards per folder, counted once for every space offered.
+        let counts: Vec<(Option<String>, i64)> = sqlx::query_as(
+            "SELECT folder_id, COUNT(*) FROM dashboards WHERE org_id = $1 AND deleted_at IS NULL GROUP BY folder_id",
+        )
+        .bind(&ctx.org_id)
+        .fetch_all(&mut *conn)
+        .await?;
+        let per_folder: std::collections::HashMap<String, i64> =
+            counts.into_iter().filter_map(|(folder, n)| folder.map(|f| (f, n))).collect();
+        let out = first
+            .into_iter()
+            .map(|(team, space)| {
+                let below = tree.descendants(&space);
+                let folders = std::iter::once(space.as_str()).chain(
+                    below.iter().filter(|r| r.deleted_at.is_none() && tree.visible(&r.id)).map(|r| r.id.as_str()),
+                );
+                let dashboards = folders.map(|f| per_folder.get(f).copied().unwrap_or(0)).sum();
+                (team, (space, dashboards))
+            })
+            .collect();
+        Ok(Self(out))
     }
 
-    fn of(&self, team_id: &str) -> Option<String> {
-        self.0.get(team_id).cloned()
+    fn of(&self, team_id: &str) -> (Option<String>, Option<i64>) {
+        match self.0.get(team_id) {
+            Some((space, dashboards)) => (Some(space.clone()), Some(*dashboards)),
+            None => (None, None),
+        }
     }
 }
 
@@ -146,7 +174,9 @@ where
     Ok(rows.into_iter().map(|(r,)| r).collect())
 }
 
-async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str) -> ApiResult<Team> {
+/// The team for an answer; `with_space` reads the space it offers (the routes that return a
+/// Team), the existence checks of other routes skip that.
+async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str, with_space: bool) -> ApiResult<Team> {
     let org_id = ctx.org_id.as_str();
     // Built from constants only, so nothing from the request reaches the SQL text.
     let row: TeamRow = sqlx::query_as(sqlx::AssertSqlSafe(format!("{TEAM_COLUMNS} WHERE t.org_id = $1 AND t.id = $2")))
@@ -157,7 +187,8 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str) -> Ap
         .ok_or_else(ApiError::not_found)?;
     let roles = team_roles(&mut *conn, &row.id).await?;
     let (admins, caller_role) = people(&mut *conn, &row.id, &ctx.user.id).await?;
-    let space_folder_id = Spaces::load(conn, ctx).await?.of(&row.id);
+    let (space_folder_id, space_dashboards) =
+        if with_space { Spaces::load(conn, ctx).await?.of(&row.id) } else { (None, None) };
     Ok(Team {
         id: row.id,
         name: row.name,
@@ -167,6 +198,7 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str) -> Ap
         admins,
         caller_role,
         space_folder_id,
+        space_dashboards,
     })
 }
 
@@ -192,7 +224,7 @@ async fn list(
     for row in page.items {
         let roles = team_roles(&state.db, &row.id).await?;
         let (admins, caller_role) = people(&state.db, &row.id, &ctx.user.id).await?;
-        let space_folder_id = spaces.of(&row.id);
+        let (space_folder_id, space_dashboards) = spaces.of(&row.id);
         items.push(Team {
             id: row.id,
             name: row.name,
@@ -202,6 +234,7 @@ async fn list(
             admins,
             caller_role,
             space_folder_id,
+            space_dashboards,
         });
     }
     Ok(Json(Page { items, next_cursor: page.next_cursor }))
@@ -239,7 +272,7 @@ async fn create(
         .map_err(|e| if is_unique_violation(&e) { duplicate_name() } else { e.into() })?;
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: now };
     audit(&mut tx, &actor, Some(&ctx.org_id), "team.created", ("team", &id), json!({ "teamId": id })).await?;
-    let team = load(&mut tx, &ctx, &id).await?;
+    let team = load(&mut tx, &ctx, &id, true).await?;
     crate::db::commit(tx).await?;
     Ok((StatusCode::CREATED, Json(team)))
 }
@@ -249,7 +282,7 @@ async fn get_one(
     Extension(ctx): Extension<OrgCtx>,
     Path((_, team_id)): Path<(String, String)>,
 ) -> ApiResult<Json<Team>> {
-    Ok(Json(load(&mut *state.db.acquire().await?, &ctx, &team_id).await?))
+    Ok(Json(load(&mut *state.db.acquire().await?, &ctx, &team_id, true).await?))
 }
 
 async fn rename(
@@ -277,7 +310,7 @@ async fn rename(
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: state.clock.now_ms() };
     let summary = json!({ "teamId": team_id, "fields": ["name"] });
     audit(&mut tx, &actor, Some(&ctx.org_id), "team.renamed", ("team", &team_id), summary).await?;
-    let team = load(&mut tx, &ctx, &team_id).await?;
+    let team = load(&mut tx, &ctx, &team_id, true).await?;
     crate::db::commit(tx).await?;
     Ok(Json(team))
 }
@@ -355,7 +388,7 @@ async fn delete(
 ) -> ApiResult<StatusCode> {
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
-    load(&mut tx, &ctx, &team_id).await?;
+    load(&mut tx, &ctx, &team_id, false).await?;
     ensure_holds(&ctx.permissions, &team_permissions(&mut tx, &ctx.org_id, &team_id).await?)?;
     // A team's spaces, folders and dashboards are handed over before it goes: to another team, or
     // to the organization (where only org admins and grants reach team-only content).
@@ -479,7 +512,7 @@ async fn list_members(
     QueryParams(q): QueryParams<PageQuery>,
 ) -> ApiResult<Json<Page<TeamMember>>> {
     let paging = Paging::new(q.limit, q.cursor.as_deref())?;
-    let team = load(&mut *state.db.acquire().await?, &ctx, &team_id).await?;
+    let team = load(&mut *state.db.acquire().await?, &ctx, &team_id, false).await?;
     // Who is in a team names people: for those who may read the members (`users:read`), and for
     // the team's own members (docs/api/access.md, "Teams").
     if !ctx.permissions.contains(&Permission::UsersRead) && team.caller_role.is_none() {
@@ -747,7 +780,7 @@ async fn set_roles(
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
     ensure_team_admin(&mut tx, &ctx, &team_id, Permission::TeamsWrite).await?;
-    load(&mut tx, &ctx, &team_id).await?;
+    load(&mut tx, &ctx, &team_id, false).await?;
     let current: BTreeSet<String> = team_roles(&mut *tx, &team_id).await?.into_iter().collect();
     let mut changed = BTreeSet::new();
     for key in &keys {
@@ -782,7 +815,7 @@ async fn set_roles(
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: state.clock.now_ms() };
     let summary = json!({ "teamId": team_id, "roles": keys });
     audit(&mut tx, &actor, Some(&ctx.org_id), "team.roles_changed", ("team", &team_id), summary).await?;
-    let team = load(&mut tx, &ctx, &team_id).await?;
+    let team = load(&mut tx, &ctx, &team_id, true).await?;
     crate::db::commit(tx).await?;
     Ok(Json(team))
 }

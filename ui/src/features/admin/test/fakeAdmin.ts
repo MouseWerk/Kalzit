@@ -44,6 +44,7 @@ interface WireTeam {
   admins?: { userId: string; name: string }[];
   callerRole?: "member" | "maintainer" | null;
   spaceFolderId?: string | null;
+  spaceDashboards?: number | null;
 }
 
 interface WireRole {
@@ -926,6 +927,7 @@ function teamView(team: FakeAdminState["teams"][number], caller: string): WireTe
       .map((member) => ({ userId: member.userId, name: member.name })),
     callerRole: team.members.find((member) => member.userId === caller)?.role ?? null,
     spaceFolderId: team.spaceFolderId ?? null,
+    spaceDashboards: team.spaceFolderId == null ? null : (team.spaceDashboards ?? 0),
   };
 }
 

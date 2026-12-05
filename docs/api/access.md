@@ -247,6 +247,9 @@ interface Team {
   // team owns, not in the trash, that the caller sees and reads (folders:read, dashboards:read);
   // null otherwise.
   spaceFolderId: string | null;
+  // The dashboards in that space and its folders that the caller sees; null without a space.
+  // Both only in the answers that return a team (list, get, create, rename, set roles).
+  spaceDashboards: number | null;
 }
 
 interface TeamMember {
