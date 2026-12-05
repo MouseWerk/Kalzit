@@ -1,7 +1,21 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { pickOption } from "../../test/select";
 import { ALL_PERMISSIONS, openAdmin } from "./test/openAdmin";
+
+/** Board Access084, frame 11: the team roles change in a dialog from the card's "Change…". */
+async function openTeamRoles(user: UserEvent): Promise<HTMLElement> {
+  await user.click(await screen.findByRole("button", { name: "Change team roles…" }));
+  const dialog = await screen.findByRole("dialog", { name: /^Team roles of/ });
+  return within(dialog).getByRole("group", { name: "Team roles" });
+}
+
+/** Rename sits in the page's "More actions" menu (board Access084, frame 11). */
+async function openRename(user: UserEvent): Promise<void> {
+  await user.click(await screen.findByRole("button", { name: "More actions" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Rename…" }));
+}
 
 describe("teams", () => {
   it("lists teams with their member count and creates one", async () => {
@@ -80,7 +94,7 @@ describe("teams", () => {
 
   it("gives the team roles at once, with undo", async () => {
     const { user, admin } = await openAdmin("/admin/teams/t1");
-    const roles = await screen.findByRole("group", { name: "Roles of the team" });
+    const roles = await openTeamRoles(user);
     const auditor = await within(roles).findByRole("checkbox", { name: "Auditor" });
     await user.click(auditor);
     expect(await screen.findByText("The roles of the team were changed.")).toBeTruthy();
@@ -97,16 +111,17 @@ describe("teams", () => {
     const members = await screen.findByRole("list", { name: "Members" });
     expect(within(members).queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Add member…" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Rename…" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
     // Values stand as text, no greyed-out controls (board Access084, D6).
-    const roles = await screen.findByRole("group", { name: "Roles of the team" });
-    expect(within(roles).queryAllByRole("checkbox")).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Change team roles…" })).toBeNull();
+    expect(screen.queryAllByRole("checkbox")).toEqual([]);
+    expect(screen.getByRole("heading", { level: 3, name: "Team roles" })).toBeTruthy();
   });
 
   it("renames a team", async () => {
     const { user, admin } = await openAdmin("/admin/teams/t1");
     await screen.findByRole("heading", { level: 1, name: "Analysts" });
-    await user.click(screen.getByRole("button", { name: "Rename…" }));
+    await openRename(user);
     const field = within(screen.getByRole("dialog", { name: "Rename team" })).getByLabelText(
       "Team name",
     );
@@ -131,7 +146,7 @@ describe("teams", () => {
   });
 
   it("never offers the owner role, and stops at 20 roles", async () => {
-    await openAdmin("/admin/teams/t1", {
+    const { user } = await openAdmin("/admin/teams/t1", {
       setup: (admin) => {
         for (let index = 0; index < 20; index++) {
           admin.roles.push({
@@ -148,7 +163,7 @@ describe("teams", () => {
         });
       },
     });
-    const roles = await screen.findByRole("group", { name: "Roles of the team" });
+    const roles = await openTeamRoles(user);
     await within(roles).findByRole("checkbox", { name: "Auditor" });
     expect(within(roles).queryByRole("checkbox", { name: "Owner" })).toBeNull();
     // Full: unchecked roles cannot be added, checked ones can still be removed.
@@ -161,13 +176,13 @@ describe("teams", () => {
   });
 
   it("does not let anyone take away a team role they do not hold", async () => {
-    await openAdmin("/admin/teams/t1", {
+    const { user } = await openAdmin("/admin/teams/t1", {
       permissions: ALL_PERMISSIONS.filter((permission) => permission !== "audit:read"),
       setup: (admin) => {
         Object.assign(admin.teams[0] ?? {}, { roles: ["r1"] });
       },
     });
-    const roles = await screen.findByRole("group", { name: "Roles of the team" });
+    const roles = await openTeamRoles(user);
     const auditor = await within(roles).findByRole("checkbox", { name: "Auditor" });
     expect((auditor as HTMLInputElement).checked).toBe(true);
     expect((auditor as HTMLInputElement).disabled).toBe(true);
@@ -187,7 +202,7 @@ describe("teams", () => {
         Object.assign(admin.teams[0] ?? {}, { roles: ["r1"] });
       },
     });
-    const roles = await screen.findByRole("group", { name: "Roles of the team" });
+    const roles = await openTeamRoles(user);
     // The server checks only the roles given and taken; the Auditor role the team keeps is
     // not touched, so the viewer role can be added (board Access084, D13). The Auditor role
     // itself stays out of reach.
@@ -253,7 +268,7 @@ describe("teams", () => {
 
   it("does not undo the team's roles when someone changed them in the meantime", async () => {
     const { user, admin } = await openAdmin("/admin/teams/t1");
-    const roles = await screen.findByRole("group", { name: "Roles of the team" });
+    const roles = await openTeamRoles(user);
     await user.click(await within(roles).findByRole("checkbox", { name: "Auditor" }));
     await screen.findByText("The roles of the team were changed.");
     Object.assign(admin.teams[0] ?? {}, { roles: ["editor", "r1"] });

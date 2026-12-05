@@ -189,6 +189,13 @@
     gap: var(--space-3);
   }
 
+  /* Text and controls straight in a card with a title line and rows (board Access084, frame 11). */
+  .admin-card__body {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+
   .admin-subsection__header {
     display: flex;
     flex-wrap: wrap;
