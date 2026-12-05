@@ -7,6 +7,7 @@ import { useElementSize } from "../useElementSize";
 import type { LegendOptions } from "./legendOptions";
 import "../panels.css";
 import "../viz.css";
+import { Button } from "../../components/Button";
 
 export interface LegendItem {
   name: string;
@@ -94,13 +95,9 @@ export function Legend({
   const more = limited ? (
     <>
       <span>{t("panels.legend.someOf", { shown: visible.length, total: order.length })}</span>
-      <button
-        type="button"
-        className="button button--ghost button--small"
-        onClick={() => setAll(true)}
-      >
+      <Button variant="ghost" size="small" onClick={() => setAll(true)}>
         {t("panels.legend.showAll")}
-      </button>
+      </Button>
     </>
   ) : null;
   const className = `viz-legend viz-legend--${options.mode}${fixedWidth === undefined ? "" : " viz-legend--fixed"}`;

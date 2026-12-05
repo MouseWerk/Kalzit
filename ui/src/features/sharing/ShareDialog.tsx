@@ -356,11 +356,15 @@ export function useFocusAfterRevoke(revoked: boolean) {
   return ref;
 }
 
-export function Footer({ note, children }: { note?: ReactNode; children: ReactNode }) {
+/**
+ * The line under a tab: a quiet note on the left, real actions on the right. Closing is the X in
+ * the dialog's title, never a second button here.
+ */
+export function Footer({ note, children }: { note?: ReactNode; children?: ReactNode }) {
   return (
     <div className="share__footer">
       <span className="share__footer-note">{note}</span>
-      <div className="share__footer-actions">{children}</div>
+      {children === undefined ? null : <div className="share__footer-actions">{children}</div>}
     </div>
   );
 }
@@ -446,7 +450,6 @@ function OrgLinkTab({
   panels,
   links,
   snapshots,
-  onClose,
 }: ShareDialogProps & { links: number; snapshots: number }) {
   const { t, language, timeZone } = useI18n();
   const ids = useId();
@@ -594,9 +597,7 @@ function OrgLinkTab({
         <Icon name="lock" />
         <span>{t("sharing.org.note")}</span>
       </p>
-      <Footer note={summary}>
-        <Button onClick={onClose}>{t("sharing.done")}</Button>
-      </Footer>
+      <Footer note={summary} />
     </>
   );
 }
@@ -865,9 +866,7 @@ function PublicLinkTab({
           now={now}
           onManage={onManage}
         />
-        <Footer note={all}>
-          <Button onClick={onClose}>{t("sharing.done")}</Button>
-        </Footer>
+        <Footer note={all} />
       </>
     );
   }
@@ -1086,9 +1085,6 @@ function SnapshotTab({
           now={now}
           onManage={onManage}
         />
-        <Footer>
-          <Button onClick={onClose}>{t("sharing.done")}</Button>
-        </Footer>
       </>
     );
   }

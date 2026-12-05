@@ -11,6 +11,8 @@ import { usePanelHost } from "../host";
 import { EmptyPanel } from "../shared";
 import type { PanelEditorProps, PanelPlugin, PanelProps } from "../types";
 import "../../documents/documents.css";
+import { Button } from "../../components/Button";
+import { Hint } from "../../components/Hint";
 import { DocumentsPreview } from "../picker/previews";
 import {
   ClickVariableOptions,
@@ -134,13 +136,9 @@ function ExplorerPanel({
           <nav className="doc-panel__trail" aria-label={t("documents.drill.label")}>
             <ol>
               <li>
-                <button
-                  type="button"
-                  className="button button--ghost button--small"
-                  onClick={() => setTrail([])}
-                >
+                <Button variant="ghost" size="small" onClick={() => setTrail([])}>
                   {t("documents.drill.all")}
-                </button>
+                </Button>
               </li>
               {trail.map((step, i) => (
                 <li key={JSON.stringify([step.document, ...step.segments])}>
@@ -152,16 +150,16 @@ function ExplorerPanel({
                       })}
                     </span>
                   ) : (
-                    <button
-                      type="button"
-                      className="button button--ghost button--small"
+                    <Button
+                      variant="ghost"
+                      size="small"
                       onClick={() => setTrail(trail.slice(0, i + 1))}
                     >
                       {t("documents.drill.step", {
                         number: step.document + 1,
                         name: lastName(step.segments),
                       })}
-                    </button>
+                    </Button>
                   )}
                 </li>
               ))}
@@ -236,7 +234,7 @@ function ExplorerEditor({ options, onChange }: PanelEditorProps<ExplorerOptions>
   );
   return (
     <>
-      <p className="field__hint">{t("documents.panels.explorerHint")}</p>
+      <Hint>{t("documents.panels.explorerHint")}</Hint>
       <ClickVariableOptions
         id={id}
         names={host.variables?.names ?? []}

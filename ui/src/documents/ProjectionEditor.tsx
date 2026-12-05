@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { Checkbox } from "../components/Checkbox";
 import { type Translate, useI18n } from "../i18n/i18n";
 import {
   type ColumnProblem,
@@ -64,21 +65,18 @@ export function ProjectionEditor({
         {t("documents.projection.arrays")}
       </p>
       {projection === undefined ? null : (
-        <label className="checkbox" htmlFor={`${baseId}-on`}>
-          <input
-            id={`${baseId}-on`}
-            type="checkbox"
-            checked={projection.disabled !== true}
-            onChange={(event) => {
-              const next: FrameProjection = { columns };
-              if (!event.currentTarget.checked) {
-                next.disabled = true;
-              }
-              onChange(next);
-            }}
-          />
-          {t("documents.projection.apply")}
-        </label>
+        <Checkbox
+          id={`${baseId}-on`}
+          label={t("documents.projection.apply")}
+          checked={projection.disabled !== true}
+          onChange={(event) => {
+            const next: FrameProjection = { columns };
+            if (!event.currentTarget.checked) {
+              next.disabled = true;
+            }
+            onChange(next);
+          }}
+        />
       )}
       <datalist id={listId}>
         {fields.map((field) => (

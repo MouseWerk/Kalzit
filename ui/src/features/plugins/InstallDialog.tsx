@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
 import { LazyPiece } from "../../components/LazyPiece";
 import { type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
@@ -688,18 +689,15 @@ export function InstallDialog({
               {t("plugins.install.grantsText")}
               {changes > 0 ? ` ${t("plugins.install.changes", { count: changes })}` : ""}
             </p>
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={granted}
-                aria-invalid={missingGrant}
-                onChange={(event) => {
-                  setGranted(event.currentTarget.checked);
-                  setMissingGrant(false);
-                }}
-              />
-              <span>{t("plugins.install.grant")}</span>
-            </label>
+            <Checkbox
+              label={t("plugins.install.grant")}
+              checked={granted}
+              aria-invalid={missingGrant}
+              onChange={(event) => {
+                setGranted(event.currentTarget.checked);
+                setMissingGrant(false);
+              }}
+            />
             {missingGrant ? (
               <p className="field__error" role="alert">
                 {t("plugins.install.grantFirst")}
@@ -708,14 +706,11 @@ export function InstallDialog({
           </>
         )}
         {plugin.enabled ? null : (
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={start}
-              onChange={(event) => setStart(event.currentTarget.checked)}
-            />
-            <span>{t("plugins.install.start")}</span>
-          </label>
+          <Checkbox
+            label={t("plugins.install.start")}
+            checked={start}
+            onChange={(event) => setStart(event.currentTarget.checked)}
+          />
         )}
         {confirm.error === null ? null : (
           <p className="plugins-note plugins-note--danger" role="alert">

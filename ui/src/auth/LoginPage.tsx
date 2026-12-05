@@ -25,6 +25,7 @@ import { type ErrorCode, isApiError } from "../api/client";
 import type { LoginSearch } from "../app/baseRoutes";
 import { useBrandingSync } from "../appearance/api";
 import { LimitedMarkdown } from "../appearance/LimitedMarkdown";
+import { Checkbox } from "../components/Checkbox";
 import { Icon } from "../components/Icon";
 import { TextField } from "../components/TextField";
 import { errorReason } from "../features/datasources/reasons";
@@ -747,17 +748,15 @@ function SignInPage({ variant, search }: { variant: "main" | "local"; search: Lo
             {/* A shared or borrowed computer: the browser does not become a known device of the
                 account (`forgetBrowser`). Nothing binding is ticked in advance. */}
             <div className="access__check">
-              <label className="access__check-row">
-                <input
-                  type="checkbox"
-                  name="forgetBrowser"
-                  checked={shared}
-                  disabled={busy}
-                  aria-describedby={sharedNoteId}
-                  onChange={(event) => setShared(event.currentTarget.checked)}
-                />
-                <span>{t("access.login.sharedComputer")}</span>
-              </label>
+              <Checkbox
+                label={t("access.login.sharedComputer")}
+                className="access__check-row"
+                name="forgetBrowser"
+                checked={shared}
+                disabled={busy}
+                aria-describedby={sharedNoteId}
+                onChange={(event) => setShared(event.currentTarget.checked)}
+              />
               <span className="access__check-note" id={sharedNoteId}>
                 {t("access.login.sharedComputerNote")}
               </span>

@@ -951,9 +951,15 @@
     gap: var(--space-3) var(--space-6);
   }
 
+  /*
+   * The heading grows into the row and its lead wraps its own lines, so the actions stay beside
+   * the title, aligned to it; only where the row is too narrow for both do they move below.
+   */
   .page__header {
     display: grid;
+    flex: 1 1 var(--size-header-heading);
     gap: var(--space-1);
+    min-width: 0;
   }
 
   .page__actions {

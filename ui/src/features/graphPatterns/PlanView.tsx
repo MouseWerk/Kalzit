@@ -9,6 +9,8 @@ import { reasonText } from "../datasources/reasons";
 import { fetchPlan } from "./api";
 import { dialectOf } from "./pattern";
 import "./patterns.css";
+import { Button } from "../../components/Button";
+import { Hint } from "../../components/Hint";
 
 /** The steps Kalzit has a sentence for, by the operator's name without the engine's suffix. */
 const KNOWN: Record<string, string> = {
@@ -155,13 +157,9 @@ export function PlanView({
           <p className="pattern-note__title">{t("graphPatterns.plan.gsqlTitle")}</p>
           <p>{t("graphPatterns.plan.gsqlText")}</p>
           {onInspect === undefined ? null : (
-            <button
-              type="button"
-              className="button button--secondary button--small"
-              onClick={onInspect}
-            >
+            <Button size="small" onClick={onInspect}>
               {t("graphPatterns.plan.openInspect")}
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -196,49 +194,35 @@ export function PlanView({
   return (
     <div className="pattern-plan">
       <div className="pattern-plan__bar">
-        <button
-          type="button"
-          className="button button--secondary button--small"
-          disabled={plan.isPending}
-          onClick={() => ask("explain")}
-        >
+        <Button size="small" disabled={plan.isPending} onClick={() => ask("explain")}>
           {t("graphPatterns.plan.explain")}
-        </button>
-        <button
-          type="button"
-          className="button button--secondary button--small"
-          disabled={plan.isPending}
-          onClick={() => setConfirm(true)}
-        >
+        </Button>
+        <Button size="small" disabled={plan.isPending} onClick={() => setConfirm(true)}>
           {t("graphPatterns.plan.profile")}
-        </button>
+        </Button>
         {rows.length === 0 ? null : (
-          <button
-            type="button"
-            className="button button--ghost button--small"
+          <Button
+            variant="ghost"
+            size="small"
             aria-pressed={asText}
             onClick={() => setAsText((v) => !v)}
           >
             {t("graphPatterns.plan.asText")}
-          </button>
+          </Button>
         )}
       </div>
       <p className="visually-hidden" role="status">
         {announce}
       </p>
-      {plan.isIdle ? <p className="field__hint">{t("graphPatterns.plan.intro")}</p> : null}
+      {plan.isIdle ? <Hint>{t("graphPatterns.plan.intro")}</Hint> : null}
       {plan.isPending ? <p role="status">{t("graphPatterns.plan.loading")}</p> : null}
       {plan.isError ? (
         <div className="pattern-note" role="alert">
           <p>{errorMessage(t, plan.error)}</p>
           {plan.variables === "profile" ? (
-            <button
-              type="button"
-              className="button button--secondary button--small"
-              onClick={() => ask("explain")}
-            >
+            <Button size="small" onClick={() => ask("explain")}>
               {t("graphPatterns.plan.explain")}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
@@ -253,13 +237,9 @@ export function PlanView({
       {answer?.available === true && answer.mode === "explain" ? (
         <div className="pattern-note" role="note">
           <p>{t("graphPatterns.plan.explained")}</p>
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            onClick={() => setConfirm(true)}
-          >
+          <Button size="small" onClick={() => setConfirm(true)}>
             {t("graphPatterns.plan.profileRun")}
-          </button>
+          </Button>
         </div>
       ) : null}
       {rows.length === 0 ? null : asText ? (
@@ -396,7 +376,7 @@ export function PlanView({
         </div>
       )}
       {rows.length === 0 || answer === undefined ? null : (
-        <p className="field__hint">
+        <Hint>
           {t("graphPatterns.plan.footer", { engine, steps: rows.length })}
           {answer.totalDbHits === undefined
             ? ""
@@ -405,7 +385,7 @@ export function PlanView({
             ? ""
             : ` ${t("graphPatterns.plan.footerRows", { rows: number(rows[0].op.rows) })}`}
           {datasource.kind === "memgraph" ? ` ${t("graphPatterns.plan.memgraph")}` : ""}
-        </p>
+        </Hint>
       )}
       {confirm ? (
         <ConfirmDialog

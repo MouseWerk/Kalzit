@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "../../../components/Icon";
+import { Menu, MenuHeading } from "../../../components/Menu";
 import { useEscapeLayer } from "../../../lib/layers";
 import { Keys } from "../../../shortcuts/Keys";
 import { type ShortcutId, shortcutProps } from "../../../shortcuts/registry";
@@ -132,17 +133,14 @@ export function ContextMenu({
   }
 
   return createPortal(
-    <div
+    <Menu
       ref={ref}
-      role="menu"
-      aria-label={title}
-      className="menu toolbar-menu__list graph-menu"
+      label={title}
+      className="toolbar-menu__list graph-menu"
       onKeyDown={onKeyDown}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <div className="menu__label" role="presentation">
-        {title}
-      </div>
+      <MenuHeading>{title}</MenuHeading>
       {entries.map((entry) => {
         if (entry.kind === "separator") {
           return <hr key={entry.key} className="toolbar-menu__separator" />;
@@ -192,7 +190,7 @@ export function ContextMenu({
           </button>
         );
       })}
-    </div>,
+    </Menu>,
     host ?? document.body,
   );
 }

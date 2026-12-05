@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { Card } from "../../../components/Card";
 import { useI18n } from "../../../i18n/i18n";
 import { LoadState } from "../../admin/components/Section";
@@ -45,8 +45,11 @@ export function UsageCard({
   scope,
   who,
   nameOf,
+  footer,
 }: {
   scope: AiScope;
+  /** A way on under the table, such as the audit log of the calls it counts. */
+  footer?: ReactNode;
   /** The heading of the second column: organization or member. */
   who: string;
   /** The readable name of an organization or member id. */
@@ -138,6 +141,7 @@ export function UsageCard({
           </table>
         </div>
       )}
+      {footer === undefined ? null : <div className="ai-card__foot">{footer}</div>}
     </Card>
   );
 }

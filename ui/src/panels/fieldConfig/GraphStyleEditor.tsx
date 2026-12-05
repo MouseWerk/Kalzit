@@ -1,4 +1,6 @@
 import { useId, useState } from "react";
+import { Input } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { useI18n } from "../../i18n/i18n";
 import { OptionField } from "../optionFilter";
 import { CheckboxField, NumberField, SelectField, TextField } from "../shared";
@@ -74,12 +76,10 @@ function DurationField({
       <label className="field__label" htmlFor={id}>
         {label}
       </label>
-      <p className="field__hint" id={`${id}-hint`}>
-        {hint}
-      </p>
-      <input
+      <Hint id={`${id}-hint`}>{hint}</Hint>
+      <Input
         id={id}
-        className="input input--mono"
+        mono
         value={shown}
         aria-describedby={invalid ? `${id}-hint ${id}-error` : `${id}-hint`}
         aria-invalid={invalid}

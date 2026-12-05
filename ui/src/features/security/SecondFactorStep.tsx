@@ -12,6 +12,9 @@ import { PasswordField } from "../../auth/PasswordField";
 import { Button } from "../../components/Button";
 import { Hint } from "../../components/Hint";
 import { Icon } from "../../components/Icon";
+import { LazyPiece, pieceSource } from "../../components/LazyPiece";
+import { Notice } from "../../components/Notice";
+import { Skeleton } from "../../components/Skeleton";
 import { useI18n } from "../../i18n/i18n";
 import { errorText } from "../admin/errors";
 import {
@@ -28,9 +31,18 @@ import {
   type TotpSetup,
 } from "./api";
 import { FactorForm } from "./FactorForm";
-import { RecoveryCodesPanel, TotpSetupPanel } from "./parts";
+import { TotpSetupPanel } from "./parts";
+import type { RecoveryCodesPanelProps } from "./RecoveryCodesPanel";
 import { createPasskey, isPasskeyCancelled, passkeysAvailable } from "./webauthn";
 import "./security.css";
+
+/**
+ * The recovery codes of the last step: loaded when that step comes, not with the first page.
+ * Exported for the tests of a failed load.
+ */
+export const RECOVERY_CODES = pieceSource<RecoveryCodesPanelProps>(() =>
+  import("./RecoveryCodesPanel").then((module) => ({ default: module.RecoveryCodesPanel })),
+);
 
 /**
  * Who is signing in, with the way to another account (board Auth.dc.html, frame 6A): the context
@@ -329,6 +341,8 @@ export function SecondFactorSetup({
   async function finish(input: Parameters<typeof finishSetup>[0]) {
     setBusy(true);
     setError(null);
+    // The codes come next: their piece loads while the server checks the factor.
+    void RECOVERY_CODES.load().catch(() => {});
     try {
       const result = await finishSetup(input);
       setDone({ me: result.me, codes: result.recoveryCodes ?? [] });
@@ -509,12 +523,34 @@ export function SecondFactorSetup({
           </div>
         ) : null}
         {step === 3 && done !== null ? (
-          <RecoveryCodesPanel
-            codes={done.codes}
-            account={prompt.email}
-            saved={saved}
-            onSavedChange={setSaved}
-          >
+          <div className="factor">
+            {/*
+             * The codes load with this step. While they come a skeleton holds their place; when
+             * they cannot be loaded the step says so with a retry, and Done stays on the page.
+             */}
+            <LazyPiece
+              source={RECOVERY_CODES}
+              props={{
+                codes: done.codes,
+                account: prompt.email,
+                saved,
+                onSavedChange: setSaved,
+              }}
+              pending={<Skeleton lines={4} />}
+              failed={(retry) => (
+                <Notice
+                  tone="danger"
+                  role="alert"
+                  actions={
+                    <Button size="small" onClick={retry}>
+                      {t("common.retry")}
+                    </Button>
+                  }
+                >
+                  {t("security.codes.loadFailed")}
+                </Notice>
+              )}
+            />
             <Button
               variant="primary"
               block
@@ -527,7 +563,7 @@ export function SecondFactorSetup({
             >
               {t("security.setup.done")}
             </Button>
-          </RecoveryCodesPanel>
+          </div>
         ) : null}
       </div>
     </>

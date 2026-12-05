@@ -180,17 +180,23 @@ function NoMail() {
         <h2 id="report-no-mail" className="report-banner__title">
           {t("reports.noMail.title")}
         </h2>
-        <p className="alert-muted">{t("reports.noMail.text")}</p>
+        <p className="alert-muted">
+          {t("reports.noMail.text")}
+          {/* A link in the text, so it never stands under the page's own buttons. */}
+          {permissions.isServerAdmin ? (
+            <>
+              {" "}
+              <Link
+                to="/settings/$section"
+                params={{ section: "email" }}
+                className={buttonClass({ variant: "link" })}
+              >
+                {t("reports.noMail.link")}
+              </Link>
+            </>
+          ) : null}
+        </p>
       </div>
-      {permissions.isServerAdmin ? (
-        <Link
-          to="/settings/$section"
-          params={{ section: "email" }}
-          className={buttonClass({ size: "small" })}
-        >
-          {t("reports.noMail.link")}
-        </Link>
-      ) : null}
     </section>
   );
 }

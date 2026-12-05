@@ -18,6 +18,7 @@ import { resolveTime, toLocalInput } from "./timeRange";
 import { Dialog } from "./ui/Dialog";
 import { errorMessage } from "./ui/errors";
 import "./dashboardTools.css";
+import { Checkbox } from "../../components/Checkbox";
 
 type Props = {
   orgId: string;
@@ -237,14 +238,11 @@ export function AnnotationDialog(props: Props) {
           value={time}
           onValueChange={setTime}
         />
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={isSpan}
-            onChange={(e) => setIsSpan(e.currentTarget.checked)}
-          />
-          {t("annotations.span")}
-        </label>
+        <Checkbox
+          checked={isSpan}
+          onChange={(e) => setIsSpan(e.currentTarget.checked)}
+          label={t("annotations.span")}
+        />
         {isSpan ? (
           <TextField
             label={t("annotations.end")}

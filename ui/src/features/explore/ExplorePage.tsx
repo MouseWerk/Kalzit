@@ -154,6 +154,8 @@ import { useLogsVolume } from "./logsVolume";
 import { decodeShare, encodeShare, MAX_SHARE_CHARS, type SharedExplore, shareUrl } from "./share";
 import { useSavedHere } from "./useSavedHere";
 import "./explore.css";
+import { Button, buttonClass } from "../../components/Button";
+import { Notice } from "../../components/Notice";
 import { Select } from "../../components/Select";
 
 // Explore always shows a query editor; its editor starts loading with the page.
@@ -773,14 +775,14 @@ function Explore({
     return (
       <FormAlert>
         <p>{errorMessage(t, datasources.error)}</p>
-        <button
-          type="button"
-          className="button button--secondary button--small notice__action"
+        <Button
+          size="small"
+          className="notice__action"
           onClick={() => void datasources.refetch()}
           disabled={datasources.isFetching}
         >
           {t("common.retry")}
-        </button>
+        </Button>
       </FormAlert>
     );
   }
@@ -791,7 +793,7 @@ function Explore({
         title={t("explore.noDatasources.title")}
         actions={
           permissions.has("datasources:write") ? (
-            <Link to="/data-sources/new" search={{}} className="button button--secondary">
+            <Link to="/data-sources/new" search={{}} className={buttonClass()}>
               <Icon name="plus" />
               {t("explore.noDatasources.add")}
             </Link>
@@ -1519,12 +1521,7 @@ function Explore({
         <SavedHeading analysis={saved.analysis} folders={allFolders} dirty={dirty} />
       )}
       {loadError === null ? null : <FormAlert>{loadError}</FormAlert>}
-      {fromLink ? (
-        <p className="notice" role="status">
-          <Icon name="info" />
-          {t("explore.share.review")}
-        </p>
-      ) : null}
+      {fromLink ? <Notice role="status">{t("explore.share.review")}</Notice> : null}
       {requested.isError ? <FormAlert>{errorMessage(t, requested.error)}</FormAlert> : null}
       {newer !== null && conflict === null && saved !== null ? (
         <ConflictNotice
@@ -1570,50 +1567,46 @@ function Explore({
           */}
           {permissions.has("analyses:read") ? (
             <WithTooltip label={t("analyses.explore.open")} shortcut="explore.open">
-              <button
-                type="button"
-                className="button button--secondary explore__tool"
+              <Button
+                className="explore__tool"
                 aria-label={t("analyses.explore.open")}
                 onClick={() => setOpening(true)}
                 aria-keyshortcuts={shortcutAria("explore.open")}
               >
                 <Icon name="folder" />
                 <span className="explore__tool-text">{t("analyses.explore.open")}</span>
-              </button>
+              </Button>
             </WithTooltip>
           ) : null}
           <WithTooltip label={t("explore.history.button")}>
-            <button
-              type="button"
-              className="button button--secondary explore__tool"
+            <Button
+              className="explore__tool"
               aria-label={t("explore.history.button")}
               aria-pressed={historyOpen}
               onClick={() => setHistoryOpen((open) => !open)}
             >
               <Icon name="history" />
               <span className="explore__tool-text">{t("explore.history.button")}</span>
-            </button>
+            </Button>
           </WithTooltip>
           <WithTooltip label={t("explore.share.hint")}>
-            <button
-              type="button"
-              className="button button--secondary explore__tool"
+            <Button
+              className="explore__tool"
               aria-label={t("explore.share.button")}
               aria-describedby={`${tabsId}-share-hint`}
               onClick={shareCurrent}
             >
               <Icon name="link" />
               <span className="explore__tool-text">{t("explore.share.button")}</span>
-            </button>
+            </Button>
           </WithTooltip>
           <span className="visually-hidden" id={`${tabsId}-share-hint`}>
             {t("explore.share.hint")}
           </span>
           {guide.guide === undefined ? null : (
             <WithTooltip label={t("explore.guide.cheatSheet")} shortcut="explore.helpPanel">
-              <button
-                type="button"
-                className="button button--secondary explore__tool"
+              <Button
+                className="explore__tool"
                 aria-label={t("explore.guide.cheatSheet")}
                 aria-pressed={helpOpen}
                 aria-keyshortcuts={shortcutAria("explore.helpPanel")}
@@ -1624,7 +1617,7 @@ function Explore({
               >
                 <Icon name="help" />
                 <span className="explore__tool-text">{t("explore.guide.cheatSheet")}</span>
-              </button>
+              </Button>
             </WithTooltip>
           )}
           <TimeRangePicker
@@ -1672,9 +1665,7 @@ function Explore({
               }}
             />
           ) : null}
-          <button
-            type="button"
-            className="button button--secondary"
+          <Button
             aria-pressed={liveOn}
             aria-describedby={`${tabsId}-live-hint`}
             onClick={() => {
@@ -1685,13 +1676,12 @@ function Explore({
             }}
           >
             {t("live.explore.toggle")}
-          </button>
+          </Button>
           <span className="visually-hidden" id={`${tabsId}-live-hint`}>
             {t("live.explore.hint")}
           </span>
-          <button
-            type="button"
-            className="button button--primary"
+          <Button
+            variant="primary"
             onClick={(event) => {
               // A click, not Enter or Space on the focused button: the shortcut is worth a tip.
               if (event.detail > 0) {
@@ -1702,7 +1692,7 @@ function Explore({
             disabled={!hasQuery(query, datasource.kind) || queryBlocked}
           >
             {result.isFetching ? t("explore.running") : t("explore.run")}
-          </button>
+          </Button>
         </div>
       </div>
       <div className="explore__body">
@@ -1998,9 +1988,7 @@ function Explore({
                       ) : tableWaits ? (
                         <div className="explore__project">
                           <p>{t("explore.table.lead")}</p>
-                          <button
-                            type="button"
-                            className="button button--secondary"
+                          <Button
                             disabled={topFields.length === 0}
                             onClick={() =>
                               setSteps((all) =>
@@ -2013,7 +2001,7 @@ function Explore({
                             }
                           >
                             {t("explore.table.project")}
-                          </button>
+                          </Button>
                         </div>
                       ) : (
                         <PanelHostContext
@@ -2160,14 +2148,9 @@ function Explore({
               </div>
               {nextCursor === undefined ? null : (
                 <div className="explore__more">
-                  <button
-                    type="button"
-                    className="button button--secondary"
-                    disabled={current.loading}
-                    onClick={() => void loadMore(nextCursor)}
-                  >
+                  <Button disabled={current.loading} onClick={() => void loadMore(nextCursor)}>
                     {current.loading ? t("common.loading") : t("documents.more.load")}
-                  </button>
+                  </Button>
                 </div>
               )}
               {current.error === null ? null : <FormAlert>{current.error}</FormAlert>}
@@ -2243,26 +2226,22 @@ function Explore({
             />
             <div className="explore__aside-actions">
               {permissions.has("data:export") ? (
-                <button
-                  type="button"
-                  className="button button--secondary"
+                <Button
                   onClick={() => setExporting(true)}
                   disabled={result.data === undefined || blocked}
                   aria-describedby={blocked ? `${tabsId}-blocked` : undefined}
                 >
                   {t("analysis.export.button")}
-                </button>
+                </Button>
               ) : null}
               {permissions.has("dashboards:write") ? (
-                <button
-                  type="button"
-                  className="button button--secondary"
+                <Button
                   onClick={() => setAdding(true)}
                   disabled={result.data === undefined || blocked}
                   aria-describedby={blocked ? `${tabsId}-blocked` : undefined}
                 >
                   {t("explore.addToDashboard")}
-                </button>
+                </Button>
               ) : null}
             </div>
           </aside>

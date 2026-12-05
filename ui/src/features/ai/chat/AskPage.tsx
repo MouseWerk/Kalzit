@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
 import { Breadcrumbs } from "../../../components/Breadcrumbs";
+import { Checkbox } from "../../../components/Checkbox";
 import { FormAlert } from "../../../components/FormAlert";
 import { Icon } from "../../../components/Icon";
 import { useI18n } from "../../../i18n/i18n";
@@ -994,37 +995,43 @@ function SourceChoices({
       {sources
         .filter((source) => source.open)
         .map((source) => (
-          <label key={source.id} className="ask-source">
-            <input
-              type="checkbox"
-              checked={chosen.includes(source.id)}
-              onChange={() => onToggle(source.id)}
-              aria-label={t("ai.chat.allowSource", { name: source.name })}
-            />
-            <KindMark kind={source.kind} small />
-            <span className="ask-source__name truncate" title={source.name}>
-              {source.name}
-            </span>
-          </label>
+          <Checkbox
+            key={source.id}
+            className="ask-source"
+            label={
+              <>
+                <KindMark kind={source.kind} small />
+                <span className="ask-source__name truncate" title={source.name}>
+                  {source.name}
+                </span>
+              </>
+            }
+            checked={chosen.includes(source.id)}
+            onChange={() => onToggle(source.id)}
+            aria-label={t("ai.chat.allowSource", { name: source.name })}
+          />
         ))}
       {sources
         .filter((source) => !source.open)
         .map((source) => (
-          <label key={source.id} className="ask-source ask-source--closed">
-            <input
-              type="checkbox"
-              disabled
-              checked={false}
-              aria-describedby={`${prefix}-${source.id}`}
-            />
-            <KindMark kind={source.kind} small />
-            <span className="ask-source__name truncate" title={source.name}>
-              {source.name}
-            </span>
-            <span id={`${prefix}-${source.id}`} className="ask-result__note">
-              {t("ai.chat.notOpen")}
-            </span>
-          </label>
+          <Checkbox
+            key={source.id}
+            className="ask-source ask-source--closed"
+            label={
+              <>
+                <KindMark kind={source.kind} small />
+                <span className="ask-source__name truncate" title={source.name}>
+                  {source.name}
+                </span>
+                <span id={`${prefix}-${source.id}`} className="ask-result__note">
+                  {t("ai.chat.notOpen")}
+                </span>
+              </>
+            }
+            disabled
+            checked={false}
+            aria-describedby={`${prefix}-${source.id}`}
+          />
         ))}
     </>
   );

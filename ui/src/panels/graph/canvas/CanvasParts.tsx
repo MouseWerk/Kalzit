@@ -1,4 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useId, useState } from "react";
+import { Button } from "../../../components/Button";
 import { Icon } from "../../../components/Icon";
 import { useI18n } from "../../../i18n/i18n";
 import { Keys } from "../../../shortcuts/Keys";
@@ -46,20 +47,15 @@ export function SelectionBar({
           <span className="graph-selbar__divider" aria-hidden="true" />
         </>
       )}
-      <button type="button" className="button button--ghost button--small" onClick={onInvert}>
+      <Button variant="ghost" size="small" onClick={onInvert}>
         {t("graphCanvas.selection.invertShort")}
-      </button>
-      <button type="button" className="button button--ghost button--small" onClick={onHide}>
+      </Button>
+      <Button variant="ghost" size="small" onClick={onHide}>
         {t("graphCanvas.hide")}
-      </button>
-      <button
-        type="button"
-        className="button button--ghost button--small"
-        aria-pressed={only}
-        onClick={onOnly}
-      >
+      </Button>
+      <Button variant="ghost" size="small" aria-pressed={only} onClick={onOnly}>
         {t("graphCanvas.selection.onlyShort")}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -98,14 +94,14 @@ export function HiddenList({
             {entries.slice(0, HIDDEN_LISTED).map((entry) => (
               <li key={entry.id} className="graph-sheet__item">
                 <span>{entry.caption}</span>
-                <button
-                  type="button"
-                  className="button button--ghost button--small"
+                <Button
+                  variant="ghost"
+                  size="small"
                   aria-label={t("graphCanvas.hidden.showNamed", { name: entry.caption })}
                   onClick={() => onShow(entry.id)}
                 >
                   {t("graphCanvas.hidden.show")}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
@@ -116,9 +112,8 @@ export function HiddenList({
               })}
             </p>
           ) : null}
-          <button
-            type="button"
-            className="button button--secondary button--small"
+          <Button
+            size="small"
             {...shortcutProps("graph.showAll")}
             onClick={() => {
               setOpen(false);
@@ -126,19 +121,20 @@ export function HiddenList({
             }}
           >
             {t("graphCanvas.hidden.showAll")} <Keys id="graph.showAll" />
-          </button>
+          </Button>
         </div>
       ) : null}
-      <button
-        type="button"
-        className="button button--ghost button--small graph-hidden__open"
+      <Button
+        variant="ghost"
+        size="small"
+        className="graph-hidden__open"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         onClick={() => setOpen(!open)}
       >
         <Icon name="eyeOff" />
         {t("graphCanvas.hidden.count", { count })}
-      </button>
+      </Button>
     </div>
   );
 }

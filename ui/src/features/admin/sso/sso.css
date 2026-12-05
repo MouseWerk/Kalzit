@@ -297,18 +297,6 @@
     min-width: 0;
   }
 
-  .sso-check {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-    font-size: var(--font-size-sm);
-  }
-
-  .sso-check > span {
-    display: grid;
-    gap: var(--space-half);
-  }
-
   .sso-switch-row {
     display: flex;
     flex-wrap: wrap;

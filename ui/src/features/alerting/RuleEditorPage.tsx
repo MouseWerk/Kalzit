@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { cloneElement, isValidElement, type ReactNode, useId, useState } from "react";
 import { isApiError } from "../../api/client";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
+import { Button, buttonClass } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
@@ -311,18 +313,17 @@ function RuleEditor({
         ]}
       />
       <PageActions>
-        <Link to="/alerting" className="button button--secondary">
+        <Link to="/alerting" className={buttonClass()}>
           {t(readOnly ? "alerting.editor.back" : "alerting.editor.cancel")}
         </Link>
         {readOnly ? null : (
-          <button
-            type="button"
-            className="button button--primary"
+          <Button
+            variant="primary"
             aria-disabled={save.isPending || undefined}
             onClick={() => !save.isPending && submit()}
           >
             {t("alerting.editor.save")}
-          </button>
+          </Button>
         )}
       </PageActions>
       <div className="alert-editor">
@@ -910,22 +911,24 @@ function RuleEditor({
                     <ul className="alert-pick-list" id={`${ids}-contactPointIds`} tabIndex={-1}>
                       {(points.data ?? []).map((point) => (
                         <li key={point.id}>
-                          <label className="alert-pick">
-                            <input
-                              type="checkbox"
-                              checked={draft.contactPointIds.includes(point.id)}
-                              disabled={readOnly}
-                              onChange={(event) =>
-                                update({
-                                  contactPointIds: event.target.checked
-                                    ? [...draft.contactPointIds, point.id]
-                                    : draft.contactPointIds.filter((id) => id !== point.id),
-                                })
-                              }
-                            />
-                            <span className="alert-pick__name">{point.name}</span>
-                            <span className="alert-muted">{contactSummary(t, point)}</span>
-                          </label>
+                          <Checkbox
+                            className="alert-pick"
+                            label={
+                              <>
+                                <span className="alert-pick__name">{point.name}</span>
+                                <span className="alert-muted">{contactSummary(t, point)}</span>
+                              </>
+                            }
+                            checked={draft.contactPointIds.includes(point.id)}
+                            disabled={readOnly}
+                            onChange={(event) =>
+                              update({
+                                contactPointIds: event.target.checked
+                                  ? [...draft.contactPointIds, point.id]
+                                  : draft.contactPointIds.filter((id) => id !== point.id),
+                              })
+                            }
+                          />
                         </li>
                       ))}
                     </ul>

@@ -16,6 +16,8 @@ import {
   historyQuery,
 } from "./history";
 import "./explore.css";
+import { Button } from "../../components/Button";
+import { Input } from "../../components/Field";
 import { Select } from "../../components/Select";
 
 /** How long typing pauses before the search goes to the server. */
@@ -143,10 +145,9 @@ export function HistoryPanel({
       <div className="explore-history__filters">
         <div className="preference">
           <label htmlFor={searchId}>{t("explore.history.search")}</label>
-          <input
+          <Input
             id={searchId}
             ref={searchRef}
-            className="input"
             type="search"
             value={text}
             maxLength={100}
@@ -227,25 +228,23 @@ export function HistoryPanel({
         </ul>
       )}
       {history.hasNextPage ? (
-        <button
-          type="button"
-          className="button button--secondary button--small"
+        <Button
+          size="small"
           disabled={history.isFetchingNextPage}
           onClick={() => void history.fetchNextPage()}
         >
           {history.isFetchingNextPage ? t("common.loading") : t("explore.history.more")}
-        </button>
+        </Button>
       ) : null}
       <div className="explore-history__foot">
-        <button
-          type="button"
-          className="button button--secondary button--small"
+        <Button
+          size="small"
           disabled={entries.length === 0 && !filtered}
           onClick={() => setConfirming(true)}
         >
           <Icon name="trash" />
           {t("explore.history.clear")}
-        </button>
+        </Button>
       </div>
       <ConfirmDialog
         open={confirming}

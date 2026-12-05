@@ -1,5 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { Button, LinkButton } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
+import { Field } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { Icon } from "../../components/Icon";
 import { Select } from "../../components/Select";
 import { TextField } from "../../components/TextField";
@@ -66,8 +70,9 @@ export function ActionList({ actions, label }: { actions: readonly OpenAction[];
               <span className="graph-actions__note">{missingText(t, action.missing)}</span>
             </span>
           ) : (
-            <a
-              className="button button--ghost button--small"
+            <LinkButton
+              variant="ghost"
+              size="small"
               href={action.href}
               rel="noopener noreferrer"
               {...(action.newTab ? { target: "_blank" } : {})}
@@ -79,7 +84,7 @@ export function ActionList({ actions, label }: { actions: readonly OpenAction[];
                   {t("graphCanvas.actions.leaves", { host: action.leaves })}
                 </span>
               )}
-            </a>
+            </LinkButton>
           )}
         </li>
       ))}
@@ -144,7 +149,7 @@ export function ActionsEditor({
       value={actions}
       className="data-links-editor"
     >
-      <p className="field__hint">{t("graphCanvas.actions.hint")}</p>
+      <Hint>{t("graphCanvas.actions.hint")}</Hint>
       {actions.map((action, index) => (
         <ActionFields
           key={keys[index] ?? index}
@@ -159,19 +164,18 @@ export function ActionsEditor({
         />
       ))}
       {actions.length >= MAX_ACTIONS ? (
-        <p className="field__hint">{t("graphCanvas.actions.full", { count: MAX_ACTIONS })}</p>
+        <Hint>{t("graphCanvas.actions.full", { count: MAX_ACTIONS })}</Hint>
       ) : (
         <div>
-          <button
-            type="button"
-            className="button button--secondary button--small"
+          <Button
+            size="small"
             onClick={() => {
               onChange([...actions, { ...NEW_ACTION }]);
               setKeys([...keys, crypto.randomUUID()]);
             }}
           >
             {t("graphCanvas.actions.add")}
-          </button>
+          </Button>
         </div>
       )}
     </OptionField>
@@ -211,11 +215,8 @@ function ActionFields({
         error={problem === "title" ? t("graphCanvas.actions.titleRequired") : undefined}
         autoComplete="off"
       />
-      <div className="field">
-        <label className="field__label" htmlFor={`${id}-label`}>
-          {t("graphCanvas.actions.label")}
-        </label>
-        <Select id={`${id}-label`} value={action.label} onChange={(label) => set({ label })}>
+      <Field label={t("graphCanvas.actions.label")} id={`${id}-label`}>
+        <Select value={action.label} onChange={(label) => set({ label })}>
           <option value="">{t("graphCanvas.actions.everyLabel")}</option>
           {labelChoices.map((label) => (
             <option key={label} value={label}>
@@ -223,13 +224,9 @@ function ActionFields({
             </option>
           ))}
         </Select>
-      </div>
-      <div className="field">
-        <label className="field__label" htmlFor={`${id}-target`}>
-          {t("graphCanvas.actions.target")}
-        </label>
+      </Field>
+      <Field label={t("graphCanvas.actions.target")} id={`${id}-target`}>
         <Select
-          id={`${id}-target`}
           value={action.target}
           onChange={(next) => {
             const target = ACTION_TARGETS.find((x) => x === next);
@@ -244,7 +241,7 @@ function ActionFields({
             </option>
           ))}
         </Select>
-      </div>
+      </Field>
       {action.target === "dashboard" ? (
         <DashboardChoice
           value={action.dashboardId ?? ""}
@@ -282,9 +279,7 @@ function ActionFields({
       )}
       <fieldset className="graph-action__params">
         <legend className="field__label">{t("graphCanvas.actions.params")}</legend>
-        {action.params.length === 0 ? (
-          <p className="field__hint">{t("graphCanvas.actions.noParams")}</p>
-        ) : null}
+        {action.params.length === 0 ? <Hint>{t("graphCanvas.actions.noParams")}</Hint> : null}
         {action.params.map((param, at) => (
           <ParamFields
             // biome-ignore lint/suspicious/noArrayIndexKey: parameters keep their order
@@ -298,14 +293,12 @@ function ActionFields({
           />
         ))}
         {action.params.length >= MAX_ACTION_PARAMS ? (
-          <p className="field__hint">
-            {t("graphCanvas.actions.paramsFull", { count: MAX_ACTION_PARAMS })}
-          </p>
+          <Hint>{t("graphCanvas.actions.paramsFull", { count: MAX_ACTION_PARAMS })}</Hint>
         ) : (
           <div>
-            <button
-              type="button"
-              className="button button--ghost button--small"
+            <Button
+              variant="ghost"
+              size="small"
               onClick={() =>
                 set({
                   params: [...action.params, { name: "", from: "property", property: "" }],
@@ -313,48 +306,37 @@ function ActionFields({
               }
             >
               {t("graphCanvas.actions.addParam")}
-            </button>
+            </Button>
           </div>
         )}
       </fieldset>
       {action.target === "url" ? null : (
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={action.keepTime}
-            onChange={(event) => set({ keepTime: event.currentTarget.checked })}
-          />
-          {t("graphCanvas.actions.keepTime")}
-        </label>
+        <Checkbox
+          label={t("graphCanvas.actions.keepTime")}
+          checked={action.keepTime}
+          onChange={(event) => set({ keepTime: event.currentTarget.checked })}
+        />
       )}
       {action.target === "url" ? (
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={action.public}
-            onChange={(event) => set({ public: event.currentTarget.checked })}
-          />
-          {t("graphCanvas.actions.public")}
-        </label>
+        <Checkbox
+          label={t("graphCanvas.actions.public")}
+          checked={action.public}
+          onChange={(event) => set({ public: event.currentTarget.checked })}
+        />
       ) : (
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={action.newTab}
-            onChange={(event) => set({ newTab: event.currentTarget.checked })}
-          />
-          {t("graphCanvas.actions.newTab")}
-        </label>
+        <Checkbox
+          label={t("graphCanvas.actions.newTab")}
+          checked={action.newTab}
+          onChange={(event) => set({ newTab: event.currentTarget.checked })}
+        />
       )}
-      {action.target === "url" ? (
-        <p className="field__hint">{t("graphCanvas.actions.leavesHint")}</p>
-      ) : null}
+      {action.target === "url" ? <Hint>{t("graphCanvas.actions.leavesHint")}</Hint> : null}
       <div>
-        <button type="button" className="button button--ghost button--small" onClick={onRemove}>
+        <Button variant="ghost" size="small" onClick={onRemove}>
           {t("graphCanvas.actions.remove", {
             title: action.title.trim() === "" ? t("graphCanvas.actions.untitled") : action.title,
           })}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -397,12 +379,8 @@ function ParamFields({
         mono
         autoComplete="off"
       />
-      <div className="field">
-        <label className="field__label" htmlFor={`${id}-from`}>
-          {t("graphCanvas.actions.paramFrom")}
-        </label>
+      <Field label={t("graphCanvas.actions.paramFrom")} id={`${id}-from`}>
         <Select
-          id={`${id}-from`}
           value={param.from}
           onChange={(next) => {
             const from = PARAM_SOURCES.find((x) => x === next) as ParamSource | undefined;
@@ -419,7 +397,7 @@ function ParamFields({
             </option>
           ))}
         </Select>
-      </div>
+      </Field>
       {param.from === "property" ? (
         <TextField
           label={t("graphCanvas.actions.property")}
@@ -434,15 +412,13 @@ function ParamFields({
         />
       ) : null}
       {param.from === "variable" ? (
-        <div className="field">
-          <label className="field__label" htmlFor={`${id}-variable`}>
-            {t("graphCanvas.actions.variable")}
-          </label>
-          {choices.length === 0 ? (
-            <p className="field__hint">{t("graphCanvas.actions.noVariables")}</p>
-          ) : (
+        <Field
+          label={t("graphCanvas.actions.variable")}
+          id={`${id}-variable`}
+          hint={choices.length === 0 ? t("graphCanvas.actions.noVariables") : undefined}
+        >
+          {choices.length === 0 ? null : (
             <Select
-              id={`${id}-variable`}
               value={param.variable ?? ""}
               onChange={(variable) => onChange({ ...param, variable })}
             >
@@ -453,14 +429,14 @@ function ParamFields({
               ))}
             </Select>
           )}
-        </div>
+        </Field>
       ) : null}
       <div>
-        <button type="button" className="button button--ghost button--small" onClick={onRemove}>
+        <Button variant="ghost" size="small" onClick={onRemove}>
           {t("graphCanvas.actions.removeParam", {
             name: param.name === "" ? t("graphCanvas.actions.untitled") : param.name,
           })}
-        </button>
+        </Button>
       </div>
     </div>
   );

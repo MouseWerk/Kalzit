@@ -55,8 +55,8 @@ describe("areas that load with their pages", () => {
     const area = loadArea("sharing");
     chunk.release();
     await Promise.all([language, area]);
-    expect(catalogs.de?.["sharing.done"]).toBe("Fertig");
-    expect(translate("de", "sharing.done")).toBe("Fertig");
+    expect(catalogs.de?.["sharing.copy"]).toBe("Kopieren");
+    expect(translate("de", "sharing.copy")).toBe("Kopieren");
   });
 
   it("joins a language whose load began before the area was asked for", async () => {
@@ -64,9 +64,9 @@ describe("areas that load with their pages", () => {
     const language = loadLanguage("de");
     await language;
     // Loaded without the area; the page that needs it asks now.
-    expect(catalogs.de?.["sharing.done"]).toBeUndefined();
+    expect(catalogs.de?.["sharing.copy"]).toBeUndefined();
     await loadArea("sharing");
-    expect(catalogs.de?.["sharing.done"]).toBe("Fertig");
+    expect(catalogs.de?.["sharing.copy"]).toBe("Kopieren");
     // And the other area stays out until a page of it is opened.
     expect(catalogs.de?.["provisioning.open"]).toBeUndefined();
   });
@@ -78,8 +78,8 @@ describe("areas that load with their pages", () => {
     expect(catalogs.de).toBeUndefined();
     setLanguage("de");
     await loadLanguage("de");
-    expect(translate("de", "sharing.done")).toBe("Fertig");
-    expect(translate("en", "sharing.done")).toBe("Done");
+    expect(translate("de", "sharing.copy")).toBe("Kopieren");
+    expect(translate("en", "sharing.copy")).toBe("Copy");
   });
 
   it("reports a chunk that fails to who asked, keeps the language, and can be tried again", async () => {
@@ -95,11 +95,11 @@ describe("areas that load with their pages", () => {
     expect(german["common.retry"]).toBe("Erneut versuchen");
     // The page that needs the area hears of the failure.
     await expect(loadArea("sharing")).rejects.toThrow("chunk gone");
-    expect(catalogs.de?.["sharing.done"]).toBeUndefined();
+    expect(catalogs.de?.["sharing.copy"]).toBeUndefined();
     // The next attempt fetches again.
     failing.mockRestore();
     await loadArea("sharing");
-    expect(catalogs.de?.["sharing.done"]).toBe("Fertig");
+    expect(catalogs.de?.["sharing.copy"]).toBe("Kopieren");
   });
 });
 
