@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { pickOption } from "../../test/select";
-import { ALL_PERMISSIONS, openAdmin } from "./test/openAdmin";
+import { ALL_PERMISSIONS, openAdmin, sent } from "./test/openAdmin";
 
 /** Board Access084, frame 11: the team roles change in a dialog from the card's "Change…". */
 async function openTeamRoles(user: UserEvent): Promise<HTMLElement> {
@@ -204,6 +204,35 @@ describe("teams", () => {
     await user.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(admin.teams[0]?.name).toBe("Analysts"));
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+  });
+
+  it("keeps a start dashboard the user may not open out of undo, and names it nowhere", async () => {
+    const { user, admin } = await openAdmin("/admin/teams/t1", {
+      setup: (state) => {
+        Object.assign(state.teams[0] ?? {}, { startDashboard: null, startDashboardHidden: true });
+      },
+    });
+    const card = await settingsCard();
+    const start = within(card).getByLabelText("Start dashboard");
+    expect(start.textContent).toContain("A dashboard you may not open");
+    await pickOption(user, start, "None (the organization’s start page)");
+    await waitFor(() => expect(admin.teams[0]?.startDashboardHidden).toBeUndefined());
+    expect(admin.teams[0]?.startDashboard).toBeNull();
+    expect(await screen.findByText("The team’s settings were saved.")).toBeTruthy();
+    // Undo would have to name the hidden dashboard; it is not offered rather than clearing it.
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("reads the organization's look again after a team change (team time zone, start)", async () => {
+    const { user, server } = await openAdmin("/admin/teams/t1");
+    const card = await settingsCard();
+    const before = sent(server, "GET").filter((path) => path.endsWith("/appearance")).length;
+    await pickOption(user, within(card).getByLabelText("Time zone"), "Europe/Berlin");
+    await waitFor(() =>
+      expect(sent(server, "GET").filter((path) => path.endsWith("/appearance")).length).toBe(
+        before + 1,
+      ),
+    );
   });
 
   it("sets the contact address and time zone for the team's members", async () => {

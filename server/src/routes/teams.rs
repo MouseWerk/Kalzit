@@ -76,13 +76,17 @@ pub struct Team {
     /// hand. Only in the answers that return one team, for those who read the members' origins.
     #[serde(skip_serializing_if = "Option::is_none")]
     group_members: Option<i64>,
-    /// The team's contact address, suggested for contact points; `null` when none is set.
+    /// The team's contact address; `null` when none is set.
     contact_email: Option<String>,
     /// The time zone for members without their own (IANA name); `null` when none is set.
     time_zone: Option<String>,
     /// The start dashboard for members without their own, when the caller may open it; only in
     /// the answers that return one team.
     start_dashboard: Option<TeamStart>,
+    /// A start dashboard is set that the caller may not open (named nowhere); only in the answers
+    /// that return one team, and only when true.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    start_dashboard_hidden: bool,
 }
 
 /// A team's start dashboard as the caller sees it.
@@ -292,6 +296,21 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str, with_
         (Some(id), true) => visible_dashboard(conn, ctx, id).await?.map(|title| TeamStart { id: id.clone(), title }),
         _ => None,
     };
+    // Those who may change the settings learn that a start dashboard they may not open is set (so
+    // undo leaves it alone); one in the trash or gone counts as none.
+    let edits = ctx.permissions.contains(&Permission::TeamsWrite) || caller_role.as_deref() == Some("maintainer");
+    let start_dashboard_hidden = match (&row.start_dashboard_id, with_space && edits && start_dashboard.is_none()) {
+        (Some(id), true) => {
+            let live: Option<(i64,)> =
+                sqlx::query_as("SELECT 1 FROM dashboards WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL")
+                    .bind(&ctx.org_id)
+                    .bind(id)
+                    .fetch_optional(&mut *conn)
+                    .await?;
+            live.is_some()
+        }
+        _ => false,
+    };
     Ok(Team {
         id: row.id,
         name: row.name,
@@ -306,6 +325,7 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str, with_
         contact_email: row.contact_email,
         time_zone: row.time_zone,
         start_dashboard,
+        start_dashboard_hidden,
     })
 }
 
@@ -356,6 +376,7 @@ async fn list(
             contact_email: row.contact_email,
             time_zone: row.time_zone,
             start_dashboard: None,
+            start_dashboard_hidden: false,
         });
     }
     Ok(Json(Page { items, next_cursor: page.next_cursor }))

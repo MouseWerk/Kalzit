@@ -59,6 +59,7 @@ interface WireTeam {
   contactEmail?: string | null;
   timeZone?: string | null;
   startDashboard?: { id: string; title: string } | null;
+  startDashboardHidden?: boolean;
 }
 
 interface WireRole {
@@ -1295,6 +1296,7 @@ function teams(
       if (patch.startDashboardId !== undefined) {
         const id = patch.startDashboardId;
         team.startDashboard = typeof id === "string" ? { id, title: id } : null;
+        delete team.startDashboardHidden;
       }
       return json(200, teamView(team, caller));
     }
