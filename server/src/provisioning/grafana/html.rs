@@ -187,7 +187,8 @@ fn text(out: &mut String, raw: &str, pre: bool, code: bool, opened: &mut Option<
 /// `text` with a backslash before the characters Markdown reads as marks: emphasis, code and the
 /// start of a link anywhere (Grafana's `[[name]]` stays), and at the start of a line what would
 /// begin a heading, quote, list or numbered list. A backslash is doubled only where Kalzit's
-/// Markdown would read it as an escape (before one of these marks), so `C:\Users` stays as it is.
+/// Markdown would read it as an escape (in a run that ends at one of these marks), so `C:\Users`
+/// and `\\server` stay as they are.
 fn escape(out: &mut String, text: &str) {
     let line_start = out.is_empty() || out.ends_with('\n');
     let chars: Vec<char> = text.chars().collect();
@@ -197,10 +198,17 @@ fn escape(out: &mut String, text: &str) {
         (line_start && k == 0 && matches!(c, '#' | '>' | '-' | '+'))
             || (digits > 0 && k == digits && matches!(c, '.' | ')'))
     };
+    // Whether the current run of backslashes is read as escapes: Kalzit's Markdown halves a run
+    // only where it ends at a mark (one that starts a line counting from the run's start), so
+    // only such a run is doubled.
+    let mut run_escapes = false;
     for (k, &c) in chars.iter().enumerate() {
         let variable = c == '[' && (chars.get(k + 1) == Some(&'[') || (k > 0 && chars[k - 1] == '['));
-        let read_as_escape = c == '\\'
-            && chars.get(k + 1).is_some_and(|&n| matches!(n, '\\' | '*' | '_' | '`' | '[' | ']') || line_mark(n, k));
+        if c == '\\' && (k == 0 || chars[k - 1] != '\\') {
+            let end = k + chars[k..].iter().take_while(|&&n| n == '\\').count();
+            run_escapes = chars.get(end).is_some_and(|&n| matches!(n, '*' | '_' | '`' | '[' | ']') || line_mark(n, k));
+        }
+        let read_as_escape = c == '\\' && run_escapes;
         if read_as_escape || matches!(c, '*' | '_' | '`') || (c == '[' && !variable) || line_mark(c, k) {
             out.push('\\');
         }
@@ -350,8 +358,10 @@ mod tests {
         let (md, _) = to_markdown("a*b*c _d_ [e](f) \\ `g` [[var]] $x");
         assert_eq!(md, "a\\*b\\*c \\_d\\_ \\[e](f) \\ \\`g\\` [[var]] $x");
         // A backslash is doubled only before a mark Kalzit's Markdown reads as an escape.
-        let (md, _) = to_markdown(r"C:\Users\me\.ssh \\server\share a\*b x\]");
-        assert_eq!(md, r"C:\Users\me\.ssh \\\server\share a\\\*b x\\]");
+        let (md, _) = to_markdown(r"C:\Users\me\.ssh \\server\share a\*b x\] y\\\ z\\*");
+        assert_eq!(md, r"C:\Users\me\.ssh \\server\share a\\\*b x\\] y\\\ z\\\\\*");
+        let (md, _) = to_markdown(r"<p>\\# two</p>");
+        assert_eq!(md, r"\\\\# two");
         let (md, _) = to_markdown(r"<p>\# kept</p><p>1\. kept</p>");
         assert_eq!(md, "\\\\# kept\n\n1\\\\. kept");
         // A backtick in inline code takes a longer fence.

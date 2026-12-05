@@ -752,6 +752,24 @@ describe("text panel", () => {
     ]);
   });
 
+  it("halves a run of backslashes only where it ends at a mark", () => {
+    const { container } = render(<div>{markdown(String.raw`a\\\ b\\\\x c\\\\\*d e\\\\*f*`)}</div>);
+    expect(container.querySelector("em")?.textContent).toBe("f");
+    expect(container.textContent).toBe(String.raw`a\\\ b\\\\x c\\*d e\\f`);
+  });
+
+  it("takes off the padding of a code span that starts or ends with a backtick", () => {
+    const { container } = render(
+      <div>{markdown("`` `x `` and ``a`b`` and `  ` and `` a ``")}</div>,
+    );
+    expect([...container.querySelectorAll("code")].map((c) => c.textContent)).toEqual([
+      "`x",
+      "a`b",
+      "  ",
+      "a",
+    ]);
+  });
+
   it("parses long runs of unclosed marks in linear time", () => {
     const start = performance.now();
     const { container } = render(

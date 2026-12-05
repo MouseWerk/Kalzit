@@ -57,20 +57,25 @@ export function interpolate(text: string, variables: Readonly<Record<string, str
 // Every part has an upper length, so a long run of "[", "*" or "`" without a closing mark costs
 // a bounded scan per position instead of one to the end of the text: parsing stays linear. A
 // backslash keeps a mark as text only before the marks themselves (`\*`, `\_`, `` \` ``, `\[`,
-// `\]`) and before a backslash that precedes one (`\\*`), so other backslashes stay as typed:
-// `C:\Users\me\.ssh`, `\\server\share`, `\$name`.
+// `\]`), and two backslashes become one only in a run that ends at such a mark (`\\\*` is `\*`),
+// so other backslashes stay as typed: `C:\Users\me\.ssh`, `\\server\share`, `\\\`, `\$name`.
 const INLINE =
-  /(`{1,10})([\s\S]{0,2000}?)\1|\*\*([^*]{1,500})\*\*|__([^_]{1,500})__|\*([^*\s][^*]{0,499})\*|_([^_\s][^_]{0,499})_|\[([^\]]{1,500})\]\(((?:[^()\s]|\([^()\s]{0,200}\)){1,2000})\)|\\([*_`[\]]|\\(?=[\\*_`[\]]))/;
+  /(`{1,10})([\s\S]{0,2000}?)\1|\*\*([^*]{1,500})\*\*|__([^_]{1,500})__|\*([^*\s][^*]{0,499})\*|_([^_\s][^_]{0,499})_|\[([^\]]{1,500})\]\(((?:[^()\s]|\([^()\s]{0,200}\)){1,2000})\)|\\([*_`[\]]|\\(?=\\{0,500}[*_`[\]]))/;
+
+/** A run of backslashes and the mark after it, with every two backslashes made one. */
+function halve(_: string, before: string, run: string, mark: string): string {
+  return `${before}${"\\".repeat(Math.floor(run.length / 2))}${mark}`;
+}
 
 /**
  * A line of a paragraph with the escape of a mark that would start a block taken off: `\#`,
- * `\>`, `\-`, `\+` at its start and `\.` or `\)` after leading digits (`\\#` keeps one
- * backslash).
+ * `\>`, `\-`, `\+` at its start and `\.` or `\)` after leading digits. In a run of backslashes
+ * before such a mark two become one (`\\#` and `\\\#` both show `\#`).
  */
 function lineStart(line: string): string {
   return line
-    .replace(/^(\s*)\\(\\?)([#>+-])/, "$1$2$3")
-    .replace(/^(\s*\d+)\\(\\?)([.)])/, "$1$2$3");
+    .replace(/^(\s*)(\\{1,500})([#>+-])/, halve)
+    .replace(/^(\s*\d+)(\\{1,500})([.)])/, halve);
 }
 
 /** Inline Markdown: code, strong, emphasis, links and escapes; the rest is text. */
@@ -98,7 +103,10 @@ export function inline(
     if (escaped !== undefined) {
       nodes.push(escaped);
     } else if (code !== undefined) {
-      nodes.push(<code key={id}>{fill(code)}</code>);
+      // One space on each side pads a code that starts or ends with a backtick (CommonMark).
+      const padded =
+        code.length > 2 && code.startsWith(" ") && code.endsWith(" ") && code.trim() !== "";
+      nodes.push(<code key={id}>{fill(padded ? code.slice(1, -1) : code)}</code>);
     } else if (strong1 !== undefined || strong2 !== undefined) {
       nodes.push(
         <strong key={id}>{inline(strong1 ?? strong2 ?? "", id, variables, links)}</strong>,
