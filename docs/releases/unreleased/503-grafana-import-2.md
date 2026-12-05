@@ -17,11 +17,13 @@
 - On the command line: `--list-sources` shows the data sources a file names and the Kalzit
   source proposed for each, `--map` takes a Kalzit data source by name too, `--input` sets a
   constant, and `--replace-version` stops the import when the dashboard was saved since.
+- Text panels keep a character after a backslash as text (`\*`, `\#`, `\[`), as Markdown does.
 
 ## Fixed
 
 - SQL Server panels with a `CASE` in the select list, or a `[...]` column name holding `=`, keep
   their multi-value variable comparisons correct after the import.
+- Imported HTML text that looks like Markdown (`*`, `#` at a line start, `[...]`) stays text.
 - Dashboard links without a title or with a `d/...` address are no longer skipped.
 - The override Grafana's legend click leaves is no longer reported as a lost setting.
 

@@ -378,7 +378,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: note `values: true` and `fields` (or, for stat, map them if Kalzit's stat gains
   "one per row"); widen `Reducer` to the CALCS the stat can compute; one mapping table for all
   calculation names.
-- Status: partly fixed in PR #503: "all values" (`reduce_all_values`) and the field pick (`reduce_fields`) are named in the report; the pie chart takes "all values" over, since Kalzit's pie gives a table with a text column one slice per row. Not fixed: showing every value in Kalzit's stat, gauge and bar gauge and picking fields in them and the pie chart is a panel feature across the editors and the PDF renderer, not an import fix (moved to the M8 panel work, 0.8.6).
+- Status: partly fixed in PR #503: "all values" (`reduce_all_values`) and the field pick (`reduce_fields`) are named in the report; a pie chart whose queries are all SQL answering a table takes "all values" over without a note, since Kalzit's pie gives an answer with a text column one slice per row; any other pie keeps a note that says so (`reduce_all_values_pie`). Not fixed: showing every value in Kalzit's stat, gauge and bar gauge and picking fields in them and the pie chart is a panel feature across the editors and the PDF renderer, not an import fix (moved to the M8 panel work, 0.8.6).
 
 **GI-22** (minor) Old graph and singlestat panels lose their unit, thresholds and legend switch silently
 - Where: `grafana.rs:1158-1168`, legend `grafana.rs:664-735`.
@@ -432,7 +432,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
 - Proposed fix: convert the common tags (`b`, `strong`, `i`, `em`, `a`, `ul`/`ol`/`li`, `h1`-`h6`,
   `p`, `br`, `code`, `pre`) to Markdown and drop all others (scripts and styles with their content),
   keeping the note when anything was dropped.
-- Status: fixed in PR #503: HTML text panels become Markdown (headings, paragraphs, emphasis, code, lists, safe links, line breaks); scripts, styles and other tags are dropped with `html_text`.
+- Status: fixed in PR #503: HTML text panels become Markdown (headings, paragraphs, emphasis, code, lists, safe links, line breaks), text that looks like Markdown is escaped and emphasis keeps its spaces outside; scripts, styles and other tags are dropped with `html_text`.
 
 **GI-41** (minor) Geomap lookup by country name finds nothing, without a note
 - Where: `grafana.rs:1809-1825`.
@@ -653,7 +653,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   comparison for a multi-value variable.
 - Proposed fix: take `=` as an alias only right after `select`, `distinct`, `all`, `top n` or a
   comma.
-- Status: fixed in PR #503 (`starts_select_item`, unit test).
+- Status: fixed in PR #503 (`starts_select_item`, which also looks past comments before the name; unit tests).
 
 **N8** (low) `list_comparisons` did not skip `[...]` names for MSSQL
 - Where: `server/src/provisioning/grafana.rs`, `list_comparisons` and `quoted_sql_variables`.

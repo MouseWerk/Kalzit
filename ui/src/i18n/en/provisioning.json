@@ -363,6 +363,7 @@
   "provisioning.note.query_step": "The step {step} is not a plain length and was dropped.",
   "provisioning.note.query_options": "The query options {options} are not taken over.",
   "provisioning.note.reduce_all_values": "“All values” (one per row) is not taken over; the panel shows one calculated value per column.",
+  "provisioning.note.reduce_all_values_pie": "“All values” gives one slice per row only when the answer has a text column; otherwise the pie shows one slice per column.",
   "provisioning.note.reduce_fields": "The field pick {fields} is not taken over; every number column is used.",
   "provisioning.note.time_from": "The panel time {from} is not a range back from now and was dropped.",
   "provisioning.note.panel_links_capped": "{count} links past the first {max} were left out.",

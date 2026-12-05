@@ -942,6 +942,20 @@ pub fn sources_text(lang: Lang, file: &[super::grafana::FileSource], sources: &[
     out
 }
 
+/// `--list-sources --output json`: the file's sources, each with the Kalzit source proposed
+/// (`suggested: { id, name }`, null when there is none), as the text output shows them.
+pub fn sources_json(file: &[super::grafana::FileSource], sources: &[OrgSource]) -> Value {
+    let list: Vec<Value> = file
+        .iter()
+        .map(|s| {
+            let mut entry = serde_json::to_value(s).unwrap_or_else(|_| json!({}));
+            entry["suggested"] = suggest(s, sources).map_or(Value::Null, |k| json!({ "id": k.id, "name": k.name }));
+            entry
+        })
+        .collect();
+    json!({ "sources": list })
+}
+
 /// What `kalzit provision import-grafana` is asked to do.
 pub struct GrafanaImport {
     pub file: PathBuf,
@@ -991,7 +1005,7 @@ pub async fn import_grafana(conn: &Connection, job: GrafanaImport) -> Result<Str
     if list_sources {
         let file_list = super::grafana::file_sources(&dashboard).map_err(|e| anyhow::anyhow!("{e}"))?;
         if conn.json {
-            return Ok(pretty(&json!({ "sources": file_list })));
+            return Ok(pretty(&sources_json(&file_list, &org_list)));
         }
         return Ok(sources_text(lang, &file_list, &org_list));
     }
@@ -1269,6 +1283,13 @@ mod tests {
         assert!(text.contains("none: pick one with --map loki-uid=NAME_OR_ID"), "{text}");
         assert!(text.contains("--map graphite=NAME_OR_ID"), "{text}");
         assert_eq!(sources_text(Lang::De, &[], &org), "Die Datei nennt keine Datenquelle.");
+        // The JSON output carries the same proposal per source.
+        let listed = sources_json(&list, &org);
+        let listed = listed["sources"].as_array().unwrap();
+        assert_eq!(listed[0]["suggested"], json!({ "id": "01", "name": "Prometheus" }));
+        assert_eq!(listed[1]["suggested"], json!({ "id": "02", "name": "Shop DB" }));
+        assert_eq!((listed[2]["suggested"].clone(), listed[3]["suggested"].clone()), (Value::Null, Value::Null));
+        assert_eq!(listed[1]["key"], "${DS_SHOP}");
     }
 
     use super::super::grafana::FileSource as FileSourceT;

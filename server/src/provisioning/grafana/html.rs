@@ -11,13 +11,17 @@ pub(super) fn to_markdown(html: &str) -> (String, bool) {
     let mut lists: Vec<(bool, u32)> = Vec::new();
     let mut links: Vec<Option<String>> = Vec::new();
     let mut pre = 0usize;
+    let mut code = 0usize;
+    // Where the last opening mark (`**`, `*`, `` ` ``) ends, and its length, while no text
+    // followed it.
+    let mut opened: Option<(usize, usize)> = None;
     let mut rest = html;
     while !rest.is_empty() {
         let Some(open) = rest.find('<') else {
-            text(&mut out, rest, pre > 0);
+            text(&mut out, rest, pre > 0, code > 0, &mut opened);
             break;
         };
-        text(&mut out, &rest[..open], pre > 0);
+        text(&mut out, &rest[..open], pre > 0, code > 0, &mut opened);
         rest = &rest[open..];
         // A comment.
         if let Some(body) = rest.strip_prefix("<!--") {
@@ -25,7 +29,7 @@ pub(super) fn to_markdown(html: &str) -> (String, bool) {
             continue;
         }
         let Some(close) = rest.find('>') else {
-            text(&mut out, rest, pre > 0);
+            text(&mut out, rest, pre > 0, code > 0, &mut opened);
             break;
         };
         let tag = &rest[1..close];
@@ -45,9 +49,12 @@ pub(super) fn to_markdown(html: &str) -> (String, bool) {
                     None => "",
                 };
             }
-            "b" | "strong" => out.push_str("**"),
-            "i" | "em" => out.push('*'),
-            "code" if pre == 0 => out.push('`'),
+            "b" | "strong" => mark(&mut out, "**", closing, &mut opened),
+            "i" | "em" => mark(&mut out, "*", closing, &mut opened),
+            "code" if pre == 0 => {
+                code = if closing { code.saturating_sub(1) } else { code + 1 };
+                mark(&mut out, "`", closing, &mut opened);
+            }
             "code" => {}
             "pre" if !closing => {
                 pre += 1;
@@ -125,8 +132,10 @@ pub(super) fn to_markdown(html: &str) -> (String, bool) {
     (markdown.trim().to_string(), dropped)
 }
 
-/// Text between tags: entities decoded, white space collapsed outside `pre`.
-fn text(out: &mut String, raw: &str, pre: bool) {
+/// Text between tags: entities decoded, white space collapsed and Markdown's marks escaped
+/// outside `pre` (and outside inline code, which shows its text as it is). White space right
+/// after an opening mark goes before it, since `** x**` is no emphasis.
+fn text(out: &mut String, raw: &str, pre: bool, code: bool, opened: &mut Option<(usize, usize)>) {
     let decoded = decode(raw);
     if pre {
         out.push_str(&decoded);
@@ -138,17 +147,72 @@ fn text(out: &mut String, raw: &str, pre: bool) {
         }
     };
     let words: Vec<&str> = decoded.split_whitespace().collect();
-    if words.is_empty() {
-        if !decoded.is_empty() {
-            space(out);
+    if decoded.starts_with(char::is_whitespace) {
+        match *opened {
+            Some((end, len)) if end == out.len() => {
+                let start = end - len;
+                if start > 0 && !out[..start].ends_with([' ', '\n']) {
+                    out.insert(start, ' ');
+                    *opened = Some((end + 1, len));
+                }
+            }
+            _ => space(out),
         }
+    }
+    if words.is_empty() {
         return;
     }
-    if decoded.starts_with(char::is_whitespace) {
-        space(out);
+    *opened = None;
+    let joined = words.join(" ");
+    if code {
+        out.push_str(&joined);
+    } else {
+        escape(out, &joined);
     }
-    out.push_str(&words.join(" "));
     if decoded.ends_with(char::is_whitespace) {
+        out.push(' ');
+    }
+}
+
+/// `text` with a backslash before the characters Markdown reads as marks: emphasis, code and the
+/// start of a link anywhere (Grafana's `[[name]]` stays), and at the start of a line what would
+/// begin a heading, quote, list or numbered list.
+fn escape(out: &mut String, text: &str) {
+    let line_start = out.is_empty() || out.ends_with('\n');
+    let chars: Vec<char> = text.chars().collect();
+    // Digits at the line's start, then `.` or `)`: a numbered list.
+    let digits = if line_start { chars.iter().take_while(|c| c.is_ascii_digit()).count() } else { 0 };
+    for (k, &c) in chars.iter().enumerate() {
+        let variable = c == '[' && (chars.get(k + 1) == Some(&'[') || (k > 0 && chars[k - 1] == '['));
+        let at_start = line_start && k == 0 && matches!(c, '#' | '>' | '-' | '+');
+        let numbered = digits > 0 && k == digits && matches!(c, '.' | ')');
+        if matches!(c, '\\' | '*' | '_' | '`') || (c == '[' && !variable) || at_start || numbered {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+}
+
+/// An emphasis or code mark. A closing one goes before the white space that ends its text and
+/// drops an empty pair.
+fn mark(out: &mut String, mark: &str, closing: bool, opened: &mut Option<(usize, usize)>) {
+    if !closing {
+        out.push_str(mark);
+        *opened = Some((out.len(), mark.len()));
+        return;
+    }
+    if let Some((end, len)) = opened.take()
+        && end == out.len()
+        && len == mark.len()
+    {
+        out.truncate(end - len);
+        return;
+    }
+    let trimmed = out.trim_end_matches(' ').len();
+    let spaced = trimmed < out.len();
+    out.truncate(trimmed);
+    out.push_str(mark);
+    if spaced {
         out.push(' ');
     }
 }
@@ -235,5 +299,18 @@ mod tests {
         assert_eq!(md, "Hi x");
         let (md, _) = to_markdown("<pre>a  b\n c</pre>");
         assert_eq!(md, "```\na  b\n c\n```");
+    }
+
+    /// Text that looks like Markdown stays text; marks do not enclose white space (review R3).
+    #[test]
+    fn marks_in_text_are_escaped_and_spaces_stay_outside_emphasis() {
+        let (md, _) = to_markdown("<p># not a heading</p><p>1. not a list, 2) neither</p><p>- no item</p>");
+        assert_eq!(md, "\\# not a heading\n\n1\\. not a list, 2) neither\n\n\\- no item");
+        let (md, _) = to_markdown("a*b*c _d_ [e](f) \\ `g` [[var]] $x");
+        assert_eq!(md, "a\\*b\\*c \\_d\\_ \\[e](f) \\\\ \\`g\\` [[var]] $x");
+        let (md, _) = to_markdown("x<b> bold </b>y and<i> soft</i>, <b></b>z <code>a*b</code>");
+        assert_eq!(md, "x **bold** y and *soft*, z `a*b`");
+        let (md, _) = to_markdown("<pre>*kept*</pre>");
+        assert_eq!(md, "```\n*kept*\n```");
     }
 }

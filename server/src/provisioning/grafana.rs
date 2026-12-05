@@ -869,6 +869,7 @@ fn list_comparisons(sql: &str, kind: &str, lists: &BTreeSet<String>, notes: &mut
 /// name (`label`, `[label]`, `"label"`) follows `select`, `distinct`, `all`, a `top` clause or a
 /// comma. Then `name = $x` names a column; anywhere else (`CASE WHEN a = $x`) `=` compares.
 fn starts_select_item(lhs: &str) -> bool {
+    let lhs = without_trailing_comments(lhs);
     let rest = if let Some(open) = lhs.strip_suffix(']') {
         match open.rfind('[') {
             Some(p) => &lhs[..p],
@@ -887,7 +888,7 @@ fn starts_select_item(lhs: &str) -> bool {
         }
         &lhs[..start]
     };
-    let lower = rest.trim_end().to_ascii_lowercase();
+    let lower = without_trailing_comments(rest).to_ascii_lowercase();
     if lower.ends_with(',') {
         return true;
     }
@@ -924,6 +925,45 @@ fn starts_select_item(lhs: &str) -> bool {
         return false;
     };
     last_word(before).1 == "top"
+}
+
+/// `sql` without the comments and white space at its end: `select /* note */` and
+/// `a, -- note` followed by a line break end in `select` and `a,`.
+fn without_trailing_comments(sql: &str) -> &str {
+    let mut s = sql.trim_end();
+    loop {
+        if let Some(open) = s.strip_suffix("*/").and_then(|b| b.rfind("/*")) {
+            s = s[..open].trim_end();
+            continue;
+        }
+        // A `--` outside quotes and brackets on the last line starts a comment to its end.
+        let line_start = s.rfind('\n').map_or(0, |p| p + 1);
+        let mut quote: Option<u8> = None;
+        let mut comment = None;
+        let line = &s.as_bytes()[line_start..];
+        let mut k = 0;
+        while k < line.len() {
+            let c = line[k];
+            match quote {
+                Some(q) if c == q => quote = None,
+                Some(_) => {}
+                None => match c {
+                    b'\'' | b'"' => quote = Some(c),
+                    b'[' => quote = Some(b']'),
+                    b'-' if line.get(k + 1) == Some(&b'-') => {
+                        comment = Some(line_start + k);
+                        break;
+                    }
+                    _ => {}
+                },
+            }
+            k += 1;
+        }
+        match comment {
+            Some(at) => s = s[..at].trim_end(),
+            None => return s,
+        }
+    }
 }
 
 /// Macros of PromQL and LogQL that Kalzit expands.
@@ -1351,18 +1391,25 @@ impl Converter<'_> {
     }
 
     /// The first calculation of `reduceOptions.calcs`, as Kalzit's reducer; one without a
-    /// counterpart is reported and the panel keeps its default. `per_row` says the panel already
-    /// shows one value per row where Grafana's "all values" does: Kalzit's pie chart gives a table
-    /// with a text column one slice per row.
-    fn reducer(options: &Value, per_row: bool, notes: &mut Vec<ImportNote>) -> Option<&'static str> {
+    /// counterpart is reported and the panel keeps its default. `pie` is set for the pie chart:
+    /// it gives an answer with a text column one slice per row, as Grafana's "all values" does;
+    /// `Some(true)` when every query of the panel is SQL answering a table.
+    fn reducer(options: &Value, pie: Option<bool>, notes: &mut Vec<ImportNote>) -> Option<&'static str> {
         let reduce = options.get("reduceOptions")?;
-        // One value per row (outside the pie chart) and a field pick have no counterpart: the
-        // panel reduces every number column (GI-21).
-        if !per_row && reduce.get("values").and_then(Value::as_bool) == Some(true) {
-            notes.push(note(
-                "reduce_all_values",
-                "\"all values\" (one per row) is not taken over; the panel shows one calculated value per column",
-            ));
+        // One value per row and a field pick have no counterpart outside the pie chart: the panel
+        // reduces every number column (GI-21).
+        if reduce.get("values").and_then(Value::as_bool) == Some(true) {
+            match pie {
+                None => notes.push(note(
+                    "reduce_all_values",
+                    "\"all values\" (one per row) is not taken over; the panel shows one calculated value per column",
+                )),
+                Some(false) => notes.push(note(
+                    "reduce_all_values_pie",
+                    "\"all values\" gives one slice per row only when the answer has a text column; otherwise one slice per column",
+                )),
+                Some(true) => {}
+            }
         }
         if let Some(fields) = text(reduce, "fields").filter(|f| f != "/.*/") {
             notes.push(
@@ -1649,7 +1696,7 @@ impl Converter<'_> {
                 }
             }
             "stat" => {
-                if let Some(r) = Self::reducer(&o, false, notes) {
+                if let Some(r) = Self::reducer(&o, None, notes) {
                     out.insert("reducer".into(), json!(r));
                 }
                 let color_mode = match o.get("colorMode").and_then(Value::as_str) {
@@ -1677,7 +1724,7 @@ impl Converter<'_> {
                 }
             }
             "gauge" => {
-                if let Some(r) = Self::reducer(&o, false, notes) {
+                if let Some(r) = Self::reducer(&o, None, notes) {
                     out.insert("reducer".into(), json!(r));
                 }
                 if let Some(b) = o.get("showThresholdMarkers").and_then(Value::as_bool) {
@@ -1685,7 +1732,7 @@ impl Converter<'_> {
                 }
             }
             "bargauge" => {
-                if let Some(r) = Self::reducer(&o, false, notes) {
+                if let Some(r) = Self::reducer(&o, None, notes) {
                     out.insert("reducer".into(), json!(r));
                 }
                 match o.get("displayMode").and_then(Value::as_str) {
@@ -1709,7 +1756,15 @@ impl Converter<'_> {
                 if let Some(v) = pick(o.get("pieType").and_then(Value::as_str), &["pie", "donut"]) {
                     out.insert("pieType".into(), v);
                 }
-                if let Some(r) = Self::reducer(&o, true, notes) {
+                // SQL answering a table keeps its rows; series of other sources have no text column.
+                let sql_tables = panel["targets"].as_array().is_some_and(|ts| {
+                    !ts.is_empty()
+                        && ts.iter().all(|t| {
+                            t.get("rawSql").and_then(Value::as_str).is_some_and(|q| !q.trim().is_empty())
+                                && t.get("format").and_then(Value::as_str) != Some("time_series")
+                        })
+                });
+                if let Some(r) = Self::reducer(&o, Some(sql_tables), notes) {
                     out.insert("reducer".into(), json!(r));
                 }
                 let mut values: Vec<&str> = Vec::new();
@@ -5804,6 +5859,10 @@ mod tests {
             "SELECT CASE WHEN c IN ($channel) THEN 1 ELSE 0 END AS hit FROM t"
         );
         for same in [
+            "SELECT /* note */ label = $channel FROM t",
+            "SELECT a, -- note\n label = $channel FROM t",
+            "SELECT a, /* x */ -- y\n /* z */ label /* w */ = $channel FROM t",
+            "SELECT a, 'x--y' AS b, label = $channel FROM t",
             "SELECT DISTINCT label = $channel FROM t",
             "SELECT TOP 10 label = $channel FROM t",
             "SELECT TOP (5) PERCENT WITH TIES [label] = $channel FROM t",
@@ -6065,6 +6124,29 @@ mod tests {
         assert_eq!(convert(&json!([1]), &none).unwrap_err().code, "not_object");
         let old = convert(&json!({ "schemaVersion": 3, "panels": [] }), &none).unwrap_err();
         assert_eq!(old.code, "schema_too_old");
+    }
+
+    /// GI-21: a pie keeps "all values" without a note only where its SQL answers a table; a pie on
+    /// series says when it gives one slice per row; other panels say they reduce per column.
+    #[test]
+    fn all_values_on_a_pie_is_noted_unless_sql_tables_give_the_rows() {
+        let sources = sources();
+        let codes = |kind: &str, uid: &str, target: Value| -> Vec<String> {
+            let input = json!({ "schemaVersion": 39, "panels": [{
+                "id": 1, "type": kind, "title": "P", "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+                "datasource": { "uid": uid }, "targets": [target],
+                "options": { "reduceOptions": { "values": true, "calcs": ["lastNotNull"] } } }] });
+            let c = convert(&input, &sources).unwrap();
+            let item = c.report.items.iter().find(|i| i.name.contains("panel 1")).unwrap();
+            item.notes.iter().map(|n| n.code.clone()).filter(|c| c.starts_with("reduce")).collect()
+        };
+        let sql = json!({ "refId": "A", "format": "table", "rawSql": "SELECT channel, count(*) FROM o GROUP BY 1" });
+        let prom = json!({ "refId": "A", "expr": "sum by (job) (up)" });
+        assert!(codes("piechart", "Postgres", sql.clone()).is_empty());
+        let series = json!({ "refId": "A", "format": "time_series", "rawSql": "SELECT t, v FROM m" });
+        assert_eq!(codes("piechart", "Postgres", series), ["reduce_all_values_pie"]);
+        assert_eq!(codes("piechart", "prom-uid", prom), ["reduce_all_values_pie"]);
+        assert_eq!(codes("stat", "Postgres", sql), ["reduce_all_values"]);
     }
 
     #[test]

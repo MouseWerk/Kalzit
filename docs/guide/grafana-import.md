@@ -152,7 +152,8 @@ kalzit provision import-grafana lager.json --server https://kalzit.example.com -
 ```
 
 `--list-sources` imports nothing: it lists each data source the file names with its uses and the
-Kalzit source the mapping step would propose, with the `--map` to use. `--replace` saves the
+Kalzit source the mapping step would propose, with the `--map` to use (with `--output json` as
+`suggested`, its `id` and `name`, or null). `--replace` saves the
 import as a new version of an earlier import of the same dashboard; the command names such an
 earlier import and its version when it finds one. `--replace-version` is the version you checked:
 when the dashboard was saved since, the import stops. Without it the version the dashboard has

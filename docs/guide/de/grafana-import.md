@@ -159,7 +159,8 @@ kalzit provision import-grafana lager.json --server https://kalzit.example.com -
 ```
 
 `--list-sources` importiert nichts: Es listet jede Datenquelle der Datei mit ihren Verwendungen
-und der Kalzit-Quelle, die der Zuordnungsschritt vorschlagen würde, samt dem passenden `--map`.
+und der Kalzit-Quelle, die der Zuordnungsschritt vorschlagen würde, samt dem passenden `--map`
+(mit `--output json` als `suggested` mit `id` und `name`, sonst null).
 `--replace` speichert den Import als neue Version eines früheren Imports desselben Dashboards;
 der Befehl nennt einen solchen früheren Import und seine Version, wenn er einen findet.
 `--replace-version` ist die Version, die du geprüft hast: Wurde das Dashboard seitdem

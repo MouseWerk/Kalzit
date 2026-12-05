@@ -55,11 +55,13 @@ export function interpolate(text: string, variables: Readonly<Record<string, str
 }
 
 // Every part has an upper length, so a long run of "[", "*" or "`" without a closing mark costs
-// a bounded scan per position instead of one to the end of the text: parsing stays linear.
+// a bounded scan per position instead of one to the end of the text: parsing stays linear. A
+// backslash before ASCII punctuation keeps that character as text (`\*`, `\[`, `\#`), as in
+// CommonMark.
 const INLINE =
-  /(`{1,10})([\s\S]{0,2000}?)\1|\*\*([^*]{1,500})\*\*|__([^_]{1,500})__|\*([^*\s][^*]{0,499})\*|_([^_\s][^_]{0,499})_|\[([^\]]{1,500})\]\(((?:[^()\s]|\([^()\s]{0,200}\)){1,2000})\)/;
+  /(`{1,10})([\s\S]{0,2000}?)\1|\*\*([^*]{1,500})\*\*|__([^_]{1,500})__|\*([^*\s][^*]{0,499})\*|_([^_\s][^_]{0,499})_|\[([^\]]{1,500})\]\(((?:[^()\s]|\([^()\s]{0,200}\)){1,2000})\)|\\([!-/:-@[-`{-~])/;
 
-/** Inline Markdown: code, strong, emphasis and links; the rest is text. */
+/** Inline Markdown: code, strong, emphasis, links and escapes; the rest is text. */
 export function inline(
   text: string,
   key = "i",
@@ -80,8 +82,10 @@ export function inline(
       nodes.push(fill(rest.slice(0, match.index)));
     }
     const id = `${key}-${n++}`;
-    const [whole, , code, strong1, strong2, em1, em2, label, href] = match;
-    if (code !== undefined) {
+    const [whole, , code, strong1, strong2, em1, em2, label, href, escaped] = match;
+    if (escaped !== undefined) {
+      nodes.push(escaped);
+    } else if (code !== undefined) {
       nodes.push(<code key={id}>{fill(code)}</code>);
     } else if (strong1 !== undefined || strong2 !== undefined) {
       nodes.push(

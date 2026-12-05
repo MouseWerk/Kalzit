@@ -723,6 +723,18 @@ describe("text panel", () => {
     expect(container.textContent).toContain("Hallo [Login](https://evil.example), see docs and x");
   });
 
+  it("keeps backslash-escaped marks as text", () => {
+    const { container } = render(
+      <div>{markdown("\\# not a heading\n\n1\\. not a list \\*a\\* \\[x\\](/y) `\\*` a\\b")}</div>,
+    );
+    expect(container.querySelector("h3")).toBeNull();
+    expect(container.querySelector("ol")).toBeNull();
+    expect(container.querySelector("em")).toBeNull();
+    expect(container.querySelector("a")).toBeNull();
+    expect(container.querySelector("code")?.textContent).toBe("\\*");
+    expect(container.textContent).toBe("# not a heading1. not a list *a* [x](/y) \\* a\\b");
+  });
+
   it("parses long runs of unclosed marks in linear time", () => {
     const start = performance.now();
     const { container } = render(

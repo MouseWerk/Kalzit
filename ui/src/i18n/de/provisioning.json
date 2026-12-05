@@ -363,6 +363,7 @@
   "provisioning.note.query_step": "Die Schrittweite {step} ist keine einfache Dauer und ist weggefallen.",
   "provisioning.note.query_options": "Die Abfrageoptionen {options} werden nicht übernommen.",
   "provisioning.note.reduce_all_values": "„Alle Werte“ (einer je Zeile) wird nicht übernommen; das Panel zeigt einen berechneten Wert je Spalte.",
+  "provisioning.note.reduce_all_values_pie": "„Alle Werte“ ergibt nur dann ein Segment je Zeile, wenn die Antwort eine Textspalte hat; sonst zeigt das Kreisdiagramm ein Segment je Spalte.",
   "provisioning.note.reduce_fields": "Die Feldauswahl {fields} wird nicht übernommen; alle Zahlenspalten werden verwendet.",
   "provisioning.note.time_from": "Die Panelzeit {from} ist kein Zeitraum zurück ab jetzt und ist weggefallen.",
   "provisioning.note.panel_links_capped": "{count} Links nach den ersten {max} sind weggelassen.",
