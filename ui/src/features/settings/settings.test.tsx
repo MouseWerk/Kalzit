@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { checkAccent } from "../../appearance/contrast";
+import { setLanguage } from "../../i18n/i18n";
 import { installFakeServer } from "../../test/fakeServer";
 import { generatedUnion } from "../../test/generated";
 import { renderApp } from "../../test/renderApp";
@@ -903,6 +904,13 @@ describe("numbers in settings", () => {
     expect(parseNumber("en", "10.000")).toBeUndefined();
     expect(parseNumber("de", "10,000")).toBeUndefined();
     expect(parseNumber("en", "1.250")).toBeUndefined();
+    // A first group of 0 is no group: "0,125" is not 125, a value a thousand times too large.
+    expect(parseNumber("en", "0,125")).toBeUndefined();
+    expect(parseNumber("de", "0.125")).toBeUndefined();
+    expect(parseNumber("en", "00,125")).toBeUndefined();
+    expect(parseNumber("en", "0,125,000")).toBeUndefined();
+    expect(parseNumber("de", "0,125")).toBe(0.125);
+    expect(parseNumber("en", "0.125")).toBe(0.125);
   });
 
   it("takes no fractions for whole numbers and stays within safe integers", () => {
@@ -938,6 +946,37 @@ describe("numbers in settings", () => {
       sent(server, "PATCH").filter((p) => p.endsWith("/graph.max_exploration_bytes")),
     ).toHaveLength(0);
     expect(field.value).toBe("1.234");
+  });
+
+  it("shows a value again in a new language and neither saves nor misreads it", async () => {
+    const { user, server } = await openAdmin("/settings/graph", {
+      isServerAdmin: true,
+      setup: (state) => {
+        const size = state.serverSettings.find((s) => s.key === "graph.max_exploration_bytes");
+        if (size !== undefined) size.value = 125_000;
+      },
+    });
+    const field = within(await row("graph.max_exploration_bytes")).getByRole(
+      "textbox",
+    ) as HTMLInputElement;
+    expect(field.value).toBe("0.125");
+    try {
+      act(() => setLanguage("de"));
+      await waitFor(() => expect(field.value).toBe("0,125"));
+      await user.click(field);
+      await user.tab();
+      expect(
+        sent(server, "PATCH").filter((p) => p.endsWith("/graph.max_exploration_bytes")),
+      ).toHaveLength(0);
+      // A German "0.125" typed by hand is no 125 MB either.
+      await user.clear(field);
+      await user.type(field, "0.125{Enter}");
+      expect(
+        sent(server, "PATCH").filter((p) => p.endsWith("/graph.max_exploration_bytes")),
+      ).toHaveLength(0);
+    } finally {
+      act(() => setLanguage("en"));
+    }
   });
 
   it("refuses a fraction or a foreign separator in a whole number and sends nothing", async () => {

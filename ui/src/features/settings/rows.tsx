@@ -55,8 +55,8 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * A number typed as the language writes it; undefined for anything else. Group separators are
- * taken only between groups of exactly three digits after one to three leading digits (10.000
- * in German, 10,000 in English), so a separator of the other language ("1.5" in German, "1,5"
+ * taken only between groups of exactly three digits after one to three leading digits, the
+ * first not 0 ("0,125" in English is no 125), as in 10.000 in German and 10,000 in English, so a separator of the other language ("1.5" in German, "1,5"
  * in English) is no number rather than a number ten times too large. With `integer` there is
  * no decimal part at all (also not "10.000" in English or "10,000" in German, which read as a
  * thousand grouping in the other language) and the number stays a safe integer. A decimal part
@@ -73,7 +73,9 @@ export function parseNumber(language: string, text: string, integer = false): nu
   const typed = spaced ? trimmed.replace(/[\s\u00a0\u202f]/g, group) : trimmed;
   const g = escaped(group);
   const d = escaped(decimal);
-  const match = new RegExp(`^([-+])?(\\d{1,3}(?:${g}\\d{3})+|\\d+)(?:${d}(\\d+))?$`).exec(typed);
+  const match = new RegExp(`^([-+])?([1-9]\\d{0,2}(?:${g}\\d{3})+|\\d+)(?:${d}(\\d+))?$`).exec(
+    typed,
+  );
   if (match === null) return undefined;
   const [, sign = "", whole = "", fraction] = match;
   if (fraction !== undefined) {
@@ -646,9 +648,13 @@ function TextField({ setting, inheritable, pending, labelled, invalid, onCommit 
       : String(value ?? "");
   const [draft, setDraft] = useState(() => textOf(setting.value));
   const [shown, setShown] = useState(setting.value);
+  const [shownIn, setShownIn] = useState(language);
   const [local, setLocal] = useState<string | undefined>(undefined);
-  if (shown !== setting.value) {
+  // A new value or a new language: the field shows the value as that language writes it, so a
+  // draft in the old language's separators is never read in the new one.
+  if (shown !== setting.value || shownIn !== language) {
     setShown(setting.value);
+    setShownIn(language);
     setDraft(textOf(setting.value));
     setLocal(undefined);
   }
