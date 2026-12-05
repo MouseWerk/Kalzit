@@ -33,6 +33,9 @@ pub struct Rule {
     pub team_id: Option<String>,
     pub role: String,
     pub idp_decides: i64,
+    /// A team-only link an organization made itself (team sync): leads members of the organization
+    /// into the team, never into a role or the organization.
+    pub team_only: i64,
 }
 
 /// What happens to people without a matching group.
@@ -55,12 +58,28 @@ pub struct OrgOutcome {
     pub teams: BTreeMap<String, bool>,
     pub idp_decides: bool,
     pub default: bool,
+    /// Every matching group that leads into the organization; empty for the default role.
+    #[serde(skip)]
+    pub groups: BTreeSet<String>,
+    /// Per team, the matching groups that lead into it.
+    #[serde(skip)]
+    pub team_groups: BTreeMap<String, BTreeSet<String>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Outcome {
     pub refused: bool,
     pub orgs: Vec<OrgOutcome>,
+    /// Team-only links (team sync) that match, per organization and team, with their groups. They
+    /// take members of the organization into the team; they never make anyone a member.
+    pub team_links: BTreeMap<(String, String), BTreeSet<String>>,
+}
+
+impl Outcome {
+    /// Gives nothing and takes away what the provider decided before.
+    pub fn revoke() -> Self {
+        Self { refused: true, ..Self::default() }
+    }
 }
 
 /// The memberships `groups` give under `rules` (the rules of the provider the person signed in
@@ -68,7 +87,14 @@ pub struct Outcome {
 /// "IdP entscheidet" when one of its matching rules is.
 pub fn resolve(rules: &[Rule], groups: &[String], unmapped: &Unmapped) -> Outcome {
     let mut orgs: BTreeMap<&str, OrgOutcome> = BTreeMap::new();
+    let mut team_links: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
     for rule in rules.iter().filter(|r| groups.contains(&r.group_name)) {
+        if rule.team_only != 0 {
+            if let Some(team) = &rule.team_id {
+                team_links.entry((rule.org_id.clone(), team.clone())).or_default().insert(rule.group_name.clone());
+            }
+            continue;
+        }
         let Some(rank_new) = rank(&rule.role) else { continue };
         let idp = rule.idp_decides != 0;
         let entry = orgs.entry(&rule.org_id).or_insert_with(|| OrgOutcome {
@@ -78,20 +104,24 @@ pub fn resolve(rules: &[Rule], groups: &[String], unmapped: &Unmapped) -> Outcom
             teams: BTreeMap::new(),
             idp_decides: false,
             default: false,
+            groups: BTreeSet::new(),
+            team_groups: BTreeMap::new(),
         });
         if rank_new > rank(&entry.role).unwrap_or(0) {
             entry.role = rule.role.clone();
             entry.group = Some(rule.group_name.clone());
         }
         entry.idp_decides |= idp;
+        entry.groups.insert(rule.group_name.clone());
         if let Some(team) = &rule.team_id {
             let managed = entry.teams.entry(team.clone()).or_insert(false);
             *managed |= idp;
+            entry.team_groups.entry(team.clone()).or_default().insert(rule.group_name.clone());
         }
     }
     if orgs.is_empty() {
         if unmapped.refuse {
-            return Outcome { refused: true, orgs: Vec::new() };
+            return Outcome { refused: true, orgs: Vec::new(), team_links };
         }
         let orgs = unmapped
             .org_id
@@ -103,11 +133,13 @@ pub fn resolve(rules: &[Rule], groups: &[String], unmapped: &Unmapped) -> Outcom
                 teams: BTreeMap::new(),
                 idp_decides: false,
                 default: true,
+                groups: BTreeSet::new(),
+                team_groups: BTreeMap::new(),
             })
             .collect();
-        return Outcome { refused: false, orgs };
+        return Outcome { refused: false, orgs, team_links };
     }
-    Outcome { refused: false, orgs: orgs.into_values().collect() }
+    Outcome { refused: false, orgs: orgs.into_values().collect(), team_links }
 }
 
 /// The rules of `provider_id`.
@@ -116,8 +148,9 @@ where
     E: sqlx::Executor<'c, Database = sqlx::Any>,
 {
     Ok(sqlx::query_as(
-        "SELECT id, group_name, org_id, team_id, role, idp_decides FROM sso_group_mappings WHERE provider_id = $1 \
-         ORDER BY created_at, id",
+        "SELECT id, group_name, org_id, team_id, role, idp_decides, team_only FROM sso_group_mappings m \
+         WHERE provider_id = $1 AND (team_only = 0 OR EXISTS (SELECT 1 FROM org_team_group_providers p \
+         WHERE p.org_id = m.org_id AND p.provider_id = m.provider_id)) ORDER BY created_at, id",
     )
     .bind(provider_id)
     .fetch_all(db)
@@ -131,8 +164,8 @@ where
     E: sqlx::Executor<'c, Database = sqlx::Any>,
 {
     Ok(sqlx::query_as(
-        "SELECT id, group_name, org_id, team_id, role, idp_decides FROM sso_group_mappings WHERE org_id = $1 \
-         ORDER BY created_at, id",
+        "SELECT id, group_name, org_id, team_id, role, idp_decides, team_only FROM sso_group_mappings \
+         WHERE org_id = $1 AND team_only = 0 ORDER BY created_at, id",
     )
     .bind(org_id)
     .fetch_all(db)
@@ -259,6 +292,161 @@ pub async fn apply_scim(
     apply_to(conn, Managed::Scim(org_id), user_id, outcome, now).await
 }
 
+/// The groups that lead into an organization (`team_id` empty) or a team, as one comparable key.
+pub fn group_key(groups: &BTreeSet<String>) -> String {
+    groups.iter().map(String::as_str).collect::<Vec<_>>().join("\n")
+}
+
+/// A decision against a group (`membership_holds`): `removed` or `lowered`.
+#[derive(Clone, Debug, sqlx::FromRow)]
+pub struct Hold {
+    pub kind: String,
+    pub group_key: String,
+    pub group_role: String,
+}
+
+pub async fn hold(
+    conn: &mut sqlx::AnyConnection,
+    user_id: &str,
+    org_id: &str,
+    team_id: &str,
+) -> ApiResult<Option<Hold>> {
+    Ok(sqlx::query_as(
+        "SELECT kind, group_key, group_role FROM membership_holds WHERE user_id = $1 AND org_id = $2 AND team_id = $3",
+    )
+    .bind(user_id)
+    .bind(org_id)
+    .bind(team_id)
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
+pub async fn clear_hold(conn: &mut sqlx::AnyConnection, user_id: &str, org_id: &str, team_id: &str) -> ApiResult<()> {
+    sqlx::query("DELETE FROM membership_holds WHERE user_id = $1 AND org_id = $2 AND team_id = $3")
+        .bind(user_id)
+        .bind(org_id)
+        .bind(team_id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// The role given by hand before an "IdP entscheidet" group raised it (RG-28), if any.
+/// A custom role deleted meanwhile comes back as the lowest role.
+async fn hand_role(conn: &mut sqlx::AnyConnection, user_id: &str, org_id: &str) -> ApiResult<Option<String>> {
+    let row: Option<(String,)> =
+        sqlx::query_as("SELECT role FROM membership_hand_roles WHERE user_id = $1 AND org_id = $2")
+            .bind(user_id)
+            .bind(org_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let Some((role,)) = row else { return Ok(None) };
+    if rank(&role).is_some() {
+        return Ok(Some(role));
+    }
+    let custom: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM roles WHERE org_id = $1 AND id = $2")
+        .bind(org_id)
+        .bind(&role)
+        .fetch_optional(&mut *conn)
+        .await?;
+    Ok(Some(if custom.is_some() { role } else { "viewer".to_string() }))
+}
+
+async fn clear_hand_role(conn: &mut sqlx::AnyConnection, user_id: &str, org_id: &str) -> ApiResult<()> {
+    sqlx::query("DELETE FROM membership_hand_roles WHERE user_id = $1 AND org_id = $2")
+        .bind(user_id)
+        .bind(org_id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// The higher of two roles by rank; a custom role (no rank) counts as the role given by hand.
+fn higher(hand: &str, group: &str) -> String {
+    match (rank(hand), rank(group)) {
+        (Some(h), Some(g)) if g > h => group.to_string(),
+        _ => hand.to_string(),
+    }
+}
+
+/// The groups that led `user_id` into `org_id` (or one of its teams) at the last sign-in.
+pub async fn groups_into(
+    conn: &mut sqlx::AnyConnection,
+    user_id: &str,
+    org_id: &str,
+    team_id: &str,
+) -> ApiResult<BTreeSet<String>> {
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT DISTINCT group_name FROM membership_groups WHERE user_id = $1 AND org_id = $2 AND team_id = $3",
+    )
+    .bind(user_id)
+    .bind(org_id)
+    .bind(team_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.into_iter().map(|(g,)| g).collect())
+}
+
+/// Records a decision against the groups that lead `user_id` into `org_id` or a team: a removal
+/// or a leave (`removed`, which keeps the person out while the same groups lead in), or a lowered
+/// role (`lowered`, which the groups do not raise again). Nothing when no group leads there
+/// (docs/api/access.md, "Groups and manual changes"; D15).
+#[allow(clippy::too_many_arguments)]
+pub async fn record_hold(
+    conn: &mut sqlx::AnyConnection,
+    user_id: &str,
+    org_id: &str,
+    team_id: &str,
+    kind: &str,
+    role: &str,
+    by: Option<&str>,
+    now: i64,
+) -> ApiResult<()> {
+    let groups = groups_into(&mut *conn, user_id, org_id, team_id).await?;
+    if groups.is_empty() {
+        return Ok(());
+    }
+    clear_hold(&mut *conn, user_id, org_id, team_id).await?;
+    sqlx::query(
+        "INSERT INTO membership_holds (user_id, org_id, team_id, kind, group_key, group_role, by_user_id, created_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    )
+    .bind(user_id)
+    .bind(org_id)
+    .bind(team_id)
+    .bind(kind)
+    .bind(group_key(&groups))
+    .bind(role)
+    .bind(by)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// The hold on `(org, team)` that still applies to `groups`; one made for other groups is gone
+/// (the group membership changed, D15).
+async fn live_hold(
+    conn: &mut sqlx::AnyConnection,
+    managed: Managed<'_>,
+    user_id: &str,
+    org_id: &str,
+    team_id: &str,
+    groups: Option<&BTreeSet<String>>,
+) -> ApiResult<Option<Hold>> {
+    // SCIM keeps its own record of who left (`scim_users.left_at`).
+    if matches!(managed, Managed::Scim(_)) {
+        return Ok(None);
+    }
+    let Some(found) = hold(&mut *conn, user_id, org_id, team_id).await? else { return Ok(None) };
+    let key = groups.map(group_key).unwrap_or_default();
+    if found.group_key == key {
+        return Ok(Some(found));
+    }
+    clear_hold(&mut *conn, user_id, org_id, team_id).await?;
+    Ok(None)
+}
+
 async fn apply_to(
     conn: &mut sqlx::AnyConnection,
     managed: Managed<'_>,
@@ -278,24 +466,49 @@ async fn apply_to(
     let server_admin = server_admin != 0;
     let before: Vec<(String, String)> =
         sqlx::query_as(managed.select()).bind(user_id).bind(managed.key()).fetch_all(&mut *conn).await?;
+    let was = |org: &str, team: &str| before.iter().any(|(o, t)| o == org && t == team);
     let mut managed_now: BTreeSet<(String, String)> = BTreeSet::new();
+    // The groups leading into each organization and team now, for the origin of memberships.
+    let mut led: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
+    for org in &outcome.orgs {
+        if !org.groups.is_empty() {
+            led.insert((org.org_id.clone(), String::new()), org.groups.clone());
+        }
+        for (team, groups) in &org.team_groups {
+            led.entry((org.org_id.clone(), team.clone())).or_default().extend(groups.iter().cloned());
+        }
+    }
+    for ((org, team), groups) in &outcome.team_links {
+        led.entry((org.clone(), team.clone())).or_default().extend(groups.iter().cloned());
+    }
     for org in &outcome.orgs {
         // A role the provider decided before follows the groups now, also downwards.
-        let was_managed = before.iter().any(|(o, t)| o == &org.org_id && t.is_empty());
+        let was_managed = was(&org.org_id, "");
         crate::authz::lock_org(&mut *conn, &org.org_id).await?;
         let exists: Option<(i64,)> =
             sqlx::query_as("SELECT 1 FROM orgs WHERE id = $1").bind(&org.org_id).fetch_optional(&mut *conn).await?;
         if exists.is_none() {
             continue;
         }
+        let org_key = (org.org_id.clone(), String::new());
+        let held = live_hold(&mut *conn, managed, user_id, &org.org_id, "", led.get(&org_key)).await?;
         let current: Option<(String,)> =
             sqlx::query_as("SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2")
                 .bind(&org.org_id)
                 .bind(user_id)
                 .fetch_optional(&mut *conn)
                 .await?;
+        // Whether the mapping made this row or set its role, so "IdP entscheidet" may manage it;
+        // a row that was there before stays as it was made (RG-28).
+        let mut takes_over = was_managed;
         match current {
             None => {
+                // Removed by hand (or left) while these groups led in: stays out until someone
+                // admits the person again or the groups change (D15).
+                if held.as_ref().is_some_and(|h| h.kind == "removed") {
+                    changes.push(json!({ "orgId": org.org_id, "skipped": "removed" }));
+                    continue;
+                }
                 let joined_by = match managed {
                     // A group mapping of a provider a server admin set up.
                     Managed::Provider(_) => "mapping",
@@ -322,58 +535,111 @@ async fn apply_to(
                 .await?;
                 // In another organization now: no other organization's SCIM owns the account.
                 crate::scim::release(&mut *conn, user_id, Some(&org.org_id)).await?;
-                changes.push(json!({ "orgId": org.org_id, "added": org.role }));
+                changes.push(json!({ "orgId": org.org_id, "added": org.role, "group": org.group }));
                 touched.insert(org.org_id.clone());
+                takes_over = true;
+            }
+            Some((role,))
+                if role != "owner" && !server_admin && was_managed && !org.idp_decides && {
+                    // An "IdP entscheidet" group that raised a role given by hand is gone, while
+                    // another group still leads in: the role by hand applies again, raised only by
+                    // what the remaining groups give (RG-28).
+                    hand_role(&mut *conn, user_id, &org.org_id).await?.is_some()
+                } =>
+            {
+                let hand = hand_role(&mut *conn, user_id, &org.org_id).await?.unwrap_or_default();
+                let target = higher(&hand, &org.role);
+                if target != role {
+                    sqlx::query("UPDATE org_members SET role = $1 WHERE org_id = $2 AND user_id = $3")
+                        .bind(&target)
+                        .bind(&org.org_id)
+                        .bind(user_id)
+                        .execute(&mut *conn)
+                        .await?;
+                    changes.push(json!({ "orgId": org.org_id, "from": role, "to": target, "group": org.group }));
+                    touched.insert(org.org_id.clone());
+                }
+                clear_hand_role(&mut *conn, user_id, &org.org_id).await?;
+                takes_over = false;
             }
             Some((role,)) if role != "owner" && !server_admin => {
                 let decided = org.idp_decides || was_managed;
-                let change = match rank(&role) {
-                    Some(have) => have < rank(&org.role).unwrap_or(0) || (decided && role != org.role),
-                    // A custom role: only "IdP entscheidet" replaces it.
-                    None => decided,
-                };
+                // A role lowered by hand stays while the same groups lead in (D15); "IdP
+                // entscheidet" locks the role, so it is never lowered by hand.
+                let lowered = !decided && held.as_ref().is_some_and(|h| h.kind == "lowered");
+                let change = !lowered
+                    && match rank(&role) {
+                        Some(have) => have < rank(&org.role).unwrap_or(0) || (decided && role != org.role),
+                        // A custom role: only "IdP entscheidet" replaces it.
+                        None => decided,
+                    };
                 if change {
+                    // Only a membership given by hand or by invitation; one a mapping made follows
+                    // the provider as before.
+                    let (joined_by,): (Option<String>,) =
+                        sqlx::query_as("SELECT joined_by FROM org_members WHERE org_id = $1 AND user_id = $2")
+                            .bind(&org.org_id)
+                            .bind(user_id)
+                            .fetch_one(&mut *conn)
+                            .await?;
+                    let by_hand = !matches!(joined_by.as_deref(), Some("mapping" | "scim_owned"));
+                    if decided && !was_managed && by_hand {
+                        // A row given by hand that "IdP entscheidet" now raises: its role by hand
+                        // comes back when the group goes (RG-28, board Access084 frame 13).
+                        sqlx::query(
+                            "INSERT INTO membership_hand_roles (user_id, org_id, role) VALUES ($1, $2, $3) \
+                             ON CONFLICT (user_id, org_id) DO NOTHING",
+                        )
+                        .bind(user_id)
+                        .bind(&org.org_id)
+                        .bind(&role)
+                        .execute(&mut *conn)
+                        .await?;
+                    }
                     sqlx::query("UPDATE org_members SET role = $1 WHERE org_id = $2 AND user_id = $3")
                         .bind(&org.role)
                         .bind(&org.org_id)
                         .bind(user_id)
                         .execute(&mut *conn)
                         .await?;
-                    changes.push(json!({ "orgId": org.org_id, "from": role, "to": org.role }));
+                    changes.push(json!({ "orgId": org.org_id, "from": role, "to": org.role, "group": org.group }));
                     touched.insert(org.org_id.clone());
+                    takes_over |= decided;
                 }
             }
             Some(_) => {}
         }
-        if org.idp_decides && !server_admin {
-            managed_now.insert((org.org_id.clone(), String::new()));
+        if org.idp_decides && !server_admin && takes_over {
+            managed_now.insert(org_key);
         }
         for (team, idp) in &org.teams {
-            let in_org: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM teams WHERE id = $1 AND org_id = $2")
-                .bind(team)
-                .bind(&org.org_id)
-                .fetch_optional(&mut *conn)
-                .await?;
-            if in_org.is_none() {
-                continue;
+            let key = (org.org_id.clone(), team.clone());
+            let row =
+                team_row(&mut *conn, managed, user_id, &key, led.get(&key), now, &mut changes, &mut touched).await?;
+            if row.is_some_and(|added| *idp && (added || was(&org.org_id, team))) {
+                managed_now.insert(key);
             }
-            let added = sqlx::query(
-                "INSERT INTO team_members (team_id, user_id, role, created_at) VALUES ($1, $2, 'member', $3) \
-                 ON CONFLICT (team_id, user_id) DO NOTHING",
-            )
-            .bind(team)
+        }
+    }
+    // Team-only links (team sync): members of the organization join the team and leave it with the
+    // group; members added by hand stay (RG-26, D7).
+    for (key, groups) in &outcome.team_links {
+        if managed_now.contains(key) {
+            continue;
+        }
+        crate::authz::lock_org(&mut *conn, &key.0).await?;
+        let member: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM org_members WHERE org_id = $1 AND user_id = $2")
+            .bind(&key.0)
             .bind(user_id)
-            .bind(now)
-            .execute(&mut *conn)
-            .await?
-            .rows_affected();
-            if added == 1 {
-                changes.push(json!({ "orgId": org.org_id, "teamAdded": team }));
-                touched.insert(org.org_id.clone());
-            }
-            if *idp {
-                managed_now.insert((org.org_id.clone(), team.clone()));
-            }
+            .fetch_optional(&mut *conn)
+            .await?;
+        if member.is_none() {
+            continue;
+        }
+        let all = led.get(key).unwrap_or(groups);
+        let row = team_row(&mut *conn, managed, user_id, key, Some(all), now, &mut changes, &mut touched).await?;
+        if row.is_some_and(|added| added || was(&key.0, &key.1)) {
+            managed_now.insert(key.clone());
         }
     }
     // What "IdP entscheidet" gave before and no group gives now ends; organizations first
@@ -392,8 +658,22 @@ async fn apply_to(
                     .fetch_optional(&mut *conn)
                     .await?;
             if role.as_ref().is_some_and(|(r,)| r != "owner") && !server_admin {
-                crate::routes::members::remove_membership(&mut *conn, org_id, user_id).await?;
-                changes.push(json!({ "orgId": org_id, "removed": true }));
+                if let Some(hand) = hand_role(&mut *conn, user_id, org_id).await? {
+                    // The membership was given by hand before the group raised it: it stays,
+                    // with the role given by hand (RG-28).
+                    let from = role.map(|(r,)| r).unwrap_or_default();
+                    sqlx::query("UPDATE org_members SET role = $1 WHERE org_id = $2 AND user_id = $3")
+                        .bind(&hand)
+                        .bind(org_id)
+                        .bind(user_id)
+                        .execute(&mut *conn)
+                        .await?;
+                    clear_hand_role(&mut *conn, user_id, org_id).await?;
+                    changes.push(json!({ "orgId": org_id, "from": from, "to": hand }));
+                } else {
+                    crate::routes::members::remove_membership(&mut *conn, org_id, user_id).await?;
+                    changes.push(json!({ "orgId": org_id, "removed": true }));
+                }
                 touched.insert(org_id.clone());
             }
         } else {
@@ -422,7 +702,133 @@ async fn apply_to(
             .execute(&mut *conn)
             .await?;
     }
+    if let Managed::Provider(provider_id) = managed {
+        remember_groups(&mut *conn, provider_id, user_id, &led, now).await?;
+    }
     Ok((changes, touched))
+}
+
+/// Adds `user_id` to the team `key.1` of the organization `key.0` unless a removal by hand keeps
+/// them out. `None` when the team is not the organization's or the person stays out; else whether
+/// the row is new.
+#[allow(clippy::too_many_arguments)]
+async fn team_row(
+    conn: &mut sqlx::AnyConnection,
+    managed: Managed<'_>,
+    user_id: &str,
+    key: &(String, String),
+    groups: Option<&BTreeSet<String>>,
+    now: i64,
+    changes: &mut Vec<Value>,
+    touched: &mut BTreeSet<String>,
+) -> ApiResult<Option<bool>> {
+    let (org_id, team) = key;
+    let in_org: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM teams WHERE id = $1 AND org_id = $2")
+        .bind(team)
+        .bind(org_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    if in_org.is_none() {
+        return Ok(None);
+    }
+    let held = live_hold(&mut *conn, managed, user_id, org_id, team, groups).await?;
+    if held.is_some_and(|h| h.kind == "removed") {
+        return Ok(None);
+    }
+    let added = sqlx::query(
+        "INSERT INTO team_members (team_id, user_id, role, created_at) VALUES ($1, $2, 'member', $3) \
+         ON CONFLICT (team_id, user_id) DO NOTHING",
+    )
+    .bind(team)
+    .bind(user_id)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected()
+        == 1;
+    if added {
+        changes.push(json!({ "orgId": org_id, "teamAdded": team }));
+        touched.insert(org_id.clone());
+    }
+    Ok(Some(added))
+}
+
+/// Keeps the groups that led `user_id` where through `provider_id`, with the time each first did;
+/// nothing for an organization or provider deleted meanwhile.
+async fn remember_groups(
+    conn: &mut sqlx::AnyConnection,
+    provider_id: &str,
+    user_id: &str,
+    led: &BTreeMap<(String, String), BTreeSet<String>>,
+    now: i64,
+) -> ApiResult<()> {
+    let known: Vec<(String, String, String, i64)> = sqlx::query_as(
+        "SELECT org_id, team_id, group_name, since FROM membership_groups WHERE user_id = $1 AND provider_id = $2",
+    )
+    .bind(user_id)
+    .bind(provider_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    sqlx::query("DELETE FROM membership_groups WHERE user_id = $1 AND provider_id = $2")
+        .bind(user_id)
+        .bind(provider_id)
+        .execute(&mut *conn)
+        .await?;
+    for ((org_id, team_id), groups) in led {
+        for group in groups {
+            let since = known
+                .iter()
+                .find(|(o, t, g, _)| o == org_id && t == team_id && g == group)
+                .map_or(now, |(_, _, _, since)| *since);
+            sqlx::query(
+                "INSERT INTO membership_groups (user_id, org_id, team_id, provider_id, group_name, since) \
+                 SELECT $1, $2, $3, $4, $5, $6 WHERE EXISTS (SELECT 1 FROM orgs WHERE id = $7)                  AND EXISTS (SELECT 1 FROM sso_providers WHERE id = $8)",
+            )
+            .bind(user_id)
+            .bind(org_id)
+            .bind(team_id)
+            .bind(provider_id)
+            .bind(group)
+            .bind(since)
+            .bind(org_id)
+            .bind(provider_id)
+            .execute(&mut *conn)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Writes the changes a sign-in or a directory sync made into the log of each organization they
+/// touched, with their cause and group (RG-31); the server's own log keeps the whole entry.
+#[allow(clippy::too_many_arguments)]
+pub async fn record_in_orgs(
+    conn: &mut sqlx::AnyConnection,
+    actor: Option<&str>,
+    address: Option<String>,
+    user_id: &str,
+    provider: &str,
+    cause: &str,
+    changes: &[Value],
+    now: i64,
+) -> ApiResult<()> {
+    let orgs: BTreeSet<&str> = changes.iter().filter_map(|c| c["orgId"].as_str()).collect();
+    for org_id in orgs {
+        let here: Vec<&Value> = changes.iter().filter(|c| c["orgId"] == org_id).collect();
+        let summary = json!({ "userId": user_id, "provider": provider, "cause": cause, "changes": here });
+        let event = crate::audit::AuditEvent {
+            org_id: Some(org_id),
+            actor_user_id: actor,
+            actor_address: address.clone(),
+            action: "sso.memberships_changed",
+            resource_type: Some("user"),
+            resource_id: Some(user_id),
+            summary,
+            at_ms: now,
+        };
+        crate::audit::record(&mut *conn, &event).await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -437,7 +843,12 @@ mod tests {
             team_id: team.map(str::to_string),
             role: role.into(),
             idp_decides: i64::from(idp),
+            team_only: 0,
         }
+    }
+
+    fn link(group: &str, org: &str, team: &str) -> Rule {
+        Rule { team_only: 1, ..rule(group, org, Some(team), "", false) }
     }
 
     fn groups(list: &[&str]) -> Vec<String> {
@@ -490,6 +901,36 @@ mod tests {
         // A matching group is never refused, and the default is not added on top.
         let out = resolve(&rules, &groups(&["x"]), &refuse);
         assert!(!out.refused && out.orgs.len() == 1 && !out.orgs[0].default);
+    }
+
+    #[test]
+    fn team_links_add_teams_but_never_a_membership() {
+        let rules = [rule("alle", "o1", None, "viewer", false), link("plattform", "o1", "t1"), link("ops", "o2", "t2")];
+        let out = resolve(&rules, &groups(&["alle", "plattform", "ops"]), &LET_IN);
+        assert_eq!(out.orgs.len(), 1, "a team link makes nobody a member of o2");
+        assert!(out.orgs[0].teams.is_empty());
+        assert_eq!(out.orgs[0].groups, BTreeSet::from(["alle".to_string()]));
+        assert_eq!(
+            out.team_links,
+            BTreeMap::from([
+                (("o1".into(), "t1".into()), BTreeSet::from(["plattform".to_string()])),
+                (("o2".into(), "t2".into()), BTreeSet::from(["ops".to_string()])),
+            ])
+        );
+        // A team link alone is no matching group for the unmapped rule.
+        let refuse = Unmapped { refuse: true, org_id: None, role: "viewer".into() };
+        assert!(resolve(&[link("ops", "o2", "t2")], &groups(&["ops"]), &refuse).refused);
+    }
+
+    #[test]
+    fn group_keys_compare_the_same_groups() {
+        let a = BTreeSet::from(["b".to_string(), "a".to_string()]);
+        assert_eq!(
+            group_key(&a),
+            "a
+b"
+        );
+        assert_eq!(group_key(&BTreeSet::new()), "");
     }
 
     #[test]

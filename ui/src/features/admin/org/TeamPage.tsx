@@ -35,7 +35,8 @@ import { useRowKeys } from "../components/rows";
 import { LoadState, Section } from "../components/Section";
 import { errorText, TEAM_ERRORS } from "../errors";
 import { allowedWhen, useAdminAccess } from "../sections";
-import { holdsRole, useRoles } from "./shared";
+import { groupsText, holdsRole, useRoles } from "./shared";
+import { TeamGroupsCard } from "./TeamGroups";
 
 const TEAM_ROLE_TEXT = {
   member: "admin.teams.teamRole.member",
@@ -223,9 +224,11 @@ export function TeamPage({
                     {...keys.rowProps(index)}
                     title={member.name}
                     // Without users:read the server sends names only (board Access084, frame 10).
-                    meta={
-                      access.has("users:read") && member.email !== "" ? member.email : undefined
-                    }
+                    // The groups that lead the member in stand next to it (frame 11).
+                    meta={memberMeta(
+                      access.has("users:read") && member.email !== "" ? member.email : "",
+                      groupsText(t, member.groups ?? []),
+                    )}
                     actions={
                       canManageMembers ? (
                         <>
@@ -320,6 +323,14 @@ export function TeamPage({
               </div>
             )}
           </fieldset>
+
+          <TeamGroupsCard
+            orgId={orgId}
+            teamId={teamId}
+            teamName={team.data.name}
+            canWrite={canWrite}
+            notice={notice}
+          />
         </>
       )}
       {renaming && team.data !== undefined ? (
@@ -372,6 +383,12 @@ export function TeamPage({
       </ConfirmDialog>
     </Section>
   );
+}
+
+/** A member's line under the name: the address and the groups, as far as they are known. */
+function memberMeta(email: string, groups: string): string | undefined {
+  const parts = [email, groups].filter((part) => part !== "");
+  return parts.length === 0 ? undefined : parts.join(" · ");
 }
 
 /** Undo found the value changed by someone else since the change it would revert. */

@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
 import { trimWhitespace } from "../../../auth/validation";
@@ -13,11 +13,13 @@ import {
   type AdminOrg,
   adminKeys,
   createOrg,
+  fetchOrgTeamGroups,
   listOrgs,
   listUsers,
   MAX_PAGE_SIZE,
   renameOrg,
   resetOrgSignInRules,
+  setOrgTeamGroups,
 } from "../api";
 import { ConfirmDialog, Dialog } from "../components/Dialog";
 import { usePagedList } from "../components/lists";
@@ -42,6 +44,8 @@ export function OrgsPage() {
   // Putting an organization's sign-in rules back to the server's: the way back in when they shut
   // out everyone who could change them. It needs a fresh confirmation of the admin's own factor.
   const [resetting, setResetting] = useState<AdminOrg | null>(null);
+  // The providers whose groups the organization may link to its teams (team sync, D7).
+  const [teamGroups, setTeamGroups] = useState<AdminOrg | null>(null);
   const confirmed = useConfirmedCalls();
   const resetRules = useMutation({
     mutationFn: (org: AdminOrg) => confirmed.run(() => resetOrgSignInRules(org.id)),
@@ -96,6 +100,12 @@ export function OrgsPage() {
                   >
                     {t("admin.orgs.resetRules")}
                   </Button>
+                  <Button
+                    aria-label={t("admin.orgs.teamGroupsNamed", { name: org.name })}
+                    onClick={() => setTeamGroups(org)}
+                  >
+                    {t("admin.orgs.teamGroups")}
+                  </Button>
                 </>
               }
             />
@@ -119,6 +129,9 @@ export function OrgsPage() {
       >
         {t("admin.orgs.resetRulesText")}
       </ConfirmDialog>
+      {teamGroups === null ? null : (
+        <TeamGroupProvidersDialog org={teamGroups} onClose={() => setTeamGroups(null)} />
+      )}
       {creating ? (
         <CreateOrgDialog
           onClose={() => setCreating(false)}
@@ -155,6 +168,69 @@ export function OrgsPage() {
       )}
     </Section>
   );
+}
+
+/**
+ * "Team-Gruppen": the providers whose groups the organization's admins may link to teams. Each
+ * change applies at once, with undo; the dialog has only its Close.
+ */
+function TeamGroupProvidersDialog({ org, onClose }: { org: AdminOrg; onClose: () => void }) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const key = [...adminKeys.server, "orgs", org.id, "team-groups"];
+  const current = useQuery({ queryKey: key, queryFn: () => fetchOrgTeamGroups(org.id) });
+  const notice = useNotice();
+  const save = useMutation({
+    mutationFn: (input: { ids: string[]; previous: string[] }) =>
+      setOrgTeamGroups(org.id, input.ids),
+    onSuccess: (saved, { previous }) => {
+      queryClient.setQueryData(key, saved);
+      notice.show({
+        message: t("admin.orgs.teamGroupsSaved"),
+        undo: () => save.mutate({ ids: previous, previous: allowedIds(saved) }),
+      });
+    },
+    onError: (error) => notice.showError(errorText(t, error)),
+  });
+  const providers = current.data?.providers;
+  return (
+    <Dialog open title={t("admin.orgs.teamGroupsTitle", { name: org.name })} onClose={onClose}>
+      <p>{t("admin.orgs.teamGroupsLead")}</p>
+      <Notice notice={notice.notice} onDismiss={notice.clear} />
+      {providers === undefined ? (
+        <LoadState error={current.error} onRetry={() => void current.refetch()} />
+      ) : providers.length === 0 ? (
+        <p className="admin-empty">{t("admin.orgs.teamGroupsNone")}</p>
+      ) : (
+        <div className="admin-checks">
+          {providers.map((provider) => (
+            <label key={provider.id} className="admin-check">
+              <input
+                type="checkbox"
+                checked={provider.allowed}
+                aria-disabled={save.isPending}
+                onChange={() => {
+                  if (save.isPending) {
+                    return;
+                  }
+                  const previous = allowedIds(current.data);
+                  const ids = provider.allowed
+                    ? previous.filter((id) => id !== provider.id)
+                    : [...previous, provider.id];
+                  save.mutate({ ids, previous });
+                }}
+              />
+              <span>{provider.name}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+function allowedIds(data: { providers: { id: string; allowed: boolean }[] } | undefined): string[] {
+  return (data?.providers ?? []).filter((provider) => provider.allowed).map((p) => p.id);
 }
 
 function CreateOrgDialog({

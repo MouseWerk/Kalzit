@@ -112,7 +112,40 @@ export interface Member {
   lastActiveAt?: number | null | undefined;
   /** The member's teams in this organization, by name (lists only). */
   teams?: string[] | undefined;
+  /**
+   * How the member joined (`invitation`, `creator`, `scim_owned`, `mapping`, `direct`,
+   * `server_admin`, `legacy`); for those who manage members.
+   */
+  joinedBy?: string | null | undefined;
+  /** The groups that lead the member in, per provider; for those who manage members. */
+  groups?: GroupOrigin[] | undefined;
+  /** A role lowered by hand while groups lead in; the groups do not raise it again. */
+  lowered?: LoweredRole | undefined;
 }
+
+/** A group of a sign-in provider that leads someone into an organization or a team. */
+export interface GroupOrigin {
+  group: string;
+  provider: string;
+  since: number;
+}
+
+/** Who lowered a role against the groups, when, and the role the groups would give. */
+export interface LoweredRole {
+  byName: string | null;
+  at: number;
+  groupRole: string;
+}
+
+const isGroupOrigin = shape<GroupOrigin>({ group: isString, provider: isString, since: isNumber });
+
+const optionalGroups: Check = (value) => value === undefined || arrayOf(isGroupOrigin)(value);
+
+const isLowered = shape<LoweredRole>({
+  byName: (value) => value === null || isString(value),
+  at: isNumber,
+  groupRole: isString,
+});
 
 /** Answers before the second factor (and the fakes of tests) leave it out. */
 const optionalSummary: Check = (value) => value === undefined || isSummary(value);
@@ -129,7 +162,54 @@ const isMember = shape<Member>({
   signInProvider: (value) => value === undefined || value === null || isString(value),
   lastActiveAt: (value) => value === undefined || value === null || isNumber(value),
   teams: (value) => value === undefined || (Array.isArray(value) && value.every(isString)),
+  joinedBy: (value) => value === undefined || value === null || isString(value),
+  groups: optionalGroups,
+  lowered: (value) => value === undefined || isLowered(value),
 });
+
+/** Someone removed by hand while groups still lead them in; they stay out until readmitted. */
+export interface RemovedMember {
+  userId: string;
+  email: string;
+  name: string;
+  /** The role they had, given again on readmission. */
+  role: string;
+  /** Who removed them; their own name when they left. */
+  byName: string | null;
+  removedAt: number;
+  groups: GroupOrigin[];
+}
+
+const isRemovedMember = shape<RemovedMember>({
+  userId: isString,
+  email: isString,
+  name: isString,
+  role: isString,
+  byName: (value) => value === null || isString(value),
+  removedAt: isNumber,
+  groups: arrayOf(isGroupOrigin),
+});
+
+/** The people kept out against their groups (`users:write`). */
+export async function listRemovedMembers(orgId: string): Promise<RemovedMember[]> {
+  const body = expectShape(
+    await request("GET", orgPath(orgId, "/members-removed")),
+    shape<{ items: RemovedMember[] }>({ items: arrayOf(isRemovedMember) }),
+    "removed members",
+  );
+  return body.items;
+}
+
+/** "Wieder aufnehmen": the person becomes a member again with the role they had. */
+export function readmitMember(orgId: string, userId: string) {
+  return send(
+    "POST",
+    orgPath(orgId, `/members-removed/${enc(userId)}`),
+    undefined,
+    isMember,
+    "member",
+  );
+}
 
 export function listMembers(orgId: string, cursor?: string, limit?: number, signal?: AbortSignal) {
   const path = orgPath(orgId, `/members${query({ cursor, limit })}`);
@@ -210,6 +290,8 @@ export interface TeamMember {
   name: string;
   role: TeamRole;
   addedAt: number;
+  /** The groups that lead the member into the team; for those who read members or manage teams. */
+  groups?: GroupOrigin[] | undefined;
 }
 
 const isTeamMember = shape<TeamMember>({
@@ -218,7 +300,64 @@ const isTeamMember = shape<TeamMember>({
   name: isString,
   role: oneOf(...TEAM_ROLES),
   addedAt: isNumber,
+  groups: optionalGroups,
 });
+
+/** A team linked to a group of a sign-in provider (team sync). */
+export interface TeamGroupLink {
+  id: string;
+  providerId: string;
+  provider: string;
+  group: string;
+  createdByName: string | null;
+  createdAt: number;
+  /** How many people the group leads into the team, as of their last sign-in. */
+  people: number;
+}
+
+export interface TeamGroups {
+  links: TeamGroupLink[];
+  /** The server admin's group mappings into this team; changed only in Verwaltung > Anmeldung. */
+  serverMappings: { group: string; provider: string }[];
+  /** The providers the organization may link teams to. */
+  providers: { id: string; name: string }[];
+}
+
+const isTeamGroups = shape<TeamGroups>({
+  links: arrayOf(
+    shape<TeamGroupLink>({
+      id: isString,
+      providerId: isString,
+      provider: isString,
+      group: isString,
+      createdByName: nullable(isString),
+      createdAt: isNumber,
+      people: isNumber,
+    }),
+  ),
+  serverMappings: arrayOf(
+    shape<{ group: string; provider: string }>({ group: isString, provider: isString }),
+  ),
+  providers: arrayOf(shape<{ id: string; name: string }>({ id: isString, name: isString })),
+});
+
+export async function fetchTeamGroups(orgId: string, teamId: string): Promise<TeamGroups> {
+  const path = orgPath(orgId, `/teams/${enc(teamId)}/groups`);
+  return expectShape(await request("GET", path), isTeamGroups, "team groups");
+}
+
+export function linkTeamGroup(
+  orgId: string,
+  teamId: string,
+  input: { providerId: string; group: string },
+) {
+  const path = orgPath(orgId, `/teams/${enc(teamId)}/groups`);
+  return send("POST", path, input, isAny as (value: unknown) => value is unknown, "team group");
+}
+
+export async function unlinkTeamGroup(orgId: string, teamId: string, linkId: string) {
+  await request("DELETE", orgPath(orgId, `/teams/${enc(teamId)}/groups/${enc(linkId)}`));
+}
 
 export function listTeams(orgId: string, cursor?: string, limit?: number) {
   return getPage(orgPath(orgId, `/teams${query({ cursor, limit })}`), isTeam, "teams");
@@ -348,6 +487,11 @@ export interface ScimStatus {
   /** The base URL to enter in the directory. */
   endpoint: string;
   token: ApiToken | null;
+  /**
+   * When the token's creator was found to no longer hold the admin permissions here and the
+   * admins and owners were told; the token keeps working.
+   */
+  creatorLostAdminAt?: number | null | undefined;
   stats: ScimStats;
 }
 
@@ -390,6 +534,7 @@ const isScimStatus = shape<ScimStatus>({
   enabled: isBoolean,
   endpoint: isString,
   token: nullable(isApiToken),
+  creatorLostAdminAt: (value) => value === undefined || value === null || isNumber(value),
   stats: isScimStats,
 });
 
@@ -947,12 +1092,29 @@ export type UserPatch = Partial<{
   password: string;
 }>;
 
+/** The order of the account list: newest first (default), by name, or most recently active. */
+export const USER_SORTS = ["created", "name", "lastActive"] as const;
+export type UserSort = (typeof USER_SORTS)[number];
+
 export function listUsers(
   cursor?: string,
   limit?: number,
-  search?: { q?: string | undefined; filter?: UserFilter | undefined },
+  search?: {
+    q?: string | undefined;
+    filter?: UserFilter | undefined;
+    /** `local` for password accounts, or a provider's id. */
+    source?: string | undefined;
+    sort?: UserSort | undefined;
+  },
 ) {
-  const params = { cursor, limit, q: search?.q, filter: search?.filter };
+  const params = {
+    cursor,
+    limit,
+    q: search?.q,
+    filter: search?.filter,
+    source: search?.source,
+    sort: search?.sort === "created" ? undefined : search?.sort,
+  };
   return getPage(`/api/admin/users${query(params)}`, isAdminUser, "users");
 }
 
@@ -1025,6 +1187,31 @@ export function resetOrgSignInRules(orgId: string) {
     isOrgSignInRules,
     "sign-in rules",
   );
+}
+
+/** The providers whose groups an organization may link to its teams (team sync). */
+export interface OrgTeamGroups {
+  providers: { id: string; name: string; allowed: boolean }[];
+}
+
+const isOrgTeamGroups = shape<OrgTeamGroups>({
+  providers: arrayOf(
+    shape<{ id: string; name: string; allowed: boolean }>({
+      id: isString,
+      name: isString,
+      allowed: isBoolean,
+    }),
+  ),
+});
+
+export async function fetchOrgTeamGroups(orgId: string): Promise<OrgTeamGroups> {
+  const path = `/api/admin/orgs/${enc(orgId)}/team-groups`;
+  return expectShape(await request("GET", path), isOrgTeamGroups, "team group providers");
+}
+
+export function setOrgTeamGroups(orgId: string, providerIds: string[]) {
+  const path = `/api/admin/orgs/${enc(orgId)}/team-groups`;
+  return send("PUT", path, { providerIds }, isOrgTeamGroups, "team group providers");
 }
 
 // The signed-in user's own account

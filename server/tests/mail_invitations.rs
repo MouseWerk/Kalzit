@@ -1551,3 +1551,81 @@ async fn store_org_setting(state: &kalzit::app::AppState, org: &str, key: &str, 
     .unwrap();
     kalzit::settings::cache(state).invalidate(Some(org));
 }
+
+/// An invitation gives what its role gave when it was made: a custom role widened since refuses it
+/// (RG-29). A team joined by accepting is in the organization's log as `team.member_added` (RG-33).
+#[tokio::test]
+async fn a_role_grown_since_the_invitation_refuses_it_and_team_joins_are_logged() {
+    let app = test_app(Setup::Mail).await;
+    let (owner, org) = app.setup().await;
+    let team = app.post(&format!("/api/orgs/{org}/teams"), json!({ "name": "Vertrieb" }), &owner).await;
+    let team_id = team.body["id"].as_str().unwrap().to_string();
+    let role = app
+        .post(&format!("/api/orgs/{org}/roles"), json!({ "name": "Lesen", "permissions": ["dashboards:read"] }), &owner)
+        .await;
+    assert_eq!(role.status, StatusCode::CREATED, "{}", role.body);
+    let role_id = role.body["id"].as_str().unwrap().to_string();
+    let r = app
+        .post(
+            &format!("/api/orgs/{org}/invitations"),
+            json!({ "emails": ["ole@example.com", "nora@example.com"], "role": role_id, "teamId": team_id }),
+            &owner,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let mails = app.mails();
+    let token_of = |to: &str| mails.iter().find(|m| m.to == to).expect("a mail").token("invite");
+    let (ole, nora) = (token_of("ole@example.com"), token_of("nora@example.com"));
+
+    // Accepted while the role is as invited: a member, and in the team, with a log entry there.
+    let accepted =
+        app.public("/api/auth/invitation/accept", json!({ "token": ole, "name": "Ole", "password": PASSWORD })).await;
+    assert_eq!(accepted.status, StatusCode::OK, "{}", accepted.body);
+    let ole_id = accepted.body["id"].as_str().unwrap().to_string();
+    let logged: Vec<(String,)> =
+        sqlx::query_as("SELECT summary FROM audit_events WHERE org_id = $1 AND action = 'team.member_added'")
+            .bind(&org)
+            .fetch_all(&app.state.db)
+            .await
+            .unwrap();
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    let summary: Value = serde_json::from_str(&logged[0].0).unwrap();
+    assert_eq!(
+        (&summary["via"], &summary["userId"], &summary["teamId"]),
+        (&json!("invitation"), &json!(ole_id), &json!(team_id))
+    );
+
+    // The role grows: the other invitation gives more than its inviter chose, and is refused.
+    let r = app
+        .send(
+            Method::PATCH,
+            &format!("/api/orgs/{org}/roles/{role_id}"),
+            Some(json!({ "permissions": ["dashboards:read", "dashboards:write"] })),
+            Some(&owner),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let refused =
+        app.public("/api/auth/invitation/accept", json!({ "token": nora, "name": "Nora", "password": PASSWORD })).await;
+    assert_eq!((refused.status, refused.reason()), (StatusCode::CONFLICT, "mail.invite_outgrown"), "{}", refused.body);
+    let made: Option<(String,)> = sqlx::query_as("SELECT id FROM users WHERE email = 'nora@example.com'")
+        .fetch_optional(&app.state.db)
+        .await
+        .unwrap();
+    assert!(made.is_none(), "no account for a refused invitation");
+
+    // Back as invited, the invitation works again.
+    let r = app
+        .send(
+            Method::PATCH,
+            &format!("/api/orgs/{org}/roles/{role_id}"),
+            Some(json!({ "permissions": ["dashboards:read"] })),
+            Some(&owner),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let accepted =
+        app.public("/api/auth/invitation/accept", json!({ "token": nora, "name": "Nora", "password": PASSWORD })).await;
+    assert_eq!(accepted.status, StatusCode::OK, "{}", accepted.body);
+    app.finish().await;
+}

@@ -20,6 +20,8 @@ export interface FakeServiceAccountsState {
   /** The organization's SCIM switch, and what `/scim` reports besides the token. */
   scimEnabled: boolean;
   scimStats: ScimStats;
+  /** When the SCIM token's creator was found to have lost the admin permissions. */
+  scimCreatorLostAdminAt: number | null;
   /** How many tokens were made, for their made-up texts. */
   made: number;
 }
@@ -76,6 +78,7 @@ export function serviceAccountsFake(): FakeArea<FakeServiceAccountsState> {
     ],
     scim: null,
     scimEnabled: true,
+    scimCreatorLostAdminAt: null,
     scimStats: {
       since: SA_AT - 9 * 3_600_000,
       created: 3,
@@ -120,6 +123,7 @@ function handle(state: FakeServiceAccountsState, request: FakeRequest): Response
       enabled: state.scimEnabled,
       endpoint: "https://kalzit.mueller.internal/scim/v2/o/o1",
       token: state.scim,
+      creatorLostAdminAt: state.scim === null ? null : state.scimCreatorLostAdminAt,
       stats: state.scimStats,
     });
   }

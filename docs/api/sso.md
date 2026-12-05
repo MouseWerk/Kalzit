@@ -25,10 +25,17 @@ entry in its transaction.
   - `idpDecides: true` ("IdP entscheidet"): role and membership follow the provider at every
     sign-in. The role is locked in Members (changing or removing the member answers
     `409 conflict` with the reason `sso.role_managed`); when no such group matches any more, the
-    membership and the teams it gave end at the next sign-in.
+    membership and the teams it gave end at the next sign-in. That ends only rows it created: a
+    membership or team row that was there before (by invitation or by hand) stays when the group
+    goes, and a role the group raised goes back to the role given by hand.
   - `idpDecides: false` ("Kalzit ergänzt"): the group gives a minimum role. Admins may give more;
-    a lower role is raised at the next sign-in; when the group falls away, the membership stays as
-    it is.
+    a role lowered by hand stays until the person's groups change, and someone removed by hand (or
+    who left) stays out while the same groups lead in (docs/api/access.md, "Groups and manual
+    changes"); when the group falls away, the membership stays as it is.
+  - **Team links** (team sync): org admins link a team to a group of a provider the server admin
+    allowed for the organization (docs/api/access.md, "Team sync"). They lead members of the
+    organization into the team and out of it with the group; they never give a role and are not
+    in the list below.
   - Mappings never change the break-glass admin (see below), and never demote or remove the last
     enabled owner of an organization.
 - **People without a matching group** (`unmapped`): `default` lets them in, with `defaultRole`
@@ -384,7 +391,8 @@ codes of the callback as reasons `sso.outcome_<outcome>`).
 - `POST /admin/sign-in/mappings`: `{"providerId", "group", "orgId", "teamId"?, "role",
   "idpDecides"}`, `201` with the mapping. Audit `sso.mapping_created`.
 - `PATCH /admin/sign-in/mappings/{mappingId}`: any of those fields (`teamId: null` removes the
-  team). Audit `sso.mapping_updated`.
+  team). Audit `sso.mapping_updated`; a mapping moved to another organization is written to both
+  organizations, with `fromOrgId` and `toOrgId`.
 - `DELETE /admin/sign-in/mappings/{mappingId}`: `204`. Audit `sso.mapping_deleted`.
 - `PUT /admin/sign-in/unmapped`: `{"rule": "default" | "refuse", "defaultOrgId": string | null,
   "defaultRole": "viewer" | "editor"}`. Answers the rule as stored. Audit `sso.unmapped_changed`.
@@ -802,6 +810,8 @@ Pausing, ordering, removing and the group mapping are the routes of every provid
 | `sso.issuer_change_confirm` | `people` | `409 conflict` on `issuer`: changing the issuer removes the links of `people` people; send `confirmIssuerChange: true` |
 | `sso.provider_in_use` | `people` | `409 conflict`: people sign in through the provider; pause it instead |
 | `sso.group_invalid` | | `422` on `group`: empty, longer than 256 or with control characters |
+| `sso.team_provider_not_allowed` | | `422` on `providerId`: the server admin has not allowed this provider's groups for the organization's teams |
+| `sso.team_group_linked` | | `409 conflict` on `group`: the group is linked to the team already |
 | `sso.role_invalid` | | `422` on `role` or `defaultRole`: not one of the roles a mapping may give |
 | `sso.org_unknown` | | `422` on `orgId` or `defaultOrgId`: no such organization |
 | `sso.team_unknown` | | `422` on `teamId`: no such team in the organization |

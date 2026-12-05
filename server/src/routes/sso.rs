@@ -1435,7 +1435,7 @@ pub(crate) async fn remove_links(
             .bind(id)
             .fetch_all(&mut *tx)
             .await?;
-    let revoke = crate::sso::mapping::Outcome { refused: true, orgs: Vec::new() };
+    let revoke = crate::sso::mapping::Outcome::revoke();
     for (user_id,) in managed {
         touched.extend(
             crate::sso::signin::apply(&mut *tx, info, (id, slug), &user_id, &revoke, Some(actor.user_id), actor.at_ms)
@@ -1447,7 +1447,7 @@ pub(crate) async fn remove_links(
         .execute(&mut *tx)
         .await?
         .rows_affected();
-    for table in ["sso_identity_groups", "sso_managed", "sso_pending_mappings"] {
+    for table in ["sso_identity_groups", "sso_managed", "sso_pending_mappings", "membership_groups"] {
         sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE provider_id = $1")))
             .bind(id)
             .execute(&mut *tx)
@@ -1685,7 +1685,7 @@ async fn load_mapping<'c, E>(db: E, id: &str) -> ApiResult<MappingRow>
 where
     E: sqlx::Executor<'c, Database = sqlx::Any>,
 {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!("{MAPPING_COLUMNS} WHERE m.id = $1")))
+    sqlx::query_as(sqlx::AssertSqlSafe(format!("{MAPPING_COLUMNS} WHERE m.id = $1 AND m.team_only = 0")))
         .bind(id)
         .fetch_optional(db)
         .await?
@@ -1701,10 +1701,11 @@ async fn unmapped_value(state: &AppState) -> ApiResult<Value> {
 }
 
 async fn mappings(State(state): State<AppState>) -> ApiResult<Json<Value>> {
-    let rows: Vec<MappingRow> =
-        sqlx::query_as(sqlx::AssertSqlSafe(format!("{MAPPING_COLUMNS} ORDER BY p.position, m.group_name, m.id")))
-            .fetch_all(&state.db)
-            .await?;
+    let rows: Vec<MappingRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{MAPPING_COLUMNS} WHERE m.team_only = 0 ORDER BY p.position, m.group_name, m.id"
+    )))
+    .fetch_all(&state.db)
+    .await?;
     // Organizations and their teams to choose from: server admins need not be members.
     let mut orgs: Vec<(String, String)> = sqlx::query_as("SELECT id, name FROM orgs").fetch_all(&state.db).await?;
     orgs.sort_by(|a, b| crate::collation::compare(&a.1, &b.1).then_with(|| a.0.cmp(&b.0)));
@@ -1748,7 +1749,7 @@ fn some_or_null<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<
     Ok(Some(Option::deserialize(d)?))
 }
 
-fn clean_group(raw: &str) -> ApiResult<String> {
+pub(crate) fn clean_group(raw: &str) -> ApiResult<String> {
     let g = raw.trim();
     if g.is_empty() || g.chars().count() > 256 || g.chars().any(char::is_control) {
         return Err(field_error("group", "sso.group_invalid", "a group needs 1 to 256 characters"));
@@ -1879,7 +1880,14 @@ async fn mapping_update(
         }
     }
     let actor = Actor { user_id: &admin.id, info: &info, at_ms: now };
-    let summary = json!({ "mappingId": id, "fields": fields, "role": role, "idpDecides": idp });
+    let mut summary = json!({ "mappingId": id, "fields": fields, "role": role, "idpDecides": idp });
+    if org_id != current.org_id {
+        // Moved: the organization it left learns it too (RG-32).
+        summary["fromOrgId"] = json!(current.org_id);
+        summary["toOrgId"] = json!(org_id);
+        let from = current.org_id.as_str();
+        audit(&mut tx, &actor, Some(from), "sso.mapping_updated", ("sso_mapping", &id), summary.clone()).await?;
+    }
     audit(&mut tx, &actor, Some(&org_id), "sso.mapping_updated", ("sso_mapping", &id), summary).await?;
     let row = load_mapping(&mut *tx, &id).await?;
     crate::db::commit(tx).await?;
@@ -2021,7 +2029,7 @@ async fn preview(State(state): State<AppState>, JsonBody(body): JsonBody<Preview
         }
         groups_out.push(json!({ "providerId": provider_id, "providerName": provider_name, "groups": groups }));
     }
-    let outcome = Outcome { refused, orgs: merged.into_values().collect() };
+    let outcome = Outcome { refused, orgs: merged.into_values().collect(), ..Outcome::default() };
     Ok(Json(json!({ "groups": groups_out, "outcome": outcome_json(&state, &outcome).await? })))
 }
 

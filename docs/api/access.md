@@ -159,9 +159,46 @@ longer signs them in. Its last enabled owner cannot leave (`409 conflict`, reaso
 `members.last_owner`); another member becomes owner first. Errors: `404` (not a member). Audit
 `member.left` in that organization. The leave sticks for the organization's SCIM, which never
 adds the person back (docs/api/scim.md, "Users"), until they accept an invitation again or an
-admin adds them. A provider whose group mapping a server admin set up adds the person again, as
-`mapping`, at their next sign-in through it when the mapping still names the organization: the
-server admin's mapping decides, not the organization.
+admin adds them. A leave also sticks against the groups of a provider: the person stays out
+while the same groups lead them in (see "Groups and manual changes"; board Access084, D15).
+
+### Groups and manual changes
+
+Group mappings of a provider (docs/api/sso.md) lead people into organizations and teams at each
+sign-in and directory sync. What an organization decides by hand is kept against them (D15):
+
+- **Removed or left while a group leads in:** the person stays out, also at their next sign-in,
+  until someone readmits them, adds them, they accept an invitation, or their groups change (they
+  leave the group and later come into it again, or another mapped group leads in).
+- **Role lowered by hand:** the groups do not raise it again until the groups change; raising the
+  role by hand lets the groups decide again. "IdP entscheidet" locks the role (`sso.role_managed`),
+  so such roles are not lowered by hand.
+- **"IdP entscheidet" takes over only what it made** (RG-28): a membership or team row that
+  existed before the group (by invitation or by hand) stays when the group goes. While the group
+  applies, it sets the role (locked as usual); when it goes, the role given by hand applies again,
+  raised only by what remaining groups give. Only rows the mapping created end with the group.
+- The same holds per team: a person removed from a team by hand stays out of it while the same
+  groups lead in; adding them by hand again lifts that.
+
+For those who manage members (`users:write`), each `Member` has `groups` (`[{group, provider,
+since}]`, the groups that led the person in at their last sign-in through each provider; empty for
+none) and `lowered` (`{byName, at, groupRole}` while a role lowered by hand holds, else absent),
+next to `joinedBy`.
+
+| Method and path | Access | Answer |
+|---|---|---|
+| `GET /orgs/{orgId}/members-removed` | `users:write` | `200 { items: [{ userId, email, name, role, byName, removedAt, groups }] }`, newest first, at most 500 |
+| `POST /orgs/{orgId}/members-removed/{userId}` | `users:write` | `201 Member`: "Wieder aufnehmen" |
+
+Readmitting gives the role the person had (an owner comes back as admin; a deleted custom role
+as viewer), within what the caller holds (`403` otherwise), and lifts the hold; the person's teams
+follow at their next sign-in. `404` when nobody removed is kept out under that id. Audit
+`member.readmitted`.
+
+Sign-ins, directory syncs and registrations write their membership changes into each affected
+organization's log as well (RG-31): `sso.memberships_changed` with `cause` (`sso_mapping`,
+`ldap_sync`, `issuer_changed`) and the changes there, each with its `group`; a registration writes
+`member.added` with `cause: "registration"`.
 
 ### Organization sign-in rules
 
@@ -312,6 +349,28 @@ not a member of the organization), `validation` `role`, `403`. Audit `team.membe
 stays changes nothing, so a Team-Admin keeps a stronger role an admin gave and still changes the
 others. Errors: `validation` `roles`
 (unknown key, `owner`, more than 20), `403`. Audit `team.roles_changed`.
+
+### Team sync
+
+Org admins with `teams:write` link a team to groups of the providers a server admin allowed for the
+organization (board Access084, D7). A link leads members of the organization who are in the group
+into the team at their next sign-in and takes them out when they leave the group; it never gives a
+role and never makes anyone a member of the organization. Members added to the team by hand stay.
+
+| Method and path | Access | Answer |
+|---|---|---|
+| `GET /orgs/{orgId}/teams/{teamId}/groups` | `teams:read` | `200 { links, serverMappings, providers }` |
+| `POST /orgs/{orgId}/teams/{teamId}/groups` | `teams:write` | `{providerId, group}` → `201` link |
+| `DELETE /orgs/{orgId}/teams/{teamId}/groups/{linkId}` | `teams:write` | `204` |
+
+`links` are `[{id, providerId, provider, group, createdByName, createdAt, people}]`
+(`people`: how many the group led into the team at their last sign-in), `serverMappings` the
+server admin's group mappings into this team (`[{group, provider}]`, changed only in Verwaltung >
+Anmeldung), `providers` the providers the organization may link (`[{id, name}]`). Linking needs
+holding the team's roles, as adding a member does (`403`). Errors: `422` `sso.group_invalid` on
+`group`, `422` `sso.team_provider_not_allowed` on `providerId`, `409` `sso.team_group_linked`,
+`404`. Audit `team.group_linked`, `team.group_unlinked`. For those who read the members or manage
+teams, each `TeamMember` has `groups` (`[{group, provider, since}]`).
 
 ## Team spaces
 
@@ -637,14 +696,18 @@ interface AdminOrg {
 | `GET /admin/users/{userId}/sessions` | `200 Page<UserSession>`, newest first |
 | `DELETE /admin/users/{userId}/sessions` | `200 { "ended": number }` |
 | `DELETE /admin/users/{userId}/sessions/{sessionId}` | `204` |
+| `GET /admin/orgs/{orgId}/team-groups` | `200 { providers: [{ id, name, allowed }] }`: the providers whose groups the organization may link to teams |
+| `PUT /admin/orgs/{orgId}/team-groups` | `{providerIds}` → the same answer; audit `org.team_groups_changed` in the organization |
 | `GET /admin/orgs?q=` | `200 Page<AdminOrg>` plus `total` (every organization) and `matched` (those whose name contains `q`; all without it), newest first |
 | `POST /admin/orgs` | `201 AdminOrg` |
 | `PATCH /admin/orgs/{orgId}` | `200 AdminOrg` |
 
-**`GET /admin/users`** `?q=&filter=&limit=&cursor=`: `q` searches names and addresses (a part,
-without regard to case); `filter` is one of `serverAdmins`, `locked`, `noOrg` (in no
-organization) and `inactive` (no request for 90 days, never active included). An unknown filter
-is `422 validation`.
+**`GET /admin/users`** `?q=&filter=&source=&sort=&limit=&cursor=`: `q` searches names and
+addresses (a part, without regard to case); `filter` is one of `serverAdmins`, `locked`, `noOrg`
+(in no organization) and `inactive` (no request for 90 days, never active included); `source` is
+`local` (accounts no provider or directory links) or a provider's id (accounts linked through
+it); `sort` is `created` (newest first, the default), `name` or `lastActive` (most recently active
+first, never active last). An unknown filter or sort is `422 validation`.
 
 **`DELETE /admin/users/{userId}/sessions`** signs the account out everywhere (for a stolen
 session or device); **`DELETE .../sessions/{sessionId}`** ends one session (`404` for a session of
@@ -808,6 +871,12 @@ interface ApiToken {
 | `GET /orgs/{orgId}/scim-token` | `serviceaccounts:write` and an admin's permissions | `200 { token: ApiToken \| null }` |
 | `POST /orgs/{orgId}/scim-token` | `serviceaccounts:write` and an admin's permissions | `201 ApiToken & { token: string }` |
 | `DELETE /orgs/{orgId}/scim-token` | `serviceaccounts:write` and an admin's permissions | `204` |
+
+The SCIM token shows who created it (`createdByName`) and when it was last used (`lastUsedAt`,
+`lastUsedAddress`). When its creator no longer holds the admin permissions in the organization
+(demoted, removed, left), its admins and owners get one mail per token and the log an entry
+`scim.token_creator_lost_admin`; the token keeps working, keeping or replacing it is theirs to
+decide (board Access084, D8).
 
 The guards of members apply: giving a role, and acting on an account (changing, deleting, making
 or revoking its tokens), needs the caller to hold every permission of the account's role, so
@@ -1529,8 +1598,8 @@ The routes of docs/api/mail.md, "Self-registration".
 | `signup.no_domains` | `409 conflict` | `registration.allowed_domains` names no domain |
 | `signup.mail_unavailable` | `409 conflict` | no mail server or no `server.public_url`: the confirmation link cannot go out |
 | `signup.no_organization` | `409 conflict`, `422 validation` | `registration.default_org` names no organization (or an approval names one that does not exist) |
-| `signup.password_sign_in_off` | `409 conflict` | password sign-in is off on the server or in the default organization |
-| `signup.domain_not_allowed` | `403 forbidden` | the address's domain is not in `registration.allowed_domains` |
+| `signup.password_sign_in_off` | `409 conflict` | password sign-in is off on the server or in the default organization; `422` on `orgId` when approving into an organization where it is off |
+| `signup.domain_not_allowed` | `403 forbidden` | the address's domain is not in `registration.allowed_domains`; `422` on `orgId` when approving after the domain was taken off the list |
 | `signup.too_many` | `429 rate_limited` | more starts from this client address (per hour), for this email address or on the whole server (per day) than the settings allow |
 | `signup.invalid_link` | `404 not_found` | the confirmation link is unknown, used or expired |
 | `signup.account_exists` | `409 conflict` | an account with the address was made meanwhile |

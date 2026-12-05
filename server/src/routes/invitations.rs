@@ -315,6 +315,9 @@ async fn create(
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
     let role = assignable_role(&mut tx, &ctx, &req.role).await?;
+    // What the role gives now: a role that has grown by acceptance makes the invitation invalid
+    // (RG-29). A server admin working through their reach holds every role.
+    let granted = role_permissions_now(&ctx, &role);
     let (team_name, team_admin_access) = match &req.team_id {
         Some(team_id) => {
             let (name, admin) = team_of(&mut tx, &ctx, team_id).await?;
@@ -363,7 +366,7 @@ async fn create(
         // A placeholder hash, replaced with the real one right away (the column is unique).
         sqlx::query(
             "INSERT INTO invitations (id, org_id, email, role, team_id, token_hash, invited_by, created_at, \
-             expires_at, delivery) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+             expires_at, delivery, role_permissions) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
         )
         .bind(&id)
         .bind(&ctx.org_id)
@@ -375,6 +378,7 @@ async fn create(
         .bind(now)
         .bind(now + VALID_MS)
         .bind(delivery)
+        .bind(&granted)
         .execute(&mut *tx)
         .await?;
         let (token, token_hash, expires_at) = issue_token(&mut tx, &state, &id, now, delivery).await?;
@@ -697,6 +701,9 @@ async fn revoke(
 /// An invitation found by its token.
 #[derive(sqlx::FromRow)]
 pub struct Found {
+    /// The permissions of the role at invitation time (JSON), `["*"]` from a server admin; none for
+    /// invitations made before this was kept.
+    pub role_permissions: Option<String>,
     pub id: String,
     pub org_id: String,
     pub email: String,
@@ -728,7 +735,7 @@ async fn find(state: &AppState, info: &RequestInfo, token: &str) -> ApiResult<Fo
     let found: Option<Found> = if links::is_token(token) {
         sqlx::query_as(
             "SELECT i.id, i.org_id, i.email, i.role, i.team_id, i.expires_at, i.accepted_at, i.token_hash, \
-             i.delivery, o.name AS org_name, \
+             i.delivery, i.role_permissions, o.name AS org_name, \
              t.name AS team_name, u.name AS invited_by_name FROM invitations i JOIN orgs o ON o.id = i.org_id \
              LEFT JOIN teams t ON t.id = i.team_id LEFT JOIN users u ON u.id = i.invited_by WHERE i.token_hash = $1",
         )
@@ -878,6 +885,31 @@ fn expired() -> ApiError {
     ApiError::new(StatusCode::CONFLICT, "conflict", "the invitation has expired").because("mail.invite_expired")
 }
 
+/// The permissions an invitation may give, as stored with it.
+fn role_permissions_now(ctx: &OrgCtx, role: &crate::authz::RoleInfo) -> String {
+    if ctx.via_server_admin() {
+        return json!(["*"]).to_string();
+    }
+    json!(role.permissions.iter().map(|p| p.as_str()).collect::<Vec<_>>()).to_string()
+}
+
+/// The invited role gives more now than when the invitation was made, so the inviter may not have
+/// meant (or held) it (RG-29): the invitation is not valid any more.
+fn outgrown() -> ApiError {
+    ApiError::new(StatusCode::CONFLICT, "conflict", "the invited role has changed; ask for a new invitation")
+        .because("mail.invite_outgrown")
+}
+
+/// Whether `role` gives a permission the invitation did not cover when it was made.
+fn has_grown(stored: Option<&str>, role: &crate::authz::RoleInfo) -> bool {
+    let Some(stored) = stored else { return false };
+    let Ok(list) = serde_json::from_str::<Vec<String>>(stored) else { return false };
+    if list.iter().any(|p| p == "*") {
+        return false;
+    }
+    role.permissions.iter().any(|p| !list.iter().any(|have| have == p.as_str()))
+}
+
 fn used() -> ApiError {
     ApiError::new(StatusCode::CONFLICT, "conflict", "the invitation was accepted already").because("mail.invite_used")
 }
@@ -885,8 +917,9 @@ fn used() -> ApiError {
 /// Makes `user_id` a member as the invitation says and marks it accepted, inside the caller's
 /// transaction. The caller has made sure the account is the invited address (a session of that
 /// account, a new account with it, or a single sign-on provider that confirmed it). The
-/// organization's row is locked first (`authz` lock order).
-pub async fn redeem(tx: &mut sqlx::AnyConnection, found: &Found, user_id: &str, now: i64) -> ApiResult<()> {
+/// organization's row is locked first (`authz` lock order). Answers whether the person joined the
+/// invitation's team, for its `team.member_added` entry (RG-33).
+pub async fn redeem(tx: &mut sqlx::AnyConnection, found: &Found, user_id: &str, now: i64) -> ApiResult<bool> {
     lock_org(tx, &found.org_id).await?;
     // Marking it first makes two accepts of one link run one after the other: the second finds it
     // taken.
@@ -907,6 +940,9 @@ pub async fn redeem(tx: &mut sqlx::AnyConnection, found: &Found, user_id: &str, 
     let Some(role) = lock_role(tx, &found.org_id, &found.role).await? else {
         return Err(invalid_link());
     };
+    if has_grown(found.role_permissions.as_deref(), &role) {
+        return Err(outgrown());
+    }
     let (members,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM org_members WHERE org_id = $1 AND user_id = $2")
         .bind(&found.org_id)
         .bind(user_id)
@@ -951,9 +987,23 @@ pub async fn redeem(tx: &mut sqlx::AnyConnection, found: &Found, user_id: &str, 
                 .bind(now)
                 .execute(&mut *tx)
                 .await?;
+            crate::sso::mapping::clear_hold(&mut *tx, user_id, &found.org_id, team_id).await?;
+            return Ok(true);
         }
     }
-    Ok(())
+    Ok(false)
+}
+
+/// `team.member_added` for a team joined by accepting an invitation (RG-33).
+async fn audit_team_join(
+    tx: &mut sqlx::AnyConnection,
+    actor: &Actor<'_>,
+    found: &Found,
+    user_id: &str,
+) -> ApiResult<()> {
+    let Some(team_id) = &found.team_id else { return Ok(()) };
+    let summary = json!({ "teamId": team_id, "userId": user_id, "role": "member", "via": "invitation", "invitationId": found.id });
+    audit(tx, actor, Some(&found.org_id), "team.member_added", ("team", team_id), summary).await
 }
 
 async fn accept(
@@ -1001,7 +1051,7 @@ async fn accept(
         // The account's row before the organization's (`authz` lock order), as every way of
         // joining takes it, so concurrent joins of one account run one after the other.
         sqlx::query("UPDATE users SET disabled = disabled WHERE id = $1").bind(&user.id).execute(&mut *tx).await?;
-        redeem(&mut tx, &found, &user.id, now).await?;
+        let joined_team = redeem(&mut tx, &found, &user.id, now).await?;
         if mailed {
             sqlx::query("UPDATE users SET email_confirmed = 1 WHERE id = $1").bind(&user.id).execute(&mut *tx).await?;
             crate::scim::release(&mut tx, &user.id, None).await?;
@@ -1012,6 +1062,9 @@ async fn accept(
         let (summary, id) = audit_event(&user.id, false);
         let actor = Actor { user_id: &id, info: &info, at_ms: now };
         audit(&mut tx, &actor, Some(&found.org_id), "invitation.accepted", ("invitation", &found.id), summary).await?;
+        if joined_team {
+            audit_team_join(&mut tx, &actor, &found, &user.id).await?;
+        }
         crate::db::commit(tx).await?;
         if setup_needed {
             let required = sf::required_for(&state, &user.id, server_admin).await?.or(required);
@@ -1113,13 +1166,16 @@ async fn accept(
             user_id
         }
     };
-    redeem(&mut tx, &found, &user_id, now).await?;
+    let joined_team = redeem(&mut tx, &found, &user_id, now).await?;
     let (mut summary, id) = audit_event(&user_id, claim.is_none());
     if claim.is_some() {
         summary["claimedScimAccount"] = json!(true);
     }
     let actor = Actor { user_id: &id, info: &info, at_ms: now };
     audit(&mut tx, &actor, Some(&found.org_id), "invitation.accepted", ("invitation", &found.id), summary).await?;
+    if joined_team {
+        audit_team_join(&mut tx, &actor, &found, &user_id).await?;
+    }
     // The account and its membership first: the sign-in rules below read them, so a second factor
     // the organization (or the server) requires is asked for like at any sign-in. Should the sign-in
     // fail after this, the person signs in with the password just set.

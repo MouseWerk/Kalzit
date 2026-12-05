@@ -1059,6 +1059,14 @@ function ScimCard({ orgId }: { orgId: string }) {
                     },
                   )}
                 </p>
+                {status?.creatorLostAdminAt == null ? null : (
+                  <Notice>
+                    {t("admin.serviceAccounts.scimCreatorLostAdmin", {
+                      name: token.createdByName ?? "–",
+                      date: formatDateTime(status.creatorLostAdminAt, language, timeZone),
+                    })}
+                  </Notice>
+                )}
                 <div className="admin-row__actions">
                   <Button
                     size="small"

@@ -569,7 +569,10 @@ async fn group_mappings_leave_a_server_admins_memberships_alone() {
             teams: Default::default(),
             idp_decides: false,
             default: false,
+            groups: ["analysten".to_string()].into(),
+            team_groups: Default::default(),
         }],
+        team_links: Default::default(),
     };
     let mut conn = t.state.db.acquire().await.unwrap();
     let (changes, _) = apply(&mut conn, "provider", &sam.user_id, &outcome, 0).await.unwrap();

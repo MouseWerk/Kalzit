@@ -735,6 +735,16 @@
     min-width: calc(var(--size-label) + var(--space-8));
   }
 
+  /* Where a membership comes from, under the role: quiet, one sentence per line. */
+  .admin-members__origin {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin-top: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+  }
+
   /*
    * Many teams: the two names keep to two lines and the count stands after them, so long team
    * names do not make the row taller than that. The count is a button that opens the whole list

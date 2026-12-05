@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useDeferredValue, useRef, useState } from "react";
 import { meQuery } from "../../../api/auth";
@@ -26,9 +26,11 @@ import {
   createUser,
   listUsers,
   USER_FILTERS,
+  USER_SORTS,
   type UserFilter,
   type UserOrg,
   type UserPatch,
+  type UserSort,
   updateUser,
 } from "../api";
 import { ConfirmDialog, Dialog, DialogText } from "../components/Dialog";
@@ -40,6 +42,7 @@ import { useRowKeys } from "../components/rows";
 import { LoadState, Section } from "../components/Section";
 import { errorText, LOCK_ERRORS, SERVER_ADMIN_ERRORS } from "../errors";
 import { allowedWhen, useAdminAccess } from "../sections";
+import { fetchSignInOverview, ssoKeys } from "../sso/api";
 import { newPasswordMessage } from "../validation";
 
 const appRoute = getRouteApi("/_app");
@@ -64,16 +67,27 @@ export function UsersPage() {
   // Search and filters run on the server (docs/api/access.md, "Server administration").
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<UserFilter | "">("");
+  // `local` for password accounts, a provider's id, or every sign-in.
+  const [source, setSource] = useState("");
+  const [sort, setSort] = useState<UserSort>("created");
   const q = useDeferredValue(search.trim());
   const list = usePagedList(
-    [...adminKeys.users, "list", q, filter],
+    [...adminKeys.users, "list", q, filter, source, sort],
     (cursor) =>
       listUsers(cursor, undefined, {
         q: q === "" ? undefined : q,
         filter: filter === "" ? undefined : filter,
+        source: source === "" ? undefined : source,
+        sort,
       }),
     access.isServerAdmin,
   );
+  // The providers to filter by; without any, only "Passwort" is offered next to every sign-in.
+  const providers = useQuery({
+    queryKey: ssoKeys.overview,
+    queryFn: fetchSignInOverview,
+    enabled: access.isServerAdmin,
+  });
   const notice = useNotice();
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<AdminUser | null>(null);
@@ -174,8 +188,33 @@ export function UsersPage() {
             ))}
           </Select>
         </Field>
+        <Field label={t("admin.users.source")}>
+          <Select value={source} onChange={setSource}>
+            <option value="">{t("admin.users.sourceAll")}</option>
+            <option value="local">{t("admin.users.sourceLocal")}</option>
+            {(providers.data?.providers ?? []).map((provider) => (
+              <option key={provider.id} value={provider.id}>
+                {provider.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t("admin.users.sort")}>
+          <Select
+            value={sort}
+            onChange={(next) => setSort(USER_SORTS.find((option) => option === next) ?? "created")}
+          >
+            {USER_SORTS.map((option) => (
+              <option key={option} value={option}>
+                {t(`admin.users.sort.${option}`)}
+              </option>
+            ))}
+          </Select>
+        </Field>
       </div>
-      {list.items !== undefined && users.length === 0 && (q !== "" || filter !== "") ? (
+      {list.items !== undefined &&
+      users.length === 0 &&
+      (q !== "" || filter !== "" || source !== "") ? (
         <p className="admin-empty">{t("admin.users.noMatch")}</p>
       ) : null}
       {list.items === undefined ? (

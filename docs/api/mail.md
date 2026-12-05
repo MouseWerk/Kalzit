@@ -152,7 +152,19 @@ Accepting:
   confirmation"); `invitation.accepted` records `viaCopiedLink` and pairs with
   `invitation.link_copied` by the invitation id;
 - signed in as another account: `409 conflict` `mail.invite_other_account`;
-- expired: `mail.invite_expired`; accepted already: `mail.invite_used`.
+- expired: `mail.invite_expired`; accepted already: `mail.invite_used`;
+- the invited role gives more permissions now than when the invitation was made (a custom role
+  widened since): `409 conflict` `mail.invite_outgrown`, "Einladung nicht mehr gültig, bitte neu
+  einladen"; the inviter's permissions bound what the invitation gives. An invitation made through
+  server-admin reach counts as holding every role. Invitations made before 0.8.4 are not checked.
+
+Accepting an invitation with a team writes `team.member_added` in the organization too, with
+`via: "invitation"` and the invitation's id.
+
+An invitation stores its link as a hash. So that an admin can copy a link again ("Link kopieren"),
+a copy of the link is kept sealed with the server's secrets key (`token_key_id`, `token_nonce`,
+`token_ciphertext`); it is deleted when the invitation is accepted, revoked or expires, and it is
+never in a backup without that key.
 
 ## Password reset
 
@@ -328,6 +340,7 @@ use the `target.*` reasons of the data sources.
 | `mail.invite_role_gone` | | the invitation's role was deleted |
 | `mail.invite_invalid` | | the link was revoked or never existed |
 | `mail.invite_used` | | the invitation was accepted already |
+| `mail.invite_outgrown` | | `409`: the invited role has grown since the invitation; invite again |
 | `mail.invite_other_account` | | signed in with another account |
 | `mail.invite_account_exists` | | the address has an account: sign in to join |
 | `mail.reset_unavailable` | | no mail server or no public address |

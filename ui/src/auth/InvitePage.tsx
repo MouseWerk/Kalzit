@@ -260,6 +260,8 @@ function acceptError(t: ReturnType<typeof useI18n>["t"], error: unknown): string
       return t("access.invite.accountExistsTitle");
     case "mail.invite_other_account":
       return t("access.invite.otherAccountShort");
+    case "mail.invite_outgrown":
+      return t("access.invite.outgrown");
     default:
       return t(`errors.${isApiError(error) ? error.code : "internal"}`);
   }

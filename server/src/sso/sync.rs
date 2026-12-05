@@ -653,12 +653,14 @@ async fn update(
     }
     // The memberships follow the groups as at a sign-in (a refused outcome only takes away what
     // the provider decided), recorded as the sync's change.
-    let refused = Outcome { refused: true, orgs: Vec::new() };
+    let refused = Outcome::revoke();
     let effective = if outcome.refused { &refused } else { outcome };
     let (changes, gave) = mapping::apply(&mut tx, &provider.id, &account.user_id, effective, now).await?;
     if !changes.is_empty() {
         let summary = json!({ "provider": provider.slug, "changes": changes, "cause": "ldap_sync" });
         audit_system(&mut tx, None, "sso.memberships_changed", ("user", &account.user_id), summary, now).await?;
+        mapping::record_in_orgs(&mut tx, None, None, &account.user_id, &provider.slug, "ldap_sync", &changes, now)
+            .await?;
         changed = true;
     }
     crate::db::commit(tx).await?;
@@ -887,6 +889,7 @@ mod tests {
             team_id: None,
             role: "viewer".into(),
             idp_decides: 0,
+            team_only: 0,
         }];
         let refuse = mapping::Unmapped { refuse: true, org_id: None, role: "viewer".into() };
         let let_in = mapping::Unmapped { refuse: false, org_id: None, role: "viewer".into() };

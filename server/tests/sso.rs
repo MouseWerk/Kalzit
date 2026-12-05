@@ -1829,3 +1829,375 @@ async fn the_first_factor_needs_a_sign_in_again_at_the_provider() {
     assert_eq!((r.status, r.reason()), (StatusCode::CONFLICT, "second_factor.no_reauth_provider"), "{}", r.body);
     app.finish().await;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Groups and manual changes (board Access084, D7 and D15; RG-26 to RG-28, RG-31, RG-32, RG-14)
+
+/// Signs `who` in through the provider; answers the session, if the sign-in opened one.
+async fn signed_in(app: &TestApp, idp: &Idp, who: &Who<'_>) -> Option<String> {
+    let (r, _) = sign_in(app, idp, who, |_| {}).await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    r.cookie("kalzit_session").map(|c| format!("kalzit_session={c}"))
+}
+
+async fn user_id(app: &TestApp, email: &str) -> String {
+    let (id,): (String,) =
+        sqlx::query_as("SELECT id FROM users WHERE email = $1").bind(email).fetch_one(&app.state.db).await.unwrap();
+    id
+}
+
+async fn role_in(app: &TestApp, org: &str, user: &str) -> Option<String> {
+    let row: Option<(String,)> = sqlx::query_as("SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2")
+        .bind(org)
+        .bind(user)
+        .fetch_optional(&app.state.db)
+        .await
+        .unwrap();
+    row.map(|(r,)| r)
+}
+
+async fn in_team(app: &TestApp, team: &str, user: &str) -> bool {
+    let row: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $2")
+        .bind(team)
+        .bind(user)
+        .fetch_optional(&app.state.db)
+        .await
+        .unwrap();
+    row.is_some()
+}
+
+/// The summaries of `action` in `org`'s own log.
+async fn org_log(app: &TestApp, org: &str, action: &str) -> Vec<Value> {
+    let rows: Vec<(String,)> =
+        sqlx::query_as("SELECT summary FROM audit_events WHERE org_id = $1 AND action = $2 ORDER BY created_at, id")
+            .bind(org)
+            .bind(action)
+            .fetch_all(&app.state.db)
+            .await
+            .unwrap();
+    rows.into_iter().map(|(s,)| serde_json::from_str(&s).unwrap()).collect()
+}
+
+async fn mapping(app: &TestApp, admin: &str, body: Value) -> String {
+    let r = app.post("/api/admin/sign-in/mappings", body, admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    r.body["id"].as_str().unwrap().to_string()
+}
+
+async fn member_row(app: &TestApp, org: &str, admin: &str, user: &str) -> Value {
+    let members = app.get(&format!("/api/orgs/{org}/members"), admin).await;
+    members.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["userId"] == json!(user))
+        .cloned()
+        .unwrap_or(Value::Null)
+}
+
+/// What an organization decides by hand holds against plain group mappings: a role lowered by hand
+/// stays until the groups change, someone removed or who left stays out until readmitted (D15,
+/// RG-27). Members show where they come from; the organization's log has the changes (RG-31).
+#[tokio::test]
+async fn groups_keep_what_an_organization_decides_by_hand() {
+    let app = test_app().await;
+    let idp = fake_idp().await;
+    let issuer = idp.lock().unwrap().issuer.clone();
+    let (admin, _, org) = app.setup().await;
+    let provider = add_provider(&app, &issuer, &admin).await;
+    for (group, role) in [("editoren", "editor"), ("alle", "viewer")] {
+        mapping(
+            &app,
+            &admin,
+            json!({ "providerId": provider, "group": group, "orgId": org, "role": role, "idpDecides": false }),
+        )
+        .await;
+    }
+
+    // In through a group: the origin is in the members list, the join in the organization's log.
+    let lea = Who { sub: "sub-lea", email: "lea@example.de", verified: true, groups: &["editoren"] };
+    let lea_session = signed_in(&app, &idp, &lea).await.expect("a session");
+    let lea_id = user_id(&app, "lea@example.de").await;
+    assert_eq!(role_in(&app, &org, &lea_id).await.as_deref(), Some("editor"));
+    let row = member_row(&app, &org, &admin, &lea_id).await;
+    assert_eq!(row["joinedBy"], json!("mapping"));
+    assert_eq!((&row["groups"][0]["group"], &row["groups"][0]["provider"]), (&json!("editoren"), &json!("Müller SSO")));
+    let log = org_log(&app, &org, "sso.memberships_changed").await;
+    assert_eq!(log.len(), 1, "{log:?}");
+    assert_eq!(log[0]["cause"], json!("sso_mapping"));
+    assert_eq!(log[0]["changes"][0]["group"], json!("editoren"), "{}", log[0]);
+
+    // Lowered by hand: the same groups do not raise it again.
+    let members = format!("/api/orgs/{org}/members/{lea_id}");
+    let r = app.send(Method::PATCH, &members, Some(json!({ "role": "viewer" })), Some(&admin)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let row = member_row(&app, &org, &admin, &lea_id).await;
+    assert_eq!(row["lowered"]["groupRole"], json!("editor"), "{row}");
+    assert_eq!(row["lowered"]["byName"], json!("Jörg Müller"));
+    signed_in(&app, &idp, &lea).await;
+    assert_eq!(role_in(&app, &org, &lea_id).await.as_deref(), Some("viewer"));
+    // Her groups change: the groups decide again.
+    let lea_more = Who { groups: &["editoren", "alle"], ..lea };
+    signed_in(&app, &idp, &lea_more).await;
+    assert_eq!(role_in(&app, &org, &lea_id).await.as_deref(), Some("editor"));
+    assert_eq!(member_row(&app, &org, &admin, &lea_id).await["lowered"], Value::Null);
+
+    // Removed by hand: she stays out at her next sign-in.
+    let r = app.send(Method::DELETE, &members, None, Some(&admin)).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    signed_in(&app, &idp, &lea_more).await;
+    assert_eq!(role_in(&app, &org, &lea_id).await, None, "a removal by hand sticks");
+    let removed = app.get(&format!("/api/orgs/{org}/members-removed"), &admin).await;
+    assert_eq!(removed.status, StatusCode::OK, "{}", removed.body);
+    let item = &removed.body["items"][0];
+    assert_eq!(
+        (&item["userId"], &item["role"], &item["byName"]),
+        (&json!(lea_id), &json!("editor"), &json!("Jörg Müller"))
+    );
+    assert_eq!(item["groups"].as_array().map(Vec::len), Some(2), "{item}");
+
+    // Only those who manage members see and readmit them; rights elsewhere do not reach here.
+    let max = Who { sub: "sub-max", email: "max@example.de", verified: true, groups: &["alle"] };
+    let max_session = signed_in(&app, &idp, &max).await.expect("a session");
+    let max_id = user_id(&app, "max@example.de").await;
+    let r = app.get(&format!("/api/orgs/{org}/members-removed"), &max_session).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    let readmit = format!("/api/orgs/{org}/members-removed/{lea_id}");
+    let r = app.post(&readmit, json!({}), &max_session).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    let r = app.post("/api/admin/orgs", json!({ "name": "Max GmbH", "ownerUserId": max_id }), &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let other = r.body["id"].as_str().unwrap().to_string();
+    let r = app.get(&format!("/api/orgs/{other}/members-removed"), &max_session).await;
+    assert_eq!((r.status, &r.body["items"]), (StatusCode::OK, &json!([])), "{}", r.body);
+    let r = app.post(&format!("/api/orgs/{other}/members-removed/{lea_id}"), json!({}), &max_session).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "nobody is kept out there: {}", r.body);
+
+    // Readmitted with the role she had; once.
+    let r = app.post(&readmit, json!({}), &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    assert_eq!(r.body["role"], json!("editor"));
+    assert_eq!(org_log(&app, &org, "member.readmitted").await.len(), 1);
+    let r = app.post(&readmit, json!({}), &admin).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.body);
+
+    // She leaves herself: the same groups keep her out too.
+    let lea_session = signed_in(&app, &idp, &lea_more).await.unwrap_or(lea_session);
+    let r = app.send(Method::DELETE, &format!("/api/me/orgs/{org}"), None, Some(&lea_session)).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    signed_in(&app, &idp, &lea_more).await;
+    assert_eq!(role_in(&app, &org, &lea_id).await, None, "a leave sticks");
+    let removed = app.get(&format!("/api/orgs/{org}/members-removed"), &admin).await;
+    assert_eq!(removed.body["items"][0]["byName"], json!("Lea Hoffmann"));
+    // New groups lead her in again.
+    signed_in(&app, &idp, &Who { groups: &["alle"], ..lea }).await;
+    assert_eq!(role_in(&app, &org, &lea_id).await.as_deref(), Some("viewer"));
+
+    // A mapping moved to another organization is in the log of both (RG-32).
+    let moved = mapping(
+        &app,
+        &admin,
+        json!({ "providerId": provider, "group": "wandert", "orgId": org, "role": "viewer", "idpDecides": false }),
+    )
+    .await;
+    let r = app
+        .send(
+            Method::PATCH,
+            &format!("/api/admin/sign-in/mappings/{moved}"),
+            Some(json!({ "orgId": other })),
+            Some(&admin),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    for place in [&org, &other] {
+        let log = org_log(&app, place, "sso.mapping_updated").await;
+        let entry = log.iter().find(|e| e["mappingId"] == json!(moved)).unwrap_or_else(|| panic!("{place}: {log:?}"));
+        assert_eq!((&entry["fromOrgId"], &entry["toOrgId"]), (&json!(org), &json!(other)));
+    }
+    app.finish().await;
+}
+
+/// "IdP entscheidet" manages only what it made (RG-28): a membership given by hand before the group
+/// keeps its place when the group goes, with the role given by hand; one the group made ends.
+#[tokio::test]
+async fn idp_decides_takes_over_only_what_it_made() {
+    let app = test_app().await;
+    let idp = fake_idp().await;
+    let issuer = idp.lock().unwrap().issuer.clone();
+    let (admin, _, org) = app.setup().await;
+    let provider = add_provider(&app, &issuer, &admin).await;
+    let team = app.post(&format!("/api/orgs/{org}/teams"), json!({ "name": "Plattform" }), &admin).await;
+    let team = team.body["id"].as_str().unwrap().to_string();
+    mapping(
+        &app,
+        &admin,
+        json!({ "providerId": provider, "group": "admins", "orgId": org, "teamId": team, "role": "admin",
+                "idpDecides": true }),
+    )
+    .await;
+    mapping(&app, &admin, json!({ "providerId": provider, "group": "alle", "orgId": org, "role": "viewer" })).await;
+
+    // Mia comes in through "alle", is removed, and added again by hand as an editor and to the team.
+    let mia = Who { sub: "sub-mia", email: "mia@example.de", verified: true, groups: &["alle"] };
+    signed_in(&app, &idp, &mia).await;
+    let mia_id = user_id(&app, "mia@example.de").await;
+    let r = app.send(Method::DELETE, &format!("/api/orgs/{org}/members/{mia_id}"), None, Some(&admin)).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    let r = app
+        .post(&format!("/api/orgs/{org}/members"), json!({ "email": "mia@example.de", "role": "editor" }), &admin)
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let r =
+        app.put(&format!("/api/orgs/{org}/teams/{team}/members/{mia_id}"), json!({ "role": "member" }), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+
+    // The admin group decides while it applies.
+    signed_in(&app, &idp, &Who { groups: &["alle", "admins"], ..mia }).await;
+    assert_eq!(role_in(&app, &org, &mia_id).await.as_deref(), Some("admin"));
+    assert_eq!(member_row(&app, &org, &admin, &mia_id).await["idpManaged"], json!(true));
+    // It goes while "alle" stays: the role by hand applies again, the team row by hand stays.
+    signed_in(&app, &idp, &mia).await;
+    assert_eq!(role_in(&app, &org, &mia_id).await.as_deref(), Some("editor"));
+    assert!(in_team(&app, &team, &mia_id).await, "a team row by hand stays");
+    assert_eq!(member_row(&app, &org, &admin, &mia_id).await["idpManaged"], json!(false));
+    // And with no group at all: still a member, with the role given by hand.
+    signed_in(&app, &idp, &Who { groups: &["admins"], ..mia }).await;
+    assert_eq!(role_in(&app, &org, &mia_id).await.as_deref(), Some("admin"));
+    signed_in(&app, &idp, &Who { groups: &[], ..mia }).await;
+    assert_eq!(role_in(&app, &org, &mia_id).await.as_deref(), Some("editor"), "the membership by hand stays");
+    assert!(in_team(&app, &team, &mia_id).await);
+
+    // Neo came in through the admin group only: his membership ends with it.
+    let neo = Who { sub: "sub-neo", email: "neo@example.de", verified: true, groups: &["admins"] };
+    signed_in(&app, &idp, &neo).await;
+    let neo_id = user_id(&app, "neo@example.de").await;
+    assert_eq!(role_in(&app, &org, &neo_id).await.as_deref(), Some("admin"));
+    assert!(in_team(&app, &team, &neo_id).await);
+    signed_in(&app, &idp, &Who { groups: &[], ..neo }).await;
+    assert_eq!(role_in(&app, &org, &neo_id).await, None);
+    assert!(!in_team(&app, &team, &neo_id).await);
+    app.finish().await;
+}
+
+/// Team sync (RG-26, D7): org admins link a team to groups of the providers a server admin allowed
+/// for the organization. A link leads members into the team and out of it with the group, never
+/// into the organization or a role; a removal from the team by hand sticks while the groups stay.
+#[tokio::test]
+async fn team_links_lead_members_into_teams_only() {
+    let app = test_app().await;
+    let idp = fake_idp().await;
+    let issuer = idp.lock().unwrap().issuer.clone();
+    let (admin, admin_id, org) = app.setup().await;
+    let provider = add_provider(&app, &issuer, &admin).await;
+    mapping(&app, &admin, json!({ "providerId": provider, "group": "alle", "orgId": org, "role": "viewer" })).await;
+    let team = app.post(&format!("/api/orgs/{org}/teams"), json!({ "name": "Plattform" }), &admin).await;
+    let team = team.body["id"].as_str().unwrap().to_string();
+    let groups = format!("/api/orgs/{org}/teams/{team}/groups");
+    let link = json!({ "providerId": provider, "group": "plattform" });
+
+    // Not allowed for the organization yet.
+    let r = app.get(&groups, &admin).await;
+    assert_eq!((r.status, &r.body["providers"]), (StatusCode::OK, &json!([])), "{}", r.body);
+    let r = app.post(&groups, link.clone(), &admin).await;
+    assert_eq!(
+        (r.status, r.reason(), r.body["error"]["field"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "sso.team_provider_not_allowed", Some("providerId"))
+    );
+
+    // A server admin allows the provider for the organization.
+    let allow = format!("/api/admin/orgs/{org}/team-groups");
+    let r = app.put(&allow, json!({ "providerIds": ["unbekannt"] }), &admin).await;
+    assert_eq!((r.status, r.body["error"]["field"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some("providerIds")));
+    let r = app.put(&allow, json!({ "providerIds": [provider] }), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["providers"][0]["allowed"], json!(true));
+    assert_eq!(org_log(&app, &org, "org.team_groups_changed").await.len(), 1);
+
+    let r = app.post(&groups, json!({ "providerId": provider, "group": "" }), &admin).await;
+    assert_eq!(r.reason(), "sso.group_invalid");
+    let r = app.post(&groups, link.clone(), &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let link_id = r.body["id"].as_str().unwrap().to_string();
+    let r = app.post(&groups, link.clone(), &admin).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::CONFLICT, "sso.team_group_linked"));
+    assert_eq!(org_log(&app, &org, "team.group_linked").await.len(), 1);
+    // The server admin's mapping list keeps to its own mappings.
+    let r = app.get("/api/admin/sign-in/mappings", &admin).await;
+    assert!(!r.body.to_string().contains("plattform"), "{}", r.body);
+
+    // A group linked to a team leads nobody into the organization.
+    let kai = Who { sub: "sub-kai", email: "kai@example.de", verified: true, groups: &["plattform"] };
+    signed_in(&app, &idp, &kai).await;
+    let kai_id = user_id(&app, "kai@example.de").await;
+    assert_eq!(role_in(&app, &org, &kai_id).await, None);
+    assert!(!in_team(&app, &team, &kai_id).await);
+    // A member in the group joins the team, and the team names the group.
+    let kai_member = Who { groups: &["alle", "plattform"], ..kai };
+    let kai_session = signed_in(&app, &idp, &kai_member).await.expect("a session");
+    assert_eq!(role_in(&app, &org, &kai_id).await.as_deref(), Some("viewer"));
+    assert!(in_team(&app, &team, &kai_id).await);
+    let r = app.get(&format!("/api/orgs/{org}/teams/{team}/members"), &admin).await;
+    let row = r.body["items"].as_array().unwrap().iter().find(|m| m["userId"] == json!(kai_id)).unwrap().clone();
+    assert_eq!(row["groups"][0]["group"], json!("plattform"), "{row}");
+    let r = app.get(&groups, &admin).await;
+    assert_eq!(r.body["links"][0]["people"], json!(1), "{}", r.body);
+
+    // Viewers read the links and change nothing; another organization's admins reach nothing here.
+    let r = app.get(&groups, &kai_session).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = app.post(&groups, json!({ "providerId": provider, "group": "x" }), &kai_session).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    let r = app.put(&allow, json!({ "providerIds": [] }), &kai_session).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    let r = app.post("/api/admin/orgs", json!({ "name": "Kai GmbH", "ownerUserId": kai_id }), &admin).await;
+    let other = r.body["id"].as_str().unwrap().to_string();
+    let r = app.send(Method::DELETE, &format!("{groups}/{link_id}"), None, Some(&kai_session)).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    let r = app.get(&format!("/api/orgs/{other}/teams/{team}/groups"), &kai_session).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.body);
+
+    // Out of the group: out of the team, still a member of the organization.
+    signed_in(&app, &idp, &Who { groups: &["alle"], ..kai }).await;
+    assert!(!in_team(&app, &team, &kai_id).await);
+    assert_eq!(role_in(&app, &org, &kai_id).await.as_deref(), Some("viewer"));
+    // Removed from the team by hand: the same groups keep him out of it; adding him lifts that.
+    signed_in(&app, &idp, &kai_member).await;
+    let kai_in_team = format!("/api/orgs/{org}/teams/{team}/members/{kai_id}");
+    let r = app.send(Method::DELETE, &kai_in_team, None, Some(&admin)).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    signed_in(&app, &idp, &kai_member).await;
+    assert!(!in_team(&app, &team, &kai_id).await, "a removal from the team by hand sticks");
+    let r = app.put(&kai_in_team, json!({ "role": "member" }), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    // Someone added by hand stays when the group goes.
+    let r =
+        app.put(&format!("/api/orgs/{org}/teams/{team}/members/{admin_id}"), json!({ "role": "member" }), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+
+    let r = app.send(Method::DELETE, &format!("{groups}/{link_id}"), None, Some(&admin)).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    assert_eq!(org_log(&app, &org, "team.group_unlinked").await.len(), 1);
+    assert!(in_team(&app, &team, &admin_id).await);
+
+    // Server users by sign-in source and in order (RG-14).
+    let r = app.get(&format!("/api/admin/users?source={provider}"), &admin).await;
+    let ids: Vec<&str> = r.body["items"].as_array().unwrap().iter().filter_map(|u| u["id"].as_str()).collect();
+    assert!(ids.contains(&kai_id.as_str()) && !ids.contains(&admin_id.as_str()), "{}", r.body);
+    let r = app.get("/api/admin/users?source=local", &admin).await;
+    let ids: Vec<&str> = r.body["items"].as_array().unwrap().iter().filter_map(|u| u["id"].as_str()).collect();
+    assert!(ids.contains(&admin_id.as_str()) && !ids.contains(&kai_id.as_str()), "{}", r.body);
+    let r = app.get("/api/admin/users?sort=name&limit=1", &admin).await;
+    assert_eq!(r.body["items"].as_array().map(Vec::len), Some(1), "{}", r.body);
+    let first = r.body["items"][0]["name"].as_str().unwrap().to_string();
+    let next = r.body["nextCursor"].as_str().expect("more pages").to_string();
+    let r = app.get(&format!("/api/admin/users?sort=name&limit=1&cursor={next}"), &admin).await;
+    let second = r.body["items"][0]["name"].as_str().unwrap().to_string();
+    assert!(first.to_lowercase() <= second.to_lowercase(), "{first} before {second}");
+    let r = app.get("/api/admin/users?sort=lastActive", &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = app.get("/api/admin/users?sort=alter", &admin).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    let r = app.get("/api/admin/users?source=local", &kai_session).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    app.finish().await;
+}

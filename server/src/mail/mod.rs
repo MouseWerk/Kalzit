@@ -469,3 +469,52 @@ fn internal_send_error(message: &str) -> smtp::SendError {
         connection: true,
     }
 }
+
+/// Tells the admins and owners of `org_id` that the creator of its SCIM token lost the admin
+/// permissions there (RG-34): in the background, each in their language, when the server can send
+/// mail. The audit log has the entry either way.
+pub fn notify_scim_creator_lost_admin(state: &AppState, org_id: &str, creator_id: &str) {
+    let background = state.clone();
+    let (org_id, creator_id) = (org_id.to_string(), creator_id.to_string());
+    state.mail.spawn(state, async move {
+        let run = async {
+            let effective = settings::effective(&background).await?;
+            if !effective.configured() {
+                return Ok(());
+            }
+            let org: Option<(String,)> = sqlx::query_as("SELECT name FROM orgs WHERE id = $1")
+                .bind(&org_id)
+                .fetch_optional(&background.db)
+                .await?;
+            let Some((org,)) = org else { return Ok(()) };
+            let creator: Option<(String,)> = sqlx::query_as("SELECT name FROM users WHERE id = $1")
+                .bind(&creator_id)
+                .fetch_optional(&background.db)
+                .await?;
+            let creator = creator.map(|(n,)| n).unwrap_or_default();
+            let recipients: Vec<(String, String)> = sqlx::query_as(
+                "SELECT u.id, u.email FROM org_members m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 \
+                 AND m.role IN ('admin', 'owner') AND u.disabled = 0 AND u.service_account = 0 ORDER BY u.id",
+            )
+            .bind(&org_id)
+            .fetch_all(&background.db)
+            .await?;
+            let link = public_url(&background);
+            for (user_id, email) in recipients {
+                let lang = language(&background, Some(&user_id)).await?;
+                let content = templates::scim_creator_lost_admin(
+                    lang,
+                    &brand(&background).await?,
+                    &org,
+                    &creator,
+                    link.as_deref(),
+                );
+                send(&background, &effective, &email, &content).await.map_err(smtp::SendError::into_api)?;
+            }
+            Ok::<(), ApiError>(())
+        };
+        if let Err(e) = run.await {
+            tracing::warn!(org = %org_id, "a notice about the SCIM token's creator was not sent: {}", e.message);
+        }
+    });
+}

@@ -755,3 +755,83 @@ async fn a_token_never_changes_how_people_sign_in() {
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     t.finish().await;
 }
+
+/// The SCIM token keeps working after its creator loses the admin permissions; the organization's
+/// admins and owners are told once, the log has it, and the SCIM card shows it (RG-34, D8).
+#[tokio::test]
+async fn a_scim_token_whose_creator_lost_admin_is_reported_once() {
+    let mut t = TestApp::new().await;
+    let cookie = t.owner.clone();
+    let r = t
+        .send(
+            Method::POST,
+            "/api/admin/users",
+            Some(json!({ "name": "Lea", "email": "lea@example.de", "password": PASSWORD })),
+            Some(Who::Cookie(&cookie)),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let lea_id = r.body["id"].as_str().unwrap().to_string();
+    let r = t.owner(Method::POST, "/members", Some(json!({ "email": "lea@example.de", "role": "admin" }))).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let saved = std::mem::take(&mut t.owner);
+    let r = t
+        .send(Method::POST, "/api/auth/login", Some(json!({ "email": "lea@example.de", "password": PASSWORD })), None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let lea = std::mem::replace(&mut t.owner, saved);
+    let path = t.path("/scim-token");
+    let r = t.send(Method::POST, &path, Some(json!({})), Some(Who::Cookie(&lea))).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let token = r.body["token"].as_str().unwrap().to_string();
+
+    // A change of rights that leaves Lea an admin reports nothing.
+    let r = t.owner(Method::POST, "/teams", Some(json!({ "name": "Plattform" }))).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let r = t.owner(Method::GET, "/scim", None).await;
+    assert_eq!(r.body["creatorLostAdminAt"], Value::Null, "{}", r.body);
+
+    // Lea becomes an editor: the check after the change marks the token and logs it.
+    let r = t.owner(Method::PATCH, &format!("/members/{lea_id}"), Some(json!({ "role": "editor" }))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let mut warned = None;
+    for _ in 0..200 {
+        let row: (Option<i64>,) =
+            sqlx::query_as("SELECT creator_warned_at FROM api_tokens WHERE kind = 'scim' AND revoked_at IS NULL")
+                .fetch_one(&t.state.db)
+                .await
+                .unwrap();
+        if row.0.is_some() {
+            warned = row.0;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    let warned = warned.expect("the token's creator was checked after the change");
+    let r = t.owner(Method::GET, "/scim", None).await;
+    assert_eq!(r.body["creatorLostAdminAt"], json!(warned), "{}", r.body);
+    let logged: Vec<(String,)> = sqlx::query_as(
+        "SELECT summary FROM audit_events WHERE org_id = $1 AND action = 'scim.token_creator_lost_admin'",
+    )
+    .bind(&t.org)
+    .fetch_all(&t.state.db)
+    .await
+    .unwrap();
+    assert_eq!(logged.len(), 1);
+    assert!(logged[0].0.contains(&lea_id), "{}", logged[0].0);
+    // The token keeps working.
+    let r = t.with_token(Method::GET, &format!("/scim/v2/o/{}/Users", t.org), None, &token).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+
+    // Once per token: a later change of rights reports nothing new.
+    let r = t.owner(Method::PATCH, &format!("/members/{lea_id}"), Some(json!({ "role": "viewer" }))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    let (count,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM audit_events WHERE action = 'scim.token_creator_lost_admin'")
+            .fetch_one(&t.state.db)
+            .await
+            .unwrap();
+    assert_eq!(count, 1);
+    t.finish().await;
+}

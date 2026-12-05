@@ -155,6 +155,28 @@ export interface FakeAdminState {
   };
   /** The servers on the database (`/api/admin/instances`). */
   instances: ClusterView;
+  /** People removed by hand while groups still lead them in (`/members-removed`). */
+  removed: {
+    userId: string;
+    email: string;
+    name: string;
+    role: string;
+    byName: string | null;
+    removedAt: number;
+    groups: { group: string; provider: string; since: number }[];
+  }[];
+  /** Sign-in providers, and whether the organization may link teams to their groups. */
+  providers: { id: string; name: string; allowed: boolean }[];
+  /** Team sync: teams linked to groups of providers (`/teams/{id}/groups`). */
+  teamLinks: {
+    id: string;
+    teamId: string;
+    providerId: string;
+    group: string;
+    createdByName: string | null;
+    createdAt: number;
+    people: number;
+  }[];
 }
 
 const DAY = 86_400_000;
@@ -399,6 +421,9 @@ function initialState(server: FakeServer): FakeAdminState {
       },
     ],
     orgs: me.orgs.map((org) => ({ id: org.id, name: org.name, memberCount: 3, createdAt: T0 })),
+    removed: [],
+    providers: [{ id: "p1", name: "Entra ID", allowed: true }],
+    teamLinks: [],
     serverSettings: [
       setting("audit.retention_days", "server", 365, {
         source: "env",
@@ -783,6 +808,30 @@ function handleOrg(
   if (area === "members") {
     return members(state, id, method, input, search);
   }
+  if (area === "members-removed") {
+    needs(state, "users:write");
+    if (id === undefined && method === "GET") {
+      return json(200, { items: state.removed });
+    }
+    const person = state.removed.find((candidate) => candidate.userId === id);
+    if (person === undefined || method !== "POST") {
+      refuse("not_found");
+    }
+    const role = person.role === "owner" ? "admin" : person.role;
+    holds(state, roleKeyPermissions(state, role) ?? ALL_PERMISSIONS);
+    state.removed = state.removed.filter((candidate) => candidate !== person);
+    const member = {
+      userId: person.userId,
+      email: person.email,
+      name: person.name,
+      role,
+      joinedAt: T0 + 30 * DAY,
+      joinedBy: "mapping",
+      groups: person.groups,
+    };
+    state.members.push(member);
+    return json(201, member);
+  }
   if (area === "teams") {
     return teams(server, state, id, sub, subId, method, input, search);
   }
@@ -1035,6 +1084,82 @@ function teams(
         .slice(0, 20)
         .map((member) => ({ userId: member.userId, name: member.name })),
     );
+  }
+  if (sub === "groups") {
+    if (method === "GET") {
+      needs(state, "teams:read");
+      return json(200, {
+        links: state.teamLinks
+          .filter((link) => link.teamId === team.id)
+          .map(({ teamId: _teamId, ...link }) => ({
+            ...link,
+            provider: state.providers.find((p) => p.id === link.providerId)?.name ?? "",
+          })),
+        serverMappings: [],
+        providers: state.providers
+          .filter((provider) => provider.allowed)
+          .map(({ id: providerId, name: providerName }) => ({
+            id: providerId,
+            name: providerName,
+          })),
+      });
+    }
+    needs(state, "teams:write");
+    if (method === "POST" && subId === undefined) {
+      const fields = body(input, ["providerId", "group"]);
+      const group = String(fields.group).trim();
+      if (group === "" || group.length > 256) {
+        return json(422, {
+          error: {
+            code: "validation",
+            message: "group",
+            field: "group",
+            reason: "sso.group_invalid",
+          },
+        });
+      }
+      if (!state.providers.some((p) => p.allowed && p.id === fields.providerId)) {
+        return json(422, {
+          error: {
+            code: "validation",
+            message: "provider",
+            field: "providerId",
+            reason: "sso.team_provider_not_allowed",
+          },
+        });
+      }
+      if (
+        state.teamLinks.some(
+          (link) =>
+            link.teamId === team.id &&
+            link.providerId === fields.providerId &&
+            link.group === group,
+        )
+      ) {
+        return json(409, {
+          error: { code: "conflict", message: "linked", reason: "sso.team_group_linked" },
+        });
+      }
+      const link = {
+        id: newId("g"),
+        teamId: team.id,
+        providerId: String(fields.providerId),
+        group,
+        createdByName: server.state.user.name,
+        createdAt: T0 + 40 * DAY,
+        people: 0,
+      };
+      state.teamLinks.push(link);
+      return json(201, link);
+    }
+    if (method === "DELETE" && subId !== undefined) {
+      if (!state.teamLinks.some((link) => link.id === subId && link.teamId === team.id)) {
+        refuse("not_found");
+      }
+      state.teamLinks = state.teamLinks.filter((link) => link.id !== subId);
+      return noContent();
+    }
+    return refuse("not_found");
   }
   if (sub === "members") {
     if (subId === undefined && method === "GET") {
@@ -1532,6 +1657,9 @@ function handleServerAdmin(
       // Search and the filters of the real server, as far as the fake knows the facts.
       const q = (search.get("q") ?? "").toLowerCase();
       const filter = search.get("filter");
+      // The fake knows no provider identities: every account signs in with a password.
+      const source = search.get("source");
+      const sort = search.get("sort");
       const matching = state.users.filter(
         (user) =>
           (q === "" ||
@@ -1539,11 +1667,19 @@ function handleServerAdmin(
             user.email.toLowerCase().includes(q)) &&
           (filter !== "serverAdmins" || user.isServerAdmin) &&
           (filter !== "locked" || user.disabled) &&
-          (filter !== "noOrg" || !state.members.some((member) => member.userId === user.id)),
+          (filter !== "noOrg" || !state.members.some((member) => member.userId === user.id)) &&
+          (source === null || source === "local"),
       );
+      if (sort === "name") {
+        matching.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+      } else if (sort !== null && sort !== "lastActive") {
+        refuse("validation", "sort");
+      }
       const searchParams = new URLSearchParams(search);
       searchParams.delete("q");
       searchParams.delete("filter");
+      searchParams.delete("source");
+      searchParams.delete("sort");
       return page(
         matching.map((user) => withOrgs(server, state, user)),
         params(searchParams, PAGING),
@@ -1659,6 +1795,19 @@ function handleServerAdmin(
       return json(201, org);
     }
     const org = state.orgs.find((candidate) => candidate.id === id);
+    if (org !== undefined && part === "team-groups" && (method === "GET" || method === "PUT")) {
+      if (method === "PUT") {
+        const fields = body(input, ["providerIds"]);
+        const ids = Array.isArray(fields.providerIds) ? fields.providerIds.map(String) : [];
+        if (ids.some((providerId) => !state.providers.some((p) => p.id === providerId))) {
+          refuse("validation", "providerIds");
+        }
+        for (const provider of state.providers) {
+          provider.allowed = ids.includes(provider.id);
+        }
+      }
+      return json(200, { providers: state.providers });
+    }
     if (org === undefined || method !== "PATCH") {
       refuse("not_found");
     }

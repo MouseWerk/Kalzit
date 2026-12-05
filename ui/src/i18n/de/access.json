@@ -265,5 +265,6 @@
   "access.invite.factRole": "Rolle",
   "access.invite.factTeam": "Team",
   "access.invite.factUntil": "Gültig bis",
-  "access.invite.withPassword": "Konto mit Passwort erstellen"
+  "access.invite.withPassword": "Konto mit Passwort erstellen",
+  "access.invite.outgrown": "Einladung nicht mehr gültig, bitte neu einladen lassen."
 }
