@@ -109,6 +109,53 @@ describe("the organization's own quotas and deletion", () => {
     expect(admin.quotas["o1:dashboards"]).toEqual({ serverMax: 10, orgMax: 5 });
   });
 
+  it("asks an owner without a second factor or password to sign in again, never for a factor", async () => {
+    const { user, admin, server } = await openAdmin("/settings/organization", {
+      setup: (state) => {
+        state.deleteConfirm = "provider";
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Delete organization…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete the only organization?" });
+    expect(
+      await within(dialog).findByText(
+        "You have no second factor and no password: sign in again at your provider first, then delete.",
+      ),
+    ).toBeTruthy();
+    await user.type(
+      within(dialog).getByLabelText("Type the organization’s name to confirm"),
+      "Analytical Engines",
+    );
+    const confirm = within(dialog).getByRole("button", { name: "Delete organization" });
+    expect(confirm.getAttribute("aria-disabled")).toBe("true");
+    await user.click(confirm);
+    expect(sent(server, "DELETE")).toEqual([]);
+    expect(screen.queryByRole("dialog", { name: /second factor/i })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Sign in again" })).toBeTruthy();
+    expect(admin.deletedOrgs).toEqual([]);
+  });
+
+  it("deletes at once after signing in again at the provider", async () => {
+    const { user, admin } = await openAdmin("/settings/organization", {
+      setup: (state) => {
+        state.deleteConfirm = "provider";
+        state.signedInAgain = true;
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Delete organization…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete the only organization?" });
+    await within(dialog).findByText(/is the only organization on this server/);
+    expect(within(dialog).queryByRole("button", { name: "Sign in again" })).toBeNull();
+    await user.type(
+      within(dialog).getByLabelText("Type the organization’s name to confirm"),
+      "Analytical Engines",
+    );
+    const go = vi.spyOn(leavePage, "go").mockImplementation(() => {});
+    await user.click(within(dialog).getByRole("button", { name: "Delete organization" }));
+    await waitFor(() => expect(admin.deletedOrgs).toEqual(["o1"]));
+    go.mockRestore();
+  });
+
   it("shows the deletion to owners only", async () => {
     await openAdmin("/settings/organization", { permissions: ["settings:read", "org:write"] });
     expect(await screen.findByRole("heading", { name: "Quotas" })).toBeTruthy();

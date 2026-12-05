@@ -71,9 +71,15 @@ export function DeleteOrgDialog({
   const confirmed = useConfirmedCalls();
   const info = deletion.data;
   const withPassword = info?.confirmWith === "password";
+  // Without a second factor nothing asks for one: the password, or a sign-in at the provider
+  // again, confirms (an owner without a factor would otherwise be asked for one they lack).
+  const viaFactor = info?.confirmWith === "secondFactor" || info?.confirmWith === "serverAdmin";
+  const waitsForSignIn = info?.confirmWith === "provider" && !info.signedInAgain;
   const remove = useMutation({
-    mutationFn: (name: string) =>
-      confirmed.run(() => deleteOrg(scope, orgId, name, withPassword ? password : undefined)),
+    mutationFn: (name: string) => {
+      const call = () => deleteOrg(scope, orgId, name, withPassword ? password : undefined);
+      return viaFactor ? confirmed.run(call) : call();
+    },
     onSuccess: () => onDeleted(deletion.data?.name ?? ""),
     onError: (error) => {
       if (isApiError(error, "validation") && error.field === "name") {
@@ -87,10 +93,11 @@ export function DeleteOrgDialog({
     mutationFn: () => startProviderConfirmation(window.location.pathname),
     onSuccess: (url) => leavePage.go(url),
   });
-  const formError =
-    remove.error === null ||
-    (isApiError(remove.error, "validation") &&
-      (remove.error.field === "name" || remove.error.field === "password"))
+  const formError = waitsForSignIn
+    ? t("admin.orgs.delete.provider")
+    : remove.error === null ||
+        (isApiError(remove.error, "validation") &&
+          (remove.error.field === "name" || remove.error.field === "password"))
       ? null
       : errorText(t, remove.error);
   return (
@@ -105,9 +112,10 @@ export function DeleteOrgDialog({
         confirmLabel={t("admin.orgs.delete.confirm")}
         busy={remove.isPending}
         error={formError}
+        confirmBlocked={waitsForSignIn}
         onClose={onClose}
         onConfirm={() => {
-          if (info === undefined || remove.isPending) {
+          if (info === undefined || remove.isPending || waitsForSignIn) {
             return;
           }
           if (!nameMatches(info.name, typed)) {
@@ -177,9 +185,8 @@ export function DeleteOrgDialog({
                 />
               </Field>
             ) : null}
-            {info.confirmWith === "provider" ? (
+            {waitsForSignIn ? (
               <p>
-                {t("admin.orgs.delete.provider")}{" "}
                 <Button
                   aria-disabled={signInAgain.isPending}
                   onClick={() => {

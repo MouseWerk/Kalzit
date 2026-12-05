@@ -199,6 +199,7 @@ function deletionOf(
 ) {
   return {
     confirmWith,
+    signedInAgain: state.signedInAgain,
     name: org.name,
     dashboards: 3,
     datasources: 1,
@@ -251,6 +252,8 @@ export interface FakeAdminState {
   deletedOrgs: string[];
   /** How the signed-in owner confirms deleting their organization (`confirmWith`). */
   deleteConfirm: "secondFactor" | "password" | "provider";
+  /** For `provider`: the session signed in at the provider again just now. */
+  signedInAgain: boolean;
   serverSettings: WireSetting[];
   sessions: WireSession[];
   password: string;
@@ -540,6 +543,7 @@ function initialState(server: FakeServer): FakeAdminState {
     quotas: {},
     deletedOrgs: [],
     deleteConfirm: "password",
+    signedInAgain: false,
     removed: [],
     teamKept: [],
     providers: [{ id: "p1", name: "Entra ID", allowed: true }],
@@ -928,6 +932,9 @@ function handleOrg(
       .toLowerCase();
     if (typed !== (org?.name ?? "").trim().toLowerCase()) {
       refuse("validation", "name", { reason: "orgs.name_mismatch" });
+    }
+    if (state.deleteConfirm === "provider" && !state.signedInAgain) {
+      refuse("confirmation_required");
     }
     if (state.deleteConfirm === "password") {
       const given = body(input, ["name"], ["password"]).password;

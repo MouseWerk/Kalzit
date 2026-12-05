@@ -61,9 +61,18 @@ async fn current(State(state): State<AppState>, Extension(ctx): Extension<OrgCtx
 async fn deletion(
     State(state): State<AppState>,
     Extension(ctx): Extension<OrgCtx>,
+    Extension(info): Extension<RequestInfo>,
+    headers: HeaderMap,
 ) -> ApiResult<Json<crate::orgs::Deletion>> {
     let mut deletion = crate::orgs::deletion(&state, &ctx.org_id).await?;
     deletion.confirm_with = confirm_with(&state, &ctx).await?;
+    if deletion.confirm_with == "provider" {
+        let token = crate::auth::session::read_cookie(&headers, info.https).ok_or_else(ApiError::unauthenticated)?;
+        let hash = crate::auth::session::hash_token(&token);
+        let now = state.clock.now_ms();
+        deletion.signed_in_again =
+            super::security::provider_confirmed_until(&state, &ctx.user.id, &hash, now).await?.is_some();
+    }
     Ok(Json(deletion))
 }
 
@@ -77,7 +86,11 @@ async fn confirm_with(state: &AppState, ctx: &OrgCtx) -> ApiResult<&'static str>
     }
     let (password,): (Option<String>,) =
         sqlx::query_as("SELECT password_hash FROM users WHERE id = $1").bind(&ctx.user.id).fetch_one(&state.db).await?;
-    Ok(if password.is_some() { "password" } else { "provider" })
+    // A stored password counts only where the sign-in rules let the person use it (the server's
+    // rule and those of their organizations); otherwise they sign in at their provider again.
+    let usable = password.is_some()
+        && crate::sso::password_sign_in(state, &ctx.user.id, false).await? == crate::sso::PasswordSignIn::Allowed;
+    Ok(if usable { "password" } else { "provider" })
 }
 
 #[derive(Deserialize)]
@@ -114,7 +127,8 @@ async fn delete_org(
     if !crate::orgs::name_matches(&name, &req.name) {
         return Err(super::admin_orgs::name_mismatch());
     }
-    match confirm_with(&state, &ctx).await? {
+    let method = confirm_with(&state, &ctx).await?;
+    match method {
         "serverAdmin" => crate::auth::server_admin::require_fresh(&state, &ctx.user.id, &hash, now).await?,
         "secondFactor" => sf::require_fresh(&state.db, &hash, now).await?,
         "password" => {
@@ -131,7 +145,7 @@ async fn delete_org(
             }
         }
     }
-    super::admin_orgs::trash(&state, &ctx.user.id, &info, &ctx.org_id, &req.name).await?;
+    super::admin_orgs::trash(&state, &ctx.user.id, &info, &ctx.org_id, &req.name, method).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

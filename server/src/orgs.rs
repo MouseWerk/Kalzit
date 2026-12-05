@@ -56,6 +56,9 @@ pub struct Deletion {
     /// (an owner without a second factor types their password) or `provider` (an owner without a
     /// second factor and without a password signs in at their provider again).
     pub confirm_with: &'static str,
+    /// For `provider`: whether this session signed in at the provider again within the last
+    /// minutes, so the deletion can be confirmed now.
+    pub signed_in_again: bool,
 }
 
 pub async fn deletion(state: &AppState, org_id: &str) -> ApiResult<Deletion> {
@@ -97,6 +100,7 @@ pub async fn deletion(state: &AppState, org_id: &str) -> ApiResult<Deletion> {
         .await?,
         last_organization: others == 0,
         confirm_with: "serverAdmin",
+        signed_in_again: false,
         trash_days: trash_days(state).await?,
     })
 }

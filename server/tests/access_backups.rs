@@ -15,7 +15,7 @@ use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use base64::Engine;
 use http_body_util::BodyExt;
 use kalzit::app::{AppState, router};
-use kalzit::clock::ManualClock;
+use kalzit::clock::{Clock, ManualClock};
 use kalzit::config::Config;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -655,6 +655,42 @@ async fn a_confirmed_registration_waits_for_approval_and_a_declined_address_wait
     ] {
         assert!(audit.iter().any(|a| a == action), "{action} in {audit:?}");
     }
+    app.finish().await;
+}
+
+/// An organization in the trash takes nobody in by self-registration: a new start is refused,
+/// and a link sent before the deletion creates no account (RG-6, review T3).
+#[tokio::test]
+async fn registration_into_an_organization_in_the_trash_is_refused() {
+    let app = test_app(true).await;
+    open_registration(&app, false).await;
+    assert_eq!(start(&app, "nora@example.de", "127.0.0.1:1").await.status, StatusCode::ACCEPTED);
+    let token = app.mails().await.into_iter().find(|m| m.to == "nora@example.de").unwrap().token("register");
+    let now = app.clock.now_ms();
+    sqlx::query("UPDATE orgs SET deleted_at = $1, purge_at = $2 WHERE id = $3")
+        .bind(now)
+        .bind(now + 30 * DAY)
+        .bind(&app.org)
+        .execute(&app.state.db)
+        .await
+        .unwrap();
+
+    let r = start(&app, "ole@example.de", "127.0.0.1:2").await;
+    assert_eq!(r.reason(), "signup.no_organization", "{}", r.body);
+    let r = app
+        .send(
+            Method::POST,
+            "/api/auth/registration/confirm",
+            Some(json!({ "token": token, "name": "Nora Becker", "password": PASSWORD })),
+            &[],
+        )
+        .await;
+    assert_eq!(r.reason(), "signup.no_organization", "{}", r.body);
+    let (accounts,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users WHERE email = 'nora@example.de'")
+        .fetch_one(&app.state.db)
+        .await
+        .unwrap();
+    assert_eq!(accounts, 0, "no account in an organization in the trash");
     app.finish().await;
 }
 

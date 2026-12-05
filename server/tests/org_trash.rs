@@ -405,6 +405,61 @@ async fn an_owner_without_a_second_factor_confirms_with_the_password() {
     t.finish().await;
 }
 
+/// The confirmation follows the sign-in rules (review N2): where an organization the owner joined
+/// turned password sign-in off for its members, a stored password does not confirm; the owner signs in at their
+/// provider again. The audit entry names what the deletion was confirmed with.
+#[tokio::test]
+async fn the_confirmation_follows_the_sign_in_rules_and_is_audited() {
+    let t = TestApp::new().await;
+    let (admin, _home) = t.setup().await;
+    let ada = t.user(&admin, "Ada", "ada@example.de").await;
+    let org = t.org_of(&admin, &ada, "Werk Süd").await;
+    let base = format!("/api/orgs/{org}");
+    // Ada also joined another organization by consent (as by an invitation), whose rule turns
+    // password sign-in off for its members: it binds her everywhere.
+    let other = t.org_of(&admin, &admin, "Werk Ost").await;
+    sqlx::query(
+        "INSERT INTO org_members (org_id, user_id, role, created_at, joined_by) VALUES ($1, $2, 'viewer', 0, 'invitation')",
+    )
+    .bind(&other)
+    .bind(&ada.user_id)
+    .execute(&t.state.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO org_settings (org_id, key, value, version, updated_by, updated_at)          VALUES ($1, 'signin.local_password', '\"off\"', 1, NULL, 0)",
+    )
+    .bind(&other)
+    .execute(&t.state.db)
+    .await
+    .unwrap();
+    kalzit::settings::cache(&t.state).invalidate(Some(&other));
+    let r = t.get(&format!("{base}/deletion"), &ada).await;
+    assert_eq!(r.body["confirmWith"], "provider", "{}", r.body);
+    let r = t.delete(&base, json!({ "name": "Werk Süd", "password": PASSWORD }), &ada).await;
+    assert_eq!((r.status, r.code()), (StatusCode::FORBIDDEN, "confirmation_required"), "{}", r.body);
+    assert_eq!(t.get(&base, &ada).await.status, StatusCode::OK, "still there");
+
+    // With the rule on again the password confirms, and the audit entry says so.
+    sqlx::query("DELETE FROM org_settings WHERE org_id = $1 AND key = 'signin.local_password'")
+        .bind(&other)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    kalzit::settings::cache(&t.state).invalidate(Some(&other));
+    let r = t.delete(&base, json!({ "name": "Werk Süd", "password": PASSWORD }), &ada).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    let (summary,): (String,) =
+        sqlx::query_as("SELECT summary FROM audit_events WHERE org_id = $1 AND action = 'org.deleted'")
+            .bind(&org)
+            .fetch_one(&t.state.db)
+            .await
+            .unwrap();
+    let summary: Value = serde_json::from_str(&summary).unwrap();
+    assert_eq!(summary["confirmedWith"], "password", "{summary}");
+    t.finish().await;
+}
+
 /// An invitation into an organization in the trash is a link that does not work: it names no
 /// organization and makes nobody a member (RG-6).
 #[tokio::test]

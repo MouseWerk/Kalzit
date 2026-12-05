@@ -790,6 +790,7 @@ interface Deletion {
   trashDays: number;
   // What the caller confirms with besides the name (see below).
   confirmWith: "serverAdmin" | "secondFactor" | "password" | "provider";
+  signedInAgain: boolean;      // "provider": this session signed in there again just now
 }
 ```
 
@@ -809,9 +810,10 @@ within the last 5 minutes (`"secondFactor"`, `403 confirmation_required`). An ow
 second factor sends their password with the name (`"password"`; missing: `422 validation` field
 `password`, reason `orgs.password_required`; wrong: `422 validation` field `password`, counted in
 the account's password budget like every wrong password); the name is checked first, so a slip
-there costs no attempt. An owner with neither a second factor nor a password signs in at their
-provider again first (`"provider"`, `POST /me/security/confirm/provider`, within the last 5
-minutes; otherwise `403 confirmation_required`). Audit `org.deleted` (with `trashDays`), `org.restored` and, by the
+there costs no attempt. A password counts only where the sign-in rules let the owner use it
+(the server's rule and those of the organizations they joined); otherwise, and without a
+password, the owner signs in at their provider again first (`"provider"`, `POST /me/security/confirm/provider`, within the last 5
+minutes; otherwise `403 confirmation_required`). Audit `org.deleted` (with `trashDays` and `confirmedWith`, the `confirmWith` used), `org.restored` and, by the
 server, `org.purged`.
 
 ### Quotas

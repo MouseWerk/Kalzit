@@ -1223,6 +1223,8 @@ export interface OrgDeletion {
    * second factor, no password).
    */
   confirmWith: OrgDeleteConfirmation;
+  /** For `provider`: the session signed in at the provider again within the last minutes. */
+  signedInAgain: boolean;
 }
 
 export const ORG_DELETE_CONFIRMATIONS = [
@@ -1248,6 +1250,7 @@ const isOrgDeletion = shape<OrgDeletion>({
   lastOrganization: isBoolean,
   trashDays: isNumber,
   confirmWith: (value) => ORG_DELETE_CONFIRMATIONS.some((option) => option === value),
+  signedInAgain: isBoolean,
 });
 
 /** Where a route runs: the server administration, or the organization itself (its owners). */

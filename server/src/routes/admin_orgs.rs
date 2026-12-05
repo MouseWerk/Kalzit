@@ -471,7 +471,7 @@ async fn delete_org(
     JsonBody(req): JsonBody<DeleteRequest>,
 ) -> ApiResult<StatusCode> {
     crate::auth::server_admin::require_fresh_for(&state, &admin.id, &headers, &info).await?;
-    trash(&state, &admin.id, &info, &org_id, &req.name).await?;
+    trash(&state, &admin.id, &info, &org_id, &req.name, "serverAdmin").await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -480,8 +480,16 @@ pub(super) fn name_mismatch() -> ApiError {
     ApiError::validation("type the organization's name to confirm").with_field("name").because("orgs.name_mismatch")
 }
 
-/// Moves `org_id` into the trash for `by` once `typed` names it: audited as `org.deleted`.
-pub(super) async fn trash(state: &AppState, by: &str, info: &RequestInfo, org_id: &str, typed: &str) -> ApiResult<()> {
+/// Moves `org_id` into the trash for `by` once `typed` names it: audited as `org.deleted`, with
+/// what the deletion was confirmed with (`Deletion::confirm_with`).
+pub(super) async fn trash(
+    state: &AppState,
+    by: &str,
+    info: &RequestInfo,
+    org_id: &str,
+    typed: &str,
+    confirmed_with: &str,
+) -> ApiResult<()> {
     let now = state.clock.now_ms();
     let days = crate::orgs::trash_days(state).await?;
     let mut tx = crate::db::begin(&state.db).await?;
@@ -496,7 +504,7 @@ pub(super) async fn trash(state: &AppState, by: &str, info: &RequestInfo, org_id
     }
     crate::orgs::move_to_trash(&mut tx, org_id, by, days, now).await?;
     let actor = Actor { user_id: by, info, at_ms: now };
-    let summary = json!({ "orgId": org_id, "name": name, "trashDays": days });
+    let summary = json!({ "orgId": org_id, "name": name, "trashDays": days, "confirmedWith": confirmed_with });
     audit(&mut tx, &actor, Some(org_id), "org.deleted", ("org", org_id), summary).await?;
     crate::db::commit(tx).await?;
     Ok(())
