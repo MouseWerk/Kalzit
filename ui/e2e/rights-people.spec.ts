@@ -53,7 +53,7 @@ test("editors read members and teams; a Team-Admin renames the team and adds som
   await page.getByRole("button", { name: t("admin.teams.addMember") }).click();
   const add = page.getByRole("dialog", { name: t("admin.teams.addMemberTitle") });
   await add.getByLabel(t("admin.teams.searchCandidate")).fill(newcomer.name);
-  const pick = add.getByLabel(t("admin.teams.member"));
+  const pick = add.getByLabel(t("admin.teams.member"), { exact: true });
   await expect(pick).toContainText(newcomer.name);
   // Names only: the picker shows no addresses.
   await expect(pick).not.toContainText(newcomer.email);
