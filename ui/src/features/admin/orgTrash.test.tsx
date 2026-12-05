@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { leavePage } from "../../lib/leavePage";
+import { TEST_PASSWORD } from "../../test/fakeServer";
 import { pickOption } from "../../test/select";
 import { openAdmin, sent } from "./test/openAdmin";
 
@@ -114,7 +115,7 @@ describe("the organization's own quotas and deletion", () => {
     expect(screen.queryByRole("button", { name: "Delete organization…" })).toBeNull();
   });
 
-  it("lets an owner delete the organization with its typed name", async () => {
+  it("lets an owner without a second factor delete with the typed name and the password", async () => {
     const { user, admin } = await openAdmin("/settings/organization");
     await user.click(await screen.findByRole("button", { name: "Delete organization…" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete the only organization?" });
@@ -123,6 +124,16 @@ describe("the organization's own quotas and deletion", () => {
       within(dialog).getByLabelText("Type the organization’s name to confirm"),
       " analytical engines ",
     );
+    // Without the password nothing is sent; a wrong one is named at its field.
+    await user.click(within(dialog).getByRole("button", { name: "Delete organization" }));
+    expect(within(dialog).getByText("Type your password to confirm.")).toBeTruthy();
+    const password = within(dialog).getByLabelText(/^Your password/);
+    await user.type(password, "falsch");
+    await user.click(within(dialog).getByRole("button", { name: "Delete organization" }));
+    expect(await within(dialog).findByText("The password is not correct.")).toBeTruthy();
+    expect(admin.deletedOrgs).toEqual([]);
+    await user.clear(password);
+    await user.type(password, TEST_PASSWORD);
     const go = vi.spyOn(leavePage, "go").mockImplementation(() => {});
     await user.click(within(dialog).getByRole("button", { name: "Delete organization" }));
     await waitFor(() => expect(admin.deletedOrgs).toEqual(["o1"]));

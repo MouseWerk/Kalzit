@@ -1318,8 +1318,21 @@ async fn bulk(
         managed_check_locked(&mut tx, &ctx, &ds.id).await?;
     }
     if !trash {
-        // Back from the trash they count again.
-        crate::orgs::ensure_room(&state, &mut tx, &ctx.org_id, crate::orgs::Quota::Datasources, count as i64).await?;
+        // Back from the trash they count again: those still in the trash under the lock.
+        let mut coming = 0;
+        for ds in &sources {
+            let (n,): (i64,) = sqlx::query_as(
+                "SELECT COUNT(*) FROM datasources WHERE id = $1 AND org_id = $2 AND deleted_at IS NOT NULL",
+            )
+            .bind(&ds.id)
+            .bind(&ctx.org_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            coming += n;
+        }
+        if coming > 0 {
+            crate::orgs::ensure_room(&state, &mut tx, &ctx.org_id, crate::orgs::Quota::Datasources, coming).await?;
+        }
     }
     let (sql, action) = if trash {
         (

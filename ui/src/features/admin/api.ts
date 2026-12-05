@@ -1217,7 +1217,21 @@ export interface OrgDeletion {
   membersOnlyHere: number;
   lastOrganization: boolean;
   trashDays: number;
+  /**
+   * What the caller confirms with besides the name: the server admin's or the owner's second
+   * factor, the owner's password (no second factor), or a sign-in again at their provider (no
+   * second factor, no password).
+   */
+  confirmWith: OrgDeleteConfirmation;
 }
+
+export const ORG_DELETE_CONFIRMATIONS = [
+  "serverAdmin",
+  "secondFactor",
+  "password",
+  "provider",
+] as const;
+export type OrgDeleteConfirmation = (typeof ORG_DELETE_CONFIRMATIONS)[number];
 
 const isOrgDeletion = shape<OrgDeletion>({
   name: isString,
@@ -1233,6 +1247,7 @@ const isOrgDeletion = shape<OrgDeletion>({
   membersOnlyHere: isNumber,
   lastOrganization: isBoolean,
   trashDays: isNumber,
+  confirmWith: (value) => ORG_DELETE_CONFIRMATIONS.some((option) => option === value),
 });
 
 /** Where a route runs: the server administration, or the organization itself (its owners). */
@@ -1247,9 +1262,21 @@ export async function fetchOrgDeletion(scope: OrgScope, orgId: string): Promise<
   return expectShape(await request("GET", path), isOrgDeletion, "organization deletion");
 }
 
-/** Moves the organization into the trash; `name` as typed to confirm. */
-export async function deleteOrg(scope: OrgScope, orgId: string, name: string): Promise<void> {
-  await request("DELETE", scopedOrgPath(scope, orgId, ""), { name });
+/**
+ * Moves the organization into the trash; `name` as typed to confirm, `password` for an owner
+ * without a second factor (`confirmWith: "password"`).
+ */
+export async function deleteOrg(
+  scope: OrgScope,
+  orgId: string,
+  name: string,
+  password?: string,
+): Promise<void> {
+  await request(
+    "DELETE",
+    scopedOrgPath(scope, orgId, ""),
+    password === undefined ? { name } : { name, password },
+  );
 }
 
 export function restoreOrg(orgId: string) {

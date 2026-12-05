@@ -74,6 +74,8 @@ impl TestApp {
         config.paths.data_dir = dir.path().to_path_buf();
         let schema = common::database().await;
         config.database.url = schema.as_ref().map(|s| s.url.clone());
+        // Invitation links name the server's address.
+        config.server.public_url = Some("https://kalzit.example.com".into());
         let pool = kalzit::db::connect(&config.database_url(), 4).await.unwrap();
         let clock = Arc::new(ManualClock::new(1_800_000_000_000));
         let state = AppState::new(config, pool, clock.clone(), Some(SETUP_CODE.into())).await.unwrap();
@@ -356,6 +358,164 @@ async fn owners_delete_their_organization_and_nobody_else_in_it_may() {
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
     assert_eq!(t.get(&base, &bob).await.status, StatusCode::NOT_FOUND);
     assert_eq!(t.get("/api/me", &bob).await.body["orgs"], json!([]));
+    t.finish().await;
+}
+
+/// An owner without a second factor confirms the deletion with their password besides the name
+/// (owner decision 2026-12-05); a wrong one is refused at its field and counts like any wrong
+/// password.
+#[tokio::test]
+async fn an_owner_without_a_second_factor_confirms_with_the_password() {
+    let t = TestApp::new().await;
+    let (admin, _home) = t.setup().await;
+    let ada = t.user(&admin, "Ada", "ada@example.de").await;
+    let org = t.org_of(&admin, &ada, "Werk West").await;
+    let base = format!("/api/orgs/{org}");
+    let r = t.get(&format!("{base}/deletion"), &ada).await;
+    assert_eq!(r.body["confirmWith"], "password", "{}", r.body);
+    let r = t.get(&format!("/api/admin/orgs/{org}/deletion"), &admin).await;
+    assert_eq!(r.body["confirmWith"], "serverAdmin", "{}", r.body);
+
+    // Without a password, with a wrong one, and with a wrong name (which costs no attempt).
+    let r = t.delete(&base, json!({ "name": "Werk West" }), &ada).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::UNPROCESSABLE_ENTITY, "orgs.password_required"), "{}", r.body);
+    assert_eq!(r.body["error"]["field"], "password");
+    let r = t.delete(&base, json!({ "name": "Werk West", "password": "falsch" }), &ada).await;
+    assert_eq!((r.status, r.body["error"]["field"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some("password")));
+    let r = t.delete(&base, json!({ "name": "Werk Ost", "password": PASSWORD }), &ada).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::UNPROCESSABLE_ENTITY, "orgs.name_mismatch"), "{}", r.body);
+    assert_eq!(t.get(&base, &ada).await.status, StatusCode::OK, "still there");
+
+    let r = t.delete(&base, json!({ "name": "Werk West", "password": PASSWORD }), &ada).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    assert_eq!(t.get(&base, &ada).await.status, StatusCode::NOT_FOUND);
+
+    // With a second factor the password is no longer what counts.
+    let org = t.org_of(&admin, &ada, "Werk Mitte").await;
+    let base = format!("/api/orgs/{org}");
+    let secret = t.enroll_totp(&ada).await;
+    t.clock.advance_ms(20 * MINUTE);
+    let r = t.get(&format!("{base}/deletion"), &ada).await;
+    assert_eq!(r.body["confirmWith"], "secondFactor", "{}", r.body);
+    let r = t.delete(&base, json!({ "name": "Werk Mitte", "password": PASSWORD }), &ada).await;
+    assert_eq!((r.status, r.code()), (StatusCode::FORBIDDEN, "confirmation_required"), "{}", r.body);
+    t.confirm(&ada, &secret).await;
+    let r = t.delete(&base, json!({ "name": "Werk Mitte" }), &ada).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    t.finish().await;
+}
+
+/// An invitation into an organization in the trash is a link that does not work: it names no
+/// organization and makes nobody a member (RG-6).
+#[tokio::test]
+async fn an_invitation_into_the_trash_does_not_work() {
+    let t = TestApp::new().await;
+    let (admin, _home) = t.setup().await;
+    let ada = t.user(&admin, "Ada", "ada@example.de").await;
+    let org = t.org_of(&admin, &ada, "Werk Ost").await;
+    let r = t
+        .post(&format!("/api/orgs/{org}/invitations"), json!({ "emails": ["nora@example.de"], "role": "viewer" }), &ada)
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let link = r.body["items"][0]["link"].as_str().unwrap().to_string();
+    let token = link.rsplit('#').next().unwrap().to_string();
+    let r = t.send(Method::POST, "/api/auth/invitation", Some(json!({ "token": token })), None).await;
+    assert_eq!((r.status, r.body["orgName"].as_str()), (StatusCode::OK, Some("Werk Ost")), "{}", r.body);
+
+    let secret = t.enroll_totp(&admin).await;
+    t.confirm(&admin, &secret).await;
+    let r = t.delete(&format!("/api/admin/orgs/{org}"), json!({ "name": "Werk Ost" }), &admin).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    let r = t.send(Method::POST, "/api/auth/invitation", Some(json!({ "token": token })), None).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::NOT_FOUND, "mail.invite_invalid"), "{}", r.body);
+    assert!(r.body["orgName"].is_null() && !r.body.to_string().contains("Werk Ost"), "{}", r.body);
+    let body = json!({ "token": token, "name": "Nora", "password": PASSWORD });
+    let r = t.send(Method::POST, "/api/auth/invitation/accept", Some(body), None).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::NOT_FOUND, "mail.invite_invalid"), "{}", r.body);
+    let (members,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM org_members WHERE org_id = $1")
+        .bind(&org)
+        .fetch_one(&t.state.db)
+        .await
+        .unwrap();
+    assert_eq!(members, 1, "only Ada");
+    let (accounts,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users WHERE email = 'nora@example.de'")
+        .fetch_one(&t.state.db)
+        .await
+        .unwrap();
+    assert_eq!(accounts, 0);
+    t.finish().await;
+}
+
+/// The purge removes an organization with everything in it, also rows inside it that point at
+/// each other without a delete action (nested folders, dashboards in them, dashboards and
+/// folders a team owns), alert rules, reports and snapshots; it leaves other organizations
+/// alone, skips one restored meanwhile, and writes its entry with the removal.
+#[tokio::test]
+async fn the_purge_removes_everything_of_an_organization() {
+    let t = TestApp::new().await;
+    let (admin, home) = t.setup().await;
+    let ada = t.user(&admin, "Ada", "ada@example.de").await;
+    let org = t.org_of(&admin, &ada, "Werk Nord").await;
+    let db = &t.state.db;
+    let content = [
+        "INSERT INTO teams (id, org_id, name, name_key, created_at) VALUES ('tm-1', $1, 'Linie', 'linie', 0)",
+        "INSERT INTO folders (id, org_id, parent_id, name, version, created_at, updated_at, owner_team_id) \
+         VALUES ('f-1', $1, NULL, 'Werk', 1, 0, 0, 'tm-1')",
+        "INSERT INTO folders (id, org_id, parent_id, name, version, created_at, updated_at) \
+         VALUES ('f-2', $1, 'f-1', 'Halle', 1, 0, 0)",
+        "INSERT INTO folders (id, org_id, parent_id, name, version, created_at, updated_at) \
+         VALUES ('f-3', $1, 'f-2', 'Linie 1', 1, 0, 0)",
+        "INSERT INTO dashboards (id, org_id, folder_id, title, search_title, version, created_at, updated_at, \
+         owner_team_id) VALUES ('d-1', $1, 'f-3', 'Takt', 'takt', 1, 0, 0, 'tm-1')",
+        "INSERT INTO dashboards (id, org_id, folder_id, title, search_title, version, created_at, updated_at) \
+         VALUES ('d-2', $1, 'f-2', 'Schicht', 'schicht', 1, 0, 0)",
+        "INSERT INTO datasources (id, org_id, name, kind, settings, created_at, updated_at) \
+         VALUES ('ds-1', $1, 'Werk', 'postgres', '{}', 0, 0)",
+        "INSERT INTO alert_rules (id, org_id, name, description, datasource_id, query, range_secs, reduce, \
+         condition, interval_secs, for_secs, no_data_state, error_state, labels, reminder_secs, version, \
+         created_at, updated_at, dashboard_id) VALUES ('ar-1', $1, 'Takt', '', 'ds-1', '{}', 300, '{}', '{}', \
+         60, 0, 'no_data', 'error', '{}', 0, 1, 0, 0, 'd-1')",
+        "INSERT INTO reports (id, org_id, name, description, dashboard_id, variables, schedule, time_zone, \
+         formats, language, recipients, owner_id, unsubscribe_key, version, created_at, updated_at) \
+         VALUES ('rp-1', $1, 'Woche', '', 'd-2', '{}', '{}', 'Europe/Berlin', '[]', 'de', '[]', 'u', 'k', 1, 0, 0)",
+        "INSERT INTO snapshots (id, org_id, dashboard_id, title, created_at, expires_at, range_from, range_to, \
+         model, results, datasource_ids, size_bytes) \
+         VALUES ('sn-1', $1, 'd-1', 'Takt', 0, 0, 0, 0, '{}', '{}', '[]', 2)",
+    ];
+    for sql in content {
+        sqlx::query(sql).bind(&org).execute(db).await.unwrap_or_else(|e| panic!("{sql}: {e}"));
+    }
+    assert_eq!(t.dashboard(&ada, &org, "Linie 1").await.status, StatusCode::CREATED);
+    // The home organization keeps its own dashboard.
+    assert_eq!(t.dashboard(&admin, &home, "Zentrale").await.status, StatusCode::CREATED);
+
+    let secret = t.enroll_totp(&admin).await;
+    t.confirm(&admin, &secret).await;
+    let r = t.delete(&format!("/api/admin/orgs/{org}"), json!({ "name": "Werk Nord" }), &admin).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    t.clock.advance_ms(30 * DAY);
+    assert_eq!(kalzit::orgs::purge_due(&t.state).await.unwrap(), 1);
+    for table in
+        ["orgs WHERE id", "teams WHERE org_id", "folders WHERE org_id", "dashboards WHERE org_id", "datasources WHERE org_id"]
+            .into_iter()
+            .chain(["alert_rules WHERE org_id", "reports WHERE org_id", "snapshots WHERE org_id", "org_members WHERE org_id"])
+    {
+        let sql = format!("SELECT COUNT(*) FROM {table} = $1");
+        let (n,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(sql.clone())).bind(&org).fetch_one(db).await.unwrap();
+        assert_eq!(n, 0, "{sql}");
+    }
+    let (left,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM dashboards WHERE org_id = $1").bind(&home).fetch_one(db).await.unwrap();
+    assert_eq!(left, 1, "the other organization keeps its dashboards");
+    let (purged,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM audit_events WHERE action = 'org.purged' AND resource_id = $1")
+            .bind(&org)
+            .fetch_one(db)
+            .await
+            .unwrap();
+    assert_eq!(purged, 1);
+    // Nothing more is due: a second run removes and writes nothing.
+    assert_eq!(kalzit::orgs::purge_due(&t.state).await.unwrap(), 0);
     t.finish().await;
 }
 

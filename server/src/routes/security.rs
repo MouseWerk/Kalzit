@@ -276,7 +276,7 @@ async fn confirm_provider(
 /// Until when the session's sign-in again at its provider (`confirm_provider`) allows setting up
 /// the first factor: within `CONFIRMATION_TTL_MS`, while the provider is enabled and the
 /// account's identity there confirmed.
-async fn provider_confirmed_until(state: &AppState, user_id: &str, hash: &str, now: i64) -> ApiResult<Option<i64>> {
+pub(super) async fn provider_confirmed_until(state: &AppState, user_id: &str, hash: &str, now: i64) -> ApiResult<Option<i64>> {
     let row: Option<(Option<i64>,)> = sqlx::query_as(
         "SELECT s.provider_confirmed_at FROM sessions s JOIN sso_providers p ON p.id = s.sign_in_provider_id \
          WHERE s.token_hash = $1 AND s.user_id = $2 AND p.enabled = 1 AND EXISTS (SELECT 1 FROM sso_identities i \

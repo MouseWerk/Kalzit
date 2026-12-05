@@ -4,10 +4,10 @@
 use axum::extract::State;
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::{Extension, Json};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::admin_orgs::{DeleteRequest, QUOTA_MAX, Quotas, QuotasRequest, quota_kind};
+use super::admin_orgs::{QUOTA_MAX, Quotas, QuotasRequest, quota_kind};
 use super::support::{Actor, audit};
 use super::table::{RouteDef, route};
 use crate::app::AppState;
@@ -19,7 +19,9 @@ use crate::net::RequestInfo;
 pub fn routes() -> Vec<RouteDef> {
     vec![
         route(Method::GET, "/orgs/{orgId}", Access::OrgMember, current),
-        route(Method::DELETE, "/orgs/{orgId}", Access::Org(Permission::OrgDelete), delete_org).people_only(),
+        route(Method::DELETE, "/orgs/{orgId}", Access::Org(Permission::OrgDelete), delete_org)
+            .people_only()
+            .changes_rights(),
         route(Method::GET, "/orgs/{orgId}/deletion", Access::Org(Permission::OrgDelete), deletion).people_only(),
         route(Method::GET, "/orgs/{orgId}/quotas", Access::Org(Permission::SettingsRead), quotas),
         route(Method::PUT, "/orgs/{orgId}/quotas", Access::Org(Permission::SettingsWrite), set_quotas),
@@ -60,11 +62,38 @@ async fn deletion(
     State(state): State<AppState>,
     Extension(ctx): Extension<OrgCtx>,
 ) -> ApiResult<Json<crate::orgs::Deletion>> {
-    Ok(Json(crate::orgs::deletion(&state, &ctx.org_id).await?))
+    let mut deletion = crate::orgs::deletion(&state, &ctx.org_id).await?;
+    deletion.confirm_with = confirm_with(&state, &ctx).await?;
+    Ok(Json(deletion))
+}
+
+/// How the caller confirms deleting the organization (`Deletion::confirm_with`).
+async fn confirm_with(state: &AppState, ctx: &OrgCtx) -> ApiResult<&'static str> {
+    if ctx.via_server_admin() {
+        return Ok("serverAdmin");
+    }
+    if crate::auth::second_factor::methods(&state.db, &ctx.user.id).await?.any() {
+        return Ok("secondFactor");
+    }
+    let (password,): (Option<String>,) =
+        sqlx::query_as("SELECT password_hash FROM users WHERE id = $1").bind(&ctx.user.id).fetch_one(&state.db).await?;
+    Ok(if password.is_some() { "password" } else { "provider" })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeleteRequest {
+    /// The organization's name as typed to confirm; case and spaces at the ends do not count.
+    name: String,
+    /// The owner's password, when they have no second factor (`confirmWith: "password"`).
+    #[serde(default)]
+    password: Option<String>,
 }
 
 /// An owner (or a server admin) moves the organization into the trash after typing its name. Who
-/// has a second factor confirms it within the last minutes first; a server admin always does.
+/// has a second factor confirms it within the last minutes first, a server admin always does; an
+/// owner without one types their password (a wrong one counts in the account's password budget),
+/// or, without a password, signs in at their provider again (owner decision 2026-12-05).
 async fn delete_org(
     State(state): State<AppState>,
     Extension(ctx): Extension<OrgCtx>,
@@ -76,10 +105,31 @@ async fn delete_org(
     let now = state.clock.now_ms();
     let token = crate::auth::session::read_cookie(&headers, info.https).ok_or_else(ApiError::unauthenticated)?;
     let hash = crate::auth::session::hash_token(&token);
-    if ctx.via_server_admin() {
-        crate::auth::server_admin::require_fresh(&state, &ctx.user.id, &hash, now).await?;
-    } else if sf::methods(&state.db, &ctx.user.id).await?.any() {
-        sf::require_fresh(&state.db, &hash, now).await?;
+    // The name first, so a slip there costs no password attempt.
+    let (name,): (String,) = sqlx::query_as("SELECT name FROM orgs WHERE id = $1")
+        .bind(&ctx.org_id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    if !crate::orgs::name_matches(&name, &req.name) {
+        return Err(super::admin_orgs::name_mismatch());
+    }
+    match confirm_with(&state, &ctx).await? {
+        "serverAdmin" => crate::auth::server_admin::require_fresh(&state, &ctx.user.id, &hash, now).await?,
+        "secondFactor" => sf::require_fresh(&state.db, &hash, now).await?,
+        "password" => {
+            let Some(password) = req.password else {
+                return Err(ApiError::validation("confirm with your password")
+                    .with_field("password")
+                    .because("orgs.password_required"));
+            };
+            super::me::check_own_password(&state, &ctx.user, &info, Some(&hash), password, "password").await?;
+        }
+        _ => {
+            if super::security::provider_confirmed_until(&state, &ctx.user.id, &hash, now).await?.is_none() {
+                return Err(sf::confirmation_required());
+            }
+        }
     }
     super::admin_orgs::trash(&state, &ctx.user.id, &info, &ctx.org_id, &req.name).await?;
     Ok(StatusCode::NO_CONTENT)

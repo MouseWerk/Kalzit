@@ -51,6 +51,11 @@ pub struct Deletion {
     /// The only organization on the server (D3: allowed).
     pub last_organization: bool,
     pub trash_days: i64,
+    /// What the caller confirms the deletion with besides the name: `serverAdmin` (the server
+    /// admin's second factor), `secondFactor` (the owner's, within the last minutes), `password`
+    /// (an owner without a second factor types their password) or `provider` (an owner without a
+    /// second factor and without a password signs in at their provider again).
+    pub confirm_with: &'static str,
 }
 
 pub async fn deletion(state: &AppState, org_id: &str) -> ApiResult<Deletion> {
@@ -91,6 +96,7 @@ pub async fn deletion(state: &AppState, org_id: &str) -> ApiResult<Deletion> {
         )
         .await?,
         last_organization: others == 0,
+        confirm_with: "serverAdmin",
         trash_days: trash_days(state).await?,
     })
 }
@@ -153,31 +159,27 @@ async fn purge_due_in(state: &AppState, db: &sqlx::AnyPool) -> ApiResult<u64> {
     .fetch_all(db)
     .await?;
     let mut done = 0;
+    // One organization that cannot be removed holds up none of the others; it is tried again at
+    // the next run.
     for (org_id, name) in due {
-        purge(db, &org_id).await?;
-        let event = crate::audit::AuditEvent {
-            org_id: None,
-            actor_user_id: None,
-            actor_address: None,
-            action: "org.purged",
-            resource_type: Some("org"),
-            resource_id: Some(&org_id),
-            summary: json!({ "orgId": org_id, "name": name }),
-            at_ms: now,
-        };
-        let mut tx = crate::db::begin(db).await?;
-        crate::audit::record(&mut tx, &event).await?;
-        crate::db::commit(tx).await?;
-        done += 1;
+        match purge(db, &org_id, &name, now).await {
+            Ok(true) => done += 1,
+            Ok(false) => {}
+            Err(e) => tracing::warn!(org = %org_id, "an organization in the trash was not removed: {}", e.message),
+        }
     }
     Ok(done)
 }
 
-/// Removes one organization for good. Everything of an organization refers to it with
-/// `ON DELETE CASCADE`; SQLite applies that only with foreign keys switched on for the
-/// connection, so the purge switches them on for its own connection (outside a transaction, where
-/// the switch takes effect) and back to what it was before the connection returns to the pool.
-async fn purge(db: &sqlx::AnyPool, org_id: &str) -> ApiResult<()> {
+/// Removes one organization for good, when it is still in the trash and its time is up (a restore
+/// in between keeps it); answers whether it did. Everything of an organization refers to it with
+/// `ON DELETE CASCADE` (rows inside it that point at each other without a delete action go in the
+/// same statement, where those references are checked at its end). SQLite applies cascades only
+/// with foreign keys switched on for the connection, so the purge switches them on for its own
+/// connection (outside a transaction, where the switch takes effect) and back to what it was
+/// before the connection returns to the pool. The server's own audit entry `org.purged` is written
+/// in the same transaction; the organization's own entries stay.
+async fn purge(db: &sqlx::AnyPool, org_id: &str, name: &str, now: i64) -> ApiResult<bool> {
     let mut conn = db.acquire().await?;
     let switched = if conn.backend_name() == "SQLite" {
         let (on,): (i64,) = sqlx::query_as("PRAGMA foreign_keys").fetch_one(&mut *conn).await?;
@@ -188,23 +190,42 @@ async fn purge(db: &sqlx::AnyPool, org_id: &str) -> ApiResult<()> {
     } else {
         false
     };
-    let result = purge_rows(&mut conn, org_id).await;
+    let result = purge_rows(&mut conn, org_id, name, now).await;
     if switched {
         sqlx::query("PRAGMA foreign_keys = OFF").execute(&mut *conn).await?;
     }
     result
 }
 
-async fn purge_rows(conn: &mut sqlx::AnyConnection, org_id: &str) -> ApiResult<()> {
+async fn purge_rows(conn: &mut sqlx::AnyConnection, org_id: &str, name: &str, now: i64) -> ApiResult<bool> {
     let mut tx = crate::db::begin_on(conn).await?;
-    // A start organization names it without a foreign key; the audit log keeps its entries.
+    let removed = sqlx::query("DELETE FROM orgs WHERE id = $1 AND deleted_at IS NOT NULL AND purge_at <= $2")
+        .bind(org_id)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    if removed == 0 {
+        return Ok(false);
+    }
+    // A start organization names it without a foreign key.
     sqlx::query("UPDATE user_preferences SET start_org_id = NULL WHERE start_org_id = $1")
         .bind(org_id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("DELETE FROM orgs WHERE id = $1 AND deleted_at IS NOT NULL").bind(org_id).execute(&mut *tx).await?;
+    let event = crate::audit::AuditEvent {
+        org_id: None,
+        actor_user_id: None,
+        actor_address: None,
+        action: "org.purged",
+        resource_type: Some("org"),
+        resource_id: Some(org_id),
+        summary: json!({ "orgId": org_id, "name": name }),
+        at_ms: now,
+    };
+    crate::audit::record(&mut tx, &event).await?;
     crate::db::commit(tx).await?;
-    Ok(())
+    Ok(true)
 }
 
 /// Runs `purge_due` every hour, like the other retention jobs.

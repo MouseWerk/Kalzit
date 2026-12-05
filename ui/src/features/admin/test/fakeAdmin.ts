@@ -192,8 +192,13 @@ function setQuotas(state: FakeAdminState, orgId: string, input: unknown, scope: 
 }
 
 /** What deleting `org` takes, as the server counts it. */
-function deletionOf(state: FakeAdminState, org: { name: string }) {
+function deletionOf(
+  state: FakeAdminState,
+  org: { name: string },
+  confirmWith: FakeAdminState["deleteConfirm"] | "serverAdmin",
+) {
   return {
+    confirmWith,
     name: org.name,
     dashboards: 3,
     datasources: 1,
@@ -244,6 +249,8 @@ export interface FakeAdminState {
   quotas: Record<string, { serverMax: number | null; orgMax: number | null }>;
   /** Organizations their owners deleted (`DELETE /api/orgs/{orgId}`). */
   deletedOrgs: string[];
+  /** How the signed-in owner confirms deleting their organization (`confirmWith`). */
+  deleteConfirm: "secondFactor" | "password" | "provider";
   serverSettings: WireSetting[];
   sessions: WireSession[];
   password: string;
@@ -532,6 +539,7 @@ function initialState(server: FakeServer): FakeAdminState {
     orgs: me.orgs.map((org) => ({ id: org.id, name: org.name, memberCount: 3, createdAt: T0 })),
     quotas: {},
     deletedOrgs: [],
+    deleteConfirm: "password",
     removed: [],
     teamKept: [],
     providers: [{ id: "p1", name: "Entra ID", allowed: true }],
@@ -915,18 +923,27 @@ function handleOrg(
   }
   if (area === undefined && method === "DELETE") {
     const org = server.state.user.orgs.find((candidate) => candidate.id === orgId);
-    const typed = String(body(input, ["name"]).name)
+    const typed = String(body(input, ["name"], ["password"]).name)
       .trim()
       .toLowerCase();
     if (typed !== (org?.name ?? "").trim().toLowerCase()) {
       refuse("validation", "name", { reason: "orgs.name_mismatch" });
+    }
+    if (state.deleteConfirm === "password") {
+      const given = body(input, ["name"], ["password"]).password;
+      if (given === undefined) {
+        refuse("validation", "password", { reason: "orgs.password_required" });
+      }
+      if (given !== TEST_PASSWORD) {
+        refuse("validation", "password");
+      }
     }
     state.deletedOrgs.push(orgId);
     return noContent();
   }
   if (area === "deletion" && id === undefined && method === "GET") {
     const org = server.state.user.orgs.find((candidate) => candidate.id === orgId);
-    return json(200, deletionOf(state, { name: org?.name ?? "" }));
+    return json(200, deletionOf(state, { name: org?.name ?? "" }, state.deleteConfirm));
   }
 
   if (area === "admin" && id === "summary" && method === "GET") {
@@ -1966,7 +1983,7 @@ function handleServerAdmin(
     }
     const org = state.orgs.find((candidate) => candidate.id === id);
     if (org !== undefined && part === "deletion" && method === "GET") {
-      return json(200, deletionOf(state, org));
+      return json(200, deletionOf(state, org, "serverAdmin"));
     }
     if (org !== undefined && part === undefined && method === "DELETE") {
       const typed = String(body(input, ["name"]).name)

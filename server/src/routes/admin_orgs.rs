@@ -24,9 +24,9 @@ pub fn routes() -> Vec<RouteDef> {
         route(Method::GET, "/admin/orgs", Access::ServerAdmin, list),
         route(Method::POST, "/admin/orgs", Access::ServerAdmin, create),
         route(Method::PATCH, "/admin/orgs/{orgId}", Access::ServerAdmin, rename),
-        route(Method::DELETE, "/admin/orgs/{orgId}", Access::ServerAdmin, delete_org),
+        route(Method::DELETE, "/admin/orgs/{orgId}", Access::ServerAdmin, delete_org).changes_rights(),
         route(Method::GET, "/admin/orgs/{orgId}/deletion", Access::ServerAdmin, deletion),
-        route(Method::POST, "/admin/orgs/{orgId}/restore", Access::ServerAdmin, restore),
+        route(Method::POST, "/admin/orgs/{orgId}/restore", Access::ServerAdmin, restore).changes_rights(),
         route(Method::GET, "/admin/orgs/{orgId}/quotas", Access::ServerAdmin, quotas),
         route(Method::PUT, "/admin/orgs/{orgId}/quotas", Access::ServerAdmin, set_quotas),
         route(Method::PATCH, "/admin/orgs/{orgId}/sign-in-rules", Access::ServerAdmin, reset_sign_in_rules),
@@ -475,6 +475,11 @@ async fn delete_org(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The typed name does not name the organization.
+pub(super) fn name_mismatch() -> ApiError {
+    ApiError::validation("type the organization's name to confirm").with_field("name").because("orgs.name_mismatch")
+}
+
 /// Moves `org_id` into the trash for `by` once `typed` names it: audited as `org.deleted`.
 pub(super) async fn trash(state: &AppState, by: &str, info: &RequestInfo, org_id: &str, typed: &str) -> ApiResult<()> {
     let now = state.clock.now_ms();
@@ -487,9 +492,7 @@ pub(super) async fn trash(state: &AppState, by: &str, info: &RequestInfo, org_id
         .await?;
     let Some((name,)) = row else { return Err(ApiError::not_found()) };
     if !crate::orgs::name_matches(&name, typed) {
-        return Err(ApiError::validation("type the organization's name to confirm")
-            .with_field("name")
-            .because("orgs.name_mismatch"));
+        return Err(name_mismatch());
     }
     crate::orgs::move_to_trash(&mut tx, org_id, by, days, now).await?;
     let actor = Actor { user_id: by, info, at_ms: now };

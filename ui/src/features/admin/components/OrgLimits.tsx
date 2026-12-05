@@ -9,6 +9,7 @@ import { withBase } from "../../../lib/basePath";
 import { isComposingKey } from "../../../lib/ime";
 import { leavePage } from "../../../lib/leavePage";
 import { errorReason } from "../../datasources/reasons";
+import { startProviderConfirmation } from "../../security/api";
 import { useConfirmedCalls } from "../../security/ConfirmFactorDialog";
 import {
   adminKeys,
@@ -65,20 +66,31 @@ export function DeleteOrgDialog({
   });
   const [typed, setTyped] = useState("");
   const [mismatch, setMismatch] = useState(false);
+  const [password, setPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const confirmed = useConfirmedCalls();
+  const info = deletion.data;
+  const withPassword = info?.confirmWith === "password";
   const remove = useMutation({
-    mutationFn: (name: string) => confirmed.run(() => deleteOrg(scope, orgId, name)),
+    mutationFn: (name: string) =>
+      confirmed.run(() => deleteOrg(scope, orgId, name, withPassword ? password : undefined)),
     onSuccess: () => onDeleted(deletion.data?.name ?? ""),
     onError: (error) => {
       if (isApiError(error, "validation") && error.field === "name") {
         setMismatch(true);
+      } else if (isApiError(error, "validation") && error.field === "password") {
+        setPasswordError(t("admin.orgs.delete.passwordWrong"));
       }
     },
   });
-  const info = deletion.data;
+  const signInAgain = useMutation({
+    mutationFn: () => startProviderConfirmation(window.location.pathname),
+    onSuccess: (url) => leavePage.go(url),
+  });
   const formError =
     remove.error === null ||
-    (isApiError(remove.error, "validation") && remove.error.field === "name")
+    (isApiError(remove.error, "validation") &&
+      (remove.error.field === "name" || remove.error.field === "password"))
       ? null
       : errorText(t, remove.error);
   return (
@@ -100,6 +112,10 @@ export function DeleteOrgDialog({
           }
           if (!nameMatches(info.name, typed)) {
             setMismatch(true);
+            return;
+          }
+          if (withPassword && password === "") {
+            setPasswordError(t("admin.orgs.delete.passwordMissing"));
             return;
           }
           remove.mutate(typed);
@@ -144,6 +160,38 @@ export function DeleteOrgDialog({
                 }}
               />
             </Field>
+            {withPassword ? (
+              <Field
+                label={t("admin.orgs.delete.password")}
+                hint={t("admin.orgs.delete.passwordHint")}
+                error={passwordError ?? undefined}
+              >
+                <Input
+                  type="password"
+                  value={password}
+                  autoComplete="current-password"
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    setPasswordError(null);
+                  }}
+                />
+              </Field>
+            ) : null}
+            {info.confirmWith === "provider" ? (
+              <p>
+                {t("admin.orgs.delete.provider")}{" "}
+                <Button
+                  aria-disabled={signInAgain.isPending}
+                  onClick={() => {
+                    if (!signInAgain.isPending) {
+                      signInAgain.mutate();
+                    }
+                  }}
+                >
+                  {t("admin.orgs.delete.providerButton")}
+                </Button>
+              </p>
+            ) : null}
           </>
         )}
       </ConfirmDialog>

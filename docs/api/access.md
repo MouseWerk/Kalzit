@@ -785,6 +785,8 @@ interface Deletion {
   membersOnlyHere: number;     // members in no other organization
   lastOrganization: boolean;   // the only organization on the server
   trashDays: number;
+  // What the caller confirms with besides the name (see below).
+  confirmWith: "serverAdmin" | "secondFactor" | "password" | "provider";
 }
 ```
 
@@ -794,13 +796,19 @@ interface Deletion {
 | `DELETE /admin/orgs/{orgId}` | server admin | `{ "name" }` → `204` |
 | `POST /admin/orgs/{orgId}/restore` | server admin | `200 AdminOrg`; `404` when it is not in the trash |
 | `GET /orgs/{orgId}/deletion` | `org:delete` (owners), people only | `200 Deletion` |
-| `DELETE /orgs/{orgId}` | `org:delete` (owners), people only | `{ "name" }` → `204` |
+| `DELETE /orgs/{orgId}` | `org:delete` (owners), people only | `{ "name", "password"? }` → `204` |
 
 `name` must be the organization's name; case and spaces at the ends do not count
 (`422 validation` field `name`, reason `orgs.name_mismatch`). A server admin, also through the
 reach, confirms their second factor within the last 10 minutes first (as for the strongest
-changes above); an owner who has a second factor confirms it within the last 5 minutes
-(`403 confirmation_required`). Audit `org.deleted` (with `trashDays`), `org.restored` and, by the
+changes above; `confirmWith: "serverAdmin"`); an owner who has a second factor confirms it
+within the last 5 minutes (`"secondFactor"`, `403 confirmation_required`). An owner without a
+second factor sends their password with the name (`"password"`; missing: `422 validation` field
+`password`, reason `orgs.password_required`; wrong: `422 validation` field `password`, counted in
+the account's password budget like every wrong password); the name is checked first, so a slip
+there costs no attempt. An owner with neither a second factor nor a password signs in at their
+provider again first (`"provider"`, `POST /me/security/confirm/provider`, within the last 5
+minutes; otherwise `403 confirmation_required`). Audit `org.deleted` (with `trashDays`), `org.restored` and, by the
 server, `org.purged`.
 
 ### Quotas
@@ -1640,6 +1648,7 @@ routes (docs/api/datasources.md, "Reasons"); the UI translates them. The request
 | Reason | Params | When |
 |---|---|---|
 | `orgs.name_mismatch` | | `422 validation` on `name`: deleting an organization with a name that is not its own |
+| `orgs.password_required` | | `422 validation` on `password`: an owner without a second factor deletes the organization without their password |
 | `orgs.quota_full` | `kind`, `limit`, `used` | `409 conflict`: adding would pass the organization's quota of `kind` (see "Quotas") |
 | `orgs.quota_above_server` | `limit` | `422 validation` on the kind: an organization raises a quota above what the server allows it |
 

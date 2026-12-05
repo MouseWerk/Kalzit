@@ -736,7 +736,7 @@ async fn find(state: &AppState, info: &RequestInfo, token: &str) -> ApiResult<Fo
         sqlx::query_as(
             "SELECT i.id, i.org_id, i.email, i.role, i.team_id, i.expires_at, i.accepted_at, i.token_hash, \
              i.delivery, i.role_permissions, o.name AS org_name, \
-             t.name AS team_name, u.name AS invited_by_name FROM invitations i JOIN orgs o ON o.id = i.org_id \
+             t.name AS team_name, u.name AS invited_by_name FROM invitations i JOIN orgs o ON o.id = i.org_id AND o.deleted_at IS NULL \
              LEFT JOIN teams t ON t.id = i.team_id LEFT JOIN users u ON u.id = i.invited_by WHERE i.token_hash = $1",
         )
         .bind(links::hash(token))
@@ -927,6 +927,10 @@ pub async fn redeem(
     now: i64,
 ) -> ApiResult<bool> {
     lock_org(tx, &found.org_id).await?;
+    // An organization moved into the trash after the link was looked up takes nobody in.
+    if crate::orgs::is_deleted(&mut *tx, &found.org_id).await? {
+        return Err(invalid_link());
+    }
     // Marking it first makes two accepts of one link run one after the other: the second finds it
     // taken.
     let marked = sqlx::query(
