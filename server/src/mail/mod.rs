@@ -260,7 +260,8 @@ pub fn notify_server_admin_change(state: &AppState, actor_id: &str, user_id: &st
             for (admin_id, email) in admins {
                 let lang = language(&background, Some(&admin_id)).await?;
                 let at = templates::moment(now, zone.as_deref(), lang);
-                let content = templates::server_admin_changed(lang, &brand, &actor, &person, granted, &at, audit.as_deref());
+                let content =
+                    templates::server_admin_changed(lang, &brand, &actor, &person, granted, &at, audit.as_deref());
                 if let Err(e) = send(&background, &effective, &email, &content).await {
                     tracing::warn!(admin = %admin_id, "a server-admin notice was not sent: {}", e.message);
                 }
@@ -292,10 +293,14 @@ pub fn notify_added_by_server_admin(state: &AppState, actor_id: &str, user_id: &
                     .fetch_optional(&background.db)
                     .await?;
             let Some((email,)) = row else { return Ok(()) };
-            let actor: Option<(String,)> =
-                sqlx::query_as("SELECT name FROM users WHERE id = $1").bind(&actor_id).fetch_optional(&background.db).await?;
-            let org: Option<(String,)> =
-                sqlx::query_as("SELECT name FROM orgs WHERE id = $1").bind(&org_id).fetch_optional(&background.db).await?;
+            let actor: Option<(String,)> = sqlx::query_as("SELECT name FROM users WHERE id = $1")
+                .bind(&actor_id)
+                .fetch_optional(&background.db)
+                .await?;
+            let org: Option<(String,)> = sqlx::query_as("SELECT name FROM orgs WHERE id = $1")
+                .bind(&org_id)
+                .fetch_optional(&background.db)
+                .await?;
             let Some((org,)) = org else { return Ok(()) };
             let role_name: Option<(String,)> = sqlx::query_as("SELECT name FROM roles WHERE org_id = $1 AND id = $2")
                 .bind(&org_id)

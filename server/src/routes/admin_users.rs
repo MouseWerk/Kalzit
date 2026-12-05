@@ -167,12 +167,11 @@ async fn list(
     QueryParams(q): QueryParams<ListQuery>,
 ) -> ApiResult<Json<Page<AdminUser>>> {
     let paging = Paging::new(q.limit, q.cursor.as_deref())?;
-    let pattern = q
-        .q
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| super::dashboards::like_contains(&s.to_lowercase()));
+    let pattern =
+        q.q.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| super::dashboards::like_contains(&s.to_lowercase()));
     // One constant condition per filter, so nothing from the request reaches the SQL text.
     let filter = match q.filter {
         None => "",

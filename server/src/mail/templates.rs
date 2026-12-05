@@ -1551,6 +1551,13 @@ mod tests {
             out.push(("pending", registration_pending(lang, brand, &format!("{PUBLIC}/admin/members"), 14)));
             let test = TestServer { server: "smtp.example.com:587, STARTTLS", sender: "Ops <Team>", sent: "x" };
             out.push(("test", test_mail(lang, brand, &test)));
+            for granted in [true, false] {
+                let changed = server_admin_changed(lang, brand, "Jonas <A>", "Lea <b>", granted, "x", Some(&audit));
+                out.push(("server-admin", changed));
+            }
+            let open = format!("{PUBLIC}/");
+            out.push(("added", added_to_org(lang, brand, "Jonas <A>", "Müller & Söhne", "Ops <Team>", Some(&open))));
+            out.push(("added-plain", added_to_org(lang, brand, "Jonas <A>", "Müller & Söhne", "Bearbeiter", None)));
         }
         out
     }

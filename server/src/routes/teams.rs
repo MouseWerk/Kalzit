@@ -476,12 +476,11 @@ async fn candidates(
 ) -> ApiResult<Json<Vec<Candidate>>> {
     let mut conn = state.db.acquire().await?;
     ensure_may_manage_members(&mut conn, &ctx, &team_id).await?;
-    let pattern = q
-        .q
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| super::dashboards::like_contains(&s.to_lowercase()));
+    let pattern =
+        q.q.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| super::dashboards::like_contains(&s.to_lowercase()));
     let mut rows: Vec<Candidate> = sqlx::query_as(
         "SELECT u.id AS user_id, u.name FROM org_members m JOIN users u ON u.id = m.user_id \
          WHERE m.org_id = $1 AND u.service_account = 0 AND u.disabled = 0 \

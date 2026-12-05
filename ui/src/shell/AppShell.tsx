@@ -10,6 +10,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useAppearanceSync } from "../appearance/api";
+import { LazyPiece, pieceSource } from "../components/LazyPiece";
 import { Toaster } from "../components/Toaster";
 import { NAV_SECTIONS } from "../features/nav";
 import { type MessageKey, useI18n } from "../i18n/i18n";
@@ -29,7 +30,7 @@ import { setOverlay, useOverlay } from "./overlay";
 import { PinnedSection, RailPins } from "./PinnedSection";
 import { scrollPageByKey } from "./pageScroll";
 import { RailTooltip } from "./RailTooltip";
-import { ServerAdminBand, ServerAdminField, useBandFolded } from "./ServerAdminBand";
+import type { ServerAdminBandProps } from "./ServerAdminBand";
 import { SetupChecklist } from "./SetupChecklist";
 import {
   isHelpShortcut,
@@ -38,6 +39,7 @@ import {
   ShortcutsHelp,
 } from "./ShortcutsHelp";
 import { SidebarResizer } from "./SidebarResizer";
+import { ServerAdminField, useBandFolded } from "./serverAdminFold";
 import { CrumbSlotContext, SidebarColumnContext } from "./shellContext";
 import { withSidebarMotion } from "./sidebarMotion";
 import {
@@ -56,6 +58,11 @@ import { TopBar } from "./TopBar";
 import { UserMenu } from "./UserMenu";
 import { useSidebarPeek } from "./useSidebarPeek";
 import "./shellUx.css";
+
+// The band about server-admin reach loads only for server admins working without a membership.
+const SERVER_ADMIN_BAND = pieceSource<ServerAdminBandProps>(() =>
+  import("./ServerAdminBand").then((module) => ({ default: module.ServerAdminBand })),
+);
 
 const appRoute = getRouteApi("/_app");
 
@@ -452,7 +459,10 @@ export function AppShell() {
           }
         />
         {reach !== undefined && !bandFolded ? (
-          <ServerAdminBand me={me} org={reach} onFold={() => setBandFolded(true)} />
+          <LazyPiece
+            source={SERVER_ADMIN_BAND}
+            props={{ me, org: reach, onFold: () => setBandFolded(true) }}
+          />
         ) : null}
         <div className="shell__content">
           <CrumbSlotContext value={crumbSlot}>
