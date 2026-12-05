@@ -196,6 +196,11 @@
      * use the whole width of the window.
      */
     --content-max-width: 72rem;
+    /*
+     * The width a page's or section's title and lead keep before its actions move below them:
+     * a long lead wraps its own lines first, so the actions stay beside the title.
+     */
+    --size-header-heading: 20rem;
     /* The gutter around the content, the gap of the dashboard grid and a panel's inner padding. */
     --space-gutter: var(--space-6);
     /*
@@ -576,6 +581,8 @@
     --size-ai-tile: 12rem;
     --size-ai-label: 10rem;
     --size-ai-chip-input: 8rem;
+    /* The kit's check box: the system's own size, fixed so its description lines up. */
+    --size-checkbox: 0.8125rem;
     /* The on/off switch of a settings row: a pill with a round knob. */
     --size-switch-width: 2.125rem;
     --size-switch-height: 1.25rem;

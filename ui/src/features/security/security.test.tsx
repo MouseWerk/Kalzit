@@ -154,8 +154,10 @@ describe("account: sign-in and security", () => {
     expect(screen.getByText("Managed by Müller SSO")).toBeTruthy();
     expect(screen.getByText("l.hoffmann")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Second factor" })).toBeTruthy();
-    // Without a method: a quiet line with its own way to set one up.
-    await user.click(screen.getByRole("button", { name: "Set up a second factor" }));
+    // Without a method: a quiet line, and each method sets itself up in the card.
+    expect(screen.getByText(/Protect your account with a second factor/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Set up a second factor" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Add passkey" }));
     expect(await screen.findByRole("dialog", { name: "Add passkey" })).toBeTruthy();
   });
 

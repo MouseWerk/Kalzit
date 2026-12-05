@@ -123,8 +123,6 @@ export function SecuritySection({ email }: { email: string }) {
           ? passkeyCount(t, s.passkeys.length)
           : t("security.account.none");
   const linked = s.linked ?? [];
-  /** "Set up" in the quiet line: a passkey where allowed, otherwise the app. */
-  const firstMethod: Open = s.allowed.passkey ? { kind: "passkey" } : { kind: "totp" };
 
   return (
     <div className="settings-profile security-page">
@@ -141,18 +139,10 @@ export function SecuritySection({ email }: { email: string }) {
           }
         />
       ) : count === 0 ? (
+        // Only the line: each method sets itself up in the card below, one button per method.
         <div className="security-quiet">
           <Icon name="shieldCheck" />
           <p>{t("security.account.protect")}</p>
-          {s.allowed.passkey || s.allowed.totp ? (
-            <Button
-              size="small"
-              aria-label={t("security.account.setUpFactor")}
-              onClick={() => setOpen(firstMethod)}
-            >
-              {t("security.account.setUp")}
-            </Button>
-          ) : null}
         </div>
       ) : null}
       {s.lockedUntil === null ? null : (

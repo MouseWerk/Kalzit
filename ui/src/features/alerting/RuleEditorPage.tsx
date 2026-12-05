@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { cloneElement, isValidElement, type ReactNode, useId, useState } from "react";
 import { isApiError } from "../../api/client";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
+import { Button, buttonClass } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
@@ -311,18 +312,17 @@ function RuleEditor({
         ]}
       />
       <PageActions>
-        <Link to="/alerting" className="button button--secondary">
+        <Link to="/alerting" className={buttonClass()}>
           {t(readOnly ? "alerting.editor.back" : "alerting.editor.cancel")}
         </Link>
         {readOnly ? null : (
-          <button
-            type="button"
-            className="button button--primary"
+          <Button
+            variant="primary"
             aria-disabled={save.isPending || undefined}
             onClick={() => !save.isPending && submit()}
           >
             {t("alerting.editor.save")}
-          </button>
+          </Button>
         )}
       </PageActions>
       <div className="alert-editor">

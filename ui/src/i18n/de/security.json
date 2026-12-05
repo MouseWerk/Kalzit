@@ -104,7 +104,6 @@
   "security.account.appSince": "Eingerichtet am {date} · zuletzt benutzt am {used}",
   "security.account.appSinceUnused": "Eingerichtet am {date} · noch nicht benutzt",
   "security.account.setUp": "Einrichten",
-  "security.account.setUpFactor": "Einrichten: zweiter Faktor",
   "security.account.redo": "Neu einrichten",
   "security.account.remove": "Entfernen",
   "security.account.removeNamed": "{name} entfernen",

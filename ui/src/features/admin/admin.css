@@ -165,8 +165,10 @@
     gap: var(--space-3);
   }
 
+  /* Grows into the row, so a long lead wraps its own lines and the actions stay beside it. */
   .admin-section__heading {
     display: grid;
+    flex: 1 1 var(--size-header-heading);
     gap: var(--space-1);
     min-width: 0;
     overflow-wrap: anywhere;

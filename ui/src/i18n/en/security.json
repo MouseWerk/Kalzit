@@ -104,7 +104,6 @@
   "security.account.appSince": "Set up on {date} · last used on {used}",
   "security.account.appSinceUnused": "Set up on {date} · not used yet",
   "security.account.setUp": "Set up",
-  "security.account.setUpFactor": "Set up a second factor",
   "security.account.redo": "Set up again",
   "security.account.remove": "Remove",
   "security.account.removeNamed": "Remove {name}",

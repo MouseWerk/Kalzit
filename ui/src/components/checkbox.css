@@ -1,0 +1,68 @@
+/*
+ * Check boxes (Checkbox.tsx): the system's box in the text color beside its label, the label as
+ * the pointer target, an optional description under the label. The one place their look is
+ * defined; other stylesheets place a check box through a selector of their own (kit.test.ts).
+ */
+@layer components {
+  .checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--size-target-min);
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+  }
+
+  .checkbox:has(.checkbox__box:disabled) {
+    color: var(--text-muted);
+    cursor: not-allowed;
+  }
+
+  .checkbox__box {
+    flex: none;
+    width: var(--size-checkbox);
+    height: var(--size-checkbox);
+    margin: 0;
+    accent-color: var(--text);
+    cursor: inherit;
+  }
+
+  /* Neutral and only for the keyboard, as every control's ring. */
+  .checkbox__box:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  .checkbox__label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* The description lines up with the label's text, under it. */
+  .checkbox-field {
+    display: grid;
+    gap: var(--space-px);
+  }
+
+  .checkbox__description {
+    padding-inline-start: calc(var(--size-checkbox) + var(--space-2));
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  /* Forced colors: the system draws the box and its ring; the text keeps the system colors. */
+  @media (forced-colors: active) {
+    .checkbox__box {
+      accent-color: auto;
+    }
+
+    .checkbox__box:focus-visible {
+      outline-color: Highlight;
+    }
+
+    .checkbox:has(.checkbox__box:disabled),
+    .checkbox__description {
+      color: GrayText;
+    }
+  }
+}
