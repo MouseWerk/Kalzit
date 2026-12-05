@@ -5,7 +5,7 @@ import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
 import { isComposingKey } from "../../lib/ime";
 import { useOrgPermissions } from "../../org/useOrg";
-import { listMembers, MAX_PAGE_SIZE } from "../admin/api";
+import { listPickableMembers, MAX_PAGE_SIZE } from "../admin/api";
 import { REPORTS_KEY, type ReportsStatus } from "./api";
 import { type DraftRecipient, initials, looksLikeEmail } from "./model";
 import "../alerting/alerting.css";
@@ -16,7 +16,7 @@ async function allMembers(orgId: string, signal: AbortSignal) {
   const all: { userId: string; name: string; email: string }[] = [];
   let cursor: string | undefined;
   do {
-    const page = await listMembers(orgId, cursor, MAX_PAGE_SIZE, signal);
+    const page = await listPickableMembers(orgId, cursor, MAX_PAGE_SIZE, signal);
     all.push(...page.items.map(({ userId, name, email }) => ({ userId, name, email })));
     cursor = page.nextCursor ?? undefined;
   } while (cursor !== undefined);

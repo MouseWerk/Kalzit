@@ -1202,6 +1202,95 @@ pub fn confirm_email(lang: Lang, brand: &Brand, link: &str, expires: &str, valid
     .render(brand)
 }
 
+/// To the new address a server admin set for an account (`routes::admin_accounts`): the link that
+/// confirms it, while the person is signed in. Until then the old address stays.
+pub fn email_change_confirm(lang: Lang, brand: &Brand, actor: &str, link: &str, expires: &str, valid: &str) -> Content {
+    let product = &brand.product;
+    Mail {
+        lang,
+        subject: de_en(
+            lang,
+            format!("Bestätige deine neue E-Mail-Adresse für {product}"),
+            format!("Confirm your new email address for {product}"),
+        ),
+        kind: de_en(lang, "Konto", "Account"),
+        heading: de_en(lang, "Bestätige deine neue E-Mail-Adresse", "Confirm your new email address"),
+        paragraphs: vec![de_en(
+            lang,
+            format!(
+                "{actor} hat diese Adresse als neue Adresse deines Kontos bei {product} eingetragen. Bestätige sie, \
+                 während du angemeldet bist; bis dahin gilt deine bisherige Adresse."
+            ),
+            format!(
+                "{actor} entered this address as the new address of your account at {product}. Confirm it while you \
+                 are signed in; until then your previous address stays."
+            ),
+        )],
+        facts: Vec::new(),
+        button: Some((de_en(lang, "Neue Adresse bestätigen", "Confirm new address"), link.to_string())),
+        note: Some((
+            link_works(lang, expires, Some(valid)),
+            de_en(
+                lang,
+                "Nicht erwartet? Dann ignoriere diese Mail; dein Konto behält seine bisherige Adresse.",
+                "Not expected? Then ignore this mail; your account keeps its previous address.",
+            ),
+        )),
+        why: de_en(
+            lang,
+            "Du bekommst diese Mail, weil ein Server-Admin die Adresse deines Kontos ändern möchte.",
+            "You get this mail because a server admin wants to change your account's address.",
+        ),
+        org: None,
+    }
+    .render(brand)
+}
+
+/// To the old address of an account whose address a server admin is changing: no link, only what
+/// happens.
+pub fn email_change_notice(lang: Lang, brand: &Brand, actor: &str, new_email: &str) -> Content {
+    let product = &brand.product;
+    let heading = de_en(lang, "Die Adresse deines Kontos ändert sich", "Your account's address is changing");
+    Mail {
+        lang,
+        subject: heading.clone(),
+        kind: de_en(lang, "Konto · Sicherheit", "Account · Security"),
+        heading,
+        paragraphs: vec![de_en(
+            lang,
+            format!(
+                "{actor} hat für dein Konto bei {product} eine neue Adresse eingetragen. Sie gilt, sobald du sie über \
+                 den Link bestätigst, der an die neue Adresse ging; bis dahin bleibt diese Adresse."
+            ),
+            format!(
+                "{actor} entered a new address for your account at {product}. It applies once you confirm it through \
+                 the link sent to the new address; until then this address stays."
+            ),
+        )],
+        facts: vec![(de_en(lang, "Neue Adresse", "New address"), new_email.to_string())],
+        button: None,
+        note: Some((
+            de_en(
+                lang,
+                "War das abgesprochen? Dann ist nichts zu tun.",
+                "Was that agreed on? Then there is nothing to do.",
+            ),
+            de_en(
+                lang,
+                "Wenn nicht: wende dich an die Server-Admins deiner Firma.",
+                "If not: contact your company's server admins.",
+            ),
+        )),
+        why: de_en(
+            lang,
+            "Du bekommst diese Mail, weil das die bisherige Adresse deines Kontos ist.",
+            "You get this mail because this is your account's previous address.",
+        ),
+        org: None,
+    }
+    .render(brand)
+}
+
 /// The link that confirms the address of a self-registration (`routes::registration`).
 pub fn registration_confirm(
     lang: Lang,

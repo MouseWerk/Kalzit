@@ -15,12 +15,13 @@ import { useRowKeys } from "../components/rows";
 import { LoadState, Section } from "../components/Section";
 import { errorText } from "../errors";
 import { TEAM_ERRORS } from "../errorTexts";
-import { allowedWhen, useAdminAccess } from "../sections";
+import { allowedWhen, useAdminAccess, useAdminLinks } from "../sections";
 import { holdsRole, useRoles } from "./shared";
 
 export function TeamsPage() {
   const { t } = useI18n();
   const access = useAdminAccess();
+  const links = useAdminLinks();
   const orgId = access.orgId ?? "";
   const queryClient = useQueryClient();
   const canRead = access.has("teams:read");
@@ -73,11 +74,7 @@ export function TeamsPage() {
             <Row
               key={team.id}
               {...keys.rowProps(index)}
-              title={
-                <Link to="/admin/teams/$teamId" params={{ teamId: team.id }}>
-                  {team.name}
-                </Link>
-              }
+              title={<Link to={links.team(team.id)}>{team.name}</Link>}
               meta={t(team.memberCount === 1 ? "admin.teams.memberOne" : "admin.teams.memberMany", {
                 count: team.memberCount,
               })}

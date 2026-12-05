@@ -120,6 +120,67 @@ const orgsRoute = createRoute({
   component: lazyRouteComponent(() => import("./server/OrgsPage"), "OrgsPage"),
 });
 
+// One organization for server admins (RG-2): `tab` picks one of its seven tabs.
+const ORG_TAB_KEYS = [
+  "overview",
+  "members",
+  "teams",
+  "roles",
+  "settings",
+  "quotas",
+  "audit",
+] as const;
+type OrgTabKey = (typeof ORG_TAB_KEYS)[number];
+
+const orgRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "/server/organizations/$orgId",
+  validateSearch: (search: Record<string, unknown>): { tab?: OrgTabKey } => {
+    const tab = ORG_TAB_KEYS.find((key) => key === search.tab);
+    return tab === undefined || tab === "overview" ? {} : { tab };
+  },
+  component: lazyRouteComponent(() => import("./server/OrgPage"), "OrgRoutePage"),
+});
+
+// The team and role pages of the organization detail's tabs; their lists lead back to the tab.
+const orgTeamsRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "/server/organizations/$orgId/teams",
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: "/admin/server/organizations/$orgId",
+      params,
+      search: { tab: "teams" },
+      replace: true,
+    });
+  },
+});
+
+const orgTeamRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "/server/organizations/$orgId/teams/$teamId",
+  component: lazyRouteComponent(() => import("./server/OrgPage"), "OrgTeamRoutePage"),
+});
+
+const orgRolesRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "/server/organizations/$orgId/roles",
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: "/admin/server/organizations/$orgId",
+      params,
+      search: { tab: "roles" },
+      replace: true,
+    });
+  },
+});
+
+const orgRoleRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "/server/organizations/$orgId/roles/$roleId",
+  component: lazyRouteComponent(() => import("./server/OrgPage"), "OrgRoleRoutePage"),
+});
+
 const serverSettingsRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/server/settings",
@@ -196,6 +257,11 @@ export const adminRoutes = [
     usersRoute,
     userRoute,
     orgsRoute,
+    orgRoute,
+    orgTeamsRoute,
+    orgTeamRoute,
+    orgRolesRoute,
+    orgRoleRoute,
     serverSettingsRoute,
     updatesRoute,
     instancesRoute,

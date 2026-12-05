@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useDeferredValue, useId, useState } from "react";
 import { Button } from "../../../components/Button";
 import { Field, Input } from "../../../components/Field";
@@ -11,6 +11,7 @@ import { ToolbarMenu } from "../../../components/ToolbarMenu";
 import { useI18n } from "../../../i18n/i18n";
 import { useConfirmedCalls } from "../../security/ConfirmFactorDialog";
 import { SecondFactorBadge } from "../../security/ResetDialog";
+import { cancelUserEmailChange } from "../accountsApi";
 import {
   type AdminUser,
   addMember,
@@ -24,6 +25,7 @@ import {
   MAX_PAGE_SIZE,
   removeMember,
   type UserOrg,
+  updateUser,
 } from "../api";
 import { ConfirmDialog, Dialog } from "../components/Dialog";
 import { formatDateTime } from "../components/format";
@@ -34,6 +36,7 @@ import { LoadState, Section } from "../components/Section";
 import { errorText } from "../errors";
 import { MEMBER_ERRORS } from "../errorTexts";
 import { allowedWhen, useAdminAccess } from "../sections";
+import { ChangeEmailDialog, DeleteAccountDialog } from "./AccountDialogs";
 import { roleText } from "./UsersPage";
 
 const userRoute = getRouteApi("/_app/admin/server/users/$userId");
@@ -71,7 +74,36 @@ function UserPage({ userId }: { userId: string }) {
   const [signingOut, setSigningOut] = useState(false);
   // The membership being removed ("Aus Organisation entfernen"; the account stays, RG-8).
   const [removing, setRemoving] = useState<UserOrg | null>(null);
+  const [changingEmail, setChangingEmail] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const navigate = useNavigate();
   const refresh = () => queryClient.invalidateQueries({ queryKey: adminKeys.server });
+
+  // "Technisches Konto" applies at once, with undo (board frame 8; RG-41).
+  const setTechnical = useMutation({
+    mutationFn: (input: { technical: boolean; undo: boolean }) =>
+      updateUser(userId, { technical: input.technical }),
+    onSuccess: async (updated, { technical, undo }) => {
+      await refresh();
+      const message = t(technical ? "admin.userPage.technicalOn" : "admin.userPage.technicalOff", {
+        name: updated.name,
+      });
+      notice.show(
+        undo
+          ? { message }
+          : { message, undo: () => setTechnical.mutate({ technical: !technical, undo: true }) },
+      );
+    },
+    onError: (error) => notice.showError(errorText(t, error)),
+  });
+  const withdrawEmail = useMutation({
+    mutationFn: () => cancelUserEmailChange(userId),
+    onSuccess: async () => {
+      await refresh();
+      notice.show({ message: t("admin.userPage.emailWithdrawn") });
+    },
+    onError: (error) => notice.showError(errorText(t, error)),
+  });
   const when = (ms: number) => formatDateTime(ms, language, timeZone);
 
   const endAll = useMutation({
@@ -140,7 +172,44 @@ function UserPage({ userId }: { userId: string }) {
           <div className="admin-subsection">
             <h3>{t("admin.userPage.account")}</h3>
             <List label={t("admin.userPage.account")}>
-              <Row title={t("admin.userPage.email")} detail={data.email} />
+              {/* An address SCIM or a directory manages is text with where to change it (RG-15). */}
+              <Row
+                title={t("admin.userPage.email")}
+                detail={data.email}
+                meta={
+                  data.emailManagedBy === undefined
+                    ? undefined
+                    : t("admin.userPage.emailManaged", { by: data.emailManagedBy })
+                }
+                actions={
+                  data.emailManagedBy === undefined ? (
+                    <Button onClick={() => setChangingEmail(true)}>
+                      {t("admin.userPage.emailChange")}
+                    </Button>
+                  ) : null
+                }
+              />
+              {data.pendingEmail === undefined ? null : (
+                <Row
+                  title={t("admin.userPage.emailPending")}
+                  detail={t("admin.userPage.emailPendingText", {
+                    email: data.pendingEmail.email,
+                    date: when(data.pendingEmail.expiresAt),
+                  })}
+                  actions={
+                    <Button
+                      aria-disabled={withdrawEmail.isPending}
+                      onClick={() => {
+                        if (!withdrawEmail.isPending) {
+                          withdrawEmail.mutate();
+                        }
+                      }}
+                    >
+                      {t("admin.userPage.emailWithdraw")}
+                    </Button>
+                  }
+                />
+              )}
               <Row title={t("admin.userPage.created")} detail={when(data.createdAt)} />
               <Row
                 title={t("admin.userPage.lastActive")}
@@ -163,6 +232,26 @@ function UserPage({ userId }: { userId: string }) {
               <Row
                 title={t("admin.userPage.secondFactor")}
                 actions={<SecondFactorBadge summary={data.secondFactor} />}
+              />
+              <Row
+                title={t("admin.userPage.technical")}
+                meta={t("admin.userPage.technicalHint")}
+                actions={
+                  // The kit's checkbox comes with kit PR 3; until then the administration's one.
+                  <label className="admin-check">
+                    <input
+                      type="checkbox"
+                      checked={data.technical === true}
+                      aria-disabled={setTechnical.isPending}
+                      aria-label={t("admin.userPage.technicalOf", { name: data.name })}
+                      onChange={() => {
+                        if (!setTechnical.isPending) {
+                          setTechnical.mutate({ technical: data.technical !== true, undo: false });
+                        }
+                      }}
+                    />
+                  </label>
+                }
               />
             </List>
           </div>
@@ -279,8 +368,49 @@ function UserPage({ userId }: { userId: string }) {
               <Button onClick={sessions.loadMore}>{t("admin.common.showMore")}</Button>
             ) : null}
           </div>
+
+          {/* Not next to "Aus Organisation entfernen": that one keeps the account (RG-7). */}
+          <div className="admin-subsection">
+            <h3>{t("admin.userPage.delete")}</h3>
+            <List label={t("admin.userPage.delete")}>
+              <Row
+                title={t("admin.userPage.delete")}
+                meta={t("admin.userPage.deleteText")}
+                actions={
+                  <Button variant="danger" onClick={() => setDeleting(true)}>
+                    {t("admin.userPage.deleteOpen")}
+                  </Button>
+                }
+              />
+            </List>
+          </div>
         </>
       )}
+      {changingEmail && data !== undefined ? (
+        <ChangeEmailDialog
+          user={data}
+          onClose={() => setChangingEmail(false)}
+          onSent={async (pending) => {
+            setChangingEmail(false);
+            await refresh();
+            notice.show({ message: t("admin.userPage.emailSent", { email: pending.email }) });
+          }}
+        />
+      ) : null}
+      {deleting ? (
+        <DeleteAccountDialog
+          userId={userId}
+          run={confirmed.run}
+          onClose={() => setDeleting(false)}
+          onDeleted={async (name) => {
+            setDeleting(false);
+            queryClient.removeQueries({ queryKey: adminKeys.user(userId) });
+            await navigate({ to: "/admin/server/users" });
+            await refresh();
+            notice.show({ message: t("admin.userPage.deleted", { name }) });
+          }}
+        />
+      ) : null}
       <ConfirmDialog
         open={removing !== null}
         title={t("admin.userPage.removeTitle", {

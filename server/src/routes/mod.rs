@@ -1,5 +1,6 @@
 pub mod about;
 pub mod acme;
+pub mod admin_accounts;
 pub mod admin_orgs;
 pub mod admin_settings;
 pub mod admin_summary;
@@ -110,6 +111,7 @@ pub fn all() -> Vec<table::RouteDef> {
         roles::routes(),
         grants::routes(),
         admin_users::routes(),
+        admin_accounts::routes(),
         admin_orgs::routes(),
         me::routes(),
         sign_ins::routes(),

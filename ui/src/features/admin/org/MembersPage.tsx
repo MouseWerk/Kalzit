@@ -312,6 +312,9 @@ export function MembersPage() {
                                 {t("admin.members.serverAdmin")}
                               </Badge>
                             ) : null}
+                            {member.technical === true ? (
+                              <Badge>{t("admin.members.technical")}</Badge>
+                            ) : null}
                           </span>
                           <CutText className="admin-table__mono truncate" text={member.email} />
                         </div>

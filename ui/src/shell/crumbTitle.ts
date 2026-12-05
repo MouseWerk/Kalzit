@@ -27,12 +27,18 @@ function snapshot(): string | undefined {
   return current;
 }
 
-/** Publishes the page's name while the page is shown. */
-export function usePublishCrumbTitle(title: string | undefined): void {
+/**
+ * Publishes the page's name while the page is shown. `active` false leaves the name to the page
+ * around (a section shown as a tab of another page).
+ */
+export function usePublishCrumbTitle(title: string | undefined, active = true): void {
   useEffect(() => {
+    if (!active) {
+      return;
+    }
     set(title);
     return () => set(undefined);
-  }, [title]);
+  }, [title, active]);
 }
 
 export function useCrumbTitle(): string | undefined {

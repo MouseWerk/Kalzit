@@ -222,6 +222,12 @@ Without a mail server: `mail.reset_unavailable`. Unknown, used or expired links 
 `404 not_found` `mail.confirm_invalid` and count against the client address. Audit:
 `user.email_confirmation_requested`, `user.email_confirmed`.
 
+A new address a server admin asks for (`POST /admin/users/{userId}/email`, docs/api/access.md,
+"A new address") uses the same page and route: its link goes to the new address (24 hours, once,
+only for that account's session) and the old address gets a message about the change, without a
+link. Confirming it sets the new address; until then the old one stays. Audit
+`user.email_changed`.
+
 ## Self-registration
 
 Off by default. With `registration.enabled` a person creates an account on the sign-in page: the

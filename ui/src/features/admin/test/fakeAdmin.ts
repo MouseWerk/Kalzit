@@ -30,6 +30,8 @@ interface WireMember {
   /** What the caller may do with the member, by the server's guards (lists). */
   canChange?: boolean;
   canRemove?: boolean;
+  /** A technical account (RG-41): pickers and people who do not manage members never see it. */
+  technical?: boolean;
 }
 
 interface WireTeamMember {
@@ -113,6 +115,10 @@ interface WireAdminUser {
   isServerAdmin: boolean;
   disabled: boolean;
   createdAt: number;
+  technical?: boolean;
+  /** SCIM or the directory that manages the address (RG-15). */
+  emailManagedBy?: string;
+  pendingEmail?: { email: string; expiresAt: number };
 }
 
 interface WireAdminOrg {
@@ -251,6 +257,8 @@ export interface FakeAdminState {
   members: WireMember[];
   /** Accounts signed out everywhere through the server administration. */
   endedSessions: Set<string>;
+  /** Who took over a deleted account's content, per organization (RG-7). */
+  accountTransfers: { userId: string; orgId: string; to: string }[];
   teams: (WireTeam & { members: WireTeamMember[] })[];
   roles: WireRole[];
   grants: WireGrant[];
@@ -412,6 +420,7 @@ function initialState(server: FakeServer): FakeAdminState {
     callerPermissions: new Set(ALL_PERMISSIONS),
     managesResources: true,
     endedSessions: new Set(),
+    accountTransfers: [],
     members: [
       { userId: me.id, email: me.email, name: me.name, role: "owner", joinedAt: T0 },
       {
@@ -1107,7 +1116,11 @@ function members(
 ): Response {
   if (id === undefined && method === "GET") {
     needs(state, "users:read");
-    return page(state.members, params(search, PAGING), state.pageSize);
+    const query = params(search, [...PAGING, "picker"]);
+    // As the server: technical accounts only for people who manage members, never in a picker.
+    const shows = state.callerPermissions.has("users:write") && query.get("picker") !== "true";
+    const listed = shows ? state.members : state.members.filter((member) => !member.technical);
+    return page(listed, query, state.pageSize);
   }
   needs(state, "users:write");
   if (id === undefined && method === "POST") {
@@ -1894,6 +1907,163 @@ function withOrgs(server: FakeServer, state: FakeAdminState, user: WireAdminUser
   };
 }
 
+interface WireAccountDeletion {
+  name: string;
+  email: string;
+  blocked?: { reason: string; orgId?: string; orgName?: string };
+  orgs: {
+    orgId: string;
+    orgName: string;
+    role: string | null;
+    roleName: string | null;
+    dashboards: number;
+    analyses: number;
+    reports: number;
+    publicLinks: number;
+    snapshots: number;
+    candidates: { userId: string; name: string; email: string; role: string; roleName: string }[];
+  }[];
+}
+
+/**
+ * What deleting an account takes (RG-7), as the server counts it: the fake's one organization,
+ * with two dashboards of the account when it is a member there, and who may take them over.
+ */
+function accountDeletionOf(
+  server: FakeServer,
+  state: FakeAdminState,
+  user: WireAdminUser,
+): WireAccountDeletion {
+  const org = server.state.user.orgs[0];
+  const membership = state.members.find((member) => member.userId === user.id);
+  const base = { name: user.name, email: user.email };
+  if (user.id === server.state.user.id) {
+    return { ...base, blocked: { reason: "users.delete_self" }, orgs: [] };
+  }
+  if (org !== undefined && membership?.role === "owner" && owners(state) === 1) {
+    return {
+      ...base,
+      blocked: { reason: "users.last_owner", orgId: org.id, orgName: org.name },
+      orgs: [],
+    };
+  }
+  if (org === undefined || membership === undefined) {
+    return { ...base, orgs: [] };
+  }
+  const candidates = state.members
+    .filter((member) => member.userId !== user.id && member.technical !== true)
+    .map((member) => ({
+      userId: member.userId,
+      name: member.name,
+      email: member.email,
+      role: member.role,
+      roleName: member.role,
+    }));
+  return {
+    ...base,
+    orgs: [
+      {
+        orgId: org.id,
+        orgName: org.name,
+        role: membership.role,
+        roleName: membership.role,
+        dashboards: 2,
+        analyses: 0,
+        reports: 0,
+        publicLinks: 0,
+        snapshots: 0,
+        candidates,
+      },
+    ],
+  };
+}
+
+/** Deletes an account with its typed address and who takes over its content. */
+function deleteAccountIn(
+  server: FakeServer,
+  state: FakeAdminState,
+  user: WireAdminUser,
+  input: unknown,
+): Response {
+  const fields = body(input, ["email"], ["transferTo"]);
+  if (String(fields.email).trim().toLowerCase() !== user.email.toLowerCase()) {
+    refuse("validation", "email", { reason: "users.email_mismatch" });
+  }
+  const info = accountDeletionOf(server, state, user);
+  if (info.blocked !== undefined) {
+    return json(409, {
+      error: { code: "conflict", message: "protected", reason: info.blocked.reason },
+    });
+  }
+  const transferTo = (fields.transferTo ?? {}) as Record<string, string>;
+  for (const org of info.orgs) {
+    const to = transferTo[org.orgId];
+    if (to === undefined) {
+      refuse("validation", "transferTo", { reason: "users.transfer_needed" });
+    }
+    if (!org.candidates.some((candidate) => candidate.userId === to)) {
+      refuse("validation", "transferTo", { reason: "users.transfer_invalid" });
+    }
+    state.accountTransfers.push({ userId: user.id, orgId: org.orgId, to });
+  }
+  state.users = state.users.filter((candidate) => candidate.id !== user.id);
+  state.members = state.members.filter((member) => member.userId !== user.id);
+  return noContent();
+}
+
+/** A new address waits for the person's confirmation (RG-15); DELETE withdraws it. */
+function changeEmailIn(
+  server: FakeServer,
+  state: FakeAdminState,
+  user: WireAdminUser,
+  method: string,
+  input: unknown,
+): Response {
+  if (method === "DELETE") {
+    delete user.pendingEmail;
+    return json(200, withOrgs(server, state, user));
+  }
+  if (method !== "POST") {
+    refuse("not_found");
+  }
+  const email = String(body(input, ["email"]).email)
+    .trim()
+    .toLowerCase();
+  if (user.emailManagedBy !== undefined) {
+    refuse("conflict", "email", {
+      reason: "users.email_managed",
+      params: { by: user.emailManagedBy },
+    });
+  }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    refuse("validation", "email");
+  }
+  if (email === user.email) {
+    refuse("validation", "email", { reason: "users.email_same" });
+  }
+  if (state.users.some((other) => other.id !== user.id && other.email === email)) {
+    refuse("conflict", "email");
+  }
+  user.pendingEmail = { email, expiresAt: T0 + 40 * DAY };
+  return json(202, { pendingEmail: email, expiresAt: user.pendingEmail.expiresAt });
+}
+
+/** One organization for server admins (RG-2): the list's fields and the overview's counts. */
+function orgDetailOf(state: FakeAdminState, org: WireAdminOrg) {
+  const ownerIds = state.members.filter((member) => member.role === "owner");
+  return {
+    ...wireOrg(org),
+    owners: ownerIds.map((member) => ({ userId: member.userId, name: member.name })),
+    alertRules: 0,
+    reports: 0,
+    teams: state.teams.length,
+    customRoles: state.roles.length,
+    serviceAccounts: 0,
+    publicLinks: 0,
+    signIn: { localPassword: "inherit", twoFactorRequired: "inherit" },
+  };
+}
+
 function handleServerAdmin(
   server: FakeServer,
   state: FakeAdminState,
@@ -2025,10 +2195,22 @@ function handleServerAdmin(
       return json(201, user);
     }
     const user = state.users.find((candidate) => candidate.id === id);
-    if (user === undefined || method !== "PATCH") {
+    if (user === undefined) {
       refuse("not_found");
     }
-    const fields = body(input, [], ["name", "disabled", "isServerAdmin", "password"]);
+    if (part === "deletion" && method === "GET") {
+      return json(200, accountDeletionOf(server, state, user));
+    }
+    if (part === undefined && method === "DELETE") {
+      return deleteAccountIn(server, state, user, input);
+    }
+    if (part === "email") {
+      return changeEmailIn(server, state, user, method, input);
+    }
+    if (method !== "PATCH") {
+      refuse("not_found");
+    }
+    const fields = body(input, [], ["name", "disabled", "isServerAdmin", "password", "technical"]);
     const activeAdmins = state.users.filter(
       (candidate) => candidate.isServerAdmin && !candidate.disabled,
     );
@@ -2049,6 +2231,7 @@ function handleServerAdmin(
     if (fields.name !== undefined) user.name = name(fields.name);
     if (typeof fields.disabled === "boolean") user.disabled = fields.disabled;
     if (typeof fields.isServerAdmin === "boolean") user.isServerAdmin = fields.isServerAdmin;
+    if (typeof fields.technical === "boolean") user.technical = fields.technical;
     if (user.id === server.state.user.id) {
       server.state.user = { ...server.state.user, isServerAdmin: user.isServerAdmin };
     }
@@ -2099,6 +2282,9 @@ function handleServerAdmin(
       return json(201, wireOrg(org));
     }
     const org = state.orgs.find((candidate) => candidate.id === id);
+    if (org !== undefined && part === undefined && method === "GET") {
+      return json(200, orgDetailOf(state, org));
+    }
     if (org !== undefined && part === "deletion" && method === "GET") {
       return json(200, deletionOf(state, org, "serverAdmin"));
     }
