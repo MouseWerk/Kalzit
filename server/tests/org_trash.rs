@@ -495,11 +495,20 @@ async fn the_purge_removes_everything_of_an_organization() {
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
     t.clock.advance_ms(30 * DAY);
     assert_eq!(kalzit::orgs::purge_due(&t.state).await.unwrap(), 1);
-    for table in
-        ["orgs WHERE id", "teams WHERE org_id", "folders WHERE org_id", "dashboards WHERE org_id", "datasources WHERE org_id"]
-            .into_iter()
-            .chain(["alert_rules WHERE org_id", "reports WHERE org_id", "snapshots WHERE org_id", "org_members WHERE org_id"])
-    {
+    for table in [
+        "orgs WHERE id",
+        "teams WHERE org_id",
+        "folders WHERE org_id",
+        "dashboards WHERE org_id",
+        "datasources WHERE org_id",
+    ]
+    .into_iter()
+    .chain([
+        "alert_rules WHERE org_id",
+        "reports WHERE org_id",
+        "snapshots WHERE org_id",
+        "org_members WHERE org_id",
+    ]) {
         let sql = format!("SELECT COUNT(*) FROM {table} = $1");
         let (n,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(sql.clone())).bind(&org).fetch_one(db).await.unwrap();
         assert_eq!(n, 0, "{sql}");
