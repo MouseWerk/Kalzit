@@ -77,11 +77,11 @@ pub fn routes() -> Vec<RouteDef> {
 }
 
 #[derive(Clone, Debug, sqlx::FromRow)]
-struct AnalysisRow {
-    id: String,
-    folder_id: Option<String>,
-    title: String,
-    body: String,
+pub(super) struct AnalysisRow {
+    pub(super) id: String,
+    pub(super) folder_id: Option<String>,
+    pub(super) title: String,
+    pub(super) body: String,
     version: i64,
     created_by: Option<String>,
     created_by_name: Option<String>,
@@ -89,9 +89,11 @@ struct AnalysisRow {
     updated_by: Option<String>,
     updated_by_name: Option<String>,
     updated_at: i64,
-    deleted_at: Option<i64>,
+    pub(super) deleted_at: Option<i64>,
     owner_team_id: Option<String>,
     team_only: i64,
+    /// 1 for an exploration (`model.exploration`).
+    exploration: i64,
     /// When the caller last opened it; only the list reads it.
     #[sqlx(default)]
     opened_at: Option<i64>,
@@ -101,7 +103,7 @@ struct AnalysisRow {
 const COLUMNS: &str = "id, folder_id, title, body, version, created_by, \
      (SELECT u.name FROM users u WHERE u.id = analyses.created_by) AS created_by_name, created_at, updated_by, \
      (SELECT u.name FROM users u WHERE u.id = analyses.updated_by) AS updated_by_name, updated_at, \
-     deleted_at, owner_team_id, team_only";
+     deleted_at, owner_team_id, team_only, exploration";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -126,6 +128,10 @@ pub struct AnalysisSummary {
     owner_team: Option<OwnerTeam>,
     /// Only the owner team, grants on the analysis and org admins see it.
     team_only: bool,
+    /// What it is: `analysis`, `template` (a search template) or `exploration`.
+    kind: &'static str,
+    /// For an exploration, what it holds; `null` for other analyses.
+    exploration: Option<ExplorationSummary>,
     /// The data sources its queries use.
     datasource_ids: Vec<String>,
     /// Whether the caller may query every one of them (`datasources:query`), so change and run
@@ -141,11 +147,21 @@ pub struct AnalysisSummary {
     parameters: Vec<crate::datasources::pattern::PatternParameter>,
 }
 
-/// The parts of an answer that come from other tables: data sources and uses, per analysis.
+/// What an exploration holds, for the list's "content" column: nodes it names, steps and notes.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExplorationSummary {
+    nodes: usize,
+    steps: usize,
+    notes: i64,
+}
+
+/// The parts of an answer that come from other tables: data sources, uses and notes, per analysis.
 #[derive(Default)]
 struct Extras {
     sources: HashMap<String, Vec<String>>,
     uses: HashMap<String, i64>,
+    notes: HashMap<String, i64>,
 }
 
 impl Extras {
@@ -182,6 +198,15 @@ impl Extras {
                 *out.uses.entry(analysis).or_insert(0) += 1;
             }
         }
+        let sql = format!(
+            "SELECT analysis_id, COUNT(*) FROM exploration_notes WHERE org_id = $1 AND analysis_id IN ({list}) \
+             GROUP BY analysis_id"
+        );
+        let mut query = sqlx::query_as::<_, (String, i64)>(sqlx::AssertSqlSafe(sql)).bind(&ctx.org_id);
+        for id in ids {
+            query = query.bind(*id);
+        }
+        out.notes = query.fetch_all(&mut *conn).await?.into_iter().collect();
         Ok(out)
     }
 }
@@ -209,6 +234,21 @@ impl AnalysisSummary {
         let may_query = datasource_ids
             .iter()
             .all(|ds| index.datasource(ds).is_some_and(|held| held.contains(&Permission::DatasourcesQuery)));
+        // A body this server cannot read has no parameters here; opening it says why.
+        let model = saved_analyses::stored(&r.body).ok();
+        let parameters = model.as_ref().map(|m| m.template_parameters()).unwrap_or_default();
+        let exploration = model.as_ref().and_then(|m| m.exploration.as_ref()).map(|e| ExplorationSummary {
+            nodes: e.nodes.len(),
+            steps: e.steps.len(),
+            notes: extras.notes.get(&r.id).copied().unwrap_or(0),
+        });
+        let kind = if r.exploration != 0 {
+            "exploration"
+        } else if parameters.is_empty() {
+            "analysis"
+        } else {
+            "template"
+        };
         Self {
             id: r.id.clone(),
             folder_id: visible_folder(r, index),
@@ -228,8 +268,9 @@ impl AnalysisSummary {
             may_query,
             uses: extras.uses.get(&r.id).copied().unwrap_or(0),
             opened_at: r.opened_at,
-            // A body this server cannot read has no parameters here; opening it says why.
-            parameters: saved_analyses::stored(&r.body).map(|m| m.template_parameters()).unwrap_or_default(),
+            parameters,
+            kind,
+            exploration,
         }
     }
 }
@@ -248,7 +289,7 @@ fn visible_folder(row: &AnalysisRow, index: &AccessIndex) -> Option<String> {
     row.folder_id.clone().filter(|f| index.folder(f).is_some())
 }
 
-fn event<'a>(
+pub(super) fn event<'a>(
     ctx: &'a OrgCtx,
     info: &RequestInfo,
     action: &'a str,
@@ -268,7 +309,7 @@ fn event<'a>(
     }
 }
 
-async fn fetch<'e, E: sqlx::Executor<'e, Database = sqlx::Any>>(
+pub(super) async fn fetch<'e, E: sqlx::Executor<'e, Database = sqlx::Any>>(
     db: E,
     org_id: &str,
     id: &str,
@@ -282,7 +323,7 @@ async fn fetch<'e, E: sqlx::Executor<'e, Database = sqlx::Any>>(
 
 /// The analysis in the path, if the caller sees it (`not_found` otherwise, also inside a
 /// restricted folder without access) and may do `permission` on it.
-async fn load(state: &AppState, ctx: &OrgCtx, id: &str, permission: Permission) -> ApiResult<AnalysisRow> {
+pub(super) async fn load(state: &AppState, ctx: &OrgCtx, id: &str, permission: Permission) -> ApiResult<AnalysisRow> {
     let row = fetch(&state.db, &ctx.org_id, id).await?.ok_or_else(ApiError::not_found)?;
     authz::check_resource(&state.db, ctx, permission, Resource::Analysis(id)).await?;
     Ok(row)
@@ -410,6 +451,64 @@ async fn check_unused(
     Err(in_use(message, visible as i64))
 }
 
+/// The organization's limits for an exploration, `None` for any other analysis. Steps that are new
+/// or changed against `stored` must stay within the step limit and need `datasources:query` on the
+/// exploration's source: whoever reads the exploration runs them later without that right. The
+/// size is checked on the stored text (`explorations::check_size`), the count in the transaction
+/// (`check_exploration_count`).
+async fn check_exploration(
+    state: &AppState,
+    ctx: &OrgCtx,
+    model: &AnalysisModel,
+    stored: Option<&AnalysisModel>,
+) -> ApiResult<Option<crate::explorations::Limits>> {
+    let Some(e) = &model.exploration else { return Ok(None) };
+    let limits = crate::explorations::Limits::load(state, &ctx.org_id).await?;
+    let before = stored.and_then(|s| s.exploration.as_ref());
+    // What the steps run, not only the steps: a step names its node, whose label, key and value
+    // decide which node it expands.
+    let steps_changed = before.is_none_or(|b| b.datasource_id != e.datasource_id || b.step_inputs() != e.step_inputs());
+    if steps_changed && e.steps.len() as u64 > limits.max_exploration_steps {
+        let max = limits.max_exploration_steps;
+        return Err(ApiError::validation(format!("model.exploration.steps takes at most {max} steps"))
+            .with_field("model")
+            .because("exploration.too_many_steps")
+            .param("max", max));
+    }
+    if steps_changed && !e.steps.is_empty() {
+        authz::check_resource(&state.db, ctx, Permission::DatasourcesQuery, Resource::Datasource(&e.datasource_id))
+            .await
+            .map_err(|e| {
+                if e.code == "not_found" { ApiError::forbidden("missing permission datasources:query") } else { e }
+            })?;
+    }
+    Ok(Some(limits))
+}
+
+/// Inside the transaction: the organization keeps fewer explorations outside the trash than its
+/// limit (`except`: the one being saved or restored, which is not counted).
+async fn check_exploration_count(
+    conn: &mut sqlx::AnyConnection,
+    org_id: &str,
+    except: Option<&str>,
+    limits: crate::explorations::Limits,
+) -> ApiResult<()> {
+    let (count,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM analyses WHERE org_id = $1 AND exploration = 1 AND deleted_at IS NULL \
+         AND (CAST($2 AS TEXT) IS NULL OR id <> $2)",
+    )
+    .bind(org_id)
+    .bind(except)
+    .fetch_one(&mut *conn)
+    .await?;
+    if count as u64 >= limits.max_explorations {
+        return Err(conflict(format!("the organization keeps at most {} explorations", limits.max_explorations))
+            .because("exploration.limit")
+            .param("max", limits.max_explorations));
+    }
+    Ok(())
+}
+
 /// How many versions to keep per analysis (0: all): the dashboards' setting, read before the
 /// transaction opens.
 async fn version_retention(state: &AppState) -> ApiResult<i64> {
@@ -475,6 +574,10 @@ pub(super) async fn purge_in_folder(conn: &mut sqlx::AnyConnection, org_id: &str
         "DELETE FROM analysis_sources WHERE org_id = $1 AND analysis_id IN \
          (SELECT id FROM analyses WHERE org_id = $1 AND folder_id = $2)",
         "DELETE FROM analysis_opens WHERE org_id = $1 AND analysis_id IN \
+         (SELECT id FROM analyses WHERE org_id = $1 AND folder_id = $2)",
+        "DELETE FROM exploration_notes WHERE org_id = $1 AND analysis_id IN \
+         (SELECT id FROM analyses WHERE org_id = $1 AND folder_id = $2)",
+        "DELETE FROM exploration_snapshots WHERE org_id = $1 AND analysis_id IN \
          (SELECT id FROM analyses WHERE org_id = $1 AND folder_id = $2)",
     ] {
         sqlx::query(sql).bind(org_id).bind(folder_id).execute(&mut *conn).await?;
@@ -549,6 +652,8 @@ pub struct ListQuery {
     owner_team_id: Option<String>,
     /// `true`: only search templates (an analysis with parameters, its own or a pattern's).
     templates: Option<bool>,
+    /// `true`: only explorations; `false`: no explorations.
+    explorations: Option<bool>,
     #[serde(default)]
     sort: Sort,
     limit: Option<u32>,
@@ -639,6 +744,7 @@ async fn list(
          AND (CAST($14 AS TEXT) IS NULL OR created_by = $14) \
          AND (CAST($15 AS TEXT) IS NULL OR owner_team_id = $15 OR ($15 = 'none' AND owner_team_id IS NULL)) \
          AND (CAST($17 AS BIGINT) = 0 OR body LIKE $18) \
+         AND (CAST($19 AS BIGINT) IS NULL OR exploration = $19) \
          ORDER BY {order} LIMIT $10",
         folders::VISIBILITY_CTE,
         folders::scope_cte(11),
@@ -673,6 +779,7 @@ async fn list(
             .bind(after_opened)
             .bind(templates as i64)
             .bind(TEMPLATE_BODY)
+            .bind(q.explorations.map(i64::from))
             .fetch_all(&mut *conn)
             .await?;
         let more = rows.len() > limit;
@@ -747,6 +854,8 @@ pub struct CountQuery {
     owner_team_id: Option<String>,
     /// `true`: only search templates, as the list counts them.
     templates: Option<bool>,
+    /// `true`: only explorations; `false`: no explorations.
+    explorations: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -807,6 +916,7 @@ async fn counts(
               (SELECT analysis_id FROM analysis_sources WHERE org_id = $1 AND datasource_id = $7)) \
          AND (CAST($8 AS TEXT) IS NULL OR created_by = $8) \
          AND (CAST($9 AS TEXT) IS NULL OR owner_team_id = $9 OR ($9 = 'none' AND owner_team_id IS NULL)) \
+         AND (CAST($11 AS BIGINT) IS NULL OR exploration = $11) \
          {group}",
         folders::VISIBILITY_CTE,
         folders::scope_cte(6),
@@ -824,6 +934,7 @@ async fn counts(
         .bind(q.created_by.as_deref())
         .bind(q.owner_team_id.as_deref())
         .bind(TEMPLATE_BODY)
+        .bind(q.explorations.map(i64::from))
         .fetch_all(&mut *conn)
         .await?;
     let mut total = 0;
@@ -885,17 +996,24 @@ async fn create(
     authorize_place(&state, &ctx, body.folder_id.as_deref()).await?;
     saved_analyses::check_sources(&state.db, &ctx, &model, None).await?;
     saved_analyses::check_fixed_values(&model, crate::datasources::pattern_max_values(&state).await?)?;
+    let limits = check_exploration(&state, &ctx, &model, None).await?;
     let model = with_pattern_texts(&state, &ctx, model).await?;
 
     let id = new_id();
     let text = model_text(&model)?;
+    if let Some(limits) = limits {
+        crate::explorations::check_size(&text, limits.max_exploration_bytes)?;
+    }
     let keep = version_retention(&state).await?;
     let now = state.clock.now_ms();
     let mut tx = crate::db::begin(&state.db).await?;
     lock_place(&mut tx, &ctx.org_id, body.folder_id.as_deref()).await?;
+    if let Some(limits) = limits {
+        check_exploration_count(&mut tx, &ctx.org_id, None, limits).await?;
+    }
     sqlx::query(
         "INSERT INTO analyses (id, org_id, folder_id, title, search_title, body, version, created_by, created_at, \
-         updated_by, updated_at, sort_title) VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $8, $7, $8, $9)",
+         updated_by, updated_at, sort_title, exploration) VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $8, $7, $8, $9, $10)",
     )
     .bind(&id)
     .bind(&ctx.org_id)
@@ -906,10 +1024,14 @@ async fn create(
     .bind(&ctx.user.id)
     .bind(now)
     .bind(collation::key(&model.title))
+    .bind(model.exploration.is_some() as i64)
     .execute(&mut *tx)
     .await?;
     record_version(&mut tx, &ctx, &id, 1, &model, &text, None, keep, now).await?;
-    let summary = json!({ "folderId": body.folder_id, "version": 1 });
+    let mut summary = json!({ "folderId": body.folder_id, "version": 1 });
+    if model.exploration.is_some() {
+        summary["kind"] = json!("exploration");
+    }
     audit::record(&mut tx, &event(&ctx, &info, "analysis.created", &id, summary, now)).await?;
     let row = fetch(&mut *tx, &ctx.org_id, &id).await?.ok_or_else(ApiError::not_found)?;
     let answer = view(&mut tx, &ctx, row).await?;
@@ -945,6 +1067,8 @@ struct NewVersion<'a> {
     model: &'a AnalysisModel,
     folder_id: Option<&'a str>,
     restored_from: Option<i64>,
+    /// The organization's exploration limits, when the new version is an exploration.
+    limits: Option<crate::explorations::Limits>,
 }
 
 async fn save(
@@ -999,8 +1123,9 @@ async fn save(
     saved_analyses::check_filters(&state, &ctx.org_id, &model, Some(&stored)).await?;
     saved_analyses::check_sources(&state.db, &ctx, &model, Some(&stored)).await?;
     saved_analyses::check_fixed_values(&model, crate::datasources::pattern_max_values(&state).await?)?;
+    let limits = check_exploration(&state, &ctx, &model, Some(&stored)).await?;
     let model = with_pattern_texts(&state, &ctx, model).await?;
-    let new = NewVersion { model: &model, folder_id: folder_id.as_deref(), restored_from: None };
+    let new = NewVersion { model: &model, folder_id: folder_id.as_deref(), restored_from: None, limits };
     // Another folder can mean other readers: no answer kept under the old place may stay. Taken
     // before the write, so a client that goes away cannot skip it.
     let _bump =
@@ -1018,12 +1143,22 @@ async fn write_version(
     new: NewVersion<'_>,
 ) -> ApiResult<Analysis> {
     let text = model_text(new.model)?;
+    if let Some(limits) = new.limits {
+        crate::explorations::check_size(&text, limits.max_exploration_bytes)?;
+    }
     let keep = version_retention(state).await?;
     let now = state.clock.now_ms();
     let next = row.version + 1;
     let moved = new.folder_id != row.folder_id.as_deref();
     let mut moved_out = None;
     let mut tx = crate::db::begin(&state.db).await?;
+    // An analysis that becomes an exploration counts against the organization's limit.
+    if let Some(limits) = new.limits
+        && row.exploration == 0
+    {
+        authz::lock_org(&mut tx, &ctx.org_id).await?;
+        check_exploration_count(&mut tx, &ctx.org_id, Some(&row.id), limits).await?;
+    }
     if moved {
         lock_place(&mut tx, &ctx.org_id, new.folder_id).await?;
         moved_out =
@@ -1047,7 +1182,8 @@ async fn write_version(
     }
     let updated = sqlx::query(
         "UPDATE analyses SET title = $1, search_title = $2, folder_id = $3, body = $4, version = $5, updated_by = $6, \
-         updated_at = $7, sort_title = $11 WHERE org_id = $8 AND id = $9 AND version = $10 AND deleted_at IS NULL",
+         updated_at = $7, sort_title = $11, exploration = $12 \
+         WHERE org_id = $8 AND id = $9 AND version = $10 AND deleted_at IS NULL",
     )
     .bind(&new.model.title)
     .bind(new.model.title.to_lowercase())
@@ -1060,6 +1196,7 @@ async fn write_version(
     .bind(&row.id)
     .bind(row.version)
     .bind(collation::key(&new.model.title))
+    .bind(new.model.exploration.is_some() as i64)
     .execute(&mut *tx)
     .await?
     .rows_affected();
@@ -1073,10 +1210,13 @@ async fn write_version(
         return Err(ApiError::version_conflict(json!(pool_view(state, ctx, stored).await?)));
     }
     record_version(&mut tx, ctx, &row.id, next, new.model, &text, new.restored_from, keep, now).await?;
-    let summary = match new.restored_from {
+    let mut summary = match new.restored_from {
         Some(from) => json!({ "version": next, "restoredFrom": from }),
         None => json!({ "version": next, "moved": moved }),
     };
+    if new.model.exploration.is_some() {
+        summary["kind"] = json!("exploration");
+    }
     audit::record(&mut tx, &event(ctx, info, "analysis.updated", &row.id, summary, now)).await?;
     if let Some(summary) = moved_out {
         audit::record(&mut tx, &event(ctx, info, "team_space.moved_out", &row.id, summary, now)).await?;
@@ -1116,7 +1256,8 @@ async fn trash(
     .await?
     .rows_affected();
     if trashed == 1 {
-        audit::record(&mut tx, &event(&ctx, &info, "analysis.deleted", &id, json!({}), now)).await?;
+        let summary = if row.exploration != 0 { json!({ "kind": "exploration" }) } else { json!({}) };
+        audit::record(&mut tx, &event(&ctx, &info, "analysis.deleted", &id, summary, now)).await?;
     }
     crate::db::commit(tx).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -1142,6 +1283,11 @@ async fn restore(
             return Err(conflict("the folder is in the trash; restore the folder first"));
         }
         Err(e) => return Err(e),
+    }
+    // An exploration back from the trash counts against the organization's limit again.
+    if row.exploration != 0 {
+        let limits = crate::explorations::Limits::load(&state, &ctx.org_id).await?;
+        check_exploration_count(&mut tx, &ctx.org_id, Some(&id), limits).await?;
     }
     let restored = sqlx::query(
         "UPDATE analyses SET deleted_at = NULL, trash_batch = NULL \
@@ -1214,6 +1360,8 @@ async fn purge(
         "DELETE FROM analysis_uses WHERE org_id = $1 AND analysis_id = $2",
         "DELETE FROM analysis_sources WHERE org_id = $1 AND analysis_id = $2",
         "DELETE FROM analysis_opens WHERE org_id = $1 AND analysis_id = $2",
+        "DELETE FROM exploration_notes WHERE org_id = $1 AND analysis_id = $2",
+        "DELETE FROM exploration_snapshots WHERE org_id = $1 AND analysis_id = $2",
     ] {
         sqlx::query(sql).bind(&ctx.org_id).bind(&id).execute(&mut *tx).await?;
     }
@@ -1460,8 +1608,10 @@ async fn restore_version(
     saved_analyses::check_filters(&state, &ctx.org_id, &model, Some(&current)).await?;
     saved_analyses::check_sources(&state.db, &ctx, &model, Some(&current)).await?;
     saved_analyses::check_fixed_values(&model, crate::datasources::pattern_max_values(&state).await?)?;
+    let limits = check_exploration(&state, &ctx, &model, Some(&current)).await?;
     let model = with_pattern_texts(&state, &ctx, model).await?;
-    let new = NewVersion { model: &model, folder_id: row.folder_id.as_deref(), restored_from: Some(summary.version) };
+    let new =
+        NewVersion { model: &model, folder_id: row.folder_id.as_deref(), restored_from: Some(summary.version), limits };
     Ok(Json(write_version(&state, &ctx, &info, &row, new).await?))
 }
 

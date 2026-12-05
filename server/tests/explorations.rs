@@ -1,0 +1,843 @@
+//! Explorations through the real router and database (docs/api/explorations.md): saving one as a
+//! saved analysis of its own kind within the organization's limits, the query right for its steps,
+//! running a stored step for readers, notes with their rights and limits, snapshots, the list's
+//! kind filter, the trash and purge, and the audit trail. The graph source points at a closed port;
+//! what reaches the database is covered by the e2e tests against Neo4j.
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::connect_info::MockConnectInfo;
+use axum::http::{Method, Request, StatusCode, header};
+use http_body_util::BodyExt;
+use kalzit::app::{AppState, router};
+use kalzit::clock::{Clock, ManualClock};
+use kalzit::config::Config;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+mod common;
+
+const SETUP_CODE: &str = "test-setup-code-0123456789";
+
+struct TestApp {
+    app: Router,
+    clock: Arc<ManualClock>,
+    state: AppState,
+    _dir: tempfile::TempDir,
+    owner: String,
+    org: String,
+}
+
+struct Reply {
+    status: StatusCode,
+    body: Value,
+}
+
+impl Reply {
+    fn titles(&self) -> Vec<String> {
+        assert_eq!(self.status, StatusCode::OK, "{}", self.body);
+        self.body["items"].as_array().unwrap().iter().map(|i| i["title"].as_str().unwrap().to_string()).collect()
+    }
+}
+
+async fn test_app(db_url: Option<String>) -> TestApp {
+    let dir = common::private_tempdir();
+    let mut config = Config::default();
+    config.paths.data_dir = dir.path().to_path_buf();
+    config.database.url = db_url;
+    let pool = kalzit::db::connect(&config.database_url(), 4).await.unwrap();
+    let clock = Arc::new(ManualClock::new(T0));
+    let state = AppState::new(config, pool, clock.clone(), Some(SETUP_CODE.into())).await.unwrap();
+    let peer: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    let app = router(state.clone()).layer(MockConnectInfo(peer));
+    let mut t = TestApp { app, clock, state, _dir: dir, owner: String::new(), org: String::new() };
+    let setup = t
+        .send(
+            Method::POST,
+            "/api/setup",
+            Some(json!({ "token": SETUP_CODE, "orgName": "Müller & Söhne", "name": "Jörg Müller",
+                         "email": "joerg@example.de", "password": "Grün und sicher 2026" })),
+            None,
+        )
+        .await;
+    assert_eq!(setup.status, StatusCode::OK, "{}", setup.body);
+    t.org = setup.body["orgs"][0]["id"].as_str().unwrap().to_string();
+    let owner_id = setup.body["id"].as_str().unwrap().to_string();
+    t.owner = t.session_for(&owner_id).await;
+    t
+}
+
+impl TestApp {
+    async fn send(&self, method: Method, path: &str, body: Option<Value>, cookie: Option<&str>) -> Reply {
+        let mut req = Request::builder().method(method).uri(path).header(header::HOST, "kalzit.test");
+        if let Some(c) = cookie {
+            req = req.header(header::COOKIE, c);
+        }
+        let req = match body {
+            Some(b) => req.header(header::CONTENT_TYPE, "application/json").body(Body::from(b.to_string())),
+            None => req.body(Body::empty()),
+        }
+        .unwrap();
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        Reply { status, body: serde_json::from_slice(&bytes).unwrap_or(Value::Null) }
+    }
+
+    /// `~` stands for `/api/orgs/<the org>`.
+    fn path(&self, path: &str) -> String {
+        match path.strip_prefix('~') {
+            Some(rest) => format!("/api/orgs/{}{rest}", self.org),
+            None => format!("/api{path}"),
+        }
+    }
+
+    async fn get(&self, path: &str, cookie: &str) -> Reply {
+        self.send(Method::GET, &self.path(path), None, Some(cookie)).await
+    }
+
+    async fn post(&self, path: &str, body: Value, cookie: &str) -> Reply {
+        self.send(Method::POST, &self.path(path), Some(body), Some(cookie)).await
+    }
+
+    async fn put(&self, path: &str, body: Value, cookie: &str) -> Reply {
+        self.send(Method::PUT, &self.path(path), Some(body), Some(cookie)).await
+    }
+
+    async fn delete(&self, path: &str, cookie: &str) -> Reply {
+        self.send(Method::DELETE, &self.path(path), None, Some(cookie)).await
+    }
+
+    async fn session_for(&self, user_id: &str) -> String {
+        let cfg = &self.state.config.sessions;
+        let token = kalzit::auth::session::create(&self.state.db, cfg, self.clock.now_ms(), user_id).await.unwrap();
+        format!("kalzit_session={token}")
+    }
+
+    /// A new user in the organization with `role`, signed in: (user id, cookie).
+    async fn member(&self, name: &str, role: &str) -> (String, String) {
+        let id = uuid::Uuid::now_v7().to_string();
+        sqlx::query("INSERT INTO users (id, email, name, created_at) VALUES ($1, $2, $3, 0)")
+            .bind(&id)
+            .bind(format!("{}@example.de", name.to_lowercase()))
+            .bind(name)
+            .execute(&self.state.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO org_members (org_id, user_id, role, created_at) VALUES ($1, $2, $3, 0)")
+            .bind(&self.org)
+            .bind(&id)
+            .bind(role)
+            .execute(&self.state.db)
+            .await
+            .unwrap();
+        let cookie = self.session_for(&id).await;
+        (id, cookie)
+    }
+
+    async fn folder(&self, name: &str, restricted: bool) -> String {
+        id_of(self.post("~/folders", json!({ "name": name, "restricted": restricted }), &self.owner).await)
+    }
+
+    async fn grant(&self, subject_type: &str, subject: &str, resource_type: &str, resource: &str, level: &str) {
+        let body = json!({ "subjectType": subject_type, "subjectId": subject, "resourceType": resource_type,
+                           "resourceId": resource, "level": level });
+        let r = self.post("~/grants", body, &self.owner).await;
+        assert!(r.status.is_success(), "{}", r.body);
+    }
+
+    /// A Neo4j source that answers nothing (a closed port).
+    async fn graph_source(&self, name: &str) -> String {
+        let r = self
+            .post(
+                "~/datasources",
+                json!({ "name": name, "kind": "neo4j", "settings": { "host": "127.0.0.1", "port": 1 },
+                        "secrets": { "password": "kalzit-test-1" } }),
+                &self.owner,
+            )
+            .await;
+        id_of(r)
+    }
+
+    /// The audit entries about `resource_id`, oldest first.
+    async fn audit(&self, resource_id: &str) -> Vec<Value> {
+        let r = self.get(&format!("~/audit?resourceType=analysis&resourceId={resource_id}"), &self.owner).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+        let mut out = r.body["items"].as_array().unwrap().clone();
+        out.reverse();
+        out
+    }
+
+    async fn actions(&self, resource_id: &str) -> Vec<String> {
+        self.audit(resource_id).await.iter().map(|e| e["action"].as_str().unwrap().to_string()).collect()
+    }
+
+    /// Sets a server setting as the server admin.
+    async fn setting(&self, key: &str, value: Value) {
+        let path = format!("/api/admin/settings/{key}");
+        let all = self.send(Method::GET, "/api/admin/settings", None, Some(&self.owner)).await;
+        let version = all.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["key"] == key)
+            .map(|s| s["version"].as_i64().unwrap())
+            .unwrap();
+        let r = self
+            .send(Method::PATCH, &path, Some(json!({ "value": value, "version": version })), Some(&self.owner))
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{key}: {}", r.body);
+    }
+}
+
+const T0: i64 = 1_800_000_000_000;
+const DAY: i64 = 24 * 3_600_000;
+
+fn id_of(r: Reply) -> String {
+    assert!(r.status.is_success(), "{}", r.body);
+    r.body["id"].as_str().unwrap().to_string()
+}
+
+/// An exploration of `source`: a query, two nodes found by `kundennr` and by the internal id, one
+/// step, a position and a pin.
+fn model(title: &str, source: &str) -> Value {
+    json!({
+        "schemaVersion": 1,
+        "title": title,
+        "targets": [{ "refId": "A", "datasourceId": source,
+                      "query": { "cypher": "MATCH (k:Kunde)-[r:KAUFT]->(p) RETURN k, r, p LIMIT 500" } }],
+        "visualization": { "type": "network", "options": {} },
+        "exploration": {
+            "datasourceId": source,
+            "keys": { "Kunde": "kundennr", "Lieferant": null },
+            "nodes": [
+                { "id": "4:a:1", "label": "Kunde", "value": "K-1003", "caption": "Anna Weber" },
+                { "id": "4:a:9", "label": "Lieferant", "caption": "Südvertrieb KG" }
+            ],
+            "steps": [{ "node": "4:a:1", "limit": 25, "types": ["KAUFT"], "direction": "out" }],
+            "view": { "positions": [{ "id": "4:a:1", "x": 10.0, "y": -4.5 }], "pinned": ["4:a:1"] }
+        }
+    })
+}
+
+fn plain(title: &str, source: &str) -> Value {
+    let mut m = model(title, source);
+    m.as_object_mut().unwrap().remove("exploration");
+    m
+}
+
+fn note(text: &str) -> Value {
+    json!({ "node": { "label": "Kunde", "key": "kundennr", "value": "K-1003", "caption": "Anna Weber" }, "text": text })
+}
+
+/// Every flow runs on SQLite, and on PostgreSQL when `KALZIT_TEST_POSTGRES_URL` is set.
+macro_rules! on_both_databases {
+    ($($flow:ident,)*) => {
+        mod sqlite {
+            use super::*;
+            $(
+                #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+                async fn $flow() {
+                    super::$flow(test_app(None).await).await
+                }
+            )*
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn postgres_flows() {
+            let Some(base) = common::postgres_url("PostgreSQL flows") else { return };
+            $(
+                let schema = common::postgres_schema(&base).await;
+                let url = schema.url.clone();
+                $flow(test_app(Some(url)).await).await;
+                schema.drop_now().await;
+            )*
+        }
+    };
+}
+
+on_both_databases! {
+    explorations_are_a_kind_of_saved_analysis,
+    explorations_are_checked_and_bounded,
+    steps_need_the_query_right_to_be_saved,
+    readers_run_stored_steps,
+    notes_follow_the_exploration,
+    snapshots_need_the_share_right,
+    purge_takes_notes_and_snapshots,
+    every_route_checks_the_role,
+    hidden_explorations_stay_hidden,
+    other_organizations_reach_nothing,
+    snapshots_are_deleted_by_their_maker,
+    snapshots_per_exploration_are_bounded,
+    notes_come_along_with_a_copy,
+}
+
+async fn explorations_are_a_kind_of_saved_analysis(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let created = t.post("~/analyses", json!({ "model": model("Käufe im Frühjahr", &source) }), &t.owner).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["kind"], "exploration");
+    assert_eq!(created.body["exploration"], json!({ "nodes": 2, "steps": 1, "notes": 0 }));
+    assert_eq!(created.body["model"]["exploration"]["view"]["pinned"], json!(["4:a:1"]));
+    let id = created.body["id"].as_str().unwrap().to_string();
+    // An analysis of the same source stays an analysis; the filter tells them apart.
+    let other = t.post("~/analyses", json!({ "model": plain("Nur Abfrage", &source) }), &t.owner).await;
+    assert_eq!(other.body["kind"], "analysis", "{}", other.body);
+    assert_eq!(other.body["exploration"], Value::Null);
+    assert_eq!(t.get("~/analyses?explorations=true", &t.owner).await.titles(), ["Käufe im Frühjahr"]);
+    assert_eq!(t.get("~/analyses?explorations=false", &t.owner).await.titles(), ["Nur Abfrage"]);
+    let counts = t.get("~/analyses/counts?explorations=true", &t.owner).await;
+    assert_eq!(counts.body["total"], 1, "{}", counts.body);
+    // Saving and the trash work as for analyses; the audit says which kind it was.
+    let mut changed = model("Käufe im Frühjahr", &source);
+    changed["exploration"]["view"]["selected"] = json!(["4:a:9"]);
+    let saved = t.put(&format!("~/analyses/{id}"), json!({ "model": changed, "version": 1 }), &t.owner).await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    assert_eq!(saved.body["model"]["exploration"]["view"]["selected"], json!(["4:a:9"]));
+    assert_eq!(t.delete(&format!("~/analyses/{id}"), &t.owner).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(t.actions(&id).await, ["analysis.created", "analysis.updated", "analysis.deleted"]);
+    assert!(t.audit(&id).await.iter().all(|e| e["summary"]["kind"] == "exploration"));
+    // The limits are told to every member.
+    let limits = t.get("~/graph/limits", &t.owner).await;
+    assert_eq!(limits.body["maxExplorations"], 2000, "{}", limits.body);
+    assert_eq!(limits.body["maxExplorationSteps"], 50);
+    assert_eq!(limits.body["maxExplorationBytes"], 2_000_000);
+    assert_eq!(limits.body["maxNotes"], 500);
+    assert_eq!(limits.body["maxNoteChars"], 2000);
+}
+
+async fn explorations_are_checked_and_bounded(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    // A node the view names must be listed with its key; the steps' source is one of the queries'.
+    let mut bad = model("Kaputt", &source);
+    bad["exploration"]["view"]["selected"] = json!(["4:a:404"]);
+    let r = t.post("~/analyses", json!({ "model": bad }), &t.owner).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert!(r.body["error"]["message"].as_str().unwrap().contains("view.selected"), "{}", r.body);
+    let mut bad = model("Kaputt", &source);
+    bad["exploration"]["datasourceId"] = json!("0190d1f2-0000-7000-8000-000000000001");
+    assert_eq!(t.post("~/analyses", json!({ "model": bad }), &t.owner).await.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let mut bad = model("Kaputt", &source);
+    bad["visualization"] = json!({ "type": "table" });
+    assert_eq!(t.post("~/analyses", json!({ "model": bad }), &t.owner).await.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Steps per exploration: the organization's limit.
+    t.setting("graph.max_exploration_steps", json!(2)).await;
+    let mut long = model("Lang", &source);
+    long["exploration"]["steps"] = json!(vec![json!({ "node": "4:a:1", "limit": 5 }); 3]);
+    let r = t.post("~/analyses", json!({ "model": long }), &t.owner).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "exploration.too_many_steps", "{}", r.body);
+    // The size of the stored text.
+    t.setting("graph.max_exploration_bytes", json!(10_000)).await;
+    let mut big = model("Groß", &source);
+    let nodes: Vec<Value> = (0..200)
+        .map(|i| {
+            json!({ "id": format!("4:a:{i:04}"), "label": "Kunde", "value": format!("K-{i:06}"),
+                    "caption": "Kundin mit einem langen Namen" })
+        })
+        .collect();
+    big["exploration"]["nodes"] = json!(nodes);
+    big["exploration"]["steps"] = json!([]);
+    big["exploration"]["view"] = json!({});
+    let r = t.post("~/analyses", json!({ "model": big }), &t.owner).await;
+    assert_eq!(r.body["error"]["reason"], "exploration.too_large", "{}", r.body);
+    // Explorations per organization, counted outside the trash; one back from the trash counts.
+    t.setting("graph.max_explorations", json!(1)).await;
+    let first = id_of(t.post("~/analyses", json!({ "model": model("Eins", &source) }), &t.owner).await);
+    let r = t.post("~/analyses", json!({ "model": model("Zwei", &source) }), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "exploration.limit");
+    // Analyses are not counted.
+    assert_eq!(
+        t.post("~/analyses", json!({ "model": plain("Abfrage", &source) }), &t.owner).await.status,
+        StatusCode::CREATED
+    );
+    assert_eq!(t.delete(&format!("~/analyses/{first}"), &t.owner).await.status, StatusCode::NO_CONTENT);
+    id_of(t.post("~/analyses", json!({ "model": model("Zwei", &source) }), &t.owner).await);
+    let r = t.post(&format!("~/analyses/{first}/restore"), json!({}), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "exploration.limit");
+}
+
+async fn steps_need_the_query_right_to_be_saved(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let folder = t.folder("Vertrieb", false).await;
+    let id =
+        id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source), "folderId": folder }), &t.owner).await);
+    // A viewer with an edit grant on the folder writes explorations there but may not query.
+    let (vera_id, vera) = t.member("Vera", "viewer").await;
+    let grant = json!({ "subjectType": "user", "subjectId": vera_id, "resourceType": "folder",
+                        "resourceId": folder, "level": "edit" });
+    assert!(t.post("~/grants", grant, &t.owner).await.status.is_success());
+    // What leaves the query and the steps alone saves: the name, the view.
+    let mut renamed = model("Käufe, umbenannt", &source);
+    renamed["exploration"]["view"]["selected"] = json!(["4:a:9"]);
+    let r = t.put(&format!("~/analyses/{id}"), json!({ "model": renamed, "version": 1 }), &vera).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    // A new step needs datasources:query on the source: whoever reads the exploration runs it.
+    let mut more = model("Käufe", &source);
+    more["exploration"]["steps"] = json!([{ "node": "4:a:1", "limit": 5 }, { "node": "4:a:9", "limit": 5 }]);
+    let r = t.put(&format!("~/analyses/{id}"), json!({ "model": more.clone(), "version": 2 }), &vera).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    // So does a step that expands another node with the same step: another key value, another
+    // key, another label, or another internal id where the label has no key.
+    let mut retargets = Vec::new();
+    let mut value = model("Käufe", &source);
+    value["exploration"]["nodes"][0]["value"] = json!("K-9999");
+    retargets.push(value);
+    let mut key = model("Käufe", &source);
+    key["exploration"]["keys"]["Kunde"] = json!("email");
+    key["exploration"]["nodes"][0]["value"] = json!("anna@example.org");
+    retargets.push(key);
+    let mut label = model("Käufe", &source);
+    label["exploration"]["keys"]["Partner"] = json!("kundennr");
+    label["exploration"]["nodes"][0]["label"] = json!("Partner");
+    retargets.push(label);
+    let mut by_id = model("Käufe", &source);
+    by_id["exploration"]["steps"][0]["node"] = json!("4:a:9");
+    retargets.push(by_id);
+    for retarget in retargets {
+        let r = t.put(&format!("~/analyses/{id}"), json!({ "model": retarget.clone(), "version": 2 }), &vera).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{retarget}: {}", r.body);
+    }
+    // The same node under another id (found again after a reload) still runs the same step.
+    let mut moved = model("Käufe, umbenannt", &source);
+    moved["exploration"]["nodes"][0]["id"] = json!("4:b:1");
+    moved["exploration"]["steps"][0]["node"] = json!("4:b:1");
+    moved["exploration"]["view"] = json!({ "pinned": ["4:b:1"] });
+    let r = t.put(&format!("~/analyses/{id}"), json!({ "model": moved, "version": 2 }), &vera).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let more_version = 3;
+    // A query grant on the source is enough.
+    t.grant("user", &vera_id, "datasource", &source, "query").await;
+    let r = t.put(&format!("~/analyses/{id}"), json!({ "model": more, "version": more_version }), &vera).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+}
+
+async fn readers_run_stored_steps(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let (_, viewer) = t.member("Vera", "viewer").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    let body = json!({ "timeRange": { "from": T0 - DAY, "to": T0 } });
+    let step = format!("~/analyses/{id}/exploration/steps/0");
+    // The viewer may not query the source, yet runs the stored step; the closed port answers an
+    // error, whose source text only who may read or query the source sees.
+    let r = t.post(&step, body.clone(), &viewer).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["node"], Value::Null);
+    assert!(r.body["outcome"]["error"].is_object(), "{}", r.body);
+    let owner = t.post(&step, body.clone(), &t.owner).await;
+    assert_eq!(owner.status, StatusCode::OK, "{}", owner.body);
+    assert!(owner.body["outcome"]["error"].is_object(), "{}", owner.body);
+    // Only stored steps: an index past the end is unknown, and the body takes no query.
+    assert_eq!(
+        t.post(&format!("~/analyses/{id}/exploration/steps/1"), body.clone(), &viewer).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        t.post(&format!("~/analyses/{id}/exploration/steps/x"), body.clone(), &viewer).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let free = json!({ "timeRange": { "from": T0 - DAY, "to": T0 }, "query": "MATCH (n) DETACH DELETE n" });
+    assert_eq!(t.post(&step, free, &viewer).await.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // A member who may not read the exploration does not learn that it exists.
+    let folder = t.folder("Geheim", true).await;
+    let hidden =
+        id_of(t.post("~/analyses", json!({ "model": model("Geheim", &source), "folderId": folder }), &t.owner).await);
+    let r = t.post(&format!("~/analyses/{hidden}/exploration/steps/0"), body.clone(), &viewer).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    // A plain analysis has no steps; one in the trash runs nothing.
+    let other = id_of(t.post("~/analyses", json!({ "model": plain("Nur Abfrage", &source) }), &t.owner).await);
+    let r = t.post(&format!("~/analyses/{other}/exploration/steps/0"), body.clone(), &t.owner).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.delete(&format!("~/analyses/{id}"), &t.owner).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(t.post(&step, body, &t.owner).await.status, StatusCode::NOT_FOUND);
+}
+
+async fn notes_follow_the_exploration(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let (_, viewer) = t.member("Vera", "viewer").await;
+    let (_, editor) = t.member("Erika", "editor").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    let notes = format!("~/analyses/{id}/notes");
+    // Writing needs analyses:write; reading, analyses:read.
+    assert_eq!(t.post(&notes, note("Von Vera"), &viewer).await.status, StatusCode::FORBIDDEN);
+    let created = t.post(&notes, note("Hat zweimal nach Support gefragt.\nVor dem Gespräch prüfen."), &editor).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["authorName"], "Erika");
+    assert_eq!(created.body["node"]["value"], "K-1003");
+    assert_eq!(created.body["updatedAt"], Value::Null);
+    let note_id = created.body["id"].as_str().unwrap().to_string();
+    let listed = t.get(&notes, &viewer).await;
+    assert_eq!(listed.status, StatusCode::OK, "{}", listed.body);
+    assert_eq!(listed.body["items"].as_array().unwrap().len(), 1);
+    assert_eq!(t.get(&format!("~/analyses/{id}"), &viewer).await.body["exploration"]["notes"], 1);
+    // A node is named by its key value: text, a number or true or false.
+    let mut odd = note("Datum als Schlüssel");
+    odd["node"]["value"] = json!({ "$type": "date", "value": "2026-01-01" });
+    assert_eq!(t.post(&notes, odd, &editor).await.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Only the author changes a note, with the version check.
+    let one = format!("{notes}/{note_id}");
+    let r = t.put(&one, json!({ "text": "Von Jörg", "version": 1 }), &t.owner).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    let r = t.put(&one, json!({ "text": "Geprüft am 3. Dez.", "version": 1 }), &editor).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["version"], 2);
+    assert!(r.body["updatedAt"].is_i64());
+    let r = t.put(&one, json!({ "text": "Alter Stand", "version": 1 }), &editor).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert_eq!(r.body["current"]["text"], "Geprüft am 3. Dez.");
+    // Length and count limits.
+    t.setting("graph.max_note_chars", json!(10)).await;
+    let r = t.post(&notes, note("Viel zu lang für zehn"), &editor).await;
+    assert_eq!(r.body["error"]["reason"], "exploration.note_too_long", "{}", r.body);
+    let r = t.post(&notes, note("   "), &editor).await;
+    assert_eq!(r.body["error"]["reason"], "exploration.note_empty", "{}", r.body);
+    t.setting("graph.max_notes", json!(1)).await;
+    let r = t.post(&notes, note("Zwei"), &editor).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "exploration.notes_limit");
+    // Deleting: everyone who edits the exploration; not the viewer.
+    assert_eq!(t.delete(&one, &viewer).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.delete(&one, &t.owner).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(t.delete(&one, &t.owner).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        t.actions(&id).await,
+        ["analysis.created", "exploration.note_created", "exploration.note_updated", "exploration.note_deleted"]
+    );
+    let updated = t.audit(&id).await.into_iter().find(|e| e["action"] == "exploration.note_updated").unwrap();
+    assert_eq!(updated["summary"], json!({ "noteId": note_id, "version": 2 }), "{updated}");
+    let entries = serde_json::to_string(&t.audit(&id).await).unwrap();
+    assert!(!entries.contains("Geprüft") && !entries.contains("Support"), "the audit holds no note text");
+    // In the trash, notes can be read and not written.
+    t.setting("graph.max_notes", json!(500)).await;
+    t.setting("graph.max_note_chars", json!(2000)).await;
+    assert_eq!(t.post(&notes, note("Bleibt"), &editor).await.status, StatusCode::CREATED);
+    assert_eq!(t.delete(&format!("~/analyses/{id}"), &t.owner).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(t.get(&notes, &t.owner).await.body["items"].as_array().unwrap().len(), 1);
+    assert_eq!(t.post(&notes, note("Nach dem Löschen"), &t.owner).await.status, StatusCode::NOT_FOUND);
+}
+
+async fn snapshots_need_the_share_right(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let (_, viewer) = t.member("Vera", "viewer").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    let path = format!("~/analyses/{id}/snapshots");
+    let body = json!({ "title": "Käufe, 30. Nov", "timeRange": { "from": T0 - DAY, "to": T0 }, "notes": true });
+    assert_eq!(t.post(&path, body.clone(), &viewer).await.status, StatusCode::FORBIDDEN);
+    // The closed port loads nothing, so there is nothing to keep.
+    let r = t.post(&path, body, &t.owner).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "exploration.snapshot_failed");
+    let listed = t.get(&path, &viewer).await;
+    assert_eq!(listed.status, StatusCode::OK, "{}", listed.body);
+    assert_eq!(listed.body["items"], json!([]));
+    // A snapshot as one is stored: readers read it, may not delete it, and it expires.
+    sqlx::query(
+        "INSERT INTO exploration_snapshots (id, org_id, analysis_id, title, created_by, created_at, expires_at, \
+         graph, view, notes, size_bytes) VALUES ('s1', $1, $2, 'Stand', NULL, $3, $4, $5, '{}', NULL, 10)",
+    )
+    .bind(&t.org)
+    .bind(&id)
+    .bind(T0)
+    .bind(T0 + DAY)
+    .bind(r#"{"nodes":[],"edges":[],"schema":{"labels":[],"edgeTypes":[],"propertyKeys":{}}}"#)
+    .execute(&t.state.db)
+    .await
+    .unwrap();
+    let one = t.get(&format!("{path}/s1"), &viewer).await;
+    assert_eq!(one.status, StatusCode::OK, "{}", one.body);
+    assert_eq!(one.body["graph"]["nodes"], json!([]));
+    assert_eq!(one.body["mayDelete"], false);
+    assert_eq!(t.get(&path, &viewer).await.body["items"].as_array().unwrap().len(), 1);
+    assert_eq!(t.delete(&format!("{path}/s1"), &viewer).await.status, StatusCode::FORBIDDEN);
+    // Snapshots of explorations count against the organization's caps with the dashboards':
+    // a full organization is refused before the source is asked.
+    t.setting("sharing.snapshots_per_org", json!(1)).await;
+    let r = t.post(&path, body_again(), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "sharing.too_many_snapshots", "{}", r.body);
+    t.setting("sharing.snapshots_per_org", json!(500)).await;
+    // The bytes count too: the stored one takes 2 MB of an organization's 1 MB.
+    sqlx::query("UPDATE exploration_snapshots SET size_bytes = 2097152 WHERE id = 's1'")
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    t.setting("sharing.snapshot_bytes_per_org", json!(1_048_576)).await;
+    let r = t.post(&path, body_again(), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "sharing.snapshot_storage_full", "{}", r.body);
+    t.setting("sharing.snapshot_bytes_per_org", json!(1_073_741_824)).await;
+    t.clock.advance_ms(2 * DAY);
+    assert_eq!(t.get(&format!("{path}/s1"), &viewer).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.get(&path, &viewer).await.body["items"], json!([]));
+}
+
+fn body_again() -> Value {
+    json!({ "title": "Käufe, 1. Dez", "timeRange": { "from": T0 - DAY, "to": T0 } })
+}
+
+/// Fifty unexpired snapshots are all one exploration keeps, counted before the source is asked.
+async fn snapshots_per_exploration_are_bounded(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    for i in 0..50 {
+        stored_snapshot(&t, &format!("s{i}"), &id, None).await;
+    }
+    let r = t.post(&format!("~/analyses/{id}/snapshots"), body_again(), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "exploration.snapshots_limit", "{}", r.body);
+}
+
+async fn purge_takes_notes_and_snapshots(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    assert_eq!(
+        t.post(&format!("~/analyses/{id}/notes"), note("Weg damit"), &t.owner).await.status,
+        StatusCode::CREATED
+    );
+    assert_eq!(t.delete(&format!("~/analyses/{id}"), &t.owner).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(t.delete(&format!("~/analyses/{id}/purge"), &t.owner).await.status, StatusCode::NO_CONTENT);
+    let (left,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM exploration_notes WHERE analysis_id = $1")
+        .bind(&id)
+        .fetch_one(&t.state.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+}
+
+/// One stored snapshot of `analysis` made by `maker` (the closed port makes none through the route).
+async fn stored_snapshot(t: &TestApp, id: &str, analysis: &str, maker: Option<&str>) {
+    sqlx::query(
+        "INSERT INTO exploration_snapshots (id, org_id, analysis_id, title, created_by, created_at, expires_at, \
+         graph, view, notes, size_bytes) VALUES ($1, $2, $3, 'Stand', $4, $5, $6, $7, '{}', NULL, 10)",
+    )
+    .bind(id)
+    .bind(&t.org)
+    .bind(analysis)
+    .bind(maker)
+    .bind(T0)
+    .bind(T0 + DAY)
+    .bind(r#"{"nodes":[],"edges":[],"schema":{"labels":[],"edgeTypes":[],"propertyKeys":{}}}"#)
+    .execute(&t.state.db)
+    .await
+    .unwrap();
+}
+
+/// Viewers read, run and look; editors and admins also save, write notes and make snapshots
+/// (board Graph084, frame 22). Every route answers for the role, not only the list.
+async fn every_route_checks_the_role(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let (_, viewer) = t.member("Vera", "viewer").await;
+    let (_, editor) = t.member("Erika", "editor").await;
+    let (_, admin) = t.member("Adam", "admin").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    let range = json!({ "from": T0 - DAY, "to": T0 });
+    let snapshot = json!({ "title": "Stand", "timeRange": range });
+    let step = json!({ "timeRange": range });
+    // A viewer opens it, runs its stored steps and reads its notes and snapshots.
+    assert_eq!(t.get(&format!("~/analyses/{id}"), &viewer).await.status, StatusCode::OK);
+    let r = t.post(&format!("~/analyses/{id}/exploration/steps/0"), step.clone(), &viewer).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(t.get(&format!("~/analyses/{id}/notes"), &viewer).await.status, StatusCode::OK);
+    assert_eq!(t.get(&format!("~/analyses/{id}/snapshots"), &viewer).await.status, StatusCode::OK);
+    // ...and changes nothing: no new exploration, no save, no note, no snapshot, no delete.
+    let r = t.post("~/analyses", json!({ "model": model("Von Vera", &source) }), &viewer).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    let body = json!({ "model": model("Von Vera", &source), "version": 1 });
+    let r = t.put(&format!("~/analyses/{id}"), body, &viewer).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    let r = t.post(&format!("~/analyses/{id}/notes"), note("Vera"), &viewer).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    let r = t.post(&format!("~/analyses/{id}/snapshots"), snapshot.clone(), &viewer).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    assert_eq!(t.delete(&format!("~/analyses/{id}"), &viewer).await.status, StatusCode::FORBIDDEN);
+    // Editors and admins save explorations with steps, write notes and reach the snapshot itself
+    // (which the closed port leaves empty).
+    for (name, cookie) in [("Erika", &editor), ("Adam", &admin)] {
+        let created = t.post("~/analyses", json!({ "model": model(name, &source) }), cookie).await;
+        assert_eq!(created.status, StatusCode::CREATED, "{name}: {}", created.body);
+        let own = created.body["id"].as_str().unwrap().to_string();
+        let mut changed = model(name, &source);
+        changed["exploration"]["steps"] = json!([{ "node": "4:a:9", "limit": 10 }]);
+        let r = t.put(&format!("~/analyses/{own}"), json!({ "model": changed, "version": 1 }), cookie).await;
+        assert_eq!(r.status, StatusCode::OK, "{name}: {}", r.body);
+        let r = t.post(&format!("~/analyses/{id}/notes"), note(name), cookie).await;
+        assert_eq!(r.status, StatusCode::CREATED, "{name}: {}", r.body);
+        let r = t.post(&format!("~/analyses/{id}/snapshots"), snapshot.clone(), cookie).await;
+        assert_eq!(r.body["error"]["reason"], "exploration.snapshot_failed", "{name}: {}", r.body);
+        assert_eq!(t.delete(&format!("~/analyses/{own}"), cookie).await.status, StatusCode::NO_CONTENT);
+    }
+    // An admin deletes an editor's note, and may not change it; a viewer does neither.
+    let notes = t.get(&format!("~/analyses/{id}/notes"), &viewer).await;
+    let erika = notes.body["items"].as_array().unwrap().iter().find(|n| n["text"] == "Erika").unwrap().clone();
+    let one = format!("~/analyses/{id}/notes/{}", erika["id"].as_str().unwrap());
+    let r = t.put(&one, json!({ "text": "Adam", "version": 1 }), &admin).await;
+    assert_eq!(r.body["error"]["reason"], "exploration.note_author", "{}", r.body);
+    assert_eq!(t.put(&one, json!({ "text": "Vera", "version": 1 }), &viewer).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.delete(&one, &viewer).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.delete(&one, &admin).await.status, StatusCode::NO_CONTENT);
+}
+
+/// Someone who may not read the exploration learns nothing about it on any route, and a note or
+/// snapshot is only reached through the exploration it belongs to.
+async fn hidden_explorations_stay_hidden(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let (vera_id, viewer) = t.member("Vera", "viewer").await;
+    let (_, editor) = t.member("Erika", "editor").await;
+    let folder = t.folder("Geheim", true).await;
+    let hidden =
+        id_of(t.post("~/analyses", json!({ "model": model("Geheim", &source), "folderId": folder }), &t.owner).await);
+    let open = id_of(t.post("~/analyses", json!({ "model": model("Offen", &source) }), &t.owner).await);
+    let note_id = id_of(t.post(&format!("~/analyses/{hidden}/notes"), note("Geheim"), &t.owner).await);
+    stored_snapshot(&t, "s1", &hidden, None).await;
+    let range = json!({ "from": T0 - DAY, "to": T0 });
+    for cookie in [&viewer, &editor] {
+        let base = format!("~/analyses/{hidden}");
+        assert_eq!(t.get(&base, cookie).await.status, StatusCode::NOT_FOUND);
+        let step = t.post(&format!("{base}/exploration/steps/0"), json!({ "timeRange": range }), cookie).await;
+        assert_eq!(step.status, StatusCode::NOT_FOUND);
+        assert_eq!(t.get(&format!("{base}/notes"), cookie).await.status, StatusCode::NOT_FOUND);
+        assert_eq!(t.post(&format!("{base}/notes"), note("x"), cookie).await.status, StatusCode::NOT_FOUND);
+        let r = t.put(&format!("{base}/notes/{note_id}"), json!({ "text": "x", "version": 1 }), cookie).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND);
+        assert_eq!(t.delete(&format!("{base}/notes/{note_id}"), cookie).await.status, StatusCode::NOT_FOUND);
+        assert_eq!(t.get(&format!("{base}/snapshots"), cookie).await.status, StatusCode::NOT_FOUND);
+        let r = t.post(&format!("{base}/snapshots"), json!({ "title": "x", "timeRange": range }), cookie).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND);
+        assert_eq!(t.get(&format!("{base}/snapshots/s1"), cookie).await.status, StatusCode::NOT_FOUND);
+        assert_eq!(t.delete(&format!("{base}/snapshots/s1"), cookie).await.status, StatusCode::NOT_FOUND);
+        // Through an exploration they may read, the other one's note and snapshot are unknown.
+        let r =
+            t.put(&format!("~/analyses/{open}/notes/{note_id}"), json!({ "text": "x", "version": 1 }), &editor).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND);
+        let r = t.delete(&format!("~/analyses/{open}/notes/{note_id}"), &editor).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND);
+        assert_eq!(t.get(&format!("~/analyses/{open}/snapshots/s1"), cookie).await.status, StatusCode::NOT_FOUND);
+    }
+    // A view grant on the folder lets the viewer open it and run its steps, without any right on
+    // the data source: the steps run as stored queries.
+    t.grant("user", &vera_id, "folder", &folder, "view").await;
+    let r = t.post(&format!("~/analyses/{hidden}/exploration/steps/0"), json!({ "timeRange": range }), &viewer).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let notes = t.get(&format!("~/analyses/{hidden}/notes"), &viewer).await;
+    assert_eq!(notes.body["items"].as_array().unwrap().len(), 1, "{}", notes.body);
+    assert_eq!(t.get(&format!("~/analyses/{hidden}/snapshots/s1"), &viewer).await.status, StatusCode::OK);
+}
+
+/// A member of another organization reaches nothing of this one's explorations, through their own
+/// organization's routes or this one's.
+async fn other_organizations_reach_nothing(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    let note_id = id_of(t.post(&format!("~/analyses/{id}/notes"), note("Intern"), &t.owner).await);
+    stored_snapshot(&t, "s1", &id, None).await;
+    let (stranger_id, stranger) = t.member("Fremd", "editor").await;
+    let body = json!({ "name": "Andere GmbH", "ownerUserId": stranger_id });
+    let other = id_of(t.post("/admin/orgs", body, &t.owner).await);
+    sqlx::query("DELETE FROM org_members WHERE org_id = $1 AND user_id = $2")
+        .bind(&t.org)
+        .bind(&stranger_id)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    let range = json!({ "from": T0 - DAY, "to": T0 });
+    let refused = |s: StatusCode| s == StatusCode::NOT_FOUND || s == StatusCode::FORBIDDEN;
+    for base in [format!("/orgs/{other}/analyses/{id}"), format!("~/analyses/{id}")] {
+        let r = t.post(&format!("{base}/exploration/steps/0"), json!({ "timeRange": range }), &stranger).await;
+        assert!(refused(r.status), "{base}: {}", r.status);
+        assert!(refused(t.get(&format!("{base}/notes"), &stranger).await.status), "{base}");
+        assert!(refused(t.post(&format!("{base}/notes"), note("x"), &stranger).await.status), "{base}");
+        let r = t.put(&format!("{base}/notes/{note_id}"), json!({ "text": "x", "version": 1 }), &stranger).await;
+        assert!(refused(r.status), "{base}");
+        assert!(refused(t.delete(&format!("{base}/notes/{note_id}"), &stranger).await.status), "{base}");
+        assert!(refused(t.get(&format!("{base}/snapshots"), &stranger).await.status), "{base}");
+        assert!(refused(t.get(&format!("{base}/snapshots/s1"), &stranger).await.status), "{base}");
+        assert!(refused(t.delete(&format!("{base}/snapshots/s1"), &stranger).await.status), "{base}");
+        let r = t.post(&format!("{base}/snapshots"), json!({ "title": "x", "timeRange": range }), &stranger).await;
+        assert!(refused(r.status), "{base}");
+    }
+    // An exploration there may not name this organization's data source for its steps.
+    let mut theirs = model("Klau", &source);
+    theirs["targets"] = json!([]);
+    let r = t.post(&format!("/orgs/{other}/analyses"), json!({ "model": theirs }), &stranger).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    // Nothing changed here.
+    let notes = t.get(&format!("~/analyses/{id}/notes"), &t.owner).await;
+    assert_eq!(notes.body["items"].as_array().unwrap().len(), 1);
+    let snapshots = t.get(&format!("~/analyses/{id}/snapshots"), &t.owner).await;
+    assert_eq!(snapshots.body["items"].as_array().unwrap().len(), 1);
+}
+
+/// The maker of a snapshot deletes it without the share right; others need it. Both are audited.
+async fn snapshots_are_deleted_by_their_maker(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let (vera_id, viewer) = t.member("Vera", "viewer").await;
+    let (_, editor) = t.member("Erika", "editor").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    stored_snapshot(&t, "von-vera", &id, Some(&vera_id)).await;
+    stored_snapshot(&t, "von-joerg", &id, None).await;
+    let path = format!("~/analyses/{id}/snapshots");
+    let listed = t.get(&path, &viewer).await;
+    let may: Vec<(String, bool)> = listed.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["id"].as_str().unwrap().to_string(), s["mayDelete"].as_bool().unwrap()))
+        .collect();
+    assert!(may.contains(&("von-vera".into(), true)) && may.contains(&("von-joerg".into(), false)), "{may:?}");
+    assert_eq!(t.delete(&format!("{path}/von-joerg"), &viewer).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.delete(&format!("{path}/von-vera"), &viewer).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(t.delete(&format!("{path}/von-joerg"), &editor).await.status, StatusCode::NO_CONTENT);
+    let deleted = ["analysis.created", "exploration.snapshot_deleted", "exploration.snapshot_deleted"];
+    assert_eq!(t.actions(&id).await, deleted);
+}
+
+/// "Speichern als…" takes the notes along when asked: copied with their authors and times, within
+/// the limit, for whoever may write the copy and read the original.
+async fn notes_come_along_with_a_copy(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let (_, editor) = t.member("Erika", "editor").await;
+    let (_, viewer) = t.member("Vera", "viewer").await;
+    let original = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    let written = t.post(&format!("~/analyses/{original}/notes"), note("Von Jörg"), &t.owner).await;
+    assert_eq!(written.status, StatusCode::CREATED, "{}", written.body);
+    let copy = id_of(t.post("~/analyses", json!({ "model": model("Käufe, Kopie", &source) }), &editor).await);
+    let path = format!("~/analyses/{copy}/notes/copy");
+    assert_eq!(t.post(&path, json!({ "from": original }), &viewer).await.status, StatusCode::FORBIDDEN);
+    let r = t.post(&path, json!({ "from": original }), &editor).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let items = r.body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["authorName"], "Jörg Müller");
+    assert_eq!(items[0]["createdAt"], written.body["createdAt"]);
+    assert_ne!(items[0]["id"], written.body["id"]);
+    // The original keeps its own; the copy's are its own from now on.
+    let id = items[0]["id"].as_str().unwrap();
+    assert_eq!(t.delete(&format!("~/analyses/{copy}/notes/{id}"), &editor).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        t.get(&format!("~/analyses/{original}/notes"), &editor).await.body["items"].as_array().unwrap().len(),
+        1
+    );
+    // Not onto itself, not past the limit, and audited without text.
+    let r = t.post(&format!("~/analyses/{original}/notes/copy"), json!({ "from": original }), &t.owner).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    t.setting("graph.max_notes", json!(1)).await;
+    assert_eq!(t.post(&format!("~/analyses/{copy}/notes"), note("Eigene"), &editor).await.status, StatusCode::CREATED);
+    let r = t.post(&path, json!({ "from": original }), &editor).await;
+    assert_eq!(r.body["error"]["reason"], "exploration.notes_limit", "{}", r.body);
+    // A note longer than the limit allows now is not cut or left behind: nothing is copied.
+    t.setting("graph.max_notes", json!(500)).await;
+    t.setting("graph.max_note_chars", json!(5)).await;
+    let r = t.post(&path, json!({ "from": original }), &editor).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "exploration.note_too_long", "{}", r.body);
+    assert_eq!(t.get(&format!("~/analyses/{copy}/notes"), &editor).await.body["items"].as_array().unwrap().len(), 1);
+    let entries = t.audit(&copy).await;
+    let copied = entries.iter().find(|e| e["action"] == "exploration.notes_copied").unwrap();
+    assert_eq!(copied["summary"]["count"], 1, "{copied}");
+    assert!(!serde_json::to_string(&entries).unwrap().contains("Von Jörg"));
+}

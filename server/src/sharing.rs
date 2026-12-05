@@ -698,11 +698,15 @@ pub async fn snapshot_caps(state: &AppState) -> ApiResult<SnapshotCaps> {
 
 /// The snapshots of `org_id` whose frozen results are still kept, and their bytes: every one
 /// not revoked, expired ones too until the cleanup deletes them (revoking drops the results at
-/// once).
+/// once), and the snapshots of explorations, which count against the same caps.
 pub async fn stored_snapshots(conn: &mut sqlx::AnyConnection, org_id: &str) -> ApiResult<(i64, i64)> {
     let (count, bytes): (i64, i64) = sqlx::query_as(
-        "SELECT COUNT(*), CAST(COALESCE(SUM(size_bytes), 0) AS BIGINT) FROM snapshots \
-         WHERE org_id = $1 AND revoked_at IS NULL",
+        "SELECT CAST(COALESCE(SUM(n), 0) AS BIGINT), CAST(COALESCE(SUM(b), 0) AS BIGINT) FROM ( \
+         SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS b FROM snapshots \
+         WHERE org_id = $1 AND revoked_at IS NULL \
+         UNION ALL \
+         SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS b FROM exploration_snapshots WHERE org_id = $1 \
+         ) kept",
     )
     .bind(org_id)
     .fetch_one(conn)
@@ -2456,6 +2460,8 @@ pub async fn purge_ended(db: &sqlx::AnyPool, now: i64) -> ApiResult<u64> {
     for sql in [
         "DELETE FROM public_links WHERE expires_at <= $1 OR revoked_at <= $1",
         "DELETE FROM snapshots WHERE expires_at <= $1 OR revoked_at <= $1",
+        // Snapshots of explorations inside the organization (`routes::explorations`).
+        "DELETE FROM exploration_snapshots WHERE expires_at <= $1",
     ] {
         deleted += sqlx::query(sql).bind(before).execute(&mut *tx).await?.rows_affected();
     }

@@ -1,0 +1,174 @@
+# Explorations API
+
+An exploration ("Erkundung", board `Graph084.dc.html`, frames 11 to 17) is the state of the graph
+explorer kept under a name: the query, the explorer's steps, the key each label's nodes are found
+again by, and the view (positions, pins, selection, what was hidden, the camera). The filters and
+the time bar are part of the visualization's options, as for any saved analysis.
+
+An exploration is a saved analysis of its own kind (docs/api/analyses.md): it lives in the same
+folders, is listed, saved, versioned, trashed, restored, purged and owned with the same routes and
+the same rights. No right is new. All routes are under `/api/orgs/{orgId}`.
+
+Nothing here writes to the data source. Explorations, notes and snapshots live in Kalzit's own
+database, and everything works without a connection outside Kalzit and the data source.
+
+## Model
+
+The analysis model (docs/api/analyses.md, "Model") with `exploration`:
+
+```ts
+interface Exploration {
+  datasourceId: string;                    // the source the steps ask: one of the model's targets' sources
+  keys: Record<string, string | null>;     // per label, the property its nodes are found by; null: the internal id
+  nodes: NodeRef[];                        // every node the steps and the view name
+  steps: Step[];                           // the explorer's steps, in order
+  view: {
+    positions?: { id: string; x: number; y: number }[];
+    pinned?: string[];
+    selected?: string[];
+    hidden?: string[];
+    hiddenEdges?: { from: string; to: string; type: string }[];
+    camera?: { x: number; y: number; ratio: number };
+  };
+}
+interface NodeRef {
+  id: string;          // the node's id when the exploration was saved
+  label: string;       // has an entry in `keys`
+  value?: string | number | boolean;  // the key's value; left out when the key is the internal id
+  caption?: string;    // for the warning when the node is missing
+}
+interface Step {
+  node: string;        // an id of `nodes`
+  limit: number;       // 1 to 200 neighbours
+  skip?: number;       // neighbours skipped ("load more"), at most 100,000
+  types?: string[];    // edge types to follow; empty: all
+  direction?: "both" | "out" | "in";
+}
+```
+
+- Ids in `steps`, `view` and `hiddenEdges` must be ids of `nodes`, each node once in each list; a
+  node's `value` is given exactly when its label has a key, and an `int64` the source sent as
+  `{"$type": "int64", "value": "..."}` may be given as that object. Coordinates lie within 1e9 of
+  zero; at most 20,000 nodes and 1,000 labels; names of at most 512 characters.
+- The visualization is a graph panel (`network`); a search template cannot be an exploration.
+- Errors are `422 validation` on `model`, with the place in the message
+  (`model.exploration.view.selected names a node that is not in nodes`).
+- **Keys.** The UI suggests a property that is set and unique for every loaded node of the label;
+  without one, the label's nodes are found by the internal id, which a reload of the database can
+  change (the UI warns). When the exploration opens, a key value that matches no node leaves the
+  node missing; one that matches several is not taken (`ambiguous`).
+
+### Limits
+
+Admin settings (docs/api/settings-dashboards.md); an organization may only lower them.
+`GET /orgs/{orgId}/graph/limits` answers the values in effect as `maxExplorations`,
+`maxExplorationSteps`, `maxExplorationBytes`, `maxNotes` and `maxNoteChars`.
+
+| Limit | Default | Refusal |
+|---|---|---|
+| explorations per organization, outside the trash | 2,000 | `409 conflict`, reason `exploration.limit` (`max`), on create, on a save that makes an analysis an exploration, and on a restore from the trash |
+| steps per exploration | 50 | `422 validation`, reason `exploration.too_many_steps` (`max`), when the steps are new or changed |
+| size of the stored model | 2 MB | `422 validation`, reason `exploration.too_large` (`max`) |
+| notes per exploration | 500 | `409 conflict`, reason `exploration.notes_limit` (`max`) |
+| characters per note | 2,000 | `422 validation`, reason `exploration.note_too_long` (`max`) |
+
+### Rights
+
+| Action | Needs |
+|---|---|
+| open, run the stored query and steps, read notes and snapshots | `analyses:read` on the exploration |
+| save, rename, delete | `analyses:write` (in the folder) as for analyses; new or changed queries need `datasources:query` on their sources, and new or changed steps `datasources:query` on the exploration's source |
+| write a note, delete a note | `analyses:write` on the exploration |
+| copy the notes of another exploration | `analyses:write` on the exploration and `analyses:read` on the other |
+| change a note | its author, holding `analyses:write` |
+| make a snapshot | `analyses:read` and `dashboards:share` on the exploration |
+| delete a snapshot | its maker, or `dashboards:share` on the exploration |
+
+What the caller may not see answers `404 not_found`, also for a plain analysis on the exploration
+routes; what they see but may not do, `403 forbidden`.
+
+## Answers
+
+The analysis answer (docs/api/analyses.md, "The analysis") carries `kind` (`analysis`,
+`template` or `exploration`) and, for an exploration, `exploration: { nodes, steps, notes }`: how
+many nodes it names, steps it holds and notes are written on it. `GET /analyses` and
+`GET /analyses/counts` take `explorations=true` (only explorations) or `explorations=false` (none).
+
+## Routes
+
+| Route | Answer |
+|---|---|
+| `POST /analyses/{analysisId}/exploration/steps/{index}` | runs stored step `index` (from 0): body `{ "timeRange": {from, to}, "refresh"?: boolean }`. Answers `{ "node", "outcome", "total" }`: `node` is `found`, `missing` (no node has the key value) or `ambiguous` (several have it; nothing is loaded), or `null` when the source could not be asked; `outcome` the neighbours as a `graph` answer or the error (a source's error text only for callers who may read or query the source, as for panels); `total` how many neighbours the step reaches in all, when the source said. `422`, reason `exploration.kind`, for a source the explorer cannot ask (Neo4j and Memgraph only). A trashed exploration, an unknown index and a plain analysis are `404` |
+| `GET /analyses/{analysisId}/notes` | `{ "items": Note[] }`, oldest first; also for an exploration in the trash |
+| `POST /analyses/{analysisId}/notes` | `{ "node": NoteNode, "text" }`: `201` the note |
+| `POST /analyses/{analysisId}/notes/copy` | `{ "from" }`: copies the notes of exploration `from` onto this one ("Speichern als…" with the notes), with their authors and times, as new notes of this one. Needs `analyses:write` here and `analyses:read` on `from`; `200 { "items": Note[] }`, every note of this one. `from` is another exploration (`422`); the copy stays within `graph.max_notes` (`409`, reason `exploration.notes_limit`); when a note of `from` is longer than `graph.max_note_chars` allows now (the limit was lowered since), nothing is copied (`422`, reason `exploration.note_too_long`, `max`), so no note is cut or left behind |
+| `PUT /analyses/{analysisId}/notes/{noteId}` | `{ "text", "version" }`: `200` the note with the next version; `403`, reason `exploration.note_author`, for anyone but its author; `409 version_conflict` with the stored note as `current` when it changed meanwhile |
+| `DELETE /analyses/{analysisId}/notes/{noteId}` | `204` |
+| `GET /analyses/{analysisId}/snapshots` | `{ "items": SnapshotSummary[] }`, newest first, without expired ones |
+| `POST /analyses/{analysisId}/snapshots` | `{ "title", "timeRange", "expiresAt"?, "view"?, "notes"? }`: runs the stored query and every stored step with the caller's reading rights and keeps the graph they loaded together, in the `graph` shape, with `view` (by the ids of the graph in view) and, with `notes: true`, the notes as they are now. `201` the summary. `expiresAt` defaults to 30 days and is at most `sharing.max_expiry_days` away (`sharing.expiry_invalid`); the size is at most `sharing.snapshot_max_bytes` (`422`, reason `exploration.snapshot_too_large`, `max`, `size`); nothing loaded is `422`, reason `exploration.snapshot_failed`; more than 50 snapshots of one exploration is `409`, reason `exploration.snapshots_limit`; snapshots of explorations count against the organization's `sharing.snapshots_per_org` and `sharing.snapshot_bytes_per_org` together with the dashboards' (`409`, reasons `sharing.too_many_snapshots` and `sharing.snapshot_storage_full`). A step that fails or finds no node leaves its part out |
+| `GET /analyses/{analysisId}/snapshots/{snapshotId}` | the summary with `graph`, `view` and `notesList` (`null` without notes) |
+| `DELETE /analyses/{analysisId}/snapshots/{snapshotId}` | `204` |
+
+```ts
+interface NoteNode {
+  label: string;
+  key?: string;                       // the label's key property; left out: the internal id
+  value: string | number | boolean;   // the key's value, or the internal id
+  caption: string;                    // the node's caption when the note was written
+}
+interface Note {
+  id: string;
+  node: NoteNode;
+  text: string;                       // plain text; line breaks allowed, other control characters not
+  authorId: string | null;
+  authorName: string | null;          // null once the account is gone
+  createdAt: number;
+  updatedAt: number | null;           // set by the first change ("bearbeitet")
+  version: number;
+}
+interface SnapshotSummary {
+  id: string; title: string;
+  createdBy: string | null; createdByName: string | null;
+  createdAt: number; expiresAt: number; sizeBytes: number;
+  notes: boolean;                     // the notes were given along
+  mayDelete: boolean;
+}
+```
+
+- A note names its node by the key (`NoteNode`), so it finds the node again when the exploration
+  opens; a note whose node is missing is listed "Ohne Knoten". Notes are no part of the versions:
+  restoring an older version leaves them. They go into the trash with the exploration and are
+  deleted with it when it is purged. A blank note is `422`, reason `exploration.note_empty`.
+- A snapshot never changes. Expired snapshots are no longer listed or read, and are deleted 30 days
+  after they expired. The time bar compares the graph in view with one ("Unterschied zu einem
+  Snapshot").
+
+## Reasons
+
+As in docs/api/datasources.md, "Reasons": `reason` and `params` next to `code`, translated by the
+UI, with `message` as the English fallback.
+
+| Reason | Params | When |
+|---|---|---|
+| `exploration.limit` | `max` | `409 conflict`: the organization keeps `graph.max_explorations` explorations outside the trash |
+| `exploration.too_many_steps` | `max` | `422 validation`: more new or changed steps than `graph.max_exploration_steps` |
+| `exploration.too_large` | `max` | `422 validation`: the stored model would be larger than `graph.max_exploration_bytes` |
+| `exploration.kind` | | `422 validation`: the explorer cannot ask the exploration's source (Neo4j and Memgraph only) |
+| `exploration.notes_limit` | `max` | `409 conflict`: the exploration holds `graph.max_notes` notes |
+| `exploration.note_empty` | | `422 validation`: a blank note |
+| `exploration.note_too_long` | `max` | `422 validation`: a note longer than `graph.max_note_chars` characters |
+| `exploration.note_author` | | `403 forbidden`: only its author changes a note |
+| `exploration.snapshots_limit` | `max` | `409 conflict`: the exploration keeps 50 snapshots |
+| `exploration.snapshot_too_large` | `max`, `size` | `422 validation`: the snapshot would be larger than `sharing.snapshot_max_bytes` |
+| `exploration.snapshot_failed` | | `422 validation`: neither the query nor a step loaded anything to keep |
+
+## Audit
+
+Explorations use the analyses' events (`analysis.created`, `analysis.updated`,
+`analysis.deleted`, ...) with `"kind": "exploration"` in the summary. Besides:
+`exploration.note_created` and `exploration.note_deleted` (`{noteId}`, never the text),
+`exploration.note_updated` (`{noteId, version}`, never the text),
+`exploration.notes_copied` (`{from, count}`),
+`exploration.snapshot_created` (`{snapshotId, notes, expiresAt}`) and
+`exploration.snapshot_deleted` (`{snapshotId}`). Events are about the analysis (`resourceType`
+`analysis`) and follow its visibility in the audit log. Reading and running leave no entry.
