@@ -1481,7 +1481,7 @@ fn check_range(range: &TimeRange) -> Result<(), String> {
 
 /// `now`, `now-6h`, `now-1d/d`, `now+15m`, `now-1fy/fy`; or an ISO 8601 date or date-time with
 /// zone.
-fn is_time(s: &str) -> bool {
+pub(crate) fn is_time(s: &str) -> bool {
     if let Some(rest) = s.strip_prefix("now") {
         return is_relative(rest);
     }

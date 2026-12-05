@@ -29,9 +29,14 @@ export interface FakeSharingState {
   busy: number;
   links: Record<string, unknown>[];
   snapshots: Record<string, unknown>[];
+  /** Public links and snapshots of explorations, as the lists name them. */
+  explorationLinks: Record<string, unknown>[];
+  explorationSnapshots: Record<string, unknown>[];
   /** What visitors get per token; a token not listed here does not work. */
   publicLinks: Record<string, Record<string, unknown>>;
   publicSnapshots: Record<string, Record<string, unknown>>;
+  /** What visitors get per token for a public link (`link:`) or snapshot (`snapshot:`) of an exploration. */
+  publicExplorations: Record<string, Record<string, unknown>>;
   /** `GET /snapshots/{id}` by id. */
   snapshotViews: Record<string, Record<string, unknown>>;
   /** What a visitor's panel query answers, by panel id; absent answers no rows. */
@@ -42,6 +47,27 @@ export interface FakeSharingState {
 
 const DAY = 86_400_000;
 export const FAKE_TOKEN = "q7Hk2W9mZrT4xLc8q7Hk2W9mZrT4xLc8q7Hk2W9mZrT";
+
+/** A public link to an exploration as the server lists it. */
+export function fakeExplorationLink(patch: Record<string, unknown> = {}): Record<string, unknown> {
+  const now = Date.now();
+  return {
+    id: "x1",
+    analysisId: "a-ring",
+    analysisTitle: "Fraud ring",
+    createdBy: "u1",
+    createdByName: "Ada Lovelace",
+    createdAt: now - DAY,
+    expiresAt: now + 29 * DAY,
+    notes: true,
+    views: 4,
+    lastViewedAt: null,
+    revokedAt: null,
+    failedAt: null,
+    status: "active",
+    ...patch,
+  };
+}
 
 /** A public link as the server lists it. */
 export function fakeLink(patch: Record<string, unknown> = {}): Record<string, unknown> {
@@ -110,6 +136,49 @@ export function fakePublicDashboard(patch: Record<string, unknown> = {}): Record
   };
 }
 
+/** An exploration as visitors get it (docs/api/explorations.md, `PublicExploration`). */
+export function fakePublicExploration(
+  patch: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    title: "Fraud ring",
+    panel: {
+      id: "exploration",
+      type: "network",
+      title: "Fraud ring",
+      grid: { x: 0, y: 0, w: 24, h: 12 },
+      transparent: false,
+      targets: [{ refId: "A", hide: false }],
+      options: {},
+      fieldConfig: {},
+    },
+    response: {
+      results: {
+        A: {
+          result: {
+            shape: "graph",
+            graph: {
+              nodes: [
+                { id: "n1", labels: ["Person"], properties: { name: "Ada" } },
+                { id: "n2", labels: ["Person"], properties: { name: "Grace" } },
+              ],
+              edges: [{ id: "e1", type: "KNOWS", from: "n1", to: "n2", properties: {} }],
+            },
+          },
+        },
+      },
+    },
+    view: {},
+    notes: [{ nodeId: "n1", text: "Opened three accounts", createdAt: 1, updatedAt: null }],
+    complete: true,
+    found: 2,
+    named: 2,
+    loadedAt: Date.now(),
+    expiresAt: Date.now() + 30 * DAY,
+    ...patch,
+  };
+}
+
 export const FAKE_ANSWER = {
   results: {
     A: {
@@ -144,8 +213,11 @@ export function sharingFake(_areas: FakeAreaStates): FakeArea<FakeSharingState> 
     busy: 0,
     links: [],
     snapshots: [],
+    explorationLinks: [],
+    explorationSnapshots: [],
     publicLinks: {},
     publicSnapshots: {},
+    publicExplorations: {},
     snapshotViews: {},
     panelAnswers: {},
     requests: [],
@@ -227,6 +299,12 @@ export function sharingFake(_areas: FakeAreaStates): FakeArea<FakeSharingState> 
       return json(201, body.public === true ? { snapshot, token: FAKE_TOKEN } : { snapshot });
     }
     if (tail === "/public-links" && method === "GET") return list(state.links, request);
+    if (tail === "/exploration-links" && method === "GET") {
+      return list(state.explorationLinks, request);
+    }
+    if (tail === "/exploration-snapshots" && method === "GET") {
+      return list(state.explorationSnapshots, request);
+    }
     if (tail === "/snapshots" && method === "GET") return list(state.snapshots, request);
     const one = /^\/(public-links|snapshots)\/([^/]+)(\/revoke)?$/.exec(tail);
     if (one !== null) {
@@ -317,6 +395,12 @@ export function handleSharingPublicRoute(
       );
     }
     return json(200, state.panelAnswers[panel[2] ?? ""] ?? FAKE_ANSWER);
+  }
+  const exploration = /^\/api\/public\/(explorations|exploration-snapshots)\/([^/]+)$/.exec(path);
+  if (exploration !== null && method === "GET") {
+    const kind = exploration[1] === "explorations" ? "link" : "snapshot";
+    const view = state.publicExplorations[`${kind}:${exploration[2] ?? ""}`];
+    return view === undefined ? unavailable() : json(200, view);
   }
   const snapshot = /^\/api\/public\/snapshots\/([^/]+)$/.exec(path);
   if (snapshot !== null && method === "GET") {

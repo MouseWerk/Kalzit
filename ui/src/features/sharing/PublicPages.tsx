@@ -49,14 +49,14 @@ const PUBLIC_STALE_MS = 30_000;
 /** The shortest refresh a public page runs by itself. */
 const MIN_REFRESH_MS = 30_000;
 
-function useTitle(title: string | undefined) {
+export function useTitle(title: string | undefined) {
   const { productName } = useBrand();
   useEffect(() => {
     document.title = title === undefined ? productName : `${title} · ${productName}`;
   }, [title, productName]);
 }
 
-function Shell({
+export function Shell({
   title,
   tools,
   strip,
@@ -116,7 +116,7 @@ export function Unavailable() {
   );
 }
 
-function Loading() {
+export function Loading() {
   const { t } = useI18n();
   return (
     <div className="status-page">
@@ -128,7 +128,7 @@ function Loading() {
 }
 
 /** Too many requests: the only refusal that is worth a second try, so it says so. */
-function Busy({ onRetry }: { onRetry: () => void }) {
+export function Busy({ onRetry }: { onRetry: () => void }) {
   const { t } = useI18n();
   return (
     <main className="status-page">

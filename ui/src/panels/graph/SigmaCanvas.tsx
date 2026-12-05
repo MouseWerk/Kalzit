@@ -132,6 +132,8 @@ export interface CanvasHandle {
   placeOf(node: number): [number, number] | null;
   /** Where a node or an edge is on the page; null while it is not drawn. */
   targetOf(kind: "node" | "edge", index: number): CanvasTarget | null;
+  /** Where a point in the drawing's own units is on the page; null before the first draw. */
+  pointOf(x: number, y: number): { x: number; y: number } | null;
   /** Places the nodes again where the layout and the pins hold them (a refused move goes back). */
   placeAgain(): void;
   /** Moves nodes by so many px on the screen and says where they stand now. */
@@ -145,6 +147,10 @@ export interface CanvasHandle {
   overview(): Overview | null;
   /** Moves the camera's centre to a point of the overview. */
   panTo(x: number, y: number): void;
+  /** Where the camera is now (a saved exploration keeps it); null before the first draw. */
+  cameraState(): CameraState | null;
+  /** Puts the camera where a saved exploration had it, without moving there slowly. */
+  setCameraState(state: CameraState): void;
   /** Calls back after every frame drawn, until the returned function is called. */
   subscribe(listener: () => void): () => void;
 }
@@ -1017,6 +1023,14 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
       const y = graph.getNodeAttribute(key, "y") as number;
       return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : null;
     },
+    pointOf(x, y) {
+      const renderer = sigmaRef.current;
+      const host = hostRef.current;
+      if (renderer === null || host === null) return null;
+      const box = host.getBoundingClientRect();
+      const at = renderer.graphToViewport({ x, y });
+      return { x: box.left + at.x, y: box.top + at.y };
+    },
     targetOf(kind, index) {
       const renderer = sigmaRef.current;
       const host = hostRef.current;
@@ -1143,6 +1157,12 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
         (i) => renderer.getNodeDisplayData(String(i)),
         (point) => renderer.framedGraphToViewport(point),
       );
+    },
+    cameraState() {
+      return sigmaRef.current?.getCamera().getState() ?? null;
+    },
+    setCameraState(state) {
+      sigmaRef.current?.getCamera().setState(state);
     },
     reveal(node) {
       const renderer = sigmaRef.current;

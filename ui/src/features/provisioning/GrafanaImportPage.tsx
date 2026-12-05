@@ -7,6 +7,7 @@ import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { Icon } from "../../components/Icon";
 import { Select } from "../../components/Select";
 import { STACK_ROLES } from "../../components/stackTable";
+import { TextField } from "../../components/TextField";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { writePreference } from "../../lib/storage";
 import { useCurrentOrg, useOrgPermissions } from "../../org/useOrg";
@@ -25,6 +26,7 @@ import {
   readGrafana,
   type Suggestion,
   suggestSource,
+  withConstants,
   withTitle,
 } from "./grafana";
 import { panelCounts, ReportView } from "./ImportReport";
@@ -114,6 +116,8 @@ export function GrafanaImportPage() {
   const [name, setName] = useState("");
   const [folder, setFolder] = useState<string | null>(search.folder ?? null);
   const [mapping, setMapping] = useState<Record<string, string>>({});
+  // The constants an export for another instance asks for, as Grafana asks on its import (GI-26).
+  const [constants, setConstants] = useState<Record<string, string>>({});
   const [report, setReport] = useState<ImportReport | null>(null);
   const [previous, setPrevious] = useState<PreviousImport | null>(null);
   const [replace, setReplace] = useState(true);
@@ -145,6 +149,18 @@ export function GrafanaImportPage() {
     setRead(result);
     setFile(from);
     setName(result.title);
+    setConstants(Object.fromEntries(result.constants.map((c) => [c.name, c.value])));
+    // The folder Grafana's API answer names, when one of that name takes the dashboard (GI-36).
+    if (search.folder === undefined) {
+      const fold = (value: string) => value.trim().toLowerCase();
+      const same = (folders.data ?? []).find(
+        (f) =>
+          result.folderTitle !== "" &&
+          fold(f.name) === fold(result.folderTitle) &&
+          f.access?.write !== false,
+      );
+      if (same !== undefined) setFolder(same.id);
+    }
     setMapping(
       Object.fromEntries(
         result.sources.map((source) => [source.key, suggestSource(source, available).id]),
@@ -173,7 +189,10 @@ export function GrafanaImportPage() {
   // Importing the same Grafana dashboard again replaces the earlier import unless people pick a copy.
   const replacing = previous?.canReplace === true && replace ? previous : null;
   const request = (dryRun: boolean) => ({
-    dashboard: withTitle(read?.document, name.trim() === "" ? (read?.title ?? "") : name.trim()),
+    dashboard: withConstants(
+      withTitle(read?.document, name.trim() === "" ? (read?.title ?? "") : name.trim()),
+      constants,
+    ),
     datasources: Object.fromEntries(Object.entries(mapping).filter(([, id]) => id !== "")),
     // A replacement stays in its folder; it saves over the version people saw.
     ...(folder === null || (!dryRun && replacing !== null) ? {} : { folderId: folder }),
@@ -436,6 +455,22 @@ export function GrafanaImportPage() {
                   </p>
                 )}
               </div>
+              {read.constants.length > 0 ? (
+                <div className="prov-fields">
+                  <p className="prov-hint">{t("provisioning.import.constantsHint")}</p>
+                  {read.constants.map((constant) => (
+                    <TextField
+                      key={constant.name}
+                      label={t("provisioning.import.constant", { name: constant.label })}
+                      value={constants[constant.name] ?? ""}
+                      maxLength={1000}
+                      onValueChange={(value) =>
+                        setConstants((current) => ({ ...current, [constant.name]: value }))
+                      }
+                    />
+                  ))}
+                </div>
+              ) : null}
               <p className="prov-card__note">{t("provisioning.import.rights")}</p>
             </>
           )}
