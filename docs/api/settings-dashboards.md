@@ -493,7 +493,10 @@ version), `branding.logo_removed` and `branding.logo_restored`.
 ### `GET /orgs/{orgId}/appearance`
 
 Any member. The organization's look: `{accent, density, fontSize, startPage, timeZone, weekStart}`,
-each the organization's own value or, where it is `inherit`, the server's.
+each the organization's own value or, where it is `inherit`, the server's. For a member of a team
+that sets a time zone, `timeZone` is the team's (their first such team by name). Plus
+`teamStartDashboardId`: the start dashboard of the caller's first team by name that sets one the
+caller may open, `null` otherwise; it applies to members who chose no start dashboard themselves.
 
 ## Audit log
 

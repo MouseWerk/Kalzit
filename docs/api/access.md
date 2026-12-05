@@ -307,6 +307,12 @@ interface Team {
   // How many members a group keeps in the team (team sync, group mappings); the others came by
   // hand. Only in the answers that return one team, for users:read or teams:write.
   groupMembers?: number;
+  // The team's settings ("Einstellungen", RG-42): a contact address, and the time zone (IANA
+  // name) and start dashboard for members who chose none themselves; null when not set.
+  contactEmail: string | null;
+  timeZone: string | null;
+  // Only in the answers that return one team, and only when the caller may open the dashboard.
+  startDashboard: { id: string; title: string } | null;
 }
 
 interface TeamMember {
@@ -353,6 +359,22 @@ the team yet, by name only (no address): the picker of Team-Admins without `user
 characters). Errors: `validation` `name`, `409 conflict` `name` (name taken in the organization,
 compared without regard to case, umlauts included).
 Audit `team.created`, `team.renamed`.
+
+**`PATCH`** also takes the team's settings, each optional: absent keeps it, `null` (or an empty
+string) clears it.
+
+- `contactEmail`: an address (`validation` `contactEmail`, reason `teams.contact_email_invalid`).
+- `timeZone`: an IANA name such as `Europe/Berlin` (`validation` `timeZone`, reason
+  `teams.time_zone_invalid`). It stands in for the organization's time zone for the team's
+  members (`GET /orgs/{orgId}/appearance`).
+- `startDashboardId`: a dashboard of the organization, not in the trash, that the caller may
+  open (`validation` `startDashboardId`, reason `teams.start_dashboard_unknown`, also for one the
+  caller does not see). Members who chose no start dashboard themselves open it on Start, when
+  they may open it.
+
+A body with nothing to change is `validation`. A change of the name alone is audited as
+`team.renamed`, anything else as `team.settings_changed` with `fields` (the field names, never
+the address).
 
 **`DELETE`** `?transferTo=<teamId>|org` removes the team, its memberships, its roles, the grants to
 it and the team contexts that named it. Needs the caller to hold the team's roles. What the team

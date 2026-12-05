@@ -733,6 +733,105 @@ async fn team_admins_rename_their_team_set_roles_they_hold_and_find_candidates()
     t.finish().await;
 }
 
+/// A team's settings (board Access084, frame 11, "Einstellungen"; RG-42): Team-Admins set the
+/// contact address, the time zone and the start dashboard; the team's members without their own
+/// get the time zone and the start dashboard, the latter only when they may open it.
+#[tokio::test]
+async fn team_admins_set_their_teams_settings_and_members_take_them() {
+    let t = test_app(None).await;
+    let (owner, org) = t.setup().await;
+    let teams = format!("/api/orgs/{org}/teams");
+    let appearance = format!("/api/orgs/{org}/appearance");
+    let vera = t.member(&owner, &org, "Vera", "vera@example.de", "viewer").await;
+    let max = t.member(&owner, &org, "Max", "max@example.de", "viewer").await;
+    let ed = t.member(&owner, &org, "Edda", "edda@example.de", "editor").await;
+    let team_id = t.post(&teams, json!({ "name": "Betrieb" }), &owner).await.body["id"].as_str().unwrap().to_string();
+    let team = format!("{teams}/{team_id}");
+    let other_id = t.post(&teams, json!({ "name": "Vertrieb" }), &owner).await.body["id"].as_str().unwrap().to_string();
+    for (who, role) in [(&vera, "maintainer"), (&max, "member")] {
+        let r = t.put(&format!("{team}/members/{}", who.user_id), json!({ "role": role }), &owner).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    }
+    // One dashboard everybody opens, one only Vertrieb sees, one in the trash.
+    let open = t.dashboard(&org).await;
+    let hidden = t.dashboard(&org).await;
+    let trashed = t.dashboard(&org).await;
+    sqlx::query("UPDATE dashboards SET team_only = 1, owner_team_id = $1 WHERE id = $2")
+        .bind(&other_id)
+        .bind(&hidden)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE dashboards SET deleted_at = 1 WHERE id = $1")
+        .bind(&trashed)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+
+    // Nothing set yet.
+    let r = t.get(&team, &vera).await;
+    assert_eq!(
+        (&r.body["contactEmail"], &r.body["timeZone"], &r.body["startDashboard"]),
+        (&json!(null), &json!(null), &json!(null))
+    );
+
+    // The Team-Admin sets all three.
+    let body = json!({ "contactEmail": " betrieb@example.de ", "timeZone": "Europe/Berlin", "startDashboardId": open });
+    let r = t.patch(&team, body, &vera).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["contactEmail"], "betrieb@example.de", "trimmed: {}", r.body);
+    assert_eq!(r.body["timeZone"], "Europe/Berlin");
+    assert_eq!(r.body["startDashboard"], json!({ "id": open, "title": "Umsatz" }));
+    assert_eq!(r.body["name"], "Betrieb", "the name stays");
+
+    // Members take them; people outside the team keep the organization's.
+    let r = t.get(&appearance, &max).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!((&r.body["timeZone"], &r.body["teamStartDashboardId"]), (&json!("Europe/Berlin"), &json!(open)));
+    let r = t.get(&appearance, &ed).await;
+    assert_ne!(r.body["timeZone"], "Europe/Berlin", "{}", r.body);
+    assert_eq!(r.body["teamStartDashboardId"], json!(null));
+
+    // Refused values, each with its field and reason.
+    for (body, field, reason) in [
+        (json!({ "contactEmail": "kein Postfach" }), "contactEmail", "teams.contact_email_invalid"),
+        (json!({ "timeZone": "Mars/Olympus" }), "timeZone", "teams.time_zone_invalid"),
+        (json!({ "startDashboardId": hidden }), "startDashboardId", "teams.start_dashboard_unknown"),
+        (json!({ "startDashboardId": trashed }), "startDashboardId", "teams.start_dashboard_unknown"),
+        (json!({ "startDashboardId": uuid() }), "startDashboardId", "teams.start_dashboard_unknown"),
+    ] {
+        let r = t.patch(&team, body, &vera).await;
+        assert_eq!((r.status, r.field(), r.reason()), (StatusCode::UNPROCESSABLE_ENTITY, field, reason), "{}", r.body);
+    }
+    let r = t.patch(&team, json!({}), &vera).await;
+    assert_eq!((r.status, r.code()), (StatusCode::UNPROCESSABLE_ENTITY, "validation"), "{}", r.body);
+    // Neither a plain member nor an editor outside the team changes them.
+    for who in [&max, &ed] {
+        assert_eq!(t.patch(&team, json!({ "timeZone": "UTC" }), who).await.status, StatusCode::FORBIDDEN);
+    }
+
+    // A start dashboard a member may not open never reaches them.
+    let r = t.patch(&team, json!({ "startDashboardId": hidden }), &owner).await;
+    assert_eq!(r.status, StatusCode::OK, "the owner sees it: {}", r.body);
+    assert_eq!(t.get(&team, &vera).await.body["startDashboard"], json!(null));
+    assert_eq!(t.get(&appearance, &max).await.body["teamStartDashboardId"], json!(null));
+
+    // null and an empty string clear a setting.
+    let r = t.patch(&team, json!({ "contactEmail": "", "timeZone": null, "startDashboardId": null }), &vera).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(
+        (&r.body["contactEmail"], &r.body["timeZone"], &r.body["startDashboard"]),
+        (&json!(null), &json!(null), &json!(null))
+    );
+    assert_ne!(t.get(&appearance, &max).await.body["timeZone"], "Europe/Berlin");
+
+    // Audited by field name, never with the address.
+    let actions = t.audit_actions().await;
+    assert!(has(&actions, "team.settings_changed"), "{actions:?}");
+    assert!(t.audit_summaries().await.iter().all(|s| !s.contains("betrieb@example.de")));
+    t.finish().await;
+}
+
 /// The account detail of server administration: memberships, last activity, the list's search and
 /// filters, and the sessions, which a server admin ends with a fresh confirmation (RG-12, RG-14,
 /// RG-37). Nobody else reaches it.
