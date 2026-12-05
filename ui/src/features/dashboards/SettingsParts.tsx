@@ -8,6 +8,7 @@ import { emptyQuery } from "../datasources/queryKinds";
 import { isAllowedUrl } from "./links";
 import type { AnnotationQueryModel, DashboardLinkModel } from "./model";
 import "./dashboardTools.css";
+import { Checkbox } from "../../components/Checkbox";
 import { Select } from "../../components/Select";
 
 /**
@@ -112,16 +113,11 @@ export function LinksEditor({
                 autoComplete="off"
               />
             )}
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={link.newTab === true}
-                onChange={(event) =>
-                  update(index, { ...link, newTab: event.currentTarget.checked })
-                }
-              />
-              {t("dashboardTools.links.newTab")}
-            </label>
+            <Checkbox
+              checked={link.newTab === true}
+              onChange={(event) => update(index, { ...link, newTab: event.currentTarget.checked })}
+              label={t("dashboardTools.links.newTab")}
+            />
             <button
               type="button"
               className="button button--ghost"
@@ -234,14 +230,11 @@ export function AnnotationQueriesEditor({
                 ))}
               </Select>
             </div>
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={query.enabled}
-                onChange={(event) => update(index, { enabled: event.currentTarget.checked })}
-              />
-              {t("annotations.queries.enabled")}
-            </label>
+            <Checkbox
+              checked={query.enabled}
+              onChange={(event) => update(index, { enabled: event.currentTarget.checked })}
+              label={t("annotations.queries.enabled")}
+            />
             <button
               type="button"
               className="button button--ghost"

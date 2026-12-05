@@ -1,3 +1,4 @@
+import { Checkbox } from "../../components/Checkbox";
 import "../dashboards/ui/shared.css";
 import "./patterns.css";
 import { useId, useState } from "react";
@@ -541,16 +542,13 @@ function EdgeFields({
         </p>
       </fieldset>
       <div className="field">
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={edge.optional === true}
-            onChange={(event) =>
-              onChange(updateEdge(pattern, edge.id, { optional: event.currentTarget.checked }))
-            }
-          />
-          {t("graphPatterns.panel.optional")}
-        </label>
+        <Checkbox
+          label={t("graphPatterns.panel.optional")}
+          checked={edge.optional === true}
+          onChange={(event) =>
+            onChange(updateEdge(pattern, edge.id, { optional: event.currentTarget.checked }))
+          }
+        />
         {dialect === "gsql" && edge.optional === true ? (
           <div className="pattern-note" role="note">
             <p>{t("graphPatterns.panel.gsqlOptional")}</p>

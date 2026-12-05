@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Checkbox } from "../components/Checkbox";
 import { TextField } from "../components/TextField";
 import type { VariableValues } from "../features/dashboards/model";
 import { useI18n } from "../i18n/i18n";
@@ -114,14 +115,11 @@ export function DataLinksEditor({
             mono
             autoComplete="off"
           />
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={link.newTab}
-              onChange={(event) => change(index, { newTab: event.currentTarget.checked })}
-            />
-            {t("panels.dataLinks.newTab")}
-          </label>
+          <Checkbox
+            label={t("panels.dataLinks.newTab")}
+            checked={link.newTab}
+            onChange={(event) => change(index, { newTab: event.currentTarget.checked })}
+          />
           <div>
             <Button
               variant="ghost"

@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type MouseEvent, useId, useMemo, useState } from "react";
 import { Button } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
 import { Input } from "../../components/Field";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { shortcutProps } from "../../shortcuts/registry";
@@ -178,8 +179,7 @@ export function GraphTable({
           <tr>
             {onSelectMany === undefined ? null : (
               <th scope="col" className="graph-table__check">
-                <input
-                  type="checkbox"
+                <Checkbox
                   aria-label={t("graphCanvas.table.selectAll")}
                   checked={allSelected}
                   onChange={() => onSelectMany(allSelected ? [] : shownNodes)}
@@ -211,8 +211,7 @@ export function GraphTable({
               <tr key={node.key} {...rowMenu({ kind: "node", index: i })}>
                 {onSelectMany === undefined ? null : (
                   <td className="graph-table__check">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       aria-label={t("graphCanvas.table.selectRow", { name: node.caption })}
                       checked={selected.has(i)}
                       onClick={(event) => {

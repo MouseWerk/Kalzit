@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import type { Notice, Span } from "../../api/generated/shapes";
+import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { Select } from "../../components/Select";
@@ -267,20 +268,18 @@ export function TraceEditor({ options, onChange }: PanelEditorProps<TracePanelOp
       <fieldset className="trace-columns" data-option="">
         <legend className="field__label">{t("traces.option.columns")}</legend>
         {TRACE_COLUMNS.map((column) => (
-          <label key={column} className="checkbox">
-            <input
-              type="checkbox"
-              checked={options.columns.includes(column)}
-              onChange={(event) =>
-                set({
-                  columns: event.currentTarget.checked
-                    ? [...options.columns, column]
-                    : options.columns.filter((c) => c !== column),
-                })
-              }
-            />
-            <span>{t(COLUMN_LABELS[column])}</span>
-          </label>
+          <Checkbox
+            key={column}
+            label={t(COLUMN_LABELS[column])}
+            checked={options.columns.includes(column)}
+            onChange={(event) =>
+              set({
+                columns: event.currentTarget.checked
+                  ? [...options.columns, column]
+                  : options.columns.filter((c) => c !== column),
+              })
+            }
+          />
         ))}
       </fieldset>
       <CheckboxField

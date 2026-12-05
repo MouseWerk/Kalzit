@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useState } from "react";
+import { Checkbox } from "../../../components/Checkbox";
 import { type MessageKey, useI18n } from "../../../i18n/i18n";
 import { datasourceQuery, schemaQuery } from "../api";
 import { type Reason, reasonText } from "../reasons";
@@ -516,29 +517,22 @@ function TimeFieldControl({
   const sourceField = defaults?.timeField;
   return (
     <>
-      <label className="checkbox" htmlFor={`${id}-time-filter`}>
-        <input
-          id={`${id}-time-filter`}
-          type="checkbox"
-          checked={filtered}
-          ref={(input) => {
-            if (input !== null) {
-              input.indeterminate = unknown;
-            }
-          }}
-          aria-describedby={unknown ? `${id}-time-unknown` : undefined}
-          onChange={(event) => {
-            if (!event.currentTarget.checked) {
-              onChange("");
-            } else if (sourceField !== undefined && sourceField !== "") {
-              onChange(undefined);
-            } else {
-              onChange(timeFields[0] ?? DEFAULT_TIME_FIELD);
-            }
-          }}
-        />
-        {t("datasources.editor.search.timeFilter")}
-      </label>
+      <Checkbox
+        id={`${id}-time-filter`}
+        label={t("datasources.editor.search.timeFilter")}
+        checked={filtered}
+        indeterminate={unknown}
+        aria-describedby={unknown ? `${id}-time-unknown` : undefined}
+        onChange={(event) => {
+          if (!event.currentTarget.checked) {
+            onChange("");
+          } else if (sourceField !== undefined && sourceField !== "") {
+            onChange(undefined);
+          } else {
+            onChange(timeFields[0] ?? DEFAULT_TIME_FIELD);
+          }
+        }}
+      />
       <div className="field source-query__time">
         <label className="field__label" htmlFor={`${id}-time`}>
           {t("datasources.editor.search.timeField")}

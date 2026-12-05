@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Button, LinkButton } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
 import { Field } from "../../components/Field";
 import { Hint } from "../../components/Hint";
 import { Icon } from "../../components/Icon";
@@ -310,33 +311,24 @@ function ActionFields({
         )}
       </fieldset>
       {action.target === "url" ? null : (
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={action.keepTime}
-            onChange={(event) => set({ keepTime: event.currentTarget.checked })}
-          />
-          {t("graphCanvas.actions.keepTime")}
-        </label>
+        <Checkbox
+          label={t("graphCanvas.actions.keepTime")}
+          checked={action.keepTime}
+          onChange={(event) => set({ keepTime: event.currentTarget.checked })}
+        />
       )}
       {action.target === "url" ? (
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={action.public}
-            onChange={(event) => set({ public: event.currentTarget.checked })}
-          />
-          {t("graphCanvas.actions.public")}
-        </label>
+        <Checkbox
+          label={t("graphCanvas.actions.public")}
+          checked={action.public}
+          onChange={(event) => set({ public: event.currentTarget.checked })}
+        />
       ) : (
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={action.newTab}
-            onChange={(event) => set({ newTab: event.currentTarget.checked })}
-          />
-          {t("graphCanvas.actions.newTab")}
-        </label>
+        <Checkbox
+          label={t("graphCanvas.actions.newTab")}
+          checked={action.newTab}
+          onChange={(event) => set({ newTab: event.currentTarget.checked })}
+        />
       )}
       {action.target === "url" ? <Hint>{t("graphCanvas.actions.leavesHint")}</Hint> : null}
       <div>

@@ -2,6 +2,7 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { saveFile } from "../../../analysis/api";
 import type { ExportLanguage } from "../../../api/generated/shapes";
 import { Button } from "../../../components/Button";
+import { Checkbox } from "../../../components/Checkbox";
 import { FormAlert } from "../../../components/FormAlert";
 import { Hint } from "../../../components/Hint";
 import { Dialog } from "../../../features/dashboards/ui/Dialog";
@@ -395,24 +396,16 @@ function ImageDialog({
           </fieldset>
         ) : null}
         <div className="radio-group">
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={withLegend}
-              onChange={(event) => setWithLegend(event.target.checked)}
-            />
-            <span>{t("graph.export.withLegend")}</span>
-          </label>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={withCaption}
-              onChange={(event) => setWithCaption(event.target.checked)}
-            />
-            <span>
-              {lines.length === 0 ? t("graph.export.withTitle") : t("graph.export.withCaption")}
-            </span>
-          </label>
+          <Checkbox
+            label={t("graph.export.withLegend")}
+            checked={withLegend}
+            onChange={(event) => setWithLegend(event.target.checked)}
+          />
+          <Checkbox
+            label={lines.length === 0 ? t("graph.export.withTitle") : t("graph.export.withCaption")}
+            checked={withCaption}
+            onChange={(event) => setWithCaption(event.target.checked)}
+          />
         </div>
         <p className="graph-export__note">
           {shown >= counts.total

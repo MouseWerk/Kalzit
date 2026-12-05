@@ -1,3 +1,4 @@
+import { Checkbox } from "../../components/Checkbox";
 import "../analyses/analyses.css";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
@@ -261,15 +262,12 @@ function FixedValue({
   if (p.type === "boolean") {
     return (
       <>
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={p.fixed === true}
-            aria-describedby={`${id}-hint`}
-            onChange={(event) => onChange(event.currentTarget.checked)}
-          />
-          {label}
-        </label>
+        <Checkbox
+          label={label}
+          checked={p.fixed === true}
+          aria-describedby={`${id}-hint`}
+          onChange={(event) => onChange(event.currentTarget.checked)}
+        />
         <Hint id={`${id}-hint`}>{hint}</Hint>
       </>
     );
@@ -393,16 +391,13 @@ export function TemplateRunInputs({
           return (
             <div key={p.name} className="field pattern-template__field">
               {p.type === "boolean" ? (
-                <label className="checkbox">
-                  <input
-                    type="checkbox"
-                    checked={raw === true}
-                    onChange={(event) =>
-                      onValues({ ...values, [p.name]: event.currentTarget.checked })
-                    }
-                  />
-                  {name(p)}
-                </label>
+                <Checkbox
+                  label={name(p)}
+                  checked={raw === true}
+                  onChange={(event) =>
+                    onValues({ ...values, [p.name]: event.currentTarget.checked })
+                  }
+                />
               ) : (
                 <>
                   <label className="field__label" htmlFor={fieldId}>

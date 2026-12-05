@@ -4,19 +4,20 @@ import { createRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Checkbox } from "./Checkbox";
 
+function Keep() {
+  const [on, setOn] = useState(false);
+  return (
+    <Checkbox
+      label="Zeitraum behalten"
+      checked={on}
+      onChange={(event) => setOn(event.currentTarget.checked)}
+    />
+  );
+}
+
 describe("Checkbox", () => {
   it("is one native check box named by its label, which toggles it", async () => {
     const user = userEvent.setup();
-    function Keep() {
-      const [on, setOn] = useState(false);
-      return (
-        <Checkbox
-          label="Zeitraum behalten"
-          checked={on}
-          onChange={(event) => setOn(event.currentTarget.checked)}
-        />
-      );
-    }
     render(<Keep />);
     const box = screen.getByRole("checkbox", { name: "Zeitraum behalten" }) as HTMLInputElement;
     expect(box.className).toBe("checkbox__box");

@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react";
 import type { FieldSchema } from "../../api/generated/shapes";
+import { Checkbox } from "../../components/Checkbox";
 import { typeLabel } from "../../documents/labels";
 import { outliersOf, schemaOf } from "../../documents/schema";
 import { SetPicker } from "../../documents/shared";
@@ -122,15 +123,12 @@ function SchemaPanel({ documents = [], title }: PanelProps<SchemaOptions>) {
             onChange={(event) => setSearch(event.currentTarget.value)}
           />
         </div>
-        <label className="checkbox" htmlFor={onlyId}>
-          <input
-            id={onlyId}
-            type="checkbox"
-            checked={onlyOutliers}
-            onChange={(event) => setOnlyOutliers(event.currentTarget.checked)}
-          />
-          {t("documents.schema.onlyOutliers")}
-        </label>
+        <Checkbox
+          id={onlyId}
+          label={t("documents.schema.onlyOutliers")}
+          checked={onlyOutliers}
+          onChange={(event) => setOnlyOutliers(event.currentTarget.checked)}
+        />
         <p className="doc-panel__summary">
           {t("documents.schema.summary", {
             paths: number.format(schema.length),

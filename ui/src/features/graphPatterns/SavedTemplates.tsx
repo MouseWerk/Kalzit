@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import type { PatternParameter } from "../../api/generated/shapes";
+import { Checkbox } from "../../components/Checkbox";
 import { Select } from "../../components/Select";
 import { useI18n } from "../../i18n/i18n";
 import type { PanelModel, TemplateInput, VariableModel } from "../dashboards/model";
@@ -190,14 +191,11 @@ export function TemplatePanelInputs({
                       <option value="fixed">{t("graphPatterns.slot.fixed")}</option>
                     </Select>
                     {choice !== "fixed" ? null : p.type === "boolean" ? (
-                      <label className="checkbox">
-                        <input
-                          type="checkbox"
-                          checked={input !== undefined && "value" in input && input.value === true}
-                          onChange={(event) => set(p.name, { value: event.currentTarget.checked })}
-                        />
-                        {t("graphPatterns.slot.valueOf", { name })}
-                      </label>
+                      <Checkbox
+                        label={t("graphPatterns.slot.valueOf", { name })}
+                        checked={input !== undefined && "value" in input && input.value === true}
+                        onChange={(event) => set(p.name, { value: event.currentTarget.checked })}
+                      />
                     ) : (
                       <Input
                         aria-label={t("graphPatterns.slot.valueOf", { name })}

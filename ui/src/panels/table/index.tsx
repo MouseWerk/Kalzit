@@ -11,6 +11,7 @@ import {
 } from "react";
 import { isRecord } from "../../api/client";
 import type { Field, Frame } from "../../api/generated/shapes";
+import { Checkbox } from "../../components/Checkbox";
 import { loadArea, type Translate, useI18n } from "../../i18n/i18n";
 import {
   cellLink,
@@ -879,8 +880,7 @@ function FrameTable({
         }}
       >
         <td className="vt__choose">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={isChosen}
             aria-label={t("panels.interplay.chooseRow", {
               row: (position + 1).toLocaleString(language),

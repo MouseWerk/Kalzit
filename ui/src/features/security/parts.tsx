@@ -1,5 +1,6 @@
 import { type ReactNode, type Ref, useId, useState } from "react";
 import { Button, LinkButton } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
@@ -218,14 +219,11 @@ export function RecoveryCodesPanel({
         <Button onClick={() => window.print()}>{t("security.codes.print")}</Button>
       </div>
       <p className="recovery-codes__note">{t("security.codes.note")}</p>
-      <label className="recovery-codes__saved">
-        <input
-          type="checkbox"
-          checked={saved}
-          onChange={(event) => onSavedChange(event.currentTarget.checked)}
-        />
-        <span>{t("security.codes.saved")}</span>
-      </label>
+      <Checkbox
+        label={t("security.codes.saved")}
+        checked={saved}
+        onChange={(event) => onSavedChange(event.currentTarget.checked)}
+      />
       {children}
     </div>
   );

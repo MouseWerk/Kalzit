@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { Button } from "../../../components/Button";
+import { Checkbox } from "../../../components/Checkbox";
 import { Field, Input } from "../../../components/Field";
 import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
@@ -400,14 +401,14 @@ function RuleRow({
         >
           {state}
         </span>
-        <label className="graph-style-rule__switch">
-          <input
-            type="checkbox"
-            checked={rule.on}
-            onChange={(event) => onChange({ ...rule, on: event.currentTarget.checked })}
-          />
-          <span className="visually-hidden">{t("graphStyle.rule.on", { n: index + 1 })}</span>
-        </label>
+        <Checkbox
+          label={
+            <span className="visually-hidden">{t("graphStyle.rule.on", { n: index + 1 })}</span>
+          }
+          className="graph-style-rule__switch"
+          checked={rule.on}
+          onChange={(event) => onChange({ ...rule, on: event.currentTarget.checked })}
+        />
         <IconButton
           icon="arrowUp"
           label={t("graphStyle.rule.up")}
@@ -875,16 +876,13 @@ function ConditionFields({
         </div>
       ) : null}
       {condition.type === "text" && count > 0 ? (
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={condition.caseSensitive}
-            onChange={(event) =>
-              onChange({ ...condition, caseSensitive: event.currentTarget.checked })
-            }
-          />
-          {t("graphStyle.form.caseSensitive")}
-        </label>
+        <Checkbox
+          label={t("graphStyle.form.caseSensitive")}
+          checked={condition.caseSensitive}
+          onChange={(event) =>
+            onChange({ ...condition, caseSensitive: event.currentTarget.checked })
+          }
+        />
       ) : null}
       {condition.type !== "boolean" ? <Hint>{t("graphStyle.form.listHint")}</Hint> : null}
     </>

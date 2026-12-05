@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
 import { Button } from "../../../components/Button";
+import { Checkbox } from "../../../components/Checkbox";
 import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
 import { type Translate, useI18n } from "../../../i18n/i18n";
@@ -598,18 +599,13 @@ export function ProviderDialog({
               <option value="no">{t("ai.admin.dialog.leavesNetworkNo")}</option>
             </Select>
           </DialogField>
-          <label className="ai-dialog__check">
-            <input
-              type="checkbox"
-              checked={isDefault}
-              disabled={saved?.isDefault === true}
-              onChange={(event) => setIsDefault(event.currentTarget.checked)}
-            />
-            <span>
-              {t("ai.admin.dialog.isDefault")}
-              <span className="field__hint">{t("ai.admin.dialog.isDefaultHint")}</span>
-            </span>
-          </label>
+          <Checkbox
+            label={t("ai.admin.dialog.isDefault")}
+            description={t("ai.admin.dialog.isDefaultHint")}
+            checked={isDefault}
+            disabled={saved?.isDefault === true}
+            onChange={(event) => setIsDefault(event.currentTarget.checked)}
+          />
           <Hint>{t("ai.admin.dialog.testStores")}</Hint>
           {testResult?.ok === true ? (
             <p className="ai-note" role="status">

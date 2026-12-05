@@ -1,4 +1,5 @@
 import { type ReactNode, useId, useState } from "react";
+import { Checkbox } from "../../components/Checkbox";
 import { Input } from "../../components/Field";
 import { Hint } from "../../components/Hint";
 import { useI18n } from "../../i18n/i18n";
@@ -437,29 +438,23 @@ export function GraphEditor({
         />
         {options.clickAction === "details" ? null : (
           <OptionField label={t("graphCanvas.options.clickDetails")} value={options.clickDetails}>
-            <label className="checkbox" htmlFor={detailsId}>
-              <input
-                id={detailsId}
-                type="checkbox"
-                checked={options.clickDetails}
-                onChange={(event) => set({ clickDetails: event.currentTarget.checked })}
-              />
-              {t("graphCanvas.options.clickDetails")}
-            </label>
+            <Checkbox
+              id={detailsId}
+              label={t("graphCanvas.options.clickDetails")}
+              checked={options.clickDetails}
+              onChange={(event) => set({ clickDetails: event.currentTarget.checked })}
+            />
           </OptionField>
         )}
       </Group>
       <Group title={t("graphCanvas.options.group.explorer")}>
         <OptionField label={t("graphCanvas.options.explorer")} value={options.explorer}>
-          <label className="checkbox" htmlFor={explorerId}>
-            <input
-              id={explorerId}
-              type="checkbox"
-              checked={options.explorer}
-              onChange={(event) => set({ explorer: event.currentTarget.checked })}
-            />
-            {t("graphCanvas.options.explorer")}
-          </label>
+          <Checkbox
+            id={explorerId}
+            label={t("graphCanvas.options.explorer")}
+            checked={options.explorer}
+            onChange={(event) => set({ explorer: event.currentTarget.checked })}
+          />
         </OptionField>
         <NumberOption
           label={t("graphCanvas.options.expandLimit")}

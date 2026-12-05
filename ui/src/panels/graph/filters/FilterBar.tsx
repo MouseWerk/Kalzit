@@ -11,6 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "../../../components/Button";
+import { Checkbox } from "../../../components/Checkbox";
 import { Input } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
 import { placeMenu } from "../../../components/menuPlacement";
@@ -689,9 +690,8 @@ function FilterCard(props: CardProps) {
             </p>
           ) : null}
           <p className="graph-filterbar__keep">
-            <input
+            <Checkbox
               id={keepId}
-              type="checkbox"
               checked={filter.keepMissing}
               onChange={(event) => onUpdate({ keepMissing: event.target.checked })}
             />
@@ -1028,23 +1028,26 @@ function ValuesCard({
           const checked = chosen.has(item.value);
           return (
             <li key={item.value} className="graph-filterbar__value">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  disabled={!checked && (full || !item.usable)}
-                  aria-describedby={item.usable ? undefined : unusableId}
-                  onChange={() =>
-                    choose(
-                      checked
-                        ? condition.values.filter((v) => v !== item.value)
-                        : [...condition.values, item.value],
-                    )
-                  }
-                />
-                <span className="graph-filterbar__value-text">{item.value}</span>
-                <span className="graph-filterbar__value-count">{number.format(item.count)}</span>
-              </label>
+              <Checkbox
+                label={
+                  <>
+                    <span className="graph-filterbar__value-text">{item.value}</span>
+                    <span className="graph-filterbar__value-count">
+                      {number.format(item.count)}
+                    </span>
+                  </>
+                }
+                checked={checked}
+                disabled={!checked && (full || !item.usable)}
+                aria-describedby={item.usable ? undefined : unusableId}
+                onChange={() =>
+                  choose(
+                    checked
+                      ? condition.values.filter((v) => v !== item.value)
+                      : [...condition.values, item.value],
+                  )
+                }
+              />
             </li>
           );
         })}

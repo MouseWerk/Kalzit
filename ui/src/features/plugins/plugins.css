@@ -632,14 +632,6 @@
     font-weight: var(--font-weight-semibold);
   }
 
-  /* The catalog's "trusted only" box, laid out like the shared `.checkbox`. */
-  .plugin-check {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--font-size-sm);
-  }
-
   /* The search of the installed plugins (board frame 1). */
   .plugins-search {
     display: flex;

@@ -1,6 +1,7 @@
 import { type ReactNode, useId } from "react";
 import type { GraphSet, Node } from "../api/generated/shapes";
 import { Button } from "../components/Button";
+import { Checkbox } from "../components/Checkbox";
 import { Hint } from "../components/Hint";
 import { useI18n } from "../i18n/i18n";
 import {
@@ -52,14 +53,12 @@ function CheckBox({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="checkbox step__wide">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.currentTarget.checked)}
-      />
-      <span>{label}</span>
-    </label>
+    <Checkbox
+      label={label}
+      className="step__wide"
+      checked={checked}
+      onChange={(event) => onChange(event.currentTarget.checked)}
+    />
   );
 }
 

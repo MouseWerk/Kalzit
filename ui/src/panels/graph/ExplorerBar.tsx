@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { Button } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
 import { Input } from "../../components/Field";
 import { ConfirmDialog } from "../../features/dashboards/ui/Dialog";
 import { useI18n } from "../../i18n/i18n";
@@ -232,30 +233,26 @@ function NextStep({
         {edgeTypes.length === 0 ? null : (
           <fieldset className="graph-steps__types">
             <legend className="field__label">{t("graph.steps.types")}</legend>
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={allTypes}
-                onChange={() => set({ types: [] })}
-                disabled={allTypes}
-              />
-              {t("graph.steps.allTypes", { count: number.format(edgeTypes.length) })}
-            </label>
+            <Checkbox
+              label={t("graph.steps.allTypes", { count: number.format(edgeTypes.length) })}
+              checked={allTypes}
+              onChange={() => set({ types: [] })}
+              disabled={allTypes}
+            />
             {edgeTypes.map((type) => (
-              <label key={type} className="checkbox graph-steps__type">
-                <input
-                  type="checkbox"
-                  checked={!allTypes && settings.types.includes(type)}
-                  onChange={(event) => {
-                    const on = event.currentTarget.checked;
-                    const next = on
-                      ? [...settings.types, type]
-                      : settings.types.filter((x) => x !== type);
-                    set({ types: next.length === edgeTypes.length ? [] : next });
-                  }}
-                />
-                {type}
-              </label>
+              <Checkbox
+                key={type}
+                label={type}
+                className="graph-steps__type"
+                checked={!allTypes && settings.types.includes(type)}
+                onChange={(event) => {
+                  const on = event.currentTarget.checked;
+                  const next = on
+                    ? [...settings.types, type]
+                    : settings.types.filter((x) => x !== type);
+                  set({ types: next.length === edgeTypes.length ? [] : next });
+                }}
+              />
             ))}
           </fieldset>
         )}

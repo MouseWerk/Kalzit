@@ -16,6 +16,7 @@ import "./interplay.css";
 import "../../features/dashboards/dashboardTools.css";
 import "../../features/dashboards/ui/shared.css";
 import { Button } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
 import { Field } from "../../components/Field";
 import { Hint } from "../../components/Hint";
 
@@ -65,33 +66,27 @@ export function InterplayEditor({
       className="interplay-editor"
     >
       <Hint>{t("interplay.editor.hint")}</Hint>
-      <label className="checkbox" htmlFor={`${id}-give`}>
-        <input
-          id={`${id}-give`}
-          type="checkbox"
-          role="switch"
-          aria-checked={value.give}
-          checked={value.give}
-          aria-describedby={`${id}-give-hint`}
-          onChange={(event) => set({ give: event.currentTarget.checked })}
-        />
-        {t("interplay.editor.give")}
-      </label>
+      <Checkbox
+        label={t("interplay.editor.give")}
+        id={`${id}-give`}
+        role="switch"
+        aria-checked={value.give}
+        checked={value.give}
+        aria-describedby={`${id}-give-hint`}
+        onChange={(event) => set({ give: event.currentTarget.checked })}
+      />
       <Hint id={`${id}-give-hint`}>
         {t(graph ? "interplay.editor.giveHintGraph" : "interplay.editor.giveHint")}
       </Hint>
-      <label className="checkbox" htmlFor={`${id}-take`}>
-        <input
-          id={`${id}-take`}
-          type="checkbox"
-          role="switch"
-          aria-checked={value.take}
-          checked={value.take}
-          aria-describedby={`${id}-take-hint`}
-          onChange={(event) => set({ take: event.currentTarget.checked })}
-        />
-        {t("interplay.editor.take")}
-      </label>
+      <Checkbox
+        label={t("interplay.editor.take")}
+        id={`${id}-take`}
+        role="switch"
+        aria-checked={value.take}
+        checked={value.take}
+        aria-describedby={`${id}-take-hint`}
+        onChange={(event) => set({ take: event.currentTarget.checked })}
+      />
       <Hint id={`${id}-take-hint`}>
         {t(graph ? "interplay.editor.takeHintGraph" : "interplay.editor.takeHint")}
       </Hint>

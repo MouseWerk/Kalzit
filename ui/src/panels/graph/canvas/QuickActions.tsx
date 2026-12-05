@@ -2,6 +2,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState 
 import { summaryNumber, summarySentence } from "../../../analysis/algoText";
 import { isApiError, request } from "../../../api/client";
 import { Button } from "../../../components/Button";
+import { Checkbox } from "../../../components/Checkbox";
 import { Hint } from "../../../components/Hint";
 import { errorReason, reasonText } from "../../../features/datasources/reasons";
 import { useI18n } from "../../../i18n/i18n";
@@ -393,14 +394,11 @@ function PathMenu({
         run("kShortest"),
       )}
       {item("swap", t("graphCanvas.quick.swap"), () => setSwapped(!swapped))}
-      <label className="checkbox">
-        <input
-          type="checkbox"
-          checked={quick.directed}
-          onChange={(event) => quick.setDirected(event.currentTarget.checked)}
-        />
-        <span>{t("graphCanvas.quick.directed")}</span>
-      </label>
+      <Checkbox
+        label={t("graphCanvas.quick.directed")}
+        checked={quick.directed}
+        onChange={(event) => quick.setDirected(event.currentTarget.checked)}
+      />
     </div>
   );
 }

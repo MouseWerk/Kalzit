@@ -21,6 +21,7 @@ import { asSteps, type StepKind, stepFrames, withUnknown } from "../../analysis/
 import { ApiError, isRecord } from "../../api/client";
 import type { FieldType, Shape, TimeRange } from "../../api/generated/shapes";
 import { Breadcrumbs, type Crumb } from "../../components/Breadcrumbs";
+import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
 import { LazyPiece, type PieceSource, pieceSource } from "../../components/LazyPiece";
 import { Splitter } from "../../components/Splitter";
@@ -1796,26 +1797,23 @@ function OptionGroups({
           value={look.transparent === true}
           className="field"
         >
-          <label className="checkbox" htmlFor={`${titleId}-transparent`}>
-            <input
-              id={`${titleId}-transparent`}
-              type="checkbox"
-              role="switch"
-              aria-checked={look.transparent === true}
-              checked={look.transparent === true}
-              aria-describedby={`${titleId}-transparent-hint`}
-              onChange={(event) => {
-                const on = event.currentTarget.checked;
-                onLook((p) => {
-                  const next = { ...p };
-                  if (on) next.transparent = true;
-                  else delete next.transparent;
-                  return next;
-                });
-              }}
-            />
-            {t("dashboards.editor.panelTransparent")}
-          </label>
+          <Checkbox
+            label={t("dashboards.editor.panelTransparent")}
+            id={`${titleId}-transparent`}
+            role="switch"
+            aria-checked={look.transparent === true}
+            checked={look.transparent === true}
+            aria-describedby={`${titleId}-transparent-hint`}
+            onChange={(event) => {
+              const on = event.currentTarget.checked;
+              onLook((p) => {
+                const next = { ...p };
+                if (on) next.transparent = true;
+                else delete next.transparent;
+                return next;
+              });
+            }}
+          />
           <p className="field__hint" id={`${titleId}-transparent-hint`}>
             {t("dashboards.editor.panelTransparentHint")}
           </p>

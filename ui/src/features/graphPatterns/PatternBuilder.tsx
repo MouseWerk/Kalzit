@@ -6,6 +6,7 @@ import type {
   Pattern,
   PatternParameter,
 } from "../../api/generated/shapes";
+import { Checkbox } from "../../components/Checkbox";
 import { Select } from "../../components/Select";
 import { useI18n } from "../../i18n/i18n";
 import { writeClipboard } from "../../lib/clipboard";
@@ -845,16 +846,13 @@ function ParametersTable({
                         </Button>
                       </span>
                     ) : p.type === "boolean" ? (
-                      <label className="checkbox">
-                        <input
-                          type="checkbox"
-                          checked={raw === true}
-                          onChange={(event) =>
-                            onSamples({ ...(samples ?? {}), [p.name]: event.currentTarget.checked })
-                          }
-                        />
-                        {t("graphPatterns.parameters.true")}
-                      </label>
+                      <Checkbox
+                        label={t("graphPatterns.parameters.true")}
+                        checked={raw === true}
+                        onChange={(event) =>
+                          onSamples({ ...(samples ?? {}), [p.name]: event.currentTarget.checked })
+                        }
+                      />
                     ) : (
                       <Input
                         aria-label={t("graphPatterns.parameters.sampleOf", { name: p.name })}

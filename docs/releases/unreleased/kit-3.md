@@ -2,6 +2,8 @@
 
 - The graph panel, the other panels and their editors, Explore, the graph pattern builder and the
   Grafana import now use the same buttons, fields, hints and notices as the rest of Kalzit.
+- Check boxes look and behave the same everywhere: the box in the text color, the whole label to
+  click, a description read with the box, and the keyboard ring only when you use the keyboard.
 - Page and section headers keep their buttons beside the title, aligned with it, also under a long
   description; they move below only where the window is too narrow for both.
 - The share dialog of a dashboard closes with the X in its title only; the extra "Done" button is

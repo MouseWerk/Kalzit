@@ -45,7 +45,7 @@
   }
 
   .checkbox__description {
-    padding-inline-start: calc(var(--size-checkbox) + var(--space-2));
+    padding-inline-start: var(--space-checkbox-indent);
     color: var(--text-muted);
     font-size: var(--font-size-sm);
   }
@@ -54,10 +54,6 @@
   @media (forced-colors: active) {
     .checkbox__box {
       accent-color: auto;
-    }
-
-    .checkbox__box:focus-visible {
-      outline-color: Highlight;
     }
 
     .checkbox:has(.checkbox__box:disabled),

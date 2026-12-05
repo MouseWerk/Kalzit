@@ -10,6 +10,7 @@ import {
 } from "react";
 import { isApiError } from "../../../api/client";
 import { Button } from "../../../components/Button";
+import { Checkbox } from "../../../components/Checkbox";
 import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
 import { type Translate, useI18n } from "../../../i18n/i18n";
@@ -829,28 +830,18 @@ function SamlForm({
             state={t(trustMfa ? "sso.form.trustMfaOn" : "sso.form.trustMfaOff")}
             onChange={setTrustMfa}
           />
-          <label className="sso-check">
-            <input
-              type="checkbox"
-              checked={createAccounts}
-              onChange={(event) => setCreateAccounts(event.currentTarget.checked)}
-            />
-            <span>
-              {t("sso.form.createAccounts")}
-              <span className="field__hint">{t("sso.form.createAccountsHint")}</span>
-            </span>
-          </label>
-          <label className="sso-check">
-            <input
-              type="checkbox"
-              checked={trustEmail}
-              onChange={(event) => setTrustEmail(event.currentTarget.checked)}
-            />
-            <span>
-              {t("sso.saml.trustEmail")}
-              <span className="field__hint">{t("sso.saml.trustEmailHint")}</span>
-            </span>
-          </label>
+          <Checkbox
+            label={t("sso.form.createAccounts")}
+            description={t("sso.form.createAccountsHint")}
+            checked={createAccounts}
+            onChange={(event) => setCreateAccounts(event.currentTarget.checked)}
+          />
+          <Checkbox
+            label={t("sso.saml.trustEmail")}
+            description={t("sso.saml.trustEmailHint")}
+            checked={trustEmail}
+            onChange={(event) => setTrustEmail(event.currentTarget.checked)}
+          />
           <div role="status" aria-atomic="true" className="sso-results">
             {checkCurrent && checked !== null ? (
               <p className="sso-note-ok">

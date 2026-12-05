@@ -1,5 +1,6 @@
 import { useId } from "react";
 import type { Frame } from "../api/generated/shapes";
+import { Checkbox } from "../components/Checkbox";
 import { useI18n } from "../i18n/i18n";
 import { rowCount } from "./frame";
 import { useOptionShown } from "./optionFilter";
@@ -201,16 +202,14 @@ export function CheckboxField({
     return null;
   }
   const box = (
-    <label className="checkbox" htmlFor={id} data-option="">
-      <input
-        id={id}
-        type="checkbox"
-        checked={checked}
-        aria-describedby={hint === undefined ? undefined : `${id}-hint`}
-        onChange={(event) => onChange(event.currentTarget.checked)}
-      />
-      {label}
-    </label>
+    <Checkbox
+      id={id}
+      label={label}
+      data-option=""
+      checked={checked}
+      aria-describedby={hint === undefined ? undefined : `${id}-hint`}
+      onChange={(event) => onChange(event.currentTarget.checked)}
+    />
   );
   return hint === undefined ? (
     box
