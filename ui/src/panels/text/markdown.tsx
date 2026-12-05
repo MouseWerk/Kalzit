@@ -59,8 +59,25 @@ export function interpolate(text: string, variables: Readonly<Record<string, str
 // backslash keeps a mark as text only before the marks themselves (`\*`, `\_`, `` \` ``, `\[`,
 // `\]`), and two backslashes become one only in a run that ends at such a mark (`\\\*` is `\*`),
 // so other backslashes stay as typed: `C:\Users\me\.ssh`, `\\server\share`, `\\\`, `\$name`.
+// A run of backslashes is matched whole, of any length, and `backslashes` decides what it shows.
 const INLINE =
-  /(`{1,10})([\s\S]{0,2000}?)\1|\*\*([^*]{1,500})\*\*|__([^_]{1,500})__|\*([^*\s][^*]{0,499})\*|_([^_\s][^_]{0,499})_|\[([^\]]{1,500})\]\(((?:[^()\s]|\([^()\s]{0,200}\)){1,2000})\)|\\([*_`[\]]|\\(?=\\{0,500}[*_`[\]]))/;
+  /(`{1,10})([\s\S]{0,2000}?)\1|\*\*([^*]{1,500})\*\*|__([^_]{1,500})__|\*([^*\s][^*]{0,499})\*|_([^_\s][^_]{0,499})_|\[([^\]]{1,500})\]\(((?:[^()\s]|\([^()\s]{0,200}\)){1,2000})\)|(\\+)/;
+
+/** The marks a backslash keeps as text inside a line. */
+const INLINE_MARKS = new Set(["*", "_", "`", "[", "]"]);
+
+/**
+ * What a run of backslashes shows before `next`: before a mark every two become one and an odd
+ * one left over escapes the mark (`taken` is then 1: the mark is shown as text); otherwise the
+ * run as typed.
+ */
+function backslashes(run: string, next: string | undefined): { shown: string; taken: number } {
+  if (next === undefined || !INLINE_MARKS.has(next)) {
+    return { shown: run, taken: 0 };
+  }
+  const half = "\\".repeat(Math.floor(run.length / 2));
+  return run.length % 2 === 1 ? { shown: `${half}${next}`, taken: 1 } : { shown: half, taken: 0 };
+}
 
 /** A run of backslashes and the mark after it, with every two backslashes made one. */
 function halve(_: string, before: string, run: string, mark: string): string {
@@ -73,9 +90,7 @@ function halve(_: string, before: string, run: string, mark: string): string {
  * before such a mark two become one (`\\#` and `\\\#` both show `\#`).
  */
 function lineStart(line: string): string {
-  return line
-    .replace(/^(\s*)(\\{1,500})([#>+-])/, halve)
-    .replace(/^(\s*\d+)(\\{1,500})([.)])/, halve);
+  return line.replace(/^(\s*)(\\+)([#>+-])/, halve).replace(/^(\s*\d+)(\\+)([.)])/, halve);
 }
 
 /** Inline Markdown: code, strong, emphasis, links and escapes; the rest is text. */
@@ -99,9 +114,12 @@ export function inline(
       nodes.push(fill(rest.slice(0, match.index)));
     }
     const id = `${key}-${n++}`;
-    const [whole, , code, strong1, strong2, em1, em2, label, href, escaped] = match;
-    if (escaped !== undefined) {
-      nodes.push(escaped);
+    const [whole, , code, strong1, strong2, em1, em2, label, href, run] = match;
+    let taken = 0;
+    if (run !== undefined) {
+      const after = backslashes(run, rest[match.index + whole.length]);
+      nodes.push(after.shown);
+      taken = after.taken;
     } else if (code !== undefined) {
       // One space on each side pads a code that starts or ends with a backtick (CommonMark).
       const padded =
@@ -131,7 +149,7 @@ export function inline(
         ),
       );
     }
-    rest = rest.slice(match.index + whole.length);
+    rest = rest.slice(match.index + whole.length + taken);
   }
   return nodes;
 }

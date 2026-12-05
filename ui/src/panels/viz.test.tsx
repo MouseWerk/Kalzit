@@ -758,6 +758,23 @@ describe("text panel", () => {
     expect(container.textContent).toBe(String.raw`a\\\ b\\\\x c\\*d e\\f`);
   });
 
+  it("counts long runs of backslashes whole, at any length", () => {
+    const { container } = render(
+      <div>
+        {markdown(
+          `a${"\\".repeat(601)}*b* c${"\\".repeat(1001)}d\n\n${"\\".repeat(1001)}# e\n\n${"\\".repeat(1000)}# f`,
+        )}
+      </div>,
+    );
+    expect(container.querySelector("em")).toBeNull();
+    expect(container.querySelector("h3")).toBeNull();
+    expect([...container.querySelectorAll("p")].map((p) => p.textContent)).toEqual([
+      `a${"\\".repeat(300)}*b* c${"\\".repeat(1001)}d`,
+      `${"\\".repeat(500)}# e`,
+      `${"\\".repeat(500)}# f`,
+    ]);
+  });
+
   it("takes off the padding of a code span that starts or ends with a backtick", () => {
     const { container } = render(
       <div>{markdown("`` `x `` and ``a`b`` and `  ` and `` a ``")}</div>,
@@ -773,9 +790,13 @@ describe("text panel", () => {
   it("parses long runs of unclosed marks in linear time", () => {
     const start = performance.now();
     const { container } = render(
-      <div>{markdown(`${"[".repeat(20_000)} ${"*".repeat(20_000)} ${"`".repeat(5_000)}`)}</div>,
+      <div>
+        {markdown(
+          `${"[".repeat(20_000)} ${"*".repeat(20_000)} ${"`".repeat(5_000)} ${"\\".repeat(20_000)}`,
+        )}
+      </div>,
     );
-    expect(container.textContent?.length).toBeGreaterThan(40_000);
+    expect(container.textContent?.length).toBeGreaterThan(60_000);
     expect(performance.now() - start).toBeLessThan(2000);
   });
 
