@@ -7,4 +7,5 @@
 - Verwaltung > Einstellungen > Graph sets how many explorations an organization keeps (2,000),
   the steps per exploration (50), its size (2 MB), the notes per exploration (500) and the
   characters per note (2,000); an organization may only make them stricter.
-- The audit log names saving, deleting and restoring explorations, notes and snapshots.
+- The audit log names written, copied and deleted notes and made and deleted snapshots of
+  explorations.
