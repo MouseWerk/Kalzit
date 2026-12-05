@@ -3,6 +3,7 @@ import { type FormEvent, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
 import { trimWhitespace } from "../../../auth/validation";
 import { Button } from "../../../components/Button";
+import { Card } from "../../../components/Card";
 import { Field } from "../../../components/Field";
 import { List, Row } from "../../../components/List";
 import { Notice as KitNotice } from "../../../components/Notice";
@@ -69,24 +70,28 @@ export function TeamGroupsCard({
   const data = groups.data;
   const canLink = canWrite && (data?.providers.length ?? 0) > 0;
   return (
-    <div className="admin-subsection">
-      <div className="admin-subsection__header">
-        <h3>{t("admin.teamGroups.title")}</h3>
-        {canLink ? (
+    <Card
+      title={t("admin.teamGroups.title")}
+      headerEnd={
+        canLink ? (
           <Button onClick={() => setLinking(true)}>{t("admin.teamGroups.link")}</Button>
-        ) : null}
-      </div>
-      <p className="admin-section__lead">{t("admin.teamGroups.lead")}</p>
+        ) : null
+      }
+    >
       {data === undefined ? (
-        <LoadState error={groups.error} onRetry={() => void groups.refetch()} />
+        <div className="admin-card__body">
+          <LoadState error={groups.error} onRetry={() => void groups.refetch()} />
+        </div>
       ) : data.links.length === 0 && data.serverMappings.length === 0 ? (
-        <p className="admin-empty">
-          {t(
-            canWrite && data.providers.length === 0
-              ? "admin.teamGroups.noProvider"
-              : "admin.teamGroups.none",
-          )}
-        </p>
+        <div className="admin-card__body">
+          <p className="admin-empty">
+            {t(
+              canWrite && data.providers.length === 0
+                ? "admin.teamGroups.noProvider"
+                : "admin.teamGroups.none",
+            )}
+          </p>
+        </div>
       ) : (
         <List label={t("admin.teamGroups.title")}>
           {data.links.map((link) => (
@@ -125,6 +130,9 @@ export function TeamGroupsCard({
           ))}
         </List>
       )}
+      <div className="admin-card__body">
+        <p className="admin-section__lead">{t("admin.teamGroups.lead")}</p>
+      </div>
       {linking && data !== undefined ? (
         <LinkGroupDialog
           orgId={orgId}
@@ -139,7 +147,7 @@ export function TeamGroupsCard({
           }}
         />
       ) : null}
-    </div>
+    </Card>
   );
 }
 
