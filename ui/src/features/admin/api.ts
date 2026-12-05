@@ -1129,8 +1129,20 @@ export function updateUser(userId: string, patch: UserPatch) {
 export interface AdminOrg {
   id: string;
   name: string;
+  /** People, not service accounts. */
   memberCount: number;
   createdAt: number;
+  ownerCount: number;
+  dashboards: number;
+  datasources: number;
+  lastActiveAt: number | null;
+  /** In the trash since, and removed for good then; both `null` outside the trash. */
+  deletedAt: number | null;
+  purgeAt: number | null;
+  /** The members quota in force; `null`: no limit. */
+  memberLimit: number | null;
+  /** The caller's role key here; `null`: they reach it as server admin only. */
+  yourRole: string | null;
 }
 
 const isAdminOrg = shape<AdminOrg>({
@@ -1138,24 +1150,159 @@ const isAdminOrg = shape<AdminOrg>({
   name: isString,
   memberCount: isNumber,
   createdAt: isNumber,
+  ownerCount: isNumber,
+  dashboards: isNumber,
+  datasources: isNumber,
+  lastActiveAt: nullable(isNumber),
+  deletedAt: nullable(isNumber),
+  purgeAt: nullable(isNumber),
+  memberLimit: nullable(isNumber),
+  yourRole: nullable(isString),
 });
 
-/** A page of organizations, how many there are and how many match `q` (all without it). */
-export type OrgPage = ListPage<AdminOrg> & { total: number; matched: number };
+/**
+ * A page of organizations: how many there are outside the trash, how many rest in it and how
+ * many the search and filter find.
+ */
+export type OrgPage = ListPage<AdminOrg> & { total: number; inTrash: number; matched: number };
 
 function isOrgPage(value: unknown): value is OrgPage {
   return (
     pageOf(isAdminOrg)(value) &&
     isRecord(value) &&
     typeof value.total === "number" &&
+    typeof value.inTrash === "number" &&
     typeof value.matched === "number"
   );
 }
 
-/** Organizations on the server, newest first; `q` searches the names on the server. */
-export async function listOrgs(cursor?: string, limit?: number, q?: string): Promise<OrgPage> {
-  const path = `/api/admin/orgs${query({ cursor, limit, q: q?.trim() })}`;
+export const ORG_FILTERS = ["all", "mine", "nearQuota", "trash"] as const;
+export type OrgFilter = (typeof ORG_FILTERS)[number] | "active";
+export const ORG_SORTS = [
+  "created",
+  "name",
+  "members",
+  "dashboards",
+  "datasources",
+  "lastActive",
+] as const;
+export type OrgSort = (typeof ORG_SORTS)[number];
+
+/**
+ * Organizations on the server; `q` searches the names on the server. Without `view` only those
+ * outside the trash, newest first (the pickers); the server's list chooses filter and order.
+ */
+export async function listOrgs(
+  cursor?: string,
+  limit?: number,
+  q?: string,
+  view: { filter: OrgFilter; sort?: OrgSort } = { filter: "active" },
+): Promise<OrgPage> {
+  const path = `/api/admin/orgs${query({ cursor, limit, q: q?.trim(), filter: view.filter, sort: view.sort })}`;
   return expectShape(await request("GET", path), isOrgPage, "organizations");
+}
+
+/** What deleting an organization takes, counted by the server when the dialog opens. */
+export interface OrgDeletion {
+  name: string;
+  dashboards: number;
+  datasources: number;
+  alertRules: number;
+  reports: number;
+  teams: number;
+  serviceAccounts: number;
+  tokens: number;
+  publicLinks: number;
+  members: number;
+  membersOnlyHere: number;
+  lastOrganization: boolean;
+  trashDays: number;
+}
+
+const isOrgDeletion = shape<OrgDeletion>({
+  name: isString,
+  dashboards: isNumber,
+  datasources: isNumber,
+  alertRules: isNumber,
+  reports: isNumber,
+  teams: isNumber,
+  serviceAccounts: isNumber,
+  tokens: isNumber,
+  publicLinks: isNumber,
+  members: isNumber,
+  membersOnlyHere: isNumber,
+  lastOrganization: isBoolean,
+  trashDays: isNumber,
+});
+
+/** Where a route runs: the server administration, or the organization itself (its owners). */
+export type OrgScope = "server" | "org";
+
+function scopedOrgPath(scope: OrgScope, orgId: string, rest: string): string {
+  return scope === "server" ? `/api/admin/orgs/${enc(orgId)}${rest}` : orgPath(orgId, rest);
+}
+
+export async function fetchOrgDeletion(scope: OrgScope, orgId: string): Promise<OrgDeletion> {
+  const path = scopedOrgPath(scope, orgId, "/deletion");
+  return expectShape(await request("GET", path), isOrgDeletion, "organization deletion");
+}
+
+/** Moves the organization into the trash; `name` as typed to confirm. */
+export async function deleteOrg(scope: OrgScope, orgId: string, name: string): Promise<void> {
+  await request("DELETE", scopedOrgPath(scope, orgId, ""), { name });
+}
+
+export function restoreOrg(orgId: string) {
+  return send("POST", `/api/admin/orgs/${enc(orgId)}/restore`, {}, isAdminOrg, "organization");
+}
+
+export const QUOTA_KINDS = [
+  "members",
+  "dashboards",
+  "datasources",
+  "serviceAccounts",
+  "tokens",
+] as const;
+export type QuotaKind = (typeof QUOTA_KINDS)[number];
+
+/** One quota of an organization (docs/api/access.md, "Quotas"); `null` limits are no limit. */
+export interface Quota {
+  kind: QuotaKind;
+  serverDefault: number | null;
+  serverMax: number | null;
+  orgMax: number | null;
+  limit: number | null;
+  used: number;
+}
+
+const isQuota = shape<Quota>({
+  kind: oneOf(...QUOTA_KINDS),
+  serverDefault: nullable(isNumber),
+  serverMax: nullable(isNumber),
+  orgMax: nullable(isNumber),
+  limit: nullable(isNumber),
+  used: isNumber,
+});
+
+const isQuotas = shape<{ quotas: Quota[] }>({ quotas: arrayOf(isQuota) });
+
+export async function fetchQuotas(scope: OrgScope, orgId: string): Promise<Quota[]> {
+  const path = scopedOrgPath(scope, orgId, "/quotas");
+  return (await expectShape(await request("GET", path), isQuotas, "quotas")).quotas;
+}
+
+/**
+ * Sets one quota: from the server administration its limit for the organization (0: none,
+ * `null`: the server's default), from the organization its own lower one (`null`: not lowered).
+ */
+export async function setQuota(
+  scope: OrgScope,
+  orgId: string,
+  kind: QuotaKind,
+  max: number | null,
+): Promise<Quota[]> {
+  const path = scopedOrgPath(scope, orgId, "/quotas");
+  return (await send("PUT", path, { quotas: [{ kind, max }] }, isQuotas, "quotas")).quotas;
 }
 
 export function createOrg(input: { name: string; ownerUserId: string }) {
@@ -1280,6 +1427,7 @@ export const adminKeys = {
   explain: (orgId: string, permission: string, type?: ResourceType, id?: string) =>
     ["admin", "org", orgId, "explain", permission, type ?? "", id ?? ""] as const,
   orgSettings: (orgId: string) => ["admin", "org", orgId, "settings"] as const,
+  quotas: (scope: OrgScope, orgId: string) => ["admin", scope, orgId, "quotas"] as const,
   audit: (orgId: string | null, filter: AuditFilter) =>
     ["admin", "audit", orgId ?? "server", filter] as const,
   server: ["admin", "server"] as const,

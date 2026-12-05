@@ -1918,6 +1918,18 @@ pub async fn apply(state: &AppState, ctx: &OrgCtx, info: &RequestInfo, prepared:
     for s in &steps {
         refs.add(s.kind, &s.uid, &s.id);
     }
+    // The organization's quotas hold for files as for the UI: what the apply adds, less what it
+    // prunes, must fit (`orgs.quota_full`).
+    for (kind, quota) in [
+        (ResourceKind::Dashboard, crate::orgs::Quota::Dashboards),
+        (ResourceKind::Datasource, crate::orgs::Quota::Datasources),
+    ] {
+        let of = |action: Action| steps.iter().filter(|s| s.kind == kind && s.action == action).count() as i64;
+        let adding = of(Action::Create) - of(Action::Delete);
+        if adding > 0 {
+            crate::orgs::ensure_room(state, &mut tx, org_id, quota, adding).await?;
+        }
+    }
     let tree = folder_tree(&mut tx, org_id).await?;
     for s in steps.iter().filter(|s| s.action != Action::Orphaned) {
         let now_stored = load(&mut tx, org_id, s.kind, Some(&s.id), &refs, &tree).await?;

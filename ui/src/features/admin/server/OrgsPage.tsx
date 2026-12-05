@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useDeferredValue, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
 import { trimWhitespace } from "../../../auth/validation";
 import { Button } from "../../../components/Button";
+import { Field, Input } from "../../../components/Field";
 import { Hint } from "../../../components/Hint";
 import { List, Row } from "../../../components/List";
 import { Notice as KitNotice } from "../../../components/Notice";
+import { Select } from "../../../components/Select";
 import { TextField } from "../../../components/TextField";
 import { useI18n } from "../../../i18n/i18n";
 import { useConfirmedCalls } from "../../security/ConfirmFactorDialog";
@@ -17,14 +19,22 @@ import {
   listOrgs,
   listUsers,
   MAX_PAGE_SIZE,
+  ORG_FILTERS,
+  ORG_SORTS,
+  type OrgFilter,
+  type OrgSort,
   renameOrg,
   resetOrgSignInRules,
+  restoreOrg,
   setOrgTeamGroups,
 } from "../api";
+import { roleLabel } from "../catalog";
 import { ConfirmDialog, Dialog } from "../components/Dialog";
+import { formatDateTime } from "../components/format";
 import { usePagedList } from "../components/lists";
 import { NameDialog } from "../components/NameDialog";
 import { Notice, useNotice } from "../components/Notice";
+import { DeleteOrgDialog, QuotasPanel, useQuotaText } from "../components/OrgLimits";
 import { PagedSelect } from "../components/PagedSelect";
 import { useRowKeys } from "../components/rows";
 import { LoadState, Section } from "../components/Section";
@@ -32,12 +42,36 @@ import { errorText } from "../errors";
 import { allowedWhen, useAdminAccess } from "../sections";
 import { nameMessage } from "../validation";
 
-/** Every organization on the server: create one with its first owner, rename. */
+/**
+ * Every organization on the server (board Access084, frame 2; RG-44): search, filter and order on
+ * the server, with members against the quota, content and the trash. Create one with its first
+ * owner, rename, set its quotas, delete it into the trash and restore it.
+ */
 export function OrgsPage() {
-  const { t } = useI18n();
+  const { t, language, timeZone } = useI18n();
   const access = useAdminAccess();
   const queryClient = useQueryClient();
-  const list = usePagedList(adminKeys.orgs, (cursor) => listOrgs(cursor), access.isServerAdmin);
+  const [search, setSearch] = useState("");
+  const q = useDeferredValue(search.trim());
+  const [filter, setFilter] = useState<OrgFilter>("all");
+  const [sort, setSort] = useState<OrgSort>("created");
+  const list = usePagedList(
+    [...adminKeys.orgs, q, filter, sort],
+    (cursor) => listOrgs(cursor, undefined, q, { filter, sort }),
+    access.isServerAdmin,
+    true,
+  );
+  const quotaText = useQuotaText();
+  const [quotas, setQuotas] = useState<AdminOrg | null>(null);
+  const [deleting, setDeleting] = useState<AdminOrg | null>(null);
+  const restore = useMutation({
+    mutationFn: (org: AdminOrg) => restoreOrg(org.id),
+    onSuccess: async (org) => {
+      await refresh();
+      notice.show({ message: t("admin.orgs.restored", { name: org.name }) });
+    },
+    onError: (error) => notice.showError(errorText(t, error)),
+  });
   const notice = useNotice();
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<AdminOrg | null>(null);
@@ -71,6 +105,43 @@ export function OrgsPage() {
       }
     >
       <Notice notice={notice.notice} onDismiss={notice.clear} />
+      <div className="admin-filters">
+        <Field label={t("admin.orgs.search")}>
+          <Input
+            type="search"
+            value={search}
+            autoComplete="off"
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </Field>
+        <Field label={t("admin.orgs.filter")}>
+          <Select
+            value={filter}
+            onChange={(next) => setFilter(ORG_FILTERS.find((option) => option === next) ?? "all")}
+          >
+            {ORG_FILTERS.map((option) => (
+              <option key={option} value={option}>
+                {t(`admin.orgs.filter.${option}`)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t("admin.orgs.sort")}>
+          <Select
+            value={sort}
+            onChange={(next) => setSort(ORG_SORTS.find((option) => option === next) ?? "created")}
+          >
+            {ORG_SORTS.map((option) => (
+              <option key={option} value={option}>
+                {t(`admin.orgs.sort.${option}`)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      {list.items !== undefined && orgs.length === 0 ? (
+        <p className="admin-empty">{t("admin.orgs.noMatch")}</p>
+      ) : null}
       {list.items === undefined ? (
         <LoadState error={list.query.error} onRetry={() => void list.query.refetch()} />
       ) : (
@@ -80,39 +151,117 @@ export function OrgsPage() {
               key={org.id}
               {...keys.rowProps(index)}
               title={org.name}
-              meta={t(org.memberCount === 1 ? "admin.orgs.memberOne" : "admin.orgs.memberMany", {
-                count: org.memberCount,
-              })}
+              meta={[
+                org.deletedAt === null
+                  ? org.yourRole === null
+                    ? t("admin.orgs.viaReach")
+                    : t("admin.orgs.yourRole", { role: roleLabel(t, org.yourRole, undefined) })
+                  : t("admin.orgs.inTrash", {
+                      deleted: formatDateTime(org.deletedAt, language, timeZone),
+                      purged: formatDateTime(org.purgeAt ?? org.deletedAt, language, timeZone),
+                    }),
+                t("admin.orgs.membersQuota", {
+                  usage: quotaText(org.memberCount, org.memberLimit),
+                }),
+                t("admin.orgs.content", {
+                  dashboards: org.dashboards,
+                  datasources: org.datasources,
+                }),
+                org.lastActiveAt === null
+                  ? t("admin.orgs.neverActive")
+                  : t("admin.orgs.lastActive", {
+                      date: formatDateTime(org.lastActiveAt, language, timeZone),
+                    }),
+              ].join(" · ")}
               actions={
-                <>
+                org.deletedAt !== null ? (
                   <Button
-                    aria-label={t("admin.orgs.renameNamed", { name: org.name })}
-                    onClick={() => setRenaming(org)}
-                  >
-                    {t("admin.common.rename")}
-                  </Button>
-                  <Button
-                    aria-label={t("admin.orgs.resetRulesNamed", { name: org.name })}
+                    aria-label={t("admin.orgs.restoreNamed", { name: org.name })}
+                    aria-disabled={restore.isPending}
                     onClick={() => {
-                      resetRules.reset();
-                      setResetting(org);
+                      if (!restore.isPending) {
+                        restore.mutate(org);
+                      }
                     }}
                   >
-                    {t("admin.orgs.resetRules")}
+                    {t("admin.orgs.restore")}
                   </Button>
-                  <Button
-                    aria-label={t("admin.orgs.teamGroupsNamed", { name: org.name })}
-                    onClick={() => setTeamGroups(org)}
-                  >
-                    {t("admin.orgs.teamGroups")}
-                  </Button>
-                </>
+                ) : (
+                  <>
+                    <Button
+                      aria-label={t("admin.orgs.renameNamed", { name: org.name })}
+                      onClick={() => setRenaming(org)}
+                    >
+                      {t("admin.common.rename")}
+                    </Button>
+                    <Button
+                      aria-label={t("admin.orgs.resetRulesNamed", { name: org.name })}
+                      onClick={() => {
+                        resetRules.reset();
+                        setResetting(org);
+                      }}
+                    >
+                      {t("admin.orgs.resetRules")}
+                    </Button>
+                    <Button
+                      aria-label={t("admin.orgs.teamGroupsNamed", { name: org.name })}
+                      onClick={() => setTeamGroups(org)}
+                    >
+                      {t("admin.orgs.teamGroups")}
+                    </Button>
+                    <Button
+                      aria-label={t("admin.orgs.quotasNamed", { name: org.name })}
+                      onClick={() => setQuotas(org)}
+                    >
+                      {t("admin.orgs.quotas")}
+                    </Button>
+                    <Button
+                      variant="danger"
+                      aria-label={t("admin.orgs.deleteNamed", { name: org.name })}
+                      onClick={() => setDeleting(org)}
+                    >
+                      {t("admin.orgs.delete")}
+                    </Button>
+                  </>
+                )
               }
             />
           ))}
         </List>
       )}
       {list.hasMore ? <Button onClick={list.loadMore}>{t("admin.common.showMore")}</Button> : null}
+      {list.firstPage === undefined ? null : (
+        <p className="admin-row__meta">
+          {t("admin.orgs.summary", {
+            total: list.firstPage.total,
+            trash: list.firstPage.inTrash,
+          })}
+        </p>
+      )}
+      {quotas === null ? null : (
+        <Dialog
+          open
+          title={t("admin.orgs.quotasTitle", { name: quotas.name })}
+          onClose={() => {
+            setQuotas(null);
+            void refresh();
+          }}
+        >
+          <QuotasPanel scope="server" orgId={quotas.id} />
+        </Dialog>
+      )}
+      {deleting === null ? null : (
+        <DeleteOrgDialog
+          scope="server"
+          orgId={deleting.id}
+          onClose={() => setDeleting(null)}
+          onDeleted={async (name) => {
+            setDeleting(null);
+            await refresh();
+            notice.show({ message: t("admin.orgs.deleted", { name }) });
+          }}
+        />
+      )}
       {confirmed.dialog}
       <ConfirmDialog
         open={resetting !== null}

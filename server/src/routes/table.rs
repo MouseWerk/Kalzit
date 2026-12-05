@@ -246,12 +246,18 @@ async fn authorize(state: &AppState, access: Access, flags: Flags, req: Request)
 }
 
 /// The `{orgId}` of the path. Organization ids are canonical UUIDs (lowercase, hyphenated);
-/// anything else cannot exist, so it needs no lookup.
+/// anything else cannot exist, so it needs no lookup. An organization in the trash answers
+/// `not_found`.
 async fn path_org_id(parts: &mut Parts, state: &AppState) -> Result<String, ApiError> {
     let Path(params) =
         Path::<HashMap<String, String>>::from_request_parts(parts, state).await.map_err(|_| ApiError::not_found())?;
     let org_id = params.get("orgId").ok_or_else(ApiError::not_found)?.clone();
     if uuid::Uuid::parse_str(&org_id).map(|u| u.hyphenated().to_string()).ok().as_deref() != Some(&org_id) {
+        return Err(ApiError::not_found());
+    }
+    // An organization in the trash is gone for everyone, its members, server admins and its
+    // tokens alike, until a server admin restores it (`crate::orgs`).
+    if crate::orgs::is_deleted(&state.read_db, &org_id).await? {
         return Err(ApiError::not_found());
     }
     Ok(org_id)
@@ -285,7 +291,7 @@ pub(crate) async fn session_org_ctx_for(
 ) -> Result<OrgCtx, ApiError> {
     let admin = user.is_server_admin != 0;
     let Some(ctx) = member_ctx(state, &user, &org_id).await? else {
-        return if admin {
+        return if admin && !crate::orgs::is_deleted(&state.read_db, &org_id).await? {
             server_admin::reach(state, user, org_id, session_hash, false).await
         } else {
             Err(ApiError::not_found())
@@ -321,11 +327,15 @@ pub(crate) async fn org_ctx(state: &AppState, user: SessionUser, org_id: String)
 /// The membership of `user` in `org_id` with their current permissions, or `None`. Read through
 /// the read pool, so a queue of writers never holds up the check.
 pub(crate) async fn member_ctx(state: &AppState, user: &SessionUser, org_id: &str) -> Result<Option<OrgCtx>, ApiError> {
-    let role: Option<(String,)> = sqlx::query_as("SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2")
-        .bind(org_id)
-        .bind(&user.id)
-        .fetch_optional(&state.read_db)
-        .await?;
+    // No membership counts in an organization in the trash.
+    let role: Option<(String,)> = sqlx::query_as(
+        "SELECT m.role FROM org_members m JOIN orgs o ON o.id = m.org_id \
+         WHERE m.org_id = $1 AND m.user_id = $2 AND o.deleted_at IS NULL",
+    )
+    .bind(org_id)
+    .bind(&user.id)
+    .fetch_optional(&state.read_db)
+    .await?;
     let Some((role,)) = role else { return Ok(None) };
     let permissions = effective_permissions(&state.read_db, &user.id, org_id, &role).await?;
     Ok(Some(OrgCtx {

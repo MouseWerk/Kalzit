@@ -648,9 +648,10 @@ pub fn token_hash(raw: &str) -> Option<String> {
 
 /// Whether public links and snapshots may be served in `org_id` now: the server's switch, then the
 /// organization's, which can only turn them off.
+/// Never for an organization in the trash.
 pub async fn public_enabled(state: &AppState, org_id: &str) -> ApiResult<bool> {
     let server = crate::settings::get(state, "sharing.public_enabled").await?.as_bool().unwrap_or(false);
-    if !server {
+    if !server || crate::orgs::is_deleted(&state.db, org_id).await? {
         return Ok(false);
     }
     Ok(crate::settings::get_org(state, org_id, "sharing.org_public_enabled").await?.as_bool().unwrap_or(true))

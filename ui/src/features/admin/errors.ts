@@ -1,5 +1,6 @@
 import { type ErrorCode, isApiError } from "../../api/client";
 import type { MessageKey, Translate } from "../../i18n/i18n";
+import { errorReason, reasonText } from "../datasources/reasons";
 
 /**
  * Texts that say more than the generic one, in the context of one action: by code, or by code and
@@ -18,6 +19,11 @@ export function errorCodeOf(error: unknown): ErrorCode {
  * caller knows which action failed and passes the readable text for it.
  */
 export function errorText(t: Translate, error: unknown, texts: ErrorTexts = {}): string {
+  // A full quota answers every create the same way: say which, and who can change it.
+  const reason = errorReason(error);
+  if (reason?.reason === "orgs.quota_full") {
+    return reasonText(t, reason) ?? t("errors.conflict");
+  }
   const code = errorCodeOf(error);
   const field = isApiError(error) ? error.field : undefined;
   const specific = field === undefined ? undefined : texts[`${code}:${field}`];

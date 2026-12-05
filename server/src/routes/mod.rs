@@ -185,7 +185,7 @@ pub async fn me(db: &mut sqlx::AnyConnection, user: SessionUser) -> ApiResult<Me
     let mut orgs: Vec<OrgMembership> = sqlx::query_as(
         "SELECT o.id, o.name, m.role, COALESCE(r.name, m.role) AS role_name FROM org_members m \
          JOIN orgs o ON o.id = m.org_id LEFT JOIN roles r ON r.org_id = m.org_id AND r.id = m.role \
-         WHERE m.user_id = $1",
+         WHERE m.user_id = $1 AND o.deleted_at IS NULL",
     )
     .bind(&user.id)
     .fetch_all(&mut *db)

@@ -522,7 +522,8 @@ async fn confirm(
         notify_admins(&state);
         return Ok(Json(Confirmed { status: "pending" }));
     }
-    let user_id = create_account(&mut tx, &found, &rules.org_id, &rules.role, None, now).await?;
+    let quotas = crate::orgs::Defaults::load(&state).await?;
+    let user_id = create_account(&mut tx, &found, &rules.org_id, &rules.role, None, &quotas, now).await?;
     audit(
         &mut tx,
         Some(&user_id),
@@ -550,12 +551,15 @@ async fn create_account(
     org_id: &str,
     role: &str,
     decided_by: Option<&str>,
+    quotas: &crate::orgs::Defaults,
     now: i64,
 ) -> ApiResult<String> {
     if !ROLES.contains(&role) {
         return Err(ApiError::validation("a registration gives viewer or editor").with_field("role"));
     }
     super::lock_email(tx, &found.email).await?;
+    crate::authz::lock_org(tx, org_id).await?;
+    crate::orgs::ensure_room_with(quotas, tx, org_id, crate::orgs::Quota::Members, 1).await?;
     if !super::all_accounts_with_email(tx, &found.email).await?.is_empty() {
         return Err(account_exists());
     }
@@ -762,7 +766,8 @@ async fn approve(
     if still.is_none() {
         return Err(ApiError::not_found().because("signup.not_pending"));
     }
-    let user_id = create_account(&mut tx, &found, &org_id, &role, Some(&admin.id), now).await?;
+    let quotas = crate::orgs::Defaults::load(&state).await?;
+    let user_id = create_account(&mut tx, &found, &org_id, &role, Some(&admin.id), &quotas, now).await?;
     audit(
         &mut tx,
         Some(&admin.id),

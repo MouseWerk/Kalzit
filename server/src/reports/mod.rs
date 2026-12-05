@@ -60,7 +60,8 @@ pub async fn enabled(state: &AppState) -> ApiResult<bool> {
 /// Whether reports run for the organization: on for the server and not turned off by it.
 pub async fn enabled_for(state: &AppState, org_id: &str) -> ApiResult<bool> {
     Ok(enabled(state).await?
-        && crate::settings::get_org(state, org_id, "reports.org_enabled").await?.as_bool().unwrap_or(true))
+        && crate::settings::get_org(state, org_id, "reports.org_enabled").await?.as_bool().unwrap_or(true)
+        && !crate::orgs::is_deleted(&state.db, org_id).await?)
 }
 
 /// Whether the organization lets reports go to addresses outside it.

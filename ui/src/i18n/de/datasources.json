@@ -1630,5 +1630,6 @@
   "datasources.reason.algorithm.busy": "Rechnet im Server: Kalzit installiert oder entfernt gerade die Algorithmus-Abfragen der Datenbank.",
   "datasources.reason.mail.invite_outgrown": "Die Einladung ist nicht mehr gültig, weil ihre Rolle inzwischen mehr erlaubt. Lass dich neu einladen.",
   "datasources.reason.sso.team_provider_not_allowed": "Dieser Anbieter ist für Team-Gruppen dieser Organisation nicht freigegeben.",
-  "datasources.reason.sso.team_group_linked": "Diese Gruppe ist schon mit dem Team verknüpft."
+  "datasources.reason.sso.team_group_linked": "Diese Gruppe ist schon mit dem Team verknüpft.",
+  "datasources.reason.orgs.quota_full": "Das Kontingent dieser Organisation ist voll ({used} von {limit}). Ein Server-Admin kann es erhöhen; Platz schafft auch, etwas zu löschen."
 }

@@ -919,7 +919,13 @@ fn used() -> ApiError {
 /// account, a new account with it, or a single sign-on provider that confirmed it). The
 /// organization's row is locked first (`authz` lock order). Answers whether the person joined the
 /// invitation's team, for its `team.member_added` entry (RG-33).
-pub async fn redeem(tx: &mut sqlx::AnyConnection, found: &Found, user_id: &str, now: i64) -> ApiResult<bool> {
+pub async fn redeem(
+    tx: &mut sqlx::AnyConnection,
+    found: &Found,
+    user_id: &str,
+    quotas: &crate::orgs::Defaults,
+    now: i64,
+) -> ApiResult<bool> {
     lock_org(tx, &found.org_id).await?;
     // Marking it first makes two accepts of one link run one after the other: the second finds it
     // taken.
@@ -949,6 +955,7 @@ pub async fn redeem(tx: &mut sqlx::AnyConnection, found: &Found, user_id: &str, 
         .fetch_one(&mut *tx)
         .await?;
     if members == 0 {
+        crate::orgs::ensure_room_with(quotas, tx, &found.org_id, crate::orgs::Quota::Members, 1).await?;
         // The person accepted: this organization's sign-in rules bind them (`authz::CONSENTED_JOINS`).
         sqlx::query(
             "INSERT INTO org_members (org_id, user_id, role, created_at, joined_by) \
@@ -1047,11 +1054,12 @@ async fn accept(
             sf::required_after_joining(&state, &user.id, server_admin, &found.org_id, &found.org_name, &found.role)
                 .await?;
         let setup_needed = required.is_some() && !sf::methods(&state.db, &user.id).await?.any();
+        let quotas = crate::orgs::Defaults::load(&state).await?;
         let mut tx = crate::db::begin(&state.db).await?;
         // The account's row before the organization's (`authz` lock order), as every way of
         // joining takes it, so concurrent joins of one account run one after the other.
         sqlx::query("UPDATE users SET disabled = disabled WHERE id = $1").bind(&user.id).execute(&mut *tx).await?;
-        let joined_team = redeem(&mut tx, &found, &user.id, now).await?;
+        let joined_team = redeem(&mut tx, &found, &user.id, &quotas, now).await?;
         if mailed {
             sqlx::query("UPDATE users SET email_confirmed = 1 WHERE id = $1").bind(&user.id).execute(&mut *tx).await?;
             crate::scim::release(&mut tx, &user.id, None).await?;
@@ -1166,7 +1174,7 @@ async fn accept(
             user_id
         }
     };
-    let joined_team = redeem(&mut tx, &found, &user_id, now).await?;
+    let joined_team = redeem(&mut tx, &found, &user_id, &crate::orgs::Defaults::load(&state).await?, now).await?;
     let (mut summary, id) = audit_event(&user_id, claim.is_none());
     if claim.is_some() {
         summary["claimedScimAccount"] = json!(true);

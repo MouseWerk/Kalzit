@@ -691,8 +691,16 @@ interface UserSession {
 interface AdminOrg {
   id: string;
   name: string;
-  memberCount: number;
+  memberCount: number;            // people, not service accounts
   createdAt: number;
+  ownerCount: number;
+  dashboards: number;             // outside the trash
+  datasources: number;            // outside the trash
+  lastActiveAt: number | null;    // the latest request of any member
+  deletedAt: number | null;       // in the trash since
+  purgeAt: number | null;         // removed for good then
+  memberLimit: number | null;     // the members quota in force; null: no limit
+  yourRole: string | null;        // the caller's role key here; null: reach as server admin only
 }
 ```
 
@@ -707,9 +715,14 @@ interface AdminOrg {
 | `DELETE /admin/users/{userId}/sessions/{sessionId}` | `204` |
 | `GET /admin/orgs/{orgId}/team-groups` | `200 { providers: [{ id, name, allowed }] }`: the providers whose groups the organization may link to teams |
 | `PUT /admin/orgs/{orgId}/team-groups` | `{providerIds}` → the same answer; audit `org.team_groups_changed` in the organization |
-| `GET /admin/orgs?q=` | `200 Page<AdminOrg>` plus `total` (every organization) and `matched` (those whose name contains `q`; all without it), newest first |
+| `GET /admin/orgs?q=&filter=&sort=` | `200 Page<AdminOrg>` plus `total` (every organization outside the trash), `inTrash` and `matched` (those the search and filter find) |
 | `POST /admin/orgs` | `201 AdminOrg` |
 | `PATCH /admin/orgs/{orgId}` | `200 AdminOrg` |
+| `GET /admin/orgs/{orgId}/deletion` | `200 Deletion`, see "Deleting an organization" |
+| `DELETE /admin/orgs/{orgId}` | `{name}` → `204`, see "Deleting an organization" |
+| `POST /admin/orgs/{orgId}/restore` | `200 AdminOrg` |
+| `GET /admin/orgs/{orgId}/quotas` | `200 { quotas: Quota[] }`, see "Quotas" |
+| `PUT /admin/orgs/{orgId}/quotas` | `{ quotas: [{ kind, max }] }` → the same answer |
 
 **`GET /admin/users`** `?q=&filter=&source=&sort=&limit=&cursor=`: `q` searches names and
 addresses (a part, without regard to case); `filter` is one of `serverAdmins`, `locked`, `noOrg`
@@ -742,6 +755,89 @@ its owner. Errors: `validation` `name`, `validation` `ownerUserId` (no such acco
 
 **`PATCH /admin/orgs/{orgId}`** `{ "name" }`. Errors: `404`, `validation` `name`. Audit
 `org.renamed`.
+
+**`GET /admin/orgs`** `?q=&filter=&sort=&limit=&cursor=`: `q` searches the names (a part, without
+regard to case); `filter` is `all` (the default; the trash at the end), `active` (outside the
+trash), `mine` (those the caller is a member of), `nearQuota` (members at 90 % of the quota or
+more) or `trash`; `sort` is `created` (newest first, the default), `name`, `members`,
+`dashboards`, `datasources` or `lastActive` (the most first). The counts come from the server. An
+unknown filter or sort is `422 validation`.
+
+### Deleting an organization
+
+A deleted organization rests in the trash for the server's trash period
+(`orgs.trash_retention_days`, 30 days by default; board Access084, frames 2 to 4). Meanwhile
+nobody reaches it: its routes answer `404` for its members, for server admins and for its API and
+SCIM tokens, it leaves everyone's `GET /me`, its public links and snapshots answer as unavailable,
+its reports do not run, its rules are not evaluated and its alert messages wait. Its memberships
+stay as they were, so a restore brings everything back as before. When the period ends the server
+removes it with everything that belongs to it (dashboards, data sources with their secrets,
+alerting, reports, shares, teams, roles, service accounts and tokens); the accounts of its members
+stay. Deleting the only organization of the server is allowed; its members then see that they
+belong to no organization.
+
+```ts
+interface Deletion {
+  name: string;
+  dashboards: number; datasources: number; alertRules: number; reports: number;
+  teams: number; serviceAccounts: number; tokens: number; publicLinks: number;
+  members: number;
+  membersOnlyHere: number;     // members in no other organization
+  lastOrganization: boolean;   // the only organization on the server
+  trashDays: number;
+}
+```
+
+| Method and path | Who | Answer |
+|---|---|---|
+| `GET /admin/orgs/{orgId}/deletion` | server admin | `200 Deletion`, counted now |
+| `DELETE /admin/orgs/{orgId}` | server admin | `{ "name" }` → `204` |
+| `POST /admin/orgs/{orgId}/restore` | server admin | `200 AdminOrg`; `404` when it is not in the trash |
+| `GET /orgs/{orgId}/deletion` | `org:delete` (owners), people only | `200 Deletion` |
+| `DELETE /orgs/{orgId}` | `org:delete` (owners), people only | `{ "name" }` → `204` |
+
+`name` must be the organization's name; case and spaces at the ends do not count
+(`422 validation` field `name`, reason `orgs.name_mismatch`). A server admin, also through the
+reach, confirms their second factor within the last 10 minutes first (as for the strongest
+changes above); an owner who has a second factor confirms it within the last 5 minutes
+(`403 confirmation_required`). Audit `org.deleted` (with `trashDays`), `org.restored` and, by the
+server, `org.purged`.
+
+### Quotas
+
+Five quotas per organization (board Access084, frame 16): `members` (people, not service
+accounts), `dashboards` and `datasources` (outside the trash), `serviceAccounts` and `tokens`
+(active tokens of all service accounts together). The server's defaults are the settings
+`quotas.members`, `quotas.dashboards`, `quotas.datasources`, `quotas.service_accounts` and
+`quotas.tokens` (0, the default, for no limit). A server admin sets an organization's own limit
+above or below the default (`max` 0: no limit, `null`: the default again); the organization may
+lower each one further, never raise it. The limit in force is the smaller one.
+
+```ts
+interface Quota {
+  kind: "members" | "dashboards" | "datasources" | "serviceAccounts" | "tokens";
+  serverDefault: number | null;   // null: no limit
+  serverMax: number | null;       // set by a server admin; null: the default applies
+  orgMax: number | null;          // lowered by the organization; null: not lowered
+  limit: number | null;           // in force; null: no limit
+  used: number;
+}
+```
+
+| Method and path | Who | Answer |
+|---|---|---|
+| `GET /admin/orgs/{orgId}/quotas` | server admin | `200 { quotas: Quota[] }` |
+| `PUT /admin/orgs/{orgId}/quotas` | server admin | `{ quotas: [{ kind, max }] }`, `max` 0 to 10,000,000 or `null` → the same answer; audit `org.quotas_changed` |
+| `GET /orgs/{orgId}/quotas` | `settings:read` | `200 { quotas: Quota[] }` |
+| `PUT /orgs/{orgId}/quotas` | `settings:write` | `{ quotas: [{ kind, max }] }`, `max` from 1 or `null` → the same answer; audit `org.quotas_lowered` |
+
+Adding what would pass a limit is `409 conflict`, reason `orgs.quota_full`, params `kind`,
+`limit` and `used`: adding a member, readmitting one, accepting an invitation, a registration
+joining, creating a dashboard (an import too), a data source, a service account or a token,
+restoring a dashboard or data source from the trash, and a provisioning apply that adds more than
+it prunes. A group mapping at a sign-in or a directory sync skips a join instead and records it
+with the other changes (`skipped: "quota_full"`); the next sign-in tries again. What is there
+already stays when a limit is lowered below it.
 
 Granting and revoking the server-admin flag (`POST /admin/users` with `isServerAdmin`, `PATCH
 /admin/users/{userId}`) are audited on their own as `user.server_admin_granted` and
@@ -1538,6 +1634,14 @@ routes (docs/api/datasources.md, "Reasons"); the UI translates them. The request
 | `members.invite_instead` | `409 conflict` | adding an address that cannot be added directly (no account has it, it belongs to another organization, or it is unconfirmed; the answer does not say which): invite the person instead |
 | `members.last_owner` | `409 conflict` | the last owner of an organization leaving it |
 | `members.account_locked` | `409 conflict` | readmitting a person whose account is locked |
+
+### Organizations
+
+| Reason | Params | When |
+|---|---|---|
+| `orgs.name_mismatch` | | `422 validation` on `name`: deleting an organization with a name that is not its own |
+| `orgs.quota_full` | `kind`, `limit`, `used` | `409 conflict`: adding would pass the organization's quota of `kind` (see "Quotas") |
+| `orgs.quota_above_server` | `limit` | `422 validation` on the kind: an organization raises a quota above what the server allows it |
 
 ### Server-admin reach
 

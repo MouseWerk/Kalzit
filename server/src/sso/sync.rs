@@ -655,7 +655,8 @@ async fn update(
     // the provider decided), recorded as the sync's change.
     let refused = Outcome::revoke();
     let effective = if outcome.refused { &refused } else { outcome };
-    let (changes, gave) = mapping::apply(&mut tx, &provider.id, &account.user_id, effective, now).await?;
+    let quotas = crate::orgs::Defaults::load(state).await?;
+    let (changes, gave) = mapping::apply(&mut tx, &provider.id, &account.user_id, effective, &quotas, now).await?;
     if !changes.is_empty() {
         let summary = json!({ "provider": provider.slug, "changes": changes, "cause": "ldap_sync" });
         audit_system(&mut tx, None, "sso.memberships_changed", ("user", &account.user_id), summary, now).await?;

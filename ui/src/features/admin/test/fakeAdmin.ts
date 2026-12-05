@@ -107,6 +107,107 @@ interface WireAdminOrg {
   name: string;
   memberCount: number;
   createdAt: number;
+  ownerCount?: number;
+  dashboards?: number;
+  datasources?: number;
+  lastActiveAt?: number | null;
+  deletedAt?: number | null;
+  purgeAt?: number | null;
+  memberLimit?: number | null;
+  yourRole?: string | null;
+}
+
+type WireQuota = {
+  kind: string;
+  serverDefault: number | null;
+  serverMax: number | null;
+  orgMax: number | null;
+  limit: number | null;
+  used: number;
+};
+
+const QUOTA_KINDS = ["members", "dashboards", "datasources", "serviceAccounts", "tokens"];
+
+/** An organization as the server sends it: the fields a test leaves out at their defaults. */
+function wireOrg(org: WireAdminOrg) {
+  return {
+    ownerCount: 1,
+    dashboards: 0,
+    datasources: 0,
+    lastActiveAt: null,
+    deletedAt: null,
+    purgeAt: null,
+    memberLimit: null,
+    yourRole: null,
+    ...org,
+  };
+}
+
+/** The quotas of `orgId` in the fake: what is stored, the limit the smaller one. */
+function quotasOf(state: FakeAdminState, orgId: string): WireQuota[] {
+  return QUOTA_KINDS.map((kind) => {
+    const stored = state.quotas[`${orgId}:${kind}`] ?? { serverMax: null, orgMax: null };
+    const ceiling = stored.serverMax === 0 ? null : stored.serverMax;
+    const limit =
+      ceiling === null
+        ? stored.orgMax
+        : stored.orgMax === null
+          ? ceiling
+          : Math.min(ceiling, stored.orgMax);
+    return {
+      kind,
+      serverDefault: null,
+      ...stored,
+      limit,
+      used: kind === "members" ? state.members.length : 0,
+    };
+  });
+}
+
+/** Sets quotas from a request body; `scope` says whose limit. */
+function setQuotas(state: FakeAdminState, orgId: string, input: unknown, scope: "server" | "org") {
+  const fields = body(input, ["quotas"]);
+  const changes = Array.isArray(fields.quotas) ? fields.quotas : [];
+  for (const change of changes as { kind: string; max: number | null }[]) {
+    if (!QUOTA_KINDS.includes(change.kind)) {
+      refuse("validation", "quotas");
+    }
+    const key = `${orgId}:${change.kind}`;
+    const stored = state.quotas[key] ?? { serverMax: null, orgMax: null };
+    if (scope === "server") {
+      stored.serverMax = change.max;
+    } else {
+      const ceiling = stored.serverMax === 0 ? null : stored.serverMax;
+      if (change.max !== null && ceiling !== null && change.max > ceiling) {
+        refuse("validation", change.kind, {
+          reason: "orgs.quota_above_server",
+          params: { limit: String(ceiling) },
+        });
+      }
+      stored.orgMax = change.max;
+    }
+    state.quotas[key] = stored;
+  }
+  return json(200, { quotas: quotasOf(state, orgId) });
+}
+
+/** What deleting `org` takes, as the server counts it. */
+function deletionOf(state: FakeAdminState, org: { name: string }) {
+  return {
+    name: org.name,
+    dashboards: 3,
+    datasources: 1,
+    alertRules: 0,
+    reports: 0,
+    teams: state.teams.length,
+    serviceAccounts: 0,
+    tokens: 0,
+    publicLinks: 0,
+    members: state.members.length,
+    membersOnlyHere: 1,
+    lastOrganization: state.orgs.length <= 1,
+    trashDays: 30,
+  };
 }
 
 interface WireSession {
@@ -139,6 +240,10 @@ export interface FakeAdminState {
   /** Owners and admins without a provider sign-in into the organization (`/sign-in/password-only`). */
   passwordOnly: { userId: string; name: string; email: string; role: string }[];
   orgs: WireAdminOrg[];
+  /** Quotas by `orgId:kind`: what a server admin set and what the organization lowered. */
+  quotas: Record<string, { serverMax: number | null; orgMax: number | null }>;
+  /** Organizations their owners deleted (`DELETE /api/orgs/{orgId}`). */
+  deletedOrgs: string[];
   serverSettings: WireSetting[];
   sessions: WireSession[];
   password: string;
@@ -425,6 +530,8 @@ function initialState(server: FakeServer): FakeAdminState {
       },
     ],
     orgs: me.orgs.map((org) => ({ id: org.id, name: org.name, memberCount: 3, createdAt: T0 })),
+    quotas: {},
+    deletedOrgs: [],
     removed: [],
     teamKept: [],
     providers: [{ id: "p1", name: "Entra ID", allowed: true }],
@@ -545,9 +652,13 @@ function json(status: number, body: unknown): Response {
 
 function error(status: number, code: string, field?: string, extra: object = {}): Response {
   const message = `server message for ${code}`;
+  // A reason and its params belong to the error itself, like on the server; the rest (for
+  // example the current version of a conflict) sits next to it.
+  const { reason, params, ...rest } = extra as { reason?: string; params?: object };
+  const detail = reason === undefined ? {} : params === undefined ? { reason } : { reason, params };
   return json(status, {
-    error: field === undefined ? { code, message } : { code, message, field },
-    ...extra,
+    error: field === undefined ? { code, message, ...detail } : { code, message, field, ...detail },
+    ...rest,
   });
 }
 
@@ -679,7 +790,9 @@ export function handleAdminRoute(
 ): Response | undefined {
   const url = new URL(rawPath, "http://kalzit.test");
   const path = url.pathname;
-  const isOrg = path.startsWith("/api/orgs/") && path.split("/").length > 4;
+  // The organization's own deletion (`DELETE /api/orgs/{orgId}`) has no part after the id.
+  const isOrg =
+    path.startsWith("/api/orgs/") && (path.split("/").length > 4 || method === "DELETE");
   const isAdmin = path.startsWith("/api/admin/");
   const isMe = path.startsWith("/api/me") && !(path === "/api/me" && method === "GET");
   if (!isOrg && !isAdmin && !isMe) {
@@ -793,6 +906,28 @@ function handleOrg(
   search: URLSearchParams,
 ): Response {
   const [area, id, sub, subId] = rest;
+
+  if (area === "quotas" && id === undefined && method === "GET") {
+    return json(200, { quotas: quotasOf(state, orgId) });
+  }
+  if (area === "quotas" && id === undefined && method === "PUT") {
+    return setQuotas(state, orgId, input, "org");
+  }
+  if (area === undefined && method === "DELETE") {
+    const org = server.state.user.orgs.find((candidate) => candidate.id === orgId);
+    const typed = String(body(input, ["name"]).name)
+      .trim()
+      .toLowerCase();
+    if (typed !== (org?.name ?? "").trim().toLowerCase()) {
+      refuse("validation", "name", { reason: "orgs.name_mismatch" });
+    }
+    state.deletedOrgs.push(orgId);
+    return noContent();
+  }
+  if (area === "deletion" && id === undefined && method === "GET") {
+    const org = server.state.user.orgs.find((candidate) => candidate.id === orgId);
+    return json(200, deletionOf(state, { name: org?.name ?? "" }));
+  }
 
   if (area === "admin" && id === "summary" && method === "GET") {
     // As the server: a number only where the caller may open its section.
@@ -1787,11 +1922,31 @@ function handleServerAdmin(
   }
   if (area === "orgs") {
     if (id === undefined && method === "GET") {
-      const needle = (params(search, [...PAGING, "q"]).get("q") ?? "").trim().toLowerCase();
-      const found = state.orgs.filter((org) => org.name.toLowerCase().includes(needle));
+      const query = params(search, [...PAGING, "q", "filter", "sort"]);
+      const needle = (query.get("q") ?? "").trim().toLowerCase();
+      const filter = query.get("filter") ?? "all";
+      const all = state.orgs.map(wireOrg);
+      const found = all
+        .filter((org) => org.name.toLowerCase().includes(needle))
+        .filter((org) =>
+          filter === "trash"
+            ? org.deletedAt !== null
+            : filter === "all"
+              ? true
+              : filter === "mine"
+                ? org.deletedAt === null && org.yourRole !== null
+                : filter === "nearQuota"
+                  ? org.deletedAt === null &&
+                    org.memberLimit !== null &&
+                    org.memberCount * 10 >= org.memberLimit * 9
+                  : org.deletedAt === null,
+        )
+        .sort((a, b) => Number(a.deletedAt !== null) - Number(b.deletedAt !== null));
+      const inTrash = all.filter((org) => org.deletedAt !== null).length;
       return json(200, {
         ...pageBody(found, search, state.pageSize),
-        total: state.orgs.length,
+        total: all.length - inTrash,
+        inTrash,
         matched: found.length,
       });
     }
@@ -1807,9 +1962,37 @@ function handleServerAdmin(
         createdAt: T0 + 20 * DAY,
       };
       state.orgs.push(org);
-      return json(201, org);
+      return json(201, wireOrg(org));
     }
     const org = state.orgs.find((candidate) => candidate.id === id);
+    if (org !== undefined && part === "deletion" && method === "GET") {
+      return json(200, deletionOf(state, org));
+    }
+    if (org !== undefined && part === undefined && method === "DELETE") {
+      const typed = String(body(input, ["name"]).name)
+        .trim()
+        .toLowerCase();
+      if (typed !== org.name.trim().toLowerCase()) {
+        refuse("validation", "name", { reason: "orgs.name_mismatch" });
+      }
+      org.deletedAt = T0 + 40 * DAY;
+      org.purgeAt = T0 + 70 * DAY;
+      return noContent();
+    }
+    if (org !== undefined && part === "restore" && method === "POST") {
+      if ((org.deletedAt ?? null) === null) {
+        refuse("not_found");
+      }
+      org.deletedAt = null;
+      org.purgeAt = null;
+      return json(200, wireOrg(org));
+    }
+    if (org !== undefined && part === "quotas" && method === "GET") {
+      return json(200, { quotas: quotasOf(state, org.id) });
+    }
+    if (org !== undefined && part === "quotas" && method === "PUT") {
+      return setQuotas(state, org.id, input, "server");
+    }
     if (org !== undefined && part === "team-groups" && (method === "GET" || method === "PUT")) {
       if (method === "PUT") {
         const fields = body(input, ["providerIds"]);
@@ -1832,7 +2015,7 @@ function handleServerAdmin(
       return json(200, { localPassword: "inherit", twoFactorRequired: "inherit" });
     }
     org.name = name(body(input, ["name"]).name);
-    return json(200, org);
+    return json(200, wireOrg(org));
   }
   if (area === "settings") {
     if (id === undefined && method === "GET") {
