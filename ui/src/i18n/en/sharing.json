@@ -56,8 +56,6 @@
   "sharing.public.lead": "Anyone with the link sees this dashboard without signing in. The stored queries of the panels run with your rights, for as long as you have them. Query text and data sources stay hidden.",
   "sharing.exploration.orgLead": "The link opens this exploration in Explore. Whoever opens it signs in and needs read access.",
   "sharing.exploration.publicLead": "Anyone with the link sees this exploration without signing in: its stored steps run with your rights for as long as you have them. Query text, data sources and error texts stay hidden.",
-  "sharing.exploration.refresh": "Refresh",
-  "sharing.exploration.refreshHint": "Visitors see the last run; it loads again at most every {every}.",
   "sharing.exploration.notes": "Include notes",
   "sharing.exploration.notesHint": "Without the authors’ names.",
   "sharing.exploration.notesOrgHint": "With the authors’ names.",

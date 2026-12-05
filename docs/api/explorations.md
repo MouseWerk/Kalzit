@@ -62,8 +62,7 @@ interface Step {
 
 Admin settings (docs/api/settings-dashboards.md); an organization may only lower them.
 `GET /orgs/{orgId}/graph/limits` answers the values in effect as `maxExplorations`,
-`maxExplorationSteps`, `maxExplorationBytes`, `maxNotes` and `maxNoteChars`, and the server's
-`publicExplorationRefreshSecs` (`graph.public_exploration_refresh_secs`).
+`maxExplorationSteps`, `maxExplorationBytes`, `maxNotes` and `maxNoteChars`.
 
 | Limit | Default | Refusal |
 |---|---|---|
@@ -108,7 +107,7 @@ many nodes it names, steps it holds and notes are written on it. `GET /analyses`
 | `GET /analyses/{analysisId}/snapshots` | `{ "items": SnapshotSummary[] }`, newest first, without expired or revoked ones |
 | `POST /analyses/{analysisId}/snapshots` | `{ "title", "timeRange", "expiresAt"?, "view"?, "notes"?, "public"? }`: runs the stored query and every stored step with the caller's reading rights and keeps the graph they loaded together, in the `graph` shape, with `view` (by the ids of the graph in view) and, with `notes: true`, the notes as they are now. `201` the summary. `expiresAt` defaults to 30 days and is at most `sharing.max_expiry_days` away (`sharing.expiry_invalid`); the size is at most `sharing.snapshot_max_bytes` (`422`, reason `exploration.snapshot_too_large`, `max`, `size`); nothing loaded is `422`, reason `exploration.snapshot_failed`; more than 50 snapshots of one exploration is `409`, reason `exploration.snapshots_limit`; snapshots of explorations count against the organization's `sharing.snapshots_per_org` and `sharing.snapshot_bytes_per_org` together with the dashboards' (`409`, reasons `sharing.too_many_snapshots` and `sharing.snapshot_storage_full`). A step that fails or finds no node leaves its part out. With `public: true` see "Public links and public snapshots"; the answer then carries the `token`, shown this once |
 | `GET /analyses/{analysisId}/snapshots/{snapshotId}` | the summary with `graph`, `view` and `notesList` (`null` without notes) |
-| `DELETE /analyses/{analysisId}/snapshots/{snapshotId}` | `204` |
+| `DELETE /analyses/{analysisId}/snapshots/{snapshotId}` | `204`. An internal snapshot is removed by its creator or anyone who may share the exploration; a public one only by its creator or an organization admin (`403`, reason `exploration.snapshot_not_yours`), audited as `exploration.snapshot_revoked` |
 
 ```ts
 interface NoteNode {
@@ -155,11 +154,9 @@ Board Graph084, frames 14 and 15. The rules of the dashboards' public links and 
   organization (`sharing.public_off`, `sharing.sources_forbidden`). An expiry is required: 30 days
   by default, at most `sharing.max_expiry_days`.
 - A **public link** runs the exploration's stored query and steps with the rights its creator
-  holds at that moment, over the exploration's stored range (else the last 6 hours), at most once
-  per `graph.public_exploration_refresh_secs` (server setting, default 300, 30 to 86400); in
-  between visitors get the last answer. Every request checks the token, expiry, revocation, the
-  switches and the creator's rights first, also when the last answer is served. Saving the
-  exploration starts a new run.
+  holds at that moment, over the exploration's stored range (else the last 6 hours), on every
+  visit, like a dashboard's public live link: no answer is kept between visits. Every request checks the token, expiry, revocation, the
+  switches and the creator's rights before anything runs.
 - A **public snapshot** (`POST /analyses/{analysisId}/snapshots` with `public: true`) is the
   graph as it is now, stored as visitors get it. It needs the same as a link and is served only
   while the creator keeps those rights on the sources it came from.
@@ -174,7 +171,9 @@ Board Graph084, frames 14 and 15. The rules of the dashboards' public links and 
   when that changes, until it expires. Revoking is final; a revoked snapshot's content is deleted
   at once. Revoked and expired ones are deleted 30 days later.
 - Saving an exploration with active public links needs `dashboards:public` (`403`, reason
-  `exploration.public_links_active`, `links`, on the field `model` or `version`).
+  `exploration.public_links_active`, `links`, on the field `model` or `version`). So does writing
+  a note (new, changed or copied) while an active link shows notes (on the field `text` or
+  `from`); links without notes are not reached.
 - A link whose last run left a part out (a step failed, a node was not found again) carries
   `failedAt` for its creator; visitors only learn that the graph is not complete.
 
@@ -242,7 +241,8 @@ UI, with `message` as the English fallback.
 | `exploration.snapshots_limit` | `max` | `409 conflict`: the exploration keeps 50 snapshots |
 | `exploration.snapshot_too_large` | `max`, `size` | `422 validation`: the snapshot would be larger than `sharing.snapshot_max_bytes` |
 | `exploration.snapshot_failed` | | `422 validation`: neither the query nor a step loaded anything to keep |
-| `exploration.public_links_active` | `links` | `403 forbidden`: saving an exploration with active public links needs `dashboards:public` |
+| `exploration.public_links_active` | `links` | `403 forbidden`: saving an exploration with active public links, or writing a note while one shows notes, needs `dashboards:public` |
+| `exploration.snapshot_not_yours` | | `403 forbidden`: a public snapshot is removed only by its creator or an organization admin |
 
 ## Audit
 
@@ -254,7 +254,7 @@ Explorations use the analyses' events (`analysis.created`, `analysis.updated`,
 `exploration.snapshot_created` (`{snapshotId, notes, public, expiresAt}`),
 `exploration.snapshot_deleted` (`{snapshotId}`),
 `exploration.snapshot_expiry_changed` (`{snapshotId, from, to}`),
-`exploration.snapshot_revoked` (`{snapshotId, public, views}`),
+`exploration.snapshot_revoked` (`{snapshotId, public, views}`; removing a public snapshot: `{snapshotId, public}`),
 `exploration.public_link_created` (`{linkId, expiresAt, notes}`),
 `exploration.public_link_expiry_changed` (`{linkId, from, to}`) and
 `exploration.public_link_revoked` (`{linkId, createdBy, views}`); never a token. Events are about the analysis (`resourceType`

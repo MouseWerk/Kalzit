@@ -97,6 +97,7 @@ interface Setting {
   default: unknown;
   source: "env" | "file" | "database" | "default";
   editable: boolean;              // false: set in the environment or kalzit.toml, or never UI-editable
+  integer: boolean;               // a whole number, also when an organization's value is "inherit"
   version: number;                // stored version an update must name; 0 = never saved
   description: string;            // English; the UI shows its own texts and uses this only for keys it does not know (SettingKey)
   updatedAt: number | null;       // of the stored value

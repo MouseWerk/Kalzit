@@ -56,8 +56,6 @@
   "sharing.public.lead": "Jeder mit dem Link sieht dieses Dashboard ohne Anmeldung. Die gespeicherten Abfragen der Panels laufen mit deinen Rechten, solange du sie hast. Abfragetext und Datenquellen bleiben verborgen.",
   "sharing.exploration.orgLead": "Der Link öffnet diese Erkundung in Explore. Wer ihn öffnet, meldet sich an und braucht Leserecht.",
   "sharing.exploration.publicLead": "Jeder mit dem Link sieht diese Erkundung ohne Anmeldung: die gespeicherten Schritte laufen mit deinen Rechten, solange du sie hast. Abfragetext, Datenquellen und Fehlertexte bleiben verborgen.",
-  "sharing.exploration.refresh": "Aktualisierung",
-  "sharing.exploration.refreshHint": "Besucher sehen den letzten Stand; er wird höchstens alle {every} neu geladen.",
   "sharing.exploration.notes": "Notizen mitgeben",
   "sharing.exploration.notesHint": "Ohne Namen der Verfasser.",
   "sharing.exploration.notesOrgHint": "Mit den Namen der Verfasser.",

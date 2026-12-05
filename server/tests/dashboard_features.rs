@@ -1038,7 +1038,7 @@ async fn graph_filters_are_kept_within_the_limits(t: TestApp) {
         limits.body,
         json!({ "maxFilters": 20, "maxFilterValues": 200, "maxTimeBins": 400, "minPlayStepMs": 250,
                "maxExplorations": 2000, "maxExplorationSteps": 50, "maxExplorationBytes": 2_000_000,
-               "maxNotes": 500, "maxNoteChars": 2000, "publicExplorationRefreshSecs": 300 })
+               "maxNotes": 500, "maxNoteChars": 2000 })
     );
 
     // A panel keeps its filters for everyone, as sent.
@@ -1094,7 +1094,7 @@ async fn graph_filters_are_kept_within_the_limits(t: TestApp) {
         t.get("~/graph/limits", &viewer).await.body,
         json!({ "maxFilters": 2, "maxFilterValues": 2, "maxTimeBins": 400, "minPlayStepMs": 250,
                "maxExplorations": 2000, "maxExplorationSteps": 50, "maxExplorationBytes": 2_000_000,
-               "maxNotes": 500, "maxNoteChars": 2000, "publicExplorationRefreshSecs": 300 })
+               "maxNotes": 500, "maxNoteChars": 2000 })
     );
 
     // New or changed filters meet the new limits; what was kept before stays and can be sent again.

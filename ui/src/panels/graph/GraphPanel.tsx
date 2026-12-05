@@ -799,16 +799,15 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
     [model, timeBar.mode, timeBar.a, timeBar.b, timeBar.sources],
   );
   // The difference to a snapshot (board Graph084, frame 5) in the time bar's marks; it holds for
-  // the graph it was worked out on, and the time bar's own difference goes first.
+  // the graph it was worked out on. Chosen in the time bar or the exploration's menu, it stands
+  // in for the bar's dates (A = the snapshot, B = now) until it is ended.
   const [snapshotDiff, setSnapshotDiff] = useState<{
     model: GraphModel;
     difference: SnapshotDifference;
   } | null>(null);
   const snapshotDifference =
-    snapshotDiff !== null && snapshotDiff.model === model && timeDifference === null
-      ? snapshotDiff.difference
-      : null;
-  const shownDifference = timeDifference ?? snapshotDifference?.outcome ?? null;
+    snapshotDiff !== null && snapshotDiff.model === model ? snapshotDiff.difference : null;
+  const shownDifference = snapshotDifference?.outcome ?? timeDifference ?? null;
   const diffCodes = useMemo(
     () => (shownDifference === null ? null : diffInView(view, shownDifference)),
     [view, shownDifference],
@@ -3666,7 +3665,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
             onChange: changeTime,
             onPreview: setTimePreview,
             report: timeReport,
-            diff: timeDifference,
+            diff: shownDifference,
             onlyChanges,
             onOnlyChanges: setOnlyChanges,
             limits: filterLimits,
@@ -3676,6 +3675,14 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
             announce: setAnnouncement,
             focusSignal: timeFocus,
             help: <TimeHelp />,
+            snapshot:
+              explorationHost === undefined || explorationHost.analysisId === null
+                ? undefined
+                : {
+                    title: snapshotDifference?.title ?? null,
+                    onPick: () => setExplorationDialog("difference"),
+                    onEnd: () => setSnapshotDiff(null),
+                  },
           }}
         />
       ) : null}

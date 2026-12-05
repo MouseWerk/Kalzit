@@ -381,6 +381,7 @@ async fn create_note(
     JsonBody(body): JsonBody<NewNote>,
 ) -> ApiResult<(StatusCode, Json<Note>)> {
     exploration(&state, &ctx, &id, Permission::AnalysesWrite, true).await?;
+    crate::sharing::check_note_links(&state, &ctx, &id, "text").await?;
     let limits = Limits::load(&state, &ctx.org_id).await?;
     explorations::check_note(&body.text, limits.max_note_chars)?;
     check_node(&body.node)?;
@@ -450,6 +451,7 @@ async fn update_note(
     if stored.author_id.as_deref() != Some(ctx.user.id.as_str()) {
         return Err(ApiError::forbidden("only the author changes a note").because("exploration.note_author"));
     }
+    crate::sharing::check_note_links(&state, &ctx, &id, "text").await?;
     explorations::check_note(&body.text, limits.max_note_chars)?;
     if body.version != stored.version {
         return Err(ApiError::version_conflict(json!(stored)));
@@ -527,6 +529,7 @@ async fn copy_notes(
     if body.from == id {
         return Err(ApiError::validation("notes are copied from another exploration").with_field("from"));
     }
+    crate::sharing::check_note_links(&state, &ctx, &id, "from").await?;
     let limits = Limits::load(&state, &ctx.org_id).await?;
     let now = state.clock.now_ms();
     let mut tx = crate::db::begin(&state.db).await?;
@@ -607,7 +610,8 @@ pub struct SnapshotSummary {
     /// Whether anyone with its link sees it (`exploration_sharing`); it then holds only what the
     /// drawing shows.
     public: bool,
-    /// Whether the caller may delete it (its maker, or `dashboards:share` on the exploration).
+    /// Whether the caller may delete it: its maker, or `dashboards:share` on the exploration; a
+    /// public one only its maker or an organization admin.
     may_delete: bool,
 }
 
@@ -644,6 +648,9 @@ const SNAPSHOT_COLUMNS: &str = "id, title, created_by, \
 impl SnapshotRow {
     fn summary(self, ctx: &OrgCtx, share: bool) -> SnapshotSummary {
         let mine = self.created_by.as_deref() == Some(ctx.user.id.as_str());
+        // A public one only its maker or an organization admin removes.
+        let may_delete =
+            if self.public != 0 { super::sharing::manages(ctx, self.created_by.as_deref()) } else { mine || share };
         SnapshotSummary {
             id: self.id,
             title: self.title,
@@ -654,7 +661,7 @@ impl SnapshotRow {
             size_bytes: self.size_bytes,
             notes: self.has_notes != 0,
             public: self.public != 0,
-            may_delete: mine || share,
+            may_delete,
         }
     }
 }
@@ -964,16 +971,25 @@ async fn delete_snapshot(
     Path((_, id, snapshot_id)): Path<(String, String, String)>,
 ) -> ApiResult<StatusCode> {
     exploration(&state, &ctx, &id, Permission::AnalysesRead, false).await?;
-    let maker: Option<(Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT created_by, token_hash FROM exploration_snapshots WHERE org_id = $1 AND analysis_id = $2 AND id = $3",
+    let maker: Option<(Option<String>, Option<String>, i64)> = sqlx::query_as(
+        "SELECT created_by, token_hash, public FROM exploration_snapshots \
+         WHERE org_id = $1 AND analysis_id = $2 AND id = $3",
     )
     .bind(&ctx.org_id)
     .bind(&id)
     .bind(&snapshot_id)
     .fetch_optional(&state.db)
     .await?;
-    let (maker, token_hash) = maker.ok_or_else(ApiError::not_found)?;
-    if maker.as_deref() != Some(ctx.user.id.as_str()) && !may_share(&state, &ctx, &id).await? {
+    let (maker, token_hash, public) = maker.ok_or_else(ApiError::not_found)?;
+    let public = public != 0;
+    // A public one is removed like it is revoked: by its creator or whoever manages the
+    // organization's shares (Verwaltung > Freigaben), not by anyone who may share.
+    if public {
+        if !super::sharing::manages(&ctx, maker.as_deref()) {
+            return Err(ApiError::forbidden("only the creator or an organization admin removes a public snapshot")
+                .because("exploration.snapshot_not_yours"));
+        }
+    } else if maker.as_deref() != Some(ctx.user.id.as_str()) && !may_share(&state, &ctx, &id).await? {
         return Err(ApiError::forbidden("missing permission dashboards:share"));
     }
     let now = state.clock.now_ms();
@@ -994,8 +1010,14 @@ async fn delete_snapshot(
         .bind(&snapshot_id)
         .execute(&mut *tx)
         .await?;
-    let summary = json!({ "snapshotId": snapshot_id });
-    audit::record(&mut tx, &event(&ctx, &info, "exploration.snapshot_deleted", &id, summary, now)).await?;
+    let summary = if public {
+        json!({ "snapshotId": snapshot_id, "public": true })
+    } else {
+        json!({ "snapshotId": snapshot_id })
+    };
+    // Removing a public snapshot ends its link: audited like revoking it.
+    let action = if public { "exploration.snapshot_revoked" } else { "exploration.snapshot_deleted" };
+    audit::record(&mut tx, &event(&ctx, &info, action, &id, summary, now)).await?;
     crate::db::commit(tx).await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -162,6 +162,22 @@ impl TestApp {
         id_of(r)
     }
 
+    /// A TigerGraph source on the live fake (`common::fake_tigergraph`), named `name`, and how
+    /// many queries the fake ran.
+    async fn live_source(&self, name: &str) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+        let (addr, runs) = common::fake_tigergraph().await;
+        let r = self
+            .post(
+                "~/datasources",
+                json!({ "name": name, "kind": "tigergraph",
+                        "settings": { "url": format!("http://{addr}"), "graph": "kunden", "user": "leser" },
+                        "secrets": { "password": "kalzit-test-1" } }),
+                &self.owner,
+            )
+            .await;
+        (id_of(r), runs)
+    }
+
     /// The audit entries about `resource_id`, oldest first.
     async fn audit(&self, resource_id: &str) -> Vec<Value> {
         let r = self.get(&format!("~/audit?resourceType=analysis&resourceId={resource_id}"), &self.owner).await;
@@ -259,6 +275,66 @@ fn model(title: &str, source: &str) -> Value {
     })
 }
 
+/// An exploration of the live fake: one query that loads the graph and one that fails, a panel
+/// that names no property but the caption, and a view that hides Bernd (`s2`) and the `LIEFERT`
+/// edge from the supplier to Anna.
+fn live_model(title: &str, source: &str) -> Value {
+    json!({
+        "schemaVersion": 1,
+        "title": title,
+        "targets": [
+            { "refId": "A", "datasourceId": source,
+              "query": { "gsql": "INTERPRET QUERY () FOR GRAPH kunden { S = {Kunde.*}; PRINT S; }" } },
+            { "refId": "B", "datasourceId": source,
+              "query": { "gsql": "INTERPRET QUERY () FOR GRAPH kunden { PRINT \"FEHLER\"; }" } }
+        ],
+        "visualization": { "type": "network", "options": { "clickDetails": false, "caption": "name" } },
+        "exploration": {
+            "datasourceId": source,
+            "keys": { "Kunde": "kundennr", "Lieferant": null },
+            "nodes": [
+                { "id": "s1", "label": "Kunde", "value": "K-1003", "caption": "Anna Weber" },
+                { "id": "s2", "label": "Kunde", "value": "K-2001", "caption": "Bernd Verborgen" },
+                { "id": "Lieferant:9", "label": "Lieferant", "caption": "Südvertrieb KG" }
+            ],
+            "steps": [],
+            "view": {
+                "positions": [{ "id": "s1", "x": 1.0, "y": 2.0 }, { "id": "s2", "x": 3.0, "y": 4.0 }],
+                "pinned": ["s1", "s2"],
+                "hidden": ["s2"],
+                "hiddenEdges": [{ "from": "Lieferant:9", "to": "s1", "type": "LIEFERT" }]
+            }
+        }
+    })
+}
+
+/// A note on the customer `value`.
+fn note_on(value: &str, text: &str) -> Value {
+    json!({ "node": { "label": "Kunde", "key": "kundennr", "value": value }, "text": text })
+}
+
+/// What a visitor's answer must never hold of the live fake: the hidden customer and his note,
+/// properties the panel does not show, the source's name, the query text and the error.
+fn nothing_hidden(body: &Value) {
+    let text = body.to_string();
+    for word in [
+        "Bernd",
+        "K-2001",
+        "Kunde:2",
+        "LIEFERT",
+        "KENNT",
+        "IBAN",
+        "geheim",
+        "Tigerquelle",
+        "INTERPRET",
+        "FEHLER",
+        "tg-intern",
+        "Nur intern",
+    ] {
+        assert!(!text.contains(word), "{word} in {text}");
+    }
+}
+
 fn plain(title: &str, source: &str) -> Value {
     let mut m = model(title, source);
     m.as_object_mut().unwrap().remove("exploration");
@@ -296,6 +372,10 @@ macro_rules! on_both_databases {
 }
 
 on_both_databases! {
+    notes_on_shown_links_need_the_public_right,
+    public_snapshots_are_removed_by_their_creator_or_admins,
+    public_links_answer_live_graphs_without_what_they_hide,
+    public_snapshots_keep_nothing_the_view_hides,
     explorations_are_a_kind_of_saved_analysis,
     explorations_are_checked_and_bounded,
     steps_need_the_query_right_to_be_saved,
@@ -345,7 +425,6 @@ async fn explorations_are_a_kind_of_saved_analysis(t: TestApp) {
     assert_eq!(limits.body["maxExplorationBytes"], 2_000_000);
     assert_eq!(limits.body["maxNotes"], 500);
     assert_eq!(limits.body["maxNoteChars"], 2000);
-    assert_eq!(limits.body["publicExplorationRefreshSecs"], 300);
 }
 
 async fn explorations_are_checked_and_bounded(t: TestApp) {
@@ -1083,4 +1162,180 @@ async fn public_snapshots_show_only_what_they_hold(t: TestApp) {
     let own = t.get(&path, &t.owner).await;
     assert!(own.body["items"].as_array().unwrap().iter().all(|s| s["id"] != "p1"), "{}", own.body);
     assert!(t.actions(&id).await.iter().any(|a| a == "exploration.snapshot_revoked"));
+}
+
+/// A public link on a source that answers (the live fake): every visit runs the stored query with
+/// the creator's rights checked first (no answer is kept between visits), and the answer holds
+/// only what the drawing shows: no hidden node or edge, no edge at a hidden node, no note on a
+/// hidden node, no property the panel does not show, no source name, query text or error text.
+async fn public_links_answer_live_graphs_without_what_they_hide(t: TestApp) {
+    use std::sync::atomic::Ordering::SeqCst;
+    let (source, runs) = t.live_source("Tigerquelle").await;
+    let (adam_id, admin) = t.member("Adam", "admin").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": live_model("Käufe", &source) }), &t.owner).await);
+    let notes = format!("~/analyses/{id}/notes");
+    let r = t.post(&notes, note_on("K-1003", "Vor dem Gespräch prüfen."), &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let r = t.post(&notes, note_on("K-2001", "Nur intern: Bernd zahlt spät."), &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    t.setting("sharing.public_enabled", json!(true)).await;
+    let created = t
+        .post(&format!("~/analyses/{id}/public-links"), json!({ "notes": true, "expiresAt": T0 + 7 * DAY }), &admin)
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let page = format!("/public/explorations/{}", created.body["token"].as_str().unwrap());
+    // The data sources' own query cache serves dashboards' links as well; off here, so every run
+    // of the link reaches the source.
+    t.setting("datasources.cache_enabled", json!(false)).await;
+    let before = runs.load(SeqCst);
+    let r = t.visit(&page).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let graph = &r.body["response"]["results"]["A"]["result"]["graph"];
+    let ids: Vec<&str> = graph["nodes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["Kunde:1", "Lieferant:9"], "{graph}");
+    let edges: Vec<&str> = graph["edges"].as_array().unwrap().iter().map(|e| e["type"].as_str().unwrap()).collect();
+    assert_eq!(edges, ["KAUFT"], "{graph}");
+    assert_eq!(graph["nodes"][0]["properties"], json!({ "name": "Anna Weber" }), "{graph}");
+    assert_eq!(r.body["notes"].as_array().unwrap().len(), 1, "{}", r.body);
+    assert_eq!(r.body["notes"][0]["nodeId"], "Kunde:1");
+    assert_eq!(
+        r.body["view"],
+        json!({ "positions": [{ "id": "Kunde:1", "x": 1.0, "y": 2.0 }], "pinned": ["Kunde:1"] })
+    );
+    // The failed query leaves the answer incomplete, without saying why.
+    assert_eq!(r.body["complete"], false);
+    assert!(r.body["response"]["results"].get("B").is_none(), "{}", r.body);
+    nothing_hidden(&r.body);
+    // Every visit runs again: nothing is kept between visits.
+    let first = runs.load(SeqCst) - before;
+    assert!(first >= 1, "the visit ran the query");
+    assert_eq!(t.visit(&page).await.status, StatusCode::OK);
+    assert_eq!(runs.load(SeqCst) - before, 2 * first, "the second visit ran again");
+    // The creator's rights are checked before anything runs: without them nothing reaches the
+    // source, and the visitor gets the neutral answer.
+    t.role(&adam_id, "editor").await;
+    let ran = runs.load(SeqCst);
+    unavailable(&t.visit(&page).await);
+    assert_eq!(runs.load(SeqCst), ran, "nothing ran without the creator's rights");
+    t.role(&adam_id, "admin").await;
+    let r = t.visit(&page).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(runs.load(SeqCst) > ran, "with the rights back it runs again");
+    nothing_hidden(&r.body);
+}
+
+/// A public snapshot of a live exploration keeps only what the drawing shows: what the view hides
+/// is neither stored nor named in the stored view, and notes on hidden nodes stay behind.
+async fn public_snapshots_keep_nothing_the_view_hides(t: TestApp) {
+    let (source, _) = t.live_source("Tigerquelle").await;
+    let (_, admin) = t.member("Adam", "admin").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": live_model("Käufe", &source) }), &t.owner).await);
+    let notes = format!("~/analyses/{id}/notes");
+    let r = t.post(&notes, note_on("K-1003", "Vor dem Gespräch prüfen."), &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let r = t.post(&notes, note_on("K-2001", "Nur intern: Bernd zahlt spät."), &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    t.setting("sharing.public_enabled", json!(true)).await;
+    // The view by the ids of the graph in view, as the page sends it.
+    let view = json!({ "positions": [{ "id": "Kunde:1", "x": 1.0, "y": 2.0 }, { "id": "Kunde:2", "x": 3.0, "y": 4.0 }],
+                       "hidden": ["Kunde:2"],
+                       "hiddenEdges": [{ "from": "Lieferant:9", "to": "Kunde:1", "type": "LIEFERT" }] });
+    let body = json!({ "title": "Stand", "timeRange": { "from": T0 - DAY, "to": T0 }, "public": true, "notes": true,
+                       "view": view });
+    let r = t.post(&format!("~/analyses/{id}/snapshots"), body, &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let snapshot_id = r.body["id"].as_str().unwrap().to_string();
+    let token = r.body["token"].as_str().unwrap().to_string();
+    let (graph, view, notes): (String, String, Option<String>) =
+        sqlx::query_as("SELECT graph, view, notes FROM exploration_snapshots WHERE id = $1")
+            .bind(&snapshot_id)
+            .fetch_one(&t.state.db)
+            .await
+            .unwrap();
+    nothing_hidden(&json!({ "graph": graph, "view": view, "notes": notes }));
+    let r = t.visit(&format!("/public/exploration-snapshots/{token}")).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let graph = &r.body["response"]["results"]["A"]["result"]["graph"];
+    let ids: Vec<&str> = graph["nodes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["Kunde:1", "Lieferant:9"], "{graph}");
+    assert_eq!(graph["edges"].as_array().unwrap().len(), 1, "{graph}");
+    assert_eq!(r.body["view"], json!({ "positions": [{ "id": "Kunde:1", "x": 1.0, "y": 2.0 }] }));
+    assert_eq!(r.body["notes"].as_array().unwrap().len(), 1, "{}", r.body);
+    nothing_hidden(&r.body);
+}
+
+/// Writing a note while an active public link shows notes needs `dashboards:public` (rule D1):
+/// new, changed and copied notes; links without notes are not reached, and nothing changes for
+/// those who hold the right.
+async fn notes_on_shown_links_need_the_public_right(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let (_, editor) = t.member("Erika", "editor").await;
+    let (_, admin) = t.member("Adam", "admin").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    let other = id_of(t.post("~/analyses", json!({ "model": model("Andere", &source) }), &t.owner).await);
+    let notes = format!("~/analyses/{id}/notes");
+    let r = t.post(&notes, note("Erste"), &editor).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let note_id = r.body["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        t.post(&format!("~/analyses/{other}/notes"), note("Drüben"), &t.owner).await.status,
+        StatusCode::CREATED
+    );
+    t.setting("sharing.public_enabled", json!(true)).await;
+    let links = format!("~/analyses/{id}/public-links");
+    // A link without notes: notes stay free to write.
+    let r = t.post(&links, json!({ "notes": false, "expiresAt": T0 + DAY }), &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    assert_eq!(t.post(&notes, note("Zweite"), &editor).await.status, StatusCode::CREATED);
+    // A link with notes: an editor's new, changed and copied notes are refused.
+    let r = t.post(&links, json!({ "notes": true, "expiresAt": T0 + DAY }), &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let shown_id = r.body["link"]["id"].as_str().unwrap().to_string();
+    let refused = |r: Reply, field: &str| {
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+        assert_eq!(r.body["error"]["reason"], "exploration.public_links_active", "{}", r.body);
+        assert_eq!(r.body["error"]["field"], field, "{}", r.body);
+        assert_eq!(r.body["error"]["params"]["links"], "1", "{}", r.body);
+    };
+    refused(t.post(&notes, note("Dritte"), &editor).await, "text");
+    refused(t.put(&format!("{notes}/{note_id}"), json!({ "text": "Geändert", "version": 1 }), &editor).await, "text");
+    refused(t.post(&format!("{notes}/copy"), json!({ "from": other }), &editor).await, "from");
+    assert_eq!(t.get(&notes, &editor).await.body["items"].as_array().unwrap().len(), 2);
+    // With dashboards:public it goes live.
+    assert_eq!(t.post(&notes, note("Von Adam"), &admin).await.status, StatusCode::CREATED);
+    // Once the link with notes is revoked, the editor writes again.
+    let r = t.post(&format!("~/exploration-links/{shown_id}/revoke"), json!({}), &admin).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    let r = t.put(&format!("{notes}/{note_id}"), json!({ "text": "Geändert", "version": 1 }), &editor).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+}
+
+/// A public snapshot is removed like it is revoked: only by its creator or an organization admin,
+/// not by everyone who may share, and audited as revoked.
+async fn public_snapshots_are_removed_by_their_creator_or_admins(t: TestApp) {
+    let source = t.graph_source("Kundengraph").await;
+    let (_, editor) = t.member("Erika", "editor").await;
+    let (adam_id, admin) = t.member("Adam", "admin").await;
+    let (_, other_admin) = t.member("Olga", "admin").await;
+    let id = id_of(t.post("~/analyses", json!({ "model": model("Käufe", &source) }), &t.owner).await);
+    stored_snapshot(&t, "offen", &id, Some(&adam_id)).await;
+    let (_, hash) = kalzit::sharing::new_token();
+    sqlx::query("UPDATE exploration_snapshots SET public = 1, token_hash = $1 WHERE id = 'offen'")
+        .bind(&hash)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    let path = format!("~/analyses/{id}/snapshots");
+    let may = |r: Reply| r.body["items"][0]["mayDelete"].as_bool().unwrap();
+    assert!(!may(t.get(&path, &editor).await), "an editor may share, not remove a public one");
+    assert!(may(t.get(&path, &admin).await));
+    assert!(may(t.get(&path, &other_admin).await));
+    let r = t.delete(&format!("{path}/offen"), &editor).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "exploration.snapshot_not_yours", "{}", r.body);
+    assert_eq!(t.delete(&format!("{path}/offen"), &other_admin).await.status, StatusCode::NO_CONTENT);
+    let entries = t.audit(&id).await;
+    let last = entries.last().unwrap();
+    assert_eq!(last["action"], "exploration.snapshot_revoked", "{entries:?}");
+    assert_eq!((&last["summary"]["snapshotId"], &last["summary"]["public"]), (&json!("offen"), &json!(true)), "{last}");
 }

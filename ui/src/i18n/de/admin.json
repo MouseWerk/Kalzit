@@ -1338,7 +1338,5 @@
   "admin.settings.graph.max_notes.label": "Notizen pro Erkundung",
   "admin.settings.graph.max_notes.description": "So viele Notizen trägt eine Erkundung höchstens. Organisationen dürfen weniger erlauben.",
   "admin.settings.graph.max_note_chars.label": "Zeichen pro Notiz",
-  "admin.settings.graph.max_note_chars.description": "So lang darf eine Notiz höchstens sein, in Zeichen. Organisationen dürfen weniger erlauben.",
-  "admin.settings.graph.public_exploration_refresh_secs.label": "Aktualisierung öffentlicher Erkundungen",
-  "admin.settings.graph.public_exploration_refresh_secs.description": "So lange zeigt ein öffentlicher Link zu einer Erkundung den letzten Stand, bevor er neu lädt, in Sekunden."
+  "admin.settings.graph.max_note_chars.description": "So lang darf eine Notiz höchstens sein, in Zeichen. Organisationen dürfen weniger erlauben."
 }

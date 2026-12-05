@@ -1338,7 +1338,5 @@
   "admin.settings.graph.max_notes.label": "Notes per exploration",
   "admin.settings.graph.max_notes.description": "The most notes one exploration carries. Organizations may allow fewer.",
   "admin.settings.graph.max_note_chars.label": "Characters per note",
-  "admin.settings.graph.max_note_chars.description": "The longest a note may be, in characters. Organizations may allow fewer.",
-  "admin.settings.graph.public_exploration_refresh_secs.label": "Public exploration refresh",
-  "admin.settings.graph.public_exploration_refresh_secs.description": "How long a public link to an exploration shows its last run before it loads again, in seconds."
+  "admin.settings.graph.max_note_chars.description": "The longest a note may be, in characters. Organizations may allow fewer."
 }

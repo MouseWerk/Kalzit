@@ -35,12 +35,6 @@ pub const DEFAULT_MAX_STEPS: u64 = 50;
 pub const DEFAULT_MAX_BYTES: u64 = 2_000_000;
 pub const DEFAULT_MAX_NOTES: u64 = 500;
 pub const DEFAULT_MAX_NOTE_CHARS: u64 = 2_000;
-/// A public link to an exploration runs its steps again at most this often (board frame 23,
-/// "Öffentliche Erkundung: Schritte neu frühestens nach"); visitors in between get the last answer.
-pub const SETTING_PUBLIC_REFRESH_SECS: &str = "graph.public_exploration_refresh_secs";
-pub const DEFAULT_PUBLIC_REFRESH_SECS: u64 = 300;
-pub const MIN_PUBLIC_REFRESH_SECS: u64 = 30;
-pub const MAX_PUBLIC_REFRESH_SECS: u64 = 86_400;
 /// The largest values the settings take.
 pub const MAX_EXPLORATIONS_CEILING: u64 = 1_000_000;
 pub const MAX_STEPS_CEILING: u64 = 1_000;
@@ -210,8 +204,6 @@ pub struct Limits {
     pub max_exploration_bytes: u64,
     pub max_notes: u64,
     pub max_note_chars: u64,
-    /// How often a public link runs the exploration again at most (server-wide).
-    pub public_exploration_refresh_secs: u64,
 }
 
 impl Limits {
@@ -229,11 +221,6 @@ impl Limits {
             max_exploration_bytes: get(SETTING_MAX_BYTES, DEFAULT_MAX_BYTES, MAX_BYTES_CEILING).await?,
             max_notes: get(SETTING_MAX_NOTES, DEFAULT_MAX_NOTES, MAX_NOTES_CEILING).await?,
             max_note_chars: get(SETTING_MAX_NOTE_CHARS, DEFAULT_MAX_NOTE_CHARS, MAX_NOTE_CHARS_CEILING).await?,
-            public_exploration_refresh_secs: crate::settings::get(state, SETTING_PUBLIC_REFRESH_SECS)
-                .await?
-                .as_u64()
-                .unwrap_or(DEFAULT_PUBLIC_REFRESH_SECS)
-                .clamp(MIN_PUBLIC_REFRESH_SECS, MAX_PUBLIC_REFRESH_SECS),
         })
     }
 }

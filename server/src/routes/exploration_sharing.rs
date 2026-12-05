@@ -3,11 +3,10 @@
 //! (docs/api/sharing.md, `routes::sharing`) on an exploration.
 //!
 //! - A public link needs `dashboards:public`, read on the exploration and query rights on its
-//!   sources, with public sharing on for the server and the organization. Visitors get the stored
-//!   query and steps run with the rights the creator holds at that moment, at most once per
-//!   `graph.public_exploration_refresh_secs`; in between the last answer. Every request checks the
-//!   token, expiry, revocation, the switches and the creator's rights first, also when the answer
-//!   comes from the last run.
+//!   sources, with public sharing on for the server and the organization. Every visit runs the
+//!   stored query and steps with the rights the creator holds at that moment, like a dashboard's
+//!   public live link (no answer is kept between visits),
+//!   after the token, expiry, revocation, the switches and the creator's rights were checked.
 //! - A public snapshot (`POST …/snapshots` with `public`, `routes::explorations`) needs the same
 //!   and holds only what a public answer holds.
 //! - A public answer holds only what the drawing shows (rule D2, `sharing::shown_response`), the
@@ -18,8 +17,7 @@
 //!   organization's admins (`org:write`). Creating, changing the expiry and revoking are audited
 //!   on the exploration, never with a token.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::extract::{Path, State};
 use axum::http::{Method, StatusCode};
@@ -27,7 +25,6 @@ use axum::response::Response;
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::Digest;
 
 use super::analyses::event;
 use super::explorations::current_graph;
@@ -45,7 +42,6 @@ use crate::authz::{self, Access, OrgCtx, Permission, Resource};
 use crate::error::{ApiError, ApiResult};
 use crate::explorations::{self, View};
 use crate::extract::JsonBody;
-use crate::locks::MutexExt;
 use crate::net::RequestInfo;
 use crate::saved_analyses::{self, AnalysisModel};
 use crate::shapes::{GraphSet, Page, QueryOutcome, QueryResponse, QueryResult, TimeRange};
@@ -164,7 +160,10 @@ pub(super) async fn public_parts(
 ) -> ApiResult<Parts> {
     let dashboard = model.as_dashboard()?;
     let panel = dashboard.panels.first().cloned().ok_or_else(|| internal("the exploration has no panel"))?;
-    // Notes find their nodes by keys the drawing may not show: before anything is cut.
+    // What the view hides is not shown, so it does not go out: hidden nodes, hidden edges and
+    // the edges and paths at a hidden node, before the panel's own cut.
+    let graph = without_hidden(graph, view);
+    // Notes find their nodes by keys the drawing may not show: before the panel's cut.
     let notes = if notes { Some(notes_on(state, org_id, analysis_id, &graph).await?) } else { None };
     let ref_id = panel.targets.iter().find(|t| !t.hide).map_or_else(|| "A".to_string(), |t| t.ref_id.clone());
     let mut results = BTreeMap::new();
@@ -189,12 +188,42 @@ pub(super) async fn public_parts(
         .next()
         .ok_or_else(|| internal("the exploration has no panel"))?;
     let public_panel = serde_json::to_value(&public_panel).map_err(internal)?;
+    // Nothing hidden is left to name.
+    let view = View { hidden: Vec::new(), hidden_edges: Vec::new(), ..view.within(&kept) };
     Ok(Parts {
         panel: public_panel,
         response,
-        view: view.within(&kept),
+        view,
         notes: notes.map(|list| list.into_iter().filter(|n| kept.contains(&n.node_id)).collect()),
     })
+}
+
+/// The graph without what `view` hides: its hidden nodes, its hidden edges (by ends and type),
+/// the edges at a hidden node, and the paths and suggestions through any of them.
+pub(super) fn without_hidden(mut graph: GraphSet, view: &View) -> GraphSet {
+    if view.hidden.is_empty() && view.hidden_edges.is_empty() {
+        return graph;
+    }
+    let hidden: BTreeSet<&str> = view.hidden.iter().map(String::as_str).collect();
+    let hidden_edges: BTreeSet<(&str, &str, &str)> =
+        view.hidden_edges.iter().map(|e| (e.from.as_str(), e.to.as_str(), e.edge_type.as_str())).collect();
+    let shown = |edge: &crate::shapes::Edge| {
+        !hidden.contains(edge.from.as_str())
+            && !hidden.contains(edge.to.as_str())
+            && !hidden_edges.contains(&(edge.from.as_str(), edge.to.as_str(), edge.edge_type.as_str()))
+    };
+    graph.nodes.retain(|n| !hidden.contains(n.id.as_str()));
+    let gone: BTreeSet<String> = graph.edges.iter().filter(|e| !shown(e)).map(|e| e.id.clone()).collect();
+    graph.edges.retain(|e| shown(e));
+    if let Some(suggested) = graph.suggested.as_mut() {
+        suggested.retain(|e| shown(e));
+    }
+    if let Some(paths) = graph.paths.as_mut() {
+        paths.retain(|p| {
+            p.nodes.iter().all(|n| !hidden.contains(n.as_str())) && p.edges.iter().all(|e| !gone.contains(e))
+        });
+    }
+    graph
 }
 
 // ---- who may serve it ----
@@ -613,50 +642,7 @@ async fn revoke_link(
     let action = "exploration.public_link_revoked";
     audit::record(&mut tx, &event(&ctx, &info, action, &row.analysis_id, summary, now)).await?;
     crate::db::commit(tx).await?;
-    forget(&id);
     Ok(StatusCode::NO_CONTENT)
-}
-
-// ---- the last answer of a link ----
-
-/// The last answer of a link, kept for `graph.public_exploration_refresh_secs`: for `content`
-/// (the exploration as saved and whether notes go along), made at `at`.
-struct Kept {
-    at: i64,
-    content: String,
-    answer: Arc<PublicExploration>,
-}
-
-/// Links whose last answer is kept at most; the oldest goes first.
-const MAX_KEPT: usize = 256;
-
-static KEPT: LazyLock<Mutex<HashMap<String, Kept>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-
-fn kept(link_id: &str, content: &str, now: i64, ttl_ms: i64) -> Option<Arc<PublicExploration>> {
-    let kept = KEPT.lock_or_recover();
-    let entry = kept.get(link_id)?;
-    (entry.content == content && now >= entry.at && now - entry.at < ttl_ms).then(|| entry.answer.clone())
-}
-
-fn keep(link_id: &str, content: String, now: i64, answer: Arc<PublicExploration>) {
-    let mut kept = KEPT.lock_or_recover();
-    if kept.len() >= MAX_KEPT && !kept.contains_key(link_id) {
-        let oldest = kept.iter().min_by_key(|(_, k)| k.at).map(|(id, _)| id.clone());
-        if let Some(oldest) = oldest {
-            kept.remove(&oldest);
-        }
-    }
-    kept.insert(link_id.to_string(), Kept { at: now, content, answer });
-}
-
-fn forget(link_id: &str) {
-    KEPT.lock_or_recover().remove(link_id);
-}
-
-/// What a link's answer depends on besides the source: the exploration as saved and the notes.
-fn content(model: &AnalysisModel, notes: bool) -> ApiResult<String> {
-    let text = serde_json::to_vec(&(model, notes)).map_err(internal)?;
-    Ok(hex::encode(sha2::Sha256::digest(&text)))
 }
 
 /// The range a link runs: the exploration's own, else the last six hours, as of `now`.
@@ -688,19 +674,7 @@ async fn link_page(state: &AppState, info: &RequestInfo, token: &str) -> ApiResu
     // Counted in memory and written in batches: a page load writes nothing itself.
     state.sharing.count_view(state, Viewed::ExplorationLink, &row.id);
     let now = state.clock.now_ms();
-    let ttl_secs = crate::settings::get(state, explorations::SETTING_PUBLIC_REFRESH_SECS)
-        .await?
-        .as_i64()
-        .unwrap_or(explorations::DEFAULT_PUBLIC_REFRESH_SECS as i64);
-    let content = content(&open.model, row.notes != 0)?;
-    let answer = match kept(&row.id, &content, now, ttl_secs.saturating_mul(1000)) {
-        Some(answer) => answer,
-        None => {
-            let answer = Arc::new(run_link(state, &row, &open, now).await?);
-            keep(&row.id, content, now, answer.clone());
-            answer
-        }
-    };
+    let answer = run_link(state, &row, &open, now).await?;
     let served = Served { exploration: &answer, expires_at: row.expires_at, now };
     Ok(Json(serde_json::to_value(&served).map_err(internal)?))
 }
@@ -1116,23 +1090,47 @@ mod tests {
     }
 
     #[test]
-    fn a_kept_answer_serves_its_content_until_it_is_old() {
-        let answer = Arc::new(PublicExploration {
-            title: "t".into(),
-            panel: json!({}),
-            response: QueryResponse { results: BTreeMap::new(), panel_options: None },
-            view: View::default(),
-            notes: None,
-            complete: true,
-            found: 0,
-            named: 0,
-            loaded_at: 0,
-        });
-        keep("kept-link", "c1".into(), 1_000, answer);
-        assert!(kept("kept-link", "c1", 1_500, 1_000).is_some());
-        assert!(kept("kept-link", "c2", 1_500, 1_000).is_none(), "a saved change runs again");
-        assert!(kept("kept-link", "c1", 2_000, 1_000).is_none(), "an old answer runs again");
-        forget("kept-link");
-        assert!(kept("kept-link", "c1", 1_500, 1_000).is_none());
+    fn what_the_view_hides_is_left_out() {
+        let edge = |id: &str, ty: &str, from: &str, to: &str| crate::shapes::Edge {
+            id: id.into(),
+            edge_type: ty.into(),
+            from: from.into(),
+            to: to.into(),
+            properties: Default::default(),
+        };
+        let mut g = graph();
+        g.edges = vec![
+            edge("e1", "KAUFT", "n1", "n3"),
+            edge("e2", "KAUFT", "n2", "n3"),
+            edge("e3", "LIEFERT", "n3", "n1"),
+            edge("e4", "KENNT", "n1", "n2"),
+        ];
+        g.suggested = Some(vec![edge("s1", "KENNT", "n2", "n3"), edge("s2", "KENNT", "n3", "n1")]);
+        g.paths = Some(vec![
+            crate::shapes::GraphPath { nodes: vec!["n1".into(), "n3".into()], edges: vec!["e1".into()], values: None },
+            crate::shapes::GraphPath { nodes: vec!["n3".into(), "n1".into()], edges: vec!["e3".into()], values: None },
+            crate::shapes::GraphPath { nodes: vec!["n1".into(), "n2".into()], edges: vec!["e4".into()], values: None },
+        ]);
+        let view: View = serde_json::from_value(json!({
+            "hidden": ["n2"],
+            "hiddenEdges": [{ "from": "n3", "to": "n1", "type": "LIEFERT" }]
+        }))
+        .unwrap();
+        let shown = without_hidden(g.clone(), &view);
+        let ids = |items: Vec<&str>| items.into_iter().map(String::from).collect::<Vec<_>>();
+        assert_eq!(shown.nodes.iter().map(|n| n.id.clone()).collect::<Vec<_>>(), ids(vec!["n1", "n3"]));
+        assert_eq!(shown.edges.iter().map(|e| e.id.clone()).collect::<Vec<_>>(), ids(vec!["e1"]));
+        let suggested: Vec<String> = shown.suggested.unwrap().iter().map(|e| e.id.clone()).collect();
+        assert_eq!(suggested, ids(vec!["s2"]), "a suggestion at a hidden node goes too");
+        let paths = shown.paths.unwrap();
+        assert_eq!(paths.len(), 1, "paths through a hidden node or edge go");
+        assert_eq!(paths[0].edges, ids(vec!["e1"]));
+        // An edge of another type between the same ends stays.
+        let mut other = g.clone();
+        other.edges.push(edge("e5", "BERÄT", "n3", "n1"));
+        let shown = without_hidden(other, &view);
+        assert!(shown.edges.iter().any(|e| e.id == "e5"));
+        // Nothing hidden: the graph as it is.
+        assert_eq!(without_hidden(g.clone(), &View::default()).edges.len(), 4);
     }
 }

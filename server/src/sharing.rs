@@ -876,16 +876,34 @@ pub async fn check_exploration_links(
     analysis_id: &str,
     field: &'static str,
 ) -> ApiResult<()> {
+    check_links_of(state, ctx, analysis_id, field, false).await
+}
+
+/// Writing a note (new, changed or copied) on an exploration whose active public links show
+/// notes needs `dashboards:public` too (rule D1): the text goes live to people without an
+/// account. Links without notes are not reached.
+pub async fn check_note_links(state: &AppState, ctx: &OrgCtx, analysis_id: &str, field: &'static str) -> ApiResult<()> {
+    check_links_of(state, ctx, analysis_id, field, true).await
+}
+
+async fn check_links_of(
+    state: &AppState,
+    ctx: &OrgCtx,
+    analysis_id: &str,
+    field: &'static str,
+    with_notes: bool,
+) -> ApiResult<()> {
     if ctx.permissions.contains(&Permission::DashboardsPublic) {
         return Ok(());
     }
     let (links,): (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM exploration_links WHERE org_id = $1 AND analysis_id = $2 AND revoked_at IS NULL \
-         AND expires_at > $3",
+         AND expires_at > $3 AND (notes <> 0 OR $4 = 0)",
     )
     .bind(&ctx.org_id)
     .bind(analysis_id)
     .bind(state.clock.now_ms())
+    .bind(i64::from(with_notes))
     .fetch_one(&state.db)
     .await?;
     if links == 0 {

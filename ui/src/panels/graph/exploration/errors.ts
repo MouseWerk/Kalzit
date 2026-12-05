@@ -10,6 +10,7 @@ const REASONS: Record<string, MessageKey> = {
   "exploration.snapshots_limit": "graphCanvas.exploration.reason.snapshotsLimit",
   "exploration.snapshot_too_large": "graphCanvas.exploration.reason.snapshotTooLarge",
   "exploration.snapshot_failed": "graphCanvas.exploration.reason.snapshotFailed",
+  "exploration.snapshot_not_yours": "graphCanvas.exploration.reason.snapshotNotYours",
 };
 
 /** The text of an exploration's refusal, or undefined for any other error. */

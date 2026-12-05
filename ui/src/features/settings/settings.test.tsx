@@ -863,16 +863,135 @@ describe("accent contrast", () => {
   });
 });
 
+/** The bodies sent to `path`, oldest first. */
+function bodies(server: { calls: { path: string; body: unknown }[] }, path: string): unknown[] {
+  return server.calls.filter((call) => call.path === path).map((call) => call.body);
+}
+
 describe("numbers in settings", () => {
   it("reads numbers as the language writes them, with or without group separators", () => {
     expect(numberText("en", 10_000)).toBe("10,000");
     expect(numberText("de", 10_000)).toBe("10.000");
     expect(parseNumber("en", "1,500")).toBe(1500);
     expect(parseNumber("de", "1.500")).toBe(1500);
+    expect(parseNumber("en", " 1,234,567 ")).toBe(1_234_567);
+    expect(parseNumber("de", "1.234.567")).toBe(1_234_567);
+    expect(parseNumber("en", "2500")).toBe(2500);
     expect(parseNumber("de", "0,5")).toBe(0.5);
-    expect(parseNumber("en", " 2 000 ")).toBe(2000);
+    expect(parseNumber("en", "0.125")).toBe(0.125);
+    expect(parseNumber("en", "1,500.25")).toBe(1500.25);
+    expect(parseNumber("de", "-1.500")).toBe(-1500);
+    expect(parseNumber("en", "-3")).toBe(-3);
     expect(parseNumber("en", "")).toBeUndefined();
+    expect(parseNumber("en", "   ")).toBeUndefined();
     expect(parseNumber("en", "12abc")).toBeUndefined();
+  });
+
+  it("takes a group separator only between groups of three digits", () => {
+    // The other language's decimal separator is no group: no number ten times too large.
+    expect(parseNumber("de", "1.5")).toBeUndefined();
+    expect(parseNumber("en", "1,5")).toBeUndefined();
+    expect(parseNumber("en", "1,2,3")).toBeUndefined();
+    expect(parseNumber("de", "1.2.3")).toBeUndefined();
+    expect(parseNumber("en", "10,00")).toBeUndefined();
+    expect(parseNumber("en", "1234,567")).toBeUndefined();
+    expect(parseNumber("en", ",500")).toBeUndefined();
+    expect(parseNumber("en", "1,500,")).toBeUndefined();
+    expect(parseNumber("en", "2 000")).toBeUndefined();
+    // One to three digits and a decimal part of exactly three read as the other language's
+    // grouping: refused rather than taken as 10.
+    expect(parseNumber("en", "10.000")).toBeUndefined();
+    expect(parseNumber("de", "10,000")).toBeUndefined();
+    expect(parseNumber("en", "1.250")).toBeUndefined();
+  });
+
+  it("takes no fractions for whole numbers and stays within safe integers", () => {
+    expect(parseNumber("en", "1,500", true)).toBe(1500);
+    expect(parseNumber("de", "-20", true)).toBe(-20);
+    expect(parseNumber("en", "1.5", true)).toBeUndefined();
+    expect(parseNumber("de", "1,5", true)).toBeUndefined();
+    expect(parseNumber("en", "10.0", true)).toBeUndefined();
+    expect(parseNumber("en", "10.000", true)).toBeUndefined();
+    expect(parseNumber("de", "10,000", true)).toBeUndefined();
+    expect(parseNumber("en", "99999999999999999999", true)).toBeUndefined();
+    expect(parseNumber("en", "9,007,199,254,740,991", true)).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
+  it("refuses a fraction or a foreign separator in a whole number and sends nothing", async () => {
+    const { user, server } = await openAdmin("/settings/graph", { isServerAdmin: true });
+    const chars = within(await row("graph.max_note_chars"));
+    const field = chars.getByRole("textbox") as HTMLInputElement;
+    for (const typed of ["1.5", "2,000.5", "1,2,3", "abc", "  "]) {
+      await user.clear(field);
+      await user.type(field, `${typed}{Enter}`);
+      expect(await chars.findByText("Enter a number."), typed).toBeTruthy();
+    }
+    expect(sent(server, "PATCH").filter((p) => p.endsWith("/graph.max_note_chars"))).toHaveLength(
+      0,
+    );
+  });
+
+  it("sends what the server checks: a negative or too large whole number goes to it as a number", async () => {
+    const { user, server } = await openAdmin("/settings/graph", { isServerAdmin: true });
+    const field = within(await row("graph.max_note_chars")).getByRole(
+      "textbox",
+    ) as HTMLInputElement;
+    await user.clear(field);
+    await user.type(field, "-5{Enter}");
+    await waitFor(() =>
+      expect(bodies(server, "/api/admin/settings/graph.max_note_chars")).toContainEqual(
+        expect.objectContaining({ value: -5 }),
+      ),
+    );
+    await user.clear(field);
+    await user.type(field, "1,000,000,000{Enter}");
+    await waitFor(() =>
+      expect(bodies(server, "/api/admin/settings/graph.max_note_chars")).toContainEqual(
+        expect.objectContaining({ value: 1_000_000_000 }),
+      ),
+    );
+  });
+
+  it("sends an organization's own value by the setting's type while it inherits", async () => {
+    const inheriting = (key: string, integer: boolean) => ({
+      key,
+      scope: "org" as const,
+      value: "inherit",
+      default: "inherit",
+      source: "default" as const,
+      editable: true,
+      integer,
+      version: 0,
+      description: `The setting ${key}`,
+      updatedAt: null,
+      updatedBy: null,
+    });
+    const { user, admin } = await openAdmin("/settings/org-graph", {
+      setup: (state) => {
+        state.orgSettings.push(inheriting("graph.max_notes", true));
+        state.orgSettings.push(inheriting("graph.max_note_chars", true));
+      },
+    });
+    const notes = within(await row("org.graph.max_notes"));
+    const field = notes.getByRole("textbox") as HTMLInputElement;
+    expect(field.value).toBe("inherit");
+    await user.clear(field);
+    await user.type(field, "0123{Enter}");
+    await waitFor(() =>
+      expect(admin.orgSettings.find((s) => s.key === "graph.max_notes")?.value).toBe(123),
+    );
+    // A fraction is refused for a whole number, also while it inherits.
+    const chars = within(await row("org.graph.max_note_chars"));
+    const charsField = chars.getByRole("textbox") as HTMLInputElement;
+    await user.clear(charsField);
+    await user.type(charsField, "1.5{Enter}");
+    expect(await chars.findByText("Enter a number.")).toBeTruthy();
+    // "inherit" takes the server's value again.
+    await user.clear(field);
+    await user.type(field, "inherit{Enter}");
+    await waitFor(() =>
+      expect(admin.orgSettings.find((s) => s.key === "graph.max_notes")?.value).toBe("inherit"),
+    );
   });
 
   it("shows a size in megabytes and keeps it in bytes", async () => {

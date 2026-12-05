@@ -340,13 +340,6 @@ pub const REGISTRY: &[SettingDef] = &[
         description: "Longest note in characters.",
     },
     SettingDef {
-        key: "graph.public_exploration_refresh_secs",
-        scope: Scope::Server,
-        default: || json!(crate::explorations::DEFAULT_PUBLIC_REFRESH_SECS),
-        ui_editable: true,
-        description: "How long a public link to an exploration answers visitors with its last run before it runs again.",
-    },
-    SettingDef {
         key: "graph.max_explorations",
         scope: Scope::Org,
         default: || json!(INHERIT),
@@ -1711,10 +1704,6 @@ fn rule(key: &str) -> Option<Rule> {
         "graph.max_exploration_bytes" => Rule::Int { min: 10_000, max: crate::explorations::MAX_BYTES_CEILING as i64 },
         "graph.max_notes" => Rule::Int { min: 1, max: crate::explorations::MAX_NOTES_CEILING as i64 },
         "graph.max_note_chars" => Rule::Int { min: 1, max: crate::explorations::MAX_NOTE_CHARS_CEILING as i64 },
-        "graph.public_exploration_refresh_secs" => Rule::Int {
-            min: crate::explorations::MIN_PUBLIC_REFRESH_SECS as i64,
-            max: crate::explorations::MAX_PUBLIC_REFRESH_SECS as i64,
-        },
         "ai.enabled" | "ai.org_enabled" | "ai.allow_org_providers" => Rule::Bool,
         "ai.request_timeout_secs" => Rule::Int { min: 5, max: 900 },
         "ai.user_requests_per_day" => Rule::Int { min: 0, max: 10_000_000 },
@@ -2312,6 +2301,16 @@ pub async fn list(state: &AppState, org_id: Option<&str>) -> ApiResult<Vec<(&'st
     let scope = if org_id.is_some() { Scope::Org } else { Scope::Server };
     let rows = stored_rows(state, org_id).await?;
     REGISTRY.iter().filter(|d| d.scope == scope).map(|d| Ok((d, resolved(state, d, rows.get(d.key))?))).collect()
+}
+
+/// Whether the setting holds a whole number (also when an organization's value inherits the
+/// server's): the UI takes no fractions for it and sends a typed value as a number.
+pub fn integer(def: &SettingDef) -> bool {
+    let mut rule = rule_for(def.key, def.scope);
+    while let Some(Rule::Inherit(inner)) = rule {
+        rule = Some(*inner);
+    }
+    matches!(rule, Some(Rule::Int { .. } | Rule::IntOneOf(_)))
 }
 
 /// Whether the UI may change a setting given where its value comes from now.

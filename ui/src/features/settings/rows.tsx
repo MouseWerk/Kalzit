@@ -51,23 +51,48 @@ export function numberText(language: string, value: number): string {
   return new Intl.NumberFormat(language, { maximumFractionDigits: 6 }).format(value);
 }
 
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /**
- * A number typed as the language writes it, with or without its group separators; undefined for
- * anything else.
+ * A number typed as the language writes it; undefined for anything else. Group separators are
+ * taken only between groups of exactly three digits after one to three leading digits (10.000
+ * in German, 10,000 in English), so a separator of the other language ("1.5" in German, "1,5"
+ * in English) is no number rather than a number ten times too large. With `integer` there is
+ * no decimal part at all (also not "10.000" in English or "10,000" in German, which read as a
+ * thousand grouping in the other language) and the number stays a safe integer. A decimal part
+ * of exactly three digits after one to three digits ("1.250" in English) reads as the other
+ * language's grouping as well and is refused.
  */
-export function parseNumber(language: string, text: string): number | undefined {
+export function parseNumber(language: string, text: string, integer = false): number | undefined {
   const parts = new Intl.NumberFormat(language).formatToParts(12345.6);
   const group = parts.find((part) => part.type === "group")?.value ?? ",";
   const decimal = parts.find((part) => part.type === "decimal")?.value ?? ".";
-  const plain = text
-    .replace(/[\s\u00a0\u202f]/g, "")
-    .split(group)
-    .join("")
-    .split(decimal)
-    .join(".");
-  if (plain === "" || !/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(plain)) return undefined;
-  const value = Number(plain);
-  return Number.isFinite(value) ? value : undefined;
+  const spaced = /^[\s\u00a0\u202f]$/.test(group);
+  // Languages that group with a space take any space there; elsewhere spaces only around it.
+  const trimmed = text.trim();
+  const typed = spaced ? trimmed.replace(/[\s\u00a0\u202f]/g, group) : trimmed;
+  const g = escaped(group);
+  const d = escaped(decimal);
+  const match = new RegExp(`^([-+])?(\\d{1,3}(?:${g}\\d{3})+|\\d+)(?:${d}(\\d+))?$`).exec(typed);
+  if (match === null) return undefined;
+  const [, sign = "", whole = "", fraction] = match;
+  if (fraction !== undefined) {
+    if (integer) return undefined;
+    if (
+      !whole.includes(group) &&
+      whole.length <= 3 &&
+      !whole.startsWith("0") &&
+      fraction.length === 3
+    ) {
+      return undefined;
+    }
+  }
+  const value = Number(
+    `${sign}${whole.split(group).join("")}${fraction === undefined ? "" : `.${fraction}`}`,
+  );
+  if (!Number.isFinite(value)) return undefined;
+  if (integer && !Number.isSafeInteger(value)) return undefined;
+  return value;
 }
 
 /** Settings chosen from a fixed list, with readable names. */
@@ -607,10 +632,13 @@ function Control(props: ControlProps) {
   return <TextField {...props} />;
 }
 
-function TextField({ setting, pending, labelled, invalid, onCommit }: ControlProps) {
+function TextField({ setting, inheritable, pending, labelled, invalid, onCommit }: ControlProps) {
   const { t, language } = useI18n();
-  const numeric = typeof setting.value === "number";
+  // A number by the setting's type: also while an organization's value inherits the server's.
+  const numeric = typeof setting.value === "number" || setting.integer === true;
   const unit = UNITS[setting.key];
+  // Whole numbers take no fractions; a size in a larger unit does (0,5 MB), kept as whole bytes.
+  const integer = setting.integer === true && unit === undefined;
   // Numbers as the language writes them, sizes in their unit (megabytes, kept as bytes).
   const textOf = (value: unknown): string =>
     typeof value === "number"
@@ -627,19 +655,17 @@ function TextField({ setting, pending, labelled, invalid, onCommit }: ControlPro
   const committed = useRef<string | null>(null);
   function commit() {
     let next: unknown = draft;
-    if (numeric) {
-      const number = parseNumber(language, draft);
+    // An organization's value goes back to the server's with "inherit" where it inherits by default.
+    const inherit = draft.trim() === INHERIT && (inheritable || setting.default === INHERIT);
+    if (numeric && !inherit) {
+      const number = parseNumber(language, draft, integer);
       if (number === undefined) {
         setLocal(t("admin.settings.invalidNumber"));
         return;
       }
       next = unit === undefined ? number : Math.round(number * unit.scale);
-    } else if (setting.value === INHERIT && draft.trim() !== INHERIT) {
-      // An organization's own value in place of the server's: a number where one was typed.
-      const number = parseNumber(language, draft);
-      if (number !== undefined) {
-        next = unit === undefined ? number : Math.round(number * unit.scale);
-      }
+    } else if (numeric) {
+      next = INHERIT;
     }
     setLocal(undefined);
     const textValue = JSON.stringify(next);
@@ -652,7 +678,7 @@ function TextField({ setting, pending, labelled, invalid, onCommit }: ControlPro
     <input
       className={numeric ? "input settings-input settings-input--number" : "input settings-input"}
       type="text"
-      inputMode={numeric ? "decimal" : undefined}
+      inputMode={integer ? "numeric" : numeric ? "decimal" : undefined}
       value={draft}
       readOnly={pending}
       aria-invalid={invalid || local !== undefined ? true : undefined}

@@ -327,7 +327,6 @@ export const SECTIONS: readonly SectionDef[] = [
       "graph.max_exploration_bytes",
       "graph.max_notes",
       "graph.max_note_chars",
-      "graph.public_exploration_refresh_secs",
     ],
     visible: serverAdmin,
   },

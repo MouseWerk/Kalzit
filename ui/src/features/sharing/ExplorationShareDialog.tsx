@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, useId, useState } from "react";
-import { isRecord } from "../../api/client";
 import type { TimeRange } from "../../api/generated/shapes";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Field";
@@ -12,7 +11,6 @@ import { showToast } from "../../lib/toasts";
 import { createSnapshot, snapshotsKey } from "../../panels/graph/exploration/api";
 import { explorationError } from "../../panels/graph/exploration/errors";
 import { Dialog } from "../dashboards/ui/Dialog";
-import { orgPath, send } from "../datasources/api";
 import {
   createExplorationLink,
   explorationSharesQuery,
@@ -28,7 +26,7 @@ import {
   useExpiryChoice,
   useSharingLimits,
 } from "./limits";
-import { durationText, expiryAt, publicUrl, shownStatus } from "./model";
+import { expiryAt, publicUrl, shownStatus } from "./model";
 import {
   Address,
   BLOCK_TEXT,
@@ -74,18 +72,6 @@ export interface ExplorationShareDialogProps {
   mayShare: boolean;
   tab?: ExplorationShareTab;
   onClose: () => void;
-}
-
-/** How often a public link runs again at most, from the organization's graph limits. */
-function useRefreshSecs(orgId: string): number | undefined {
-  const limits = useQuery({
-    queryKey: ["graph-limits", orgId],
-    queryFn: ({ signal }) => send("GET", orgPath(orgId, "graph", "limits"), undefined, signal),
-    staleTime: 60_000,
-    retry: false,
-  });
-  const secs = isRecord(limits.data) ? limits.data.publicExplorationRefreshSecs : undefined;
-  return typeof secs === "number" && secs > 0 ? secs : undefined;
 }
 
 export function ExplorationShareDialog(props: ExplorationShareDialogProps) {
@@ -182,7 +168,7 @@ export function ExplorationShareDialog(props: ExplorationShareDialogProps) {
             className="share__panel"
           >
             {tab === "org" ? (
-              <OrgTab analysisId={analysisId} onClose={onClose} />
+              <OrgTab analysisId={analysisId} />
             ) : tab === "public" ? (
               <PublicTab {...common} existing={links} />
             ) : (
@@ -209,7 +195,7 @@ export function ExplorationShareDialog(props: ExplorationShareDialogProps) {
   );
 }
 
-function OrgTab({ analysisId, onClose }: { analysisId: string; onClose: () => void }) {
+function OrgTab({ analysisId }: { analysisId: string }) {
   const { t } = useI18n();
   const url = new URL(
     withBase(`/explore?analysis=${encodeURIComponent(analysisId)}`),
@@ -223,9 +209,6 @@ function OrgTab({ analysisId, onClose }: { analysisId: string; onClose: () => vo
         url={url}
         onCopy={() => void copyText(url, t("sharing.copied"), t("toolbar.share.linkFailed"))}
       />
-      <Footer>
-        <Button onClick={onClose}>{t("sharing.done")}</Button>
-      </Footer>
     </>
   );
 }
@@ -252,7 +235,6 @@ function PublicTab({
 }: TabProps) {
   const { t, language } = useI18n();
   const queryClient = useQueryClient();
-  const refresh = useRefreshSecs(orgId);
   const { days, choices, setDays } = useExpiryChoice(limits);
   const [notes, setNotes] = useState(false);
   const [made, setMade] = useState<{ share: Share; url: string; copied: boolean } | null>(null);
@@ -315,9 +297,6 @@ function PublicTab({
           now={now}
           onManage={onManage}
         />
-        <Footer>
-          <Button onClick={onClose}>{t("sharing.done")}</Button>
-        </Footer>
       </>
     );
   }
@@ -338,14 +317,6 @@ function PublicTab({
           now={now}
           disabled={blocked}
         />
-        {refresh === undefined ? null : (
-          <Row
-            title={t("sharing.exploration.refresh")}
-            text={t("sharing.exploration.refreshHint", {
-              every: durationText(t, refresh * 1000),
-            })}
-          />
-        )}
         <Row title={t("sharing.exploration.notes")} text={t("sharing.exploration.notesHint")}>
           <input
             type="checkbox"
@@ -489,9 +460,6 @@ function SnapshotTab({
           now={now}
           onManage={onManage}
         />
-        <Footer>
-          <Button onClick={onClose}>{t("sharing.done")}</Button>
-        </Footer>
       </>
     );
   }
