@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { type FormEvent, useDeferredValue, useState } from "react";
+import { type FormEvent, useDeferredValue, useId, useState } from "react";
 import { Button } from "../../../components/Button";
 import { Field, Input } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
@@ -25,6 +25,7 @@ import { Dialog } from "../components/Dialog";
 import { formatDateTime } from "../components/format";
 import { usePagedList } from "../components/lists";
 import { Notice, useNotice } from "../components/Notice";
+import { PagedSelect } from "../components/PagedSelect";
 import { LoadState, Section } from "../components/Section";
 import { errorText } from "../errors";
 import { allowedWhen, useAdminAccess } from "../sections";
@@ -288,13 +289,16 @@ function AddToOrgDialog({
   // The server searches the names, so every organization can be found, not only a first page.
   const [search, setSearch] = useState("");
   const q = useDeferredValue(search.trim());
-  const orgs = useQuery({
-    queryKey: [...adminKeys.orgs, "all", q],
-    queryFn: () => listOrgs(undefined, MAX_PAGE_SIZE, q),
-    placeholderData: (previous) => previous,
-  });
+  // Page by page: beyond the first 200 matches "Show more" loads the next ones into the select.
+  const orgs = usePagedList(
+    [...adminKeys.orgs, "all", q],
+    (cursor) => listOrgs(cursor, MAX_PAGE_SIZE, q),
+    true,
+    true,
+  );
+  const orgFieldId = useId();
   const member = new Set((user.orgs ?? []).map((org) => org.id));
-  const options = orgs.data?.items.filter((org) => !member.has(org.id));
+  const options = orgs.items?.filter((org) => !member.has(org.id));
   const [orgId, setOrgId] = useState("");
   const [role, setRole] = useState<(typeof ADD_ROLES)[number]>("viewer");
   const chosen = options?.find((org) => org.id === orgId) ?? options?.[0];
@@ -330,8 +334,8 @@ function AddToOrgDialog({
       }
     >
       {options === undefined ? (
-        <LoadState error={orgs.error} onRetry={() => void orgs.refetch()} />
-      ) : options.length === 0 && q === "" ? (
+        <LoadState error={orgs.query.error} onRetry={() => void orgs.query.refetch()} />
+      ) : options.length === 0 && q === "" && !orgs.hasMore ? (
         <p>{t("admin.userPage.inEveryOrg")}</p>
       ) : (
         <>
@@ -344,17 +348,21 @@ function AddToOrgDialog({
               onChange={(event) => setSearch(event.target.value)}
             />
           </Field>
-          {options.length === 0 ? (
+          {options.length === 0 && !orgs.hasMore ? (
             <p role="status">{t("admin.userPage.noOrgFound")}</p>
           ) : (
-            <Field label={t("admin.userPage.org")}>
-              <Select value={chosen?.id ?? ""} onChange={setOrgId}>
-                {options.map((org) => (
-                  <option key={org.id} value={org.id}>
-                    {org.name}
-                  </option>
-                ))}
-              </Select>
+            <Field label={t("admin.userPage.org")} id={orgFieldId}>
+              <PagedSelect
+                id={orgFieldId}
+                value={chosen?.id ?? ""}
+                onChange={setOrgId}
+                options={options.map((org) => ({ id: org.id, label: org.name }))}
+                error={orgs.query.error}
+                onRetry={() => void orgs.query.refetch()}
+                hasMore={orgs.hasMore}
+                onMore={orgs.loadMore}
+                loadingMore={orgs.loadingMore}
+              />
             </Field>
           )}
           <Field label={t("admin.userPage.role")} hint={t("admin.userPage.addHint")}>

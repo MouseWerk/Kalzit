@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { optionLabels, pickOption } from "../../test/select";
 import { openAdmin, sent } from "./test/openAdmin";
 
 /** Board Access084: read pages, Team-Admins, server users and the server-admin band. */
@@ -180,6 +181,65 @@ describe("server users", () => {
         (path) => path.includes("/api/admin/orgs?") && path.includes("q=difference"),
       ),
     ).toBe(true);
+  });
+});
+
+/** 250 organizations more than the one the test starts in, as the server lists them (200 a page). */
+function manyOrgs(state: {
+  orgs: { id: string; name: string; memberCount: number; createdAt: number }[];
+  pageSize: number;
+}) {
+  state.pageSize = 200;
+  for (let index = 1; index <= 250; index += 1) {
+    const number = String(index).padStart(3, "0");
+    state.orgs.push({ id: `w${number}`, name: `Works ${number}`, memberCount: 1, createdAt: 0 });
+  }
+}
+
+describe("more than one page of organizations", () => {
+  it("reaches every match in All organizations through Show more", async () => {
+    const { user } = await openAdmin("/admin/members", { isServerAdmin: true, setup: manyOrgs });
+    await user.click(document.querySelector("button.org-switcher") as HTMLElement);
+    await user.click(await screen.findByRole("menuitem", { name: "All organizations…" }));
+    const dialog = await screen.findByRole("dialog", { name: "All organizations" });
+    expect(await within(dialog).findByText("251 of 251")).toBeTruthy();
+    const list = within(dialog).getByRole("list", { name: "All organizations" });
+    expect(within(list).getByText("Works 199")).toBeTruthy();
+    expect(within(list).queryByText("Works 250")).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Show more" }));
+    expect(await within(list).findByText("Works 250")).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("reaches every organization when adding an account to one", async () => {
+    const { user, server } = await openAdmin("/admin/server/users/u4", {
+      isServerAdmin: true,
+      setup: (state) => {
+        state.users.push({
+          id: "u4",
+          email: "mary@example.com",
+          name: "Mary Somerville",
+          isServerAdmin: false,
+          disabled: false,
+          createdAt: 0,
+        });
+        manyOrgs(state);
+      },
+    });
+    expect(await screen.findByText("No organization")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Add to organization" }));
+    const dialog = screen.getByRole("dialog", {
+      name: "Add Mary Somerville to an organization",
+    });
+    const select = await within(dialog).findByRole("combobox", { name: "Organization" });
+    expect(optionLabels(select)).toHaveLength(200);
+    await user.click(within(dialog).getByRole("button", { name: "Show more" }));
+    await waitFor(() => expect(optionLabels(select)).toHaveLength(251));
+    expect(within(dialog).queryByRole("button", { name: "Show more" })).toBeNull();
+    await pickOption(user, select, "Works 250");
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+    // The fake serves only the organization the test signs in to; the call itself is the point.
+    await waitFor(() => expect(sent(server, "POST")).toContain("/api/orgs/w250/members"));
   });
 });
 

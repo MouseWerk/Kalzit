@@ -95,6 +95,7 @@
   "shell.org.allCurrent": "Open now",
   "shell.org.open": "Open",
   "shell.org.openNamed": "Open {name}",
+  "shell.org.allMore": "Show more",
   "shell.org.allDetails": "Organizations in Administration",
   "shell.serverAdmin.region": "Server admin access notice",
   "shell.serverAdmin.text": "You are working in {name} as a server admin without being a member. Your changes appear in the organization’s audit log.",
