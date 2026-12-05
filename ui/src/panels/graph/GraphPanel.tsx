@@ -1110,6 +1110,12 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
     },
     shown: host.shownExploration,
   });
+  // An exploration is the explorer's state (frame 11): one that opens turns the explorer on, so
+  // its steps show and can be taken back; switching it off afterwards stays the viewer's choice.
+  const openedExploration = exploration.stored;
+  useEffect(() => {
+    if (openedExploration !== null) setExploring(true);
+  }, [openedExploration]);
 
   // Notes on the nodes (board Graph084, frames 16 and 17): a saved exploration's and the drafts of
   // this tab before the first save come from the exploration's piece (NOTES_SOURCE), a public
