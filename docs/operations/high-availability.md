@@ -217,13 +217,28 @@ backend.
    unset PGPASSWORD
    ```
 
-   On Windows, in an elevated PowerShell 7:
+   On a deb or rpm install the secrets key is a systemd credential that only the service gets:
+   run the copy as the service user with it, as for a restore (docs/guide/backup.md, "Restore
+   from a Kalzit backup"), and hand it the password in a password file only that user can read:
+
+   ```sh
+   sudo install -m 0600 -o kalzit -g kalzit /dev/null /run/kalzit-pgpass
+   read -rsp 'PostgreSQL password: ' pw; echo
+   printf 'db.example:5432:kalzit:kalzit:%s\n' "$pw" | sudo tee /run/kalzit-pgpass > /dev/null; unset pw
+   sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p ImportCredential=kalzit-secrets-key \
+     -E PGPASSFILE=/run/kalzit-pgpass /usr/bin/kalzit --config /etc/kalzit/kalzit.toml \
+     db copy --to 'postgres://kalzit@db.example/kalzit'
+   sudo rm /run/kalzit-pgpass
+   ```
+
+   On Windows, in an elevated PowerShell 7 (the installer does not put `kalzit.exe` on the
+   `PATH`):
 
    ```powershell
    $env:PGPASSWORD = Read-Host -MaskInput 'PostgreSQL password'
    $env:KALZIT_DB_COPY_TARGET = 'postgres://kalzit@db.example/kalzit'
-   kalzit db copy --config "$env:ProgramData\Kalzit\kalzit.toml"
-   Remove-Item Env:PGPASSWORD
+   & "C:\Program Files\Kalzit\kalzit.exe" db copy --config "$env:ProgramData\Kalzit\kalzit.toml"
+   Remove-Item Env:PGPASSWORD, Env:KALZIT_DB_COPY_TARGET
    ```
 
    A password file works as well (`~/.pgpass`, on Windows `%APPDATA%\postgresql\pgpass.conf`).

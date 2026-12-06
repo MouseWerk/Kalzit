@@ -31,6 +31,9 @@ pub const KEY_ENV: &str = "KALZIT_SECRETS_KEY";
 /// The new key for `kalzit secrets rotate` when the current one comes from the environment or a
 /// systemd credential, which Kalzit cannot replace itself.
 pub const NEW_KEY_ENV: &str = "KALZIT_SECRETS_NEW_KEY";
+/// The same new key as a systemd credential, so it stays out of the environment of the command
+/// (`systemd-run -p LoadCredential=kalzit-secrets-new-key:<file>`).
+const NEW_KEY_CREDENTIAL: &str = "kalzit-secrets-new-key";
 /// The previous key, readable next to an external key: the server decrypts with both, and
 /// `kalzit secrets rotate` moves every blob from it to the current key.
 pub const OLD_KEY_ENV: &str = "KALZIT_SECRETS_OLD_KEY";
@@ -39,6 +42,13 @@ pub const OLD_KEY_ENV: &str = "KALZIT_SECRETS_OLD_KEY";
 pub const LOCK_FILE: &str = "secrets.lock";
 const SYSTEMD_CREDENTIAL: &str = "kalzit-secrets-key";
 pub const KEY_FILE: &str = "secrets.key";
+/// Where the deb and rpm packages keep the secrets key, encrypted with `systemd-creds`
+/// (deploy/linux/scripts/postinstall.sh); only the service gets it, through `ImportCredential=`.
+const PACKAGE_CREDENTIAL: &str = "/etc/credstore.encrypted/kalzit-secrets-key";
+/// How to run a command with the packaged key: as the service user, which also keeps the owner
+/// of every file the command writes in the data directory.
+const PACKAGE_RUN: &str = "sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit \
+     -p ImportCredential=kalzit-secrets-key /usr/bin/kalzit --config /etc/kalzit/kalzit.toml <command>";
 #[cfg(windows)]
 pub const DPAPI_KEY_FILE: &str = "secrets.key.dpapi";
 /// A key written by an interrupted rotation. While it exists, both keys are loaded, so blobs
@@ -249,8 +259,9 @@ impl Keyring {
             Some(key) => key,
             None if !may_create => bail!(
                 "no secrets key at {} although data source secrets are stored; restore the key file \
-                 (database backups need it) or set {KEY_ENV}",
-                store.path.display()
+                 (database backups need it) or set {KEY_ENV}{}",
+                store.path.display(),
+                package_key_hint().map(|hint| format!(". {hint}")).unwrap_or_default()
             ),
             None => {
                 let (key, raw) = SecretKey::generate();
@@ -665,10 +676,47 @@ pub async fn rotate(config: &Config) -> Result<Rotation> {
     let _lock = hold_exclusive(data_dir)?;
     let keyring = Keyring::load(data_dir)?;
     let db = crate::db::connect(&config.database_url(), 1).await?;
-    let new_key = std::env::var(NEW_KEY_ENV).ok().filter(|v| !v.trim().is_empty());
-    let rotation = rotate_with(&db, keyring, data_dir, new_key.as_deref()).await;
+    let new_key = match std::env::var(NEW_KEY_ENV).ok().filter(|v| !v.trim().is_empty()) {
+        Some(text) => Some(Zeroizing::new(text)),
+        None => new_key_credential(std::env::var_os("CREDENTIALS_DIRECTORY").map(PathBuf::from).as_deref())?,
+    };
+    let rotation = rotate_with(&db, keyring, data_dir, new_key.as_deref().map(String::as_str)).await;
     db.close().await;
     rotation
+}
+
+/// The way to the key for a command run outside the service on a deb or rpm install, where the
+/// key is a systemd credential only the service gets; `None` elsewhere and inside the service.
+pub fn package_key_hint() -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    package_key_hint_at(Path::new(PACKAGE_CREDENTIAL), std::env::var_os("CREDENTIALS_DIRECTORY").is_some())
+}
+
+fn package_key_hint_at(credential: &Path, has_credentials: bool) -> Option<String> {
+    (!has_credentials && credential.exists()).then(|| {
+        format!(
+            "the key of this package install is the systemd credential {}, which only the service \
+             gets; run the command as the kalzit user with it: {PACKAGE_RUN}",
+            credential.display()
+        )
+    })
+}
+
+/// The new key from the systemd credential `kalzit-secrets-new-key`, as base64; it may hold the
+/// raw 32 bytes or base64, like the key itself.
+fn new_key_credential(credentials_dir: Option<&Path>) -> Result<Option<Zeroizing<String>>> {
+    let Some(path) = credentials_dir.map(|d| d.join(NEW_KEY_CREDENTIAL)).filter(|p| p.is_file()) else {
+        return Ok(None);
+    };
+    let raw = Zeroizing::new(std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?);
+    if raw.len() == KEY_BYTES {
+        return Ok(Some(Zeroizing::new(BASE64.encode(&*raw))));
+    }
+    let text = std::str::from_utf8(&raw)
+        .with_context(|| format!("the credential {NEW_KEY_CREDENTIAL} is neither 32 bytes nor base64"))?;
+    Ok(Some(Zeroizing::new(text.trim().to_string())))
 }
 
 /// Holds the data directory for a command that needs the server stopped (`secrets rotate`,
@@ -697,7 +745,8 @@ async fn rotate_with(db: &sqlx::AnyPool, keyring: Keyring, data_dir: &Path, new_
         if keyring.others.is_empty() {
             bail!(
                 "the secrets key comes from {source}; set {NEW_KEY_ENV} to the new key (base64 of 32 random \
-                 bytes), or set {KEY_ENV} to the new key and {OLD_KEY_ENV} to the old one"
+                 bytes) or pass it as the systemd credential {NEW_KEY_CREDENTIAL}, or set {KEY_ENV} to \
+                 the new key and {OLD_KEY_ENV} to the old one"
             );
         }
         let reencrypted = reencrypt_all(db, &keyring, &keyring.current).await?
@@ -709,7 +758,10 @@ async fn rotate_with(db: &sqlx::AnyPool, keyring: Keyring, data_dir: &Path, new_
     let new = match (&store, new_key) {
         (None, None) => unreachable!("handled above"),
         (None, Some(text)) => SecretKey::from_base64(text).with_context(|| format!("reading {NEW_KEY_ENV}"))?.0,
-        (Some(_), Some(_)) => bail!("{NEW_KEY_ENV} is only used when the key comes from {KEY_ENV} or systemd"),
+        (Some(_), Some(_)) => bail!(
+            "{NEW_KEY_ENV} and the credential {NEW_KEY_CREDENTIAL} are only used when the key comes from \
+             {KEY_ENV} or systemd"
+        ),
         (Some(store), None) => {
             let pending = store.pending_path();
             match store.read(&pending)? {
@@ -735,7 +787,10 @@ async fn rotate_with(db: &sqlx::AnyPool, keyring: Keyring, data_dir: &Path, new_
             store.promote_pending()?;
             "the key file was replaced".to_string()
         }
-        None => format!("now replace {source} with the value of {NEW_KEY_ENV} before starting the server"),
+        None => format!(
+            "now replace {source} with the new key ({NEW_KEY_ENV} or the credential {NEW_KEY_CREDENTIAL}) \
+             before starting the server"
+        ),
     };
     Ok(Rotation { reencrypted, key_id: new.id, source, next_step })
 }
@@ -1032,6 +1087,31 @@ mod tests {
         assert!(!a.id().contains(&hex::encode(&raw[..4])));
         assert!(SecretKey::from_bytes(&[1u8; 16]).is_err());
         assert!(format!("{a:?}").contains(a.id()));
+    }
+
+    #[test]
+    fn the_new_key_can_come_from_a_systemd_credential() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(new_key_credential(None).unwrap().is_none());
+        assert!(new_key_credential(Some(dir.path())).unwrap().is_none(), "no credential, no key");
+        std::fs::write(dir.path().join(NEW_KEY_CREDENTIAL), [6u8; 32]).unwrap();
+        let raw = new_key_credential(Some(dir.path())).unwrap().unwrap();
+        assert_eq!(raw.as_str(), BASE64.encode([6u8; 32]));
+        std::fs::write(dir.path().join(NEW_KEY_CREDENTIAL), format!("{}\n", BASE64.encode([7u8; 32]))).unwrap();
+        let text = new_key_credential(Some(dir.path())).unwrap().unwrap();
+        assert_eq!(text.as_str(), BASE64.encode([7u8; 32]));
+    }
+
+    #[test]
+    fn a_package_install_names_the_way_to_its_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let credential = dir.path().join("kalzit-secrets-key");
+        assert_eq!(package_key_hint_at(&credential, false), None, "no package credential, no hint");
+        std::fs::write(&credential, b"sealed").unwrap();
+        let hint = package_key_hint_at(&credential, false).unwrap();
+        assert!(hint.contains("systemd-run --pipe --wait --uid=kalzit --gid=kalzit"), "{hint}");
+        assert!(hint.contains("-p ImportCredential=kalzit-secrets-key /usr/bin/kalzit --config"), "{hint}");
+        assert_eq!(package_key_hint_at(&credential, true), None, "the service has the credential already");
     }
 
     #[test]

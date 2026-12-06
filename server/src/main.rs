@@ -768,3 +768,38 @@ mod glibc_compat {
         libm::atan2f(y, x)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+    use kalzit::config::Config;
+
+    use super::Cli;
+
+    /// Every `KALZIT_*` variable of a command line argument, in every subcommand.
+    fn variables(command: &clap::Command, out: &mut Vec<String>) {
+        for arg in command.get_arguments() {
+            if let Some(name) = arg.get_env() {
+                out.push(name.to_string_lossy().into_owned());
+            }
+        }
+        for sub in command.get_subcommands() {
+            variables(sub, out);
+        }
+    }
+
+    // The configuration refuses every `KALZIT_*` name it does not know, and every command loads
+    // it first: a variable the command line reads must be one it knows (`kalzit db copy` with
+    // `KALZIT_DB_COPY_TARGET` stopped with "unknown variable" before).
+    #[test]
+    fn the_configuration_accepts_every_variable_of_the_command_line() {
+        let mut names = Vec::new();
+        variables(&Cli::command(), &mut names);
+        assert!(names.iter().any(|n| n == "KALZIT_DB_COPY_TARGET"), "{names:?}");
+        for name in names {
+            assert!(name.starts_with("KALZIT_"), "{name}");
+            Config::from_sources("", [(name.clone(), "x".to_string())])
+                .unwrap_or_else(|e| panic!("{name} is refused by the configuration: {e:#}"));
+        }
+    }
+}

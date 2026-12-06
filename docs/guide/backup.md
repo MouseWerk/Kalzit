@@ -41,6 +41,25 @@ sudo -u kalzit kalzit backup restore /srv/backup/kalzit-backup-20261114T020000.0
 sudo systemctl start kalzit
 ```
 
+On a deb or rpm install the key is a systemd credential that only the service gets, so a command
+started with `sudo` finds no key and says so. Run it as the service user with that credential
+instead; the files it writes then belong to `kalzit` as well, and the backup file must be readable
+by that user:
+
+```sh
+sudo systemctl stop kalzit
+sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p ImportCredential=kalzit-secrets-key \
+  /usr/bin/kalzit --config /etc/kalzit/kalzit.toml \
+  backup restore /srv/backup/kalzit-backup-20261114T020000.000Z.zip.enc --yes
+sudo systemctl start kalzit
+```
+
+`ImportCredential=` needs systemd 254 or later. With an older systemd (Debian 12, for example)
+name the file instead: `-p LoadCredentialEncrypted=kalzit-secrets-key:/etc/credstore.encrypted/kalzit-secrets-key`,
+or `-p LoadCredential=kalzit-secrets-key:/etc/credstore/kalzit-secrets-key` when the key lies in
+`/etc/credstore`. `kalzit db copy` and `kalzit secrets rotate` run the same way
+([Installation](installation.md#configuration-and-secrets-key)).
+
 On Windows run `kalzit.exe backup restore <file> --yes` from an elevated prompt with the service
 stopped. The command replaces the database (SQLite) and the `acme/` and `plugins/` folders; the
 previous folders stay next to them as `<name>.before-restore-<time>`. The backup's `kalzit.toml`
