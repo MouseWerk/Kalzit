@@ -73,7 +73,7 @@ describe("settings, About", () => {
     expect(href("Release notes for this version")).toMatch(
       /^https:\/\/github\.com\/MouseWerk\/Kalzit\/releases\/tag\/v\d+\.\d+\.\d+/,
     );
-    expect(href("Report a problem")).toBe("https://github.com/MouseWerk/Kalzit/issues");
+    expect(href("Issues on GitHub")).toBe("https://github.com/MouseWerk/Kalzit/issues");
     expect(href("Security policy")).toBe(
       "https://github.com/MouseWerk/Kalzit/blob/main/SECURITY.md",
     );
