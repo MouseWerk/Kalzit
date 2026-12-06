@@ -111,8 +111,6 @@ echo "== install access: only query privileges (docs/guide/data-sources.md)"
 create_user kalzit_einbau einbau-Passwort1 || echo "creating kalzit_einbau failed" >&2
 grant_query_privileges() {
   gsql "GRANT CREATE ON ALL QUERIES IN GRAPH social TO $1" || echo "GRANT CREATE to $1 failed" >&2
-  gsql "GRANT DEFAULT READ, DROP, INSTALL ON ALL QUERIES IN GRAPH social TO $1" \
-    || echo "GRANT DEFAULT READ, DROP, INSTALL to $1 failed" >&2
 }
 if gsql "CREATE ROLE kalzit_installer"; then
   grant_query_privileges kalzit_installer
@@ -120,7 +118,13 @@ if gsql "CREATE ROLE kalzit_installer"; then
 else
   grant_query_privileges kalzit_einbau
 fi
-echo "== the install access as Kalzit reads it"
+echo "== the install access as Kalzit reads it, before and while it owns a query"
+call -u kalzit_einbau:einbau-Passwort1 "$base/gsql/v1/users/kalzit_einbau" || true
+einbau() {
+  call -u kalzit_einbau:einbau-Passwort1 -H 'Content-Type: text/plain' --data-binary "$1" "$base/gsql/v1/statements"
+}
+einbau "CREATE QUERY kalzit_probe() FOR GRAPH social { PRINT 1; }" || true
 call -u kalzit_einbau:einbau-Passwort1 "$base/gsql/v1/users/kalzit_einbau" || true
 gsql "SHOW PRIVILEGE ON USER kalzit_einbau" || true
+einbau "DROP QUERY kalzit_probe" || true
 echo "== done"

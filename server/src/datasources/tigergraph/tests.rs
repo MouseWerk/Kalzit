@@ -1302,9 +1302,16 @@ fn the_install_access_fails_closed() {
     let reason = |body: Value| install_problem(&body, "i");
     assert_eq!(reason(user(json!([]), json!(["r"]), json!(false))).unwrap().0, "tigergraph.install_user_unverifiable");
     assert_eq!(
-        reason(user(json!(["READ_SCHEMA", "CREATE_QUERY"]), json!(["r"]), json!(false))).unwrap().0,
+        reason(user(json!(["READ_SCHEMA", "INSTALL_QUERY"]), json!(["r"]), json!(false))).unwrap().0,
         "tigergraph.install_user_unverifiable",
-        "without INSTALL_QUERY it cannot install"
+        "without CREATE_QUERY it cannot create Kalzit's queries"
+    );
+    // TigerGraph 4.2.5: the creator owns its queries, so CREATE_QUERY alone is enough.
+    assert_eq!(install_problem(&user(json!(["CREATE_QUERY"]), json!([]), json!(false)), "i"), None);
+    assert_eq!(
+        reason(user(json!(["CREATE_QUERY", "CREATE_DATA"]), json!([]), json!(false))),
+        Some(("tigergraph.install_user_too_much", "CREATE_DATA".to_string())),
+        "more than the query privileges is still refused"
     );
     let much = reason(user(
         json!(["CREATE_QUERY", "INSTALL_QUERY", "EXECUTE_QUERY", "READ_DATA"]),

@@ -505,8 +505,6 @@ impl Reader<'_> {
             min = number(&mut self.c)?;
             self.c.expect_sym("..")?;
             max = number(&mut self.c)?;
-        } else if grouped {
-            return Err(not_representable("a group of edge types without a length"));
         }
         let id = if self.c.eat_sym(":") {
             let a = self.c.name()?;

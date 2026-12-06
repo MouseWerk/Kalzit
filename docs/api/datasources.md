@@ -1887,8 +1887,10 @@ not needed. Kalzit reads its user record (`GET /gsql/v1/users/{installUser}`) be
 refuses superuser (also when the record does not say), the built-in roles `superuser`,
 `globaldesigner`, `admin`, `globaladmin`, `designer` and `architect`, and any privilege beyond the
 five, wherever it stands under `privileges` (`tigergraph.install_user_too_much`), and an
-unreadable record or one whose privileges lack `CREATE_QUERY` or `INSTALL_QUERY`
-(`tigergraph.install_user_unverifiable`). It is used for nothing else than installing, updating and
+unreadable record or one whose privileges lack `CREATE_QUERY`
+(`tigergraph.install_user_unverifiable`). On TigerGraph 4.x the user who creates a query owns it
+and may read, install and drop it, so `CREATE_QUERY` on the graph is all it needs; 4.2.5 lists
+only that. It is used for nothing else than installing, updating and
 removing Kalzit's queries and reading their texts; the query access stays a reader, never
 installs, and runs them.
 
@@ -3129,7 +3131,7 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `tigergraph.explore_no_reverse_edge` | `types` | notice: these directed edge types have no reverse edge type, so the explorer cannot follow them against their direction |
 | `tigergraph.install_unsupported` | | Kalzit installs its algorithm queries on TigerGraph 4.x only |
 | `tigergraph.install_credential_missing` | | the source has no install access: the switch `installAlgorithms` is off, or `installUser` or `installPassword` is missing |
-| `tigergraph.install_user_unverifiable` | | the install access's privileges cannot be read or lack `CREATE_QUERY` or `INSTALL_QUERY`; it is not used |
+| `tigergraph.install_user_unverifiable` | | the install access's privileges cannot be read or lack `CREATE_QUERY`; it is not used |
 | `tigergraph.install_user_too_much` | `privileges` | the install access holds more than `READ_SCHEMA`, `READ_QUERY`, `CREATE_QUERY`, `DROP_QUERY` and `INSTALL_QUERY`, a broad built-in role or superuser; it is not used |
 | `tigergraph.install_busy` | | another install or removal of the source's algorithm queries is running; nothing ran, try again when it is done |
 | `tigergraph.install_changed_query` | `name` | a query Kalzit installed was changed in the database; an install replaces it only with `replaceChanged` |
