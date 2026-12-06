@@ -8,5 +8,5 @@
 ## Fixed
 
 - When a query fails on a data source you may not read, the panel now says that the query failed
-  and that an administrator can look it up with the request ID, instead of pointing at technical
-  details that hold only that ID.
+  and that a server admin can find the cause in the server log with the request ID, instead of
+  pointing at technical details that hold only that ID.

@@ -7,6 +7,7 @@ import { orgQuery } from "../../../api/orgs";
 import { trimWhitespace } from "../../../auth/validation";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
+import { Card } from "../../../components/Card";
 import { CutText } from "../../../components/CutText";
 import { Icon } from "../../../components/Icon";
 import { LazyPiece, pieceSource } from "../../../components/LazyPiece";
@@ -124,7 +125,6 @@ export function MembersPage() {
   const [resetting, setResetting] = useState<Member | null>(null);
   // "Mit Entfernten": also those removed by hand while groups still lead them in.
   const [withRemoved, setWithRemoved] = useState(false);
-  const headingId = useId();
   const removedList = useQuery({
     queryKey: [...adminKeys.members(orgId), "removed"],
     queryFn: () => listRemovedMembers(orgId),
@@ -249,14 +249,13 @@ export function MembersPage() {
       {list.items === undefined ? (
         <LoadState error={list.query.error} onRetry={() => void list.query.refetch()} />
       ) : (
-        <section className="admin-table-card admin-members-card" aria-labelledby={headingId}>
-          {/* The list's filter sits in its own title line (board Access084, frame 13), never as a
-              bare row of its own under the page's title. */}
-          <div className="admin-table-card__head">
-            <h3 id={headingId} className="admin-table-card__title">
-              {t("admin.members.title")}
-            </h3>
-            {canWrite ? (
+        // The list's filter sits in its card's title line (board Access084, frame 13), never as
+        // a bare row of its own under the page's title.
+        <Card
+          title={t("admin.members.title")}
+          className="admin-members-card"
+          headerEnd={
+            canWrite ? (
               <Select
                 aria-label={t("admin.members.show")}
                 value={withRemoved ? "removed" : "members"}
@@ -265,8 +264,11 @@ export function MembersPage() {
                 <option value="members">{t("admin.members.showMembers")}</option>
                 <option value="removed">{t("admin.members.showRemoved")}</option>
               </Select>
-            ) : null}
-          </div>
+            ) : null
+          }
+        >
+          {/* Only the table scrolls sideways; the title line stays in place. */}
+          <div className="admin-members-scroll">
           <table className="admin-table admin-members" aria-label={t("admin.members.title")}>
             <thead>
               <tr>
@@ -482,7 +484,8 @@ export function MembersPage() {
               ))}
             </tbody>
           </table>
-        </section>
+          </div>
+        </Card>
       )}
       {withRemoved && removedList.data?.length === 0 ? (
         <p className="admin-empty">{t("admin.members.noneRemoved")}</p>

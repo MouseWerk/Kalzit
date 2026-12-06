@@ -529,7 +529,8 @@ What the sentences mean and what usually helps:
 | The data source no longer exists, or you may not use it | Pick another data source in the panel editor. |
 | The result is larger than the server allows | Narrow the query or the time range. |
 
-People who may not read a data source see that the query failed, without the source's own text:
-the panel says "The query failed. An administrator can look it up with the request ID.", and the
-technical details hold only that request ID. An administrator finds the cause under it in the
-server log. Public links and snapshots never show error texts.
+People who may not read a data source see that the query failed, without the source's own text.
+Where the sentence would point at the technical details, the panel says "The query failed. A
+server admin can find the cause in the server log with the request ID."; a timeout, a busy server
+and the other cases above keep their own sentence. Either way the technical details hold only the
+request ID. Public links and snapshots never show error texts.

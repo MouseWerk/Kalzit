@@ -87,13 +87,17 @@ function serverWithheld(facts: ErrorFacts): boolean {
   );
 }
 
+/** The kinds whose own sentence leans on the details, which a withheld error leaves empty. */
+const DETAIL_KINDS: ReadonlySet<ProblemKind> = new Set(["rejected", "other"]);
+
 /**
- * The plain sentence of a withheld error. "Rejected" would point at technical details that hold
- * only the request id, so it says that the query failed and that the id is what an administrator
- * looks it up with; the other kinds keep their own sentence, which needs no details.
+ * The plain sentence of a withheld error. "Rejected" and "other" would point at technical details
+ * that hold only the request id, so with one it says that the query failed and that a server
+ * admin finds the cause with that id; the other kinds (a timeout, a busy server) keep their own
+ * sentence, which needs no details.
  */
 function withheldPlain(t: Translate, kind: ProblemKind, facts: ErrorFacts): string {
-  return kind === "rejected" && facts.requestId !== undefined && facts.requestId !== ""
+  return DETAIL_KINDS.has(kind) && facts.requestId !== undefined && facts.requestId !== ""
     ? t("dashboards.panelError.withheld")
     : t(PLAIN[kind]);
 }
@@ -309,11 +313,13 @@ export function requestProblem(
   const kind = problemKind(facts);
   if (!view.sourceText || serverWithheld(facts)) {
     // Without a reason the sentence is the error code's own, Kalzit's words; a reason's text can
-    // carry the source's.
+    // carry the source's. An answer the server withheld has only its neutral words, so it gets
+    // the withheld sentence.
+    const own = kind === "other" && facts.reason === undefined && !serverWithheld(facts);
     return {
       refId: undefined,
       kind,
-      plain: kind === "other" && facts.reason === undefined ? known : withheldPlain(t, kind, facts),
+      plain: own ? known : withheldPlain(t, kind, facts),
       detail: idText(t, facts),
       withheld: true,
     };

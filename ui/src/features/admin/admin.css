@@ -413,7 +413,6 @@
 
   /* Long names in pickers must not push the page wider than a phone (360 px). */
   .admin-filters .select,
-  .admin-table-card__head .select,
   .admin-section .field .select {
     min-width: 0;
     max-width: 100%;
@@ -610,26 +609,6 @@
     background: var(--bg-raised);
   }
 
-  /*
-   * A table card's title line: its heading, and the list's own filter on the right (the header
-   * actions rule: a section's controls sit in its card's header, never in a bare row above it).
-   */
-  .admin-table-card__head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-4);
-    padding: var(--space-3) var(--space-4);
-    border-bottom: var(--border-width) solid var(--border);
-  }
-
-  .admin-table-card__title {
-    flex: 1;
-    margin: 0;
-    font-size: var(--font-size-md);
-    font-weight: var(--font-weight-semibold);
-  }
-
   .admin-table {
     width: 100%;
     border-collapse: collapse;
@@ -728,6 +707,22 @@
    */
   .admin-members-card {
     container: admin-members / inline-size;
+  }
+
+  /*
+   * The members table under the card's title line: positioned, so hidden labels in its cells stay
+   * inside it, and scrolling sideways on its own, so the title and the filter stay in place.
+   */
+  .admin-members-scroll {
+    position: relative;
+    overflow-x: auto;
+    border-block-start: var(--border-width) solid var(--border);
+  }
+
+  /* A long option in the filter must not push the title line wider than a phone (360 px). */
+  .admin-members-card .card__head .select {
+    min-width: 0;
+    max-width: 100%;
   }
 
   .admin-members .admin-person {

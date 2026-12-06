@@ -633,5 +633,5 @@
   "dashboards.panelError.kind.busy": "Der Server ist gerade ausgelastet. Versuch es gleich noch einmal.",
   "dashboards.panelError.kind.offline": "Der Kalzit-Server ist gerade nicht erreichbar.",
   "dashboards.panelError.kind.other": "Die Datenquelle hat einen Fehler gemeldet.",
-  "dashboards.panelError.withheld": "Die Abfrage ist fehlgeschlagen. Eine Administratorin oder ein Administrator kann sie mit der Anfrage-ID nachschlagen."
+  "dashboards.panelError.withheld": "Die Abfrage ist fehlgeschlagen. Ein Server-Admin findet die Ursache mit der Anfrage-ID im Server-Log."
 }
