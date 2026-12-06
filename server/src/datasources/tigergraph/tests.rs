@@ -1301,8 +1301,8 @@ fn the_install_access_fails_closed() {
                 "privileges": { "social": { "privileges": privileges } } } })
     };
     let ok = json!(["READ_SCHEMA", "READ_QUERY", "CREATE_QUERY", "DROP_QUERY", "INSTALL_QUERY"]);
-    assert_eq!(install_problem(&user(ok.clone(), json!(["kalzit_installer"]), json!(false)), "i"), None);
-    let reason = |body: Value| install_problem(&body, "i");
+    assert_eq!(install_problem(&user(ok.clone(), json!(["kalzit_installer"]), json!(false)), "i", "social"), None);
+    let reason = |body: Value| install_problem(&body, "i", "social");
     assert_eq!(reason(user(json!([]), json!(["r"]), json!(false))).unwrap().0, "tigergraph.install_user_unverifiable");
     assert_eq!(
         reason(user(json!(["READ_SCHEMA", "INSTALL_QUERY"]), json!(["r"]), json!(false))).unwrap().0,
@@ -1310,7 +1310,7 @@ fn the_install_access_fails_closed() {
         "without CREATE_QUERY it cannot create Kalzit's queries"
     );
     // TigerGraph 4.2.5: the creator owns its queries, so CREATE_QUERY alone is enough.
-    assert_eq!(install_problem(&user(json!(["CREATE_QUERY"]), json!([]), json!(false)), "i"), None);
+    assert_eq!(install_problem(&user(json!(["CREATE_QUERY"]), json!([]), json!(false)), "i", "social"), None);
     assert_eq!(
         reason(user(json!(["CREATE_QUERY", "CREATE_DATA"]), json!([]), json!(false))),
         Some(("tigergraph.install_user_too_much", "CREATE_DATA".to_string())),
@@ -1318,7 +1318,10 @@ fn the_install_access_fails_closed() {
     );
     // TigerGraph 4.x asks for READ_DATA to create a query that reads the graph (D16): allowed,
     // never needed on its own, and running queries or writing data still is refused.
-    assert_eq!(install_problem(&user(json!(["CREATE_QUERY", "READ_DATA"]), json!([]), json!(false)), "i"), None);
+    assert_eq!(
+        install_problem(&user(json!(["CREATE_QUERY", "READ_DATA"]), json!([]), json!(false)), "i", "social"),
+        None
+    );
     assert_eq!(
         reason(user(json!(["READ_DATA"]), json!([]), json!(false))).unwrap().0,
         "tigergraph.install_user_unverifiable"
@@ -1356,6 +1359,31 @@ fn the_install_access_fails_closed() {
     assert_eq!(reason(owning(foreign)).unwrap(), ("tigergraph.install_user_too_much", "OWNER".to_string()));
     let more = json!({ "kalzit_wcc": { "privileges": ["OWNER", "EXECUTE_QUERY"] } });
     assert_eq!(reason(owning(more)).unwrap(), ("tigergraph.install_user_too_much", "EXECUTE_QUERY".to_string()));
+    // Only the exact names, only directly in the source's graph.
+    let too_much = |body: Value| reason(body).map(|r| r.1);
+    for name in ["kalzit_pagerank_x", "KALZIT_WCC", "kalzit_", "kalzit_wcc "] {
+        let near = json!({ name: { "privileges": ["OWNER"] } });
+        assert_eq!(too_much(owning(near)), Some("OWNER".to_string()), "{name}");
+    }
+    let on_graph = json!({ "results": { "name": "i", "isSuperUser": false, "roles": {},
+        "privileges": { "social": { "privileges": ["CREATE_QUERY", "OWNER"] } } } });
+    assert_eq!(too_much(on_graph), Some("OWNER".to_string()), "OWNER on the graph");
+    let other_graph = json!({ "results": { "name": "i", "isSuperUser": false, "roles": {},
+        "privileges": { "social": { "privileges": ["CREATE_QUERY"] },
+            "andere": { "privileges": [], "childPermissions": { "kalzit_wcc": { "privileges": ["OWNER"] } } } } } });
+    assert_eq!(too_much(other_graph), Some("OWNER".to_string()), "Kalzit's name in another graph");
+    let deeper = json!({ "results": { "name": "i", "isSuperUser": false, "roles": {},
+        "privileges": { "social": { "privileges": ["CREATE_QUERY"], "childPermissions": { "Person": {
+            "privileges": ["READ_DATA"], "childPermissions": { "kalzit_wcc": { "privileges": ["OWNER"] } } } } } } } });
+    assert_eq!(too_much(deeper), Some("OWNER".to_string()), "Kalzit's name below a type");
+    let global = json!({ "results": { "name": "i", "isSuperUser": false, "roles": {},
+        "privileges": { "1": { "privileges": [], "childPermissions": { "kalzit_wcc": { "privileges": ["OWNER"] } } },
+            "social": { "privileges": ["CREATE_QUERY"] } } } });
+    assert_eq!(too_much(global), Some("OWNER".to_string()), "Kalzit's name at the global level");
+    // A vertex or edge type of that name looks the same in the record: the exception covers OWNER
+    // there too, never a data privilege that writes.
+    let typed = json!({ "kalzit_wcc": { "privileges": ["OWNER", "UPDATE_DATA"] } });
+    assert_eq!(too_much(owning(typed)), Some("UPDATE_DATA".to_string()));
     assert_eq!(reason(json!({ "results": { "name": "other" } })).unwrap().0, "tigergraph.install_user_unverifiable");
 }
 

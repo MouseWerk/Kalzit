@@ -343,8 +343,9 @@ every use and refuses one that holds anything more (running queries and writing 
 included), a built-in role such as `designer` or `admin`, or superuser. On TigerGraph 4.x the user
 who creates a query owns it and may install and drop it, so `CREATE_QUERY` on the graph is enough
 for that; TigerGraph also asks for `READ_DATA` on the graph to create a query that reads vertices of
-any type (on single types is not enough). The install access never runs a query. For the graph
-`social`:
+any type (READ on single vertex types is not enough). As owner, TigerGraph would also let that user
+run Kalzit's five read-only queries; Kalzit never runs a query with the install access. For the
+graph `social`:
 
 ```
 CREATE USER

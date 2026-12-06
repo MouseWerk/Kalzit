@@ -359,8 +359,9 @@ das Schema schreiben), eine eingebaute Rolle wie `designer` oder `admin` oder Su
 („Zugang darf zu viel“). In TigerGraph 4.x gehört eine Abfrage dem Benutzer, der sie anlegt, und er
 darf sie installieren und entfernen; dafür reicht `CREATE_QUERY` auf dem Graphen. Um eine Abfrage
 anzulegen, die Vertices jedes Typs liest, verlangt TigerGraph außerdem `READ_DATA` auf dem Graphen
-(auf einzelnen Typen reicht nicht). Der Installations-Zugang führt nie eine Abfrage aus. Für den
-Graphen `social`:
+(READ auf einzelnen Vertextypen reicht nicht). Als Besitzer dürfte dieser Benutzer laut TigerGraph
+auch Kalzits fünf lesende Abfragen ausführen; Kalzit führt mit dem Installations-Zugang nie eine
+Abfrage aus. Für den Graphen `social`:
 
 ```
 CREATE USER

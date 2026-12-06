@@ -1889,13 +1889,16 @@ is not needed. Kalzit reads its user record (`GET /gsql/v1/users/{installUser}`)
 refuses superuser (also when the record does not say), the built-in roles `superuser`,
 `globaldesigner`, `admin`, `globaladmin`, `designer` and `architect`, and any privilege beyond the
 six, wherever it stands under `privileges` (`tigergraph.install_user_too_much`; the one exception
-is `OWNER` on Kalzit's own `kalzit_*` queries, which TigerGraph 4.x gives the user that created
-them), and an unreadable record or one whose privileges lack `CREATE_QUERY`
+is `OWNER` directly on Kalzit's five queries in the source's graph,
+`privileges.<graph>.childPermissions.<kalzit_name>`, exact names only, which TigerGraph 4.x gives
+the user that created them), and an unreadable record or one whose privileges lack `CREATE_QUERY`
 (`tigergraph.install_user_unverifiable`). On TigerGraph 4.x the user who creates a query owns it
 and may read, install and drop it, so `CREATE_QUERY` and `READ_DATA` on the graph are all it needs
 (Kalzit allows `READ_DATA` but does not require it; TigerGraph asks for it when creating the
-queries). It is used for nothing else than installing, updating and removing Kalzit's queries and reading their texts; the query access stays a reader, never
-installs, and runs them.
+queries). As owner, TigerGraph would also let that user run Kalzit's five read-only queries;
+Kalzit never runs a query with the install access. It is used for nothing else than installing,
+updating and removing Kalzit's queries and reading their texts; the query access stays a reader,
+never installs, and runs them.
 
 `GET /api/orgs/{orgId}/datasources/{id}/tigergraph/algorithms` (`datasources:read` on the source)
 answers `TigerGraphAlgorithms`: `installCredential` (whether the switch and the install access are
