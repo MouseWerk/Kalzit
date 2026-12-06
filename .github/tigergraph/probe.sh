@@ -44,7 +44,7 @@ show "interpreted" -u "$reader" -H 'Content-Type: text/plain' \
   "$base/gsql/v1/queries/interpret?graph=social&name=Ana"
 show "interpreted, + and %20 in a parameter" -u "$reader" -H 'Content-Type: text/plain' --data-binary 'INTERPRET QUERY (STRING a, STRING b) FOR GRAPH social { PRINT a, b; }' "$base/gsql/v1/queries/interpret?graph=social&a=x+y&b=x%20y"
 show "interpreted, edges" -u "$reader" -H 'Content-Type: text/plain' \
-  --data-binary 'INTERPRET QUERY () FOR GRAPH social { SetAccum<EDGE> @@e; S = {Person.*}; R = SELECT t FROM S:s -(Friend|Lebt>:e)- :t ACCUM @@e += e; PRINT R; PRINT @@e; }' \
+  --data-binary 'INTERPRET QUERY () FOR GRAPH social { SetAccum<EDGE> @@e; S = {Person.*}; R = SELECT t FROM S:s -((Friend|Lebt>):e)- :t ACCUM @@e += e; PRINT R; PRINT @@e; }' \
   "$base/gsql/v1/queries/interpret?graph=social"
 show "interpreted delete as reader" -u "$reader" -H 'Content-Type: text/plain' \
   --data-binary 'INTERPRET QUERY () FOR GRAPH social { S = {Person.*}; DELETE s FROM S:s WHERE s.name == "niemand"; PRINT 1; }' \

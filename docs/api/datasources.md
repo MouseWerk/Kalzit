@@ -888,7 +888,8 @@ become template parameters, typed by where they stand (`string`; `stringList` af
 - GSQL: `INTERPRET QUERY (...) FOR GRAPH g [SYNTAX v2] { ... }` with parameters of the types
   above, optional `SetAccum<VERTEX>` and `SetAccum<EDGE>` declarations, seeds `X = {param};`,
   `X = {Type.*};` or `X = {ANY};`, exactly one `SELECT` with comma-separated paths (`Type:a
-  -(T>|U>:e)- Type:b`, `<T` and `T` for the other directions, `(T>)*1..3` for a path), `WHERE`
+  -((T>|U>):e)- Type:b`, the bare `-(T>|U>:e)-` still read, `<T` and `T` for the other
+  directions, `(T>)*1..3` for a path; a parenthesised group may stand without a length), `WHERE`
   with conditions joined by `AND` (`==`, `!=`, `<`, `<=`, `>`, `>=`, `IN`) or one element's in
   parentheses joined by `OR`, `ACCUM` only adding aliases to those accumulators, and `LIMIT` with
   a number; or the compiled pair, a limited `SELECT` and an equal one from its result; then

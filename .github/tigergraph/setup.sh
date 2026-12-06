@@ -83,8 +83,7 @@ create_user() {
          -d "{\"name\": \"$name\", \"password\": \"$password\"}" "$base/gsql/v1/users" \
     || call -u "$admin" -H 'Content-Type: application/json' \
          -d "[{\"name\": \"$name\", \"password\": \"$password\"}]" "$base/gsql/v1/users" \
-    || call -u "$admin" -H 'Content-Type: text/plain' \
-         --data-binary "CREATE USER $name WITH PASSWORD \"$password\"" "$base/gsql/v1/statements"
+    || gsql "CREATE USER $name WITH PASSWORD \"$password\""
 }
 # Runs one GSQL statement. The statements endpoint answers HTTP 200 also when the statement
 # failed, so its text decides.
@@ -104,10 +103,10 @@ for u in kalzit_leser:leser-Passwort1:queryreader kalzit_schreiber:schreiber-Pas
 done
 echo "== install access: only query privileges (docs/guide/data-sources.md)"
 # Not fatal: when TigerGraph takes none of these, the install test says so and the others run.
-# 4.x object-based privileges: CREATE on the graph's queries; READ, DROP and INSTALL per query,
-# as defaults for the queries created later (Kalzit's own). Enterprise: on a role holding only
-# these. The Community Edition has no own roles ("Create role is disabled in community
-# edition"); there they go to the user itself.
+# 4.x object-based privileges: CREATE on the graph's queries; on 4.x the creator owns its
+# queries and installs and drops them itself. Enterprise may put it on a role holding only that;
+# the Community Edition has no own roles ("Create role is disabled in community edition"),
+# so here it goes to the user itself.
 create_user kalzit_einbau einbau-Passwort1 || echo "creating kalzit_einbau failed" >&2
 grant_query_privileges() {
   gsql "GRANT CREATE ON ALL QUERIES IN GRAPH social TO $1" || echo "GRANT CREATE to $1 failed" >&2

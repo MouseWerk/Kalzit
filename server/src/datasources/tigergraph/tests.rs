@@ -364,8 +364,8 @@ async fn restpp_query(
     )
 }
 
-/// Whether the body has an edge step like `-(A|B:e)-`, which TigerGraph 4.2.5 refuses (SEM-1701);
-/// it only takes the alternatives in parentheses, `-((A|B):e)-`.
+/// Whether the body has an edge step like `-(A|B:e)-` or `-(A|B*1..3)-`, which TigerGraph 4.2.5
+/// refuses (SEM-1701); it only takes the alternatives in parentheses, `-((A|B):e)-`.
 fn bare_disjunction_with_alias(body: &str) -> bool {
     body.match_indices("-(").any(|(at, _)| {
         let step = &body[at + 2..];
@@ -374,7 +374,7 @@ fn bare_disjunction_with_alias(body: &str) -> bool {
         }
         let end = step.find(")-").unwrap_or(step.len());
         let step = &step[..end];
-        step.contains('|') && step.contains(':')
+        step.contains('|') && (step.contains(':') || step.contains('*'))
     })
 }
 
@@ -383,6 +383,9 @@ fn the_fake_refuses_bare_disjunctions_with_an_alias() {
     assert!(bare_disjunction_with_alias("SELECT t FROM S:s -(Friend|Lebt>:e)- :t"));
     assert!(!bare_disjunction_with_alias("SELECT t FROM S:s -((Friend|Lebt>):e)- :t"));
     assert!(!bare_disjunction_with_alias("SELECT t FROM S:s -(Friend>:e)- :t"));
+    assert!(bare_disjunction_with_alias("SELECT t FROM S:s -(Friend|Lebt>*1..3)- :t"));
+    assert!(!bare_disjunction_with_alias("SELECT t FROM S:s -((Friend|Lebt>)*1..3)- :t"));
+    assert!(!bare_disjunction_with_alias("SELECT t FROM S:s -(Friend>*1..3)- :t"));
     assert!(!bare_disjunction_with_alias("SELECT t FROM S:s -((<A|<B)*2..4)- :t"));
 }
 
