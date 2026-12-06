@@ -111,6 +111,35 @@ describe("edit mode after its board", () => {
     expect(within(pane).getByRole("button", { name: /^Row/ })).toBeTruthy();
   });
 
+  it("gives focus back to the button that opened the Add popover", async () => {
+    setup();
+    const { user } = await openEditing();
+    const canvasAdd = screen.getByRole("button", { name: "Add panel or row" });
+    const toolbarAdd = screen.getByRole("button", { name: "Add" });
+
+    // From the canvas' end: Escape, then Tab past the popover's last control.
+    await user.click(canvasAdd);
+    await screen.findByRole("dialog", { name: "Add" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add" })).toBeNull());
+    expect(document.activeElement).toBe(canvasAdd);
+
+    await user.click(canvasAdd);
+    const pane = await screen.findByRole("dialog", { name: "Add" });
+    const controls = within(pane).getAllByRole("button");
+    controls.at(-1)?.focus();
+    await user.tab();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add" })).toBeNull());
+    expect(document.activeElement).toBe(canvasAdd);
+
+    // From the toolbar: back to the toolbar's Add.
+    await user.click(toolbarAdd);
+    await screen.findByRole("dialog", { name: "Add" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add" })).toBeNull());
+    expect(document.activeElement).toBe(toolbarAdd);
+  });
+
   it("has no add button at the canvas' end outside edit mode", async () => {
     setup();
     renderApp("/dashboards/d-main");

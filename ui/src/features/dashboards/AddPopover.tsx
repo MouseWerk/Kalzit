@@ -70,11 +70,9 @@ export function AddButton({
     setSeen(openRequest);
     setOpen(true);
   }
-  const close = (returnFocus: boolean) => {
+  const close = (returnFocus: HTMLElement | null) => {
     setOpen(false);
-    if (returnFocus) {
-      buttonRef.current?.focus();
-    }
+    returnFocus?.focus();
   };
 
   return (
@@ -130,18 +128,32 @@ function AddPopover({
   anchor: RefObject<HTMLButtonElement | null>;
   orgId: string;
   actions: AddActions;
-  onClose: (returnFocus: boolean) => void;
+  /** Closes the popover, with focus to the given control when there is one. */
+  onClose: (returnFocus: HTMLElement | null) => void;
 }) {
   const { t } = useI18n();
   const ref = useRef<HTMLElement>(null);
+  // What had focus as the popover opened: the Add button, or the add button at the canvas' end.
+  const openerRef = useRef<HTMLElement | null>(null);
   const searchId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
   const copied = useCopiedPanel(orgId);
   const [query, setQuery] = useState("");
 
-  useEscapeLayer(true, () => onClose(true));
+  // Focus goes back where it came from; to the Add button when that control is gone (or a
+  // browser that does not focus a clicked button left it on the page).
+  const closeToOpener = () => {
+    const opener = openerRef.current;
+    onClose(
+      opener !== null && opener !== document.body && opener.isConnected ? opener : anchor.current,
+    );
+  };
+
+  useEscapeLayer(true, closeToOpener);
 
   useLayoutEffect(() => {
+    openerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     placePopover(anchor.current, ref.current);
     // The search takes focus, except on a touch screen, where it would open the soft keyboard.
     if (window.matchMedia?.("(pointer: coarse)").matches !== true) {
@@ -157,14 +169,14 @@ function AddPopover({
         ref.current?.contains(target) !== true &&
         anchor.current?.contains(target) !== true
       ) {
-        onClose(false);
+        onClose(null);
       }
     }
     let width = window.innerWidth;
     const onResize = () => {
       if (window.innerWidth !== width) {
         width = window.innerWidth;
-        onClose(false);
+        onClose(null);
       } else {
         placePopover(anchor.current, ref.current);
       }
@@ -196,14 +208,14 @@ function AddPopover({
     const edge = event.shiftKey ? items[0] : items.at(-1);
     if (document.activeElement === edge) {
       event.preventDefault();
-      onClose(true);
+      closeToOpener();
     }
   }
 
   const needle = query.trim().toLowerCase();
   const matches = (text: string) => needle === "" || text.toLowerCase().includes(needle);
   const run = (action: () => void) => () => {
-    onClose(false);
+    onClose(null);
     action();
   };
   const tiles = TILES.flatMap((tile) => {
