@@ -345,6 +345,14 @@
       "w": 1440,
       "x": 50160,
       "y": 0
+    },
+    "DashboardTopbar.dc.html": {
+      "expand": "fill",
+      "h": 2400,
+      "title": "Dashboard: options in the top bar, no rail, no outline",
+      "w": 1440,
+      "x": 0,
+      "y": 32640
     }
   },
   "createdOnFiles": {
@@ -408,7 +416,8 @@
     "Graph083.dc.html",
     "Graph084.dc.html",
     "Access084.dc.html",
-    "Jira.dc.html"
+    "Jira.dc.html",
+    "DashboardTopbar.dc.html"
   ],
   "pages": [],
   "title": "Kalzit Design Blueprint"

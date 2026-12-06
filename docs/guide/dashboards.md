@@ -26,16 +26,16 @@ The top bar names the dashboard in its breadcrumbs. Under it one quiet toolbar r
 - **Star** at the start: a favorite shows on your start page.
 - The **variables** as a filter bar (see [Variables](#variables-and-filters)).
 - On the right: the **time range** with its time zone, **Refresh** and **Share** as split buttons,
-  **Edit**, and a **More** menu.
+  **View**, **Edit**, and a **More** menu.
 
-A column at the right edge of the canvas, the dashboard tools, holds **Outline** (jump to rows and
-panels), **Filters** and **Annotations** (show or hide), **Share**, **Kiosk and TV mode**, **Full
-screen**, **History** and **Info** (folder, version, last saved, tags, number of panels, time
-zone). It folds away and stays folded for you. On a phone the toolbar takes two rows and the More
-menu holds the column's actions.
+The panels take the whole width under the toolbar. **Share** copies the link and exports the
+dashboard. **View** shows or hides the **Filter bar** and the **Annotations**, and starts **Kiosk
+mode**, **TV mode** or **Full screen**.
 
-**More** holds Settings..., Kiosk mode, TV mode, History, Access..., Save as... and Delete...;
-what you see depends on your rights.
+**More** holds Settings..., History, **Dashboard info** (folder, version, last saved, tags, number
+of panels, time zone), **Pin to sidebar**, Access..., Save as... and Delete...; what you see
+depends on your rights. On a phone the toolbar takes two rows and More also holds Edit and the
+entries of View.
 
 A panel's actions sit in a menu button in its title bar and appear when you point at the panel or
 reach it with the keyboard: its links, view alone, **Annotate**, **Inspect**, export, **Save
@@ -51,8 +51,10 @@ toolbar shows **Settings**, **Finish editing** (it asks first when something cha
 
 - Drag a panel by its title to move it, or use the arrange button and the arrow keys (Shift and
   arrows resize). Rows move by drag or with the up and down arrows.
-- The column at the right now has the **Add** pane; see below. **Add panel or row** at the end of
+- **Add** in the toolbar opens what you can add; see below. **Add panel or row** at the end of
   the canvas opens it too.
+- Click a panel to select it: its inspector opens over the right side of the canvas (title,
+  layout, data, display, behavior, library). **Escape** or its close button closes it.
 - Shortcuts for the selected panel (or the one whose card has focus): **E** opens it in the
   editor, **Ctrl+D** duplicates it, **Ctrl+C** copies it, **Ctrl+V** pastes the copied panel (in
   this or another dashboard of the same organization) and **Delete** deletes it (on a Mac, Cmd instead of
@@ -73,7 +75,7 @@ toolbar shows **Settings**, **Finish editing** (it asks first when something cha
   **Saved by others in the meantime**; you can keep editing, discard yours and open theirs,
   **Save mine as a copy...** (both stay), or **Save mine as the newest version**.
 
-![A dashboard in edit mode with its Add pane](../screenshots/dashboard-edit-dark.png)
+![A dashboard in edit mode with its Add popover](../screenshots/dashboard-edit-dark.png)
 
 ### The Add menu
 
@@ -428,7 +430,7 @@ Viewers run only the stored queries of a dashboard they may read; free queries n
 
 - **Star** a dashboard from its page or its card on the start page; favorites are listed on the
   start page. Starring is personal.
-- **Pin** a dashboard to the sidebar (the pin button in the dashboard tools, or **Pinned** >
+- **Pin** a dashboard to the sidebar (**More** > **Pin to sidebar** on the dashboard, or **Pinned** >
   **Pin dashboard** in the sidebar). Pins are personal, per organization, kept in your own order
   (**Move up**, **Move down**, **Unpin**) and limited to 10; once 10 are pinned the sidebar says
   so.

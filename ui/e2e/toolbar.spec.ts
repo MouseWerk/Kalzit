@@ -117,6 +117,82 @@ test("the shared cursor draws the same time in every time series panel within on
   expect(drawn?.tooltip).toBe(1);
 });
 
+// The dashboard has no column of tools beside the panels: every one of its former options is in
+// the toolbar, in "View", in "More" or, while editing, behind "Add".
+test("1440x900: the former rail's options are reachable from the toolbar, viewing and editing", async ({
+  page,
+  world,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInOwner(page);
+  await page.goto(`/dashboards/${world.dashboardId}`);
+  await expect(page.getByRole("group", { name: "Sales" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Dashboard tools" })).toHaveCount(0);
+
+  const view = page.getByRole("button", { name: t("toolbar.view"), exact: true });
+  await view.click();
+  const viewMenu = page.getByRole("menu", { name: t("toolbar.view") });
+  for (const key of ["toolbar.view.filters", "toolbar.view.annotations"]) {
+    await expect(
+      viewMenu.getByRole("menuitemcheckbox", { name: t(key), exact: true }),
+    ).toHaveAttribute("aria-checked", "true");
+  }
+  for (const key of [
+    "dashboardTools.view.kiosk",
+    "dashboardTools.view.tv",
+    "toolbar.view.fullscreen",
+  ]) {
+    await expect(viewMenu.getByRole("menuitem", { name: t(key), exact: true })).toBeVisible();
+  }
+  // Hiding the filter bar takes the variables out of the toolbar.
+  await expect(page.locator(".dash-filters")).toBeVisible();
+  await viewMenu.getByRole("menuitemcheckbox", { name: t("toolbar.view.filters") }).click();
+  await expect(page.locator(".dash-filters")).toHaveCount(0);
+
+  await page.getByRole("button", { name: t("toolbar.more"), exact: true }).click();
+  const more = page.getByRole("menu", { name: t("toolbar.more") });
+  for (const key of ["dashboards.settings", "dashboards.versions", "toolbar.info"]) {
+    await expect(more.getByRole("menuitem", { name: t(key), exact: true })).toBeVisible();
+  }
+  await expect(
+    more.getByRole("menuitemcheckbox", { name: t("shell.pins.pinHere"), exact: true }),
+  ).toBeVisible();
+  await more.getByRole("menuitem", { name: t("toolbar.info"), exact: true }).click();
+  await expect(page.getByRole("dialog", { name: t("toolbar.info.title") })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Share holds copying the link and the export.
+  await page.getByRole("button", { name: t("toolbar.shareOptions"), exact: true }).click();
+  const share = page.getByRole("menu", { name: t("toolbar.shareOptions") });
+  for (const key of ["toolbar.share.copyLink", "dashboardTools.export"]) {
+    await expect(share.getByRole("menuitem", { name: t(key), exact: true })).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+
+  // Editing: Add opens its popover under the button; Settings is a button of its own.
+  await page.getByRole("button", { name: t("dashboards.edit"), exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: t("dashboards.settings"), exact: true }),
+  ).toBeVisible();
+  const add = page.getByRole("button", { name: t("toolbar.add"), exact: true });
+  await add.click();
+  const popover = page.getByRole("dialog", { name: t("toolbar.add") });
+  await expect(popover).toBeVisible();
+  await expect(popover.getByRole("searchbox", { name: t("toolbar.add.search") })).toBeFocused();
+  for (const key of ["toolbar.add.row", "toolbar.add.library", "toolbar.add.variable"]) {
+    await expect(popover.getByRole("button", { name: new RegExp(`^${t(key)}`) })).toBeVisible();
+  }
+  const addBox = await add.boundingBox();
+  const popoverBox = await popover.boundingBox();
+  expect(popoverBox?.y ?? 0).toBeGreaterThanOrEqual((addBox?.y ?? 0) + (addBox?.height ?? 0));
+  await page.keyboard.press("Escape");
+  await expect(popover).toHaveCount(0);
+  await expect(add).toBeFocused();
+  // The add button at the canvas' end opens the same popover.
+  await page.getByRole("button", { name: t("dashboards.addPanelOrRow"), exact: true }).click();
+  await expect(popover).toBeVisible();
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 360, height: 740 } });
 
@@ -140,8 +216,17 @@ test.describe("on a phone", () => {
     );
     await page.getByRole("button", { name: t("toolbar.more"), exact: true }).click();
     const menu = page.getByRole("menu", { name: t("toolbar.more") });
-    for (const key of ["dashboards.edit", "dashboards.versions", "dashboardTools.view.tv"]) {
+    for (const key of [
+      "dashboards.edit",
+      "dashboards.versions",
+      "dashboardTools.view.tv",
+      "toolbar.view.fullscreen",
+      "toolbar.info",
+    ]) {
       await expect(menu.getByRole("menuitem", { name: t(key), exact: true })).toBeVisible();
+    }
+    for (const key of ["toolbar.view.filters", "toolbar.view.annotations"]) {
+      await expect(menu.getByRole("menuitemcheckbox", { name: t(key), exact: true })).toBeVisible();
     }
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
