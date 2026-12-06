@@ -290,6 +290,8 @@ describe("model", () => {
     expect(m.notices.map((n) => [n.code, n.params?.types, n.severity])).toEqual([
       ["tigergraph.explore_no_reverse_edge", "Mag, Folgt", "info"],
     ]);
+    // The English fallback names the merged list too.
+    expect(m.notices[0]?.text).toMatch(/^Mag, Folgt cannot be followed against their direction/);
     // Other codes stay once each, as the first result said them.
     const cut = (limit: number) =>
       ({ ...SMALL, truncated: { limit, reason: "graph.node_limit" } }) as GraphSet;

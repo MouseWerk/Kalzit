@@ -61,7 +61,10 @@ Status: **works**, **partly** or **missing**, for Neo4j/Memgraph and for TigerGr
 ## TG-3 Explorer: pins from an earlier visit fetched by id
 
 - **Where:** `ui/src/panels/graph/adapter.ts` (`nodesQuery`).
-- **Fix:** TigerGraph uses the `nodes` form with the `Type:id` ids (at most 1,000).
+- **Fix:** TigerGraph uses the `nodes` form with the `Type:id` ids (at most 1,000). The server
+  answers the vertices it still has: ids of a type the schema no longer has are left out, ids the
+  graph no longer holds are skipped by `to_vertex_set`, each with a notice that counts them
+  (`server/src/datasources/tigergraph/explore.rs`), so one stale pin does not drop the others.
 - **Status:** fixed in #519 (`fix/tigergraph-explorer-ui`).
 
 ## TG-4 Explorer: "Open as a query in Explore"
@@ -113,12 +116,19 @@ Status: **works**, **partly** or **missing**, for Neo4j/Memgraph and for TigerGr
   similarity, ...); on TigerGraph these run on the Kalzit server with their reason, with equal
   results.
 - **Proposed fix:** (a) add TigerGraph to the catalog's libraries for the five steps, named
-  "TigerGraph" / "Kalzit's queries", in `feat/tigergraph-parity-algorithms`. (b) further
+  "TigerGraph (kalzit_*)", in `feat/tigergraph-parity-algorithms`. (b) further
   shipped read-only `kalzit_*` queries for every step the catalog runs in GDS or MAGE, each
   reviewed GSQL in the D16 set, with results tested equal to the server's (owner approval
   2026-12-06, D16 rules unchanged).
 - **Status:** (a) fixed in #520 (`feat/tigergraph-parity-algorithms`); (b) not fixed,
   follow-up PR `feat/tigergraph-parity-installed-algorithms`.
+- **Follow-up (review of #520):** before a run the step card plans "Runs in TigerGraph
+  (kalzit_*)" whether or not the queries are installed (install access is off by default), as it
+  does for GDS and MAGE; the place after the run is the server's. The status route
+  `GET .../datasources/{id}/tigergraph/algorithms` says per query whether it is installed
+  (`current`, `present`); the steps editor knows only the source kind today. Planning "database"
+  only for installed queries moves to `feat/tigergraph-parity-installed-algorithms`, which works
+  with that status anyway.
 
 ## TG-8 Graph steps pushed into the query
 

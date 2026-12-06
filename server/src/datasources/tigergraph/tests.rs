@@ -372,6 +372,9 @@ async fn interpret(State(s): State<S>, h: AxHeaders, raw: axum::extract::RawQuer
     *s.last_body.lock().unwrap() = body.clone();
     let results = if body.contains("kalzit_near") {
         explored()
+    } else if body.contains("kalzit_all") {
+        // `to_vertex_set` skips keys the graph does not hold: only Ana is left.
+        json!([{ "kalzit_all": [{ "v_id": "1", "v_type": "Person", "attributes": { "name": "Ana" } }] }])
     } else if body.contains("@@kalzit_types") {
         json!([{ "@@kalzit_types": { "Person": 3, "Ort": 1 } }])
     } else if body.contains("PRINT R") {
@@ -905,6 +908,34 @@ async fn explorer_neighbours_run_as_gsql_made_from_the_schema() {
     assert_eq!(reason(TigerGraph.query(&conn, req(q, json!({}))).await), "tigergraph.explore_type_unknown");
     let q = json!({ "explore": { "op": "count", "node": "Person:1" }, "params": { "x": 1 } });
     assert_eq!(reason(TigerGraph.query(&conn, req(q, json!({}))).await), "query.invalid_form");
+}
+
+/// Pins kept from an earlier visit: one id of a type the schema no longer has and one the graph no
+/// longer holds cost only themselves; the answer says how many are left out.
+#[tokio::test]
+async fn explorer_nodes_keep_the_known_vertices_and_say_what_is_gone() {
+    let (addr, fake) = fake(false).await;
+    let conn = connection(addr, "leser", json!({})).await;
+    let q = json!({ "explore": { "op": "nodes", "ids": ["Person:1", "Planet:3", "Person:5"] } });
+    let r = TigerGraph.query(&conn, req(q, json!({}))).await.unwrap();
+    let body = fake.last_body.lock().unwrap().clone();
+    assert!(body.contains("kalzit_s0 = to_vertex_set(kalzit_v0, \"Person\");") && !body.contains("Planet"), "{body}");
+    assert!(fake.last_query.lock().unwrap().contains("kalzit_v0=1&kalzit_v0=5"), "{}", fake.last_query.lock().unwrap());
+    let QueryResult::Graph { graph } = r else { panic!("a graph") };
+    assert_eq!(graph.nodes.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), ["Person:1"]);
+    let notices: Vec<(String, Option<String>)> = graph
+        .notices
+        .unwrap_or_default()
+        .into_iter()
+        .map(|n| (n.code, n.params.and_then(|p| p.get("count").cloned())))
+        .collect();
+    assert_eq!(
+        notices,
+        [
+            ("tigergraph.explore_nodes_skipped".to_string(), Some("1".to_string())),
+            ("tigergraph.explore_nodes_missing".to_string(), Some("1".to_string())),
+        ]
+    );
 }
 
 #[tokio::test]

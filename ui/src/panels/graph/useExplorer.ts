@@ -117,10 +117,11 @@ function readStep(
 /**
  * Explorer mode: a node's neighbourhood loads with the generic queries of its source kind
  * (adapter.ts; for TigerGraph a form the server writes the GSQL for), through the free query
- * route, so it needs `datasources:query` on the source like Explore does. Each load is one step: the steps can be taken back one by one, or all after a
- * chosen one; a step still loading can be stopped. Limit, edge types and direction apply to the
- * next step. New base results (a refresh, another source) start over without steps, and a
- * request still running when the panel goes away or the step is taken back is cancelled.
+ * route, so it needs `datasources:query` on the source like Explore does. Each load is one step:
+ * the steps can be taken back one by one, or all after a chosen one; a step still loading can be
+ * stopped. Limit, edge types and direction apply to the next step. New base results (a refresh,
+ * another source) start over without steps, and a request still running when the panel goes away
+ * or the step is taken back is cancelled.
  */
 export function useExplorer(
   orgId: string,

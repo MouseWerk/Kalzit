@@ -1818,6 +1818,13 @@ impl DataSourcePlugin for TigerGraph {
             for n in &g.notices {
                 graph.notices.get_or_insert_with(Vec::new).push(n.clone().notice(NoticeSeverity::Info));
             }
+            // Vertices asked for by id that did not come back, unless a limit cut the answer.
+            if !g.asked.is_empty() && graph.truncated.is_none() {
+                let found: Vec<String> = graph.nodes.iter().map(|n| n.id.clone()).collect();
+                if let Some(d) = explore::missing(&g.asked, &found) {
+                    graph.notices.get_or_insert_with(Vec::new).push(d.notice(NoticeSeverity::Info));
+                }
+            }
         }
         // The raw answer is gone; only the result's own charge remains.
         drop(charge);

@@ -1826,7 +1826,7 @@ other field (`params` included) may stand next to `explore` (`query.invalid_form
 | --- | --- | --- |
 | `neighbours` | `node` (`Type:id`), `edgeTypes` (default all), `direction` (`out`, `in`, `both`; default `both`), `limit` (1-200, default 25), `skip` (0-10,000) | `graph`: the vertex, up to `limit` neighbours after the `skip` best connected (by out-degree, then TigerGraph's internal id, so "load more" continues), and the edges between it and them |
 | `count` | `node`, `edgeTypes`, `direction` | `frame` with `total`, the distinct neighbours the same step reaches |
-| `nodes` | `ids` (1-1,000 `Type:id`), `edges` (default `false`) | `graph`: the vertices, with `edges` also every edge between them |
+| `nodes` | `ids` (1-1,000 `Type:id`), `edges` (default `false`) | `graph`: the vertices, with `edges` also every edge between them. Ids of a type the schema no longer has are left out (notice `tigergraph.explore_nodes_skipped`), ids the graph no longer holds are skipped by `to_vertex_set` (notice `tigergraph.explore_nodes_missing`); only when no id has a known type is the form refused |
 
 Directions: an undirected edge type is followed in every direction; a directed one along its
 direction (`E>`) for `out`, and against it for `in` only through its reverse edge type (`R>`, for
@@ -3127,6 +3127,8 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `tigergraph.explore_type_unknown` | `type` | an explorer form names a vertex or edge type the graph's schema does not have |
 | `tigergraph.explore_limit` | `max` | an explorer form's `limit` (1 to 200), `skip` (at most 10,000) or `ids` (1 to 1,000) is out of range |
 | `tigergraph.explore_no_reverse_edge` | `types` | notice: these directed edge types have no reverse edge type, so the explorer cannot follow them against their direction |
+| `tigergraph.explore_nodes_skipped` | `count` | notice: a `nodes` form named vertices whose type the schema no longer has (or no type); they are left out |
+| `tigergraph.explore_nodes_missing` | `count` | notice: a `nodes` form named vertices the graph no longer holds; the others came back |
 | `tigergraph.install_unsupported` | | Kalzit installs its algorithm queries on TigerGraph 4.x only |
 | `tigergraph.install_credential_missing` | | the source has no install access: the switch `installAlgorithms` is off, or `installUser` or `installPassword` is missing |
 | `tigergraph.install_user_unverifiable` | | the install access's privileges cannot be read or lack `CREATE_QUERY` or `INSTALL_QUERY`; it is not used |

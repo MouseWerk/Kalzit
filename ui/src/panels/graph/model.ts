@@ -83,8 +83,10 @@ function withTypes(kept: Notice, added: Notice): Notice {
       .split(",")
       .map((type) => type.trim())
       .filter((type) => type !== "");
-  const types = [...new Set([...list(kept), ...list(added)])];
-  return { ...kept, params: { ...kept.params, types: types.join(", ") } };
+  const types = [...new Set([...list(kept), ...list(added)])].join(", ");
+  // The English fallback as the server words it (explore.rs, `no_reverse`), for the merged list.
+  const text = `${types} cannot be followed against their direction: the schema has no reverse edge type for them (create the edge type WITH REVERSE_EDGE)`;
+  return { ...kept, params: { ...kept.params, types }, text };
 }
 
 /**
