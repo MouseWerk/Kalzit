@@ -51,8 +51,9 @@ where it is more specific.
 - M8 is graph-first (2026-11-20): Kalzit does everything TigerGraph Insights does, and more, and
   becomes the best tool to analyze and visualize graph databases (docs/PLAN.md section 15, stages
   0.8.1-0.8.4: canvas first, then algorithms, pattern builder and TigerGraph parity, time and
-  explorations; 0.8.5 is a whole-UI fix-and-polish release (owner decision 2026-11-30: every
-  screen, hover and button, no new features); then 0.8.6 scale and 0.8.7 graph alerts and AI).
+  explorations; 0.8.5 is a TigerGraph patch from main (owner decision 2026-12-06); 0.8.6 is a
+  whole-UI fix-and-polish release (owner decision 2026-11-30: every screen, hover and button, no
+  new features); then 0.8.7 scale and 0.8.8 graph alerts and AI).
   Algorithms run in the database's library where there is one (read-only, on the result's
   subgraph), otherwise in Kalzit, with equivalent results; large graphs stay on Sigma with server
   aggregation, streaming and level of detail; no write-back.
