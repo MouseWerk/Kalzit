@@ -516,7 +516,7 @@ describe("the list of saved analyses", () => {
     expect(screen.getByRole("link", { name: "Open Explore" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Move from another location" }));
     const dialog = await screen.findByRole("dialog", { name: "Move to Sales" });
-    await user.click(await within(dialog).findByRole("button", { name: "Move “Customers” here" }));
+    await user.click(await within(dialog).findByRole("button", { name: "Move here: “Customers”" }));
     await waitFor(() => expect(elsewhere.folderId).toBe("f-sales"));
     expect(await screen.findByRole("link", { name: "Customers" })).toBeTruthy();
   });

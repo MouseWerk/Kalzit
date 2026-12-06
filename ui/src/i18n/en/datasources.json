@@ -171,7 +171,7 @@
   "datasources.loadMore": "Show more",
   "datasources.restoreNamed": "Restore “{name}”",
   "datasources.purge": "Delete for good…",
-  "datasources.purgeNamed": "Delete “{name}” for good",
+  "datasources.purgeNamed": "Delete for good: “{name}”",
   "datasources.purge.title": "Delete for good?",
   "datasources.purge.text": "“{name}” and its stored passwords and keys will be deleted. This cannot be undone.",
   "datasources.purge.confirm": "Delete for good",

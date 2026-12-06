@@ -341,7 +341,7 @@ describe("AI on dashboards", () => {
     });
     const panel = await screen.findByRole("article", { name: "Orders" });
     await user.click(within(panel).getByRole("button", { name: "Panel menu of “Orders”" }));
-    expect(await screen.findByRole("menuitem", { name: "Open Orders in Ask" })).toBeTruthy();
+    expect(await screen.findByRole("menuitem", { name: "Open in Ask: Orders" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Summarize “Orders”" })).toBeNull();
   });
 
@@ -349,7 +349,7 @@ describe("AI on dashboards", () => {
     const { user } = dashboard(USABLE);
     const panel = await screen.findByRole("article", { name: "Orders" });
     await user.click(within(panel).getByRole("button", { name: "Panel menu of “Orders”" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Open Orders in Ask" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Open in Ask: Orders" }));
     const question = await screen.findByRole("textbox", { name: "Question about your data" });
     expect((question as HTMLTextAreaElement).value).toBe("What does the panel “Orders” show?");
     expect(await screen.findByText("Context: Sales")).toBeTruthy();

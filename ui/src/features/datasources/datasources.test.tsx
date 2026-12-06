@@ -1245,7 +1245,7 @@ describe("editing a data source", () => {
     if (stored === undefined) throw new Error("no source");
     stored.deletedAt = Date.now();
     await user.click(await screen.findByRole("link", { name: "Trash" }));
-    await user.click(await screen.findByRole("button", { name: "Delete “Sales DB” for good" }));
+    await user.click(await screen.findByRole("button", { name: "Delete for good: “Sales DB”" }));
     const dialog = screen.getByRole("dialog", { name: "Delete for good?" });
     expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(lastCall(server, "DELETE", "/purge")).toBeUndefined();
@@ -1263,7 +1263,7 @@ describe("editing a data source", () => {
     stored.deletedAt = Date.now();
     server.areas.datasources.purgeBlocked[PG_ID] = 2;
     await user.click(await screen.findByRole("link", { name: "Trash" }));
-    await user.click(await screen.findByRole("button", { name: "Delete “Sales DB” for good" }));
+    await user.click(await screen.findByRole("button", { name: "Delete for good: “Sales DB”" }));
     await user.click(screen.getByRole("button", { name: "Delete for good" }));
     expect(
       await screen.findByText(/2 dashboards, 0 library panels and 0 alert rules still use/),
