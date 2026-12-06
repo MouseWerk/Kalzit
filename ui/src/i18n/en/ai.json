@@ -385,7 +385,7 @@
   "ai.chat.followUpExplore": "Tell me more about the result from {name}.",
   "ai.chat.followUpPanel": "Tell me more about the panel “{title}”.",
   "ai.chat.openInAsk": "Open in Ask",
-  "ai.chat.openInAskNamed": "Open {title} in Ask",
+  "ai.chat.openInAskNamed": "Open in Ask: {title}",
   "ai.chat.askAboutPanel": "What does the panel “{title}” show?",
   "ai.chat.result.noSeries": "Too few points in time for a time series.",
   "ai.chat.result.seriesLabel": "{names} from {from} to {to}",

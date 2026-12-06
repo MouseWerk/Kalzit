@@ -395,7 +395,7 @@
   "dashboards.trash.kindFolder": "Folder",
   "dashboards.trash.kindDashboard": "Dashboard",
   "dashboards.trash.purge": "Delete for good…",
-  "dashboards.trash.purgeNamed": "Delete “{title}” for good",
+  "dashboards.trash.purgeNamed": "Delete for good: “{title}”",
   "dashboards.trash.purgeTitle": "Delete for good?",
   "dashboards.trash.purgeConfirm": "Delete for good",
   "dashboards.trash.purgeText": "“{title}” and all its versions will be deleted. This cannot be undone.",

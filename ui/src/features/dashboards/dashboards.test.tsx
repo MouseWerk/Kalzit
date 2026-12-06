@@ -1312,7 +1312,7 @@ describe("history and trash", () => {
         name: "Delete",
       }),
     );
-    await user.click(await screen.findByRole("button", { name: "Delete “Sales” for good" }));
+    await user.click(await screen.findByRole("button", { name: "Delete for good: “Sales”" }));
     const purge = screen.getByRole("dialog", { name: "Delete for good?" });
     expect(document.activeElement).toBe(within(purge).getByRole("button", { name: "Cancel" }));
     await user.click(within(purge).getByRole("button", { name: "Delete for good" }));

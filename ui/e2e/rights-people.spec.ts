@@ -41,14 +41,16 @@ test("editors read members and teams; a Team-Admin renames the team and adds som
   const page = await pageAs(lead.email, lead.password);
   await page.goto(`/teams/${teamId}`);
   await expect(page.getByRole("heading", { level: 1, name: team })).toBeVisible();
-  await page.getByRole("button", { name: t("admin.teams.rename") }).click();
-  const rename = page.getByRole("dialog", { name: t("admin.teams.renameTitle") });
+  // The name is a setting of the team (board Access084, frame 11): it applies on Enter.
+  const settings = page.getByRole("region", { name: t("admin.teams.settings.title") });
   const renamed = `${team} Nord`;
-  await rename.getByLabel(t("admin.teams.name")).fill(renamed);
-  await rename.getByRole("button", { name: t("admin.common.save") }).click();
+  const name = settings.getByLabel(t("admin.teams.name"));
+  await name.fill(renamed);
+  await name.press("Enter");
   await expect(page.getByRole("status", { name: t("shell.toast.region") })).toContainText(
     t("admin.teams.renamed", { name: renamed }),
   );
+  await expect(page.getByRole("heading", { level: 1, name: renamed })).toBeVisible();
 
   await page.getByRole("button", { name: t("admin.teams.addMember") }).click();
   const add = page.getByRole("dialog", { name: t("admin.teams.addMemberTitle") });

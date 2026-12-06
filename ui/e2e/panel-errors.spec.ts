@@ -186,7 +186,8 @@ test("a viewer without rights on the source sees no source text in the details",
   const broken = page.getByRole("article", { name: BROKEN, exact: true });
   // The server withholds the source's words, its reason included (docs/api/datasources.md, panel
   // query): the viewer gets the code, a neutral message and a request id, so the panel says that
-  // the query failed and that an administrator can look it up, not the parse-error sentence.
+  // the query failed and that a server admin finds the cause with the id, not the parse-error
+  // sentence.
   await expect(broken.getByText(t("dashboards.panelError.withheld"))).toBeVisible();
   await expect(broken.getByText(t("dashboards.panelError.kind.unreadable"))).toHaveCount(0);
   await expect(broken.getByText(t("dashboards.panelError.kind.rejected"))).toHaveCount(0);
@@ -194,7 +195,7 @@ test("a viewer without rights on the source sees no source text in the details",
   await markerOf(page, BROKEN).click();
   const details = detailsOf(page, BROKEN);
   await expect(details.getByText(t("dashboards.panelError.withheld"))).toBeVisible();
-  // The technical details hold only the request id the administrator looks up, without the
+  // The technical details hold only the request id the server admin looks up, without the
   // source's words.
   await details.getByText(t("dashboards.panelError.details"), { exact: true }).click();
   await expect(details.locator("pre")).toContainText(pattern("errors.requestId"));
