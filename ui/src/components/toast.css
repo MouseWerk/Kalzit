@@ -151,7 +151,7 @@
   @keyframes toast-out {
     to {
       clip-path: inset(100% 0 0 0);
-      translate: 0 var(--space-2);
+      translate: 0 var(--space-1);
     }
   }
 }
