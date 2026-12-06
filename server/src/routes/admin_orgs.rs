@@ -23,6 +23,7 @@ pub fn routes() -> Vec<RouteDef> {
     vec![
         route(Method::GET, "/admin/orgs", Access::ServerAdmin, list),
         route(Method::POST, "/admin/orgs", Access::ServerAdmin, create),
+        route(Method::GET, "/admin/orgs/{orgId}", Access::ServerAdmin, detail),
         route(Method::PATCH, "/admin/orgs/{orgId}", Access::ServerAdmin, rename),
         route(Method::DELETE, "/admin/orgs/{orgId}", Access::ServerAdmin, delete_org).changes_rights(),
         route(Method::GET, "/admin/orgs/{orgId}/deletion", Access::ServerAdmin, deletion),
@@ -446,6 +447,78 @@ async fn set_team_groups(
     audit(&mut tx, &actor, Some(&org_id), "org.team_groups_changed", ("org", &org_id), summary).await?;
     crate::db::commit(tx).await?;
     team_groups(State(state), Path(org_id)).await
+}
+
+/// An owner of the organization, for the overview of its detail page.
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+struct Owner {
+    user_id: String,
+    name: String,
+}
+
+/// The organization detail for server admins (RG-2, board Access084, frame 3, tab "Übersicht"):
+/// the list's row plus its owners, what it holds and its sign-in rules, counted by the server.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OrgDetail {
+    #[serde(flatten)]
+    org: AdminOrg,
+    owners: Vec<Owner>,
+    alert_rules: i64,
+    reports: i64,
+    teams: i64,
+    custom_roles: i64,
+    service_accounts: i64,
+    /// Public links that still answer: not revoked, not expired, of dashboards and explorations.
+    public_links: i64,
+    /// The organization's own sign-in rules; `"inherit"` (or null) where the server's apply.
+    sign_in: SignInRules,
+}
+
+async fn detail(
+    State(state): State<AppState>,
+    Extension(admin): Extension<SessionUser>,
+    Path(org_id): Path<String>,
+) -> ApiResult<Json<OrgDetail>> {
+    let org = load_for(&state, &org_id, &admin.id).await?;
+    let db = &state.db;
+    let owners: Vec<Owner> = sqlx::query_as(
+        "SELECT u.id AS user_id, u.name FROM org_members m JOIN users u ON u.id = m.user_id \
+         WHERE m.org_id = $1 AND m.role = 'owner' ORDER BY LOWER(u.name), u.id",
+    )
+    .bind(&org_id)
+    .fetch_all(db)
+    .await?;
+    let count = |sql: &'static str| {
+        let org_id = org_id.clone();
+        async move {
+            let (n,): (i64,) = sqlx::query_as(sql).bind(&org_id).fetch_one(db).await?;
+            Ok::<i64, ApiError>(n)
+        }
+    };
+    let (public_links,): (i64,) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM public_links WHERE org_id = $1 AND revoked_at IS NULL AND expires_at > $2) \
+         + (SELECT COUNT(*) FROM exploration_links WHERE org_id = $1 AND revoked_at IS NULL AND expires_at > $2)",
+    )
+    .bind(&org_id)
+    .bind(state.clock.now_ms())
+    .fetch_one(db)
+    .await?;
+    Ok(Json(OrgDetail {
+        alert_rules: count("SELECT COUNT(*) FROM alert_rules WHERE org_id = $1").await?,
+        reports: count("SELECT COUNT(*) FROM reports WHERE org_id = $1").await?,
+        teams: count("SELECT COUNT(*) FROM teams WHERE org_id = $1").await?,
+        custom_roles: count("SELECT COUNT(*) FROM roles WHERE org_id = $1").await?,
+        service_accounts: count("SELECT COUNT(*) FROM service_accounts WHERE org_id = $1").await?,
+        public_links,
+        sign_in: SignInRules {
+            local_password: crate::settings::get_org(&state, &org_id, SIGN_IN_RULES[0]).await?,
+            two_factor_required: crate::settings::get_org(&state, &org_id, SIGN_IN_RULES[1]).await?,
+        },
+        owners,
+        org,
+    }))
 }
 
 /// What deleting the organization takes, counted now (board Access084, frame 4).

@@ -187,6 +187,16 @@
     gap: var(--space-2);
   }
 
+  /* A section shown as a tab of the organization detail: its actions at the end of the row. */
+  .admin-section__embedded {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .admin-section__embedded > .admin-section__actions {
+    justify-content: flex-end;
+  }
+
   .admin-subsection {
     display: grid;
     gap: var(--space-3);

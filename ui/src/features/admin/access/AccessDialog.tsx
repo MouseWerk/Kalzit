@@ -17,7 +17,7 @@ import {
   type GrantLevel,
   levelsFor,
   listGrants,
-  listMembers,
+  listPickableMembers,
   listTeams,
   MAX_PAGE_SIZE,
   type ResourceType,
@@ -239,8 +239,8 @@ function AddGrantForm({
   const [subject, setSubject] = useState("");
 
   const members = usePagedList(
-    [...adminKeys.members(orgId), "picker"],
-    (cursor) => listMembers(orgId, cursor, MAX_PAGE_SIZE),
+    [...adminKeys.members(orgId), "pickable"],
+    (cursor) => listPickableMembers(orgId, cursor, MAX_PAGE_SIZE),
     subjectType === "user",
   );
   const teams = usePagedList(

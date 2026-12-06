@@ -42,6 +42,10 @@ pub struct AdminUser {
     is_server_admin: Flag,
     #[sqlx(try_from = "i64")]
     disabled: Flag,
+    /// A technical account (RG-41): left out of person pickers, and out of member lists for those
+    /// who do not manage members.
+    #[sqlx(try_from = "i64")]
+    technical: Flag,
     created_at: i64,
     /// The account's second factor; `required` by the server or any of its organizations.
     #[sqlx(skip)]
@@ -53,6 +57,16 @@ pub struct AdminUser {
     /// The organizations the account is a member of, sorted by name.
     #[sqlx(skip)]
     orgs: Vec<UserOrg>,
+    /// Who keeps the address up to date, when it is not the server admin: `SCIM`, or the name of
+    /// the directory the account signs in through (RG-15). Only in the answers about one account.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    email_managed_by: Option<String>,
+    /// A new address waiting for the person's confirmation, until it expires. Only in the answers
+    /// about one account.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pending_email: Option<PendingEmail>,
     /// Only in the answer of a create: the organization of the server's rule for new accounts
     /// that the account did not join, and why (`orgs.quota_full`).
     #[sqlx(skip)]
@@ -66,6 +80,14 @@ pub struct NotJoined {
     org_id: String,
     org_name: String,
     reason: String,
+}
+
+/// A change of address that waits for the person (`admin_accounts::change_email`).
+#[derive(Serialize, sqlx::FromRow, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingEmail {
+    email: String,
+    expires_at: i64,
 }
 
 /// What `joins_on_create` decided.
@@ -105,7 +127,7 @@ impl From<i64> for Flag {
 }
 
 /// People only: service accounts are managed in their organization (`routes::service_accounts`).
-const USER_COLUMNS: &str = "SELECT id, email, name, is_server_admin, disabled, created_at, \
+const USER_COLUMNS: &str = "SELECT id, email, name, is_server_admin, disabled, technical, created_at, \
      (SELECT p.name FROM sso_identities i JOIN sso_providers p ON p.id = i.provider_id WHERE i.user_id = users.id \
      ORDER BY i.last_sign_in_at DESC LIMIT 1) AS sign_in_provider, \
      (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.user_id = users.id) AS last_active_at \
@@ -292,11 +314,64 @@ async fn list(
 
 /// One account with its memberships.
 async fn get_one(State(state): State<AppState>, Path(user_id): Path<String>) -> ApiResult<Json<AdminUser>> {
-    let mut one = [load(&state.db, &user_id).await?];
-    with_second_factor(&state, &mut one).await?;
+    Ok(Json(load_one(&state, &user_id).await?))
+}
+
+/// One account with everything the user detail shows: memberships, second factor, who manages
+/// its address and a change waiting for confirmation.
+pub(super) async fn load_one(state: &AppState, user_id: &str) -> ApiResult<AdminUser> {
+    let mut one = [load(&state.db, user_id).await?];
+    with_second_factor(state, &mut one).await?;
     with_orgs(&state.db, &mut one).await?;
-    let [user] = one;
-    Ok(Json(user))
+    let [mut user] = one;
+    user.email_managed_by = email_manager(&state.db, user_id).await?;
+    user.pending_email = sqlx::query_as(
+        "SELECT new_email AS email, expires_at FROM email_changes WHERE user_id = $1 AND used_at IS NULL \
+         AND expires_at > $2 ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(user_id)
+    .bind(state.clock.now_ms())
+    .fetch_optional(&state.db)
+    .await?;
+    Ok(user)
+}
+
+/// Who keeps the account's address up to date besides the server admin: SCIM, which sets it on
+/// every change from the identity provider (`scim::users`), or a directory whose sync does
+/// (`sso::sync`). `None`: only Kalzit.
+pub(super) async fn email_manager<'c, E>(db: E, user_id: &str) -> ApiResult<Option<String>>
+where
+    E: sqlx::Executor<'c, Database = sqlx::Any>,
+{
+    let row: Option<(String,)> = sqlx::query_as(
+        "SELECT 'SCIM' AS by_name FROM scim_users s WHERE s.user_id = $1 \
+         UNION ALL SELECT p.name AS by_name FROM sso_identities i JOIN sso_providers p ON p.id = i.provider_id \
+         WHERE i.user_id = $1 AND p.kind = 'ldap'",
+    )
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
+    Ok(row.map(|(by,)| by))
+}
+
+/// `load` for the routes of `admin_accounts`.
+pub(super) async fn load_user<'c, E>(db: E, user_id: &str) -> ApiResult<AdminUser>
+where
+    E: sqlx::Executor<'c, Database = sqlx::Any>,
+{
+    load(db, user_id).await
+}
+
+impl AdminUser {
+    pub(super) fn email(&self) -> &str {
+        &self.email
+    }
+    pub(super) fn name(&self) -> &str {
+        &self.name
+    }
+    pub(super) fn is_active_server_admin(&self) -> bool {
+        self.is_server_admin.0 && !self.disabled.0
+    }
 }
 
 /// A session of an account as server administration sees it: no token, no address.
@@ -565,6 +640,7 @@ struct UpdateRequest {
     disabled: Option<bool>,
     is_server_admin: Option<bool>,
     password: Option<String>,
+    technical: Option<bool>,
 }
 
 async fn update(
@@ -653,6 +729,14 @@ async fn update(
             .execute(&mut *tx)
             .await?;
     }
+    if let Some(technical) = req.technical.filter(|t| *t != current.technical.0) {
+        sqlx::query("UPDATE users SET technical = $1 WHERE id = $2")
+            .bind(i64::from(technical))
+            .bind(&user_id)
+            .execute(&mut *tx)
+            .await?;
+        fields.push("technical");
+    }
     if let Some(hash) = &hash {
         sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")
             .bind(hash)
@@ -690,8 +774,8 @@ async fn update(
         };
         audit(&mut tx, &actor, None, action, ("user", &user_id), json!({ "userId": user_id })).await?;
     }
-    let user = load(&mut *tx, &user_id).await?;
     crate::db::commit(tx).await?;
+    let user = load_one(&state, &user_id).await?;
     if is_admin != current.is_server_admin.0 {
         crate::mail::notify_server_admin_change(&state, &admin.id, &user_id, is_admin);
     }

@@ -143,7 +143,15 @@ async fn confirm(
     .bind(&user.id)
     .fetch_optional(&mut *tx)
     .await?;
-    let Some((user_id, _)) = found else { return Err(invalid()) };
+    let Some((user_id, _)) = found else {
+        // A link to a new address that a server admin asked for (`admin_accounts::change_email`)
+        // comes to the same page.
+        if super::admin_accounts::confirm_change(&mut tx, &user.id, &hash, now, info.client_ip.to_string()).await? {
+            crate::db::commit(tx).await?;
+            return Ok(StatusCode::NO_CONTENT);
+        }
+        return Err(invalid());
+    };
     let used = sqlx::query("UPDATE email_confirmations SET used_at = $1 WHERE token_hash = $2 AND used_at IS NULL")
         .bind(now)
         .bind(&hash)

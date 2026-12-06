@@ -157,6 +157,7 @@
   "reports.reason.recipient_unknown": "Diese Person ist kein Mitglied mehr.",
   "reports.reason.recipient_no_access": "{name} darf das Dashboard nicht lesen.",
   "reports.reason.recipient_duplicate": "Dieser Empfänger steht schon in der Liste.",
+  "reports.reason.recipient_technical": "Ein technisches Konto bekommt keine neuen Berichte.",
   "reports.reason.recipient_email_invalid": "Weder eine Person der Organisation noch eine E-Mail-Adresse.",
   "reports.reason.recipient_is_account": "Die Adresse gehört zu einem Konto; trag die Person ein.",
   "reports.reason.external_not_allowed": "Externe Empfänger sind in dieser Organisation aus.",

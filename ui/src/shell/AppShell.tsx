@@ -16,6 +16,7 @@ import { NAV_SECTIONS } from "../features/nav";
 import { type MessageKey, useI18n } from "../i18n/i18n";
 import { openLayerCount } from "../lib/layers";
 import { useBackGuard } from "../lib/useBackGuard";
+import { OrgGatePageContext } from "../org/gateCodes";
 import { isOpenWhileGated, OrgGatePage, useOrgGate } from "../org/OrgGate";
 import { currentOrgOf, useOrgPermissions } from "../org/useOrg";
 import { usePreferencesSync } from "../preferences/preferences";
@@ -470,7 +471,9 @@ export function AppShell() {
               ) : gated ? (
                 <OrgGatePage code={gate} orgName={currentOrg.name} />
               ) : (
-                <Outlet />
+                <OrgGatePageContext value={OrgGatePage}>
+                  <Outlet />
+                </OrgGatePageContext>
               )}
             </SidebarColumnContext>
           </CrumbSlotContext>

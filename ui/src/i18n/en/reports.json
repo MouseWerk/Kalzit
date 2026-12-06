@@ -157,6 +157,7 @@
   "reports.reason.recipient_unknown": "This person is no member any more.",
   "reports.reason.recipient_no_access": "{name} cannot read the dashboard.",
   "reports.reason.recipient_duplicate": "This recipient is already on the list.",
+  "reports.reason.recipient_technical": "A technical account gets no new reports.",
   "reports.reason.recipient_email_invalid": "Neither a person of the organization nor an email address.",
   "reports.reason.recipient_is_account": "The address belongs to an account; add the person.",
   "reports.reason.external_not_allowed": "Outside recipients are off in this organization.",

@@ -31,6 +31,7 @@ export const TEAM_ERRORS: ErrorTexts = {
   "reason:teams.contact_email_invalid": "admin.teams.settings.contactEmailInvalid",
   "reason:teams.time_zone_invalid": "admin.teams.settings.timeZoneInvalid",
   "reason:teams.start_dashboard_unknown": "admin.teams.settings.startDashboardUnknown",
+  "reason:teams.technical_account": "admin.teams.technicalAccount",
   forbidden: "admin.teams.rolesExceedYou",
 };
 
@@ -65,4 +66,25 @@ export const GRANT_ERRORS: ErrorTexts = {
 export const SETTING_ERRORS: ErrorTexts = {
   conflict: "admin.settings.notEditable",
   "validation:value": "admin.settings.rejected",
+};
+
+/** Changing an account's address (RG-15): managed, unchanged, taken, or no way to send the link. */
+export const EMAIL_CHANGE_ERRORS: ErrorTexts = {
+  "reason:users.email_managed": "admin.userPage.emailManagedError",
+  "reason:users.email_same": "admin.userPage.emailSame",
+  "reason:mail.reset_unavailable": "admin.userPage.emailNoMail",
+  "conflict:email": "admin.userPage.emailTakenError",
+  "validation:email": "validation.emailInvalid",
+};
+
+/**
+ * Deleting an account (RG-7): who takes over the content. The protection rules come with the
+ * dialog's own texts, which name the organization; these cover a change meanwhile.
+ */
+export const ACCOUNT_DELETE_ERRORS: ErrorTexts = {
+  "reason:users.transfer_needed": "admin.userPage.deletePickMissing",
+  "reason:users.transfer_invalid": "admin.userPage.transferInvalid",
+  "reason:users.delete_self": "admin.userPage.blocked.self",
+  "reason:users.last_server_admin": "admin.users.lastServerAdmin",
+  "reason:users.last_owner": "admin.members.lastOwner",
 };

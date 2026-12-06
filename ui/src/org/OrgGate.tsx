@@ -2,39 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { logout } from "../api/auth";
-import { type ErrorCode, isApiError } from "../api/client";
+import { isApiError } from "../api/client";
 import { orgQuery } from "../api/orgs";
 import { EmptyState } from "../components/EmptyState";
 import { fetchSecurity, securityKeys } from "../features/security/api";
 import { ConfirmFactorDialog } from "../features/security/ConfirmFactorDialog";
 import { useI18n } from "../i18n/i18n";
 import { withBase, withoutBase } from "../lib/basePath";
+import { isOrgGateCode, type OrgGateCode } from "./gateCodes";
 import { useCurrentOrg } from "./useOrg";
 
-/**
- * The answers of an organization whose sign-in rules refuse this session (docs/api/access.md,
- * "Organization sign-in rules"): a second factor it requires, or a sign-in through its provider
- * instead of a password. A server admin who opens an organization without a membership confirms
- * their second factor once per session, or sets one up first ("Server admins in organizations").
- */
-export type OrgGateCode = Extract<
-  ErrorCode,
-  | "org_second_factor_required"
-  | "org_provider_sign_in_required"
-  | "server_admin_confirm_required"
-  | "server_admin_second_factor_required"
->;
-
-const GATE_CODES: readonly ErrorCode[] = [
-  "org_second_factor_required",
-  "org_provider_sign_in_required",
-  "server_admin_confirm_required",
-  "server_admin_second_factor_required",
-];
-
-export function isOrgGateCode(code: ErrorCode): code is OrgGateCode {
-  return GATE_CODES.includes(code);
-}
+export { isOrgGateCode, type OrgGateCode };
 
 /**
  * Pages that stay open while the current organization refuses the session: the account, its

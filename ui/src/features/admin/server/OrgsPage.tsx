@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { type FormEvent, useDeferredValue, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
 import { trimWhitespace } from "../../../auth/validation";
@@ -151,7 +152,11 @@ export function OrgsPage() {
             <Row
               key={org.id}
               {...keys.rowProps(index)}
-              title={org.name}
+              title={
+                <Link to="/admin/server/organizations/$orgId" params={{ orgId: org.id }}>
+                  {org.name}
+                </Link>
+              }
               meta={[
                 org.deletedAt === null
                   ? org.yourRole === null
@@ -324,7 +329,7 @@ export function OrgsPage() {
  * "Team-Gruppen": the providers whose groups the organization's admins may link to teams. Each
  * change applies at once, with undo; the dialog has only its Close.
  */
-function TeamGroupProvidersDialog({ org, onClose }: { org: AdminOrg; onClose: () => void }) {
+export function TeamGroupProvidersDialog({ org, onClose }: { org: AdminOrg; onClose: () => void }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const key = [...adminKeys.server, "orgs", org.id, "team-groups"];

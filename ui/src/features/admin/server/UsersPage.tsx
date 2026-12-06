@@ -55,7 +55,10 @@ import { newPasswordMessage } from "../validation";
 const appRoute = getRouteApi("/_app");
 
 /** A role in an organization as text: built-in roles translated, custom ones by name. */
-export function roleText(t: ReturnType<typeof useI18n>["t"], org: UserOrg): string {
+export function roleText(
+  t: ReturnType<typeof useI18n>["t"],
+  org: Pick<UserOrg, "role" | "roleName">,
+): string {
   return BUILT_IN.some((role) => role === org.role)
     ? t(`admin.role.${org.role as (typeof BUILT_IN)[number]}`)
     : t("admin.read.customRole", { name: org.roleName });
@@ -239,6 +242,9 @@ export function UsersPage() {
                     <span className="admin-row__meta"> {t("admin.users.you")}</span>
                   ) : null}
                   {user.disabled ? <Badge>{t("admin.users.lockedLabel")}</Badge> : null}
+                  {user.technical === true ? (
+                    <Badge>{t("admin.users.technicalLabel")}</Badge>
+                  ) : null}
                 </span>
                 <span className="admin-row__meta">{user.email}</span>
                 <span className="admin-row__meta">

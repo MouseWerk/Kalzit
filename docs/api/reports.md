@@ -61,6 +61,7 @@ UI, with `message` as the English fallback.
 | `reports.recipient_unknown` | `index` | a `userId` is no active member of the organization |
 | `reports.recipient_no_access` | `index`, `name` | a member cannot read the dashboard |
 | `reports.recipient_duplicate` | `index` | a recipient is listed twice |
+| `reports.recipient_technical` | `index` | a technical account that is not a recipient of this report already (docs/api/access.md, "Technical accounts") |
 | `reports.recipient_email_invalid` | `index` | an address is not a mail address |
 | `reports.recipient_is_account` | `index` | an address belongs to an account; list the person by `userId` |
 | `reports.external_not_allowed` | `index` | the organization sends reports to its members only |
