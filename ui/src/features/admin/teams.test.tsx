@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { pickOption } from "../../test/select";
-import { ALL_PERMISSIONS, openAdmin } from "./test/openAdmin";
+import { ALL_PERMISSIONS, openAdmin, sent } from "./test/openAdmin";
 
 /** Board Access084, frame 11: the team roles change in a dialog from the card's "Change…". */
 async function openTeamRoles(user: UserEvent): Promise<HTMLElement> {
@@ -11,10 +11,9 @@ async function openTeamRoles(user: UserEvent): Promise<HTMLElement> {
   return within(dialog).getByRole("group", { name: "Team roles" });
 }
 
-/** Rename sits in the page's "More actions" menu (board Access084, frame 11). */
-async function openRename(user: UserEvent): Promise<void> {
-  await user.click(await screen.findByRole("button", { name: "More actions" }));
-  await user.click(await screen.findByRole("menuitem", { name: "Rename…" }));
+/** The team's "Settings" card (board Access084, frame 11; RG-42). */
+async function settingsCard(): Promise<HTMLElement> {
+  return screen.findByRole("region", { name: "Settings" });
 }
 
 describe("teams", () => {
@@ -111,7 +110,7 @@ describe("teams", () => {
     const members = await screen.findByRole("list", { name: "Members" });
     expect(within(members).queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Add… (member)" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
     // Values stand as text, no greyed-out controls (board Access084, D6).
     expect(screen.queryByRole("button", { name: "Change… (team roles)" })).toBeNull();
     expect(screen.queryAllByRole("checkbox")).toEqual([]);
@@ -192,19 +191,69 @@ describe("teams", () => {
     expect(screen.queryByRole("link", { name: "Open team space" })).toBeNull();
   });
 
-  it("renames a team", async () => {
+  it("renames a team in its settings, and undoes it", async () => {
     const { user, admin } = await openAdmin("/admin/teams/t1");
     await screen.findByRole("heading", { level: 1, name: "Analysts" });
-    await openRename(user);
-    const field = within(screen.getByRole("dialog", { name: "Rename team" })).getByLabelText(
-      "Team name",
-    );
+    const field = within(await settingsCard()).getByLabelText("Team name");
     expect((field as HTMLInputElement).value).toBe("Analysts");
     await user.clear(field);
-    await user.type(field, "Data team");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.type(field, "Data team{Enter}");
     expect(await screen.findByRole("heading", { level: 1, name: "Data team" })).toBeTruthy();
     expect(admin.teams[0]?.name).toBe("Data team");
+    expect(screen.getByText("The team is now called “Data team”.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(admin.teams[0]?.name).toBe("Analysts"));
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+  });
+
+  it("keeps a start dashboard the user may not open out of undo, and names it nowhere", async () => {
+    const { user, admin } = await openAdmin("/admin/teams/t1", {
+      setup: (state) => {
+        Object.assign(state.teams[0] ?? {}, { startDashboard: null, startDashboardHidden: true });
+      },
+    });
+    const card = await settingsCard();
+    const start = within(card).getByLabelText("Start dashboard");
+    expect(start.textContent).toContain("A dashboard you may not open");
+    await pickOption(user, start, "None (the organization’s start page)");
+    await waitFor(() => expect(admin.teams[0]?.startDashboardHidden).toBeUndefined());
+    expect(admin.teams[0]?.startDashboard).toBeNull();
+    expect(await screen.findByText("The team’s settings were saved.")).toBeTruthy();
+    // Undo would have to name the hidden dashboard; it is not offered rather than clearing it.
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("reads the organization's look again after a team change (team time zone, start)", async () => {
+    const { user, server } = await openAdmin("/admin/teams/t1");
+    const card = await settingsCard();
+    const before = sent(server, "GET").filter((path) => path.endsWith("/appearance")).length;
+    await pickOption(user, within(card).getByLabelText("Time zone"), "Europe/Berlin");
+    await waitFor(() =>
+      expect(sent(server, "GET").filter((path) => path.endsWith("/appearance")).length).toBe(
+        before + 1,
+      ),
+    );
+  });
+
+  it("sets the contact address and time zone for the team's members", async () => {
+    const { user, admin } = await openAdmin("/admin/teams/t1");
+    const card = await settingsCard();
+    const email = within(card).getByLabelText("Contact email");
+    await user.type(email, "kein Postfach");
+    await user.tab();
+    expect(await within(card).findByText("Enter a valid email address.")).toBeTruthy();
+    expect(admin.teams[0]?.contactEmail ?? null).toBeNull();
+    await user.clear(email);
+    await user.type(email, "data@example.com");
+    await user.tab();
+    await waitFor(() => expect(admin.teams[0]?.contactEmail).toBe("data@example.com"));
+    expect(within(card).queryByText("Enter a valid email address.")).toBeNull();
+    expect(within(card).getAllByText("For members who chose none themselves.")).toHaveLength(2);
+
+    await pickOption(user, within(card).getByLabelText("Time zone"), "Europe/Berlin");
+    await waitFor(() => expect(admin.teams[0]?.timeZone).toBe("Europe/Berlin"));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(admin.teams[0]?.timeZone).toBeNull());
   });
 
   it("hides deleting a team whose roles the user does not hold", async () => {

@@ -1631,5 +1631,6 @@
   "datasources.reason.algorithm.busy": "Computed on the server: Kalzit is installing or removing the database’s algorithm queries right now.",
   "datasources.reason.mail.invite_outgrown": "The invitation is no longer valid because its role allows more now. Ask to be invited again.",
   "datasources.reason.sso.team_provider_not_allowed": "This provider is not allowed for team groups in this organization.",
-  "datasources.reason.sso.team_group_linked": "This group is already linked to the team."
+  "datasources.reason.sso.team_group_linked": "This group is already linked to the team.",
+  "datasources.reason.orgs.quota_full": "This organization’s quota is full ({used} of {limit}). A server admin can raise it; deleting something also makes room."
 }

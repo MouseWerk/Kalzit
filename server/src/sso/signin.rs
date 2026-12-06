@@ -420,12 +420,14 @@ pub async fn decide(
 /// Applies `outcome` (a refused one takes away what the provider decided and gives nothing) and
 /// records the changes; answers the organizations whose rights changed. `by` is the admin whose
 /// change caused it (a changed issuer), else the person's own sign-in.
+#[expect(clippy::too_many_arguments, reason = "one sign-in's outcome with its provider, quotas, cause and clock")]
 pub async fn apply(
     conn: &mut sqlx::AnyConnection,
     info: &RequestInfo,
     provider: (&str, &str),
     user_id: &str,
     outcome: &Outcome,
+    quotas: &crate::orgs::Defaults,
     by: Option<&str>,
     now: i64,
 ) -> ApiResult<BTreeSet<String>> {
@@ -436,7 +438,7 @@ pub async fn apply(
     } else {
         outcome
     };
-    let (changes, touched) = mapping::apply(&mut *conn, provider.0, user_id, outcome, now).await?;
+    let (changes, touched) = mapping::apply(&mut *conn, provider.0, user_id, outcome, quotas, now).await?;
     if !changes.is_empty() {
         let mut summary = json!({ "provider": provider.1, "changes": changes });
         if by.is_some() {
@@ -515,5 +517,6 @@ pub async fn apply_deferred(
     }
     let rules = mapping::rules(&mut *conn, &provider_id).await?;
     let outcome = mapping::resolve(&rules, &groups, &super::unmapped(state).await?);
-    apply(conn, info, (&provider.id, &provider.slug), user_id, &outcome, None, now).await
+    let quotas = crate::orgs::Defaults::load(state).await?;
+    apply(conn, info, (&provider.id, &provider.slug), user_id, &outcome, &quotas, None, now).await
 }

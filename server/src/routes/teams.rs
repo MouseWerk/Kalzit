@@ -29,7 +29,7 @@ pub fn routes() -> Vec<RouteDef> {
         route(Method::GET, "/orgs/{orgId}/teams/{teamId}", Org(TeamsRead), get_one),
         // Team-Admins (maintainers) rename their own team and give it roles they hold, without
         // `teams:write`; the handlers check either (board Access084, D13).
-        route(Method::PATCH, "/orgs/{orgId}/teams/{teamId}", OrgMember, rename),
+        route(Method::PATCH, "/orgs/{orgId}/teams/{teamId}", OrgMember, update),
         route(Method::DELETE, "/orgs/{orgId}/teams/{teamId}", Org(TeamsWrite), delete).changes_rights().rights(),
         route(Method::GET, "/orgs/{orgId}/teams/{teamId}/members", Org(TeamsRead), list_members),
         route(Method::GET, "/orgs/{orgId}/teams/{teamId}/candidates", OrgMember, candidates),
@@ -76,6 +76,75 @@ pub struct Team {
     /// hand. Only in the answers that return one team, for those who read the members' origins.
     #[serde(skip_serializing_if = "Option::is_none")]
     group_members: Option<i64>,
+    /// The team's contact address; `null` when none is set.
+    contact_email: Option<String>,
+    /// The time zone for members without their own (IANA name); `null` when none is set.
+    time_zone: Option<String>,
+    /// The start dashboard for members without their own, when the caller may open it; only in
+    /// the answers that return one team.
+    start_dashboard: Option<TeamStart>,
+    /// A start dashboard is set that the caller may not open (named nowhere); only in the answers
+    /// that return one team, and only when true.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    start_dashboard_hidden: bool,
+}
+
+/// A team's start dashboard as the caller sees it.
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamStart {
+    pub(crate) id: String,
+    title: String,
+}
+
+/// The title of a dashboard of the caller's organization that they may open (not in the trash),
+/// read through `conn` (the request's transaction when it holds one).
+async fn visible_dashboard(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, id: &str) -> ApiResult<Option<String>> {
+    if !ctx.permissions.contains(&Permission::DashboardsRead) {
+        return Ok(None);
+    }
+    let row: Option<(String,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{} SELECT d.title FROM dashboards d WHERE d.org_id = $1 AND d.id = $5 AND d.deleted_at IS NULL AND {}",
+        crate::folders::VISIBILITY_CTE,
+        crate::folders::dashboard_visible("d")
+    )))
+    .bind(&ctx.org_id)
+    .bind(&ctx.user.id)
+    .bind(&ctx.role)
+    .bind(crate::folders::sees_every_folder(ctx))
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row.map(|(title,)| title))
+}
+
+/// What the caller's teams give them where they chose nothing themselves (RG-42): the time zone
+/// and the start dashboard of their first team by name that sets one (a start dashboard only
+/// when the caller may open it).
+pub(crate) async fn member_defaults(
+    conn: &mut sqlx::AnyConnection,
+    ctx: &OrgCtx,
+) -> ApiResult<(Option<String>, Option<TeamStart>)> {
+    let mut teams: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT t.name, t.time_zone, t.start_dashboard_id FROM teams t JOIN team_members m ON m.team_id = t.id \
+         WHERE t.org_id = $1 AND m.user_id = $2 AND (t.time_zone IS NOT NULL OR t.start_dashboard_id IS NOT NULL)",
+    )
+    .bind(&ctx.org_id)
+    .bind(&ctx.user.id)
+    .fetch_all(&mut *conn)
+    .await?;
+    teams.sort_by(|a, b| crate::collation::compare(&a.0, &b.0));
+    let zone = teams.iter().find_map(|(_, zone, _)| zone.clone());
+    let mut start = None;
+    for (_, _, id) in &teams {
+        if let Some(id) = id
+            && let Some(title) = visible_dashboard(conn, ctx, id).await?
+        {
+            start = Some(TeamStart { id: id.clone(), title });
+            break;
+        }
+    }
+    Ok((zone, start))
 }
 
 /// The first team space by name of each team that the caller may open: a top-level restricted
@@ -178,9 +247,12 @@ struct TeamRow {
     name: String,
     member_count: i64,
     created_at: i64,
+    contact_email: Option<String>,
+    start_dashboard_id: Option<String>,
+    time_zone: Option<String>,
 }
 
-const TEAM_COLUMNS: &str = "SELECT t.id, t.name, t.created_at, \
+const TEAM_COLUMNS: &str = "SELECT t.id, t.name, t.created_at, t.contact_email, t.start_dashboard_id, t.time_zone, \
      (SELECT COUNT(*) FROM team_members m WHERE m.team_id = t.id) AS member_count FROM teams t";
 
 async fn team_roles<'c, E>(db: E, team_id: &str) -> ApiResult<Vec<String>>
@@ -220,6 +292,25 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str, with_
     } else {
         None
     };
+    let start_dashboard = match (&row.start_dashboard_id, with_space) {
+        (Some(id), true) => visible_dashboard(conn, ctx, id).await?.map(|title| TeamStart { id: id.clone(), title }),
+        _ => None,
+    };
+    // Those who may change the settings learn that a start dashboard they may not open is set (so
+    // undo leaves it alone); one in the trash or gone counts as none.
+    let edits = ctx.permissions.contains(&Permission::TeamsWrite) || caller_role.as_deref() == Some("maintainer");
+    let start_dashboard_hidden = match (&row.start_dashboard_id, with_space && edits && start_dashboard.is_none()) {
+        (Some(id), true) => {
+            let live: Option<(i64,)> =
+                sqlx::query_as("SELECT 1 FROM dashboards WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL")
+                    .bind(&ctx.org_id)
+                    .bind(id)
+                    .fetch_optional(&mut *conn)
+                    .await?;
+            live.is_some()
+        }
+        _ => false,
+    };
     Ok(Team {
         id: row.id,
         name: row.name,
@@ -231,6 +322,10 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str, with_
         space_folder_id,
         space_dashboards,
         group_members,
+        contact_email: row.contact_email,
+        time_zone: row.time_zone,
+        start_dashboard,
+        start_dashboard_hidden,
     })
 }
 
@@ -278,6 +373,10 @@ async fn list(
             space_folder_id,
             space_dashboards,
             group_members: None,
+            contact_email: row.contact_email,
+            time_zone: row.time_zone,
+            start_dashboard: None,
+            start_dashboard_hidden: false,
         });
     }
     Ok(Json(Page { items, next_cursor: page.next_cursor }))
@@ -328,31 +427,119 @@ async fn get_one(
     Ok(Json(load(&mut *state.db.acquire().await?, &ctx, &team_id, true).await?))
 }
 
-async fn rename(
+/// `PATCH`: each field absent keeps it, `null` clears it (not the name), a value sets it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TeamPatch {
+    name: Option<String>,
+    #[serde(default, deserialize_with = "super::folders::double_option")]
+    contact_email: Option<Option<String>>,
+    #[serde(default, deserialize_with = "super::folders::double_option")]
+    start_dashboard_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "super::folders::double_option")]
+    time_zone: Option<Option<String>>,
+}
+
+/// Renames a team and changes its settings (RG-42): the contact address, and the start dashboard
+/// and time zone for members without their own. Team-Admins may, like renaming.
+async fn update(
     State(state): State<AppState>,
     Extension(ctx): Extension<OrgCtx>,
     Extension(info): Extension<RequestInfo>,
     Path((_, team_id)): Path<(String, String)>,
-    JsonBody(req): JsonBody<NameRequest>,
+    JsonBody(req): JsonBody<TeamPatch>,
 ) -> ApiResult<Json<Team>> {
-    let name = super::clean_name(&req.name, "name").map_err(|e| e.with_field("name"))?;
+    let name = match &req.name {
+        Some(raw) => Some(super::clean_name(raw, "name").map_err(|e| e.with_field("name"))?),
+        None => None,
+    };
+    let contact_email = match &req.contact_email {
+        Some(Some(raw)) if !raw.trim().is_empty() => {
+            let email = raw.trim();
+            if !crate::mail::settings::is_address(email) {
+                return Err(ApiError::validation("not a valid address")
+                    .with_field("contactEmail")
+                    .because("teams.contact_email_invalid"));
+            }
+            Some(Some(email.to_string()))
+        }
+        Some(_) => Some(None),
+        None => None,
+    };
+    let time_zone = match &req.time_zone {
+        Some(Some(zone)) if !zone.trim().is_empty() => {
+            let zone = zone.trim();
+            // A zone the server knows: a team's zone also shapes server-side work (reports, steps).
+            if zone.parse::<chrono_tz::Tz>().is_err() {
+                return Err(ApiError::validation("not a time zone")
+                    .with_field("timeZone")
+                    .because("teams.time_zone_invalid"));
+            }
+            Some(Some(zone.to_string()))
+        }
+        Some(_) => Some(None),
+        None => None,
+    };
+    if name.is_none() && contact_email.is_none() && time_zone.is_none() && req.start_dashboard_id.is_none() {
+        return Err(ApiError::validation("nothing to change"));
+    }
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
     ensure_team_admin(&mut tx, &ctx, &team_id, Permission::TeamsWrite).await?;
-    let done = sqlx::query("UPDATE teams SET name = $1, name_key = $2 WHERE org_id = $3 AND id = $4")
-        .bind(&name)
-        .bind(name.to_lowercase())
+    let exists: Option<(String,)> = sqlx::query_as("SELECT id FROM teams WHERE org_id = $1 AND id = $2")
         .bind(&ctx.org_id)
         .bind(&team_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| if is_unique_violation(&e) { duplicate_name() } else { e.into() })?;
-    if done.rows_affected() == 0 {
+        .fetch_optional(&mut *tx)
+        .await?;
+    if exists.is_none() {
         return Err(ApiError::not_found());
     }
+    // A start dashboard is one the caller may open, in this organization and not in the trash.
+    let start = match &req.start_dashboard_id {
+        Some(Some(id)) => {
+            if visible_dashboard(&mut tx, &ctx, id).await?.is_none() {
+                return Err(ApiError::validation("no dashboard you may open")
+                    .with_field("startDashboardId")
+                    .because("teams.start_dashboard_unknown"));
+            }
+            Some(Some(id.clone()))
+        }
+        Some(None) => Some(None),
+        None => None,
+    };
+    let mut fields: Vec<&str> = Vec::new();
+    if let Some(name) = &name {
+        sqlx::query("UPDATE teams SET name = $1, name_key = $2 WHERE org_id = $3 AND id = $4")
+            .bind(name)
+            .bind(name.to_lowercase())
+            .bind(&ctx.org_id)
+            .bind(&team_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| if is_unique_violation(&e) { duplicate_name() } else { e.into() })?;
+        fields.push("name");
+    }
+    for (column, field, value) in [
+        ("contact_email", "contactEmail", &contact_email),
+        ("start_dashboard_id", "startDashboardId", &start),
+        ("time_zone", "timeZone", &time_zone),
+    ] {
+        if let Some(value) = value {
+            // The column name comes from the list above, never from the request.
+            sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE teams SET {column} = $1 WHERE org_id = $2 AND id = $3")))
+                .bind(value.as_deref())
+                .bind(&ctx.org_id)
+                .bind(&team_id)
+                .execute(&mut *tx)
+                .await?;
+            fields.push(field);
+        }
+    }
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: state.clock.now_ms() };
-    let summary = json!({ "teamId": team_id, "fields": ["name"] });
-    audit(&mut tx, &actor, Some(&ctx.org_id), "team.renamed", ("team", &team_id), summary).await?;
+    // The summary names the fields, never the address.
+    let summary = json!({ "teamId": team_id, "fields": fields });
+    let action = if fields == ["name"] { "team.renamed" } else { "team.settings_changed" };
+    audit(&mut tx, &actor, Some(&ctx.org_id), action, ("team", &team_id), summary).await?;
     let team = load(&mut tx, &ctx, &team_id, true).await?;
     crate::db::commit(tx).await?;
     Ok(Json(team))

@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useId, useRef, useState } from "react";
+import { meQuery } from "../../../api/auth";
 import { isApiError } from "../../../api/client";
+import { orgQuery } from "../../../api/orgs";
 import { trimWhitespace } from "../../../auth/validation";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
@@ -37,10 +39,10 @@ import { usePagedList } from "../components/lists";
 import { Notice, useNotice } from "../components/Notice";
 import { useRowKeys } from "../components/rows";
 import { LoadState, Section } from "../components/Section";
-import { ADD_MEMBER_ERRORS, errorText, MEMBER_ERRORS } from "../errors";
+import { errorText } from "../errors";
+import { ADD_MEMBER_ERRORS, MEMBER_ERRORS } from "../errorTexts";
 import { type IssuedInvitation, invitationKeys, sendPasswordLink } from "../invitationsApi";
 import { allowedWhen, useAdminAccess } from "../sections";
-import { ssoReason } from "../sso/texts";
 import { InviteDialog, LinksDialog, PendingInvitations } from "./Invitations";
 import { groupsText, holdsRole, RoleSelect, useRoles } from "./shared";
 
@@ -52,13 +54,10 @@ const REQUESTS = pieceSource<{ orgId: string }>(() =>
 );
 
 /**
- * Why a change of a member failed. An "IdP decides" group mapping holds the role
- * (`sso.role_managed`); the other conflicts are the last owner.
+ * Why a change of a member failed: the last owner, an "IdP decides" group mapping that holds the
+ * role, or what the caller does not hold, each by the server's reason (`MEMBER_ERRORS`).
  */
 function memberErrorText(t: Translate, error: unknown): string {
-  if (ssoReason(error)?.reason === "sso.role_managed") {
-    return t("admin.members.idpManagedError");
-  }
   return errorText(t, error, MEMBER_ERRORS);
 }
 
@@ -102,6 +101,8 @@ export function MembersPage() {
   const access = useAdminAccess();
   const orgId = access.orgId ?? "";
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const navigate = useNavigate();
   const canRead = access.has("users:read");
   // Adding, changing and removing members all need users:write (docs/api/access.md, Members).
   const canWrite = access.has("users:write");
@@ -116,6 +117,8 @@ export function MembersPage() {
   const notice = useNotice();
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Member | null>(null);
+  // Changing one's own role asks first: it may take this page away (RG-23).
+  const [ownRole, setOwnRole] = useState<{ member: Member; role: string } | null>(null);
   // The invitation dialog, filled in when "Add member" hands a person with an account over.
   const [inviting, setInviting] = useState<{ email: string; role: string } | null>(null);
   const [links, setLinks] = useState<IssuedInvitation[] | null>(null);
@@ -134,13 +137,32 @@ export function MembersPage() {
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: adminKeys.org(orgId) });
 
+  /**
+   * After a change to one's own membership: the shell's organizations and role are read again,
+   * and the page is left when it is no longer open to the caller (RG-23).
+   */
+  const afterOwnChange = async (removed: boolean) => {
+    await queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
+    await router.invalidate();
+    const permissions = removed
+      ? []
+      : ((await queryClient.fetchQuery(orgQuery(orgId)).catch(() => undefined))?.permissions ?? []);
+    if (!permissions.includes("users:read")) {
+      await navigate({ to: "/" });
+    }
+  };
+
   // Members carry no version, so undo restores the previous role as it was when changed here; a
   // change someone else made in between is overwritten. The server still checks the guards.
   const changeRole = useMutation({
     mutationFn: (input: { member: Member; role: string; undo: boolean }) =>
       changeMemberRole(orgId, input.member.userId, input.role),
     onSuccess: async (changed, { member, undo }) => {
+      setOwnRole(null);
       await refresh();
+      if (member.userId === me.id) {
+        await afterOwnChange(false);
+      }
       const name = roleLabel(t, changed.role, roles.data);
       notice.show(
         undo
@@ -185,6 +207,10 @@ export function MembersPage() {
     mutationFn: (member: Member) => removeMember(orgId, member.userId),
     onSuccess: async (_, member) => {
       setRemoving(null);
+      if (member.userId === me.id) {
+        await afterOwnChange(true);
+        return;
+      }
       await refresh();
       notice.show({ message: t("admin.members.removed", { name: member.name }) });
     },
@@ -256,10 +282,13 @@ export function MembersPage() {
             <tbody {...keys.listProps}>
               {members.map((member, index) => {
                 // Nobody changes or removes someone whose role holds more than they do, nor a
-                // role an "IdP decides" group mapping sets.
+                // role an "IdP decides" group mapping sets. The server says per row what its guards
+                // allow (RG-18); an older answer without it falls back to the role alone.
                 const managed = member.idpManaged === true;
                 const canChange =
-                  canWrite && !managed && holdsRole(access, member.role, roles.data);
+                  member.canChange ??
+                  (canWrite && !managed && holdsRole(access, member.role, roles.data));
+                const canRemove = member.canRemove ?? canChange;
                 const canReset =
                   canChange &&
                   member.userId !== me.id &&
@@ -278,6 +307,11 @@ export function MembersPage() {
                             {member.userId === me.id ? (
                               <Badge>{t("admin.members.you")}</Badge>
                             ) : null}
+                            {member.serverAdmin === true ? (
+                              <Badge title={t("admin.members.serverAdminHint")}>
+                                {t("admin.members.serverAdmin")}
+                              </Badge>
+                            ) : null}
                           </span>
                           <CutText className="admin-table__mono truncate" text={member.email} />
                         </div>
@@ -292,7 +326,11 @@ export function MembersPage() {
                             roles={roles.data}
                             access={access}
                             pending={changeRole.isPending}
-                            onChange={(role) => changeRole.mutate({ member, role, undo: false })}
+                            onChange={(role) =>
+                              member.userId === me.id
+                                ? setOwnRole({ member, role })
+                                : changeRole.mutate({ member, role, undo: false })
+                            }
                           />
                         ) : (
                           <span
@@ -344,17 +382,21 @@ export function MembersPage() {
                           )}
                     </td>
                     <td className="admin-table__actions">
-                      {canChange ? (
+                      {canChange || canRemove ? (
                         <ToolbarMenu
                           label={t("admin.members.moreFor", { name: member.name })}
                           icon="more"
                           entries={[
-                            {
-                              key: "password-link",
-                              label: t("admin.members.passwordLink"),
-                              disabled: passwordLink.isPending,
-                              onSelect: () => passwordLink.mutate(member),
-                            },
+                            ...(canChange
+                              ? [
+                                  {
+                                    key: "password-link",
+                                    label: t("admin.members.passwordLink"),
+                                    disabled: passwordLink.isPending,
+                                    onSelect: () => passwordLink.mutate(member),
+                                  },
+                                ]
+                              : []),
                             ...(canReset
                               ? [
                                   {
@@ -365,16 +407,22 @@ export function MembersPage() {
                                   },
                                 ]
                               : []),
-                            { kind: "separator" as const, key: "sep" },
-                            {
-                              key: "remove",
-                              label: t("admin.common.removeAsk"),
-                              danger: true,
-                              onSelect: () => {
-                                remove.reset();
-                                setRemoving(member);
-                              },
-                            },
+                            ...(canRemove
+                              ? [
+                                  ...(canChange
+                                    ? [{ kind: "separator" as const, key: "sep" }]
+                                    : []),
+                                  {
+                                    key: "remove",
+                                    label: t("admin.common.removeAsk"),
+                                    danger: true,
+                                    onSelect: () => {
+                                      remove.reset();
+                                      setRemoving(member);
+                                    },
+                                  },
+                                ]
+                              : []),
                           ]}
                         />
                       ) : null}
@@ -513,12 +561,31 @@ export function MembersPage() {
           }
         }}
       >
-        {(removing?.groups ?? []).length > 0
-          ? t("admin.members.removeTextGroups", {
-              name: removing?.name ?? "",
-              groups: groupsText(t, removing?.groups ?? []),
-            })
-          : t("admin.members.removeText", { name: removing?.name ?? "" })}
+        {removing?.userId === me.id
+          ? t("admin.members.removeSelfText")
+          : (removing?.groups ?? []).length > 0
+            ? t("admin.members.removeTextGroups", {
+                name: removing?.name ?? "",
+                groups: groupsText(t, removing?.groups ?? []),
+              })
+            : t("admin.members.removeText", { name: removing?.name ?? "" })}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={ownRole !== null}
+        title={t("admin.members.ownRoleTitle")}
+        confirmLabel={t("admin.members.ownRoleConfirm")}
+        busy={changeRole.isPending}
+        error={changeRole.error === null ? null : memberErrorText(t, changeRole.error)}
+        onClose={() => setOwnRole(null)}
+        onConfirm={() => {
+          if (ownRole !== null) {
+            changeRole.mutate({ ...ownRole, undo: false });
+          }
+        }}
+      >
+        {t("admin.members.ownRoleText", {
+          role: ownRole === null ? "" : roleLabel(t, ownRole.role, roles.data),
+        })}
       </ConfirmDialog>
     </Section>
   );

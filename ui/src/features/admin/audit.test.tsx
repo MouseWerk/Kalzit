@@ -51,6 +51,26 @@ describe("audit log", () => {
     expect(await within(events()).findByText("Team created")).toBeTruthy();
   });
 
+  it("narrows the log to what server admins did without membership", async () => {
+    const { user, server } = await openAdmin("/admin/audit", {
+      setup: (admin) => {
+        const first = admin.audit.find((event) => event.orgId === "o1");
+        if (first !== undefined) first.viaServerAdmin = true;
+      },
+    });
+    await screen.findByRole("list", { name: "Events" });
+    const filters = screen.getByRole("search", { name: "Filter the audit log" });
+    await pickOption(
+      user,
+      within(filters).getByLabelText("Done by"),
+      "Server admins without membership",
+    );
+    await waitFor(() => expect(within(events()).getAllByRole("listitem")).toHaveLength(1));
+    expect(auditCalls(server, "/api/orgs/o1/audit").at(-1)).toBe(
+      "/api/orgs/o1/audit?viaServerAdmin=true",
+    );
+  });
+
   it("sends the end of the chosen day as the start of the next one, and checks the order", async () => {
     const { user, server } = await openAdmin("/admin/audit");
     await screen.findByRole("list", { name: "Events" });

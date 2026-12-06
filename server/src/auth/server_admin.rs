@@ -215,7 +215,7 @@ pub struct RecentOrg {
 pub async fn recent_orgs(conn: &mut sqlx::AnyConnection, user_id: &str) -> ApiResult<Vec<RecentOrg>> {
     Ok(sqlx::query_as(
         "SELECT o.id, o.name, v.opened_at FROM server_admin_visits v JOIN orgs o ON o.id = v.org_id \
-         WHERE v.user_id = $1 AND NOT EXISTS \
+         WHERE v.user_id = $1 AND o.deleted_at IS NULL AND NOT EXISTS \
          (SELECT 1 FROM org_members m WHERE m.org_id = v.org_id AND m.user_id = v.user_id) \
          ORDER BY v.opened_at DESC, o.id LIMIT $2",
     )

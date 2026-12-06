@@ -20,6 +20,7 @@ import {
   updateOrgSetting,
   updateServerSetting,
 } from "../admin/api";
+import { OrgLimitsCards } from "../admin/components/OrgLimits";
 import { LoadState } from "../admin/components/Section";
 import { ConflictDialog, useSettingChanges } from "../admin/components/Settings";
 import { SignInSection } from "../admin/sso/SignInSection";
@@ -59,6 +60,11 @@ const REGISTRATION_SECTION = pieceSource<NoProps>(() =>
   loadArea("serverAdmin")
     .then(() => import("./RegistrationSection"))
     .then((m) => ({ default: m.RegistrationSection })),
+);
+const ACCOUNT_RULES_SECTION = pieceSource<NoProps>(() =>
+  loadArea("serverAdmin")
+    .then(() => import("./AccountRulesSection"))
+    .then((m) => ({ default: m.AccountRulesSection })),
 );
 const MAP_SECTION = pieceSource<NoProps>(() =>
   loadArea("map")
@@ -188,6 +194,21 @@ const MY_SHARES = pieceSource<Record<never, never>>(() =>
     .then((module) => ({ default: module.MySharesSection })),
 );
 
+/** The organization's quotas and, for its owners, its deletion (board Access084). */
+function OrgLimitsSection() {
+  const access = useSettingsAccess();
+  if (access.orgId === undefined) {
+    return null;
+  }
+  return (
+    <OrgLimitsCards
+      orgId={access.orgId}
+      canRead={access.permissions.has("settings:read")}
+      canDelete={access.permissions.has("org:delete")}
+    />
+  );
+}
+
 function SectionBody({ section }: { section: SectionDef }) {
   const { me } = appRoute.useRouteContext();
   switch (section.kind) {
@@ -195,7 +216,14 @@ function SectionBody({ section }: { section: SectionDef }) {
       return <ServerSettings section={section} />;
     case "settings":
       return section.group === "org" ? (
-        <OrgSettings section={section} />
+        section.id === "organization" ? (
+          <>
+            <OrgSettings section={section} />
+            <OrgLimitsSection />
+          </>
+        ) : (
+          <OrgSettings section={section} />
+        )
       ) : section.id === "datasources" ? (
         <>
           <ServerSettings section={section} />
@@ -236,6 +264,8 @@ function SectionBody({ section }: { section: SectionDef }) {
       return <LazySection source={CORS_SECTION} />;
     case "registration":
       return <LazySection source={REGISTRATION_SECTION} />;
+    case "accountRules":
+      return <LazySection source={ACCOUNT_RULES_SECTION} />;
     case "backups":
       return <LazySection source={BACKUPS_SECTION} />;
     case "map":

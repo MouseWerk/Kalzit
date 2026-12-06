@@ -1768,6 +1768,14 @@ mod tests {
         };
         out.push_str(&union("ErrorCode", crate::error::ERROR_CODES.to_vec()));
         out.push_str(&union("Permission", crate::authz::Permission::ALL.iter().map(|p| p.as_str()).collect()));
+        // The permissions of each built-in role, which the UI pins for callers who may not read the
+        // roles list; a contract test there compares its table with these (RG-21).
+        for role in crate::authz::BuiltinRole::ALL {
+            let name = role.as_str();
+            let type_name = format!("BuiltIn{}{}Permission", name[..1].to_uppercase(), &name[1..]);
+            let held = role.permissions();
+            out.push_str(&union(&type_name, held.iter().map(|p| p.as_str()).collect()));
+        }
         // The UI keeps a label and description per setting in its catalogs (tested there).
         // A key in both scopes (an organization's appearance override) is listed once.
         let mut keys: Vec<&str> = Vec::new();

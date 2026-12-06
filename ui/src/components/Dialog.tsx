@@ -239,6 +239,8 @@ export interface ConfirmDialogProps {
   cancelLabel?: string | undefined;
   /** A third way, after the confirmation: the constructive one ("Save"), as the main button. */
   primary?: { label: string; onClick: () => void } | undefined;
+  /** The confirmation cannot be given yet (`error` says why): it answers no clicks. */
+  confirmBlocked?: boolean;
 }
 
 /**
@@ -258,6 +260,7 @@ export function ConfirmDialog({
   backGuard = true,
   cancelLabel,
   primary,
+  confirmBlocked = false,
 }: ConfirmDialogProps) {
   const { t } = useI18n();
   const textId = useId();
@@ -276,7 +279,16 @@ export function ConfirmDialog({
             {cancelLabel ?? t("common.dialog.cancel")}
           </Button>
           {/* While busy the button answers no click (the kit's loading state). */}
-          <Button variant="danger" loading={busy} onClick={onConfirm}>
+          <Button
+            variant="danger"
+            loading={busy}
+            aria-disabled={confirmBlocked || undefined}
+            onClick={() => {
+              if (!confirmBlocked) {
+                onConfirm();
+              }
+            }}
+          >
             {confirmLabel}
           </Button>
           {primary === undefined ? null : (

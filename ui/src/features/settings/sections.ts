@@ -17,6 +17,8 @@ export type SectionKind =
   /** Verwaltung > CORS, Registrierung and Sicherungen (board Settings075.dc.html). */
   | "cors"
   | "registration"
+  /** Verwaltung > Regeln für Konten (board Access084, "Mehr Einstellungen"). */
+  | "accountRules"
   | "backups"
   /** Verwaltung > Karte: the source of the map images (`MapSection`, board Graph081, frame 17). */
   | "map"
@@ -436,6 +438,36 @@ export const SECTIONS: readonly SectionDef[] = [
       "usage.enabled",
       "usage.retention_days",
       "paths.plugins_dir",
+    ],
+    visible: serverAdmin,
+  },
+  {
+    // Where new accounts join, who creates organizations and how long deleted ones rest (board
+    // Access084, "Mehr Einstellungen"; docs/api/access.md, "Rules for new accounts").
+    id: "accountRules",
+    group: "server",
+    kind: "accountRules",
+    label: "settings.section.accountRules.label",
+    lead: "settings.section.accountRules.lead",
+    keywords: "settings.section.accountRules.keywords",
+    keys: ["accounts.default_org", "accounts.default_role", "orgs.trash_retention_days"],
+    visible: serverAdmin,
+  },
+  {
+    // The quotas every organization has unless a server admin sets its own (board Access084,
+    // frame 16; docs/api/access.md, "Quotas").
+    id: "quotas",
+    group: "server",
+    kind: "settings",
+    label: "settings.section.quotas.label",
+    lead: "settings.section.quotas.lead",
+    keywords: "settings.section.quotas.keywords",
+    keys: [
+      "quotas.members",
+      "quotas.dashboards",
+      "quotas.datasources",
+      "quotas.service_accounts",
+      "quotas.tokens",
     ],
     visible: serverAdmin,
   },

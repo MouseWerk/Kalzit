@@ -25,6 +25,11 @@ interface WireMember {
   idpManaged?: boolean;
   /** The names of the member's teams. */
   teams?: string[];
+  /** A server admin, who keeps full access anyway. */
+  serverAdmin?: boolean;
+  /** What the caller may do with the member, by the server's guards (lists). */
+  canChange?: boolean;
+  canRemove?: boolean;
 }
 
 interface WireTeamMember {
@@ -49,6 +54,10 @@ interface WireTeam {
   spaceFolderId?: string | null;
   spaceDashboards?: number | null;
   groupMembers?: number;
+  contactEmail?: string | null;
+  timeZone?: string | null;
+  startDashboard?: { id: string; title: string } | null;
+  startDashboardHidden?: boolean;
 }
 
 interface WireRole {
@@ -98,6 +107,8 @@ interface WireAuditEvent {
   createdAt: number;
   /** The resource's current name, as the list (not the export) sends it. */
   resourceName?: string;
+  /** Done through server-admin reach, without a membership. */
+  viaServerAdmin?: boolean;
 }
 
 interface WireAdminUser {
@@ -114,6 +125,113 @@ interface WireAdminOrg {
   name: string;
   memberCount: number;
   createdAt: number;
+  ownerCount?: number;
+  dashboards?: number;
+  datasources?: number;
+  lastActiveAt?: number | null;
+  deletedAt?: number | null;
+  purgeAt?: number | null;
+  memberLimit?: number | null;
+  yourRole?: string | null;
+}
+
+type WireQuota = {
+  kind: string;
+  serverDefault: number | null;
+  serverMax: number | null;
+  orgMax: number | null;
+  limit: number | null;
+  used: number;
+};
+
+const QUOTA_KINDS = ["members", "dashboards", "datasources", "serviceAccounts", "tokens"];
+
+/** An organization as the server sends it: the fields a test leaves out at their defaults. */
+function wireOrg(org: WireAdminOrg) {
+  return {
+    ownerCount: 1,
+    dashboards: 0,
+    datasources: 0,
+    lastActiveAt: null,
+    deletedAt: null,
+    purgeAt: null,
+    memberLimit: null,
+    yourRole: null,
+    ...org,
+  };
+}
+
+/** The quotas of `orgId` in the fake: what is stored, the limit the smaller one. */
+function quotasOf(state: FakeAdminState, orgId: string): WireQuota[] {
+  return QUOTA_KINDS.map((kind) => {
+    const stored = state.quotas[`${orgId}:${kind}`] ?? { serverMax: null, orgMax: null };
+    const ceiling = stored.serverMax === 0 ? null : stored.serverMax;
+    const limit =
+      ceiling === null
+        ? stored.orgMax
+        : stored.orgMax === null
+          ? ceiling
+          : Math.min(ceiling, stored.orgMax);
+    return {
+      kind,
+      serverDefault: null,
+      ...stored,
+      limit,
+      used: kind === "members" ? state.members.length : 0,
+    };
+  });
+}
+
+/** Sets quotas from a request body; `scope` says whose limit. */
+function setQuotas(state: FakeAdminState, orgId: string, input: unknown, scope: "server" | "org") {
+  const fields = body(input, ["quotas"]);
+  const changes = Array.isArray(fields.quotas) ? fields.quotas : [];
+  for (const change of changes as { kind: string; max: number | null }[]) {
+    if (!QUOTA_KINDS.includes(change.kind)) {
+      refuse("validation", "quotas");
+    }
+    const key = `${orgId}:${change.kind}`;
+    const stored = state.quotas[key] ?? { serverMax: null, orgMax: null };
+    if (scope === "server") {
+      stored.serverMax = change.max;
+    } else {
+      const ceiling = stored.serverMax === 0 ? null : stored.serverMax;
+      if (change.max !== null && ceiling !== null && change.max > ceiling) {
+        refuse("validation", change.kind, {
+          reason: "orgs.quota_above_server",
+          params: { limit: String(ceiling) },
+        });
+      }
+      stored.orgMax = change.max;
+    }
+    state.quotas[key] = stored;
+  }
+  return json(200, { quotas: quotasOf(state, orgId) });
+}
+
+/** What deleting `org` takes, as the server counts it. */
+function deletionOf(
+  state: FakeAdminState,
+  org: { name: string },
+  confirmWith: FakeAdminState["deleteConfirm"] | "serverAdmin",
+) {
+  return {
+    confirmWith,
+    signedInAgain: state.signedInAgain,
+    name: org.name,
+    dashboards: 3,
+    datasources: 1,
+    alertRules: 0,
+    reports: 0,
+    teams: state.teams.length,
+    serviceAccounts: 0,
+    tokens: 0,
+    publicLinks: 0,
+    members: state.members.length,
+    membersOnlyHere: 1,
+    lastOrganization: state.orgs.length <= 1,
+    trashDays: 30,
+  };
 }
 
 interface WireSession {
@@ -127,6 +245,10 @@ interface WireSession {
 type WireExplainSource = Record<string, unknown> & { kind: string };
 
 export interface FakeAdminState {
+  /** Accounts made in the server administration that joined an organization at once. */
+  createdJoins: { userId: string; orgId: string; role: string }[];
+  /** The rule for new accounts names an organization that is full: creates without a pick skip it. */
+  fullRuleOrg?: { orgId: string; orgName: string } | undefined;
   /** What the signed-in member holds in the organization; every permission by default. */
   callerPermissions: Set<string>;
   /** Whether the caller manages access to every resource (from a role or an admin grant). */
@@ -146,6 +268,14 @@ export interface FakeAdminState {
   /** Owners and admins without a provider sign-in into the organization (`/sign-in/password-only`). */
   passwordOnly: { userId: string; name: string; email: string; role: string }[];
   orgs: WireAdminOrg[];
+  /** Quotas by `orgId:kind`: what a server admin set and what the organization lowered. */
+  quotas: Record<string, { serverMax: number | null; orgMax: number | null }>;
+  /** Organizations their owners deleted (`DELETE /api/orgs/{orgId}`). */
+  deletedOrgs: string[];
+  /** How the signed-in owner confirms deleting their organization (`confirmWith`). */
+  deleteConfirm: "secondFactor" | "password" | "provider";
+  /** For `provider`: the session signed in at the provider again just now. */
+  signedInAgain: boolean;
   serverSettings: WireSetting[];
   sessions: WireSession[];
   password: string;
@@ -283,6 +413,7 @@ function initialState(server: FakeServer): FakeAdminState {
   const me = server.state.user;
   const orgId = me.orgs[0]?.id ?? null;
   return {
+    createdJoins: [],
     callerPermissions: new Set(ALL_PERMISSIONS),
     managesResources: true,
     endedSessions: new Set(),
@@ -432,6 +563,10 @@ function initialState(server: FakeServer): FakeAdminState {
       },
     ],
     orgs: me.orgs.map((org) => ({ id: org.id, name: org.name, memberCount: 3, createdAt: T0 })),
+    quotas: {},
+    deletedOrgs: [],
+    deleteConfirm: "password",
+    signedInAgain: false,
     removed: [],
     teamKept: [],
     providers: [{ id: "p1", name: "Entra ID", allowed: true }],
@@ -554,9 +689,13 @@ function json(status: number, body: unknown): Response {
 
 function error(status: number, code: string, field?: string, extra: object = {}): Response {
   const message = `server message for ${code}`;
+  // A reason and its params belong to the error itself, like on the server; the rest (for
+  // example the current version of a conflict) sits next to it.
+  const { reason, params, ...rest } = extra as { reason?: string; params?: object };
+  const detail = reason === undefined ? {} : params === undefined ? { reason } : { reason, params };
   return json(status, {
-    error: field === undefined ? { code, message } : { code, message, field },
-    ...extra,
+    error: field === undefined ? { code, message, ...detail } : { code, message, field, ...detail },
+    ...rest,
   });
 }
 
@@ -680,6 +819,19 @@ function name(value: unknown, field = "name"): string {
  * Answers an administration route, or undefined when the path is not one of them. Registered in
  * test/fakeServer.ts before its final not_found.
  */
+/** The parts of an organization whose changes change rights, as the server marks them. */
+const RIGHTS_PARTS = new Set(["members", "teams", "roles", "grants"]);
+
+/** A successful change of rights carries `Kalzit-Rights-Changed`, as on the server. */
+function rightsChanged(answer: Response): Response {
+  if (!answer.ok) {
+    return answer;
+  }
+  const headers = new Headers(answer.headers);
+  headers.set("Kalzit-Rights-Changed", "1");
+  return new Response(answer.body, { status: answer.status, headers });
+}
+
 export function handleAdminRoute(
   server: FakeServer,
   rawPath: string,
@@ -688,7 +840,9 @@ export function handleAdminRoute(
 ): Response | undefined {
   const url = new URL(rawPath, "http://kalzit.test");
   const path = url.pathname;
-  const isOrg = path.startsWith("/api/orgs/") && path.split("/").length > 4;
+  // The organization's own deletion (`DELETE /api/orgs/{orgId}`) has no part after the id.
+  const isOrg =
+    path.startsWith("/api/orgs/") && (path.split("/").length > 4 || method === "DELETE");
   const isAdmin = path.startsWith("/api/admin/");
   const isMe = path.startsWith("/api/me") && !(path === "/api/me" && method === "GET");
   if (!isOrg && !isAdmin && !isMe) {
@@ -712,7 +866,8 @@ export function handleAdminRoute(
     if (!server.state.user.orgs.some((org) => org.id === orgId)) {
       return error(404, "not_found");
     }
-    return handleOrg(server, state, orgId, rest, method, input, url.searchParams);
+    const answer = handleOrg(server, state, orgId, rest, method, input, url.searchParams);
+    return method !== "GET" && RIGHTS_PARTS.has(rest[0] ?? "") ? rightsChanged(answer) : answer;
   } catch (caught) {
     if (caught instanceof Refusal) {
       return error(STATUS[caught.code] ?? 500, caught.code, caught.field, caught.extra);
@@ -803,6 +958,40 @@ function handleOrg(
 ): Response {
   const [area, id, sub, subId] = rest;
 
+  if (area === "quotas" && id === undefined && method === "GET") {
+    return json(200, { quotas: quotasOf(state, orgId) });
+  }
+  if (area === "quotas" && id === undefined && method === "PUT") {
+    return setQuotas(state, orgId, input, "org");
+  }
+  if (area === undefined && method === "DELETE") {
+    const org = server.state.user.orgs.find((candidate) => candidate.id === orgId);
+    const typed = String(body(input, ["name"], ["password"]).name)
+      .trim()
+      .toLowerCase();
+    if (typed !== (org?.name ?? "").trim().toLowerCase()) {
+      refuse("validation", "name", { reason: "orgs.name_mismatch" });
+    }
+    if (state.deleteConfirm === "provider" && !state.signedInAgain) {
+      refuse("confirmation_required");
+    }
+    if (state.deleteConfirm === "password") {
+      const given = body(input, ["name"], ["password"]).password;
+      if (given === undefined) {
+        refuse("validation", "password", { reason: "orgs.password_required" });
+      }
+      if (given !== TEST_PASSWORD) {
+        refuse("validation", "password");
+      }
+    }
+    state.deletedOrgs.push(orgId);
+    return noContent();
+  }
+  if (area === "deletion" && id === undefined && method === "GET") {
+    const org = server.state.user.orgs.find((candidate) => candidate.id === orgId);
+    return json(200, deletionOf(state, { name: org?.name ?? "" }, state.deleteConfirm));
+  }
+
   if (area === "admin" && id === "summary" && method === "GET") {
     // As the server: a number only where the caller may open its section.
     const may = (permission: string) => state.callerPermissions.has(permission);
@@ -855,7 +1044,7 @@ function handleOrg(
     return teams(server, state, id, sub, subId, method, input, search);
   }
   if (area === "roles") {
-    return roles(state, id, method, input, search);
+    return roles(state, id, sub, method, input, search);
   }
   if (area === "grants") {
     return grants(state, id, method, input, search);
@@ -870,7 +1059,24 @@ function handleOrg(
       refuse("validation", "resourceType");
     }
     const sources = state.callerPermissions.has(permission) ? state.explain : [];
-    return json(200, { permission, allowed: sources.length > 0, sources });
+    if (sources.length > 0) {
+      return json(200, { permission, allowed: true, sources });
+    }
+    // "Why not": the roles that give it, built-in ones strongest first, then custom ones.
+    // Custom roles by name only for those who read roles; the others get a count.
+    const giving = state.roles.filter((role) => role.permissions.includes(permission));
+    const named = state.callerPermissions.has("roles:read");
+    const givenBy = giving
+      .filter((role) => named || role.builtin)
+      .map((role) => ({ role: role.id, roleName: role.name }));
+    const custom = giving.filter((role) => !role.builtin).length;
+    return json(200, {
+      permission,
+      allowed: false,
+      sources,
+      givenBy,
+      ...(named ? {} : { customRolesGiving: custom }),
+    });
   }
   if (area === "sign-in" && id === "password-only" && method === "GET") {
     needs(state, "settings:write");
@@ -923,7 +1129,7 @@ function members(
       refuse("validation", "role");
     }
     if (user !== undefined && state.members.some((member) => member.userId === user.id)) {
-      refuse("conflict", "email");
+      refuse("conflict", "email", { reason: "members.already_member" });
     }
     // No account answers as one that cannot be added directly: the answer does not tell which
     // addresses have an account.
@@ -967,14 +1173,14 @@ function members(
     }
     holds(state, permissions);
     if (lastOwner && fields.role !== "owner") {
-      refuse("conflict");
+      refuse("conflict", undefined, { reason: "members.last_owner" });
     }
     member.role = String(fields.role);
     return json(200, member);
   }
   if (method === "DELETE") {
     if (lastOwner) {
-      refuse("conflict");
+      refuse("conflict", undefined, { reason: "members.last_owner" });
     }
     state.members = state.members.filter((candidate) => candidate !== member);
     return noContent();
@@ -1051,15 +1257,34 @@ function teams(
       if (!teamAdmin) {
         needs(state, "teams:write");
       }
-      const teamName = name(body(input, ["name"]).name);
-      if (
-        state.teams.some(
-          (other) => other !== team && other.name.toLowerCase() === teamName.toLowerCase(),
-        )
-      ) {
-        refuse("conflict", "name");
+      // The name and the settings (RG-42): absent keeps, null clears.
+      const patch = body(input, [], ["name", "contactEmail", "startDashboardId", "timeZone"]);
+      if (patch.name !== undefined) {
+        const teamName = name(patch.name);
+        if (
+          state.teams.some(
+            (other) => other !== team && other.name.toLowerCase() === teamName.toLowerCase(),
+          )
+        ) {
+          refuse("conflict", "name");
+        }
+        team.name = teamName;
       }
-      team.name = teamName;
+      if (patch.contactEmail !== undefined) {
+        const email = typeof patch.contactEmail === "string" ? patch.contactEmail.trim() : "";
+        if (email !== "" && !email.includes("@")) {
+          refuse("validation", "contactEmail", { reason: "teams.contact_email_invalid" });
+        }
+        team.contactEmail = email === "" ? null : email;
+      }
+      if (patch.timeZone !== undefined) {
+        team.timeZone = typeof patch.timeZone === "string" ? patch.timeZone : null;
+      }
+      if (patch.startDashboardId !== undefined) {
+        const id = patch.startDashboardId;
+        team.startDashboard = typeof id === "string" ? { id, title: id } : null;
+        delete team.startDashboardHidden;
+      }
       return json(200, teamView(team, caller));
     }
     needs(state, "teams:write");
@@ -1274,6 +1499,7 @@ function description(value: unknown): string {
 function roles(
   state: FakeAdminState,
   id: string | undefined,
+  sub: string | undefined,
   method: string,
   input: unknown,
   search: URLSearchParams,
@@ -1305,6 +1531,20 @@ function roles(
   if (role === undefined) {
     refuse("not_found");
   }
+  if (sub === "holders" && method === "GET") {
+    needs(state, "roles:read");
+    const people = state.members.filter((member) => member.role === role.id);
+    return json(200, {
+      memberCount: people.length,
+      members: state.callerPermissions.has("users:read")
+        ? people.map((member) => ({ id: member.userId, name: member.name }))
+        : null,
+      teams: state.teams
+        .filter((team) => team.roles.includes(role.id))
+        .map((team) => ({ id: team.id, name: team.name })),
+      serviceAccounts: [],
+    });
+  }
   if (role.builtin) {
     refuse("forbidden");
   }
@@ -1323,6 +1563,23 @@ function roles(
     return json(200, role);
   }
   if (method === "DELETE") {
+    params(search, ["moveTo"]);
+    const moveTo = search.get("moveTo");
+    if (moveTo !== null) {
+      const target = state.roles.find((candidate) => candidate.id === moveTo);
+      if (target === undefined || target === role) {
+        refuse("validation", "moveTo");
+      }
+      holds(state, target.permissions);
+      for (const member of state.members) {
+        if (member.role === role.id) member.role = target.id;
+      }
+      for (const team of state.teams) {
+        if (team.roles.includes(role.id)) {
+          team.roles = [...new Set(team.roles.map((key) => (key === role.id ? target.id : key)))];
+        }
+      }
+    }
     if (state.members.some((member) => member.role === role.id)) {
       refuse("conflict");
     }
@@ -1602,6 +1859,7 @@ function audit(
     "resourceId",
     "from",
     "to",
+    "viaServerAdmin",
     ...(server ? ["orgId"] : []),
     ...PAGING,
   ]);
@@ -1624,8 +1882,13 @@ function audit(
   const actor = search.get("actor");
   const action = search.get("action");
   const orgId = search.get("orgId");
+  const via = search.get("viaServerAdmin");
+  if (via !== null && via !== "true" && via !== "false") {
+    refuse("validation", "viaServerAdmin");
+  }
   const matching = events.filter(
     (event) =>
+      (via === null || (event.viaServerAdmin === true) === (via === "true")) &&
       (actor === null || event.actorUserId === actor) &&
       (action === null || event.action.startsWith(action)) &&
       (orgId === null || event.orgId === orgId) &&
@@ -1744,7 +2007,16 @@ function handleServerAdmin(
       }
     }
     if (id === undefined && method === "POST") {
-      const fields = body(input, ["name", "email", "password"], ["isServerAdmin"]);
+      const fields = body(input, ["name", "email", "password"], ["isServerAdmin", "orgId", "role"]);
+      if (fields.role !== undefined && fields.orgId === undefined) {
+        refuse("validation", "orgId");
+      }
+      if (fields.orgId !== undefined && !state.orgs.some((org) => org.id === fields.orgId)) {
+        refuse("validation", "orgId");
+      }
+      if (fields.role === "owner") {
+        refuse("validation", "role");
+      }
       const email = String(fields.email).trim().toLowerCase();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
         refuse("validation", "email");
@@ -1764,6 +2036,18 @@ function handleServerAdmin(
         createdAt: T0 + 20 * DAY,
       };
       state.users.push(user);
+      if (fields.orgId !== undefined) {
+        state.createdJoins.push({
+          userId: user.id,
+          orgId: String(fields.orgId),
+          role: String(fields.role ?? "viewer"),
+        });
+      } else if (state.fullRuleOrg !== undefined) {
+        return json(201, {
+          ...user,
+          notJoined: { ...state.fullRuleOrg, reason: "orgs.quota_full" },
+        });
+      }
       return json(201, user);
     }
     const user = state.users.find((candidate) => candidate.id === id);
@@ -1798,11 +2082,31 @@ function handleServerAdmin(
   }
   if (area === "orgs") {
     if (id === undefined && method === "GET") {
-      const needle = (params(search, [...PAGING, "q"]).get("q") ?? "").trim().toLowerCase();
-      const found = state.orgs.filter((org) => org.name.toLowerCase().includes(needle));
+      const query = params(search, [...PAGING, "q", "filter", "sort"]);
+      const needle = (query.get("q") ?? "").trim().toLowerCase();
+      const filter = query.get("filter") ?? "all";
+      const all = state.orgs.map(wireOrg);
+      const found = all
+        .filter((org) => org.name.toLowerCase().includes(needle))
+        .filter((org) =>
+          filter === "trash"
+            ? org.deletedAt !== null
+            : filter === "all"
+              ? true
+              : filter === "mine"
+                ? org.deletedAt === null && org.yourRole !== null
+                : filter === "nearQuota"
+                  ? org.deletedAt === null &&
+                    org.memberLimit !== null &&
+                    org.memberCount * 10 >= org.memberLimit * 9
+                  : org.deletedAt === null,
+        )
+        .sort((a, b) => Number(a.deletedAt !== null) - Number(b.deletedAt !== null));
+      const inTrash = all.filter((org) => org.deletedAt !== null).length;
       return json(200, {
         ...pageBody(found, search, state.pageSize),
-        total: state.orgs.length,
+        total: all.length - inTrash,
+        inTrash,
         matched: found.length,
       });
     }
@@ -1818,9 +2122,37 @@ function handleServerAdmin(
         createdAt: T0 + 20 * DAY,
       };
       state.orgs.push(org);
-      return json(201, org);
+      return json(201, wireOrg(org));
     }
     const org = state.orgs.find((candidate) => candidate.id === id);
+    if (org !== undefined && part === "deletion" && method === "GET") {
+      return json(200, deletionOf(state, org, "serverAdmin"));
+    }
+    if (org !== undefined && part === undefined && method === "DELETE") {
+      const typed = String(body(input, ["name"]).name)
+        .trim()
+        .toLowerCase();
+      if (typed !== org.name.trim().toLowerCase()) {
+        refuse("validation", "name", { reason: "orgs.name_mismatch" });
+      }
+      org.deletedAt = T0 + 40 * DAY;
+      org.purgeAt = T0 + 70 * DAY;
+      return noContent();
+    }
+    if (org !== undefined && part === "restore" && method === "POST") {
+      if ((org.deletedAt ?? null) === null) {
+        refuse("not_found");
+      }
+      org.deletedAt = null;
+      org.purgeAt = null;
+      return json(200, wireOrg(org));
+    }
+    if (org !== undefined && part === "quotas" && method === "GET") {
+      return json(200, { quotas: quotasOf(state, org.id) });
+    }
+    if (org !== undefined && part === "quotas" && method === "PUT") {
+      return setQuotas(state, org.id, input, "server");
+    }
     if (org !== undefined && part === "team-groups" && (method === "GET" || method === "PUT")) {
       if (method === "PUT") {
         const fields = body(input, ["providerIds"]);
@@ -1843,7 +2175,7 @@ function handleServerAdmin(
       return json(200, { localPassword: "inherit", twoFactorRequired: "inherit" });
     }
     org.name = name(body(input, ["name"]).name);
-    return json(200, org);
+    return json(200, wireOrg(org));
   }
   if (area === "settings") {
     if (id === undefined && method === "GET") {

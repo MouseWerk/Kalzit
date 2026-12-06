@@ -8,7 +8,13 @@ import {
 } from "@tanstack/react-query";
 import { type RouterHistory, RouterProvider } from "@tanstack/react-router";
 import { forgetAccountData, meQuery } from "../api/auth";
-import { isApiError, isSessionEnded, setSessionEndHandler } from "../api/client";
+import {
+  isApiError,
+  isSessionEnded,
+  setRightsChangedHandler,
+  setSessionEndHandler,
+} from "../api/client";
+import { ORG_QUERY_KEY } from "../api/orgs";
 import { retryDelayMs, shouldRetryMutation, shouldRetryQuery } from "../api/retry";
 import { safeRedirect } from "../auth/redirect";
 import { type AppRouter, createAppRouter } from "./router";
@@ -90,6 +96,9 @@ export function createApp(options: AppOptions = {}): KalzitApp {
   // When the session ends its reads stop as cancelled, back to where they were, rather than
   // failing with the cancelled request.
   setSessionEndHandler(() => void queryClient.cancelQueries());
+  // After a change of rights the caller's own permissions are read again: buttons follow what the
+  // server allows now, not what it allowed before (RG-22).
+  setRightsChangedHandler(() => void queryClient.invalidateQueries({ queryKey: [ORG_QUERY_KEY] }));
 
   router = createAppRouter(queryClient, options.history);
   return { queryClient, router };

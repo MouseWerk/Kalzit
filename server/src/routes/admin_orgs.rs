@@ -7,7 +7,9 @@ use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::support::{Actor, Paging, QueryParams, audit};
+use std::collections::HashMap;
+
+use super::support::{Actor, QueryParams, audit, decode_cursor, encode_cursor, page_limit};
 use super::table::{RouteDef, route};
 use crate::app::AppState;
 use crate::auth::SessionUser;
@@ -22,6 +24,11 @@ pub fn routes() -> Vec<RouteDef> {
         route(Method::GET, "/admin/orgs", Access::ServerAdmin, list),
         route(Method::POST, "/admin/orgs", Access::ServerAdmin, create),
         route(Method::PATCH, "/admin/orgs/{orgId}", Access::ServerAdmin, rename),
+        route(Method::DELETE, "/admin/orgs/{orgId}", Access::ServerAdmin, delete_org).changes_rights(),
+        route(Method::GET, "/admin/orgs/{orgId}/deletion", Access::ServerAdmin, deletion),
+        route(Method::POST, "/admin/orgs/{orgId}/restore", Access::ServerAdmin, restore).changes_rights(),
+        route(Method::GET, "/admin/orgs/{orgId}/quotas", Access::ServerAdmin, quotas),
+        route(Method::PUT, "/admin/orgs/{orgId}/quotas", Access::ServerAdmin, set_quotas),
         route(Method::PATCH, "/admin/orgs/{orgId}/sign-in-rules", Access::ServerAdmin, reset_sign_in_rules),
         route(Method::GET, "/admin/orgs/{orgId}/team-groups", Access::ServerAdmin, team_groups),
         route(Method::PUT, "/admin/orgs/{orgId}/team-groups", Access::ServerAdmin, set_team_groups).changes_rights(),
@@ -35,11 +42,30 @@ pub struct AdminOrg {
     name: String,
     member_count: i64,
     created_at: i64,
+    owner_count: i64,
+    dashboards: i64,
+    datasources: i64,
+    /// The latest request of any member; `None`: none yet.
+    last_active_at: Option<i64>,
+    /// Set while the organization is in the trash, with when it will be removed for good.
+    deleted_at: Option<i64>,
+    purge_at: Option<i64>,
+    /// The members quota in force; `None`: no limit.
+    #[sqlx(skip)]
+    member_limit: Option<i64>,
+    /// The caller's role here when they are a member; `None`: they reach it as server admin only.
+    #[sqlx(skip)]
+    your_role: Option<String>,
 }
 
-const ORG_COLUMNS: &str = "SELECT o.id, o.name, o.created_at, \
+const ORG_COLUMNS: &str = "SELECT o.id, o.name, o.created_at, o.deleted_at, o.purge_at, \
      (SELECT COUNT(*) FROM org_members m JOIN users u ON u.id = m.user_id \
-      WHERE m.org_id = o.id AND u.service_account = 0) AS member_count FROM orgs o";
+      WHERE m.org_id = o.id AND u.service_account = 0) AS member_count, \
+     (SELECT COUNT(*) FROM org_members m WHERE m.org_id = o.id AND m.role = 'owner') AS owner_count, \
+     (SELECT COUNT(*) FROM dashboards d WHERE d.org_id = o.id AND d.deleted_at IS NULL) AS dashboards, \
+     (SELECT COUNT(*) FROM datasources s WHERE s.org_id = o.id AND s.deleted_at IS NULL) AS datasources, \
+     (SELECT MAX(s.last_seen_at) FROM sessions s JOIN org_members m ON m.user_id = s.user_id \
+      WHERE m.org_id = o.id) AS last_active_at FROM orgs o";
 
 async fn load<'c, E>(db: E, org_id: &str) -> ApiResult<AdminOrg>
 where
@@ -53,51 +79,141 @@ where
         .ok_or_else(ApiError::not_found)
 }
 
-/// `?q=&limit=&cursor=`: a part of the name, and the page.
+/// `load` with the members quota in force and the caller's role.
+async fn load_for(state: &AppState, org_id: &str, caller: &str) -> ApiResult<AdminOrg> {
+    let mut one = vec![load(&state.db, org_id).await?];
+    complete(state, &mut one, caller).await?;
+    Ok(one.remove(0))
+}
+
+/// Fills in the members quota in force and the caller's role for `orgs`.
+async fn complete(state: &AppState, orgs: &mut [AdminOrg], caller: &str) -> ApiResult<()> {
+    use crate::orgs::{Defaults, Quota, limit_of};
+    let defaults = Defaults::load(state).await?;
+    let quotas: Vec<(String, Option<i64>, Option<i64>)> =
+        sqlx::query_as("SELECT org_id, server_max, org_max FROM org_quotas WHERE kind = $1")
+            .bind(Quota::Members.key())
+            .fetch_all(&state.db)
+            .await?;
+    let quotas: HashMap<String, (Option<i64>, Option<i64>)> =
+        quotas.into_iter().map(|(org, server, own)| (org, (server, own))).collect();
+    let roles: Vec<(String, String)> = sqlx::query_as("SELECT org_id, role FROM org_members WHERE user_id = $1")
+        .bind(caller)
+        .fetch_all(&state.db)
+        .await?;
+    let roles: HashMap<String, String> = roles.into_iter().collect();
+    for org in orgs {
+        let (server, own) = quotas.get(&org.id).copied().unwrap_or((None, None));
+        org.member_limit = limit_of(defaults.of(Quota::Members), server, own);
+        org.your_role = roles.get(&org.id).cloned();
+    }
+    Ok(())
+}
+
+/// `?q=&filter=&sort=&limit=&cursor=`: a part of the name, which organizations, the order, and the
+/// page.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ListQuery {
     q: Option<String>,
+    filter: Option<ListFilter>,
+    sort: Option<ListSort>,
     limit: Option<u32>,
     cursor: Option<String>,
 }
 
-/// One page of organizations, with how many there are and how many match the search (all of them
-/// without one), so a search over many organizations can say how many it found.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+enum ListFilter {
+    /// Every organization, those in the trash at the end.
+    #[default]
+    All,
+    /// Not in the trash (where one can switch to).
+    Active,
+    /// Those the caller is a member of.
+    Mine,
+    /// Members at 90 % of the quota or more (board Access084, frame 2).
+    NearQuota,
+    /// In the trash.
+    Trash,
+}
+
+/// The order: newest first (default), by name, or the most first for the counts and the latest
+/// activity.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+enum ListSort {
+    #[default]
+    Created,
+    Name,
+    Members,
+    Dashboards,
+    Datasources,
+    LastActive,
+}
+
+/// Near the quota from 90 % of it.
+fn near_quota(org: &AdminOrg) -> bool {
+    org.member_limit.is_some_and(|limit| org.member_count * 10 >= limit * 9)
+}
+
+/// One page of organizations, with how many there are (not counting the trash), how many rest in
+/// the trash and how many match the search and filter, so a search over many organizations can say
+/// how many it found.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct OrgPage {
     #[serde(flatten)]
     page: Page<AdminOrg>,
     total: i64,
+    in_trash: i64,
     matched: i64,
 }
 
-async fn list(State(state): State<AppState>, QueryParams(q): QueryParams<ListQuery>) -> ApiResult<Json<OrgPage>> {
-    let paging = Paging::new(q.limit, q.cursor.as_deref())?;
-    let pattern =
-        q.q.as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(|s| super::dashboards::like_contains(&s.to_lowercase()));
-    const MATCHES: &str = "(CAST($1 AS TEXT) IS NULL OR LOWER(o.name) LIKE $1 ESCAPE '\\')";
-    let rows: Vec<AdminOrg> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{ORG_COLUMNS} WHERE {MATCHES} AND (o.created_at < $2 OR (o.created_at = $2 AND o.id < $3)) \
-         ORDER BY o.created_at DESC, o.id DESC LIMIT $4"
-    )))
-    .bind(pattern.clone())
-    .bind(paging.before_time())
-    .bind(paging.before_id())
-    .bind(paging.fetch_limit())
-    .fetch_all(&state.db)
-    .await?;
-    let (total, matched): (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT COUNT(*), COALESCE(SUM(CASE WHEN {MATCHES} THEN 1 ELSE 0 END), 0) FROM orgs o"
-    )))
-    .bind(pattern)
-    .fetch_one(&state.db)
-    .await?;
-    Ok(Json(OrgPage { page: paging.page(rows, |o| (o.created_at, o.id.as_str())), total, matched }))
+/// The organizations of the server, counted by the server (board Access084, frame 2; RG-44).
+/// There are few of them, so the whole list is read, filtered and ordered here; the cursor is the
+/// position.
+async fn list(
+    State(state): State<AppState>,
+    Extension(admin): Extension<SessionUser>,
+    QueryParams(q): QueryParams<ListQuery>,
+) -> ApiResult<Json<OrgPage>> {
+    let limit = i64::from(page_limit(q.limit)?);
+    let offset: i64 = decode_cursor(q.cursor.as_deref())?.unwrap_or(0).max(0);
+    let mut rows: Vec<AdminOrg> =
+        sqlx::query_as(sqlx::AssertSqlSafe(ORG_COLUMNS.to_string())).fetch_all(&state.db).await?;
+    complete(&state, &mut rows, &admin.id).await?;
+    let in_trash = rows.iter().filter(|o| o.deleted_at.is_some()).count() as i64;
+    let total = rows.len() as i64 - in_trash;
+    let needle = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_lowercase);
+    let filter = q.filter.unwrap_or_default();
+    rows.retain(|o| {
+        needle.as_ref().is_none_or(|n| o.name.to_lowercase().contains(n.as_str()))
+            && match filter {
+                ListFilter::All => true,
+                ListFilter::Active => o.deleted_at.is_none(),
+                ListFilter::Mine => o.deleted_at.is_none() && o.your_role.is_some(),
+                ListFilter::NearQuota => o.deleted_at.is_none() && near_quota(o),
+                ListFilter::Trash => o.deleted_at.is_some(),
+            }
+    });
+    let sort = q.sort.unwrap_or_default();
+    rows.sort_by(|a, b| {
+        let by = match sort {
+            ListSort::Created => b.created_at.cmp(&a.created_at),
+            ListSort::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+            ListSort::Members => b.member_count.cmp(&a.member_count),
+            ListSort::Dashboards => b.dashboards.cmp(&a.dashboards),
+            ListSort::Datasources => b.datasources.cmp(&a.datasources),
+            ListSort::LastActive => b.last_active_at.unwrap_or(0).cmp(&a.last_active_at.unwrap_or(0)),
+        };
+        // The trash at the end, then the chosen order, then the id so pages never overlap.
+        a.deleted_at.is_some().cmp(&b.deleted_at.is_some()).then(by).then_with(|| b.id.cmp(&a.id))
+    });
+    let matched = rows.len() as i64;
+    let items: Vec<AdminOrg> = rows.into_iter().skip(offset as usize).take(limit as usize).collect();
+    let next_cursor = (offset + limit < matched).then(|| encode_cursor(&(offset + limit)));
+    Ok(Json(OrgPage { page: Page { items, next_cursor }, total, in_trash, matched }))
 }
 
 #[derive(Deserialize)]
@@ -154,9 +270,8 @@ async fn create(
     let actor = Actor { user_id: &admin.id, info: &info, at_ms: now };
     let summary = json!({ "orgId": id, "ownerUserId": req.owner_user_id });
     audit(&mut tx, &actor, Some(&id), "org.created", ("org", &id), summary).await?;
-    let org = load(&mut *tx, &id).await?;
     crate::db::commit(tx).await?;
-    Ok((StatusCode::CREATED, Json(org)))
+    Ok((StatusCode::CREATED, Json(load_for(&state, &id, &admin.id).await?)))
 }
 
 #[derive(Deserialize)]
@@ -182,9 +297,8 @@ async fn rename(
     let actor = Actor { user_id: &admin.id, info: &info, at_ms: state.clock.now_ms() };
     let summary = json!({ "orgId": org_id, "fields": ["name"] });
     audit(&mut tx, &actor, Some(&org_id), "org.renamed", ("org", &org_id), summary).await?;
-    let org = load(&mut *tx, &org_id).await?;
     crate::db::commit(tx).await?;
-    Ok(Json(org))
+    Ok(Json(load_for(&state, &org_id, &admin.id).await?))
 }
 
 /// The organization sign-in rules a server admin can put back to the server's (`inherit`) when they
@@ -332,4 +446,152 @@ async fn set_team_groups(
     audit(&mut tx, &actor, Some(&org_id), "org.team_groups_changed", ("org", &org_id), summary).await?;
     crate::db::commit(tx).await?;
     team_groups(State(state), Path(org_id)).await
+}
+
+/// What deleting the organization takes, counted now (board Access084, frame 4).
+async fn deletion(State(state): State<AppState>, Path(org_id): Path<String>) -> ApiResult<Json<crate::orgs::Deletion>> {
+    Ok(Json(crate::orgs::deletion(&state, &org_id).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct DeleteRequest {
+    /// The organization's name as typed to confirm; case and spaces at the ends do not count.
+    pub(super) name: String,
+}
+
+/// Moves the organization into the trash, for a server admin who confirmed their second factor
+/// within the last minutes and typed its name (RG-6, D2).
+async fn delete_org(
+    State(state): State<AppState>,
+    Extension(admin): Extension<SessionUser>,
+    Extension(info): Extension<RequestInfo>,
+    headers: HeaderMap,
+    Path(org_id): Path<String>,
+    JsonBody(req): JsonBody<DeleteRequest>,
+) -> ApiResult<StatusCode> {
+    crate::auth::server_admin::require_fresh_for(&state, &admin.id, &headers, &info).await?;
+    trash(&state, &admin.id, &info, &org_id, &req.name, "serverAdmin").await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The typed name does not name the organization.
+pub(super) fn name_mismatch() -> ApiError {
+    ApiError::validation("type the organization's name to confirm").with_field("name").because("orgs.name_mismatch")
+}
+
+/// Moves `org_id` into the trash for `by` once `typed` names it: audited as `org.deleted`, with
+/// what the deletion was confirmed with (`Deletion::confirm_with`).
+pub(super) async fn trash(
+    state: &AppState,
+    by: &str,
+    info: &RequestInfo,
+    org_id: &str,
+    typed: &str,
+    confirmed_with: &str,
+) -> ApiResult<()> {
+    let now = state.clock.now_ms();
+    let days = crate::orgs::trash_days(state).await?;
+    let mut tx = crate::db::begin(&state.db).await?;
+    crate::authz::lock_org(&mut tx, org_id).await?;
+    let row: Option<(String,)> = sqlx::query_as("SELECT name FROM orgs WHERE id = $1 AND deleted_at IS NULL")
+        .bind(org_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let Some((name,)) = row else { return Err(ApiError::not_found()) };
+    if !crate::orgs::name_matches(&name, typed) {
+        return Err(name_mismatch());
+    }
+    crate::orgs::move_to_trash(&mut tx, org_id, by, days, now).await?;
+    let actor = Actor { user_id: by, info, at_ms: now };
+    let summary = json!({ "orgId": org_id, "name": name, "trashDays": days, "confirmedWith": confirmed_with });
+    audit(&mut tx, &actor, Some(org_id), "org.deleted", ("org", org_id), summary).await?;
+    crate::db::commit(tx).await?;
+    Ok(())
+}
+
+/// Takes the organization out of the trash: everything in it works again as before.
+async fn restore(
+    State(state): State<AppState>,
+    Extension(admin): Extension<SessionUser>,
+    Extension(info): Extension<RequestInfo>,
+    Path(org_id): Path<String>,
+) -> ApiResult<Json<AdminOrg>> {
+    let now = state.clock.now_ms();
+    let mut tx = crate::db::begin(&state.db).await?;
+    crate::authz::lock_org(&mut tx, &org_id).await?;
+    crate::orgs::restore(&mut tx, &org_id).await?;
+    let actor = Actor { user_id: &admin.id, info: &info, at_ms: now };
+    audit(&mut tx, &actor, Some(&org_id), "org.restored", ("org", &org_id), json!({ "orgId": org_id })).await?;
+    crate::db::commit(tx).await?;
+    Ok(Json(load_for(&state, &org_id, &admin.id).await?))
+}
+
+#[derive(Serialize)]
+pub(super) struct Quotas {
+    pub(super) quotas: Vec<crate::orgs::QuotaView>,
+}
+
+async fn quotas(State(state): State<AppState>, Path(org_id): Path<String>) -> ApiResult<Json<Quotas>> {
+    load(&state.db, &org_id).await?;
+    let mut conn = state.db.acquire().await?;
+    Ok(Json(Quotas { quotas: crate::orgs::quotas(&state, &mut conn, &org_id).await? }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct QuotaChange {
+    pub(super) kind: String,
+    /// The new limit; `null` clears it.
+    pub(super) max: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct QuotasRequest {
+    pub(super) quotas: Vec<QuotaChange>,
+}
+
+/// The largest quota that can be set.
+pub(super) const QUOTA_MAX: i64 = 10_000_000;
+
+/// The kind of one change, checked.
+pub(super) fn quota_kind(change: &QuotaChange) -> ApiResult<crate::orgs::Quota> {
+    crate::orgs::Quota::parse(&change.kind)
+        .ok_or_else(|| ApiError::validation(format!("{} is no quota", change.kind)).with_field("quotas"))
+}
+
+/// Sets what this organization may have, above or below the server's default (`max` 0: no limit,
+/// `null`: the default again). What the organization lowered itself stays.
+async fn set_quotas(
+    State(state): State<AppState>,
+    Extension(admin): Extension<SessionUser>,
+    Extension(info): Extension<RequestInfo>,
+    Path(org_id): Path<String>,
+    JsonBody(req): JsonBody<QuotasRequest>,
+) -> ApiResult<Json<Quotas>> {
+    let mut changes = Vec::new();
+    for change in &req.quotas {
+        let quota = quota_kind(change)?;
+        if change.max.is_some_and(|m| !(0..=QUOTA_MAX).contains(&m)) {
+            return Err(ApiError::validation(format!("a quota is 0 to {QUOTA_MAX}")).with_field(quota.key()));
+        }
+        changes.push((quota, change.max));
+    }
+    let now = state.clock.now_ms();
+    let mut tx = crate::db::begin(&state.db).await?;
+    crate::authz::lock_org(&mut tx, &org_id).await?;
+    load(&mut *tx, &org_id).await?;
+    for (quota, max) in &changes {
+        crate::orgs::set_quota(&mut tx, &org_id, *quota, Some(*max), None).await?;
+    }
+    let actor = Actor { user_id: &admin.id, info: &info, at_ms: now };
+    let summary = json!({
+        "orgId": org_id,
+        "quotas": changes.iter().map(|(q, max)| json!({ "kind": q.key(), "max": max })).collect::<Vec<_>>(),
+    });
+    audit(&mut tx, &actor, Some(&org_id), "org.quotas_changed", ("org", &org_id), summary).await?;
+    let quotas = crate::orgs::quotas(&state, &mut tx, &org_id).await?;
+    crate::db::commit(tx).await?;
+    Ok(Json(Quotas { quotas }))
 }

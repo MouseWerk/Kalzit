@@ -152,6 +152,20 @@ export function roleLabel(t: Translate, role: string, roles: readonly Role[] | u
   return isBuiltInRole(custom.name) ? t(BUILT_IN_ROLE_TEXT[custom.name]) : custom.name;
 }
 
+/**
+ * The role of one of the caller's memberships (`/api/me`): a built-in role in the UI's words, a
+ * custom role by the name the server sends with it, never by its id (RG-20).
+ */
+export function membershipRoleLabel(
+  t: Translate,
+  membership: { role: string; roleName?: string | undefined },
+): string {
+  if (isBuiltInRole(membership.role)) {
+    return t(BUILT_IN_ROLE_TEXT[membership.role]);
+  }
+  return membership.roleName ?? membership.role;
+}
+
 export const LEVEL_TEXT: Record<GrantLevel, MessageKey> = {
   view: "admin.level.view",
   edit: "admin.level.edit",

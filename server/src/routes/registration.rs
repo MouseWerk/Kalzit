@@ -176,8 +176,10 @@ async fn unavailable_because(state: &AppState, rules: &Rules) -> ApiResult<Optio
     if !ROLES.contains(&rules.role.as_str()) {
         return Ok(Some("signup.no_organization"));
     }
-    let org: Option<(String,)> =
-        sqlx::query_as("SELECT id FROM orgs WHERE id = $1").bind(&rules.org_id).fetch_optional(&state.db).await?;
+    let org: Option<(String,)> = sqlx::query_as("SELECT id FROM orgs WHERE id = $1 AND deleted_at IS NULL")
+        .bind(&rules.org_id)
+        .fetch_optional(&state.db)
+        .await?;
     if org.is_none() {
         return Ok(Some("signup.no_organization"));
     }
@@ -522,7 +524,8 @@ async fn confirm(
         notify_admins(&state);
         return Ok(Json(Confirmed { status: "pending" }));
     }
-    let user_id = create_account(&mut tx, &found, &rules.org_id, &rules.role, None, now).await?;
+    let quotas = crate::orgs::Defaults::load(&state).await?;
+    let user_id = create_account(&mut tx, &found, &rules.org_id, &rules.role, None, &quotas, now).await?;
     audit(
         &mut tx,
         Some(&user_id),
@@ -550,12 +553,19 @@ async fn create_account(
     org_id: &str,
     role: &str,
     decided_by: Option<&str>,
+    quotas: &crate::orgs::Defaults,
     now: i64,
 ) -> ApiResult<String> {
     if !ROLES.contains(&role) {
         return Err(ApiError::validation("a registration gives viewer or editor").with_field("role"));
     }
     super::lock_email(tx, &found.email).await?;
+    crate::authz::lock_org(tx, org_id).await?;
+    // An organization moved into the trash meanwhile takes nobody in.
+    if crate::orgs::is_deleted(&mut *tx, org_id).await? {
+        return Err(unavailable("signup.no_organization"));
+    }
+    crate::orgs::ensure_room_with(quotas, tx, org_id, crate::orgs::Quota::Members, 1).await?;
     if !super::all_accounts_with_email(tx, &found.email).await?.is_empty() {
         return Err(account_exists());
     }
@@ -732,8 +742,10 @@ async fn approve(
             .with_field("role")
             .because("signup.role_too_high"));
     }
-    let org: Option<(String,)> =
-        sqlx::query_as("SELECT id FROM orgs WHERE id = $1").bind(&org_id).fetch_optional(&state.db).await?;
+    let org: Option<(String,)> = sqlx::query_as("SELECT id FROM orgs WHERE id = $1 AND deleted_at IS NULL")
+        .bind(&org_id)
+        .fetch_optional(&state.db)
+        .await?;
     if org.is_none() {
         return Err(ApiError::validation("the organization does not exist")
             .with_field("orgId")
@@ -762,7 +774,8 @@ async fn approve(
     if still.is_none() {
         return Err(ApiError::not_found().because("signup.not_pending"));
     }
-    let user_id = create_account(&mut tx, &found, &org_id, &role, Some(&admin.id), now).await?;
+    let quotas = crate::orgs::Defaults::load(&state).await?;
+    let user_id = create_account(&mut tx, &found, &org_id, &role, Some(&admin.id), &quotas, now).await?;
     audit(
         &mut tx,
         Some(&admin.id),

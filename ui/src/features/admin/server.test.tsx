@@ -104,11 +104,18 @@ describe("server users", () => {
       await screen.findByText("Grace Hopper is locked and can no longer sign in."),
     ).toBeTruthy();
     expect(admin.users[1]?.disabled).toBe(true);
+    // The row says so with a neutral badge, not only with the ticked box (RG-16).
+    const row = within(list)
+      .getByRole("link", { name: "Grace Hopper" })
+      .closest("li") as HTMLElement;
+    expect(within(row).getByText("Locked", { selector: ".badge" })).toBeTruthy();
 
-    // Unlocking needs no confirmation.
+    // Unlocking needs no confirmation, and has an undo like every other instant change.
     await user.click(within(list).getByRole("checkbox", { name: "Grace Hopper is locked" }));
     expect(await screen.findByText("Grace Hopper can sign in again.")).toBeTruthy();
     expect(admin.users[1]?.disabled).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(admin.users[1]?.disabled).toBe(true));
   });
 
   it("explains why the last owner of an organization cannot be locked", async () => {
@@ -170,6 +177,54 @@ describe("server users", () => {
     await user.click(within(dialog).getByRole("button", { name: "Create user" }));
     expect(await screen.findByText("Katherine Johnson was created.")).toBeTruthy();
     expect(admin.users.map((candidate) => candidate.email)).toContain("katherine@example.com");
+  });
+
+  it("puts a new user into an organization with a role at once", async () => {
+    const { user, admin } = await openAdmin("/admin/server/users", { isServerAdmin: true });
+    await usersList();
+    await user.click(screen.getByRole("button", { name: "New user…" }));
+    const dialog = screen.getByRole("dialog", { name: "New user" });
+    await user.click(within(dialog).getByLabelText("Name"));
+    await user.paste("Mary Jackson");
+    await user.click(within(dialog).getByLabelText("Email address"));
+    await user.paste("mary@example.com");
+    await user.click(within(dialog).getByLabelText("Password"));
+    await user.paste("a long enough password");
+    // Without a pick no role is asked: the rule for new accounts decides.
+    expect(within(dialog).queryByLabelText("Role there")).toBeNull();
+    const org = admin.orgs[0];
+    if (org === undefined) throw new Error("expected an organization");
+    await pickOption(user, within(dialog).getByLabelText(/^Organization/), org.name);
+    await pickOption(user, within(dialog).getByLabelText("Role there"), "Editor");
+    await user.click(within(dialog).getByRole("button", { name: "Create user" }));
+    expect(await screen.findByText("Mary Jackson was created.")).toBeTruthy();
+    const created = admin.users.find((candidate) => candidate.email === "mary@example.com");
+    expect(admin.createdJoins).toEqual([{ userId: created?.id, orgId: org.id, role: "editor" }]);
+  });
+
+  // The rule's organization is full: the account is made, and the notice says where it is not.
+  it("says when a new user could not join the rule's full organization", async () => {
+    const { user } = await openAdmin("/admin/server/users", {
+      isServerAdmin: true,
+      setup: (admin) => {
+        admin.fullRuleOrg = { orgId: "o-full", orgName: "Lagerhaus" };
+      },
+    });
+    await usersList();
+    await user.click(screen.getByRole("button", { name: "New user…" }));
+    const dialog = screen.getByRole("dialog", { name: "New user" });
+    await user.click(within(dialog).getByLabelText("Name"));
+    await user.paste("Ida Rhodes");
+    await user.click(within(dialog).getByLabelText("Email address"));
+    await user.paste("ida@example.com");
+    await user.click(within(dialog).getByLabelText("Password"));
+    await user.paste("a long enough password");
+    await user.click(within(dialog).getByRole("button", { name: "Create user" }));
+    expect(
+      await screen.findByText(
+        "Ida Rhodes was created but not added to Lagerhaus: it has reached its member limit.",
+      ),
+    ).toBeTruthy();
   });
 
   it("sets a password for a user and says that it signs them out", async () => {

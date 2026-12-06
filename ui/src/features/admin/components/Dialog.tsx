@@ -48,6 +48,8 @@ export interface ConfirmDialogProps {
   error?: ReactNode;
   /** Announces the question as an alert (`role="alertdialog"`). */
   alert?: boolean;
+  /** The confirmation cannot be given yet (`error` says why). */
+  confirmBlocked?: boolean;
 }
 
 /**

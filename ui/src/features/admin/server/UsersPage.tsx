@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { type FormEvent, useDeferredValue, useRef, useState } from "react";
+import { type FormEvent, useDeferredValue, useId, useRef, useState } from "react";
 import { meQuery } from "../../../api/auth";
 import { isApiError } from "../../../api/client";
 import {
@@ -11,6 +11,7 @@ import {
   trimWhitespace,
   validateSetup,
 } from "../../../auth/validation";
+import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
 import { Checkbox } from "../../../components/Checkbox";
 import { Field, Input } from "../../../components/Field";
@@ -25,7 +26,10 @@ import {
   type AdminUser,
   adminKeys,
   createUser,
+  listOrgs,
   listUsers,
+  MAX_PAGE_SIZE,
+  type NotJoined,
   USER_FILTERS,
   USER_SORTS,
   type UserFilter,
@@ -39,9 +43,11 @@ import { formatDateTime } from "../components/format";
 import { usePagedList } from "../components/lists";
 import { NameDialog } from "../components/NameDialog";
 import { Notice, setFlash, useNotice } from "../components/Notice";
+import { PagedSelect } from "../components/PagedSelect";
 import { useRowKeys } from "../components/rows";
 import { LoadState, Section } from "../components/Section";
-import { errorText, LOCK_ERRORS, SERVER_ADMIN_ERRORS } from "../errors";
+import { errorText } from "../errors";
+import { LOCK_ERRORS, SERVER_ADMIN_ERRORS } from "../errorTexts";
 import { allowedWhen, useAdminAccess } from "../sections";
 import { fetchSignInOverview, ssoKeys } from "../sso/api";
 import { newPasswordMessage } from "../validation";
@@ -232,6 +238,7 @@ export function UsersPage() {
                   {user.id === me.id ? (
                     <span className="admin-row__meta"> {t("admin.users.you")}</span>
                   ) : null}
+                  {user.disabled ? <Badge>{t("admin.users.lockedLabel")}</Badge> : null}
                 </span>
                 <span className="admin-row__meta">{user.email}</span>
                 <span className="admin-row__meta">
@@ -295,7 +302,12 @@ export function UsersPage() {
                         setConfirming({ kind: "lock", user });
                         return;
                       }
-                      update.mutate({ user, patch: { disabled: false }, undo: null });
+                      // Unlocking has an undo like every other instant change (RG-16).
+                      update.mutate({
+                        user,
+                        patch: { disabled: false },
+                        undo: { disabled: true },
+                      });
                     }}
                     label={t("admin.users.lockedLabel")}
                   />
@@ -339,10 +351,16 @@ export function UsersPage() {
       {creating ? (
         <CreateUserDialog
           onClose={() => setCreating(false)}
-          onCreated={async (name) => {
+          onCreated={async (name, notJoined) => {
             setCreating(false);
             await refresh();
-            notice.show({ message: t("admin.users.created", { name }) });
+            // The rule's organization was full: made, but not added there (RG-38).
+            notice.show({
+              message:
+                notJoined === undefined
+                  ? t("admin.users.created", { name })
+                  : t("admin.users.createdNotJoined", { name, org: notJoined.orgName }),
+            });
           }}
         />
       ) : null}
@@ -436,11 +454,18 @@ function CreateUserDialog({
   onCreated,
 }: {
   onClose: () => void;
-  onCreated: (name: string) => void;
+  onCreated: (name: string, notJoined: NotJoined | undefined) => void;
 }) {
   const { t } = useI18n();
   const [values, setValues] = useState({ name: "", email: "", password: "" });
   const [isServerAdmin, setIsServerAdmin] = useState(false);
+  // The organization the account joins at once, and its role there (RG-8).
+  const [orgId, setOrgId] = useState("");
+  const [role, setRole] = useState("viewer");
+  const orgPickerId = useId();
+  const orgs = usePagedList([...adminKeys.orgs, "picker"], (cursor) =>
+    listOrgs(cursor, MAX_PAGE_SIZE),
+  );
   const [errors, setErrors] = useState<FieldErrors<NewUserField>>({});
   const refs = {
     name: useRef<HTMLInputElement>(null),
@@ -454,8 +479,9 @@ function CreateUserDialog({
         email: trimWhitespace(values.email),
         password: values.password,
         isServerAdmin,
+        ...(orgId === "" ? {} : { orgId, role }),
       }),
-    onSuccess: (created) => onCreated(created.name),
+    onSuccess: (created) => onCreated(created.name, created.notJoined),
     onError: (error) => {
       // A field the server names gets the error at the field, where it is announced.
       const field = fieldFromServer(NEW_USER_FIELDS, error) ?? conflictField(error);
@@ -557,6 +583,30 @@ function CreateUserDialog({
         onChange={(event) => setIsServerAdmin(event.currentTarget.checked)}
         label={t("admin.users.serverAdmin")}
       />
+      <Field
+        id={orgPickerId}
+        label={t("admin.users.createOrg")}
+        hint={t("admin.users.createOrgHint")}
+      >
+        <PagedSelect
+          id={orgPickerId}
+          value={orgId}
+          onChange={setOrgId}
+          anyLabel={t("admin.users.createNoOrg")}
+          {...orgs.picker((org) => ({ id: org.id, label: org.name }))}
+        />
+      </Field>
+      {orgId === "" ? null : (
+        <Field label={t("admin.users.createRole")}>
+          <Select value={role} onChange={setRole}>
+            {(["viewer", "editor", "admin"] as const).map((key) => (
+              <option key={key} value={key}>
+                {t(`admin.role.${key}`)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
       {create.error === null ||
       fieldFromServer(NEW_USER_FIELDS, create.error) !== undefined ||
       conflictField(create.error) !== undefined ? null : (

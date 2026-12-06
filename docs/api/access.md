@@ -53,6 +53,10 @@ them all with their names and permissions.
   `409 conflict`.
 - **Concurrent changes.** Changes within one organization run one after the other, so two equal
   requests at the same moment answer as if sent in sequence (never `500`).
+- **Rights changes.** Every successful answer of a route that changes rights (members, teams and
+  their members and roles, custom roles, grants, server admins, organizations, SCIM and group
+  mappings) carries the header `Kalzit-Rights-Changed: 1`, so a client reads its own permissions
+  again (`GET /orgs/{orgId}`): the change may have been to the caller's own role.
 
 ## Members
 
@@ -117,7 +121,7 @@ account's row is locked before the
 organization's, as on every way of joining, so two organizations cannot add one account at the
 same time. Errors:
 `validation` `email` (not an address), `validation` `role` (no such role key), `409 conflict`
-`email` (already a member; reason `members.invite_instead` for every other address that cannot be
+`email` (already a member, reason `members.already_member`; reason `members.invite_instead` for every other address that cannot be
 added directly: one no account has, one whose account belongs to another organization, or one
 whose owner has not confirmed it; the answer is the same for all three, after the same check of
 the role, so it tells neither whether an account has the address nor anything about its other
@@ -136,13 +140,14 @@ Memberships from before 0.5.1 stay as they are (`legacy`); their members can lea
 (below).
 
 **`PATCH`** `{ "role": string }`. Errors: `404` (not a member), `validation` `role`, `403` (new or
-current role exceeds the caller's permissions), `409 conflict` (last owner). Audit
+current role exceeds the caller's permissions), `409 conflict` (last owner, reason
+`members.last_owner`; an "IdP entscheidet" group mapping decides the role, reason `sso.role_managed`). Audit
 `member.role_changed` (only when the role changes).
 
 **`DELETE`** removes the membership, the member's team memberships in this organization and the
 grants to them here; the account stays. The caller must hold what the member loses: their org
 role, the roles of their teams here and the permissions of their grants. Errors: `404`, `403`,
-`409 conflict` (last owner). Audit `member.removed`. This organization's SCIM never adds the
+`409 conflict` (last owner, reason `members.last_owner`). Audit `member.removed`. This organization's SCIM never adds the
 person back (docs/api/scim.md, "Users").
 
 ### Leaving an organization
@@ -302,6 +307,15 @@ interface Team {
   // How many members a group keeps in the team (team sync, group mappings); the others came by
   // hand. Only in the answers that return one team, for users:read or teams:write.
   groupMembers?: number;
+  // The team's settings ("Einstellungen", RG-42): a contact address, and the time zone (IANA
+  // name) and start dashboard for members who chose none themselves; null when not set.
+  contactEmail: string | null;
+  timeZone: string | null;
+  // Only in the answers that return one team, and only when the caller may open the dashboard.
+  startDashboard: { id: string; title: string } | null;
+  // A start dashboard is set that the caller may not open; it is not named. Only in the answers
+  // that return one team, and only when true.
+  startDashboardHidden?: true;
 }
 
 interface TeamMember {
@@ -350,6 +364,22 @@ the team yet, by name only (no address): the picker of Team-Admins without `user
 characters). Errors: `validation` `name`, `409 conflict` `name` (name taken in the organization,
 compared without regard to case, umlauts included).
 Audit `team.created`, `team.renamed`.
+
+**`PATCH`** also takes the team's settings, each optional: absent keeps it, `null` (or an empty
+string) clears it.
+
+- `contactEmail`: an address (`validation` `contactEmail`, reason `teams.contact_email_invalid`).
+- `timeZone`: an IANA name such as `Europe/Berlin` (`validation` `timeZone`, reason
+  `teams.time_zone_invalid`). It stands in for the organization's time zone for the team's
+  members (`GET /orgs/{orgId}/appearance`).
+- `startDashboardId`: a dashboard of the organization, not in the trash, that the caller may
+  open (`validation` `startDashboardId`, reason `teams.start_dashboard_unknown`, also for one the
+  caller does not see). Members who chose no start dashboard themselves open it on Start, when
+  they may open it.
+
+A body with nothing to change is `validation`. A change of the name alone is audited as
+`team.renamed`, anything else as `team.settings_changed` with `fields` (the field names, never
+the address).
 
 **`DELETE`** `?transferTo=<teamId>|org` removes the team, its memberships, its roles, the grants to
 it and the team contexts that named it. Needs the caller to hold the team's roles. What the team
@@ -543,8 +573,14 @@ interface Role {
 | `POST /orgs/{orgId}/roles` | `roles:write` | `201 Role` |
 | `PATCH /orgs/{orgId}/roles/{roleId}` | `roles:write` | `200 Role` |
 | `DELETE /orgs/{orgId}/roles/{roleId}` | `roles:write` | `204` |
+| `GET /orgs/{orgId}/roles/{roleId}/holders` | `roles:read` | `200 { "memberCount", "members": [{ "id", "name" }] \| null, "teams": [{ "id", "name" }], "serviceAccounts": [{ "id", "name" }] }` |
 
 An organization has at most 100 custom roles.
+
+**`GET .../holders`** lists who has the role (built-in or custom): the people whose org role it is
+(names only with `users:read`, otherwise `members` is `null` and `memberCount` counts them), the
+teams that have it as a team role and the service accounts whose role it is, each by name.
+Errors: `404` (unknown role).
 
 **`POST`** `{ "name": string, "description"?: string, "permissions": Permission[] }`. Name as for
 teams, and not a built-in role name in any case; description at most 500 characters, line breaks
@@ -558,9 +594,13 @@ the set). Errors: `403` (a built-in role id, or the current or new permissions e
 caller's), `404` (unknown id), validation and name conflicts as for `POST`. Audit `role.updated`
 with the changed field names.
 
-**`DELETE`** removes the role, its use as a team role and the grants to it. Errors: `403`
-(built-in, or more permissions than the caller), `404`, `409 conflict` (members have it as their
-org role; give them another role first). Audit `role.deleted`.
+**`DELETE`** removes the role, its use as a team role and the grants to it. With `?moveTo=<role
+key>` its holders get that role instead, in the same transaction: members and service accounts as
+their org role, teams as a team role (once); the caller must hold every permission of that role
+too. Errors: `403` (built-in, or more permissions than the caller, also for `moveTo`), `404`,
+`validation` `moveTo` (no such role, or the role itself), `409 conflict` (members have it as their
+org role and no `moveTo`; give them another role first). Audit `role.deleted`, with `movedTo` and
+the number of members moved.
 
 Who may edit a custom role held by people stronger than the editor: whoever holds every permission
 the role had before and has after the change (`ensure_holds`). That can take permissions from a
@@ -654,6 +694,12 @@ interface Explanation {
   permission: Permission;
   allowed: boolean;          // sources is not empty
   sources: GrantSource[];
+  // Only when not allowed: the organization's roles that give the permission, built-in ones
+  // strongest first, then custom roles by name ("Warum darf ich das nicht?"). Custom roles are
+  // named only to callers with roles:read.
+  givenBy?: { role: string; roleName: string }[];
+  // Only when not allowed and the caller lacks roles:read: how many custom roles also give it.
+  customRolesGiving?: number;
 }
 
 type GrantSource =
@@ -663,10 +709,12 @@ type GrantSource =
   | { kind: "teamOwner"; teamId: string; teamName: string }               // membership in the
                                                                           // owner team
   | { kind: "grant"; grantId: string; subjectType: string; subjectId: string;
-      resourceType: string; resourceId: string; level: string };          // may be on a folder above
+      resourceType: string; resourceId: string; level: string }           // may be on a folder above
+  | { kind: "serverAdmin"; needed: boolean };                             // server-admin reach
 ```
 
-Order: the org role, team roles (by team name), then grants. With a resource in a restricted
+Order: the org role, team roles (by team name), then grants; `serverAdmin` last, for a server
+admin, with `needed` false when the membership gives the permission anyway. With a resource in a restricted
 folder, role sources are listed only for members holding `folders:permissions`. Errors:
 `validation` `permission` (missing or not in the catalog), `validation` `resourceType` /
 `resourceId` (one without the other, or an unknown type), `404` (the caller may not see the
@@ -712,8 +760,16 @@ interface UserSession {
 interface AdminOrg {
   id: string;
   name: string;
-  memberCount: number;
+  memberCount: number;            // people, not service accounts
   createdAt: number;
+  ownerCount: number;
+  dashboards: number;             // outside the trash
+  datasources: number;            // outside the trash
+  lastActiveAt: number | null;    // the latest request of any member
+  deletedAt: number | null;       // in the trash since
+  purgeAt: number | null;         // removed for good then
+  memberLimit: number | null;     // the members quota in force; null: no limit
+  yourRole: string | null;        // the caller's role key here; null: reach as server admin only
 }
 ```
 
@@ -728,9 +784,14 @@ interface AdminOrg {
 | `DELETE /admin/users/{userId}/sessions/{sessionId}` | `204` |
 | `GET /admin/orgs/{orgId}/team-groups` | `200 { providers: [{ id, name, allowed }] }`: the providers whose groups the organization may link to teams |
 | `PUT /admin/orgs/{orgId}/team-groups` | `{providerIds}` → the same answer; audit `org.team_groups_changed` in the organization |
-| `GET /admin/orgs?q=` | `200 Page<AdminOrg>` plus `total` (every organization) and `matched` (those whose name contains `q`; all without it), newest first |
+| `GET /admin/orgs?q=&filter=&sort=` | `200 Page<AdminOrg>` plus `total` (every organization outside the trash), `inTrash` and `matched` (those the search and filter find) |
 | `POST /admin/orgs` | `201 AdminOrg` |
 | `PATCH /admin/orgs/{orgId}` | `200 AdminOrg` |
+| `GET /admin/orgs/{orgId}/deletion` | `200 Deletion`, see "Deleting an organization" |
+| `DELETE /admin/orgs/{orgId}` | `{name}` → `204`, see "Deleting an organization" |
+| `POST /admin/orgs/{orgId}/restore` | `200 AdminOrg` |
+| `GET /admin/orgs/{orgId}/quotas` | `200 { quotas: Quota[] }`, see "Quotas" |
+| `PUT /admin/orgs/{orgId}/quotas` | `{ quotas: [{ kind, max }] }` → the same answer |
 
 **`GET /admin/users`** `?q=&filter=&source=&sort=&limit=&cursor=`: `q` searches names and
 addresses (a part, without regard to case); `filter` is one of `serverAdmins`, `locked`, `noOrg`
@@ -744,9 +805,21 @@ session or device); **`DELETE .../sessions/{sessionId}`** ends one session (`404
 another account). Both need the admin's second factor confirmed within 10 minutes, as below.
 Audit `user.sessions_ended` (server log) with `sessionsEnded`.
 
-**`POST /admin/users`** `{ "name", "email", "password", "isServerAdmin"?: boolean }` (default
-`false`). Password: 12 to 1024 characters. Errors: `validation` `name` / `email` / `password`,
-`409 conflict` `email` (taken). Audit `user.created`.
+**`POST /admin/users`** `{ "name", "email", "password", "isServerAdmin"?: boolean, "orgId"?,
+"role"? }` (`isServerAdmin` default `false`). Password: 12 to 1024 characters. With `orgId` the
+account joins that organization at once with `role` (default `viewer`; any role key of that
+organization except `owner`, which only owners give); without it the server's rule for new
+accounts applies: `accounts.default_org` with `accounts.default_role` (`viewer` or `editor`), when
+set and the organization exists and is not in the trash (otherwise the account joins nothing).
+Either way the membership is `server_admin`, so the organization's sign-in rules apply on
+entering it, and it counts against the organization's member quota: a picked organization that is
+full refuses the create, the rule's organization that is full is skipped and the answer carries
+`notJoined: { orgId, orgName, reason: "orgs.quota_full" }` (also in the `user.created` summary). Organizations are created by
+server admins only (`POST /admin/orgs`); no setting lets other people create them. Errors:
+`validation` `name` / `email` / `password`, `validation` `orgId` (no such organization, or a
+`role` without `orgId`), `validation` `role` (no such role, or `owner`), `409 conflict` `email`
+(taken), `409 conflict` reason `orgs.quota_full` (a picked organization). Audit `user.created`, and `member.added` in the
+organization with `viaServerAdmin`.
 
 **`PATCH /admin/users/{userId}`** `{ "name"?, "disabled"?, "isServerAdmin"?, "password"? }`.
 Disabling ends all the account's sessions at once. A new password ends the account's sessions.
@@ -763,6 +836,99 @@ its owner. Errors: `validation` `name`, `validation` `ownerUserId` (no such acco
 
 **`PATCH /admin/orgs/{orgId}`** `{ "name" }`. Errors: `404`, `validation` `name`. Audit
 `org.renamed`.
+
+**`GET /admin/orgs`** `?q=&filter=&sort=&limit=&cursor=`: `q` searches the names (a part, without
+regard to case); `filter` is `all` (the default; the trash at the end), `active` (outside the
+trash), `mine` (those the caller is a member of), `nearQuota` (members at 90 % of the quota or
+more) or `trash`; `sort` is `created` (newest first, the default), `name`, `members`,
+`dashboards`, `datasources` or `lastActive` (the most first). The counts come from the server. An
+unknown filter or sort is `422 validation`.
+
+### Deleting an organization
+
+A deleted organization rests in the trash for the server's trash period
+(`orgs.trash_retention_days`, 30 days by default; board Access084, frames 2 to 4). Meanwhile
+nobody reaches it: its routes answer `404` for its members, for server admins and for its API and
+SCIM tokens, it leaves everyone's `GET /me`, its public links and snapshots answer as unavailable,
+its reports do not run, its rules are not evaluated and its alert messages wait. Its memberships
+stay as they were, so a restore brings everything back as before. When the period ends the server
+removes it with everything that belongs to it (dashboards, data sources with their secrets,
+alerting, reports, shares, teams, roles, service accounts and tokens); the accounts of its members
+stay. Deleting the only organization of the server is allowed; its members then see that they
+belong to no organization.
+
+```ts
+interface Deletion {
+  name: string;
+  dashboards: number; datasources: number; alertRules: number; reports: number;
+  teams: number; serviceAccounts: number; tokens: number; publicLinks: number;
+  members: number;
+  membersOnlyHere: number;     // members in no other organization
+  lastOrganization: boolean;   // the only organization on the server
+  trashDays: number;
+  // What the caller confirms with besides the name (see below).
+  confirmWith: "serverAdmin" | "secondFactor" | "password" | "provider";
+  signedInAgain: boolean;      // "provider": this session signed in there again just now
+}
+```
+
+| Method and path | Who | Answer |
+|---|---|---|
+| `GET /admin/orgs/{orgId}/deletion` | server admin | `200 Deletion`, counted now |
+| `DELETE /admin/orgs/{orgId}` | server admin | `{ "name" }` → `204` |
+| `POST /admin/orgs/{orgId}/restore` | server admin | `200 AdminOrg`; `404` when it is not in the trash |
+| `GET /orgs/{orgId}/deletion` | `org:delete` (owners), people only | `200 Deletion` |
+| `DELETE /orgs/{orgId}` | `org:delete` (owners), people only | `{ "name", "password"? }` → `204` |
+
+`name` must be the organization's name; case and spaces at the ends do not count
+(`422 validation` field `name`, reason `orgs.name_mismatch`). A server admin, also through the
+reach, confirms their second factor within the last 10 minutes first (as for the strongest
+changes above; `confirmWith: "serverAdmin"`); an owner who has a second factor confirms it
+within the last 5 minutes (`"secondFactor"`, `403 confirmation_required`). An owner without a
+second factor sends their password with the name (`"password"`; missing: `422 validation` field
+`password`, reason `orgs.password_required`; wrong: `422 validation` field `password`, counted in
+the account's password budget like every wrong password); the name is checked first, so a slip
+there costs no attempt. A password counts only where the sign-in rules let the owner use it
+(the server's rule and those of the organizations they joined); otherwise, and without a
+password, the owner signs in at their provider again first (`"provider"`, `POST /me/security/confirm/provider`, within the last 5
+minutes; otherwise `403 confirmation_required`). Audit `org.deleted` (with `trashDays` and `confirmedWith`, the `confirmWith` used), `org.restored` and, by the
+server, `org.purged`.
+
+### Quotas
+
+Five quotas per organization (board Access084, frame 16): `members` (people, not service
+accounts), `dashboards` and `datasources` (outside the trash), `serviceAccounts` and `tokens`
+(active tokens of all service accounts together). The server's defaults are the settings
+`quotas.members`, `quotas.dashboards`, `quotas.datasources`, `quotas.service_accounts` and
+`quotas.tokens` (0, the default, for no limit). A server admin sets an organization's own limit
+above or below the default (`max` 0: no limit, `null`: the default again); the organization may
+lower each one further, never raise it. The limit in force is the smaller one.
+
+```ts
+interface Quota {
+  kind: "members" | "dashboards" | "datasources" | "serviceAccounts" | "tokens";
+  serverDefault: number | null;   // null: no limit
+  serverMax: number | null;       // set by a server admin; null: the default applies
+  orgMax: number | null;          // lowered by the organization; null: not lowered
+  limit: number | null;           // in force; null: no limit
+  used: number;
+}
+```
+
+| Method and path | Who | Answer |
+|---|---|---|
+| `GET /admin/orgs/{orgId}/quotas` | server admin | `200 { quotas: Quota[] }` |
+| `PUT /admin/orgs/{orgId}/quotas` | server admin | `{ quotas: [{ kind, max }] }`, `max` 0 to 10,000,000 or `null` → the same answer; audit `org.quotas_changed` |
+| `GET /orgs/{orgId}/quotas` | `settings:read` | `200 { quotas: Quota[] }` |
+| `PUT /orgs/{orgId}/quotas` | `settings:write` | `{ quotas: [{ kind, max }] }`, `max` from 1 or `null` → the same answer; audit `org.quotas_lowered` |
+
+Adding what would pass a limit is `409 conflict`, reason `orgs.quota_full`, params `kind`,
+`limit` and `used`: adding a member, readmitting one, accepting an invitation, a registration
+joining, creating a dashboard (an import too), a data source, a service account or a token,
+restoring a dashboard or data source from the trash, and a provisioning apply that adds more than
+it prunes. A group mapping at a sign-in or a directory sync skips a join instead and records it
+with the other changes (`skipped: "quota_full"`); the next sign-in tries again. What is there
+already stays when a limit is lowered below it.
 
 Granting and revoking the server-admin flag (`POST /admin/users` with `isServerAdmin`, `PATCH
 /admin/users/{userId}`) are audited on their own as `user.server_admin_granted` and
@@ -1557,8 +1723,26 @@ routes (docs/api/datasources.md, "Reasons"); the UI translates them. The request
 | Reason | Code | When |
 |---|---|---|
 | `members.invite_instead` | `409 conflict` | adding an address that cannot be added directly (no account has it, it belongs to another organization, or it is unconfirmed; the answer does not say which): invite the person instead |
-| `members.last_owner` | `409 conflict` | the last owner of an organization leaving it |
+| `members.last_owner` | `409 conflict` | the last owner of an organization leaving it, being removed or losing the owner role |
+| `members.already_member` | `409 conflict` | adding or readmitting a person who is already a member |
 | `members.account_locked` | `409 conflict` | readmitting a person whose account is locked |
+
+### Organizations
+
+| Reason | Params | When |
+|---|---|---|
+| `orgs.name_mismatch` | | `422 validation` on `name`: deleting an organization with a name that is not its own |
+| `orgs.password_required` | | `422 validation` on `password`: an owner without a second factor deletes the organization without their password |
+| `orgs.quota_full` | `kind`, `limit`, `used` | `409 conflict`: adding would pass the organization's quota of `kind` (see "Quotas") |
+| `orgs.quota_above_server` | `limit` | `422 validation` on the kind: an organization raises a quota above what the server allows it |
+
+### Teams
+
+| Reason | Code | When |
+|---|---|---|
+| `teams.contact_email_invalid` | `422 validation` | `contactEmail` is not an address |
+| `teams.time_zone_invalid` | `422 validation` | `timeZone` is not a time zone the server knows |
+| `teams.start_dashboard_unknown` | `422 validation` | `startDashboardId` names no dashboard of the organization that the caller may open (unknown, in the trash, or hidden from them) |
 
 ### Server-admin reach
 

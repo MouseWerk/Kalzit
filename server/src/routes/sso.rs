@@ -630,6 +630,7 @@ pub(crate) async fn complete_sign_in(
     return_to: &str,
 ) -> ApiResult<Response> {
     let now = state.clock.now_ms();
+    let quotas = crate::orgs::Defaults::load(state).await?;
     let clear = || vec![clear_binding(info.https)];
     let ids = (provider.id.as_str(), provider.slug.as_str());
     use crate::sso::signin;
@@ -651,7 +652,7 @@ pub(crate) async fn complete_sign_in(
     if let Some(o) = outcome.as_ref().filter(|o| o.refused) {
         // Refused, or a server admin without a mapped group: what the provider decided goes now
         // (that only takes rights away); nothing is given.
-        let touched = signin::apply(&mut tx, info, ids, &linked.user.id, o, None, now).await?;
+        let touched = signin::apply(&mut tx, info, ids, &linked.user.id, o, &quotas, None, now).await?;
         crate::db::commit(tx).await?;
         crate::sso::rights_changed(state, &touched).await;
         if linked.user.is_server_admin == 0 {
@@ -690,7 +691,7 @@ pub(crate) async fn complete_sign_in(
         return Ok(see_other(&page, cookies));
     }
     let touched = match outcome.as_ref().filter(|o| !o.refused) {
-        Some(o) => signin::apply(&mut tx, info, ids, &linked.user.id, o, None, now).await?,
+        Some(o) => signin::apply(&mut tx, info, ids, &linked.user.id, o, &quotas, None, now).await?,
         None => Default::default(),
     };
     cookies.extend(open_session(&mut tx, state, info, headers, &linked.user, &first.via(), now).await?);
@@ -1438,8 +1439,17 @@ pub(crate) async fn remove_links(
     let revoke = crate::sso::mapping::Outcome::revoke();
     for (user_id,) in managed {
         touched.extend(
-            crate::sso::signin::apply(&mut *tx, info, (id, slug), &user_id, &revoke, Some(actor.user_id), actor.at_ms)
-                .await?,
+            crate::sso::signin::apply(
+                &mut *tx,
+                info,
+                (id, slug),
+                &user_id,
+                &revoke,
+                &crate::orgs::Defaults::default(),
+                Some(actor.user_id),
+                actor.at_ms,
+            )
+            .await?,
         );
     }
     let removed = sqlx::query("DELETE FROM sso_identities WHERE provider_id = $1")

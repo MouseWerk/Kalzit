@@ -68,7 +68,7 @@ async function send<T>(
   return expectShape(await request(method, path, body), guard, what);
 }
 
-function query(params: Record<string, string | number | undefined>): string {
+function query(params: Record<string, string | number | boolean | undefined>): string {
   const search = new URLSearchParams();
   for (const [name, value] of Object.entries(params)) {
     if (value !== undefined && value !== "") {
@@ -121,6 +121,14 @@ export interface Member {
   groups?: GroupOrigin[] | undefined;
   /** A role lowered by hand while groups lead in; the groups do not raise it again. */
   lowered?: LoweredRole | undefined;
+  /** The member is a server admin, who keeps full access here anyway; for those who manage members. */
+  serverAdmin?: boolean | undefined;
+  /**
+   * What the caller may do with this member, by the server's own guards (lists, for those who
+   * manage members): change the role, remove them. Absent from older answers.
+   */
+  canChange?: boolean | undefined;
+  canRemove?: boolean | undefined;
 }
 
 /** A group of a sign-in provider that leads someone into an organization or a team. */
@@ -165,6 +173,9 @@ const isMember = shape<Member>({
   joinedBy: (value) => value === undefined || value === null || isString(value),
   groups: optionalGroups,
   lowered: (value) => value === undefined || isLowered(value),
+  serverAdmin: (value) => value === undefined || isBoolean(value),
+  canChange: (value) => value === undefined || isBoolean(value),
+  canRemove: (value) => value === undefined || isBoolean(value),
 });
 
 /** Someone removed by hand while groups still lead them in; they stay out until readmitted. */
@@ -253,7 +264,25 @@ export interface Team {
   spaceDashboards?: number | null | undefined;
   /** How many members a group keeps in the team; for those who read where members come from. */
   groupMembers?: number | undefined;
+  /** The team's contact address (RG-42), `null` when none is set. */
+  contactEmail?: string | null | undefined;
+  /** The time zone for members without their own, `null` for the organization's. */
+  timeZone?: string | null | undefined;
+  /** The start dashboard for members without their own, when the caller may open it. */
+  startDashboard?: { id: string; title: string } | null | undefined;
+  /** A start dashboard is set that the caller may not open; it is not named. */
+  startDashboardHidden?: boolean | undefined;
 }
+
+/** What `PATCH` changes: absent keeps a setting, `null` clears it (not the name). */
+export interface TeamPatch {
+  name?: string;
+  contactEmail?: string | null;
+  startDashboardId?: string | null;
+  timeZone?: string | null;
+}
+
+const isTeamStart = shape<{ id: string; title: string }>({ id: isString, title: isString });
 
 const isTeamAdmin = shape<{ userId: string; name: string }>({ userId: isString, name: isString });
 
@@ -268,6 +297,10 @@ const isTeam = shape<Team>({
   spaceFolderId: (value) => value === undefined || value === null || isString(value),
   spaceDashboards: (value) => value === undefined || value === null || isNumber(value),
   groupMembers: (value) => value === undefined || isNumber(value),
+  contactEmail: (value) => value === undefined || nullable(isString)(value),
+  timeZone: (value) => value === undefined || nullable(isString)(value),
+  startDashboard: (value) => value === undefined || nullable(isTeamStart)(value),
+  startDashboardHidden: (value) => value === undefined || typeof value === "boolean",
 });
 
 /** Someone a Team-Admin may add to their team: a name, no address. */
@@ -387,7 +420,12 @@ export function createTeam(orgId: string, name: string) {
 }
 
 export function renameTeam(orgId: string, teamId: string, name: string) {
-  return send("PATCH", orgPath(orgId, `/teams/${enc(teamId)}`), { name }, isTeam, "team");
+  return updateTeam(orgId, teamId, { name });
+}
+
+/** Renames a team and changes its settings (RG-42); Team-Admins may. */
+export function updateTeam(orgId: string, teamId: string, patch: TeamPatch) {
+  return send("PATCH", orgPath(orgId, `/teams/${enc(teamId)}`), patch, isTeam, "team");
 }
 
 /**
@@ -671,8 +709,31 @@ export function updateRole(orgId: string, roleId: string, input: Partial<RoleInp
   return send("PATCH", orgPath(orgId, `/roles/${enc(roleId)}`), input, isRole, "role");
 }
 
-export async function deleteRole(orgId: string, roleId: string) {
-  await request("DELETE", orgPath(orgId, `/roles/${enc(roleId)}`));
+/** Deletes a custom role; with `moveTo` its holders get that role instead. */
+export async function deleteRole(orgId: string, roleId: string, moveTo?: string) {
+  await request("DELETE", orgPath(orgId, `/roles/${enc(roleId)}${query({ moveTo })}`));
+}
+
+/** Who holds a role: people (names with `users:read`), teams and service accounts. */
+export interface RoleHolders {
+  memberCount: number;
+  members: { id: string; name: string }[] | null;
+  teams: { id: string; name: string }[];
+  serviceAccounts: { id: string; name: string }[];
+}
+
+const isNamed = shape<{ id: string; name: string }>({ id: isString, name: isString });
+
+const isRoleHolders = shape<RoleHolders>({
+  memberCount: isNumber,
+  members: (value) => value === null || arrayOf(isNamed)(value),
+  teams: arrayOf(isNamed),
+  serviceAccounts: arrayOf(isNamed),
+});
+
+export async function getRoleHolders(orgId: string, roleId: string): Promise<RoleHolders> {
+  const path = orgPath(orgId, `/roles/${enc(roleId)}/holders`);
+  return expectShape(await request("GET", path), isRoleHolders, "role holders");
 }
 
 // Grants and explain
@@ -750,6 +811,8 @@ export type GrantSource =
   | { kind: "customRole"; roleId: string; roleName: string }
   | { kind: "teamRole"; teamId: string; teamName: string; role: string; roleName: string }
   | { kind: "teamOwner"; teamId: string; teamName: string }
+  /** Server-admin reach; `needed` is false when the membership gives it anyway. */
+  | { kind: "serverAdmin"; needed: boolean }
   | {
       kind: "grant";
       grantId: string;
@@ -770,6 +833,7 @@ const SOURCE_CHECKS: Record<GrantSource["kind"], (value: Record<string, unknown>
     roleName: isString,
   }),
   teamOwner: shape<{ teamId: string; teamName: string }>({ teamId: isString, teamName: isString }),
+  serverAdmin: shape<{ needed: boolean }>({ needed: isBoolean }),
   grant: shape<Omit<Extract<GrantSource, { kind: "grant" }>, "kind">>({
     grantId: isString,
     subjectType: oneOf(...SUBJECT_TYPES),
@@ -793,12 +857,20 @@ export interface Explanation {
   permission: string;
   allowed: boolean;
   sources: GrantSource[];
+  /** When not allowed: the organization's roles that give the permission ("why not"). */
+  givenBy?: { role: string; roleName: string }[] | undefined;
+  /** Without `roles:read`: how many custom roles also give it; their names are left out. */
+  customRolesGiving?: number | undefined;
 }
+
+const isRoleRef = shape<{ role: string; roleName: string }>({ role: isString, roleName: isString });
 
 const isExplanation = shape<Explanation>({
   permission: isString,
   allowed: isBoolean,
   sources: arrayOf(isGrantSource),
+  givenBy: (value) => value === undefined || arrayOf(isRoleRef)(value),
+  customRolesGiving: (value) => value === undefined || isNumber(value),
 });
 
 export async function explainPermission(
@@ -962,6 +1034,8 @@ export interface AuditFilter {
   to?: number | undefined;
   /** Server audit log only: one organization. */
   orgId?: string | undefined;
+  /** Only what was done through server-admin reach (`true`), or only the rest (`false`). */
+  viaServerAdmin?: boolean | undefined;
 }
 
 /** Org audit log, or the server's when `orgId` is null. */
@@ -1017,7 +1091,18 @@ export interface AdminUser {
   lastActiveAt?: number | null | undefined;
   /** The account's memberships, by organization name. */
   orgs?: UserOrg[] | undefined;
+  /** Only after a create: the rule's organization the account did not join, and why. */
+  notJoined?: NotJoined | undefined;
 }
+
+/** The organization of the rule for new accounts that a new account did not join (quota full). */
+export interface NotJoined {
+  orgId: string;
+  orgName: string;
+  reason: string;
+}
+
+const isNotJoined = shape<NotJoined>({ orgId: isString, orgName: isString, reason: isString });
 
 /** One membership of an account, as server administration sees it. */
 export interface UserOrg {
@@ -1050,6 +1135,7 @@ const isAdminUser = shape<AdminUser>({
   signInProvider: (value) => value === undefined || nullable(isString)(value),
   lastActiveAt: (value) => value === undefined || nullable(isNumber)(value),
   orgs: (value) => value === undefined || arrayOf(isUserOrg)(value),
+  notJoined: (value) => value === undefined || isNotJoined(value),
 });
 
 /** The filters of the server's account list (docs/api/access.md, "Server administration"). */
@@ -1101,6 +1187,12 @@ export interface NewUserInput {
   email: string;
   password: string;
   isServerAdmin: boolean;
+  /**
+   * The organization the account joins at once, with `role`; without it the server's rule for new
+   * accounts applies (docs/api/access.md, "Server administration").
+   */
+  orgId?: string | undefined;
+  role?: string | undefined;
 }
 
 export type UserPatch = Partial<{
@@ -1147,8 +1239,20 @@ export function updateUser(userId: string, patch: UserPatch) {
 export interface AdminOrg {
   id: string;
   name: string;
+  /** People, not service accounts. */
   memberCount: number;
   createdAt: number;
+  ownerCount: number;
+  dashboards: number;
+  datasources: number;
+  lastActiveAt: number | null;
+  /** In the trash since, and removed for good then; both `null` outside the trash. */
+  deletedAt: number | null;
+  purgeAt: number | null;
+  /** The members quota in force; `null`: no limit. */
+  memberLimit: number | null;
+  /** The caller's role key here; `null`: they reach it as server admin only. */
+  yourRole: string | null;
 }
 
 const isAdminOrg = shape<AdminOrg>({
@@ -1156,24 +1260,189 @@ const isAdminOrg = shape<AdminOrg>({
   name: isString,
   memberCount: isNumber,
   createdAt: isNumber,
+  ownerCount: isNumber,
+  dashboards: isNumber,
+  datasources: isNumber,
+  lastActiveAt: nullable(isNumber),
+  deletedAt: nullable(isNumber),
+  purgeAt: nullable(isNumber),
+  memberLimit: nullable(isNumber),
+  yourRole: nullable(isString),
 });
 
-/** A page of organizations, how many there are and how many match `q` (all without it). */
-export type OrgPage = ListPage<AdminOrg> & { total: number; matched: number };
+/**
+ * A page of organizations: how many there are outside the trash, how many rest in it and how
+ * many the search and filter find.
+ */
+export type OrgPage = ListPage<AdminOrg> & { total: number; inTrash: number; matched: number };
 
 function isOrgPage(value: unknown): value is OrgPage {
   return (
     pageOf(isAdminOrg)(value) &&
     isRecord(value) &&
     typeof value.total === "number" &&
+    typeof value.inTrash === "number" &&
     typeof value.matched === "number"
   );
 }
 
-/** Organizations on the server, newest first; `q` searches the names on the server. */
-export async function listOrgs(cursor?: string, limit?: number, q?: string): Promise<OrgPage> {
-  const path = `/api/admin/orgs${query({ cursor, limit, q: q?.trim() })}`;
+export const ORG_FILTERS = ["all", "mine", "nearQuota", "trash"] as const;
+export type OrgFilter = (typeof ORG_FILTERS)[number] | "active";
+export const ORG_SORTS = [
+  "created",
+  "name",
+  "members",
+  "dashboards",
+  "datasources",
+  "lastActive",
+] as const;
+export type OrgSort = (typeof ORG_SORTS)[number];
+
+/**
+ * Organizations on the server; `q` searches the names on the server. Without `view` only those
+ * outside the trash, newest first (the pickers); the server's list chooses filter and order.
+ */
+export async function listOrgs(
+  cursor?: string,
+  limit?: number,
+  q?: string,
+  view: { filter: OrgFilter; sort?: OrgSort } = { filter: "active" },
+): Promise<OrgPage> {
+  const path = `/api/admin/orgs${query({ cursor, limit, q: q?.trim(), filter: view.filter, sort: view.sort })}`;
   return expectShape(await request("GET", path), isOrgPage, "organizations");
+}
+
+/** What deleting an organization takes, counted by the server when the dialog opens. */
+export interface OrgDeletion {
+  name: string;
+  dashboards: number;
+  datasources: number;
+  alertRules: number;
+  reports: number;
+  teams: number;
+  serviceAccounts: number;
+  tokens: number;
+  publicLinks: number;
+  members: number;
+  membersOnlyHere: number;
+  lastOrganization: boolean;
+  trashDays: number;
+  /**
+   * What the caller confirms with besides the name: the server admin's or the owner's second
+   * factor, the owner's password (no second factor), or a sign-in again at their provider (no
+   * second factor, no password).
+   */
+  confirmWith: OrgDeleteConfirmation;
+  /** For `provider`: the session signed in at the provider again within the last minutes. */
+  signedInAgain: boolean;
+}
+
+export const ORG_DELETE_CONFIRMATIONS = [
+  "serverAdmin",
+  "secondFactor",
+  "password",
+  "provider",
+] as const;
+export type OrgDeleteConfirmation = (typeof ORG_DELETE_CONFIRMATIONS)[number];
+
+const isOrgDeletion = shape<OrgDeletion>({
+  name: isString,
+  dashboards: isNumber,
+  datasources: isNumber,
+  alertRules: isNumber,
+  reports: isNumber,
+  teams: isNumber,
+  serviceAccounts: isNumber,
+  tokens: isNumber,
+  publicLinks: isNumber,
+  members: isNumber,
+  membersOnlyHere: isNumber,
+  lastOrganization: isBoolean,
+  trashDays: isNumber,
+  confirmWith: (value) => ORG_DELETE_CONFIRMATIONS.some((option) => option === value),
+  signedInAgain: isBoolean,
+});
+
+/** Where a route runs: the server administration, or the organization itself (its owners). */
+export type OrgScope = "server" | "org";
+
+function scopedOrgPath(scope: OrgScope, orgId: string, rest: string): string {
+  return scope === "server" ? `/api/admin/orgs/${enc(orgId)}${rest}` : orgPath(orgId, rest);
+}
+
+export async function fetchOrgDeletion(scope: OrgScope, orgId: string): Promise<OrgDeletion> {
+  const path = scopedOrgPath(scope, orgId, "/deletion");
+  return expectShape(await request("GET", path), isOrgDeletion, "organization deletion");
+}
+
+/**
+ * Moves the organization into the trash; `name` as typed to confirm, `password` for an owner
+ * without a second factor (`confirmWith: "password"`).
+ */
+export async function deleteOrg(
+  scope: OrgScope,
+  orgId: string,
+  name: string,
+  password?: string,
+): Promise<void> {
+  await request(
+    "DELETE",
+    scopedOrgPath(scope, orgId, ""),
+    password === undefined ? { name } : { name, password },
+  );
+}
+
+export function restoreOrg(orgId: string) {
+  return send("POST", `/api/admin/orgs/${enc(orgId)}/restore`, {}, isAdminOrg, "organization");
+}
+
+export const QUOTA_KINDS = [
+  "members",
+  "dashboards",
+  "datasources",
+  "serviceAccounts",
+  "tokens",
+] as const;
+export type QuotaKind = (typeof QUOTA_KINDS)[number];
+
+/** One quota of an organization (docs/api/access.md, "Quotas"); `null` limits are no limit. */
+export interface Quota {
+  kind: QuotaKind;
+  serverDefault: number | null;
+  serverMax: number | null;
+  orgMax: number | null;
+  limit: number | null;
+  used: number;
+}
+
+const isQuota = shape<Quota>({
+  kind: oneOf(...QUOTA_KINDS),
+  serverDefault: nullable(isNumber),
+  serverMax: nullable(isNumber),
+  orgMax: nullable(isNumber),
+  limit: nullable(isNumber),
+  used: isNumber,
+});
+
+const isQuotas = shape<{ quotas: Quota[] }>({ quotas: arrayOf(isQuota) });
+
+export async function fetchQuotas(scope: OrgScope, orgId: string): Promise<Quota[]> {
+  const path = scopedOrgPath(scope, orgId, "/quotas");
+  return (await expectShape(await request("GET", path), isQuotas, "quotas")).quotas;
+}
+
+/**
+ * Sets one quota: from the server administration its limit for the organization (0: none,
+ * `null`: the server's default), from the organization its own lower one (`null`: not lowered).
+ */
+export async function setQuota(
+  scope: OrgScope,
+  orgId: string,
+  kind: QuotaKind,
+  max: number | null,
+): Promise<Quota[]> {
+  const path = scopedOrgPath(scope, orgId, "/quotas");
+  return (await send("PUT", path, { quotas: [{ kind, max }] }, isQuotas, "quotas")).quotas;
 }
 
 export function createOrg(input: { name: string; ownerUserId: string }) {
@@ -1298,6 +1567,7 @@ export const adminKeys = {
   explain: (orgId: string, permission: string, type?: ResourceType, id?: string) =>
     ["admin", "org", orgId, "explain", permission, type ?? "", id ?? ""] as const,
   orgSettings: (orgId: string) => ["admin", "org", orgId, "settings"] as const,
+  quotas: (scope: OrgScope, orgId: string) => ["admin", scope, orgId, "quotas"] as const,
   audit: (orgId: string | null, filter: AuditFilter) =>
     ["admin", "audit", orgId ?? "server", filter] as const,
   server: ["admin", "server"] as const,

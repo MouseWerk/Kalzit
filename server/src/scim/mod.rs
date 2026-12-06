@@ -342,11 +342,15 @@ fn list_query(pairs: Vec<(String, String)>) -> ListQuery {
 }
 
 /// The SCIM token of the request for `org_id`, checked like a service account token, and the
-/// organization's switch.
+/// organization's switch. An organization in the trash takes no token.
 async fn sign_in(state: &AppState, info: &RequestInfo, headers: &HeaderMap, org_id: &str) -> ScimResult<ScimCaller> {
     let Some(token) = api_token::bearer(headers) else {
         return Err(ScimError::unauthorized());
     };
+    // The tokens of an organization in the trash work no more, like every other way in.
+    if crate::orgs::is_deleted(&state.read_db, org_id).await? {
+        return Err(ScimError::unauthorized());
+    }
     let caller = api_token::authenticate_scim(state, info, &token, org_id).await.map_err(|e| {
         // A token of another organization answers like any other refused token here.
         if e.status == StatusCode::TOO_MANY_REQUESTS { ScimError::from(e) } else { ScimError::unauthorized() }
