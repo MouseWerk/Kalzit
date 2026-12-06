@@ -30,23 +30,11 @@
     position: absolute;
   }
 
-  /* Next to the sidebar the stack is centered over the content, not the whole window. */
+  /* Next to the sidebar the shell moves the stack over the content (shellUx.css). */
   @media screen and (width > 48rem) {
     .toaster {
       inset-block-end: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
       padding-inline: var(--space-4);
-    }
-
-    .shell > .toaster {
-      inset-inline-start: var(--sidebar-width);
-    }
-
-    .shell[data-layout="rail"] > .toaster {
-      inset-inline-start: var(--sidebar-rail-width);
-    }
-
-    .shell[data-layout="hidden"] > .toaster {
-      inset-inline-start: 0;
     }
   }
 
@@ -106,7 +94,7 @@
   .toast__text {
     flex: 1 1 0;
     min-width: var(--size-toast-text-min);
-    padding-block: calc((var(--control-height) - 1lh) / 2);
+    padding-block: var(--space-toast-text);
     overflow-wrap: anywhere;
   }
 
@@ -149,18 +137,21 @@
     animation: toast-out var(--duration-fast) var(--easing) both;
   }
 
-  /* In from just below, out with a short fade; reduced motion sets both durations to 0. */
+  /*
+   * In from just below, out downwards; revealed and hidden with a clip, never dimmed (the text
+   * keeps its contrast). Reduced motion sets both durations to 0.
+   */
   @keyframes toast-in {
     from {
-      opacity: 0;
+      clip-path: inset(100% 0 0 0);
       translate: 0 var(--space-2);
     }
   }
 
   @keyframes toast-out {
     to {
-      opacity: 0;
-      translate: 0 var(--space-1);
+      clip-path: inset(100% 0 0 0);
+      translate: 0 var(--space-2);
     }
   }
 }

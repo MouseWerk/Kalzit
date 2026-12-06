@@ -281,9 +281,9 @@ export function AppShell() {
     // button) focus goes to the navigation first. With two regions both directions land on the
     // other one.
     // The toast with Undo comes first, then the others (an error stays until dismissed).
-    const toasts = [...document.querySelectorAll<HTMLElement>(".toaster .toast:not([data-leaving])")].sort(
-      (a, b) => Number(b.hasAttribute("data-undo")) - Number(a.hasAttribute("data-undo")),
-    );
+    const toasts = [
+      ...document.querySelectorAll<HTMLElement>(".toaster .toast:not([data-leaving])"),
+    ].sort((a, b) => Number(b.hasAttribute("data-undo")) - Number(a.hasAttribute("data-undo")));
     // In focus mode the navigation is out of the window: it peeks in to take the focus.
     if (hidden && peek.state !== "open") {
       flushSync(() => peek.open(0));

@@ -560,6 +560,8 @@
        its actions before they go under it. */
     --size-toast: 26rem;
     --size-toast-text-min: 10rem;
+    /* A toast's text on the middle of a control's height (`lh` is the text's own line). */
+    --space-toast-text: calc((var(--control-height) - 1lh) / 2);
     /* The narrowest a tip's text gets before its buttons go below it. */
     --size-help-tip-text: 14rem;
     --size-form: 40rem;

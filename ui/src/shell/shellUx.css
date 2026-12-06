@@ -1,4 +1,19 @@
 @layer components {
+  /* Notifications (toast.css): next to the sidebar the stack stands over the content's middle. */
+  @media screen and (width > 48rem) {
+    .shell > .toaster {
+      inset-inline-start: var(--sidebar-width);
+    }
+
+    .shell[data-layout="rail"] > .toaster {
+      inset-inline-start: var(--sidebar-rail-width);
+    }
+
+    .shell[data-layout="hidden"] > .toaster {
+      inset-inline-start: 0;
+    }
+  }
+
   /* Breadcrumbs */
 
   .breadcrumbs {
