@@ -3,10 +3,12 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 import { isApiError } from "../../api/client";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
+import { buttonClass } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
+import { Input } from "../../components/Field";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
-import { Page } from "../../components/Page";
+import { Page, PageActions } from "../../components/Page";
 import { useI18n } from "../../i18n/i18n";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { useCurrentOrg } from "../../org/useOrg";
@@ -84,22 +86,23 @@ function LibraryList({ orgId }: { orgId: string }) {
           <Icon name="back" />
           {t("dashboards.backToList")}
         </Link>
-        {/* In the row of the back link: labelled for screen readers, as the dashboards list's. */}
-        <div className="field browser__search">
+      </div>
+      {/* The page's one control, in the title row: labelled for screen readers. */}
+      <PageActions>
+        <div className="browser__search">
           <label className="visually-hidden" htmlFor={searchId}>
             {t("libraryPanels.search")}
           </label>
-          <input
+          <Input
             id={searchId}
             type="search"
-            className="input"
             placeholder={t("libraryPanels.search")}
             value={q}
             onChange={(event) => setQ(event.currentTarget.value)}
             autoComplete="off"
           />
         </div>
-      </div>
+      </PageActions>
       {list.isError ? <FormAlert>{errorMessage(t, list.error)}</FormAlert> : null}
       {!list.isPending && items.length === 0 ? (
         <EmptyState
@@ -107,7 +110,7 @@ function LibraryList({ orgId }: { orgId: string }) {
           title={t("libraryPanels.empty")}
           actions={
             searched === "" ? (
-              <Link to="/dashboards" className="button button--secondary">
+              <Link to="/dashboards" className={buttonClass()}>
                 {t("libraryPanels.openDashboards")}
               </Link>
             ) : undefined

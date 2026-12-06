@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { cloneElement, isValidElement, type ReactNode, useId, useState } from "react";
 import { isApiError } from "../../api/client";
 import { Button, buttonClass } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Hint } from "../../components/Hint";
@@ -474,26 +475,26 @@ function ReportEditor({
                     <ul className="alert-pick-list">
                       {panels.map((panel) => (
                         <li key={panel.id}>
-                          <label className="alert-pick">
-                            <input
-                              type="checkbox"
-                              checked={draft.panelIds.includes(panel.id)}
-                              onChange={(event) => {
-                                const chosen = event.currentTarget.checked
-                                  ? [...draft.panelIds, panel.id]
-                                  : draft.panelIds.filter((id) => id !== panel.id);
-                                // In the dashboard's order, as the report shows them.
-                                update({
-                                  panelIds: panels
-                                    .map((item) => item.id)
-                                    .filter((id) => chosen.includes(id)),
-                                });
-                              }}
-                            />
-                            <span className="alert-pick__name">
-                              {panel.title === "" ? t("reports.panels.untitled") : panel.title}
-                            </span>
-                          </label>
+                          <Checkbox
+                            className="alert-pick"
+                            label={
+                              <span className="alert-pick__name">
+                                {panel.title === "" ? t("reports.panels.untitled") : panel.title}
+                              </span>
+                            }
+                            checked={draft.panelIds.includes(panel.id)}
+                            onChange={(event) => {
+                              const chosen = event.currentTarget.checked
+                                ? [...draft.panelIds, panel.id]
+                                : draft.panelIds.filter((id) => id !== panel.id);
+                              // In the dashboard's order, as the report shows them.
+                              update({
+                                panelIds: panels
+                                  .map((item) => item.id)
+                                  .filter((id) => chosen.includes(id)),
+                              });
+                            }}
+                          />
                         </li>
                       ))}
                     </ul>

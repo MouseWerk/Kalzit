@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "../../../components/Button";
 import { Icon } from "../../../components/Icon";
 import { placeMenu } from "../../../components/menuPlacement";
 import { isInsideSelectPopup, Select } from "../../../components/Select";
@@ -219,10 +220,11 @@ export function LayoutMenu(props: LayoutMenuProps) {
   const name = t(`graphCanvas.layout.${settings.mode}`);
   return (
     <span className="menu-anchor graph-layouts" ref={anchorRef}>
-      <button
+      <Button
+        variant="ghost"
+        size="small"
+        className="graph__tool graph-layouts__button"
         ref={buttonRef}
-        type="button"
-        className="button button--ghost button--small graph__tool graph-layouts__button"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? popupId : undefined}
@@ -238,7 +240,7 @@ export function LayoutMenu(props: LayoutMenuProps) {
         <LayoutGlyph mode={settings.mode} />
         {name}
         <Icon name="chevronDown" />
-      </button>
+      </Button>
       {open
         ? createPortal(
             // biome-ignore lint/a11y/noStaticElementInteractions: keys of the menu and options inside

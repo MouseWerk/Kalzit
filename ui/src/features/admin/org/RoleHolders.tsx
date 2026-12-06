@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
 import { Card, CardBody } from "../../../components/Card";
+import { Checkbox } from "../../../components/Checkbox";
 import { Field } from "../../../components/Field";
 import { Hint } from "../../../components/Hint";
 import { List, Row } from "../../../components/List";
@@ -183,8 +184,7 @@ export function RoleHolders({
                   key={key}
                   leading={
                     changeable ? (
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         aria-label={t("admin.roles.holders.pick", { name: holder.name })}
                         checked={picked.includes(key)}
                         onChange={() =>

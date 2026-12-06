@@ -15,6 +15,7 @@ import type { TemplateInputsEditor } from "../graphPatterns/TemplateInputs";
 import { MAX_DESCRIPTION_CHARS, MAX_TITLE_CHARS } from "./api";
 import { placeGroups, visibilityHint } from "./places";
 import "./analyses.css";
+import { Checkbox } from "../../components/Checkbox";
 import { Select } from "../../components/Select";
 
 /**
@@ -281,14 +282,11 @@ export function SaveAnalysisDialog({
           />
         ) : null}
         {mode === "saveAs" && exploration !== undefined && exploration.notes > 0 ? (
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={values.withNotes === true}
-              onChange={(event) => set({ withNotes: event.currentTarget.checked })}
-            />
-            {t("analyses.saveAs.withNotes", { count: exploration.notes })}
-          </label>
+          <Checkbox
+            checked={values.withNotes === true}
+            onChange={(event) => set({ withNotes: event.currentTarget.checked })}
+            label={t("analyses.saveAs.withNotes", { count: exploration.notes })}
+          />
         ) : null}
         {full && summary !== undefined ? (
           <div className="analysis-save__summary">
@@ -310,19 +308,20 @@ export function SaveAnalysisDialog({
               </span>
               <span>{t("analyses.save.visualization", { name: summary.visualization })}</span>
             </span>
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={values.keepRange}
-                onChange={(event) => set({ keepRange: event.currentTarget.checked })}
-              />
-              {t("analyses.save.keepRange")}
-              {rangeLabel === undefined ? null : (
-                <span className="analysis-save__muted">
-                  {t("analyses.save.keepRangeValue", { range: rangeLabel })}
-                </span>
-              )}
-            </label>
+            <Checkbox
+              label={
+                <>
+                  {t("analyses.save.keepRange")}
+                  {rangeLabel === undefined ? null : (
+                    <span className="analysis-save__muted">
+                      {t("analyses.save.keepRangeValue", { range: rangeLabel })}
+                    </span>
+                  )}
+                </>
+              }
+              checked={values.keepRange}
+              onChange={(event) => set({ keepRange: event.currentTarget.checked })}
+            />
           </div>
         ) : null}
       </form>

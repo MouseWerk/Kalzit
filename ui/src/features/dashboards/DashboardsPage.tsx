@@ -45,6 +45,7 @@ import {
   updateFolder,
 } from "./api";
 import "./dashboards.css";
+import { Checkbox } from "../../components/Checkbox";
 import { Select } from "../../components/Select";
 import { zoneOption } from "../../lib/timeSettings";
 import { DashboardSketch } from "./DashboardSketch";
@@ -1197,15 +1198,12 @@ function FolderActions({
             {t("dashboards.folders.edit")}
           </button>
           {(folder.access?.permissions ?? permissions.has("folders:permissions")) ? (
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={folder.restricted}
-                disabled={restrict.isPending}
-                onChange={(event) => restrict.mutate(event.currentTarget.checked)}
-              />
-              {t("dashboards.folders.restrict")}
-            </label>
+            <Checkbox
+              checked={folder.restricted}
+              disabled={restrict.isPending}
+              onChange={(event) => restrict.mutate(event.currentTarget.checked)}
+              label={t("dashboards.folders.restrict")}
+            />
           ) : null}
           <AccessButton
             resource={{ kind: "folder", id: folder.id, name: folder.name }}

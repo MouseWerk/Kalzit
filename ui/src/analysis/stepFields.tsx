@@ -1,5 +1,6 @@
 import { useId } from "react";
 import type { Field } from "../api/generated/shapes";
+import { Checkbox } from "../components/Checkbox";
 import { Select } from "../components/Select";
 import "../features/dashboards/ui/shared.css";
 import "./analysis.css";
@@ -162,16 +163,14 @@ export function Checks({
     <fieldset className="step__checks step__wide">
       <legend className="field__label">{legend}</legend>
       {options.map(([v, text]) => (
-        <label key={v} className="checkbox">
-          <input
-            type="checkbox"
-            checked={value.includes(v)}
-            onChange={(event) =>
-              onChange(event.currentTarget.checked ? [...value, v] : value.filter((x) => x !== v))
-            }
-          />
-          <span>{text}</span>
-        </label>
+        <Checkbox
+          key={v}
+          label={text}
+          checked={value.includes(v)}
+          onChange={(event) =>
+            onChange(event.currentTarget.checked ? [...value, v] : value.filter((x) => x !== v))
+          }
+        />
       ))}
     </fieldset>
   );

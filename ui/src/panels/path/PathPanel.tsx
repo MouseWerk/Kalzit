@@ -12,6 +12,9 @@ import type { PanelEditorProps, PanelProps } from "../types";
 import { type PathOptions, parsePathOptions } from "./index";
 import "../graph/graph.css";
 import "../panels.css";
+import { Button } from "../../components/Button";
+import { Input } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { Icon } from "../../components/Icon";
 import { OptionField } from "../optionFilter";
 
@@ -189,15 +192,16 @@ export function PathPanel({ graphs = [], options, title }: PanelProps<PathOption
     <div className="graph">
       {/* biome-ignore lint/a11y/useSemanticElements: a group of buttons, not a field set */}
       <div className="graph__toolbar" role="group" aria-label={t("graph.toolbar", { title })}>
-        <button
-          type="button"
-          className="button button--ghost button--small graph__tool"
+        <Button
+          variant="ghost"
+          size="small"
+          className="graph__tool"
           aria-pressed={asTable}
           onClick={() => setAsTable(!asTable)}
         >
           <Icon name="table" />
           {t("graph.path.asTable")}
-        </button>
+        </Button>
       </div>
       {model.paths.length > MAX_PATHS ? (
         <p className="graph__note">
@@ -270,9 +274,10 @@ export function PathPanel({ graphs = [], options, title }: PanelProps<PathOption
                           <span className="path__node-label">{step.labels.join(", ")}</span>
                         ) : null}
                         {variable !== null && (step.node ?? -1) >= 0 ? (
-                          <button
-                            type="button"
-                            className="button button--ghost button--small path__pick"
+                          <Button
+                            variant="ghost"
+                            size="small"
+                            className="path__pick"
                             aria-label={t("graph.variable.setTo", {
                               name: variable,
                               node: step.text,
@@ -280,7 +285,7 @@ export function PathPanel({ graphs = [], options, title }: PanelProps<PathOption
                             onClick={() => setVariable(step.node as number)}
                           >
                             {t("graph.variable.set", { name: variable })}
-                          </button>
+                          </Button>
                         ) : null}
                         {step.details === undefined || step.details.length === 0 ? null : (
                           <span className="path__details">{step.details.join(" · ")}</span>
@@ -331,12 +336,10 @@ export function PathEditor({ options, onChange }: PanelEditorProps<PathOptions>)
         <label className="field__label" htmlFor={captionId}>
           {t("graphCanvas.options.caption")}
         </label>
-        <p className="field__hint" id={`${captionId}-hint`}>
-          {t("graphCanvas.options.captionHint")}
-        </p>
-        <input
+        <Hint id={`${captionId}-hint`}>{t("graphCanvas.options.captionHint")}</Hint>
+        <Input
           id={captionId}
-          className="input input--mono"
+          mono
           defaultValue={options.caption}
           maxLength={100}
           aria-describedby={`${captionId}-hint`}

@@ -483,7 +483,7 @@
   }
 
   /* The whole row is the target, at least 44 px tall. */
-  .access__check-row {
+  .access__check > .access__check-row {
     display: flex;
     align-items: center;
     gap: var(--space-2);

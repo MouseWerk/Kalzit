@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useId, useState } from "react";
 import { isRecord } from "../../../api/client";
 import type { TimeRange } from "../../../api/generated/shapes";
+import { Checkbox } from "../../../components/Checkbox";
 import { DocumentTree } from "../../../documents/DocumentTree";
 import { plural } from "../../../documents/labels";
 import { filterPaths, schemaOf } from "../../../documents/schema";
@@ -545,15 +546,12 @@ function StageItem({
           {entry.enabled ? "" : ` (${t("documents.pipeline.off")})`}
         </h4>
         <div className="pipeline__stage-actions">
-          <label className="checkbox" htmlFor={`${domId}-on`}>
-            <input
-              id={`${domId}-on`}
-              type="checkbox"
-              checked={entry.enabled}
-              onChange={(event) => onEnabled(event.currentTarget.checked)}
-            />
-            {t("documents.pipeline.enabled")}
-          </label>
+          <Checkbox
+            id={`${domId}-on`}
+            label={t("documents.pipeline.enabled")}
+            checked={entry.enabled}
+            onChange={(event) => onEnabled(event.currentTarget.checked)}
+          />
           <button
             type="button"
             id={`${domId}-up`}

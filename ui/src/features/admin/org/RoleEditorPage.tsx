@@ -12,6 +12,7 @@ import {
 import { isApiError } from "../../../api/client";
 import { characterCount, trimWhitespace } from "../../../auth/validation";
 import { Button } from "../../../components/Button";
+import { Checkbox } from "../../../components/Checkbox";
 import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
 import { Notice as KitNotice } from "../../../components/Notice";
@@ -599,29 +600,23 @@ function PermissionRow({
   note?: string | undefined;
   onToggle: () => void;
 }) {
-  const id = useId();
   return (
-    <div className="admin-permission">
-      <input
-        id={id}
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        aria-disabled={pending || undefined}
-        aria-describedby={`${id}-text`}
-        onChange={() => {
-          if (!pending) {
-            onToggle();
-          }
-        }}
-      />
-      <label htmlFor={id} className="admin-permission__label">
-        <code>{permission}</code>
-      </label>
-      <p className="admin-permission__text" id={`${id}-text`}>
-        {text}
-        {note === undefined ? null : <span className="admin-permission__note"> {note}</span>}
-      </p>
-    </div>
+    <Checkbox
+      checked={checked}
+      disabled={disabled}
+      aria-disabled={pending || undefined}
+      onChange={() => {
+        if (!pending) {
+          onToggle();
+        }
+      }}
+      label={<code>{permission}</code>}
+      description={
+        <>
+          {text}
+          {note === undefined ? null : <span className="admin-permission__note"> {note}</span>}
+        </>
+      }
+    />
   );
 }

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Button } from "../../components/Button";
 import { Icon, type IconName } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
 import { usePanelHost } from "../host";
@@ -37,13 +38,9 @@ export function GraphState({
         <div className="graph__state-actions">
           {actions}
           {editQuery === undefined ? null : (
-            <button
-              type="button"
-              className="button button--secondary button--small"
-              onClick={editQuery}
-            >
+            <Button size="small" onClick={editQuery}>
               {t("graph.editQuery")}
-            </button>
+            </Button>
           )}
         </div>
       ) : null}

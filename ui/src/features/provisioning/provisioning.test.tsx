@@ -480,9 +480,12 @@ describe("managed roles", () => {
   it("offers dashboards:public in the role editor, with what it allows", async () => {
     await openAdmin("/admin/roles/new", { permissions: ADMIN.concat("dashboards:public") });
     const box = await screen.findByRole("checkbox", { name: "dashboards:public" });
-    expect(box.closest("label, li, div")?.textContent).toContain(
-      t("admin.permission.dashboards.public"),
-    );
+    // What it allows is the box's description (the kit Checkbox), read with it.
+    const described = (box.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+    expect(described).toContain(t("admin.permission.dashboards.public"));
   });
 });
 
@@ -842,9 +845,11 @@ describe("the Grafana import", () => {
     await toReport(user);
     await screen.findByRole("group", { name: "Already imported as “Lager alt”" });
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    const refusal = await screen.findByText(/Active public links on this dashboard: 2\./);
-    expect(refusal.textContent).toContain("dashboards:public");
-    expect(refusal.getAttribute("role")).toBe("alert");
+    const refusal = (await screen.findByText(/Active public links on this dashboard: 2\./)).closest(
+      ".notice",
+    );
+    expect(refusal?.textContent).toContain("dashboards:public");
+    expect(refusal?.getAttribute("role")).toBe("alert");
     // A plain refusal of the replacement is about the dashboard, not the folder.
     server.areas.provisioning.saveRefusal = {
       status: 403,

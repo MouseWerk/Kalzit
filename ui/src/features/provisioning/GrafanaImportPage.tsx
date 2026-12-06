@@ -4,7 +4,10 @@ import { type DragEvent, useEffect, useId, useRef, useState } from "react";
 import { isApiError } from "../../api/client";
 import type { ImportReport, PreviousImport } from "../../api/generated/shapes";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
+import { Button, buttonClass } from "../../components/Button";
+import { Field, Input, Textarea } from "../../components/Field";
 import { Icon } from "../../components/Icon";
+import { Notice } from "../../components/Notice";
 import { Select } from "../../components/Select";
 import { STACK_ROLES } from "../../components/stackTable";
 import { TextField } from "../../components/TextField";
@@ -371,13 +374,10 @@ export function GrafanaImportPage() {
               </button>
             </>
           ) : (
-            <div className="field">
-              <label className="field__label" htmlFor={`${ids}-json`}>
-                {t("provisioning.import.json")}
-              </label>
-              <textarea
-                id={`${ids}-json`}
-                className="input input--mono prov-json"
+            <Field label={t("provisioning.import.json")} id={`${ids}-json`}>
+              <Textarea
+                mono
+                className="prov-json"
                 spellCheck={false}
                 value={pasted}
                 aria-invalid={problem === null ? undefined : true}
@@ -385,21 +385,16 @@ export function GrafanaImportPage() {
                 onChange={(event) => setPasted(event.currentTarget.value)}
               />
               <div>
-                <button
-                  type="button"
-                  className="button button--secondary"
-                  disabled={pasted.trim() === ""}
-                  onClick={() => take(pasted, null)}
-                >
+                <Button disabled={pasted.trim() === ""} onClick={() => take(pasted, null)}>
                   {t("provisioning.import.readJson")}
-                </button>
+                </Button>
               </div>
-            </div>
+            </Field>
           )}
           {problem === null ? null : (
-            <p className="notice notice--danger" role="alert" id={`${ids}-problem`}>
+            <Notice tone="danger" icon={null} role="alert" id={`${ids}-problem`}>
               {problemText(problem)}
-            </p>
+            </Notice>
           )}
           {read === null ? null : (
             <>
@@ -429,18 +424,13 @@ export function GrafanaImportPage() {
                 </p>
               ) : null}
               <div className="prov-fields">
-                <div className="field">
-                  <label className="field__label" htmlFor={`${ids}-name`}>
-                    {t("provisioning.import.name")}
-                  </label>
-                  <input
-                    id={`${ids}-name`}
-                    className="input"
+                <Field label={t("provisioning.import.name")} id={`${ids}-name`}>
+                  <Input
                     value={name}
                     maxLength={200}
                     onChange={(event) => setName(event.currentTarget.value)}
                   />
-                </div>
+                </Field>
                 {replacing === null ? (
                   <FolderPicker
                     folders={folders.data ?? []}
@@ -475,19 +465,18 @@ export function GrafanaImportPage() {
             </>
           )}
           <div className="prov-card__actions">
-            <Link to="/dashboards" search={{}} className="button button--secondary">
+            <Link to="/dashboards" search={{}} className={buttonClass()}>
               {t("dashboards.dialog.cancel")}
             </Link>
-            <button
-              type="button"
-              className="button button--primary"
+            <Button
+              variant="primary"
               disabled={read === null}
               onClick={() =>
                 setStep(read !== null && read.sources.length > 0 ? "sources" : "report")
               }
             >
               {t("provisioning.import.next")}
-            </button>
+            </Button>
           </div>
         </section>
       ) : null}
@@ -590,29 +579,18 @@ export function GrafanaImportPage() {
             <p className="prov-hint">{t("provisioning.import.variableHint")}</p>
           ) : null}
           {preview.isError ? (
-            <p className="notice notice--danger" role="alert">
+            <Notice tone="danger" icon={null} role="alert">
               {failure(preview.error)}
-            </p>
+            </Notice>
           ) : null}
           <div className="prov-card__actions">
-            <button
-              type="button"
-              className="button button--secondary"
-              onClick={() => setStep("file")}
-            >
-              {t("provisioning.import.back")}
-            </button>
+            <Button onClick={() => setStep("file")}>{t("provisioning.import.back")}</Button>
             <span className="prov-card__summary">
               {t("provisioning.import.mapped", { mapped, total: read.sources.length, left })}
             </span>
-            <button
-              type="button"
-              className="button button--primary"
-              disabled={preview.isPending}
-              onClick={() => preview.mutate()}
-            >
+            <Button variant="primary" disabled={preview.isPending} onClick={() => preview.mutate()}>
               {t("provisioning.import.showReport")}
-            </button>
+            </Button>
           </div>
         </section>
       ) : null}
@@ -625,9 +603,9 @@ export function GrafanaImportPage() {
           <p className="prov-card__lead">{t("provisioning.import.reportLeadBefore")}</p>
           {report === null ? (
             preview.isError ? (
-              <p className="notice notice--danger" role="alert">
+              <Notice tone="danger" icon={null} role="alert">
                 {failure(preview.error)}
-              </p>
+              </Notice>
             ) : (
               <ReportLoader run={() => preview.mutate()} pending={preview.isPending} />
             )
@@ -676,18 +654,14 @@ export function GrafanaImportPage() {
             </fieldset>
           )}
           {create.isError ? (
-            <p className="notice notice--danger" role="alert">
+            <Notice tone="danger" icon={null} role="alert">
               {failure(create.error, replacing)}
-            </p>
+            </Notice>
           ) : null}
           <div className="prov-card__actions">
-            <button
-              type="button"
-              className="button button--secondary"
-              onClick={() => setStep(read.sources.length > 0 ? "sources" : "file")}
-            >
+            <Button onClick={() => setStep(read.sources.length > 0 ? "sources" : "file")}>
               {t("provisioning.import.back")}
-            </button>
+            </Button>
             {report === null ? null : (
               <span className="prov-card__summary">
                 {replacing !== null
@@ -706,14 +680,13 @@ export function GrafanaImportPage() {
                     )}
               </span>
             )}
-            <button
-              type="button"
-              className="button button--primary"
+            <Button
+              variant="primary"
               disabled={report === null || create.isPending}
               onClick={() => create.mutate()}
             >
               {t(replacing !== null ? "provisioning.import.runReplace" : "provisioning.import.run")}
-            </button>
+            </Button>
           </div>
         </section>
       ) : null}

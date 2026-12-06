@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import type { TimeRange } from "../../api/generated/shapes";
+import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
@@ -174,19 +175,16 @@ export function QueryOptions({
           }
           onValueChange={(text) => onChange((p) => withOption(p, "cacheTimeout", text.trim()))}
         />
-        <label className="checkbox" htmlFor={`${id}-hide`}>
-          <input
-            id={`${id}-hide`}
-            type="checkbox"
-            checked={panel.hideTimeNote === true}
-            aria-describedby={`${id}-hide-hint`}
-            onChange={(event) => {
-              const hide = event.currentTarget.checked;
-              onChange((p) => withOption(p, "hideTimeNote", hide));
-            }}
-          />
-          {t("dashboards.queryOptions.hideNote.label")}
-        </label>
+        <Checkbox
+          id={`${id}-hide`}
+          label={t("dashboards.queryOptions.hideNote.label")}
+          checked={panel.hideTimeNote === true}
+          aria-describedby={`${id}-hide-hint`}
+          onChange={(event) => {
+            const hide = event.currentTarget.checked;
+            onChange((p) => withOption(p, "hideTimeNote", hide));
+          }}
+        />
         <p className="field__hint" id={`${id}-hide-hint`}>
           {t("dashboards.queryOptions.hideNote.hint")}
         </p>

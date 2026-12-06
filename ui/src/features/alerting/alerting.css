@@ -726,12 +726,19 @@
     list-style: none;
   }
 
-  .alert-pick {
+  .alert-pick.checkbox {
     display: flex;
     gap: var(--space-2);
     align-items: center;
     padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-md);
+  }
+
+  /* The name and its summary inside the label, side by side as before. */
+  .alert-pick .checkbox__label {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
   }
 
   .alert-pick:hover {

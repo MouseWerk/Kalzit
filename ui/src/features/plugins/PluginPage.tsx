@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { type KeyboardEvent, useId, useState } from "react";
 import { isApiError } from "../../api/client";
 import { Button } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { LazyPiece } from "../../components/LazyPiece";
@@ -330,10 +331,7 @@ export function PluginPage({ pluginId }: { pluginId: string }) {
         </p>
         {/* The board's line; the server always deletes both, so it is ticked and fixed. */}
         {panel ? null : (
-          <label className="checkbox">
-            <input type="checkbox" checked disabled readOnly />
-            <span>{t("plugins.details.removeLogs")}</span>
-          </label>
+          <Checkbox label={t("plugins.details.removeLogs")} checked disabled readOnly />
         )}
       </ConfirmDialog>
       {approving ? <ApproveDialog plugin={plugin} onClose={() => setApproving(false)} /> : null}
@@ -964,15 +962,12 @@ function ApproveDialog({ plugin, onClose }: { plugin: Plugin; onClose: () => voi
         )}
         {plugin.kind === "app" ? <LazyPiece source={APP_GRANTS} props={{ plugin }} /> : null}
         <p className="plugins-hint">{t("plugins.install.grantsText")}</p>
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={granted}
-            aria-invalid={tried && !granted}
-            onChange={(event) => setGranted(event.currentTarget.checked)}
-          />
-          <span>{t("plugins.install.grant")}</span>
-        </label>
+        <Checkbox
+          label={t("plugins.install.grant")}
+          checked={granted}
+          aria-invalid={tried && !granted}
+          onChange={(event) => setGranted(event.currentTarget.checked)}
+        />
         {tried && !granted ? (
           <p className="field__error" role="alert">
             {t("plugins.install.grantFirst")}

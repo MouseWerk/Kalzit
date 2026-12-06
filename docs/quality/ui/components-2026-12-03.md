@@ -238,3 +238,28 @@ kit classes: 2327 in 263 modules before, 1915 in 243 modules after.
 5. Auth pages after the sign-in redesign lands (bare `button` classes).
 6. Left out on purpose until their own work: `ui/src/panels/graph`, `ui/src/panels/interplay`,
    the Grafana import UI and the panel error display.
+
+## Status after PR 3 (graph, panels, Explore, import; check boxes; header actions)
+
+PR 3 (branch `ux/kit-3`) moves `ui/src/panels/**` (graph and interplay included),
+`features/graphPatterns`, `features/explore`, the graph algorithm steps and the Grafana import
+(page and dialog) to Button, Field, Input, NativeSelect, Hint, Notice and Menu, and adds a kit
+`Checkbox` (`components/Checkbox.tsx`, `checkbox.css`): label, description (read with the box),
+disabled, indeterminate, its own `id`, any input attribute (`role="switch"` for a box that is a
+switch in meaning), forced colors and a neutral `:focus-visible` ring. Every hand-written check
+box outside the Team, Members, Roles, Users and Organizations pages uses it; those five follow
+with the rights PRs.
+
+- The scan changed: it now also counts `<input type="checkbox">` written by hand (switches with
+  `role="switch"` or `settings-switch` are their own control and do not count) and the
+  `checkbox`, `checkbox__*` and `checkbox-field` classes. The baseline was written once with
+  `--new-scan` for that; the only counts above main's are the hand-written check boxes of the
+  excluded rights pages (`RoleEditorPage` +1, `TeamPage` +1, `UsersPage` +3).
+- Raw kit classes: 1972 in 244 modules before, 1521 in 221 modules after.
+- Header actions (owner decision 2026-12-05): page, admin and settings headings grow into the row
+  (`--size-header-heading`), so a long lead wraps its own lines and the actions stay beside the
+  title, aligned to it; settings headers align to the title instead of the end of the lead.
+- Left raw, with reasons: fieldset legends drawn as `field__label`, `field__error` lines outside a
+  `Field` (the kit's error adds an icon), fields whose hint stands above the control
+  (`OptionField`), `menu-anchor` wrappers and popups that are not menus, a `field__hint` on a
+  `span` or `caption` (Hint is a paragraph), and the `form` wrapper (no component yet).

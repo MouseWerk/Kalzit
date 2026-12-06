@@ -4,6 +4,7 @@ import { type FormEvent, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
 import { Badge } from "../../../components/Badge";
 import { Button, buttonClass } from "../../../components/Button";
+import { Checkbox } from "../../../components/Checkbox";
 import { Field, Input } from "../../../components/Field";
 import { FigureTile, FigureTiles } from "../../../components/FigureTile";
 import { Hint } from "../../../components/Hint";
@@ -876,14 +877,11 @@ function TokenShownDialog({ created, onClose }: { created: CreatedToken; onClose
           {example}
         </pre>
       )}
-      <label className="admin-check">
-        <input
-          type="checkbox"
-          checked={saved}
-          onChange={(event) => setSaved(event.currentTarget.checked)}
-        />
-        {t("admin.serviceAccounts.savedIt")}
-      </label>
+      <Checkbox
+        label={t("admin.serviceAccounts.savedIt")}
+        checked={saved}
+        onChange={(event) => setSaved(event.currentTarget.checked)}
+      />
     </Dialog>
   );
 }

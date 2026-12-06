@@ -1,10 +1,13 @@
 import { useId } from "react";
 import type { Frame } from "../api/generated/shapes";
+import { Checkbox } from "../components/Checkbox";
 import { useI18n } from "../i18n/i18n";
 import { rowCount } from "./frame";
 import { useOptionShown } from "./optionFilter";
 import "./panels.css";
 import "../features/dashboards/ui/shared.css";
+import { Input } from "../components/Field";
+import { Hint } from "../components/Hint";
 import { Select } from "../components/Select";
 
 const EMPTY_REASONS = {
@@ -57,11 +60,7 @@ export function SelectField<T extends string>({
       <label className="field__label" htmlFor={fieldId}>
         {label}
       </label>
-      {hint === undefined ? null : (
-        <p className="field__hint" id={`${fieldId}-hint`}>
-          {hint}
-        </p>
-      )}
+      {hint === undefined ? null : <Hint id={`${fieldId}-hint`}>{hint}</Hint>}
       <Select
         id={fieldId}
         value={value}
@@ -116,14 +115,9 @@ export function NumberField({
       <label className="field__label" htmlFor={id}>
         {label}
       </label>
-      {hint === undefined ? null : (
-        <p className="field__hint" id={`${id}-hint`}>
-          {hint}
-        </p>
-      )}
-      <input
+      {hint === undefined ? null : <Hint id={`${id}-hint`}>{hint}</Hint>}
+      <Input
         id={id}
-        className="input"
         type="number"
         inputMode="decimal"
         min={min}
@@ -177,14 +171,10 @@ export function TextField({
       <label className="field__label" htmlFor={id}>
         {label}
       </label>
-      {hint === undefined ? null : (
-        <p className="field__hint" id={`${id}-hint`}>
-          {hint}
-        </p>
-      )}
-      <input
+      {hint === undefined ? null : <Hint id={`${id}-hint`}>{hint}</Hint>}
+      <Input
         id={id}
-        className={mono === true ? "input input--mono" : "input"}
+        mono={mono === true}
         value={value}
         maxLength={maxLength}
         aria-describedby={hint === undefined ? undefined : `${id}-hint`}
@@ -212,25 +202,21 @@ export function CheckboxField({
     return null;
   }
   const box = (
-    <label className="checkbox" htmlFor={id} data-option="">
-      <input
-        id={id}
-        type="checkbox"
-        checked={checked}
-        aria-describedby={hint === undefined ? undefined : `${id}-hint`}
-        onChange={(event) => onChange(event.currentTarget.checked)}
-      />
-      {label}
-    </label>
+    <Checkbox
+      id={id}
+      label={label}
+      data-option=""
+      checked={checked}
+      aria-describedby={hint === undefined ? undefined : `${id}-hint`}
+      onChange={(event) => onChange(event.currentTarget.checked)}
+    />
   );
   return hint === undefined ? (
     box
   ) : (
     <div className="field">
       {box}
-      <p className="field__hint" id={`${id}-hint`}>
-        {hint}
-      </p>
+      <Hint id={`${id}-hint`}>{hint}</Hint>
     </div>
   );
 }
