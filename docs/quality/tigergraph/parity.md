@@ -16,13 +16,13 @@ Status: **works**, **partly** or **missing**, for Neo4j/Memgraph and for TigerGr
 
 | Id | Feature | Neo4j/Memgraph | TigerGraph | Status |
 |---|---|---|---|---|
-| TG-1 | Explorer: load neighbours, count, load more | works | missing in the UI | fixed (this PR) |
-| TG-2 | Explorer: say which edge types cannot be followed | n/a | missing in the UI | fixed (this PR) |
-| TG-3 | Explorer: pins from an earlier visit fetched by id | works | missing in the UI | fixed (this PR) |
+| TG-1 | Explorer: load neighbours, count, load more | works | missing in the UI | fixed in #519 |
+| TG-2 | Explorer: say which edge types cannot be followed | n/a | missing in the UI | fixed in #519 |
+| TG-3 | Explorer: pins from an earlier visit fetched by id | works | missing in the UI | fixed in #519 |
 | TG-4 | Explorer: "Open as a query in Explore" | works | missing | not fixed, follow-up |
 | TG-5 | Saved explorations (save, replay steps, links, snapshots) | works | missing | not fixed, follow-up |
 | TG-6 | Communities in the database above the browser's limit | works | missing | not fixed, approved 2026-12-06, follow-up |
-| TG-7 | Algorithm steps in the database's library | works | partly | (a) not fixed, follow-up; (b) not fixed, approved 2026-12-06, follow-up |
+| TG-7 | Algorithm steps in the database's library | works | partly | (a) fixed in #520; (b) not fixed, approved 2026-12-06, follow-up |
 | TG-8 | Graph steps pushed into the query | works | partly | not fixed, follow-up |
 | TG-9 | Query plan tab | works | not applicable | no change |
 | TG-10 | Pattern builder and search templates from patterns | works | works | no change |
@@ -31,7 +31,7 @@ Status: **works**, **partly** or **missing**, for Neo4j/Memgraph and for TigerGr
 | TG-13 | Explore start guide, help guides, cheat sheets | works | works | no change |
 | TG-14 | AI drafting and explaining | works | works | no change |
 | TG-15 | Shape-generic features (panels, time bar, filters, style, export, data links, variables, alerts, snapshots of panels, query cache) | works | works | no change |
-| TG-16 | Docs: explorer described as unavailable for TigerGraph | n/a | wrong text | fixed (this PR) |
+| TG-16 | Docs: explorer described as unavailable for TigerGraph | n/a | wrong text | fixed in #519 |
 
 ## TG-1 Explorer: load neighbours, count, load more
 
@@ -45,7 +45,7 @@ Status: **works**, **partly** or **missing**, for Neo4j/Memgraph and for TigerGr
   the edge types, direction, limit and skip of the step. Rights stay on the server
   (`datasources:query`, the source's reading user); the UI offers the explorer only with query
   access.
-- **Status:** fixed in `fix/tigergraph-explorer-ui`.
+- **Status:** fixed in #519 (`fix/tigergraph-explorer-ui`).
 
 ## TG-2 Explorer: say which edge types cannot be followed
 
@@ -56,13 +56,13 @@ Status: **works**, **partly** or **missing**, for Neo4j/Memgraph and for TigerGr
 - **Fix:** the notice shows in the panel's quiet notice list; notices of several steps merge
   into one line naming every such edge type once, with the hint to create the edge type
   `WITH REVERSE_EDGE`.
-- **Status:** fixed in `fix/tigergraph-explorer-ui`.
+- **Status:** fixed in #519 (`fix/tigergraph-explorer-ui`).
 
 ## TG-3 Explorer: pins from an earlier visit fetched by id
 
 - **Where:** `ui/src/panels/graph/adapter.ts` (`nodesQuery`).
 - **Fix:** TigerGraph uses the `nodes` form with the `Type:id` ids (at most 1,000).
-- **Status:** fixed in `fix/tigergraph-explorer-ui`.
+- **Status:** fixed in #519 (`fix/tigergraph-explorer-ui`).
 
 ## TG-4 Explorer: "Open as a query in Explore"
 
@@ -117,7 +117,7 @@ Status: **works**, **partly** or **missing**, for Neo4j/Memgraph and for TigerGr
   shipped read-only `kalzit_*` queries for every step the catalog runs in GDS or MAGE, each
   reviewed GSQL in the D16 set, with results tested equal to the server's (owner approval
   2026-12-06, D16 rules unchanged).
-- **Status:** (a) not fixed, follow-up PR `feat/tigergraph-parity-algorithms`; (b) not fixed,
+- **Status:** (a) fixed in #520 (`feat/tigergraph-parity-algorithms`); (b) not fixed,
   follow-up PR `feat/tigergraph-parity-installed-algorithms`.
 
 ## TG-8 Graph steps pushed into the query
@@ -190,4 +190,4 @@ Status: **works**, **partly** or **missing**, for Neo4j/Memgraph and for TigerGr
 - **Where:** `docs/guide/panels.md`, `docs/guide/de/panels.md` (explorer paragraph).
 - **Fix:** the paragraph says the explorer works with TigerGraph and that "Open as a query in
   Explore" is for Neo4j and Memgraph.
-- **Status:** fixed in `fix/tigergraph-explorer-ui`.
+- **Status:** fixed in #519 (`fix/tigergraph-explorer-ui`).
