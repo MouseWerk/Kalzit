@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { ORG_ROLES } from "../../../api/auth";
 import { Select } from "../../../components/Select";
-import { useI18n } from "../../../i18n/i18n";
-import { adminKeys, listRoles, type Role } from "../api";
+import { type Translate, useI18n } from "../../../i18n/i18n";
+import { adminKeys, type GroupOrigin, listRoles, type Role } from "../api";
 import { holdsAll, permissionsOfRole, roleLabel } from "../catalog";
 import type { AdminAccess } from "../sections";
 
@@ -80,4 +80,13 @@ export function RoleSelect({
       ))}
     </Select>
   );
+}
+
+/** The groups that lead someone in, in words: `Gruppe „a“ · Entra ID`, several joined. */
+export function groupsText(t: Translate, groups: readonly GroupOrigin[]): string {
+  return groups
+    .map((origin) =>
+      t("admin.members.originGroup", { group: origin.group, provider: origin.provider }),
+    )
+    .join(", ");
 }

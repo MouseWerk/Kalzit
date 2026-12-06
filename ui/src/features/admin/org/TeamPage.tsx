@@ -3,7 +3,8 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { type FormEvent, useDeferredValue, useId, useState } from "react";
 import { Badge, BadgeItem, BadgeList } from "../../../components/Badge";
 import { Button, buttonClass } from "../../../components/Button";
-import { Card, CardBody } from "../../../components/Card";
+import { Card, CardBody, CardGrid } from "../../../components/Card";
+import { Checkbox } from "../../../components/Checkbox";
 import { Field, Input } from "../../../components/Field";
 import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
@@ -11,7 +12,8 @@ import { List, Row } from "../../../components/List";
 import { Notice as KitNotice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
 import { ToolbarMenu } from "../../../components/ToolbarMenu";
-import { useI18n } from "../../../i18n/i18n";
+import { type Translate, useI18n } from "../../../i18n/i18n";
+import { errorReason, reasonText } from "../../datasources/reasons";
 import {
   adminKeys,
   fetchTeam,
@@ -30,6 +32,7 @@ import {
 } from "../api";
 import { isBuiltInRole, roleLabel } from "../catalog";
 import { ConfirmDialog, Dialog } from "../components/Dialog";
+import { formatDateTime } from "../components/format";
 import { usePagedList } from "../components/lists";
 import { NameDialog } from "../components/NameDialog";
 import { Notice, useNotice } from "../components/Notice";
@@ -38,7 +41,8 @@ import { useRowKeys } from "../components/rows";
 import { LoadState, Section } from "../components/Section";
 import { errorText, TEAM_ERRORS } from "../errors";
 import { allowedWhen, useAdminAccess } from "../sections";
-import { holdsRole, useRoles } from "./shared";
+import { groupsText, holdsRole, useRoles } from "./shared";
+import { TeamGroupsCard } from "./TeamGroups";
 
 const TEAM_ROLE_TEXT = {
   member: "admin.teams.teamRole.member",
@@ -69,7 +73,8 @@ export function TeamPage({
   teamId: string;
   listPath: "/admin/teams" | "/teams";
 }) {
-  const { t } = useI18n();
+  const { t, language, timeZone } = useI18n();
+  const when = (ms: number) => formatDateTime(ms, language, timeZone);
   const access = useAdminAccess();
   const orgId = access.orgId ?? "";
   const queryClient = useQueryClient();
@@ -335,6 +340,8 @@ export function TeamPage({
                     meta={
                       access.has("users:read") && member.email !== "" ? member.email : undefined
                     }
+                    // "Herkunft" (frame 11): by hand with who and when, through a group, or both.
+                    detail={originText(t, member, when)}
                     actions={
                       canManageMembers ? (
                         <>
@@ -380,6 +387,12 @@ export function TeamPage({
                     count: team.data.memberCount,
                     shown: rows.length,
                   })}
+                  {team.data.groupMembers === undefined
+                    ? null
+                    : ` · ${t("admin.teams.origins", {
+                        group: team.data.groupMembers,
+                        hand: team.data.memberCount - team.data.groupMembers,
+                      })}`}
                 </Hint>
               </CardBody>
             ) : null}
@@ -390,62 +403,73 @@ export function TeamPage({
             ) : null}
           </Card>
 
-          <Card
-            title={t("admin.teams.roles")}
-            headerEnd={
-              canSetRoles && roles.data !== undefined ? (
-                <Button
-                  size="small"
-                  aria-label={t("admin.teams.changeRolesNamed")}
-                  onClick={() => setChangingRoles(true)}
-                >
-                  {t("admin.teams.changeRoles")}
-                </Button>
-              ) : null
-            }
-          >
-            <CardBody>
-              {assigned.length === 0 ? (
-                <p className="admin-empty">{t("admin.teams.noRoles")}</p>
-              ) : (
-                <BadgeList label={t("admin.teams.roles")}>
-                  {assigned.map((role) => (
-                    <BadgeItem key={role}>
-                      {roleLabel(t, role, roles.data)}
-                      {isBuiltInRole(role) ? null : t("admin.teams.customRoleSuffix")}
-                    </BadgeItem>
-                  ))}
-                </BadgeList>
-              )}
-              <p className="admin-section__lead">
-                {t("admin.teams.rolesLead", { count: MAX_TEAM_ROLES })}
-              </p>
-              {isMaintainer && !canWrite ? (
+          <CardGrid>
+            <Card
+              title={t("admin.teams.roles")}
+              headerEnd={
+                canSetRoles && roles.data !== undefined ? (
+                  <Button
+                    size="small"
+                    aria-label={t("admin.teams.changeRolesNamed")}
+                    onClick={() => setChangingRoles(true)}
+                  >
+                    {t("admin.teams.changeRoles")}
+                  </Button>
+                ) : null
+              }
+            >
+              <CardBody>
+                {assigned.length === 0 ? (
+                  <p className="admin-empty">{t("admin.teams.noRoles")}</p>
+                ) : (
+                  <BadgeList label={t("admin.teams.roles")}>
+                    {assigned.map((role) => (
+                      <BadgeItem key={role}>
+                        {roleLabel(t, role, roles.data)}
+                        {isBuiltInRole(role) ? null : t("admin.teams.customRoleSuffix")}
+                      </BadgeItem>
+                    ))}
+                  </BadgeList>
+                )}
                 <p className="admin-section__lead">
-                  {t("admin.teams.rolesYouHold", {
-                    roles:
-                      heldRoles.length === 0
-                        ? t("admin.teams.rolesYouHoldNone")
-                        : heldRoles.map((role) => roleLabel(t, role.id, roles.data)).join(", "),
-                  })}
-                  {givenByAdmin.length === 0
-                    ? null
-                    : ` ${t(
-                        givenByAdmin.length === 1
-                          ? "admin.teams.rolesGivenByAdminOne"
-                          : "admin.teams.rolesGivenByAdmin",
-                        {
-                          roles: givenByAdmin
-                            .map((role) =>
-                              t("admin.teams.quotedRole", { role: roleLabel(t, role, roles.data) }),
-                            )
-                            .join(", "),
-                        },
-                      )}`}
+                  {t("admin.teams.rolesLead", { count: MAX_TEAM_ROLES })}
                 </p>
-              ) : null}
-            </CardBody>
-          </Card>
+                {isMaintainer && !canWrite ? (
+                  <p className="admin-section__lead">
+                    {t("admin.teams.rolesYouHold", {
+                      roles:
+                        heldRoles.length === 0
+                          ? t("admin.teams.rolesYouHoldNone")
+                          : heldRoles.map((role) => roleLabel(t, role.id, roles.data)).join(", "),
+                    })}
+                    {givenByAdmin.length === 0
+                      ? null
+                      : ` ${t(
+                          givenByAdmin.length === 1
+                            ? "admin.teams.rolesGivenByAdminOne"
+                            : "admin.teams.rolesGivenByAdmin",
+                          {
+                            roles: givenByAdmin
+                              .map((role) =>
+                                t("admin.teams.quotedRole", {
+                                  role: roleLabel(t, role, roles.data),
+                                }),
+                              )
+                              .join(", "),
+                          },
+                        )}`}
+                  </p>
+                ) : null}
+              </CardBody>
+            </Card>
+            <TeamGroupsCard
+              orgId={orgId}
+              teamId={teamId}
+              teamName={team.data.name}
+              canWrite={canWrite}
+              notice={notice}
+            />
+          </CardGrid>
         </>
       )}
       {changingRoles && roles.data !== undefined ? (
@@ -466,27 +490,25 @@ export function TeamPage({
                 const held = holdsRole(access, role.id, roles.data);
                 const blocked = !held || (!checked && full);
                 return (
-                  <label key={role.id} className="admin-check">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={blocked}
-                      aria-disabled={changeRoles.isPending}
-                      onChange={() => {
-                        if (changeRoles.isPending) {
-                          return;
-                        }
-                        changeRoles.mutate({
-                          next: checked
-                            ? assigned.filter((id) => id !== role.id)
-                            : [...assigned, role.id],
-                          previous: assigned,
-                          undo: false,
-                        });
-                      }}
-                    />
-                    <span>{roleLabel(t, role.id, roles.data)}</span>
-                  </label>
+                  <Checkbox
+                    key={role.id}
+                    checked={checked}
+                    disabled={blocked}
+                    aria-disabled={changeRoles.isPending}
+                    onChange={() => {
+                      if (changeRoles.isPending) {
+                        return;
+                      }
+                      changeRoles.mutate({
+                        next: checked
+                          ? assigned.filter((id) => id !== role.id)
+                          : [...assigned, role.id],
+                        previous: assigned,
+                        undo: false,
+                      });
+                    }}
+                    label={roleLabel(t, role.id, roles.data)}
+                  />
                 );
               })}
             </div>
@@ -528,7 +550,7 @@ export function TeamPage({
         title={t("admin.teams.removeMemberTitle")}
         confirmLabel={t("admin.common.remove")}
         busy={remove.isPending}
-        error={remove.error === null ? null : errorText(t, remove.error, TEAM_ERRORS)}
+        error={remove.error === null ? null : removeErrorText(t, remove.error)}
         onClose={() => setRemoving(null)}
         onConfirm={() => {
           if (removing !== null) {
@@ -543,6 +565,43 @@ export function TeamPage({
       </ConfirmDialog>
     </Section>
   );
+}
+
+/** Why a removal from the team failed: an "IdP entscheidet" group keeps the person in it. */
+function removeErrorText(t: Translate, error: unknown): string {
+  const reason = errorReason(error);
+  const said = reason === undefined ? undefined : reasonText(t, reason);
+  return said ?? errorText(t, error, TEAM_ERRORS);
+}
+
+/**
+ * Where a member comes from ("Herkunft", board Access084, frame 11): by hand, with who added them
+ * and when; through a group; or by hand with a group leading them in as well. Nothing for those
+ * the server does not tell.
+ */
+function originText(
+  t: Translate,
+  member: TeamMember,
+  when: (ms: number) => string,
+): string | undefined {
+  const groups = member.groups ?? [];
+  if (member.byHand === undefined) {
+    return groups.length === 0 ? undefined : groupsText(t, groups);
+  }
+  if (!member.byHand) {
+    return groups.length === 0 ? t("admin.teams.origin.group") : groupsText(t, groups);
+  }
+  if (groups.length > 0) {
+    return t("admin.teams.origin.handAndGroup", {
+      groups: groups
+        .map((origin) => t("admin.teams.origin.groupName", { group: origin.group }))
+        .join(", "),
+    });
+  }
+  const date = when(member.addedAt);
+  return member.addedByName === undefined
+    ? t("admin.teams.origin.hand", { date })
+    : t("admin.teams.origin.handBy", { name: member.addedByName, date });
 }
 
 /** Undo found the value changed by someone else since the change it would revert. */

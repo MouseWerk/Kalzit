@@ -116,5 +116,7 @@
   "serverAdmin.backup.reason.snapshot_failed": "Die Kopie der Datenbank ist nicht gelungen.",
   "serverAdmin.visitor.emailHint": "Wir senden dir einen Link, um die Adresse zu bestätigen.",
   "serverAdmin.visitor.otherAddress": "Andere Adresse verwenden",
-  "serverAdmin.visitor.confirmTitle": "Name und Passwort"
+  "serverAdmin.visitor.confirmTitle": "Name und Passwort",
+  "serverAdmin.requests.orgPasswordOff": "Diese Organisation erlaubt keine Anmeldung mit Passwort. Gib die Anfrage für eine andere Organisation frei.",
+  "serverAdmin.requests.orgDomainNotAllowed": "Adressen dieser Domain dürfen sich nicht mehr registrieren."
 }

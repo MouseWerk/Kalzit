@@ -161,6 +161,31 @@ describe("teams", () => {
     expect(within(roles).getByText("Editor")).toBeTruthy();
   });
 
+  it("says where each member comes from", async () => {
+    await openAdmin("/admin/teams/t1", {
+      setup: (admin) => {
+        const team = admin.teams[0];
+        if (team === undefined) {
+          return;
+        }
+        const group = { group: "sa-daten", provider: "Entra ID", since: 0 };
+        Object.assign(team.members[0] ?? {}, { byHand: true, addedByName: "Mira Okafor" });
+        team.members.push(
+          { ...member("u3", "Ada"), byHand: false, groups: [group] },
+          { ...member("u4", "Linus"), byHand: true, groups: [group] },
+          { ...member("u5", "Kofi"), byHand: false },
+        );
+        team.groupMembers = 2;
+      },
+    });
+    const list = await screen.findByRole("list", { name: "Members" });
+    expect(within(list).getByText(/^By hand · Mira Okafor, /)).toBeTruthy();
+    expect(within(list).getByText("Group “sa-daten” · Entra ID")).toBeTruthy();
+    expect(within(list).getByText("By hand, also group “sa-daten”")).toBeTruthy();
+    expect(within(list).getByText("Through a group")).toBeTruthy();
+    expect(screen.getByText(/members, 4 shown · 2 through a group, 2 by hand$/)).toBeTruthy();
+  });
+
   it("hides the team space without one the user may open", async () => {
     await openAdmin("/admin/teams/t1");
     await screen.findByRole("heading", { level: 1, name: "Analysts" });
@@ -373,3 +398,14 @@ describe("teams", () => {
     expect(admin.teams[0]?.roles).toEqual(["editor", "r1"]);
   });
 });
+
+/** A plain team member of the fake server. */
+function member(userId: string, name: string) {
+  return {
+    userId,
+    email: `${name.toLowerCase()}@example.com`,
+    name,
+    role: "member" as const,
+    addedAt: 0,
+  };
+}

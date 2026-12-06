@@ -23,6 +23,8 @@ pub fn routes() -> Vec<RouteDef> {
         route(Method::POST, "/admin/orgs", Access::ServerAdmin, create),
         route(Method::PATCH, "/admin/orgs/{orgId}", Access::ServerAdmin, rename),
         route(Method::PATCH, "/admin/orgs/{orgId}/sign-in-rules", Access::ServerAdmin, reset_sign_in_rules),
+        route(Method::GET, "/admin/orgs/{orgId}/team-groups", Access::ServerAdmin, team_groups),
+        route(Method::PUT, "/admin/orgs/{orgId}/team-groups", Access::ServerAdmin, set_team_groups).changes_rights(),
     ]
 }
 
@@ -268,4 +270,66 @@ async fn reset_sign_in_rules(
         local_password: crate::settings::get_org(&state, &org_id, SIGN_IN_RULES[0]).await?,
         two_factor_required: crate::settings::get_org(&state, &org_id, SIGN_IN_RULES[1]).await?,
     }))
+}
+
+/// The providers whose groups the organization may link to its teams (team sync, board Access084
+/// D7), and every provider to choose from.
+async fn team_groups(State(state): State<AppState>, Path(org_id): Path<String>) -> ApiResult<Json<serde_json::Value>> {
+    load(&state.db, &org_id).await?;
+    let providers: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT p.id, p.name, CASE WHEN EXISTS (SELECT 1 FROM org_team_group_providers a WHERE a.org_id = $1 \
+         AND a.provider_id = p.id) THEN 1 ELSE 0 END FROM sso_providers p ORDER BY p.position, p.name",
+    )
+    .bind(&org_id)
+    .fetch_all(&state.db)
+    .await?;
+    let providers: Vec<serde_json::Value> = providers
+        .into_iter()
+        .map(|(id, name, allowed)| json!({ "id": id, "name": name, "allowed": allowed != 0 }))
+        .collect();
+    Ok(Json(json!({ "providers": providers })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TeamGroupsRequest {
+    provider_ids: Vec<String>,
+}
+
+/// Sets the providers whose groups the organization's admins may link to teams. Links of a provider
+/// taken away stay stored but lead nobody in until it is allowed again.
+async fn set_team_groups(
+    State(state): State<AppState>,
+    Extension(admin): Extension<SessionUser>,
+    Extension(info): Extension<RequestInfo>,
+    Path(org_id): Path<String>,
+    JsonBody(req): JsonBody<TeamGroupsRequest>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let mut tx = crate::db::begin(&state.db).await?;
+    crate::authz::lock_org(&mut tx, &org_id).await?;
+    load(&mut *tx, &org_id).await?;
+    let mut ids: Vec<String> = req.provider_ids;
+    ids.sort();
+    ids.dedup();
+    for id in &ids {
+        let known: Option<(i64,)> =
+            sqlx::query_as("SELECT 1 FROM sso_providers WHERE id = $1").bind(id).fetch_optional(&mut *tx).await?;
+        if known.is_none() {
+            return Err(ApiError::validation("no such provider").with_field("providerIds"));
+        }
+    }
+    sqlx::query("DELETE FROM org_team_group_providers WHERE org_id = $1").bind(&org_id).execute(&mut *tx).await?;
+    for id in &ids {
+        sqlx::query("INSERT INTO org_team_group_providers (org_id, provider_id) VALUES ($1, $2)")
+            .bind(&org_id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    let now = state.clock.now_ms();
+    let actor = Actor { user_id: &admin.id, info: &info, at_ms: now };
+    let summary = json!({ "orgId": org_id, "providerIds": ids });
+    audit(&mut tx, &actor, Some(&org_id), "org.team_groups_changed", ("org", &org_id), summary).await?;
+    crate::db::commit(tx).await?;
+    team_groups(State(state), Path(org_id)).await
 }

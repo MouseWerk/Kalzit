@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useDeferredValue, useRef, useState } from "react";
 import { meQuery } from "../../../api/auth";
@@ -12,6 +12,7 @@ import {
   validateSetup,
 } from "../../../auth/validation";
 import { Button } from "../../../components/Button";
+import { Checkbox } from "../../../components/Checkbox";
 import { Field, Input } from "../../../components/Field";
 import { Notice as KitNotice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
@@ -26,9 +27,11 @@ import {
   createUser,
   listUsers,
   USER_FILTERS,
+  USER_SORTS,
   type UserFilter,
   type UserOrg,
   type UserPatch,
+  type UserSort,
   updateUser,
 } from "../api";
 import { ConfirmDialog, Dialog, DialogText } from "../components/Dialog";
@@ -40,6 +43,7 @@ import { useRowKeys } from "../components/rows";
 import { LoadState, Section } from "../components/Section";
 import { errorText, LOCK_ERRORS, SERVER_ADMIN_ERRORS } from "../errors";
 import { allowedWhen, useAdminAccess } from "../sections";
+import { fetchSignInOverview, ssoKeys } from "../sso/api";
 import { newPasswordMessage } from "../validation";
 
 const appRoute = getRouteApi("/_app");
@@ -64,16 +68,27 @@ export function UsersPage() {
   // Search and filters run on the server (docs/api/access.md, "Server administration").
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<UserFilter | "">("");
+  // `local` for password accounts, a provider's id, or every sign-in.
+  const [source, setSource] = useState("");
+  const [sort, setSort] = useState<UserSort>("created");
   const q = useDeferredValue(search.trim());
   const list = usePagedList(
-    [...adminKeys.users, "list", q, filter],
+    [...adminKeys.users, "list", q, filter, source, sort],
     (cursor) =>
       listUsers(cursor, undefined, {
         q: q === "" ? undefined : q,
         filter: filter === "" ? undefined : filter,
+        source: source === "" ? undefined : source,
+        sort,
       }),
     access.isServerAdmin,
   );
+  // The providers to filter by; without any, only "Passwort" is offered next to every sign-in.
+  const providers = useQuery({
+    queryKey: ssoKeys.overview,
+    queryFn: fetchSignInOverview,
+    enabled: access.isServerAdmin,
+  });
   const notice = useNotice();
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<AdminUser | null>(null);
@@ -174,8 +189,33 @@ export function UsersPage() {
             ))}
           </Select>
         </Field>
+        <Field label={t("admin.users.source")}>
+          <Select value={source} onChange={setSource}>
+            <option value="">{t("admin.users.sourceAll")}</option>
+            <option value="local">{t("admin.users.sourceLocal")}</option>
+            {(providers.data?.providers ?? []).map((provider) => (
+              <option key={provider.id} value={provider.id}>
+                {provider.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t("admin.users.sort")}>
+          <Select
+            value={sort}
+            onChange={(next) => setSort(USER_SORTS.find((option) => option === next) ?? "created")}
+          >
+            {USER_SORTS.map((option) => (
+              <option key={option} value={option}>
+                {t(`admin.users.sort.${option}`)}
+              </option>
+            ))}
+          </Select>
+        </Field>
       </div>
-      {list.items !== undefined && users.length === 0 && (q !== "" || filter !== "") ? (
+      {list.items !== undefined &&
+      users.length === 0 &&
+      (q !== "" || filter !== "" || source !== "") ? (
         <p className="admin-empty">{t("admin.users.noMatch")}</p>
       ) : null}
       {list.items === undefined ? (
@@ -218,53 +258,47 @@ export function UsersPage() {
                 <SecondFactorBadge summary={user.secondFactor} />
               </div>
               <div className="admin-row__actions">
-                <label className="admin-check">
-                  <input
-                    type="checkbox"
-                    checked={user.isServerAdmin}
+                <Checkbox
+                  checked={user.isServerAdmin}
+                  aria-disabled={update.isPending}
+                  aria-label={t("admin.users.serverAdminOf", { name: user.name })}
+                  onChange={() => {
+                    if (update.isPending) {
+                      return;
+                    }
+                    if (user.id === me.id && user.isServerAdmin) {
+                      // Taking it from oneself cannot be undone from here: ask first.
+                      confirm.reset();
+                      setConfirming({ kind: "demoteSelf", user });
+                      return;
+                    }
+                    update.mutate({
+                      user,
+                      patch: { isServerAdmin: !user.isServerAdmin },
+                      undo: { isServerAdmin: user.isServerAdmin },
+                    });
+                  }}
+                  label={t("admin.users.serverAdmin")}
+                />
+                {user.id === me.id ? null : (
+                  <Checkbox
+                    checked={user.disabled}
                     aria-disabled={update.isPending}
-                    aria-label={t("admin.users.serverAdminOf", { name: user.name })}
+                    aria-label={t("admin.users.lockedOf", { name: user.name })}
                     onChange={() => {
                       if (update.isPending) {
                         return;
                       }
-                      if (user.id === me.id && user.isServerAdmin) {
-                        // Taking it from oneself cannot be undone from here: ask first.
+                      if (!user.disabled) {
+                        // Locking ends every session of the account at once: ask first.
                         confirm.reset();
-                        setConfirming({ kind: "demoteSelf", user });
+                        setConfirming({ kind: "lock", user });
                         return;
                       }
-                      update.mutate({
-                        user,
-                        patch: { isServerAdmin: !user.isServerAdmin },
-                        undo: { isServerAdmin: user.isServerAdmin },
-                      });
+                      update.mutate({ user, patch: { disabled: false }, undo: null });
                     }}
+                    label={t("admin.users.lockedLabel")}
                   />
-                  <span aria-hidden="true">{t("admin.users.serverAdmin")}</span>
-                </label>
-                {user.id === me.id ? null : (
-                  <label className="admin-check">
-                    <input
-                      type="checkbox"
-                      checked={user.disabled}
-                      aria-disabled={update.isPending}
-                      aria-label={t("admin.users.lockedOf", { name: user.name })}
-                      onChange={() => {
-                        if (update.isPending) {
-                          return;
-                        }
-                        if (!user.disabled) {
-                          // Locking ends every session of the account at once: ask first.
-                          confirm.reset();
-                          setConfirming({ kind: "lock", user });
-                          return;
-                        }
-                        update.mutate({ user, patch: { disabled: false }, undo: null });
-                      }}
-                    />
-                    <span aria-hidden="true">{t("admin.users.lockedLabel")}</span>
-                  </label>
                 )}
                 <Button
                   aria-label={t("admin.users.renameNamed", { name: user.name })}
@@ -518,14 +552,11 @@ function CreateUserDialog({
         onValueChange={edit("password")}
         error={fieldError("password")}
       />
-      <label className="admin-check">
-        <input
-          type="checkbox"
-          checked={isServerAdmin}
-          onChange={(event) => setIsServerAdmin(event.currentTarget.checked)}
-        />
-        <span>{t("admin.users.serverAdmin")}</span>
-      </label>
+      <Checkbox
+        checked={isServerAdmin}
+        onChange={(event) => setIsServerAdmin(event.currentTarget.checked)}
+        label={t("admin.users.serverAdmin")}
+      />
       {create.error === null ||
       fieldFromServer(NEW_USER_FIELDS, create.error) !== undefined ||
       conflictField(create.error) !== undefined ? null : (

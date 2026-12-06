@@ -42,6 +42,15 @@ pub fn routes() -> Vec<RouteDef> {
             .changes_rights()
             .rights(),
         route(Method::PUT, "/orgs/{orgId}/teams/{teamId}/roles", OrgMember, set_roles).changes_rights().rights(),
+        // Team sync: groups of the providers a server admin allowed for the organization lead its
+        // members into the team (board Access084, D7).
+        route(Method::GET, "/orgs/{orgId}/teams/{teamId}/groups", Org(TeamsRead), groups),
+        route(Method::POST, "/orgs/{orgId}/teams/{teamId}/groups", Org(TeamsWrite), link_group)
+            .changes_rights()
+            .rights(),
+        route(Method::DELETE, "/orgs/{orgId}/teams/{teamId}/groups/{linkId}", Org(TeamsWrite), unlink_group)
+            .changes_rights()
+            .rights(),
     ]
 }
 
@@ -63,6 +72,10 @@ pub struct Team {
     space_folder_id: Option<String>,
     /// The dashboards in that space and its folders that the caller sees; `null` without a space.
     space_dashboards: Option<i64>,
+    /// How many members a group keeps in the team (team sync, group mappings); the others came by
+    /// hand. Only in the answers that return one team, for those who read the members' origins.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    group_members: Option<i64>,
 }
 
 /// The first team space by name of each team that the caller may open: a top-level restricted
@@ -196,6 +209,17 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str, with_
     let (admins, caller_role) = people(&mut *conn, &row.id, &ctx.user.id).await?;
     let (space_folder_id, space_dashboards) =
         if with_space { Spaces::load(conn, ctx).await?.of(&row.id) } else { (None, None) };
+    let group_members = if with_space && reads_origins(ctx) {
+        let (count,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM team_members m WHERE m.team_id = $1 AND {MANAGED}"
+        )))
+        .bind(&row.id)
+        .fetch_one(&mut *conn)
+        .await?;
+        Some(count)
+    } else {
+        None
+    };
     Ok(Team {
         id: row.id,
         name: row.name,
@@ -206,8 +230,19 @@ async fn load(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team_id: &str, with_
         caller_role,
         space_folder_id,
         space_dashboards,
+        group_members,
     })
 }
+
+/// Where members come from (groups, by hand, who added them) is for those who read the members
+/// (`users:read`) or manage teams (`teams:write`).
+fn reads_origins(ctx: &OrgCtx) -> bool {
+    ctx.permissions.contains(&Permission::UsersRead) || ctx.permissions.contains(&Permission::TeamsWrite)
+}
+
+/// A team row (`m`) a group made (a provider's group or a SCIM directory, through a group mapping
+/// or team sync); every other row came by hand or by invitation.
+const MANAGED: &str = "m.added_via = 'group'";
 
 async fn list(
     State(state): State<AppState>,
@@ -242,6 +277,7 @@ async fn list(
             caller_role,
             space_folder_id,
             space_dashboards,
+            group_members: None,
         });
     }
     Ok(Json(Page { items, next_cursor: page.next_cursor }))
@@ -472,7 +508,12 @@ async fn delete(
         .await?;
     // Explicit rather than through ON DELETE CASCADE, which SQLite applies only with foreign keys
     // switched on for the connection.
-    for sql in ["DELETE FROM team_members WHERE team_id = $1", "DELETE FROM team_roles WHERE team_id = $1"] {
+    for sql in [
+        "DELETE FROM team_members WHERE team_id = $1",
+        "DELETE FROM team_roles WHERE team_id = $1",
+        "DELETE FROM membership_groups WHERE team_id = $1",
+        "DELETE FROM membership_holds WHERE team_id = $1",
+    ] {
         sqlx::query(sql).bind(&team_id).execute(&mut *tx).await?;
     }
     sqlx::query("DELETE FROM teams WHERE org_id = $1 AND id = $2")
@@ -496,6 +537,21 @@ pub struct TeamMember {
     /// `member` or `maintainer`.
     role: String,
     added_at: i64,
+    /// The groups that lead the member into the team (team sync and group mappings); for those who
+    /// read the members (`users:read`) or manage teams (`teams:write`).
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    groups: Option<Vec<super::members::GroupOrigin>>,
+    /// Whether the row came by hand (or by invitation) rather than from a group; for the same
+    /// readers as `groups`.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    by_hand: Option<bool>,
+    /// Who added the member by hand, when known; for the same readers as `groups`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    added_by_name: Option<String>,
+    #[serde(skip)]
+    managed: i64,
 }
 
 impl TeamMember {
@@ -505,12 +561,18 @@ impl TeamMember {
         if !ctx.permissions.contains(&Permission::UsersRead) {
             self.email = String::new();
         }
+        if reads_origins(ctx) {
+            self.by_hand = Some(self.managed == 0);
+        } else {
+            self.added_by_name = None;
+        }
         self
     }
 }
 
-const TEAM_MEMBER_COLUMNS: &str = "SELECT u.id AS user_id, u.email, u.name, m.role, m.created_at AS added_at \
-     FROM team_members m JOIN users u ON u.id = m.user_id";
+const TEAM_MEMBER_COLUMNS: &str = "SELECT u.id AS user_id, u.email, u.name, m.role, m.created_at AS added_at, \
+     a.name AS added_by_name, CAST(CASE WHEN m.added_via = 'group' THEN 1 ELSE 0 END AS BIGINT) AS managed \
+     FROM team_members m JOIN users u ON u.id = m.user_id LEFT JOIN users a ON a.id = m.added_by";
 
 async fn list_members(
     State(state): State<AppState>,
@@ -535,7 +597,13 @@ async fn list_members(
     .bind(paging.fetch_limit())
     .fetch_all(&state.db)
     .await?;
-    let rows = rows.into_iter().map(|m| m.for_caller(&ctx)).collect();
+    let mut rows: Vec<TeamMember> = rows.into_iter().map(|m| m.for_caller(&ctx)).collect();
+    if reads_origins(&ctx) {
+        let mut origins = super::members::group_origins(&state, &ctx.org_id, Some(&team_id)).await?;
+        for m in &mut rows {
+            m.groups = Some(origins.remove(&m.user_id).unwrap_or_default());
+        }
+    }
     Ok(Json(paging.page(rows, |m| (m.added_at, m.user_id.as_str()))))
 }
 
@@ -700,13 +768,21 @@ async fn put_member(
     let summary = json!({ "teamId": team_id, "userId": user_id, "role": role });
     match current {
         None => {
-            sqlx::query("INSERT INTO team_members (team_id, user_id, role, created_at) VALUES ($1, $2, $3, $4)")
-                .bind(&team_id)
-                .bind(&user_id)
-                .bind(&role)
-                .bind(now)
-                .execute(&mut *tx)
-                .await?;
+            // Added by hand: a removal against the team's groups no longer holds, and no group
+            // keeps the row, so sync never takes it away.
+            crate::sso::mapping::clear_hold(&mut tx, &user_id, &ctx.org_id, &team_id).await?;
+            crate::sso::mapping::release_team_row(&mut tx, &user_id, &ctx.org_id, &team_id).await?;
+            sqlx::query(
+                "INSERT INTO team_members (team_id, user_id, role, created_at, added_by, added_via) \
+                 VALUES ($1, $2, $3, $4, $5, 'hand')",
+            )
+            .bind(&team_id)
+            .bind(&user_id)
+            .bind(&role)
+            .bind(now)
+            .bind(&ctx.user.id)
+            .execute(&mut *tx)
+            .await?;
             audit(&mut tx, &actor, Some(&ctx.org_id), "team.member_added", ("team", &team_id), summary.clone()).await?;
             if admin_access {
                 let access = json!({ "action": "team.member_added", "teamId": team_id, "userId": user_id });
@@ -744,6 +820,29 @@ async fn remove_member(
     lock_org(&mut tx, &ctx.org_id).await?;
     ensure_may_manage_members(&mut tx, &ctx, &team_id).await?;
     ensure_holds(&ctx.permissions, &team_permissions(&mut tx, &ctx.org_id, &team_id).await?)?;
+    // An "IdP entscheidet" group keeps this person in the team, as it keeps a member's role in
+    // the organization: a removal by hand would only fight the provider (`sso.team_managed`).
+    // Team links (team sync) do not: a removal by hand sticks against them (D15).
+    let managed: Option<(i64,)> = sqlx::query_as(
+        "SELECT 1 FROM sso_managed s WHERE s.org_id = $1 AND s.team_id = $2 AND s.user_id = $3 \
+         AND EXISTS (SELECT 1 FROM membership_groups g JOIN sso_group_mappings m ON m.provider_id = g.provider_id \
+         AND m.group_name = g.group_name AND m.org_id = g.org_id AND m.team_id = g.team_id \
+         WHERE g.user_id = s.user_id AND g.org_id = s.org_id AND g.team_id = s.team_id \
+         AND g.provider_id = s.provider_id AND m.idp_decides = 1 AND m.team_only = 0) \
+         UNION ALL SELECT 1 FROM scim_managed WHERE org_id = $4 AND team_id = $5 AND user_id = $6",
+    )
+    .bind(&ctx.org_id)
+    .bind(&team_id)
+    .bind(&user_id)
+    .bind(&ctx.org_id)
+    .bind(&team_id)
+    .bind(&user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if managed.is_some() {
+        return Err(conflict("a group mapping of the identity provider keeps this member in the team")
+            .because("sso.team_managed"));
+    }
     let done = sqlx::query("DELETE FROM team_members WHERE team_id = $1 AND user_id = $2")
         .bind(&team_id)
         .bind(&user_id)
@@ -752,6 +851,8 @@ async fn remove_member(
     if done.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
+    // No group keeps a row that is gone: one added again by hand stays by hand.
+    crate::sso::mapping::release_team_row(&mut tx, &user_id, &ctx.org_id, &team_id).await?;
     // A team context on a team the member left falls back on the next read; dropping it here
     // keeps the stored choice honest.
     sqlx::query("DELETE FROM team_contexts WHERE org_id = $1 AND user_id = $2 AND team_id = $3")
@@ -760,7 +861,21 @@ async fn remove_member(
         .bind(&team_id)
         .execute(&mut *tx)
         .await?;
-    let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: state.clock.now_ms() };
+    // Removed by hand while a group leads the person in: they stay out of the team until someone
+    // adds them again or the groups change (D15).
+    let now = state.clock.now_ms();
+    crate::sso::mapping::record_hold(
+        &mut tx,
+        &user_id,
+        &ctx.org_id,
+        &team_id,
+        "removed",
+        "member",
+        Some(&ctx.user.id),
+        now,
+    )
+    .await?;
+    let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: now };
     let summary = json!({ "teamId": team_id, "userId": user_id });
     audit(&mut tx, &actor, Some(&ctx.org_id), "team.member_removed", ("team", &team_id), summary).await?;
     crate::db::commit(tx).await?;
@@ -825,4 +940,178 @@ async fn set_roles(
     let team = load(&mut tx, &ctx, &team_id, true).await?;
     crate::db::commit(tx).await?;
     Ok(Json(team))
+}
+
+/// A group linked to a team by the organization (team sync).
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+struct GroupLink {
+    id: String,
+    provider_id: String,
+    provider: String,
+    group: String,
+    created_by_name: Option<String>,
+    created_at: i64,
+    /// How many people the group leads into the team, as of their last sign-in.
+    people: i64,
+}
+
+/// A group mapping of the server admin that leads into this team; shown, changed only there.
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+struct ServerMapping {
+    group: String,
+    provider: String,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+struct AllowedProvider {
+    id: String,
+    name: String,
+}
+
+async fn allowed_providers(conn: &mut sqlx::AnyConnection, org_id: &str) -> ApiResult<Vec<AllowedProvider>> {
+    Ok(sqlx::query_as(
+        "SELECT p.id, p.name FROM org_team_group_providers a JOIN sso_providers p ON p.id = a.provider_id \
+         WHERE a.org_id = $1 ORDER BY p.name, p.id",
+    )
+    .bind(org_id)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// The team's group links, the server admin's mappings into it and the providers the organization
+/// may link groups of (docs/api/access.md, "Team sync").
+async fn groups(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<OrgCtx>,
+    Path((_, team_id)): Path<(String, String)>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let mut conn = state.db.acquire().await?;
+    load(&mut conn, &ctx, &team_id, false).await?;
+    let links: Vec<GroupLink> = sqlx::query_as(
+        "SELECT m.id, m.provider_id, p.name AS provider, m.group_name AS \"group\", \
+         (SELECT u.name FROM users u WHERE u.id = m.created_by) AS created_by_name, m.created_at, \
+         (SELECT COUNT(DISTINCT g.user_id) FROM membership_groups g WHERE g.org_id = m.org_id \
+          AND g.team_id = m.team_id AND g.provider_id = m.provider_id AND g.group_name = m.group_name) AS people \
+         FROM sso_group_mappings m JOIN sso_providers p ON p.id = m.provider_id \
+         WHERE m.org_id = $1 AND m.team_id = $2 AND m.team_only = 1 ORDER BY m.created_at, m.id",
+    )
+    .bind(&ctx.org_id)
+    .bind(&team_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mappings: Vec<ServerMapping> = sqlx::query_as(
+        "SELECT m.group_name AS \"group\", p.name AS provider FROM sso_group_mappings m \
+         JOIN sso_providers p ON p.id = m.provider_id \
+         WHERE m.org_id = $1 AND m.team_id = $2 AND m.team_only = 0 ORDER BY m.group_name, p.name",
+    )
+    .bind(&ctx.org_id)
+    .bind(&team_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let providers = allowed_providers(&mut conn, &ctx.org_id).await?;
+    Ok(Json(json!({ "links": links, "serverMappings": mappings, "providers": providers })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct LinkRequest {
+    provider_id: String,
+    group: String,
+}
+
+/// Links a group of an allowed provider to the team: members of the organization in the group
+/// join the team at their next sign-in and leave it with the group. Never a role, never a
+/// membership of the organization (D7).
+async fn link_group(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<OrgCtx>,
+    Extension(info): Extension<RequestInfo>,
+    Path((_, team_id)): Path<(String, String)>,
+    JsonBody(req): JsonBody<LinkRequest>,
+) -> ApiResult<(StatusCode, Json<serde_json::Value>)> {
+    let group = super::sso::clean_group(&req.group)?;
+    let mut tx = crate::db::begin(&state.db).await?;
+    lock_org(&mut tx, &ctx.org_id).await?;
+    let team = load(&mut tx, &ctx, &team_id, false).await?;
+    // Who joins the team gains its roles: linking needs holding them, as adding a member does.
+    ensure_holds(&ctx.permissions, &team_permissions(&mut tx, &ctx.org_id, &team_id).await?)?;
+    let allowed = allowed_providers(&mut tx, &ctx.org_id).await?;
+    let Some(provider) = allowed.iter().find(|p| p.id == req.provider_id) else {
+        return Err(ApiError::validation("the server admin has not allowed this provider for team groups")
+            .with_field("providerId")
+            .because("sso.team_provider_not_allowed"));
+    };
+    let (taken,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM sso_group_mappings WHERE org_id = $1 AND team_id = $2 AND provider_id = $3 \
+         AND group_name = $4 AND team_only = 1",
+    )
+    .bind(&ctx.org_id)
+    .bind(&team_id)
+    .bind(&provider.id)
+    .bind(&group)
+    .fetch_one(&mut *tx)
+    .await?;
+    if taken > 0 {
+        return Err(conflict("this group is linked to the team already")
+            .with_field("group")
+            .because("sso.team_group_linked"));
+    }
+    let id = super::new_id();
+    let now = state.clock.now_ms();
+    sqlx::query(
+        "INSERT INTO sso_group_mappings (id, provider_id, group_name, org_id, team_id, role, idp_decides, created_at, \
+         updated_at, team_only, created_by) VALUES ($1, $2, $3, $4, $5, '', 0, $6, $7, 1, $8)",
+    )
+    .bind(&id)
+    .bind(&provider.id)
+    .bind(&group)
+    .bind(&ctx.org_id)
+    .bind(&team_id)
+    .bind(now)
+    .bind(now)
+    .bind(&ctx.user.id)
+    .execute(&mut *tx)
+    .await?;
+    let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: now };
+    let summary =
+        json!({ "teamId": team_id, "team": team.name, "linkId": id, "provider": provider.name, "group": group });
+    audit(&mut tx, &actor, Some(&ctx.org_id), "team.group_linked", ("team", &team_id), summary).await?;
+    crate::db::commit(tx).await?;
+    let link = json!({ "id": id, "providerId": provider.id, "provider": provider.name, "group": group,
+                       "createdByName": ctx.user.name, "createdAt": now, "people": 0 });
+    Ok((StatusCode::CREATED, Json(link)))
+}
+
+/// Unlinks a group: the people it led into the team leave it at their next sign-in; those added
+/// by hand stay.
+async fn unlink_group(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<OrgCtx>,
+    Extension(info): Extension<RequestInfo>,
+    Path((_, team_id, link_id)): Path<(String, String, String)>,
+) -> ApiResult<StatusCode> {
+    let mut tx = crate::db::begin(&state.db).await?;
+    lock_org(&mut tx, &ctx.org_id).await?;
+    let team = load(&mut tx, &ctx, &team_id, false).await?;
+    let found: Option<(String, String)> = sqlx::query_as(
+        "SELECT m.group_name, p.name FROM sso_group_mappings m JOIN sso_providers p ON p.id = m.provider_id \
+         WHERE m.id = $1 AND m.org_id = $2 AND m.team_id = $3 AND m.team_only = 1",
+    )
+    .bind(&link_id)
+    .bind(&ctx.org_id)
+    .bind(&team_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((group, provider)) = found else { return Err(ApiError::not_found()) };
+    sqlx::query("DELETE FROM sso_group_mappings WHERE id = $1").bind(&link_id).execute(&mut *tx).await?;
+    let now = state.clock.now_ms();
+    let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: now };
+    let summary =
+        json!({ "teamId": team_id, "team": team.name, "linkId": link_id, "provider": provider, "group": group });
+    audit(&mut tx, &actor, Some(&ctx.org_id), "team.group_unlinked", ("team", &team_id), summary).await?;
+    crate::db::commit(tx).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

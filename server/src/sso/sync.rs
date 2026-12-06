@@ -438,7 +438,7 @@ async fn sync_now(
                     counts.skipped += 1;
                     continue;
                 }
-                disable(state, provider, run_id, account, *reason, now, &mut counts).await
+                disable(state, provider, run_id, account, *reason, now, &mut counts, &mut touched).await
             }
             Action::Update { entry, groups, outcome, enable } => {
                 update(state, provider, account, entry, groups, outcome, *enable, now, &mut counts, &mut touched).await
@@ -504,7 +504,9 @@ async fn sync_now(
 }
 
 /// Disables `account` and ends its sessions, unless that would leave the server without an
-/// enabled admin or an organization without an enabled owner (then it is skipped).
+/// enabled admin or an organization without an enabled owner (then it is skipped). Its
+/// organizations go to `touched`: the person lost every right there (the SCIM creator check, RG-34).
+#[expect(clippy::too_many_arguments, reason = "one account's deactivation with what the run counts")]
 async fn disable(
     state: &AppState,
     provider: &ProviderRow,
@@ -513,6 +515,7 @@ async fn disable(
     reason: Reason,
     now: i64,
     counts: &mut Counts,
+    touched: &mut BTreeSet<String>,
 ) -> ApiResult<()> {
     let mut tx = crate::db::begin(&state.db).await?;
     let admins = crate::authz::lock_server_admins(&mut tx).await?;
@@ -548,7 +551,12 @@ async fn disable(
     let summary = json!({ "userId": account.user_id, "cause": "ldap_sync", "reason": reason.as_str(),
                           "providerId": provider.id, "runId": run_id });
     audit_system(&mut tx, None, "user.disabled", ("user", &account.user_id), summary, now).await?;
+    let orgs: Vec<(String,)> = sqlx::query_as("SELECT org_id FROM org_members WHERE user_id = $1")
+        .bind(&account.user_id)
+        .fetch_all(&mut *tx)
+        .await?;
     crate::db::commit(tx).await?;
+    touched.extend(orgs.into_iter().map(|(org,)| org));
     counts.deactivated += 1;
     Ok(())
 }
@@ -653,12 +661,14 @@ async fn update(
     }
     // The memberships follow the groups as at a sign-in (a refused outcome only takes away what
     // the provider decided), recorded as the sync's change.
-    let refused = Outcome { refused: true, orgs: Vec::new() };
+    let refused = Outcome::revoke();
     let effective = if outcome.refused { &refused } else { outcome };
     let (changes, gave) = mapping::apply(&mut tx, &provider.id, &account.user_id, effective, now).await?;
     if !changes.is_empty() {
         let summary = json!({ "provider": provider.slug, "changes": changes, "cause": "ldap_sync" });
         audit_system(&mut tx, None, "sso.memberships_changed", ("user", &account.user_id), summary, now).await?;
+        mapping::record_in_orgs(&mut tx, None, None, &account.user_id, &provider.slug, "ldap_sync", &changes, now)
+            .await?;
         changed = true;
     }
     crate::db::commit(tx).await?;
@@ -887,6 +897,7 @@ mod tests {
             team_id: None,
             role: "viewer".into(),
             idp_decides: 0,
+            team_only: 0,
         }];
         let refuse = mapping::Unmapped { refuse: true, org_id: None, role: "viewer".into() };
         let let_in = mapping::Unmapped { refuse: false, org_id: None, role: "viewer".into() };

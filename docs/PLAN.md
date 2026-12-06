@@ -294,7 +294,9 @@ liefert die Form, die ihr Datenmodell hat; relationale und Zeitreihen-Quellen si
   inkl. Active Directory (wichtig für Windows-Umgebungen) und SAML 2.0 (seit M5), dazu SCIM 2.0 für
   Personen und Gruppen; Rollen- und Team-Zuordnung aus Gruppen; Zwei-Faktor mit TOTP und Passkeys
   (WebAuthn), erzwingbar auf dem Server und pro Organisation.
-- **Benutzerverwaltung**: Einladung per Mail-Link (nur Hash gespeichert, läuft ab), Passwort
+- **Benutzerverwaltung**: Einladung per Mail-Link (der Link als Hash gespeichert, läuft ab; für
+  "Link erneut kopieren" bleibt eine mit dem Secrets-Schlüssel versiegelte Kopie, die beim Annehmen
+  oder Ablaufen gelöscht wird), Passwort
   vergessen, Konto sperren, Sitzungen ansehen und beenden ("überall abmelden").
 - **Dienstkonten und API-Tokens**: nur Hash gespeichert, Ablaufdatum, Bereich (Scopes).
 - **Audit-Log**: wer hat was wann geändert (Anmeldungen, Rechte, Dashboards, Datenquellen,

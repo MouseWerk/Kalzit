@@ -392,6 +392,35 @@ async fn audit(
     Ok(())
 }
 
+/// `member.added` in the organization a registration joined, with cause `registration` (RG-31).
+#[allow(clippy::too_many_arguments)]
+async fn audit_joined(
+    tx: &mut sqlx::AnyConnection,
+    actor: Option<&str>,
+    address: &str,
+    org_id: &str,
+    user_id: &str,
+    role: &str,
+    registration_id: &str,
+    approved_by: Option<&str>,
+    at_ms: i64,
+) -> ApiResult<()> {
+    let summary = json!({ "userId": user_id, "role": role, "cause": "registration", "registrationId": registration_id,
+                          "approvedBy": approved_by });
+    let event = crate::audit::AuditEvent {
+        org_id: Some(org_id),
+        actor_user_id: actor,
+        actor_address: Some(address.to_string()),
+        action: "member.added",
+        resource_type: Some("user"),
+        resource_id: Some(user_id),
+        summary,
+        at_ms,
+    };
+    crate::audit::record(tx, &event).await?;
+    Ok(())
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ConfirmBody {
@@ -504,6 +533,7 @@ async fn confirm(
         now,
     )
     .await?;
+    audit_joined(&mut tx, Some(&user_id), &address, &rules.org_id, &user_id, &rules.role, &found.id, None, now).await?;
     crate::db::commit(tx).await?;
     Ok(Json(Confirmed { status: "approved" }))
 }
@@ -709,6 +739,18 @@ async fn approve(
             .with_field("orgId")
             .because("signup.no_organization"));
     }
+    // The same rules as at the start (RG-30): the chosen organization lets its members sign in with
+    // a password, and the address is of an allowed domain.
+    if !crate::sso::password_sign_in_allowed_in(&state, &org_id).await? {
+        return Err(ApiError::validation("this organization does not allow signing in with a password")
+            .with_field("orgId")
+            .because("signup.password_sign_in_off"));
+    }
+    if !domain_allowed(&rules.domains, &found.email) {
+        return Err(ApiError::validation("addresses of this domain cannot register here any more")
+            .with_field("orgId")
+            .because("signup.domain_not_allowed"));
+    }
     let now = state.clock.now_ms();
     let mut tx = crate::db::begin(&state.db).await?;
     let still: Option<(String,)> =
@@ -731,6 +773,8 @@ async fn approve(
         now,
     )
     .await?;
+    let address = info.client_ip.to_string();
+    audit_joined(&mut tx, Some(&admin.id), &address, &org_id, &user_id, &role, &id, Some(&admin.id), now).await?;
     crate::db::commit(tx).await?;
     tell_approved(&state, &found);
     load(&state, &id).await.map(Json)

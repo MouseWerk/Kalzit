@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Badge, BadgeItem, BadgeList } from "./Badge";
-import { Card, CardBody } from "./Card";
+import { Card, CardBody, CardGrid } from "./Card";
 import { Hint } from "./Hint";
 import { Notice } from "./Notice";
 
@@ -47,6 +47,18 @@ describe("Card", () => {
     const body = screen.getByText("Text").parentElement;
     expect(body?.className).toBe("card__body");
     expect(body?.parentElement?.getAttribute("aria-labelledby")).toBeTruthy();
+  });
+
+  it("stands next to another card in a CardGrid", () => {
+    render(
+      <CardGrid>
+        <Card title="Team-Rollen" />
+        <Card title="Gruppen" />
+      </CardGrid>,
+    );
+    const grid = screen.getByRole("region", { name: "Team-Rollen" }).parentElement;
+    expect(grid?.className).toBe("card-grid");
+    expect(grid?.children.length).toBe(2);
   });
 
   it("without a title is a plain box, padded when its content needs the inset", () => {

@@ -373,12 +373,6 @@
     gap: var(--space-2);
   }
 
-  .admin-check {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
   .admin-pager {
     display: flex;
     flex-wrap: wrap;
@@ -500,23 +494,6 @@
 
   .admin-permissions__title {
     font-weight: var(--font-weight-semibold);
-  }
-
-  .admin-permission {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: var(--space-3);
-    align-items: baseline;
-  }
-
-  .admin-permission__label {
-    overflow-wrap: anywhere;
-  }
-
-  .admin-permission__text {
-    grid-column: 2;
-    color: var(--text-muted);
-    font-size: var(--font-size-sm);
   }
 
   .admin-permission__note {
@@ -716,6 +693,16 @@
 
   .admin-members__role {
     min-width: calc(var(--size-label) + var(--space-8));
+  }
+
+  /* Where a membership comes from, under the role: quiet, one sentence per line. */
+  .admin-members__origin {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin-top: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
   }
 
   /*

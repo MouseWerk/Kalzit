@@ -116,5 +116,7 @@
   "serverAdmin.backup.reason.snapshot_failed": "The copy of the database could not be made.",
   "serverAdmin.visitor.emailHint": "We send you a link to confirm the address.",
   "serverAdmin.visitor.otherAddress": "Use another address",
-  "serverAdmin.visitor.confirmTitle": "Name and password"
+  "serverAdmin.visitor.confirmTitle": "Name and password",
+  "serverAdmin.requests.orgPasswordOff": "This organization does not allow signing in with a password. Approve the request for another organization.",
+  "serverAdmin.requests.orgDomainNotAllowed": "Addresses of this domain may no longer register."
 }

@@ -1189,6 +1189,7 @@
   "datasources.reason.sso.org_unknown": "Diese Organisation gibt es nicht.",
   "datasources.reason.sso.team_unknown": "Dieses Team gibt es in der Organisation nicht.",
   "datasources.reason.sso.role_managed": "Eine Gruppen-Zuordnung mit „IdP entscheidet“ legt diese Rolle fest. Ändere sie beim Anbieter oder in Einstellungen > Anmeldung.",
+  "datasources.reason.sso.team_managed": "Eine Gruppen-Zuordnung mit „IdP entscheidet“ hält diese Person im Team. Ändere sie beim Anbieter oder in Einstellungen > Anmeldung.",
   "datasources.reason.sso.password_sign_in_off": "Für dein Konto ist die Anmeldung mit Passwort abgeschaltet. Melde dich über einen Anbieter an.",
   "datasources.reason.sso.local_off_blocked": "Die Anmeldung mit Passwort lässt sich noch nicht abschalten: Eine Prüfung ist nicht erfüllt.",
   "datasources.reason.sso.break_glass_invalid": "Der Notfall-Admin muss ein aktiver Server-Admin mit Passwort sein.",
@@ -1627,5 +1628,8 @@
   "datasources.reason.algorithm.subgraph_differs": "Rechnet im Server: Die Datenbank hat zwischen diesen Knoten andere Kanten als das Ergebnis.",
   "datasources.reason.tigergraph.install_changed_query": "{name} wurde in der Datenbank geändert, seit Kalzit sie installiert hat. Bestätige das Ersetzen, um zu installieren.",
   "datasources.reason.tigergraph.install_busy": "Kalzit installiert oder entfernt die Algorithmus-Abfragen dieser Datenquelle gerade. Versuche es danach erneut.",
-  "datasources.reason.algorithm.busy": "Rechnet im Server: Kalzit installiert oder entfernt gerade die Algorithmus-Abfragen der Datenbank."
+  "datasources.reason.algorithm.busy": "Rechnet im Server: Kalzit installiert oder entfernt gerade die Algorithmus-Abfragen der Datenbank.",
+  "datasources.reason.mail.invite_outgrown": "Die Einladung ist nicht mehr gültig, weil ihre Rolle inzwischen mehr erlaubt. Lass dich neu einladen.",
+  "datasources.reason.sso.team_provider_not_allowed": "Dieser Anbieter ist für Team-Gruppen dieser Organisation nicht freigegeben.",
+  "datasources.reason.sso.team_group_linked": "Diese Gruppe ist schon mit dem Team verknüpft."
 }

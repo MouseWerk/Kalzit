@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
@@ -6,9 +6,11 @@ import { trimWhitespace } from "../../../auth/validation";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
 import { CutText } from "../../../components/CutText";
+import { Field } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
 import { LazyPiece, pieceSource } from "../../../components/LazyPiece";
 import { Notice as KitNotice } from "../../../components/Notice";
+import { Select } from "../../../components/Select";
 import { TextField } from "../../../components/TextField";
 import { ToolbarMenu } from "../../../components/ToolbarMenu";
 import { loadArea, type Translate, useI18n } from "../../../i18n/i18n";
@@ -22,11 +24,15 @@ import {
   adminKeys,
   changeMemberRole,
   listMembers,
+  listRemovedMembers,
   type Member,
+  type RemovedMember,
+  readmitMember,
   removeMember,
 } from "../api";
 import { roleLabel } from "../catalog";
 import { ConfirmDialog, Dialog } from "../components/Dialog";
+import { formatDateTime } from "../components/format";
 import { usePagedList } from "../components/lists";
 import { Notice, useNotice } from "../components/Notice";
 import { useRowKeys } from "../components/rows";
@@ -36,7 +42,7 @@ import { type IssuedInvitation, invitationKeys, sendPasswordLink } from "../invi
 import { allowedWhen, useAdminAccess } from "../sections";
 import { ssoReason } from "../sso/texts";
 import { InviteDialog, LinksDialog, PendingInvitations } from "./Invitations";
-import { holdsRole, RoleSelect, useRoles } from "./shared";
+import { groupsText, holdsRole, RoleSelect, useRoles } from "./shared";
 
 // The requests from self-registration, with their texts: only where registration is used.
 const REQUESTS = pieceSource<{ orgId: string }>(() =>
@@ -58,8 +64,40 @@ function memberErrorText(t: Translate, error: unknown): string {
 
 const appRoute = getRouteApi("/_app");
 
+/** How a member joined, in words; empty when the server does not say. */
+function joinedText(t: Translate, joinedBy: string | null | undefined): string {
+  switch (joinedBy) {
+    case "invitation":
+      return t("admin.members.originInvitation");
+    case "creator":
+      return t("admin.members.originCreator");
+    case "scim_owned":
+      return t("admin.members.originScim");
+    case "direct":
+      return t("admin.members.originDirect");
+    case "server_admin":
+      return t("admin.members.originServerAdmin");
+    default:
+      return "";
+  }
+}
+
+/**
+ * Where a membership comes from (board Access084, frame 13): how the member joined and the groups
+ * that lead them in, side by side. Only for those who manage members, who get these fields.
+ */
+export function originText(t: Translate, member: Member): string {
+  const groups = member.groups ?? [];
+  const joined = joinedText(t, member.joinedBy);
+  if (groups.length === 0) {
+    return joined;
+  }
+  const viaGroups = groupsText(t, groups);
+  return joined === "" ? viaGroups : t("admin.members.originAlso", { joined, groups: viaGroups });
+}
+
 export function MembersPage() {
-  const { t, language } = useI18n();
+  const { t, language, timeZone } = useI18n();
   const { me } = appRoute.useRouteContext();
   const access = useAdminAccess();
   const orgId = access.orgId ?? "";
@@ -82,6 +120,14 @@ export function MembersPage() {
   const [inviting, setInviting] = useState<{ email: string; role: string } | null>(null);
   const [links, setLinks] = useState<IssuedInvitation[] | null>(null);
   const [resetting, setResetting] = useState<Member | null>(null);
+  // "Mit Entfernten": also those removed by hand while groups still lead them in.
+  const [withRemoved, setWithRemoved] = useState(false);
+  const removedList = useQuery({
+    queryKey: [...adminKeys.members(orgId), "removed"],
+    queryFn: () => listRemovedMembers(orgId),
+    enabled: canWrite && withRemoved,
+  });
+  const removed = withRemoved ? (removedList.data ?? []) : [];
   const members = list.items ?? [];
   const keys = useRowKeys(members.length);
   const activeFormat = new Intl.RelativeTimeFormat(language, { numeric: "auto", style: "short" });
@@ -117,6 +163,22 @@ export function MembersPage() {
     onSuccess: (_, member) =>
       notice.show({ message: t("admin.members.passwordLinkSent", { email: member.email }) }),
     onError: (error) => notice.showError(passwordLinkErrorText(t, error)),
+  });
+
+  const readmit = useMutation({
+    mutationFn: (person: RemovedMember) => readmitMember(orgId, person.userId),
+    onSuccess: async (_, person) => {
+      await refresh();
+      notice.show({ message: t("admin.members.readmitted", { name: person.name }) });
+    },
+    onError: (error) => {
+      // A locked account, or one that is a member again meanwhile.
+      notice.showError(
+        errorReason(error)?.reason === "members.account_locked"
+          ? t("admin.members.readmitLocked")
+          : errorText(t, error, ADD_MEMBER_ERRORS),
+      );
+    },
   });
 
   const remove = useMutation({
@@ -158,6 +220,19 @@ export function MembersPage() {
       <Notice notice={notice.notice} onDismiss={notice.clear} />
       {access.isServerAdmin ? <LazyPiece source={REQUESTS} props={{ orgId }} /> : null}
       {canInvite ? <PendingInvitations orgId={orgId} onLinks={setLinks} /> : null}
+      {canWrite ? (
+        <div className="admin-filters">
+          <Field label={t("admin.members.show")}>
+            <Select
+              value={withRemoved ? "removed" : "members"}
+              onChange={(next) => setWithRemoved(next === "removed")}
+            >
+              <option value="members">{t("admin.members.showMembers")}</option>
+              <option value="removed">{t("admin.members.showRemoved")}</option>
+            </Select>
+          </Field>
+        </div>
+      ) : null}
       {list.items === undefined ? (
         <LoadState error={list.query.error} onRetry={() => void list.query.refetch()} />
       ) : (
@@ -240,6 +315,7 @@ export function MembersPage() {
                           </span>
                         )}
                       </div>
+                      <MemberOrigin member={member} roles={roles.data} />
                     </td>
                     <td className="admin-table__muted">
                       <TeamNames teams={member.teams ?? []} />
@@ -306,10 +382,56 @@ export function MembersPage() {
                   </tr>
                 );
               })}
+              {removed.map((person) => (
+                <tr key={`removed-${person.userId}`} className="admin-table__row">
+                  <td>
+                    <div className="admin-person">
+                      <span className="admin-person__avatar" aria-hidden="true">
+                        {initialsOf(person.name)}
+                      </span>
+                      <div className="admin-person__text">
+                        <span className="admin-person__name">{person.name}</span>
+                        <CutText className="admin-table__mono truncate" text={person.email} />
+                      </div>
+                    </div>
+                  </td>
+                  <td colSpan={5} className="admin-table__muted">
+                    <Badge>{t("admin.members.removedBadge")}</Badge>{" "}
+                    {t("admin.members.removedOrigin", {
+                      by: person.byName ?? "–",
+                      date: formatDateTime(person.removedAt, language, timeZone),
+                      groups: groupsText(t, person.groups),
+                    })}
+                  </td>
+                  <td className="admin-table__actions">
+                    {holdsRole(
+                      access,
+                      person.role === "owner" ? "admin" : person.role,
+                      roles.data,
+                    ) ? (
+                      <Button
+                        size="small"
+                        aria-label={t("admin.members.readmitNamed", { name: person.name })}
+                        aria-disabled={readmit.isPending}
+                        onClick={() => {
+                          if (!readmit.isPending) {
+                            readmit.mutate(person);
+                          }
+                        }}
+                      >
+                        {t("admin.members.readmit")}
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
       )}
+      {withRemoved && removedList.data?.length === 0 ? (
+        <p className="admin-empty">{t("admin.members.noneRemoved")}</p>
+      ) : null}
       {list.hasMore ? (
         <Button aria-disabled={list.loadingMore} onClick={list.loadMore}>
           {t("admin.common.showMore")}
@@ -391,9 +513,47 @@ export function MembersPage() {
           }
         }}
       >
-        {t("admin.members.removeText", { name: removing?.name ?? "" })}
+        {(removing?.groups ?? []).length > 0
+          ? t("admin.members.removeTextGroups", {
+              name: removing?.name ?? "",
+              groups: groupsText(t, removing?.groups ?? []),
+            })
+          : t("admin.members.removeText", { name: removing?.name ?? "" })}
       </ConfirmDialog>
     </Section>
+  );
+}
+
+/**
+ * Under the role: where the membership comes from, and a role lowered by hand against the
+ * groups, in words. Empty for those who do not manage members (the fields are absent then).
+ */
+function MemberOrigin({
+  member,
+  roles,
+}: {
+  member: Member;
+  roles: Parameters<typeof roleLabel>[2];
+}) {
+  const { t, language, timeZone } = useI18n();
+  const origin = originText(t, member);
+  const lowered = member.lowered;
+  if (origin === "" && lowered === undefined) {
+    return null;
+  }
+  return (
+    <span className="admin-members__origin">
+      {origin === "" ? null : <span>{origin}</span>}
+      {lowered === undefined ? null : (
+        <span>
+          {t("admin.members.lowered", {
+            by: lowered.byName ?? "–",
+            date: formatDateTime(lowered.at, language, timeZone),
+            role: roleLabel(t, lowered.groupRole, roles),
+          })}
+        </span>
+      )}
+    </span>
   );
 }
 

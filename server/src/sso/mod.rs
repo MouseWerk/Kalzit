@@ -241,11 +241,13 @@ pub fn safe_return_to(raw: Option<&str>) -> String {
 }
 
 /// Tells this server's query cache and the other servers that the rights of `orgs` changed
-/// (after a group mapping applied), as `routes::table` does for routes that change rights.
+/// (after a group mapping, a directory sync or SCIM applied), as `routes::table` does for routes
+/// that change rights; a SCIM token whose creator lost the admin permissions is reported (RG-34).
 pub async fn rights_changed(state: &AppState, orgs: &std::collections::BTreeSet<String>) {
     for org in orgs {
         state.datasources.query_cache().rights_changed_here(Some(org));
         state.cluster.announce(&state.db, crate::cluster::Change::Rights(Some(org.clone()))).await;
+        crate::routes::service_accounts::spawn_scim_creator_check(state, Some(org.clone()));
     }
 }
 
