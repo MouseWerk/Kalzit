@@ -128,8 +128,9 @@ nicht verloren geht. Was das garantiert:
   Prozess dazwischen endet. Datenquellen werden trotzdem über ihre Zeilen verglichen; bei Rechten
   bleiben so behaltene Antworten bis zu ihrer Cache-Zeit erhalten, nie an einer Rechteprüfung
   vorbei, denn Rechte werden bei jeder Anfrage geprüft.
-- Sitzungen, Rechte, Freigaben und KI-Anbieter werden bei jeder Anfrage aus der Datenbank gelesen,
-  eine widerrufene Sitzung oder ein entzogenes Recht wird also sofort auf jedem Server abgelehnt.
+- Sitzungen, Rechte und ihre Zuweisungen sowie KI-Anbieter werden bei jeder Anfrage aus der
+  Datenbank gelesen, eine widerrufene Sitzung oder ein entzogenes Recht wird also sofort auf
+  jedem Server abgelehnt.
 - Ein Plugin, das auf einem Server nicht starten kann (sein Paket nicht entpackt, eine abgelehnte
   Prüfung), wird nach 5 Sekunden erneut versucht, dann mit wachsender Pause bis zu 5 Minuten.
 - Ein Server, der die Ereignisse fast eine Stunde lang nicht lesen konnte, verwirft alles, was er
@@ -201,7 +202,7 @@ lassen sich aber nicht erneut starten: Ein Server lehnt eine Datenbank ab, die e
 migriert hat. Schließ das Update aller Server zügig ab. Verwaltung > Instanzen listet die Version
 jedes Servers und warnt, solange sie sich unterscheiden.
 
-`kalzit update apply` (auf der Kommandozeile, bei gestopptem Server) funktioniert ebenfalls pro
+`kalzit update apply` (auf der Befehlszeile, bei gestopptem Server) funktioniert ebenfalls pro
 Server.
 
 Listen sortieren nach Schlüsseln, die der Server neben jedem Titel und Namen speichert. Ein
@@ -240,7 +241,7 @@ Kalzit hat kein MySQL/MariaDB-Backend.
    und den Secrets-Schlüssel findet:
 
    Lass das Passwort aus der URL weg und tippe es an einer verdeckten Eingabe in `PGPASSWORD`,
-   das die Kopie liest wie die PostgreSQL-Werkzeuge; so bleibt es aus der Kommandozeile und dem
+   das die Kopie liest wie die PostgreSQL-Werkzeuge; so bleibt es aus der Befehlszeile und dem
    Shell-Verlauf heraus:
 
    ```sh
@@ -260,7 +261,7 @@ Kalzit hat kein MySQL/MariaDB-Backend.
 
    Eine Passwortdatei funktioniert ebenso (`~/.pgpass`, unter Windows
    `%APPDATA%\postgresql\pgpass.conf`). `--to <URL>` nimmt die URL als Argument; schreib nie ein
-   Passwort hinein, andere Benutzer des Computers können die Kommandozeile sehen. Die Ausgabe zeigt
+   Passwort hinein, andere Benutzer des Computers können die Befehlszeile sehen. Die Ausgabe zeigt
    das Passwort nie.
 5. Die Kopie legt das Schema an und schreibt jede Tabelle mit ihren IDs, Zahlen, Bytes und Zeiten
    in einer Transaktion, vergleicht dann die Anzahl der Zeilen in jeder Tabelle und gibt sie aus.

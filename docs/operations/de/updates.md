@@ -206,8 +206,9 @@ festgehalten.
 
 Um von SQLite zu PostgreSQL zu wechseln, stoppe den Server und führe `kalzit db copy` aus: Es
 kopiert die SQLite-Datenbank in eine neue, leere PostgreSQL-Datenbank mit demselben Schema, nur in
-eine Richtung, und vergleicht die Zeilen jeder Tabelle ([Mehrere Server](high-availability.md#von-sqlite-zu-postgresql-wechseln)). Updates auf PostgreSQL brauchen danach dein eigenes `pg_dump`
-(oben).
+eine Richtung, und vergleicht die Zeilen jeder Tabelle
+([Mehrere Server](high-availability.md#von-sqlite-zu-postgresql-wechseln)). Updates auf PostgreSQL
+brauchen danach dein eigenes `pg_dump` (oben).
 
 ## Code-Signatur für Windows (Projektinhaber, einmal)
 
