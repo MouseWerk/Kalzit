@@ -3,6 +3,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -23,11 +24,19 @@ import { Readout, type ReadoutItem, type ReadoutRow } from "../readout";
 import { EmptyPanel } from "../shared";
 import type { PanelProps } from "../types";
 import { useElementSize } from "../useElementSize";
-import { type Cluster, clusterEdges, clusterPoints, clusterRadius } from "./cluster";
+import { useThemeVersion } from "../useThemeVersion";
+import {
+  bundleDistance,
+  type ClusterLevel,
+  levelFor,
+  SINGLE_POINTS,
+  type WorldCluster,
+} from "./cluster";
 import { type CountryIndex, countryName, loadCountries } from "./countries";
 import { toneClass } from "./graphStyle";
 import { MAX_ALIASES, type MapLayer, type MapOptions } from "./options";
 import { OUTLINE_UNITS } from "./outlines";
+import { type PaintStyles, paintLayers, readStyles } from "./paint";
 import {
   type LayerData,
   MAX_POINTS,
@@ -53,6 +62,7 @@ import {
   zoomAt,
 } from "./projection";
 import { type MapInfo, useMapInfo } from "./source";
+import { CircleIndex } from "./spatialIndex";
 import { TileLayer, visibleTiles } from "./tiles";
 import { useOutlines } from "./useOutlines";
 import "./map.css";
@@ -142,6 +152,11 @@ export function MapPanel({
       : null,
     layers.some((l) => l.points.length >= MAX_POINTS)
       ? t("map.status.cut", { max: number.format(MAX_POINTS) })
+      : null,
+    layers.some(
+      (l) => bundleDistance(l.points.length, options.clusterDistance) !== options.clusterDistance,
+    )
+      ? t("map.status.bundled", { max: number.format(SINGLE_POINTS) })
       : null,
     countries === "failed" ? t("map.status.countriesFailed") : null,
     t(tilesOn ? "map.status.tiles" : "map.status.noTiles"),
@@ -662,8 +677,114 @@ function scaleText(metres: number, language: string): string {
 
 /** One thing the keyboard and the tooltip read: a point, a bundle or an area, west to east. */
 type Mark =
-  | { kind: "cluster"; layer: LayerData; cluster: Cluster; x: number }
+  | { kind: "cluster"; layer: LayerData; cluster: WorldCluster; x: number; y: number }
   | { kind: "area"; layer: LayerData; area: MapArea; x: number };
+type ClusterMark = Extract<Mark, { kind: "cluster" }>;
+
+/** Marks this far off the panel are left out of the keyboard's list. */
+const MARK_MARGIN = 40;
+
+/** Pixels the outline of a dot (map.css, --border-width-strong) adds for the pointer. */
+const DOT_OUTLINE = 1;
+const indexes = new WeakMap<ClusterLevel, CircleIndex<WorldCluster>>();
+
+/** The hit index of a layer's bundles at their zoom, built on the first lookup. */
+function indexFor(level: ClusterLevel): CircleIndex<WorldCluster> {
+  let index = indexes.get(level);
+  if (index === undefined) {
+    index = new CircleIndex(level.clusters, worldPixels(level.zoom), DOT_OUTLINE);
+    indexes.set(level, index);
+  }
+  return index;
+}
+
+/** What the readout shows for a mark, worked out when it is read (only the active mark is). */
+function markItem(
+  mark: Mark,
+  t: Translate,
+  language: string,
+  number: Intl.NumberFormat,
+  value: (v: number | null) => string,
+): ReadoutItem {
+  return {
+    get label() {
+      if (mark.kind === "area") {
+        return `${countryName(mark.area.country.alpha2, language)} (${mark.area.key})`;
+      }
+      const points = mark.cluster.points;
+      return points.length === 1
+        ? (points[0]?.name ?? "")
+        : t("map.cluster.label", { count: number.format(points.length) });
+    },
+    get rows(): ReadoutRow[] {
+      const valueName = mark.layer.valueName;
+      if (mark.kind === "area") {
+        return mark.area.value === null
+          ? []
+          : [
+              {
+                name: valueName,
+                value: value(mark.area.value),
+                colorClass: toneClass(mark.area.tone),
+              },
+            ];
+      }
+      const points = mark.cluster.points;
+      const [first] = points;
+      if (points.length === 1 && first !== undefined) {
+        return first.value === null
+          ? []
+          : [{ name: valueName, value: value(first.value), colorClass: toneClass(first.tone) }];
+      }
+      // A bundle: the sum and its largest places.
+      const valued = points.filter((p) => p.value !== null);
+      const rows: ReadoutRow[] = [];
+      if (valued.length > 0) {
+        rows.push({
+          name: t("map.cluster.sum", { field: valueName }),
+          value: value(valued.reduce((sum, p) => sum + (p.value ?? 0), 0)),
+        });
+      }
+      const largest = [...(valued.length > 0 ? valued : points)]
+        .sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
+        .slice(0, BUNDLE_NAMED);
+      for (const point of largest) {
+        rows.push({ name: point.name, value: value(point.value) });
+      }
+      return rows;
+    },
+  };
+}
+
+/**
+ * The hovered or keyboard-chosen point or bundle, drawn again above the canvas with its ring and
+ * its name in bold: a hover changes only this, never the canvas.
+ */
+function ActiveMark({ mark, number }: { mark: ClusterMark; number: Intl.NumberFormat }) {
+  const { cluster, x, y } = mark;
+  const count = cluster.points.length;
+  const single = count === 1;
+  return (
+    <g
+      className={["map__mark", cluster.tone, single ? "" : "map__mark--bundle", "map__mark--active"]
+        .filter(Boolean)
+        .join(" ")}
+      transform={`translate(${x} ${y})`}
+    >
+      <circle className="map__ring" r={cluster.radius + 4} />
+      <circle className="map__dot" r={cluster.radius} />
+      {single ? (
+        <text className="map__name" x={cluster.radius + 4} dy="0.35em">
+          {cluster.points[0]?.name}
+        </text>
+      ) : (
+        <text className="map__count" dy="0.35em">
+          {number.format(count)}
+        </text>
+      )}
+    </g>
+  );
+}
 
 function MapCanvas({
   layers,
@@ -691,11 +812,27 @@ function MapCanvas({
     ? Math.max(MAX_ZOOM, Math.min(MAX_TILE_VIEW_ZOOM, info.maxZoom + ZOOM_PAST_TILES))
     : MAX_ZOOM;
   const boxRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const probeRef = useRef<SVGSVGElement>(null);
   const size = useElementSize(boxRef);
+  const themeVersion = useThemeVersion();
   const [moved, setMoved] = useState<View | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const listId = useId();
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  // A press on a bundle: it opens on release over the same bundle.
+  const pressed = useRef<WorldCluster | null>(null);
+  // The mark the pointer is over and its place in the list: a hover reports only changes.
+  const hovered = useRef<{ mark: object | null; index: number | null }>({
+    mark: null,
+    index: null,
+  });
+  // What the canvas shows now, so a render that changes none of it (a hover) leaves it alone.
+  const painted = useRef<{ key: unknown[]; styles: PaintStyles | null; stylesKey: string }>({
+    key: [],
+    styles: null,
+    stylesKey: "",
+  });
   const panPending = useRef({ dx: 0, dy: 0, frame: 0 });
   useEffect(() => () => cancelAnimationFrame(panPending.current.frame), []);
   const number = new Intl.NumberFormat(language);
@@ -739,75 +876,131 @@ function MapCanvas({
     return () => element.removeEventListener("wheel", listener);
   }, []);
 
-  // Front layers are drawn last; the first layer of the list lies on top.
+  // Front layers are drawn last; the first layer of the list lies on top. The bundles of a layer
+  // are worked out once per zoom (levelFor): moving the map only places them again.
   const back = [...layers].reverse();
-  const clustered = back.map((layer) => {
-    const clusters = clusterPoints(layer.points, view, size, options.clusterDistance);
-    return { layer, clusters, lines: clusterEdges(layer.edges, clusters) };
+  const levels = back.map((layer) => ({
+    layer,
+    level: levelFor(layer, view.zoom, bundleDistance(layer.points.length, options.clusterDistance)),
+  }));
+  const scale = worldPixels(view.zoom);
+  const ox = size.width / 2 - view.center.x * scale;
+  const oy = size.height / 2 - view.center.y * scale;
+  // The marks on the panel, west to east: each layer keeps its bundles in that order already.
+  const sources: Mark[][] = levels.map(({ layer, level }) => {
+    const list: Mark[] = [];
+    for (const i of level.westToEast) {
+      const cluster = level.clusters[i] as WorldCluster;
+      const x = cluster.wx * scale + ox;
+      const y = cluster.wy * scale + oy;
+      if (
+        x >= -MARK_MARGIN &&
+        y >= -MARK_MARGIN &&
+        x <= size.width + MARK_MARGIN &&
+        y <= size.height + MARK_MARGIN
+      ) {
+        list.push({ kind: "cluster", layer, cluster, x, y });
+      }
+    }
+    return list;
   });
-  const marks: Mark[] = [
-    ...clustered.flatMap(({ layer, clusters }) =>
-      clusters.map((cluster) => ({ kind: "cluster" as const, layer, cluster, x: cluster.x })),
-    ),
-    ...layers.flatMap((layer) =>
+  sources.push(
+    layers.flatMap((layer) =>
       layer.areas.map((area) => ({
         kind: "area" as const,
         layer,
         area,
-        x: toScreen(area.country.world, view, size).x,
+        x: area.country.world.x * scale + ox,
       })),
     ),
-  ].sort((a, b) => a.x - b.x);
-  const singles = clustered.reduce(
-    (n, { clusters }) => n + clusters.filter((c) => c.points.length === 1).length,
-    0,
   );
+  const filled = sources.filter((list) => list.length > 0);
+  const marks: Mark[] =
+    filled.length === 1 ? (filled[0] as Mark[]) : filled.flat().sort((a, b) => a.x - b.x);
+  const clusterMarks = marks.filter((mark): mark is ClusterMark => mark.kind === "cluster");
+  const singles = clusterMarks.filter((mark) => mark.cluster.points.length === 1);
   const value = (v: number | null) => formatValue(v, fieldConfig, language);
-  const items: ReadoutItem[] = marks.map((mark) => {
-    const valueName = mark.layer.valueName;
-    if (mark.kind === "area") {
-      return {
-        label: `${countryName(mark.area.country.alpha2, language)} (${mark.area.key})`,
-        rows:
-          mark.area.value === null
-            ? []
-            : [
-                {
-                  name: valueName,
-                  value: value(mark.area.value),
-                  colorClass: toneClass(mark.area.tone),
-                },
-              ],
-      };
+  const items: ReadoutItem[] = marks.map((mark) => markItem(mark, t, language, number, value));
+  const indexOf = new Map<object, number>(
+    marks.map((mark, i) => [mark.kind === "area" ? mark.area : mark.cluster, i]),
+  );
+  // The probe always holds the plain tone: bundles of mixed tones and the fallback use it.
+  const tones = [...new Set(["", ...levels.flatMap(({ level }) => level.tones)])];
+
+  // The canvas draws again when the bundles, the view, the size or the theme change, never for a
+  // hover: the hovered mark lies on the overlay above it.
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    const probe = probeRef.current;
+    if (canvas === null || probe === null) return;
+    const ratio = window.devicePixelRatio || 1;
+    const key = [
+      ...levels.map(({ level }) => level),
+      view.center.x,
+      view.center.y,
+      view.zoom,
+      size.width,
+      size.height,
+      ratio,
+      themeVersion,
+    ];
+    const last = painted.current;
+    if (key.length === last.key.length && key.every((part, i) => part === last.key[i])) return;
+    const stylesKey = `${themeVersion}:${tones.join(" ")}`;
+    if (last.styles === null || last.stylesKey !== stylesKey) {
+      last.styles = readStyles(probe);
+      last.stylesKey = stylesKey;
     }
-    const points = mark.cluster.points;
-    const [first] = points;
-    if (points.length === 1 && first !== undefined) {
-      return {
-        label: first.name,
-        rows:
-          first.value === null
-            ? []
-            : [{ name: valueName, value: value(first.value), colorClass: toneClass(first.tone) }],
-      };
+    last.key = key;
+    const width = Math.round(size.width * ratio);
+    const height = Math.round(size.height * ratio);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
     }
-    // A bundle: the sum and its largest places.
-    const valued = points.filter((p) => p.value !== null);
-    const rows: ReadoutRow[] = [];
-    if (valued.length > 0) {
-      rows.push({
-        name: t("map.cluster.sum", { field: valueName }),
-        value: value(valued.reduce((sum, p) => sum + (p.value ?? 0), 0)),
-      });
-    }
-    const largest = [...(valued.length > 0 ? valued : points)]
-      .sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
-      .slice(0, BUNDLE_NAMED);
-    for (const point of largest) {
-      rows.push({ name: point.name, value: value(point.value) });
-    }
-    return { label: t("map.cluster.label", { count: number.format(points.length) }), rows };
+    const context = canvas.getContext("2d");
+    if (context === null) return;
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, width, height);
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const counts = new Map<number, string>();
+    paintLayers(
+      context,
+      levels.map(({ level }) => ({ level })),
+      view,
+      size,
+      last.styles,
+      (count) => {
+        let text = counts.get(count);
+        if (text === undefined) {
+          text = number.format(count);
+          counts.set(count, text);
+        }
+        return text;
+      },
+    );
   });
+
+  /** The mark under a point of the panel: a circle of the front layer first, then an area. */
+  function markAt(x: number, y: number, target: EventTarget | null): object | null {
+    const wx = view.center.x + (x - size.width / 2) / scale;
+    const wy = view.center.y + (y - size.height / 2) / scale;
+    for (let i = levels.length - 1; i >= 0; i--) {
+      const level = (levels[i] as (typeof levels)[number]).level;
+      const hit = indexFor(level).hit(wx, wy);
+      if (hit >= 0) return level.clusters[hit] as WorldCluster;
+    }
+    const area = target instanceof Element ? target.closest("[data-mark]") : null;
+    const mark = area === null ? undefined : marks[Number(area.getAttribute("data-mark"))];
+    return mark?.kind === "area" ? mark.area : null;
+  }
+
+  /** A bundle under the pointer, which a click opens. */
+  function bundleOf(mark: object | null): WorldCluster | null {
+    return mark !== null && "wx" in mark && (mark as WorldCluster).points.length > 1
+      ? (mark as WorldCluster)
+      : null;
+  }
 
   const centre = { x: size.width / 2, y: size.height / 2 };
   const zoom = (delta: number) => setView(zoomAt(view, size, centre, delta, maxZoom));
@@ -827,47 +1020,14 @@ function MapCanvas({
     event.preventDefault();
   }
 
-  function onPointerDown(event: ReactPointerEvent<SVGSVGElement>) {
-    if (event.button !== 0) return;
-    drag.current = { x: event.clientX, y: event.clientY, moved: false };
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-  }
-  function onPointerMove(event: ReactPointerEvent<SVGSVGElement>) {
-    const from = drag.current;
-    if (from === null) return;
-    const [dx, dy] = [event.clientX - from.x, event.clientY - from.y];
-    if (!from.moved && Math.hypot(dx, dy) < 3) return;
-    drag.current = { x: event.clientX, y: event.clientY, moved: true };
-    // The map redraws at most once per frame, however often the pointer reports.
-    const pending = panPending.current;
-    pending.dx += dx;
-    pending.dy += dy;
-    if (pending.frame === 0) {
-      pending.frame = requestAnimationFrame(() => {
-        const { dx: x, dy: y } = panPending.current;
-        panPending.current = { dx: 0, dy: 0, frame: 0 };
-        setMoved(panBy(viewRef.current, x, y, maxZoom));
-      });
-    }
-  }
-  function onPointerUp(event: ReactPointerEvent<SVGSVGElement>) {
-    drag.current = null;
-    event.currentTarget.releasePointerCapture?.(event.pointerId);
-  }
-
-  const scale = worldPixels(view.zoom) / OUTLINE_UNITS;
   const origin = toScreen({ x: 0, y: 0 }, view, size);
-  const outlineTransform = `translate(${origin.x} ${origin.y}) scale(${scale})`;
-  const tiles = tilesOn ? visibleTiles(origin, worldPixels(view.zoom), size, info.maxZoom) : [];
+  const outlineTransform = `translate(${origin.x} ${origin.y}) scale(${scale / OUTLINE_UNITS})`;
+  const tiles = tilesOn ? visibleTiles(origin, scale, size, info.maxZoom) : [];
   const bar = scaleBar(view);
   const missing = layers.flatMap((l) => l.missing.map((row) => ({ ...row, layer: l.index })));
   const missingTitle = t(
     layers.some((l) => l.kind === "graph") ? "map.missing.titleNodes" : "map.missing.title",
     { count: number.format(missingRows(layers)) },
-  );
-  const indexOf = new Map(marks.map((mark, i) => [mark, i]));
-  const markOf = new Map<object, Mark>(
-    marks.map((mark) => [mark.kind === "area" ? mark.area : mark.cluster, mark]),
   );
 
   return (
@@ -881,24 +1041,90 @@ function MapCanvas({
       >
         {(active, hover) => {
           const activeMark = active === null ? undefined : marks[active];
-          const hoverProps = (mark: Mark) => ({
-            onPointerEnter: () => hover(indexOf.get(mark) ?? null),
-            onPointerLeave: () => hover(null),
-          });
+          // Reports the mark under the pointer to the readout when it changes.
+          const hoverAt = (event: ReactPointerEvent<HTMLDivElement>): object | null => {
+            const box = event.currentTarget.getBoundingClientRect();
+            const mark = markAt(event.clientX - box.left, event.clientY - box.top, event.target);
+            const index = mark === null ? null : (indexOf.get(mark) ?? null);
+            const over =
+              mark === null || !("wx" in mark) ? "" : bundleOf(mark) === null ? "mark" : "bundle";
+            if ((event.currentTarget.dataset.over ?? "") !== over) {
+              event.currentTarget.dataset.over = over;
+            }
+            const last = hovered.current;
+            if (last.mark !== mark || last.index !== index) {
+              hovered.current = { mark, index };
+              hover(index);
+            }
+            return mark;
+          };
+          const leave = () => {
+            hovered.current = { mark: null, index: null };
+            hover(null);
+          };
           return (
-            <div ref={boxRef} className="map__box">
+            <div
+              ref={boxRef}
+              className="map__box"
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                const bundle = bundleOf(hoverAt(event));
+                if (bundle !== null) {
+                  // A bundle opens by zooming into it; pressing it does not move the map.
+                  pressed.current = bundle;
+                  return;
+                }
+                drag.current = { x: event.clientX, y: event.clientY, moved: false };
+                event.currentTarget.setPointerCapture?.(event.pointerId);
+              }}
+              onPointerMove={(event) => {
+                const from = drag.current;
+                if (from === null) {
+                  hoverAt(event);
+                  return;
+                }
+                const [dx, dy] = [event.clientX - from.x, event.clientY - from.y];
+                if (!from.moved && Math.hypot(dx, dy) < 3) return;
+                if (!from.moved && hovered.current.mark !== null) leave();
+                drag.current = { x: event.clientX, y: event.clientY, moved: true };
+                // The map redraws at most once per frame, however often the pointer reports.
+                const pending = panPending.current;
+                pending.dx += dx;
+                pending.dy += dy;
+                if (pending.frame === 0) {
+                  pending.frame = requestAnimationFrame(() => {
+                    const { dx: x, dy: y } = panPending.current;
+                    panPending.current = { dx: 0, dy: 0, frame: 0 };
+                    setMoved(panBy(viewRef.current, x, y, maxZoom));
+                  });
+                }
+              }}
+              onPointerUp={(event) => {
+                const bundle = pressed.current;
+                pressed.current = null;
+                if (bundle !== null && bundleOf(hoverAt(event)) === bundle) {
+                  const at = { x: bundle.wx * scale + ox, y: bundle.wy * scale + oy };
+                  setView(zoomAt(view, size, at, 2, maxZoom));
+                }
+                if (drag.current !== null) {
+                  drag.current = null;
+                  event.currentTarget.releasePointerCapture?.(event.pointerId);
+                }
+              }}
+              onPointerCancel={() => {
+                drag.current = null;
+                pressed.current = null;
+              }}
+              onPointerLeave={() => {
+                if (drag.current === null) leave();
+              }}
+            >
               <svg
                 className="map__svg"
                 width={size.width}
                 height={size.height}
                 viewBox={`0 0 ${size.width} ${size.height}`}
                 aria-hidden="true"
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={onPointerUp}
-                onPointerCancel={() => {
-                  drag.current = null;
-                }}
               >
                 {tiles.length > 0 ? (
                   <TileLayer
@@ -923,26 +1149,23 @@ function MapCanvas({
                       className="map__areas"
                       data-testid="map-areas"
                     >
-                      {layer.areas.map((area) => {
-                        const mark = markOf.get(area);
-                        return (
-                          <path
-                            key={area.id}
-                            className={[
-                              "map__area",
-                              toneClass(area.tone),
-                              area.value === null ? "map__area--empty" : "",
-                              activeMark?.kind === "area" && activeMark.area === area
-                                ? "map__area--active"
-                                : "",
-                            ]
-                              .filter(Boolean)
-                              .join(" ")}
-                            d={area.country.path}
-                            {...(mark === undefined ? {} : hoverProps(mark))}
-                          />
-                        );
-                      })}
+                      {layer.areas.map((area) => (
+                        <path
+                          key={area.id}
+                          className={[
+                            "map__area",
+                            toneClass(area.tone),
+                            area.value === null ? "map__area--empty" : "",
+                            activeMark?.kind === "area" && activeMark.area === area
+                              ? "map__area--active"
+                              : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
+                          d={area.country.path}
+                          data-mark={indexOf.get(area)}
+                        />
+                      ))}
                     </g>
                   ),
                 )}
@@ -954,75 +1177,47 @@ function MapCanvas({
                     <path className="map__country" d={outlines.world.country} />
                   </g>
                 )}
-                {clustered.map(({ layer, clusters, lines }) => (
-                  <g key={`points-${layer.index}`} className="map__layer">
-                    <g className="map__edges">
-                      {lines.map((line) => (
-                        <line
-                          key={line.id}
-                          className="map__edge"
-                          x1={line.from.x}
-                          y1={line.from.y}
-                          x2={line.to.x}
-                          y2={line.to.y}
-                          strokeWidth={Math.min(8, 1.25 * (1 + Math.log2(line.edges.length)))}
-                        />
-                      ))}
-                    </g>
-                    {clusters.map((cluster) => {
-                      const [first] = cluster.points;
-                      if (first === undefined) return null;
-                      const count = cluster.points.length;
-                      const single = count === 1;
-                      const tones = new Set(cluster.points.map((p) => toneClass(p.tone)));
-                      const tone = tones.size === 1 ? toneClass(first.tone) : "";
-                      const mark = markOf.get(cluster);
-                      const isActive =
-                        activeMark?.kind === "cluster" && activeMark.cluster === cluster;
-                      const radius = single ? first.radius : clusterRadius(count);
-                      return (
-                        // biome-ignore lint/a11y/noStaticElementInteractions: a click on a bundle zooms in, as plus does from the keyboard
+              </svg>
+              <canvas
+                ref={canvasRef}
+                className="map__points"
+                data-testid="map-points"
+                data-marks={clusterMarks.length}
+              />
+              <svg
+                className="map__svg map__overlay"
+                width={size.width}
+                height={size.height}
+                viewBox={`0 0 ${size.width} ${size.height}`}
+                aria-hidden="true"
+              >
+                {singles.length <= NAMED_POINTS
+                  ? singles.map(({ cluster, x, y }) =>
+                      activeMark?.kind === "cluster" && activeMark.cluster === cluster ? null : (
                         <g
                           key={cluster.id}
-                          className={[
-                            "map__mark",
-                            tone,
-                            single ? "" : "map__mark--bundle",
-                            isActive ? "map__mark--active" : "",
-                          ]
-                            .filter(Boolean)
-                            .join(" ")}
-                          transform={`translate(${cluster.x} ${cluster.y})`}
-                          {...(mark === undefined ? {} : hoverProps(mark))}
-                          onPointerDown={(event) => {
-                            if (!single) event.stopPropagation();
-                          }}
-                          onClick={() => {
-                            // A bundle opens by zooming into it.
-                            if (!single) {
-                              setView(
-                                zoomAt(view, size, { x: cluster.x, y: cluster.y }, 2, maxZoom),
-                              );
-                            }
-                          }}
+                          className="map__mark"
+                          transform={`translate(${x} ${y})`}
                         >
-                          {isActive ? <circle className="map__ring" r={radius + 4} /> : null}
-                          <circle className="map__dot" r={radius} />
-                          {single ? null : (
-                            <text className="map__count" dy="0.35em">
-                              {number.format(count)}
-                            </text>
-                          )}
-                          {single && (isActive || singles <= NAMED_POINTS) ? (
-                            <text className="map__name" x={radius + 4} dy="0.35em">
-                              {first.name}
-                            </text>
-                          ) : null}
+                          <text className="map__name" x={cluster.radius + 4} dy="0.35em">
+                            {cluster.points[0]?.name}
+                          </text>
                         </g>
-                      );
-                    })}
+                      ),
+                    )
+                  : null}
+                {activeMark?.kind === "cluster" ? (
+                  <ActiveMark mark={activeMark} number={number} />
+                ) : null}
+              </svg>
+              <svg className="map__probe" aria-hidden="true" ref={probeRef}>
+                {tones.map((tone) => (
+                  <g key={tone} className={`map__mark ${tone}`} data-tone={tone}>
+                    <circle className="map__dot" r={1} />
+                    <text className="map__count">0</text>
                   </g>
                 ))}
+                <line className="map__edge" />
               </svg>
             </div>
           );

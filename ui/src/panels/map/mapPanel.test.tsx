@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Frame, GraphSet } from "../../api/generated/shapes";
 import { type PanelHost, PanelHostContext } from "../host";
 import { getPanel } from "../registry";
@@ -57,7 +57,58 @@ async function renderMap(
   return view;
 }
 
+/** A 2D context that only counts what it is asked to draw (jsdom has no canvas). */
+function recordingCanvas() {
+  const drawn = { arcs: 0, texts: [] as string[], clears: 0 };
+  const context = new Proxy(
+    {
+      arc: () => {
+        drawn.arcs += 1;
+      },
+      fillText: (text: string) => {
+        drawn.texts.push(text);
+      },
+      clearRect: () => {
+        drawn.clears += 1;
+      },
+    } as Record<string, unknown>,
+    {
+      get: (target, key: string) => target[key] ?? (() => undefined),
+      set: () => true,
+    },
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+    () => context as unknown as CanvasRenderingContext2D,
+  );
+  return drawn;
+}
+
+beforeEach(() => {
+  // Without a stub jsdom reports every canvas as "not implemented".
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+});
+
 describe("map panel", () => {
+  it("draws the places on one canvas, and a hover or the keyboard leaves it alone", async () => {
+    const drawn = recordingCanvas();
+    await renderMap({ frames: [CITIES] }, { layers: [{ kind: "points", valueField: "umsatz" }] });
+    const points = screen.getByTestId("map-points");
+    expect(points.dataset.marks).toBe("2");
+    expect(document.querySelectorAll("circle.map__dot")).toHaveLength(0);
+    await waitFor(() => expect(drawn.arcs).toBeGreaterThanOrEqual(2));
+    const [arcs, clears] = [drawn.arcs, drawn.clears];
+    // The chosen place is drawn on the overlay with its ring and its name in bold.
+    fireEvent.keyDown(screen.getByRole("group", { name: "Map: Umsatz je Stadt" }), {
+      key: "ArrowRight",
+    });
+    expect(document.querySelector(".map__overlay .map__mark--active .map__ring")).not.toBeNull();
+    expect(document.querySelector(".map__overlay .map__mark--active")?.textContent).toBe("Paris");
+    expect([drawn.arcs, drawn.clears]).toEqual([arcs, clears]);
+    // The keyboard's zoom draws it again.
+    fireEvent.keyDown(screen.getByRole("group", { name: "Map: Umsatz je Stadt" }), { key: "+" });
+    await waitFor(() => expect(drawn.clears).toBeGreaterThan(clears));
+  });
+
   it("draws rows with coordinates and counts the rows without a place honestly", async () => {
     const user = userEvent.setup();
     await renderMap({ frames: [CITIES] }, { layers: [{ kind: "points", valueField: "umsatz" }] });
