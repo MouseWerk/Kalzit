@@ -100,6 +100,16 @@ async function violations(page: Page): Promise<Violation[]> {
   return judge(measured);
 }
 
+// A known entry for a page this spec does not visit would never be seen gone, so the list could
+// keep it for ever.
+test("every known violation names a page and a width this spec checks @smoke", () => {
+  const pages = new Set([...MAIN_PAGES, ...DETAIL_PAGES].map((main) => main.name));
+  const strays = KNOWN.filter(
+    (entry) => !pages.has(entry.page) || !(WIDTHS as readonly number[]).includes(entry.width),
+  ).map((entry) => `${entry.page} at ${entry.width} px: ${entry.rule} ${entry.element}`);
+  expect(strays, "entries in layout-rules.known.json for pages or widths not checked").toEqual([]);
+});
+
 for (const main of [...MAIN_PAGES, ...DETAIL_PAGES]) {
   const tag = SMOKE.has(main.name) ? " @smoke" : "";
   test(`${main.name}: layout rules at ${WIDTHS.join(", ")} px${tag}`, async ({ page, world }) => {

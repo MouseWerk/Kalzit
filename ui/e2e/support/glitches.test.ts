@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GATING, KNOWN_GLITCHES } from "./glitch-policy";
+import { GATING, KNOWN_GLITCHES, UNCALIBRATED } from "./glitch-policy";
 import {
   applyAllowances,
   CATEGORIES,
   type Category,
+  checkAllowance,
   duplicateRequests,
   findGlitches,
   type Glitch,
   gatingFailures,
+  isReadOnlyPost,
   type Probe,
   probeScript,
   routeOf,
@@ -141,14 +143,33 @@ describe("duplicate requests", () => {
         request("GET", "http://x/api/me", "", 1),
         request("POST", "http://x/api/orgs/o1/query", '{"q":1}', 0),
         request("POST", "http://x/api/orgs/o1/query", '{"q":1}', 5),
-        request("POST", "http://x/api/admin/mail/test", "{}", 0),
-        request("POST", "http://x/api/admin/mail/test", "{}", 5),
+        request("POST", "http://x/api/orgs/o1/dashboards/d1/panels/p1/query", "{}", 0),
+        request("POST", "http://x/api/orgs/o1/dashboards/d1/panels/p1/query", "{}", 5),
         // Two pages, or one page after a reload, each count their own.
         request("POST", "http://x/api/orgs/o1/dashboards/d1/views", "{}", 0, "page 0, document 1"),
         request("POST", "http://x/api/orgs/o1/dashboards/d1/views", "{}", 5, "page 1, document 1"),
         request("POST", "http://x/api/orgs/o1/dashboards/d1/views", "{}", 9, "page 0, document 2"),
       ]),
     ).toEqual([]);
+  });
+
+  it("takes only the named read-only routes as reads", () => {
+    expect(isReadOnlyPost("http://x/api/orgs/o1/query?x=1")).toBe(true);
+    expect(isReadOnlyPost("http://x/api/orgs/o1/alerting/rules/preview")).toBe(true);
+    expect(isReadOnlyPost("http://x/api/orgs/o1/datasources/test")).toBe(true);
+    // Tests that send or write something are state-changing requests like any other.
+    expect(isReadOnlyPost("http://x/api/admin/mail/test")).toBe(false);
+    expect(isReadOnlyPost("http://x/api/orgs/o1/alerting/contact-points/c1/test")).toBe(false);
+    expect(isReadOnlyPost("http://x/api/orgs/o1/ai/provider-test")).toBe(false);
+    expect(isReadOnlyPost("http://x/api/admin/backups/target/test")).toBe(false);
+    expect(isReadOnlyPost("http://x/api/orgs/o1/query/saved")).toBe(false);
+    const sent = duplicateRequests([
+      request("POST", "http://x/api/orgs/o1/alerting/contact-points/c1/test", "{}", 0),
+      request("POST", "http://x/api/orgs/o1/alerting/contact-points/c1/test", "{}", 5),
+    ]);
+    expect(sent.map((one) => one.key)).toEqual([
+      "duplicate-request POST /api/orgs/:id/alerting/contact-points/:id/test",
+    ]);
   });
 });
 
@@ -161,7 +182,7 @@ describe("allowances and gating", () => {
   });
 
   it("sets aside what a test declared, with the reason", () => {
-    const { open, allowed } = applyAllowances(
+    const { open, allowed, unused } = applyAllowances(
       [
         glitch("error-toast", "error-toast /x Conflict"),
         glitch("focus-lost", "focus-lost /x menu"),
@@ -169,12 +190,42 @@ describe("allowances and gating", () => {
       [{ category: "error-toast", pattern: /Conflict/, reason: "the test provokes the conflict" }],
     );
     expect(open.map((one) => one.category)).toEqual(["focus-lost"]);
+    expect(unused).toEqual([]);
     expect(allowed).toEqual([
       expect.objectContaining({
         category: "error-toast",
         reason: "the test provokes the conflict",
       }),
     ]);
+  });
+
+  it("names the declarations that matched nothing", () => {
+    const { unused } = applyAllowances(
+      [glitch("error-toast", "error-toast /x Conflict")],
+      [
+        { category: "error-toast", pattern: /Conflict/, reason: "provoked" },
+        { category: "scroll-jump", pattern: /Conflict/, reason: "another category" },
+        { category: "error-toast", pattern: /Gone/, reason: "stale" },
+      ],
+    );
+    expect(unused).toEqual([
+      { category: "scroll-jump", pattern: "/Conflict/", reason: "another category" },
+      { category: "error-toast", pattern: "/Gone/", reason: "stale" },
+    ]);
+  });
+
+  it("refuses a declaration without a reason or with a pattern that allows everything", () => {
+    expect(() =>
+      checkAllowance({ category: "error-toast", pattern: /Conflict/, reason: "provoked" }),
+    ).not.toThrow();
+    expect(() =>
+      checkAllowance({ category: "error-toast", pattern: /Conflict/, reason: "  " }),
+    ).toThrow(/give a reason/);
+    for (const pattern of [/.*/, /(?:)/, /x?/, /^/]) {
+      expect(() => checkAllowance({ category: "error-toast", pattern, reason: "r" })).toThrow(
+        /matches the empty text/,
+      );
+    }
   });
 
   it("fails only open findings of gating categories that are not known", () => {
@@ -199,6 +250,14 @@ describe("allowances and gating", () => {
     }
   });
 
+  it("keeps a category without a calibrated threshold from gating (SEN-11)", () => {
+    // Long frames depend on the machine and its load: calibrate first (docs/quality/ui/sentinels.md).
+    expect(UNCALIBRATED).toContain("long-frame");
+    for (const category of UNCALIBRATED) {
+      expect(GATING[category]).toBe(false);
+    }
+  });
+
   it("keeps the known findings unique, with ids, in real categories", () => {
     const keys = KNOWN_GLITCHES.map((entry) => entry.key);
     expect(new Set(keys).size).toBe(keys.length);
@@ -220,8 +279,8 @@ describe("report", () => {
     };
     const { json, markdown } = summarize(
       [
-        { test: "a > one", file: "a.spec.ts", open: [one], allowed: [] },
-        { test: "a > two", file: "a.spec.ts", open: [one], allowed: [] },
+        { test: "a > one", file: "a.spec.ts", open: [one], allowed: [], unused: [] },
+        { test: "a > two", file: "a.spec.ts", open: [one], allowed: [], unused: [] },
         {
           test: "b > three",
           file: "b.spec.ts",
@@ -229,19 +288,30 @@ describe("report", () => {
           allowed: [
             { ...one, key: "error-toast /y", category: "error-toast", reason: "on purpose" },
           ],
+          unused: [{ category: "scroll-jump", pattern: "/main/", reason: "stale reason" }],
         },
       ],
       10,
-      [],
+      [
+        { id: "SEN-1", category: "focus-lost", key: "focus-lost /x menu" },
+        { id: "SEN-2", category: "layout-shift", key: "layout-shift /gone div" },
+      ],
       GATING,
     );
     expect(json.findings).toBe(2);
-    expect(json.newFindings).toBe(1);
+    expect(json.newFindings).toBe(0);
+    expect(json.knownNotSeen.map((entry) => entry.id)).toEqual(["SEN-2"]);
+    expect(json.unusedAllowances).toEqual([
+      { test: "b > three", category: "scroll-jump", pattern: "/main/", reason: "stale reason" },
+    ]);
     expect(json.counts["focus-lost"]).toBe(2);
     expect(json.findingsByKey[0]?.tests).toEqual(["a > one", "a > two"]);
-    expect(markdown).toContain("2 findings (1 distinct, 1 not known) in 2 of 10 tests.");
-    expect(markdown).toContain("**new**: `focus-lost /x menu`");
+    expect(markdown).toContain("2 findings (1 distinct, 0 not known) in 2 of 10 tests.");
+    expect(markdown).toContain("SEN-1: `focus-lost /x menu`");
     expect(markdown).toContain("on purpose");
+    expect(markdown).toContain("## Declarations that matched nothing");
+    expect(markdown).toContain("## Known, not seen in this run");
+    expect(markdown).toContain("- SEN-2: `layout-shift /gone div`");
   });
 });
 

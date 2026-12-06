@@ -13,6 +13,7 @@ import {
   type Allowance,
   applyAllowances,
   type Category,
+  checkAllowance,
   findGlitches,
   type Glitch,
   gatingFailures,
@@ -408,7 +409,11 @@ class Guard {
 const GLITCH_BINDING = "__kalzitGlitch";
 /** The attachment that carries a test's findings to the report (glitch-reporter.ts). */
 export const GLITCH_ATTACHMENT = "glitches";
-/** `KALZIT_E2E_SENTINELS=off` turns the sentinels off, to measure what they cost. */
+/**
+ * `KALZIT_E2E_SENTINELS=off` turns the sentinels off, to measure what they cost; a project turns
+ * them off with `use: { sentinels: false }` (the timing budgets, whose numbers the probe would
+ * change).
+ */
 const SENTINELS_ON = process.env.KALZIT_E2E_SENTINELS !== "off";
 /** How long reading a page's records at the end may take; a page that hangs gives none. */
 const COLLECT_TIMEOUT_MS = 2_000;
@@ -416,7 +421,9 @@ const COLLECT_TIMEOUT_MS = 2_000;
 export interface Glitches {
   /**
    * Declares a finding this test causes on purpose, such as an error toast it provokes or a save
-   * it sends twice to test a conflict. The pattern sees the finding's key and detail.
+   * it sends twice to test a conflict. The pattern sees the finding's key and detail. A reason is
+   * required, a pattern that matches the empty text is refused, and a declaration that matches
+   * nothing shows in the report.
    */
   allow(category: Category, pattern: RegExp, reason: string): void;
   /** Watches a context the test opens itself (`pageAs` does this for its own). */
@@ -425,6 +432,8 @@ export interface Glitches {
 
 /** Watches the contexts of one test for glitches (glitches.ts) and judges them at its end. */
 class Sentinel {
+  constructor(private readonly on: boolean) {}
+
   private readonly probes = new Map<string, Probe>();
   private readonly requests: Request[] = [];
   private readonly contexts: BrowserContext[] = [];
@@ -433,7 +442,7 @@ class Sentinel {
   private readonly documents = new Map<Page, number>();
 
   async watch(context: BrowserContext): Promise<void> {
-    if (!SENTINELS_ON) {
+    if (!this.on) {
       return;
     }
     this.contexts.push(context);
@@ -443,8 +452,12 @@ class Sentinel {
     // reload, may send the same request on their own.
     const track = (page: Page) => {
       this.documents.set(page, 0);
-      page.on("domcontentloaded", () => {
-        this.documents.set(page, (this.documents.get(page) ?? 0) + 1);
+      // A new document of the page itself: its main frame navigated (a frame inside it does not
+      // count, nor does a document that never reaches its content).
+      page.on("framenavigated", (frame) => {
+        if (frame === page.mainFrame()) {
+          this.documents.set(page, (this.documents.get(page) ?? 0) + 1);
+        }
       });
     };
     for (const page of context.pages()) {
@@ -573,6 +586,8 @@ interface Fixtures {
   consoleGuard: ConsoleGuard;
   /** The glitch sentinels, in every test (glitches.ts; e2e/README.md, "Glitch sentinels"). */
   glitches: Glitches;
+  /** Whether the sentinels watch this test; off for the timing budgets (playwright.config.ts). */
+  sentinels: boolean;
   /** A page in a context of its own (another person, another language), signed in. */
   pageAs: (email: string, password: string, options?: BrowserContextOptions) => Promise<Page>;
 }
@@ -605,24 +620,27 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
     },
     { auto: true },
   ],
+  sentinels: [SENTINELS_ON, { option: true }],
   glitches: [
-    async ({ context }, use, testInfo) => {
+    async ({ context, sentinels }, use, testInfo) => {
       const allowances: Allowance[] = [];
-      const sentinel = new Sentinel();
+      const sentinel = new Sentinel(sentinels);
       await sentinel.watch(context);
       await use({
         allow: (category, pattern, reason) => {
-          allowances.push({ category, pattern, reason });
+          const allowance = { category, pattern, reason };
+          checkAllowance(allowance);
+          allowances.push(allowance);
         },
         watch: (other) => sentinel.watch(other),
       });
-      if (!SENTINELS_ON) {
+      if (!sentinels) {
         return;
       }
-      const { open, allowed } = applyAllowances(await sentinel.collect(), allowances);
-      if (open.length + allowed.length > 0) {
+      const { open, allowed, unused } = applyAllowances(await sentinel.collect(), allowances);
+      if (open.length + allowed.length + unused.length > 0) {
         await testInfo.attach(GLITCH_ATTACHMENT, {
-          body: JSON.stringify({ open, allowed }),
+          body: JSON.stringify({ open, allowed, unused }),
           contentType: "application/json",
         });
       }

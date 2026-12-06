@@ -161,8 +161,12 @@ an action); low = rare, small or only in tests; none of them breaks a task.
 
 ## Notes on the runs
 
-- Cost: the sentinels add about 4 % to the summed test time of the `@smoke` set (3 alternating
-  rounds each, 118.2 s off, 123.1 s on), within the run-to-run spread of the rounds.
-- Some measurement runs on 6 Dec overlapped a local CI run on the same machine (its lock was
-  checked wrongly as a file); the counts above come from the full run after that lock was
-  released. Timing-based findings (long frames) are the ones such load can change.
+- Cost: measured again on 6 Dec (12:40 to 12:48) with no local CI run (the lock checked before
+  and after every run): the `@smoke` set, 3 alternating rounds each, summed test time 120.1 s
+  with the sentinels off and 117.9 s on, wall time 41.7 s and 43.0 s. The difference is within
+  the spread of the rounds. Other programs on the machine were busy during the measurement.
+- Some earlier measurement runs on 6 Dec overlapped a local CI run on the same machine (its lock
+  was checked wrongly as a file). Their numbers were replaced by the measurement above; the
+  finding counts come from the full run after that lock was released. Timing-based findings
+  (long frames) are the ones such load can change.
+- The timing budgets (project `budget`) run without the sentinels.

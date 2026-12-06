@@ -51,11 +51,52 @@ export const THRESHOLDS = {
 } as const;
 
 /**
- * Requests with POST that only read: queries, previews, tests of a connection, checks. They may
- * repeat (two panels with one query).
+ * The API routes that take a POST only to read: queries, previews, plans, checks and connection
+ * tests that change nothing and send nothing. They may repeat (two panels with one query). Named one
+ * by one (`*` is one path segment): a test that sends something, such as a contact point's or the
+ * mail server's test message, an AI provider test (it spends tokens) or a backup target test (it
+ * writes a file), counts like any other state-changing request.
  */
-export const READ_ONLY_POST =
-  /\/api\/(?:.*\/)?(?:query|preview|test|check|explain|search|provider-test|test-sign-ins)(?:\/|\?|$)|\/query\//;
+export const READ_ONLY_POST_ROUTES = [
+  "/api/orgs/*/query",
+  "/api/orgs/*/query/distribution",
+  "/api/orgs/*/query/variable-options",
+  "/api/orgs/*/dashboards/*/panels/*/query",
+  "/api/orgs/*/dashboards/*/annotation-queries/*/query",
+  "/api/orgs/*/analyses/*/query",
+  "/api/public/dashboards/*/panels/*/query",
+  "/api/orgs/*/explain",
+  "/api/orgs/*/search",
+  "/api/orgs/*/dashboards/validate",
+  "/api/orgs/*/datasources/test",
+  "/api/orgs/*/datasources/*/plan",
+  "/api/orgs/*/provisioning/plan",
+  "/api/orgs/*/alerting/rules/preview",
+  "/api/orgs/*/alerting/silences/preview",
+  "/api/orgs/*/reports/preview",
+  "/api/orgs/*/settings/import/preview",
+  "/api/admin/settings/import/preview",
+  "/api/admin/sign-in/mappings/preview",
+  "/api/admin/sign-in/ldap/check",
+  "/api/admin/sign-in/providers/check",
+  "/api/admin/sign-in/saml/check",
+  "/api/admin/map/test",
+] as const;
+
+const READ_ONLY_POST = new RegExp(
+  `^(?:${READ_ONLY_POST_ROUTES.map((route) => route.replaceAll("*", "[^/]+")).join("|")})/?$`,
+);
+
+/** Whether a POST to this address only reads (READ_ONLY_POST_ROUTES). */
+export function isReadOnlyPost(url: string): boolean {
+  let path: string;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    path = url.split(/[?#]/)[0] ?? url;
+  }
+  return READ_ONLY_POST.test(path);
+}
 
 /** What the probe in the page records; `doc` and `seq` identify a record across deliveries. */
 export type Probe = { doc: string; seq: number; at: number; url: string } & (
@@ -174,7 +215,7 @@ export function duplicateRequests(requests: readonly Request[]): Glitch[] {
     if (!["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
       continue;
     }
-    if (method === "POST" && READ_ONLY_POST.test(request.url)) {
+    if (method === "POST" && isReadOnlyPost(request.url)) {
       continue;
     }
     const id = `${request.source} ${method} ${request.url} ${request.body}`;
@@ -256,25 +297,58 @@ export function findGlitches(probes: readonly Probe[], requests: readonly Reques
   return found;
 }
 
-/** Splits findings into those a test declared (with the reason) and the rest. */
+/**
+ * Checks a declaration before it is kept: it needs a reason, and a pattern that matches nothing
+ * in particular (one that matches the empty text would set aside every finding of its category).
+ */
+export function checkAllowance(allowance: Allowance): void {
+  if (allowance.reason.trim() === "") {
+    throw new Error(`glitches.allow(${allowance.category}, ${allowance.pattern}): give a reason`);
+  }
+  if (new RegExp(allowance.pattern.source, allowance.pattern.flags.replace(/[gy]/g, "")).test("")) {
+    throw new Error(
+      `glitches.allow(${allowance.category}, ${allowance.pattern}): the pattern matches the empty text, so it would allow every finding of the category`,
+    );
+  }
+}
+
+/** A declaration that set aside no finding, as the report lists it. */
+export interface UnusedAllowance {
+  category: Category;
+  pattern: string;
+  reason: string;
+}
+
+/**
+ * Splits findings into those a test declared (with the reason) and the rest, and names the
+ * declarations that matched nothing: stale once the glitch is gone, or wrong from the start.
+ */
 export function applyAllowances(
   glitches: readonly Glitch[],
   allowances: readonly Allowance[],
-): { open: Glitch[]; allowed: (Glitch & { reason: string })[] } {
+): { open: Glitch[]; allowed: (Glitch & { reason: string })[]; unused: UnusedAllowance[] } {
   const open: Glitch[] = [];
   const allowed: (Glitch & { reason: string })[] = [];
+  const used = new Set<Allowance>();
   for (const glitch of glitches) {
     const match = allowances.find(
       (one) =>
-        one.category === glitch.category && one.pattern.test(`${glitch.key} ${glitch.detail}`),
+        one.category === glitch.category &&
+        new RegExp(one.pattern.source, one.pattern.flags.replace(/[gy]/g, "")).test(
+          `${glitch.key} ${glitch.detail}`,
+        ),
     );
     if (match === undefined) {
       open.push(glitch);
     } else {
+      used.add(match);
       allowed.push({ ...glitch, reason: match.reason });
     }
   }
-  return { open, allowed };
+  const unused = allowances
+    .filter((one) => !used.has(one))
+    .map((one) => ({ category: one.category, pattern: String(one.pattern), reason: one.reason }));
+  return { open, allowed, unused };
 }
 
 /** A finding known on main, listed until it is fixed (glitch-policy.ts). */
@@ -301,6 +375,8 @@ export interface TestGlitches {
   file: string;
   open: Glitch[];
   allowed: (Glitch & { reason: string })[];
+  /** Declarations of the test that matched no finding. */
+  unused: UnusedAllowance[];
 }
 
 /** The run's report: counts per category, every finding with its test, new ones marked. */
@@ -325,6 +401,9 @@ export function summarize(
       detail: string;
     }[];
     allowed: { test: string; key: string; reason: string }[];
+    unusedAllowances: ({ test: string } & UnusedAllowance)[];
+    /** Known findings no test of this run showed: fixed, or not covered by the run. */
+    knownNotSeen: KnownGlitch[];
   };
   markdown: string;
 } {
@@ -363,6 +442,11 @@ export function summarize(
   const allowed = tests.flatMap((one) =>
     one.allowed.map((glitch) => ({ test: one.test, key: glitch.key, reason: glitch.reason })),
   );
+  const unusedAllowances = tests.flatMap((one) =>
+    (one.unused ?? []).map((allowance) => ({ test: one.test, ...allowance })),
+  );
+  const seen = new Set(findingsByKey.map((entry) => entry.key));
+  const knownNotSeen = known.filter((entry) => !seen.has(entry.key));
   const lines = [
     "# Glitch sentinels",
     "",
@@ -398,6 +482,30 @@ export function summarize(
     }
     lines.push("");
   }
+  if (unusedAllowances.length > 0) {
+    lines.push(
+      "## Declarations that matched nothing",
+      "",
+      "Remove them once the glitch is gone, or fix the pattern.",
+      "",
+    );
+    for (const one of unusedAllowances) {
+      lines.push(`- ${one.category} \`${one.pattern}\` in ${one.test}: ${one.reason}`);
+    }
+    lines.push("");
+  }
+  if (knownNotSeen.length > 0) {
+    lines.push(
+      "## Known, not seen in this run",
+      "",
+      "Fixed (then remove the entry from support/glitch-policy.ts), or the run did not cover the page.",
+      "",
+    );
+    for (const entry of knownNotSeen) {
+      lines.push(`- ${entry.id}: \`${entry.key}\``);
+    }
+    lines.push("");
+  }
   return {
     json: {
       tests: testCount,
@@ -408,6 +516,8 @@ export function summarize(
       gating,
       findingsByKey,
       allowed,
+      unusedAllowances,
+      knownNotSeen,
     },
     markdown: `${lines.join("\n")}\n`,
   };
@@ -499,62 +609,65 @@ function probe(binding: string, limits: typeof THRESHOLDS): void {
     lastNavigation = performance.now();
   });
 
-  // Layout shifts without recent input, with the elements that moved.
-  try {
-    new PerformanceObserver((list) => {
-      for (const entry of list.getEntries() as (PerformanceEntry & {
-        value: number;
-        hadRecentInput: boolean;
-        sources?: { node?: Node | null }[];
-      })[]) {
-        if (!entry.hadRecentInput && entry.value > 0) {
-          emit({
-            type: "shift",
-            at: entry.startTime,
-            value: entry.value,
-            sources: (entry.sources ?? []).map((source) => nameOf(source.node)),
-          });
-        }
-      }
-    }).observe({ type: "layout-shift", buffered: true });
-  } catch {
-    // Not in this engine (Firefox, WebKit).
-  }
+  // Only entry types the engine knows: Firefox and WebKit do not throw on an unknown type but log
+  // a console warning, which the console guard of the e2e tests fails.
+  const observe = (type: string, read: (list: PerformanceObserverEntryList) => void) => {
+    if (
+      typeof PerformanceObserver === "undefined" ||
+      !(PerformanceObserver.supportedEntryTypes ?? []).includes(type)
+    ) {
+      return;
+    }
+    new PerformanceObserver(read).observe({ type, buffered: true });
+  };
 
-  // Long animation frames (Chromium), with the script that took longest.
-  try {
-    new PerformanceObserver((list) => {
-      for (const entry of list.getEntries() as (PerformanceEntry & {
-        blockingDuration: number;
-        scripts?: { duration: number; invoker: string; sourceURL: string }[];
-      })[]) {
-        if (entry.duration < limits.longFrameMs) {
-          continue;
-        }
-        const scripts = entry.scripts ?? [];
-        // The page's policy runs no script without an address (CSP script-src 'self'): such a
-        // script is the test's own (axe, an evaluate), not the app's.
-        if (scripts.length > 0 && scripts.every((script) => script.sourceURL === "")) {
-          continue;
-        }
-        const longest = [...scripts].sort((a, b) => b.duration - a.duration)[0];
-        const file = (longest?.sourceURL ?? "")
-          .split("/")
-          .pop()
-          ?.replace(/-[\w-]{8}\.js$/, ".js");
+  // Layout shifts without recent input, with the elements that moved.
+  observe("layout-shift", (list) => {
+    for (const entry of list.getEntries() as (PerformanceEntry & {
+      value: number;
+      hadRecentInput: boolean;
+      sources?: { node?: Node | null }[];
+    })[]) {
+      if (!entry.hadRecentInput && entry.value > 0) {
         emit({
-          type: "frame",
+          type: "shift",
           at: entry.startTime,
-          duration: entry.duration,
-          blocking: entry.blockingDuration,
-          script:
-            longest === undefined ? "(no script)" : `${longest.invoker} (${file || "inline"})`,
+          value: entry.value,
+          sources: (entry.sources ?? []).map((source) => nameOf(source.node)),
         });
       }
-    }).observe({ type: "long-animation-frame", buffered: true });
-  } catch {
-    // Not in this engine.
-  }
+    }
+  });
+
+  // Long animation frames (Chromium), with the script that took longest.
+  observe("long-animation-frame", (list) => {
+    for (const entry of list.getEntries() as (PerformanceEntry & {
+      blockingDuration: number;
+      scripts?: { duration: number; invoker: string; sourceURL: string }[];
+    })[]) {
+      if (entry.duration < limits.longFrameMs) {
+        continue;
+      }
+      const scripts = entry.scripts ?? [];
+      // The page's policy runs no script without an address (CSP script-src 'self'): such a
+      // script is the test's own (axe, an evaluate), not the app's.
+      if (scripts.length > 0 && scripts.every((script) => script.sourceURL === "")) {
+        continue;
+      }
+      const longest = [...scripts].sort((a, b) => b.duration - a.duration)[0];
+      const file = (longest?.sourceURL ?? "")
+        .split("/")
+        .pop()
+        ?.replace(/-[\w-]{8}\.js$/, ".js");
+      emit({
+        type: "frame",
+        at: entry.startTime,
+        duration: entry.duration,
+        blocking: entry.blockingDuration,
+        script: longest === undefined ? "(no script)" : `${longest.invoker} (${file || "inline"})`,
+      });
+    }
+  });
 
   // Focus that leaves a dialog, menu or popup and lands nowhere.
   const SCOPES =

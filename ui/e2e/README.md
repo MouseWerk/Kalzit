@@ -57,7 +57,7 @@ changes to the specs. A probe in every document (an init script) records:
 | `focus-lost`        | Focus that left a dialog, menu or popup (or went with it) and is on `<body>` 100 ms later; a click outside on something that takes no focus does not count                                                              |
 | `scroll-jump`       | A scroll of 200 px or more with no input and no route change in the second before and no input in the 500 ms after (Playwright scrolls an element into view, then clicks)                                               |
 | `error-toast`       | An error toast                                                                                                                                                                                                          |
-| `duplicate-request` | The same POST, PUT, PATCH or DELETE (address and body) twice within one second; POSTs that only read (queries, previews, tests, checks) are left out                                                                    |
+| `duplicate-request` | The same POST, PUT, PATCH or DELETE (address and body) twice within one page's document within one second; POSTs to the read-only routes named in `READ_ONLY_POST_ROUTES` are left out                                  |
 
 The thresholds are fixed (`THRESHOLDS`), far from what a healthy page does, so a busy machine does
 not change the verdict. Records go to the runner as they happen and are read once more from the
@@ -73,6 +73,10 @@ test("a conflict shows an error", async ({ page, glitches }) => {
 });
 ```
 
+The reason is required, and a pattern that matches the empty text is refused (it would allow every
+finding of the category). A declaration that matches nothing shows in the report, so it goes once
+its glitch is gone.
+
 Contexts a test opens with `browser.newContext()` are watched after `await glitches.watch(context)`;
 `pageAs` does that for its own.
 
@@ -80,13 +84,19 @@ Contexts a test opens with `browser.newContext()` are watched after `await glitc
 
 Every run writes `glitches.json` and `glitches.md` into its output folder (`e2e/.output`, or
 `KALZIT_E2E_OUTPUT`) and prints one line with the counts. The report marks findings listed in
-`KNOWN_GLITCHES` (`support/glitch-policy.ts`) with their id and the rest as new.
+`KNOWN_GLITCHES` (`support/glitch-policy.ts`) with their id and the rest as new, and lists the known
+findings the run did not show (fixed, or a page the run did not visit) and the declarations that
+matched nothing. Each test counts once, also when it ran again.
 
 All categories report only. `GATING` in `support/glitch-policy.ts` switches a category to failing
 the test that causes a new finding; a unit test allows that only once the category has no known
 findings left. So: fix the known findings of a category, remove their entries, then switch it on.
+A category in `UNCALIBRATED` may not gate at all: `long-frame` stays there until its threshold is
+calibrated on the CI machines (SEN-11 in `docs/quality/ui/sentinels.md`).
 
-`KALZIT_E2E_SENTINELS=off` turns the sentinels off, to measure what they cost.
+`KALZIT_E2E_SENTINELS=off` turns the sentinels off, to measure what they cost. The `budget` project
+runs without them (`use: { sentinels: false }`), so the probe does not change what the timing
+budgets measure.
 
 ### Adding a sentinel
 

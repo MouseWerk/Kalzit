@@ -16,6 +16,14 @@ export const GATING: Readonly<Record<Category, boolean>> = {
 };
 
 /**
+ * Categories whose threshold is not calibrated yet and that may not gate even with no known
+ * findings: long frames depend on the machine and its load (SEN-11 in
+ * docs/quality/ui/sentinels.md). An entry leaves this list once its threshold is calibrated on the
+ * CI machines, as budget.spec.ts does for its budgets; a unit test holds it.
+ */
+export const UNCALIBRATED: readonly Category[] = ["long-frame"];
+
+/**
  * The findings on main when the sentinels came (docs/quality/ui/sentinels.md), by key. The report
  * marks them as known, so a new finding stands out; an entry leaves the list with its fix.
  */
