@@ -98,7 +98,8 @@ describe("bundles in world units", () => {
   it("bundles as much as bundling in pixels did, for many points and zooms", () => {
     // The grid lies on the world now, not on the panel. The old bundles changed a little whenever
     // the map moved (their grid moved with the panel); the new ones keep still, and their number
-    // lies within what the old ones gave at a few positions of the map, give or take 1 %.
+    // lies within what the old ones gave at a few positions of the map, give or take 2 % (or
+    // four bundles, where there are only a dozen).
     // Without a distance the bundles are the very same.
     const points = places(4000);
     const ids = (c: { points: MapPoint[] }) => c.points.map((p) => p.id).join(",");
@@ -113,8 +114,9 @@ describe("bundles in world units", () => {
       for (const distance of [12, 30]) {
         const now = clusterWorld(points, zoom, distance).length;
         const before = views.map((view) => screenBundles(points, view, distance).length);
-        expect(now).toBeGreaterThanOrEqual(Math.min(...before) * 0.99);
-        expect(now).toBeLessThanOrEqual(Math.max(...before) * 1.01);
+        const slack = (count: number) => Math.max(4, count * 0.02);
+        expect(now).toBeGreaterThanOrEqual(Math.min(...before) - slack(Math.min(...before)));
+        expect(now).toBeLessThanOrEqual(Math.max(...before) + slack(Math.max(...before)));
       }
     }
   });

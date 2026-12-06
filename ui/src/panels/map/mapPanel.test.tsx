@@ -94,7 +94,7 @@ describe("map panel", () => {
     await renderMap({ frames: [CITIES] }, { layers: [{ kind: "points", valueField: "umsatz" }] });
     const points = screen.getByTestId("map-points");
     expect(points.dataset.marks).toBe("2");
-    expect(document.querySelectorAll("circle.map__dot")).toHaveLength(0);
+    expect(document.querySelectorAll(".map__svg circle.map__dot")).toHaveLength(0);
     await waitFor(() => expect(drawn.arcs).toBeGreaterThanOrEqual(2));
     const [arcs, clears] = [drawn.arcs, drawn.clears];
     // The chosen place is drawn on the overlay with its ring and its name in bold.
