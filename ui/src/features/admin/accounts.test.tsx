@@ -84,11 +84,14 @@ describe("organization detail (RG-2)", () => {
 describe("account changes (RG-7, RG-15, RG-41)", () => {
   it("marks a technical account with undo", async () => {
     const { user, admin } = await openAdmin("/admin/server/users/u2", { isServerAdmin: true });
-    await user.click(
-      await screen.findByRole("checkbox", { name: "Grace Hopper is a technical account" }),
-    );
+    const toggle = await screen.findByRole("switch", {
+      name: "Grace Hopper is a technical account",
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    await user.click(toggle);
     expect(await screen.findByText("Grace Hopper is now a technical account.")).toBeTruthy();
     expect(admin.users.find((account) => account.id === "u2")?.technical).toBe(true);
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
     await user.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() =>
       expect(admin.users.find((account) => account.id === "u2")?.technical).toBe(false),

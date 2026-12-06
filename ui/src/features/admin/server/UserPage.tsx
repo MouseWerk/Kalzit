@@ -237,20 +237,21 @@ function UserPage({ userId }: { userId: string }) {
                 title={t("admin.userPage.technical")}
                 meta={t("admin.userPage.technicalHint")}
                 actions={
-                  // The kit's checkbox comes with kit PR 3; until then the administration's one.
-                  <label className="admin-check">
-                    <input
-                      type="checkbox"
-                      checked={data.technical === true}
-                      aria-disabled={setTechnical.isPending}
-                      aria-label={t("admin.userPage.technicalOf", { name: data.name })}
-                      onChange={() => {
-                        if (!setTechnical.isPending) {
-                          setTechnical.mutate({ technical: data.technical !== true, undo: false });
-                        }
-                      }}
-                    />
-                  </label>
+                  // On or off at once, with undo: a switch (board Access084, frame 8).
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="settings-switch"
+                    checked={data.technical === true}
+                    aria-checked={data.technical === true}
+                    aria-disabled={setTechnical.isPending}
+                    aria-label={t("admin.userPage.technicalOf", { name: data.name })}
+                    onChange={() => {
+                      if (!setTechnical.isPending) {
+                        setTechnical.mutate({ technical: data.technical !== true, undo: false });
+                      }
+                    }}
+                  />
                 }
               />
             </List>
