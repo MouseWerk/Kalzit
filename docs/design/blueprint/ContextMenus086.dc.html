@@ -87,7 +87,7 @@ td b{font-weight:600}
 
 <h1 style="font-size: 18px; margin: 0 0 6px">Kontextmenüs und Panel bearbeiten aus dem Menü (0.8.6) <span class="new">Freigegeben · 06.12.2026</span></h1>
 <p style="color: #8f8f97; margin: 0 0 6px; max-width: 980px">Zwei Wünsche des Inhabers für 0.8.6. Erstens: Rechtsklick (lange drücken auf Touch, Umschalt+F10 oder die Menütaste) öffnet Kalzits eigenes Menü statt des Browsermenüs, auf Panels, Zeilen des Dashboards, Knoten und Kanten im Graph und Einträgen in Listen. Zweitens: ein Panel aus seinem Menü „…“ bearbeiten, ohne das Dashboard vorher in den Bearbeiten-Modus zu schalten.</p>
-<p style="color: #8f8f97; margin: 0 0 24px; max-width: 980px">Passt zu <b style="color:#c9c9cf">DashboardTopbar.dc.html</b> (Werkzeugleiste mit „Ansicht“ und „Mehr“, keine Leiste rechts, keine Gliederung) und baut auf <b style="color:#c9c9cf">Panels.dc.html</b> (Menü „…“ mit festen Gruppen, Tasten V, E, I, Entscheidung 1) und <b style="color:#c9c9cf">Graph081.dc.html</b> (Kontextmenü der Zeichenfläche, Rahmen 3). Was dort steht, bleibt, außer wo eine Entscheidung unten es ausdrücklich ablöst. Ausgewählt, offen und fokussiert nur als ruhige neutrale Tönung; kein Akzentrahmen, kein Balken, kein Leuchten. Alle Namen sind Beispieldaten.</p>
+<p style="color: #8f8f97; margin: 0 0 24px; max-width: 980px">Passt zu <b style="color:#c9c9cf">DashboardTopbar.dc.html</b> (noch nicht auf main: PR #533; Werkzeugleiste mit „Ansicht“ und „Mehr“, keine Leiste rechts, keine Gliederung) und baut auf <b style="color:#c9c9cf">Panels.dc.html</b> (Menü „…“ mit festen Gruppen, Tasten V, E, I, Entscheidung 1) und <b style="color:#c9c9cf">Graph081.dc.html</b> (Kontextmenü der Zeichenfläche, Rahmen 3). Was dort steht, bleibt, außer wo eine Entscheidung unten es ausdrücklich ablöst. Ausgewählt, offen und fokussiert nur als ruhige neutrale Tönung; kein Akzentrahmen, kein Balken, kein Leuchten. Alle Namen sind Beispieldaten.</p>
 
 <!-- Frame 1 -->
 <section class="f" aria-label="Frame 1">
@@ -373,8 +373,8 @@ td b{font-weight:600}
 </div>
 <div class="col note">
 <p class="k1">Im Menü</p>
-<p>Erster verfügbarer Eintrag hat den Fokus. ↑ ↓ bewegen (rundum), Pos1 und Ende springen, Buchstaben springen zum nächsten Eintrag mit diesem Anfang, Eingabe und Leertaste wählen, Esc schließt und gibt den Fokus dorthin zurück, wo er vorher war (beim Rechtsklick: auf das Panel, die Zeile, den Eintrag), Tab schließt ebenso. Die Tasten im Menü (V, E, I, Entf …) wirken nicht im Menü; sie sind nur Hinweis. Ein Eintrag, der einen Dialog öffnet, endet mit „…“.</p>
-<p>Taste im Menü und Taste auf dem Ding tun dasselbe: E auf einem fokussierten oder überfahrenen Panel öffnet den Editor in Ansicht und Bearbeiten-Modus (Panels.dc.html, Entscheidung 2), folgt dem Schalter „Kürzel mit einer Taste“.</p>
+<p>Erster verfügbarer Eintrag hat den Fokus. ↑ ↓ bewegen (rundum), Pos1 und Ende springen, Buchstaben springen zum nächsten Eintrag mit diesem Anfang (die Tastenführung kommt aus <code>useMenuButton</code>, siehe D1), Eingabe und Leertaste wählen, Esc schließt und gibt den Fokus dorthin zurück, wo er vorher war (beim Rechtsklick: auf das Panel, die Zeile, den Eintrag), Tab schließt ebenso. Die Tasten im Menü (V, E, I, Entf …) wirken nicht im Menü; sie sind nur Hinweis. Ein Eintrag, der einen Dialog öffnet, endet mit „…“.</p>
+<p>Taste im Menü und Taste auf dem Ding tun dasselbe: E auf einem fokussierten oder überfahrenen Panel öffnet den Editor aus der Ansicht (D11), die Ansicht bleibt; im Bearbeiten-Modus der heutige Weg mit „Übernehmen“ in den Entwurf (Panels.dc.html, Entscheidung 2). Die Taste folgt dem Schalter „Kürzel mit einer Taste“.</p>
 </div>
 <div class="col note">
 <p class="k1">Touch und Screenreader</p>
@@ -437,7 +437,7 @@ td b{font-weight:600}
 <div class="p" style="position:absolute;left:12px;top:56px;width:200px;height:110px"><div class="ph">Bestellungen<span class="more" style="background:#2a2a2f;border-radius:6px">⋯</span></div><div class="pb">mit der neuen Abfrage</div></div>
 <div class="toast" style="position:absolute;left:12px;bottom:12px;width:380px"><span>Panel „Bestellungen“ gespeichert · Version 15</span><span class="a">Rückgängig</span><span class="xx">✕</span></div>
 </div>
-<p class="note">Ein Klick speichert eine neue Version des Dashboards, die nur dieses Panel ändert, und führt zurück in die Ansicht: dieselbe Stelle, der Fokus auf „…“ des Panels. Hinweis mit „Rückgängig“ (stellt die vorige Version als neue Version her) nach dem Board Toast.dc.html.</p>
+<p class="note">Ein Klick speichert eine neue Version des Dashboards, die nur dieses Panel ändert, und führt zurück in die Ansicht: dieselbe Stelle, der Fokus auf „…“ des Panels. Hinweis mit „Rückgängig“ (stellt die vorige Version als neue Version her) nach dem Board Toast.dc.html (noch nicht auf main: PR #532).</p>
 </div>
 </div>
 <p class="note" style="margin-top:12px"><b>Adresse:</b> <code>/dashboards/$id/panels/$panelId?from=view</code>. Ein Neuladen oder ein geteilter Link öffnet denselben Editor mit derselben Leiste, für alle mit Bearbeitungsrecht; alle anderen kommen in die Ansicht des Dashboards (wie heute). Ohne <code>from=view</code> (Editor aus dem Bearbeiten-Modus) bleibt alles wie heute: „Übernehmen“ legt die Änderung in den Entwurf.</p>
@@ -500,9 +500,9 @@ td b{font-weight:600}
 <div style="flex:1;background:#18181b;border:1px solid #2a2a2e;border-radius:8px;padding:8px;font-size:11px;color:#a6a6ae"><div style="color:#ececef;font-weight:600;margin-bottom:4px">Deine Änderung</div>Abfrage A: <span style="color:#ececef">WHERE region = $region</span><br>Einheit: Stück</div>
 <div style="flex:1;background:#18181b;border:1px solid #2a2a2e;border-radius:8px;padding:8px;font-size:11px;color:#a6a6ae"><div style="color:#ececef;font-weight:600;margin-bottom:4px">Von Anna Weber</div>Titel: Bestellungen heute<br>Schwelle: 500</div>
 </div>
-<div class="df"><span class="btn">Meine verwerfen, Annas öffnen</span><span class="btn">Weiter bearbeiten</span><span class="copper">Meine speichern</span></div>
+<div class="df"><span class="btn">Meine verwerfen</span><span class="copper">Meine speichern</span></div>
 </div>
-<p class="note" style="max-width:520px">„Weiter bearbeiten“: zurück in den Editor, der nun auf Version 16 aufsetzt und Annas Fassung als Vergleich kennt. „Meine speichern“: meine Fassung des Panels kommt als Version 17 auf Annas Version (andere Änderungen von Anna bleiben). „Meine verwerfen“: zurück in die Ansicht mit Version 16. Ein Schließen über ✕ = Weiter bearbeiten. Panel entfernt: Text „… hat dieses Panel entfernt“, Hauptknopf „Wieder hinzufügen und speichern“.</p>
+<p class="note" style="max-width:520px">Das ✕ im Titel (und Esc) ist der einzige Weg zum Bleiben: zurück in den Editor, der nun auf Version 16 aufsetzt und Annas Fassung als Vergleich kennt. „Meine speichern“: meine Fassung des Panels kommt als Version 17 auf Annas Version (andere Änderungen von Anna bleiben). „Meine verwerfen“: zurück in die Ansicht mit Version 16, Annas Fassung ist zu sehen. Panel entfernt: Text „… hat dieses Panel entfernt“, Hauptknopf „Wieder hinzufügen und speichern“.</p>
 </div>
 </div></div>
 </section>
@@ -581,7 +581,7 @@ td b{font-weight:600}
 <div class="cap"><b>15 · Entschieden (Inhaber, 06.12.2026)</b> · in allen vierzehn Fragen die empfohlene Option; das Board ist damit freigegeben und verbindlich. D11 löst Entscheidung 1 von Panels.dc.html für den Weg aus der normalen Ansicht ab.</div>
 <div class="body"><table>
 <tr><th style="width:40px">D</th><th style="width:250px">Frage</th><th>Entschieden (die Empfehlung)</th><th style="width:420px">Nicht gewählt</th></tr>
-<tr><td>D1</td><td>Ein gemeinsamer Baustein</td><td class="rec">Kit <code>ContextMenu</code> + <code>useContextMenu</code> auf dem Kit-<code>Menu</code>, Einträge vom Typ <code>ToolbarMenuEntry</code>; der Graph zieht im selben PR um, die Kit-Prüfung meldet eigene Kontextmenüs</td><td class="alt">Kit nur für neue Orte, der Graph behält seins · Kein Baustein, je Ort eigen</td></tr>
+<tr><td>D1</td><td>Ein gemeinsamer Baustein</td><td class="rec">Kit <code>ContextMenu</code> + <code>useContextMenu</code> auf dem Kit-<code>Menu</code>, Einträge vom Typ <code>ToolbarMenuEntry</code>; der Graph zieht im selben PR um, die Kit-Prüfung meldet eigene Kontextmenüs. Das Kit-<code>Menu</code> hat keine eigene Tastenführung: <code>ContextMenu</code> nutzt die von <code>useMenuButton</code> (Pfeiltasten rundum, Pos1, Ende, Esc, Tab, Fokus zurück) und ergänzt dort, was fehlt (Sprung per Anfangsbuchstabe), so dass „…“ und Rechtsklick dieselben Tasten haben. <code>menuPlace</code> (panels/graph/canvas/ContextMenu.tsx) und <code>placeMenu</code> (components/menuPlacement.ts) werden eine Platzierung im Kit (an einem Knopf oder an einem Punkt).</td><td class="alt">Kit nur für neue Orte, der Graph behält seins · Kein Baustein, je Ort eigen</td></tr>
 <tr><td>D2</td><td>Inhalt des Kontextmenüs</td><td class="rec">Genau die Einträge von „…“, in denselben Gruppen und Reihenfolge, mit Kopfzeile (Name, Art) und Tasten</td><td class="alt">Kurze Auswahl der fünf häufigsten plus „Mehr…“ · Ohne Kopfzeile</td></tr>
 <tr><td>D3</td><td>Weg zum Browsermenü</td><td class="rec">Browser in Textfeldern, Editoren, über markiertem Text, auf Bildern und Fließtext-Links; überall Umschalt + Rechtsklick (außer Graph-Zeichenfläche)</td><td class="alt">Zusätzlich auf allen Links ohne Umschalt · Strg statt Umschalt · Kein Ausweg</td></tr>
 <tr><td>D4</td><td>Touch</td><td class="rec">Langes Drücken 500 ms öffnet dasselbe Menü mit 44-px-Einträgen; „…“ bleibt auf Touch immer sichtbar</td><td class="alt">Kein langes Drücken, nur „…“ · Unteres Blatt (Sheet) statt Menü am Finger</td></tr>
@@ -594,7 +594,7 @@ td b{font-weight:600}
 <tr><td>D11</td><td>Speichern aus dem Editor, der aus der Ansicht kam (löst Panels.dc.html Entscheidung 1 ab)</td><td class="rec">„Speichern“ speichert sofort eine Version nur mit diesem Panel und führt zurück in die Ansicht; Hinweis mit Rückgängig; „Im Bearbeiten-Modus weiter“ in Mehr ⋯</td><td class="alt">Wie Panels Entscheidung 1: mit Änderung zurück in den Bearbeiten-Modus mit „Dashboard speichern“ · Speichern-Dialog mit Nachricht wie beim Dashboard</td></tr>
 <tr><td>D12</td><td>Neuere Version von anderen</td><td class="rec">Hat sie dieses Panel nicht geändert: still auf die neueste Version setzen und speichern, der Hinweis sagt es; sonst Konflikt-Dialog nur für dieses Panel</td><td class="alt">Immer der Konflikt-Dialog des ganzen Dashboards · Immer überschreiben</td></tr>
 <tr><td>D13</td><td>Verlassen mit Änderung (Zurück, Esc, Link)</td><td class="rec">Dialog „Änderung speichern?“ mit Verwerfen und Speichern; ✕ bleibt im Editor</td><td class="alt">Still verwerfen · Still speichern</td></tr>
-<tr><td>D14</td><td>Reihenfolge im Bau (0.8.6)</td><td class="rec">Drei PRs: 1 Kit ContextMenu + Graph-Umzug + Panels (mit E/V/I aus Panels D2); 2 Bearbeiten aus der Ansicht (Server: Speichern eines Panels mit Konfliktregel); 3 Zeilen und Listen</td><td class="alt">Alles in einem PR · Bearbeiten aus der Ansicht zuerst</td></tr>
+<tr><td>D14</td><td>Reihenfolge im Bau (0.8.6)</td><td class="rec">Drei PRs: 1 Kit ContextMenu (Tasten aus <code>useMenuButton</code> plus Buchstabensprung, <code>menuPlace</code> und <code>placeMenu</code> zu einer Platzierung im Kit) + Graph-Umzug + Panels (mit E/V/I aus Panels D2); 2 Bearbeiten aus der Ansicht (Server: Speichern eines Panels mit Konfliktregel); 3 Zeilen und Listen</td><td class="alt">Alles in einem PR · Bearbeiten aus der Ansicht zuerst</td></tr>
 </table></div>
 </section>
 
