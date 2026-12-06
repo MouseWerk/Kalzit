@@ -28,13 +28,17 @@ folgen unter „Zählen, filtern, als Tabelle“. Die Suche findet Schritte auch
 „wichtig“ findet die Zentralitäten, „Kreis“ die Zyklen, „Gruppe“ die Communities.
 
 Neben jedem Namen sagt der Katalog, wo der Schritt mit der gewählten Datenquelle rechnet: in der
-Datenbank (Neo4j mit Graph Data Science, Memgraph mit MAGE) oder im Kalzit-Server. Die
+Datenbank (Neo4j mit Graph Data Science, Memgraph mit MAGE, TigerGraph mit Kalzits lesenden
+`kalzit_*`-Abfragen, die auf dem Graphen installiert sind, siehe
+[Datenquellen](data-sources.md#tigergraph-explorer-schritte-und-algorithmen-in-der-datenbank)) oder im
+Kalzit-Server. Die
 Standardwerte passen, ein Schritt rechnet also gleich nach dem Hinzufügen; nur ein Pfad braucht
 seine beiden Enden, die zuerst die ersten zwei Knoten des Ergebnisses sind.
 
 ## Was ein Schritt zeigt
 
-- **Wo er gerechnet hat.** „Läuft in Neo4j (GDS)“, „Läuft in Memgraph (MAGE)“ oder „Im Server“.
+- **Wo er gerechnet hat.** „Läuft in Neo4j (GDS)“, „Läuft in Memgraph (MAGE)“, „Läuft in
+  TigerGraph (kalzit_*)“ oder „Im Server“.
   Hat ein Schritt im Server gerechnet, obwohl die Datenbank eine Bibliothek hat, sagt eine Zeile
   warum, etwa „die Bibliothek der Datenbank hat nicht geantwortet; das Ergebnis ist dasselbe“.
   Unter **Ort** lässt sich ein Schritt auf „Immer im Server“ stellen, um Läufe zu vergleichen.
