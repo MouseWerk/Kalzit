@@ -310,6 +310,10 @@ async fn leave_org(
     // The organization's row first, then its owner rows (lock order in `authz`), so a concurrent
     // removal or demotion of the other owners is seen here.
     crate::authz::lock_org(&mut tx, &org_id).await?;
+    // An organization in the trash is out of reach; its memberships stay for a restore.
+    if crate::orgs::is_deleted(&mut *tx, &org_id).await? {
+        return Err(ApiError::not_found());
+    }
     let other_owners = crate::authz::lock_owners(&mut tx, &org_id, &user.id).await?;
     let role: Option<(String,)> = sqlx::query_as(
         "SELECT m.role FROM org_members m JOIN users u ON u.id = m.user_id \

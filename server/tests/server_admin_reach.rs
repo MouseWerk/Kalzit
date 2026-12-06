@@ -575,9 +575,11 @@ async fn group_mappings_leave_a_server_admins_memberships_alone() {
         team_links: Default::default(),
     };
     let mut conn = t.state.db.acquire().await.unwrap();
-    let (changes, _) = apply(&mut conn, "provider", &sam.user_id, &outcome, 0).await.unwrap();
+    let (changes, _) =
+        apply(&mut conn, "provider", &sam.user_id, &outcome, &kalzit::orgs::Defaults::default(), 0).await.unwrap();
     assert!(changes.is_empty(), "{changes:?}");
-    let (changes, _) = apply(&mut conn, "provider", &bob.user_id, &outcome, 0).await.unwrap();
+    let (changes, _) =
+        apply(&mut conn, "provider", &bob.user_id, &outcome, &kalzit::orgs::Defaults::default(), 0).await.unwrap();
     assert_eq!(changes.len(), 1, "{changes:?}");
     drop(conn);
     for (user, want) in [(&sam, "viewer"), (&bob, "editor")] {

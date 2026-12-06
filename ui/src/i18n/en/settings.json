@@ -391,5 +391,8 @@
   "settings.section.graph.keywords": "graph filter filter bar values value list limits histogram time bar time bars playback exploration explorations note notes steps",
   "settings.section.orgGraph.label": "Graph of the organization",
   "settings.section.orgGraph.lead": "Stricter limits of the filter bar, the time bar and the explorations of graph panels than the server’s.",
-  "settings.section.orgGraph.keywords": "graph filter filter bar values value list limits time bar time bars playback exploration explorations note notes steps"
+  "settings.section.orgGraph.keywords": "graph filter filter bar values value list limits time bar time bars playback exploration explorations note notes steps",
+  "settings.section.quotas.label": "Quotas",
+  "settings.section.quotas.lead": "How much each organization may have unless a server admin sets something else.",
+  "settings.section.quotas.keywords": "quota limit members dashboards data sources service accounts tokens organizations"
 }

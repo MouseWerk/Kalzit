@@ -132,6 +132,9 @@ mod tests {
         "members",
         // Server admins in every organization (docs/api/access.md).
         "server_admin",
+        // Deleting organizations and their quotas (docs/api/access.md, "Deleting an organization"
+        // and "Quotas").
+        "orgs",
         // Server administration of accounts (docs/api/access.md, "Server administration").
         "users",
         // Single sign-on (docs/api/sso.md), with the causes it records in the audit log.
@@ -200,6 +203,8 @@ mod tests {
         "sharing.snapshot_bytes_per_org",
         "sharing.snapshot_max_bytes",
         "sharing.snapshots_per_org",
+        // The settings key of the organization trash.
+        "orgs.trash_retention_days",
         // The audit action for a SCIM token whose creator lost the admin permissions (RG-34).
         "scim.token_creator_lost_admin",
         // Audit actions of provisioning.

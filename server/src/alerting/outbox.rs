@@ -1038,6 +1038,7 @@ async fn claim_fair(state: &AppState, run: &mut Run) -> ApiResult<Vec<Work>> {
     let pairs: Vec<(String, String, i64)> = sqlx::query_as(
         "SELECT org_id, contact_point_id, MIN(next_attempt_at) FROM alert_deliveries WHERE done_at IS NULL \
          AND attempts < $1 AND next_attempt_at <= $2 AND (lease_until IS NULL OR lease_until < $2) \
+         AND org_id NOT IN (SELECT id FROM orgs WHERE deleted_at IS NOT NULL) \
          GROUP BY org_id, contact_point_id ORDER BY 3, 1, 2",
     )
     .bind(MAX_ATTEMPTS)

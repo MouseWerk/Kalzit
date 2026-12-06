@@ -597,6 +597,9 @@ async fn create(
     let id = new_id();
     let now = state.clock.now_ms();
     let mut tx = crate::db::begin(&state.db).await?;
+    // The lock keeps two creates at once from both taking the last place of the quota.
+    crate::authz::lock_org(&mut tx, &ctx.org_id).await?;
+    crate::orgs::ensure_room(&state, &mut tx, &ctx.org_id, crate::orgs::Quota::Datasources, 1).await?;
     sqlx::query(
         "INSERT INTO datasources (id, org_id, name, kind, settings, created_at, updated_at) \
          VALUES ($1, $2, $3, $4, $5, $6, $6)",
@@ -720,6 +723,7 @@ async fn create_sample(
         }
     }
     let Some(name) = chosen else { return Err(name_conflict()) };
+    crate::orgs::ensure_room(&state, &mut tx, &ctx.org_id, crate::orgs::Quota::Datasources, 1).await?;
     let id = new_id();
     sqlx::query(
         "INSERT INTO datasources (id, org_id, name, kind, settings, created_at, updated_at) \
@@ -1153,6 +1157,8 @@ async fn restore(
     let mut tx = crate::db::begin(&state.db).await?;
     // Purging locks the organization too: a source is either restored or purged, never both.
     managed_check_locked(&mut tx, &ctx, &ds.id).await?;
+    // Back from the trash it counts again.
+    crate::orgs::ensure_room(&state, &mut tx, &ctx.org_id, crate::orgs::Quota::Datasources, 1).await?;
     let restored = sqlx::query(
         "UPDATE datasources SET deleted_at = NULL, updated_at = $1, trash_days = NULL \
          WHERE id = $2 AND org_id = $3 AND deleted_at IS NOT NULL",
@@ -1310,6 +1316,23 @@ async fn bulk(
     // lock also keeps an apply from managing a source between this check and the change.
     for ds in &sources {
         managed_check_locked(&mut tx, &ctx, &ds.id).await?;
+    }
+    if !trash {
+        // Back from the trash they count again: those still in the trash under the lock.
+        let mut coming = 0;
+        for ds in &sources {
+            let (n,): (i64,) = sqlx::query_as(
+                "SELECT COUNT(*) FROM datasources WHERE id = $1 AND org_id = $2 AND deleted_at IS NOT NULL",
+            )
+            .bind(&ds.id)
+            .bind(&ctx.org_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            coming += n;
+        }
+        if coming > 0 {
+            crate::orgs::ensure_room(&state, &mut tx, &ctx.org_id, crate::orgs::Quota::Datasources, coming).await?;
+        }
     }
     let (sql, action) = if trash {
         (

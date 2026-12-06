@@ -290,15 +290,18 @@ async fn scim_join(conn: &mut sqlx::AnyConnection, org_id: &str, user_id: &str) 
 
 /// Writes `outcome` for `user_id` after a sign-in through `provider_id`, inside the sign-in's
 /// transaction. Answers the changes (for the audit entry) and the organizations whose rights
-/// changed. Owners are never changed, so no organization loses its last owner.
+/// changed. Owners are never changed, so no organization loses its last owner. A join into an
+/// organization whose members quota is full, or which is in the trash, is skipped (`quotas`: the
+/// server's defaults, `crate::orgs::Defaults::load`).
 pub async fn apply(
     conn: &mut sqlx::AnyConnection,
     provider_id: &str,
     user_id: &str,
     outcome: &Outcome,
+    quotas: &crate::orgs::Defaults,
     now: i64,
 ) -> ApiResult<(Vec<Value>, BTreeSet<String>)> {
-    apply_to(conn, Managed::Provider(provider_id), user_id, outcome, now).await
+    apply_to(conn, Managed::Provider(provider_id), user_id, outcome, quotas, now).await
 }
 
 /// `apply` for the SCIM directory of `org_id`: `outcome` names only that organization, and what
@@ -308,10 +311,11 @@ pub async fn apply_scim(
     org_id: &str,
     user_id: &str,
     outcome: &Outcome,
+    quotas: &crate::orgs::Defaults,
     now: i64,
 ) -> ApiResult<(Vec<Value>, BTreeSet<String>)> {
     debug_assert!(outcome.orgs.iter().all(|o| o.org_id == org_id), "SCIM maps into its own organization only");
-    apply_to(conn, Managed::Scim(org_id), user_id, outcome, now).await
+    apply_to(conn, Managed::Scim(org_id), user_id, outcome, quotas, now).await
 }
 
 /// The group name that stands for a provider's default organization and role (the unmapped rule):
@@ -523,6 +527,7 @@ async fn apply_to(
     managed: Managed<'_>,
     user_id: &str,
     outcome: &Outcome,
+    quotas: &crate::orgs::Defaults,
     now: i64,
 ) -> ApiResult<(Vec<Value>, BTreeSet<String>)> {
     let mut changes = Vec::new();
@@ -559,8 +564,11 @@ async fn apply_to(
         // A role the provider decided before follows the groups now, also downwards.
         let was_managed = was(&org.org_id, "");
         crate::authz::lock_org(&mut *conn, &org.org_id).await?;
-        let exists: Option<(i64,)> =
-            sqlx::query_as("SELECT 1 FROM orgs WHERE id = $1").bind(&org.org_id).fetch_optional(&mut *conn).await?;
+        // An organization in the trash keeps its memberships as they are until it is restored.
+        let exists: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM orgs WHERE id = $1 AND deleted_at IS NULL")
+            .bind(&org.org_id)
+            .fetch_optional(&mut *conn)
+            .await?;
         if exists.is_none() {
             continue;
         }
@@ -581,6 +589,12 @@ async fn apply_to(
                 // admits the person again or the groups change (D15).
                 if held.as_ref().is_some_and(|h| h.kind == "removed") {
                     changes.push(json!({ "orgId": org.org_id, "skipped": "removed" }));
+                    continue;
+                }
+                // A full members quota keeps the person out, recorded with the other changes; the
+                // next sign-in tries again (board Access084, frame 16).
+                if !crate::orgs::has_room(quotas, &mut *conn, &org.org_id, crate::orgs::Quota::Members).await? {
+                    changes.push(json!({ "orgId": org.org_id, "skipped": "quota_full" }));
                     continue;
                 }
                 let joined_by = match managed {

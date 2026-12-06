@@ -134,7 +134,7 @@ pub async fn org_requirement(state: &AppState, org_id: &str) -> ApiResult<Requir
 pub async fn memberships(state: &AppState, db: &AnyPool, user_id: &str) -> ApiResult<Vec<MembershipRule>> {
     let mut rows: Vec<(String, String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT o.id, o.name, m.role FROM org_members m JOIN orgs o ON o.id = m.org_id WHERE m.user_id = $1 \
-         AND m.joined_by IN {}",
+         AND o.deleted_at IS NULL AND m.joined_by IN {}",
         crate::authz::CONSENTED_JOINS
     )))
     .bind(user_id)

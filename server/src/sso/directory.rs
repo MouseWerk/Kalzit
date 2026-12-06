@@ -284,6 +284,7 @@ pub async fn finish(
     forget_browser: bool,
 ) -> ApiResult<Response> {
     let now = state.clock.now_ms();
+    let quotas = crate::orgs::Defaults::load(state).await?;
     let ids = (provider.id.as_str(), provider.slug.as_str());
     let refuse = |refusal: Refusal| async move {
         let r = crate::routes::sso::record_failure(
@@ -318,7 +319,7 @@ pub async fn finish(
     };
     let outcome = signin::decide(&mut tx, state, &provider.id, &linked, &person.groups).await?;
     if let Some(o) = outcome.as_ref().filter(|o| o.refused) {
-        let touched = signin::apply(&mut tx, info, ids, &linked.user.id, o, None, now).await?;
+        let touched = signin::apply(&mut tx, info, ids, &linked.user.id, o, &quotas, None, now).await?;
         // Put back here; the next transaction lifts nothing, so it puts nothing back either.
         keep_disabled(&mut tx, lifted.take().as_deref()).await?;
         crate::db::commit(tx).await?;
@@ -352,7 +353,7 @@ pub async fn finish(
             signin::defer(&mut tx, &linked.user.id, &provider.id, now).await?;
             Default::default()
         }
-        (false, Some(o)) => signin::apply(&mut tx, info, ids, &linked.user.id, o, None, now).await?,
+        (false, Some(o)) => signin::apply(&mut tx, info, ids, &linked.user.id, o, &quotas, None, now).await?,
         (_, None) => Default::default(),
     };
     let answer = crate::routes::second_factor::finish_first_step(

@@ -406,6 +406,7 @@ async fn add(
     // Added by an admin or a server admin, not by the person: this organization's sign-in rules
     // apply to them on entering it (`auth::org_gate`), not at the sign-in (`authz::CONSENTED_JOINS`).
     let joined_by = if by_server_admin { "server_admin" } else { "direct" };
+    crate::orgs::ensure_room(&state, &mut tx, &ctx.org_id, crate::orgs::Quota::Members, 1).await?;
     sqlx::query("INSERT INTO org_members (org_id, user_id, role, created_at, joined_by) VALUES ($1, $2, $3, $4, $5)")
         .bind(&ctx.org_id)
         .bind(&user_id)
@@ -724,6 +725,7 @@ async fn readmit(
         None => lock_role(&mut tx, &ctx.org_id, "viewer").await?.ok_or_else(ApiError::not_found)?,
     };
     ensure_holds(&ctx.permissions, &role.permissions)?;
+    crate::orgs::ensure_room(&state, &mut tx, &ctx.org_id, crate::orgs::Quota::Members, 1).await?;
     let now = state.clock.now_ms();
     // An admin's decision, like adding: a membership by hand, which "IdP entscheidet" does not end
     // (RG-28).

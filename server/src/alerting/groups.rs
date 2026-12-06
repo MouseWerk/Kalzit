@@ -942,11 +942,15 @@ pub async fn dispatch_due(state: &AppState) -> ApiResult<usize> {
         }
         let now = state.clock.now_ms();
         let due: Vec<(String, String)> =
-            sqlx::query_as("SELECT id, org_id FROM alert_groups WHERE due_at <= $1 ORDER BY due_at, id LIMIT $2")
-                .bind(now)
-                .bind(BATCH)
-                .fetch_all(&state.db)
-                .await?;
+            // Groups of an organization in the trash wait until it is restored.
+            sqlx::query_as(
+                "SELECT g.id, g.org_id FROM alert_groups g JOIN orgs o ON o.id = g.org_id \
+                 WHERE g.due_at <= $1 AND o.deleted_at IS NULL ORDER BY g.due_at, g.id LIMIT $2",
+            )
+            .bind(now)
+            .bind(BATCH)
+            .fetch_all(&state.db)
+            .await?;
         let fresh: Vec<(String, String)> = due.into_iter().filter(|(id, _)| seen.insert(id.clone())).collect();
         if fresh.is_empty() {
             break;

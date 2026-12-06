@@ -1469,6 +1469,48 @@ pub const REGISTRY: &[SettingDef] = &[
         description: "Mail domains that may register, such as example.com. Without one nobody can register.",
     },
     SettingDef {
+        key: "orgs.trash_retention_days",
+        scope: Scope::Server,
+        default: || json!(30),
+        ui_editable: true,
+        description: "Days a deleted organization stays in the trash, where a server admin can restore it, before it is removed with everything in it.",
+    },
+    SettingDef {
+        key: "quotas.members",
+        scope: Scope::Server,
+        default: || json!(0),
+        ui_editable: true,
+        description: "Members one organization may have by default (service accounts do not count); 0 for no limit.",
+    },
+    SettingDef {
+        key: "quotas.dashboards",
+        scope: Scope::Server,
+        default: || json!(0),
+        ui_editable: true,
+        description: "Dashboards one organization may have by default; 0 for no limit.",
+    },
+    SettingDef {
+        key: "quotas.datasources",
+        scope: Scope::Server,
+        default: || json!(0),
+        ui_editable: true,
+        description: "Data sources one organization may have by default; 0 for no limit.",
+    },
+    SettingDef {
+        key: "quotas.service_accounts",
+        scope: Scope::Server,
+        default: || json!(0),
+        ui_editable: true,
+        description: "Service accounts one organization may have by default; 0 for no limit.",
+    },
+    SettingDef {
+        key: "quotas.tokens",
+        scope: Scope::Server,
+        default: || json!(0),
+        ui_editable: true,
+        description: "Active tokens of all service accounts of one organization together, by default; 0 for no limit.",
+    },
+    SettingDef {
         key: "registration.default_org",
         scope: Scope::Server,
         default: || json!(""),
@@ -1806,6 +1848,10 @@ fn rule(key: &str) -> Option<Rule> {
         "cors.max_age_secs" => Rule::Int { min: 0, max: 86_400 },
         "registration.enabled" | "registration.require_approval" => Rule::Bool,
         "registration.allowed_domains" => Rule::Custom(crate::routes::registration::check_domains),
+        "orgs.trash_retention_days" => Rule::Int { min: 1, max: 3_650 },
+        "quotas.members" | "quotas.dashboards" | "quotas.datasources" | "quotas.service_accounts" | "quotas.tokens" => {
+            Rule::Int { min: 0, max: 10_000_000 }
+        }
         "registration.default_org" => Rule::Text { max_chars: 64, multiline: false, required: false },
         // Never above editor: a stranger with an address never becomes an admin by registering.
         "registration.default_role" => Rule::OneOf(&["viewer", "editor"]),

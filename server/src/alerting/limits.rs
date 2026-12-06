@@ -105,6 +105,8 @@ impl Switch {
 
 pub async fn switch(state: &AppState, org_id: &str) -> ApiResult<Switch> {
     let server_enabled = settings::get(state, "alerting.enabled").await?.as_bool().unwrap_or(true);
-    let org_enabled = settings::get_org(state, org_id, "alerting.org_enabled").await?.as_bool().unwrap_or(true);
+    // An organization in the trash evaluates and sends nothing until it is restored.
+    let org_enabled = settings::get_org(state, org_id, "alerting.org_enabled").await?.as_bool().unwrap_or(true)
+        && !crate::orgs::is_deleted(&state.db, org_id).await?;
     Ok(Switch { server_enabled, org_enabled })
 }

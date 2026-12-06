@@ -128,6 +128,12 @@ Server settings:
 | `datasources.cache_enabled` | `true` | `true`, `false`; the query cache (docs/api/datasources.md, "Query cache"); off lets go of every kept answer |
 | `datasources.cache_max_bytes` | `268435456` (256 MiB) | whole number 1 MiB to 64 GiB; the memory of all kept answers, counted as their serialized size |
 | `datasources.trash_retention_days` | `30` | whole number 1 to 3650; days a deleted data source stays in the trash with its secrets before the hourly job deletes it for good, fixed at its deletion: a shorter value applies only to sources deleted afterwards, a longer one also extends those in the trash (docs/api/datasources.md, "Purge") |
+| `orgs.trash_retention_days` | `30` | whole number 1 to 3650; days a deleted organization stays in the trash, where a server admin can restore it, before the hourly job removes it with everything in it; fixed at its deletion (docs/api/access.md, "Deleting an organization") |
+| `quotas.members` | `0` | whole number 0 to 10,000,000; members one organization may have by default, service accounts not counted; 0 for no limit (docs/api/access.md, "Quotas") |
+| `quotas.dashboards` | `0` | as `quotas.members`, for dashboards outside the trash |
+| `quotas.datasources` | `0` | as `quotas.members`, for data sources outside the trash |
+| `quotas.service_accounts` | `0` | as `quotas.members`, for service accounts |
+| `quotas.tokens` | `0` | as `quotas.members`, for the active tokens of all service accounts of an organization together |
 | `audit.retention_days` | `365` | whole number 1 to 36500 |
 | `usage.enabled` | `true` | `true`, `false`; counts dashboard views and panel and data source queries for the usage insights (docs/api/usage.md), never per person; off counts nothing new and keeps what was counted |
 | `usage.retention_days` | `90` | whole number 1 to 90; usage buckets older than this are deleted every hour |

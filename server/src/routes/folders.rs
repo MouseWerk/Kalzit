@@ -1091,6 +1091,15 @@ async fn restore(
     let Some((_, checked)) = checked.filter(|(p, _)| *p == part) else { return Err(changed_meanwhile()) };
     tree.check_subtree_visible(&folder_id)?;
     Subtree::of(&mut tx, &ctx, &tree, &folder_id, &part).await?.check_unchanged(&checked)?;
+    // Back from the trash its dashboards count again (RG-40).
+    let (coming,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM dashboards WHERE org_id = $1 AND trash_batch = $2")
+        .bind(&ctx.org_id)
+        .bind(&batch)
+        .fetch_one(&mut *tx)
+        .await?;
+    if coming > 0 {
+        crate::orgs::ensure_room(&state, &mut tx, &ctx.org_id, crate::orgs::Quota::Dashboards, coming).await?;
+    }
     // Everything trashed together with this folder lies below it: a batch starts at the folder
     // that was trashed, and its parts cannot be restored on their own while it is in the trash.
     let folders =

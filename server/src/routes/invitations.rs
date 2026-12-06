@@ -738,7 +738,7 @@ async fn find(state: &AppState, info: &RequestInfo, token: &str) -> ApiResult<Fo
         sqlx::query_as(
             "SELECT i.id, i.org_id, i.email, i.role, i.team_id, i.expires_at, i.accepted_at, i.token_hash, \
              i.delivery, i.role_permissions, i.invited_by, o.name AS org_name, \
-             t.name AS team_name, u.name AS invited_by_name FROM invitations i JOIN orgs o ON o.id = i.org_id \
+             t.name AS team_name, u.name AS invited_by_name FROM invitations i JOIN orgs o ON o.id = i.org_id AND o.deleted_at IS NULL \
              LEFT JOIN teams t ON t.id = i.team_id LEFT JOIN users u ON u.id = i.invited_by WHERE i.token_hash = $1",
         )
         .bind(links::hash(token))
@@ -921,8 +921,18 @@ fn used() -> ApiError {
 /// account, a new account with it, or a single sign-on provider that confirmed it). The
 /// organization's row is locked first (`authz` lock order). Answers whether the person joined the
 /// invitation's team, for its `team.member_added` entry (RG-33).
-pub async fn redeem(tx: &mut sqlx::AnyConnection, found: &Found, user_id: &str, now: i64) -> ApiResult<bool> {
+pub async fn redeem(
+    tx: &mut sqlx::AnyConnection,
+    found: &Found,
+    user_id: &str,
+    quotas: &crate::orgs::Defaults,
+    now: i64,
+) -> ApiResult<bool> {
     lock_org(tx, &found.org_id).await?;
+    // An organization moved into the trash after the link was looked up takes nobody in.
+    if crate::orgs::is_deleted(&mut *tx, &found.org_id).await? {
+        return Err(invalid_link());
+    }
     // Marking it first makes two accepts of one link run one after the other: the second finds it
     // taken.
     let marked = sqlx::query(
@@ -951,6 +961,7 @@ pub async fn redeem(tx: &mut sqlx::AnyConnection, found: &Found, user_id: &str, 
         .fetch_one(&mut *tx)
         .await?;
     if members == 0 {
+        crate::orgs::ensure_room_with(quotas, tx, &found.org_id, crate::orgs::Quota::Members, 1).await?;
         // The person accepted: this organization's sign-in rules bind them (`authz::CONSENTED_JOINS`).
         sqlx::query(
             "INSERT INTO org_members (org_id, user_id, role, created_at, joined_by) \
@@ -1054,11 +1065,12 @@ async fn accept(
             sf::required_after_joining(&state, &user.id, server_admin, &found.org_id, &found.org_name, &found.role)
                 .await?;
         let setup_needed = required.is_some() && !sf::methods(&state.db, &user.id).await?.any();
+        let quotas = crate::orgs::Defaults::load(&state).await?;
         let mut tx = crate::db::begin(&state.db).await?;
         // The account's row before the organization's (`authz` lock order), as every way of
         // joining takes it, so concurrent joins of one account run one after the other.
         sqlx::query("UPDATE users SET disabled = disabled WHERE id = $1").bind(&user.id).execute(&mut *tx).await?;
-        let joined_team = redeem(&mut tx, &found, &user.id, now).await?;
+        let joined_team = redeem(&mut tx, &found, &user.id, &quotas, now).await?;
         if mailed {
             sqlx::query("UPDATE users SET email_confirmed = 1 WHERE id = $1").bind(&user.id).execute(&mut *tx).await?;
             crate::scim::release(&mut tx, &user.id, None).await?;
@@ -1173,7 +1185,7 @@ async fn accept(
             user_id
         }
     };
-    let joined_team = redeem(&mut tx, &found, &user_id, now).await?;
+    let joined_team = redeem(&mut tx, &found, &user_id, &crate::orgs::Defaults::load(&state).await?, now).await?;
     let (mut summary, id) = audit_event(&user_id, claim.is_none());
     if claim.is_some() {
         summary["claimedScimAccount"] = json!(true);
