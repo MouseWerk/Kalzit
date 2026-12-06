@@ -186,4 +186,4 @@ Mit mehreren Kalzit-Servern auf einer PostgreSQL-Datenbank hinter einem Load Bal
 erneuert der leitende Server das Zertifikat, und jeder Server liefert es aus; HTTP-01-Prüfungen
 beantwortet der Server, den die Zertifizierungsstelle gerade erreicht. Bevorzuge dort HTTP-01:
 TLS-ALPN-01 braucht einen Balancer, der Port 443 als reines TCP durchreicht. Siehe
-docs/operations/high-availability.md.
+[Mehrere Kalzit-Server](../../operations/high-availability.md).

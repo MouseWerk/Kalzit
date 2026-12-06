@@ -251,7 +251,8 @@ nobody commits it, and the build does not generate one.
    a pull request before merging", "Require status checks to pass" (the CI checks on Windows and
    Linux) and "Restrict creations", and an empty bypass list. The release workflow reads the
    branch's rules with its read-only token and refuses a tag on a release branch when any of these
-   three rules is missing or a ruleset can be bypassed.6. Put both public keys into `server/src/updates/signing.rs`, in a pull request: add
+   three rules is missing or a ruleset can be bypassed.
+6. Put both public keys into `server/src/updates/signing.rs`, in a pull request: add
    `const RELEASE_KEY_2026: &str = "<first public key>";` and
    `const RELEASE_KEY_2026_OFFLINE: &str = "<second public key>";` and set
    `COMPILED_KEYS = &[RELEASE_KEY_2026, RELEASE_KEY_2026_OFFLINE]` in place of
@@ -269,11 +270,11 @@ change; the compiled list is the normal place.
 1. Set `version` in `server/Cargo.toml`, write `docs/releases/v<version>.md` (its "## New",
    "## Improved", "## Fixed" and "## Security" lines become the highlights on the Updates page),
    merge.
-2. Tag the merged commit of `main`: `git tag v<version> && git push origin v<version>`. A tag with
-   a pre-release part (`v0.3.0-rc.1`) becomes a GitHub pre-release, offered only on the preview
-   channel.
-3. `.github/workflows/release.yml` refuses a tag that is not on `main`, builds Windows and Linux
-   x64 binaries with the UI, checks that each runs and names its version, then waits for a
+2. Tag the merged commit of `main` (a patch release: of its protected branch `release/<version>`):
+   `git tag v<version> && git push origin v<version>`. A tag with a pre-release part
+   (`v0.3.0-rc.1`) becomes a GitHub pre-release, offered only on the preview channel.
+3. `.github/workflows/release.yml` refuses a tag that is not on `main` or on `release/<version>`,
+   builds the Windows x64 and Linux x64 and arm64 binaries with the UI, checks that each runs and names its version, then waits for a
    reviewer of the `release` environment. After the approval it builds only the small
    `kalzit-release` crate, signs the manifest with `KALZIT_RELEASE_SIGNING_KEY`, verifies its own
    output, and puts the binaries, manifest, signature and offline packages into a draft GitHub

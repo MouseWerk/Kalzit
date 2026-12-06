@@ -33,10 +33,12 @@ delete or change the database is refused before it reaches the source (see
 
 The time range you pick in Explore (or on the dashboard) does not filter anything by itself in
 most languages: you place a **macro** such as `$__timeFilter(created_at)` or `$__timeFrom` in the
-query, and Kalzit fills in the range. Prometheus, Loki and the search sources are the exceptions:
-they always query the selected range. Macros such as `$__interval` give a grouping interval that
-fits the range and the panel width. **Dashboard variables** are written `$name` (or `${name}`)
-and are filled in on a dashboard; Explore has no variables, so try a query with a fixed value
+query, and Kalzit fills in the range. Prometheus, Loki and the trace sources are the exceptions:
+they always query the selected range, and the search sources do so while **Filter by the time
+range** is on. Macros such as `$__interval` give a grouping interval that fits the range and the
+panel width. **Dashboard variables** are written `$name` (or `${name}`) and are filled in on a
+dashboard; Explore has no variables (only the pattern builder takes a sample value per variable),
+so try a query with a fixed value
 first and replace it with the variable once the query sits in a panel. A value never changes the
 structure of a query: SQL, Cypher and MongoDB receive values as bound parameters, and PromQL,
 LogQL, InfluxQL and Lucene get them written into the text with every quote and special character
@@ -716,8 +718,9 @@ Neo4j, Memgraph and TigerGraph also take a **pattern** instead of query text: th
 for (with labels and conditions on their properties), the edges between them (types, direction,
 how many steps, optional parts) and how many matches to return. Kalzit writes the Cypher or GSQL
 for it and always shows it with the result; the database runs exactly that text, read-only like
-any query. The pattern builder in Explore follows in a later release; until then patterns are
-written as JSON in the API and in provisioning files (docs/api/datasources.md, "Graph patterns").
+any query. In Explore you draw a pattern in the pattern builder
+([Graph patterns](graph-patterns.md)); the API and provisioning files take the same pattern as
+JSON (docs/api/datasources.md, "Graph patterns").
 
 ```json
 {
@@ -737,7 +740,7 @@ many nodes at once, give a node `ids` (the database's own ids) or use an `in` co
 paste the values into a list parameter: one per line, or separated by commas, semicolons or tabs
 (ids also by spaces). Repeats and empty entries are left out and named, and after the run Kalzit
 says how many of the values it found ("9 of 12 found"). A list holds up to 10,000 values; an
-administrator sets this in Settings › Data sources, next to the longest path a pattern may ask
+administrator sets this in **Settings** > **Data sources and targets**, next to the longest path a pattern may ask
 for (6 steps unless changed).
 
 A pattern shows at most 500 matches unless you change it, and never more than the data source's

@@ -14,7 +14,7 @@ Leiste unter der Zeichnung und setzt den Fokus in ihr Histogramm. Eine Leiste, d
 eingerichtet ist, öffnet sich von selbst. Auf einem sehr kleinen Panel wird die Leiste nicht
 angeboten. Beim ersten Öffnen sagt ein Tipp, wie du anfängst: über das Histogramm ziehen, die
 Leertaste spielt ab. **Verstanden** schließt den Tipp, **Keine Tipps mehr** schaltet alle Tipps
-aus (wie **Tipps zeigen** in deinem Konto).
+aus (wie **Tipps anzeigen** in deinem Konto).
 
 ## Woher die Zeit kommt
 
@@ -70,7 +70,8 @@ Quartal oder Jahr.
   Tabellenansicht bekommt eine Spalte „A → B“. **Nur Änderungen** lässt weg, was an beiden Tagen
   gleich ist. Der Unterschied nimmt jede Zeit, die für die Ansicht eingerichtet ist, jede für ihr
   Label oder ihren Kantentyp; eine als **Zeit einer Änderung** markierte Zeit sagt nur, dass sich
-  etwas geändert hat.
+  etwas geändert hat. In einer Erkundung vergleicht **Snapshot als A…** einen gespeicherten
+  Snapshot (A) mit dem Graphen jetzt (B).
 
 Der Bereich ist ein Filter: Er steht auch in der Filterleiste als Zeitfilter („ein Filter, zwei
 Ansichten“), und Abblenden oder Ausblenden der Filterleiste gilt für ihn.
@@ -122,5 +123,5 @@ Sekunden der Stand. **Als Tabelle zeigen** listet die Balken mit ihren Zahlen.
 ## Grenzen
 
 Das Histogramm zeichnet höchstens 400 Balken, und ein Schritt beim Abspielen dauert mindestens
-250 Millisekunden. Der Server-Admin kann beides unter **Verwaltung > Einstellungen > Graph**
-ändern; eine Organisation kann sie in ihren eigenen Einstellungen nur enger stellen.
+250 Millisekunden. Der Server-Admin kann beides unter **Einstellungen > Graph** ändern; eine
+Organisation kann sie unter **Einstellungen > Graph der Organisation** nur enger stellen.

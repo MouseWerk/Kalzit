@@ -111,7 +111,7 @@ kalzit provision apply ./provisioning --server https://kalzit.example.com --secr
 ```
 
 Ohne `--secret-dir` werden nur Dateien im Ordner des Satzes gelesen. Kalzits eigene Variablen
-(`KALZIT_*`), `..`, Dateien auf anderen Rechnern, Gerätenamen, `/proc`, `/sys`, `/dev` und Pfade
+(`KALZIT_*`), `..`, Dateien auf anderen Computern, Gerätenamen, `/proc`, `/sys`, `/dev` und Pfade
 mit einem Teil, der wie Kalzit heißt (Datenordner, Konfiguration, Schlüssel), werden abgelehnt,
 bevor etwas gelesen wird. Eine Datei mit Geheimnis muss eine normale Datei mit höchstens 64 KiB
 sein; einem Link wird nur gefolgt, wenn er im Ordner des Satzes oder einem `--secret-dir`-Ordner
@@ -160,7 +160,7 @@ spec:
 `model` ist das Dashboard-Modell des JSON-Editors ([Dashboards](dashboards.md)); ohne
 `timeRange` gilt der Standard der Organisation. `folder` ist ein Pfad aus Ordnernamen (eine Liste,
 wenn ein Name `/` enthält); fehlende Ordner werden angelegt, Team-Bereiche werden nicht benutzt.
-Verwaltete Dashboards können keine Bibliotheks-Panels oder gespeicherten Auswertungen verknüpfen.
+Verwaltete Dashboards können keine Bibliothekspanels oder gespeicherten Auswertungen verknüpfen.
 
 ### AlertRule
 
@@ -187,7 +187,7 @@ kalzit provision import-grafana <Datei> ...   (siehe Grafana-Dashboards importie
   `datasources:query` auf den Quellen seiner Dashboards und Regeln. Organisations-Admins und
   Eigentümer haben sie alle. `--server` kann auch aus `KALZIT_API_URL` kommen, `--secret-dir` aus
   `KALZIT_PROVISION_SECRET_DIRS` (Ordner durch Kommas getrennt).
-- Die Adresse muss `https://` sein; einfaches `http://` nur zu diesem Rechner, denn Token und
+- Die Adresse muss `https://` sein; einfaches `http://` nur zu diesem Computer, denn Token und
   Geheimnisse reisen mit der Anfrage. Weiterleitungen werden nicht verfolgt: Gib bei `--server`
   die Adresse an, unter der der Server antwortet. Die Organisation (`--org` oder `id` in
   `org.yaml`) ist ihre ID.
@@ -211,7 +211,7 @@ kalzit provision import-grafana <Datei> ...   (siehe Grafana-Dashboards importie
   sie) und Geheimnisse als Verweise. Ressourcen anderer Sätze, Ressourcen, die du nicht lesen
   darfst (ein vor dir verborgenes Dashboard, eine Regel, deren Datenquelle du weder lesen noch
   abfragen darfst oder deren Dashboard du nicht lesen darfst), und Dashboards mit
-  Bibliotheks-Panels oder gespeicherten Auswertungen werden als ausgelassen gelistet, die nicht
+  Bibliothekspanels oder gespeicherten Auswertungen werden als ausgelassen gelistet, die nicht
   lesbaren ohne Namen. Jeder Pfad wird vor der ersten Datei geprüft, und nichts wird durch einen
   Link geschrieben. Die Liste der verwalteten Ressourcen lässt dieselben weg.
 - Die Ausgabe folgt der Systemsprache (Deutsch oder Englisch); `--output json` gibt die Antwort

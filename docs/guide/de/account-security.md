@@ -41,8 +41,12 @@ mit dem neuen zweiten Faktor wieder an.
 Gibt jemand in einem angemeldeten Browser dein Passwort dreimal hintereinander falsch ein (beim
 Ändern des Passworts oder beim Bestätigen für einen zweiten Faktor), schreibt Kalzit das ins
 Audit-Log und sagt es dir per Mail, wenn es Mails senden kann. Warst du das nicht, beende unter
-**Einstellungen > Anmeldung und Sicherheit** die Sitzungen, die du nicht kennst, und ändere dein
-Passwort.
+**Einstellungen > Profil und Sprache** (**Sitzungen**; **Alle Sitzungen ansehen** auf dieser Seite
+führt dorthin) die Sitzungen, die du nicht kennst, und ändere dein Passwort.
+
+**Letzte Anmeldungen** listet die letzten Anmeldungen an deinem Konto: wann, Browser und Gerät, wie
+(Passwort, Passkey oder ein Anbieter) und mit welchem zweiten Faktor, und abgelehnte Versuche mit
+dem Grund.
 
 Eine Methode entfernen, neue Wiederherstellungscodes erstellen, eine weitere Methode hinzufügen
 und dein Passwort ändern verlangen zuerst eine Bestätigung mit einer Methode, die du hast (einem
@@ -56,6 +60,8 @@ deinen nachgewiesen hat: durch die Anmeldung damit, durch das Einrichten dort od
 Bestätigung. Zeigt die Organisation „Diese Organisation verlangt einen zweiten Faktor“, obwohl du
 einen hast, wähle **Zweiten Faktor bestätigen**.
 
+![Einstellungen, Anmeldung und Sicherheit: das Passwort, der zweite Faktor mit eingerichteter Authenticator-App, noch keine Passkeys und zehn Wiederherstellungscodes, daneben die letzten Anmeldungen](../../screenshots/two-factor-account-dark.png)
+
 ## Anmelden
 
 Nach E-Mail-Adresse und Passwort bittet dich die Seite zu bestätigen, dass du es bist. Mit einem
@@ -64,9 +70,9 @@ Passkey wählst du **Mit Passkey bestätigen**; mit der App tippst du den sechss
 **Wiederherstellungscode verwenden**. Nach einem Wiederherstellungscode sagt die Seite, wie viele
 noch übrig sind.
 
-Fünf falsche Codes innerhalb von 15 Minuten sperren den zweiten Schritt deines Kontos für
-15 Minuten, egal von welchem Gerät sie kamen; die Seite zeigt, bis wann. Passkeys werden nicht
-gesperrt. Kannst du keine deiner Methoden mehr nutzen, bitte einen Admin, deinen zweiten Faktor
+Fünf falsche Codes innerhalb von 15 Minuten lösen eine Pause von 15 Minuten für den zweiten Schritt
+deines Kontos aus, egal von welchem Gerät sie kamen; die Seite zeigt, bis wann. Für Passkeys gilt
+keine Pause. Kannst du keine deiner Methoden mehr nutzen, bitte einen Admin, deinen zweiten Faktor
 zurückzusetzen.
 
 Der zweite Schritt muss innerhalb von fünf Minuten abgeschlossen sein; bis dahin bist du nicht
@@ -99,6 +105,8 @@ Hak **Geteilter oder fremder Computer** an, bevor du dich an einem Computer anme
 deiner ist. Kalzit merkt sich den Browser dann nicht, und die Sitzung endet, wenn du den Browser
 schließt, spätestens nach 12 Stunden (statt nach der üblichen Dauer des Servers).
 
+![Der zweite Schritt der Anmeldung: der sechsstellige Code der Authenticator-App und der Link, stattdessen einen Wiederherstellungscode zu verwenden](../../screenshots/two-factor-sign-in-dark.png)
+
 ## Einen zweiten Faktor verlangen (Admins)
 
 Server-Admins legen die Regel für den ganzen Server unter **Einstellungen > Anmeldung** fest:
@@ -114,6 +122,8 @@ strenger sein: Wie Server, Für Admins oder Für alle. Lockerer als der Server k
 sein. Die Tabelle **Je Organisation** auf der Seite des Servers zeigt für jede Organisation ihre
 Regel, was dort gilt und wie viele Mitglieder noch keinen zweiten Faktor haben.
 
+![Einstellungen, Anmeldung: die Anmeldung mit lokalem Passwort und der Notfall-Admin, dann der zweite Faktor als Pflicht auf dem Server, die erlaubten Methoden und die Regel je Organisation](../../screenshots/two-factor-policy.png)
+
 Es gibt keine Schonfrist: Wer einen zweiten Faktor haben muss und keinen hat, richtet bei der
 nächsten Anmeldung einen ein, in drei Schritten (Methode, Einrichtung, Wiederherstellungscodes),
 bevor Kalzit sich öffnet. Wer schon angemeldet ist, behält seine Sitzung, bis sie endet. Eine
@@ -125,7 +135,7 @@ erste Eigentümer richtet einen zweiten Faktor ein, bevor Kalzit sich öffnet.
 Hat jemand seine Methoden verloren, öffne **Verwaltung > Mitglieder** (oder als Server-Admin
 **Benutzer**) und wähle in der Zeile der Person **Zweiten Faktor zurücksetzen…**. Die Liste zeigt
 die Methoden jeder Person, „Fehlt“, wenn einer Pflicht ist und nicht eingerichtet wurde, und eine
-laufende Sperre.
+laufende Pause.
 
 Ein Zurücksetzen entfernt App, Passkeys und Wiederherstellungscodes der Person und meldet sie
 überall ab; bei ihrer nächsten Anmeldung richtet sie einen neuen zweiten Faktor ein, wenn einer

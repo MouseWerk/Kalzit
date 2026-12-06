@@ -28,6 +28,7 @@ Bezeichnungen sind so geschrieben, wie die deutsche Oberfläche sie zeigt.
 | [Abfragesprachen für Einsteiger](query-languages.md) | Was jede Datenquelle enthält, kleine lesende Beispielabfragen je Sprache (SQL, PromQL, Flux und InfluxQL, LogQL, Lucene und JSON-DSL, MongoDB-Pipelines, Cypher, GSQL), Dateien und HTTP-JSON, und wie Zeitraum und Variablen wirken |
 | [Auswertungen](saved-analyses.md) | Abfragen aus Explore speichern, die Liste unter Explore, verknüpfte Dashboard-Panels, Versionen und Konflikte |
 | [Graph-Muster](graph-patterns.md) | Der Muster-Baukasten für Neo4j, Memgraph und TigerGraph, Variablen und eingefügte Werte, Suchvorlagen, das Schema als Graph und der Abfrageplan |
+| [Graph-Erkundungen](graph-explorations.md) | Speichern, was du in einem Graphen erkundet hast (Neo4j, Memgraph), wieder öffnen, Notizen, Snapshots und ihr Unterschied, Teilen |
 | [Berechnete Felder und Statistik](calculated-fields.md) | Auswertungsschritte, die Ausdruckssprache, Statistik, Graph-Schritte, mit Beispielen |
 | [Export](export.md) | CSV-, JSON- und Excel-Dateien und ihre Grenzen |
 | [Alerting](alerting.md) | Regeln (gespeicherte Abfrage, Reduzieren, Bedingung), die Zustände, Kontaktpunkte (Mail, Webhook, Slack, Teams), Richtlinien mit Gruppieren, Zeiten und Eskalation, Stummschaltungen, Verlauf, die Rechte und was Personen ohne Zugriff auf eine Quelle sehen |
@@ -59,10 +60,13 @@ Die HTTP-API hinter jeder Funktion ist in [docs/api](../../api) beschrieben (auf
 [Zugriff](../../api/access.md), [Datenquellen und Abfragen](../../api/datasources.md),
 [Einstellungen und Dashboards](../../api/settings-dashboards.md),
 [Dashboard-Funktionen](../../api/dashboard-features.md), [Auswertungen](../../api/analyses.md),
-[Explore-Verlauf](../../api/explore-history.md), [Live-Aktualisierung](../../api/live.md),
-[Shell](../../api/shell.md), [Nutzung](../../api/usage.md), [Anmeldeanbieter](../../api/sso.md),
-[SCIM](../../api/scim.md), [Mail](../../api/mail.md), [Updates](../../api/updates.md),
-[Plugins](../../api/plugins.md), [KI](../../api/ai.md), [Teilen](../../api/sharing.md) und [Alerting](../../api/alerting.md). Die Begriffe der Oberfläche erklärt das
+[Erkundungen](../../api/explorations.md), [Explore-Verlauf](../../api/explore-history.md),
+[Live-Aktualisierung](../../api/live.md), [Shell](../../api/shell.md), [Nutzung](../../api/usage.md),
+[Anmeldeanbieter](../../api/sso.md), [SCIM](../../api/scim.md), [Mail](../../api/mail.md),
+[Updates](../../api/updates.md), [Plugins](../../api/plugins.md), [KI](../../api/ai.md),
+[Teilen](../../api/sharing.md), [Berichte](../../api/reports.md),
+[Provisioning](../../api/provisioning.md), [Sicherungen](../../api/backups.md),
+[Karte](../../api/map.md) und [Alerting](../../api/alerting.md). Die Begriffe der Oberfläche erklärt das
 [Glossar](../../glossary.md); wie du einen Server installierst und betreibst, steht unter
 [Installation](installation.md), [Linux ohne Paket](linux-binary.md) und in der
 [README](../../../README.md#quick-start).
@@ -73,7 +77,8 @@ Die **Seitenleiste** links ist die Hauptnavigation:
 
 - **Start**: die Startseite mit deiner Organisation in Zahlen, Favoriten und zuletzt geöffneten
   Dashboards.
-- **Dashboards**, **Explore** und **Datenquellen**: die Arbeit mit Daten.
+- **Dashboards**, **Explore** (für Betrachter **Auswertungen**), **Alerting**, **Berichte** und
+  **Datenquellen**: die Arbeit mit Daten ([Alerting](alerting.md), [Berichte](reports.md)).
 - **Fragen** (Beta): Fragen zu deinen Daten in einfachen Worten, solange KI eingeschaltet ist
   ([KI](ai.md#fragen)).
 - Gruppe **Organisation**: **Mitglieder**, **Einstellungen** und **Verwaltung**. Jeder Eintrag
@@ -84,8 +89,9 @@ Die **Seitenleiste** links ist die Hauptnavigation:
   Organisationen).
 
 Die **Leiste oben** zeigt, wo du bist (Brotkrumen), die Suche, ein Menü **Neu** (Dashboard,
-Ordner, Import, Datenquelle) und **Hilfe** (Tastenkürzel und Dokumentation). Auf dem Handy sind
-Suche, Neu und Hilfe Symbolschaltflächen.
+Ordner, Import, Datenquelle) und **Hilfe** (**Handbuch**, **Tastenkürzel** und **Kalzit auf
+GitHub**; ist das Handbuch ausgeschaltet, nur die Tastenkürzel). Auf dem Handy sind Suche, Neu und
+Hilfe Symbolschaltflächen.
 
 Schneller geht es so:
 
@@ -95,29 +101,10 @@ Schneller geht es so:
 | `/` | Suche (außerhalb von Textfeldern) |
 | `?` | Alle Tastenkürzel des aktuellen Bereichs |
 | Strg+B | Seitenleiste ein- oder ausklappen |
+| Strg+Umschalt+B | Seitenleiste ganz ausblenden oder wieder zeigen |
+| F6, Umschalt+F6 | Zum nächsten oder vorigen Bereich der Seite |
 | Esc | Menü, Dialog oder Palette schließen |
 
-Deine Sprache (Englisch oder Deutsch), Darstellung (System, Hell, Dunkel, Hoher Kontrast),
-Zeitzone, dein Start-Dashboard und der erste Tag der Woche stellst du auf deiner Kontoseite ein
-(siehe [Verwaltung](administration.md#dein-konto)).
-
-## Die Anleitung schreiben
-
-Die Seiten sind schlichtes Markdown, das auf GitHub und in Kalzit gut lesbar ist. Kästen für einen
-Hinweis, einen Tipp oder eine Warnung nutzen die Alert-Syntax von GitHub, ein Zitat, dessen erste
-Zeile die Art nennt:
-
-```markdown
-> [!NOTE]
-> Etwas, das die Leserin oder der Leser wissen sollte.
-
-> [!TIP]
-> Eine Abkürzung oder ein besserer Weg.
-
-> [!WARNING]
-> Etwas, das Daten kosten oder eine Einrichtung zerstören kann.
-```
-
-Nimm nur `NOTE`, `TIP` und `WARNING`, in Großbuchstaben, einen Kasten je Absatz Rat, nie für
-gewöhnlichen Text. Ein einfaches Zitat ist für Zitate. Jede Seite hat ihr englisches Gegenstück
-unter demselben Dateinamen, und die erste Zeile beider verweist auf die andere Sprache.
+Deine Sprache (Englisch oder Deutsch), Darstellung (System, Hell, Dunkel, Hoher Kontrast, mit
+einer hellen und einer dunklen Variante), Zeitzone, dein Start-Dashboard, den ersten Tag der Woche
+und die Tipps stellst du auf deiner Kontoseite ein (siehe [Verwaltung](administration.md#dein-konto)).

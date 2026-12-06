@@ -10,9 +10,17 @@ erscheinen nur für die, die sie öffnen dürfen. API: [access](../../api/access
 (für die Organisation, in der du arbeitest) und **Server** (für Server-Admins). **Mitglieder** hat
 außerdem einen eigenen Eintrag in der Seitenleiste.
 
+- Organisation: **Mitglieder**, **Teams**, **Rollen**, **Dienstkonten**, **Freigaben**
+  ([Teilen](sharing.md)), **Provisioning** ([Provisioning als Code](provisioning.md)),
+  **Einstellungen**, **Audit-Log** und **Nutzung**.
+- Server: **Benutzer**, **Organisationen**, **Server-Einstellungen**, **Updates**, **Instanzen**
+  ([mehrere Server](../../operations/high-availability.md)), **Audit-Log des Servers** und
+  **Nutzung**.
+
 ## Dein Konto
 
-Öffne deinen Namen unten in der Seitenleiste, dann dein Konto (**Dein Konto**):
+Öffne deinen Namen unten in der Seitenleiste, dann **Dein Konto** (öffnet **Einstellungen** >
+**Profil und Sprache**):
 
 - **Profil**: dein Name; die E-Mail-Adresse ändert ein Server-Admin.
 - **Passwort**: **Aktuelles Passwort**, **Neues Passwort**, **Neues Passwort wiederholen**. Eine
@@ -22,9 +30,14 @@ außerdem einen eigenen Eintrag in der Seitenleiste.
 - **Deine Rechte**: was deine Rolle in der aktuellen Organisation erlaubt.
 - **Deine Teams**: die Teams, zu denen du in der aktuellen Organisation gehörst, mit deiner Rolle in
   jedem (Mitglied oder Team-Admin). Nur lesbar; Teams verwalten Admins und Team-Admins.
-- **Einstellungen für dich**: **Sprache**, **Darstellung** (System, Hell, Dunkel, Hoher Kontrast),
-  **Zeitzone** (alle Zeiten in Kalzit richten sich danach), **Start-Dashboard**, **Erster Tag der
-  Woche**. Sie gelten sofort, lassen sich rückgängig machen und begleiten dich in jeden Browser.
+- **Deine Organisationen**: die Organisationen, zu denen du gehörst; **Verlassen…** nimmt dich aus
+  einer heraus.
+- **Einstellungen für dich**: **Sprache**, **Darstellung** (Modus System, Hell, Dunkel oder Hoher
+  Kontrast, mit einer hellen Variante Hell, Papier oder Kalzit und einer dunklen Variante Dunkel,
+  Graphit oder Nacht), **Zeitzone** (alle Zeiten in Kalzit richten sich danach),
+  **Start-Dashboard**, **Erster Tag der Woche** und **Tipps** (mit **Alle Tipps wieder
+  anzeigen**). Sie gelten sofort, lassen sich rückgängig machen und begleiten dich in jeden
+  Browser.
 
 ![Sitzungen des angemeldeten Kontos](../../screenshots/account.png)
 
@@ -32,9 +45,22 @@ außerdem einen eigenen Eintrag in der Seitenleiste.
 
 Ein Server kann mehrere Organisationen enthalten. Server-Admins legen sie unter **Verwaltung** >
 **Organisationen** an und benennen sie um (**Neue Organisation…**, mit einem ersten Eigentümer, der
-sie verwaltet). Server-Admins sind nicht Mitglied jeder Organisation. Die Organisationskarte oben in
-der Seitenleiste wechselt zwischen den Organisationen, zu denen du gehörst (Server-Admins sehen
-alle).
+sie verwaltet). Die Liste sucht, filtert (**Meine**, **Nahe am Kontingent**, **Im Papierkorb**) und
+sortiert. Jede Organisation öffnet sich mit einer Übersicht und den Tabs **Mitglieder**, **Teams**,
+**Rollen**, **Einstellungen**, **Kontingente** und **Audit-Log**. Die Organisationskarte oben in
+der Seitenleiste wechselt zwischen den Organisationen, zu denen du gehörst.
+
+Server-Admins arbeiten in jeder Organisation mit vollem Zugriff, ohne ihr beizutreten, sobald ihre
+Sitzung einen bestätigten zweiten Faktor hat: **Alle Organisationen** in der Organisationskarte
+öffnet jede davon, ein Band sagt, wenn du dort kein Mitglied bist, und was du dort tust, steht im
+Audit-Log dieser Organisation, markiert als Handlung eines Server-Admins.
+
+Eigentümer und Server-Admins können eine Organisation löschen: Namen eintippen und mit deinem
+zweiten Faktor bestätigen (ohne einen mit deinem Passwort). Sie liegt 30 Tage im Papierkorb
+(**Einstellungen** > **Regeln für Konten**), wo niemand sie erreicht; Server-Admins stellen sie
+unter **Im Papierkorb** wieder her. Kontingente für Mitglieder, Dashboards, Datenquellen,
+Dienstkonten und Tokens stehen unter **Einstellungen** > **Kontingente** und je Organisation; eine
+Organisation kann ihre nur senken.
 
 ## Mitglieder
 
@@ -53,6 +79,11 @@ alle).
   ein Mitglied nur ändern oder entfernen, wenn du dessen Rechte selbst hast.
 - Das Menü eines Mitglieds (**Mehr zu …**) hat **Passwort-Link senden**: Das Mitglied bekommt
   dieselbe Mail wie mit **Passwort vergessen?**. Dafür braucht es einen Mailserver.
+- Die Liste zeigt, woher jede Mitgliedschaft kommt (eine Einladung, von Hand hinzugefügt, SCIM
+  oder eine Gruppe eines Anbieters), und markiert Server-Admins und technische Konten
+  (**Technisch**). **Mit Entfernten** listet von Hand entfernte Personen, die noch in einer Gruppe
+  eines Anbieters sind, mit **Wieder aufnehmen**.
+- Bearbeiter und Betrachter lesen Mitglieder und Teams auf eigenen Seiten, nur lesend.
 
 ### Einladungen
 
@@ -80,7 +111,10 @@ Eingabe), eine Rolle und optional ein Team. Jeder Einladungslink gilt sieben Tag
 
 - **Neues Team…**, umbenennen und löschen. Ein Teammitglied ist **Mitglied** oder **Team-Admin** (darf
   Mitglieder dieses Teams hinzufügen und entfernen).
-- **Rollen des Teams**: Jedes Mitglied bekommt die Rechte dieser Rollen zusätzlich zu seinen eigenen
+- Die Seite eines Teams hat **Team-Bereich öffnen** und eine Karte **Einstellungen**: Name,
+  **Kontakt-E-Mail** sowie **Start-Dashboard** und **Zeitzone** für Mitglieder, die selbst keine
+  gewählt haben.
+- **Team-Rollen**: Jedes Mitglied bekommt die Rechte dieser Rollen zusätzlich zu seinen eigenen
   (höchstens 20; nie die Eigentümer-Rolle).
 - Teams können wie einzelne Benutzer Zugriff auf Ordner, Dashboards und Datenquellen bekommen.
 - Ein Team kann **Team-Bereiche**, Ordner und Dashboards besitzen (siehe
@@ -96,13 +130,14 @@ Eingabe), eine Rolle und optional ein Team. Jeder Einladungslink gilt sieben Tag
 
 | Rolle | Darf |
 |---|---|
-| Betrachter | Dashboards und Ordner öffnen und ihre Daten über die gespeicherten Abfragen sehen; Teams sehen |
-| Bearbeiter | Alles, was ein Betrachter darf, und zusätzlich Dashboards anlegen, ändern, löschen und freigeben, Ordner verwalten, eigene Abfragen in Explore ausführen und Datenquellen lesen, Auswertungen speichern, Daten exportieren, Anmerkungen setzen, Mitglieder sehen |
-| Admin | Alles außer die Organisation löschen |
+| Betrachter | Dashboards, Ordner und Auswertungen öffnen und ihre Daten über die gespeicherten Abfragen sehen; Alert-Zustände und Teams sehen |
+| Bearbeiter | Alles, was ein Betrachter darf, und zusätzlich Dashboards anlegen, ändern, löschen und freigeben, Ordner verwalten, eigene Abfragen in Explore ausführen und Datenquellen lesen, Auswertungen speichern, Daten exportieren, Anmerkungen setzen, Alert-Regeln und Stummschaltungen schreiben, Berichte anlegen, Mitglieder sehen |
+| Admin | Alles außer die Organisation löschen und API-Tokens Rechte ändern lassen (`rights:automate`) |
 | Eigentümer | Alles |
 
 Eigene Rollen (**Neue Rolle**) kombinieren Rechte so, wie du sie brauchst, gruppiert als Dashboards
-und Ordner, Datenquellen und Auswertungen, Personen und Rollen, Organisation und Weitere. Beispiele
+und Ordner, Datenquellen und Auswertungen, Alerting, Berichte, Personen und Rollen, Organisation
+und Weitere. Beispiele
 für Rechte: `dashboards:read`, `dashboards:write`, `dashboards:share`, `folders:permissions`,
 `datasources:query`, `datasources:write`, `data:export`, `annotations:write`, `audit:read`,
 `settings:write`. Du kannst nur Rechte vergeben, die du selbst hast, und die Rechte, die nur
@@ -116,6 +151,18 @@ sich und alles darin vor allen ohne Zugriff; der nächste eingeschränkte Ordner
 entscheidet. Für alle anderen existiert er nicht („nicht gefunden“).
 
 Jede Anfrage wird auf dem Server für jede Ressource geprüft.
+
+## Dienstkonten
+
+**Dienstkonten** sind Konten für Skripte und andere Systeme, jedes mit einer Rolle in dieser
+Organisation (nie der Eigentümer-Rolle). **Dienstkonto erstellen**, dann **Token erstellen**: Ein
+Token wird einmal angezeigt, läuft nach 90 Tagen ab, wenn du nicht 1 bis 365 Tage wählst, und
+lässt sich auf **Erlaubte IPs** beschränken. **Sperren** hält alle Tokens eines Dienstkontos sofort
+an; **Widerrufen** beendet ein Token. Ein Token ändert Mitglieder, Rollen, Teams, Zugriffe und
+Einladungen nur, wenn die Rolle des Dienstkontos das Recht hat, Rechte zu automatisieren
+(`rights:automate`, standardmäßig nur Eigentümer). Die Seite braucht `serviceaccounts:write`
+(Admins und Eigentümer). Tokens nutzen [Provisioning](provisioning.md), das
+[TypeScript-SDK](sdk-typescript.md) und das [Go-SDK](sdk-go.md).
 
 ## Audit-Log
 
@@ -169,6 +216,17 @@ Passwort setzen, einen Benutzer zum Server-Admin machen, **Sperren** und entsper
 Benutzer wird abgemeldet und kann sich nicht anmelden). Der letzte Server-Admin und der letzte
 Eigentümer, der sich anmelden kann, sind geschützt.
 
+Die Liste sucht und filtert (**Server-Admins**, **Gesperrt**, **Ohne Organisation**, **Seit 90 Tagen
+nicht aktiv**, Anmeldung mit Passwort oder über einen Anbieter) und zeigt je Konto Organisationen,
+letzte Aktivität, Anmeldung und zweiten Faktor. Jedes Konto hat eine Seite mit seinen
+Organisationen und Sitzungen: es einer Organisation hinzufügen, seine Sitzungen beenden, seine
+E-Mail-Adresse ändern (die Person bestätigt die neue über einen Link, 24 Stunden gültig; bis dahin
+gilt die alte), es als **Technisches Konto** markieren oder **Konto löschen** (E-Mail-Adresse
+eintippen und je Organisation wählen, wer seine Inhalte übernimmt). Jemanden zum Server-Admin
+machen, einen Server-Admin anlegen und das Passwort einer anderen Person setzen verlangen deinen
+zweiten Faktor, bestätigt in den letzten 10 Minuten. Neue Konten, die ein Server-Admin anlegt,
+kommen in die Organisation und Rolle aus **Einstellungen** > **Regeln für Konten**.
+
 ## Einstellungen
 
 **Einstellungen** in der Seitenleiste ist eine Seite mit Abschnitten für den **Server**, deine
@@ -179,17 +237,22 @@ springt; jeder Abschnitt und jede Einstellung hat eine eigene Adresse.
 - Änderungen gelten sofort und lassen sich rückgängig machen.
 - Werte aus `kalzit.toml` oder der Umgebung erscheinen als **gesperrt** mit ihrer Quelle: Das
   Steuerelement ist abgeschaltet, eine Zeile mit einem Schloss sagt, wo der Wert gesetzt ist, und
-  es gibt nichts rückgängig zu machen. Netzwerk-, TLS-, Proxy-, Sitzungs-, Sicherheits- und
-  Log-Einstellungen sind hier nur lesbar: Sie werden nur in `kalzit.toml` oder der Umgebung
-  gesetzt, damit ein falscher Wert dich nie aussperren kann.
+  es gibt nichts rückgängig zu machen. Adressen der Listener, TLS, vertrauenswürdige Reverse
+  Proxys, Sitzungen, Grenzen der Anmeldung und Log-Einstellungen sind hier nur lesbar (der
+  ausgehende Proxy nicht): Sie werden nur in `kalzit.toml` oder der Umgebung gesetzt, damit ein
+  falscher Wert dich nie aussperren kann.
 - Ein langer Wert in einer Liste (zum Beispiel eine Zeitzone) endet mit „…“, wenn die Liste
   geschlossen ist; zeige darauf, um ihn ganz zu lesen.
-- Abschnitte: Darstellung und Marke, Allgemein, Netzwerk, HTTPS und Proxy ([HTTPS](https.md),
-  [Reverse Proxy](reverse-proxy.md)), Sitzungen und Sicherheit, Anmeldung (OpenID Connect, SAML,
-  LDAP, Anmeldung mit Passwort und der zweite Faktor), E-Mail, Datenquellen und Ziele, Plugins
-  ([Plugins](plugins.md)), KI ([KI](ai.md)), Speicher und Aufbewahrung, Updates, Diese
-  Organisation, KI der Organisation, Plugins der Organisation, Profil und Sprache, Anmeldung und
-  Sicherheit ([Anmeldung und Sicherheit](account-security.md)), Tastenkürzel, Einstellungen
+- Abschnitte für den **Server**: Darstellung und Marke, Allgemein, Netzwerk, HTTPS und Proxy
+  ([HTTPS](https.md), [Reverse Proxy](reverse-proxy.md)), CORS, Sitzungen und Sicherheit, Teilen,
+  Anmeldung (OpenID Connect, SAML, LDAP, Anmeldung mit Passwort und der zweite Faktor),
+  Registrierung, E-Mail, Datenquellen und Ziele, Karte, Graph, Plugins ([Plugins](plugins.md)), KI
+  ([KI](ai.md)), Alerting, Berichte, Speicher und Aufbewahrung, Regeln für Konten, Kontingente,
+  Sicherungen ([Sichern und wiederherstellen](backup.md)) und Updates. Für die **Organisation**:
+  Diese Organisation, Teilen in der Organisation, KI der Organisation, Alerting der Organisation,
+  Berichte der Organisation, Graph der Organisation, Plugins der Organisation und Apps.
+  **Persönlich**: Profil und Sprache, Anmeldung und Sicherheit ([Anmeldung und
+  Sicherheit](account-security.md)), Meine Freigaben und Tastenkürzel. Am Ende: Einstellungen
   exportieren / importieren und Über Kalzit.
 
 ![Einstellungen: Darstellung und Marke](../../screenshots/settings-dark.png)
@@ -231,7 +294,8 @@ Passwörter unter **Benutzer**.
 
 ### Darstellung und Marke
 
-Über geprüfte Optionen, nie eigenes CSS: **Standard-Darstellung**, **Akzentfarbe** (acht geprüfte
+Über geprüfte Optionen, nie eigenes CSS: **Standard-Modus** mit einer hellen und einer dunklen
+Standard-Variante, **Akzentfarbe** (acht geprüfte
 Farben oder **Eigene…** als `#rrggbb`, wenn ihr Kontrast hoch genug ist: 3:1 gegen die helle und
 die dunkle Seite und 4,5:1 für die Beschriftung), **Produktname**, **Logo** (PNG, JPEG oder WebP,
 höchstens 256 KiB; in der Seitenleiste, auf der Anmeldeseite und als Symbol im Browser-Tab;
@@ -293,6 +357,14 @@ acl to_private dst 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8 169.254.0
 http_access deny to_private
 http_access deny CONNECT to_private
 ```
+
+Das gilt auch für `https://`-Webhooks des Alertings: Kalzit prüft die Adresse des Empfängers vor
+dem `CONNECT`, aber der Proxy verbindet sich mit dem, wozu sich der Name in diesem Moment auflöst.
+Lass den Proxy außer den Netzen oben **auch die eigenen Adressen des Kalzit-Servers ablehnen**
+(seine öffentliche Adresse und die Adressen, auf denen er lauscht, etwa mit
+`acl kalzit dst 203.0.113.10` und `http_access deny CONNECT kalzit`), damit kein Webhook auf
+Kalzit zurückgelenkt werden kann. Ohne Proxy oder für Empfänger unter **Ohne Proxy** verbindet
+sich Kalzit selbst mit der geprüften Adresse, und diese Lücke gibt es nicht.
 
 Details: [settings and dashboards](../../api/settings-dashboards.md#outbound-proxy).
 
@@ -385,11 +457,11 @@ Online-Update installiert.
   herunterladen (der Download steht im Audit-Log). Sicherungen enthalten Passwort-Hashes und
   verschlüsselte Geheimnisse: Bewahre Downloads sicher auf. Ältere Sicherungen werden automatisch
   entfernt.
-- **Verlauf** listet jedes Update: wer es gestartet hat, wie lange es gedauert hat und wie es
-  endete (Erfolgreich, Zurückgesetzt, Abgebrochen, nichts geändert). **Zu dieser Version
+- **Verlauf** listet jedes Update: wer es gestartet hat, wie lange es gedauert hat und wie es endete
+  (**Erfolgreich**, **Zurückgesetzt** oder **Abgebrochen, nichts geändert**). **Zu dieser Version
   zurückkehren** stellt eine behaltene frühere Version wieder her; hat sich das Datenbankschema
-  seitdem geändert, ersetzt die Sicherung, die beim Verlassen dieser Version entstand, die Datenbank,
-  und spätere Änderungen gehen verloren, wonach Kalzit vorher fragt. Auf der Kommandozeile
-  `kalzit update rollback <version>` bei gestopptem Kalzit.
+  seitdem geändert, ersetzt die Sicherung, die beim Verlassen dieser Version entstand, die
+  Datenbank, und spätere Änderungen gehen verloren, wonach Kalzit vorher fragt. Auf der
+  Kommandozeile `kalzit update rollback <version>` bei gestopptem Kalzit.
 - Sichere den Secrets-Schlüssel zusammen mit der Datenbank; siehe
   [Sichern und wiederherstellen](backup.md).

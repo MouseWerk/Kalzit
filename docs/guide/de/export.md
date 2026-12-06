@@ -7,7 +7,8 @@ Exportiere ein Panel oder ein Ergebnis aus Explore als Datei, mit angewendeten
 Das Audit-Log hat einen eigenen Export, siehe [Audit-Log](administration.md#audit-log).
 
 Die Datei behält die Form des Ergebnisses: Eine Tabelle bleibt eine Tabelle, Dokumente bleiben
-Dokumente und ein Graph bleibt ein Graph. Kalzit macht nie von selbst aus einer Form eine andere;
+Dokumente, ein Graph bleibt ein Graph und ein Trace ein Trace. Kalzit macht nie von selbst aus
+einer Form eine andere;
 für eine Tabelle aus Dokumenten oder aus einem Graphen füge zuerst den Schritt hinzu, der eine
 erzeugt (siehe „Tabellen aus Dokumenten und Graphen“ unten).
 
@@ -53,7 +54,7 @@ Export wird im [Audit-Log](administration.md#audit-log) festgehalten, mit Format
 | JSON | Knoten, Kanten und Pfade so, wie die Abfrage sie geliefert hat, mit den Labels und Kantentypen des Graphen. |
 | CSV: Knoten, CSV: Kanten | Die beiden Listen des Graphen als CSV-Dateien, geschrieben wie eine Tabelle. Knoten: `id`, `labels` (`:Person:Customer`), dann eine Spalte je Eigenschaft. Kanten: `id`, `type`, `source`, `target`, dann eine Spalte je Eigenschaft. Die Eigenschaftsspalten stehen in Namensreihenfolge und sind in jeder Zeile gleich; fehlt einem Knoten die Eigenschaft, bleibt die Zelle leer. Listen und Objekte werden als JSON-Text geschrieben. |
 
-In einem Graph-Panel stehen die Formate im eigenen **Export**-Menü, in drei Gruppen: **Bild**,
+In einem Graph-Panel stehen die Formate im eigenen Menü **Exportieren**, in drei Gruppen: **Bild**,
 **Graph** (GraphML, JSON) und **Tabellen** (die beiden CSV-Dateien). Die Datenformate exportieren
 **Alles Geladene** oder nur die **Sichtbaren Knoten** (die du nicht ausgeblendet oder in einer
 Gruppe geschlossen hast), mit den Kanten dazwischen. GraphML hält außerdem fest, wo die Knoten
@@ -61,6 +62,15 @@ so wie gezeichnet liegen, sodass Gephi und yEd den Graphen so öffnen, wie du ih
 einem Cluster haben keine Position. Knoten, die du mit
 dem Explorer nachgeladen hast, gehören nicht zur Datei: Der Server erstellt sie aus der Abfrage des
 Panels.
+
+### Traces
+
+| Format | Details |
+|---|---|
+| JSON | Der Trace als OTLP-JSON, die Form, die Werkzeuge von OpenTelemetry wieder lesen. |
+
+Für CSV oder Excel füge zuerst den Schritt **Spans als Tabelle** oder **Traces als Tabelle** hinzu
+([Traces](traces.md#exporte)).
 
 ### Tabellen aus Dokumenten und Graphen
 
@@ -84,9 +94,9 @@ sie von deinem Kalzit-Server kommen; Bilder von anderen Seiten werden weggelasse
 
 ### Graph als Bild
 
-Das **Export**-Menü eines Graph-Panels speichert, was das Panel zeigt, als **PNG**, **SVG** oder
-**PDF**. Der Dialog fragt nach dem **Umfang** (sichtbarer Teil, ganzer Graph oder nur die
-Auswahl), dem **Hintergrund** (wie angezeigt, hell oder transparent), ob die **Legende** sowie
+Das Menü **Exportieren** eines Graph-Panels speichert, was das Panel zeigt, als **PNG**, **SVG**
+oder **PDF**. Der Dialog fragt nach dem **Umfang** (Sichtbarer Ausschnitt, Ganzer Graph oder Nur
+die Auswahl), dem **Hintergrund** (Wie angezeigt, Hell oder Durchsichtig), ob die **Legende** sowie
 Titel, Datenquelle und Zeitraum dabei sein sollen, und bei PDF nach der **Seite** (Größe der
 Zeichnung oder A4 quer). Das Bild entsteht in deinem Browser aus der Zeichnung, ohne Anfrage an den
 Server und ohne Eintrag im Audit-Log; deshalb darf jede Person es speichern, die das Panel sehen

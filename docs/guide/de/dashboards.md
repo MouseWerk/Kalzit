@@ -35,7 +35,8 @@ Version, zuletzt gespeichert, Schlagwörter, Anzahl der Panels, Zeitzone). Sie l
 einklappen und bleibt für dich eingeklappt. Auf dem Handy nimmt die Werkzeugzeile zwei Zeilen ein,
 und das Menü Mehr enthält die Aktionen der Spalte.
 
-**Mehr** enthält Einstellungen…, Kioskmodus, TV-Modus, Verlauf, Zugriff…, Speichern unter… und
+**Mehr** enthält Einstellungen, Kioskmodus, TV-Modus, Verlauf, Zugriff…, Team und Sichtbarkeit,
+Speichern unter…, Bericht anlegen… (und die Berichte des Dashboards, sobald es welche gibt) und
 Löschen…; was du siehst, hängt von deinen Rechten ab.
 
 Die Aktionen eines Panels liegen in einer Menüschaltfläche in seiner Titelleiste und erscheinen,
@@ -177,12 +178,60 @@ Mit Variablen ändern Betrachter Werte in allen Abfragen, etwa eine Region. Du l
   jeden Wert einmal liefern (`RETURN DISTINCT` in Cypher, eine Stufe `$group` in MongoDB), wenn es
   mehr Einträge gibt.
 
-Optionen: eine **Beschriftung**, **Mehrere Werte erlauben** und ein **Wert beim Öffnen des
-Dashboards**. Die Pfeilschaltflächen unter einer Variablen verschieben sie nach oben oder unten
-(die Filterleiste zeigt sie in dieser Reihenfolge), und **Duplizieren** fügt direkt darunter eine
-Kopie unter einem freien Namen ein. Namen bestehen aus Buchstaben, Ziffern und Unterstrichen.
-Abfragen nutzen eine Variable als `$name` (MongoDB-Pipelines schreiben `"${name}"`); sie erreicht
-die Datenbank als Parameter, nie als Text in der Abfrage. Die Variablen erscheinen als
+  Unter der Abfrage: Eine **Regex** behält nur passende Werte (die benannten Gruppen `text` und
+  `value` trennen angezeigten Namen und Wert, wie in `/(?<text>.+)-prod/`), **Sortierung** ordnet
+  sie (A bis Z, Z bis A, nach Zahl oder ohne Groß/Klein), **Aktualisieren** liest sie **Beim
+  Laden** oder **Bei neuem Zeitraum**, und **Feste Zusatzwerte** (`name = value`, mit Kommas
+  getrennt) folgen auf die der Abfrage. Die **Vorschau der Werte** zeigt die Liste so, wie die
+  Leiste sie zeigen wird, mit dem angezeigten Namen links und dem Wert rechts, und sagt, wie viele
+  Werte die Regex ausgelassen hat.
+
+  Bei einer Prometheus-Quelle bietet **Was abfragen** Hilfen statt einer getippten Abfrage:
+  **Label-Werte** (ein Label, wahlweise nur von einer Metrik und mit einem Label-Filter wie
+  `env="$env"`), **Label-Namen**, **Metriken** (wahlweise nur Namen, die zu einer Regex passen)
+  und **Abfrageergebnis** (eine Zeile je Serie einer PromQL-Abfrage). **Abfrage dahinter** zeigt
+  die Hilfe so, wie andere Werkzeuge sie schreiben, etwa `label_values(up{env="$env"}, job)`.
+  **Eigene Abfrage** geht zurück zu getipptem PromQL.
+- **Datenquelle**: wechselt die Quelle jeder Panel-Abfrage, deren Datenquelle `$name` ist. Wähl
+  die **Art der Datenquelle**, die **Datenquelle beim Öffnen** und wahlweise eine Regex, zu der
+  die Namen der Quellen passen müssen. Die Filterleiste zeigt jeder Person nur die Quellen, die
+  sie abfragen darf; wer nichts gewählt hat, sieht die Vorgabe.
+- **Freie Filter**: Chips aus Feld, Vergleich und Wert in der Filterleiste, die jede
+  gespeicherte Abfrage der gewählten Datenquelle eingrenzen. **Filter hinzufügen** öffnet einen
+  kleinen Editor; ein Klick auf Feld, Vergleich oder Wert eines Chips ändert nur diesen Teil, und
+  jeder Chip hat seine eigene Schaltfläche zum Entfernen. Auch Betrachter dürfen Filter setzen:
+  Sie grenzen nur ein, was das Dashboard zeigt. Prometheus und Loki vergleichen Labels (`=`, `≠`,
+  passt, passt nicht), Elasticsearch und OpenSearch nehmen jeden Vergleich, SQL-Abfragen nehmen
+  `=`, `≠`, `<` und `>`, wo die Abfrage `$__filter` in ihre `WHERE`-Klausel schreibt. Ein
+  Dashboard hat höchstens 20 Filter. Läuft ein Panel auf einer anderen Quelle als der der Filter
+  (über eine Datenquellen-Variable), sagt es „Freie Filter gelten hier nicht“. Öffentliche Seiten
+  zeigen nur, wie viele Filter gesetzt sind.
+- **Schalter**: an oder aus in der Filterleiste; schickt seinen **Wert bei „an“** oder **Wert bei
+  „aus“**.
+
+Der Reiter **Abhängigkeiten** neben der Liste der Variablen zeigt, welche Variable welche braucht
+(die Ladereihenfolge von links nach rechts), wo jede genutzt wird (Panels, Zeilen, Links,
+Anmerkungen, andere Variablen) und was ungenutzt ist, in einem Kreis hängt oder genutzt, aber nicht
+definiert ist. Eine ungenutzte Variable lässt sich dort entfernen, eine fehlende anlegen.
+
+Optionen: eine **Beschriftung**, **Mehrere Werte erlauben**, **Eigene Werte erlauben** (die Leiste
+nimmt dann auch einen Wert außerhalb der Liste) und ein **Wert beim Öffnen des Dashboards**. **In
+der Variablenleiste** zeigt **Name und Wert**, **Nur der Wert** oder blendet die Variable aus
+(**Ausgeblendet (der Wert gilt weiter)**). Feste Werte und Werte aus einer Abfrage können **„Alle“
+anbieten**: Es steht zuerst in der Liste, und das Dashboard öffnet damit, außer du nimmst den Haken
+bei **Mit „Alle“ öffnen** weg. „Alle“ schickt jeden Wert als Liste, schreib also `IN ($region)` in
+SQL und `=~"$region"` in PromQL; ist **Eigener Wert für „Alle“** gesetzt (etwa `.*` oder `%`),
+geht stattdessen genau dieser eine Wert an die Quelle, ebenfalls als Parameter. Über 1.000 Werten
+funktioniert nur der eigene Wert. Panels und Links, die eine Variable aus einer Abfrage mit „Alle“
+nutzen, warten, bis ihre Werte da sind, und zeigen den Fehler ihrer Abfrage, wenn sie
+fehlschlägt. Geteilte Links und Berichte behalten „Alle“, wie es ist, und lesen die Werte bei jedem
+Lauf. Auswahlen in der Filterleiste behalten eine Mindestbreite, damit ein kürzerer Wert die
+Variablen danach nicht verschiebt. Die Pfeilschaltflächen unter einer Variablen verschieben sie
+nach oben oder unten (die Filterleiste zeigt sie in dieser Reihenfolge), und **Duplizieren** fügt
+direkt darunter eine Kopie unter einem freien Namen ein. Namen bestehen aus Buchstaben, Ziffern
+und Unterstrichen. Abfragen nutzen eine Variable als `$name` (MongoDB-Pipelines schreiben
+`"${name}"`); sie ändert nie den Aufbau der Abfrage: SQL, Cypher und MongoDB bekommen sie als
+Parameter, PromQL, LogQL, InfluxQL und Lucene als maskierten Text. Die Variablen erscheinen als
 Filterleiste in der Werkzeugzeile. Eine Variable mit mehreren Werten ist ein Listenfeld, in dem
 Strg oder Umschalt mit einem Klick, oder die Leertaste, weitere auswählen. Panels und Zeilen
 können sich je ausgewähltem Wert wiederholen.
@@ -233,7 +282,7 @@ Tastenkürzel (nicht in Textfeldern): `t`, dann Links oder Rechts verschiebt den
 dann `z` zoomt heraus, `t`, dann `c` kopiert ihn und `t`, dann `v` fügt einen Zeitraum ein. Sie
 funktionieren auch im Panel-Editor. Auf deutschen Tastaturen sind es dieselben Tasten.
 
-**Einstellungen…** > **Zeitoptionen** (braucht Bearbeitungsrechte): eine Zeitzone und der erste
+**Einstellungen** > **Zeitoptionen** (braucht Bearbeitungsrechte): eine Zeitzone und der erste
 Tag der Woche für alle, die das Dashboard öffnen (oder die eigenen jedes Betrachters), der Monat,
 in dem das **Geschäftsjahr beginnt**, eine **Verzögerung von „jetzt“**, die die neuesten, noch
 unvollständigen Daten weglässt (etwa `1m`), die angebotenen **Intervalle zum Aktualisieren** und
@@ -319,17 +368,19 @@ Ein Bibliothekspanel wird einmal in einem Ordner abgelegt und von vielen Dashboa
 
 ## Einstellungen des Dashboards
 
-**Einstellungen…** öffnet die Einstellungen des Dashboards als Seite mit Bereichen: **Allgemein**
+**Einstellungen** öffnet die Einstellungen des Dashboards als Seite mit Bereichen: **Allgemein**
 (Titel, Schlagwörter, Standard für das Aktualisieren, der **Ordner** und **Löschen…**, das das
 Dashboard nach einer Rückfrage in den Papierkorb verschiebt und nur für Personen sichtbar ist, die
 es löschen dürfen), **Variablen**, **Anmerkungen**, **Links**, **Zeitoptionen**, **Zugriff**,
 **Versionen** (der Verlauf, mit Vergleichen und Wiederherstellen) und **JSON**. Ein neuer Ordner
 gilt mit **Speichern…**, zusammen mit den anderen Änderungen.
 
+![Einstellungen des Dashboards im Bearbeitungsmodus: links die Bereiche, daneben die Variablen des Dashboards](../../screenshots/dashboard-settings-dark.png)
+
 ## Versionen und Verlauf
 
 Jedes Speichern ist eine Version. **Mehr** > **Verlauf** (oder das Werkzeug Verlauf) und
-**Einstellungen…** > **Versionen** listen sie mit Datum und Nachricht, **Vergleichen** zeigt die
+**Einstellungen** > **Versionen** listen sie mit Datum und Nachricht, **Vergleichen** zeigt die
 Änderungen von einer Version zur aktuellen, und **Wiederherstellen…** speichert eine ältere
 Version erneut als neueste. Der Server behält eine begrenzte Zahl von Versionen und entfernt die
 ältesten darüber hinaus. Wiederherstellen prüft die Optionen von Panels, die seitdem bearbeitet
@@ -406,8 +457,12 @@ Bereich eines anderen Teams, Inhalte mit „Nur Team“ oder einen eingeschränk
 Innerhalb einer Organisation gibt **Mehr** > **Zugriff…** Benutzern, Teams oder Rollen Zugriff auf
 ein Dashboard über ihre Rolle hinaus (**Darf ansehen**, **Darf bearbeiten**, **Darf verwalten**).
 Das braucht das Recht `dashboards:share` oder Verwaltungszugriff. Ordner funktionieren genauso und
-geben den Zugriff an ihre Dashboards und Unterordner weiter. Öffentliche Links für Personen ohne
-Konto sind geplant (M7).
+geben den Zugriff an ihre Dashboards und Unterordner weiter.
+
+**Teilen** öffnet den Dialog zum Teilen: **Link in der Organisation**, ein **Öffentlicher Link**
+für Personen ohne Konto und ein **Snapshot** der Ergebnisse der Panels. Öffentliche Links und
+Snapshots brauchen das Recht `dashboards:public` und den Schalter des Servers; siehe
+[Teilen](sharing.md).
 
 Betrachter führen nur die gespeicherten Abfragen eines Dashboards aus, das sie lesen dürfen; freie
 Abfragen brauchen `datasources:query` (ab Bearbeiter).

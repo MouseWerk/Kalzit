@@ -10,9 +10,16 @@ only to those who may open them. API: [access](../api/access.md),
 (for the organization you work in) and **Server** (for server admins). **Members** also has its
 own entry in the sidebar.
 
+- Organization: **Members**, **Teams**, **Roles**, **Service accounts**, **Shares**
+  ([Sharing](sharing.md)), **Provisioning** ([Provisioning as code](provisioning.md)),
+  **Organization settings**, **Audit log** and **Usage**.
+- Server: **Users**, **Organizations**, **Server settings**, **Updates**, **Instances**
+  ([several servers](../operations/high-availability.md)), **Server audit log** and **Usage**.
+
 ## Your account
 
-Open your name at the bottom of the sidebar, then your account (**Your account**):
+Open your name at the bottom of the sidebar, then **Your account** (it opens **Settings** >
+**Profile and language**):
 
 - **Profile**: your name; the email address is changed by a server admin.
 - **Password**: **Current password**, **New password**, **Repeat new password**. Changing it signs
@@ -22,18 +29,34 @@ Open your name at the bottom of the sidebar, then your account (**Your account**
 - **Your permissions**: what your role allows in the current organization.
 - **Your teams**: the teams you belong to in the current organization, with your role in each
   (member or team admin). Read-only; admins and team admins manage teams.
-- **Preferences**: **Language**, **Theme** (System, Light, Dark, High contrast), **Time zone**
-  (all times in Kalzit follow it), **Start dashboard**, **First day of the week**. They apply at
-  once, can be undone, and follow you to every browser.
+- **Your organizations**: the organizations you belong to; **Leave…** takes you out of one.
+- **Preferences**: **Language**, **Theme** (mode System, Light, Dark or High contrast, with a
+  light variant Light, Paper or Calcite and a dark variant Dark, Graphite or Night), **Time zone**
+  (all times in Kalzit follow it), **Start dashboard**, **First day of the week** and **Tips**
+  (with **Show all tips again**). They apply at once, can be undone, and follow you to every
+  browser.
 
 ![Your account: the sessions of the signed-in account and the permissions of your role](../screenshots/account.png)
 
 ## Organizations
 
 A server can hold several organizations. Server admins create and rename them under
-**Administration** > **Organizations** (**New organization...**, with a first owner who manages it).
-Server admins are not members of every organization. The organization card at the top of the
-sidebar switches between the organizations you belong to (server admins see all).
+**Administration** > **Organizations** (**New organization…**, with a first owner who manages it).
+The list searches, filters (**Mine**, **Near the quota**, **In the trash**) and sorts. Each
+organization opens to an overview with the tabs **Members**, **Teams**, **Roles**, **Settings**,
+**Quotas** and **Audit log**. The organization card at the top of the sidebar switches between the
+organizations you belong to.
+
+Server admins work in every organization with full access without joining it, once their session
+has a confirmed second factor: **All organizations** in the organization card opens any of them,
+a band says when you are not a member there, and what you do there is in that organization's
+audit log, marked as done by a server admin.
+
+Owners and server admins can delete an organization: type its name and confirm with your second
+factor (without one, with your password). It rests in the trash for 30 days (**Settings** >
+**Rules for accounts**), where nobody reaches it; server admins restore it under **In the trash**.
+Quotas for members, dashboards, data sources, service accounts and tokens are set under
+**Settings** > **Quotas** and per organization; an organization may only lower its own.
 
 ## Members
 
@@ -51,6 +74,11 @@ sidebar switches between the organizations you belong to (server admins see all)
   member whose permissions you hold yourself.
 - The menu of a member (**More for ...**) has **Send password link**: the member gets the same
   mail as with **Forgot password?**. It needs a mail server.
+- The list shows where each membership comes from (an invitation, added by hand, SCIM or a group
+  of a sign-in provider) and marks server admins and technical accounts (**Technical**). **With
+  removed people** lists people removed by hand who are still in a provider's group, with
+  **Readmit**.
+- Editors and viewers read the members and teams on read-only pages of their own.
 
 ### Invitations
 
@@ -77,7 +105,9 @@ an optional team. Each invitation link works for seven days and once.
 
 - **New team...**, rename and delete. A team member is a **Member** or a **Team admin** (who can add
   and remove members of that team).
-- **Roles of the team**: every member gets the permissions of these roles on top of their own
+- A team's page has **Open team space** and a **Settings** card: name, **Contact email**, and a
+  **Start dashboard** and **Time zone** for members who chose none themselves.
+- **Team roles**: every member gets the permissions of these roles on top of their own
   (at most 20; never the owner role).
 - Teams can be given access to folders, dashboards and data sources like individual users.
 - A team can own **team spaces**, folders and dashboards (see
@@ -93,13 +123,13 @@ an optional team. Each invitation link works for seven days and once.
 
 | Role | Can |
 |---|---|
-| Viewer | Open dashboards and folders and see their data through the stored queries; see teams |
-| Editor | Everything a viewer can, plus create, change, delete and share dashboards, manage folders, run own queries in Explore and read data sources, save analyses, export data, annotate, see members |
-| Admin | Everything except deleting the organization |
+| Viewer | Open dashboards, folders and saved analyses and see their data through the stored queries; see alert states and teams |
+| Editor | Everything a viewer can, plus create, change, delete and share dashboards, manage folders, run own queries in Explore and read data sources, save analyses, export data, annotate, write alert rules and silences, create reports, see members |
+| Admin | Everything except deleting the organization and letting API tokens change rights (`rights:automate`) |
 | Owner | Everything |
 
-Custom roles (**New role**) combine permissions as you need them, grouped as Dashboards and
-folders, Data sources and analyses, People and roles, Organization and Other. Examples of
+Custom roles (**New role**) combine permissions as you need them, grouped as Dashboards and folders,
+Data sources and analyses, Alerting, Reports, People and roles, Organization and Other. Examples of
 permissions: `dashboards:read`, `dashboards:write`, `dashboards:share`, `folders:permissions`,
 `datasources:query`, `datasources:write`, `data:export`, `annotations:write`, `audit:read`,
 `settings:write`. You can only give permissions you hold yourself, and the owner-only permissions
@@ -112,6 +142,18 @@ nearest restricted folder above a resource decides. For everyone else it does no
 found").
 
 Every request is checked on the server for every resource.
+
+## Service accounts
+
+**Service accounts** are accounts for scripts and other systems, each with a role in this
+organization (never the owner role). **Create service account**, then **Create token**: a token
+is shown once, expires after 90 days unless you choose 1 to 365 days, and can be limited to
+**Allowed IPs**. **Lock** stops all tokens of a service account at once; **Revoke** ends one
+token. A token changes members, roles, teams, access and invitations only when the service
+account's role holds the permission to automate rights (`rights:automate`, owners by default).
+The page needs `serviceaccounts:write` (admins and owners). Tokens are used by
+[provisioning](provisioning.md), the [TypeScript SDK](sdk-typescript.md) and the
+[Go SDK](sdk-go.md).
 
 ## Audit log
 
@@ -134,8 +176,9 @@ at most 100,000 events; for more, choose a shorter date range or a filter.
 **Administration** > **Usage** (**Verwaltung** > **Nutzung**) shows how your organization uses
 Kalzit, for the last 24 hours, 7, 30 or 90 days:
 
-- **Totals**: dashboard views, panel runs (loads and live refreshes), data source queries, the share of failed queries and
-  of answers from the query cache, and a **Trend** per hour or day.
+- **Totals of the period**: dashboard views, panel runs (loads and live refreshes), data source
+  queries, the share of failed queries and of answers from the query cache, and a **Trend** per hour
+  or day.
 - **Most viewed dashboards**, **Slowest panels** (median and 95th percentile of their run time),
   **Panels with errors** (by the share of failed runs) and **Data sources** with their queries,
   errors (timeouts, refused, source errors), run times and cache hit rate. Each dashboard, panel
@@ -161,6 +204,17 @@ with undo) and set **Usage retention (days)** (1 to 90). Details:
 password, make a user a server admin, **Lock** and unlock (a locked user is signed out and cannot
 sign in). The last server admin and the last owner who can sign in are protected.
 
+The list searches and filters (**Server admins**, **Locked**, **Without organization**,
+**Inactive for 90 days**, sign-in by password or a provider) and shows each account's
+organizations, last activity, sign-in and second factor. Each account has a page with its
+organizations and sessions: add it to an organization, end its sessions, change its email address
+(the person confirms the new one through a link valid for 24 hours; until then the old one
+applies), mark it as a **Technical account**, or **Delete account** (type its email address and
+choose who takes over its content in each organization). Making someone a server admin, creating
+a server admin and setting another person's password ask for your second factor, confirmed within
+the last 10 minutes. New accounts made by a server admin join the organization and role set under
+**Settings** > **Rules for accounts**.
+
 ## Settings
 
 **Settings** in the sidebar holds one page of sections, for the **Server**, your **Organization**
@@ -170,17 +224,21 @@ name, description or key and jumps to it; every section and setting has its own 
 - Changes apply at once and can be undone.
 - Values from `kalzit.toml` or the environment show as **locked** with their source: the control
   is turned off, a line with a lock says where the value is set, and there is nothing to undo.
-  Network, TLS, proxy, session, security and log settings are read-only here: they are set in
-  `kalzit.toml` or the environment only, so a wrong value can never lock you out.
+  Listener addresses, TLS, trusted reverse proxies, sessions, sign-in limits and log settings are
+  read-only here (the outbound proxy is not): they are set in `kalzit.toml` or the environment
+  only, so a wrong value can never lock you out.
 - A long value in a list (a time zone, for example) ends in "..." when the list is closed; point
   at it to read it whole.
-- Sections: Appearance and brand, General, Network, HTTPS and proxy ([HTTPS](https.md),
-  [reverse proxy](reverse-proxy.md)), Sessions and security, Sign-in (OpenID Connect, SAML, LDAP,
-  password sign-in and the second factor), Email, Data sources and targets, Plugins
-  ([Plugins](plugins.md)), AI ([AI](ai.md)), Storage and retention, Updates, This organization,
-  AI of the organization, Plugins of the organization, Profile and language, Sign-in and security
-  ([Sign-in and security](account-security.md)), Keyboard shortcuts, Export / import settings and
-  About Kalzit.
+- Sections for the **Server**: Appearance and brand, General, Network, HTTPS and proxy
+  ([HTTPS](https.md), [reverse proxy](reverse-proxy.md)), CORS, Sessions and security, Sharing,
+  Sign-in (OpenID Connect, SAML, LDAP, password sign-in and the second factor), Registration,
+  Email, Data sources and targets, Map, Graph, Plugins ([Plugins](plugins.md)), AI ([AI](ai.md)),
+  Alerting, Reports, Storage and retention, Rules for accounts, Quotas, Backups
+  ([Backup and restore](backup.md)) and Updates. For the **Organization**: This organization,
+  Sharing in the organization, AI of the organization, Alerting of the organization, Reports of
+  the organization, Graph of the organization, Plugins of the organization and Apps. **Personal**:
+  Profile and language, Sign-in and security ([Sign-in and security](account-security.md)), My
+  shares and Keyboard shortcuts. At the end: Export / import settings and About Kalzit.
 
 ![Settings: appearance and brand](../screenshots/settings-dark.png)
 
@@ -219,7 +277,8 @@ under **Users**.
 
 ### Appearance and brand
 
-Through checked options, never custom CSS: **Default theme**, **Accent color** (eight checked
+Through checked options, never custom CSS: **Default mode** with a default light and dark
+variant, **Accent color** (eight checked
 colors, or **Custom...** as `#rrggbb` when its contrast is high enough: 3:1 against the light and
 the dark page and 4.5:1 for the label), **Product name**, **Logo** (PNG, JPEG or WebP, at most 256
 KiB; in the sidebar, on the sign-in page and as the browser tab icon; upload, replace and remove
@@ -368,9 +427,9 @@ against the built-in key, the version must be newer) and then installed like an 
   is audited). Backups contain password hashes and encrypted secrets: keep downloads safe.
   Older backups are removed automatically.
 - **History** lists every update with who started it, how long it took and how it ended
-  (Succeeded, Returned, Stopped nothing changed). **Return to this version** puts back a kept
-  earlier version; if the database schema changed since, the backup taken when that version was
-  left replaces the database and later changes are lost, which Kalzit asks about first. From the
-  command line, `kalzit update rollback <version>` with Kalzit stopped.
+  (**Succeeded**, **Returned** or **Stopped, nothing changed**). **Return to this version** puts
+  back a kept earlier version; if the database schema changed since, the backup taken when that
+  version was left replaces the database and later changes are lost, which Kalzit asks about first.
+  From the command line, `kalzit update rollback <version>` with Kalzit stopped.
 - Back up the secrets key along with the database; see
   [Backup and restore](backup.md).

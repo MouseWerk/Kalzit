@@ -1,3 +1,5 @@
+English | [Deutsch](de/couchbase.md)
+
 # Couchbase
 
 Kalzit reads Couchbase Server 7.x through its query service. Queries are SQL++ (N1QL) `SELECT`
@@ -5,7 +7,7 @@ statements, and every result row stays a **document**, as Couchbase returns it.
 
 ## Connecting
 
-Add a data source of the kind **Couchbase** under **Administration > Data sources**.
+Add a data source of the kind **Couchbase** under **Data sources** > **Add data source**.
 
 | Setting | Meaning |
 |---|---|
