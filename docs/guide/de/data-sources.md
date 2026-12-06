@@ -352,16 +352,21 @@ Es gibt zwei Wege, sie zu installieren:
   Weil ein `queryreader` Abfragetexte nicht lesen kann, trage die fünf Namen unter **Freigegebene
   installierte Abfragen** ein; TigerGraph muss melden, dass sie keine Daten ändern.
 
-Der Installations-Zugang muss ein anderer Benutzer sein, der nur `CREATE_QUERY` hat (und höchstens
-`READ_SCHEMA`, `READ_QUERY`, `DROP_QUERY` und `INSTALL_QUERY`); Kalzit prüft seine Rechte vor
-jeder Nutzung und lehnt einen ab, der mehr hat (auch Abfragen ausführen oder Daten lesen), eine
-eingebaute Rolle wie `designer` oder `admin` oder Superuser ist („Zugang darf zu viel“). In
-TigerGraph 4.x gehört eine Abfrage dem Benutzer, der sie anlegt, und er darf sie installieren und
-entfernen; `CREATE_QUERY` auf dem Graphen reicht also. Für den Graphen `social`:
+Der Installations-Zugang muss ein anderer Benutzer sein, der `CREATE_QUERY` und `READ_DATA` hat
+(und höchstens `READ_SCHEMA`, `READ_QUERY`, `DROP_QUERY` und `INSTALL_QUERY`); Kalzit prüft seine
+Rechte vor jeder Nutzung und lehnt einen ab, der mehr hat (auch Abfragen ausführen oder Daten oder
+das Schema schreiben), eine eingebaute Rolle wie `designer` oder `admin` oder Superuser ist
+(„Zugang darf zu viel“). In TigerGraph 4.x gehört eine Abfrage dem Benutzer, der sie anlegt, und er
+darf sie installieren und entfernen; dafür reicht `CREATE_QUERY` auf dem Graphen. Um eine Abfrage
+anzulegen, die Vertices jedes Typs liest, verlangt TigerGraph außerdem `READ_DATA` auf dem Graphen
+(READ auf einzelnen Vertextypen reicht nicht). Als Besitzer dürfte dieser Benutzer laut TigerGraph
+auch Kalzits fünf lesende Abfragen ausführen; Kalzit führt mit dem Installations-Zugang nie eine
+Abfrage aus. Für den Graphen `social`:
 
 ```
 CREATE USER
 GRANT CREATE ON ALL QUERIES IN GRAPH social TO kalzit_install
+GRANT READ ON ALL DATA IN GRAPH social TO kalzit_install
 ```
 
 (`CREATE USER` fragt nach dem Namen, `kalzit_install`, und dem Passwort.) Das geht auch in der

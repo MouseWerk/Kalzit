@@ -118,10 +118,12 @@ const READ_PRIVILEGES: &[&str] = &[
 ];
 
 /// Privileges the install access may hold: reading the schema (to compile), reading query texts
-/// (the checksum), creating, dropping and installing queries (TigerGraph 4.x). Nothing else: it
-/// never runs a query (no `EXECUTE_QUERY`), never reads or writes data, and Kalzit replaces a
-/// query by dropping and creating it, so `UPDATE_QUERY` is not needed either.
-const INSTALL_PRIVILEGES: &[&str] = &["READ_SCHEMA", "READ_QUERY", "CREATE_QUERY", "DROP_QUERY", "INSTALL_QUERY"];
+/// (the checksum), creating, dropping and installing queries, and reading data, which TigerGraph
+/// 4.x asks for to create a query that reads the graph (owner decision D16, 2026-12-06). Nothing
+/// else: it never runs a query (no `EXECUTE_QUERY`), never writes data or the schema, and Kalzit
+/// replaces a query by dropping and creating it, so `UPDATE_QUERY` is not needed either.
+const INSTALL_PRIVILEGES: &[&str] =
+    &["READ_SCHEMA", "READ_QUERY", "CREATE_QUERY", "DROP_QUERY", "INSTALL_QUERY", "READ_DATA"];
 
 /// Privileges the install access must hold; without them it cannot install. On TigerGraph 4.x
 /// the user who creates a query owns it and may read, install and drop it, so `CREATE_QUERY`
@@ -139,7 +141,7 @@ const BROAD_ROLES: &[&str] = &["superuser", "globaldesigner", "admin", "globalad
 /// `rights_from_json`'s readings at once), and an empty or unreadable list, a missing needed
 /// privilege, a broad built-in role, superuser or any privilege outside `INSTALL_PRIVILEGES` is
 /// a refusal: the reason and the privileges or roles at fault.
-fn install_problem(body: &Value, user: &str) -> Option<(&'static str, String)> {
+fn install_problem(body: &Value, user: &str, graph: &str) -> Option<(&'static str, String)> {
     let unverifiable = || Some(("tigergraph.install_user_unverifiable", String::new()));
     let candidates: Vec<&Value> = match body.get("results") {
         Some(Value::Array(a)) => a.iter().collect(),
@@ -165,7 +167,7 @@ fn install_problem(body: &Value, user: &str) -> Option<(&'static str, String)> {
     }
     let mut privileges = Vec::new();
     match u.get("privileges") {
-        Some(p) => strings_under(p, "privileges", &mut privileges, true),
+        Some(p) => strings_under(&without_own_queries(p, graph), "privileges", &mut privileges, true),
         None => return unverifiable(),
     }
     let upper: Vec<String> = privileges.iter().map(|p| p.to_ascii_uppercase()).collect();
@@ -176,6 +178,28 @@ fn install_problem(body: &Value, user: &str) -> Option<(&'static str, String)> {
     excess.sort();
     excess.dedup();
     (!excess.is_empty()).then(|| ("tigergraph.install_user_too_much", excess.join(", ")))
+}
+
+/// The privileges of a user record without `OWNER` on Kalzit's own algorithm queries in the
+/// source's graph: on TigerGraph 4.x the user who creates a query owns it, so the install access
+/// owns the queries it installed (`privileges.<graph>.childPermissions.kalzit_pagerank.privileges:
+/// ["OWNER"]`). Only there and only under the exact names; every other privilege stays, as does
+/// `OWNER` anywhere else (on the graph, further down, in another graph, under another name). The
+/// record lists queries and vertex or edge types alike under `childPermissions`, by name only, so
+/// a type named exactly like one of Kalzit's queries would get the same exception for `OWNER`
+/// only; TigerGraph's privileges on types are the data ones (`READ_DATA`, `CREATE_DATA`,
+/// `UPDATE_DATA`, `DELETE_DATA`), which are checked as before.
+fn without_own_queries(privileges: &Value, graph: &str) -> Value {
+    use crate::analysis::algo::library::tigergraph_queries as q;
+    let mut privileges = privileges.clone();
+    if let Some(Value::Object(children)) = privileges.get_mut(graph).and_then(|g| g.get_mut("childPermissions")) {
+        for name in q::ALL {
+            if let Some(Value::Array(list)) = children.get_mut(*name).and_then(|c| c.get_mut("privileges")) {
+                list.retain(|p| p.as_str() != Some("OWNER"));
+            }
+        }
+    }
+    privileges
 }
 
 pub fn kind() -> Kind {
@@ -674,7 +698,7 @@ impl Client {
         let body = self.parse(status, &bytes).unwrap_or(Value::Null);
         let readable = status.is_success() && body.get("error").and_then(Value::as_bool) != Some(true);
         let problem = if readable {
-            install_problem(&body, &user)
+            install_problem(&body, &user, &self.graph)
         } else {
             Some(("tigergraph.install_user_unverifiable", String::new()))
         };
@@ -684,8 +708,9 @@ impl Client {
                 return Err(SourceError::rejected(
                     "tigergraph.install_user_too_much",
                     format!(
-                        "the install access may do too much ({list}); give it only CREATE_QUERY (at most \
-                         READ_SCHEMA, READ_QUERY, DROP_QUERY and INSTALL_QUERY besides; docs/guide/data-sources.md)"
+                        "the install access may do too much ({list}); give it only CREATE_QUERY and \
+                         READ_DATA (at most READ_SCHEMA, READ_QUERY, DROP_QUERY and INSTALL_QUERY besides; \
+                         docs/guide/data-sources.md)"
                     ),
                 )
                 .with("privileges", list));
