@@ -103,10 +103,11 @@ then encrypt it as the new credential:
 ```sh
 sudo systemctl stop kalzit
 sudo sh -c 'umask 077; openssl rand -base64 32 > /run/kalzit-secrets-new-key'
-sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p ImportCredential=kalzit-secrets-key \
+sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p UMask=0077 \
+  -p ImportCredential=kalzit-secrets-key -p ImportCredential=kalzit-database-url \
   -p LoadCredential=kalzit-secrets-new-key:/run/kalzit-secrets-new-key \
   /usr/bin/kalzit --config /etc/kalzit/kalzit.toml secrets rotate
-sudo systemd-creds encrypt --name=kalzit-secrets-key /run/kalzit-secrets-new-key \
+sudo systemd-creds encrypt --with-key=host --name=kalzit-secrets-key /run/kalzit-secrets-new-key \
   /etc/credstore.encrypted/kalzit-secrets-key
 sudo rm /run/kalzit-secrets-new-key
 sudo systemctl start kalzit

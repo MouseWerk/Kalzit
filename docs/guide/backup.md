@@ -48,16 +48,19 @@ by that user:
 
 ```sh
 sudo systemctl stop kalzit
-sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p ImportCredential=kalzit-secrets-key \
+sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p UMask=0077 \
+  -p ImportCredential=kalzit-secrets-key -p ImportCredential=kalzit-database-url \
   /usr/bin/kalzit --config /etc/kalzit/kalzit.toml \
   backup restore /srv/backup/kalzit-backup-20261114T020000.000Z.zip.enc --yes
 sudo systemctl start kalzit
 ```
 
-`ImportCredential=` needs systemd 254 or later. With an older systemd (Debian 12, for example)
-name the file instead: `-p LoadCredentialEncrypted=kalzit-secrets-key:/etc/credstore.encrypted/kalzit-secrets-key`,
-or `-p LoadCredential=kalzit-secrets-key:/etc/credstore/kalzit-secrets-key` when the key lies in
-`/etc/credstore`. `kalzit db copy` and `kalzit secrets rotate` run the same way
+The database URL comes along when the service keeps it in a credential too; without one the
+second `ImportCredential=` does nothing. `ImportCredential=` needs systemd 254 or later. With an
+older systemd (Debian 12, for example) name each file instead:
+`-p LoadCredentialEncrypted=kalzit-secrets-key:/etc/credstore.encrypted/kalzit-secrets-key`, or
+`-p LoadCredential=kalzit-secrets-key:/etc/credstore/kalzit-secrets-key` when the key lies in
+`/etc/credstore`, and the same for `kalzit-database-url` if you have one. `kalzit db copy` and `kalzit secrets rotate` run the same way
 ([Installation](installation.md#configuration-and-secrets-key)).
 
 On Windows run `kalzit.exe backup restore <file> --yes` from an elevated prompt with the service

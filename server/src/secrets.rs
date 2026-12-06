@@ -42,13 +42,13 @@ pub const OLD_KEY_ENV: &str = "KALZIT_SECRETS_OLD_KEY";
 pub const LOCK_FILE: &str = "secrets.lock";
 const SYSTEMD_CREDENTIAL: &str = "kalzit-secrets-key";
 pub const KEY_FILE: &str = "secrets.key";
-/// Where the deb and rpm packages keep the secrets key, encrypted with `systemd-creds`
-/// (deploy/linux/scripts/postinstall.sh); only the service gets it, through `ImportCredential=`.
-const PACKAGE_CREDENTIAL: &str = "/etc/credstore.encrypted/kalzit-secrets-key";
-/// How to run a command with the packaged key: as the service user, which also keeps the owner
-/// of every file the command writes in the data directory.
-const PACKAGE_RUN: &str = "sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit \
-     -p ImportCredential=kalzit-secrets-key /usr/bin/kalzit --config /etc/kalzit/kalzit.toml <command>";
+/// How to run a command with the key of a deb or rpm install, which keeps it in the system
+/// credential store (deploy/linux/scripts/postinstall.sh) for the service alone: as the service
+/// user, with the service's credentials (the database URL too) and its umask, so every file the
+/// command writes in the data directory keeps the service's owner and mode.
+const PACKAGE_RUN: &str = "sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p UMask=0077 \
+     -p ImportCredential=kalzit-secrets-key -p ImportCredential=kalzit-database-url \
+     /usr/bin/kalzit --config /etc/kalzit/kalzit.toml <command>";
 #[cfg(windows)]
 pub const DPAPI_KEY_FILE: &str = "secrets.key.dpapi";
 /// A key written by an interrupted rotation. While it exists, both keys are loaded, so blobs
@@ -691,15 +691,17 @@ pub fn package_key_hint() -> Option<String> {
     if !cfg!(target_os = "linux") {
         return None;
     }
-    package_key_hint_at(Path::new(PACKAGE_CREDENTIAL), std::env::var_os("CREDENTIALS_DIRECTORY").is_some())
+    // The package marker, not the credential: /etc/credstore.encrypted is readable by root only,
+    // and the command may run as the service user.
+    let marker = Path::new(crate::updates::platform::PACKAGE_MARKER);
+    package_key_hint_at(marker, std::env::var_os("CREDENTIALS_DIRECTORY").is_some())
 }
 
-fn package_key_hint_at(credential: &Path, has_credentials: bool) -> Option<String> {
-    (!has_credentials && credential.exists()).then(|| {
+fn package_key_hint_at(marker: &Path, has_credentials: bool) -> Option<String> {
+    (!has_credentials && marker.is_file()).then(|| {
         format!(
-            "the key of this package install is the systemd credential {}, which only the service \
-             gets; run the command as the kalzit user with it: {PACKAGE_RUN}",
-            credential.display()
+            "this is a package install, whose key is a systemd credential only the service gets; \
+             run the command as the kalzit user with it: {PACKAGE_RUN}"
         )
     })
 }
@@ -714,8 +716,9 @@ fn new_key_credential(credentials_dir: Option<&Path>) -> Result<Option<Zeroizing
     if raw.len() == KEY_BYTES {
         return Ok(Some(Zeroizing::new(BASE64.encode(&*raw))));
     }
-    let text = std::str::from_utf8(&raw)
-        .with_context(|| format!("the credential {NEW_KEY_CREDENTIAL} is neither 32 bytes nor base64"))?;
+    let not_a_key = || format!("the credential {NEW_KEY_CREDENTIAL} is neither 32 bytes nor base64");
+    let text = std::str::from_utf8(&raw).with_context(not_a_key)?;
+    SecretKey::from_base64(text).with_context(not_a_key)?;
     Ok(Some(Zeroizing::new(text.trim().to_string())))
 }
 
@@ -1100,18 +1103,25 @@ mod tests {
         std::fs::write(dir.path().join(NEW_KEY_CREDENTIAL), format!("{}\n", BASE64.encode([7u8; 32]))).unwrap();
         let text = new_key_credential(Some(dir.path())).unwrap().unwrap();
         assert_eq!(text.as_str(), BASE64.encode([7u8; 32]));
+        std::fs::write(dir.path().join(NEW_KEY_CREDENTIAL), "not a key").unwrap();
+        let error = new_key_credential(Some(dir.path())).unwrap_err().to_string();
+        assert!(error.contains(NEW_KEY_CREDENTIAL), "{error}");
     }
 
     #[test]
     fn a_package_install_names_the_way_to_its_key() {
         let dir = tempfile::tempdir().unwrap();
-        let credential = dir.path().join("kalzit-secrets-key");
-        assert_eq!(package_key_hint_at(&credential, false), None, "no package credential, no hint");
-        std::fs::write(&credential, b"sealed").unwrap();
-        let hint = package_key_hint_at(&credential, false).unwrap();
-        assert!(hint.contains("systemd-run --pipe --wait --uid=kalzit --gid=kalzit"), "{hint}");
-        assert!(hint.contains("-p ImportCredential=kalzit-secrets-key /usr/bin/kalzit --config"), "{hint}");
-        assert_eq!(package_key_hint_at(&credential, true), None, "the service has the credential already");
+        let marker = dir.path().join("package");
+        assert_eq!(package_key_hint_at(&marker, false), None, "not a package install, no hint");
+        std::fs::write(&marker, b"deb").unwrap();
+        let hint = package_key_hint_at(&marker, false).unwrap();
+        assert!(hint.contains("systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p UMask=0077"), "{hint}");
+        assert!(
+            hint.contains("-p ImportCredential=kalzit-secrets-key -p ImportCredential=kalzit-database-url"),
+            "{hint}"
+        );
+        assert!(hint.contains("/usr/bin/kalzit --config /etc/kalzit/kalzit.toml <command>"), "{hint}");
+        assert_eq!(package_key_hint_at(&marker, true), None, "the service has the credential already");
     }
 
     #[test]

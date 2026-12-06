@@ -97,7 +97,7 @@ Um deinen eigenen Schlüssel zu verwenden, schreibe ihn vor dem ersten Start:
 /etc/credstore.encrypted/kalzit-secrets-key`.
 
 Befehle, die den Schlüssel außerhalb des Dienstes brauchen (`kalzit secrets rotate`,
-`kalzit backup restore`, `kalzit db copy`), bekommen das Credential mit `sudo` nicht; führ sie als
+`kalzit backup restore`, `kalzit db copy`), bekommen das Credential mit `sudo` nicht; führe sie als
 Dienstbenutzer mit ihm über `systemd-run` aus (systemd 254 oder neuer; für ältere Versionen siehe
 [Sichern und wiederherstellen](backup.md#aus-einer-kalzit-sicherung-wiederherstellen)). Um den
 Schlüssel zu wechseln, stoppst du den Dienst, legst den neuen Schlüssel in eine Datei, die nur root
@@ -107,10 +107,11 @@ Credential:
 ```sh
 sudo systemctl stop kalzit
 sudo sh -c 'umask 077; openssl rand -base64 32 > /run/kalzit-secrets-new-key'
-sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p ImportCredential=kalzit-secrets-key \
+sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p UMask=0077 \
+  -p ImportCredential=kalzit-secrets-key -p ImportCredential=kalzit-database-url \
   -p LoadCredential=kalzit-secrets-new-key:/run/kalzit-secrets-new-key \
   /usr/bin/kalzit --config /etc/kalzit/kalzit.toml secrets rotate
-sudo systemd-creds encrypt --name=kalzit-secrets-key /run/kalzit-secrets-new-key \
+sudo systemd-creds encrypt --with-key=host --name=kalzit-secrets-key /run/kalzit-secrets-new-key \
   /etc/credstore.encrypted/kalzit-secrets-key
 sudo rm /run/kalzit-secrets-new-key
 sudo systemctl start kalzit

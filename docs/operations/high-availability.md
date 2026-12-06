@@ -219,13 +219,14 @@ backend.
 
    On a deb or rpm install the secrets key is a systemd credential that only the service gets:
    run the copy as the service user with it, as for a restore (docs/guide/backup.md, "Restore
-   from a Kalzit backup"), and hand it the password in a password file only that user can read:
+   from a Kalzit backup"), and hand it the password in a password file only that user can read (in bash):
 
    ```sh
    sudo install -m 0600 -o kalzit -g kalzit /dev/null /run/kalzit-pgpass
    read -rsp 'PostgreSQL password: ' pw; echo
    printf 'db.example:5432:kalzit:kalzit:%s\n' "$pw" | sudo tee /run/kalzit-pgpass > /dev/null; unset pw
-   sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p ImportCredential=kalzit-secrets-key \
+   sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p UMask=0077 \
+     -p ImportCredential=kalzit-secrets-key -p ImportCredential=kalzit-database-url \
      -E PGPASSFILE=/run/kalzit-pgpass /usr/bin/kalzit --config /etc/kalzit/kalzit.toml \
      db copy --to 'postgres://kalzit@db.example/kalzit'
    sudo rm /run/kalzit-pgpass
