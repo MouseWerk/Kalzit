@@ -747,7 +747,11 @@ Jeder Fix mit Test, der ohne den Fix fehlschlägt; keine übersprungenen Tests; 
     (Beschreibung, Screenshots, Versionen, Herausgeber-Schlüssel), Einreichung durch
     Community-Entwickler über ein eigenes Repository, Prüfung und Signatur der Einreichungen,
     Rücknahmen; der signierte Katalog dort ist die Quelle für den Katalog in Kalzit (M4). Die
-    Store-Seiten der Website bleiben bis M9 verborgen.
+    Store-Seiten der Website bleiben bis M9 verborgen. Der Komponenten-Baukasten erscheint als
+    Paket `@kalzit/ui` (Button, Field, Select, Menu, List und Row, Card, Badge, Notice, Dialog
+    und weitere, mit den Design-Tokens und Themen), damit App-Plugins in ihrem abgeschirmten
+    iframe wie Kalzit selbst aussehen; die Oberfläche entsteht von jetzt an nur noch aus
+    Baukasten-Komponenten (Entscheidung des Inhabers vom 05.12.2026).
 11. **M10 Icon-Satz**: Kalzits eigener, animierter Icon-Satz in der Sprache „Facette“ (Board in
     PR #361, vom Inhaber am 21.11.2026 freigegeben). Vorgezogen: die
     statischen Zeichnungen und danach die Bewegung je Bereich laufen schon neben M8.
