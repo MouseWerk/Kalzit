@@ -20,7 +20,7 @@ use crate::datasources::gsql::{self, ParamType};
 
 /// The version of the shipped texts; it is part of every text (a comment in its body), so an
 /// older installed text differs from the current one byte for byte.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// The graph name the shipped file is written for.
 const PLACEHOLDER: &str = "FOR GRAPH MyGraph ";
@@ -58,9 +58,17 @@ pub fn script_checksum(script: &str) -> String {
 }
 
 /// The checksums of earlier versions of the texts, by name, so an installed older version is
-/// recognised as such (and not run until an administrator confirms the update). Empty while
-/// version 1 is the only one; a change of `algorithms.gsql` adds the old text's checksum here.
-pub const OLDER: &[(&str, u32, &str)] = &[];
+/// recognised as such (and not run until an administrator confirms the update). A change of
+/// `algorithms.gsql` adds the old text's checksum here. Version 1 (0.8.3 and 0.8.4) did not pass
+/// TigerGraph 4.x's type check (TYP-162: a vertex set variable first given one vertex type, then
+/// another); version 2 declares those variables `(ANY)`.
+pub const OLDER: &[(&str, u32, &str)] = &[
+    ("kalzit_pagerank", 1, "b226b0c10c8fda5d7418e51efe5b91b9230cae1d6e3150cc7ca695031eb65d00"),
+    ("kalzit_wcc", 1, "25619c0076c6393487809961aef7cff7aa9779e67765d5b86af09b8d4f0dcd9b"),
+    ("kalzit_kcore", 1, "691636885695728297a306f3286559594f7abb3738ec074d2fcd9a650ae79294"),
+    ("kalzit_triangles", 1, "746591b2152be53c07f107916be67482add2e4bea574338a31b825a93568d2e6"),
+    ("kalzit_reachable", 1, "0a1aadf517d4981bb7ec3078297a024b9c8d43fa03a7287ef04db36eb8017f63"),
+];
 
 /// What the graph holds under a variant's name, as far as Kalzit can tell.
 pub fn state_of(
@@ -361,7 +369,7 @@ mod tests {
             let sum = checksum(text, "social");
             let crlf = format!("\r\n{}\r\n", text.replace('\n', "\r\n"));
             assert_eq!(checksum(&crlf, "social"), sum, "line ends and surrounding space do not count");
-            assert_ne!(checksum(&text.replace("version 1.", "version 0."), "social"), sum);
+            assert_ne!(checksum(&text.replace(&format!("version {VERSION}."), "version 0."), "social"), sum);
         }
         let others: Vec<&str> = q::ALL.iter().copied().filter(|n| *n != q::WCC).collect();
         let script = install_script("social", &[q::WCC, "nachbarn"], &others, &[]).unwrap();
@@ -396,12 +404,20 @@ mod tests {
         assert_eq!(state_of(q::WCC, "social", Some(&edited), true), St::Changed);
         assert_eq!(state_of(q::WCC, "social", Some(&edited), false), St::Foreign);
         // An older version only when Kalzit installed it; else someone else's query.
-        let old = text.replace("version 1.", "version 0.");
+        let old = text.replace(&format!("version {VERSION}."), "version 0.");
         let sum = checksum(&old, "social");
         let older = [(q::WCC, 0, sum.as_str())];
         assert_eq!(state_with(q::WCC, "social", Some(&old), true, &older), St::Older);
         assert_eq!(state_with(q::WCC, "social", Some(&old), false, &older), St::Foreign);
         assert!(OLDER.iter().all(|(n, v, c)| q::ALL.contains(n) && *v < VERSION && c.len() == 64));
+        // Version 1 differed only in the `(ANY)` declarations and its version line: an installed
+        // version 1 is recognised as older, on any graph.
+        for (name, text) in shipped("social") {
+            let v1 = text.replace("kalzit_seen (ANY) = ", "kalzit_seen = ").replace("version 2.", "version 1.");
+            assert_eq!(state_of(name, "social", Some(&v1), true), St::Older, "{name}");
+            let other = v1.replace("FOR GRAPH social ", "FOR GRAPH other ");
+            assert_eq!(state_of(name, "other", Some(&other), true), St::Older, "{name}");
+        }
     }
 
     #[test]

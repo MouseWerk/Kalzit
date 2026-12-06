@@ -484,8 +484,8 @@ async fn explorer_and_steps_in_the_database() {
     t.finish().await;
 }
 
-/// The install access installs Kalzit's algorithm queries after the confirmation, PageRank runs in
-/// them, and they are removed again (also when an assertion failed before, as far as possible).
+/// The install access installs Kalzit's algorithm queries after the confirmation, each of them runs
+/// a step in the database, and they are removed again (also when an assertion failed before, as far as possible).
 #[tokio::test]
 #[ignore = "needs a real TigerGraph (KALZIT_TEST_TIGERGRAPH_URL), see the nightly job"]
 async fn install_access_installs_and_runs_algorithm_queries() {
@@ -509,9 +509,25 @@ async fn install_access_installs_and_runs_algorithm_queries() {
                     R = SELECT t FROM S:s -(Friend:e)- Person:t ACCUM @@e += e; PRINT S; PRINT @@e; }" },
         "steps": [{ "id": "s", "frame": "A", "type": "centrality", "measure": "pageRank" }] });
     let body =
-        json!({ "queries": [item], "timeRange": { "from": 1_700_000_000_000_i64, "to": 1_800_000_000_000_i64 } });
-    let (_, ran) = t.send(Method::POST, "/query", Some(body)).await;
-    eprintln!("pagerank: {ran}");
+        json!({ "queries": [item.clone()], "timeRange": { "from": 1_700_000_000_000_i64, "to": 1_800_000_000_000_i64 } });
+    let (_, pagerank) = t.send(Method::POST, "/query", Some(body)).await;
+    eprintln!("pageRank: {pagerank}");
+    // The other installed queries run in the database too: one step each.
+    let mut ran = vec![pagerank];
+    for step in [
+        json!({ "id": "s", "frame": "A", "type": "communities", "algorithm": "weaklyConnected" }),
+        json!({ "id": "s", "frame": "A", "type": "kCore" }),
+        json!({ "id": "s", "frame": "A", "type": "triangles" }),
+        json!({ "id": "s", "frame": "A", "type": "reachable", "from": ["Person:1"], "maxHops": 2 }),
+    ] {
+        let mut item = item.clone();
+        item["steps"] = json!([step]);
+        let body =
+            json!({ "queries": [item], "timeRange": { "from": 1_700_000_000_000_i64, "to": 1_800_000_000_000_i64 } });
+        let (_, r) = t.send(Method::POST, "/query", Some(body)).await;
+        eprintln!("{}: {r}", step["type"]);
+        ran.push(r);
+    }
     // Removed before the checks, so a failure leaves the graph as setup.sh made it.
     let (_, now) = t.send(Method::GET, &path, None).await;
     if let Some(sum) = now["removeChecksum"].as_str() {
@@ -521,7 +537,9 @@ async fn install_access_installs_and_runs_algorithm_queries() {
     }
     assert_eq!(status, StatusCode::OK, "{installed}");
     assert!(installed["queries"].as_array().unwrap().iter().all(|q| q["state"] == "current"), "{installed}");
-    assert_eq!(ran["results"]["A"]["steps"][0]["ranIn"], "database", "{ran}");
+    for r in &ran {
+        assert_eq!(r["results"]["A"]["steps"][0]["ranIn"], "database", "{r}");
+    }
     let (_, after) = t.send(Method::GET, &path, None).await;
     assert!(after["queries"].as_array().unwrap().iter().all(|q| q["state"] == "missing"), "{after}");
     t.finish().await;

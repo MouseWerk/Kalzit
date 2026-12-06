@@ -118,10 +118,12 @@ const READ_PRIVILEGES: &[&str] = &[
 ];
 
 /// Privileges the install access may hold: reading the schema (to compile), reading query texts
-/// (the checksum), creating, dropping and installing queries (TigerGraph 4.x). Nothing else: it
-/// never runs a query (no `EXECUTE_QUERY`), never reads or writes data, and Kalzit replaces a
-/// query by dropping and creating it, so `UPDATE_QUERY` is not needed either.
-const INSTALL_PRIVILEGES: &[&str] = &["READ_SCHEMA", "READ_QUERY", "CREATE_QUERY", "DROP_QUERY", "INSTALL_QUERY"];
+/// (the checksum), creating, dropping and installing queries, and reading data, which TigerGraph
+/// 4.x asks for to create a query that reads the graph (owner decision D16, 2026-12-06). Nothing
+/// else: it never runs a query (no `EXECUTE_QUERY`), never writes data or the schema, and Kalzit
+/// replaces a query by dropping and creating it, so `UPDATE_QUERY` is not needed either.
+const INSTALL_PRIVILEGES: &[&str] =
+    &["READ_SCHEMA", "READ_QUERY", "CREATE_QUERY", "DROP_QUERY", "INSTALL_QUERY", "READ_DATA"];
 
 /// Privileges the install access must hold; without them it cannot install. On TigerGraph 4.x
 /// the user who creates a query owns it and may read, install and drop it, so `CREATE_QUERY`
@@ -685,7 +687,8 @@ impl Client {
                     "tigergraph.install_user_too_much",
                     format!(
                         "the install access may do too much ({list}); give it a role with only READ_SCHEMA, \
-                         READ_QUERY, CREATE_QUERY, DROP_QUERY and INSTALL_QUERY (docs/guide/data-sources.md)"
+                         READ_QUERY, CREATE_QUERY, DROP_QUERY, INSTALL_QUERY and READ_DATA \
+                         (docs/guide/data-sources.md)"
                     ),
                 )
                 .with("privileges", list));

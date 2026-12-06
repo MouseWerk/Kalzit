@@ -1313,12 +1313,20 @@ fn the_install_access_fails_closed() {
         Some(("tigergraph.install_user_too_much", "CREATE_DATA".to_string())),
         "more than the query privileges is still refused"
     );
+    // TigerGraph 4.x asks for READ_DATA to create a query that reads the graph (D16): allowed,
+    // never needed on its own, and running queries or writing data still is refused.
+    assert_eq!(install_problem(&user(json!(["CREATE_QUERY", "READ_DATA"]), json!([]), json!(false)), "i"), None);
+    assert_eq!(reason(user(json!(["READ_DATA"]), json!([]), json!(false))).unwrap().0, "tigergraph.install_user_unverifiable");
     let much = reason(user(
-        json!(["CREATE_QUERY", "INSTALL_QUERY", "EXECUTE_QUERY", "READ_DATA"]),
+        json!(["CREATE_QUERY", "INSTALL_QUERY", "EXECUTE_QUERY", "READ_DATA", "UPDATE_DATA"]),
         json!(["r"]),
         json!(false),
     ));
-    assert_eq!(much, Some(("tigergraph.install_user_too_much", "EXECUTE_QUERY, READ_DATA".to_string())));
+    assert_eq!(much, Some(("tigergraph.install_user_too_much", "EXECUTE_QUERY, UPDATE_DATA".to_string())));
+    for write in ["CREATE_DATA", "UPDATE_DATA", "DELETE_DATA", "WRITE_SCHEMA", "EXECUTE_QUERY", "UPDATE_QUERY"] {
+        let r = reason(user(json!(["CREATE_QUERY", "READ_DATA", write]), json!([]), json!(false)));
+        assert_eq!(r, Some(("tigergraph.install_user_too_much", write.to_string())), "{write}");
+    }
     for role in ["designer", "globaldesigner", "admin", "architect", "superuser"] {
         let r = reason(user(ok.clone(), json!([role]), json!(false))).unwrap();
         assert_eq!(r, ("tigergraph.install_user_too_much", role.to_string()));
