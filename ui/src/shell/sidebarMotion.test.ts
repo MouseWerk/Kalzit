@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SIDEBAR_MOTION_ATTRIBUTE, withSidebarMotion } from "./sidebarMotion";
 
 /**
@@ -61,8 +61,12 @@ function stubViewTransitions(): void {
   });
 }
 
-function settle(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 20));
+/**
+ * Runs every pending timer of the stub's chain (update, ready, finished) and the promise
+ * callbacks between them, on the fake clock, so the outcome never depends on wall time.
+ */
+async function settle(): Promise<void> {
+  await vi.runAllTimersAsync();
 }
 
 describe("the sidebar's slide", () => {
@@ -72,11 +76,13 @@ describe("the sidebar's slide", () => {
   beforeEach(() => {
     rejections.length = 0;
     process.on("unhandledRejection", onRejection);
+    vi.useFakeTimers();
     stubViewTransitions();
   });
 
   afterEach(() => {
     process.off("unhandledRejection", onRejection);
+    vi.useRealTimers();
     Reflect.deleteProperty(document, "startViewTransition");
     document.documentElement.removeAttribute(SIDEBAR_MOTION_ATTRIBUTE);
   });
