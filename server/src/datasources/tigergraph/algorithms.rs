@@ -61,7 +61,8 @@ pub fn script_checksum(script: &str) -> String {
 /// recognised as such (and not run until an administrator confirms the update). A change of
 /// `algorithms.gsql` adds the old text's checksum here. Version 1 (0.8.3 and 0.8.4) did not pass
 /// TigerGraph 4.x's type check (TYP-162: a vertex set variable first given one vertex type, then
-/// another); version 2 declares those variables `(ANY)`.
+/// another); version 2 declares those variables `(ANY)` and compares the PageRank degree without a
+/// floating-point equality (WARN-5).
 pub const OLDER: &[(&str, u32, &str)] = &[
     ("kalzit_pagerank", 1, "b226b0c10c8fda5d7418e51efe5b91b9230cae1d6e3150cc7ca695031eb65d00"),
     ("kalzit_wcc", 1, "25619c0076c6393487809961aef7cff7aa9779e67765d5b86af09b8d4f0dcd9b"),
@@ -413,7 +414,10 @@ mod tests {
         // Version 1 differed only in the `(ANY)` declarations and its version line: an installed
         // version 1 is recognised as older, on any graph.
         for (name, text) in shipped("social") {
-            let v1 = text.replace("kalzit_seen (ANY) = ", "kalzit_seen = ").replace("version 2.", "version 1.");
+            let v1 = text
+                .replace("kalzit_seen (ANY) = ", "kalzit_seen = ")
+                .replace("v.@kalzit_degree < 0.5", "v.@kalzit_degree <= 0")
+                .replace("version 2.", "version 1.");
             assert_eq!(state_of(name, "social", Some(&v1), true), St::Older, "{name}");
             let other = v1.replace("FOR GRAPH social ", "FOR GRAPH other ");
             assert_eq!(state_of(name, "other", Some(&other), true), St::Older, "{name}");

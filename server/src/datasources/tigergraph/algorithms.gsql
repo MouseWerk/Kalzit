@@ -49,7 +49,7 @@ CREATE QUERY kalzit_pagerank(SET<VERTEX> nodes, SET<STRING> edge_types, STRING d
     kalzit_round = kalzit_round + 1;
     @@kalzit_dangling = 0;
     @@kalzit_change = 0;
-    kalzit_seen = SELECT v FROM kalzit_all:v WHERE v.@kalzit_degree <= 0
+    kalzit_seen = SELECT v FROM kalzit_all:v WHERE v.@kalzit_degree < 0.5
         POST-ACCUM @@kalzit_dangling += v.@kalzit_value;
     kalzit_seen = SELECT s FROM kalzit_all:s -(edge_types:e)- :t
         WHERE t.@kalzit_in AND (e.isDirected() OR getvid(s) <= getvid(t))

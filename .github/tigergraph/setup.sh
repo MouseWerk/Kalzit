@@ -106,15 +106,15 @@ done
 echo "== install access: creating queries and reading data (docs/guide/data-sources.md)"
 # Not fatal: when TigerGraph takes none of these, the install test says so and the others run.
 # 4.x object-based privileges: CREATE on the graph's queries (the creator owns its queries, so it
-# may install and drop them) and READ on the graph's vertex and edge types, which 4.x asks for to
-# create a query that reads the graph (owner decision D16). Enterprise: on a role holding only
+# may install and drop them) and READ on all of the graph's data (READ_DATA), which 4.x asks for
+# to create a query that reads vertices of any type (owner decision D16); READ on single vertex
+# and edge types is not enough for Kalzit's queries, whose vertex sets are untyped. Enterprise: on a role holding only
 # these. The Community Edition has no own roles ("Create role is disabled in community
 # edition"); there they go to the user itself.
 create_user kalzit_einbau einbau-Passwort1 || echo "creating kalzit_einbau failed" >&2
 grant_query_privileges() {
   gsql "GRANT CREATE ON ALL QUERIES IN GRAPH social TO $1" || echo "GRANT CREATE to $1 failed" >&2
-  gsql "GRANT READ ON VERTEX Person, Ort IN GRAPH social TO $1" || echo "GRANT READ on vertices to $1 failed" >&2
-  gsql "GRANT READ ON EDGE Friend, Lebt IN GRAPH social TO $1" || echo "GRANT READ on edges to $1 failed" >&2
+  gsql "GRANT READ ON ALL DATA IN GRAPH social TO $1" || echo "GRANT READ to $1 failed" >&2
 }
 if gsql "CREATE ROLE kalzit_installer"; then
   grant_query_privileges kalzit_installer

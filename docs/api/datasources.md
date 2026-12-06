@@ -1879,18 +1879,19 @@ default: the switch `installAlgorithms` and `installUser` (settings, admin level
 the secret `installPassword` (in Kalzit's encrypted secret store; setting it needs the admin level
 too, `datasource.target_change_forbidden`). The install access must be another user than the query
 access (`settings.install_user_same`) and may hold exactly the privileges installing needs:
-`READ_SCHEMA` (compiling), `READ_QUERY` (the checksums), `CREATE_QUERY`, `DROP_QUERY` and
-`INSTALL_QUERY` (TigerGraph 4.x). It never runs a query, so `EXECUTE_QUERY` is refused, as is any
-data privilege, and since Kalzit replaces a query by dropping and creating it, `UPDATE_QUERY` is
-not needed. Kalzit reads its user record (`GET /gsql/v1/users/{installUser}`) before every use
+`READ_SCHEMA` (compiling), `READ_QUERY` (the checksums), `CREATE_QUERY`, `DROP_QUERY`,
+`INSTALL_QUERY` and `READ_DATA` (TigerGraph 4.x asks for it to create a query that reads the
+graph). It never runs a query, so `EXECUTE_QUERY` is refused, as is every privilege that writes
+data or the schema, and since Kalzit replaces a query by dropping and creating it, `UPDATE_QUERY`
+is not needed. Kalzit reads its user record (`GET /gsql/v1/users/{installUser}`) before every use
 (again after a minute; always afresh before an install, update or removal) and fails closed: it
 refuses superuser (also when the record does not say), the built-in roles `superuser`,
 `globaldesigner`, `admin`, `globaladmin`, `designer` and `architect`, and any privilege beyond the
-five, wherever it stands under `privileges` (`tigergraph.install_user_too_much`), and an
+six, wherever it stands under `privileges` (`tigergraph.install_user_too_much`), and an
 unreadable record or one whose privileges lack `CREATE_QUERY`
 (`tigergraph.install_user_unverifiable`). On TigerGraph 4.x the user who creates a query owns it
-and may read, install and drop it, so `CREATE_QUERY` on the graph is all it needs; 4.2.5 lists
-only that. It is used for nothing else than installing, updating and
+and may read, install and drop it, so `CREATE_QUERY` and `READ_DATA` on the graph are all it
+needs (`READ_DATA` is allowed, not required). It is used for nothing else than installing, updating and
 removing Kalzit's queries and reading their texts; the query access stays a reader, never
 installs, and runs them.
 
@@ -3132,7 +3133,7 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `tigergraph.install_unsupported` | | Kalzit installs its algorithm queries on TigerGraph 4.x only |
 | `tigergraph.install_credential_missing` | | the source has no install access: the switch `installAlgorithms` is off, or `installUser` or `installPassword` is missing |
 | `tigergraph.install_user_unverifiable` | | the install access's privileges cannot be read or lack `CREATE_QUERY`; it is not used |
-| `tigergraph.install_user_too_much` | `privileges` | the install access holds more than `READ_SCHEMA`, `READ_QUERY`, `CREATE_QUERY`, `DROP_QUERY` and `INSTALL_QUERY`, a broad built-in role or superuser; it is not used |
+| `tigergraph.install_user_too_much` | `privileges` | the install access holds more than `READ_SCHEMA`, `READ_QUERY`, `CREATE_QUERY`, `DROP_QUERY`, `INSTALL_QUERY` and `READ_DATA`, a broad built-in role or superuser; it is not used |
 | `tigergraph.install_busy` | | another install or removal of the source's algorithm queries is running; nothing ran, try again when it is done |
 | `tigergraph.install_changed_query` | `name` | a query Kalzit installed was changed in the database; an install replaces it only with `replaceChanged` |
 | `tigergraph.install_script_changed` | | the confirmed checksum is not the one of the GSQL Kalzit would run now; nothing ran; read the status again and confirm that |

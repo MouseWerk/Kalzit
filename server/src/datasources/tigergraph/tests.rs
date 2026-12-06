@@ -1316,7 +1316,10 @@ fn the_install_access_fails_closed() {
     // TigerGraph 4.x asks for READ_DATA to create a query that reads the graph (D16): allowed,
     // never needed on its own, and running queries or writing data still is refused.
     assert_eq!(install_problem(&user(json!(["CREATE_QUERY", "READ_DATA"]), json!([]), json!(false)), "i"), None);
-    assert_eq!(reason(user(json!(["READ_DATA"]), json!([]), json!(false))).unwrap().0, "tigergraph.install_user_unverifiable");
+    assert_eq!(
+        reason(user(json!(["READ_DATA"]), json!([]), json!(false))).unwrap().0,
+        "tigergraph.install_user_unverifiable"
+    );
     let much = reason(user(
         json!(["CREATE_QUERY", "INSTALL_QUERY", "EXECUTE_QUERY", "READ_DATA", "UPDATE_DATA"]),
         json!(["r"]),

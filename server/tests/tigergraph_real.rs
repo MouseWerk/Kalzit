@@ -508,8 +508,7 @@ async fn install_access_installs_and_runs_algorithm_queries() {
         "query": { "gsql": "INTERPRET QUERY () FOR GRAPH social { SetAccum<EDGE> @@e; S = {Person.*}; \
                     R = SELECT t FROM S:s -(Friend:e)- Person:t ACCUM @@e += e; PRINT S; PRINT @@e; }" },
         "steps": [{ "id": "s", "frame": "A", "type": "centrality", "measure": "pageRank" }] });
-    let body =
-        json!({ "queries": [item.clone()], "timeRange": { "from": 1_700_000_000_000_i64, "to": 1_800_000_000_000_i64 } });
+    let body = json!({ "queries": [item.clone()], "timeRange": { "from": 1_700_000_000_000_i64, "to": 1_800_000_000_000_i64 } });
     let (_, pagerank) = t.send(Method::POST, "/query", Some(body)).await;
     eprintln!("pageRank: {pagerank}");
     // The other installed queries run in the database too: one step each.
