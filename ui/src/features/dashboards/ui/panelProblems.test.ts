@@ -137,6 +137,34 @@ describe("queryProblem", () => {
     expect(`${other.plain}${other.detail}`).not.toContain("db:5432");
     expect(queryProblem(en, "A", PARSE, hidden).detail).toBe("");
   });
+
+  it("says the query failed and points at the request id when the server withheld the reason", () => {
+    // The shape the server sends to someone without rights on the source: the code, its neutral
+    // message, no reason or params, and a request id (docs/api/datasources.md, panel query).
+    const withheld = {
+      code: "query_rejected",
+      message: "the query failed",
+      requestId: "7f3a-22c1",
+    };
+    for (const view of [{ sourceText: false }, { sourceText: true }]) {
+      const problem = queryProblem(en, "A", withheld, view);
+      expect(problem.withheld).toBe(true);
+      expect(problem.plain).toBe(
+        "The query failed. An administrator can look it up with the request ID.",
+      );
+      expect(problem.detail).toBe("Request ID: 7f3a-22c1");
+    }
+    expect(queryProblem(de, "A", withheld).plain).toBe(
+      "Die Abfrage ist fehlgeschlagen. Eine Administratorin oder ein Administrator kann sie mit der Anfrage-ID nachschlagen.",
+    );
+    // Without a request id there is nothing to look up: the kind's own sentence stays.
+    const noId = queryProblem(en, "A", { code: "query_rejected" }, { sourceText: false });
+    expect(noId.plain).toBe("Kalzit did not run this query. The technical details say why.");
+    // Kalzit's own refusal with its reason keeps its sentence and its details.
+    const own = queryProblem(en, "A", { ...PARSE, requestId: "7f3a-22c1" });
+    expect(own.withheld).toBeUndefined();
+    expect(own.plain).toMatch(/^Kalzit could not read the query\./);
+  });
 });
 
 describe("requestProblem", () => {

@@ -582,4 +582,7 @@ Was die Sätze bedeuten und was meist hilft:
 | Das Ergebnis ist größer, als der Server erlaubt | Grenz die Abfrage oder den Zeitraum ein. |
 
 Wer eine Datenquelle nicht lesen darf, sieht, dass die Abfrage fehlgeschlagen ist, aber nicht den
-Text der Quelle. Öffentliche Links und Snapshots zeigen nie Fehlertexte.
+Text der Quelle: Das Panel sagt „Die Abfrage ist fehlgeschlagen. Eine Administratorin oder ein
+Administrator kann sie mit der Anfrage-ID nachschlagen.“, und die technischen Einzelheiten
+enthalten nur diese Anfrage-ID. Unter ihr steht die Ursache im Server-Log.
+Öffentliche Links und Snapshots zeigen nie Fehlertexte.

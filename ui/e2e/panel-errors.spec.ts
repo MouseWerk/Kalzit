@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { Api, SQL, unique } from "./support/api";
-import { t } from "./support/i18n";
+import { pattern, t } from "./support/i18n";
 import { expect, signInOwner, test, type World } from "./support/test";
 
 // A dashboard panel whose query fails, as the board draws it (docs/design/blueprint/Panels.dc.html,
@@ -184,11 +184,20 @@ test("a viewer without rights on the source sees no source text in the details",
   const page = await pageAs(viewer.email, viewer.password);
   await page.goto(`/dashboards/${dashboardId}`);
   const broken = page.getByRole("article", { name: BROKEN, exact: true });
-  await expect(broken.getByText(t("dashboards.panelError.kind.unreadable"))).toBeVisible();
+  // The server withholds the source's words, its reason included (docs/api/datasources.md, panel
+  // query): the viewer gets the code, a neutral message and a request id, so the panel says that
+  // the query failed and that an administrator can look it up, not the parse-error sentence.
+  await expect(broken.getByText(t("dashboards.panelError.withheld"))).toBeVisible();
+  await expect(broken.getByText(t("dashboards.panelError.kind.unreadable"))).toHaveCount(0);
+  await expect(broken.getByText(t("dashboards.panelError.kind.rejected"))).toHaveCount(0);
+  await expect(broken).not.toContainText("sql parser error");
   await markerOf(page, BROKEN).click();
   const details = detailsOf(page, BROKEN);
-  await expect(details.getByText(t("dashboards.panelError.kind.unreadable"))).toBeVisible();
-  // Folded or not (only a request id would be left there), the source's words are not in it.
+  await expect(details.getByText(t("dashboards.panelError.withheld"))).toBeVisible();
+  // The technical details hold only the request id the administrator looks up, without the
+  // source's words.
+  await details.getByText(t("dashboards.panelError.details"), { exact: true }).click();
+  await expect(details.locator("pre")).toContainText(pattern("errors.requestId"));
   await expect(details).not.toContainText("sql parser error");
   await expect(details).not.toContainText("sql.parse_error");
   await expect(details.getByRole("button", { name: t("dashboards.panelError.copy") })).toHaveCount(

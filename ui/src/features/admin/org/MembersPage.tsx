@@ -8,7 +8,6 @@ import { trimWhitespace } from "../../../auth/validation";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
 import { CutText } from "../../../components/CutText";
-import { Field } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
 import { LazyPiece, pieceSource } from "../../../components/LazyPiece";
 import { Notice as KitNotice } from "../../../components/Notice";
@@ -125,6 +124,7 @@ export function MembersPage() {
   const [resetting, setResetting] = useState<Member | null>(null);
   // "Mit Entfernten": also those removed by hand while groups still lead them in.
   const [withRemoved, setWithRemoved] = useState(false);
+  const headingId = useId();
   const removedList = useQuery({
     queryKey: [...adminKeys.members(orgId), "removed"],
     queryFn: () => listRemovedMembers(orgId),
@@ -246,23 +246,27 @@ export function MembersPage() {
       <Notice notice={notice.notice} onDismiss={notice.clear} />
       {access.isServerAdmin ? <LazyPiece source={REQUESTS} props={{ orgId }} /> : null}
       {canInvite ? <PendingInvitations orgId={orgId} onLinks={setLinks} /> : null}
-      {canWrite ? (
-        <div className="admin-filters">
-          <Field label={t("admin.members.show")}>
-            <Select
-              value={withRemoved ? "removed" : "members"}
-              onChange={(next) => setWithRemoved(next === "removed")}
-            >
-              <option value="members">{t("admin.members.showMembers")}</option>
-              <option value="removed">{t("admin.members.showRemoved")}</option>
-            </Select>
-          </Field>
-        </div>
-      ) : null}
       {list.items === undefined ? (
         <LoadState error={list.query.error} onRetry={() => void list.query.refetch()} />
       ) : (
-        <div className="admin-table-card admin-members-card">
+        <section className="admin-table-card admin-members-card" aria-labelledby={headingId}>
+          {/* The list's filter sits in its own title line (board Access084, frame 13), never as a
+              bare row of its own under the page's title. */}
+          <div className="admin-table-card__head">
+            <h3 id={headingId} className="admin-table-card__title">
+              {t("admin.members.title")}
+            </h3>
+            {canWrite ? (
+              <Select
+                aria-label={t("admin.members.show")}
+                value={withRemoved ? "removed" : "members"}
+                onChange={(next) => setWithRemoved(next === "removed")}
+              >
+                <option value="members">{t("admin.members.showMembers")}</option>
+                <option value="removed">{t("admin.members.showRemoved")}</option>
+              </Select>
+            ) : null}
+          </div>
           <table className="admin-table admin-members" aria-label={t("admin.members.title")}>
             <thead>
               <tr>
@@ -478,7 +482,7 @@ export function MembersPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </section>
       )}
       {withRemoved && removedList.data?.length === 0 ? (
         <p className="admin-empty">{t("admin.members.noneRemoved")}</p>
