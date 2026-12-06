@@ -60,7 +60,15 @@ export function PendingRegistrations({ orgId }: { orgId: string }) {
       notice.show({ message: t("serverAdmin.requests.approved", { name: request.name }) });
     },
     onError: (error) => {
-      notice.showError(failure(error));
+      // The organization's own rules, checked again at approval (RG-30), name the organization.
+      const reason = errorReason(error)?.reason;
+      notice.showError(
+        reason === "signup.password_sign_in_off"
+          ? t("serverAdmin.requests.orgPasswordOff")
+          : reason === "signup.domain_not_allowed"
+            ? t("serverAdmin.requests.orgDomainNotAllowed")
+            : failure(error),
+      );
       void refresh();
     },
   });

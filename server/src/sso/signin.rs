@@ -431,7 +431,7 @@ pub async fn apply(
 ) -> ApiResult<BTreeSet<String>> {
     let effective;
     let outcome = if outcome.refused {
-        effective = Outcome { refused: true, orgs: Vec::new() };
+        effective = Outcome::revoke();
         &effective
     } else {
         outcome
@@ -452,7 +452,12 @@ pub async fn apply(
             summary,
             at_ms: now,
         };
-        crate::audit::record(conn, &event).await?;
+        crate::audit::record(&mut *conn, &event).await?;
+        // And in the log of each organization it touched (RG-31).
+        let cause = if by.is_some() { "issuer_changed" } else { "sso_mapping" };
+        let address = Some(info.client_ip.to_string());
+        mapping::record_in_orgs(conn, Some(by.unwrap_or(user_id)), address, user_id, provider.1, cause, &changes, now)
+            .await?;
     }
     Ok(touched)
 }

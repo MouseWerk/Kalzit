@@ -763,6 +763,9 @@ pub struct ScimStatus {
     /// The base URL to enter in the directory.
     endpoint: String,
     token: Option<ApiToken>,
+    /// When the token's creator was found to no longer hold the admin permissions here, and the
+    /// admins and owners were told (RG-34); the token keeps working.
+    creator_lost_admin_at: Option<i64>,
     stats: ScimStats,
 }
 
@@ -854,10 +857,22 @@ async fn load_scim_status(
             status: summary["status"].as_i64(),
         }
     });
+    let token = current_scim(db, org_id).await?;
+    let creator_lost_admin_at = match &token {
+        Some(token) => {
+            let (at,): (Option<i64>,) = sqlx::query_as("SELECT creator_warned_at FROM api_tokens WHERE id = $1")
+                .bind(&token.id)
+                .fetch_one(db)
+                .await?;
+            at
+        }
+        None => None,
+    };
     Ok(ScimStatus {
         enabled: crate::scim::enabled(db, org_id).await?,
         endpoint: crate::scim::base_url(state, info, org_id),
-        token: current_scim(db, org_id).await?,
+        token,
+        creator_lost_admin_at,
         stats: ScimStats { since, created, deactivated, linked, groups, mapped_groups, last_error },
     })
 }
@@ -909,6 +924,83 @@ async fn set_scim(
     }
     crate::db::commit(tx).await?;
     Ok(Json(load_scim_status(&state, &info, &ctx.org_id, None).await?))
+}
+
+/// Runs [`check_scim_creators`] in the background, after a change of rights has been committed.
+pub fn spawn_scim_creator_check(state: &AppState, org_id: Option<String>) {
+    let background = state.clone();
+    tokio::spawn(async move {
+        if let Err(e) = check_scim_creators(&background, org_id.as_deref()).await {
+            tracing::warn!("the creators of SCIM tokens were not checked: {}", e.message);
+        }
+    });
+}
+
+/// After a change of rights in `org_id` (every organization when `None`): a SCIM token whose
+/// creator no longer holds the admin permissions there is reported to the organization's admins and
+/// owners, once per token (RG-34, D8). The token keeps working; it is theirs to keep or replace.
+pub async fn check_scim_creators(state: &AppState, org_id: Option<&str>) -> ApiResult<()> {
+    let tokens: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT t.id, t.org_id, t.created_by FROM api_tokens t WHERE t.kind = 'scim' AND t.revoked_at IS NULL \
+         AND t.creator_warned_at IS NULL AND t.created_by IS NOT NULL AND (CAST($1 AS TEXT) IS NULL OR t.org_id = $1)",
+    )
+    .bind(org_id)
+    .fetch_all(&state.db)
+    .await?;
+    let admin = BuiltinRole::Admin.permissions();
+    for (token_id, org, creator) in tokens {
+        // A locked creator holds nothing any more; a server admin holds everything.
+        let account: Option<(i64, i64)> = sqlx::query_as("SELECT is_server_admin, disabled FROM users WHERE id = $1")
+            .bind(&creator)
+            .fetch_optional(&state.db)
+            .await?;
+        let locked = account.is_none_or(|(_, disabled)| disabled != 0);
+        if account.is_some_and(|(server_admin, _)| server_admin != 0) && !locked {
+            continue;
+        }
+        let role: Option<(String,)> = sqlx::query_as("SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2")
+            .bind(&org)
+            .bind(&creator)
+            .fetch_optional(&state.db)
+            .await?;
+        let holds = match role {
+            Some(_) if locked => false,
+            Some((role,)) => {
+                let held = crate::authz::effective_permissions(&state.db, &creator, &org, &role).await?;
+                admin.is_subset(&held)
+            }
+            None => false,
+        };
+        if holds {
+            continue;
+        }
+        let now = state.clock.now_ms();
+        let mut tx = crate::db::begin(&state.db).await?;
+        let marked =
+            sqlx::query("UPDATE api_tokens SET creator_warned_at = $1 WHERE id = $2 AND creator_warned_at IS NULL")
+                .bind(now)
+                .bind(&token_id)
+                .execute(&mut *tx)
+                .await?
+                .rows_affected();
+        if marked == 0 {
+            continue;
+        }
+        let event = crate::audit::AuditEvent {
+            org_id: Some(&org),
+            actor_user_id: None,
+            actor_address: None,
+            action: "scim.token_creator_lost_admin",
+            resource_type: Some("api_token"),
+            resource_id: Some(&token_id),
+            summary: json!({ "tokenId": token_id, "creatorId": creator }),
+            at_ms: now,
+        };
+        crate::audit::record(&mut tx, &event).await?;
+        crate::db::commit(tx).await?;
+        crate::mail::notify_scim_creator_lost_admin(state, &org, &creator);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

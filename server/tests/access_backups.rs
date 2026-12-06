@@ -945,3 +945,94 @@ async fn an_s3_target_is_tested_before_it_is_saved_and_keeps_its_secret() {
     task.abort();
     app.finish().await;
 }
+
+/// Starts and confirms a registration for `email`; answers the reply of the confirmation.
+async fn registered(app: &TestApp, email: &str, peer: &str) -> Reply {
+    assert_eq!(start(app, email, peer).await.status, StatusCode::ACCEPTED);
+    let token = app.mails().await.into_iter().rev().find(|m| m.to == email).expect("a link").token("register");
+    let body = json!({ "token": token, "name": "Nora Becker", "password": PASSWORD });
+    app.send(Method::POST, "/api/auth/registration/confirm", Some(body), &[]).await
+}
+
+/// Approves the registration `id`, into `org` or the default organization.
+async fn approve(app: &TestApp, id: &str, org: Option<&str>) -> Reply {
+    let body = match org {
+        Some(org) => json!({ "orgId": org }),
+        None => json!({}),
+    };
+    app.admin(Method::POST, &format!("/api/admin/registrations/{id}/approve"), Some(body)).await
+}
+
+/// The `member.added` entries in `org`'s own log, as summaries.
+async fn joins_in(app: &TestApp, org: &str) -> Vec<Value> {
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT summary FROM audit_events WHERE org_id = $1 AND action = 'member.added' ORDER BY created_at, id",
+    )
+    .bind(org)
+    .fetch_all(&app.state.db)
+    .await
+    .unwrap();
+    rows.into_iter().map(|(s,)| serde_json::from_str(&s).unwrap()).collect()
+}
+
+/// Approving checks the chosen organization's rules again, as starting does (RG-30), and a
+/// registration's membership is in the organization's own log (RG-31).
+#[tokio::test]
+async fn approving_checks_the_organization_again_and_logs_the_join() {
+    let app = test_app(true).await;
+    open_registration(&app, true).await;
+    let r = registered(&app, "nora@example.de", "127.0.0.1:1").await;
+    assert_eq!(r.body["status"], "pending", "{}", r.body);
+    let list = app.admin(Method::GET, "/api/admin/registrations?status=pending", None).await;
+    let id = list.body["items"][0]["id"].as_str().unwrap().to_string();
+
+    // Another organization that allows no password sign-in.
+    let me = app.admin(Method::GET, "/api/me", None).await;
+    let owner_id = me.body["id"].as_str().unwrap().to_string();
+    let r =
+        app.admin(Method::POST, "/api/admin/orgs", Some(json!({ "name": "Nur SSO", "ownerUserId": owner_id }))).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let sso_only = r.body["id"].as_str().unwrap().to_string();
+    sqlx::query(
+        "INSERT INTO org_settings (org_id, key, value, version, updated_by, updated_at)          VALUES ($1, 'signin.local_password', '\"off\"', 1, NULL, 0)",
+    )
+    .bind(&sso_only)
+    .execute(&app.state.db)
+    .await
+    .unwrap();
+    kalzit::settings::cache(&app.state).invalidate(Some(&sso_only));
+    let r = approve(&app, &id, Some(&sso_only)).await;
+    assert_eq!(
+        (r.status, r.reason(), r.body["error"]["field"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "signup.password_sign_in_off", Some("orgId")),
+        "{}",
+        r.body
+    );
+
+    // The domain was allowed at the start and is not any more.
+    app.set("registration.allowed_domains", json!(["example.com"])).await;
+    let r = approve(&app, &id, None).await;
+    assert_eq!(
+        (r.status, r.reason(), r.body["error"]["field"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "signup.domain_not_allowed", Some("orgId")),
+        "{}",
+        r.body
+    );
+    assert!(joins_in(&app, &app.org).await.iter().all(|j| j["cause"] != "registration"));
+
+    app.set("registration.allowed_domains", json!(["example.de"])).await;
+    let r = approve(&app, &id, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let joins = joins_in(&app, &app.org).await;
+    let join = joins.iter().find(|j| j["cause"] == "registration").expect("the join in the organization's log");
+    assert_eq!((&join["role"], &join["approvedBy"]), (&json!("viewer"), &json!(owner_id)), "{join}");
+
+    // Without approval, the confirmation makes the member, in the log the same way.
+    app.set("registration.require_approval", json!(false)).await;
+    let r = registered(&app, "ole@example.de", "127.0.0.1:2").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let joins = joins_in(&app, &app.org).await;
+    assert_eq!(joins.iter().filter(|j| j["cause"] == "registration").count(), 2, "{joins:?}");
+    assert!(joins.iter().any(|j| j["cause"] == "registration" && j["approvedBy"].is_null()));
+    app.finish().await;
+}

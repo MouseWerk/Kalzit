@@ -1189,6 +1189,7 @@
   "datasources.reason.sso.org_unknown": "This organization does not exist.",
   "datasources.reason.sso.team_unknown": "This team does not exist in the organization.",
   "datasources.reason.sso.role_managed": "An “IdP decides” group mapping sets this role. Change it at the provider or in Settings > Sign-in.",
+  "datasources.reason.sso.team_managed": "An “IdP decides” group mapping keeps this person in the team. Change it at the provider or in Settings > Sign-in.",
   "datasources.reason.sso.password_sign_in_off": "Password sign-in is turned off for your account. Sign in through a provider.",
   "datasources.reason.sso.local_off_blocked": "Password sign-in cannot be turned off yet: a check is not met.",
   "datasources.reason.sso.break_glass_invalid": "The break-glass admin must be an active server admin with a password.",
@@ -1627,5 +1628,8 @@
   "datasources.reason.algorithm.subgraph_differs": "Computed on the server: the database has other edges between these nodes than the result.",
   "datasources.reason.tigergraph.install_changed_query": "{name} was changed in the database since Kalzit installed it. Confirm replacing it to install.",
   "datasources.reason.tigergraph.install_busy": "Kalzit is already installing or removing the algorithm queries of this data source. Try again when it is done.",
-  "datasources.reason.algorithm.busy": "Computed on the server: Kalzit is installing or removing the database’s algorithm queries right now."
+  "datasources.reason.algorithm.busy": "Computed on the server: Kalzit is installing or removing the database’s algorithm queries right now.",
+  "datasources.reason.mail.invite_outgrown": "The invitation is no longer valid because its role allows more now. Ask to be invited again.",
+  "datasources.reason.sso.team_provider_not_allowed": "This provider is not allowed for team groups in this organization.",
+  "datasources.reason.sso.team_group_linked": "This group is already linked to the team."
 }

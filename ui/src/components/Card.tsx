@@ -27,6 +27,11 @@ export function CardBody({ children }: { children?: ReactNode }) {
   return <div className="card__body">{children}</div>;
 }
 
+/** Cards side by side where there is room (at least 24rem each), stacked below that. */
+export function CardGrid({ children }: { children?: ReactNode }) {
+  return <div className="card-grid">{children}</div>;
+}
+
 /**
  * A raised, framed box for a group of settings, rows or facts. With a title, or named with
  * `aria-labelledby` or `aria-label`, it is a `section`; otherwise a plain `div`.

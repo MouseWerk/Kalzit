@@ -149,6 +149,8 @@ async fn enforce(
                 // Here, and written for the other servers on the same database before the
                 // answer goes out (`cluster`).
                 cache.rights_changed_here(org_id.as_deref());
+                // A SCIM token whose creator lost the admin permissions is reported (RG-34).
+                super::service_accounts::spawn_scim_creator_check(&state, org_id.clone());
                 state.cluster.announce(&state.db, crate::cluster::Change::Rights(org_id)).await;
             }
             res

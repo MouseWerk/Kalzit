@@ -200,6 +200,8 @@ mod tests {
         "sharing.snapshot_bytes_per_org",
         "sharing.snapshot_max_bytes",
         "sharing.snapshots_per_org",
+        // The audit action for a SCIM token whose creator lost the admin permissions (RG-34).
+        "scim.token_creator_lost_admin",
         // Audit actions of provisioning.
         "provisioning.applied",
         "provisioning.unlocked",

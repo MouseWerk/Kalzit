@@ -554,10 +554,43 @@ async fn ldap_sign_in_sync_and_threshold() {
         .execute(&app.state.db)
         .await
         .unwrap();
+    // Ben created the SCIM token of an organization no group mapping leads into (RG-34, SSO-11).
+    let (ben_id,): (String,) =
+        sqlx::query_as("SELECT id FROM users WHERE email = 'ben@kalzit.test'").fetch_one(&app.state.db).await.unwrap();
+    sqlx::query("INSERT INTO orgs (id, name, created_at) VALUES ('o-ben', 'Bens Werk', 0)")
+        .execute(&app.state.db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO org_members (org_id, user_id, role, created_at) VALUES ('o-ben', $1, 'admin', 0)")
+        .bind(&ben_id)
+        .execute(&app.state.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO api_tokens (id, org_id, kind, name, prefix, token_hash, allowed_ips, expires_at, created_by,          created_at) VALUES ('t-ben', 'o-ben', 'scim', 'SCIM', 'kz_scim', 'h-ben', '', 0, $1, 0)",
+    )
+    .bind(&ben_id)
+    .execute(&app.state.db)
+    .await
+    .unwrap();
     let r = app.post(&apply, json!({}), &admin).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!((r.body["status"].as_str(), r.body["deactivated"].as_i64()), (Some("done"), Some(2)), "{}", r.body);
     assert!(app.disabled("ben@kalzit.test").await);
+    // The deactivation is a change of rights in Ben's organizations: the token is reported.
+    let mut warned = false;
+    for _ in 0..200 {
+        let (at,): (Option<i64>,) = sqlx::query_as("SELECT creator_warned_at FROM api_tokens WHERE id = 't-ben'")
+            .fetch_one(&app.state.db)
+            .await
+            .unwrap();
+        if at.is_some() {
+            warned = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(warned, "the SCIM token of a creator the sync disabled is reported");
     assert_eq!(app.get("/api/me", &ben_session).await.status, StatusCode::UNAUTHORIZED, "the sync ends the sessions");
     let r = app.post(&apply, json!({}), &admin).await;
     assert_eq!(r.reason(), "ldap.sync_not_halted");

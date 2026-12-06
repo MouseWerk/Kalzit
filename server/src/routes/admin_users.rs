@@ -7,7 +7,10 @@ use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::support::{Actor, PageQuery, Paging, QueryParams, audit, conflict, is_unique_violation};
+use super::support::{
+    Actor, PageQuery, Paging, QueryParams, audit, conflict, decode_cursor, encode_cursor, is_unique_violation,
+    page_limit,
+};
 use super::table::{RouteDef, route};
 use crate::app::AppState;
 use crate::auth::{SessionUser, password, session};
@@ -139,14 +142,26 @@ where
         .ok_or_else(ApiError::not_found)
 }
 
-/// `?q=&filter=&limit=&cursor=`: a search in names and addresses, and one filter.
+/// `?q=&filter=&source=&sort=&limit=&cursor=`: a search in names and addresses, one filter, the
+/// sign-in source (`local`, or a provider's id) and the order.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ListQuery {
     q: Option<String>,
     filter: Option<ListFilter>,
+    source: Option<String>,
+    sort: Option<ListSort>,
     limit: Option<u32>,
     cursor: Option<String>,
+}
+
+/// The order of the account list: newest first (default), by name, or most recently active first.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum ListSort {
+    Created,
+    Name,
+    LastActive,
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
@@ -166,39 +181,92 @@ async fn list(
     State(state): State<AppState>,
     QueryParams(q): QueryParams<ListQuery>,
 ) -> ApiResult<Json<Page<AdminUser>>> {
-    let paging = Paging::new(q.limit, q.cursor.as_deref())?;
+    let sort = q.sort.unwrap_or(ListSort::Created);
+    // Newest first pages by creation; the other orders page by position (`cursor` an offset).
+    let paging = if sort == ListSort::Created { Some(Paging::new(q.limit, q.cursor.as_deref())?) } else { None };
+    let offset: i64 = if paging.is_none() { decode_cursor(q.cursor.as_deref())?.unwrap_or(0).max(0) } else { 0 };
+    let limit = i64::from(page_limit(q.limit)?);
     let pattern =
         q.q.as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(|s| super::dashboards::like_contains(&s.to_lowercase()));
-    // One constant condition per filter, so nothing from the request reaches the SQL text.
+    // One constant condition per filter and order, so nothing from the request reaches the SQL
+    // text; the parameters after `$4` are numbered as they are used.
+    let mut next = 5;
+    let mut placeholder = || {
+        let p = format!("${next}");
+        next += 1;
+        p
+    };
     let filter = match q.filter {
-        None => "",
-        Some(ListFilter::ServerAdmins) => " AND is_server_admin = 1",
-        Some(ListFilter::Locked) => " AND disabled = 1",
-        Some(ListFilter::NoOrg) => " AND NOT EXISTS (SELECT 1 FROM org_members m WHERE m.user_id = users.id)",
-        Some(ListFilter::Inactive) => {
-            " AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = users.id AND s.last_seen_at > $5)"
+        None => String::new(),
+        Some(ListFilter::ServerAdmins) => " AND is_server_admin = 1".into(),
+        Some(ListFilter::Locked) => " AND disabled = 1".into(),
+        Some(ListFilter::NoOrg) => " AND NOT EXISTS (SELECT 1 FROM org_members m WHERE m.user_id = users.id)".into(),
+        Some(ListFilter::Inactive) => format!(
+            " AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = users.id AND s.last_seen_at > {})",
+            placeholder()
+        ),
+    };
+    let source = q.source.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let source_filter = match source {
+        None => String::new(),
+        // Password accounts: no provider or directory links them.
+        Some("local") => " AND NOT EXISTS (SELECT 1 FROM sso_identities i WHERE i.user_id = users.id)".into(),
+        Some(_) => format!(
+            " AND EXISTS (SELECT 1 FROM sso_identities i WHERE i.user_id = users.id AND i.provider_id = {})",
+            placeholder()
+        ),
+    };
+    // `$1` and `$2` page newest first; the other orders keep them in the text so every bound
+    // parameter is used.
+    let page_clause = match sort {
+        ListSort::Created => "AND (created_at < $1 OR (created_at = $1 AND id < $2))",
+        _ => "AND CAST($1 AS BIGINT) IS NOT NULL AND CAST($2 AS TEXT) IS NOT NULL",
+    };
+    let order = match sort {
+        ListSort::Created => "created_at DESC, id DESC",
+        ListSort::Name => "LOWER(name), id",
+        ListSort::LastActive => {
+            "COALESCE((SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.user_id = users.id), 0) DESC, id DESC"
         }
     };
+    let offset_clause = if sort == ListSort::Created { String::new() } else { format!(" OFFSET {}", placeholder()) };
     let sql = format!(
-        "{USER_COLUMNS}{filter} AND (CAST($4 AS TEXT) IS NULL OR LOWER(name) LIKE $4 ESCAPE '\\' \
-         OR LOWER(email) LIKE $4 ESCAPE '\\') AND (created_at < $1 OR (created_at = $1 AND id < $2)) \
-         ORDER BY created_at DESC, id DESC LIMIT $3"
+        "{USER_COLUMNS}{filter}{source_filter} AND (CAST($4 AS TEXT) IS NULL OR LOWER(name) LIKE $4 ESCAPE '\\' \
+         OR LOWER(email) LIKE $4 ESCAPE '\\') {page_clause} ORDER BY {order} LIMIT $3{offset_clause}"
     );
+    let (before_time, before_id, fetch) = match &paging {
+        Some(p) => (p.before_time(), p.before_id().to_string(), p.fetch_limit()),
+        None => (0, String::new(), limit + 1),
+    };
     let mut query = sqlx::query_as::<_, AdminUser>(sqlx::AssertSqlSafe(sql))
-        .bind(paging.before_time())
-        .bind(paging.before_id().to_string())
-        .bind(paging.fetch_limit())
+        .bind(before_time)
+        .bind(before_id)
+        .bind(fetch)
         .bind(pattern);
     if q.filter == Some(ListFilter::Inactive) {
         query = query.bind(state.clock.now_ms() - INACTIVE_MS);
     }
+    if let Some(provider) = source.filter(|s| *s != "local") {
+        query = query.bind(provider.to_string());
+    }
+    if sort != ListSort::Created {
+        query = query.bind(offset);
+    }
     let mut rows = query.fetch_all(&state.db).await?;
     with_second_factor(&state, &mut rows).await?;
     with_orgs(&state.db, &mut rows).await?;
-    Ok(Json(paging.page(rows, |u| (u.created_at, u.id.as_str()))))
+    match paging {
+        Some(paging) => Ok(Json(paging.page(rows, |u| (u.created_at, u.id.as_str())))),
+        None => {
+            let more = rows.len() as i64 > limit;
+            rows.truncate(limit as usize);
+            let next_cursor = more.then(|| encode_cursor(&(offset + limit)));
+            Ok(Json(Page { items: rows, next_cursor }))
+        }
+    }
 }
 
 /// One account with its memberships.

@@ -1478,6 +1478,51 @@ pub fn added_to_org(lang: Lang, brand: &Brand, actor: &str, org: &str, role: &st
     .render(brand)
 }
 
+/// The organization's SCIM token was made by someone who no longer holds the admin permissions
+/// there (RG-34, D8). The token keeps working; the admins decide.
+pub fn scim_creator_lost_admin(lang: Lang, brand: &Brand, org: &str, creator: &str, link: Option<&str>) -> Content {
+    let heading = de_en(
+        lang,
+        format!("SCIM-Token von {org}: Ersteller ist kein Admin mehr"),
+        format!("SCIM token of {org}: its creator is no longer an admin"),
+    );
+    Mail {
+        lang,
+        subject: heading.clone(),
+        kind: de_en(lang, "Organisation", "Organization"),
+        heading,
+        paragraphs: vec![de_en(
+            lang,
+            format!(
+                "{creator} hat das SCIM-Token der Organisation {org} erstellt und hat dort keine Admin-Rechte mehr. Das \
+                 Token funktioniert weiter. Prüfe unter Verwaltung > Dienstkonten, ob es so bleiben soll, oder erstelle \
+                 ein neues."
+            ),
+            format!(
+                "{creator} created the SCIM token of the organization {org} and no longer has admin permissions there. \
+                 The token keeps working. Check under Administration > Service accounts whether it should stay, or \
+                 create a new one."
+            ),
+        )],
+        facts: vec![
+            (de_en(lang, "Organisation", "Organization"), org.to_string()),
+            (de_en(lang, "Erstellt von", "Created by"), creator.to_string()),
+        ],
+        button: link.map(|link| {
+            let product = &brand.product;
+            (de_en(lang, format!("{product} öffnen"), format!("Open {product}")), link.to_string())
+        }),
+        note: None,
+        why: de_en(
+            lang,
+            "Du bekommst diese Mail, weil du Admin oder Eigentümer dieser Organisation bist.",
+            "You get this mail because you are an admin or owner of this organization.",
+        ),
+        org: None,
+    }
+    .render(brand)
+}
+
 /// A built-in role as the recipient reads it; custom roles keep their name.
 pub fn role_label(lang: Lang, key: &str, name: &str) -> String {
     let label = match (lang, key) {
@@ -1558,6 +1603,10 @@ mod tests {
             let open = format!("{PUBLIC}/");
             out.push(("added", added_to_org(lang, brand, "Jonas <A>", "Müller & Söhne", "Ops <Team>", Some(&open))));
             out.push(("added-plain", added_to_org(lang, brand, "Jonas <A>", "Müller & Söhne", "Bearbeiter", None)));
+            out.push((
+                "scim-creator",
+                scim_creator_lost_admin(lang, brand, "Müller & Söhne", "Jonas <A>", Some(&open)),
+            ));
         }
         out
     }
