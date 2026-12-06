@@ -74,32 +74,42 @@ call() {
   echo "$body [HTTP $code]"
   [ "${code:0:1}" = 2 ] && ! grep -q '"error": *true' <<< "$body"
 }
+# Creates a user; 4.2.5 takes {"username", "password"}, older versions other forms.
+create_user() {
+  local name=$1 password=$2
+  call -u "$admin" -H 'Content-Type: application/json'        -d "{\"username\": \"$name\", \"password\": \"$password\"}" "$base/gsql/v1/users"     || call -u "$admin" -H 'Content-Type: application/json'          -d "{\"name\": \"$name\", \"password\": \"$password\"}" "$base/gsql/v1/users"     || call -u "$admin" -H 'Content-Type: application/json'          -d "[{\"name\": \"$name\", \"password\": \"$password\"}]" "$base/gsql/v1/users"     || call -u "$admin" -H 'Content-Type: text/plain'          --data-binary "CREATE USER $name WITH PASSWORD \"$password\"" "$base/gsql/v1/statements"
+}
+# Runs one GSQL statement. The statements endpoint answers HTTP 200 also when the statement
+# failed, so its text decides.
+gsql() {
+  local out
+  out=$(call -u "$admin" -H 'Content-Type: text/plain' --data-binary "$1" "$base/gsql/v1/statements") || {
+    echo "$out"
+    return 1
+  }
+  echo "$out"
+  ! grep -qiE 'fail|error|does not exist|Encountered|disabled|not supported' <<< "$out"
+}
 for u in kalzit_leser:leser-Passwort1:queryreader kalzit_schreiber:schreiber-Passwort1:querywriter; do
   IFS=: read -r name password role <<< "$u"
-  user="{\"name\": \"$name\", \"password\": \"$password\"}"
-  call -u "$admin" -H 'Content-Type: application/json' -d "$user" "$base/gsql/v1/users" \
-    || call -u "$admin" -H 'Content-Type: application/json' -d "[$user]" "$base/gsql/v1/users" \
-    || call -u "$admin" -H 'Content-Type: application/json' \
-         -d "{\"username\": \"$name\", \"password\": \"$password\"}" "$base/gsql/v1/users" \
-    || call -u "$admin" -H 'Content-Type: text/plain' \
-         --data-binary "CREATE USER $name WITH PASSWORD \"$password\"" "$base/gsql/v1/statements"
-  call -u "$admin" -H 'Content-Type: text/plain' \
-    --data-binary "GRANT ROLE $role ON GRAPH social TO $name" "$base/gsql/v1/statements"
+  create_user "$name" "$password"
+  gsql "GRANT ROLE $role ON GRAPH social TO $name"
 done
-echo "== install access: a role with only query privileges (docs/guide/data-sources.md)"
-# Not fatal: when TigerGraph takes another syntax, the install test says so and the others run.
-call -u "$admin" -H 'Content-Type: text/plain' --data-binary "CREATE ROLE kalzit_installer" \
-  "$base/gsql/v1/statements" || echo "CREATE ROLE failed" >&2
-call -u "$admin" -H 'Content-Type: text/plain' \
-  --data-binary "GRANT READ_SCHEMA, READ_QUERY, CREATE_QUERY, DROP_QUERY, INSTALL_QUERY ON GRAPH social TO kalzit_installer" \
-  "$base/gsql/v1/statements" || echo "GRANT of the query privileges failed" >&2
-user='{"name": "kalzit_einbau", "password": "einbau-Passwort1"}'
-call -u "$admin" -H 'Content-Type: application/json' -d "$user" "$base/gsql/v1/users" \
-  || call -u "$admin" -H 'Content-Type: application/json' -d "[$user]" "$base/gsql/v1/users" \
-  || echo "creating kalzit_einbau failed" >&2
-call -u "$admin" -H 'Content-Type: text/plain' \
-  --data-binary "GRANT ROLE kalzit_installer ON GRAPH social TO kalzit_einbau" "$base/gsql/v1/statements" \
-  || echo "GRANT ROLE kalzit_installer failed" >&2
-call -u "$admin" -H 'Content-Type: text/plain' --data-binary "SHOW PRIVILEGE ON ROLE kalzit_installer" \
-  "$base/gsql/v1/statements" || true
+echo "== install access: only query privileges (docs/guide/data-sources.md)"
+# Not fatal: when TigerGraph takes none of these, the install test says so and the others run.
+# Enterprise: a role holding only the query privileges. The Community Edition has no own roles
+# ("Create role is disabled in community edition"); there the privileges go to the user itself.
+create_user kalzit_einbau einbau-Passwort1 || echo "creating kalzit_einbau failed" >&2
+privileges="READ_SCHEMA, READ_QUERY, CREATE_QUERY, DROP_QUERY, INSTALL_QUERY"
+if gsql "CREATE ROLE kalzit_installer"; then
+  gsql "GRANT PRIVILEGE $privileges ON GRAPH social TO kalzit_installer"     || gsql "GRANT $privileges ON GRAPH social TO kalzit_installer"     || echo "GRANT of the query privileges to the role failed" >&2
+  gsql "GRANT ROLE kalzit_installer ON GRAPH social TO kalzit_einbau" || echo "GRANT ROLE kalzit_installer failed" >&2
+else
+  gsql "GRANT PRIVILEGE $privileges ON GRAPH social TO kalzit_einbau"     || gsql "GRANT $privileges ON GRAPH social TO kalzit_einbau"     || gsql "GRANT CREATE_QUERY ON GRAPH social TO kalzit_einbau"     || echo "GRANT of the query privileges to the user failed" >&2
+  gsql "GRANT DEFAULT READ_QUERY, DROP_QUERY, INSTALL_QUERY ON ALL QUERIES IN GRAPH social TO kalzit_einbau"     || echo "GRANT DEFAULT of the query privileges failed" >&2
+fi
+echo "== the install access as Kalzit reads it"
+call -u "$admin" "$base/gsql/v1/users/kalzit_einbau" || true
+call -u kalzit_einbau:einbau-Passwort1 "$base/gsql/v1/users/kalzit_einbau" || true
+gsql "SHOW PRIVILEGE ON USER kalzit_einbau" || true
 echo "== done"

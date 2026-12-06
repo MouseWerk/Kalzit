@@ -364,12 +364,40 @@ async fn restpp_query(
     )
 }
 
+/// Whether the body has an edge step like `-(A|B:e)-`, which TigerGraph 4.2.5 refuses (SEM-1701);
+/// it only takes the alternatives in parentheses, `-((A|B):e)-`.
+fn bare_disjunction_with_alias(body: &str) -> bool {
+    body.match_indices("-(").any(|(at, _)| {
+        let step = &body[at + 2..];
+        if step.starts_with('(') {
+            return false;
+        }
+        let end = step.find(")-").unwrap_or(step.len());
+        let step = &step[..end];
+        step.contains('|') && step.contains(':')
+    })
+}
+
+#[test]
+fn the_fake_refuses_bare_disjunctions_with_an_alias() {
+    assert!(bare_disjunction_with_alias("SELECT t FROM S:s -(Friend|Lebt>:e)- :t"));
+    assert!(!bare_disjunction_with_alias("SELECT t FROM S:s -((Friend|Lebt>):e)- :t"));
+    assert!(!bare_disjunction_with_alias("SELECT t FROM S:s -(Friend>:e)- :t"));
+    assert!(!bare_disjunction_with_alias("SELECT t FROM S:s -((<A|<B)*2..4)- :t"));
+}
+
 async fn interpret(State(s): State<S>, h: AxHeaders, raw: axum::extract::RawQuery, body: String) -> Response {
     if !authorized(&h) {
         return json_reply(401, json!({ "error": true, "message": "authentication failed" }));
     }
     *s.last_query.lock().unwrap() = raw.0.unwrap_or_default();
     *s.last_body.lock().unwrap() = body.clone();
+    if bare_disjunction_with_alias(&body) {
+        return json_reply(
+            200,
+            json!({ "error": true, "message": "SEM-1701: Disjunction of edge types must be enclosed with parentheses if an alias is applied: -((E1|E2):e)-" }),
+        );
+    }
     let results = if body.contains("kalzit_near") {
         explored()
     } else if body.contains("@@kalzit_types") {
@@ -889,7 +917,7 @@ async fn explorer_neighbours_run_as_gsql_made_from_the_schema() {
     let r = TigerGraph.query(&conn, req(q, json!({ "kalzit_node": "99" }))).await.unwrap();
     let body = fake.last_body.lock().unwrap().clone();
     assert!(body.starts_with("INTERPRET QUERY (VERTEX<Person> kalzit_node) FOR GRAPH social"), "{body}");
-    assert!(body.contains("-(Friend|Lebt>:e)- :t"), "{body}");
+    assert!(body.contains("-((Friend|Lebt>):e)- :t"), "{body}");
     assert_eq!(fake.last_query.lock().unwrap().as_str(), "graph=social&kalzit_node=1", "the id, not a variable");
     let QueryResult::Graph { graph } = r else { panic!("a graph") };
     let ids: Vec<&str> = graph.nodes.iter().map(|n| n.id.as_str()).collect();
