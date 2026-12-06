@@ -1613,7 +1613,7 @@
   "datasources.reason.tigergraph.explore_node": "“{node}” is no vertex of the form Type:id.",
   "datasources.reason.tigergraph.explore_type_unknown": "The graph has no type {type}.",
   "datasources.reason.tigergraph.explore_limit": "This value is out of range (at most {max}).",
-  "datasources.reason.tigergraph.explore_no_reverse_edge": "{types} cannot be followed against their direction: they have no reverse edge type.",
+  "datasources.reason.tigergraph.explore_no_reverse_edge": "The explorer cannot follow {types} against their direction: they have no reverse edge type. Create them WITH REVERSE_EDGE to follow them backwards.",
   "datasources.reason.tigergraph.install_unsupported": "Kalzit installs its algorithm queries on TigerGraph 4.x only.",
   "datasources.reason.tigergraph.install_credential_missing": "The data source has no install access: turn on the switch and set the install user and password.",
   "datasources.reason.tigergraph.install_user_unverifiable": "Kalzit cannot read the install access’s rights, or they lack CREATE_QUERY and INSTALL_QUERY, so it does not use it.",

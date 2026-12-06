@@ -454,8 +454,11 @@ back all later ones (asking first from three on), a step still loading can be ca
 **Undo** (Ctrl+Z) and **Start over** take steps back. **Neighbours per step** (at most 200, the best
 connected first), **Edge types** and **Direction** apply to the next step; **Load N more** continues
 with a node's next neighbours. **Open as a query in Explore** turns what is shown into a read-only
-Cypher query in Explore's editor. Loading neighbours needs query access to the data source; the
-explorer is not available for TigerGraph sources.
+Cypher query in Explore's editor (Neo4j and Memgraph). Loading neighbours needs query access to
+the data source. On TigerGraph Kalzit writes the GSQL for each step from the graph's schema; the
+explorer follows a directed edge type against its direction only through its reverse edge type
+and says which ones it cannot follow
+([Data sources](data-sources.md#tigergraph-explorer-steps-and-algorithms-in-the-database)).
 
 The **Layout** menu of a network offers forces, hierarchy and six more layouts, each with a short
 sentence on what it does or why it cannot apply to this result: **Radial** (rings around the
