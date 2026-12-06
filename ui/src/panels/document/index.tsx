@@ -12,6 +12,9 @@ import { usePanelHost } from "../host";
 import { EmptyPanel } from "../shared";
 import type { PanelEditorProps, PanelPlugin, PanelProps } from "../types";
 import "../../documents/documents.css";
+import { Button } from "../../components/Button";
+import { Input } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { OptionField } from "../optionFilter";
 import { DocumentCardPreview } from "../picker/previews";
 import {
@@ -82,16 +85,12 @@ function Value({ value, depth, pick }: { value: unknown; depth: number; pick: Pi
           ))}
         </ol>
         {entries.length > shown ? (
-          <button
-            type="button"
-            className="button button--ghost button--small"
-            onClick={() => setShown(shown + CARD_PAGE)}
-          >
+          <Button variant="ghost" size="small" onClick={() => setShown(shown + CARD_PAGE)}>
             {t("documents.tree.showMore", {
               count: Math.min(CARD_PAGE, entries.length - shown),
               rest: entries.length - shown,
             })}
-          </button>
+          </Button>
         ) : null}
       </>
     );
@@ -170,25 +169,25 @@ function CardPanel({ documents = [], options }: PanelProps<CardOptions>) {
         />
         {count > 1 ? (
           <div className="doc-card__pager">
-            <button
-              type="button"
-              className="button button--ghost button--small"
+            <Button
+              variant="ghost"
+              size="small"
               disabled={current === 0}
               onClick={() => setPage(current - 1)}
             >
               {t("documents.card.previous")}
-            </button>
+            </Button>
             <span aria-live="polite">
               {t("documents.card.position", { number: current + 1, count })}
             </span>
-            <button
-              type="button"
-              className="button button--ghost button--small"
+            <Button
+              variant="ghost"
+              size="small"
               disabled={current >= count - 1}
               onClick={() => setPage(current + 1)}
             >
               {t("documents.card.next")}
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>
@@ -236,12 +235,10 @@ function CardEditor({ options, onChange }: PanelEditorProps<CardOptions>) {
         <label className="field__label" htmlFor={id}>
           {t("documents.card.titlePath")}
         </label>
-        <p className="field__hint" id={hintId}>
-          {t("documents.card.titlePathHint")}
-        </p>
-        <input
+        <Hint id={hintId}>{t("documents.card.titlePathHint")}</Hint>
+        <Input
           id={id}
-          className="input input--mono"
+          mono
           value={options.titlePath}
           maxLength={MAX_PATH_CHARS}
           aria-describedby={hintId}

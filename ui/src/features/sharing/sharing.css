@@ -361,12 +361,6 @@
     width: 100%;
   }
 
-  .share-filters__note {
-    margin-inline-start: auto;
-    color: var(--text-muted);
-    font-size: var(--font-size-xs);
-  }
-
   /*
    * The list fits its card at every width. A card too narrow for all eight columns folds kind,
    * creator and the creation day into the name's lines; a narrower one folds expiry and views

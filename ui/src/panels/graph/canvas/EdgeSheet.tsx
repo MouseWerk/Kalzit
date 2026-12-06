@@ -1,3 +1,4 @@
+import { Button } from "../../../components/Button";
 import { useI18n } from "../../../i18n/i18n";
 import { Keys } from "../../../shortcuts/Keys";
 import { shortcutProps } from "../../../shortcuts/registry";
@@ -209,21 +210,17 @@ export function EdgeSheet({
           </>
         )}
         <div className="graph__actions">
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            onClick={() => actions.selectEnds(edge)}
-          >
+          <Button size="small" onClick={() => actions.selectEnds(edge)}>
             {t("graphCanvas.edge.selectEnds")}
-          </button>
-          <button
-            type="button"
-            className="button button--ghost button--small"
+          </Button>
+          <Button
+            variant="ghost"
+            size="small"
             {...shortcutProps("graph.hide")}
             onClick={() => actions.hide(edge)}
           >
             {t("graphCanvas.hide")} <Keys id="graph.hide" />
-          </button>
+          </Button>
         </div>
       </section>
     </section>

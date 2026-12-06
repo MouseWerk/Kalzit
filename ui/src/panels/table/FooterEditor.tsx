@@ -1,4 +1,6 @@
 import { useId } from "react";
+import { Field } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { Select } from "../../components/Select";
 import { type Translate, useI18n } from "../../i18n/i18n";
 import { isNumeric } from "../frame";
@@ -74,9 +76,7 @@ export function FooterEditor({
             <label className="field__label" htmlFor={`${id}-over`}>
               {t("panels.table.footer.over")}
             </label>
-            <p className="field__hint" id={`${id}-over-hint`}>
-              {t("panels.table.footer.overHint")}
-            </p>
+            <Hint id={`${id}-over-hint`}>{t("panels.table.footer.overHint")}</Hint>
             <Select
               id={`${id}-over`}
               aria-describedby={`${id}-over-hint`}
@@ -89,12 +89,8 @@ export function FooterEditor({
               <option value="filtered">{t("panels.table.footer.overFilteredRows")}</option>
             </Select>
           </div>
-          <div className="field">
-            <label className="field__label" htmlFor={`${id}-numbers`}>
-              {t("panels.table.footer.numbers")}
-            </label>
+          <Field label={t("panels.table.footer.numbers")} id={`${id}-numbers`}>
             <Select
-              id={`${id}-numbers`}
               value={footer.numbers ?? ""}
               onChange={(value) => {
                 const calc = parseFooterCalc(value);
@@ -109,9 +105,9 @@ export function FooterEditor({
                 </option>
               ))}
             </Select>
-          </div>
+          </Field>
           {rows.length === 0 ? (
-            <p className="field__hint">{t("panels.table.footer.noColumns")}</p>
+            <Hint>{t("panels.table.footer.noColumns")}</Hint>
           ) : (
             <fieldset className="table-footer-editor">
               <legend className="field__label">{t("panels.table.footer.perColumn")}</legend>

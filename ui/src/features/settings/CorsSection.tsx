@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
 import { Select } from "../../components/Select";
 import { useI18n } from "../../i18n/i18n";
@@ -106,21 +107,19 @@ function MethodsRow({ setting, changes }: { setting: Setting | undefined; change
   const boxes = (
     <fieldset className="settings-checks" aria-labelledby={titleId}>
       {CORS_METHODS.map((method) => (
-        <label key={method} className="settings-check">
-          <input
-            type="checkbox"
-            checked={chosen.includes(method)}
-            onChange={(event) =>
-              changes.apply(
-                setting,
-                CORS_METHODS.filter((name) =>
-                  name === method ? event.currentTarget.checked : chosen.includes(name),
-                ),
-              )
-            }
-          />
-          {method}
-        </label>
+        <Checkbox
+          key={method}
+          label={method}
+          checked={chosen.includes(method)}
+          onChange={(event) =>
+            changes.apply(
+              setting,
+              CORS_METHODS.filter((name) =>
+                name === method ? event.currentTarget.checked : chosen.includes(name),
+              ),
+            )
+          }
+        />
       ))}
     </fieldset>
   );

@@ -29,6 +29,7 @@ import {
 } from "./xyData";
 import "../viz.css";
 import "./xy.css";
+import { Button } from "../../components/Button";
 
 const AXIS_LEFT = 56;
 const AXIS_BOTTOM = 22;
@@ -382,13 +383,9 @@ export function XYChart({
         </span>
       ) : null}
       {sampled ? (
-        <button
-          type="button"
-          className="button button--ghost button--small"
-          onClick={() => setDensity((d) => !d)}
-        >
+        <Button variant="ghost" size="small" onClick={() => setDensity((d) => !d)}>
           {density ? t("panels.xy.showPoints") : t("panels.xy.showDensity")}
-        </button>
+        </Button>
       ) : null}
       {view === null ? null : (
         <>
@@ -398,13 +395,9 @@ export function XYChart({
               y: `${yTick(view.y.min)} – ${yTick(view.y.max)}`,
             })}
           </span>
-          <button
-            type="button"
-            className="button button--ghost button--small"
-            onClick={() => setView(null)}
-          >
+          <Button variant="ghost" size="small" onClick={() => setView(null)}>
             {t("panels.xy.reset")}
-          </button>
+          </Button>
         </>
       )}
       {data.sizeField === undefined || sizeOptions === undefined ? null : (

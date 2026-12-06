@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Input } from "../../../components/Field";
+import { Hint } from "../../../components/Hint";
 import { useI18n } from "../../../i18n/i18n";
 import { CARD_PROPERTIES, type GraphPanelOptions, ownEntry, withEntry } from "../options";
 import "../graph.css";
@@ -29,7 +31,7 @@ export function InfoCardOptions({
   return (
     <fieldset className="graph-options__labels">
       <legend className="field__label">{t("graphCanvas.editor.card")}</legend>
-      <p className="field__hint">{t("graphCanvas.editor.cardHint")}</p>
+      <Hint>{t("graphCanvas.editor.cardHint")}</Hint>
       {labels.map((label) => (
         <CardRow
           key={label}
@@ -59,8 +61,7 @@ function CardRow({
   return (
     <div className="graph-options__label-row">
       <span className="graph-options__label-name">{label}</span>
-      <input
-        className="input"
+      <Input
         type="text"
         autoComplete="off"
         spellCheck={false}

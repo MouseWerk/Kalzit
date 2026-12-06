@@ -327,6 +327,7 @@
     flex: none;
     align-items: center;
     justify-content: center;
+    gap: 0;
     min-inline-size: var(--size-target-min);
   }
 

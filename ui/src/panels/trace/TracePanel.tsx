@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import type { Notice, Span } from "../../api/generated/shapes";
+import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { Select } from "../../components/Select";
@@ -35,6 +36,8 @@ import { TraceList } from "./TraceList";
 import { Waterfall } from "./Waterfall";
 import "./trace.css";
 import "../panels.css";
+import { Button } from "../../components/Button";
+import { Notice as KitNotice } from "../../components/Notice";
 
 /**
  * Traces as a list or one trace as a waterfall (board frames 1, 2 and 5). It draws a `trace`
@@ -64,16 +67,13 @@ export function TracePanel({ traces = [], frames, options, title }: PanelProps<T
   ];
   const noticeBar =
     notices.length === 0 ? null : (
-      <div className="notice trace__notice" role="status">
-        <Icon name="info" />
-        <div>
-          {notices.map((notice) => (
-            <p key={`${notice.code}:${JSON.stringify(notice.params ?? {})}`}>
-              {noticeText(t, notice)}
-            </p>
-          ))}
-        </div>
-      </div>
+      <KitNotice className="trace__notice" role="status">
+        {notices.map((notice) => (
+          <p key={`${notice.code}:${JSON.stringify(notice.params ?? {})}`}>
+            {noticeText(t, notice)}
+          </p>
+        ))}
+      </KitNotice>
     );
   const announce =
     clicked.variable === null ? null : (
@@ -95,14 +95,12 @@ export function TracePanel({ traces = [], frames, options, title }: PanelProps<T
         actions={
           <>
             {widen === undefined ? null : (
-              <button type="button" className="button button--secondary" onClick={widen}>
-                {t("dashboards.time.last24h")}
-              </button>
+              <Button onClick={widen}>{t("dashboards.time.last24h")}</Button>
             )}
             {reset === undefined ? null : (
-              <button type="button" className="button button--ghost" onClick={reset}>
+              <Button variant="ghost" onClick={reset}>
                 {t("datasources.filter.reset")}
-              </button>
+              </Button>
             )}
           </>
         }
@@ -135,23 +133,15 @@ export function TracePanel({ traces = [], frames, options, title }: PanelProps<T
         {noticeBar}
         <div className="trace__bar">
           {picked !== undefined ? (
-            <button
-              type="button"
-              className="button button--ghost button--small"
-              onClick={() => setOpened(null)}
-            >
+            <Button variant="ghost" size="small" onClick={() => setOpened(null)}>
               <Icon name="back" />
               {t("traces.backToList")}
-            </button>
+            </Button>
           ) : host.traces?.back === undefined ? null : (
-            <button
-              type="button"
-              className="button button--ghost button--small"
-              onClick={host.traces.back}
-            >
+            <Button variant="ghost" size="small" onClick={host.traces.back}>
               <Icon name="back" />
               {t("traces.backToList")}
-            </button>
+            </Button>
           )}
           {picked === undefined && views.length > 1 ? (
             <div className="preference">
@@ -177,14 +167,14 @@ export function TracePanel({ traces = [], frames, options, title }: PanelProps<T
           ) : null}
           <span className="trace__spacer" />
           {compact && openInExplore !== undefined && datasourceId !== "" ? (
-            <button
-              type="button"
-              className="button button--ghost button--small"
+            <Button
+              variant="ghost"
+              size="small"
               onClick={() => openInExplore(datasourceId, { traceId: view.traceId })}
             >
               <Icon name="external" />
               {t("ai.chat.openInExplore")}
-            </button>
+            </Button>
           ) : null}
         </div>
         <Waterfall
@@ -278,20 +268,18 @@ export function TraceEditor({ options, onChange }: PanelEditorProps<TracePanelOp
       <fieldset className="trace-columns" data-option="">
         <legend className="field__label">{t("traces.option.columns")}</legend>
         {TRACE_COLUMNS.map((column) => (
-          <label key={column} className="checkbox">
-            <input
-              type="checkbox"
-              checked={options.columns.includes(column)}
-              onChange={(event) =>
-                set({
-                  columns: event.currentTarget.checked
-                    ? [...options.columns, column]
-                    : options.columns.filter((c) => c !== column),
-                })
-              }
-            />
-            <span>{t(COLUMN_LABELS[column])}</span>
-          </label>
+          <Checkbox
+            key={column}
+            label={t(COLUMN_LABELS[column])}
+            checked={options.columns.includes(column)}
+            onChange={(event) =>
+              set({
+                columns: event.currentTarget.checked
+                  ? [...options.columns, column]
+                  : options.columns.filter((c) => c !== column),
+              })
+            }
+          />
         ))}
       </fieldset>
       <CheckboxField

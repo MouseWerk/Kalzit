@@ -1,3 +1,5 @@
+import { Button } from "../../../components/Button";
+import { Hint } from "../../../components/Hint";
 import { IconButton } from "../../../components/IconButton";
 import { useI18n } from "../../../i18n/i18n";
 import { StyleEditor, type StyleEditorProps } from "./StyleEditor";
@@ -32,14 +34,14 @@ export function StyleSheet({
         <IconButton icon="close" label={t("graphStyle.sheet.close")} onClick={onClose} />
       </div>
       {saves ? null : (
-        <p className="field__hint">
+        <Hint>
           {t("graphStyle.sheet.viewOnly")}{" "}
           {changed ? (
-            <button type="button" className="button button--ghost button--small" onClick={onReset}>
+            <Button variant="ghost" size="small" onClick={onReset}>
               {t("graphStyle.sheet.reset")}
-            </button>
+            </Button>
           ) : null}
-        </p>
+        </Hint>
       )}
       <StyleEditor {...editor} />
     </section>

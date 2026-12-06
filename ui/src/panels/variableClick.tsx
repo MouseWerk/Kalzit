@@ -4,6 +4,8 @@ import { useI18n } from "../i18n/i18n";
 import { clipChars } from "../lib/chars";
 import { setVariableFromClick, usePanelHost } from "./host";
 import "../features/dashboards/ui/shared.css";
+import { Input } from "../components/Field";
+import { Hint } from "../components/Hint";
 import { Select } from "../components/Select";
 import { OptionField } from "./optionFilter";
 
@@ -96,9 +98,7 @@ export function ClickVariableOptions({
         <label className="field__label" htmlFor={id}>
           {texts.trigger}
         </label>
-        <p className="field__hint" id={`${id}-hint`}>
-          {names.length === 0 ? texts.none : texts.hint}
-        </p>
+        <Hint id={`${id}-hint`}>{names.length === 0 ? texts.none : texts.hint}</Hint>
         <Select
           id={id}
           value={variable}
@@ -118,12 +118,10 @@ export function ClickVariableOptions({
           <label className="field__label" htmlFor={sourceId}>
             {texts.source}
           </label>
-          <p className="field__hint" id={`${sourceId}-hint`}>
-            {texts.sourceHint}
-          </p>
-          <input
+          <Hint id={`${sourceId}-hint`}>{texts.sourceHint}</Hint>
+          <Input
             id={sourceId}
-            className="input input--mono"
+            mono
             value={text}
             maxLength={maxLength}
             aria-describedby={`${sourceId}-hint`}

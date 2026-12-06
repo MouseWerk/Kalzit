@@ -172,7 +172,7 @@ export function ProvisioningPage() {
       lead="admin.provisioning.lead"
       allowed={allowedWhen(access, allowed)}
       actions={
-        <HandbookLink className="button button--secondary" target={{ page: "provisioning" }}>
+        <HandbookLink className={buttonClass()} target={{ page: "provisioning" }}>
           {t("provisioning.guide")}
         </HandbookLink>
       }

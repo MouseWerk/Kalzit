@@ -8,7 +8,7 @@ import { relative, resolve } from "node:path";
 
 /** Kit classes that must not be written by hand any more, and their families. */
 const RAW_FAMILIES =
-  /^(button|button--[\w-]+|link-button|field|field__[\w-]+|input|input--[\w-]+|select|form|form__actions|hint|notice|notice--[\w-]+|menu|menu-anchor|menu__(item|separator|label|group|account)|list|list--[\w-]+|list__[\w-]+|card|card--[\w-]+|card__[\w-]+|badge|badge--[\w-]+|admin-(row|list|badge)|admin-row--[\w-]+|settings-(row|card|badge)|settings-row--[\w-]+|settings-card--[\w-]+|security-(row|card|chip))$/;
+  /^(button|button--[\w-]+|link-button|field|field__[\w-]+|input|input--[\w-]+|select|form|form__actions|hint|notice|notice--[\w-]+|menu|menu-anchor|menu__(item|separator|label|group|account)|list|list--[\w-]+|list__[\w-]+|card|card--[\w-]+|card__[\w-]+|badge|badge--[\w-]+|admin-(row|list|badge)|admin-row--[\w-]+|settings-(row|card|badge)|settings-row--[\w-]+|settings-card--[\w-]+|security-(row|card|chip)|checkbox|checkbox__[\w-]+|checkbox-field)$/;
 
 /**
  * One-word values that are no class unless they stand in a className (`type="button"`,
@@ -26,6 +26,7 @@ const AMBIGUOUS = new Set([
   "list",
   "card",
   "badge",
+  "checkbox",
 ]);
 
 /** The modules of the kit itself, which write its classes by design. */
@@ -33,6 +34,7 @@ export const KIT_MODULES = new Set([
   "components/Badge.tsx",
   "components/Button.tsx",
   "components/Card.tsx",
+  "components/Checkbox.tsx",
   "components/Field.tsx",
   "components/FormAlert.tsx",
   "components/Hint.tsx",
@@ -102,6 +104,28 @@ export function rawKitUses(source: string): number {
       continue;
     }
     count += 1;
+  }
+  return count + rawCheckboxes(code);
+}
+
+/**
+ * Check boxes written by hand: an `<input type="checkbox">` instead of the kit's `Checkbox`. The
+ * on/off switch (`role="switch"`, `settings-switch`) is a control of its own and does not count.
+ * JSX inputs close with `/>`; an arrow function's `=>` inside the tag does not end it.
+ */
+function rawCheckboxes(code: string): number {
+  let count = 0;
+  for (const match of code.matchAll(/<input\b/g)) {
+    const start = match.index ?? 0;
+    const end = code.indexOf("/>", start);
+    const tag = code.slice(start, end === -1 ? undefined : end);
+    if (
+      /\btype=["{]?["']?checkbox["']/.test(tag) &&
+      !/role=["{]?["']?switch["']/.test(tag) &&
+      !tag.includes("settings-switch")
+    ) {
+      count += 1;
+    }
   }
   return count;
 }

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { isApiError } from "../../api/client";
 import { Button } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
 import { showToast } from "../../lib/toasts";
@@ -502,16 +503,13 @@ function AddKeyDialog({
             )}
           </div>
         )}
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={compared}
-            disabled={fingerprint === null}
-            aria-invalid={tried && !compared}
-            onChange={(event) => setCompared(event.currentTarget.checked)}
-          />
-          <span>{t("plugins.trust.compared")}</span>
-        </label>
+        <Checkbox
+          label={t("plugins.trust.compared")}
+          checked={compared}
+          disabled={fingerprint === null}
+          aria-invalid={tried && !compared}
+          onChange={(event) => setCompared(event.currentTarget.checked)}
+        />
         {tried && !compared && fingerprint !== null ? (
           <p className="field__error" role="alert">
             {t("plugins.trust.compareFirst")}

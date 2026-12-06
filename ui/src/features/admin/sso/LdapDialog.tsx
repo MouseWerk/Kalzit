@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { isApiError } from "../../../api/client";
 import { Button } from "../../../components/Button";
+import { Checkbox } from "../../../components/Checkbox";
 import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
 import { type Translate, useI18n } from "../../../i18n/i18n";
@@ -669,29 +670,19 @@ function LdapForm({
             hint: t("sso.ldap.userFilterHint"),
           })}
           {flavor === "ad" ? (
-            <label className="sso-check">
-              <input
-                type="checkbox"
-                checked={nestedGroups}
-                onChange={(event) => setNestedGroups(event.currentTarget.checked)}
-              />
-              <span>
-                {t("sso.ldap.nestedGroups")}
-                <span className="field__hint">{t("sso.ldap.nestedGroupsHint")}</span>
-              </span>
-            </label>
-          ) : null}
-          <label className="sso-check">
-            <input
-              type="checkbox"
-              checked={createAccounts}
-              onChange={(event) => setCreateAccounts(event.currentTarget.checked)}
+            <Checkbox
+              label={t("sso.ldap.nestedGroups")}
+              description={t("sso.ldap.nestedGroupsHint")}
+              checked={nestedGroups}
+              onChange={(event) => setNestedGroups(event.currentTarget.checked)}
             />
-            <span>
-              {t("sso.form.createAccounts")}
-              <span className="field__hint">{t("sso.form.createAccountsHint")}</span>
-            </span>
-          </label>
+          ) : null}
+          <Checkbox
+            label={t("sso.form.createAccounts")}
+            description={t("sso.form.createAccountsHint")}
+            checked={createAccounts}
+            onChange={(event) => setCreateAccounts(event.currentTarget.checked)}
+          />
           <fieldset className="sso-fieldset">
             <legend className="field__label">{t("sso.ldap.sync")}</legend>
             <div className="sso-form__pair">
@@ -747,17 +738,12 @@ function LdapForm({
                   mono: true,
                 })}
               </div>
-              <label className="sso-check">
-                <input
-                  type="checkbox"
-                  checked={trustEmail}
-                  onChange={(event) => setTrustEmail(event.currentTarget.checked)}
-                />
-                <span>
-                  {t("sso.ldap.trustEmail")}
-                  <span className="field__hint">{t("sso.ldap.trustEmailHint")}</span>
-                </span>
-              </label>
+              <Checkbox
+                label={t("sso.ldap.trustEmail")}
+                description={t("sso.ldap.trustEmailHint")}
+                checked={trustEmail}
+                onChange={(event) => setTrustEmail(event.currentTarget.checked)}
+              />
               {segmented(
                 null,
                 t("sso.ldap.certificate"),

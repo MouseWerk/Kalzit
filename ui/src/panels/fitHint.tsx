@@ -3,6 +3,7 @@ import { Icon } from "../components/Icon";
 import { useI18n } from "../i18n/i18n";
 import { usePanelHost } from "./host";
 import "./xy/xy.css";
+import { Button } from "../components/Button";
 
 /** A way out of a hint: a visible step that makes the data fit, or another panel type. */
 export type FitAction =
@@ -39,25 +40,17 @@ export function FitHint({
       <p className="fit-hint__text">{text}</p>
       {usable.length === 0 ? (
         host.editQuery === undefined ? null : (
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            onClick={host.editQuery}
-          >
+          <Button size="small" onClick={host.editQuery}>
             {t("panels.fit.edit")}
-          </button>
+          </Button>
         )
       ) : (
         <div className="fit-hint__actions">
           {usable.map((action, i) => (
-            <button
+            <Button
               key={action.label}
-              type="button"
-              className={
-                i === 0
-                  ? "button button--secondary button--small"
-                  : "button button--ghost button--small"
-              }
+              variant={i === 0 ? "secondary" : "ghost"}
+              size="small"
               onClick={() => {
                 if (action.kind === "step") host.addStep?.(action.step);
                 else host.changeType?.(action.type);
@@ -65,7 +58,7 @@ export function FitHint({
             >
               {action.kind === "step" ? <Icon name="plus" /> : null}
               {action.label}
-            </button>
+            </Button>
           ))}
         </div>
       )}

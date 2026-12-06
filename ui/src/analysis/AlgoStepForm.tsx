@@ -1,5 +1,8 @@
 import { type ReactNode, useId } from "react";
 import type { GraphSet, Node } from "../api/generated/shapes";
+import { Button } from "../components/Button";
+import { Checkbox } from "../components/Checkbox";
+import { Hint } from "../components/Hint";
 import { useI18n } from "../i18n/i18n";
 import {
   ALGO_LIMITS,
@@ -50,14 +53,12 @@ function CheckBox({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="checkbox step__wide">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.currentTarget.checked)}
-      />
-      <span>{label}</span>
-    </label>
+    <Checkbox
+      label={label}
+      className="step__wide"
+      checked={checked}
+      onChange={(event) => onChange(event.currentTarget.checked)}
+    />
   );
 }
 
@@ -135,19 +136,19 @@ function Aggregates({
             value={a.name}
             onChange={(name) => set(i, { ...a, name })}
           />
-          <button
-            type="button"
-            className="button button--ghost button--small"
+          <Button
+            variant="ghost"
+            size="small"
             onClick={() => onChange(value.filter((_, j) => j !== i))}
           >
             {t("graphSteps.algo.aggregateRemove")}
-          </button>
+          </Button>
         </div>
       ))}
       {value.length < ALGO_LIMITS.maxProperties ? (
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        <Button
+          variant="ghost"
+          size="small"
           onClick={() => {
             const taken = new Set(value.map((a) => a.name));
             let name = "count";
@@ -156,7 +157,7 @@ function Aggregates({
           }}
         >
           {t("graphSteps.algo.aggregateAdd")}
-        </button>
+        </Button>
       ) : null}
     </fieldset>
   );
@@ -180,7 +181,7 @@ export function AlgoStepForm({ step, graph, frameChoice, onChange }: AlgoStepFor
   const set = (key: string, value: unknown) => onChange(withField(step, key, value));
   const range = (min: number, max: number) =>
     t("graphSteps.algo.range", { min: String(min), max: String(max) });
-  const hint = (text: string) => <p className="field__hint step__wide">{text}</p>;
+  const hint = (text: string) => <Hint className="step__wide">{text}</Hint>;
 
   const direction = (fallback: Direction = "both") => (
     <Choice
@@ -459,7 +460,7 @@ export function AlgoStepForm({ step, graph, frameChoice, onChange }: AlgoStepFor
           />
           {property("path_order")}
           {step.from !== "" && step.from === step.to ? (
-            <p className="field__hint step__wide steps__error">{t("graphSteps.algo.sameEnds")}</p>
+            <Hint className="step__wide steps__error">{t("graphSteps.algo.sameEnds")}</Hint>
           ) : null}
           {hint(t("graphSteps.algo.fields.paths"))}
         </>

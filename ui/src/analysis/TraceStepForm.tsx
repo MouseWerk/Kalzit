@@ -1,5 +1,6 @@
 import { type ReactNode, useId, useState } from "react";
 import type { SpanKind, SpanStatus, TraceSet } from "../api/generated/shapes";
+import { Checkbox } from "../components/Checkbox";
 import { useI18n } from "../i18n/i18n";
 import { PROPERTY_OPS, type PropertyFilter, type PropertyOp } from "./graphSteps";
 import { Checks, Choice, keptValue, optional, optionalList, Text, valueFor } from "./StepsEditor";
@@ -232,17 +233,15 @@ export function TraceStepForm({ step, trace, frameChoice, onChange }: TraceStepF
           {frameChoice}
           {hint(t("traces.step.graphHint"))}
           {step.confirmLarge === true ? (
-            <label className="checkbox step__wide">
-              <input
-                type="checkbox"
-                checked
-                onChange={() => {
-                  const { confirmLarge: _, ...rest } = step;
-                  onChange(rest);
-                }}
-              />
-              <span>{t("traces.step.large")}</span>
-            </label>
+            <Checkbox
+              label={t("traces.step.large")}
+              className="step__wide"
+              checked
+              onChange={() => {
+                const { confirmLarge: _, ...rest } = step;
+                onChange(rest);
+              }}
+            />
           ) : null}
         </div>
       );

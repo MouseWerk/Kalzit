@@ -3,10 +3,11 @@ import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { isApiError } from "../../api/client";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
+import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
-import { Page } from "../../components/Page";
+import { Page, PageActions } from "../../components/Page";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
@@ -80,16 +81,14 @@ function PlaylistList({ orgId }: { orgId: string }) {
           <Icon name="back" />
           {t("dashboards.backToList")}
         </Link>
-        {canWrite ? (
-          <button
-            type="button"
-            className="button button--primary"
-            onClick={() => setEditing("new")}
-          >
-            {t("playlists.new")}
-          </button>
-        ) : null}
       </div>
+      {canWrite ? (
+        <PageActions>
+          <Button variant="primary" onClick={() => setEditing("new")}>
+            {t("playlists.new")}
+          </Button>
+        </PageActions>
+      ) : null}
       {list.isError ? <FormAlert>{errorMessage(t, list.error)}</FormAlert> : null}
       {list.isPending ? <p className="loading">{t("common.loading")}</p> : null}
       {!list.isPending && items.length === 0 ? (
@@ -98,14 +97,9 @@ function PlaylistList({ orgId }: { orgId: string }) {
           title={t("playlists.empty")}
           actions={
             canWrite ? (
-              <button
-                type="button"
-                className="button button--secondary"
-                onClick={() => setEditing("new")}
-              >
-                <Icon name="plus" />
+              <Button icon="plus" onClick={() => setEditing("new")}>
                 {t("playlists.createFirst")}
-              </button>
+              </Button>
             ) : undefined
           }
         >

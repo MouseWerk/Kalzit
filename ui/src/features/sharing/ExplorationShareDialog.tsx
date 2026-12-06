@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, useId, useState } from "react";
 import type { TimeRange } from "../../api/generated/shapes";
 import { Button } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
 import { Input } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { Notice } from "../../components/Notice";
@@ -318,9 +319,7 @@ function PublicTab({
           disabled={blocked}
         />
         <Row title={t("sharing.exploration.notes")} text={t("sharing.exploration.notesHint")}>
-          <input
-            type="checkbox"
-            className="checkbox__input"
+          <Checkbox
             aria-label={t("sharing.exploration.notes")}
             checked={notes}
             disabled={blocked}
@@ -523,9 +522,7 @@ function SnapshotTab({
           title={t("sharing.exploration.notes")}
           text={t(isPublic ? "sharing.exploration.notesHint" : "sharing.exploration.notesOrgHint")}
         >
-          <input
-            type="checkbox"
-            className="checkbox__input"
+          <Checkbox
             aria-label={t("sharing.exploration.notes")}
             checked={notes}
             onChange={(event) => setNotes(event.currentTarget.checked)}

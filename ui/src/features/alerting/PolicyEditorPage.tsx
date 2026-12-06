@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { type ReactNode, useId, useState } from "react";
 import { isApiError } from "../../api/client";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
+import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
@@ -878,20 +879,18 @@ function ContactPicker({
         <ul className="alert-pick-list alert-pick-list--inline" id={id} tabIndex={-1}>
           {points.map((point) => (
             <li key={point.id}>
-              <label className="alert-pick">
-                <input
-                  type="checkbox"
-                  checked={value.includes(point.id)}
-                  onChange={(event) =>
-                    onChange(
-                      event.target.checked
-                        ? [...value, point.id]
-                        : value.filter((other) => other !== point.id),
-                    )
-                  }
-                />
-                <ContactChip point={point} />
-              </label>
+              <Checkbox
+                className="alert-pick"
+                label={<ContactChip point={point} />}
+                checked={value.includes(point.id)}
+                onChange={(event) =>
+                  onChange(
+                    event.target.checked
+                      ? [...value, point.id]
+                      : value.filter((other) => other !== point.id),
+                  )
+                }
+              />
             </li>
           ))}
         </ul>

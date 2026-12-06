@@ -842,9 +842,11 @@ describe("the Grafana import", () => {
     await toReport(user);
     await screen.findByRole("group", { name: "Already imported as “Lager alt”" });
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    const refusal = await screen.findByText(/Active public links on this dashboard: 2\./);
-    expect(refusal.textContent).toContain("dashboards:public");
-    expect(refusal.getAttribute("role")).toBe("alert");
+    const refusal = (await screen.findByText(/Active public links on this dashboard: 2\./)).closest(
+      ".notice",
+    );
+    expect(refusal?.textContent).toContain("dashboards:public");
+    expect(refusal?.getAttribute("role")).toBe("alert");
     // A plain refusal of the replacement is about the dashboard, not the folder.
     server.areas.provisioning.saveRefusal = {
       status: 403,

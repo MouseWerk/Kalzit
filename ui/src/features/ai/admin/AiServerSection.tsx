@@ -297,16 +297,6 @@ export function AiServerSection({ section }: { section: SectionDef }) {
 
   return (
     <div className="ai-admin">
-      <div className="ai-admin__links">
-        <Link
-          to="/admin/server/audit"
-          search={{ action: "ai." }}
-          className={buttonClass({ variant: "ghost", size: "small" })}
-        >
-          <Icon name="history" />
-          {t("ai.admin.auditLink")}
-        </Link>
-      </div>
       {enabled && enabledSetting !== undefined ? (
         <section className="ai-status" aria-label={t("ai.admin.status.label")}>
           <StripSwitch setting={enabledSetting} changes={changes} overview={overview.data} />
@@ -405,6 +395,17 @@ export function AiServerSection({ section }: { section: SectionDef }) {
         scope={{ kind: "server" }}
         who={t("ai.admin.usage.org")}
         nameOf={(id) => orgNames.get(id) ?? id}
+        footer={
+          // Every call is audited: the way to them sits with the counts it explains.
+          <Link
+            to="/admin/server/audit"
+            search={{ action: "ai." }}
+            className={buttonClass({ variant: "ghost", size: "small" })}
+          >
+            <Icon name="history" />
+            {t("ai.admin.auditLink")}
+          </Link>
+        }
       />
       <RowsCard title={t("ai.admin.chats.title")} keys={["ai.chat_retention_days"]} {...rowProps} />
       <PrivacyNotice

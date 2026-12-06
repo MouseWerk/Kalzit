@@ -1,3 +1,4 @@
+import { Checkbox } from "../../components/Checkbox";
 import "../dashboards/ui/shared.css";
 import "./patterns.css";
 import { useId, useState } from "react";
@@ -12,6 +13,9 @@ import type {
   PatternEdge,
   PatternNode,
 } from "../../api/generated/shapes";
+import { Button } from "../../components/Button";
+import { Field, Input } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { Select } from "../../components/Select";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { isComposingKey } from "../../lib/ime";
@@ -143,9 +147,8 @@ function NodeFields({
           {t("graphPatterns.panel.type")}
         </label>
         {schema === undefined ? (
-          <input
+          <Input
             id={`${id}-label`}
-            className="input"
             value={labels.join(", ")}
             onChange={(event) => {
               const next = event.currentTarget.value
@@ -186,9 +189,9 @@ function NodeFields({
             {labels.map((label) => (
               <li key={label} className="pattern-panel__chip">
                 {label}
-                <button
-                  type="button"
-                  className="button button--ghost button--small"
+                <Button
+                  variant="ghost"
+                  size="small"
                   aria-label={t("graphPatterns.panel.removeLabel", { label })}
                   onClick={() =>
                     onChange(
@@ -197,7 +200,7 @@ function NodeFields({
                   }
                 >
                   {t("graphPatterns.panel.remove")}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
@@ -224,9 +227,9 @@ function NodeFields({
               ))}
           </Select>
         ) : null}
-        <p className="field__hint">
+        <Hint>
           {t(several ? "graphPatterns.panel.typeHint" : "graphPatterns.panel.typeHintGsql")}
-        </p>
+        </Hint>
       </div>
       <ConditionsFields
         owner={node.id}
@@ -243,12 +246,9 @@ function NodeFields({
       />
       <IdsField pattern={pattern} node={node} onChange={onChange} onPaste={onPaste} />
       {/* Always there: with no other node yet, the edge goes to a new one. */}
-      <div className="field">
-        <label className="field__label" htmlFor={`${id}-edge`}>
-          {t("graphPatterns.panel.addEdge")}
-        </label>
+      <Field label={t("graphPatterns.panel.addEdge")} id={`${id}-edge`}>
         <div className="pattern-panel__row">
-          <Select id={`${id}-edge`} value={target} onChange={setTarget}>
+          <Select value={target} onChange={setTarget}>
             <option value="">{t("graphPatterns.panel.toNewNode")}</option>
             {others.map((n) => (
               <option key={n.id} value={n.id}>
@@ -256,9 +256,8 @@ function NodeFields({
               </option>
             ))}
           </Select>
-          <button
-            type="button"
-            className="button button--secondary button--small"
+          <Button
+            size="small"
             onClick={() => {
               let next = pattern;
               let to = target;
@@ -277,9 +276,9 @@ function NodeFields({
             }}
           >
             {t("graphPatterns.panel.addEdgeButton")}
-          </button>
+          </Button>
         </div>
-      </div>
+      </Field>
       <NameField
         pattern={pattern}
         current={node.id}
@@ -317,9 +316,8 @@ function IdsField({
     <div className="field">
       <span className="field__label">{t("graphPatterns.ids.label")}</span>
       {param === undefined ? (
-        <button
-          type="button"
-          className="button button--secondary button--small"
+        <Button
+          size="small"
           onClick={() => {
             const taken = new Set((pattern.parameters ?? []).map((p) => p.name));
             let name = `${node.id}_ids`;
@@ -329,20 +327,16 @@ function IdsField({
           }}
         >
           {t("graphPatterns.ids.paste")}
-        </button>
+        </Button>
       ) : (
         <div className="pattern-panel__row">
           <code>${param}</code>
-          <button
-            type="button"
-            className="button button--ghost button--small"
-            onClick={() => onPaste(param, "idList")}
-          >
+          <Button variant="ghost" size="small" onClick={() => onPaste(param, "idList")}>
             {t("graphPatterns.condition.paste")}
-          </button>
-          <button
-            type="button"
-            className="button button--ghost button--small"
+          </Button>
+          <Button
+            variant="ghost"
+            size="small"
             onClick={() => {
               const next = { ...node };
               delete next.ids;
@@ -353,10 +347,10 @@ function IdsField({
             }}
           >
             {t("graphPatterns.ids.remove")}
-          </button>
+          </Button>
         </div>
       )}
-      <p className="field__hint">{t("graphPatterns.ids.hint")}</p>
+      <Hint>{t("graphPatterns.ids.hint")}</Hint>
     </div>
   );
 }
@@ -413,14 +407,13 @@ function EdgeFields({
           </label>
         ))}
       </fieldset>
-      <div className="field">
-        <label className="field__label" htmlFor={`${id}-type`}>
-          {t("graphPatterns.panel.type")}
-        </label>
+      <Field
+        label={t("graphPatterns.panel.type")}
+        hint={t("graphPatterns.panel.typeEdgeHint", { from: fromName, to: toName })}
+        id={`${id}-type`}
+      >
         {schema === undefined ? (
-          <input
-            id={`${id}-type`}
-            className="input"
+          <Input
             value={types.join(", ")}
             onChange={(event) =>
               onChange(
@@ -435,7 +428,6 @@ function EdgeFields({
           />
         ) : (
           <Select
-            id={`${id}-type`}
             value={types[0] ?? ""}
             onChange={(type) =>
               onChange(updateEdge(pattern, edge.id, { types: type === "" ? [] : [type] }))
@@ -484,10 +476,7 @@ function EdgeFields({
             )}
           </Select>
         )}
-        <p className="field__hint">
-          {t("graphPatterns.panel.typeEdgeHint", { from: fromName, to: toName })}
-        </p>
-      </div>
+      </Field>
       <fieldset className="pattern-panel__choices">
         <legend className="field__label">{t("graphPatterns.panel.length")}</legend>
         <label className="radio">
@@ -553,33 +542,29 @@ function EdgeFields({
         </p>
       </fieldset>
       <div className="field">
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={edge.optional === true}
-            onChange={(event) =>
-              onChange(updateEdge(pattern, edge.id, { optional: event.currentTarget.checked }))
-            }
-          />
-          {t("graphPatterns.panel.optional")}
-        </label>
+        <Checkbox
+          label={t("graphPatterns.panel.optional")}
+          checked={edge.optional === true}
+          onChange={(event) =>
+            onChange(updateEdge(pattern, edge.id, { optional: event.currentTarget.checked }))
+          }
+        />
         {dialect === "gsql" && edge.optional === true ? (
           <div className="pattern-note" role="note">
             <p>{t("graphPatterns.panel.gsqlOptional")}</p>
-            <button
-              type="button"
-              className="button button--secondary button--small"
+            <Button
+              size="small"
               onClick={() => onChange(updateEdge(pattern, edge.id, { optional: false }))}
             >
               {t("graphPatterns.panel.makeRequired")}
-            </button>
+            </Button>
           </div>
         ) : (
-          <p className="field__hint">{t("graphPatterns.panel.optionalHint")}</p>
+          <Hint>{t("graphPatterns.panel.optionalHint")}</Hint>
         )}
       </div>
       {path ? (
-        <p className="field__hint">{t("graphPatterns.panel.pathNoConditions")}</p>
+        <Hint>{t("graphPatterns.panel.pathNoConditions")}</Hint>
       ) : (
         <ConditionsFields
           owner={edge.id}
@@ -664,7 +649,7 @@ function ConditionsFields({
         </div>
       ) : null}
       {conditions.length === 0 ? (
-        <p className="field__hint">{t("graphPatterns.panel.noConditions")}</p>
+        <Hint>{t("graphPatterns.panel.noConditions")}</Hint>
       ) : (
         <ul className="pattern-panel__list">
           {conditions.map((condition, index) => (
@@ -687,9 +672,8 @@ function ConditionsFields({
           ))}
         </ul>
       )}
-      <button
-        type="button"
-        className="button button--secondary button--small"
+      <Button
+        size="small"
         onClick={() => {
           const first = properties[0];
           const kind = valueKind(first?.types);
@@ -698,8 +682,8 @@ function ConditionsFields({
         }}
       >
         {t("graphPatterns.panel.addCondition")}
-      </button>
-      <p className="field__hint">{t("graphPatterns.panel.conditionsHint")}</p>
+      </Button>
+      <Hint>{t("graphPatterns.panel.conditionsHint")}</Hint>
     </fieldset>
   );
 }
@@ -756,8 +740,7 @@ function ConditionRow({
     <li className="pattern-panel__condition">
       <div className="pattern-panel__row">
         {properties.length === 0 ? (
-          <input
-            className="input"
+          <Input
             aria-label={t("graphPatterns.condition.property")}
             value={condition.property}
             onChange={(event) => onChange({ ...condition, property: event.currentTarget.value })}
@@ -818,9 +801,8 @@ function ConditionRow({
             ))}
         </Select>
         {takesValue(condition.op) && !boolean ? (
-          <input
+          <Input
             id={`${id}-value`}
-            className="input"
             aria-label={t("graphPatterns.condition.value")}
             value={shown}
             aria-invalid={error === undefined ? undefined : true}
@@ -835,23 +817,23 @@ function ConditionRow({
             }}
           />
         ) : null}
-        <button
-          type="button"
-          className="button button--ghost button--small"
+        <Button
+          variant="ghost"
+          size="small"
           aria-label={t("graphPatterns.condition.removeNamed", {
             property: condition.property || owner,
           })}
           onClick={onRemove}
         >
           {t("graphPatterns.condition.remove")}
-        </button>
+        </Button>
       </div>
       {takesValue(condition.op) && !boolean ? (
         <div className="pattern-panel__row">
           {param === undefined ? (
-            <button
-              type="button"
-              className="button button--ghost button--small"
+            <Button
+              variant="ghost"
+              size="small"
               onClick={() => {
                 const name = isAlias(condition.property) ? condition.property : `wert_${owner}`;
                 setTyped(null);
@@ -859,26 +841,22 @@ function ConditionRow({
               }}
             >
               {t("graphPatterns.condition.asVariable")}
-            </button>
+            </Button>
           ) : condition.op === "in" ? (
-            <button
-              type="button"
-              className="button button--ghost button--small"
-              onClick={() => onPaste(param)}
-            >
+            <Button variant="ghost" size="small" onClick={() => onPaste(param)}>
               {t("graphPatterns.condition.paste")}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
       {errorText === undefined ? (
-        <p className="field__hint" id={`${id}-hint`}>
+        <Hint id={`${id}-hint`}>
           {t(
             condition.op === "inRange"
               ? "graphPatterns.condition.inRangeHint"
               : "graphPatterns.condition.hint",
           )}
-        </p>
+        </Hint>
       ) : (
         <p className="field__error" id={`${id}-error`}>
           {errorText}
@@ -919,9 +897,9 @@ function NameField({
       <label className="field__label" htmlFor={`${id}-name`}>
         {t("graphPatterns.panel.name")}
       </label>
-      <input
+      <Input
         id={`${id}-name`}
-        className="input pattern-panel__name"
+        className="pattern-panel__name"
         value={text}
         aria-invalid={error === undefined ? undefined : true}
         aria-describedby={`${id}-name-hint`}
@@ -960,9 +938,8 @@ function RemoveButton({
 }) {
   const { t } = useI18n();
   return (
-    <button
-      type="button"
-      className="button button--secondary button--small"
+    <Button
+      size="small"
       onClick={() =>
         onChange(
           removeElement(pattern, selection),
@@ -976,6 +953,6 @@ function RemoveButton({
           ? "graphPatterns.panel.removeNode"
           : "graphPatterns.panel.removeEdge",
       )}
-    </button>
+    </Button>
   );
 }

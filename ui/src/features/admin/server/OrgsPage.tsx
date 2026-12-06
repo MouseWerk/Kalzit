@@ -3,6 +3,7 @@ import { type FormEvent, useDeferredValue, useId, useRef, useState } from "react
 import { isApiError } from "../../../api/client";
 import { trimWhitespace } from "../../../auth/validation";
 import { Button } from "../../../components/Button";
+import { Checkbox } from "../../../components/Checkbox";
 import { Field, Input } from "../../../components/Field";
 import { Hint } from "../../../components/Hint";
 import { List, Row } from "../../../components/List";
@@ -353,24 +354,22 @@ function TeamGroupProvidersDialog({ org, onClose }: { org: AdminOrg; onClose: ()
       ) : (
         <div className="admin-checks">
           {providers.map((provider) => (
-            <label key={provider.id} className="admin-check">
-              <input
-                type="checkbox"
-                checked={provider.allowed}
-                aria-disabled={save.isPending}
-                onChange={() => {
-                  if (save.isPending) {
-                    return;
-                  }
-                  const previous = allowedIds(current.data);
-                  const ids = provider.allowed
-                    ? previous.filter((id) => id !== provider.id)
-                    : [...previous, provider.id];
-                  save.mutate({ ids, previous });
-                }}
-              />
-              <span>{provider.name}</span>
-            </label>
+            <Checkbox
+              key={provider.id}
+              checked={provider.allowed}
+              aria-disabled={save.isPending}
+              onChange={() => {
+                if (save.isPending) {
+                  return;
+                }
+                const previous = allowedIds(current.data);
+                const ids = provider.allowed
+                  ? previous.filter((id) => id !== provider.id)
+                  : [...previous, provider.id];
+                save.mutate({ ids, previous });
+              }}
+              label={provider.name}
+            />
           ))}
         </div>
       )}

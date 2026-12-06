@@ -24,6 +24,7 @@ import { MacroHelp } from "./MacroHelp";
 import type { QueryEditorProps } from "./QueryEditor";
 import "./editors.css";
 import "../../dashboards/ui/shared.css";
+import { Checkbox } from "../../../components/Checkbox";
 import { Select } from "../../../components/Select";
 import { editorHintKeys } from "./editorKeys";
 
@@ -252,15 +253,12 @@ export function LokiQueryEditor({
             </p>
           )}
         </div>
-        <label className="checkbox" htmlFor={instantId}>
-          <input
-            id={instantId}
-            type="checkbox"
-            checked={value.instant === true}
-            onChange={(event) => update({ instant: event.currentTarget.checked })}
-          />
-          {t("datasources.editor.loki.instant")}
-        </label>
+        <Checkbox
+          id={instantId}
+          checked={value.instant === true}
+          onChange={(event) => update({ instant: event.currentTarget.checked })}
+          label={t("datasources.editor.loki.instant")}
+        />
       </div>
       <MacroHelp macros={LOGQL_MACROS} lead="datasources.editor.promMacrosLead" />
     </div>
