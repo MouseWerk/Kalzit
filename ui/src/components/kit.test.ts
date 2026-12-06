@@ -36,6 +36,7 @@ const KIT_SHEETS = [
   "components/checkbox.css",
   // The kit's own Select: its closed control is a `.select` drawn as a button.
   "components/select.css",
+  "components/toast.css",
 ];
 
 function classesOf(selector: string): string[] {

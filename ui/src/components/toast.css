@@ -1,0 +1,166 @@
+/*
+ * Notifications (Toaster.tsx, board Toast.dc.html): a stack at the bottom of the content area,
+ * above dialogs and menus. Every toast has the same width, so the stack stands straight; a
+ * neutral raised surface with a fine border, red only for errors, no accent color.
+ */
+@layer components {
+  .toaster {
+    position: fixed;
+    inset-block-end: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+    inset-inline: 0;
+    z-index: var(--z-toast);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    padding-inline: var(--space-3);
+    pointer-events: none;
+  }
+
+  /* The two live regions stack like one list; an empty one takes no room and adds no gap. */
+  .toaster__region {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+  }
+
+  .toaster__region:empty {
+    position: absolute;
+  }
+
+  /* Next to the sidebar the stack is centered over the content, not the whole window. */
+  @media screen and (width > 48rem) {
+    .toaster {
+      inset-block-end: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+      padding-inline: var(--space-4);
+    }
+
+    .shell > .toaster {
+      inset-inline-start: var(--sidebar-width);
+    }
+
+    .shell[data-layout="rail"] > .toaster {
+      inset-inline-start: var(--sidebar-rail-width);
+    }
+
+    .shell[data-layout="hidden"] > .toaster {
+      inset-inline-start: 0;
+    }
+  }
+
+  .toast {
+    container-type: inline-size;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    box-sizing: border-box;
+    width: min(var(--size-toast), 100%);
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+    color: var(--text);
+    box-shadow: var(--shadow-menu);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height);
+    pointer-events: auto;
+    animation: toast-in var(--duration-normal) var(--easing) both;
+  }
+
+  /* On a phone every toast takes the full width between the margins. */
+  @media screen and (width <= 48rem) {
+    .toast {
+      width: 100%;
+    }
+  }
+
+  .toast--error {
+    background: var(--danger-bg);
+  }
+
+  /* The icon sits on the middle of the first line, which lines up with the close button. */
+  .toast__icon {
+    display: flex;
+    flex: none;
+    align-items: center;
+    height: var(--control-height);
+    color: var(--text-muted);
+  }
+
+  .toast--error .toast__icon {
+    color: var(--danger-text);
+  }
+
+  /* Text first; the actions follow on its line while it has room, else they go under it. */
+  .toast__body {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    column-gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .toast__text {
+    flex: 1 1 0;
+    min-width: var(--size-toast-text-min);
+    padding-block: calc((var(--control-height) - 1lh) / 2);
+    overflow-wrap: anywhere;
+  }
+
+  .toast__actions {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: var(--control-height);
+  }
+
+  .toast__close {
+    flex: none;
+    color: var(--text-muted);
+  }
+
+  .toast__close:hover {
+    color: var(--text);
+  }
+
+  /* A narrow toast: the actions under the text, their words in line with it. */
+  @container (width < 22rem) {
+    .toast__body {
+      flex-direction: column;
+    }
+
+    .toast__text {
+      flex: none;
+      min-width: 0;
+    }
+
+    .toast__actions {
+      margin-inline-start: calc(var(--space-2) * -1);
+      margin-block-end: var(--space-1);
+    }
+  }
+
+  .toast[data-leaving] {
+    animation: toast-out var(--duration-fast) var(--easing) both;
+  }
+
+  /* In from just below, out with a short fade; reduced motion sets both durations to 0. */
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      translate: 0 var(--space-2);
+    }
+  }
+
+  @keyframes toast-out {
+    to {
+      opacity: 0;
+      translate: 0 var(--space-1);
+    }
+  }
+}
