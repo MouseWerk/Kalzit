@@ -12,7 +12,7 @@ oder du führst die Schritte unten aus deinem üblichen Sicherungswerkzeug oder 
 eingebaute Updater sichert die SQLite-Datenbank vor jedem Update, das er selbst installiert (nicht
 vor einem Upgrade per Paket, MSI oder Image), und **Verwaltung** > **Updates** hat **Jetzt
 sichern**; diese Kopien bleiben auf derselben Festplatte und sind für den Weg zurück nach einem
-Update gedacht, nicht als deine einzige Sicherung ([Anleitung zu Updates](../../operations/updates.md#backups)).
+Update gedacht, nicht als deine einzige Sicherung ([Anleitung zu Updates](../../operations/de/updates.md#sicherungen)).
 
 ## Geplante Sicherungen
 
@@ -183,7 +183,7 @@ Datenbank) sind Aufgabe von PostgreSQL; Kalzit verbindet sich nach einem Failove
 ## Mehrere Server
 
 Bei mehreren Kalzit-Servern auf einer PostgreSQL-Datenbank
-([Anleitung für den Betrieb](../../operations/high-availability.md)) teilen sich alle die Datenbank
+([Anleitung für den Betrieb](../../operations/de/high-availability.md)) teilen sich alle die Datenbank
 und den Secrets-Schlüssel; der Datenordner gehört jedem Server allein. Sichere die Datenbank einmal
 und `kalzit.toml` jedes Servers. Um einen Server neu aufzubauen, starte Kalzit mit einem leeren
 Datenordner, derselben Datenbank-URL und demselben Schlüssel: Er trägt sich selbst ein und entpackt

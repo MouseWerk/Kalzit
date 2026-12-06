@@ -4,9 +4,9 @@
 
 Wie du einen Kalzit-Server auf ein neues Release bringst, je nachdem, wie er installiert wurde. Die
 Einzelheiten des eingebauten Updaters (Signaturen, der Probestart, die Rückkehr zu einer früheren
-Version, Offline-Pakete) stehen in der [Anleitung zu Updates](../../operations/updates.md); mehrere
+Version, Offline-Pakete) stehen in der [Anleitung zu Updates](../../operations/de/updates.md); mehrere
 Server auf einer Datenbank werden nacheinander aktualisiert
-([Anleitung für den Betrieb](../../operations/high-availability.md#rolling-updates)).
+([Anleitung für den Betrieb](../../operations/de/high-availability.md#updates-server-für-server)).
 
 ## Vor jedem Update
 
@@ -49,9 +49,9 @@ dem der Dienst läuft, oder der Windows-Dienst mit `SELFUPDATE=1`), unter **Verw
    selbst zur vorherigen Version und zur Sicherung zurück; der Verlauf sagt, warum.
 
 Der Verlauf bietet für die behaltenen Versionen **Zu dieser Version zurückkehren** an
-([Rückkehr zu einer früheren Version](../../operations/updates.md#returning-to-an-earlier-version)).
+([Rückkehr zu einer früheren Version](../../operations/de/updates.md#zu-einer-früheren-version-zurückkehren)).
 Server ohne Internetzugang bekommen dasselbe signierte Release als Offline-Paket
-([Offline-Installationen](../../operations/updates.md#offline-installations)).
+([Offline-Installationen](../../operations/de/updates.md#offline-installationen)).
 
 ## Nach dem Update
 

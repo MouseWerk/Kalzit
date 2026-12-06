@@ -53,6 +53,7 @@ const operations = (slug: string, label: { en: string; de: string }): CatalogPag
   slug,
   group: "operations",
   en: `operations/${slug}.md`,
+  de: `operations/de/${slug}.md`,
   label,
 });
 

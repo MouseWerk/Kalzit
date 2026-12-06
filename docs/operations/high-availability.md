@@ -1,3 +1,5 @@
+English | [Deutsch](de/high-availability.md)
+
 # Several Kalzit servers: operator guide
 
 Run two or more Kalzit servers behind a load balancer on one PostgreSQL database, so a server can

@@ -48,10 +48,10 @@ Bezeichnungen sind so geschrieben, wie die deutsche Oberfläche sie zeigt.
 | [Provisioning als Code](provisioning.md) | Dashboards, Datenquellen, Rollen und Alert-Regeln als Dateien: Sätze, das Dateiformat, Verweise auf Geheimnisse, `kalzit provision plan`, `apply` und `export`, schreibgeschützte Ressourcen, Entsperren, Abweichungen |
 | [Grafana-Dashboards importieren](grafana-import.md) | Was der Import übernimmt, annähert und auslässt, der Bericht, die Zuordnung der Datenquellen, `kalzit provision import-grafana` |
 
-Für den Betrieb gibt es weitere Anleitungen (auf Englisch): [Updates](../../operations/updates.md)
+Für den Betrieb gibt es weitere Anleitungen: [Updates](../../operations/de/updates.md)
 (der eingebaute Updater, Offline-Pakete, Rückkehr zu einer früheren Version, Signatur der
-Releases), [winget](../../operations/winget.md) (das winget-Paket und seine Einreichung),
-[mehrere Server](../../operations/high-availability.md) (Hochverfügbarkeit auf einer
+Releases), [winget](../../operations/de/winget.md) (das winget-Paket und seine Einreichung),
+[mehrere Server](../../operations/de/high-availability.md) (Hochverfügbarkeit auf einer
 PostgreSQL-Datenbank, der Load Balancer, Updates nacheinander) und, für Plugin-Autoren,
 [Plugins schreiben](../../plugins/authoring.md) (das Rust-SDK, das Manifest, Paketieren und
 Signieren).
