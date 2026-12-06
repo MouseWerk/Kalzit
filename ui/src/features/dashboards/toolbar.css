@@ -61,7 +61,8 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
-    gap: var(--space-1);
+    /* As between a page's header actions (and on the board): the controls never touch. */
+    gap: var(--space-2);
     min-width: 0;
   }
 
@@ -104,7 +105,16 @@
   @media (max-width: 48rem) {
     .dash-toolbar {
       justify-content: flex-start;
-      gap: var(--space-1);
+      /* As between a page's header actions: rows and controls never touch. */
+      gap: var(--space-2);
+    }
+
+    /*
+     * While editing, Save follows More, so More never wraps onto a row of its own; Save leads
+     * the row after it.
+     */
+    .dash-toolbar__tools > .button--primary {
+      order: 1;
     }
 
     .dash-toolbar__tools {
@@ -120,7 +130,7 @@
     .dash-toolbar__start {
       flex: 1 1 100%;
       flex-wrap: wrap;
-      order: 1;
+      order: 2;
       row-gap: var(--space-2);
     }
 
@@ -1201,6 +1211,19 @@
     gap: var(--space-grid);
     align-content: start;
     min-width: 0;
+  }
+
+  /*
+   * A sticky grid item stays within its grid area. While the drawer shows, the canvas' row
+   * reaches into the page's bottom padding, down to what sticky columns leave free, so the drawer
+   * is not pushed up at the page's end; the canvas takes that room back from the page.
+   */
+  .dash-canvas:has(> .dash-inspector) {
+    margin-block-end: calc(var(--space-sticky-reach) * -1);
+  }
+
+  .dash-canvas:has(> .dash-inspector) > .dash-canvas__main {
+    padding-block-end: var(--space-sticky-reach);
   }
 
   .dash-canvas__add {
