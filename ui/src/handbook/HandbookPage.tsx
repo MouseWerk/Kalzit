@@ -22,6 +22,7 @@ import {
   versionOf,
 } from "./content";
 import { HandbookSearch, rememberRead } from "./HandbookSearch";
+import { keepInView } from "./keepInView";
 import { parseBlocks, withoutLanguageLine } from "./markdown";
 import "./handbook.css";
 
@@ -154,6 +155,16 @@ function Handbook() {
   }, [page, navigate]);
 
   const current = useCurrentSection(blocks, version);
+  // The section being read stays visible in "On this page" when the list is longer than the
+  // window; only the list scrolls, never the page.
+  const tocListRef = useRef<HTMLUListElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the section being read changes
+  useEffect(() => {
+    const list = tocListRef.current;
+    if (list === null) return;
+    const item = list.querySelector<HTMLElement>('[aria-current="location"]');
+    if (item !== null) keepInView(list, item);
+  }, [current]);
 
   if (page === undefined || version === undefined || shown === undefined) {
     return (
@@ -227,7 +238,7 @@ function Handbook() {
               <Icon name="chevronDown" />
             </button>
             <p className="hb-toc__title">{t("handbook.onThisPage")}</p>
-            <ul className="hb-toc__list">
+            <ul className="hb-toc__list" ref={tocListRef}>
               {headings.map((heading) => (
                 <li key={heading.id} data-level={heading.level}>
                   <Link
