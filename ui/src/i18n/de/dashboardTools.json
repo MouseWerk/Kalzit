@@ -12,7 +12,7 @@
   "dashboardTools.rows.edit": "Zeileneinstellungen",
   "dashboardTools.rows.editNamed": "Zeileneinstellungen: „{title}“",
   "dashboardTools.rows.remove": "Zeile entfernen",
-  "dashboardTools.rows.removeNamed": "Zeile „{title}“ entfernen",
+  "dashboardTools.rows.removeNamed": "Zeile entfernen: „{title}“",
   "dashboardTools.rows.removeTitle": "Zeile entfernen?",
   "dashboardTools.rows.removeText": "Die Zeile „{title}“ wird entfernt. Die {count} Panels darin bleiben und rücken unter die Panels außerhalb aller Zeilen.",
   "dashboardTools.rows.removeConfirm": "Zeile entfernen",
