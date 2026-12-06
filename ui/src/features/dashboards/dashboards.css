@@ -8,8 +8,14 @@
     align-items: start;
   }
 
+  /*
+   * The side column keeps its width: its lists take the column, not their longest name, so a long
+   * folder name ends in "…" (whole in its tooltip) instead of widening the list into a sideways
+   * scroll.
+   */
   .browser__side {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
   }
 
@@ -43,6 +49,7 @@
   /* The tree: a quiet heading with "Fold all", then the folders, each step indented by a token. */
   .folder-tree {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
   }
 
@@ -89,12 +96,14 @@
 
   .folder-tree__list {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-px);
   }
 
   /* A tree item: its row, then its subfolders one indent step in. */
   .folder-tree__node {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-px);
   }
 
@@ -154,6 +163,10 @@
     flex: 1;
     align-items: center;
     gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .folder-tree__label {
     min-width: 0;
   }
 
@@ -254,6 +267,7 @@
 
   .dashboards-side__group {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-px);
   }
 
