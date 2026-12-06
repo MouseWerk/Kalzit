@@ -337,16 +337,20 @@ There are two ways to install them:
   Since a `queryreader` cannot read query texts, add the five names to **Approved installed
   queries**; TigerGraph must report that they do not change data.
 
-The install access must be another user that holds only `CREATE_QUERY` (and at most
+The install access must be another user that holds `CREATE_QUERY` and `READ_DATA` (and at most
 `READ_SCHEMA`, `READ_QUERY`, `DROP_QUERY` and `INSTALL_QUERY`); Kalzit checks its privileges before
-every use and refuses one that holds anything more (running queries and reading data included), a
-built-in role such as `designer` or `admin`, or superuser. On TigerGraph 4.x the user who creates a
-query owns it and may install and drop it, so `CREATE_QUERY` on the graph is enough. For the graph
-`social`:
+every use and refuses one that holds anything more (running queries and writing data or the schema
+included), a built-in role such as `designer` or `admin`, or superuser. On TigerGraph 4.x the user
+who creates a query owns it and may install and drop it, so `CREATE_QUERY` on the graph is enough
+for that; TigerGraph also asks for `READ_DATA` on the graph to create a query that reads vertices of
+any type (READ on single vertex types is not enough). As owner, TigerGraph would also let that user
+run Kalzit's five read-only queries; Kalzit never runs a query with the install access. For the
+graph `social`:
 
 ```
 CREATE USER
 GRANT CREATE ON ALL QUERIES IN GRAPH social TO kalzit_install
+GRANT READ ON ALL DATA IN GRAPH social TO kalzit_install
 ```
 
 (`CREATE USER` asks for the name, `kalzit_install`, and the password.) This works in the Community

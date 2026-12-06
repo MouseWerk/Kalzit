@@ -838,6 +838,21 @@ impl P {
             )
             .with("target", target));
         }
+        // `S (ANY) = ...` and `S (Person|Ort) = ...` declare a vertex set variable with its vertex
+        // types (TigerGraph 4.x asks for them when a set later holds other types): names, no call.
+        let lhs = match lhs {
+            [name @ T::Ident(_), T::Sym("("), types @ .., T::Sym(")")]
+                if toks[at] == T::Sym("=")
+                    && types.len() % 2 == 1
+                    && types
+                        .iter()
+                        .enumerate()
+                        .all(|(k, t)| if k % 2 == 0 { matches!(t, T::Ident(_)) } else { *t == T::Sym("|") }) =>
+            {
+                std::slice::from_ref(name)
+            }
+            _ => lhs,
+        };
         self.expr(lhs, false)?;
         if is_kw(rhs.first(), "SELECT") { self.select(rhs) } else { self.expr(rhs, false) }
     }
@@ -988,6 +1003,16 @@ mod tests {
         let q = "INTERPRET QUERY (STRING kunde) FOR GRAPH social { S = {Person.*};                  R = SELECT s FROM S:s WHERE s.name == \"${kunde}\" OR s.name == kunde; PRINT R; }";
         let checked = check_with(q, Form::Interpret, Some(&[])).unwrap();
         assert_eq!(checked.params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["kunde"]);
+    }
+
+    /// A vertex set variable declared with its vertex types is an assignment, not a call; other
+    /// parentheses before `=` still are.
+    #[test]
+    fn vertex_set_declarations_are_names() {
+        ok("S (ANY) = {Person.*}; R (Person|Ort) = SELECT s FROM S:s; PRINT R;");
+        assert_eq!(refused("S = {Person.*}; R (otherQuery(1)) = SELECT s FROM S:s;"), "gsql.function_not_allowed");
+        assert_eq!(refused("S = {Person.*}; R (ANY) += S;"), "gsql.function_not_allowed");
+        assert_eq!(refused("S (ANY) = SelectVertex(\"/etc/passwd\");"), "gsql.function_not_allowed");
     }
 
     fn refused(body: &str) -> &'static str {

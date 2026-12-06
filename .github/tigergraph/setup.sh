@@ -7,6 +7,7 @@
 #   tigergraph / tigergraph        the image's superuser, used only here to set things up
 #   kalzit_leser / leser-Passwort1 queryreader on the graph social
 #   kalzit_schreiber / schreiber-Passwort1 querywriter on the graph social
+#   kalzit_einbau / einbau-Passwort1 the install access: CREATE_QUERY and READ_DATA on social
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -101,15 +102,18 @@ for u in kalzit_leser:leser-Passwort1:queryreader kalzit_schreiber:schreiber-Pas
   create_user "$name" "$password"
   gsql "GRANT ROLE $role ON GRAPH social TO $name"
 done
-echo "== install access: only query privileges (docs/guide/data-sources.md)"
+echo "== install access: creating queries and reading data (docs/guide/data-sources.md)"
 # Not fatal: when TigerGraph takes none of these, the install test says so and the others run.
-# 4.x object-based privileges: CREATE on the graph's queries; on 4.x the creator owns its
-# queries and installs and drops them itself. Enterprise may put it on a role holding only that;
-# the Community Edition has no own roles ("Create role is disabled in community edition"),
-# so here it goes to the user itself.
+# 4.x object-based privileges: CREATE on the graph's queries (the creator owns its queries, so it
+# may install and drop them) and READ on all of the graph's data (READ_DATA), which 4.x asks for
+# to create a query that reads vertices of any type (owner decision D16); READ on single vertex
+# and edge types is not enough for Kalzit's queries, whose vertex sets are untyped. Enterprise
+# may put them on a role holding only these; the Community Edition has no own roles ("Create
+# role is disabled in community edition"), so here they go to the user itself.
 create_user kalzit_einbau einbau-Passwort1 || echo "creating kalzit_einbau failed" >&2
 grant_query_privileges() {
   gsql "GRANT CREATE ON ALL QUERIES IN GRAPH social TO $1" || echo "GRANT CREATE to $1 failed" >&2
+  gsql "GRANT READ ON ALL DATA IN GRAPH social TO $1" || echo "GRANT READ to $1 failed" >&2
 }
 if gsql "CREATE ROLE kalzit_installer"; then
   grant_query_privileges kalzit_installer
