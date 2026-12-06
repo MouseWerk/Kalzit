@@ -8,6 +8,7 @@ import { type ColorValue, type HexColor, isHexColor, TONES, type Tone } from "./
 import { Swatch } from "./Legend";
 import { toneLabel } from "./toneLabel";
 import "../viz.css";
+import { Field, Input } from "../../components/Field";
 
 /**
  * A colour picked from the theme's tones as swatches, or, where the panel draws them, a free
@@ -206,13 +207,9 @@ export function FreeColorInput({
             onChange(next);
           }}
         />
-        <div className="field color-field__hex">
-          <label className="field__label" htmlFor={`${id}-hex`}>
-            {t("panels.color.hex")}
-          </label>
-          <input
-            id={`${id}-hex`}
-            className="input input--mono"
+        <Field label={t("panels.color.hex")} id={`${id}-hex`} className="color-field__hex">
+          <Input
+            mono
             value={text}
             spellCheck={false}
             autoComplete="off"
@@ -227,7 +224,7 @@ export function FreeColorInput({
               }
             }}
           />
-        </div>
+        </Field>
       </div>
       {/* A polite live region: the contrast changes with every keystroke, never interrupting. */}
       <p

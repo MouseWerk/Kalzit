@@ -134,10 +134,10 @@
     gap: var(--space-2);
   }
 
-  /* "AI in the audit log" above the cards, at the end of the line. */
-  .ai-admin__links {
-    display: flex;
-    justify-content: flex-end;
+  /* The card's own way on (the audit log under the usage), after its content. */
+  .ai-card__foot {
+    padding: var(--space-2) var(--space-4) var(--space-3);
+    border-block-start: var(--border-width) solid var(--border);
   }
 
   /* Which provider for what, next to the organizations; one under the other when narrow. */
@@ -395,17 +395,6 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(var(--size-field), 100%), 1fr));
     gap: var(--space-3);
-  }
-
-  .ai-dialog__check {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-  }
-
-  .ai-dialog__check > span {
-    display: grid;
-    gap: var(--space-half);
   }
 
   .ai-dialog__footer {

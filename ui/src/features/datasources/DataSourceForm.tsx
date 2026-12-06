@@ -49,6 +49,7 @@ import {
   summarize,
 } from "./settingSections";
 import "./datasources.css";
+import { Checkbox } from "../../components/Checkbox";
 import { Select } from "../../components/Select";
 
 const newRoute = getRouteApi("/_app/data-sources/new");
@@ -954,20 +955,17 @@ export function SettingsForm({
         />
         {offerDefault && !readOnly ? (
           <div className="field">
-            <label className="checkbox" htmlFor={defaultId}>
-              <input
-                id={defaultId}
-                type="checkbox"
-                checked={isDefault}
-                aria-describedby={`${defaultId}-hint`}
-                onChange={(event) => {
-                  setIsDefault(event.currentTarget.checked);
-                  setDefaultTouched(true);
-                  setDirty(true);
-                }}
-              />
-              {t("datasources.default.field")}
-            </label>
+            <Checkbox
+              id={defaultId}
+              checked={isDefault}
+              aria-describedby={`${defaultId}-hint`}
+              onChange={(event) => {
+                setIsDefault(event.currentTarget.checked);
+                setDefaultTouched(true);
+                setDirty(true);
+              }}
+              label={t("datasources.default.field")}
+            />
             <p id={`${defaultId}-hint`} className="field__hint">
               {t("datasources.default.hint")}
             </p>
@@ -1355,16 +1353,13 @@ function SettingField({
   if (spec.type === "bool") {
     return (
       <div className="field">
-        <label className="checkbox" htmlFor={id}>
-          <input
-            id={id}
-            type="checkbox"
-            checked={value === true}
-            disabled={disabled}
-            onChange={(event) => onChange(event.currentTarget.checked)}
-          />
-          {label}
-        </label>
+        <Checkbox
+          id={id}
+          checked={value === true}
+          disabled={disabled}
+          onChange={(event) => onChange(event.currentTarget.checked)}
+          label={label}
+        />
         {errorText}
       </div>
     );

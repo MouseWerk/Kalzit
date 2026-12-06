@@ -1,0 +1,74 @@
+/*
+ * Check boxes (Checkbox.tsx): the system's box in the text color beside its label, the label as
+ * the pointer target, an optional description under the label. The one place their look is
+ * defined; other stylesheets place a check box through a selector of their own (kit.test.ts).
+ */
+@layer components {
+  /*
+   * The box stands at the first line of its label, also when the label wraps; a one-line label
+   * sits in the middle of the 24 px target.
+   */
+  .checkbox {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    min-height: var(--size-target-min);
+    padding-block: var(--space-checkbox-pad);
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+  }
+
+  .checkbox:has(.checkbox__box:disabled) {
+    color: var(--text-muted);
+    cursor: not-allowed;
+  }
+
+  .checkbox__box {
+    flex: none;
+    width: var(--size-checkbox);
+    height: var(--size-checkbox);
+    margin: 0;
+    accent-color: var(--text);
+    cursor: inherit;
+  }
+
+  /* Beside a label it lines up with the first line; alone (a table cell) it keeps no offset. */
+  .checkbox > .checkbox__box {
+    margin-block-start: var(--space-checkbox-offset);
+  }
+
+  /* Neutral and only for the keyboard, as every control's ring. */
+  .checkbox__box:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  .checkbox__label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* The description lines up with the label's text, under it. */
+  .checkbox-field {
+    display: grid;
+    gap: var(--space-px);
+  }
+
+  .checkbox__description {
+    padding-inline-start: var(--space-checkbox-indent);
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  /* Forced colors: the system draws the box and its ring; the text keeps the system colors. */
+  @media (forced-colors: active) {
+    .checkbox__box {
+      accent-color: auto;
+    }
+
+    .checkbox:has(.checkbox__box:disabled),
+    .checkbox__description {
+      color: GrayText;
+    }
+  }
+}

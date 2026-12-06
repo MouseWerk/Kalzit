@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type DragEvent, type KeyboardEvent, useRef, useState } from "react";
+import { Button, buttonClass } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { PageActions } from "../../components/Page";
@@ -230,18 +231,14 @@ export function PoliciesPage() {
       lead={t(canContacts ? "alerting.policies.leadAdmin" : "alerting.policies.lead")}
       actions={
         <PageActions>
-          <button
-            type="button"
-            className="button button--secondary"
-            onClick={() => document.getElementById("route-checker")?.focus()}
-          >
+          <Button onClick={() => document.getElementById("route-checker")?.focus()}>
             {t("alerting.policies.check.title")}
-          </button>
+          </Button>
           {canContacts && root !== null ? (
             <Link
               to="/alerting/policies/new"
               search={{ parent: root.policy.id }}
-              className="button button--primary"
+              className={buttonClass({ variant: "primary" })}
             >
               <Icon name="plus" />
               {t("alerting.policies.add")}

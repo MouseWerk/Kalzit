@@ -739,12 +739,22 @@
     text-underline-offset: var(--space-half);
   }
 
-  .ask-source {
+  /* The element in the selector keeps the full-width row over the check box's own layout. */
+  label.ask-source {
     display: flex;
     align-items: center;
     gap: var(--space-2);
     padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-md);
+  }
+
+  /* Mark, name and note sit in the check box's label: they share its row. */
+  .ask-source > .checkbox__label {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
   }
 
   .ask-source:has(:checked) {
@@ -761,7 +771,7 @@
   }
 
   /* "AI may not read" stays on one line; the name gives way (board DataChat.dc.html). */
-  .ask-source > .ask-result__note {
+  .ask-source .ask-result__note {
     flex: none;
     white-space: nowrap;
   }

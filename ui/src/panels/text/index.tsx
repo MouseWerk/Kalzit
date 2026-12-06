@@ -7,6 +7,8 @@ import { SelectField } from "../shared";
 import type { PanelEditorProps, PanelPlugin, PanelProps } from "../types";
 import { interpolate, markdown } from "./markdown";
 import "../viz.css";
+import { Textarea } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { OptionField } from "../optionFilter";
 
 export const TEXT_MODES = ["markdown", "plain"] as const;
@@ -59,12 +61,11 @@ function TextEditor({ options, onChange }: PanelEditorProps<TextOptions>) {
         <label className="field__label" htmlFor={`${id}-content`}>
           {t("panels.text.content")}
         </label>
-        <p className="field__hint" id={`${id}-hint`}>
-          {t("panels.text.contentHint")}
-        </p>
-        <textarea
+        <Hint id={`${id}-hint`}>{t("panels.text.contentHint")}</Hint>
+        <Textarea
           id={`${id}-content`}
-          className="input input--mono text-panel__editor"
+          mono
+          className="text-panel__editor"
           value={options.content}
           maxLength={MAX_TEXT_CHARS}
           aria-describedby={`${id}-hint`}

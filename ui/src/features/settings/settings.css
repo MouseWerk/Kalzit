@@ -212,15 +212,16 @@
   }
 
   /* The title and lead, and on the right the section's main actions (`SectionActions`). */
+  /* Actions align to the title, as in every other header, never to the end of a long lead. */
   .settings-section__header {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: flex-start;
     gap: var(--space-3);
   }
 
   .settings-section__heading {
-    flex: 1 1 var(--size-settings-preview);
+    flex: 1 1 var(--size-header-heading);
     min-width: 0;
   }
 
@@ -243,12 +244,6 @@
     margin: 0;
     padding: 0;
     border: 0;
-  }
-
-  .settings-check {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
   }
 
   .settings-section__header h2 {

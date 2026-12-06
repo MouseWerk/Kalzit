@@ -17,6 +17,7 @@ import {
   useState,
 } from "react";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
+import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
@@ -422,6 +423,7 @@ function SourceOverview({
     status: useId(),
     sort: useId(),
     drawer: useId(),
+    check: useId(),
   };
   // Sources open to AI carry a badge, only while AI is usable.
   const aiReadable = useAiReadableSources(orgId);
@@ -728,16 +730,12 @@ function SourceOverview({
                 <thead {...STACK_ROLES.rowgroup}>
                   <tr {...STACK_ROLES.row}>
                     <th scope="col" className="ds-table__check" {...STACK_ROLES.columnheader}>
-                      <label className="check-target">
-                        <input
-                          type="checkbox"
+                      <label className="check-target" htmlFor={`${ids.check}-all`}>
+                        <Checkbox
+                          id={`${ids.check}-all`}
                           aria-label={t("datasources.select.all")}
                           checked={chosen.length > 0 && chosen.length === rows.length}
-                          ref={(box) => {
-                            if (box !== null) {
-                              box.indeterminate = chosen.length > 0 && chosen.length < rows.length;
-                            }
-                          }}
+                          indeterminate={chosen.length > 0 && chosen.length < rows.length}
                           onChange={(event) => {
                             const on = event.currentTarget.checked;
                             setChecked(on ? new Set(rows.map((source) => source.id)) : new Set());
@@ -782,9 +780,9 @@ function SourceOverview({
                         onClick={(event) => onRowClick(event, source.id)}
                       >
                         <td {...STACK_ROLES.cell} className="ds-table__check">
-                          <label className="check-target">
-                            <input
-                              type="checkbox"
+                          <label className="check-target" htmlFor={`${ids.check}-${source.id}`}>
+                            <Checkbox
+                              id={`${ids.check}-${source.id}`}
                               aria-label={t("datasources.select.one", { name: source.name })}
                               checked={checked.has(source.id)}
                               onChange={(event) => toggle(source.id, event.currentTarget.checked)}

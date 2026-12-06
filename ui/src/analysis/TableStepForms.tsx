@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import type { Field } from "../api/generated/shapes";
+import { Checkbox } from "../components/Checkbox";
 import { Icon } from "../components/Icon";
 import { type MessageKey, type Translate, useI18n } from "../i18n/i18n";
 import { isNumeric } from "../panels/frame";
@@ -493,23 +494,26 @@ function OrganizeList({
           const missing = !present.includes(n);
           return (
             <li key={n} className="step__organize-row">
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={!hidden.has(n)}
-                  aria-label={t("analysis.organize.show", { field: n })}
-                  onChange={(event) =>
-                    write({
-                      hide: event.currentTarget.checked
-                        ? [...hidden].filter((h) => h !== n)
-                        : [...hidden, n],
-                    })
-                  }
-                />
-                <span className={missing ? "step__organize-missing" : undefined}>
-                  {missing ? t("analysis.organize.missing", { field: n }) : n}
-                </span>
-              </label>
+              <Checkbox
+                label={
+                  missing ? (
+                    <span className="step__organize-missing">
+                      {t("analysis.organize.missing", { field: n })}
+                    </span>
+                  ) : (
+                    n
+                  )
+                }
+                checked={!hidden.has(n)}
+                aria-label={t("analysis.organize.show", { field: n })}
+                onChange={(event) =>
+                  write({
+                    hide: event.currentTarget.checked
+                      ? [...hidden].filter((h) => h !== n)
+                      : [...hidden, n],
+                  })
+                }
+              />
               <input
                 className="input"
                 value={rename[n] ?? ""}

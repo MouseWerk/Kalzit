@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Button } from "../../../components/Button";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import type { LayoutMode } from "../layoutProtocol";
 import { HIERARCHY_NODE_LIMIT, type LayoutPlan } from "./inputs";
@@ -63,13 +64,9 @@ export function LayoutWork({
             })}
           </p>
           {onCancel === null ? null : (
-            <button
-              type="button"
-              className="button button--secondary button--small"
-              onClick={onCancel}
-            >
+            <Button size="small" onClick={onCancel}>
               {t("graphCanvas.layout.cancel")}
-            </button>
+            </Button>
           )}
         </div>
       )}

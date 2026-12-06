@@ -50,6 +50,7 @@ import { KindMark, kindSummary } from "./kindMarks";
 import { StatusLabel } from "./StatusLabel";
 import { forgetHealth, type HealthEntry, healthQuery, statusOf } from "./sourceStatus";
 import "./datasources.css";
+import { Checkbox } from "../../components/Checkbox";
 
 const editRoute = getRouteApi("/_app/data-sources/$datasourceId");
 
@@ -569,17 +570,14 @@ function ManagedDefault({ orgId, source }: { orgId: string; source: Datasource }
   });
   return (
     <div className="field">
-      <label className="checkbox" htmlFor={id}>
-        <input
-          id={id}
-          type="checkbox"
-          checked={source.isDefault === true}
-          disabled={change.isPending}
-          aria-describedby={`${id}-hint`}
-          onChange={(event) => change.mutate(event.currentTarget.checked)}
-        />
-        {t("datasources.default.field")}
-      </label>
+      <Checkbox
+        id={id}
+        checked={source.isDefault === true}
+        disabled={change.isPending}
+        aria-describedby={`${id}-hint`}
+        onChange={(event) => change.mutate(event.currentTarget.checked)}
+        label={t("datasources.default.field")}
+      />
       <p id={`${id}-hint`} className="field__hint">
         {t("datasources.default.managedHint")}
       </p>

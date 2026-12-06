@@ -594,7 +594,7 @@
     border-block-end: 0;
   }
 
-  .updates-ack {
+  label.updates-ack {
     display: flex;
     align-items: flex-start;
     gap: var(--space-2);

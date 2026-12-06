@@ -1,6 +1,9 @@
 import "./patterns.css";
 import { useId, useState } from "react";
 import type { ParameterType } from "../../api/generated/shapes";
+import { Button } from "../../components/Button";
+import { Field, Textarea } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { Select } from "../../components/Select";
 import { useI18n } from "../../i18n/i18n";
 import { Dialog } from "../dashboards/ui/Dialog";
@@ -44,35 +47,24 @@ export function PasteValuesDialog({
       onClose={onClose}
       actions={
         <>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("graphPatterns.paste.cancel")}
-          </button>
+          <Button onClick={onClose}>{t("graphPatterns.paste.cancel")}</Button>
           {read.wrong.length > 0 ? (
-            <button
-              type="button"
-              className="button button--secondary"
-              onClick={() => accept(read.values.filter((v) => !read.wrong.includes(v)))}
-            >
+            <Button onClick={() => accept(read.values.filter((v) => !read.wrong.includes(v)))}>
               {t("graphPatterns.paste.withoutWrong", { count: read.wrong.length })}
-            </button>
+            </Button>
           ) : null}
           {tooMany ? (
-            <button
-              type="button"
-              className="button button--secondary"
-              onClick={() => accept(read.values.slice(0, DEFAULT_MAX_VALUES))}
-            >
+            <Button onClick={() => accept(read.values.slice(0, DEFAULT_MAX_VALUES))}>
               {t("graphPatterns.paste.first", { max: number(DEFAULT_MAX_VALUES) })}
-            </button>
+            </Button>
           ) : null}
-          <button
-            type="button"
-            className="button button--primary"
+          <Button
+            variant="primary"
             disabled={read.values.length === 0 || read.wrong.length > 0 || tooMany}
             onClick={() => accept(read.values)}
           >
             {t("graphPatterns.paste.accept")}
-          </button>
+          </Button>
         </>
       }
     >
@@ -81,12 +73,11 @@ export function PasteValuesDialog({
           <label className="field__label" htmlFor={`${id}-values`}>
             {t("graphPatterns.paste.label")}
           </label>
-          <p className="field__hint" id={`${id}-hint`}>
-            {t("graphPatterns.paste.hint")}
-          </p>
-          <textarea
+          <Hint id={`${id}-hint`}>{t("graphPatterns.paste.hint")}</Hint>
+          <Textarea
             id={`${id}-values`}
-            className="input input--mono pattern-paste__values"
+            mono
+            className="pattern-paste__values"
             rows={8}
             value={text}
             aria-describedby={`${id}-hint ${id}-read`}
@@ -94,22 +85,15 @@ export function PasteValuesDialog({
             data-autofocus
           />
         </div>
-        <div className="field">
-          <label className="field__label" htmlFor={`${id}-type`}>
-            {t("graphPatterns.paste.type")}
-          </label>
-          <Select
-            id={`${id}-type`}
-            value={listType}
-            onChange={(v) => setListType(v as ParameterType)}
-          >
+        <Field label={t("graphPatterns.paste.type")} id={`${id}-type`}>
+          <Select value={listType} onChange={(v) => setListType(v as ParameterType)}>
             {LIST_TYPES.map((value) => (
               <option key={value} value={value}>
                 {t(TYPE_TEXT[value])}
               </option>
             ))}
           </Select>
-        </div>
+        </Field>
         <div id={`${id}-read`} role="status" className="pattern-paste__read">
           {text.trim() === "" ? null : (
             <p>
@@ -138,7 +122,7 @@ export function PasteValuesDialog({
             </p>
           ) : null}
         </div>
-        <p className="field__hint">{t("graphPatterns.paste.never")}</p>
+        <Hint>{t("graphPatterns.paste.never")}</Hint>
       </div>
     </Dialog>
   );

@@ -7,6 +7,7 @@ import {
   START_PAGES,
 } from "../../appearance/contrast";
 import { Button } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
 import { LANGUAGES, type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { WEEK_STARTS } from "../../lib/timeSettings";
@@ -500,24 +501,18 @@ function Control(props: ControlProps) {
       withPasskey && withTotp ? "all" : withPasskey ? "passkey" : "totp";
     return (
       <fieldset className="settings-checks" {...labelled}>
-        <label className="settings-check">
-          <input
-            type="checkbox"
-            checked={passkey}
-            disabled={passkey && !totp}
-            onChange={(event) => guard(next(event.currentTarget.checked, totp))}
-          />
-          {t("security.policy.methodPasskeys")}
-        </label>
-        <label className="settings-check">
-          <input
-            type="checkbox"
-            checked={totp}
-            disabled={totp && !passkey}
-            onChange={(event) => guard(next(passkey, event.currentTarget.checked))}
-          />
-          {t("security.policy.methodTotp")}
-        </label>
+        <Checkbox
+          label={t("security.policy.methodPasskeys")}
+          checked={passkey}
+          disabled={passkey && !totp}
+          onChange={(event) => guard(next(event.currentTarget.checked, totp))}
+        />
+        <Checkbox
+          label={t("security.policy.methodTotp")}
+          checked={totp}
+          disabled={totp && !passkey}
+          onChange={(event) => guard(next(passkey, event.currentTarget.checked))}
+        />
       </fieldset>
     );
   }

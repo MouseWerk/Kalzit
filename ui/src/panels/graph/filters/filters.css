@@ -358,6 +358,14 @@
     background: var(--bg-hover);
   }
 
+  /* The value and its count share the label's row: the value takes the room, the count ends it. */
+  .graph-filterbar__value .checkbox__label {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
   .graph-filterbar__value-text {
     flex: 1;
     overflow: hidden;

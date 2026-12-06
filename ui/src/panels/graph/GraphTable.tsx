@@ -1,4 +1,7 @@
 import { type KeyboardEvent, type MouseEvent, useId, useMemo, useState } from "react";
+import { Button } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
+import { Input } from "../../components/Field";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { shortcutProps } from "../../shortcuts/registry";
 import type { HiddenEntry } from "./canvas/CanvasParts";
@@ -157,9 +160,9 @@ export function GraphTable({
         <label className="visually-hidden" htmlFor={searchId}>
           {t("graphCanvas.search.inTable")}
         </label>
-        <input
+        <Input
           id={searchId}
-          className="input graph-table__search-input"
+          className="graph-table__search-input"
           type="search"
           autoComplete="off"
           spellCheck={false}
@@ -176,8 +179,7 @@ export function GraphTable({
           <tr>
             {onSelectMany === undefined ? null : (
               <th scope="col" className="graph-table__check">
-                <input
-                  type="checkbox"
+                <Checkbox
                   aria-label={t("graphCanvas.table.selectAll")}
                   checked={allSelected}
                   onChange={() => onSelectMany(allSelected ? [] : shownNodes)}
@@ -209,8 +211,7 @@ export function GraphTable({
               <tr key={node.key} {...rowMenu({ kind: "node", index: i })}>
                 {onSelectMany === undefined ? null : (
                   <td className="graph-table__check">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       aria-label={t("graphCanvas.table.selectRow", { name: node.caption })}
                       checked={selected.has(i)}
                       onClick={(event) => {
@@ -261,9 +262,9 @@ export function GraphTable({
                 {onTogglePin === undefined ? null : (
                   <td>
                     {data === undefined ? null : (
-                      <button
-                        type="button"
-                        className="button button--ghost button--small"
+                      <Button
+                        variant="ghost"
+                        size="small"
                         aria-label={
                           isPinned
                             ? t("graph.pin.removeNamed", { name: node.caption })
@@ -272,7 +273,7 @@ export function GraphTable({
                         onClick={() => onTogglePin(data.id)}
                       >
                         {isPinned ? t("graph.pin.remove") : t("graph.pin.add")}
-                      </button>
+                      </Button>
                     )}
                   </td>
                 )}
@@ -282,16 +283,12 @@ export function GraphTable({
         </tbody>
       </table>
       {shownNodes.length > nodeRows ? (
-        <button
-          type="button"
-          className="button button--ghost button--small"
-          onClick={() => setNodeRows((n) => n + TABLE_PAGE)}
-        >
+        <Button variant="ghost" size="small" onClick={() => setNodeRows((n) => n + TABLE_PAGE)}>
           {t("graph.table.more", {
             shown: number.format(nodeRows),
             count: number.format(shownNodes.length),
           })}
-        </button>
+        </Button>
       ) : null}
       <table className="graph-table__table">
         <caption className="graph-table__caption">
@@ -341,16 +338,12 @@ export function GraphTable({
         </tbody>
       </table>
       {shownEdges.length > edgeRows ? (
-        <button
-          type="button"
-          className="button button--ghost button--small"
-          onClick={() => setEdgeRows((n) => n + TABLE_PAGE)}
-        >
+        <Button variant="ghost" size="small" onClick={() => setEdgeRows((n) => n + TABLE_PAGE)}>
           {t("graph.table.more", {
             shown: number.format(edgeRows),
             count: number.format(shownEdges.length),
           })}
-        </button>
+        </Button>
       ) : null}
       {hidden.length === 0 || onShow === undefined ? null : (
         <section className="graph-table__hidden" aria-labelledby={hiddenId}>
@@ -361,25 +354,20 @@ export function GraphTable({
             {hidden.map((entry) => (
               <li key={entry.id}>
                 <span>{entry.caption}</span>{" "}
-                <button
-                  type="button"
-                  className="button button--ghost button--small"
+                <Button
+                  variant="ghost"
+                  size="small"
                   aria-label={t("graphCanvas.hidden.showNamed", { name: entry.caption })}
                   onClick={() => onShow(entry.id)}
                 >
                   {t("graphCanvas.hidden.show")}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            {...shortcutProps("graph.showAll")}
-            onClick={() => onShow()}
-          >
+          <Button size="small" {...shortcutProps("graph.showAll")} onClick={() => onShow()}>
             {t("graphCanvas.hidden.showAll")}
-          </button>
+          </Button>
         </section>
       )}
     </div>

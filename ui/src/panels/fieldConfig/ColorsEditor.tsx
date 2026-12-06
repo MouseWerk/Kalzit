@@ -20,6 +20,8 @@ import { LINE_STYLES, type LineStyle } from "./graphStyle";
 import { Swatch } from "./Legend";
 import { toneLabel } from "./toneLabel";
 import "../viz.css";
+import { Input } from "../../components/Field";
+import { Hint } from "../../components/Hint";
 import { Select } from "../../components/Select";
 
 /** At most this many series get a row of their own; more are styled with overrides. */
@@ -141,14 +143,14 @@ export function ColorsEditor({
         </div>
       )}
       {scheme === "thresholds" ? (
-        <p className="field__hint">
+        <Hint>
           {defaults.thresholds === undefined
             ? t("panels.colors.thresholdsMissing")
             : t("panels.colors.thresholdsHint")}
-        </p>
+        </Hint>
       ) : null}
       {rows.length === 0 ? (
-        <p className="field__hint">{t("panels.colors.noSeries")}</p>
+        <Hint>{t("panels.colors.noSeries")}</Hint>
       ) : (
         <div className="colors-editor__series">
           <p className="colors-editor__head">
@@ -166,13 +168,13 @@ export function ColorsEditor({
             ))}
           </ul>
           {seriesNames.length > rows.length ? (
-            <p className="field__hint">
+            <Hint>
               {t("panels.colors.moreSeries", { count: seriesNames.length - rows.length })}
-            </p>
+            </Hint>
           ) : null}
         </div>
       )}
-      <p className="field__hint">{t("panels.colors.byThresholdHint")}</p>
+      <Hint>{t("panels.colors.byThresholdHint")}</Hint>
     </div>
   );
 }
@@ -255,9 +257,9 @@ function SeriesRow({
         <label className="visually-hidden" htmlFor={`${id}-opacity`}>
           {t("panels.colors.opacity", { name })}
         </label>
-        <input
+        <Input
           id={`${id}-opacity`}
-          className="input colors-editor__number"
+          className="colors-editor__number"
           type="number"
           inputMode="numeric"
           min={0}

@@ -1,7 +1,10 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { saveFile } from "../../../analysis/api";
 import type { ExportLanguage } from "../../../api/generated/shapes";
+import { Button } from "../../../components/Button";
+import { Checkbox } from "../../../components/Checkbox";
 import { FormAlert } from "../../../components/FormAlert";
+import { Hint } from "../../../components/Hint";
 import { Dialog } from "../../../features/dashboards/ui/Dialog";
 import { errorMessage } from "../../../features/dashboards/ui/errors";
 import { type Language, type Translate, useI18n } from "../../../i18n/i18n";
@@ -325,20 +328,12 @@ function ImageDialog({
       onClose={onClose}
       actions={
         <>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("analysis.export.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--primary"
-            onClick={() => void save()}
-            disabled={busy}
-            data-autofocus
-          >
+          <Button onClick={onClose}>{t("analysis.export.cancel")}</Button>
+          <Button variant="primary" onClick={() => void save()} disabled={busy} data-autofocus>
             {busy
               ? t("graph.export.image.working")
               : t("graph.export.image.save", { format: name })}
-          </button>
+          </Button>
         </>
       }
     >
@@ -401,24 +396,16 @@ function ImageDialog({
           </fieldset>
         ) : null}
         <div className="radio-group">
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={withLegend}
-              onChange={(event) => setWithLegend(event.target.checked)}
-            />
-            <span>{t("graph.export.withLegend")}</span>
-          </label>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={withCaption}
-              onChange={(event) => setWithCaption(event.target.checked)}
-            />
-            <span>
-              {lines.length === 0 ? t("graph.export.withTitle") : t("graph.export.withCaption")}
-            </span>
-          </label>
+          <Checkbox
+            label={t("graph.export.withLegend")}
+            checked={withLegend}
+            onChange={(event) => setWithLegend(event.target.checked)}
+          />
+          <Checkbox
+            label={lines.length === 0 ? t("graph.export.withTitle") : t("graph.export.withCaption")}
+            checked={withCaption}
+            onChange={(event) => setWithCaption(event.target.checked)}
+          />
         </div>
         <p className="graph-export__note">
           {shown >= counts.total
@@ -522,18 +509,10 @@ function DataDialog({
       onClose={close}
       actions={
         <>
-          <button type="button" className="button button--secondary" onClick={close}>
-            {t("analysis.export.cancel")}
-          </button>
-          <button
-            type="button"
-            className="button button--primary"
-            onClick={() => void submit()}
-            disabled={busy}
-            data-autofocus
-          >
+          <Button onClick={close}>{t("analysis.export.cancel")}</Button>
+          <Button variant="primary" onClick={() => void submit()} disabled={busy} data-autofocus>
             {busy ? t("analysis.export.working") : t("analysis.export.submit")}
-          </button>
+          </Button>
         </>
       }
     >
@@ -572,13 +551,11 @@ function DataDialog({
             ))}
           </fieldset>
         ) : null}
-        <p className="field__hint">{t("graph.export.data.hint")}</p>
+        <Hint>{t("graph.export.data.hint")}</Hint>
         {model.truncated || model.cut ? (
           <p className="graph-export__note">{t("graph.export.data.truncated")}</p>
         ) : null}
-        {host.exportData?.stored === true ? (
-          <p className="field__hint">{t("analysis.export.stored")}</p>
-        ) : null}
+        {host.exportData?.stored === true ? <Hint>{t("analysis.export.stored")}</Hint> : null}
         {error === null ? null : <FormAlert>{errorMessage(t, error)}</FormAlert>}
       </div>
     </Dialog>

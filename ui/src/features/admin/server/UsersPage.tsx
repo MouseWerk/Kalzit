@@ -13,6 +13,7 @@ import {
 } from "../../../auth/validation";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
+import { Checkbox } from "../../../components/Checkbox";
 import { Field, Input } from "../../../components/Field";
 import { Notice as KitNotice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
@@ -264,58 +265,52 @@ export function UsersPage() {
                 <SecondFactorBadge summary={user.secondFactor} />
               </div>
               <div className="admin-row__actions">
-                <label className="admin-check">
-                  <input
-                    type="checkbox"
-                    checked={user.isServerAdmin}
+                <Checkbox
+                  checked={user.isServerAdmin}
+                  aria-disabled={update.isPending}
+                  aria-label={t("admin.users.serverAdminOf", { name: user.name })}
+                  onChange={() => {
+                    if (update.isPending) {
+                      return;
+                    }
+                    if (user.id === me.id && user.isServerAdmin) {
+                      // Taking it from oneself cannot be undone from here: ask first.
+                      confirm.reset();
+                      setConfirming({ kind: "demoteSelf", user });
+                      return;
+                    }
+                    update.mutate({
+                      user,
+                      patch: { isServerAdmin: !user.isServerAdmin },
+                      undo: { isServerAdmin: user.isServerAdmin },
+                    });
+                  }}
+                  label={t("admin.users.serverAdmin")}
+                />
+                {user.id === me.id ? null : (
+                  <Checkbox
+                    checked={user.disabled}
                     aria-disabled={update.isPending}
-                    aria-label={t("admin.users.serverAdminOf", { name: user.name })}
+                    aria-label={t("admin.users.lockedOf", { name: user.name })}
                     onChange={() => {
                       if (update.isPending) {
                         return;
                       }
-                      if (user.id === me.id && user.isServerAdmin) {
-                        // Taking it from oneself cannot be undone from here: ask first.
+                      if (!user.disabled) {
+                        // Locking ends every session of the account at once: ask first.
                         confirm.reset();
-                        setConfirming({ kind: "demoteSelf", user });
+                        setConfirming({ kind: "lock", user });
                         return;
                       }
+                      // Unlocking has an undo like every other instant change (RG-16).
                       update.mutate({
                         user,
-                        patch: { isServerAdmin: !user.isServerAdmin },
-                        undo: { isServerAdmin: user.isServerAdmin },
+                        patch: { disabled: false },
+                        undo: { disabled: true },
                       });
                     }}
+                    label={t("admin.users.lockedLabel")}
                   />
-                  <span aria-hidden="true">{t("admin.users.serverAdmin")}</span>
-                </label>
-                {user.id === me.id ? null : (
-                  <label className="admin-check">
-                    <input
-                      type="checkbox"
-                      checked={user.disabled}
-                      aria-disabled={update.isPending}
-                      aria-label={t("admin.users.lockedOf", { name: user.name })}
-                      onChange={() => {
-                        if (update.isPending) {
-                          return;
-                        }
-                        if (!user.disabled) {
-                          // Locking ends every session of the account at once: ask first.
-                          confirm.reset();
-                          setConfirming({ kind: "lock", user });
-                          return;
-                        }
-                        // Unlocking has an undo like every other instant change (RG-16).
-                        update.mutate({
-                          user,
-                          patch: { disabled: false },
-                          undo: { disabled: true },
-                        });
-                      }}
-                    />
-                    <span aria-hidden="true">{t("admin.users.lockedLabel")}</span>
-                  </label>
                 )}
                 <Button
                   aria-label={t("admin.users.renameNamed", { name: user.name })}
@@ -583,14 +578,11 @@ function CreateUserDialog({
         onValueChange={edit("password")}
         error={fieldError("password")}
       />
-      <label className="admin-check">
-        <input
-          type="checkbox"
-          checked={isServerAdmin}
-          onChange={(event) => setIsServerAdmin(event.currentTarget.checked)}
-        />
-        <span>{t("admin.users.serverAdmin")}</span>
-      </label>
+      <Checkbox
+        checked={isServerAdmin}
+        onChange={(event) => setIsServerAdmin(event.currentTarget.checked)}
+        label={t("admin.users.serverAdmin")}
+      />
       <Field
         id={orgPickerId}
         label={t("admin.users.createOrg")}

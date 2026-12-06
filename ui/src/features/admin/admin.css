@@ -165,8 +165,10 @@
     gap: var(--space-3);
   }
 
+  /* Grows into the row, so a long lead wraps its own lines and the actions stay beside it. */
   .admin-section__heading {
     display: grid;
+    flex: 1 1 var(--size-header-heading);
     gap: var(--space-1);
     min-width: 0;
     overflow-wrap: anywhere;
@@ -371,12 +373,6 @@
     gap: var(--space-2);
   }
 
-  .admin-check {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
   .admin-pager {
     display: flex;
     flex-wrap: wrap;
@@ -498,23 +494,6 @@
 
   .admin-permissions__title {
     font-weight: var(--font-weight-semibold);
-  }
-
-  .admin-permission {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: var(--space-3);
-    align-items: baseline;
-  }
-
-  .admin-permission__label {
-    overflow-wrap: anywhere;
-  }
-
-  .admin-permission__text {
-    grid-column: 2;
-    color: var(--text-muted);
-    font-size: var(--font-size-sm);
   }
 
   .admin-permission__note {

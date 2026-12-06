@@ -8,6 +8,7 @@ import { type Change, diffModels, type JsonSection, jsonSections, type PanelPart
 import type { DashboardModel } from "./model";
 import { Dialog } from "./ui/Dialog";
 import "./dashboards.css";
+import { Checkbox } from "../../components/Checkbox";
 
 /** The server's limit on a version message (docs/api/settings-dashboards.md). */
 const MESSAGE_MAX = 500;
@@ -184,24 +185,18 @@ export function SaveDialog({
           data-autofocus
         />
         {rangeChanged ? (
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={keepRange}
-              onChange={(event) => setKeepRange(event.currentTarget.checked)}
-            />
-            {t("dashboards.save.keepRange")}
-          </label>
+          <Checkbox
+            checked={keepRange}
+            onChange={(event) => setKeepRange(event.currentTarget.checked)}
+            label={t("dashboards.save.keepRange")}
+          />
         ) : null}
         {valuesChanged ? (
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={keepValues}
-              onChange={(event) => setKeepValues(event.currentTarget.checked)}
-            />
-            {t("dashboards.save.keepValues")}
-          </label>
+          <Checkbox
+            checked={keepValues}
+            onChange={(event) => setKeepValues(event.currentTarget.checked)}
+            label={t("dashboards.save.keepValues")}
+          />
         ) : null}
         {rangeChanged || valuesChanged ? (
           <p className="field__hint">
