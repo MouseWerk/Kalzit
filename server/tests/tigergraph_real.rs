@@ -472,6 +472,16 @@ async fn explorer_and_steps_in_the_database() {
     let r = t.query(&id, json!({ "explore": { "op": "nodes", "ids": ["Person:1", "Person:2"], "edges": true } })).await;
     eprintln!("nodes: {r}");
     assert_eq!(ids(&r["result"]["graph"]["nodes"]), ["Person:1", "Person:2"], "{r}");
+    // A vertex the graph does not hold (`to_vertex_set` skips it) and a type it does not have cost
+    // only themselves; the answer counts them.
+    let r = t
+        .query(&id, json!({ "explore": { "op": "nodes", "ids": ["Person:1", "Person:kalzit-gone", "Planet:3"] } }))
+        .await;
+    eprintln!("nodes with stale ids: {r}");
+    assert_eq!(ids(&r["result"]["graph"]["nodes"]), ["Person:1"], "{r}");
+    let codes: Vec<&str> =
+        r["result"]["graph"]["notices"].as_array().into_iter().flatten().filter_map(|n| n["code"].as_str()).collect();
+    assert_eq!(codes, ["tigergraph.explore_nodes_skipped", "tigergraph.explore_nodes_missing"], "{r}");
     let item = json!({ "refId": "A", "datasourceId": id,
         "query": { "gsql": "INTERPRET QUERY () FOR GRAPH social { S = {Person.*}; O = {Ort.*}; PRINT S, O; }" },
         "steps": [{ "id": "s", "frame": "A", "type": "countLabels" }] });

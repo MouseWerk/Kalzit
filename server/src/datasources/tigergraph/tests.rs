@@ -372,7 +372,7 @@ async fn interpret(State(s): State<S>, h: AxHeaders, raw: axum::extract::RawQuer
     *s.last_body.lock().unwrap() = body.clone();
     let results = if body.contains("kalzit_near") {
         explored()
-    } else if body.contains("kalzit_all") {
+    } else if body.contains("to_vertex_set(kalzit_v0") {
         // `to_vertex_set` skips keys the graph does not hold: only Ana is left.
         json!([{ "kalzit_all": [{ "v_id": "1", "v_type": "Person", "attributes": { "name": "Ana" } }] }])
     } else if body.contains("@@kalzit_types") {

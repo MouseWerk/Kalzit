@@ -256,9 +256,9 @@ pub fn generate(explore: &Explore, schema: &TgSchema, graph: &str) -> Result<Gen
             }
             if by_type.is_empty() {
                 // Nothing the graph could hold: the first id's own reason.
-                return Err(vertex(&ids[0], schema).err().unwrap_or_else(|| {
-                    refuse("tigergraph.explore_node", "no vertex id of the form Type:id")
-                }));
+                return Err(vertex(&ids[0], schema)
+                    .err()
+                    .unwrap_or_else(|| refuse("tigergraph.explore_node", "no vertex id of the form Type:id")));
             }
             if skipped > 0 {
                 out.notices.push(
@@ -475,8 +475,9 @@ mod tests {
     #[test]
     fn nodes_of_types_the_graph_no_longer_has_are_left_out_with_a_notice() {
         let s = schema();
-        let g = generate(&explore(json!({ "op": "nodes", "ids": ["Planet:3", "Person:1", "4", "Ort:7"] })), &s, "social")
-            .unwrap();
+        let g =
+            generate(&explore(json!({ "op": "nodes", "ids": ["Planet:3", "Person:1", "4", "Ort:7"] })), &s, "social")
+                .unwrap();
         checked(&g);
         assert_eq!(g.asked, ["Person:1", "Ort:7"]);
         assert!(!g.text.contains("Planet"), "{}", g.text);
