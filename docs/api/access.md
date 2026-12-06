@@ -887,7 +887,9 @@ saved analyses, reports, public links and snapshots) goes to a person the server
 that organization; where nobody can take it over it stays without an owner, and what runs with
 its owner's rights (reports, public links) rests. Organizations in the trash are left out: they
 neither keep the account nor list its content, and what it made there stays without an owner if
-one is restored. The audit log keeps its entries; the account's name is no longer there, so the
+one is restored. When the account was the last owner of such an organization, a restore brings
+it back without an owner: its overview shows "No owner", and a server admin names one in
+its members tab. The audit log keeps its entries; the account's name is no longer there, so the
 UI shows "deleted account".
 
 ```ts
