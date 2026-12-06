@@ -50,14 +50,14 @@ list sorted, unique and pointing at real rules and widths.
 `support/glitches.ts` and the `glitches` fixture in `support/test.ts` watch every test, without
 changes to the specs. A probe in every document (an init script) records:
 
-| Category            | What counts                                                                                                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `layout-shift`      | Layout shifts without recent input, summed per session as CLS does; a session over 0.1                                                                                    |
-| `long-frame`        | An animation frame of 250 ms or more (Chromium's long-animation-frame entries)                                                                                            |
-| `focus-lost`        | Focus that left a dialog, menu or popup (or went with it) and is on `<body>` 100 ms later; a click outside on something that takes no focus does not count                |
-| `scroll-jump`       | A scroll of 200 px or more with no input and no route change in the second before and no input in the 500 ms after (Playwright scrolls an element into view, then clicks) |
-| `error-toast`       | An error toast                                                                                                                                                            |
-| `duplicate-request` | The same POST, PUT, PATCH or DELETE (address and body) twice within one second; POSTs that only read (queries, previews, tests, checks) are left out                      |
+| Category            | What counts                                                                                                                                                                                                             |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `layout-shift`      | Layout shifts without recent input, summed per session as CLS does; a session over 0.1                                                                                                                                  |
+| `long-frame`        | An animation frame of 250 ms or more (Chromium's long-animation-frame entries); frames whose scripts all lack an address are the test's own (axe, an evaluate: the CSP runs no such script of the app) and are left out |
+| `focus-lost`        | Focus that left a dialog, menu or popup (or went with it) and is on `<body>` 100 ms later; a click outside on something that takes no focus does not count                                                              |
+| `scroll-jump`       | A scroll of 200 px or more with no input and no route change in the second before and no input in the 500 ms after (Playwright scrolls an element into view, then clicks)                                               |
+| `error-toast`       | An error toast                                                                                                                                                                                                          |
+| `duplicate-request` | The same POST, PUT, PATCH or DELETE (address and body) twice within one second; POSTs that only read (queries, previews, tests, checks) are left out                                                                    |
 
 The thresholds are fixed (`THRESHOLDS`), far from what a healthy page does, so a busy machine does
 not change the verdict. Records go to the runner as they happen and are read once more from the

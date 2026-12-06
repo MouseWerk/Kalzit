@@ -531,7 +531,13 @@ function probe(binding: string, limits: typeof THRESHOLDS): void {
         if (entry.duration < limits.longFrameMs) {
           continue;
         }
-        const longest = [...(entry.scripts ?? [])].sort((a, b) => b.duration - a.duration)[0];
+        const scripts = entry.scripts ?? [];
+        // The page's policy runs no script without an address (CSP script-src 'self'): such a
+        // script is the test's own (axe, an evaluate), not the app's.
+        if (scripts.length > 0 && scripts.every((script) => script.sourceURL === "")) {
+          continue;
+        }
+        const longest = [...scripts].sort((a, b) => b.duration - a.duration)[0];
         const file = (longest?.sourceURL ?? "")
           .split("/")
           .pop()
