@@ -119,7 +119,12 @@ export function provisioningFake(_areas: FakeAreaStates): FakeArea<FakeProvision
     const forbidden = () => json(403, { error: { code: "forbidden", message: "forbidden" } });
     if (tail === "/provisioning/resources" && method === "GET") {
       if (!request.permissions.has("provisioning:read")) return forbidden();
-      return json(200, { items: state.resources, nextCursor: null });
+      // A record with `orgId` belongs to that organization only; the others to every one.
+      const orgId = /^\/api\/orgs\/([^/]+)/.exec(route)?.[1];
+      const items = state.resources
+        .filter((record) => record.orgId === undefined || record.orgId === orgId)
+        .map(({ orgId: _, ...record }) => record);
+      return json(200, { items, nextCursor: null });
     }
     const unlock = /^\/provisioning\/resources\/([^/]+)\/([^/]+)\/unlock$/.exec(tail);
     if (unlock !== null && method === "POST") {

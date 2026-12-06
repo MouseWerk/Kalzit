@@ -120,7 +120,8 @@ const orgsRoute = createRoute({
   component: lazyRouteComponent(() => import("./server/OrgsPage"), "OrgsPage"),
 });
 
-// One organization for server admins (RG-2): `tab` picks one of its seven tabs.
+// One organization for server admins (RG-2): `tab` picks one of its seven tabs. The page imports
+// only the type and labels each tab, so this list stays out of its lazy chunk.
 const ORG_TAB_KEYS = [
   "overview",
   "members",
@@ -130,7 +131,7 @@ const ORG_TAB_KEYS = [
   "quotas",
   "audit",
 ] as const;
-type OrgTabKey = (typeof ORG_TAB_KEYS)[number];
+export type OrgTabKey = (typeof ORG_TAB_KEYS)[number];
 
 const orgRoute = createRoute({
   getParentRoute: () => adminRoute,

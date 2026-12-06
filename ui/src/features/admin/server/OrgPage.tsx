@@ -28,6 +28,7 @@ import { RoleEditorPage } from "../org/RoleEditorPage";
 import { RolesPage } from "../org/RolesPage";
 import { TeamPage } from "../org/TeamPage";
 import { TeamsPage } from "../org/TeamsPage";
+import type { OrgTabKey } from "../routes";
 import {
   type AdminLinks,
   type AdminScope,
@@ -38,18 +39,10 @@ import {
 } from "../sections";
 import { TeamGroupProvidersDialog } from "./OrgsPage";
 
-/** The tabs of the organization detail (board Access084, frame 3; RG-2, D11). */
-export const ORG_TABS = [
-  "overview",
-  "members",
-  "teams",
-  "roles",
-  "settings",
-  "quotas",
-  "audit",
-] as const;
-export type OrgTab = (typeof ORG_TABS)[number];
+/** A tab of the organization detail (board Access084, frame 3; RG-2, D11): the route's list. */
+export type OrgTab = OrgTabKey;
 
+/** Every tab with its label, in the order shown; the type makes it name each tab of the route. */
 const TAB_LABEL: Record<OrgTab, MessageKey> = {
   overview: "admin.orgPage.tab.overview",
   members: "admin.orgPage.tab.members",
@@ -59,6 +52,8 @@ const TAB_LABEL: Record<OrgTab, MessageKey> = {
   quotas: "admin.orgPage.tab.quotas",
   audit: "admin.orgPage.tab.audit",
 };
+
+const ORG_TABS = Object.keys(TAB_LABEL) as OrgTab[];
 
 /** The tabs that work in the organization itself, through server-admin access (D5). */
 const REACH_TABS: readonly OrgTab[] = ["members", "teams", "roles", "audit"];

@@ -31,6 +31,7 @@ export const TEAM_ERRORS: ErrorTexts = {
   "reason:teams.contact_email_invalid": "admin.teams.settings.contactEmailInvalid",
   "reason:teams.time_zone_invalid": "admin.teams.settings.timeZoneInvalid",
   "reason:teams.start_dashboard_unknown": "admin.teams.settings.startDashboardUnknown",
+  "reason:teams.technical_account": "admin.teams.technicalAccount",
   forbidden: "admin.teams.rolesExceedYou",
 };
 

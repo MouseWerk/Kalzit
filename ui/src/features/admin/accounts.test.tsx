@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { pickOption } from "../../test/select";
+import { fakeProvisioned } from "../provisioning/test/fakeProvisioning";
 import { openAdmin, sent } from "./test/openAdmin";
 
 /** Board Access084, frames 3, 8 and 9: the organization detail and the account's own changes. */
@@ -31,6 +32,40 @@ describe("organization detail (RG-2)", () => {
     expect(await screen.findByText("Grace Hopper")).toBeTruthy();
     // The detail keeps one h1: the tab's own page adds none.
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
+  it("reads the files' records of the organization shown, not of the current one", async () => {
+    // The current organization stays o1; the detail shows o2, where the fake grants its role.
+    const { server } = await openAdmin("/admin/server/organizations/o2?tab=roles", {
+      isServerAdmin: true,
+      user: {
+        orgs: [
+          { id: "o1", name: "Analytical Engines", role: "tester" },
+          { id: "o2", name: "Difference Engines", role: "tester" },
+        ],
+      },
+      setup: (admin) => {
+        admin.orgs.push({ id: "o2", name: "Difference Engines", memberCount: 2, createdAt: 0 });
+      },
+      setupServer: (fake) => {
+        fake.areas.provisioning.resources.push({
+          ...fakeProvisioned({
+            kind: "role",
+            uid: "auditor",
+            resourceId: "r1",
+            name: "Auditor",
+            path: "roles/auditor.yaml",
+          }),
+          orgId: "o2",
+        });
+      },
+    });
+    const row = (await screen.findByRole("link", { name: "Auditor" })).closest("li");
+    expect(row).not.toBeNull();
+    expect(await within(row as HTMLElement).findByRole("button", { name: "File" })).toBeTruthy();
+    const asked = sent(server, "GET").filter((path) => path.includes("/provisioning/resources"));
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((path) => path.startsWith("/api/orgs/o2/"))).toBe(true);
   });
 
   it("settings hold the server admin's own decisions and the delete", async () => {

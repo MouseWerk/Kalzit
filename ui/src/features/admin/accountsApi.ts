@@ -38,6 +38,11 @@ export interface AccountOrgContent {
   reports: number;
   publicLinks: number;
   snapshots: number;
+  /**
+   * Whether the deletion needs a person here: the account owns something (in the trash or ended
+   * too, which the counts leave out) and someone can take it over.
+   */
+  transfer: boolean;
   candidates: TransferCandidate[];
 }
 
@@ -74,6 +79,7 @@ const isAccountOrgContent = shape<AccountOrgContent>({
   reports: isNumber,
   publicLinks: isNumber,
   snapshots: isNumber,
+  transfer: (value) => typeof value === "boolean",
   candidates: arrayOf(isCandidate),
 });
 

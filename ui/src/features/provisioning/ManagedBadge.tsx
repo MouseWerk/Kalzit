@@ -8,7 +8,8 @@ import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { useEscapeLayer } from "../../lib/layers";
 import { zoneOption } from "../../lib/timeSettings";
 import { showToast } from "../../lib/toasts";
-import { useCurrentOrg, useOrgPermissions } from "../../org/useOrg";
+import { useCurrentOrg } from "../../org/useOrg";
+import { useAdminAccess } from "../admin/sections";
 import { Dialog } from "../dashboards/ui/Dialog";
 import { errorMessage } from "../dashboards/ui/errors";
 import { PROVISIONING_KEY, unlockResource } from "./api";
@@ -78,7 +79,10 @@ export function ManagedBadge({
   compact: boolean;
 }) {
   const { t, language, timeZone } = useI18n();
-  const permissions = useOrgPermissions();
+  // The organization the page works on (`useRecords` in Managed.tsx); its provisioning page is
+  // linked only when that is the current one.
+  const access = useAdminAccess();
+  const current = useCurrentOrg();
   const popoverId = useId();
   const titleId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -173,7 +177,7 @@ export function ManagedBadge({
             <p className="managed__state">{t("provisioning.popover.drifted")}</p>
           ) : null}
           <div className="managed__actions">
-            {!unlocked && permissions.has("provisioning:write") ? (
+            {!unlocked && access.has("provisioning:write") ? (
               <Button
                 size="small"
                 onClick={() => {
@@ -184,7 +188,7 @@ export function ManagedBadge({
                 {t("provisioning.unlock.button")}
               </Button>
             ) : null}
-            {permissions.has("provisioning:read") ? (
+            {access.orgId === current?.id && access.has("provisioning:read") ? (
               <Link
                 to="/admin/provisioning"
                 className={buttonClass({ variant: "ghost", size: "small" })}
@@ -217,11 +221,11 @@ export function UnlockDialog({
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const org = useCurrentOrg();
+  const { orgId } = useAdminAccess();
   const queryClient = useQueryClient();
   const textId = useId();
   const unlock = useMutation({
-    mutationFn: () => unlockResource(org?.id ?? "", record.kind, record.uid),
+    mutationFn: () => unlockResource(orgId ?? "", record.kind, record.uid),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: [PROVISIONING_KEY] });
       showToast({ message: t("provisioning.unlock.done", { name }) });

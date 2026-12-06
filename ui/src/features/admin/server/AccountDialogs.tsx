@@ -171,8 +171,8 @@ function DeleteForm({
       }
     },
   });
-  // Organizations with content and someone to take it over; one person each.
-  const handOver = (info?.orgs ?? []).filter((org) => owned(org) > 0 && org.candidates.length > 0);
+  // Organizations with content and someone to take it over, as the server says; one person each.
+  const handOver = (info?.orgs ?? []).filter((org) => org.transfer);
   const formError = pickMissing
     ? t("admin.userPage.deletePickMissing")
     : remove.error === null ||
@@ -222,16 +222,19 @@ function DeleteForm({
                 })}
           </p>
           {info.orgs
-            .filter((org) => owned(org) > 0)
+            .filter((org) => owned(org) > 0 || org.transfer)
             .map((org) => {
-              const counts = t("admin.userPage.deleteContent", {
-                dashboards: org.dashboards,
-                analyses: org.analyses,
-                reports: org.reports,
-                publicLinks: org.publicLinks,
-                snapshots: org.snapshots,
-              });
-              if (org.candidates.length === 0) {
+              const counts =
+                owned(org) > 0
+                  ? t("admin.userPage.deleteContent", {
+                      dashboards: org.dashboards,
+                      analyses: org.analyses,
+                      reports: org.reports,
+                      publicLinks: org.publicLinks,
+                      snapshots: org.snapshots,
+                    })
+                  : t("admin.userPage.deleteContentEnded");
+              if (!org.transfer) {
                 return (
                   <p key={org.orgId}>
                     {t("admin.userPage.deleteNoCandidate", { org: org.orgName })} {counts}

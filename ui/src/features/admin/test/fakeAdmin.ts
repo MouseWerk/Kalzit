@@ -1947,6 +1947,7 @@ interface WireAccountDeletion {
     reports: number;
     publicLinks: number;
     snapshots: number;
+    transfer: boolean;
     candidates: { userId: string; name: string; email: string; role: string; roleName: string }[];
   }[];
 }
@@ -1998,6 +1999,7 @@ function accountDeletionOf(
         reports: 0,
         publicLinks: 0,
         snapshots: 0,
+        transfer: candidates.length > 0,
         candidates,
       },
     ],
@@ -2022,7 +2024,7 @@ function deleteAccountIn(
     });
   }
   const transferTo = (fields.transferTo ?? {}) as Record<string, string>;
-  for (const org of info.orgs) {
+  for (const org of info.orgs.filter((candidate) => candidate.transfer)) {
     const to = transferTo[org.orgId];
     if (to === undefined) {
       refuse("validation", "transferTo", { reason: "users.transfer_needed" });

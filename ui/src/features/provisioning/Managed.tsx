@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Provisioned, ResourceKind } from "../../api/generated/shapes";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { loadArea } from "../../i18n/i18n";
-import { useCurrentOrg, useOrgPermissions } from "../../org/useOrg";
+import { useAdminAccess } from "../admin/sections";
 import { provisionedQuery } from "./api";
 
 /*
@@ -12,16 +12,24 @@ import { provisionedQuery } from "./api";
  */
 
 /**
- * The provisioning record of a resource, for people who may read the sets (`provisioning:read`).
- * Everyone else learns of it from the server's refusal when they change the resource.
+ * The provisioning records of the organization the page works on: the current one, or the one a
+ * server admin opened in the organization detail (`AdminScopeContext`). For people who may read
+ * the sets (`provisioning:read`) there.
+ */
+function useRecords() {
+  const access = useAdminAccess();
+  return useQuery({
+    ...provisionedQuery(access.orgId ?? ""),
+    enabled: access.orgId !== undefined && access.has("provisioning:read"),
+  });
+}
+
+/**
+ * The provisioning record of a resource (`useRecords`). Everyone else learns of it from the
+ * server's refusal when they change the resource.
  */
 export function useManaged(kind: ResourceKind, resourceId: string | undefined) {
-  const org = useCurrentOrg();
-  const permissions = useOrgPermissions();
-  const records = useQuery({
-    ...provisionedQuery(org?.id ?? ""),
-    enabled: org !== undefined && permissions.has("provisioning:read"),
-  });
+  const records = useRecords();
   return resourceId === undefined
     ? undefined
     : records.data?.find((record) => record.kind === kind && record.resourceId === resourceId);
@@ -29,12 +37,7 @@ export function useManaged(kind: ResourceKind, resourceId: string | undefined) {
 
 /** Every provisioning record of one kind by resource id, for lists. */
 export function useManagedOf(kind: ResourceKind): ReadonlyMap<string, Provisioned> {
-  const org = useCurrentOrg();
-  const permissions = useOrgPermissions();
-  const records = useQuery({
-    ...provisionedQuery(org?.id ?? ""),
-    enabled: org !== undefined && permissions.has("provisioning:read"),
-  });
+  const records = useRecords();
   return new Map(
     (records.data ?? [])
       .filter((record) => record.kind === kind)

@@ -601,7 +601,7 @@ function AddTeamMemberDialog({
   const { t } = useI18n();
   const memberId = useId();
   const candidates = usePagedList(
-    [...adminKeys.members(orgId), "picker"],
+    [...adminKeys.members(orgId), "pickable"],
     (cursor) => listPickableMembers(orgId, cursor, MAX_PAGE_SIZE),
     !pickByName,
   );

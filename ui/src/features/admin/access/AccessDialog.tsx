@@ -239,7 +239,7 @@ function AddGrantForm({
   const [subject, setSubject] = useState("");
 
   const members = usePagedList(
-    [...adminKeys.members(orgId), "picker"],
+    [...adminKeys.members(orgId), "pickable"],
     (cursor) => listPickableMembers(orgId, cursor, MAX_PAGE_SIZE),
     subjectType === "user",
   );
