@@ -214,7 +214,8 @@ pub fn compile(
             .collect();
         // Several types go in parentheses: TigerGraph refuses an alias or a repeat on a bare
         // disjunction (`-(A|B:e)-`, SEM-1701 on 4.2.5) and takes `-((A|B):e)-`.
-        let group = if alternatives.len() > 1 { format!("({})", alternatives.join("|")) } else { alternatives.join("") };
+        let group =
+            if alternatives.len() > 1 { format!("({})", alternatives.join("|")) } else { alternatives.join("") };
         let edge = if e.max_hops == 1 {
             format!("{group}:{}", e.id)
         } else {
