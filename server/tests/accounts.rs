@@ -25,6 +25,12 @@ mod common;
 const SETUP_CODE: &str = "test-setup-code-0123456789";
 const PASSWORD: &str = "Grün und sicher 2026";
 
+/// The id of the report `TestApp::content` makes for `tag`: report ids are UUIDs.
+fn report_id(tag: &str) -> String {
+    let hex: String = tag.bytes().map(|b| format!("{b:02x}")).collect();
+    format!("0190a000-0000-7000-8000-{hex:0>12}")
+}
+
 struct TestApp {
     app: Router,
     clock: Arc<ManualClock>,
@@ -184,6 +190,116 @@ impl TestApp {
             self.post(&format!("/api/orgs/{org}/dashboards"), json!({ "folderId": null, "model": model }), who).await;
         assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
         r.body["id"].as_str().unwrap().to_string()
+    }
+
+    /// One of each other kind of content `user` owns in `org`, ids ending in `tag`: a saved
+    /// analysis, a report, a public link and a snapshot of `dashboard`, and a public link and a
+    /// snapshot of the analysis.
+    async fn content(&self, org: &str, dashboard: &str, user: &str, tag: &str) {
+        let now = self.clock.now_ms();
+        let later = now + 86_400_000;
+        let analysis = format!("an-{tag}");
+        let db = &self.state.db;
+        sqlx::query(
+            "INSERT INTO analyses (id, org_id, title, search_title, body, version, created_by, created_at, \
+             updated_at) VALUES ($1, $2, 'Analyse', 'analyse', '{}', 1, $3, $4, $4)",
+        )
+        .bind(&analysis)
+        .bind(org)
+        .bind(user)
+        .bind(now)
+        .execute(db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO reports (id, org_id, name, description, dashboard_id, variables, schedule, time_zone, \
+             formats, language, recipients, owner_id, unsubscribe_key, version, created_by, created_at, updated_at) \
+             VALUES ($1, $2, 'Bericht', '', $3, '{}', '{}', 'UTC', '[\"pdf\"]', 'de', '[]', $4, 'k', 1, $4, $5, $5)",
+        )
+        .bind(report_id(tag))
+        .bind(org)
+        .bind(dashboard)
+        .bind(user)
+        .bind(now)
+        .execute(db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO public_links (id, org_id, dashboard_id, token_hash, created_by, created_at, expires_at, \
+             max_window_ms, time_from, time_to, variables) \
+             VALUES ($1, $2, $3, $1, $4, $5, $6, 1, 'now-6h', 'now', '{}')",
+        )
+        .bind(format!("pl-{tag}"))
+        .bind(org)
+        .bind(dashboard)
+        .bind(user)
+        .bind(now)
+        .bind(later)
+        .execute(db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO snapshots (id, org_id, dashboard_id, title, created_by, created_at, expires_at, range_from, \
+             range_to, model, results, datasource_ids, size_bytes) \
+             VALUES ($1, $2, $3, 'Stand', $4, $5, $6, 0, 1, '{}', '{}', '[]', 1)",
+        )
+        .bind(format!("sn-{tag}"))
+        .bind(org)
+        .bind(dashboard)
+        .bind(user)
+        .bind(now)
+        .bind(later)
+        .execute(db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO exploration_links (id, org_id, analysis_id, token_hash, created_by, created_at, expires_at) \
+             VALUES ($1, $2, $3, $1, $4, $5, $6)",
+        )
+        .bind(format!("el-{tag}"))
+        .bind(org)
+        .bind(&analysis)
+        .bind(user)
+        .bind(now)
+        .bind(later)
+        .execute(db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO exploration_snapshots (id, org_id, analysis_id, title, created_by, created_at, expires_at, \
+             graph, view, size_bytes) VALUES ($1, $2, $3, 'Stand', $4, $5, $6, '{}', '{}', 1)",
+        )
+        .bind(format!("es-{tag}"))
+        .bind(org)
+        .bind(&analysis)
+        .bind(user)
+        .bind(now)
+        .bind(later)
+        .execute(db)
+        .await
+        .unwrap();
+    }
+
+    /// Who owns each kind of content with ids ending in `tag` (`None` where the column is empty).
+    async fn owners(&self, tag: &str) -> Vec<(String, Option<String>)> {
+        let mut out = Vec::new();
+        for (table, column, prefix) in [
+            ("analyses", "created_by", "an"),
+            ("reports", "owner_id", "rp"),
+            ("public_links", "created_by", "pl"),
+            ("snapshots", "created_by", "sn"),
+            ("exploration_links", "created_by", "el"),
+            ("exploration_snapshots", "created_by", "es"),
+        ] {
+            let sql = format!("SELECT {column} FROM {table} WHERE id = $1");
+            let (owner,): (Option<String>,) = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+                .bind(if prefix == "rp" { report_id(tag) } else { format!("{prefix}-{tag}") })
+                .fetch_one(&self.state.db)
+                .await
+                .unwrap();
+            out.push((table.to_string(), owner));
+        }
+        out
     }
 
     async fn count(&self, sql: &str, id: &str) -> i64 {
@@ -393,5 +509,206 @@ async fn server_admins_see_one_organization_with_its_counts() {
     assert_eq!(r.body["yourRole"], Value::Null, "the server admin is not a member: {}", r.body);
     assert!(r.body["signIn"].is_object(), "{}", r.body);
     assert_eq!(t.get("/api/admin/orgs/nope", &admin).await.status, StatusCode::NOT_FOUND);
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn every_kind_of_content_is_handed_over_and_rests_where_nobody_takes_it() {
+    let t = TestApp::new().await;
+    let (admin, _home) = t.setup().await;
+    let ada = t.user(&admin, "Ada", "ada@example.de", None).await;
+    // Werk Nord: Ada and Bob own it, Cleo takes over.
+    let nord = t.org_of(&admin, &ada, "Werk Nord").await;
+    let bob = t.user(&admin, "Bob", "bob@example.de", Some((&nord, "viewer"))).await;
+    let cleo = t.user(&admin, "Cleo", "cleo@example.de", Some((&nord, "viewer"))).await;
+    let r = t.patch(&format!("/api/orgs/{nord}/members/{}", bob.user_id), json!({ "role": "owner" }), &ada).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let board = t.dashboard(&ada, &nord, "Linie 1").await;
+    let binned = t.dashboard(&ada, &nord, "Alt").await;
+    sqlx::query("UPDATE dashboards SET deleted_at = $1 WHERE id = $2")
+        .bind(t.clock.now_ms())
+        .bind(&binned)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    t.content(&nord, &board, &ada.user_id, "nord").await;
+    // Werk Süd: only a dashboard in the trash, still to be handed over.
+    let sued = t.org_of(&admin, &ada, "Werk Süd").await;
+    let dora = t.user(&admin, "Dora", "dora@example.de", Some((&sued, "viewer"))).await;
+    let r = t.patch(&format!("/api/orgs/{sued}/members/{}", dora.user_id), json!({ "role": "owner" }), &ada).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let old = t.dashboard(&ada, &sued, "Früher").await;
+    sqlx::query("UPDATE dashboards SET deleted_at = $1 WHERE id = $2")
+        .bind(t.clock.now_ms())
+        .bind(&old)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    // Werk Ost: the other owner is a technical account, so nobody can take over.
+    let ost = t.org_of(&admin, &ada, "Werk Ost").await;
+    let bot = t.user(&admin, "Build-Bot", "bot@example.de", Some((&ost, "viewer"))).await;
+    let r = t.patch(&format!("/api/orgs/{ost}/members/{}", bot.user_id), json!({ "role": "owner" }), &ada).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = t.patch(&format!("/api/admin/users/{}", bot.user_id), json!({ "technical": true }), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let east = t.dashboard(&ada, &ost, "Halle 3").await;
+    t.content(&ost, &east, &ada.user_id, "ost").await;
+
+    // The preview counts what still counts, and asks for a person wherever rows are.
+    let path = format!("/api/admin/users/{}", ada.user_id);
+    let r = t.get(&format!("{path}/deletion"), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(r.body.get("blocked").is_none(), "{}", r.body);
+    let org = |id: &str| r.body["orgs"].as_array().unwrap().iter().find(|o| o["orgId"] == id).unwrap().clone();
+    let n = org(&nord);
+    let counts: Vec<i64> = ["dashboards", "analyses", "reports", "publicLinks", "snapshots"]
+        .iter()
+        .map(|k| n[k].as_i64().unwrap())
+        .collect();
+    assert_eq!(counts, [1, 1, 1, 2, 2], "the dashboard in the trash is not counted: {n}");
+    assert_eq!(n["transfer"], true, "{n}");
+    let s = org(&sued);
+    assert_eq!((s["dashboards"].as_i64(), s["transfer"].as_bool()), (Some(0), Some(true)), "{s}");
+    let o = org(&ost);
+    assert_eq!((o["transfer"].as_bool(), o["candidates"].as_array().map(Vec::len)), (Some(false), Some(0)), "{o}");
+
+    let secret = t.enroll_totp(&admin).await;
+    t.confirm(&admin, &secret).await;
+    let only_nord = json!({ "email": "ada@example.de", "transferTo": { nord.clone(): cleo.user_id } });
+    let r = t.delete(&path, only_nord, &admin).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::UNPROCESSABLE_ENTITY, "users.transfer_needed"), "{}", r.body);
+    assert_eq!(r.body["error"]["params"]["orgId"], sued.as_str(), "{}", r.body);
+    let both = json!({ "email": "ada@example.de",
+                       "transferTo": { nord.clone(): cleo.user_id, sued.clone(): dora.user_id } });
+    let r = t.delete(&path, both, &admin).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+
+    // Werk Nord: every kind is Cleo's, the dashboard in the trash too; Werk Süd's is Dora's.
+    for (table, owner) in t.owners("nord").await {
+        assert_eq!(owner.as_deref(), Some(cleo.user_id.as_str()), "{table}");
+    }
+    let creator = |id: String| {
+        let db = t.state.db.clone();
+        async move {
+            let (by,): (Option<String>,) = sqlx::query_as("SELECT created_by FROM dashboards WHERE id = $1")
+                .bind(id)
+                .fetch_one(&db)
+                .await
+                .unwrap();
+            by
+        }
+    };
+    assert_eq!(creator(binned).await.as_deref(), Some(cleo.user_id.as_str()));
+    assert_eq!(creator(old).await.as_deref(), Some(dora.user_id.as_str()));
+
+    // Werk Ost: links and snapshots of the dashboard lose their creator and rest; the report keeps
+    // the gone owner and stops as "creator gone".
+    let ost_owners: std::collections::BTreeMap<String, Option<String>> = t.owners("ost").await.into_iter().collect();
+    assert_eq!(ost_owners["public_links"], None);
+    assert_eq!(ost_owners["snapshots"], None);
+    assert_eq!(ost_owners["exploration_links"], None);
+    assert_eq!(ost_owners["reports"].as_deref(), Some(ada.user_id.as_str()));
+    let report = kalzit::reports::run::load(&t.state.db, &ost, &report_id("ost")).await.unwrap().expect("report");
+    let ctx = kalzit::reports::run::creator_ctx(&t.state, &report).await.unwrap();
+    assert_eq!(ctx.err().map(|p| p.code), Some("reports.creator_gone".to_string()));
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn the_break_glass_admin_is_kept() {
+    let t = TestApp::new().await;
+    let (admin, home) = t.setup().await;
+    let mira = t.user(&admin, "Mira", "mira@example.de", Some((&home, "viewer"))).await;
+    let path = format!("/api/admin/users/{}", mira.user_id);
+    let secret = t.enroll_totp(&admin).await;
+    t.confirm(&admin, &secret).await;
+    let r = t.patch(&path, json!({ "isServerAdmin": true }), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    sqlx::query("DELETE FROM server_settings WHERE key = 'signin.break_glass_user'")
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO server_settings (key, value, version, updated_by, updated_at) \
+         VALUES ('signin.break_glass_user', $1, 1, $2, $3)",
+    )
+    .bind(json!(mira.user_id).to_string())
+    .bind(&admin.user_id)
+    .bind(t.clock.now_ms())
+    .execute(&t.state.db)
+    .await
+    .unwrap();
+    kalzit::settings::cache(&t.state).invalidate(None);
+
+    let r = t.get(&format!("{path}/deletion"), &admin).await;
+    assert_eq!(r.body["blocked"]["reason"], "sso.break_glass_protected", "{}", r.body);
+    let r = t.delete(&path, json!({ "email": "mira@example.de" }), &admin).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::CONFLICT, "sso.break_glass_protected"), "{}", r.body);
+    assert_eq!(t.count("SELECT COUNT(*) FROM users WHERE id = $1", &mira.user_id).await, 1);
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn technical_accounts_join_no_team_and_get_no_new_reports() {
+    let t = TestApp::new().await;
+    let (admin, home) = t.setup().await;
+    let bot = t.user(&admin, "Build-Bot", "bot@example.de", Some((&home, "viewer"))).await;
+    let vera = t.user(&admin, "Vera", "vera@example.de", Some((&home, "editor"))).await;
+    let r = t.post(&format!("/api/orgs/{home}/teams"), json!({ "name": "Linie 1" }), &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let team = r.body["id"].as_str().unwrap().to_string();
+    let members = format!("/api/orgs/{home}/teams/{team}/members");
+    // In the team before it was marked: it stays, visible to those who manage members only.
+    let r = t.send(Method::PUT, &format!("{members}/{}", bot.user_id), Some(json!({})), Some(&admin)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = t.patch(&format!("/api/admin/users/{}", bot.user_id), json!({ "technical": true }), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let names = |r: &Reply| -> Vec<String> {
+        r.body["items"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap().to_string()).collect()
+    };
+    let r = t.get(&members, &admin).await;
+    assert_eq!(names(&r), ["Build-Bot"], "{}", r.body);
+    let r = t.get(&members, &vera).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(names(&r).is_empty(), "{}", r.body);
+    // The same in the holders of its role, for someone who reads roles and members but does not
+    // manage members.
+    let body = json!({ "name": "Prüfer", "permissions": ["roles:read", "users:read"] });
+    let r = t.post(&format!("/api/orgs/{home}/roles"), body, &admin).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let reader_role = r.body["id"].as_str().unwrap().to_string();
+    let rita = t.user(&admin, "Rita", "rita@example.de", Some((&home, "viewer"))).await;
+    let r =
+        t.patch(&format!("/api/orgs/{home}/members/{}", rita.user_id), json!({ "role": reader_role }), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let holders = |r: &Reply| -> Vec<String> {
+        r.body["members"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap().to_string()).collect()
+    };
+    let r = t.get(&format!("/api/orgs/{home}/roles/viewer/holders"), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(holders(&r).contains(&"Build-Bot".to_string()), "{}", r.body);
+    let r = t.get(&format!("/api/orgs/{home}/roles/viewer/holders"), &rita).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(!holders(&r).contains(&"Build-Bot".to_string()), "{}", r.body);
+    assert_eq!(r.body["memberCount"], 0, "{}", r.body);
+
+    // Out of the team, it does not come back in.
+    let r = t.send(Method::DELETE, &format!("{members}/{}", bot.user_id), None, Some(&admin)).await;
+    assert!(r.status.is_success(), "{}", r.body);
+    let r = t.send(Method::PUT, &format!("{members}/{}", bot.user_id), Some(json!({})), Some(&admin)).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::CONFLICT, "teams.technical_account"), "{}", r.body);
+
+    // No new report goes to it.
+    let board = t.dashboard(&admin, &home, "Lager").await;
+    let report = json!({ "name": "Lager täglich", "dashboardId": board,
+                         "schedule": { "kind": "daily", "time": "10:00" }, "timeZone": "Europe/Berlin",
+                         "formats": ["pdf"], "language": "de", "recipients": [{ "userId": bot.user_id }] });
+    let r = t.post(&format!("/api/orgs/{home}/reports"), report, &admin).await;
+    assert_eq!(
+        (r.status, r.reason(), r.field()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "reports.recipient_technical", "recipients"),
+        "{}",
+        r.body
+    );
     t.finish().await;
 }

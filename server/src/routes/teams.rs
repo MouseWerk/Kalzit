@@ -774,14 +774,17 @@ async fn list_members(
     if !ctx.permissions.contains(&Permission::UsersRead) && team.caller_role.is_none() {
         return Err(ApiError::forbidden("missing permission users:read"));
     }
+    // Technical accounts only for those who manage members, as in the organization's list (RG-41).
+    let shows_technical = ctx.permissions.contains(&Permission::UsersWrite);
     let rows: Vec<TeamMember> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{TEAM_MEMBER_COLUMNS} WHERE m.team_id = $1 AND (m.created_at < $2 OR (m.created_at = $2 AND u.id < $3)) \
-         ORDER BY m.created_at DESC, u.id DESC LIMIT $4"
+         AND (u.technical = 0 OR $5 = 1) ORDER BY m.created_at DESC, u.id DESC LIMIT $4"
     )))
     .bind(&team_id)
     .bind(paging.before_time())
     .bind(paging.before_id())
     .bind(paging.fetch_limit())
+    .bind(i64::from(shows_technical))
     .fetch_all(&state.db)
     .await?;
     let mut rows: Vec<TeamMember> = rows.into_iter().map(|m| m.for_caller(&ctx)).collect();
@@ -932,17 +935,17 @@ async fn put_member(
     lock_org(&mut tx, &ctx.org_id).await?;
     ensure_may_manage_members(&mut tx, &ctx, &team_id).await?;
     // Service accounts act with their own role only, so they join no team.
-    let in_org: Option<(String,)> = sqlx::query_as(
-        "SELECT m.role FROM org_members m JOIN users u ON u.id = m.user_id \
+    let in_org: Option<(String, i64)> = sqlx::query_as(
+        "SELECT m.role, u.technical FROM org_members m JOIN users u ON u.id = m.user_id \
          WHERE m.org_id = $1 AND m.user_id = $2 AND u.service_account = 0",
     )
     .bind(&ctx.org_id)
     .bind(&user_id)
     .fetch_optional(&mut *tx)
     .await?;
-    if in_org.is_none() {
+    let Some((_, technical)) = in_org else {
         return Err(ApiError::not_found());
-    }
+    };
     let admin_access = ensure_may_join(&mut tx, &ctx, &team_id).await?;
     let current: Option<(String,)> =
         sqlx::query_as("SELECT role FROM team_members WHERE team_id = $1 AND user_id = $2")
@@ -954,6 +957,10 @@ async fn put_member(
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: now };
     let summary = json!({ "teamId": team_id, "userId": user_id, "role": role });
     match current {
+        // A technical account joins no team (RG-41); one already in a team keeps its place.
+        None if technical != 0 => {
+            return Err(conflict("technical accounts join no team").because("teams.technical_account"));
+        }
         None => {
             // Added by hand: a removal against the team's groups no longer holds, and no group
             // keeps the row, so sync never takes it away.

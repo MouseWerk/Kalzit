@@ -304,12 +304,16 @@ async fn holders(
         let mut conn = state.db.acquire().await?;
         custom_role(&mut conn, &ctx.org_id, &role_id).await?;
     }
+    // Technical accounts only for those who manage members, as in the members list (RG-41).
+    let shows_technical = ctx.permissions.contains(&Permission::UsersWrite);
     let people: Vec<Holder> = sqlx::query_as(
         "SELECT u.id, u.name FROM org_members m JOIN users u ON u.id = m.user_id \
-         WHERE m.org_id = $1 AND m.role = $2 AND u.service_account = 0 ORDER BY u.name, u.id",
+         WHERE m.org_id = $1 AND m.role = $2 AND u.service_account = 0 AND (u.technical = 0 OR $3 = 1) \
+         ORDER BY u.name, u.id",
     )
     .bind(&ctx.org_id)
     .bind(&role_id)
+    .bind(i64::from(shows_technical))
     .fetch_all(&state.db)
     .await?;
     let teams: Vec<Holder> = sqlx::query_as(

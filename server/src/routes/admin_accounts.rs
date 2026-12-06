@@ -79,13 +79,13 @@ pub struct OrgContent {
     reports: i64,
     public_links: i64,
     snapshots: i64,
+    /// Whether the account owns anything here, counted or not (in the trash, revoked or expired
+    /// too) and someone can take it over: then the deletion needs a person for this organization.
+    transfer: bool,
     candidates: Vec<Candidate>,
-}
-
-impl OrgContent {
-    fn owned(&self) -> i64 {
-        self.dashboards + self.analyses + self.reports + self.public_links + self.snapshots
-    }
+    /// Every row the account owns here, in the trash and revoked ones included.
+    #[serde(skip)]
+    rows: i64,
 }
 
 /// What deleting the account takes, counted now (board Access084, frame 9).
@@ -115,6 +115,8 @@ const OWNED: [(&str, &str, &str); 7] = [
 ];
 
 /// The account's content per organization outside the trash, and its memberships there.
+/// Organizations in the trash are left out: nobody reaches them, the hourly job removes them with
+/// what they hold, and what the account made there stays without an owner if one comes back.
 async fn org_contents(conn: &mut sqlx::AnyConnection, user_id: &str) -> ApiResult<Vec<OrgContent>> {
     let mut orgs: BTreeMap<String, OrgContent> = BTreeMap::new();
     let members: Vec<(String, String, String, String)> = sqlx::query_as(
@@ -133,14 +135,15 @@ async fn org_contents(conn: &mut sqlx::AnyConnection, user_id: &str) -> ApiResul
     for (index, (table, column, live)) in OWNED.iter().enumerate() {
         // Built from the constants above only, so nothing from the request reaches the SQL text.
         let sql = format!(
-            "SELECT t.org_id, o.name, COUNT(*) FROM {table} t JOIN orgs o ON o.id = t.org_id \
-             WHERE t.{column} = $1 AND {live} AND o.deleted_at IS NULL GROUP BY t.org_id, o.name"
+            "SELECT t.org_id, o.name, SUM(CASE WHEN {live} THEN 1 ELSE 0 END), COUNT(*) FROM {table} t \
+             JOIN orgs o ON o.id = t.org_id WHERE t.{column} = $1 AND o.deleted_at IS NULL GROUP BY t.org_id, o.name"
         );
-        let counts: Vec<(String, String, i64)> =
+        let counts: Vec<(String, String, i64, i64)> =
             sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(user_id).fetch_all(&mut *conn).await?;
-        for (org_id, org_name, n) in counts {
+        for (org_id, org_name, n, rows) in counts {
             let entry =
                 orgs.entry(org_id.clone()).or_insert_with(|| OrgContent { org_id, org_name, ..Default::default() });
+            entry.rows += rows;
             match index {
                 0 => entry.dashboards += n,
                 1 => entry.analyses += n,
@@ -153,6 +156,7 @@ async fn org_contents(conn: &mut sqlx::AnyConnection, user_id: &str) -> ApiResul
     let mut out: Vec<OrgContent> = orgs.into_values().collect();
     for org in &mut out {
         org.candidates = candidates(&mut *conn, &org.org_id, user_id).await?;
+        org.transfer = org.rows > 0 && !org.candidates.is_empty();
     }
     out.sort_by(|a, b| crate::collation::compare(&a.org_name, &b.org_name).then_with(|| a.org_id.cmp(&b.org_id)));
     Ok(out)
@@ -174,11 +178,12 @@ async fn candidates(conn: &mut sqlx::AnyConnection, org_id: &str, user_id: &str)
     .await?)
 }
 
-/// The organizations where the account is the last enabled owner, by name.
+/// The organizations where the account is the last enabled owner, by name. Organizations in the
+/// trash do not count, as in `org_contents`.
 async fn last_owner_of(conn: &mut sqlx::AnyConnection, user_id: &str) -> ApiResult<Option<(String, String)>> {
     Ok(sqlx::query_as(
         "SELECT o.id, o.name FROM org_members m JOIN orgs o ON o.id = m.org_id \
-         WHERE m.user_id = $1 AND m.role = 'owner' AND NOT EXISTS \
+         WHERE m.user_id = $1 AND m.role = 'owner' AND o.deleted_at IS NULL AND NOT EXISTS \
          (SELECT 1 FROM org_members x JOIN users u ON u.id = x.user_id \
           WHERE x.org_id = m.org_id AND x.role = 'owner' AND x.user_id <> m.user_id AND u.disabled = 0) \
          ORDER BY o.name, o.id LIMIT 1",
@@ -188,9 +193,45 @@ async fn last_owner_of(conn: &mut sqlx::AnyConnection, user_id: &str) -> ApiResu
     .await?)
 }
 
-/// What keeps the account from being deleted, checked in the same order as `delete` does: your
-/// own account, the last active server admin, the break-glass admin, the last owner of an
-/// organization.
+/// The rules that keep an account whatever its organizations, in this order: your own account,
+/// the last active server admin (`admins` counts the active ones), the break-glass admin.
+fn kept_by_rule(
+    admin_id: &str,
+    user_id: &str,
+    active_admin: bool,
+    admins: i64,
+    break_glass: Option<&str>,
+) -> Option<&'static str> {
+    if user_id == admin_id {
+        Some("users.delete_self")
+    } else if active_admin && admins <= 1 {
+        Some("users.last_server_admin")
+    } else if break_glass == Some(user_id) {
+        Some("sso.break_glass_protected")
+    } else {
+        None
+    }
+}
+
+/// The break-glass admin now. Set in the database, it is read on `conn` (inside the deletion's
+/// transaction, not from the settings cache); the environment and `kalzit.toml` win over it.
+async fn break_glass_user(state: &AppState, conn: &mut sqlx::AnyConnection) -> ApiResult<Option<String>> {
+    const KEY: &str = "signin.break_glass_user";
+    let effective = crate::settings::effective(state, KEY).await?;
+    let id = if matches!(effective.source, crate::settings::Source::Database | crate::settings::Source::Default) {
+        let row: Option<(String,)> = sqlx::query_as("SELECT value FROM server_settings WHERE key = $1")
+            .bind(KEY)
+            .fetch_optional(&mut *conn)
+            .await?;
+        row.and_then(|(value,)| serde_json::from_str::<String>(&value).ok()).unwrap_or_default()
+    } else {
+        effective.value.as_str().unwrap_or_default().to_string()
+    };
+    Ok((!id.is_empty()).then_some(id))
+}
+
+/// What keeps the account from being deleted, checked in the same order as `delete` does: the
+/// rules of `kept_by_rule`, then the last owner of an organization.
 async fn blocked(
     state: &AppState,
     conn: &mut sqlx::AnyConnection,
@@ -199,15 +240,9 @@ async fn blocked(
     active_admin: bool,
     admins: i64,
 ) -> ApiResult<Option<Blocked>> {
-    let plain = |reason| Some(Blocked { reason, org_id: None, org_name: None });
-    if user_id == admin_id {
-        return Ok(plain("users.delete_self"));
-    }
-    if active_admin && admins <= 1 {
-        return Ok(plain("users.last_server_admin"));
-    }
-    if crate::sso::local_policy(state).await?.break_glass.as_deref() == Some(user_id) {
-        return Ok(plain("sso.break_glass_protected"));
+    let break_glass = break_glass_user(state, conn).await?;
+    if let Some(reason) = kept_by_rule(admin_id, user_id, active_admin, admins, break_glass.as_deref()) {
+        return Ok(Some(Blocked { reason, org_id: None, org_name: None }));
     }
     if let Some((org_id, org_name)) = last_owner_of(conn, user_id).await? {
         return Ok(Some(Blocked { reason: "users.last_owner", org_id: Some(org_id), org_name: Some(org_name) }));
@@ -315,7 +350,7 @@ async fn delete_rows(
     for org in &orgs {
         // Content with nobody to take it over stays without an owner: what runs with its rights
         // (reports, public links) rests, as when its creator lost the rights.
-        if org.owned() == 0 || org.candidates.is_empty() {
+        if !org.transfer {
             continue;
         }
         let Some(to) = req.transfer_to.get(&org.org_id) else {
@@ -560,4 +595,25 @@ pub(super) async fn confirm_change(
     };
     crate::audit::record(conn, &event).await?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kept_by_rule;
+
+    #[test]
+    fn the_rules_keep_the_own_account_the_last_server_admin_and_the_break_glass_admin() {
+        // Your own account first, even as the last server admin.
+        assert_eq!(kept_by_rule("a", "a", true, 1, None), Some("users.delete_self"));
+        // The last active server admin, whoever deletes.
+        assert_eq!(kept_by_rule("a", "b", true, 1, None), Some("users.last_server_admin"));
+        assert_eq!(kept_by_rule("a", "b", true, 0, None), Some("users.last_server_admin"));
+        // With a second active server admin, or not active (locked) themselves, they go.
+        assert_eq!(kept_by_rule("a", "b", true, 2, None), None);
+        assert_eq!(kept_by_rule("a", "b", false, 1, None), None);
+        // The break-glass admin, after the server-admin rule.
+        assert_eq!(kept_by_rule("a", "b", true, 2, Some("b")), Some("sso.break_glass_protected"));
+        assert_eq!(kept_by_rule("a", "b", true, 1, Some("b")), Some("users.last_server_admin"));
+        assert_eq!(kept_by_rule("a", "b", false, 1, Some("c")), None);
+    }
 }

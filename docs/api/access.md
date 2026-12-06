@@ -859,7 +859,7 @@ interface OrgDetail extends AdminOrg {
   owners: { userId: string; name: string }[];
   alertRules: number; reports: number; teams: number;
   customRoles: number; serviceAccounts: number;
-  publicLinks: number;                 // not revoked
+  publicLinks: number;                 // dashboards' and explorations', not revoked or expired
   signIn: { localPassword: unknown; twoFactorRequired: unknown };   // the organization's rules
 }
 ```
@@ -869,8 +869,14 @@ interface OrgDetail extends AdminOrg {
 A server admin marks an account as technical (`PATCH /admin/users/{userId}` `{ "technical": true }`;
 RG-41): an account for a machine or a shared mailbox that signs in like a person. It stays a
 member with its role, but no list for choosing a person offers it (`?picker=true` above), the
-candidates for a team leave it out, and only those who manage members see it in the member list.
-Service accounts are a different thing ("Service accounts" below) and are never in these lists.
+candidates for a team leave it out, and only those who manage members (`users:write`) see it in
+the member list, in a team's members and among the holders of a role. It joins no team
+(`PUT .../teams/{teamId}/members/{userId}`: `409 conflict`, reason `teams.technical_account`) and
+is no new recipient of a report (`422 validation` field `recipients`, reason
+`reports.recipient_technical`); team places and report recipients it had before it was marked
+stay. Grants on a dashboard, folder or data source may still name it through the API, for the
+machine's own access. Service accounts are a different thing ("Service accounts" below) and are
+never in these lists.
 
 ### Deleting an account
 
@@ -879,8 +885,10 @@ the account with its sessions, password, passkeys, second factor, linked sign-in
 memberships, team memberships and grants. What the person made in an organization (dashboards,
 saved analyses, reports, public links and snapshots) goes to a person the server admin picks in
 that organization; where nobody can take it over it stays without an owner, and what runs with
-its owner's rights (reports, public links) rests. The audit log keeps its entries; the account's
-name is no longer there, so the UI shows "deleted account".
+its owner's rights (reports, public links) rests. Organizations in the trash are left out: they
+neither keep the account nor list its content, and what it made there stays without an owner if
+one is restored. The audit log keeps its entries; the account's name is no longer there, so the
+UI shows "deleted account".
 
 ```ts
 interface AccountDeletion {
@@ -891,22 +899,25 @@ interface AccountDeletion {
     orgId: string; orgName: string;
     role: string | null; roleName: string | null;   // null: content without a membership
     dashboards: number; analyses: number; reports: number; publicLinks: number; snapshots: number;
+    transfer: boolean;   // the deletion needs a person here (see below)
     candidates: { userId: string; name: string; email: string; role: string; roleName: string }[];
   }[];
 }
 ```
 
-`candidates` are the enabled members of the organization who are not technical accounts, owners
-and admins first. **`DELETE /admin/users/{userId}`** `{ "email", "transferTo": { [orgId]: userId } }`:
+The counts leave out what is in the trash, revoked or expired; public links and snapshots count
+those of dashboards and of explorations. `candidates` are the enabled members of the organization
+who are not technical accounts, owners and admins first. `transfer` is true where the account owns
+anything at all there (counted or not) and there are candidates. **`DELETE /admin/users/{userId}`** `{ "email", "transferTo": { [orgId]: userId } }`:
 `email` must be the account's address (case and spaces at the ends do not count; `422 validation`
 field `email`, reason `users.email_mismatch`); `transferTo` names one candidate for each
-organization that has content and candidates (`422 validation` field `transferTo`, reasons
+organization with `transfer` (`422 validation` field `transferTo`, reasons
 `users.transfer_needed` and `users.transfer_invalid` with `params.orgId`). The server admin
 confirms their second factor within the last 10 minutes first (`403 confirmation_required`, reason
 `server_admin.fresh_confirmation`). Refused with `409 conflict` and the rule as the reason: one's
 own account (`users.delete_self`), the last active server admin (`users.last_server_admin`), the
 emergency admin of the local sign-in (`sso.break_glass_protected`) and the last enabled owner of
-an organization (`users.last_owner`, `params.orgId` and `params.orgName`). Service accounts are
+an organization outside the trash (`users.last_owner`, `params.orgId` and `params.orgName`). Service accounts are
 `404` here. Audit `user.deleted` in the server log (`userId`, `orgIds`, `handedOver`,
 `takenOverBy`; no name or address) and `member.removed` with `accountDeleted: true` in each
 organization.
@@ -1838,6 +1849,7 @@ routes (docs/api/datasources.md, "Reasons"); the UI translates them. The request
 |---|---|---|
 | `teams.contact_email_invalid` | `422 validation` | `contactEmail` is not an address |
 | `teams.time_zone_invalid` | `422 validation` | `timeZone` is not a time zone the server knows |
+| `teams.technical_account` | `409 conflict` | adding a technical account to a team ("Technical accounts") |
 | `teams.start_dashboard_unknown` | `422 validation` | `startDashboardId` names no dashboard of the organization that the caller may open (unknown, in the trash, or hidden from them) |
 
 ### Server-admin reach

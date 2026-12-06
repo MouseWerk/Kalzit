@@ -96,8 +96,16 @@ struct Checked {
     recipients: Vec<Recipient>,
 }
 
-/// Checks a body as `ctx` would save it. A preview checks what it draws only.
-async fn check(state: &AppState, ctx: &OrgCtx, input: &ReportInput, now: i64, preview: bool) -> ApiResult<Checked> {
+/// Checks a body as `ctx` would save it. A preview checks what it draws only. `kept` are the
+/// recipients the report has already (a technical account among them may stay).
+async fn check(
+    state: &AppState,
+    ctx: &OrgCtx,
+    input: &ReportInput,
+    now: i64,
+    preview: bool,
+    kept: &[Recipient],
+) -> ApiResult<Checked> {
     let name = clean_text(&input.name, "name", MAX_NAME_CHARS).map_err(|e| e.with_field("name"))?;
     if name.is_empty() {
         return Err(invalid("name", "reports.name_required", "a report needs a name"));
@@ -149,7 +157,7 @@ async fn check(state: &AppState, ctx: &OrgCtx, input: &ReportInput, now: i64, pr
     let mut recipients = Vec::new();
     if !preview {
         schedule::check_spacing(&compiled, zone, now).map_err(|e| invalid("schedule", e.reason, e.message))?;
-        recipients = check_recipients(state, ctx, &input.recipients, &input.dashboard_id).await?;
+        recipients = check_recipients(state, ctx, &input.recipients, &input.dashboard_id, kept).await?;
     }
     Ok(Checked {
         name,
@@ -172,6 +180,7 @@ async fn check_recipients(
     ctx: &OrgCtx,
     input: &[Recipient],
     dashboard_id: &str,
+    kept: &[Recipient],
 ) -> ApiResult<Vec<Recipient>> {
     let max = crate::reports::limits(state).await?.max_recipients;
     if input.is_empty() {
@@ -193,17 +202,23 @@ async fn check_recipients(
         let at = |reason: &'static str, message: String| invalid("recipients", reason, message).param("index", i);
         match (&r.user_id, &r.email) {
             (Some(user_id), None) => {
-                let account: Option<(i64,)> = sqlx::query_as("SELECT service_account FROM users WHERE id = $1")
-                    .bind(user_id)
-                    .fetch_optional(&state.db)
-                    .await?;
+                let account: Option<(i64, i64)> =
+                    sqlx::query_as("SELECT service_account, technical FROM users WHERE id = $1")
+                        .bind(user_id)
+                        .fetch_optional(&state.db)
+                        .await?;
                 let member = match account {
-                    Some((0,)) => run::member_ctx(state, &ctx.org_id, user_id).await?,
+                    Some((0, _)) => run::member_ctx(state, &ctx.org_id, user_id).await?,
                     _ => None,
                 };
                 let Some(member) = member else {
                     return Err(at("reports.recipient_unknown", format!("recipient {i} is no active member")));
                 };
+                // A technical account is no new recipient (RG-41); one the report has already stays.
+                let technical = matches!(account, Some((_, t)) if t != 0);
+                if technical && !kept.iter().any(|k| k.user_id.as_deref() == Some(user_id.as_str())) {
+                    return Err(at("reports.recipient_technical", format!("recipient {i} is a technical account")));
+                }
                 if !run::reads_dashboard(state, &member, dashboard_id).await? {
                     return Err(at(
                         "reports.recipient_no_access",
@@ -323,7 +338,7 @@ async fn create(
     JsonBody(input): JsonBody<ReportInput>,
 ) -> ApiResult<(StatusCode, Json<Report>)> {
     let now = state.clock.now_ms();
-    let c = check(&state, &ctx, &input, now, false).await?;
+    let c = check(&state, &ctx, &input, now, false, &[]).await?;
     let max = crate::reports::limits(&state).await?.max_reports_per_org;
     let id = crate::routes::new_id();
     let mut tx = crate::db::begin(&state.db).await?;
@@ -391,7 +406,7 @@ async fn update(
         return Err(invalid("version", "reports.version_required", "send the version the change started from"));
     };
     let now = state.clock.now_ms();
-    let c = check(&state, &ctx, &input, now, false).await?;
+    let c = check(&state, &ctx, &input, now, false, &current.recipients()).await?;
     let mut tx = crate::db::begin(&state.db).await?;
     // The creator stays the owner: the report keeps running with the creator's rights.
     let changed = sqlx::query(
@@ -601,7 +616,7 @@ async fn resume(
         version: Some(body.version),
     };
     let now = state.clock.now_ms();
-    let c = check(&state, &ctx, &input, now, false).await?;
+    let c = check(&state, &ctx, &input, now, false, &stored).await?;
     let next = next_run(&c, false, now);
     let to = Switch { paused: false, next_run_at: next, kept: left.then_some(kept) };
     set_paused(&state, &ctx, &info, current, body.version, to).await
@@ -705,7 +720,7 @@ async fn preview(
         .try_acquire(&key, &key, state.clock.monotonic_ms())
         .map_err(|wait| ApiError::rate_limited("too many previews, wait a moment", wait))?;
     let now = state.clock.now_ms();
-    let c = check(&state, &ctx, &input, now, true).await?;
+    let c = check(&state, &ctx, &input, now, true, &[]).await?;
     let spec = Spec {
         dashboard_id: &input.dashboard_id,
         panel_ids: c.panel_ids.as_deref(),

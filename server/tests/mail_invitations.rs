@@ -1739,3 +1739,27 @@ async fn an_address_change_needs_a_mail_server() {
     assert_eq!((r.status, r.reason()), (StatusCode::CONFLICT, "mail.reset_unavailable"), "{}", r.body);
     app.finish().await;
 }
+
+#[tokio::test]
+async fn an_address_that_scim_manages_is_changed_there() {
+    let app = test_app(Setup::Mail).await;
+    let (admin, org) = app.setup().await;
+    let nora = app.user(&admin, "Nora", "nora@example.com").await;
+    let nora_id = app.id_of(&nora).await;
+    sqlx::query(
+        "INSERT INTO scim_users (org_id, user_id, user_name, user_name_key, attributes, created_at, updated_at) \
+         VALUES ($1, $2, 'nora', 'nora', '{}', 1, 1)",
+    )
+    .bind(&org)
+    .bind(&nora_id)
+    .execute(&app.state.db)
+    .await
+    .unwrap();
+    let path = format!("/api/admin/users/{nora_id}/email");
+    let r = app.post(&path, json!({ "email": "nora.neu@example.com" }), &admin).await;
+    assert_eq!((r.status, r.reason(), r.field()), (StatusCode::CONFLICT, "users.email_managed", "email"), "{}", r.body);
+    assert_eq!(r.body["error"]["params"]["by"], "SCIM", "{}", r.body);
+    assert!(!app.mails().iter().any(|m| m.to.contains("nora.neu@")));
+    assert_eq!(app.email_of(&nora_id).await, "nora@example.com");
+    app.finish().await;
+}
