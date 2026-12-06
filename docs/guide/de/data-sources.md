@@ -352,22 +352,23 @@ Es gibt zwei Wege, sie zu installieren:
   Weil ein `queryreader` Abfragetexte nicht lesen kann, trage die fünf Namen unter **Freigegebene
   installierte Abfragen** ein; TigerGraph muss melden, dass sie keine Daten ändern.
 
-Der Installations-Zugang muss ein anderer Benutzer sein, mit einer Rolle, die nur `READ_SCHEMA`,
-`READ_QUERY`, `CREATE_QUERY`, `DROP_QUERY` und `INSTALL_QUERY` hat; Kalzit prüft seine Rechte vor
+Der Installations-Zugang muss ein anderer Benutzer sein, der nur `CREATE_QUERY` hat (und höchstens
+`READ_SCHEMA`, `READ_QUERY`, `DROP_QUERY` und `INSTALL_QUERY`); Kalzit prüft seine Rechte vor
 jeder Nutzung und lehnt einen ab, der mehr hat (auch Abfragen ausführen oder Daten lesen), eine
-eingebaute Rolle wie `designer` oder `admin` oder Superuser ist („Zugang darf zu viel“). Mit TigerGraph 4.x, für den Graphen `social`:
+eingebaute Rolle wie `designer` oder `admin` oder Superuser ist („Zugang darf zu viel“). In
+TigerGraph 4.x gehört eine Abfrage dem Benutzer, der sie anlegt, und er darf sie installieren und
+entfernen; `CREATE_QUERY` auf dem Graphen reicht also. Für den Graphen `social`:
 
 ```
-CREATE ROLE kalzit_installer
-GRANT READ_SCHEMA, READ_QUERY, CREATE_QUERY, DROP_QUERY, INSTALL_QUERY ON GRAPH social TO kalzit_installer
 CREATE USER
-GRANT ROLE kalzit_installer ON GRAPH social TO kalzit_install
+GRANT CREATE ON ALL QUERIES IN GRAPH social TO kalzit_install
 ```
 
-(`CREATE USER` fragt nach dem Namen, `kalzit_install`, und dem Passwort.) Prüfe die Rolle mit
-`SHOW PRIVILEGE ON ROLE kalzit_installer`; die Namen der Rechte unterscheiden sich je nach Version
-(3.x hat ein einziges `WRITE_QUERY` statt der Rechte zum Anlegen, Entfernen und Installieren). Die
-Algorithmus-Abfragen brauchen TigerGraph 4.x.
+(`CREATE USER` fragt nach dem Namen, `kalzit_install`, und dem Passwort.) Das geht auch in der
+Community Edition, die keine eigenen Rollen kennt; in der Enterprise Edition kannst du das Recht
+stattdessen einer Rolle geben (`CREATE ROLE kalzit_installer`, dasselbe `GRANT ... TO
+kalzit_installer`, dann `GRANT ROLE kalzit_installer ON GRAPH social TO kalzit_install`). Prüfe es
+mit `SHOW PRIVILEGE ON USER kalzit_install`. Die Algorithmus-Abfragen brauchen TigerGraph 4.x.
 
 **Vervollständigung.** Der GSQL-Editor vervollständigt Vertex- und Kantentypen mit ihren Attributen
 und den Richtungen, in denen einem Kantentyp gefolgt werden kann, sowie die Akkumulator-Typen von

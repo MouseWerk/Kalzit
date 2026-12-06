@@ -123,8 +123,12 @@ const READ_PRIVILEGES: &[&str] = &[
 /// query by dropping and creating it, so `UPDATE_QUERY` is not needed either.
 const INSTALL_PRIVILEGES: &[&str] = &["READ_SCHEMA", "READ_QUERY", "CREATE_QUERY", "DROP_QUERY", "INSTALL_QUERY"];
 
-/// Privileges the install access must hold; without them it cannot install.
-const INSTALL_NEEDS: &[&str] = &["CREATE_QUERY", "INSTALL_QUERY"];
+/// Privileges the install access must hold; without them it cannot install. On TigerGraph 4.x
+/// the user who creates a query owns it and may read, install and drop it, so `CREATE_QUERY`
+/// on the graph is enough for Kalzit's own queries (4.2.5 lists only it, and `INSTALL` cannot be
+/// granted as a default for queries created later). This only says what it needs; what it may
+/// hold beyond `INSTALL_PRIVILEGES` is still refused.
+const INSTALL_NEEDS: &[&str] = &["CREATE_QUERY"];
 
 /// Built-in roles that grant far more than installing queries; an install access holding one is
 /// refused whatever its privileges read.
@@ -680,8 +684,8 @@ impl Client {
                 return Err(SourceError::rejected(
                     "tigergraph.install_user_too_much",
                     format!(
-                        "the install access may do too much ({list}); give it a role with only READ_SCHEMA, \
-                         READ_QUERY, CREATE_QUERY, DROP_QUERY and INSTALL_QUERY (docs/guide/data-sources.md)"
+                        "the install access may do too much ({list}); give it only CREATE_QUERY (at most \
+                         READ_SCHEMA, READ_QUERY, DROP_QUERY and INSTALL_QUERY besides; docs/guide/data-sources.md)"
                     ),
                 )
                 .with("privileges", list));
@@ -689,7 +693,7 @@ impl Client {
             Some(_) => {
                 return Err(SourceError::rejected(
                     "tigergraph.install_user_unverifiable",
-                    "cannot read the install access's privileges, or they lack CREATE_QUERY and INSTALL_QUERY, so \
+                    "cannot read the install access's privileges, or they lack CREATE_QUERY, so \
                      Kalzit does not use it",
                 ));
             }
