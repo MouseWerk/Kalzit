@@ -143,9 +143,9 @@ Server-Admins legen diese Grenzen fest; eine Organisation darf sie nur senken.
 | Größe einer Erkundung | 2 MB |
 | Notizen je Erkundung | 500 |
 | Zeichen je Notiz | 2.000 |
-| Snapshots je Erkundung | 50 |
 
-Snapshots von Erkundungen zählen außerdem zu den Snapshot-Grenzen der Organisation, die sie mit den
+Eine Erkundung hält außerdem höchstens 50 Snapshots, die noch nicht abgelaufen sind (eine feste
+Grenze, keine Einstellung). Snapshots von Erkundungen zählen außerdem zu den Snapshot-Grenzen der Organisation, die sie mit den
 Dashboards teilen ([Teilen](sharing.md)).
 
 ## API

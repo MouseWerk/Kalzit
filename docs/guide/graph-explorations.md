@@ -131,9 +131,9 @@ Server admins set these limits; an organization may only lower them.
 | Size of one exploration | 2 MB |
 | Notes per exploration | 500 |
 | Characters per note | 2,000 |
-| Snapshots per exploration | 50 |
 
-Snapshots of explorations also count against the organization's snapshot limits shared with
+An exploration also keeps at most 50 snapshots that have not expired (a fixed limit, not a
+setting). Snapshots of explorations also count against the organization's snapshot limits shared with
 dashboards ([Sharing](sharing.md)).
 
 ## API

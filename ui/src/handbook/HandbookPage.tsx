@@ -158,13 +158,13 @@ function Handbook() {
   // The section being read stays visible in "On this page" when the list is longer than the
   // window; only the list scrolls, never the page.
   const tocListRef = useRef<HTMLUListElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the section being read changes
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the section being read or the page changes
   useEffect(() => {
     const list = tocListRef.current;
     if (list === null) return;
     const item = list.querySelector<HTMLElement>('[aria-current="location"]');
     if (item !== null) keepInView(list, item);
-  }, [current]);
+  }, [current, page?.slug]);
 
   if (page === undefined || version === undefined || shown === undefined) {
     return (

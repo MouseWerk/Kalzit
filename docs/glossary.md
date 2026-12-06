@@ -105,7 +105,7 @@ catalog.
 | App | App | Plugin-Art: eigene Seiten im abgeschotteten Rahmen, nur lesend und immer mit den Rechten der angemeldeten Person; Admins einer Organisation sperren eine App oder beschränken sie auf Rollen (Einstellungen > Apps). | |
 | Herausgeber | Publisher | Wer ein Plugin veröffentlicht, wie es das Manifest nennt; bestätigt wird nur der Schlüssel, der es signiert. | |
 | Katalog | Catalog | Die signierte Liste von Plugins zum Installieren; standardmäßig aus. | |
-| Freigabe | Share | Ein geteilter Link oder Schnappschuss eines Dashboards; Admins sehen sie unter Verwaltung > Freigaben. | Share (im Deutschen) |
+| Freigabe | Share | Ein geteilter Link oder Snapshot eines Dashboards oder einer Erkundung; Admins sehen sie unter Verwaltung > Freigaben. | Share (im Deutschen) |
 | Bericht | Report | Ein Dashboard oder ausgewählte Panels als PDF oder CSV per Mail, nach Zeitplan; „Berichte“ in der Navigation. | Report (im Deutschen) |
 | Kontingent | Quota | Eine Obergrenze je Organisation für Mitglieder, Dashboards, Datenquellen, Dienstkonten oder API-Tokens; Organisationen dürfen sie nur senken. | Quota (im Deutschen) |
 | Kontaktpunkt | Contact point | Wohin eine Alarmmeldung geht: Mail, Webhook, Slack oder Teams. | |
