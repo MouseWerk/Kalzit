@@ -27,10 +27,10 @@ centralities, "loop" the cycles, "group" the communities.
 
 Next to each name the catalog says where the step computes with the chosen data source: in the
 database (Neo4j with Graph Data Science, Memgraph with MAGE, TigerGraph with Kalzit's read-only
-`kalzit_*` queries installed on the graph, see [Data sources](data-sources.md#tigergraph-explorer-steps-and-algorithms-in-the-database))
-or on the Kalzit server. The defaults
-fit, so a step computes right after it was added; only a path needs its two ends, which start as the
-first two nodes of the result.
+`kalzit_*` queries installed on the graph, see
+[Data sources](data-sources.md#tigergraph-explorer-steps-and-algorithms-in-the-database)) or on
+the Kalzit server. The defaults fit, so a step computes right after it was added; only a path
+needs its two ends, which start as the first two nodes of the result.
 
 ## What a step shows
 

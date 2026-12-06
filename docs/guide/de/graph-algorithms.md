@@ -30,10 +30,10 @@ folgen unter „Zählen, filtern, als Tabelle“. Die Suche findet Schritte auch
 Neben jedem Namen sagt der Katalog, wo der Schritt mit der gewählten Datenquelle rechnet: in der
 Datenbank (Neo4j mit Graph Data Science, Memgraph mit MAGE, TigerGraph mit Kalzits lesenden
 `kalzit_*`-Abfragen, die auf dem Graphen installiert sind, siehe
-[Datenquellen](data-sources.md#tigergraph-explorer-schritte-und-algorithmen-in-der-datenbank)) oder im
-Kalzit-Server. Die
-Standardwerte passen, ein Schritt rechnet also gleich nach dem Hinzufügen; nur ein Pfad braucht
-seine beiden Enden, die zuerst die ersten zwei Knoten des Ergebnisses sind.
+[Datenquellen](data-sources.md#tigergraph-explorer-schritte-und-algorithmen-in-der-datenbank))
+oder im Kalzit-Server. Die Standardwerte passen, ein Schritt rechnet also gleich nach dem
+Hinzufügen; nur ein Pfad braucht seine beiden Enden, die zuerst die ersten zwei Knoten des
+Ergebnisses sind.
 
 ## Was ein Schritt zeigt
 
