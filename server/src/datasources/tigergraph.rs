@@ -167,7 +167,7 @@ fn install_problem(body: &Value, user: &str) -> Option<(&'static str, String)> {
     }
     let mut privileges = Vec::new();
     match u.get("privileges") {
-        Some(p) => strings_under(p, "privileges", &mut privileges, true),
+        Some(p) => strings_under(&without_own_queries(p), "privileges", &mut privileges, true),
         None => return unverifiable(),
     }
     let upper: Vec<String> = privileges.iter().map(|p| p.to_ascii_uppercase()).collect();
@@ -178,6 +178,42 @@ fn install_problem(body: &Value, user: &str) -> Option<(&'static str, String)> {
     excess.sort();
     excess.dedup();
     (!excess.is_empty()).then(|| ("tigergraph.install_user_too_much", excess.join(", ")))
+}
+
+/// The privileges of a user record without `OWNER` on Kalzit's own algorithm queries: on
+/// TigerGraph 4.x the user who creates a query owns it, so the install access owns the queries it
+/// installed (`childPermissions.kalzit_pagerank.privileges: ["OWNER"]`). Every other privilege
+/// stays, as does `OWNER` on any other query or object.
+fn without_own_queries(privileges: &Value) -> Value {
+    use crate::analysis::algo::library::tigergraph_queries as q;
+    match privileges {
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .map(|(k, v)| {
+                    let v = match (k.as_str(), v) {
+                        ("childPermissions", Value::Object(children)) => Value::Object(
+                            children
+                                .iter()
+                                .map(|(name, child)| {
+                                    let mut child = without_own_queries(child);
+                                    if q::ALL.contains(&name.as_str())
+                                        && let Some(Value::Array(list)) = child.get_mut("privileges")
+                                    {
+                                        list.retain(|p| p.as_str() != Some("OWNER"));
+                                    }
+                                    (name.clone(), child)
+                                })
+                                .collect(),
+                        ),
+                        _ => without_own_queries(v),
+                    };
+                    (k.clone(), v)
+                })
+                .collect(),
+        ),
+        Value::Array(a) => Value::Array(a.iter().map(without_own_queries).collect()),
+        other => other.clone(),
+    }
 }
 
 pub fn kind() -> Kind {

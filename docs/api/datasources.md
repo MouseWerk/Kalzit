@@ -1887,7 +1887,9 @@ is not needed. Kalzit reads its user record (`GET /gsql/v1/users/{installUser}`)
 (again after a minute; always afresh before an install, update or removal) and fails closed: it
 refuses superuser (also when the record does not say), the built-in roles `superuser`,
 `globaldesigner`, `admin`, `globaladmin`, `designer` and `architect`, and any privilege beyond the
-six, wherever it stands under `privileges` (`tigergraph.install_user_too_much`), and an
+six, wherever it stands under `privileges` (`tigergraph.install_user_too_much`; the one exception
+is `OWNER` on Kalzit's own `kalzit_*` queries, which TigerGraph 4.x gives the user that created
+them), and an
 unreadable record or one whose privileges lack `CREATE_QUERY`
 (`tigergraph.install_user_unverifiable`). On TigerGraph 4.x the user who creates a query owns it
 and may read, install and drop it, so `CREATE_QUERY` and `READ_DATA` on the graph are all it

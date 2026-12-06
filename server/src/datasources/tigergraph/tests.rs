@@ -1340,6 +1340,19 @@ fn the_install_access_fails_closed() {
     let nested = json!({ "results": { "name": "i", "isSuperUser": false, "roles": { "social": ["r"] },
         "privileges": { "social": { "privileges": ok, "childPermissions": { "q": { "privileges": ["DELETE_DATA"] } } } } } });
     assert_eq!(reason(nested).unwrap().1, "DELETE_DATA");
+    // TigerGraph 4.x: the creator owns its queries. OWNER on Kalzit's own queries is what an
+    // install leaves; on any other query it is refused, and nothing else below Kalzit's queries.
+    let owning = |children: Value| {
+        json!({ "results": { "name": "i", "isSuperUser": false, "roles": {},
+            "privileges": { "social": { "privileges": ["CREATE_QUERY"], "childPermissions": children } } } })
+    };
+    let own = json!({ "kalzit_pagerank": { "privileges": ["OWNER"] }, "kalzit_wcc": { "privileges": ["OWNER"] },
+        "Person": { "privileges": ["READ_DATA"] } });
+    assert_eq!(reason(owning(own)), None);
+    let foreign = json!({ "kalzit_wcc": { "privileges": ["OWNER"] }, "nachbarn": { "privileges": ["OWNER"] } });
+    assert_eq!(reason(owning(foreign)).unwrap(), ("tigergraph.install_user_too_much", "OWNER".to_string()));
+    let more = json!({ "kalzit_wcc": { "privileges": ["OWNER", "EXECUTE_QUERY"] } });
+    assert_eq!(reason(owning(more)).unwrap(), ("tigergraph.install_user_too_much", "EXECUTE_QUERY".to_string()));
     assert_eq!(reason(json!({ "results": { "name": "other" } })).unwrap().0, "tigergraph.install_user_unverifiable");
 }
 
