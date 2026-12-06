@@ -84,8 +84,7 @@ create_user() {
          -d "{\"name\": \"$name\", \"password\": \"$password\"}" "$base/gsql/v1/users" \
     || call -u "$admin" -H 'Content-Type: application/json' \
          -d "[{\"name\": \"$name\", \"password\": \"$password\"}]" "$base/gsql/v1/users" \
-    || call -u "$admin" -H 'Content-Type: text/plain' \
-         --data-binary "CREATE USER $name WITH PASSWORD \"$password\"" "$base/gsql/v1/statements"
+    || gsql "CREATE USER $name WITH PASSWORD \"$password\""
 }
 # Runs one GSQL statement. The statements endpoint answers HTTP 200 also when the statement
 # failed, so its text decides.
@@ -108,9 +107,9 @@ echo "== install access: creating queries and reading data (docs/guide/data-sour
 # 4.x object-based privileges: CREATE on the graph's queries (the creator owns its queries, so it
 # may install and drop them) and READ on all of the graph's data (READ_DATA), which 4.x asks for
 # to create a query that reads vertices of any type (owner decision D16); READ on single vertex
-# and edge types is not enough for Kalzit's queries, whose vertex sets are untyped. Enterprise: on a role holding only
-# these. The Community Edition has no own roles ("Create role is disabled in community
-# edition"); there they go to the user itself.
+# and edge types is not enough for Kalzit's queries, whose vertex sets are untyped. Enterprise
+# may put them on a role holding only these; the Community Edition has no own roles ("Create
+# role is disabled in community edition"), so here they go to the user itself.
 create_user kalzit_einbau einbau-Passwort1 || echo "creating kalzit_einbau failed" >&2
 grant_query_privileges() {
   gsql "GRANT CREATE ON ALL QUERIES IN GRAPH social TO $1" || echo "GRANT CREATE to $1 failed" >&2

@@ -888,7 +888,8 @@ become template parameters, typed by where they stand (`string`; `stringList` af
 - GSQL: `INTERPRET QUERY (...) FOR GRAPH g [SYNTAX v2] { ... }` with parameters of the types
   above, optional `SetAccum<VERTEX>` and `SetAccum<EDGE>` declarations, seeds `X = {param};`,
   `X = {Type.*};` or `X = {ANY};`, exactly one `SELECT` with comma-separated paths (`Type:a
-  -(T>|U>:e)- Type:b`, `<T` and `T` for the other directions, `(T>)*1..3` for a path), `WHERE`
+  -((T>|U>):e)- Type:b`, the bare `-(T>|U>:e)-` still read, `<T` and `T` for the other
+  directions, `(T>)*1..3` for a path; a parenthesised group may stand without a length), `WHERE`
   with conditions joined by `AND` (`==`, `!=`, `<`, `<=`, `>`, `>=`, `IN`) or one element's in
   parentheses joined by `OR`, `ACCUM` only adding aliases to those accumulators, and `LIMIT` with
   a number; or the compiled pair, a limited `SELECT` and an equal one from its result; then
@@ -1889,12 +1890,11 @@ refuses superuser (also when the record does not say), the built-in roles `super
 `globaldesigner`, `admin`, `globaladmin`, `designer` and `architect`, and any privilege beyond the
 six, wherever it stands under `privileges` (`tigergraph.install_user_too_much`; the one exception
 is `OWNER` on Kalzit's own `kalzit_*` queries, which TigerGraph 4.x gives the user that created
-them), and an
-unreadable record or one whose privileges lack `CREATE_QUERY`
+them), and an unreadable record or one whose privileges lack `CREATE_QUERY`
 (`tigergraph.install_user_unverifiable`). On TigerGraph 4.x the user who creates a query owns it
-and may read, install and drop it, so `CREATE_QUERY` and `READ_DATA` on the graph are all it
-needs (`READ_DATA` is allowed, not required). It is used for nothing else than installing, updating and
-removing Kalzit's queries and reading their texts; the query access stays a reader, never
+and may read, install and drop it, so `CREATE_QUERY` and `READ_DATA` on the graph are all it needs
+(Kalzit allows `READ_DATA` but does not require it; TigerGraph asks for it when creating the
+queries). It is used for nothing else than installing, updating and removing Kalzit's queries and reading their texts; the query access stays a reader, never
 installs, and runs them.
 
 `GET /api/orgs/{orgId}/datasources/{id}/tigergraph/algorithms` (`datasources:read` on the source)

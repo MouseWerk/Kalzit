@@ -452,7 +452,7 @@ async fn auth_off_rest_without_authentication_warns() {
     t.finish().await;
 }
 
-/// The install access of setup.sh: a role with only the query privileges.
+/// The install access of setup.sh: CREATE on the graph's queries, nothing else.
 const INSTALLER: (&str, &str) = ("kalzit_einbau", "einbau-Passwort1");
 
 /// The explorer's neighbours as generated GSQL, and counting vertex types in the database.

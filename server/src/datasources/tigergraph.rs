@@ -722,9 +722,9 @@ impl Client {
                 return Err(SourceError::rejected(
                     "tigergraph.install_user_too_much",
                     format!(
-                        "the install access may do too much ({list}); give it a role with only READ_SCHEMA, \
-                         READ_QUERY, CREATE_QUERY, DROP_QUERY, INSTALL_QUERY and READ_DATA \
-                         (docs/guide/data-sources.md)"
+                        "the install access may do too much ({list}); give it only CREATE_QUERY and \
+                         READ_DATA (at most READ_SCHEMA, READ_QUERY, DROP_QUERY and INSTALL_QUERY besides; \
+                         docs/guide/data-sources.md)"
                     ),
                 )
                 .with("privileges", list));
