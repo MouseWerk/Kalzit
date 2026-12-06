@@ -70,6 +70,9 @@ src/
 - Network access only through `src/api/client.ts`; no inline script, style or handlers in
   `index.html`.
 - Any console warning or error during a test fails it, unless the test declares it as expected.
+- Every e2e test runs the glitch sentinels (layout shifts, long frames, lost focus, scroll jumps,
+  error toasts, duplicate saves), and the layout relation rules run on the main pages; both
+  ratchet against what main shows. See `e2e/README.md`.
 
 ## Expected browser console entry
 

@@ -66,6 +66,8 @@ export default defineConfig({
   reporter: [
     ["list"],
     ["html", { outputFolder: join(OUTPUT, "report"), open: "never" }],
+    // The glitch sentinels' findings: glitches.json and glitches.md (support/glitches.ts).
+    ["./support/glitch-reporter.ts", { outputDir: OUTPUT }],
     ...(BLOB ? [["blob"] as [string]] : []),
     ...(CI ? [["./support/exit-guard.ts"] as [string]] : []),
   ],

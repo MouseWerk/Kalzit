@@ -8,6 +8,18 @@ import {
   type Page,
 } from "@playwright/test";
 import { Api, baseUrl, fixturesDir, OWNER, OWNER_DE, regionDashboard, unique } from "./api";
+import { GATING, KNOWN_GLITCHES } from "./glitch-policy";
+import {
+  type Allowance,
+  applyAllowances,
+  type Category,
+  findGlitches,
+  type Glitch,
+  gatingFailures,
+  type Probe,
+  probeScript,
+  type Request,
+} from "./glitches";
 import { t } from "./i18n";
 
 interface Observed {
@@ -392,6 +404,106 @@ class Guard {
   }
 }
 
+/** The binding through which the probe in every document sends its records (glitches.ts). */
+const GLITCH_BINDING = "__kalzitGlitch";
+/** The attachment that carries a test's findings to the report (glitch-reporter.ts). */
+export const GLITCH_ATTACHMENT = "glitches";
+/** `KALZIT_E2E_SENTINELS=off` turns the sentinels off, to measure what they cost. */
+const SENTINELS_ON = process.env.KALZIT_E2E_SENTINELS !== "off";
+/** How long reading a page's records at the end may take; a page that hangs gives none. */
+const COLLECT_TIMEOUT_MS = 2_000;
+
+export interface Glitches {
+  /**
+   * Declares a finding this test causes on purpose, such as an error toast it provokes or a save
+   * it sends twice to test a conflict. The pattern sees the finding's key and detail.
+   */
+  allow(category: Category, pattern: RegExp, reason: string): void;
+  /** Watches a context the test opens itself (`pageAs` does this for its own). */
+  watch(context: BrowserContext): Promise<void>;
+}
+
+/** Watches the contexts of one test for glitches (glitches.ts) and judges them at its end. */
+class Sentinel {
+  private readonly probes = new Map<string, Probe>();
+  private readonly requests: Request[] = [];
+  private readonly contexts: BrowserContext[] = [];
+  /** Each page's number, and how many documents it has loaded. */
+  private readonly pageIds = new Map<Page, number>();
+  private readonly documents = new Map<Page, number>();
+
+  async watch(context: BrowserContext): Promise<void> {
+    if (!SENTINELS_ON) {
+      return;
+    }
+    this.contexts.push(context);
+    await context.exposeBinding(GLITCH_BINDING, (_source, record: Probe) => this.keep(record));
+    await context.addInitScript({ content: probeScript(GLITCH_BINDING) });
+    // Requests count as one action's only within one document of one page: two pages, or a
+    // reload, may send the same request on their own.
+    const track = (page: Page) => {
+      this.documents.set(page, 0);
+      page.on("domcontentloaded", () => {
+        this.documents.set(page, (this.documents.get(page) ?? 0) + 1);
+      });
+    };
+    for (const page of context.pages()) {
+      track(page);
+    }
+    context.on("page", track);
+    context.on("request", (request) => {
+      const method = request.method();
+      if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+        return;
+      }
+      let source = "worker";
+      try {
+        const page = request.frame().page();
+        if (!this.pageIds.has(page)) {
+          this.pageIds.set(page, this.pageIds.size);
+        }
+        source = `page ${this.pageIds.get(page)}, document ${this.documents.get(page) ?? 0}`;
+      } catch {
+        // A service worker's request has no frame.
+      }
+      this.requests.push({
+        method,
+        url: request.url(),
+        body: request.postData() ?? "",
+        at: Date.now(),
+        source,
+      });
+    });
+  }
+
+  private keep(record: Probe): void {
+    this.probes.set(`${record.doc}:${record.seq}`, record);
+  }
+
+  /** Reads what no binding call delivered yet from the open pages, then judges everything. */
+  async collect(): Promise<Glitch[]> {
+    for (const context of this.contexts) {
+      for (const page of context.pages()) {
+        const read = page
+          .evaluate(
+            () => (window as unknown as { __kalzitGlitches?: Probe[] }).__kalzitGlitches ?? [],
+          )
+          .catch(() => [] as Probe[]);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timeout = new Promise<Probe[]>((resolve) => {
+          timer = setTimeout(() => resolve([]), COLLECT_TIMEOUT_MS);
+        });
+        const records = await Promise.race([read, timeout]);
+        clearTimeout(timer);
+        for (const record of records) {
+          this.keep(record);
+        }
+      }
+    }
+    return findGlitches([...this.probes.values()], this.requests);
+  }
+}
+
 /** What the page checks look at: a data source and a dashboard with a variable and a panel. */
 export interface World {
   sourceId: string;
@@ -459,6 +571,8 @@ interface WorkerFixtures {
 
 interface Fixtures {
   consoleGuard: ConsoleGuard;
+  /** The glitch sentinels, in every test (glitches.ts; e2e/README.md, "Glitch sentinels"). */
+  glitches: Glitches;
   /** A page in a context of its own (another person, another language), signed in. */
   pageAs: (email: string, password: string, options?: BrowserContextOptions) => Promise<Page>;
 }
@@ -491,13 +605,45 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
     },
     { auto: true },
   ],
-  pageAs: async ({ browser, consoleGuard }, use) => {
+  glitches: [
+    async ({ context }, use, testInfo) => {
+      const allowances: Allowance[] = [];
+      const sentinel = new Sentinel();
+      await sentinel.watch(context);
+      await use({
+        allow: (category, pattern, reason) => {
+          allowances.push({ category, pattern, reason });
+        },
+        watch: (other) => sentinel.watch(other),
+      });
+      if (!SENTINELS_ON) {
+        return;
+      }
+      const { open, allowed } = applyAllowances(await sentinel.collect(), allowances);
+      if (open.length + allowed.length > 0) {
+        await testInfo.attach(GLITCH_ATTACHMENT, {
+          body: JSON.stringify({ open, allowed }),
+          contentType: "application/json",
+        });
+      }
+      const failing = gatingFailures(open, GATING, KNOWN_GLITCHES);
+      if (failing.length > 0) {
+        const lines = failing.map((one) => `${one.category}: ${one.detail} (${one.url})`);
+        throw new Error(
+          `Glitches in a gating category (support/glitch-policy.ts):\n${lines.join("\n")}`,
+        );
+      }
+    },
+    { auto: true },
+  ],
+  pageAs: async ({ browser, consoleGuard, glitches }, use) => {
     const contexts: BrowserContext[] = [];
     const guard = new Guard(consoleGuard.allowed);
     await use(async (email, password, options = {}) => {
       const context = await browser.newContext({ baseURL: baseUrl(), locale: "en-US", ...options });
       contexts.push(context);
       await guard.watch(context);
+      await glitches.watch(context);
       const page = await context.newPage();
       await signIn(page, email, password, options.locale?.startsWith("de") ? "de" : "en");
       return page;

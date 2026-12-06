@@ -62,7 +62,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}"],
+    // The e2e checks' own logic (layout rules, glitch sentinels) is tested here too.
+    include: ["src/**/*.test.{ts,tsx}", "e2e/support/**/*.test.ts"],
     restoreMocks: true,
     unstubGlobals: true,
     // Half the cores: with every core busy, jsdom tests near the 5 s timeout under load.

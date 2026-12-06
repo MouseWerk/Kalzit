@@ -163,7 +163,9 @@ export function Dialog({
   // Footers are for real actions only: nothing to draw (no footer, null, false) means no bar.
   const footerBar =
     footer === undefined || footer === null || footer === false ? null : (
-      <div className="dialog__footer">{footer}</div>
+      <div className="dialog__footer" data-layout="row">
+        {footer}
+      </div>
     );
   return createPortal(
     <div className="dialog-backdrop">
@@ -174,6 +176,7 @@ export function Dialog({
         className={classes}
         role={alert ? "alertdialog" : "dialog"}
         aria-modal="true"
+        data-layout="popup"
         aria-labelledby={titleId}
         aria-describedby={describedBy}
         tabIndex={-1}
