@@ -269,221 +269,221 @@ export function MembersPage() {
         >
           {/* Only the table scrolls sideways; the title line stays in place. */}
           <div className="admin-members-scroll">
-          <table className="admin-table admin-members" aria-label={t("admin.members.title")}>
-            <thead>
-              <tr>
-                <th scope="col">{t("admin.members.colPerson")}</th>
-                <th scope="col">{t("admin.members.colRole")}</th>
-                <th scope="col">{t("admin.members.colTeam")}</th>
-                <th scope="col">{t("admin.members.colSignIn")}</th>
-                <th scope="col" className="admin-members__fold">
-                  {t("admin.members.colSecondFactor")}
-                </th>
-                <th scope="col">{t("admin.members.colActive")}</th>
-                <th scope="col">
-                  <span className="visually-hidden">{t("admin.members.colActions")}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody {...keys.listProps}>
-              {members.map((member, index) => {
-                // Nobody changes or removes someone whose role holds more than they do, nor a
-                // role an "IdP decides" group mapping sets. The server says per row what its guards
-                // allow (RG-18); an older answer without it falls back to the role alone.
-                const managed = member.idpManaged === true;
-                const canChange =
-                  member.canChange ??
-                  (canWrite && !managed && holdsRole(access, member.role, roles.data));
-                const canRemove = member.canRemove ?? canChange;
-                const canReset =
-                  canChange &&
-                  member.userId !== me.id &&
-                  ((member.secondFactor?.methods.length ?? 0) > 0 ||
-                    member.secondFactor?.lockedUntil != null);
-                return (
-                  <tr key={member.userId} className="admin-table__row" {...keys.rowProps(index)}>
+            <table className="admin-table admin-members" aria-label={t("admin.members.title")}>
+              <thead>
+                <tr>
+                  <th scope="col">{t("admin.members.colPerson")}</th>
+                  <th scope="col">{t("admin.members.colRole")}</th>
+                  <th scope="col">{t("admin.members.colTeam")}</th>
+                  <th scope="col">{t("admin.members.colSignIn")}</th>
+                  <th scope="col" className="admin-members__fold">
+                    {t("admin.members.colSecondFactor")}
+                  </th>
+                  <th scope="col">{t("admin.members.colActive")}</th>
+                  <th scope="col">
+                    <span className="visually-hidden">{t("admin.members.colActions")}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody {...keys.listProps}>
+                {members.map((member, index) => {
+                  // Nobody changes or removes someone whose role holds more than they do, nor a
+                  // role an "IdP decides" group mapping sets. The server says per row what its guards
+                  // allow (RG-18); an older answer without it falls back to the role alone.
+                  const managed = member.idpManaged === true;
+                  const canChange =
+                    member.canChange ??
+                    (canWrite && !managed && holdsRole(access, member.role, roles.data));
+                  const canRemove = member.canRemove ?? canChange;
+                  const canReset =
+                    canChange &&
+                    member.userId !== me.id &&
+                    ((member.secondFactor?.methods.length ?? 0) > 0 ||
+                      member.secondFactor?.lockedUntil != null);
+                  return (
+                    <tr key={member.userId} className="admin-table__row" {...keys.rowProps(index)}>
+                      <td>
+                        <div className="admin-person">
+                          <span className="admin-person__avatar" aria-hidden="true">
+                            {initialsOf(member.name)}
+                          </span>
+                          <div className="admin-person__text">
+                            <span className="admin-person__name">
+                              {member.name}
+                              {member.userId === me.id ? (
+                                <Badge>{t("admin.members.you")}</Badge>
+                              ) : null}
+                              {member.serverAdmin === true ? (
+                                <Badge title={t("admin.members.serverAdminHint")}>
+                                  {t("admin.members.serverAdmin")}
+                                </Badge>
+                              ) : null}
+                              {member.technical === true ? (
+                                <Badge>{t("admin.members.technical")}</Badge>
+                              ) : null}
+                            </span>
+                            <CutText className="admin-table__mono truncate" text={member.email} />
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="admin-members__role">
+                          {canChange ? (
+                            <RoleSelect
+                              label={t("admin.members.roleOf", { name: member.name })}
+                              value={member.role}
+                              roles={roles.data}
+                              access={access}
+                              pending={changeRole.isPending}
+                              onChange={(role) =>
+                                member.userId === me.id
+                                  ? setOwnRole({ member, role })
+                                  : changeRole.mutate({ member, role, undo: false })
+                              }
+                            />
+                          ) : (
+                            <span
+                              className="admin-person__role"
+                              title={
+                                managed
+                                  ? t("admin.members.idpManagedHint")
+                                  : canWrite
+                                    ? t("admin.members.aboveYou")
+                                    : undefined
+                              }
+                            >
+                              {roleLabel(t, member.role, roles.data)}
+                              {managed ? (
+                                <Badge className="admin-row__lock">
+                                  <Icon name="lock" />
+                                  {t("admin.members.idpManaged")}
+                                </Badge>
+                              ) : null}
+                            </span>
+                          )}
+                        </div>
+                        <MemberOrigin member={member} roles={roles.data} />
+                      </td>
+                      <td className="admin-table__muted">
+                        <TeamNames teams={member.teams ?? []} />
+                      </td>
+                      <td className="admin-table__muted">
+                        {/* Only those who manage members see how and when others sign in. */}
+                        {!canWrite
+                          ? "–"
+                          : (member.signInProvider ?? t("admin.members.signInPassword"))}
+                        {/* Shown instead of the second factor's column where it has no room. */}
+                        <span className="admin-members__folded">
+                          <SecondFactorBadge summary={member.secondFactor} />
+                        </span>
+                      </td>
+                      <td className="admin-members__fold admin-table__nowrap">
+                        <SecondFactorBadge summary={member.secondFactor} />
+                      </td>
+                      <td className="admin-table__muted admin-table__nowrap">
+                        {member.lastActiveAt == null
+                          ? "–"
+                          : relativeTime(
+                              activeFormat,
+                              member.lastActiveAt,
+                              Date.now(),
+                              t("admin.members.justNow"),
+                            )}
+                      </td>
+                      <td className="admin-table__actions">
+                        {canChange || canRemove ? (
+                          <ToolbarMenu
+                            label={t("admin.members.moreFor", { name: member.name })}
+                            icon="more"
+                            entries={[
+                              ...(canChange
+                                ? [
+                                    {
+                                      key: "password-link",
+                                      label: t("admin.members.passwordLink"),
+                                      disabled: passwordLink.isPending,
+                                      onSelect: () => passwordLink.mutate(member),
+                                    },
+                                  ]
+                                : []),
+                              ...(canReset
+                                ? [
+                                    {
+                                      key: "reset",
+                                      label: t("security.admin.reset"),
+                                      icon: "shieldCheck" as const,
+                                      onSelect: () => setResetting(member),
+                                    },
+                                  ]
+                                : []),
+                              ...(canRemove
+                                ? [
+                                    ...(canChange
+                                      ? [{ kind: "separator" as const, key: "sep" }]
+                                      : []),
+                                    {
+                                      key: "remove",
+                                      label: t("admin.common.removeAsk"),
+                                      danger: true,
+                                      onSelect: () => {
+                                        remove.reset();
+                                        setRemoving(member);
+                                      },
+                                    },
+                                  ]
+                                : []),
+                            ]}
+                          />
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {removed.map((person) => (
+                  <tr key={`removed-${person.userId}`} className="admin-table__row">
                     <td>
                       <div className="admin-person">
                         <span className="admin-person__avatar" aria-hidden="true">
-                          {initialsOf(member.name)}
+                          {initialsOf(person.name)}
                         </span>
                         <div className="admin-person__text">
-                          <span className="admin-person__name">
-                            {member.name}
-                            {member.userId === me.id ? (
-                              <Badge>{t("admin.members.you")}</Badge>
-                            ) : null}
-                            {member.serverAdmin === true ? (
-                              <Badge title={t("admin.members.serverAdminHint")}>
-                                {t("admin.members.serverAdmin")}
-                              </Badge>
-                            ) : null}
-                            {member.technical === true ? (
-                              <Badge>{t("admin.members.technical")}</Badge>
-                            ) : null}
-                          </span>
-                          <CutText className="admin-table__mono truncate" text={member.email} />
+                          <span className="admin-person__name">{person.name}</span>
+                          <CutText className="admin-table__mono truncate" text={person.email} />
                         </div>
                       </div>
                     </td>
-                    <td>
-                      <div className="admin-members__role">
-                        {canChange ? (
-                          <RoleSelect
-                            label={t("admin.members.roleOf", { name: member.name })}
-                            value={member.role}
-                            roles={roles.data}
-                            access={access}
-                            pending={changeRole.isPending}
-                            onChange={(role) =>
-                              member.userId === me.id
-                                ? setOwnRole({ member, role })
-                                : changeRole.mutate({ member, role, undo: false })
-                            }
-                          />
-                        ) : (
-                          <span
-                            className="admin-person__role"
-                            title={
-                              managed
-                                ? t("admin.members.idpManagedHint")
-                                : canWrite
-                                  ? t("admin.members.aboveYou")
-                                  : undefined
-                            }
-                          >
-                            {roleLabel(t, member.role, roles.data)}
-                            {managed ? (
-                              <Badge className="admin-row__lock">
-                                <Icon name="lock" />
-                                {t("admin.members.idpManaged")}
-                              </Badge>
-                            ) : null}
-                          </span>
-                        )}
-                      </div>
-                      <MemberOrigin member={member} roles={roles.data} />
-                    </td>
-                    <td className="admin-table__muted">
-                      <TeamNames teams={member.teams ?? []} />
-                    </td>
-                    <td className="admin-table__muted">
-                      {/* Only those who manage members see how and when others sign in. */}
-                      {!canWrite
-                        ? "–"
-                        : (member.signInProvider ?? t("admin.members.signInPassword"))}
-                      {/* Shown instead of the second factor's column where it has no room. */}
-                      <span className="admin-members__folded">
-                        <SecondFactorBadge summary={member.secondFactor} />
-                      </span>
-                    </td>
-                    <td className="admin-members__fold admin-table__nowrap">
-                      <SecondFactorBadge summary={member.secondFactor} />
-                    </td>
-                    <td className="admin-table__muted admin-table__nowrap">
-                      {member.lastActiveAt == null
-                        ? "–"
-                        : relativeTime(
-                            activeFormat,
-                            member.lastActiveAt,
-                            Date.now(),
-                            t("admin.members.justNow"),
-                          )}
+                    <td colSpan={5} className="admin-table__muted">
+                      <Badge>{t("admin.members.removedBadge")}</Badge>{" "}
+                      {t("admin.members.removedOrigin", {
+                        by: person.byName ?? "–",
+                        date: formatDateTime(person.removedAt, language, timeZone),
+                        groups: groupsText(t, person.groups),
+                      })}
                     </td>
                     <td className="admin-table__actions">
-                      {canChange || canRemove ? (
-                        <ToolbarMenu
-                          label={t("admin.members.moreFor", { name: member.name })}
-                          icon="more"
-                          entries={[
-                            ...(canChange
-                              ? [
-                                  {
-                                    key: "password-link",
-                                    label: t("admin.members.passwordLink"),
-                                    disabled: passwordLink.isPending,
-                                    onSelect: () => passwordLink.mutate(member),
-                                  },
-                                ]
-                              : []),
-                            ...(canReset
-                              ? [
-                                  {
-                                    key: "reset",
-                                    label: t("security.admin.reset"),
-                                    icon: "shieldCheck" as const,
-                                    onSelect: () => setResetting(member),
-                                  },
-                                ]
-                              : []),
-                            ...(canRemove
-                              ? [
-                                  ...(canChange
-                                    ? [{ kind: "separator" as const, key: "sep" }]
-                                    : []),
-                                  {
-                                    key: "remove",
-                                    label: t("admin.common.removeAsk"),
-                                    danger: true,
-                                    onSelect: () => {
-                                      remove.reset();
-                                      setRemoving(member);
-                                    },
-                                  },
-                                ]
-                              : []),
-                          ]}
-                        />
+                      {holdsRole(
+                        access,
+                        person.role === "owner" ? "admin" : person.role,
+                        roles.data,
+                      ) ? (
+                        <Button
+                          size="small"
+                          aria-label={t("admin.members.readmitNamed", { name: person.name })}
+                          aria-disabled={readmit.isPending}
+                          onClick={() => {
+                            if (!readmit.isPending) {
+                              readmit.mutate(person);
+                            }
+                          }}
+                        >
+                          {t("admin.members.readmit")}
+                        </Button>
                       ) : null}
                     </td>
                   </tr>
-                );
-              })}
-              {removed.map((person) => (
-                <tr key={`removed-${person.userId}`} className="admin-table__row">
-                  <td>
-                    <div className="admin-person">
-                      <span className="admin-person__avatar" aria-hidden="true">
-                        {initialsOf(person.name)}
-                      </span>
-                      <div className="admin-person__text">
-                        <span className="admin-person__name">{person.name}</span>
-                        <CutText className="admin-table__mono truncate" text={person.email} />
-                      </div>
-                    </div>
-                  </td>
-                  <td colSpan={5} className="admin-table__muted">
-                    <Badge>{t("admin.members.removedBadge")}</Badge>{" "}
-                    {t("admin.members.removedOrigin", {
-                      by: person.byName ?? "–",
-                      date: formatDateTime(person.removedAt, language, timeZone),
-                      groups: groupsText(t, person.groups),
-                    })}
-                  </td>
-                  <td className="admin-table__actions">
-                    {holdsRole(
-                      access,
-                      person.role === "owner" ? "admin" : person.role,
-                      roles.data,
-                    ) ? (
-                      <Button
-                        size="small"
-                        aria-label={t("admin.members.readmitNamed", { name: person.name })}
-                        aria-disabled={readmit.isPending}
-                        onClick={() => {
-                          if (!readmit.isPending) {
-                            readmit.mutate(person);
-                          }
-                        }}
-                      >
-                        {t("admin.members.readmit")}
-                      </Button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                ))}
+              </tbody>
+            </table>
           </div>
         </Card>
       )}
