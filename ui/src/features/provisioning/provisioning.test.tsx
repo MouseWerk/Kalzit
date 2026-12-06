@@ -480,9 +480,12 @@ describe("managed roles", () => {
   it("offers dashboards:public in the role editor, with what it allows", async () => {
     await openAdmin("/admin/roles/new", { permissions: ADMIN.concat("dashboards:public") });
     const box = await screen.findByRole("checkbox", { name: "dashboards:public" });
-    expect(box.closest("label, li, div")?.textContent).toContain(
-      t("admin.permission.dashboards.public"),
-    );
+    // What it allows is the box's description (the kit Checkbox), read with it.
+    const described = (box.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+    expect(described).toContain(t("admin.permission.dashboards.public"));
   });
 });
 
