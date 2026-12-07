@@ -709,6 +709,22 @@
     container: admin-members / inline-size;
   }
 
+  /*
+   * The members table under the card's title line: positioned, so hidden labels in its cells stay
+   * inside it, and scrolling sideways on its own, so the title and the filter stay in place.
+   */
+  .admin-members-scroll {
+    position: relative;
+    overflow-x: auto;
+    border-block-start: var(--border-width) solid var(--border);
+  }
+
+  /* A long option in the filter must not push the title line wider than a phone (360 px). */
+  .admin-members-card .card__head .select {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .admin-members .admin-person {
     width: clamp(var(--size-sidebar-min), 24cqi, var(--size-preview));
   }
