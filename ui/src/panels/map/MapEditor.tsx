@@ -20,6 +20,7 @@ import {
 } from "./options";
 import "./map.css";
 import { Button } from "../../components/Button";
+import { SINGLE_POINTS } from "./cluster";
 
 /** Results a layer can be set to read, besides all of them. */
 const RESULT_CHOICES = 4;
@@ -30,7 +31,7 @@ const RESULT_CHOICES = 4;
  * legend and tooltip.
  */
 export function MapEditor({ options, onChange }: PanelEditorProps<MapOptions>) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const set = (patch: Partial<MapOptions>) => onChange({ ...options, ...patch });
   const setLayer = (index: number, layer: MapLayer) =>
     set({ layers: options.layers.map((l, i) => (i === index ? layer : l)) });
@@ -109,7 +110,9 @@ export function MapEditor({ options, onChange }: PanelEditorProps<MapOptions>) {
         min={CLUSTER_DISTANCE.min}
         max={CLUSTER_DISTANCE.max}
         step={1}
-        hint={t("map.editor.clusterHint")}
+        hint={t("map.editor.clusterHint", {
+          max: new Intl.NumberFormat(language).format(SINGLE_POINTS),
+        })}
       />
       <SelectField<EdgeMode>
         label={t("map.editor.edges")}

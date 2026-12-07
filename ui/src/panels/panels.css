@@ -184,11 +184,20 @@
   .panel-empty {
     display: grid;
     height: 100%;
+    place-content: safe center;
     place-items: center;
     padding: var(--space-4);
     color: var(--text-muted);
     font-size: var(--font-size-sm);
     text-align: center;
+  }
+
+  /* A panel's body has its own padding and a fixed height: the line keeps the whole height, so a
+     short panel shows it whole instead of pushing it past the edge, and scrolls when it is still
+     longer. */
+  .panel-card .panel-empty {
+    padding-block: 0;
+    overflow: auto;
   }
 
   .panel-note {
@@ -550,6 +559,20 @@
 
   .stat.stat--small .stat__value {
     font-size: var(--font-size-xl);
+  }
+
+  /* A panel lower than the small value with its padding (statLayout): the value alone, edge to
+     edge, at the body type size, so a short panel still shows it whole. */
+  .stat--tiny .stat__item {
+    padding: 0;
+  }
+
+  .stat.stat--tiny .stat__value {
+    font-size: var(--font-size-md);
+  }
+
+  .stat.stat--tiny .stat__unit {
+    font-size: var(--font-size-sm);
   }
 
   /* Table: fixed row height so only the rows in view are rendered. */
