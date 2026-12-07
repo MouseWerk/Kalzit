@@ -638,5 +638,6 @@
   "dashboards.panel.group.output": "Output",
   "dashboards.panel.group.ai": "AI",
   "dashboards.panel.group.alerts": "Alerts",
-  "dashboards.panel.group.change": "Change"
+  "dashboards.panel.group.change": "Change",
+  "dashboards.panelError.withheld": "The query failed. A server admin can find the cause in the server log with the request ID."
 }

@@ -88,8 +88,11 @@ pub struct Generated {
     pub params: Map<String, Value>,
     /// Reverse edge types and the edge type each belongs to.
     pub reverse: HashMap<String, String>,
-    /// What the answer should say (edge types that cannot be followed this way).
+    /// What the answer should say (edge types that cannot be followed this way, vertices left out).
     pub notices: Vec<Detail>,
+    /// `nodes`: the ids asked for whose type the schema knows; those the answer lacks are no
+    /// longer in the graph (`missing`).
+    pub asked: Vec<String>,
 }
 
 fn refuse(reason: &'static str, message: impl Into<String>) -> Detail {
@@ -245,22 +248,44 @@ pub fn generate(explore: &Explore, schema: &TgSchema, graph: &str) -> Result<Gen
                 return Err(refuse("tigergraph.explore_limit", format!("ids must name 1 to {MAX_IDS} vertices"))
                     .with("max", MAX_IDS));
             }
-            // One typed set parameter per vertex type, in the order the types first appear.
+            // One set of keys per vertex type, in the order the types first appear. An id whose type
+            // the schema no longer has (or that names no type) is left out with a notice, so one
+            // stale id does not cost the others; `to_vertex_set` skips keys the graph does not hold.
             let mut by_type: Vec<(&str, Vec<&str>)> = Vec::new();
+            let mut skipped = 0usize;
             for id in ids {
-                let (ty, key) = vertex(id, schema)?;
+                let Ok((ty, key)) = vertex(id, schema) else {
+                    skipped += 1;
+                    continue;
+                };
+                out.asked.push(id.clone());
                 match by_type.iter_mut().find(|(t, _)| *t == ty) {
                     Some((_, keys)) => keys.push(key),
                     None => by_type.push((ty, vec![key])),
                 }
             }
+            if by_type.is_empty() {
+                // Nothing the graph could hold: the first id's own reason.
+                return Err(vertex(&ids[0], schema)
+                    .err()
+                    .unwrap_or_else(|| refuse("tigergraph.explore_node", "no vertex id of the form Type:id")));
+            }
+            if skipped > 0 {
+                out.notices.push(
+                    refuse(
+                        "tigergraph.explore_nodes_skipped",
+                        format!("{skipped} vertices have a type the graph no longer has and are left out"),
+                    )
+                    .with("count", skipped),
+                );
+            }
             let mut params = Vec::new();
             let mut body = vec![format!("OrAccum @{OWN}pick;"), format!("SetAccum<EDGE> @@{OWN}edges;")];
             let mut sets = Vec::new();
             for (i, (ty, keys)) in by_type.iter().enumerate() {
-                params.push(format!("SET<VERTEX<{ty}>> {OWN}v{i}"));
+                params.push(format!("SET<STRING> {OWN}v{i}"));
                 out.params.insert(format!("{OWN}v{i}"), json!(keys));
-                body.push(format!("{OWN}s{i} = {{{OWN}v{i}}};"));
+                body.push(format!("{OWN}s{i} = to_vertex_set({OWN}v{i}, \"{ty}\");"));
                 sets.push(format!("{OWN}s{i}"));
             }
             body.push(format!("{OWN}all = {};", sets.join(" UNION ")));
@@ -284,6 +309,16 @@ pub fn generate(explore: &Explore, schema: &TgSchema, graph: &str) -> Result<Gen
         }
     }
     Ok(out)
+}
+
+/// The notice for the vertices a `nodes` answer lacks: asked for, of a known type, but no longer
+/// in the graph. `None` when every one came back.
+pub fn missing(asked: &[String], found: &[String]) -> Option<Detail> {
+    let gone = asked.iter().filter(|id| !found.contains(id)).count();
+    (gone > 0).then(|| {
+        refuse("tigergraph.explore_nodes_missing", format!("{gone} vertices are no longer in the graph"))
+            .with("count", gone)
+    })
 }
 
 /// The answer of an explorer query as the explorer reads it: edges reached through a reverse type
@@ -433,14 +468,40 @@ mod tests {
         )
         .unwrap();
         let params = checked(&g);
-        assert_eq!(params[0].ty, ParamType::Many(Box::new(ParamType::Vertex(Some("Person".into())))));
+        assert_eq!(params[0].ty, ParamType::Many(Box::new(ParamType::String)));
         assert_eq!(g.params["kalzit_v0"], json!(["1", "2:x"]), "split at the first colon");
         assert_eq!(g.params["kalzit_v1"], json!(["7"]));
+        assert!(g.text.contains("kalzit_s0 = to_vertex_set(kalzit_v0, \"Person\");"), "{}", g.text);
+        assert!(g.text.contains("kalzit_s1 = to_vertex_set(kalzit_v1, \"Ort\");"), "{}", g.text);
         assert!(g.text.contains("kalzit_all = kalzit_s0 UNION kalzit_s1;"), "{}", g.text);
+        assert_eq!(g.asked, ["Person:1", "Ort:7", "Person:2:x"]);
+        assert!(g.notices.is_empty());
         assert!(g.text.contains("-((Friend|Lebt>|Mag>):e)-"), "forward types only: {}", g.text);
         let g = generate(&explore(json!({ "op": "nodes", "ids": ["Person:1"] })), &s, "social").unwrap();
         checked(&g);
         assert!(!g.text.contains("@@kalzit_edges += e"));
+    }
+
+    #[test]
+    fn nodes_of_types_the_graph_no_longer_has_are_left_out_with_a_notice() {
+        let s = schema();
+        let g =
+            generate(&explore(json!({ "op": "nodes", "ids": ["Planet:3", "Person:1", "4", "Ort:7"] })), &s, "social")
+                .unwrap();
+        checked(&g);
+        assert_eq!(g.asked, ["Person:1", "Ort:7"]);
+        assert!(!g.text.contains("Planet"), "{}", g.text);
+        assert_eq!(g.notices.len(), 1);
+        assert_eq!(g.notices[0].reason, "tigergraph.explore_nodes_skipped");
+        assert_eq!(g.notices[0].params["count"], "2");
+        // Nothing the graph could hold: refused with the first id's reason, before any query.
+        let refused = generate(&explore(json!({ "op": "nodes", "ids": ["Planet:3", "4"] })), &s, "social").unwrap_err();
+        assert_eq!(refused.reason, "tigergraph.explore_type_unknown");
+        // Asked for but not answered: no longer in the graph.
+        let found = ["Person:1".to_string()];
+        let d = missing(&g.asked, &found).unwrap();
+        assert_eq!((d.reason, d.params["count"].as_str()), ("tigergraph.explore_nodes_missing", "1"));
+        assert!(missing(&g.asked, &g.asked).is_none());
     }
 
     #[test]

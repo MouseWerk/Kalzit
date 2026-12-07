@@ -38,7 +38,7 @@ import { useInterplay } from "../interplay/useInterplay";
 import type { PanelGraph, PanelProps } from "../types";
 import { missingText } from "./ActionViews";
 import { edgeActions, nodeActions, runAction } from "./actions";
-import { explorationQuery, MAX_QUERY_NODES, propertyText } from "./adapter";
+import { canOpenAsQuery, explorationQuery, MAX_QUERY_NODES, propertyText } from "./adapter";
 import {
   HiddenList,
   NoteMarks,
@@ -2516,9 +2516,10 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
           count: number.format(primaryStep.skipped + primaryStep.loaded),
         });
 
-  // The exploration as a Cypher query, for Explore.
+  // The exploration as a Cypher query, for Explore (Neo4j and Memgraph: TigerGraph's steps are
+  // GSQL the server writes, with no text of their own to open).
   const shownIds =
-    explorerOn && host.openInExplore !== undefined
+    explorerOn && host.openInExplore !== undefined && canOpenAsQuery(explorer.kind)
       ? view.nodes.flatMap((node, i) =>
           node.node >= 0 && visibility.nodes[i] === 1 ? [model.nodes[node.node]?.id ?? ""] : [],
         )
@@ -2541,11 +2542,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
     explorer === null
       ? null
       : explorer.unavailable === "kind"
-        ? t(
-            explorer.kind === "tigergraph"
-              ? "graph.explorer.noTigerGraph"
-              : "graph.explorer.noKind",
-          )
+        ? t("graph.explorer.noKind")
         : explorer.unavailable === "right"
           ? t("graph.explorer.noRight")
           : null;

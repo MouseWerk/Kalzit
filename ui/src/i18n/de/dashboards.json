@@ -638,5 +638,6 @@
   "dashboards.panel.group.output": "Ausgeben",
   "dashboards.panel.group.ai": "KI",
   "dashboards.panel.group.alerts": "Alerts",
-  "dashboards.panel.group.change": "Ändern"
+  "dashboards.panel.group.change": "Ändern",
+  "dashboards.panelError.withheld": "Die Abfrage ist fehlgeschlagen. Ein Server-Admin findet die Ursache mit der Anfrage-ID im Server-Log."
 }

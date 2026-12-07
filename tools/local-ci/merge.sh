@@ -172,8 +172,11 @@ for i in "${!prs[@]}"; do
   fi
   title="$(gh pr view "$n" --repo "$REPO_SLUG" --json title --jq .title)"
   branch="$(gh pr view "$n" --repo "$REPO_SLUG" --json headRefName --jq .headRefName)"
+  # The body names the pull request only: GitHub's default lists every commit subject of the
+  # branch, merge commits and work-in-progress subjects included, which then live on in main.
   made="$(gh api -X PUT "repos/$REPO_SLUG/pulls/$n/merge" -f merge_method=squash \
-    -f commit_title="$title (#$n)" -f sha="${heads[$i]}" --jq .sha)" \
+    -f commit_title="$title (#$n)" -f commit_message="Pull request #$n." \
+    -f sha="${heads[$i]}" --jq .sha)" \
     || stop "$i" "GitHub refused to merge PR $n."
   # The squash commit must sit directly on the main it was checked against and hold the tree
   # that was predicted (and tested) for it.

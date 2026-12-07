@@ -200,8 +200,11 @@ export const GRAPH_GROUPS = [
 ] as const;
 export type GraphGroup = (typeof GRAPH_GROUPS)[number];
 
-/** Databases whose algorithm library a step may run in. */
-export type Library = "neo4j" | "memgraph";
+/**
+ * Databases whose algorithm library a step may run in. TigerGraph's are Kalzit's own read-only
+ * `kalzit_*` queries, installed on the graph (docs/guide/data-sources.md).
+ */
+export type Library = "neo4j" | "memgraph" | "tigergraph";
 
 /**
  * One entry of the catalog: a step type with what sets it apart (PageRank and betweenness are
@@ -223,6 +226,9 @@ export interface GraphVariant {
 
 const BOTH: readonly Library[] = ["neo4j", "memgraph"];
 const NEO4J: readonly Library[] = ["neo4j"];
+/** Steps of TigerGraph's `kalzit_*` queries (server/src/analysis/algo/library.rs, `tigergraph`). */
+const ALL: readonly Library[] = ["neo4j", "memgraph", "tigergraph"];
+const NEO4J_TIGERGRAPH: readonly Library[] = ["neo4j", "tigergraph"];
 
 /** The graph steps in the catalog, in order. Types this server does not know are left out. */
 export const GRAPH_VARIANTS: readonly GraphVariant[] = [
@@ -232,7 +238,7 @@ export const GRAPH_VARIANTS: readonly GraphVariant[] = [
     type: "centrality",
     group: "centrality",
     patch: { measure: "pageRank" },
-    libraries: BOTH,
+    libraries: ALL,
     varies: true,
   },
   {
@@ -293,7 +299,7 @@ export const GRAPH_VARIANTS: readonly GraphVariant[] = [
     type: "communities",
     group: "communities",
     patch: { algorithm: "weaklyConnected" },
-    libraries: BOTH,
+    libraries: ALL,
   },
   {
     key: "communities.stronglyConnected",
@@ -302,8 +308,8 @@ export const GRAPH_VARIANTS: readonly GraphVariant[] = [
     patch: { algorithm: "stronglyConnected" },
     libraries: NEO4J,
   },
-  { key: "kCore", type: "kCore", group: "communities", libraries: NEO4J },
-  { key: "triangles", type: "triangles", group: "communities", libraries: NEO4J },
+  { key: "kCore", type: "kCore", group: "communities", libraries: NEO4J_TIGERGRAPH },
+  { key: "triangles", type: "triangles", group: "communities", libraries: NEO4J_TIGERGRAPH },
   {
     key: "similarity.jaccard",
     type: "similarity",
@@ -358,7 +364,7 @@ export const GRAPH_VARIANTS: readonly GraphVariant[] = [
     patch: { mode: "kShortest", k: 3 },
     libraries: NEO4J,
   },
-  { key: "reachable", type: "reachable", group: "paths", libraries: BOTH },
+  { key: "reachable", type: "reachable", group: "paths", libraries: ALL },
   { key: "bridges", type: "bridges", group: "structures", libraries: BOTH },
   { key: "articulationPoints", type: "articulationPoints", group: "structures", libraries: BOTH },
   { key: "cycles", type: "cycles", group: "structures" },
@@ -573,11 +579,12 @@ export interface AlgoPlace {
 export const LIBRARY_NAMES: Readonly<Record<Library, { engine: string; library: string }>> = {
   neo4j: { engine: "Neo4j", library: "GDS" },
   memgraph: { engine: "Memgraph", library: "MAGE" },
+  tigergraph: { engine: "TigerGraph", library: "kalzit_*" },
 };
 
 /** The library of a data source kind, if Kalzit uses one. */
 export function libraryOf(kind: string | undefined): Library | undefined {
-  return kind === "neo4j" || kind === "memgraph" ? kind : undefined;
+  return kind === "neo4j" || kind === "memgraph" || kind === "tigergraph" ? kind : undefined;
 }
 
 /**

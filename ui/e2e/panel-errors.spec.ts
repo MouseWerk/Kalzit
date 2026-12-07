@@ -185,15 +185,17 @@ test("a viewer without rights on the source sees no source text in the details",
   await page.goto(`/dashboards/${dashboardId}`);
   const broken = page.getByRole("article", { name: BROKEN, exact: true });
   // The server withholds the source's words, its reason included (docs/api/datasources.md, panel
-  // query): the viewer gets the error's code only, so the sentence is the one of that code, not
-  // the one the reason sql.parse_error would pick.
-  await expect(broken.getByText(t("dashboards.panelError.kind.rejected"))).toBeVisible();
+  // query): the viewer gets the code, a neutral message and a request id, so the panel says that
+  // the query failed and that a server admin finds the cause with the id, not the parse-error
+  // sentence.
+  await expect(broken.getByText(t("dashboards.panelError.withheld"))).toBeVisible();
   await expect(broken.getByText(t("dashboards.panelError.kind.unreadable"))).toHaveCount(0);
+  await expect(broken.getByText(t("dashboards.panelError.kind.rejected"))).toHaveCount(0);
   await expect(broken).not.toContainText("sql parser error");
   await markerOf(page, BROKEN).click();
   const details = detailsOf(page, BROKEN);
-  await expect(details.getByText(t("dashboards.panelError.kind.rejected"))).toBeVisible();
-  // Folded or not, only the request id the administrator looks up is left there, without the
+  await expect(details.getByText(t("dashboards.panelError.withheld"))).toBeVisible();
+  // The technical details hold only the request id the server admin looks up, without the
   // source's words.
   await details.getByText(t("dashboards.panelError.details"), { exact: true }).click();
   await expect(details.locator("pre")).toContainText(pattern("errors.requestId"));
