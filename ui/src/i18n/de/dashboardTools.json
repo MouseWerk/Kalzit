@@ -35,6 +35,7 @@
   "dashboardTools.tags.label": "Schlagwörter",
   "dashboardTools.tags.hint": "Trenne Schlagwörter durch Kommas. Links und Playlists finden Dashboards über Schlagwörter.",
   "dashboardTools.inspector.selected": "Ausgewählt",
+  "dashboardTools.inspector.close": "Inspektor schließen",
   "dashboardTools.inspector.typeInRow": "{type} in {row}",
   "dashboardTools.inspector.noRow": "keiner Zeile",
   "dashboardTools.inspector.openEditor": "Im Editor öffnen",

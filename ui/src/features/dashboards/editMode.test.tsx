@@ -46,7 +46,6 @@ async function select(user: ReturnType<typeof renderApp>["user"], card: HTMLElem
 }
 
 const count = (name: string) => screen.queryAllByRole("article", { name }).length;
-const rail = () => screen.getByRole("complementary", { name: "Dashboard tools" });
 
 describe("edit mode after its board", () => {
   it("shows an Editing tag and the board's button labels, not a status paragraph", async () => {
@@ -60,35 +59,85 @@ describe("edit mode after its board", () => {
     expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Finish editing" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty("disabled", true);
-    expect(within(rail()).getByRole("button", { name: "Dashboard settings" })).toBeTruthy();
-    expect(within(rail()).getByRole("button", { name: "Export (JSON)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: "Dashboard tools" })).toBeNull();
   });
 
-  it("names the rail's tools as the board does", async () => {
+  it("puts the former rail's tools in View and More, as the board does", async () => {
     setup();
-    renderApp("/dashboards/d-main");
+    const { user } = renderApp("/dashboards/d-main");
     await screen.findByRole("article", { name: "Orders" });
-    for (const name of [
-      "Outline",
-      "Filters and variables",
-      "Annotations on/off",
-      "Share and copy link",
-      "Export (JSON)",
-      "Full screen",
-      "Versions and history",
-      "Dashboard info",
-    ]) {
-      expect(within(rail()).getByRole("button", { name })).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: "Dashboard tools" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Outline" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "View" }));
+    const view = screen.getByRole("menu", { name: "View" });
+    for (const name of ["Filter bar", "Annotations"]) {
+      const entry = within(view).getByRole("menuitemcheckbox", { name });
+      expect(entry.getAttribute("aria-checked")).toBe("true");
     }
+    for (const name of ["Kiosk mode", "TV mode", "Full screen"]) {
+      expect(within(view).getByRole("menuitem", { name })).toBeTruthy();
+    }
+    await user.click(within(view).getByRole("menuitemcheckbox", { name: "Annotations" }));
+    await user.click(screen.getByRole("button", { name: "View" }));
+    expect(
+      within(screen.getByRole("menu", { name: "View" }))
+        .getByRole("menuitemcheckbox", { name: "Annotations" })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByRole("button", { name: "More" }));
+    const more = screen.getByRole("menu", { name: "More" });
+    for (const name of ["Settings", "History", "Dashboard info"]) {
+      expect(within(more).getByRole("menuitem", { name })).toBeTruthy();
+    }
+    // Kiosk and TV are in View now, not twice.
+    expect(within(more).queryByRole("menuitem", { name: "Kiosk mode" })).toBeNull();
+    expect(
+      await within(more).findByRole("menuitemcheckbox", { name: "Pin to sidebar" }),
+    ).toBeTruthy();
+    await user.click(within(more).getByRole("menuitem", { name: "Dashboard info" }));
+    expect(await screen.findByRole("dialog", { name: "About this dashboard" })).toBeTruthy();
   });
 
-  it("opens the Add pane from the button at the end of the canvas", async () => {
+  it("opens the Add popover from the button at the end of the canvas", async () => {
     setup();
     const { user } = await openEditing();
     await user.click(screen.getByRole("button", { name: "Add panel or row" }));
-    const pane = screen.getByRole("region", { name: "Add" });
+    const pane = await screen.findByRole("dialog", { name: "Add" });
     expect(document.activeElement).toBe(within(pane).getByRole("searchbox"));
     expect(within(pane).getByRole("button", { name: /^Row/ })).toBeTruthy();
+  });
+
+  it("gives focus back to the button that opened the Add popover", async () => {
+    setup();
+    const { user } = await openEditing();
+    const canvasAdd = screen.getByRole("button", { name: "Add panel or row" });
+    const toolbarAdd = screen.getByRole("button", { name: "Add" });
+
+    // From the canvas' end: Escape, then Tab past the popover's last control.
+    await user.click(canvasAdd);
+    await screen.findByRole("dialog", { name: "Add" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add" })).toBeNull());
+    expect(document.activeElement).toBe(canvasAdd);
+
+    await user.click(canvasAdd);
+    const pane = await screen.findByRole("dialog", { name: "Add" });
+    const controls = within(pane).getAllByRole("button");
+    controls.at(-1)?.focus();
+    await user.tab();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add" })).toBeNull());
+    expect(document.activeElement).toBe(canvasAdd);
+
+    // From the toolbar: back to the toolbar's Add.
+    await user.click(toolbarAdd);
+    await screen.findByRole("dialog", { name: "Add" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add" })).toBeNull());
+    expect(document.activeElement).toBe(toolbarAdd);
   });
 
   it("has no add button at the canvas' end outside edit mode", async () => {
@@ -129,7 +178,7 @@ describe("panel shortcuts while editing", () => {
     expect([count("Orders"), count("Stock")]).toEqual([1, 1]);
   });
 
-  it("copies with Ctrl+C and pastes with Ctrl+V, also from the Add pane", async () => {
+  it("copies with Ctrl+C and pastes with Ctrl+V, also from the Add popover", async () => {
     setup();
     const { user, card } = await openEditing();
     await select(user, card);
@@ -141,8 +190,8 @@ describe("panel shortcuts while editing", () => {
     await waitFor(() => expect(count("Orders")).toBe(2));
     expect(await screen.findByText("Pasted “Orders”.")).toBeTruthy();
 
-    await user.click(within(rail()).getByRole("button", { name: "Add" }));
-    const pane = screen.getByRole("region", { name: "Add" });
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    const pane = await screen.findByRole("dialog", { name: "Add" });
     await user.click(within(pane).getByRole("button", { name: /^Paste copied panel/ }));
     await waitFor(() => expect(count("Orders")).toBe(3));
   });
@@ -159,9 +208,10 @@ describe("panel shortcuts while editing", () => {
     setup();
     const { user, card } = await openEditing();
     await select(user, card);
-    const filter = within(screen.getByRole("navigation", { name: "Outline" })).getByRole(
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    const filter = within(await screen.findByRole("dialog", { name: "Add" })).getByRole(
       "searchbox",
-      { name: "Filter panels" },
+      { name: "What do you want to add?" },
     );
     await user.click(filter);
     await user.keyboard("e{Delete}{Control>}d{/Control}");
