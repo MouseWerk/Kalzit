@@ -401,9 +401,13 @@ through a grant in your name. That grant stays when your teams change; remove it
 **Access...** when it is no longer needed.
 
 The team you work in shows below the organization's name in the workspace card at the top of the
-sidebar. With more than one team, pick another one or **All areas** (Alle Bereiche) in its menu: the
+sidebar. In its menu, pick one of your teams or **All areas** (Alle Bereiche): with a team, the
 Dashboards page shows that team's space first and leaves out other teams' spaces (unless they were
-shared with you or your team), and the start page lists follow.
+shared with you or your team), and the start page lists follow. When the list there comes up empty,
+it says so and offers **Show all areas**. Until you pick, members work in their first team; admins,
+owners and server admins see all areas, also after joining a team. For them a team only puts its
+space first and decides where new dashboards go: they keep seeing every team's space and every
+restricted folder.
 
 Admins see and manage every team space. Each time they open or change another team's space,
 team-only content or a restricted folder through their admin rights, the audit log records it.

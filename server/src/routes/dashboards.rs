@@ -692,7 +692,7 @@ async fn list(
         return Err(ApiError::not_found());
     }
     let index = AccessIndex::load(&mut conn, &ctx).await?;
-    super::team_context::check_team(&mut conn, &ctx, q.team.as_deref()).await?;
+    let team = super::team_context::check_team(&mut conn, &ctx, q.team.as_deref()).await?;
     let folder_hits = match (needle.as_deref(), tree.as_ref()) {
         (Some(needle), Some(tree)) => matching_folders(tree, needle),
         _ => Vec::new(),
@@ -764,7 +764,7 @@ async fn list(
         .bind(after_id.as_deref())
         .bind(limit as i64 + 1)
         .bind(q.tag.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_lowercase))
-        .bind(q.team.as_deref())
+        .bind(team)
         .bind(q.starred.unwrap_or(false) as i64)
         .bind(q.opened.unwrap_or(false) as i64)
         .bind(after_time)
@@ -844,7 +844,7 @@ async fn counts(
     QueryParams(q): QueryParams<CountQuery>,
 ) -> ApiResult<Json<Counts>> {
     let mut conn = state.db.acquire().await?;
-    super::team_context::check_team(&mut conn, &ctx, q.team.as_deref()).await?;
+    let team = super::team_context::check_team(&mut conn, &ctx, q.team.as_deref()).await?;
     let scoped = "(folder_id IS NULL OR folder_id NOT IN (SELECT id FROM scope_out) \
          OR id IN (SELECT resource_id FROM scope_grants WHERE resource_type = 'dashboard'))";
     let sql = format!(
@@ -864,7 +864,7 @@ async fn counts(
         .bind(&ctx.user.id)
         .bind(&ctx.role)
         .bind(folders::sees_every_folder(&ctx))
-        .bind(q.team.as_deref())
+        .bind(team)
         .fetch_all(&mut *conn)
         .await?;
     let total = rows.iter().map(|r| r.2).sum();
@@ -892,7 +892,7 @@ async fn counts(
         .bind(&ctx.user.id)
         .bind(&ctx.role)
         .bind(folders::sees_every_folder(&ctx))
-        .bind(q.team.as_deref())
+        .bind(team)
         .bind(MAX_COUNTED_TAGS)
         .fetch_all(&mut *conn)
         .await?;
