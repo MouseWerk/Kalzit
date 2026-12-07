@@ -474,12 +474,11 @@
 
   /*
    * Accent swatches: each draws its own accent (data-accent); the chosen one shows a check. A
-   * swatch is as high as the other controls of its row ("Eigene…"), with its circle in the
-   * middle, so the row has one height and the circle a full pointer target.
-   */
-  /*
-   * The swatches start at the row's start like every other control, also where they stand under
-   * their label, and "Eigene…" follows them on the same line while there is room.
+   * swatch is a control's full height with its circle in the middle, so the circle has a full
+   * pointer target; the circle is larger than a small button, so the swatches set the row's
+   * height and "Eigene…" (a small button) stands centred beside them. The swatches start at the
+   * row's start like every other control, also under their label, and "Eigene…" follows them on
+   * the same line while there is room.
    */
   .settings-accent,
   .settings-swatches {

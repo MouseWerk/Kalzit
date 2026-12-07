@@ -520,9 +520,8 @@
     color-scheme: dark;
   }
 
-  /* The tiles of the variants on the profile page: a tile's least width and its picture. */
+  /* The tiles of the variants on the profile page: a tile's picture. */
   :root {
-    --size-variant-tile: 10rem;
     --size-variant-tile-preview: 4.5rem;
     --size-variant-tile-rail: 1.25rem;
     --size-variant-tile-line: 0.375rem;
