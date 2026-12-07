@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Context menus and panel edit from its menu (0.8.6)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#141416}
+button{font:inherit}
+h2{font-size:15px;margin:0}
+.f{border:1px solid #2a2a2e;border-radius:12px;margin:0 0 32px;overflow:hidden;background:#141416}
+.cap{padding:10px 16px;color:#8f8f97;font-size:12px;border-bottom:1px solid #222226}
+.cap b{color:#ececef;font-weight:600}
+.body{padding:16px}
+.row{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+.col{flex:1;min-width:280px}
+.note{color:#a6a6ae;font-size:12px;line-height:1.55}
+.note b{color:#ececef;font-weight:600}
+.note p{margin:0 0 8px}
+.k1{color:#8f8f97;font-size:11px;letter-spacing:.04em;text-transform:uppercase;margin:0 0 8px}
+.bar{display:flex;align-items:center;gap:8px;padding:12px 16px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;background:#18181b;border:1px solid #2a2a2e;border-radius:8px;height:32px;overflow:hidden;color:#ececef}
+.chip>span{padding:0 10px;display:flex;align-items:center;height:100%}
+.chip>span+span{border-left:1px solid #2a2a2e}
+.btn{height:32px;padding:0 12px;border-radius:8px;background:#18181b;border:1px solid #2a2a2e;color:#ececef;display:inline-flex;align-items:center;gap:6px;box-sizing:border-box}
+.ghost{height:32px;min-width:32px;padding:0 8px;border-radius:8px;background:transparent;border:1px solid transparent;color:#a6a6ae;display:inline-flex;align-items:center;gap:6px;box-sizing:border-box}
+.open{background:#232327;color:#ececef}
+.copper{height:32px;padding:0 14px;border-radius:8px;background:#d79a6b;border:0;color:#1a1209;font-weight:600;display:inline-flex;align-items:center}
+.menu{min-width:240px;background:#1c1c1f;border:1px solid #2a2a2e;border-radius:10px;padding:6px;box-shadow:0 8px 24px #0008;box-sizing:border-box}
+.abs{position:absolute;z-index:2}
+.mt{display:flex;flex-direction:column;padding:4px 8px 6px;border-bottom:1px solid #2a2a2e;margin:0 -6px 4px;padding-left:14px;padding-right:14px}
+.mt b{font-weight:600;color:#ececef;font-size:12px}
+.mt span{color:#8f8f97;font-size:11px}
+.mi{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:6px;color:#ececef;white-space:nowrap}
+.mi .ic{width:16px;color:#a6a6ae;text-align:center}
+.mi.h{color:#8f8f97;font-size:11px;height:22px}
+.mi.d{color:#e07a6f}
+.mi.x{color:#6b6b73}
+.mi.fo{background:#2a2a2f}
+.mi .k{margin-left:auto;padding-left:16px;color:#8f8f97;font-size:11px}
+.mi .n{margin-left:auto;padding-left:16px;color:#6b6b73;font-size:11px}
+.sep{height:1px;background:#2a2a2e;margin:4px 0}
+.ck{width:14px;height:14px;border:1px solid #4a4a50;border-radius:4px;display:grid;place-items:center;font-size:10px}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;padding:0 16px 16px}
+.p{background:#18181b;border:1px solid #2a2a2e;border-radius:10px;height:120px;padding:0;color:#c9c9cf;box-sizing:border-box;position:relative;overflow:visible}
+.ph{display:flex;align-items:center;height:32px;padding:0 4px 0 12px;font-weight:500;color:#ececef}
+.ph .more{margin-left:auto;color:#a6a6ae;width:28px;text-align:center}
+.pb{padding:4px 12px 12px;color:#6b6b73;font-size:12px}
+.tint{background:#202024}
+.ptr{position:absolute;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:12px solid #ececef;transform:rotate(-30deg);z-index:3}
+.dot{position:absolute;width:10px;height:10px;border-radius:50%;background:#ececef;z-index:3}
+.new{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:#232327;color:#c9c9cf;font-size:10px;font-weight:500}
+.screen{position:relative;background:#101012;border:1px solid #2a2a2e;border-radius:8px;overflow:hidden}
+.dlg{background:#1c1c1f;border:1px solid #2a2a2e;border-radius:12px;box-shadow:0 12px 32px #000a;width:440px;box-sizing:border-box}
+.dlg .dh{display:flex;align-items:center;padding:14px 16px 6px;font-weight:600;font-size:14px}
+.dlg .dh .x{margin-left:auto;color:#a6a6ae;font-weight:400}
+.dlg .db{padding:0 16px 12px;color:#a6a6ae;font-size:12px;line-height:1.55}
+.dlg .df{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid #2a2a2e}
+.toast{display:flex;align-items:center;gap:12px;background:#1c1c1f;border:1px solid #2a2a2e;border-radius:10px;padding:10px 12px;box-shadow:0 8px 24px #0008;font-size:12px;width:420px;box-sizing:border-box}
+.toast .a{margin-left:auto;color:#ececef;font-weight:500}
+.toast .xx{color:#a6a6ae}
+.step{display:flex;align-items:center;gap:8px;margin:0 0 8px;color:#ececef;font-weight:600}
+.step i{font-style:normal;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#232327;color:#c9c9cf;font-size:11px}
+table{border-collapse:collapse;width:100%;font-size:12px}
+td,th{border-bottom:1px solid #222226;padding:7px 12px;text-align:left;vertical-align:top;line-height:1.5}
+th{color:#8f8f97;font-weight:500}
+td b{font-weight:600}
+.rec{color:#ececef}
+.alt{color:#8f8f97}
+.lst{background:#18181b;border:1px solid #2a2a2e;border-radius:10px;overflow:visible}
+.lr{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-bottom:1px solid #222226;color:#c9c9cf;position:relative}
+.lr:last-child{border-bottom:0}
+.lr .m{margin-left:auto;color:#a6a6ae}
+.lr .q{color:#8f8f97;font-size:12px}
+.ed{display:flex;gap:10px;padding:0 16px 16px}
+.edl{flex:1;background:#18181b;border:1px solid #2a2a2e;border-radius:10px;height:300px;padding:12px;box-sizing:border-box;color:#6b6b73;font-size:12px}
+.edr{width:300px;background:#18181b;border:1px solid #2a2a2e;border-radius:10px;height:300px;padding:12px;box-sizing:border-box;color:#6b6b73;font-size:12px}
+.hint{display:flex;align-items:center;gap:8px;margin:0 16px 10px;padding:8px 12px;border-radius:8px;background:#1b1b1e;color:#a6a6ae;font-size:12px}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #ececef; background: #141416; font-size: 13px; padding: 24px; width: 1392px">
+
+<h1 style="font-size: 18px; margin: 0 0 6px">Kontextmenüs und Panel bearbeiten aus dem Menü (0.8.6) <span class="new">Freigegeben · 06.12.2026</span></h1>
+<p style="color: #8f8f97; margin: 0 0 6px; max-width: 980px">Zwei Wünsche des Inhabers für 0.8.6. Erstens: Rechtsklick (lange drücken auf Touch, Umschalt+F10 oder die Menütaste) öffnet Kalzits eigenes Menü statt des Browsermenüs, auf Panels, Zeilen des Dashboards, Knoten und Kanten im Graph und Einträgen in Listen. Zweitens: ein Panel aus seinem Menü „…“ bearbeiten, ohne das Dashboard vorher in den Bearbeiten-Modus zu schalten.</p>
+<p style="color: #8f8f97; margin: 0 0 24px; max-width: 980px">Passt zu <b style="color:#c9c9cf">DashboardTopbar.dc.html</b> (noch nicht auf main: PR #533; Werkzeugleiste mit „Ansicht“ und „Mehr“, keine Leiste rechts, keine Gliederung) und baut auf <b style="color:#c9c9cf">Panels.dc.html</b> (Menü „…“ mit festen Gruppen, Tasten V, E, I, Entscheidung 1) und <b style="color:#c9c9cf">Graph081.dc.html</b> (Kontextmenü der Zeichenfläche, Rahmen 3). Was dort steht, bleibt, außer wo eine Entscheidung unten es ausdrücklich ablöst. Ausgewählt, offen und fokussiert nur als ruhige neutrale Tönung; kein Akzentrahmen, kein Balken, kein Leuchten. Alle Namen sind Beispieldaten.</p>
+
+<!-- Frame 1 -->
+<section class="f" aria-label="Frame 1">
+<div class="cap"><b>1 · Bestand</b> · was es heute gibt (ui/src, Stand main nach 0.8.5)</div>
+<div class="body"><table>
+<tr><th style="width:220px">Ort</th><th>Heute</th><th style="width:420px">Schwach daran</th></tr>
+<tr><td>Kit <code>Menu</code> (components/Menu.tsx)</td><td><code>Menu</code>, <code>MenuItem</code> mit Zeichen, Häkchen, Beschreibung, Taste aus der Kürzel-Registry, Hinweis; <code>MenuGroup</code>, <code>MenuHeading</code>, <code>MenuSeparator</code>. Geöffnet von <code>ToolbarMenu</code> oder <code>useMenuButton</code>; Platz über <code>placeMenu</code> (an einem Knopf).</td><td>Kein Weg, ein Menü an einer Stelle (Zeiger) statt an einem Knopf zu öffnen.</td></tr>
+<tr><td>Graph-Zeichenfläche (panels/graph/canvas/ContextMenu.tsx)</td><td>Eigenes Kontextmenü für Knoten, Kante, Auswahl und leere Fläche; am Zeiger oder am fokussierten Element (Umschalt+F10, Menütaste); kippt am Fensterrand; erster Eintrag hat Fokus; Esc, Tab, Klick daneben schließen; nicht verfügbare Einträge grau mit Grund.</td><td>Eigene Bauart neben dem Kit: eigene Einträge, eigene Tastenführung, eigene Platzierung (<code>menuPlace</code>). Kein langes Drücken auf Touch.</td></tr>
+<tr><td>Graph-Tabelle (GraphTable.tsx)</td><td>Rechtsklick auf eine Zeile öffnet dasselbe Menü wie der Knoten.</td><td>-</td></tr>
+<tr><td>Panel-Menü „…“ (PanelMenu.tsx, PanelCard.tsx)</td><td>Links des Panels, Ansehen, Anmerken, Untersuchen, Exportieren, Bild, KI, Alert-Regel, Alert-Grenze; im Bearbeiten-Modus dazu Bearbeiten, Duplizieren, Kopieren nach, Löschen. Eigene Liste aus <code>button</code>, nicht <code>MenuItem</code>.</td><td>Keine Gruppen, keine Tasten. „Bearbeiten“ nur im Bearbeiten-Modus; Panels.dc.html (Rahmen 4, Entscheidung 1) hat es für die normale Ansicht freigegeben, gebaut ist es nicht. Rechtsklick zeigt das Browsermenü.</td></tr>
+<tr><td>Zeilen des Dashboards (DashboardGrid.tsx)</td><td>Ansicht: Kopf klappt auf und zu. Bearbeiten: Griff (ziehen, Pfeiltasten), „Bearbeiten“, „Löschen“ als Knöpfe im Kopf.</td><td>Kein Menü „…“; Rechtsklick zeigt das Browsermenü.</td></tr>
+<tr><td>Listen</td><td>Menü „…“ je Zeile: Datenquellen (SourceActions), Alert-Regeln, Mitglieder, Gespeicherte Analysen, Berichte, Freigaben, Kontaktpunkte. Dashboards-Liste: nur Stern und Link, kein Menü.</td><td>Rechtsklick zeigt das Browsermenü. Die Dashboards-Liste hat keine Zeilenaktionen außer dem Stern.</td></tr>
+<tr><td>Bearbeiten aus der Ansicht (DashboardPage.tsx)</td><td>Die Adresse <code>/dashboards/$id/panels/$panelId</code> öffnet den Editor und schaltet still den Bearbeiten-Modus ein (Entwurf = gespeichertes Modell). „Übernehmen“ und „Zurück“ legen die Änderung in den Entwurf; danach steht man im Bearbeiten-Modus. Der Editor hat zusätzlich „Dashboard speichern…“.</td><td>Wer ein Panel ändern will, landet immer im Bearbeiten-Modus und muss dort noch speichern und „Bearbeiten beenden“.</td></tr>
+</table></div>
+</section>
+
+<!-- Frame 2 -->
+<section class="f" aria-label="Frame 2">
+<div class="cap"><b>2 · Kit: ContextMenu</b> · ein gemeinsamer Baustein auf dem Kit-<code>Menu</code>; der Graph zieht um (Entscheidung D1)</div>
+<div class="body"><div class="row">
+<div class="col" style="flex:0 0 300px">
+<div class="k1">Aufbau</div>
+<div class="menu" style="width:280px">
+<div class="mt"><b>Umsatz je Region</b><span>Panel · Zeitreihe</span></div>
+<div class="mi h">Öffnen</div>
+<div class="mi fo"><span class="ic">⤢</span>Ansehen<span class="k">V</span></div>
+<div class="mi"><span class="ic">✎</span>Bearbeiten<span class="k">E</span></div>
+<div class="mi"><span class="ic">⌕</span>Untersuchen<span class="k">I</span></div>
+<div class="sep"></div>
+<div class="mi h">Ausgeben</div>
+<div class="mi"><span class="ic">⇩</span>Exportieren…</div>
+<div class="mi x"><span class="ic">▣</span>Bild speichern (PNG)<span class="n">noch keine Daten</span></div>
+</div>
+<p class="note" style="margin-top:10px">Kopfzeile: Name des Dings und seine Art, eine Zeile, gekürzt mit Auslassung; zugleich der zugängliche Name des Menüs. Gruppen mit ruhigen Überschriften, Trennlinien dazwischen. Taste rechts in der Form der Kürzel-Hilfe. Nicht verfügbar: grau, bleibt in der Pfeiltasten-Reihe, Grund als ruhiges Wort rechts und als Tooltip. Fokus: neutrale Tönung (wie Hover), nur bei Tastatur sichtbar als <code>:focus-visible</code>.</p>
+</div>
+<div class="col">
+<div class="k1">Platz am Zeiger und an den Fensterrändern (1440 × 900, verkleinert)</div>
+<div class="row" style="gap:14px">
+<div style="width:300px"><div class="screen" style="width:300px;height:190px">
+<div class="ptr" style="left:60px;top:40px"></div>
+<div class="menu abs" style="left:66px;top:46px;min-width:150px;height:110px"></div>
+</div><p class="note">Regel: linke obere Ecke am Zeiger, 2 px versetzt, damit der Zeiger den ersten Eintrag nicht verdeckt.</p></div>
+<div style="width:300px"><div class="screen" style="width:300px;height:190px">
+<div class="ptr" style="left:270px;top:40px"></div>
+<div class="menu abs" style="left:118px;top:46px;min-width:150px;height:110px"></div>
+</div><p class="note">Zu wenig Platz rechts: das Menü klappt nach links, seine rechte Kante am Zeiger.</p></div>
+<div style="width:300px"><div class="screen" style="width:300px;height:190px">
+<div class="ptr" style="left:60px;top:170px"></div>
+<div class="menu abs" style="left:66px;top:56px;min-width:150px;height:110px"></div>
+</div><p class="note">Zu wenig Platz unten: nach oben, seine Unterkante am Zeiger.</p></div>
+<div style="width:300px"><div class="screen" style="width:300px;height:190px">
+<div class="ptr" style="left:150px;top:96px"></div>
+<div class="menu abs" style="left:156px;top:8px;min-width:150px;height:174px"></div>
+</div><p class="note">Weder oben noch unten genug: so hoch wie das Fenster minus 2 × 8 px, der Inhalt scrollt in sich; Kopfzeile bleibt stehen.</p></div>
+</div>
+<div class="note" style="margin-top:6px">
+<p><b>Immer 8 px Abstand zum Fensterrand</b> (wie <code>placeMenu</code> und <code>menuPlace</code> heute), gemessen ohne Scrollleiste. Gezeichnet im Fenster (fixed, über ein Portal im Hauptbereich), nie von einem Panel oder einer Tabelle abgeschnitten. Breite 220 bis 320 px; lange Namen werden gekürzt, nie umbrochen.</p>
+<p><b>Per Tastatur geöffnet</b> (Umschalt+F10, Menütaste): unter dem fokussierten Element, linksbündig an seiner Kante; beim Graph-Knoten an seiner Mitte. Gleiche Kippregeln.</p>
+<p><b>Lange gedrückt</b> (Touch): an der Fingerposition, aber 12 px darüber versetzt, damit der Finger den Anfang nicht verdeckt; Einträge 44 px hoch.</p>
+<p><b>Schließt</b> bei Esc, Tab, Klick oder Rechtsklick daneben, Scrollen der Seite, Größenänderung des Fensters und Verlassen des Fensters. Ein zweiter Rechtsklick an anderer Stelle öffnet dort das passende neue Menü (oder das Browsermenü, wo Rahmen 7 es vorsieht). Rechtsklick im Menü selbst tut nichts.</p>
+</div>
+</div>
+<div class="col" style="flex:0 0 330px">
+<div class="k1">API (Skizze, für den Bau)</div>
+<pre style="margin:0;background:#18181b;border:1px solid #2a2a2e;border-radius:8px;padding:10px;font-size:11px;color:#c9c9cf;white-space:pre-wrap">const menu = useContextMenu();
+&lt;div {...menu.trigger({
+  title: "Umsatz je Region",
+  detail: "Panel · Zeitreihe",
+  entries: panelEntries,   // dieselbe Liste wie „…“
+})} /&gt;
+&lt;ContextMenu {...menu.props} /&gt;</pre>
+<p class="note" style="margin-top:8px"><code>ContextMenu</code> rendert das Kit-<code>Menu</code> mit <code>MenuItem</code>, <code>MenuGroup</code>, <code>MenuSeparator</code>; die Einträge sind derselbe Typ wie bei <code>ToolbarMenu</code> (<code>ToolbarMenuEntry</code>), so dass „…“ und Rechtsklick aus <b>einer</b> Liste gebaut werden. <code>useContextMenu</code> bündelt <code>contextmenu</code>, langes Drücken, Umschalt+F10 und Menütaste sowie die Ausnahmen aus Rahmen 7. Die Kit-Prüfung (kitScan) meldet eigene <code>onContextMenu</code>-Menüs außerhalb des Kits. Der Graph zieht mit seinen Einträgen unverändert um; <code>menuPlace</code> wird die eine Platzierung im Kit.</p>
+</div>
+</div></div>
+</section>
+
+<!-- Frame 3 -->
+<section class="f" aria-label="Frame 3">
+<div class="cap"><b>3 · Panels</b> · Rechtsklick auf Kopf oder Inhalt eines Panels zeigt dieselben Einträge wie „…“, in den Gruppen aus Panels.dc.html Rahmen 4 (Entscheidung D2)</div>
+<div class="bar">
+<div class="chip"><span style="color:#8f8f97">Region</span><span>Nord ▾</span></div>
+<div style="flex:1"></div>
+<div class="chip"><span>◷ Letzte 24 Stunden ▾</span></div>
+<div class="chip"><span>↻ Aktualisieren</span><span>▾</span></div>
+<div class="chip"><span>⇪ Teilen</span><span>▾</span></div>
+<span class="ghost">▭ Ansicht ▾</span>
+<span class="btn">✎ Bearbeiten</span>
+<span class="ghost">⋯</span>
+</div>
+<div style="position:relative">
+<div class="grid" style="padding-top:4px;min-height:560px;align-content:start;width:740px">
+<div class="p" style="grid-column:span 3"><div class="ph">Umsatz<span class="more"></span></div><div class="pb">1,24 Mio €</div></div>
+<div class="p tint" style="grid-column:span 3"><div class="ph">Bestellungen<span class="more">⋯</span></div><div class="pb">Zeiger darauf: Kopf ruhig getönt, „…“ sichtbar</div></div>
+<div class="p" style="grid-column:span 3"><div class="ph">Retouren</div><div class="pb">312</div></div>
+<div class="p" style="grid-column:span 3"><div class="ph">Marge</div><div class="pb">18 %</div></div>
+<div class="p" style="grid-column:span 8;height:220px"><div class="ph">Umsatz je Region</div><div class="pb">Zeitreihe</div></div>
+<div class="p" style="grid-column:span 4;height:220px"><div class="ph">Anteil nach Region</div><div class="pb">Torte</div></div>
+</div>
+<div class="ptr" style="left:300px;top:110px"></div>
+<div class="menu abs" style="left:308px;top:118px;width:290px">
+<div class="mt"><b>Bestellungen</b><span>Panel · Kennzahl</span></div>
+<div class="mi">Lieferanten-Dashboard öffnen ↗</div>
+<div class="sep"></div>
+<div class="mi h">Öffnen</div>
+<div class="mi fo"><span class="ic">⤢</span>Ansehen<span class="k">V</span></div>
+<div class="mi"><span class="ic">✎</span>Bearbeiten<span class="k">E</span></div>
+<div class="mi"><span class="ic">⌕</span>Untersuchen<span class="k">I</span></div>
+<div class="sep"></div>
+<div class="mi h">Ausgeben</div>
+<div class="mi"><span class="ic">⇩</span>Exportieren…</div>
+<div class="mi"><span class="ic">▣</span>Bild speichern (PNG)</div>
+<div class="sep"></div>
+<div class="mi h">Alerts</div>
+<div class="mi"><span class="ic">◔</span>Anmerken</div>
+<div class="mi"><span class="ic">!</span>Alert-Regel erstellen</div>
+</div>
+<div style="position:absolute;left:800px;top:100px;width:540px" class="note">
+<p class="k1">Bearbeiterin, normale Ansicht (gezeichnet)</p>
+<p>Ein Rechtsklick irgendwo auf das Panel öffnet das Menü am Zeiger. Das Panel bekommt dieselbe ruhige Tönung im Kopf wie bei Zeiger darauf, solange das Menü offen ist, damit klar ist, wofür es gilt. Im Bearbeiten-Modus wird es dazu das ausgewählte Panel (wie heute beim Öffnen von „…“).</p>
+<p class="k1" style="margin-top:12px">Betrachter</p>
+<p>Öffnen: Ansehen V, Untersuchen I · Ausgeben: Exportieren…, Bild speichern (wenn erlaubt). Kein Bearbeiten, keine Alerts ohne <code>alerts:write</code>, keine Gruppe Ändern. Keine grauen Einträge für fehlende Rechte (Rahmen 9).</p>
+<p class="k1" style="margin-top:12px">Bearbeiten-Modus</p>
+<p>Öffnen: Ansehen V, Bearbeiten E, Untersuchen I · Ändern: Duplizieren Strg D, Kopieren Strg C, Kopieren nach… · Löschen Entf (rot, allein am Ende). Die KI- und Alert-Gruppen fehlen wie heute im Bearbeiten-Modus.</p>
+<p class="k1" style="margin-top:12px">Wo ein Panel eigene Rechtsklicks hat</p>
+<p>Im Graph-Panel gilt der Rechtsklick auf der Zeichenfläche dem Graph (Rahmen 5); das Panel-Menü kommt dort nur über den Kopf oder „…“. Dasselbe in jedem Panel mit <code>role="application"</code>, Karte und Code-Editor. In Tabellen-Panels gilt er der Tabelle nicht: dort ist er das Panel-Menü, außer über markiertem Text (Rahmen 7).</p>
+<p class="k1" style="margin-top:12px">Kiosk, TV, Einzelansicht, öffentliche Seiten</p>
+<p>Kiosk und TV: wie „…“ dort (ausgeblendet) – also das Browsermenü. Einzelansicht: das Menü der Leiste der Ansicht. Öffentliche Links und Snapshots: Browsermenü (Entscheidung D9).</p>
+</div>
+</div>
+</section>
+
+<!-- Frame 4 -->
+<section class="f" aria-label="Frame 4">
+<div class="cap"><b>4 · Zeilen des Dashboards</b> · Rechtsklick auf den Kopf einer Zeile; Einträge = die Knöpfe des Kopfs plus Aufklappen (Entscheidung D6)</div>
+<div class="body"><div class="row">
+<div class="col" style="position:relative;min-width:520px;height:330px">
+<div class="k1">Ansicht</div>
+<div style="background:#18181b;border:1px solid #2a2a2e;border-radius:8px;height:36px;display:flex;align-items:center;padding:0 12px;gap:8px;width:480px" class="tint">▾ <b style="font-weight:600">Überblick</b></div>
+<div style="height:8px"></div>
+<div style="background:#18181b;border:1px solid #2a2a2e;border-radius:8px;height:36px;display:flex;align-items:center;padding:0 12px;gap:8px;width:480px">▸ Logistik <span style="color:#8f8f97;font-size:12px">4 Panels</span></div>
+<div class="ptr" style="left:160px;top:42px"></div>
+<div class="menu abs" style="left:166px;top:50px;width:260px">
+<div class="mt"><b>Überblick</b><span>Zeile · 6 Panels</span></div>
+<div class="mi fo"><span class="ic">▴</span>Zuklappen<span class="k">Eingabe</span></div>
+<div class="sep"></div>
+<div class="mi"><span class="ic"></span>Alle Zeilen aufklappen</div>
+<div class="mi"><span class="ic"></span>Alle Zeilen zuklappen</div>
+</div>
+</div>
+<div class="col" style="position:relative;min-width:520px;height:330px">
+<div class="k1">Bearbeiten-Modus</div>
+<div style="background:#18181b;border:1px solid #2a2a2e;border-radius:8px;height:36px;display:flex;align-items:center;padding:0 6px 0 12px;gap:8px;width:480px" class="tint">▾ <b style="font-weight:600">Überblick</b><span style="margin-left:auto" class="ghost">⠿</span><span class="ghost">Bearbeiten</span><span class="ghost">Löschen</span></div>
+<div class="ptr" style="left:150px;top:42px"></div>
+<div class="menu abs" style="left:156px;top:50px;width:270px">
+<div class="mt"><b>Überblick</b><span>Zeile · 6 Panels</span></div>
+<div class="mi fo"><span class="ic">▴</span>Zuklappen<span class="k">Eingabe</span></div>
+<div class="mi"><span class="ic">✎</span>Bearbeiten…</div>
+<div class="sep"></div>
+<div class="mi h">Verschieben</div>
+<div class="mi"><span class="ic">↑</span>Nach oben<span class="k">↑</span></div>
+<div class="mi x"><span class="ic">↓</span>Nach unten<span class="n">schon unten</span></div>
+<div class="sep"></div>
+<div class="mi"><span class="ic"></span>Alle Zeilen aufklappen</div>
+<div class="mi"><span class="ic"></span>Alle Zeilen zuklappen</div>
+<div class="sep"></div>
+<div class="mi d"><span class="ic">✕</span>Löschen</div>
+</div>
+</div>
+</div>
+<p class="note">Die Pfeiltasten am Griff (heute) bleiben; im Menü stehen sie als Taste neben „Nach oben/unten“. „Löschen“ der Zeile behält die Panels (wie heute) und bietet im Hinweis „Rückgängig“. Wiederholte Zeilen (eine Kopie je Variablenwert) zeigen nur Auf- und Zuklappen; ändern lässt sich nur die erste. Betrachter: nur Auf- und Zuklappen.</p>
+</div>
+</section>
+
+<!-- Frame 5 -->
+<section class="f" aria-label="Frame 5">
+<div class="cap"><b>5 · Graph: Knoten und Kanten</b> · Inhalt wie Graph081.dc.html Rahmen 3 und seither gebaut; neu sind nur der Kit-Baustein, langes Drücken und die Kopfzeile in Kit-Form</div>
+<div class="body"><div class="row">
+<div class="col" style="position:relative;min-width:620px;height:420px">
+<div class="screen" style="width:600px;height:400px;background:#151517">
+<svg width="600" height="400" style="position:absolute;left:0;top:0">
+<g stroke="#3a3a40" stroke-width="1.2"><line x1="120" y1="120" x2="260" y2="180"/><line x1="260" y1="180" x2="420" y2="110"/><line x1="260" y1="180" x2="300" y2="320"/><line x1="120" y1="120" x2="90" y2="280"/><line x1="420" y1="110" x2="520" y2="250"/></g>
+<g fill="#2c2c31" stroke="#55555c"><circle cx="120" cy="120" r="14"/><circle cx="420" cy="110" r="14"/><circle cx="300" cy="320" r="14"/><circle cx="90" cy="280" r="14"/><circle cx="520" cy="250" r="14"/></g>
+<circle cx="260" cy="180" r="17" fill="#3a3a40" stroke="#9a9aa2" stroke-width="1.5"/>
+<g fill="#a6a6ae" font-size="11" font-family="Inter"><text x="282" y="184">Anna Weber</text><text x="138" y="112">Bestellung 4711</text></g>
+</svg>
+<div class="ptr" style="left:262px;top:186px"></div>
+<div class="menu abs" style="left:270px;top:194px;width:300px">
+<div class="mt"><b>Anna Weber</b><span>Knoten · Customer</span></div>
+<div class="mi fo"><span class="ic">⊕</span>Nachbarn laden<span class="k">Eingabe</span></div>
+<div class="mi"><span class="ic"></span>Nachbarn wählen<span class="k">Umschalt N</span></div>
+<div class="mi"><span class="ic"></span>Nur diesen und seine Nachbarn zeigen</div>
+<div class="sep"></div>
+<div class="mi"><span class="ic">⊙</span>Anheften<span class="k">P</span></div>
+<div class="mi"><span class="ic">◌</span>Ausblenden<span class="k">H</span></div>
+<div class="sep"></div>
+<div class="mi"><span class="ic">$</span>$customer setzen</div>
+<div class="mi"><span class="ic">↗</span>In Explore öffnen</div>
+<div class="mi"><span class="ic">⧉</span>Properties kopieren</div>
+</div>
+</div>
+</div>
+<div class="col note">
+<p class="k1">Was gilt</p>
+<p><b>Knoten, Kante, Auswahl, leere Fläche:</b> Einträge und Reihenfolge bleiben, wie sie heute gebaut sind (Graph081 Rahmen 3, Graph084 für Erkundung und Notizen). Der Umzug ins Kit ändert keine Wörter und keine Tasten.</p>
+<p><b>Rechtsklick auf einen nicht gewählten Knoten</b> wählt ihn nicht um; das Menü gilt dem Knoten unter dem Zeiger. Auf einen Knoten in einer Auswahl von mehreren: Menü der Auswahl (wie heute).</p>
+<p><b>Leere Fläche:</b> das Menü der Zeichenfläche (Alles wählen, Ausgeblendete einblenden, Alle lösen, Exportieren). Die Zeichenfläche zeigt nie das Browsermenü, auch mit Umschalt nicht (Entscheidung D3): sie ist <code>role="application"</code>.</p>
+<p><b>Langes Drücken</b> auf einen Knoten öffnet sein Menü; Ziehen mit dem Finger (mehr als 8 px) bricht es ab und verschiebt den Knoten oder die Fläche wie heute. Zwei Finger zoomen, nie ein Menü.</p>
+<p><b>Graph-Tabelle:</b> Rechtsklick auf eine Zeile wie heute (Menü des Knotens oder der Kante); über markiertem Text das Browsermenü.</p>
+<p><b>Read-only:</b> der Graph schreibt nie in die Datenbank; alle Einträge sind Ansicht, Auswahl oder Wege woandershin. Wer keine Abfragerechte hat, sieht „In Explore öffnen“ nicht und „Nachbarn laden“ nur, wenn das Panel es mit seiner gespeicherten Abfrage darf (wie heute).</p>
+</div>
+</div></div>
+</section>
+
+<!-- Frame 6 -->
+<section class="f" aria-label="Frame 6">
+<div class="cap"><b>6 · Listen</b> · Rechtsklick auf einen Eintrag zeigt sein Menü „…“; die Dashboards-Liste bekommt dafür ein Menü „…“ (Entscheidung D5)</div>
+<div class="body"><div class="row">
+<div class="col" style="position:relative;min-width:640px;height:400px">
+<div class="k1">Dashboards</div>
+<div class="lst" style="width:620px">
+<div class="lr"><span>☆</span><span>Vertrieb Überblick</span><span class="q">Vertrieb</span><span class="m">⋯</span></div>
+<div class="lr tint"><span>★</span><b style="font-weight:600">Lieferkette</b><span class="q">Logistik</span><span class="m">⋯</span></div>
+<div class="lr"><span>☆</span><span>Retouren</span><span class="q">Vertrieb</span><span class="m">⋯</span></div>
+<div class="lr"><span>☆</span><span>Lagerbestand</span><span class="q">Logistik</span><span class="m"><span class="new">neu</span> ⋯</span></div>
+</div>
+<div class="ptr" style="left:180px;top:86px"></div>
+<div class="menu abs" style="left:188px;top:94px;width:290px">
+<div class="mt"><b>Lieferkette</b><span>Dashboard · Logistik</span></div>
+<div class="mi fo"><span class="ic">↗</span>Öffnen<span class="k">Eingabe</span></div>
+<div class="mi"><span class="ic">⧉</span>In neuem Tab öffnen</div>
+<div class="mi"><span class="ic">⌗</span>Link kopieren</div>
+<div class="sep"></div>
+<div class="mi"><span class="ic">★</span>Aus Favoriten entfernen</div>
+<div class="mi"><span class="ic"></span>An Seitenleiste anheften</div>
+<div class="sep"></div>
+<div class="mi"><span class="ic">✎</span>Bearbeiten</div>
+<div class="mi"><span class="ic">⇥</span>Verschieben…</div>
+<div class="mi"><span class="ic">⎘</span>Speichern unter…</div>
+<div class="sep"></div>
+<div class="mi d"><span class="ic">✕</span>In den Papierkorb</div>
+</div>
+</div>
+<div class="col">
+<table>
+<tr><th>Liste</th><th>Menü „…“ heute = Inhalt des Kontextmenüs</th></tr>
+<tr><td>Dashboards <span class="new">neu</span></td><td>Öffnen, In neuem Tab öffnen, Link kopieren · Favorit, An Seitenleiste anheften · Bearbeiten, Verschieben…, Speichern unter… · In den Papierkorb. Jede Aktion gibt es schon an anderer Stelle (Stern, Mehr ⋯ des Dashboards, Mehrfachauswahl); das Menü bündelt sie nur.</td></tr>
+<tr><td>Datenquellen</td><td>In Explore öffnen, Verbindung testen, Bearbeiten, Als Standard (setzen/aufheben), Teilen, Duplizieren, In den Papierkorb</td></tr>
+<tr><td>Alert-Regeln</td><td>Öffnen, Bearbeiten, Duplizieren, Pausieren/Fortsetzen, Stummschalten, Verlauf, Zum Panel, Löschen</td></tr>
+<tr><td>Mitglieder</td><td>Link zum Passwort, Zweiten Faktor zurücksetzen, Entfernen… (die Rolle bleibt die Auswahl in der Zeile)</td></tr>
+<tr><td>Analysen, Berichte, Freigaben, Kontaktpunkte, Ordner</td><td>jeweils ihr Menü „…“</td></tr>
+<tr><td>Listen ohne Menü „…“</td><td>Browsermenü. Kein Kontextmenü, das mehr kann als die Zeile selbst.</td></tr>
+</table>
+<p class="note" style="margin-top:10px"><b>Die Zeile, nicht die Auswahl:</b> das Menü gilt dem Eintrag unter dem Zeiger, auch wenn andere Einträge per Kästchen gewählt sind; Sammelaktionen bleiben in der Leiste der Mehrfachauswahl (Entscheidung D7). Der Eintrag bekommt die ruhige Hover-Tönung, solange das Menü offen ist. <b>Links in Zeilen</b> (der Name ist ein Link): das eigene Menü enthält „In neuem Tab öffnen“ und „Link kopieren“; das Browsermenü des Links gibt es mit Umschalt (Rahmen 7). Mittelklick und Strg+Klick öffnen weiter einen neuen Tab.</p>
+</div>
+</div></div>
+</section>
+
+<!-- Frame 7 -->
+<section class="f" aria-label="Frame 7">
+<div class="cap"><b>7 · Wann das Browsermenü bleibt</b> · Kalzit fängt den Rechtsklick nur dort ab, wo Rahmen 3 bis 6 ein eigenes Menü zeichnen; überall sonst das Browsermenü (Entscheidung D3)</div>
+<div class="body"><table>
+<tr><th style="width:320px">Fall</th><th style="width:150px">Menü</th><th>Warum</th></tr>
+<tr><td>Textfelder, Textbereiche, Suchfelder, <code>contenteditable</code></td><td>Browser</td><td>Einfügen, Rechtschreibung, Autofill gehören dem System.</td></tr>
+<tr><td>Code-Editoren (Abfragen, JSON, Markdown im Text-Panel)</td><td>Browser</td><td>Der Editor hat seine eigenen Wege (Befehlspalette, Tasten); ein zweites Menü stört dort.</td></tr>
+<tr><td>Über markiertem Text (in Tabellen, Dokumenten, Text-Panels, Beschreibungen)</td><td>Browser</td><td>Wer markiert, will kopieren oder nachschlagen. Gilt, wenn der Rechtsklick innerhalb der Markierung liegt; außerhalb hebt er die Markierung nicht auf und zeigt das eigene Menü.</td></tr>
+<tr><td>Umschalt + Rechtsklick, überall außer der Graph-Zeichenfläche</td><td>Browser</td><td>Der eine feste Ausweg, auch für Links („Link in neuem Fenster“, „Adresse kopieren“) und Bilder. Steht in der Kürzel-Hilfe und im Handbuch.</td></tr>
+<tr><td>Links ohne Umschalt in Listen und Panels</td><td>Kalzit</td><td>Das eigene Menü hat „In neuem Tab öffnen“ und „Link kopieren“. Links in Fließtext (Handbuch, Beschreibungen, Hinweise): Browser.</td></tr>
+<tr><td>Bilder in Text-Panels, Logos</td><td>Browser</td><td>Bild speichern und Adresse kopieren bleiben.</td></tr>
+<tr><td>Leere Fläche des Dashboards, Werkzeugleiste, Seitenleiste, Kopfleiste, Seiten ohne Menü „…“</td><td>Browser</td><td>Kein eigenes Menü in 0.8.6 (Entscheidung D8). Die Werkzeugleiste aus DashboardTopbar ist der Ort für Ansicht und Mehr.</td></tr>
+<tr><td>Kiosk, TV, öffentliche Links, Snapshots, eingebettete App-Seiten (iframe)</td><td>Browser</td><td>Siehe Rahmen 3 und D9; App-Seiten liegen in ihrer Sandbox.</td></tr>
+<tr><td>Ein Dialog ist offen</td><td>Browser im Dialog, nichts dahinter</td><td>Hinter einem modalen Dialog öffnet nichts ein Menü.</td></tr>
+</table></div>
+</section>
+
+<!-- Frame 8 -->
+<section class="f" aria-label="Frame 8">
+<div class="cap"><b>8 · Tastatur, Touch, Screenreader</b></div>
+<div class="body"><div class="row">
+<div class="col note">
+<p class="k1">Öffnen</p>
+<p><b>Umschalt+F10</b> und die <b>Menütaste</b> öffnen das Menü des fokussierten Dings: ein Panel, wenn der Fokus im Panel steht (Kopf, Menüknopf oder Inhalt ohne eigene Tasten); eine Zeile, wenn ihr Kopf den Fokus hat; ein Listeneintrag, wenn eine Zelle oder ein Link der Zeile ihn hat; ein Graph-Knoten wie heute. Sonst tut die Taste nichts (kein Browsermenü an zufälliger Stelle). In Textfeldern und Editoren bleibt sie dem Browser.</p>
+<p>Neue Registry-Kürzel im Bereich „Allgemein“: <code>context.menu</code> (Umschalt+F10) mit <code>context.menuKey</code> (Menü) als Teil davon; <code>graph.menu</code> wird dazu ein Verweis. Die Kürzel-Hilfe nennt sie einmal mit „Umschalt + Rechtsklick: Menü des Browsers“.</p>
+</div>
+<div class="col note">
+<p class="k1">Im Menü</p>
+<p>Erster verfügbarer Eintrag hat den Fokus. ↑ ↓ bewegen (rundum), Pos1 und Ende springen, Buchstaben springen zum nächsten Eintrag mit diesem Anfang (die Tastenführung kommt aus <code>useMenuButton</code>, siehe D1), Eingabe und Leertaste wählen, Esc schließt und gibt den Fokus dorthin zurück, wo er vorher war (beim Rechtsklick: auf das Panel, die Zeile, den Eintrag), Tab schließt ebenso. Die Tasten im Menü (V, E, I, Entf …) wirken nicht im Menü; sie sind nur Hinweis. Ein Eintrag, der einen Dialog öffnet, endet mit „…“.</p>
+<p>Taste im Menü und Taste auf dem Ding tun dasselbe: E auf einem fokussierten oder überfahrenen Panel öffnet den Editor aus der Ansicht (D11), die Ansicht bleibt; im Bearbeiten-Modus der heutige Weg mit „Übernehmen“ in den Entwurf (Panels.dc.html, Entscheidung 2). Die Taste folgt dem Schalter „Kürzel mit einer Taste“.</p>
+</div>
+<div class="col note">
+<p class="k1">Touch und Screenreader</p>
+<p><b>Langes Drücken</b> 500 ms ohne Bewegung über 8 px öffnet das Menü; der Browser-Effekt (Markieren, Vorschau) wird nur dort unterdrückt, wo Kalzit ein Menü zeigt. Kein Vibrieren. Auf Touch-Geräten bleibt „…“ immer sichtbar (Panels Entscheidung 3); das lange Drücken ist ein zweiter Weg, nie der einzige.</p>
+<p><b>Rolle:</b> <code>role="menu"</code>, Name = Kopfzeile („Bestellungen, Panel“). Das Ding trägt <code>aria-haspopup="menu"</code> nicht (Rechtsklick ist kein Knopf); der Weg für Screenreader ist „…“ oder Umschalt+F10. Gruppen als <code>role="group"</code> mit Überschrift. Nicht verfügbar: <code>aria-disabled</code> plus Grund in der Beschreibung.</p>
+<p><b>Bewegung:</b> Einblenden 120 ms Deckkraft, mit „Bewegung reduzieren“ ohne.</p>
+</div>
+</div></div>
+</section>
+
+<!-- Frame 9 -->
+<section class="f" aria-label="Frame 9">
+<div class="cap"><b>9 · Rechte und nur Lesen</b> · der Server prüft jede Aktion; das Menü zeigt nur, was die Person darf</div>
+<div class="body"><table>
+<tr><th style="width:280px">Wer</th><th>Was im Menü steht</th></tr>
+<tr><td>Betrachter (nur <code>dashboards:read</code>)</td><td>Panels: Ansehen, Untersuchen, Exportieren und Bild (mit Export-Recht), Links. Zeilen: Auf- und Zuklappen. Listen: Öffnen, neuer Tab, Link, Favorit, Anheften. Fehlende Rechte sind <b>ausgeblendet</b>, nicht grau.</td></tr>
+<tr><td>Bearbeiter (<code>dashboards:write</code> auf diesem Dashboard)</td><td>Dazu „Bearbeiten“ (E) in der normalen Ansicht, im Bearbeiten-Modus Ändern und Löschen.</td></tr>
+<tr><td>Dashboard aus Dateien verwaltet (Provisioning)</td><td>„Bearbeiten“ steht, ist aber nicht verfügbar mit dem Wort „aus Dateien verwaltet“; Untersuchen zeigt das Modell. Wer das Dashboard entsperren darf (Org-Admin), entsperrt in Mehr ⋯, nicht im Panel-Menü (Entscheidung D10).</td></tr>
+<tr><td>Dashboard mit aktiven öffentlichen Links</td><td>„Bearbeiten“ nur mit <code>dashboards:public</code> (Freigabe-Entscheidung D1 vom 15.11.); ohne das Recht nicht verfügbar mit dem Wort „öffentlich geteilt“, der Tooltip nennt den Grund.</td></tr>
+<tr><td>Bibliothekspanel</td><td>„Bearbeiten“ öffnet den Editor mit dem Hinweis der Bibliothek wie heute; Speichern dort ändert das Bibliothekspanel (Rahmen 11).</td></tr>
+<tr><td>Wiederholte Kopie eines Panels (je Variablenwert)</td><td>„Bearbeiten“ öffnet das Original (wie im Bearbeiten-Modus).</td></tr>
+<tr><td>Graue Einträge (nur dann)</td><td>Wenn das Recht da ist, die Aktion gerade aber nichts tun kann: Untersuchen ohne Ergebnis, Bild ohne Daten, Nach unten auf der letzten Zeile, Dashboard aus Dateien, öffentlich geteilt.</td></tr>
+</table></div>
+</section>
+
+<!-- Frame 10 -->
+<section class="f" aria-label="Frame 10">
+<div class="cap"><b>10 · Panel bearbeiten aus der normalen Ansicht: der Weg</b> · 1440 px, dunkel; Werkzeugleiste aus DashboardTopbar (Entscheidung D11)</div>
+<div class="body">
+<div class="row" style="gap:16px">
+<div class="col" style="min-width:420px">
+<div class="step"><i>1</i>Menü „…“ oder Rechtsklick › Bearbeiten (E)</div>
+<div class="screen" style="height:260px;position:relative">
+<div class="bar" style="padding:8px 10px;transform:scale(.8);transform-origin:left top;width:125%">
+<div style="flex:1"></div><div class="chip"><span>◷ 24 h ▾</span></div><div class="chip"><span>↻</span></div><div class="chip"><span>⇪ Teilen</span></div><span class="ghost">▭ Ansicht ▾</span><span class="btn">✎ Bearbeiten</span><span class="ghost">⋯</span></div>
+<div class="p tint" style="position:absolute;left:12px;top:56px;width:200px;height:110px"><div class="ph">Bestellungen<span class="more" style="background:#2a2a2f;border-radius:6px">⋯</span></div></div>
+<div class="menu abs" style="left:120px;top:92px;width:220px;min-width:0">
+<div class="mi">Ansehen<span class="k">V</span></div>
+<div class="mi fo">Bearbeiten<span class="k">E</span></div>
+<div class="mi">Untersuchen<span class="k">I</span></div>
+<div class="mi" style="color:#6b6b73">…</div>
+</div>
+</div>
+<p class="note">Das Dashboard bleibt in der normalen Ansicht. Kein Bearbeiten-Modus, kein Entwurf.</p>
+</div>
+<div class="col" style="min-width:420px">
+<div class="step"><i>2</i>Der Panel-Editor öffnet, als ganze Seite</div>
+<div class="screen" style="height:260px">
+<div style="padding:8px 12px;color:#8f8f97;font-size:11px">Dashboards › Vertrieb › Lieferkette › Panel bearbeiten</div>
+<div style="display:flex;align-items:center;gap:6px;padding:0 12px 8px;transform:scale(.85);transform-origin:left top;width:118%">
+<span class="ghost">← Lieferkette</span><b style="font-weight:600">Bestellungen</b><div style="flex:1"></div><div class="chip"><span>◷ 24 h ▾</span></div><span class="btn">Verwerfen</span><span class="copper">Speichern</span><span class="ghost">⋯</span>
+</div>
+<div style="display:flex;gap:8px;padding:0 12px"><div class="edl" style="height:150px">Vorschau · Abfragen und Schritte</div><div class="edr" style="width:120px;height:150px">Optionen</div></div>
+</div>
+<p class="note">Gleicher Editor wie heute (PanelEditor.dc.html). Nur die Leiste unterscheidet sich: „← Lieferkette“ zurück, „Verwerfen“, <b>„Speichern“</b> als Hauptknopf. Kein „Übernehmen“, kein „Dashboard speichern…“.</p>
+</div>
+<div class="col" style="min-width:420px">
+<div class="step"><i>3</i>Speichern › zurück in die Ansicht</div>
+<div class="screen" style="height:260px;position:relative">
+<div class="p" style="position:absolute;left:12px;top:56px;width:200px;height:110px"><div class="ph">Bestellungen<span class="more" style="background:#2a2a2f;border-radius:6px">⋯</span></div><div class="pb">mit der neuen Abfrage</div></div>
+<div class="toast" style="position:absolute;left:12px;bottom:12px;width:380px"><span>Panel „Bestellungen“ gespeichert · Version 15</span><span class="a">Rückgängig</span><span class="xx">✕</span></div>
+</div>
+<p class="note">Ein Klick speichert eine neue Version des Dashboards, die nur dieses Panel ändert, und führt zurück in die Ansicht: dieselbe Stelle, der Fokus auf „…“ des Panels. Hinweis mit „Rückgängig“ (stellt die vorige Version als neue Version her) nach dem Board Toast.dc.html (noch nicht auf main: PR #532).</p>
+</div>
+</div>
+<p class="note" style="margin-top:12px"><b>Adresse:</b> <code>/dashboards/$id/panels/$panelId?from=view</code>. Ein Neuladen oder ein geteilter Link öffnet denselben Editor mit derselben Leiste, für alle mit Bearbeitungsrecht; alle anderen kommen in die Ansicht des Dashboards (wie heute). Ohne <code>from=view</code> (Editor aus dem Bearbeiten-Modus) bleibt alles wie heute: „Übernehmen“ legt die Änderung in den Entwurf.</p>
+</div>
+</section>
+
+<!-- Frame 11 -->
+<section class="f" aria-label="Frame 11">
+<div class="cap"><b>11 · Speichern, Verwerfen, Zurück</b> · was jeder Weg aus dem Editor tut, wenn er aus der Ansicht geöffnet wurde</div>
+<div class="body"><div class="row">
+<div class="col" style="flex:0 0 640px">
+<table>
+<tr><th style="width:190px">Weg</th><th>Ohne Änderung</th><th>Mit Änderung</th></tr>
+<tr><td><b>Speichern</b> (Strg S)</td><td>nicht verfügbar, „nichts geändert“</td><td>speichert eine neue Version mit der Nachricht „Panel „Bestellungen“ geändert“, zurück in die Ansicht, Hinweis mit Rückgängig</td></tr>
+<tr><td><b>Verwerfen</b></td><td>zurück in die Ansicht</td><td>Frage „Änderungen an diesem Panel verwerfen?“ (heute schon), dann zurück</td></tr>
+<tr><td><b>← Lieferkette</b>, Esc, Pfad</td><td>zurück in die Ansicht</td><td>Dialog „Änderung speichern?“ (rechts)</td></tr>
+<tr><td>Zurück-Taste des Browsers, anderer Link</td><td>verlässt</td><td>derselbe Dialog; die Änderung bleibt bis zur Antwort im Tab erhalten (Entwurf des Editors wie heute für ein Neuladen)</td></tr>
+<tr><td>Tab schließen, neu laden</td><td>-</td><td>die Änderung des Editors bleibt im Tab (draftStore, heute schon) und kommt beim nächsten Öffnen dieses Panels wieder, mit Hinweis „Ungespeicherte Änderung wiederhergestellt“</td></tr>
+<tr><td>Mehr ⋯ › Im Bearbeiten-Modus weiter</td><td colspan="2">legt die Änderung in einen Entwurf und öffnet das Dashboard im Bearbeiten-Modus mit „Dashboard speichern“, für alle, die danach noch mehr ändern wollen (Panels Entscheidung 1 als Weg, nicht als Regel)</td></tr>
+</table>
+<p class="note" style="margin-top:10px"><b>Was gespeichert wird:</b> nur das Panel (Abfragen, Schritte, Optionen, Titel, Beschreibung, Links). Nicht: Zeitraum und Variablen, die man in der Ansicht oder im Editor gewählt hat; die gelten weiter für diese Sitzung, gespeichert werden sie nur über den Bearbeiten-Modus. Größe und Platz im Raster ändert der Editor nicht. <b>Fehler beim Speichern</b> (Feld ungültig, Rechte weg, Server nicht erreichbar): der Editor bleibt offen, die Meldung steht am Feld oder oben im Editor, nichts geht verloren.</p>
+<p class="note"><b>Bibliothekspanel:</b> Speichern ändert das Bibliothekspanel für alle Dashboards, die es nutzen; der Knopf heißt dann „Bibliothekspanel speichern“ und die Zahl der Dashboards steht daneben (wie heute im Hinweis der Bibliothek). <b>Neues Panel</b> gibt es auf diesem Weg nicht: Hinzufügen bleibt im Bearbeiten-Modus.</p>
+</div>
+<div class="col" style="display:flex;flex-direction:column;gap:16px;align-items:flex-start">
+<div class="dlg">
+<div class="dh">Änderung an „Bestellungen“ speichern?<span class="x">✕</span></div>
+<div class="db">Du hast Abfrage und Optionen dieses Panels geändert. Ohne Speichern ist die Änderung weg.</div>
+<div class="df"><span class="btn">Verwerfen</span><span class="copper">Speichern</span></div>
+</div>
+<p class="note" style="max-width:440px">Ein Schließen: das ✕ im Titel, es bleibt im Editor (wie Esc im Dialog). Unten nur echte Handlungen. „Verwerfen“ ist ein ruhiger Knopf; der Text sagt deutlich, dass die Änderung danach weg ist.</p>
+<div class="toast"><span>Panel „Bestellungen“ gespeichert · Version 15</span><span class="a">Rückgängig</span><span class="xx">✕</span></div>
+<p class="note" style="max-width:440px">„Rückgängig“ stellt das Panel aus Version 14 als Version 16 wieder her (nie eine gelöschte Version); geht nur, solange niemand anderes danach gespeichert hat, sonst ist es nicht verfügbar mit Hinweis auf Versionen.</p>
+</div>
+</div></div>
+</section>
+
+<!-- Frame 12 -->
+<section class="f" aria-label="Frame 12">
+<div class="cap"><b>12 · Ungespeicherte Änderungen, andere Personen, Versionskonflikte</b> (Entscheidung D12, D13)</div>
+<div class="body"><div class="row">
+<div class="col note" style="flex:0 0 620px">
+<p class="k1">Fälle</p>
+<table>
+<tr><th style="width:230px">Lage beim Speichern</th><th>Was passiert</th></tr>
+<tr><td>Niemand hat seit dem Öffnen gespeichert</td><td>Speichern auf der geöffneten Version, fertig.</td></tr>
+<tr><td>Jemand hat eine neuere Version gespeichert, <b>dieses Panel aber nicht geändert</b></td><td>Der Server setzt das Panel auf die neueste Version (andere Panels, Variablen, Einstellungen von dort bleiben) und speichert darauf. Der Hinweis sagt es: „Gespeichert auf Version 16 von Anna Weber.“ Kein Dialog.</td></tr>
+<tr><td>Jemand hat <b>dieses Panel</b> in einer neueren Version geändert oder es entfernt</td><td>Dialog „Anna Weber hat dieses Panel inzwischen geändert“ (rechts) mit dem Vergleich nur dieses Panels.</td></tr>
+<tr><td>Das Dashboard wurde gelöscht oder in einen Ordner ohne Schreibrecht verschoben</td><td>Speichern geht nicht; die Meldung im Editor bietet „Änderung kopieren“ (das Panel als JSON) und Verwerfen.</td></tr>
+<tr><td>Rechte unterwegs verloren</td><td>Feldgenaue Ablehnung des Servers; Editor bleibt offen, „Änderung kopieren“.</td></tr>
+<tr><td>Ich selbst habe einen Entwurf (Bearbeiten-Modus in diesem Tab, gemerkt vom Neuladen)</td><td>Dann öffnet das Dashboard ohnehin im Bearbeiten-Modus (heute so); „Bearbeiten“ im Panel-Menü ist dort der heutige Weg mit „Übernehmen“ in den Entwurf. Der Weg aus der Ansicht berührt einen Entwurf nie.</td></tr>
+<tr><td>Ich habe das Dashboard in einem anderen Tab im Bearbeiten-Modus</td><td>Wie eine andere Person: wer zuerst speichert, gewinnt; der andere Tab bekommt beim Speichern den heutigen Konflikt-Dialog des Dashboards.</td></tr>
+</table>
+<p style="margin-top:10px">Der Server prüft beim Speichern mit der Version, auf der der Editor geöffnet wurde (<code>version</code> wie heute, dazu <code>panelId</code>): Konflikt nur, wenn sich dieses Panel zwischen beiden Versionen geändert hat. Kalzit zeigt keine Anwesenheit („Anna bearbeitet gerade“) in 0.8.6.</p>
+</div>
+<div class="col" style="display:flex;flex-direction:column;gap:12px;align-items:flex-start">
+<div class="dlg" style="width:520px">
+<div class="dh">Anna Weber hat dieses Panel inzwischen geändert<span class="x">✕</span></div>
+<div class="db">Version 16 wurde um 10:42 gespeichert, während du „Bestellungen“ bearbeitet hast. Vergleiche und entscheide, welche Fassung des Panels bleibt.</div>
+<div style="display:flex;gap:8px;padding:0 16px 12px">
+<div style="flex:1;background:#18181b;border:1px solid #2a2a2e;border-radius:8px;padding:8px;font-size:11px;color:#a6a6ae"><div style="color:#ececef;font-weight:600;margin-bottom:4px">Deine Änderung</div>Abfrage A: <span style="color:#ececef">WHERE region = $region</span><br>Einheit: Stück</div>
+<div style="flex:1;background:#18181b;border:1px solid #2a2a2e;border-radius:8px;padding:8px;font-size:11px;color:#a6a6ae"><div style="color:#ececef;font-weight:600;margin-bottom:4px">Von Anna Weber</div>Titel: Bestellungen heute<br>Schwelle: 500</div>
+</div>
+<div class="df"><span class="btn">Meine verwerfen</span><span class="copper">Meine speichern</span></div>
+</div>
+<p class="note" style="max-width:520px">Das ✕ im Titel (und Esc) ist der einzige Weg zum Bleiben: zurück in den Editor, der nun auf Version 16 aufsetzt und Annas Fassung als Vergleich kennt. „Meine speichern“: meine Fassung des Panels kommt als Version 17 auf Annas Version (andere Änderungen von Anna bleiben). „Meine verwerfen“: zurück in die Ansicht mit Version 16, Annas Fassung ist zu sehen. Panel entfernt: Text „… hat dieses Panel entfernt“, Hauptknopf „Wieder hinzufügen und speichern“.</p>
+</div>
+</div></div>
+</section>
+
+<!-- Frame 13 -->
+<section class="f" aria-label="Frame 13">
+<div class="cap"><b>13 · Telefon (360 px) und Hell</b></div>
+<div class="body"><div class="row">
+<div style="width:360px;position:relative">
+<div class="screen" style="width:360px;height:520px">
+<div class="p tint" style="position:absolute;left:12px;top:16px;width:336px;height:150px"><div class="ph">Bestellungen<span class="more" style="width:44px">⋯</span></div><div class="pb">lange gedrückt</div></div>
+<div class="dot" style="left:150px;top:100px"></div>
+<div class="menu abs" style="left:24px;top:72px;width:312px">
+<div class="mt"><b>Bestellungen</b><span>Panel · Kennzahl</span></div>
+<div class="mi" style="height:44px">Ansehen</div>
+<div class="mi" style="height:44px">Bearbeiten</div>
+<div class="mi" style="height:44px">Untersuchen</div>
+<div class="sep"></div>
+<div class="mi" style="height:44px">Exportieren…</div>
+<div class="mi" style="height:44px">Bild speichern (PNG)</div>
+</div>
+</div>
+<p class="note">Einträge 44 px, keine Tasten-Hinweise (keine Tastatur erkannt), 12 px über dem Finger, bis 12 px an den Rand.</p>
+</div>
+<div style="width:360px">
+<div class="screen" style="width:360px;height:520px">
+<div style="padding:10px 12px;display:flex;gap:6px;align-items:center;font-size:12px"><span class="ghost">←</span><b style="font-weight:600">Bestellungen</b><div style="flex:1"></div><span class="copper" style="height:28px">Speichern</span><span class="ghost">⋯</span></div>
+<div style="margin:0 12px;height:180px;background:#18181b;border:1px solid #2a2a2e;border-radius:10px;color:#6b6b73;font-size:12px;padding:10px">Vorschau</div>
+<div style="margin:10px 12px;height:250px;background:#18181b;border:1px solid #2a2a2e;border-radius:10px;color:#6b6b73;font-size:12px;padding:10px">Abfragen · Optionen (Reiter, wie heute)</div>
+</div>
+<p class="note">Editor aus der Ansicht auf dem Telefon: „←“ zurück, „Speichern“, in ⋯ „Verwerfen“ und „Im Bearbeiten-Modus weiter“.</p>
+</div>
+<div style="flex:1;position:relative">
+<div style="background:#f6f6f4;border:1px solid #dcdcd8;border-radius:8px;height:520px;position:relative">
+<div style="position:absolute;left:20px;top:20px;width:260px;height:120px;background:#fff;border:1px solid #dcdcd8;border-radius:10px"><div class="ph" style="color:#1d1d1f;background:#efefec;border-radius:10px 10px 0 0">Bestellungen<span class="more" style="color:#6b6b73">⋯</span></div></div>
+<div style="position:absolute;left:140px;top:70px;width:270px;background:#fff;border:1px solid #dcdcd8;border-radius:10px;padding:6px;box-shadow:0 8px 24px #0002;color:#1d1d1f">
+<div style="padding:4px 8px 6px;border-bottom:1px solid #e6e6e2;margin:0 -6px 4px;padding-left:14px"><b style="font-size:12px">Bestellungen</b><br><span style="color:#6b6b73;font-size:11px">Panel · Kennzahl</span></div>
+<div style="color:#6b6b73;font-size:11px;padding:2px 8px">Öffnen</div>
+<div class="mi" style="color:#1d1d1f;background:#ececea">View<span class="k" style="color:#6b6b73">V</span></div>
+<div class="mi" style="color:#1d1d1f">Edit<span class="k" style="color:#6b6b73">E</span></div>
+<div class="mi" style="color:#1d1d1f">Inspect<span class="k" style="color:#6b6b73">I</span></div>
+<div style="height:1px;background:#e6e6e2;margin:4px 0"></div>
+<div class="mi" style="color:#1d1d1f">Export…</div>
+<div class="mi" style="color:#6b6b73">Save image (PNG)<span class="n" style="color:#8f8f97">no data yet</span></div>
+</div>
+<p class="note" style="position:absolute;left:20px;bottom:10px;color:#55555c;max-width:560px">Hell, Englisch: dieselben Maße; Fokus und Hover als neutrale Tönung. Hoher Kontrast und erzwungene Farben: Tönung fällt weg, der fokussierte Eintrag bekommt den System-Fokusring (nur bei :focus-visible), Linien bleiben.</p>
+</div>
+</div>
+</div></div>
+</section>
+
+<!-- Frame 14 -->
+<section class="f" aria-label="Frame 14">
+<div class="cap"><b>14 · Wörter</b> · neu in beiden Katalogen (de mit „du“, en); vorhandene Wörter bleiben</div>
+<div class="body"><table>
+<tr><th>Schlüssel (Vorschlag)</th><th>Deutsch</th><th>English</th></tr>
+<tr><td>contextMenu.label</td><td>{name}, {kind}</td><td>{name}, {kind}</td></tr>
+<tr><td>contextMenu.kind.panel / row / dashboard / node / edge</td><td>Panel · {type} / Zeile · {count} Panels / Dashboard · {folder} / Knoten · {labels} / Kante · {type}</td><td>Panel · {type} / Row · {count} panels / Dashboard · {folder} / Node · {labels} / Edge · {type}</td></tr>
+<tr><td>dashboardTools.rows.collapse / expand / collapseAll / expandAll / moveUp / moveDown</td><td>Zuklappen / Aufklappen / Alle Zeilen zuklappen / Alle Zeilen aufklappen / Nach oben / Nach unten</td><td>Collapse / Expand / Collapse all rows / Expand all rows / Move up / Move down</td></tr>
+<tr><td>dashboards.row.openNewTab / copyLink / move / saveAs / trash</td><td>In neuem Tab öffnen / Link kopieren / Verschieben… / Speichern unter… / In den Papierkorb</td><td>Open in new tab / Copy link / Move… / Save as… / Move to trash</td></tr>
+<tr><td>dashboards.editor.saveFromView</td><td>Speichern</td><td>Save</td></tr>
+<tr><td>dashboards.editor.saveLibrary</td><td>Bibliothekspanel speichern</td><td>Save library panel</td></tr>
+<tr><td>dashboards.editor.backTo</td><td>Zurück zu {dashboard}</td><td>Back to {dashboard}</td></tr>
+<tr><td>dashboards.editor.continueInEdit</td><td>Im Bearbeiten-Modus weiter</td><td>Continue in edit mode</td></tr>
+<tr><td>dashboards.editor.leaveTitle / leaveText</td><td>Änderung an „{title}“ speichern? / Du hast dieses Panel geändert. Ohne Speichern ist die Änderung weg.</td><td>Save the change to “{title}”? / You changed this panel. Without saving, the change is lost.</td></tr>
+<tr><td>dashboards.editor.savedPanel / savedOnTop</td><td>Panel „{title}“ gespeichert · Version {version} / Gespeichert auf Version {version} von {name}.</td><td>Panel “{title}” saved · version {version} / Saved on top of version {version} by {name}.</td></tr>
+<tr><td>dashboards.editor.message</td><td>Panel „{title}“ geändert</td><td>Changed panel “{title}”</td></tr>
+<tr><td>dashboards.panelConflict.title / text / removed</td><td>{name} hat dieses Panel inzwischen geändert / Version {version} wurde um {time} gespeichert, während du „{title}“ bearbeitet hast. … / {name} hat dieses Panel entfernt</td><td>{name} changed this panel in the meantime / Version {version} was saved at {time} while you were editing “{title}”. … / {name} removed this panel</td></tr>
+<tr><td>dashboards.panel.managed / publicShared</td><td>aus Dateien verwaltet / öffentlich geteilt</td><td>managed in files / shared publicly</td></tr>
+<tr><td>shortcuts.context.menu / browserMenu</td><td>Kontextmenü öffnen / Umschalt + Rechtsklick: Menü des Browsers</td><td>Open context menu / Shift + right-click: browser menu</td></tr>
+</table></div>
+</section>
+
+<!-- Frame 15 -->
+<section class="f" aria-label="Frame 15">
+<div class="cap"><b>15 · Entschieden (Inhaber, 06.12.2026)</b> · in allen vierzehn Fragen die empfohlene Option; das Board ist damit freigegeben und verbindlich. D11 löst Entscheidung 1 von Panels.dc.html für den Weg aus der normalen Ansicht ab.</div>
+<div class="body"><table>
+<tr><th style="width:40px">D</th><th style="width:250px">Frage</th><th>Entschieden (die Empfehlung)</th><th style="width:420px">Nicht gewählt</th></tr>
+<tr><td>D1</td><td>Ein gemeinsamer Baustein</td><td class="rec">Kit <code>ContextMenu</code> + <code>useContextMenu</code> auf dem Kit-<code>Menu</code>, Einträge vom Typ <code>ToolbarMenuEntry</code>; der Graph zieht im selben PR um, die Kit-Prüfung meldet eigene Kontextmenüs. Das Kit-<code>Menu</code> hat keine eigene Tastenführung: <code>ContextMenu</code> nutzt die von <code>useMenuButton</code> (Pfeiltasten rundum, Pos1, Ende, Esc, Tab, Fokus zurück) und ergänzt dort, was fehlt (Sprung per Anfangsbuchstabe), so dass „…“ und Rechtsklick dieselben Tasten haben. <code>menuPlace</code> (panels/graph/canvas/ContextMenu.tsx) und <code>placeMenu</code> (components/menuPlacement.ts) werden eine Platzierung im Kit (an einem Knopf oder an einem Punkt).</td><td class="alt">Kit nur für neue Orte, der Graph behält seins · Kein Baustein, je Ort eigen</td></tr>
+<tr><td>D2</td><td>Inhalt des Kontextmenüs</td><td class="rec">Genau die Einträge von „…“, in denselben Gruppen und Reihenfolge, mit Kopfzeile (Name, Art) und Tasten</td><td class="alt">Kurze Auswahl der fünf häufigsten plus „Mehr…“ · Ohne Kopfzeile</td></tr>
+<tr><td>D3</td><td>Weg zum Browsermenü</td><td class="rec">Browser in Textfeldern, Editoren, über markiertem Text, auf Bildern und Fließtext-Links; überall Umschalt + Rechtsklick (außer Graph-Zeichenfläche)</td><td class="alt">Zusätzlich auf allen Links ohne Umschalt · Strg statt Umschalt · Kein Ausweg</td></tr>
+<tr><td>D4</td><td>Touch</td><td class="rec">Langes Drücken 500 ms öffnet dasselbe Menü mit 44-px-Einträgen; „…“ bleibt auf Touch immer sichtbar</td><td class="alt">Kein langes Drücken, nur „…“ · Unteres Blatt (Sheet) statt Menü am Finger</td></tr>
+<tr><td>D5</td><td>Welche Listen</td><td class="rec">Jede Liste mit Menü „…“; die Dashboards-Liste bekommt dafür ein Menü „…“ mit vorhandenen Aktionen</td><td class="alt">Nur Listen, die heute „…“ haben · Alle Listen, auch ohne „…“</td></tr>
+<tr><td>D6</td><td>Zeilen des Dashboards</td><td class="rec">Ansicht: Auf-/Zuklappen, alle auf/zu. Bearbeiten: dazu Bearbeiten…, Nach oben/unten, Löschen</td><td class="alt">Nur im Bearbeiten-Modus · Zeile bekommt zusätzlich ein Menü „…“ im Kopf</td></tr>
+<tr><td>D7</td><td>Rechtsklick in einer Liste mit Mehrfachauswahl</td><td class="rec">Gilt dem Eintrag unter dem Zeiger; Sammelaktionen bleiben in der Auswahlleiste</td><td class="alt">Gilt der Auswahl, wenn der Eintrag dazugehört · Wählt den Eintrag allein aus</td></tr>
+<tr><td>D8</td><td>Leere Fläche des Dashboards</td><td class="rec">Browsermenü, kein eigenes in 0.8.6</td><td class="alt">Eigenes Menü mit Ansicht und (im Bearbeiten-Modus) Hinzufügen</td></tr>
+<tr><td>D9</td><td>Kiosk, TV, öffentliche Seiten</td><td class="rec">Browsermenü, wie das ausgeblendete „…“</td><td class="alt">Eigenes Menü mit Ansehen und Untersuchen auch dort</td></tr>
+<tr><td>D10</td><td>Nicht bearbeitbar trotz Recht (aus Dateien, öffentlich geteilt ohne <code>dashboards:public</code>)</td><td class="rec">„Bearbeiten“ steht grau mit dem Grund als Wort; ohne Recht ganz ausgeblendet</td><td class="alt">Auch dann ausgeblendet · Editor öffnet nur lesend</td></tr>
+<tr><td>D11</td><td>Speichern aus dem Editor, der aus der Ansicht kam (löst Panels.dc.html Entscheidung 1 ab)</td><td class="rec">„Speichern“ speichert sofort eine Version nur mit diesem Panel und führt zurück in die Ansicht; Hinweis mit Rückgängig; „Im Bearbeiten-Modus weiter“ in Mehr ⋯</td><td class="alt">Wie Panels Entscheidung 1: mit Änderung zurück in den Bearbeiten-Modus mit „Dashboard speichern“ · Speichern-Dialog mit Nachricht wie beim Dashboard</td></tr>
+<tr><td>D12</td><td>Neuere Version von anderen</td><td class="rec">Hat sie dieses Panel nicht geändert: still auf die neueste Version setzen und speichern, der Hinweis sagt es; sonst Konflikt-Dialog nur für dieses Panel</td><td class="alt">Immer der Konflikt-Dialog des ganzen Dashboards · Immer überschreiben</td></tr>
+<tr><td>D13</td><td>Verlassen mit Änderung (Zurück, Esc, Link)</td><td class="rec">Dialog „Änderung speichern?“ mit Verwerfen und Speichern; ✕ bleibt im Editor</td><td class="alt">Still verwerfen · Still speichern</td></tr>
+<tr><td>D14</td><td>Reihenfolge im Bau (0.8.6)</td><td class="rec">Drei PRs: 1 Kit ContextMenu (Tasten aus <code>useMenuButton</code> plus Buchstabensprung, <code>menuPlace</code> und <code>placeMenu</code> zu einer Platzierung im Kit) + Graph-Umzug + Panels (mit E/V/I aus Panels D2); 2 Bearbeiten aus der Ansicht (Server: Speichern eines Panels mit Konfliktregel); 3 Zeilen und Listen</td><td class="alt">Alles in einem PR · Bearbeiten aus der Ansicht zuerst</td></tr>
+</table></div>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":9800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

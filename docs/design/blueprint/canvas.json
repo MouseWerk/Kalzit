@@ -361,6 +361,14 @@
       "w": 1440,
       "x": 51680,
       "y": 0
+    },
+    "ContextMenus086.dc.html": {
+      "expand": "fill",
+      "h": 9800,
+      "title": "Context menus and panel edit from its menu (0.8.6)",
+      "w": 1440,
+      "x": 53200,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -425,7 +433,8 @@
     "Graph084.dc.html",
     "Access084.dc.html",
     "Jira.dc.html",
-    "DashboardTopbar.dc.html"
+    "DashboardTopbar.dc.html",
+    "ContextMenus086.dc.html"
   ],
   "pages": [],
   "title": "Kalzit Design Blueprint"
