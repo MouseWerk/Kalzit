@@ -1,7 +1,9 @@
-import { type KeyboardEvent, type MouseEvent, useId, useMemo, useState } from "react";
+import { type KeyboardEvent, useId, useMemo, useState } from "react";
 import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
+import { useContextTrigger } from "../../components/ContextMenu";
 import { Input } from "../../components/Field";
+import type { MenuVia } from "../../components/menuPlacement";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { shortcutProps } from "../../shortcuts/registry";
 import type { HiddenEntry } from "./canvas/CanvasParts";
@@ -40,7 +42,11 @@ interface GraphTableProps {
   /** Replaces the selection with these nodes (the check boxes' range and "Select all"). */
   onSelectMany?: (nodes: readonly number[]) => void;
   /** Opens the canvas menu for a row (right click, Shift+F10 or the menu key). */
-  onRowMenu?: (row: { kind: "node" | "edge"; index: number }, at: { x: number; y: number }) => void;
+  onRowMenu?: (
+    row: { kind: "node" | "edge"; index: number },
+    at: { x: number; y: number },
+    via: MenuVia,
+  ) => void;
   /**
    * The time bar's difference from A to B per view node and edge (timebar/diff.ts `DIFF`), shown
    * as the column "A → B" (board Graph084, frame 26); absent outside the difference.
@@ -134,28 +140,42 @@ export function GraphTable({
   };
   const pins = new Set(pinned);
   const allSelected = shownNodes.length > 0 && shownNodes.every((i) => selected.has(i));
-  /** The row's menu: from a right click at the pointer, from the keyboard at the row. */
-  const rowMenu =
-    onRowMenu === undefined
-      ? () => ({})
-      : (row: { kind: "node" | "edge"; index: number }) => ({
-          onContextMenu: (event: MouseEvent<HTMLTableRowElement>) => {
-            if (event.shiftKey) return;
-            event.preventDefault();
-            onRowMenu(row, { x: event.clientX, y: event.clientY });
-          },
-          onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => {
-            if (!((event.shiftKey && event.key === "F10") || event.key === "ContextMenu")) return;
-            event.preventDefault();
-            event.stopPropagation();
-            const box = event.currentTarget.getBoundingClientRect();
-            onRowMenu(row, { x: box.left + box.width / 3, y: box.bottom });
-          },
-        });
+  /**
+   * A row's menu (the canvas menu of its node or edge): from a right click or long press at the
+   * pointer, from Shift+F10 or the menu key at the row. Over selected text, in the search field
+   * and outside the rows the browser's menu stays (board ContextMenus086, frames 5 and 7).
+   */
+  const menuTrigger = useContextTrigger(
+    (opening) => {
+      const row = opening.target.closest<HTMLElement>("tr[data-menu-kind]");
+      const index = Number(row?.dataset.menuIndex);
+      if (onRowMenu === undefined || row === null || !Number.isInteger(index)) {
+        return false;
+      }
+      const kind = row.dataset.menuKind === "edge" ? "edge" : "node";
+      const box = row.getBoundingClientRect();
+      const at = "x" in opening.at ? opening.at : { x: box.left + box.width / 3, y: box.bottom };
+      onRowMenu({ kind, index }, at, opening.via);
+      return true;
+    },
+    { enabled: onRowMenu !== undefined },
+  );
+  const rowMenu = (row: { kind: "node" | "edge"; index: number }) => ({
+    "data-menu-kind": row.kind,
+    "data-menu-index": row.index,
+  });
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the view's keys reach the rows' buttons from here
-    <div className="graph-table" onKeyDown={onKeyDown}>
+    <div
+      className="graph-table"
+      {...menuTrigger}
+      onKeyDown={(event) => {
+        menuTrigger.onKeyDown?.(event);
+        // A key that opened a row's menu is not one of the view's.
+        if (!event.defaultPrevented) onKeyDown?.(event);
+      }}
+    >
       <div className="graph-table__search">
         <label className="visually-hidden" htmlFor={searchId}>
           {t("graphCanvas.search.inTable")}

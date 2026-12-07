@@ -117,7 +117,13 @@ import {
 } from "./model";
 import { PanelCard } from "./PanelCard";
 import { type EditorSnapshot, PanelEditor } from "./PanelEditor";
-import { copiedPanel, copyPanel, type PanelShortcut, usePanelShortcuts } from "./panelShortcuts";
+import {
+  copiedPanel,
+  copyPanel,
+  type PanelShortcut,
+  usePanelShortcuts,
+  usePanelViewKeys,
+} from "./panelShortcuts";
 import { panelRange } from "./panelTime";
 import { type LiveChoice, RefreshControl } from "./RefreshControl";
 import { MIN_REFRESH_SECONDS } from "./refresh";
@@ -1540,6 +1546,12 @@ function DashboardView({
   // The panel shortcuts while editing the dashboard itself: E, Ctrl+D, Ctrl+C, Ctrl+V, Delete.
   // They act on the panel whose card holds focus, else on the selected one; with neither, E
   // opens the panel under the pointer, one step from the dashboard to the editor.
+  // V and I on the panel with the focus or the pointer, in the normal view and in edit mode; V
+  // leaves a panel shown alone.
+  usePanelViewKeys(
+    editing === undefined && !onSettings && dialog === null,
+    display.viewPanel === undefined ? undefined : () => onDisplay({ viewPanel: undefined }),
+  );
   usePanelShortcuts(
     editActions !== undefined && editing === undefined && !onSettings && dialog === null,
     (shortcut: PanelShortcut, focusedId: string | null, hoveredId: string | null) => {
@@ -2056,6 +2068,9 @@ function DashboardView({
   return (
     <div
       className={className}
+      // Kiosk and TV keep the browser's menu, as they hide a panel's "…" (board ContextMenus086,
+      // D9).
+      data-browser-menu={mode === "normal" ? undefined : ""}
       // Tells the shortcuts help that the panel shortcuts apply here (board Shortcuts, frame 2).
       data-shortcuts={
         editActions !== undefined && editing === undefined ? "dashboardEdit" : undefined

@@ -632,5 +632,11 @@
   "dashboards.panelError.kind.tooLarge": "The result is larger than the server allows. Narrow the query or the time range.",
   "dashboards.panelError.kind.busy": "The server is busy right now. Try again in a moment.",
   "dashboards.panelError.kind.offline": "The Kalzit server cannot be reached right now.",
-  "dashboards.panelError.kind.other": "The data source reported an error."
+  "dashboards.panelError.kind.other": "The data source reported an error.",
+  "dashboards.panel.noDataYet": "no data yet",
+  "dashboards.panel.group.open": "Open",
+  "dashboards.panel.group.output": "Output",
+  "dashboards.panel.group.ai": "AI",
+  "dashboards.panel.group.alerts": "Alerts",
+  "dashboards.panel.group.change": "Change"
 }

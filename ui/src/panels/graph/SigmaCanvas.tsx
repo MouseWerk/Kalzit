@@ -12,6 +12,12 @@ import {
   sdfTriangle,
 } from "sigma/rendering";
 import type { CameraState } from "sigma/types";
+import {
+  LONG_PRESS_MS,
+  LONG_PRESS_SLOP_PX,
+  LONG_PRESS_SWALLOW_MS,
+} from "../../components/ContextMenu";
+import type { MenuVia } from "../../components/menuPlacement";
 import { IMAGE_REDRAW } from "../image";
 import { labelWidth } from "../measure";
 import { applyPositionsTo } from "./applyPositions";
@@ -239,10 +245,13 @@ export interface SigmaCanvasProps {
   /** The pointer came to rest over a node or an edge, or left it (null). */
   onHover?: ((target: CanvasTarget | null) => void) | undefined;
   /**
-   * A right click on a node, an edge or the empty canvas (null), at this place on the page.
-   * Shift+right click is left to the browser's own menu.
+   * A right click or a long press on a node, an edge or the empty canvas (null), at this place on
+   * the page. The canvas never shows the browser's menu, not even with Shift (board
+   * ContextMenus086, D3).
    */
-  onMenu?: ((target: CanvasTarget | null, at: { x: number; y: number }) => void) | undefined;
+  onMenu?:
+    | ((target: CanvasTarget | null, at: { x: number; y: number }, via: MenuVia) => void)
+    | undefined;
   /** A rectangle or a lasso was drawn around these nodes (view indexes). */
   onArea?: ((nodes: readonly number[], mode: AreaMode) => void) | undefined;
   /** The renderer is there to draw and to be followed (true), or gone (false). */
@@ -537,13 +546,15 @@ export function createRenderer(
   // The click that ends a drag picks nothing.
   let dropped = false;
   renderer.on("clickNode", ({ node, event }) => {
-    if (!dropped) live.current.props.onPick(Number(node), additive(event));
+    if (!dropped && !afterPress()) live.current.props.onPick(Number(node), additive(event));
   });
   renderer.on("clickStage", ({ event }) => {
-    if (!dropped) live.current.props.onPick(null, additive(event));
+    if (!dropped && !afterPress()) live.current.props.onPick(null, additive(event));
   });
   renderer.on("clickEdge", ({ edge, event }) => {
-    if (!dropped) live.current.props.onPickEdge?.(Number(edge.slice(1)), additive(event));
+    if (!dropped && !afterPress()) {
+      live.current.props.onPickEdge?.(Number(edge.slice(1)), additive(event));
+    }
   });
   // Dragging: the nodes follow the pointer (the renderer moves them); on release the panel pins
   // them where they stand. A press that barely moves stays a click, and a group is not dragged.
@@ -616,7 +627,7 @@ export function createRenderer(
   renderer.on("leaveNode", () => live.current.props.onHover?.(null));
   renderer.on("enterEdge", ({ edge, event }) => hover("edge", Number(edge.slice(1)), event));
   renderer.on("leaveEdge", () => live.current.props.onHover?.(null));
-  // Right click: the panel's own menu for what lies under the pointer; with Shift the browser's.
+  // Right click: the panel's own menu for what lies under the pointer.
   const menu =
     (kind: "node" | "edge" | null) =>
     (payload: {
@@ -626,7 +637,7 @@ export function createRenderer(
     }) => {
       const p = live.current.props;
       const original = payload.event.original;
-      if (p.onMenu === undefined || !(original instanceof MouseEvent) || original.shiftKey) return;
+      if (p.onMenu === undefined || !(original instanceof MouseEvent)) return;
       original.preventDefault();
       const index =
         kind === "node"
@@ -635,11 +646,70 @@ export function createRenderer(
             ? Number((payload.edge ?? "").slice(1))
             : -1;
       const target = kind === null ? null : targetOf(renderer, host, p, kind, index, payload.event);
-      p.onMenu(target, { x: original.clientX, y: original.clientY });
+      p.onMenu(target, { x: original.clientX, y: original.clientY }, "pointer");
     };
   renderer.on("rightClickNode", menu("node"));
   renderer.on("rightClickEdge", menu("edge"));
   renderer.on("rightClickStage", menu(null));
+  // A long press (a finger resting 500 ms, moving less than 8 px) opens the same menu; moving
+  // further drags the node or the view as before, two fingers never open one. The tap that ends
+  // it picks nothing.
+  let press: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null;
+  let pressedAt = Number.NEGATIVE_INFINITY;
+  const endPress = () => {
+    if (press !== null) clearTimeout(press.timer);
+    press = null;
+  };
+  const down =
+    (kind: "node" | "edge" | null) =>
+    (payload: {
+      node?: string;
+      edge?: string;
+      event: { x: number; y: number; original: Event };
+    }) => {
+      endPress();
+      const original = payload.event.original;
+      if (typeof TouchEvent === "undefined" || !(original instanceof TouchEvent)) return;
+      const finger = original.touches[0];
+      if (original.touches.length !== 1 || finger === undefined) return;
+      const at = { x: finger.clientX, y: finger.clientY };
+      press = {
+        ...at,
+        timer: setTimeout(() => {
+          press = null;
+          const p = live.current.props;
+          if (p.onMenu === undefined || live.current.dragging === true) return;
+          pressedAt = performance.now();
+          const index =
+            kind === "node"
+              ? Number(payload.node)
+              : kind === "edge"
+                ? Number((payload.edge ?? "").slice(1))
+                : -1;
+          const target =
+            kind === null ? null : targetOf(renderer, host, p, kind, index, payload.event);
+          p.onMenu(target, at, "touch");
+        }, LONG_PRESS_MS),
+      };
+    };
+  renderer.on("downNode", down("node"));
+  renderer.on("downEdge", down("edge"));
+  renderer.on("downStage", down(null));
+  const onTouchMove = (event: TouchEvent) => {
+    const finger = event.touches[0];
+    if (
+      press !== null &&
+      (event.touches.length !== 1 ||
+        finger === undefined ||
+        Math.hypot(finger.clientX - press.x, finger.clientY - press.y) > LONG_PRESS_SLOP_PX)
+    ) {
+      endPress();
+    }
+  };
+  host.addEventListener("touchmove", onTouchMove, { passive: true });
+  host.addEventListener("touchend", endPress);
+  host.addEventListener("touchcancel", endPress);
+  const afterPress = () => performance.now() - pressedAt < LONG_PRESS_SWALLOW_MS;
   // After a resize the panel has another label budget and another size to place nodes in; both
   // wait until the resize rests.
   let settle: ReturnType<typeof setTimeout> | undefined;
@@ -676,6 +746,10 @@ export function createRenderer(
   renderer.on("kill", () => {
     killed = true;
     clearTimeout(settle);
+    endPress();
+    host.removeEventListener("touchmove", onTouchMove);
+    host.removeEventListener("touchend", endPress);
+    host.removeEventListener("touchcancel", endPress);
     removeBadges();
     removeSuggestions();
     renderer.getCamera().off("updated", onCamera);

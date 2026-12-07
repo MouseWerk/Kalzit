@@ -16,7 +16,9 @@ import type { CameraState } from "sigma/types";
 import type { StepKind } from "../../analysis/steps";
 import type { GraphSet } from "../../api/generated/shapes";
 import { Button } from "../../components/Button";
+import { ContextMenu, type MenuOpening } from "../../components/ContextMenu";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
+import type { MenuVia } from "../../components/menuPlacement";
 import { SEQUENCE_MS } from "../../features/dashboards/timeShortcuts";
 import { noticeText } from "../../features/datasources/reasons";
 import type { ExplorationShareDialogProps } from "../../features/sharing/ExplorationShareDialog";
@@ -45,7 +47,7 @@ import {
   Placeholders,
   SelectionBar,
 } from "./canvas/CanvasParts";
-import { type CanvasMenu, type CanvasMenuEntry, ContextMenu } from "./canvas/ContextMenu";
+import { type CanvasMenu, type CanvasMenuEntry, canvasMenuProps } from "./canvas/ContextMenu";
 import { CARD_DELAY_MS } from "./canvas/cardContent";
 import { EdgeSheet } from "./canvas/EdgeSheet";
 import {
@@ -1946,24 +1948,35 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
     const index = walked ?? cursorIndex ?? primary;
     const target = index === null ? null : (canvasRef.current?.targetOf(kind, index) ?? null);
     const at = target === null ? middle : { x: target.x + target.reach, y: target.y };
-    openMenu(target ?? (index === null ? null : { kind, index, x: at.x, y: at.y, reach: 0 }), at);
+    openMenu(
+      target ?? (index === null ? null : { kind, index, x: at.x, y: at.y, reach: 0 }),
+      at,
+      "keyboard",
+    );
   }
 
   /** The menu for what lies at `target`: a node of a larger selection opens the selection's. */
-  function openMenu(target: CanvasTarget | null, at: { x: number; y: number }) {
+  function openMenu(
+    target: CanvasTarget | null,
+    at: { x: number; y: number },
+    via: MenuVia = "pointer",
+  ) {
+    const owner = rootRef.current;
+    if (owner === null) return;
     setCard(null);
     menuReturn.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const opening: MenuOpening = { at, via, target: owner, owner };
     if (target === null) {
-      setMenu({ kind: "canvas", index: -1, at });
+      setMenu({ kind: "canvas", index: -1, opening });
     } else if (target.kind === "edge") {
-      setMenu({ kind: "edge", index: target.index, at });
+      setMenu({ kind: "edge", index: target.index, opening });
     } else if (selected.has(target.index) && selected.size > 1) {
-      setMenu({ kind: "selection", index: target.index, at });
+      setMenu({ kind: "selection", index: target.index, opening });
     } else {
       const key = view.nodes[target.index]?.key;
       if (key !== undefined) setCursor(key);
-      setMenu({ kind: "node", index: target.index, at });
+      setMenu({ kind: "node", index: target.index, opening });
     }
   }
 
@@ -2604,7 +2617,11 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
    * The entries of a context menu (Graph 0.8.1 board, frame 3). An entry the person may not use
    * is left out; one that can do nothing right now stays, greyed, with the reason.
    */
-  function menuOf(open: CanvasMenu): { title: string; entries: CanvasMenuEntry[] } {
+  function menuOf(open: CanvasMenu): {
+    title: string;
+    detail?: string;
+    entries: CanvasMenuEntry[];
+  } {
     const query = explorerOn;
     const nothingPinned = pins.length === 0 ? t("graphCanvas.menu.nothingPinned") : undefined;
     if (open.kind === "edge") {
@@ -2739,15 +2756,14 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
       const m = modelIndex(open.index);
       const data = m === null ? undefined : model.nodes[m];
       const isPinned = data !== undefined && pins.includes(data.id);
-      const title =
-        node === undefined
-          ? ""
-          : data === undefined
-            ? node.caption
-            : t("graphCanvas.menu.nodeTitle", {
-                name: node.caption,
-                labels: data.labels.join(", ") || t("graph.cluster.unlabelled"),
-              });
+      // Its name, and its kind with the labels quieter under it (board ContextMenus086, frame 5).
+      const title = node?.caption ?? "";
+      const detail =
+        data === undefined
+          ? undefined
+          : t("contextMenu.kind.node", {
+              labels: data.labels.join(", ") || t("graph.cluster.unlabelled"),
+            });
       const step = data === undefined ? undefined : lastStepOf(data.id);
       const openOne =
         data !== undefined && query && host.openInExplore !== undefined
@@ -2868,7 +2884,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
           },
         );
       }
-      return { title, entries };
+      return detail === undefined ? { title, entries } : { title, detail, entries };
     }
     const hiddenCount = hiddenEntries.length;
     const ownEdits =
@@ -3525,7 +3541,7 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
             onShow={(id) => showItems(id === undefined ? undefined : [id])}
             onKeyDown={onTableKey}
             onSelectMany={selectMany}
-            onRowMenu={(row, at) => openMenu({ ...row, x: at.x, y: at.y, reach: 0 }, at)}
+            onRowMenu={(row, at, via) => openMenu({ ...row, x: at.x, y: at.y, reach: 0 }, at, via)}
             noteOf={notesOn ? (index) => nodeNotes.get(index)?.[0] : undefined}
           />
         )}
@@ -3714,9 +3730,8 @@ function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: B
       )}
       {menu === null ? null : (
         <ContextMenu
-          {...menuOf(menu)}
-          at={menu.at}
-          host={rootRef.current?.closest("main") ?? null}
+          {...canvasMenuProps(menuOf(menu))}
+          opening={menu.opening}
           onClose={(refocus) => {
             setMenu(null);
             // Back to where the menu was opened from: the canvas, or a row of the table.
@@ -3841,7 +3856,7 @@ interface DrawnGraphProps {
   onPickEdge: (edge: number, additive: boolean) => void;
   onMove: (moves: readonly NodeMove[]) => void;
   onHover: (target: CanvasTarget | null) => void;
-  onMenu: (target: CanvasTarget | null, at: { x: number; y: number }) => void;
+  onMenu: (target: CanvasTarget | null, at: { x: number; y: number }, via: MenuVia) => void;
   onArea: (nodes: readonly number[], mode: AreaMode) => void;
   onGestureHint: (gesture: "wheel" | "touch") => void;
   onReady: (ready: boolean) => void;
