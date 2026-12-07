@@ -1,12 +1,15 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isRecord, request } from "../api/client";
-import { useCurrentOrg } from "./useOrg";
+import { HOME_KEY } from "../shell/homeApi";
+import { useCurrentOrg, useOrgPermissions } from "./useOrg";
 
 /*
  * The team context of the sidebar (docs/api/access.md, "Team spaces"): the team a member works
  * in per organization, stored on the server and checked against their teams there. It scopes the
  * Dashboards page and the start page lists and names where new dashboards go. A view only: the
- * server decides access on every request.
+ * server decides access on every request. Without a stored choice, members work in their first
+ * team; whoever may pick every team (org admins and owners, the server owner) sees all areas, and
+ * for them a chosen team only orders the lists: the server leaves nothing out.
  */
 
 export interface TeamSpaceRef {
@@ -92,6 +95,11 @@ export interface TeamContextState {
    * so they do not load once unscoped and again scoped.
    */
   scope: string | undefined;
+  /**
+   * The active team leaves other teams' spaces out of the lists: for members, never for those
+   * who may pick every team (`folders:permissions`), whose lists the team only orders.
+   */
+  narrows: boolean;
   settled: boolean;
 }
 
@@ -103,11 +111,31 @@ export function useTeamContext(): TeamContextState {
   const org = useCurrentOrg();
   const query = useQuery({ ...teamContextQuery(org?.id ?? ""), enabled: org !== undefined });
   const context = query.data ?? EMPTY;
+  const permissions = useOrgPermissions();
   const team = context.teams.find((t) => t.id === context.teamId);
   return {
     context,
     team,
     scope: team?.id,
+    narrows: team !== undefined && permissions.loaded && !permissions.has("folders:permissions"),
     settled: org === undefined || !query.isPending,
   };
+}
+
+/** The lists a team context scopes, read again after a switch. */
+const SCOPED_KEYS = ["folders", "dashboards", HOME_KEY];
+
+/** Stores the team to work in (`null`: all areas) and reads the scoped lists again. */
+export function useChooseTeam() {
+  const org = useCurrentOrg();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (teamId: string | null) => setTeamContext(org?.id ?? "", teamId),
+    onSuccess: async (stored) => {
+      queryClient.setQueryData(teamContextQuery(org?.id ?? "").queryKey, stored);
+      await Promise.all(
+        SCOPED_KEYS.map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+      );
+    },
+  });
 }

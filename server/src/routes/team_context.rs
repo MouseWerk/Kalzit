@@ -1,6 +1,7 @@
 //! The team context of the sidebar: which team a member works in, per organization
-//! (docs/api/access.md, "Team spaces"). It scopes lists (`?team=` on the folder tree, the
-//! dashboard list and the start page lists) and names where new dashboards go. It is a view, not
+//! (docs/api/access.md, "Team spaces"). It scopes members' lists (`?team=` on the folder tree,
+//! the dashboard list and the start page lists; for org admins it hides nothing) and names where
+//! new dashboards go. It is a view, not
 //! a right: access is decided by `authz` as always, and the team is checked against the member's
 //! teams on every use.
 
@@ -55,27 +56,34 @@ async fn choices(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx) -> ApiResult<Vec<
     Ok(out)
 }
 
-/// The scope of a list for `team` (`None`: no team context, everything the caller sees). A team
-/// that is not one of the caller's (or any team, for org admins) is refused.
+/// The scope of a list for `team` (`None`: nothing is left out, everything the caller sees). A
+/// team that is not one of the caller's (or any team, for org admins) is refused.
 pub async fn scope(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team: Option<&str>) -> ApiResult<Option<TeamScope>> {
-    check_team(conn, ctx, team).await?;
-    let Some(team) = team else { return Ok(None) };
+    let Some(team) = check_team(conn, ctx, team).await? else { return Ok(None) };
     Ok(Some(TeamScope::load(conn, ctx, team).await?))
 }
 
-/// Refuses a team context that is not one the caller may pick, for lists that apply the scope
-/// in SQL (`folders::scope_cte`).
-pub async fn check_team(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team: Option<&str>) -> ApiResult<()> {
-    let Some(team) = team else { return Ok(()) };
-    if choices(conn, ctx).await?.iter().any(|c| c.id == team) {
-        Ok(())
-    } else {
-        Err(ApiError::validation("the team is not one of yours").with_field("team"))
+/// Refuses a team context that is not one the caller may pick, and answers the team to leave
+/// other teams' spaces out by, for lists that apply the scope in SQL (`folders::scope_cte`).
+/// Callers who may pick every team (org admins and owners, the server owner) get `None`: a team
+/// context never hides anything from them (owner decision, 0.8.6); the team they work in only
+/// orders the lists and names where new dashboards go.
+pub async fn check_team<'a>(
+    conn: &mut sqlx::AnyConnection,
+    ctx: &OrgCtx,
+    team: Option<&'a str>,
+) -> ApiResult<Option<&'a str>> {
+    let Some(team) = team else { return Ok(None) };
+    if !choices(conn, ctx).await?.iter().any(|c| c.id == team) {
+        return Err(ApiError::validation("the team is not one of yours").with_field("team"));
     }
+    Ok(if authz::role_sees_restricted(&ctx.permissions) { None } else { Some(team) })
 }
 
 /// The team the caller works in: their stored choice while it is still one they may pick, else
-/// the first of their own teams; `None` for all areas (chosen, or without a team).
+/// the first of their own teams; `None` for all areas (chosen, or without a team). Callers who may
+/// pick every team (org admins and owners, the server owner) see all areas until they choose a
+/// team: joining a team must not hide the other teams' spaces from them.
 async fn current(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, choices: &[Choice]) -> ApiResult<Option<String>> {
     let stored: Option<(Option<String>,)> =
         sqlx::query_as("SELECT team_id FROM team_contexts WHERE user_id = $1 AND org_id = $2")
@@ -83,7 +91,8 @@ async fn current(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, choices: &[Choice
             .bind(&ctx.org_id)
             .fetch_optional(&mut *conn)
             .await?;
-    let first = || choices.iter().find(|c| c.member).map(|c| c.id.clone());
+    let every = authz::role_sees_restricted(&ctx.permissions);
+    let first = || if every { None } else { choices.iter().find(|c| c.member).map(|c| c.id.clone()) };
     Ok(match stored {
         Some((None,)) => None,
         Some((Some(team),)) if choices.iter().any(|c| c.id == team) => Some(team),

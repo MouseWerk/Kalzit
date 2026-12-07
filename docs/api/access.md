@@ -549,16 +549,22 @@ interface TeamContext {
 
 The caller may pick their own teams, and org admins every team; another team is `422 validation`
 `teamId`. Without a stored choice, or when the stored team is no longer one the caller may pick,
-the first of their own teams is active (`null` without a team). `defaultFolderId` is the active
+the first of their own teams is active (`null` without a team) for members; callers who may pick
+every team (org admins and owners, and server admins, who hold every permission) get `null`, all
+areas, so joining a team does not hide the other teams' spaces from them. A stored choice applies
+to everyone. `defaultFolderId` is the active
 team's first space when the organization setting `dashboards.new_in_team_space` is on and the
 caller may create dashboards there.
 
 The team context is a view, not a right. Lists take it as `?team=<teamId>`: `GET .../folders`,
-`GET .../dashboards`, `GET .../stars`, `GET .../recents` and `GET .../pins`. They then leave out
-what lies in other teams' spaces (restricted top-level folders a team owns), unless a grant to
-the team, to the caller in person or to one of their roles reaches it (on the space, a folder in
-it, or the dashboard). The team is checked against the caller's teams on every call (`422
-validation` `team`).
+`GET .../dashboards` (and its counts), `GET .../analyses`, `GET .../stars`, `GET .../recents` and
+`GET .../pins`. For members they then leave out what lies in other teams' spaces (restricted
+top-level folders a team owns), unless a grant to the team, to the caller in person or to one of
+their roles reaches it (on the space, a folder in it, or the dashboard). For callers who may pick
+every team (org admins and owners, server admins) the team context leaves nothing out (owner
+decision, 0.8.6): they keep seeing every restricted folder and every team's space, and the
+chosen team only orders the folder tree (its spaces first) and sets `defaultFolderId`. The team
+is checked against the caller's choices on every call (`422 validation` `team`).
 
 ## Roles
 

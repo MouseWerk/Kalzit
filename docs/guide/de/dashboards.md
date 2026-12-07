@@ -445,10 +445,14 @@ behältst du den Zugriff über eine Freigabe auf deinen Namen. Diese Freigabe bl
 deine Teams ändern; entferne sie unter **Zugriff…**, wenn du sie nicht mehr brauchst.
 
 Das Team, in dem du arbeitest, steht unter dem Namen der Organisation in der Arbeitsbereich-Karte
-oben in der Seitenleiste. Mit mehr als einem Team wählst du in ihrem Menü ein anderes oder **Alle
-Bereiche**: Die Seite Dashboards zeigt den Bereich dieses Teams zuerst und lässt Bereiche anderer
+oben in der Seitenleiste. In ihrem Menü wählst du eins deiner Teams oder **Alle Bereiche**: Mit
+einem Team zeigt die Seite Dashboards den Bereich dieses Teams zuerst und lässt Bereiche anderer
 Teams weg (außer sie wurden für dich oder dein Team freigegeben), und die Listen der Startseite
-folgen.
+folgen. Bleibt die Liste auf der Seite Dashboards leer, sagt sie das und bietet **Alle Bereiche
+zeigen** an. Solange du nichts wählst, arbeiten Mitglieder in ihrem ersten Team; Admins, Eigentümer
+und Server-Admins sehen alle Bereiche, auch wenn sie einem Team beitreten. Für sie stellt ein Team
+nur seinen Bereich nach vorn und bestimmt, wo neue Dashboards landen: Sie sehen weiter die Bereiche
+aller Teams und jeden eingeschränkten Ordner.
 
 Admins sehen und verwalten jeden Team-Bereich. Jedes Mal, wenn sie über ihre Admin-Rechte den
 Bereich eines anderen Teams, Inhalte mit „Nur Team“ oder einen eingeschränkten Ordner öffnen oder
