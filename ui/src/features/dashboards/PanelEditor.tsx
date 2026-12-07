@@ -21,6 +21,7 @@ import { asSteps, type StepKind, stepFrames, withUnknown } from "../../analysis/
 import { ApiError, isRecord } from "../../api/client";
 import type { FieldType, Shape, TimeRange } from "../../api/generated/shapes";
 import { Breadcrumbs, type Crumb } from "../../components/Breadcrumbs";
+import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
 import { LazyPiece, type PieceSource, pieceSource } from "../../components/LazyPiece";
@@ -1112,29 +1113,26 @@ export function PanelEditor({
           <span className="panel-editor__label">{editorTitle}</span>
           <PanelName name={look.title === "" ? t("dashboards.panel.untitled") : look.title} />
         </h1>
-        <div className="panel-editor__tools">{toolbar}</div>
-        <div className="panel-editor__actions">
-          <button type="button" className="button button--secondary" onClick={onDiscard}>
-            {t("dashboards.editor.discard")}
-          </button>
-          <button
-            type="button"
-            className="button button--secondary"
-            onClick={back}
-            disabled={cannotApply}
-            title={t("dashboards.editor.applyHint")}
-          >
-            {t("dashboards.editor.apply")}
-          </button>
-          <button
-            type="button"
-            className="button button--primary"
-            onClick={() => onSave(compose())}
-            disabled={cannotApply}
-            aria-describedby={blocked ? `${titleId}-blocked` : undefined}
-          >
-            {t("dashboards.editor.saveDashboard")}
-          </button>
+        {/* The time range and the editor's actions at the end of the one row (PanelEditor board);
+            where the row is too narrow they move below the heading together. */}
+        <div className="panel-editor__end">
+          <div className="panel-editor__tools">{toolbar}</div>
+          <div className="panel-editor__actions">
+            <Button variant="ghost" onClick={onDiscard}>
+              {t("dashboards.editor.discard")}
+            </Button>
+            <Button onClick={back} disabled={cannotApply} title={t("dashboards.editor.applyHint")}>
+              {t("dashboards.editor.apply")}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => onSave(compose())}
+              disabled={cannotApply}
+              aria-describedby={blocked ? `${titleId}-blocked` : undefined}
+            >
+              {t("dashboards.editor.saveDashboard")}
+            </Button>
+          </div>
         </div>
       </div>
       {variablesBar === undefined || variablesBar === null ? null : (

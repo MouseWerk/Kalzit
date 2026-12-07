@@ -31,16 +31,18 @@
   }
 
   /*
-   * The heading keeps its words whole ("Panel bearbeiten" runs long in German); only the
-   * panel's name after it is cut, so the bar wraps its tools before the heading gets narrow.
+   * One row (PanelEditor board): back, heading, then the time range and the actions at the end.
+   * The heading keeps its words whole ("Panel bearbeiten" runs long in German); only the panel's
+   * name after it is cut, and it takes no room of its own: the heading asks only for its words,
+   * so the end group moves below it, as one group, only where those do not fit beside it.
    */
   .panel-editor__title {
     display: flex;
-    flex: 1 1 var(--size-column);
+    flex: 1 1 0;
     align-items: baseline;
     overflow: hidden;
     gap: var(--space-2);
-    min-width: 0;
+    min-width: min-content;
     margin: 0;
     font-size: var(--font-size-lg);
     font-weight: var(--font-weight-medium);
@@ -52,6 +54,8 @@
   }
 
   .panel-editor__name {
+    flex: 1 1 0;
+    width: 0;
     min-width: 0;
     overflow: hidden;
     color: var(--text-muted);
@@ -61,7 +65,17 @@
     white-space: nowrap;
   }
 
-  /* The dashboard's time range and refresh, then the editor's own actions. */
+  .panel-editor__end {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2) var(--space-3);
+    max-width: 100%;
+    margin-inline-start: auto;
+  }
+
   .panel-editor__tools,
   .panel-editor__actions {
     display: flex;
@@ -472,17 +486,36 @@
     overflow: auto;
   }
 
-  /* In the narrow pane each visualization's description keeps to two lines (one cut most of them
-     mid-word); the card's tooltip holds all of it. */
-  .options-pane .picker__hint {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+  /*
+   * The visualization picker in the options pane: every description whole, never clamped. Where
+   * the pane is narrow, each type is a row (its drawing small at the left, name and description
+   * beside it), so the text gets the pane's width instead of half of it.
+   */
+  @container options-pane (max-width: 28rem) {
+    .picker__grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .picker__card {
+      grid-template-columns: var(--size-thumb-width) minmax(0, 1fr);
+      column-gap: var(--space-2);
+      align-items: start;
+      padding: var(--space-2);
+    }
+
+    .picker__card > .preview {
+      grid-row: 1 / span 3;
+      height: auto;
+      aspect-ratio: 8 / 5;
+    }
+
+    .picker__card > :not(.preview, .picker__radio) {
+      grid-column: 2;
+    }
   }
 
   .options-pane {
+    container: options-pane / inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
@@ -555,6 +588,11 @@
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
+    }
+
+    /* The time range stays beside the heading, the actions take a row of their own. */
+    .panel-editor__end {
+      display: contents;
     }
 
     .panel-editor__tools {

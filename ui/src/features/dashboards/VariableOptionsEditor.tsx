@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { Select } from "../../components/Select";
+import { Switch } from "../../components/Switch";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
 import { hasQuery } from "../datasources/queryKinds";
@@ -65,17 +66,15 @@ export function AllOptionEditor({
   const multi = variable.multi === true;
   const all: VariableValue = multi ? [ALL_VALUE] : ALL_VALUE;
   const opensAll = isAll(variable.current as VariableValue | undefined);
+  const id = useId();
   return (
     <fieldset className="variable-editor__group">
       <legend className="field__label">{t("dashboards.variables.allGroup")}</legend>
-      <label className="variable-editor__switch">
+      <label className="variable-editor__switch" htmlFor={`${id}-include`}>
         {t("dashboards.variables.includeAll")}
-        <input
-          type="checkbox"
-          role="switch"
-          className="settings-switch"
+        <Switch
+          id={`${id}-include`}
           checked={variable.includeAll === true}
-          aria-checked={variable.includeAll === true}
           onChange={(event) => {
             const includeAll = event.currentTarget.checked;
             // Offering "All" makes it the start; taking it away leaves no stale "All" behind.
@@ -99,14 +98,11 @@ export function AllOptionEditor({
             mono
             autoComplete="off"
           />
-          <label className="variable-editor__switch">
+          <label className="variable-editor__switch" htmlFor={`${id}-opens`}>
             {t("dashboards.variables.opensAll")}
-            <input
-              type="checkbox"
-              role="switch"
-              className="settings-switch"
+            <Switch
+              id={`${id}-opens`}
               checked={opensAll}
-              aria-checked={opensAll}
               onChange={(event) =>
                 onChange({ current: event.currentTarget.checked ? all : multi ? [] : "" })
               }

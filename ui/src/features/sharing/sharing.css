@@ -94,19 +94,11 @@
     min-width: 0;
   }
 
-  .share-segmented {
-    margin: 0;
-    background: var(--bg-raised);
-  }
-
-  .share-segmented .admin-segmented__option:has(:checked) {
-    background: var(--bg-active);
-    box-shadow: none;
-  }
-
-  .share-segmented .admin-segmented__option:has(:disabled) {
-    color: var(--text-muted);
-    cursor: not-allowed;
+  /* The cells of the kit's segmented controls: they take what the row gives, then stack. */
+  .share-row__choice,
+  .share-filters__kind {
+    min-width: 0;
+    max-width: 100%;
   }
 
   .share-value {

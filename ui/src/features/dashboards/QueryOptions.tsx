@@ -8,6 +8,7 @@ import { formatDuration } from "../../panels/fieldConfig/graphStyle";
 import type { PanelModel } from "./model";
 import { PanelExtras } from "./PanelExtras";
 import {
+  intervalText,
   isCacheTimeout,
   isMaxDataPoints,
   isMinInterval,
@@ -56,7 +57,8 @@ export function QueryOptions({
   const limits = queryLimits(panel, range);
   const number = (n: number) => n.toLocaleString(language);
   const autoPoints = t("dashboards.queryOptions.auto", { value: number(MAX_DATA_POINTS) });
-  const interval = formatDuration(limits.intervalMs);
+  // The summary reads like the rest of the UI; the macro below shows the value it stands for.
+  const interval = intervalText(limits.intervalMs, language);
   const parts = [
     t("dashboards.queryOptions.summary.points", {
       value: panel.maxDataPoints === undefined ? autoPoints : number(panel.maxDataPoints),
@@ -138,7 +140,7 @@ export function QueryOptions({
         <output className="query-options__result" aria-live="polite">
           <span>
             {t("dashboards.queryOptions.result")}
-            <code className="query-options__macro">{`$__interval = ${interval}`}</code>
+            <code className="query-options__macro">{`$__interval = ${formatDuration(limits.intervalMs)}`}</code>
           </span>
           <span className="field__hint">
             {t(

@@ -264,7 +264,8 @@ export function DashboardToolbar({
     more.push({
       key: "access",
       label: t("dashboards.access"),
-      icon: "members",
+      // A key, not the people of "Team und Sichtbarkeit" below; `lock` means "managed by files".
+      icon: "key",
       onSelect: actions.access,
     });
   }
