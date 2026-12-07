@@ -29,6 +29,10 @@ const OTHER_VARIABLES: &[&str] = &[
     // `kalzit provision` and `kalzit import`: the server to talk to and the service account token.
     "API_URL",
     "API_TOKEN",
+    // `kalzit provision`: the folders `fromFile` references may read.
+    "PROVISION_SECRET_DIRS",
+    // `kalzit db copy`: the PostgreSQL database to copy into.
+    "DB_COPY_TARGET",
 ];
 /// The credential (systemd `LoadCredential=`, a Docker secret under `/run/secrets` with
 /// `CREDENTIALS_DIRECTORY` set) that holds the URL of Kalzit's own database, so its password is

@@ -91,8 +91,30 @@ that already holds a database or a key file keeps its key; the package never rep
 
 To use your own key, write it before the first start:
 `openssl rand -base64 32 | sudo systemd-creds encrypt --name=kalzit-secrets-key -
-/etc/credstore.encrypted/kalzit-secrets-key`. `kalzit secrets rotate` changes it later (the
-service stopped, the new key in `KALZIT_SECRETS_NEW_KEY`, then the credential file replaced).
+/etc/credstore.encrypted/kalzit-secrets-key`.
+
+Commands that need the key outside the service (`kalzit secrets rotate`, `kalzit backup restore`,
+`kalzit db copy`) do not get the credential with `sudo`; run them as the service user with it
+through `systemd-run` (systemd 254 or later; for older versions see
+[Backup and restore](backup.md#restore-from-a-kalzit-backup)). To change the key, stop the
+service, put the new key in a file only root can read, let `secrets rotate` re-encrypt with it,
+then encrypt it as the new credential:
+
+```sh
+sudo systemctl stop kalzit
+sudo sh -c 'umask 077; openssl rand -base64 32 > /run/kalzit-secrets-new-key'
+sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p UMask=0077 \
+  -p ImportCredential=kalzit-secrets-key -p ImportCredential=kalzit-database-url \
+  -p LoadCredential=kalzit-secrets-new-key:/run/kalzit-secrets-new-key \
+  /usr/bin/kalzit --config /etc/kalzit/kalzit.toml secrets rotate
+sudo systemd-creds encrypt --with-key=host --name=kalzit-secrets-key /run/kalzit-secrets-new-key \
+  /etc/credstore.encrypted/kalzit-secrets-key
+sudo rm /run/kalzit-secrets-new-key
+sudo systemctl start kalzit
+```
+
+Back up the new credential file before you start the service again: backups taken from now on
+need it.
 
 ### Updates
 
