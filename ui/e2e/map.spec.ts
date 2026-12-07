@@ -69,7 +69,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.goto(`/dashboards/${dashboardId}`);
       const cities = page.locator(".panel-card").filter({ hasText: "Revenue by region" });
       await expect(cities.getByTestId("map-outlines")).toBeVisible();
-      await expect(cities.locator(".map__dot")).toHaveCount(3);
+      await expect(cities.getByTestId("map-points")).toHaveAttribute("data-marks", "3");
       await expect(cities.getByText(t("map.status.rows", { shown: 3, total: 4 }))).toBeVisible();
       // The region without coordinates is named with its reason, nothing disappears silently.
       await cities.getByRole("button", { name: t("map.missing.strip", { count: 1 }) }).click();
@@ -116,7 +116,9 @@ test.describe("360 px wide", () => {
   test("the map and its corner fit without sticking out", async ({ page }) => {
     await signInOwner(page);
     await page.goto(`/dashboards/${dashboardId}`);
-    await expect(page.locator(".map__dot").first()).toBeVisible();
+    const points = page.getByTestId("map-points").first();
+    await expect(points).toBeVisible();
+    await expect(points).toHaveAttribute("data-marks", "3");
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width).toBeLessThanOrEqual(360);
     expect(await seriousViolations(page)).toEqual([]);

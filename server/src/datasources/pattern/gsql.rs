@@ -212,11 +212,13 @@ pub fn compile(
                 Direction::Both => t.clone(),
             })
             .collect();
+        // Several types go in parentheses: TigerGraph refuses an alias or a repeat on a bare
+        // disjunction (`-(A|B:e)-`, SEM-1701 on 4.2.5) and takes `-((A|B):e)-`.
+        let group =
+            if alternatives.len() > 1 { format!("({})", alternatives.join("|")) } else { alternatives.join("") };
         let edge = if e.max_hops == 1 {
-            format!("{}:{}", alternatives.join("|"), e.id)
+            format!("{group}:{}", e.id)
         } else {
-            let group =
-                if alternatives.len() > 1 { format!("({})", alternatives.join("|")) } else { alternatives.join("") };
             format!("{group}*{}..{}", e.min_hops, e.max_hops)
         };
         edges.push((e, edge));
@@ -503,8 +505,6 @@ impl Reader<'_> {
             min = number(&mut self.c)?;
             self.c.expect_sym("..")?;
             max = number(&mut self.c)?;
-        } else if grouped {
-            return Err(not_representable("a group of edge types without a length"));
         }
         let id = if self.c.eat_sym(":") {
             let a = self.c.name()?;
@@ -1033,10 +1033,10 @@ mod tests {
         assert!(c.text.contains("  kz_s0 = {ids};\n  kz_s1 = {ANY};\n"), "{}", c.text);
         assert!(
             c.text.contains(
-                "kz_m = SELECT a FROM kz_s0:a -(ARBEITET_BEI>|LEITET>:e)- Firma:b, kz_s1:c -((<A|<B)*2..4)- Firma:b\n    \
+                "kz_m = SELECT a FROM kz_s0:a -((ARBEITET_BEI>|LEITET>):e)- Firma:b, kz_s1:c -((<A|<B)*2..4)- Firma:b\n    \
                  WHERE a.alter >= kz_v0 AND (b.land IN laender OR b.aktiv == kz_v1) AND e.seit < kz_v2\n    \
                  LIMIT 7;\n  \
-                 kz_r = SELECT a FROM kz_m:a -(ARBEITET_BEI>|LEITET>:e)- Firma:b, kz_s1:c -((<A|<B)*2..4)- Firma:b\n    \
+                 kz_r = SELECT a FROM kz_m:a -((ARBEITET_BEI>|LEITET>):e)- Firma:b, kz_s1:c -((<A|<B)*2..4)- Firma:b\n    \
                  WHERE a.alter >= kz_v0 AND (b.land IN laender OR b.aktiv == kz_v1) AND e.seit < kz_v2\n    \
                  ACCUM @@kz_matches += kz_match(0, a, b, c, e);"
             ),

@@ -43,8 +43,9 @@ Die Seite zeigt außerdem die Anbieter mit dem Ziel ihrer Daten, die Nutzung je 
 
 ### Ein Anbieter je Funktion
 
-Mit mehreren Anbietern wählt **Welcher Anbieter wofür** einen für **Erklären und Entwerfen**, einen
-für **Zusammenfassen** und einen für **Fragen**; leer nimmt den Standard-Anbieter. Das gilt für jede
+Mit mehreren Anbietern wählt **Welcher Anbieter wofür** den **Anbieter für Erklären und
+Entwerfen**, den **Anbieter für Zusammenfassen** und den **Anbieter für Fragen (Chat mit
+Werkzeugen)**; leer nimmt den Standard-Anbieter. Das gilt für jede
 Organisation ohne eigenen Anbieter (der eigene Anbieter einer Organisation bedient alle Funktionen).
 Jeder Anbieter fragt einmal nach dem Hinweis, bei seinem ersten Aufruf.
 
@@ -63,7 +64,9 @@ nie ein Ziel.
 | KI-Tokens pro Organisation und Monat | 20.000.000 | danach wird KI dort bis zum Monatsende abgelehnt |
 | Zeilen an das Modell | 200 | Zeilen, Dokumente oder Knoten eines Ergebnisses; mehr werden mit einem Hinweis abgeschnitten |
 | Gleichzeitige KI-Aufrufe | 8 / 4 pro Organisation / 2 je Person | weitere Aufrufe werden abgelehnt, bis einer endet |
-| Zeitlimit eines KI-Aufrufs | 120 s | ein Aufruf, einschließlich Wiederholungen und der gestreamten Antwort |
+| Zeitlimit eines KI-Aufrufs (Sekunden) | 120 s | ein Aufruf, einschließlich Wiederholungen und der gestreamten Antwort |
+| Werkzeugaufrufe je Antwort | 10 | Werkzeugaufrufe einer Antwort in Fragen; danach antwortet der Assistent mit dem, was er hat |
+| Aufbewahrung von KI-Chats (Tage) | 30 | Tage nach der letzten Nachricht eines Chats; Organisationen können sie nur verkürzen |
 
 0 heißt bei den täglichen und monatlichen Grenzen: keine Grenze. Ist eine Grenze aufgebraucht,
 bleiben die KI-Knöpfe sichtbar, sind aber abgeschaltet und sagen warum.

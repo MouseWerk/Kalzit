@@ -56,7 +56,7 @@
   "handbook.stale.text": "This tab is older than the server. Reload, and the handbook matches the version again.",
   "handbook.stale.reload": "Reload",
   "handbook.off.title": "The handbook is turned off",
-  "handbook.off.text": "A server admin turned it off under Administration > Appearance.",
+  "handbook.off.text": "A server admin turned it off under Settings > Appearance and brand.",
   "handbook.search.label": "Search the handbook",
   "handbook.search.results": "Search results",
   "handbook.search.hits.one": "{count} hit",

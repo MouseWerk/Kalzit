@@ -34,8 +34,9 @@ screen**, **History** and **Info** (folder, version, last saved, tags, number of
 zone). It folds away and stays folded for you. On a phone the toolbar takes two rows and the More
 menu holds the column's actions.
 
-**More** holds Settings..., Kiosk mode, TV mode, History, Access..., Save as... and Delete...;
-what you see depends on your rights.
+**More** holds Settings, Kiosk mode, TV mode, History, Access…, Team and visibility, Save as…,
+Create report… (and the dashboard's reports once there are some) and Delete…; what you see
+depends on your rights.
 
 A panel's actions sit in a menu button in its title bar and appear when you point at the panel or
 reach it with the keyboard: its links, view alone, **Annotate**, **Inspect**, export, **Save
@@ -197,19 +198,20 @@ variables), and what is unused, in a cycle, or used but not defined. An unused v
 removed there, a missing one created.
 
 Options: a **Label**, **Allow several values**, **Allow typed values** (the bar then takes a value
-outside the list), and a **Value when the dashboard opens**. Fixed values and values from a query
-can **Offer “All”**: it stands first in the list and the dashboard opens with it unless you untick
-**Open with “All”**. “All” sends every value as a list, so write `IN ($region)` in SQL and
-`=~"$region"` in PromQL; with a **Custom value for “All”** (such as `.*` or `%`) exactly that one
-value goes to the source instead, also as a parameter. Above 1,000 values only the custom value
-works. Panels and links that use a variable from a query at “All” wait until its values are
-there, and show the error of its query when it fails. Share links and reports keep
-“All” as it is and read the values each time they run. Choices in the filter bar keep a minimum width, so a shorter value does not move the
-variables after it. The
-arrow buttons under a variable move it up or down (the filter bar shows them in this order), and
-**Duplicate** adds a copy right below it under a free name. Names
-use letters, digits and underscores. Queries use a variable as `$name` (MongoDB pipelines write
-`"${name}"`); it reaches the database as a parameter, never as text in the query. The
+outside the list), and a **Value when the dashboard opens**. **In the variable bar** shows **Label
+and value**, **Value only**, or hides the variable (**Hidden (the value still applies)**). Fixed
+values and values from a query can **Offer “All”**: it stands first in the list and the dashboard
+opens with it unless you untick **Open with “All”**. “All” sends every value as a list, so write
+`IN ($region)` in SQL and `=~"$region"` in PromQL; with a **Custom value for “All”** (such as `.*`
+or `%`) exactly that one value goes to the source instead, also as a parameter. Above 1,000 values
+only the custom value works. Panels and links that use a variable from a query at “All” wait until
+its values are there, and show the error of its query when it fails. Share links and reports keep
+“All” as it is and read the values each time they run. Choices in the filter bar keep a minimum
+width, so a shorter value does not move the variables after it. The arrow buttons under a variable
+move it up or down (the filter bar shows them in this order), and **Duplicate** adds a copy right
+below it under a free name. Names use letters, digits and underscores. Queries use a variable as
+`$name` (MongoDB pipelines write `"${name}"`); it never changes the query's structure: SQL, Cypher
+and MongoDB get it as a parameter, PromQL, LogQL, InfluxQL and Lucene as escaped text. The
 variables appear as the filter bar in the toolbar. A multi-value variable is a list box where Ctrl
 or Shift with a click, or Space, picks more. Panels and rows can repeat per selected value.
 
@@ -254,7 +256,7 @@ Keyboard shortcuts (not in text fields): `t` then Left or Right moves the range,
 zooms out, `t` then `c` copies it and `t` then `v` pastes a range. They also work in the panel
 editor. On German keyboards the keys are the same.
 
-**Settings...** > **Time options** (needs edit rights): a time zone and first day of the week for
+**Settings** > **Time options** (needs edit rights): a time zone and first day of the week for
 everyone who opens the dashboard (or each viewer's own), the month the **fiscal year starts in**,
 a **now delay** that leaves out the newest, still incomplete data (such as `1m`), the **refresh
 intervals** to offer, and a **shared cursor** (off, crosshair, or crosshair and tooltip) that shows
@@ -331,7 +333,7 @@ of them. Rights follow the folder.
 
 ## Dashboard settings
 
-**Settings...** opens the dashboard's settings as a page with sections: **General** (title, tags,
+**Settings** opens the dashboard's settings as a page with sections: **General** (title, tags,
 default refresh, the **Folder**, and **Delete...**, which moves the dashboard to the trash after
 asking and is shown only to people who may delete it), **Variables**, **Annotations**, **Links**,
 **Time options**, **Access**, **Versions** (the history, with compare and restore) and **JSON**.
@@ -341,7 +343,7 @@ A new folder applies on **Save...**, together with the other changes.
 
 ## Versions and history
 
-Every save is a version. **More** > **History** (or the History tool), and **Settings...** >
+Every save is a version. **More** > **History** (or the History tool), and **Settings** >
 **Versions**, list them with date and message, **Compare** shows the changes from a version to the current one, and **Restore...** saves
 an older version again as the newest. The server keeps a limited number of versions and removes
 the oldest beyond it. Restoring checks the options of panels edited since; a version whose options
@@ -409,7 +411,11 @@ team-only content or a restricted folder through their admin rights, the audit l
 Within an organization, **More** > **Access...** gives users, teams or roles access to a dashboard
 beyond their role (**Can view**, **Can edit**, **Can manage**). It needs the `dashboards:share`
 permission or manage access. Folders work the same way and pass access to their dashboards and
-subfolders. Public links for people without an account are planned (M7).
+subfolders.
+
+**Share** opens the share dialog: **Link in the organization**, a **Public link** for people
+without an account, and a **Snapshot** of the panels' results. Public links and snapshots need the
+`dashboards:public` permission and the server switch; see [Sharing](sharing.md).
 
 Viewers run only the stored queries of a dashboard they may read; free queries need
 `datasources:query` (editor and up).

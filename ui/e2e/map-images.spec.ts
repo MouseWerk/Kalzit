@@ -212,7 +212,7 @@ test("the map panel lays the pictures under its points, all of them through Kalz
   for (const image of await images.all()) {
     expect(await image.getAttribute("href")).toMatch(/^\/api\/map\/tiles\/\d+\/\d+\/\d+$/);
   }
-  await expect(panel.locator(".map__dot")).toHaveCount(3);
+  await expect(panel.getByTestId("map-points")).toHaveAttribute("data-marks", "3");
   await expect(panel.getByText(ATTRIBUTION)).toBeVisible();
   await expect(panel.getByText(/map images on/)).toBeVisible();
   await expect.poll(() => tiles.hits.length).toBeGreaterThan(1);

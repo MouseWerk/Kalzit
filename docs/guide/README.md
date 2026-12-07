@@ -29,6 +29,7 @@ The whole guide is also available [in German](de/README.md).
 | [Query languages for beginners](query-languages.md) | What each source holds, small read-only example queries per language (SQL, PromQL, Flux and InfluxQL, LogQL, Lucene and Query DSL, MongoDB pipelines, Cypher, GSQL), files and HTTP JSON, and how the time range and variables apply |
 | [Saved analyses](saved-analyses.md) | Saving Explore queries, the list under Explore, linked dashboard panels, versions and conflicts |
 | [Graph patterns](graph-patterns.md) | The pattern builder for Neo4j, Memgraph and TigerGraph, variables and pasted values, search templates, the schema as a graph and the query plan |
+| [Graph explorations](graph-explorations.md) | Saving what you explored in a graph (Neo4j, Memgraph), opening it again, notes, snapshots and their difference, sharing |
 | [Calculated fields and statistics](calculated-fields.md) | Analysis steps, the expression language, statistics, graph steps, with examples |
 | [Export](export.md) | CSV, JSON and Excel files, and their limits |
 | [Alerting](alerting.md) | Rules (stored query, reduce step, condition), the states, contact points (mail, webhook, Slack, Teams), notification policies with grouping, times and escalation, silences, history, the permissions and what people without access to a source see |
@@ -59,10 +60,13 @@ The HTTP API behind every function is described in [docs/api](../api): [access](
 [data sources and queries](../api/datasources.md),
 [settings and dashboards](../api/settings-dashboards.md),
 [dashboard features](../api/dashboard-features.md), [saved analyses](../api/analyses.md),
-[Explore history](../api/explore-history.md), [live updates](../api/live.md),
-[shell](../api/shell.md), [usage](../api/usage.md), [sign-in providers](../api/sso.md),
-[SCIM](../api/scim.md), [mail](../api/mail.md), [updates](../api/updates.md),
-[plugins](../api/plugins.md), [AI](../api/ai.md), [sharing](../api/sharing.md) and [alerting](../api/alerting.md). Words used in the interface are explained in the
+[explorations](../api/explorations.md), [Explore history](../api/explore-history.md),
+[live updates](../api/live.md), [shell](../api/shell.md), [usage](../api/usage.md),
+[sign-in providers](../api/sso.md), [SCIM](../api/scim.md), [mail](../api/mail.md),
+[updates](../api/updates.md), [plugins](../api/plugins.md), [AI](../api/ai.md),
+[sharing](../api/sharing.md), [reports](../api/reports.md),
+[provisioning](../api/provisioning.md), [backups](../api/backups.md), [map](../api/map.md) and
+[alerting](../api/alerting.md). Words used in the interface are explained in the
 [glossary](../glossary.md); how to install and run a server is in
 [Installation](installation.md), [Linux without a package](linux-binary.md) and the
 [README](../../README.md#quick-start).
@@ -73,7 +77,8 @@ The **sidebar** on the left is the main navigation:
 
 - **Home** (Start): the start page with your organization in numbers, favorites and recently
   opened dashboards.
-- **Dashboards**, **Explore** and **Data sources**: working with data.
+- **Dashboards**, **Explore** (for viewers **Analyses**), **Alerting**, **Reports** and **Data
+  sources**: working with data ([Alerting](alerting.md), [Reports](reports.md)).
 - **Ask** (Fragen, Beta): questions about your data in plain words, while AI is on
   ([AI](ai.md#ask-fragen)).
 - **Organization** group: **Members**, **Settings** and **Administration** (Verwaltung). Each
@@ -83,8 +88,9 @@ The **sidebar** on the left is the main navigation:
   settings, members and teams, and to switch organization (server admins see all organizations).
 
 The **bar on top** shows where you are (breadcrumbs), the search, a **New** menu (dashboard,
-folder, import, data source) and **Help** (keyboard shortcuts and documentation). On a phone the
-search, New and Help are icon buttons.
+folder, import, data source) and **Help** (**Handbook**, **Keyboard shortcuts** and **Kalzit on
+GitHub**; with the handbook turned off only the shortcuts). On a phone the search, New and Help
+are icon buttons.
 
 Faster ways:
 
@@ -94,28 +100,10 @@ Faster ways:
 | `/` | Search (outside text fields) |
 | `?` | All keyboard shortcuts of the current area |
 | Ctrl+B | Collapse or expand the sidebar |
+| Ctrl+Shift+B | Hide the sidebar completely, or show it again |
+| F6, Shift+F6 | Move to the next or previous region of the page |
 | Esc | Close a menu, dialog or the palette |
 
-Your language (English or German), theme (system, light, dark, high contrast), time zone, start
-dashboard and first day of the week are set on your account page (see
-[Administration](administration.md#your-account)).
-
-## Writing the guide
-
-Pages are plain Markdown that reads well on GitHub and in Kalzit. Boxes for a note, a tip or a
-warning use GitHub's alert syntax, a blockquote whose first line names the kind:
-
-```markdown
-> [!NOTE]
-> Something the reader should know.
-
-> [!TIP]
-> A shortcut or a better way.
-
-> [!WARNING]
-> Something that can lose data or break a setup.
-```
-
-Use `NOTE`, `TIP` and `WARNING` only, in capitals, one box per paragraph of advice, never for
-ordinary text. A plain blockquote is for quotes. Every page has its German twin in `de/` with the
-same file name, and the first line of both links to the other language.
+Your language (English or German), theme (system, light, dark, high contrast, with a light and a
+dark variant), time zone, start dashboard, first day of the week and tips are set on your account
+page (see [Administration](administration.md#your-account)).

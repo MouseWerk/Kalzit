@@ -20,7 +20,7 @@ step is written. In the schema list, **Show rows**, **Count** and **Show structu
 table, collection or label do the same for that entry. **Cheat sheet** (Shift+F1, or Ctrl+/ / Cmd+/ outside the editor)
 lists the common clauses, macros and variables of the current language, and a failed query comes
 with a hint on what to change. Small tips appear once and can be dismissed; turn them off under
-**Account** > **Preferences** > **Show tips**. Examples per source kind:
+**Account** > **Preferences** > **Tips** > **Do not show tips**. Examples per source kind:
 [Query languages for beginners](query-languages.md).
 
 ![Explore with an empty editor: Start here with what the source holds, the table sales picked, the starters with one query shown, and the schema list on the right](../screenshots/explore-start-dark.png)
@@ -33,6 +33,10 @@ with a hint on what to change. Small tips appear once and can be dismissed; turn
 3. Press **Run query**. The **Result** tab shows the visualization; **Inspect** shows the result's
    size, the executed query and notes from the server. Beside the tabs stands how much came back
    and how long it took ("312 documents · 18 ms").
+   For a graph source (Neo4j, Memgraph, TigerGraph) **Schema** shows the schema as a graph and
+   **Plan** the query plan, and a drawn pattern can stand instead of query text
+   ([Graph patterns](graph-patterns.md)). With AI turned on,
+   Explore can explain and draft queries ([AI](ai.md)).
 4. Pick another **Visualization** if you like; types that do not fit the result come last.
 
 Documents get three tabs of their own: **Documents** (the tree), **Schema** (their fields and
@@ -45,8 +49,9 @@ for people in your organization; opening it runs the query, so they need the rig
 data source, as for any query in Explore.
 
 A query the server would refuse says why before you run it. The time range is the one you set
-for Explore; macros below pick it up. Variables and macros reach the database as parameters,
-never as text in the query. Writing queries are always refused, see
+for Explore; macros below pick it up. Variables and macros never change a query's structure: SQL,
+Cypher and MongoDB get them as parameters, PromQL, LogQL, InfluxQL and Lucene as escaped text.
+Writing queries are always refused, see
 [Data sources](data-sources.md#read-only).
 
 ## Live
@@ -64,13 +69,22 @@ it. Pages loaded with **Load more** are dropped when a new result arrives. API:
 | Kind | Query | Result shape |
 |---|---|---|
 | PostgreSQL, MySQL and MariaDB, SQL Server, SQLite | One `SELECT` or `WITH` statement | `frame` |
+| ClickHouse, Oracle, BigQuery, Snowflake, Databricks SQL | One `SELECT` or `WITH` statement in the source's dialect | `frame` |
 | Prometheus | PromQL; optional **Instant query** and **Minimum step** | `frame` |
+| Loki | LogQL; optional **Instant query** for metric queries | `documents` (log lines), `frame` (metric queries) |
+| InfluxDB | Flux, InfluxQL or SQL (3.x) | `frame` |
+| Graphite | One target | `frame` |
+| Redis | One reading command | `frame` or `documents` |
+| Tempo, Jaeger | Search fields or TraceQL (Tempo), or a trace id | `frame` (search), `trace` (one trace) |
 | Elasticsearch, OpenSearch | **Lucene** query string or **Query DSL** (JSON); index or pattern, number of hits, time field | `documents` (hits), `frame` (aggregations) |
 | MongoDB | **Aggregation pipeline** (stages) or **Find** (filter, projection, sort, limit, skip) on a collection | `documents` |
 | CSV, JSON, NDJSON files | No query of its own; the data source names the file and how it is read | `frame` (CSV), `documents` (JSON, NDJSON) |
 | HTTP JSON | A **Path** below the source's URL, **Query parameters**, and the **Path to the documents** | `documents` |
 | Neo4j, Memgraph | Cypher (reading only) | `graph` |
 | TigerGraph | **Write GSQL** (`INTERPRET QUERY ...`) or **Run an installed query** | `graph` |
+| ArangoDB | AQL | `documents` or `graph` |
+| Gremlin | A traversal | `graph` or `documents` |
+| Couchbase | SQL++ | `documents` |
 
 ### Macros
 
@@ -90,7 +104,8 @@ Macros take the time range of the dashboard or of Explore:
 - **MongoDB**: in a `$match` or filter, `{"$__timeFilter": "ts"}` keeps the time range and
   `"${name}"` stands for a variable.
 
-The editor lists the macros of the current kind next to the query.
+The editor lists the macros of the current kind next to the query. Every other language and its
+macros: [Query languages for beginners](query-languages.md).
 
 ### Search sources
 
@@ -183,6 +198,10 @@ to use the path panel. In explorer mode a click loads a node's neighbours. An ex
 dashboard panel opens here as a Cypher query with **Open as a query in Explore**; it opens unrun,
 so you can read it before you press **Run query**.
 
+On Neo4j and Memgraph sources the **Exploration** menu keeps what you explored under a name: the
+query, the explorer's steps and the view, with notes, snapshots and sharing. See
+[Graph explorations](graph-explorations.md).
+
 ![A network of customers, orders and products from Neo4j](../screenshots/graph-network-dark.png)
 
 ## Steps
@@ -203,7 +222,8 @@ When the query answers a graph, "Add step" offers graph steps first: "Count per 
 the same products), "Top N by degree", "Degree" (the degree as a node property) and
 "Filter subgraph" (these three stay a graph) and "Turn into a table" (nodes or edges with the
 properties you pick as rows). Each step shows the shape it reads and makes ("Graph → Table") and
-where it runs: "Runs in Neo4j (Cypher)" for the first graph step of a Neo4j or Memgraph query,
+where it runs: "Runs in Neo4j (Cypher)" (or Memgraph) for the first graph step of a Neo4j or
+Memgraph query,
 which then counts over the whole result, not only the nodes drawn; "Runs on the server" for the
 others. "Shapes of the steps" under the list follows the result from step to step. Table steps
 such as "Group" become available once a step made a table. The drawing keeps showing the query's

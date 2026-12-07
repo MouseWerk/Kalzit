@@ -1,3 +1,5 @@
+English | [Deutsch](de/arangodb.md)
+
 # ArangoDB
 
 Kalzit reads ArangoDB 3.11 and later over its HTTP API. Queries are written in AQL. A result with
@@ -6,7 +8,7 @@ ArangoDB stores them. Nothing is turned into a table unless you add a step that 
 
 ## Connecting
 
-Add a data source of the kind **ArangoDB** under **Administration > Data sources**.
+Add a data source of the kind **ArangoDB** under **Data sources** > **Add data source**.
 
 | Setting | Meaning |
 |---|---|

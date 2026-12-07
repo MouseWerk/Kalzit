@@ -260,8 +260,8 @@ trusted_proxies = ["10.0.0.5/32"]    # the proxy's address
 
 `base_path` starts with `/`, has one or more segments of letters, digits, `-`, `_`, `.` and `~`,
 and no trailing slash (`/kalzit/` is read as `/kalzit`; empty or `/` is the root). Like every
-network setting it is read at start: **restart Kalzit after changing it**. Settings > Network
-shows it read-only with its source.
+network setting it is read at start: **restart Kalzit after changing it**. Settings > Network,
+HTTPS and proxy shows it read-only with its source.
 
 With a sub-path:
 
@@ -309,6 +309,7 @@ location /kalzit/ {
     proxy_set_header Upgrade $http_upgrade;    # live updates (WebSocket)
     proxy_set_header Connection "upgrade";
     proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Host $host;
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_read_timeout 3600s;                  # long-lived live connections

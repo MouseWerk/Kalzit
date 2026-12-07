@@ -96,6 +96,7 @@ export function Dialog({
   const keep = () =>
     showToast({
       message: t("common.dialog.backKept", { keys: shortcutText("layer.close", language) }),
+      tone: "info",
     });
 
   useEscapeLayer(open, () => (backGuard && escapeKeepsInput && typed.has() ? keep() : onClose()));

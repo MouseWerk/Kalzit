@@ -6,7 +6,7 @@ the timing lines its `beforeAll` writes (`preload: <what> in <ms> ms`), in gate 
 
 | Id | Severity | Status |
 |---|---|---|
-| VCI-1 | major | not fixed, moves to 0.8.5 (polish) |
+| VCI-1 | major | not fixed, moves to 0.8.6 (polish) |
 
 ## VCI-1 The first import of the network panel's code takes seconds in a fresh CI worker
 
@@ -43,4 +43,4 @@ the timing lines its `beforeAll` writes (`preload: <what> in <ms> ms`), in gate 
     and the sources), so only changed modules are transformed cold;
   - pre-bundle Sigma and graphology for the tests (`deps.optimizer.web.include`), so they are one
     module each instead of many.
-- **Status:** not fixed; target 0.8.5 (polish release).
+- **Status:** not fixed; target 0.8.6 (polish release).

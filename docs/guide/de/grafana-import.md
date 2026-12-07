@@ -24,16 +24,16 @@ Alerts, Benutzer, Datenquellen und anderer Inhalt aus Grafana werden nicht impor
   Statusverlauf, Text, Node Graph (als Netzwerk-Panel), Geomap (als Karte), Logs (als
   Dokumente-Panel) und Traces (als Trace-Panel). Ein Panel, von dessen Abfragen keine umgewandelt
   werden konnte, wird ausgelassen; eins, das einen Teil seiner Abfragen verloren hat, ist
-  angenähert. Ein ausgelassenes Panel hinterlässt an seinem Platz ein Text-Panel, das es nennt und
-  auf den Bericht verweist, damit die Lücken im Layout sichtbar bleiben.
-- **Bibliotheks-Panels**: Ein Export mit „Export for sharing externally“ bringt sie mit
+  angenähert. Die alten Graph- und Singlestat-Panels bringen Einheit, Grenzen, Nachkommastellen,
+  Legende, Schwellenwerte und Wertzuordnungen mit; Optionen, die die neuen Panels nicht haben,
+  stehen im Bericht. HTML-Text-Panels werden zu Markdown (Überschriften, Hervorhebung, Code,
+  Listen, Links, Zeilenumbrüche); Skripte, Stile und andere Tags fallen weg und stehen im Bericht.
+  Ein ausgelassenes Panel hinterlässt an seinem Platz ein Text-Panel, das es nennt und auf den
+  Bericht verweist, damit die Lücken im Layout sichtbar bleiben.
+- **Bibliothekspanels**: Ein Export mit „Export for sharing externally“ bringt sie mit
   (`__elements`); sie werden normale Panels des Dashboards, und der Bericht sagt es. Ein
-  Bibliotheks-Panel, auf das die Datei nur verweist, wird ausgelassen und hinterlässt ein
-  Text-Panel. Die alten Graph- und Singlestat-Panels bringen Einheit, Grenzen,
-  Nachkommastellen, Legende, Schwellenwerte und Wertzuordnungen mit; Optionen, die die neuen
-  Panels nicht haben, stehen im Bericht. HTML-Text-Panels werden zu Markdown (Überschriften,
-  Hervorhebung, Code, Listen, Links, Zeilenumbrüche); Skripte, Stile und andere Tags fallen weg
-  und stehen im Bericht. Kopien, die eine Wiederholung in der Datei gespeichert hat, fallen weg: Kalzit
+  Bibliothekspanel, auf das die Datei nur verweist, wird ausgelassen und hinterlässt ein
+  Text-Panel. Kopien, die eine Wiederholung in der Datei gespeichert hat, fallen weg: Kalzit
   wiederholt das Panel selbst.
 - **Geomap**: Marker-Ebenen werden Punkt-Ebenen mit ihrem Ort (Koordinaten, Geohash oder
   Nachschlagen eines Ländercodes), Größenfeld, Größen und Abfrage; die Grundkarte wird zu den
@@ -75,14 +75,22 @@ Alerts, Benutzer, Datenquellen und anderer Inhalt aus Grafana werden nicht impor
   Abfrage-Variablen dem regulären Ausdruck, der Sortierung (natürliche Sortierung wird zur
   Sortierung nach Namen) und wann die Werte neu gelesen werden. Ein regulärer Ausdruck, den Kalzit
   nicht ausführen kann (Lookaround, Rückverweise), fällt weg und wird gemeldet. Auf
-  Prometheus-Quellen werden Grafanas Hilfsfunktionen (`label_values(...)` und andere) zu den
-  Hilfsformen von Kalzit. **Datenquellen-Variablen** behalten ihre Art von Quelle; Panels auf
-  `${ds}` folgen der Variable, daher braucht nur die Quelle, mit der sie beginnt, eine Zuordnung.
-  **Ad-hoc-Variablen** behalten ihre Quelle, wenn sie filtern kann, und die Filter, deren
-  Vergleich die Quelle kennt. Ein gespeicherter Wert, der nicht zu den Werten einer Variable
-  gehört, wird durch ihren ersten Wert ersetzt, und der Bericht sagt es. Ausgeblendete Variablen
-  (Grafanas `hide`) bleiben ausgeblendet: nur der Name oder die ganze Variable, deren Wert
-  weiter gilt.
+  Prometheus-Quellen werden Grafanas Hilfsfunktionen `label_values(...)`, `label_names(...)`,
+  `metrics(...)` und `query_result(...)` zu den Hilfsformen von Kalzit (eine, die sich nicht
+  lesen lässt, wird ausgelassen und gemeldet); auf anderen Quellen werden sie ausgelassen.
+  **Datenquellen-Variablen** behalten ihre Art von Quelle und ihren regulären Ausdruck, mit einer
+  zugeordneten Quelle dieser Art als Standard (die aktuelle Wahl, wenn sie zugeordnet ist); Panels
+  auf `${ds}` folgen der Variable, daher braucht nur die Quelle, mit der sie beginnt, eine
+  Zuordnung. Ein gespeicherter Wert, der nicht zu den Werten einer Variable gehört, wird durch
+  ihren ersten Wert ersetzt, und der Bericht sagt es. Ausgeblendete Variablen (Grafanas `hide`)
+  bleiben ausgeblendet: nur der Name oder die ganze Variable, deren Wert weiter gilt.
+  **Ad-hoc-Variablen** behalten ihre Quelle, wenn sie Filter anwenden kann, und die Filter, deren
+  Vergleich die Quelle anwendet: `=`, `!=`, `=~` und `!~` bei Prometheus und Loki, dazu `<` und
+  `>` bei Elasticsearch, `=`, `!=`, `<` und `>` bei SQL-Quellen. Ein Dashboard hat höchstens 20
+  Filter über alle seine Ad-hoc-Variablen; weggelassene Filter zählt der Bericht. Eine eigene
+  Variable mit genau zwei Werten wie `true, false`, `on, off`, `yes, no` oder `1, 0`, ohne
+  Mehrfachauswahl, „Alle“ oder getippte Werte, wird zu einem **Schalter**, und der Bericht sagt
+  es.
 - **Zeilen** mit Titel, eingeklapptem Zustand und Wiederholung, **Wiederholungen** von Panels,
   **Annotations-Abfragen** (nicht Grafanas eingebaute), **Links**, **Tags** und die
   **Zeiteinstellungen**: Zeitraum, Aktualisierung, Zeitzone, Wochenbeginn, Geschäftsjahr,
@@ -109,12 +117,12 @@ Alerts, Benutzer, Datenquellen und anderer Inhalt aus Grafana werden nicht impor
 | --- | --- |
 | Einheiten (`currencyEUR`, `percent`, `percentunit`, `ms`, `s`, `bytes`, `decbytes`, `bps`, `binBps`, `short`, `none`, `reqps`, ...) | Dieselbe Einheit aus dem Katalog (Euro, Prozent, Bytes, ...). Die Datumsformate ISO und US werden zu Datum und Uhrzeit von Kalzit in Ortszeit und als nächstliegende Einheit gemeldet. Einheiten ohne eine solche, auch solche, die in anderen Stufen skalieren (`kbytes`, `Bps` als SI-Bytes pro Sekunde, `bits` und `binbps` als binäre Bits, `pps`, `rpm` als Lesevorgänge pro Minute, andere Währungen, `prefix:`), werden zum **eigenen Suffix** mit ihrem Zeichen und gemeldet; eine unbekannte Kennung fällt weg und wird gemeldet. |
 | Nachkommastellen, Minimum und Maximum, Anzeigename, Text für „kein Wert“ | Übernommen. |
-| Schwellwerte | Farben werden zum nächsten Ton (Grün, Gelb und Orange, Rot, Blau, Lila) oder bleiben eine freie Farbe; `transparent` wird neutral und wird gemeldet. |
+| Schwellenwerte | Farben werden zum nächsten Ton (Grün, Gelb und Orange, Rot, Blau, Lila) oder bleiben eine freie Farbe; `transparent` wird neutral und wird gemeldet. |
 | Wertzuordnungen: Wert, Bereich, Regex | Mit Text und Ton übernommen, auf jedem Panel mit Wertzuordnungen (Stat, Gauge, Balken-Gauge, Balkendiagramm, Tortendiagramm, Tabelle, Zeitreihe, Zustands-Zeitleiste, Statusverlauf). Besondere Treffer (null, NaN, true, false, leer) werden gemeldet. |
-| Feld-Überschreibungen nach Name, nach einer Liste von Namen, nach regulärem Ausdruck | Überschreibungen **Mit dem Namen** oder **Passend zu einem regulären Ausdruck**, mit Farbe, Einheit, Minimum und Maximum, Nachkommastellen, Anzeigename, Wertzuordnungen, Schwellwerten, Linienbreite und den anderen Optionen des Diagrammstils, Zellanzeige, Spaltenbreite und dem ersten Datenlink. Andere Auswahlarten (nach Typ, nach Abfrage, nach Wert) und andere Eigenschaften werden gemeldet. |
+| Feld-Überschreibungen nach Name, nach einer Liste von Namen, nach regulärem Ausdruck | Überschreibungen **Mit dem Namen** oder **Passend zu einem regulären Ausdruck**, mit Farbe, Einheit, Minimum und Maximum, Nachkommastellen, Anzeigename, Wertzuordnungen, Schwellenwerten, Linienbreite und den anderen Optionen des Diagrammstils, Zellanzeige, Spaltenbreite und dem ersten Datenlink. Andere Auswahlarten (nach Typ, nach Abfrage, nach Wert) und andere Eigenschaften werden gemeldet. |
 | `legendFormat` von Prometheus und Loki | Die Vorlage **Namen der Reihen** der Zeitreihe (`{{label}}` und Text). Abfragen mit verschiedenen Formaten teilen sich das erste; andere Panel-Arten melden es. |
-| Zeitreihe: Zeichenstil, Linieninterpolation, Linienbreite, Deckkraft der Füllung, Stapeln (normal, Prozent), Punkte, Linienstil, Lücken, Balkenausrichtung, Anzeige der Schwellwerte (`line`, `area`, `line+area`; gestrichelt wird durchgezogen) | Die gleichnamigen Optionen des Diagrammstils. Ausgeblendete Reihen und Transformationen von Reihen werden gemeldet. |
-| Farbschemata | Bei Zeitreihen: Palette, feste Farbe, Schwellwerte, `shades` (eine Farbe) und die stufenlosen Schemata (Grün-Gelb-Rot, Blautöne; andere werden zum nächstliegenden und gemeldet). Bei Balkendiagrammen werden die Grün-nach-Rot-Schemata zu Schwellenfarben; andere Schemata werden gemeldet. |
+| Zeitreihe: Zeichenstil, Linieninterpolation, Linienbreite, Deckkraft der Füllung, Stapeln (normal, Prozent), Punkte, Linienstil, Lücken, Balkenausrichtung, Anzeige der Schwellenwerte (`line`, `area`, `line+area`; gestrichelt wird durchgezogen) | Die gleichnamigen Optionen des Diagrammstils. Ausgeblendete Reihen und Transformationen von Reihen werden gemeldet. |
+| Farbschemata | Bei Zeitreihen: Palette, feste Farbe, Schwellenwerte, `shades` (eine Farbe) und die stufenlosen Schemata (Grün-Gelb-Rot, Blautöne; andere werden zum nächstliegenden und gemeldet). Bei Balkendiagrammen werden die Grün-nach-Rot-Schemata zu Schwellenfarben; andere Schemata werden gemeldet. |
 | Legenden (Art, Platz, Breite, Werte) und Tooltips (Art) | Übernommen bei Zeitreihe, XY-Diagramm, Trend, Balkendiagramm, Tortendiagramm, Histogramm, Zustands-Zeitleiste und Statusverlauf. Legendenwerte bei Zeitreihen und Balkendiagrammen: letzter, erster, Summe, Perzentile und die übrigen Rechnungen, die Kalzit kennt (Standardabweichung und Varianz über eine Stichprobe); die anderen werden gemeldet. Sortierung, ausgeblendete Nullen und Größe des Tooltips bei Zeitreihen; sonst wird seine Sortierung gemeldet. |
 | Werteachse (Platzierung, Beschriftung, Breite, Gitterlinien, Farbe, Achsenlinie, lineare, logarithmische oder Log-um-null-Skala, Null in der Mitte, weiche Grenzen) | Übernommen bei Zeitreihe, Balkendiagramm und Histogramm. Der lineare Bereich von „Log um null“ wird gemeldet: In Kalzit ist er fest. |
 | Stat, Gauge, Balken-Gauge, Tortendiagramm | Berechnung (letzter, Mittelwert, Minimum, Maximum, Summe; andere werden gemeldet), Farb-, Graph- und Textmodus, Schwellenmarken, LCD-Anzeige, Ausrichtung, Anzeige von Wert und Name, Tortenart und Legendenwerte. |
@@ -184,3 +192,8 @@ früheren Import, falls es einen gibt ([API](../../api/provisioning.md#grafana-i
 
 Um ein importiertes Dashboard als Code zu führen, exportiere es danach mit
 `kalzit provision export`.
+
+Kalzit behält die Grafana-`uid` des Dashboards, damit eine alte Grafana-Adresse weiter
+funktioniert: `/d/<uid>` und `/d/<uid>/<slug>` öffnen das importierte Dashboard (oder die Liste
+der Dashboards, wenn die uid unbekannt ist). `/datasources` und `/connections/datasources`
+führen zu den Datenquellen, `/explore` ist in beiden gleich.

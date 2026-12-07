@@ -1,3 +1,5 @@
+English | [Deutsch](de/gremlin.md)
+
 # Gremlin
 
 Kalzit reads graph databases that speak the Apache TinkerPop Gremlin Server protocol (3.7 and
@@ -7,7 +9,7 @@ CI checks it against Gremlin Server. Queries are Gremlin traversals. Vertices, e
 
 ## Connecting
 
-Add a data source of the kind **Gremlin** under **Administration > Data sources**.
+Add a data source of the kind **Gremlin** under **Data sources** > **Add data source**.
 
 | Setting | Meaning |
 |---|---|
@@ -69,5 +71,5 @@ the query language guide ([Gremlin](query-languages.md#gremlin)).
   algorithms that need a graph computer among them).
 - **Gremlin Server refused the traversal because it would change data**: the server's
   `ReadOnlyStrategy` found a mutating step.
-- **The WebSocket connection failed**: check the URL and its path (usually `/gremlin`), and for
+- **The WebSocket connection to Gremlin Server failed**: check the URL and its path (usually `/gremlin`), and for
   `wss://` the certificate.
