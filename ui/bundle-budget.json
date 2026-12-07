@@ -18,6 +18,7 @@
     "Raised with #487: the language catalogs to 195 kB (owner decision of 2026-12-04), one raise for all of 0.8.4: the German one reached 185.1 kB with the calm panel errors (#492) and the panel interplay (#487, its editor texts already deferred), and the open 0.8.4 work (rights rework, graph filters and time bar, Grafana import, shared UI building blocks) adds texts that show in the navigation, Verwaltung, the panel editor and Explore. Splitting the catalogs per area stays M8 work (Performance und Tempo).",
     "Raised with #493 (2026-12-04): the first page load to 291,000 bytes. The shared UI building blocks (Button, Field, Menu, Notice: 4.1 kB with their sheets, part of the sign-in page and the shell) took it from 279.6 to 283.0 kB, inside the old 290,000; main's #487 and #492 then added 0.5 kB to the start (the interplay parser, the calm error marker), the merges of main with #488 and #499 0.2 kB more and with #494 and #496 0.1 kB, 283.9 kB in all. No dead rule or unused import was left to remove in the start files.",
     "Raised with #503 (2026-12-05): the first page load to 292,000 bytes. #503 changes no file of the start, but its lazy provisioning chunks get new content hashes, and the hashed names every start chunk imports compress differently: 1 to 18 bytes more per file, 291,029 against main's 290,940. The 1 kB covers this noise for the next pull requests; a real growth of the start still needs its own raise.",
+    "total raised to 3.4 MB with #529 (2026-12-07): one raise for 0.8.6. The German pages of the operations handbook (#529, installation, updates, backups, HTTPS, high availability, winget, offline) load as handbook chunks of their own and took the whole bundle to 3,223.0 kB against 3,222.7 kB; the handbook audit (#528) and the 0.8.6 polish add more such pages and texts. The first page load, the language catalogs and every single chunk are unchanged. Making the whole bundle smaller stays M8 work (Performance und Tempo).",
     "Raise a limit only in the pull request that needs it, and say why there."
   ],
   "start": 292000,
@@ -29,5 +30,5 @@
     "elk-worker.min": 510000,
     "DashboardPage": 119000
   },
-  "total": 3300000
+  "total": 3400000
 }

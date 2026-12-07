@@ -35,8 +35,8 @@ data sources and other Grafana content are not imported.
 - **Geomap**: marker layers become point layers with their place (coordinates, geohash or a
   country code lookup), size field, sizes and query; the base map becomes the bundled outlines.
   Heatmap, route, GeoJSON and other layers, lookup lists other than countries and a fixed view
-  are named in the report, and so is a lookup by country, since Kalzit's map takes country codes
-  only.
+  are named in the report, and so is a lookup by country name, since Kalzit's map takes country
+  codes only.
 - **Queries** for Prometheus (PromQL), Loki (LogQL), PostgreSQL, MySQL, SQL Server, SQLite and
   ClickHouse (the SQL text; `$__timeFilter`, `$__timeFrom`, `$__timeTo` and `$__interval` work in
   Kalzit, other macros are reported), Elasticsearch and OpenSearch (the Lucene query; a date

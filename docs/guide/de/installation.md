@@ -32,9 +32,9 @@ Lade das Paket für deinen Prozessor von den
 
 ```sh
 # Debian, Ubuntu
-sudo apt install ./kalzit-0.5.0-linux-x64.deb
+sudo apt install ./kalzit-0.8.5-linux-x64.deb
 # Fedora, RHEL, Rocky, Alma
-sudo dnf install ./kalzit-0.5.0-linux-x64.rpm
+sudo dnf install ./kalzit-0.8.5-linux-x64.rpm
 sudo systemctl enable --now kalzit
 ```
 
@@ -46,10 +46,10 @@ Lesen braucht also root: `sudo cat /var/lib/kalzit/setup-token.txt` geht ebenso;
 [Erste Schritte](getting-started.md)).
 
 Um einen Download mit dem signierten Manifest abzugleichen, vergleiche seine SHA-256 mit dem
-Eintrag unter `installers` im Manifest (`sha256sum kalzit-0.5.0-linux-x64.deb`);
-`kalzit-sign verify --public-key <key> --manifest kalzit-0.5.0-manifest.json --signature
-kalzit-0.5.0-manifest.json.sig --installer kalzit-0.5.0-linux-x64.deb` prüft auch die Signatur
-des Manifests ([Updates](../../operations/updates.md)).
+Eintrag unter `installers` im Manifest (`sha256sum kalzit-0.8.5-linux-x64.deb`);
+`kalzit-sign verify --public-key <key> --manifest kalzit-0.8.5-manifest.json --signature
+kalzit-0.8.5-manifest.json.sig --installer kalzit-0.8.5-linux-x64.deb` prüft auch die Signatur
+des Manifests ([Updates](../../operations/de/updates.md)).
 
 ### Was das Paket installiert
 
@@ -98,6 +98,18 @@ Um deinen eigenen Schlüssel zu verwenden, schreibe ihn vor dem ersten Start:
 Dienst gestoppt, der neue Schlüssel in `KALZIT_SECRETS_NEW_KEY`, danach die Credential-Datei
 ersetzt).
 
+### Kalzits eigene Datenbank
+
+Kalzit legt seine Daten in SQLite ab (`kalzit.db` im Datenordner), außer `database.url` nennt eine
+PostgreSQL-Datenbank. Gib eine URL mit Passwort in einer Datei an, nicht in `kalzit.toml`: als
+systemd-Credential `kalzit-database-url` (`sudo systemd-creds encrypt --name=kalzit-database-url -
+/etc/credstore.encrypted/kalzit-database-url`, das die Unit importiert) oder in einer Datei, die
+`KALZIT_DATABASE_URL_FILE` nennt. Um eine bestehende Installation von SQLite auf PostgreSQL
+umzuziehen, stoppst du sie und führst `kalzit db copy --to postgres://user@host/datenbank` aus (nur
+in eine Richtung; siehe
+[Von SQLite zu PostgreSQL wechseln](../../operations/de/high-availability.md#von-sqlite-zu-postgresql-wechseln)).
+PostgreSQL kann Kalzit nicht für dich sichern: Verwende `pg_dump`.
+
 ### Updates
 
 Bei einer Installation aus einem Paket gehört `/usr/bin/kalzit` dem Paketmanager: **Verwaltung** >
@@ -106,12 +118,12 @@ weder die Weboberfläche noch `kalzit update apply` ersetzt das Programm. Lade d
 denselben Prozessor herunter und installiere es wie das erste:
 
 ```sh
-sudo apt install ./kalzit-0.5.1-linux-x64.deb   # or: sudo dnf install ./kalzit-0.5.1-linux-x64.rpm
+sudo apt install ./kalzit-<version>-linux-x64.deb   # or: sudo dnf install ./kalzit-<version>-linux-x64.rpm
 ```
 
 Das Paket startet einen laufenden Dienst neu; die neue Version migriert die Datenbank bei ihrem
 ersten Start. Sichere vorher `/var/lib/kalzit` (das Paket tut es nicht); zu Backups und PostgreSQL
-siehe die [Anleitung zu Updates](../../operations/updates.md).
+siehe die [Anleitung zu Updates](../../operations/de/updates.md).
 
 ### Entfernen
 
@@ -145,11 +157,11 @@ darin (und als `KALZIT_VERSION` für Compose).
 
 | Tag | Was es ist |
 |---|---|
-| `0.2.0` | Genau dieses Release |
-| `0.2` | Das neueste Release von 0.2 |
+| `0.8.5` | Genau dieses Release |
+| `0.8` | Das neueste Release von 0.8 |
 | `latest` | Das neueste stabile Release (Vorabversionen wie `0.3.0-rc.1` haben nur ihr eigenes Tag) |
 
-Lege für Server, auf die du dich verlässt, eine Version fest (`0.2.0` oder `0.2`), damit ein Update
+Lege für Server, auf die du dich verlässt, eine Version fest (`0.8.5` oder `0.8`), damit ein Update
 dann passiert, wenn du es entscheidest.
 
 ### Starten
@@ -158,7 +170,7 @@ dann passiert, wenn du es entscheidest.
 docker run -d --name kalzit --restart unless-stopped \
   -p 3000:3000 \
   -v kalzit-data:/var/lib/kalzit \
-  ghcr.io/mousewerk/kalzit:0.2
+  ghcr.io/mousewerk/kalzit:0.8.5
 ```
 
 Kalzit lauscht im Container auf Port 3000; veröffentliche ihn auf einem beliebigen Port des Hosts
@@ -219,7 +231,7 @@ docker run -d --name kalzit -p 3000:3000 \
   -v "$PWD/kalzit.toml:/etc/kalzit/kalzit.toml:ro" \
   -e KALZIT_SERVER_PUBLIC_URL=https://kalzit.example.com \
   -e KALZIT_LOG_FORMAT=json \
-  ghcr.io/mousewerk/kalzit:0.2
+  ghcr.io/mousewerk/kalzit:0.8.5
 ```
 
 Das Image setzt keine eigene Konfiguration: Es gelten die Standardwerte (`server.http_addr`
@@ -337,7 +349,7 @@ Version (mit Zugriff auf ghcr.io: `docker pull`; sonst lade das Archiv des neuen
 Container neu:
 
 ```sh
-docker pull ghcr.io/mousewerk/kalzit:0.2   # needs docker login ghcr.io
+docker pull ghcr.io/mousewerk/kalzit:0.8.5   # needs docker login ghcr.io
 docker rm -f kalzit
 docker run -d --name kalzit ...   # the same command as before
 ```
@@ -572,8 +584,8 @@ Installation (unten). Ein neues Release kann ein paar Tage brauchen, bis es in w
 Jede Einstellung ist eine MSI-Eigenschaft:
 
 ```powershell
-msiexec /i kalzit-0.5.0-windows-x64.msi /qn /l*v kalzit-install.log PORT=8080 FIREWALL=1
-msiexec /i kalzit-0.5.0-windows-x64.msi /qn HTTPS=certificate HTTPSPORT=443 `
+msiexec /i kalzit-0.8.5-windows-x64.msi /qn /l*v kalzit-install.log PORT=8080 FIREWALL=1
+msiexec /i kalzit-0.8.5-windows-x64.msi /qn HTTPS=certificate HTTPSPORT=443 `
   CERTFILE="C:\certs\kalzit.pem" KEYFILE="C:\certs\kalzit.key" DATADIR="D:\Kalzit"
 ```
 
@@ -662,7 +674,7 @@ ein `kalzit service install` mit `kalzit service uninstall`.
   [README](../../../README.md#configuration). Alle am Computer dürfen die Datei lesen, schreibe also
   keine Geheimnisse hinein: Gib eine PostgreSQL-URL mit Passwort in einer Datei an, die
   `KALZIT_DATABASE_URL_FILE` nennt und die nur Administratoren und der Dienst lesen dürfen. Kalzit
-  warnt in seinem Log und unter Einstellungen, Über Kalzit (für Server-Admins), wenn
+  warnt in seinem Log und unter **Einstellungen** > **Über Kalzit** (für Server-Admins), wenn
   `database.url` in der Datei ein Passwort enthält.
 - Der Schlüssel für gespeicherte Passwörter ist `secrets.key.dpapi` im Datenordner, den nur dieser
   Computer entschlüsseln kann: Sichere den Datenordner als Ganzes
@@ -684,7 +696,7 @@ ein `kalzit service install` mit `kalzit service uninstall`.
   seinem Risiko oben): Er stoppt den Dienst geordnet, sichert die Datenbank, legt die neue
   `kalzit.exe` an ihren Platz, und der Dienststeuerungs-Manager startet sie wieder. Meldet die neue
   Version sich nicht als gesund, kehrt Kalzit mit dem Backup zur vorherigen zurück
-  ([Anleitung zu Updates](../../operations/updates.md)). Einstellungen, Apps zeigt weiter die
+  ([Anleitung zu Updates](../../operations/de/updates.md)). Einstellungen, Apps zeigt weiter die
   Version, die das MSI-Paket installiert hat; die Seite Updates zeigt die, die läuft.
 
 ### Deinstallieren

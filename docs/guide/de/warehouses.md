@@ -24,7 +24,7 @@ Datenquellen sind nur lesbar. Kalzit lehnt auf dem Server alles außer einer
 `SELECT`-/`WITH`-Anweisung ab, bevor sie das Warehouse erreicht, und lehnt auch Funktionen ab, die
 Dateien, Stages oder Secrets lesen, andere Server abfragen, HTTP-Anfragen schicken oder KI-Modelle
 aufrufen (siehe die
-[API-Referenz](../../api/datasources.md#bigquery-snowflake-and-databricks-sql-sql)). Diese Prüfung
+[API-Referenz](../../api/datasources.md#bigquery-snowflake-and-databricks-sql-sql-)). Diese Prüfung
 ist die zweite Linie. **Die eigentliche Grenze ist ein Login, das nur lesen kann:**
 
 ### BigQuery
