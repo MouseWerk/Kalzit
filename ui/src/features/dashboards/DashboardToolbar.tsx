@@ -9,6 +9,7 @@ import { useHeightVar } from "../../shell/useHeightVar";
 import { type LiveChoice, RefreshControl } from "./RefreshControl";
 import { TimeControls } from "./TimeRangePicker";
 import type { TextRange } from "./timeRange";
+import { useToolbarFold } from "./toolbarFold";
 import "./toolbar.css";
 
 /** What the toolbar can start; the page decides what each does. */
@@ -141,6 +142,7 @@ export function DashboardToolbar({
   // The toolbar sticks under the top bar; the inspector's drawer sticks under both.
   const toolbarRef = useRef<HTMLDivElement>(null);
   useHeightVar(toolbarRef, "--dash-toolbar-height", "(min-width: 48rem)");
+  useToolbarFold(toolbarRef);
   const wide = useWideLayout();
   const tv = mode === "tv";
   const lockedId = useId();
