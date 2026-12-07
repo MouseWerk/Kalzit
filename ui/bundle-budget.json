@@ -18,9 +18,10 @@
     "Raised with #487: the language catalogs to 195 kB (owner decision of 2026-12-04), one raise for all of 0.8.4: the German one reached 185.1 kB with the calm panel errors (#492) and the panel interplay (#487, its editor texts already deferred), and the open 0.8.4 work (rights rework, graph filters and time bar, Grafana import, shared UI building blocks) adds texts that show in the navigation, Verwaltung, the panel editor and Explore. Splitting the catalogs per area stays M8 work (Performance und Tempo).",
     "Raised with #493 (2026-12-04): the first page load to 291,000 bytes. The shared UI building blocks (Button, Field, Menu, Notice: 4.1 kB with their sheets, part of the sign-in page and the shell) took it from 279.6 to 283.0 kB, inside the old 290,000; main's #487 and #492 then added 0.5 kB to the start (the interplay parser, the calm error marker), the merges of main with #488 and #499 0.2 kB more and with #494 and #496 0.1 kB, 283.9 kB in all. No dead rule or unused import was left to remove in the start files.",
     "Raised with #503 (2026-12-05): the first page load to 292,000 bytes. #503 changes no file of the start, but its lazy provisioning chunks get new content hashes, and the hashed names every start chunk imports compress differently: 1 to 18 bytes more per file, 291,029 against main's 290,940. The 1 kB covers this noise for the next pull requests; a real growth of the start still needs its own raise.",
+    "Raised with #532 (2026-12-07): the first page load to 293,000 bytes. The toast overhaul (Toaster, its sheet, the toast queue and its tokens) is part of the shell, since any page may show a toast, and took the start from 284.3 to 292,069 bytes, 69 over the old 292,000; the 1 kB left covers it and the hash noise named with #503. A real growth of the start beyond that still needs its own raise.",
     "Raise a limit only in the pull request that needs it, and say why there."
   ],
-  "start": 292000,
+  "start": 293000,
   "language": 199680,
   "languages": ["en", "de"],
   "lazy": ["RangePopover"],
