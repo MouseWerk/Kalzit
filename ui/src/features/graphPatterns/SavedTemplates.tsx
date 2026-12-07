@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import type { PatternParameter } from "../../api/generated/shapes";
 import { Checkbox } from "../../components/Checkbox";
+import { LabelledSelect } from "../../components/ListToolbar";
 import { Select } from "../../components/Select";
 import { useI18n } from "../../i18n/i18n";
 import type { PanelModel, TemplateInput, VariableModel } from "../dashboards/model";
@@ -32,20 +33,16 @@ export function TemplateKindFilter({
   onChange: (kind: SavedKind) => void;
 }) {
   const { t } = useI18n();
-  const id = useId();
   return (
-    <div className="preference">
-      <label htmlFor={id}>{t("graphPatterns.saved.kind")}</label>
-      <Select
-        id={id}
-        value={kind}
-        onChange={(next) => onChange(next === "templates" || next === "explorations" ? next : "")}
-      >
-        <option value="">{t("graphPatterns.saved.kindAll")}</option>
-        <option value="templates">{t("graphPatterns.saved.kindTemplates")}</option>
-        <option value="explorations">{t("graphPatterns.saved.kindExplorations")}</option>
-      </Select>
-    </div>
+    <LabelledSelect
+      label={t("graphPatterns.saved.kind")}
+      value={kind}
+      onChange={(next) => onChange(next === "templates" || next === "explorations" ? next : "")}
+    >
+      <option value="">{t("graphPatterns.saved.kindAll")}</option>
+      <option value="templates">{t("graphPatterns.saved.kindTemplates")}</option>
+      <option value="explorations">{t("graphPatterns.saved.kindExplorations")}</option>
+    </LabelledSelect>
   );
 }
 

@@ -4,6 +4,7 @@ import { type KeyboardEvent, useEffect, useId, useState } from "react";
 import { asSteps } from "../../analysis/steps";
 import type { TimeRange } from "../../api/generated/shapes";
 import { FormAlert } from "../../components/FormAlert";
+import { SegmentedControl, type SegmentedOption } from "../../components/SegmentedControl";
 import { useI18n } from "../../i18n/i18n";
 import { PanelHostContext } from "../../panels/host";
 import type { PanelModel } from "../dashboards/model";
@@ -105,12 +106,12 @@ export function AnalysisPicker({ orgId, meId, team, range, onApply }: AnalysisPi
     }
   }
 
-  const scopes: { key: Scope; label: string }[] = [
-    { key: "all", label: t("analyses.picker.scopeAll") },
+  const scopes: SegmentedOption<Scope>[] = [
+    { value: "all", label: t("analyses.picker.scopeAll") },
     ...(team === undefined || team === null
       ? []
-      : [{ key: "team" as const, label: t("analyses.picker.scopeTeam") }]),
-    { key: "mine", label: t("analyses.picker.scopeMine") },
+      : [{ value: "team" as const, label: t("analyses.picker.scopeTeam") }]),
+    { value: "mine", label: t("analyses.picker.scopeMine") },
   ];
 
   return (
@@ -128,19 +129,13 @@ export function AnalysisPicker({ orgId, meId, team, range, onApply }: AnalysisPi
             value={text}
             onChange={(event) => setText(event.currentTarget.value)}
           />
-          {/* biome-ignore lint/a11y/useSemanticElements: a row of toggle buttons, not a form group */}
-          <div className="analysis-segmented" role="group" aria-label={t("analyses.picker.scope")}>
-            {scopes.map((entry) => (
-              <button
-                key={entry.key}
-                type="button"
-                className="analysis-segmented__item"
-                aria-pressed={scope === entry.key}
-                onClick={() => setScope(entry.key)}
-              >
-                {entry.label}
-              </button>
-            ))}
+          <div className="analysis-picker__scope">
+            <SegmentedControl
+              label={t("analyses.picker.scope")}
+              value={scope}
+              options={scopes}
+              onChange={setScope}
+            />
           </div>
         </div>
         {list.isError ? <FormAlert>{errorMessage(t, list.error)}</FormAlert> : null}

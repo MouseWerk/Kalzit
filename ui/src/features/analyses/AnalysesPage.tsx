@@ -16,10 +16,12 @@ import {
   useState,
 } from "react";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
+import { Button, buttonClass } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
+import { LabelledSelect, ListSearch, ListToolbar } from "../../components/ListToolbar";
 import { Page, PageActions } from "../../components/Page";
 import { STACK_ROLES } from "../../components/stackTable";
 import { ToolbarMenu, type ToolbarMenuEntry } from "../../components/ToolbarMenu";
@@ -61,7 +63,6 @@ import { placeLabel } from "./places";
 import { SaveAnalysisDialog } from "./SaveAnalysisDialog";
 import "../dashboards/dashboards.css";
 import "./analyses.css";
-import { Select } from "../../components/Select";
 import { withBase } from "../../lib/basePath";
 
 const listRoute = getRouteApi("/_app/explore/saved");
@@ -155,7 +156,6 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
     enabled: teams.settled,
   });
   const [query, setQuery] = useState(search.q ?? "");
-  const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const timer = window.setTimeout(() => {
       // An analysis opened within the pause leaves the list while it still shows (its page is
@@ -185,12 +185,12 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
         openLayerCount() === 0
       ) {
         event.preventDefault();
-        searchRef.current?.focus();
+        document.getElementById(searchId)?.focus();
       }
     }
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, []);
+  }, [searchId]);
 
   const allFolders = folders.data ?? [];
   const folder = allFolders.find((f) => f.id === search.folder);
@@ -219,7 +219,7 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
           )}
         </Link>
         {permissions.has("datasources:query") ? (
-          <Link to="/explore" search={{}} className="button button--secondary">
+          <Link to="/explore" search={{}} className={buttonClass({ variant: "primary" })}>
             <Icon name="explore" />
             {t("analyses.list.newInExplore")}
           </Link>
@@ -251,71 +251,59 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
               {where}
             </h2>
           </div>
-          <div className="analysis-filters">
-            <div className="field analysis-filters__search">
-              <label className="visually-hidden" htmlFor={searchId}>
-                {t("analyses.list.search")}
-              </label>
-              <input
-                ref={searchRef}
-                id={searchId}
-                type="search"
-                className="input"
-                placeholder={t("analyses.list.searchPlaceholder")}
-                value={query}
-                onChange={(event) => setQuery(event.currentTarget.value)}
-              />
-            </div>
-            <div className="preference">
-              <label htmlFor={`${searchId}-source`}>{t("analyses.list.source")}</label>
-              <Select
-                id={`${searchId}-source`}
-                value={search.source ?? ""}
-                onChange={(next) => {
-                  const value = next;
-                  void navigate({
-                    search: (prev) => ({ ...prev, source: value === "" ? undefined : value }),
-                    replace: true,
-                  });
-                }}
-              >
-                <option value="">{t("analyses.list.any")}</option>
-                {(sources.data ?? []).map((source) => (
-                  <option key={source.id} value={source.id}>
-                    {source.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="preference">
-              <label htmlFor={`${searchId}-owner`}>{t("analyses.list.owner")}</label>
-              <Select
-                id={`${searchId}-owner`}
-                value={
-                  search.mine === true
-                    ? "me"
-                    : search.ownerTeam === undefined
-                      ? ""
-                      : `team:${search.ownerTeam}`
-                }
-                onChange={(value) => {
-                  const mine = value === "me" ? true : undefined;
-                  const ownerTeam = value.startsWith("team:") ? value.slice(5) : undefined;
-                  void navigate({
-                    search: (prev) => ({ ...prev, mine, ownerTeam }),
-                    replace: true,
-                  });
-                }}
-              >
-                <option value="">{t("analyses.list.any")}</option>
-                <option value="me">{t("analyses.list.me")}</option>
-                {myTeams.map((team) => (
-                  <option key={team.id} value={`team:${team.id}`}>
-                    {t("analyses.list.teamOption", { team: team.name })}
-                  </option>
-                ))}
-              </Select>
-            </div>
+          <ListToolbar>
+            <ListSearch
+              id={searchId}
+              label={t("analyses.list.search")}
+              placeholder={t("analyses.list.searchPlaceholder")}
+              value={query}
+              onChange={setQuery}
+            />
+            <LabelledSelect
+              id={`${searchId}-source`}
+              label={t("analyses.list.source")}
+              value={search.source ?? ""}
+              onChange={(value) => {
+                void navigate({
+                  search: (prev) => ({ ...prev, source: value === "" ? undefined : value }),
+                  replace: true,
+                });
+              }}
+            >
+              <option value="">{t("analyses.list.any")}</option>
+              {(sources.data ?? []).map((source) => (
+                <option key={source.id} value={source.id}>
+                  {source.name}
+                </option>
+              ))}
+            </LabelledSelect>
+            <LabelledSelect
+              id={`${searchId}-owner`}
+              label={t("analyses.list.owner")}
+              value={
+                search.mine === true
+                  ? "me"
+                  : search.ownerTeam === undefined
+                    ? ""
+                    : `team:${search.ownerTeam}`
+              }
+              onChange={(value) => {
+                const mine = value === "me" ? true : undefined;
+                const ownerTeam = value.startsWith("team:") ? value.slice(5) : undefined;
+                void navigate({
+                  search: (prev) => ({ ...prev, mine, ownerTeam }),
+                  replace: true,
+                });
+              }}
+            >
+              <option value="">{t("analyses.list.any")}</option>
+              <option value="me">{t("analyses.list.me")}</option>
+              {myTeams.map((team) => (
+                <option key={team.id} value={`team:${team.id}`}>
+                  {t("analyses.list.teamOption", { team: team.name })}
+                </option>
+              ))}
+            </LabelledSelect>
             <LazyPiece
               source={KIND_FILTER}
               props={{
@@ -336,22 +324,20 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
                   }),
               }}
             />
-            <div className="preference analysis-filters__sort">
-              <label htmlFor={`${searchId}-sort`}>{t("analyses.list.sort")}</label>
-              <Select
-                id={`${searchId}-sort`}
-                value={search.sort ?? "updated"}
-                onChange={(next) => {
-                  const sort = next === "title" || next === "opened" ? next : undefined;
-                  void navigate({ search: (prev) => ({ ...prev, sort }), replace: true });
-                }}
-              >
-                <option value="updated">{t("analyses.list.sortUpdated")}</option>
-                <option value="title">{t("analyses.list.sortTitle")}</option>
-                <option value="opened">{t("analyses.list.sortOpened")}</option>
-              </Select>
-            </div>
-          </div>
+            <LabelledSelect
+              id={`${searchId}-sort`}
+              label={t("analyses.list.sort")}
+              value={search.sort ?? "updated"}
+              onChange={(next) => {
+                const sort = next === "title" || next === "opened" ? next : undefined;
+                void navigate({ search: (prev) => ({ ...prev, sort }), replace: true });
+              }}
+            >
+              <option value="updated">{t("analyses.list.sortUpdated")}</option>
+              <option value="title">{t("analyses.list.sortTitle")}</option>
+              <option value="opened">{t("analyses.list.sortOpened")}</option>
+            </LabelledSelect>
+          </ListToolbar>
           <AnalysisList
             orgId={orgId}
             meId={me.id}
@@ -644,27 +630,33 @@ export function AnalysisList({
       <>
         <EmptyState
           icon="explore"
-          title={t("analyses.empty.title", { place: where })}
+          title={
+            folderId === undefined
+              ? t("analyses.empty.titleAll")
+              : t("analyses.empty.title", { place: where })
+          }
+          action={
+            // The page header holds the primary "New query in Explore" (UIP-19).
+            permissions.has("datasources:query")
+              ? {
+                  label: t("analyses.empty.openExplore"),
+                  icon: "explore",
+                  look: "secondary",
+                  link: (look) => <Link to="/explore" search={{}} {...look} />,
+                }
+              : undefined
+          }
           actions={
-            <>
-              {permissions.has("datasources:query") ? (
-                <Link to="/explore" search={{}} className="button button--secondary">
-                  <Icon name="explore" />
-                  {t("analyses.empty.openExplore")}
-                </Link>
-              ) : null}
-              {target !== undefined &&
-              permissions.has("analyses:write") &&
-              target.access?.write !== false ? (
-                <button
-                  type="button"
-                  className="button button--secondary"
-                  onClick={() => setDialog({ kind: "moveHere", folder: target })}
-                >
-                  {t("analyses.empty.moveHere")}
-                </button>
-              ) : null}
-            </>
+            target !== undefined &&
+            permissions.has("analyses:write") &&
+            target.access?.write !== false ? (
+              <Button
+                variant="secondary"
+                onClick={() => setDialog({ kind: "moveHere", folder: target })}
+              >
+                {t("analyses.empty.moveHere")}
+              </Button>
+            ) : undefined
           }
         >
           {t("analyses.empty.text")}

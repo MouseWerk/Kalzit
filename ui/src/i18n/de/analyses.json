@@ -143,6 +143,7 @@
   "analyses.row.versions": "Versionen",
   "analyses.row.trash": "In den Papierkorb",
   "analyses.empty.title": "Noch keine Auswertungen in {place}",
+  "analyses.empty.titleAll": "Noch keine gespeicherten Auswertungen",
   "analyses.empty.text": "Öffne Explore, stelle eine Abfrage zusammen und speichere sie hier. Dein Team findet sie dann wieder und kann sie als Panel nutzen.",
   "analyses.empty.openExplore": "Explore öffnen",
   "analyses.empty.search": "Keine Treffer für „{q}“",

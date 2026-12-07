@@ -1,7 +1,7 @@
 {
   "analysis/AlgoStepForm.tsx": 1,
   "analysis/ExportDialog.tsx": 8,
-  "analysis/StepCatalog.tsx": 14,
+  "analysis/StepCatalog.tsx": 13,
   "analysis/stepFields.tsx": 10,
   "analysis/StepsEditor.tsx": 31,
   "analysis/TableStepForms.tsx": 22,
@@ -67,7 +67,7 @@
   "features/alerting/RuleRouting.tsx": 4,
   "features/alerting/RulesPage.tsx": 8,
   "features/alerting/SilencesPage.tsx": 20,
-  "features/analyses/AnalysesPage.tsx": 15,
+  "features/analyses/AnalysesPage.tsx": 10,
   "features/analyses/AnalysesTrashPage.tsx": 3,
   "features/analyses/AnalysisPicker.tsx": 5,
   "features/analyses/AnalysisVersionsPage.tsx": 4,
