@@ -1,3 +1,5 @@
+English | [Deutsch](de/high-availability.md)
+
 # Several Kalzit servers: operator guide
 
 Run two or more Kalzit servers behind a load balancer on one PostgreSQL database, so a server can
@@ -217,13 +219,29 @@ backend.
    unset PGPASSWORD
    ```
 
-   On Windows, in an elevated PowerShell 7:
+   On a deb or rpm install the secrets key is a systemd credential that only the service gets:
+   run the copy as the service user with it, as for a restore (docs/guide/backup.md, "Restore
+   from a Kalzit backup"), and hand it the password in a password file only that user can read (in bash):
+
+   ```sh
+   sudo install -m 0600 -o kalzit -g kalzit /dev/null /run/kalzit-pgpass
+   read -rsp 'PostgreSQL password: ' pw; echo
+   printf 'db.example:5432:kalzit:kalzit:%s\n' "$pw" | sudo tee /run/kalzit-pgpass > /dev/null; unset pw
+   sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p UMask=0077 \
+     -p ImportCredential=kalzit-secrets-key -p ImportCredential=kalzit-database-url \
+     -E PGPASSFILE=/run/kalzit-pgpass /usr/bin/kalzit --config /etc/kalzit/kalzit.toml \
+     db copy --to 'postgres://kalzit@db.example/kalzit'
+   sudo rm /run/kalzit-pgpass
+   ```
+
+   On Windows, in an elevated PowerShell 7 (the installer does not put `kalzit.exe` on the
+   `PATH`):
 
    ```powershell
    $env:PGPASSWORD = Read-Host -MaskInput 'PostgreSQL password'
    $env:KALZIT_DB_COPY_TARGET = 'postgres://kalzit@db.example/kalzit'
-   kalzit db copy --config "$env:ProgramData\Kalzit\kalzit.toml"
-   Remove-Item Env:PGPASSWORD
+   & "C:\Program Files\Kalzit\kalzit.exe" db copy --config "$env:ProgramData\Kalzit\kalzit.toml"
+   Remove-Item Env:PGPASSWORD, Env:KALZIT_DB_COPY_TARGET
    ```
 
    A password file works as well (`~/.pgpass`, on Windows `%APPDATA%\postgresql\pgpass.conf`).
@@ -248,6 +266,6 @@ credential ("What every server needs").
 | "another Kalzit server is already running on the SQLite database" | A second server on one SQLite file: stop it, or move to PostgreSQL |
 | Instances shows "No heartbeat" for a server | The process hangs or cannot reach the database; its lease passes after 15 s and another server leads |
 | "Changes arrive: By polling" | The notification connection is down or a pooler blocks `LISTEN`; changes still arrive within a second |
-| A plugin runs on one server only | The log line "the plugin's package is not on this server" names why; install the plugin again |
+| A plugin runs on one server only | The log line "the plugin's package is refused" on that server (and `plugins.package_refused` in the audit log) names why; install the plugin again |
 | Data sources fail on one server with "not loaded" keys | That server has another secrets key |
 | `kalzit db copy` says "the stored secrets are encrypted with keys ..." | Run it with the secrets key of the server that wrote the SQLite database |

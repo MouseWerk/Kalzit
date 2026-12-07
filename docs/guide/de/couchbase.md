@@ -1,3 +1,5 @@
+[English](../couchbase.md) | Deutsch
+
 # Couchbase
 
 Kalzit liest Couchbase Server 7.x über den Query-Dienst. Abfragen sind `SELECT`-Anweisungen in
@@ -5,7 +7,7 @@ SQL++ (N1QL), und jede Ergebniszeile bleibt ein **Dokument**, so wie Couchbase e
 
 ## Verbinden
 
-Lege unter **Verwaltung > Datenquellen** eine Datenquelle der Art **Couchbase** an.
+Lege unter **Datenquellen** > **Datenquelle hinzufügen** eine Datenquelle der Art **Couchbase** an.
 
 | Einstellung | Bedeutung |
 |---|---|

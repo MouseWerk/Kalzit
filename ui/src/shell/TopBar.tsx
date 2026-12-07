@@ -73,7 +73,7 @@ export function TopBar({ wide, rail, sidebarId, onToggleSidebar, crumbSlot, lead
   }
 
   // Help: the built-in handbook, the shortcuts and, as the one link outside, the repository. With
-  // the handbook turned off (Administration > Appearance) only the shortcuts stay (decision 8).
+  // the handbook turned off (Settings > Appearance and brand) only the shortcuts stay (decision 8).
   const help: ToolbarMenuEntry[] = [];
   if (handbook) {
     help.push({

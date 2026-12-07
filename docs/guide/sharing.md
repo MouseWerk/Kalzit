@@ -7,8 +7,13 @@ freezes its panels as they are now. API: [sharing](../api/sharing.md). To share 
 people of your organization, grant them access or copy its address; they sign in and need read
 rights as usual (see [Dashboards](dashboards.md)).
 
-The screens for this follow in a later release; until then the functions are available through
-the API.
+Graph explorations are shared the same way: **Exploration** > **Share…** copies a link in the
+organization, makes a public link with an expiry, or a snapshot for the organization or the
+public. A public link runs the exploration's stored steps with your rights on every visit and
+shows only what the exploration shows; source names, query text and error texts stay hidden, and
+notes come along without the authors' names when you include them. Visitors may view, pan and
+zoom the graph and read the properties shown, but not load more neighbours or save anything (see
+[Graph explorations](graph-explorations.md)).
 
 ## Turning it on
 
@@ -26,6 +31,23 @@ suspended; **Settings > My shares** lists your own.
 Creating public links and public snapshots needs the permission `dashboards:public`. Admins and
 owners have it; it can be added to custom roles.
 
+## The share dialog
+
+**Share** on a dashboard opens three tabs:
+
+- **Link in the organization** copies the address, if you like with the time range (**Relative**
+  or **Fixed**), the variables, or **Only this panel**. Whoever opens it signs in and sees the
+  dashboard with their own rights; the link gives nobody more rights.
+- **Public link** sets the **Largest time window**, what the link **Opens with**, the
+  **Variables, fixed** and the expiry, then **Create public link**. The address is shown only
+  then: Kalzit does not keep it readable, so if it gets lost, create a new link.
+- **Snapshot** takes a **Name**, **Who may see it** and the frozen time range, then
+  **Create snapshot**.
+
+While a dashboard has active public links, saving a change to it needs `dashboards:public` too,
+also for a library panel or saved analysis it uses; otherwise saving is refused and the message
+names the links. The links stay live.
+
 ## Public links
 
 A public link shows the dashboard with its current data. Whoever has the link sees the dashboard
@@ -39,7 +61,7 @@ names, annotations or links to other dashboards and pages.
   the permission, the right to read the dashboard or to query one of its data sources, or leave
   the organization, the link is **suspended**; it works again when that changes back, until it
   expires. It is also suspended while the dashboard is in the trash or public sharing is off.
-- Visitors of a link that does not work see only "not available", never why.
+- Visitors of a link that does not work see only "This link is not available.", never why.
 - **Revoke** ends a link for good. Revoked and expired links stay in the list for 30 days.
 - Each link counts its page loads. Nothing else about visitors is kept: no address, no browser.
 
@@ -53,7 +75,8 @@ data source again.
   Making one needs the right to share the dashboard (`dashboards:share`).
 - A **public** snapshot has a link like a public link, needs `dashboards:public` and stops in the
   same cases.
-- A snapshot may be at most as large as the server allows (default 10 MB) and always expires.
+- A snapshot may be at most as large as the server allows (default 10 MB) and always expires:
+  an internal one by default after 7 days, a public one after 30 days.
 - An organization keeps at most 500 snapshots taking 1 GB together (both set by the server
   administrators), and one person makes at most 10 snapshots a minute (per server, when Kalzit
   runs on several). Revoked snapshots do not count: revoking deletes what they stored at once.

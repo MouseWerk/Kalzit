@@ -40,8 +40,9 @@ The page also shows the providers with where their data goes, the usage per day 
 
 ### A provider per function
 
-With several providers, **Which provider for what** (Welcher Anbieter wofür) chooses one for
-**Explain and Draft**, one for **Summarize** and one for **Ask**; empty uses the default provider.
+With several providers, **Which provider for what** (Welcher Anbieter wofür) chooses the
+**Provider for explain and draft**, the **Provider for summaries** and the **Provider for Ask
+(chat with tools)**; empty uses the default provider.
 This applies to every organization without a provider of its own (an organization's own provider
 serves all functions). Each provider asks for the notice once, at its first call.
 
@@ -54,12 +55,14 @@ as data sources (private networks and localhost are allowed); Kalzit itself is n
 
 | Setting | Default | What |
 |---|---|---|
-| AI calls per user and day | 200 | all AI calls of one person in one organization (UTC days) |
-| AI tokens per user and day | 200,000 | input and answer together |
+| AI calls per person and day | 200 | all AI calls of one person in one organization (UTC days) |
+| AI tokens per person and day | 200,000 | input and answer together |
 | AI tokens per organization and month | 20,000,000 | then AI is refused there until the month ends |
 | Rows sent to the model | 200 | rows, documents or nodes of one result; more are cut with a note |
 | AI calls at once | 8 / 4 per organization / 2 per user | further calls are refused until one ends |
-| AI call time limit | 120 s | one call, including retries and the streamed answer |
+| AI call time limit (seconds) | 120 s | one call, including retries and the streamed answer |
+| Tool calls per answer | 10 | tool calls of one answer in Ask; then the assistant answers with what it has |
+| AI chat retention (days) | 30 | days after a chat's last message; organizations can only shorten it |
 
 0 means no limit for the daily and monthly ones. When a limit is used up, the AI buttons stay
 visible but are disabled, and say why.

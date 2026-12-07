@@ -72,7 +72,7 @@ Property zurückkommt.
 - **Beim Ansehen eines Dashboards:** Eine Änderung gilt nur für dich. Sie bleibt für dich beim
   Panel, wie deine angehefteten und ausgeblendeten Knoten, und **Zurück zum Stand des Panels** im
   Menü der Zeichenfläche holt die Filter des Panels zurück.
-- **Explore:** Die Filter gehören zur Analyse auf dem Bildschirm und werden mit ihr gespeichert.
+- **Explore:** Die Filter gehören zur Auswertung auf dem Bildschirm und werden mit ihr gespeichert.
 
 ## Tastatur und Screenreader
 
@@ -84,6 +84,6 @@ es eine Tabelle (**Als Tabelle zeigen**), und jeder Griff nennt seinen Wert.
 
 ## Grenzen
 
-Eine Ansicht nimmt höchstens 20 Filter und eine Werte-Liste höchstens 200 Werte. Die
-Server-Administration kann beides unter **Verwaltung > Einstellungen > Graph** ändern; eine
-Organisation kann die Werte in ihren eigenen Einstellungen nur senken.
+Eine Ansicht nimmt höchstens 20 Filter und eine Werte-Liste höchstens 200 Werte. Ein Server-Admin
+kann beides unter **Einstellungen > Graph** ändern; eine Organisation kann die Werte unter
+**Einstellungen > Graph der Organisation** nur senken.

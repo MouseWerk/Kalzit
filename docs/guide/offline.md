@@ -40,15 +40,15 @@ Each of these is off, or only used after an administrator configured it:
 | Automatic certificates (ACME, Let's Encrypt) | The certificate authority you enter | Off; use your own certificate files |
 | Plugin catalog | The catalog address you enter | Off, no address by default; installing from a file always works |
 | Update check and download | `api.github.com` and GitHub's file hosts | Check only on request; "Check automatically" is off |
-| Map images | The map image source you enter under Administration > Map; the Kalzit server fetches the pictures, browsers never do | Off; maps draw their places on outlines that ship with Kalzit |
+| Map images | The map image source you enter under Settings > Map; the Kalzit server fetches the pictures, browsers never do | Off; maps draw their places on outlines that ship with Kalzit |
 
-A proxy for these outgoing requests is set under Administration, Settings, Network, HTTPS and
-proxy ([Administration](administration.md#outbound-proxy)). Hosts in your own network can be listed
+A proxy for these outgoing requests is set under **Settings** > **Network, HTTPS and proxy**
+([Administration](administration.md#outbound-proxy)). Hosts in your own network can be listed
 there so they are reached directly.
 
-Two things are not part of the product itself. The help and documentation links in the interface
-currently point to GitHub and open only with internet access; the built-in handbook replaces these
-links. The About page links the repository, the website and the security policy as external
+Two things lead outside. Help links open the built-in handbook, which ships inside Kalzit; only
+when an administrator turns the handbook off (Settings > Appearance and brand) do they open the
+guide on GitHub, which needs internet access. The About page links the repository, the website and the security policy as external
 links; the license text opens from Kalzit itself.
 
 ## Updating offline
@@ -60,7 +60,11 @@ links; the license text opens from Kalzit itself.
 3. Open Administration, Updates, **Offline update**, drop the package there or choose the file.
 4. Kalzit checks the signature against the public keys built into it, that the package is for this
    platform and that its version is newer. Then it shows that the package is verified.
-5. Install it now or in a maintenance window. A backup is made first.
+5. Where Kalzit installs on its own (a Linux binary the service account owns, the Windows service
+   with `SELFUPDATE=1`), install it now or in a maintenance window; a SQLite database is backed up
+   first. Elsewhere stop the server and run `kalzit update apply`
+   ([update guide](../operations/updates.md#installing-from-the-command-line)); deb and rpm
+   installations update with the new package instead. With PostgreSQL, run `pg_dump` first.
 
 The upload needs room for twice the package's size in the data folder. The three loose files
 (manifest, signature, binary) can be uploaded through the API instead; see the

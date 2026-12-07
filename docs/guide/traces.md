@@ -81,19 +81,19 @@ or a graph of it; the steps after them read what they made.
 |---|---|---|
 | **Filter spans** (`filterSpans`) | trace | the spans of some `services`, `operations` or `kinds`, with a `status`, between `minDurationMs` and `maxDurationMs`, or whose `attribute` passes a condition (span attributes, else resource attributes) |
 | **Critical path** (`criticalPath`) | trace | per trace, the spans that decide how long it takes: from the root, the child that finished last, then that child's own critical path, and so on; spans running beside a slower one are left out; a trace without a root starts at its earliest span (`trace.no_root`) |
-| **Span table** (`spanTable`) | table | one row per span (below) |
-| **Trace table** (`traceTable`) | table | one row per trace: `traceId`, `rootService`, `rootOperation`, `start`, `duration` (ms), `spans`, `errors`, `services` |
+| **Spans as a table** (`spanTable`) | table | one row per span (below) |
+| **Traces as a table** (`traceTable`) | table | one row per trace: `traceId`, `rootService`, `rootOperation`, `start`, `duration` (ms), `spans`, `errors`, `services` |
 | **Service map** (`serviceMap`) | graph | the services and the calls between them (below) |
-| **Span tree** (`spanTree`) | graph | every span a node (`Span`), every parent an edge `CHILD` to its child; above 100,000 spans it asks first, as the service map does |
+| **Span tree as a graph** (`spanTree`) | graph | every span a node (`Span`), every parent an edge `CHILD` to its child; above 100,000 spans it asks first, as the service map does |
 
-### Span table
+### Spans as a table
 
 One row per span: `traceId`, `spanId`, `parentSpanId`, `service`, `operation`, `start` (time),
 `duration` (number, milliseconds), `status`, `statusMessage`, `kind`, and `attributes`,
-`resource`, `events` and `links` as JSON. Name attribute keys under **Attributes** to get them as
-columns of their own, typed by their values: `http.status_code` becomes a number column. Span
-attributes come first, then the resource's; a key that is also a fixed column (`service`) is named
-`attributes.service`.
+`resource`, `events` and `links` as JSON. Name attribute keys under **Attributes as columns** to
+get them as columns of their own, typed by their values: `http.status_code` becomes a number
+column. Span attributes come first, then the resource's; a key that is also a fixed column
+(`service`) is named `attributes.service`.
 
 ```json
 { "id": "s1", "type": "spanTable", "frame": "A", "attributes": ["http.status_code"] }

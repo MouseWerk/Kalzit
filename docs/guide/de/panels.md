@@ -3,13 +3,16 @@
 # Panels
 
 Ein Panel macht aus dem Ergebnis seiner Abfragen eine Visualisierung. Jedes Ergebnis hat eine von
-drei Formen, und ein Panel sagt, welche Formen es versteht:
+vier Formen, und ein Panel sagt, welche Formen es versteht:
 
 | Form | Typische Quelle | Panels |
 |---|---|---|
-| `frame` (Tabelle, Zeitreihe) | SQL, Prometheus, CSV-Dateien, Such-Aggregationen | Zeitreihe, Kennzahl, Messuhr, Balkenanzeige, Balkendiagramm, Tabelle, Kreisdiagramm, Histogramm, Heatmap, Zustandsverlauf, Statusraster, Text |
-| `documents` | MongoDB, JSON-Dateien, HTTP JSON, Suchtreffer | Dokument-Explorer, Schema, Feldverteilung, Dokumentkarte |
-| `graph` | Neo4j, Memgraph, TigerGraph | Netzwerk, Hierarchie, Pfade |
+| `frame` (Tabelle, Zeitreihe) | SQL, Prometheus, CSV-Dateien, Such-Aggregationen | Zeitreihe, Kennzahl, Messuhr, Balkenanzeige, Balkendiagramm, Tabelle, Kreisdiagramm, Histogramm, XY-Diagramm, Trend, Heatmap, Zustandsverlauf, Statusraster, Karte |
+| `documents` | MongoDB, JSON-Dateien, HTTP JSON, Suchtreffer | Dokument-Explorer, Schema, Feldverteilung, Dokumentkarte, Karte |
+| `graph` | Neo4j, Memgraph, TigerGraph | Netzwerk, Hierarchie, Pfade, Karte |
+| `trace` | Tempo, Jaeger | Trace ([Traces](traces.md)) |
+
+**Text** braucht keine Abfrage.
 
 Im Panel-Editor zeigt die Auswahl **Visualisierung** jede Art mit einer kleinen Zeichnung und
 einer kurzen Beschreibung und bietet die Arten, die zum Ergebnis passen, zuerst an; **N weitere
@@ -261,8 +264,8 @@ wie sie sind.
 - Ziehen verschiebt die Karte, Rad und Knöpfe zoomen, **An die Daten anpassen** stellt den
   Ausschnitt zurück. Mit dem Fokus auf der Karte lesen die Pfeiltasten die Orte von West nach Ost,
   Plus und Minus zoomen, 0 passt an. **Karte / Tabelle** zeigt dieselben Orte als Tabelle.
-- **Kartenbilder** (Kacheln eines Kartendienstes) sind aus, bis ein Server-Admin unter
-  **Verwaltung > Karte** eine Quelle einträgt (siehe [Verwaltung](administration.md#karte)). Dann
+- **Kartenbilder** (Bilder eines Kartendienstes) sind aus, bis ein Server-Admin unter
+  **Einstellungen > Karte** eine Quelle einträgt (siehe [Verwaltung](administration.md#karte)). Dann
   liegen die Bilder blass unter den Ebenen, und die Quellenangabe steht in der Ecke. Dein Browser
   fragt dafür nur Kalzit, nie den Kartendienst. Laden sie nicht, zeichnet die Karte die Umrisse und
   sagt es; deine Daten sind so oder so vollständig.
@@ -364,9 +367,15 @@ Die Optionen sind wie im Panel-Editor gruppiert:
 - **Layout** (nur Hierarchie): **Kalzit-Schichten (Standard)** oder **ELK geschichtet**, siehe
   unten.
 - **Explorer**, **Limits und Gruppen** (**Knotenlimit**, **Knoten nach Label gruppieren**) und
-  **Zeit** (eine Kanten-Property mit einem Zeitstempel fügt einen Zeitregler hinzu).
+  **Zeit** (eine Kanten-Property mit einem Zeitstempel fügt einen Zeitregler hinzu; getrennt von
+  der Zeitleiste, siehe [Zeit im Graphen](graph-time.md)).
 - **Aktionen**: ein Dashboard, eine Seite von Kalzit oder eine Adresse, geöffnet mit Werten eines
   Knotens, siehe [Aktionen an Knoten](#aktionen-an-knoten).
+
+In den Werkzeugen des Panels stehen außerdem die Leiste **Filter** (Umschalt+F; siehe
+[Einen Graphen filtern](graph-filters.md)), die Leiste **Zeit** (T; siehe
+[Zeit im Graphen](graph-time.md)) und schnelle Antworten wie **Pfad finden** und
+**Wichtigste Knoten** (siehe [Graph-Algorithmen und Pfade](graph-algorithms.md#schnellaktionen-auf-der-zeichenfläche)).
 
 ### Aktionen an Knoten
 

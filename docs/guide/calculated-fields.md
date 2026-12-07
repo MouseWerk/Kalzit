@@ -118,7 +118,7 @@ Example: for `betrag` = 10, 20, 30.5 and an empty value, count is 3, sum 60.5, m
 
 ## Trend line, moving average, correlation
 
-- **Trend line** (called Trend before the Trend panel came): the least-squares line of a field **Over** the time field (else the row number).
+- **Trend line**: the least-squares line of a field **Over** the time field (else the row number).
   Choose **Trend line as a new field** or **Slope per day and R²** (also the intercept and
   number of points).
 - **Moving average**: the trailing mean over a **Window in rows** (1 to 10,000), empty until the
@@ -158,7 +158,8 @@ On a `graph` result the steps start with graph steps: **Count per label**, **Cou
 type**, **Degree distribution**, **Top N by degree**, **Shared neighbours**, **Degree**,
 **Filter subgraph** and **Turn into a table**. Each says which shape it reads and makes
 ("Graph → Table") and where it runs: for Neo4j and Memgraph the first graph step runs in the
-database as Cypher and counts over the whole result; the others run on the server. Once a step has
+database as Cypher and counts over the whole result, and for TigerGraph **Count per label** does so
+when an interpreted query prints only vertex sets; the others run on the server. Once a step has
 made a table, the table steps above (group, statistics, calculated fields) follow. Details and an
 example: [Explore, graph steps](explore.md#graph-steps). The graph algorithms (centrality,
 communities, paths and more) are described in [Graph algorithms and paths](graph-algorithms.md).

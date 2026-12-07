@@ -20,6 +20,7 @@
     "test": "vitest run",
     "e2e": "playwright test -c e2e/playwright.config.ts",
     "e2e:sweep": "playwright test -c e2e/sweep.config.ts",
+    "bench": "playwright test -c e2e/bench.config.ts",
     "visual": "node e2e/visual/baselines.ts fetch && playwright test -c e2e/visual.config.ts",
     "visual:update": "node e2e/visual/baselines.ts checkout && playwright test -c e2e/visual.config.ts --update-snapshots=changed",
     "screenshots": "playwright test -c e2e/screenshots.config.ts",
