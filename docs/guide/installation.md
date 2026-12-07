@@ -31,9 +31,9 @@ Download the package for your processor from the
 
 ```sh
 # Debian, Ubuntu
-sudo apt install ./kalzit-0.5.0-linux-x64.deb
+sudo apt install ./kalzit-0.8.5-linux-x64.deb
 # Fedora, RHEL, Rocky, Alma
-sudo dnf install ./kalzit-0.5.0-linux-x64.rpm
+sudo dnf install ./kalzit-0.8.5-linux-x64.rpm
 sudo systemctl enable --now kalzit
 ```
 
@@ -44,9 +44,9 @@ leaves new services off, so it is started with `systemctl enable --now kalzit`. 
 `sudo cat /var/lib/kalzit/setup-token.txt` works as well; [Getting started](getting-started.md)).
 
 To check a download against the signed manifest, compare its SHA-256 with the `installers` entry
-of the manifest (`sha256sum kalzit-0.5.0-linux-x64.deb`); `kalzit-sign verify --public-key <key>
---manifest kalzit-0.5.0-manifest.json --signature kalzit-0.5.0-manifest.json.sig --installer
-kalzit-0.5.0-linux-x64.deb` checks the manifest's signature too
+of the manifest (`sha256sum kalzit-0.8.5-linux-x64.deb`); `kalzit-sign verify --public-key <key>
+--manifest kalzit-0.8.5-manifest.json --signature kalzit-0.8.5-manifest.json.sig --installer
+kalzit-0.8.5-linux-x64.deb` checks the manifest's signature too
 ([updates](../operations/updates.md)).
 
 ### What the package installs
@@ -91,8 +91,41 @@ that already holds a database or a key file keeps its key; the package never rep
 
 To use your own key, write it before the first start:
 `openssl rand -base64 32 | sudo systemd-creds encrypt --name=kalzit-secrets-key -
-/etc/credstore.encrypted/kalzit-secrets-key`. `kalzit secrets rotate` changes it later (the
-service stopped, the new key in `KALZIT_SECRETS_NEW_KEY`, then the credential file replaced).
+/etc/credstore.encrypted/kalzit-secrets-key`.
+
+Commands that need the key outside the service (`kalzit secrets rotate`, `kalzit backup restore`,
+`kalzit db copy`) do not get the credential with `sudo`; run them as the service user with it
+through `systemd-run` (systemd 254 or later; for older versions see
+[Backup and restore](backup.md#restore-from-a-kalzit-backup)). To change the key, stop the
+service, put the new key in a file only root can read, let `secrets rotate` re-encrypt with it,
+then encrypt it as the new credential:
+
+```sh
+sudo systemctl stop kalzit
+sudo sh -c 'umask 077; openssl rand -base64 32 > /run/kalzit-secrets-new-key'
+sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p UMask=0077 \
+  -p ImportCredential=kalzit-secrets-key -p ImportCredential=kalzit-database-url \
+  -p LoadCredential=kalzit-secrets-new-key:/run/kalzit-secrets-new-key \
+  /usr/bin/kalzit --config /etc/kalzit/kalzit.toml secrets rotate
+sudo systemd-creds encrypt --with-key=host --name=kalzit-secrets-key /run/kalzit-secrets-new-key \
+  /etc/credstore.encrypted/kalzit-secrets-key
+sudo rm /run/kalzit-secrets-new-key
+sudo systemctl start kalzit
+```
+
+Back up the new credential file before you start the service again: backups taken from now on
+need it.
+
+### Kalzit's own database
+
+Kalzit keeps its data in SQLite (`kalzit.db` in the data folder) unless `database.url` names a
+PostgreSQL database. Give a URL with a password in a file, not in `kalzit.toml`: the systemd
+credential `kalzit-database-url` (`sudo systemd-creds encrypt --name=kalzit-database-url -
+/etc/credstore.encrypted/kalzit-database-url`, which the unit imports), or a file named by
+`KALZIT_DATABASE_URL_FILE`. To move an existing installation from SQLite to PostgreSQL, stop it
+and run `kalzit db copy --to postgres://user@host/database` (one way; see
+[Moving from SQLite to PostgreSQL](../operations/high-availability.md#moving-from-sqlite-to-postgresql)).
+Kalzit cannot back PostgreSQL up for you: use `pg_dump`.
 
 ### Updates
 
@@ -102,7 +135,7 @@ and neither the web interface nor `kalzit update apply` replaces the program. Do
 package for the same processor and install it like the first one:
 
 ```sh
-sudo apt install ./kalzit-0.5.1-linux-x64.deb   # or: sudo dnf install ./kalzit-0.5.1-linux-x64.rpm
+sudo apt install ./kalzit-<version>-linux-x64.deb   # or: sudo dnf install ./kalzit-<version>-linux-x64.rpm
 ```
 
 The package restarts a running service; the new version migrates the database on its first
@@ -139,11 +172,11 @@ version as tag (`0.7.4`, not `0.7` or `latest`), so use that version in them (an
 
 | Tag | What it is |
 |---|---|
-| `0.2.0` | Exactly this release |
-| `0.2` | The newest release of 0.2 |
+| `0.8.5` | Exactly this release |
+| `0.8` | The newest release of 0.8 |
 | `latest` | The newest stable release (pre-releases such as `0.3.0-rc.1` only have their own tag) |
 
-Pin a version (`0.2.0` or `0.2`) for servers you depend on, so an update happens when you decide.
+Pin a version (`0.8.5` or `0.8`) for servers you depend on, so an update happens when you decide.
 
 ### Run
 
@@ -151,7 +184,7 @@ Pin a version (`0.2.0` or `0.2`) for servers you depend on, so an update happens
 docker run -d --name kalzit --restart unless-stopped \
   -p 3000:3000 \
   -v kalzit-data:/var/lib/kalzit \
-  ghcr.io/mousewerk/kalzit:0.2
+  ghcr.io/mousewerk/kalzit:0.8.5
 ```
 
 Kalzit listens on port 3000 in the container; publish it on any port of the host
@@ -208,7 +241,7 @@ docker run -d --name kalzit -p 3000:3000 \
   -v "$PWD/kalzit.toml:/etc/kalzit/kalzit.toml:ro" \
   -e KALZIT_SERVER_PUBLIC_URL=https://kalzit.example.com \
   -e KALZIT_LOG_FORMAT=json \
-  ghcr.io/mousewerk/kalzit:0.2
+  ghcr.io/mousewerk/kalzit:0.8.5
 ```
 
 The image sets no configuration of its own: the defaults apply (`server.http_addr`
@@ -324,7 +357,7 @@ access to ghcr.io: `docker pull`; otherwise load the new release's archive as de
 container:
 
 ```sh
-docker pull ghcr.io/mousewerk/kalzit:0.2   # needs docker login ghcr.io
+docker pull ghcr.io/mousewerk/kalzit:0.8.5   # needs docker login ghcr.io
 docker rm -f kalzit
 docker run -d --name kalzit ...   # the same command as before
 ```
@@ -548,8 +581,8 @@ instead. A new release can take a few days to appear in winget.
 Every setting is an MSI property:
 
 ```powershell
-msiexec /i kalzit-0.5.0-windows-x64.msi /qn /l*v kalzit-install.log PORT=8080 FIREWALL=1
-msiexec /i kalzit-0.5.0-windows-x64.msi /qn HTTPS=certificate HTTPSPORT=443 `
+msiexec /i kalzit-0.8.5-windows-x64.msi /qn /l*v kalzit-install.log PORT=8080 FIREWALL=1
+msiexec /i kalzit-0.8.5-windows-x64.msi /qn HTTPS=certificate HTTPSPORT=443 `
   CERTFILE="C:\certs\kalzit.pem" KEYFILE="C:\certs\kalzit.key" DATADIR="D:\Kalzit"
 ```
 
@@ -629,8 +662,8 @@ Do not mix the two ways: uninstall an MSI installation in Settings, Apps, and a
   the service. All settings are listed in the [README](../../README.md#configuration). Everyone on
   the computer may read the file, so put no secrets into it: give a PostgreSQL URL with a password
   in a file named by `KALZIT_DATABASE_URL_FILE` that only Administrators and the service may read.
-  Kalzit warns in its log and in Settings, About (for server administrators) when `database.url`
-  in the file holds a password.
+  Kalzit warns in its log and in **Settings** > **About Kalzit** (for server administrators) when
+  `database.url` in the file holds a password.
 - The key for stored passwords is `secrets.key.dpapi` in the data folder, which only this
   computer can decrypt: back the data folder up as a whole ([Backup and restore](backup.md)),
   and after restoring it on another computer, enter the data source passwords again.
@@ -657,7 +690,7 @@ Do not mix the two ways: uninstall an MSI installation in Settings, Apps, and a
 - Settings, Apps, Kalzit, **Uninstall** removes the program, the service and the firewall rule.
   The data folder and `kalzit.toml` stay, so a later installation finds everything again.
 - To remove the data too, run the MSI package again, choose **Remove** and tick "Also remove the
-  data folder and the configuration", or run
+  data folder and the configuration (cannot be undone)", or run
   `msiexec /x kalzit-<version>-windows-x64.msi REMOVEDATA=1`. This cannot be undone. A data folder
   that holds other files than Kalzit's (or a drive root), lies behind a link or junction, or sits
   in a folder others may change is left in place.

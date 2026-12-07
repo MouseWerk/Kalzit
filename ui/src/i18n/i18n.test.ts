@@ -368,11 +368,14 @@ describe("catalogs", () => {
       "admin.users.renameNamed": "admin.common.rename",
       "admin.orgs.renameNamed": "admin.common.rename",
       "dashboards.variables.duplicateNamed": "dashboards.editor.duplicate",
+      "analyses.row.openNamed": "analyses.row.openShort",
     };
+    // A placeholder stays a word of its own: at run time a name stands there, so "Organisation
+    // {name} löschen" does not hold "Organisation löschen".
     const words = (message: string) =>
       message
         .toLowerCase()
-        .replace(/\{\w+\}/g, " ")
+        .replace(/\{(\w+)\}/g, " placeholder$1 ")
         .replace(/[^\p{L}\p{N}]+/gu, " ")
         .trim();
     let checked = 0;

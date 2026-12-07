@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Frame, GraphSet } from "../../api/generated/shapes";
 import { EMPTY_FIELD_CONFIG } from "../fieldConfig/fieldConfig";
-import { clusterEdges, clusterPoints } from "./cluster";
+import { clusterEdges, clusterWorld } from "./cluster";
 import { decodeCountries, suggestCountry } from "./countries";
 import { decodeGeohash, isGeohash } from "./geohash";
 import { MAX_LAYERS, newLayer, parseMapOptions } from "./options";
@@ -319,8 +319,8 @@ describe("view and bundles", () => {
     expect(view.zoom).toBeGreaterThan(3);
     const far = worldView(SIZE);
     // Zoomed out to the world, Berlin and Paris lie within 40 px and form one bundle.
-    expect(clusterPoints(points, far, SIZE, 40)).toHaveLength(1);
-    expect(clusterPoints(points, view, SIZE, 12)).toHaveLength(2);
+    expect(clusterWorld(points, far.zoom, 40)).toHaveLength(1);
+    expect(clusterWorld(points, view.zoom, 12)).toHaveLength(2);
     expect(clusterEdges([], [])).toEqual([]);
     expect(project(0, 0)).toEqual({ x: 0.5, y: 0.5 });
   });

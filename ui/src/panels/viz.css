@@ -417,8 +417,9 @@
 
   /* Stat */
 
+  /* Centred while name and value fit; never cut at both edges when they do not. */
   .stat__item {
-    align-content: center;
+    align-content: safe center;
     padding: var(--space-2);
     border-radius: var(--radius-md);
   }
@@ -548,7 +549,9 @@
     grid-auto-rows: var(--bargauge-row, var(--size-bar-gauge));
     gap: var(--space-2) var(--space-3);
     min-height: 0;
-    align-content: center;
+    /* Centred while the rows fit; once they overflow they start at the top and scroll, so the
+       first row is whole and every row can be reached. */
+    align-content: safe center;
     overflow-y: auto;
     list-style: none;
   }
@@ -630,7 +633,9 @@
     grid-column: auto;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
-    justify-items: center;
+    /* Centred in its column; a value wider than the column starts at its edge instead of being
+       cut on both sides. */
+    justify-items: safe center;
     gap: var(--space-1);
     height: 100%;
   }
@@ -642,7 +647,7 @@
     padding: 0;
   }
 
-  .bargauge--vertical .bargauge__value {
+  .bargauge--vertical :is(.bargauge__value, .bargauge__probe--value) {
     order: 1;
     padding: 0;
     font-size: var(--font-size-lg);
@@ -702,6 +707,16 @@
 
   .bargauge__box[data-value-size="xl"] :is(.bargauge__value, .bargauge__probe--value) {
     font-size: var(--font-size-xl);
+  }
+
+  /* Columns narrower than the widest value (bargauge--narrow, from the code): the values take
+     the small step, and an ellipsis where even that does not fit; the tooltip names them whole. */
+  .bargauge--vertical.bargauge--narrow .bargauge__item .bargauge__value {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: var(--font-size-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .bargauge__track,

@@ -79,18 +79,52 @@
   }
 
   .map__box {
+    position: relative;
     /* One finger scrolls the page; dragging with a mouse or pen moves the map. */
     touch-action: pan-x pan-y;
-  }
-
-  .map__svg {
-    display: block;
     cursor: grab;
     user-select: none;
   }
 
-  .map__svg:active {
+  .map__box:active {
     cursor: grabbing;
+  }
+
+  /* Over a point the pointer is plain; over a bundle it zooms in (a click opens the bundle). */
+  .map__box[data-over="mark"] {
+    cursor: default;
+  }
+
+  .map__box[data-over="bundle"] {
+    cursor: zoom-in;
+  }
+
+  .map__svg {
+    display: block;
+  }
+
+  /*
+   * The points and bundles lie on a canvas above the outlines and areas (paint.ts), the names and
+   * the hovered mark on an overlay above it. Neither takes the pointer: the panel finds the mark
+   * under it through an index, areas through their own paths.
+   */
+  .map__points,
+  .map__overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  /* A hidden copy of the marks: the canvas reads its colours, widths and font from it. */
+  .map__probe {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
   }
 
   /*
@@ -222,14 +256,6 @@
     stroke: var(--text-muted);
     stroke-linecap: round;
     pointer-events: none;
-  }
-
-  .map__mark {
-    cursor: default;
-  }
-
-  .map__mark--bundle {
-    cursor: zoom-in;
   }
 
   /* A point carries the colour of its layer or value, never a state colour. */

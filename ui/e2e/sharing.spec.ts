@@ -93,7 +93,7 @@ test("an admin shares a dashboard in public, a visitor opens it, and revoking en
   // The map draws its places over the outlines that ship with Kalzit.
   const map = publicPage.getByRole("article", { name: "Places" });
   await expect(map.getByTestId("map-outlines")).toBeVisible();
-  await expect(map.locator(".map__dot")).toHaveCount(4);
+  await expect(map.getByTestId("map-points")).toHaveAttribute("data-marks", "4");
   const fixed = publicPage.getByRole("list", { name: t("sharing.viewer.fixedValues") });
   await expect(fixed).toContainText("Region");
   await expect(fixed).toContainText("Nord");
@@ -150,7 +150,9 @@ test("a snapshot freezes the panels and is listed for the admin and its creator"
   await expect(page).toHaveURL(new RegExp(`/dashboards/${dashboardId}/snapshots/`));
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
   await expect(page.getByRole("article", { name: "Sales" }).locator("canvas")).toBeVisible();
-  await expect(page.getByRole("article", { name: "Places" }).locator(".map__dot")).toHaveCount(4);
+  await expect(
+    page.getByRole("article", { name: "Places" }).getByTestId("map-points"),
+  ).toHaveAttribute("data-marks", "4");
   await expect(
     page.getByRole("link", { name: t("sharing.snapshot.toLive") }).first(),
   ).toBeVisible();

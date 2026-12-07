@@ -2,14 +2,17 @@ English | [Deutsch](de/panels.md)
 
 # Panels
 
-A panel turns the result of its queries into a visualization. Every result has one of three
+A panel turns the result of its queries into a visualization. Every result has one of four
 shapes, and a panel says which shapes it understands:
 
 | Shape | Typical source | Panels |
 |---|---|---|
-| `frame` (table, time series) | SQL, Prometheus, CSV files, search aggregations | Time series, Stat, Gauge, Bar gauge, Bar chart, Table, Pie chart, Histogram, Heatmap, State timeline, Status history, Text |
-| `documents` | MongoDB, JSON files, HTTP JSON, search hits | Document explorer, Schema, Field distribution, Document card |
-| `graph` | Neo4j, Memgraph, TigerGraph | Network, Hierarchy, Paths |
+| `frame` (table, time series) | SQL, Prometheus, CSV files, search aggregations | Time series, Stat, Gauge, Bar gauge, Bar chart, Table, Pie chart, Histogram, XY chart, Trend, Heatmap, State timeline, Status history, Map |
+| `documents` | MongoDB, JSON files, HTTP JSON, search hits | Document explorer, Schema, Field distribution, Document card, Map |
+| `graph` | Neo4j, Memgraph, TigerGraph | Network, Hierarchy, Paths, Map |
+| `trace` | Tempo, Jaeger | Trace ([Traces](traces.md)) |
+
+**Text** needs no query.
 
 In the panel editor the **Visualization** picker shows each type with a small drawing and a short
 description, and offers the ones that fit the result first; **Show N more that do not fit this
@@ -245,7 +248,7 @@ needs no network and asks no map service. It reads rows, documents and graphs as
   view. With the focus on the map the arrow keys read the places from west to east, plus and
   minus zoom, 0 fits. **Map / Table** shows the same places as a table.
 - **Map images** (tiles from a map service) are off until a server administrator sets a source
-  under **Administration > Map** (see [Administration](administration.md#map)). Then the pictures
+  under **Settings > Map** (see [Administration](administration.md#map)). Then the pictures
   lie pale under the layers and the source's attribution stands in the corner. Your browser asks
   only Kalzit for them, never the map service. When they do not load, the map draws the outlines
   and says so; your data is complete either way.
@@ -335,9 +338,15 @@ The options are grouped as in the panel editor:
   variable a click sets with the node property it takes, and **Open the details too**.
 - **Layout** (hierarchy only): **Kalzit layers (default)** or **ELK layered**, see below.
 - **Explorer**, **Limits and groups** (**Node limit**, **Group nodes by label**) and **Time**
-  (an edge property with a timestamp adds a time slider).
+  (an edge property with a timestamp adds a time slider; separate from the time bar, see
+  [Time in the graph](graph-time.md)).
 - **Actions**: a dashboard, a page of Kalzit or an address opened with values of a node, see
   [Actions on nodes](#actions-on-nodes).
+
+The panel's tools also hold the **Filter** bar (Shift+F; see [Filtering a graph](graph-filters.md)),
+the **Time** bar (T; see [Time in the graph](graph-time.md)) and quick answers such as
+**Find path** and **Most important nodes** (see
+[Graph algorithms and paths](graph-algorithms.md#quick-actions-on-the-canvas)).
 
 ### Actions on nodes
 

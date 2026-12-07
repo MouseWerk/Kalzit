@@ -6,12 +6,25 @@
    * and the chosen hit are a quiet tint with weight, never a colored frame or bar.
    */
 
+  /*
+   * At most as wide as its three columns, centred in the main area (reading-width pages are
+   * centred on wide screens, docs/quality/ultrawide UW-M4): "On this page" stays next to the
+   * article instead of at the far edge of an ultrawide window.
+   */
   .hb {
     position: relative;
     display: grid;
     grid-template-columns: var(--size-handbook-nav) minmax(0, 1fr) var(--size-handbook-toc);
     gap: var(--space-8);
     align-items: start;
+    max-inline-size: calc(
+      var(--size-handbook-nav) +
+      var(--size-handbook-article) +
+      var(--size-handbook-toc) +
+      2 *
+      var(--space-8)
+    );
+    margin-inline: auto;
   }
 
   .hb-skip {
@@ -40,6 +53,11 @@
 
   .hb-side {
     grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  /* The title and the list (the toggle is hidden here): the list takes the rest and scrolls. */
+  .hb-toc {
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .hb-side__toggle,
@@ -631,6 +649,7 @@
       position: static;
       grid-row: 1;
       grid-column: 2;
+      grid-template-rows: none;
       max-height: none;
     }
 

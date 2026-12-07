@@ -614,6 +614,10 @@ async fn a_stopping_server_closes_its_connections() {
 /// of the source, and the SQLite file of the source lies in the test directory, which `finish`
 /// deletes (Windows cannot while the file is open). A feed cancelled mid-run may instead leave a
 /// file open after the pools have closed.
+///
+/// Whether the run finished is read from the usage counts: a query is counted once it has run to
+/// its end, so a run cancelled by the stop is not. (Comparing how long `shutdown` waited with the
+/// length of an earlier run failed under load, when one run took twice as long as the next.)
 #[tokio::test]
 async fn shutdown_lets_a_running_feed_finish_its_run() {
     let t = T::new().await;
@@ -631,18 +635,33 @@ async fn shutdown_lets_a_running_feed_finish_its_run() {
     // Results come one run plus the 50 ms between runs apart.
     let run = started.elapsed().saturating_sub(Duration::from_millis(50));
     assert!(run > Duration::from_millis(100), "the query is too fast to stop in its run: {run:?}");
+    let before = source_queries(&t, &ds).await;
     // The next run starts 50 ms after this result; stop a tenth of a run into it.
     tokio::time::sleep(Duration::from_millis(50) + run / 10).await;
     let live = t.state.live.clone();
     let stopping = Instant::now();
     live.shutdown(Duration::from_secs(10)).await;
     let waited = stopping.elapsed();
-    // The run was not cancelled: `shutdown` waited for the rest of it (about nine tenths).
-    assert!(waited >= run / 2, "shutdown returned after {waited:?}, the run takes {run:?}");
+    // The run was not cancelled: it ran to its end and counts as one more query of the source.
+    let after = source_queries(&t, &ds).await;
+    assert_eq!(after - before, 1, "shutdown returned after {waited:?}, a run takes about {run:?}");
     // The feed's task is gone: nothing holds its latest result anymore.
     assert_eq!((live.feeds(), live.held_bytes()), (0, 0));
     drop(ws);
     t.finish().await;
+}
+
+/// How many queries of `ds` the usage counts hold, after writing out the pending ones.
+async fn source_queries(t: &T, ds: &str) -> i64 {
+    crate::usage::flush(&t.state.usage, &t.state.db).await.unwrap();
+    let (queries,): (i64,) = sqlx::query_as(
+        "SELECT CAST(COALESCE(SUM(queries), 0) AS BIGINT) FROM usage_source_queries WHERE datasource_id = $1",
+    )
+    .bind(ds)
+    .fetch_one(&t.state.db)
+    .await
+    .unwrap();
+    queries
 }
 
 async fn mongo_source(t: &T, fake: &FakeMongo) -> String {

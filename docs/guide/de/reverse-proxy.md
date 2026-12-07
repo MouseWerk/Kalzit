@@ -318,6 +318,7 @@ location /kalzit/ {
     proxy_set_header Upgrade $http_upgrade;    # live updates (WebSocket)
     proxy_set_header Connection "upgrade";
     proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Host $host;
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_read_timeout 3600s;                  # long-lived live connections

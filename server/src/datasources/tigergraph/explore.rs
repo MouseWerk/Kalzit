@@ -156,6 +156,16 @@ fn pattern(
     (parts, reverse, missing)
 }
 
+/// Edge types as the part of `-(...:e)-` before the alias: one as it is, several in parentheses.
+/// TigerGraph refuses an alias on a bare disjunction (`-(A|B:e)-`, SEM-1701 on 4.2.5); it takes
+/// `-((A|B):e)-`.
+fn alternatives(parts: &[String]) -> String {
+    match parts {
+        [one] => one.clone(),
+        _ => format!("({})", parts.join("|")),
+    }
+}
+
 fn no_reverse(missing: &[String]) -> Detail {
     let list = missing.join(", ");
     refuse(
@@ -195,7 +205,7 @@ pub fn generate(explore: &Explore, schema: &TgSchema, graph: &str) -> Result<Gen
                 format!("PRINT {OWN}start;"),
             ];
             if !parts.is_empty() {
-                let p = parts.join("|");
+                let p = alternatives(&parts);
                 let order = "ORDER BY t.outdegree() DESC, getvid(t) ASC";
                 body.push(format!(
                     "{OWN}near = SELECT t FROM {OWN}start:s -({p}:e)- :t {order} LIMIT {};",
@@ -228,7 +238,7 @@ pub fn generate(explore: &Explore, schema: &TgSchema, graph: &str) -> Result<Gen
                 format!(
                     "{OWN}start = {{{OWN}node}};\n  {OWN}near = SELECT t FROM {OWN}start:s -({}:e)- :t;\n  \
                      PRINT {OWN}near.size() AS total;",
-                    parts.join("|")
+                    alternatives(&parts)
                 )
             };
             out.text = format!("INTERPRET QUERY (VERTEX<{ty}> {OWN}node) FOR GRAPH {graph} {{\n  {body}\n}}");
@@ -290,7 +300,7 @@ pub fn generate(explore: &Explore, schema: &TgSchema, graph: &str) -> Result<Gen
                 body.push(format!("{OWN}all = SELECT v FROM {OWN}all:v POST-ACCUM v.@{OWN}pick = TRUE;"));
                 body.push(format!(
                     "{OWN}linked = SELECT t FROM {OWN}all:s -({}:e)- :t WHERE t.@{OWN}pick ACCUM @@{OWN}edges += e;",
-                    forward.join("|")
+                    alternatives(&forward)
                 ));
                 body.push(format!("PRINT @@{OWN}edges;"));
             }
@@ -378,7 +388,7 @@ mod tests {
         let params = checked(&g);
         assert_eq!(params[0].ty, ParamType::Vertex(Some("Person".into())));
         assert_eq!(g.params["kalzit_node"], "1");
-        assert!(g.text.contains("-(Friend|Lebt>|Mag>:e)- :t"), "{}", g.text);
+        assert!(g.text.contains("-((Friend|Lebt>|Mag>):e)- :t"), "{}", g.text);
         assert!(g.text.contains("LIMIT 25;"), "{}", g.text);
         assert!(!g.text.contains("MINUS"), "nothing skipped");
         assert_eq!(
@@ -466,7 +476,7 @@ mod tests {
         assert!(g.text.contains("kalzit_all = kalzit_s0 UNION kalzit_s1;"), "{}", g.text);
         assert_eq!(g.asked, ["Person:1", "Ort:7", "Person:2:x"]);
         assert!(g.notices.is_empty());
-        assert!(g.text.contains("-(Friend|Lebt>|Mag>:e)-"), "forward types only: {}", g.text);
+        assert!(g.text.contains("-((Friend|Lebt>|Mag>):e)-"), "forward types only: {}", g.text);
         let g = generate(&explore(json!({ "op": "nodes", "ids": ["Person:1"] })), &s, "social").unwrap();
         checked(&g);
         assert!(!g.text.contains("@@kalzit_edges += e"));

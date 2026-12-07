@@ -216,3 +216,25 @@ four setup steps and Explore with each result shape.
 - Worktrees, branches and build folders of merged work are removed right away.
 - README screenshots in `docs/screenshots/` are refreshed after visible UI changes.
 - The website describes only published releases.
+
+## Writing the guide
+
+The pages of the user guide (`docs/guide`, shown in the built-in handbook) are plain Markdown
+that reads well on GitHub and in Kalzit. Boxes for a note, a tip or a warning use GitHub's alert
+syntax, a blockquote whose first line names the kind:
+
+```markdown
+> [!NOTE]
+> Something the reader should know.
+
+> [!TIP]
+> A shortcut or a better way.
+
+> [!WARNING]
+> Something that can lose data or break a setup.
+```
+
+Use `NOTE`, `TIP` and `WARNING` only, in capitals, one box per paragraph of advice, never for
+ordinary text. A plain blockquote is for quotes. Every page has its German twin in
+`docs/guide/de/` with the same file name and the same headings in the same order (the handbook
+build checks it), and the first line of both links to the other language.

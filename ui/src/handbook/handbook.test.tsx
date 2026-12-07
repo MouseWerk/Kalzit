@@ -88,15 +88,15 @@ describe("the handbook page", () => {
 
   it("turns app: links into a button for who may open the screen, else names the place", async () => {
     const admin = await openHandbook("/handbook/backup", { isServerAdmin: true });
-    const button = await screen.findByRole("link", { name: "Open Administration > Backups" });
+    const button = await screen.findByRole("link", { name: "Open Settings > Backups" });
     expect(button.getAttribute("href")).toBe("/settings/backups");
     await admin.user.click(button);
     await waitFor(() => expect(admin.location().pathname).toBe("/settings/backups"));
 
     await openHandbook("/handbook/backup", { isServerAdmin: false, permissions: [] });
     await screen.findByRole("heading", { level: 1, name: "Backup and restore" });
-    expect(screen.queryByRole("link", { name: "Open Administration > Backups" })).toBeNull();
-    expect(screen.getByText("Administration > Backups")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Open Settings > Backups" })).toBeNull();
+    expect(screen.getByText("Settings > Backups")).toBeTruthy();
     expect(screen.getByText(/Opens for people with the permission for it/)).toBeTruthy();
   });
 

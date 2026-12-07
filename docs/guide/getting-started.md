@@ -4,8 +4,8 @@ English | [Deutsch](de/getting-started.md)
 
 This page takes you from a fresh server to a first query on a dashboard. Installing and starting
 the server is described in [Installation](installation.md) (the container image) and the
-[README](../../README.md#quick-start); an operator also finds backups and services in
-[ARCHITECTURE](../ARCHITECTURE.md).
+[README](../../README.md#quick-start); backups are in [Backup and restore](backup.md), the
+services per installation type in [Installation](installation.md).
 
 ## First setup
 
@@ -80,7 +80,8 @@ signing in. When a server admin set up single sign-on, the page shows a button p
 Connect or SAML provider; with LDAP or Active Directory you use your directory name and password
 in the same form. A second factor, if you have one, is asked for next
 ([Sign-in and security](account-security.md)). There is no "Stay signed in" choice: a session
-lasts as long as the server's session settings allow.
+lasts as long as the server's session settings allow. On a shared or borrowed computer tick
+**Shared or borrowed computer**: Kalzit then does not remember this browser for your account.
 
 The bar on top has **Language**, **Theme** and **Help**. A language or theme you choose there
 becomes your preference when you sign in, unless you already have one. **Help** opens this page
@@ -146,7 +147,7 @@ The quickest way: in Explore press **Add to dashboard...**, choose **A new dashb
 
 Or start from the dashboard list: **Dashboards**, **New dashboard**, a title, **Create**; then
 **Edit**, **Add** and pick a visualization. In the panel editor choose the data source, write the
-query and press **Apply**, then **Save...** to keep the dashboard as a new version.
+query and press **Apply**, then **Save dashboard** to keep the dashboard as a new version.
 
 Details: [Dashboards](dashboards.md) and [Panels](panels.md).
 

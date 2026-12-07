@@ -1587,7 +1587,7 @@
   "admin.orgs.quotasNamed": "Kontingente von {name}…",
   "admin.orgs.quotasTitle": "Kontingente von {name}",
   "admin.orgs.delete": "Organisation löschen…",
-  "admin.orgs.deleteNamed": "Organisation {name} löschen…",
+  "admin.orgs.deleteNamed": "{name}: Organisation löschen…",
   "admin.orgs.deleted": "„{name}“ liegt im Papierkorb. Unter „Im Papierkorb“ kannst du sie wiederherstellen.",
   "admin.orgs.delete.title": "{name} löschen?",
   "admin.orgs.delete.titleLast": "Die einzige Organisation löschen?",

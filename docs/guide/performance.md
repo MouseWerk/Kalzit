@@ -30,8 +30,10 @@ database.
 Every data source has a **Cache** section in its settings:
 
 - **Cache answers on the server**: on by default for SQL databases (PostgreSQL, MySQL and MariaDB,
-  SQL Server, SQLite), Elasticsearch and OpenSearch, Neo4j, Memgraph and TigerGraph; off by default
-  for Prometheus, MongoDB, files, HTTP APIs and plugins, whose values are often live.
+  SQL Server, Oracle, SQLite), the data warehouses (BigQuery, Snowflake, Databricks),
+  Elasticsearch and OpenSearch, Neo4j, Memgraph, TigerGraph, ArangoDB, Gremlin sources and
+  Couchbase; off by default for all others, such as Prometheus, MongoDB, files, HTTP APIs, trace
+  sources and plugins, whose values are often live.
 - **Keep answers for (seconds)**: 60 by default, up to a day. Use a few seconds for data that
   changes often, minutes for expensive reports over data that changes slowly. Turn caching off
   for values that must always be current.
@@ -40,8 +42,7 @@ Any change of a data source's settings forgets its kept answers.
 
 ### For the server
 
-Under **Settings > Data sources and targets** (Einstellungen > Datenquellen und Ziele), server administrators
-find:
+Under **Settings > Data sources and targets**, server administrators find:
 
 - **Query cache**: on or off for the whole server. Off, nothing is kept and what was kept is let
   go.

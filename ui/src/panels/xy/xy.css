@@ -84,13 +84,20 @@
   /* A panel's hint when the data do not fit: what is wrong and the step that makes them fit. */
   .fit-hint {
     display: grid;
-    align-content: center;
+    /* Centred while it fits; from the top when it does not, so the title is never the part cut. */
+    align-content: safe center;
     justify-items: start;
     gap: var(--space-2);
     height: 100%;
     max-width: 40rem;
     margin-inline: auto;
     padding: var(--space-4);
+  }
+
+  /* In a panel the body has its padding already, and a short panel scrolls the hint. */
+  .panel-card .fit-hint:not(.fit-hint--compact) {
+    padding-block: 0;
+    overflow: auto;
   }
 
   .fit-hint--compact {

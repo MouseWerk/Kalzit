@@ -10,7 +10,14 @@ import { PanelBody } from "../features/dashboards/PanelCard";
 import { loadAreas } from "../i18n/i18n";
 import { valueAxis } from "./axis";
 import { barSlots } from "./bar";
-import { gaugeItems, gaugeRows, MAX_GAUGE_ROWS, valueSize } from "./bargauge";
+import {
+  drawnOrientation,
+  gaugeItems,
+  gaugeRows,
+  MAX_GAUGE_ROWS,
+  narrowColumns,
+  valueSize,
+} from "./bargauge";
 import { DEFAULT_THRESHOLDS, type FieldConfig } from "./fieldConfig/fieldConfig";
 import { loadPatternEngine } from "./fieldConfig/pattern";
 import { generateGraph } from "./graph/test/generate";
@@ -354,12 +361,59 @@ describe("gauge and bar gauge", () => {
   });
 
   it("shares the height out to its rows and sizes the value to the bar", () => {
-    expect(gaugeRows(300, 7, "left")).toEqual({ row: 36, bar: 36 });
+    expect(gaugeRows(300, 7, "left")).toEqual({ row: 36, bar: 36, placement: "left" });
     // Few rows stop at the largest height; the name above a bar takes a line of the row.
     expect(gaugeRows(600, 2, "left").row).toBe(40);
-    expect(gaugeRows(600, 2, "top")).toEqual({ row: 58, bar: 40 });
+    expect(gaugeRows(600, 2, "top")).toEqual({ row: 58, bar: 40, placement: "top" });
     expect(gaugeRows(100, 40, "left").row).toBe(20);
     expect([16, 24, 30, 40].map(valueSize)).toEqual(["sm", "md", "lg", "xl"]);
+  });
+
+  // PANEL-44: a panel 2 grid rows high gives the list 18 px; the owner's single row "Thüringen"
+  // stood 2 px out of it, and a name line above its bar 22 px.
+  it("keeps a single row inside a list lower than the least row", () => {
+    expect(gaugeRows(18, 1, "left")).toEqual({ row: 18, bar: 18, placement: "left" });
+    expect(gaugeRows(0, 1, "left").row).toBe(20);
+    // Several rows keep their least height and scroll from the first one (CSS: safe center).
+    expect(gaugeRows(18, 4, "left").row).toBe(20);
+  });
+
+  it("moves the name beside its bar when a name line and a bar do not fit above each other", () => {
+    expect(gaugeRows(18, 1, "top")).toEqual({ row: 18, bar: 18, placement: "left" });
+    expect(gaugeRows(37, 16, "top").placement).toBe("left");
+    expect(gaugeRows(38, 1, "top")).toEqual({ row: 38, bar: 20, placement: "top" });
+    // Not measured yet: the chosen placement stays, so the first frame does not jump.
+    expect(gaugeRows(0, 1, "top").placement).toBe("top");
+    expect(gaugeRows(18, 1, "hidden").placement).toBe("hidden");
+  });
+
+  // Four columns in a 6-column panel on a laptop: about 50 px each, "22,1 %" at the large step
+  // does not fit and would be cut at its left edge.
+  it("takes the small value step when the widest value is wider than a column", () => {
+    expect(narrowColumns(236, 4, 60)).toBe(true);
+    expect(narrowColumns(600, 4, 60)).toBe(false);
+  });
+
+  // A 2-row panel: value, bar and name of a column do not fit in 18 px.
+  it("draws columns as rows up to the height at which they overflowed", () => {
+    const at18 = { height: 18, layout: "4 236" };
+    expect(drawnOrientation("vertical", 18, at18, "4 236")).toBe("horizontal");
+    expect(drawnOrientation("vertical", 58, at18, "4 236")).toBe("vertical");
+    expect(drawnOrientation("vertical", 18, null, "4 236")).toBe("vertical");
+    expect(drawnOrientation("vertical", 0, at18, "4 236")).toBe("vertical");
+    expect(drawnOrientation("horizontal", 18, at18, "4 236")).toBe("horizontal");
+  });
+
+  // Fewer values or a wider panel may fit as columns at the same height: try them again.
+  it("tries columns again when the data, the width or the options change", () => {
+    const at18 = { height: 18, layout: "4 236" };
+    expect(drawnOrientation("vertical", 18, at18, "2 236")).toBe("vertical");
+    expect(drawnOrientation("vertical", 18, at18, "4 480")).toBe("vertical");
+  });
+
+  it("counts an unmeasured list or no columns as wide enough", () => {
+    expect(narrowColumns(0, 4, 60)).toBe(false);
+    expect(narrowColumns(236, 0, 60)).toBe(false);
   });
 
   it("shows the value in the bar's color or not at all, and the names above or not at all", () => {
