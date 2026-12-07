@@ -1,4 +1,4 @@
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useLayoutEffect } from "react";
 
 /**
  * What the dashboard's toolbar row drops, in order, when its filters and tools do not fit in one
@@ -67,7 +67,8 @@ function shownWidth(toolbar: Element, selector: string): number {
  * it is.
  */
 export function useToolbarFold(toolbarRef: RefObject<HTMLElement | null>): void {
-  useEffect(() => {
+  // Laid out before the first paint, so the row never shows wrapped on load.
+  useLayoutEffect(() => {
     const toolbar = toolbarRef.current;
     if (toolbar === null || typeof ResizeObserver === "undefined") {
       return;
@@ -125,11 +126,15 @@ export function useToolbarFold(toolbarRef: RefObject<HTMLElement | null>): void 
       for (const child of Array.from(tools.children)) sizes.observe(child);
     };
     watch();
+    layOut();
+    // Controls added or removed (filters that load later, an error under the time range): laid
+    // out at once, before the row is drawn again.
     const children = new MutationObserver(() => {
       watch();
       layOut();
     });
-    children.observe(tools, { childList: true });
+    children.observe(tools, { childList: true, subtree: true });
+    if (start !== null) children.observe(start, { childList: true, subtree: true });
     return () => {
       cancelAnimationFrame(frame);
       sizes.disconnect();
