@@ -1,3 +1,5 @@
+import { checkoutTrace, searchFrame, TRACE_ID } from "../src/panels/trace/test/fixture";
+import { Api, unique } from "./support/api";
 import { t } from "./support/i18n";
 import { expect, signInOwner, test } from "./support/test";
 
@@ -90,5 +92,53 @@ test.describe("kit pieces on a phone", () => {
     const first = list.getByRole("tab", { selected: true });
     await expect(first).toHaveText(t("admin.orgPage.tab.overview", {}, "de"));
     await expect(first).toBeInViewport({ ratio: 1 });
+  });
+
+  test("tabs in a short column keep their height and stay clickable (span detail)", async ({
+    page,
+  }) => {
+    const owner = await Api.owner();
+    const sourceId = await owner.createSource(unique("Tempo"), "tempo", {
+      url: "http://127.0.0.1:3200",
+    });
+    await owner.dispose();
+    // The source's answers, as in traces-settings-apps.spec.ts: a search, then the trace.
+    await page.route(/\/api\/orgs\/[^/]+\/query$/, async (route) => {
+      const body = route.request().postDataJSON() as {
+        queries: { refId: string; datasourceId: string; query: Record<string, unknown> }[];
+      };
+      const item = body.queries[0];
+      if (item === undefined || item.datasourceId !== sourceId) {
+        return route.continue();
+      }
+      const result =
+        typeof item.query.traceId === "string"
+          ? { shape: "trace", trace: checkoutTrace() }
+          : { shape: "frame", frame: searchFrame() };
+      return route.fulfill({ json: { results: { [item.refId]: { result } } } });
+    });
+    await signInOwner(page, "de");
+    await page.goto(`/explore?source=${sourceId}`);
+    await page
+      .getByRole("combobox", { name: t("traces.query.service", {}, "de") })
+      .fill("frontend");
+    await page.getByRole("button", { name: t("explore.run", {}, "de") }).click();
+    const list = page.getByRole("table", { name: t("explore.result", {}, "de") });
+    await list
+      .getByRole("button", { name: t("traces.open", { id: TRACE_ID.slice(0, 8) }, "de") })
+      .click();
+    const grid = page.getByRole("treegrid", { name: t("explore.result", {}, "de") });
+    await grid.locator('[data-span="00f067aa0ba902b7"]').click();
+    const detail = page.getByRole("complementary", { name: t("traces.span", {}, "de") });
+    await expect(detail.getByText("upstream timeout after 3 retries")).toBeVisible();
+    const tabs = detail.getByRole("tablist", { name: t("traces.span", {}, "de") });
+    // The row is as tall as its tabs: the column around it does not squeeze it.
+    const heights = await tabs.evaluate((row) => ({
+      row: row.getBoundingClientRect().height,
+      tab: Math.max(...[...row.children].map((tab) => tab.getBoundingClientRect().height)),
+    }));
+    expect(heights.row).toBeGreaterThanOrEqual(heights.tab);
+    await detail.getByRole("tab", { name: new RegExp(t("traces.tab.events", {}, "de")) }).click();
+    await expect(detail.getByText("connect timeout")).toBeVisible();
   });
 });

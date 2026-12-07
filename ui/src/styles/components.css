@@ -1269,11 +1269,15 @@
   /*
    * Phones: one row that scrolls sideways instead of wrapping onto a second line. The tabs stay
    * reachable with the keyboard (the arrow keys move, and the focused tab scrolls into view);
-   * the ring is drawn inside the tab, since the row clips what stands out of it.
+   * the ring is drawn inside the tab, since the row clips what stands out of it. A scrolling row
+   * loses its automatic least height as a flex item, so a column with little height (the span
+   * detail, a dialog's body) would squeeze it below its tabs and clip them: it keeps the height
+   * of its content (min-height) without giving up shrinking sideways.
    */
   @media (max-width: 48rem) {
     .tabs {
       flex-wrap: nowrap;
+      min-height: fit-content;
       overflow-x: auto;
       overscroll-behavior-x: contain;
     }
