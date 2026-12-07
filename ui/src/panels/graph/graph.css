@@ -449,9 +449,10 @@
   }
 
   /* A state instead of the drawing: an empty result, the hierarchy too large to lay out. */
+  /* Centred while it fits; in a short panel it starts at the top and scrolls, never cut above. */
   .graph__state {
     display: grid;
-    align-content: center;
+    align-content: safe center;
     justify-items: center;
     gap: var(--space-2);
     text-align: center;
