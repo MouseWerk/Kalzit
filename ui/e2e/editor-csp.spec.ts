@@ -177,7 +177,10 @@ for (const [name, { inject, problem }] of Object.entries(REFUSED_STYLES)) {
       .getByRole("navigation", { name: t("nav.label") })
       .getByRole("link", { name: t("nav.members"), exact: true })
       .click();
-    await expect(page.getByRole("heading", { name: t("admin.members.title") })).toBeVisible();
+    // The page heading; the members card has a heading of the same name.
+    await expect(
+      page.getByRole("heading", { level: 1, name: t("admin.members.title") }),
+    ).toBeVisible();
     // Nothing so far: what the guard finds below comes from the probe's style.
     expect(await consoleGuard.drain()).toEqual([]);
     await page.evaluate(inject);
