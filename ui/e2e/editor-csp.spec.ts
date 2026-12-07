@@ -6,12 +6,17 @@ import { expect, signInOwner, test } from "./support/test";
 import { fillQuery } from "./support/ui";
 
 /**
- * CodeMirror writes its styles into a `<style>` element, which the server's CSP
- * (`style-src 'self'`) refuses; the UI mirrors them into a constructed style sheet
- * (editorStyles.ts). This runs in every engine, under the real header, and checks that the
- * editor has its frame, layout and theme.
+ * CodeMirror's styles would go into a `<style>` element, which the server's CSP
+ * (`style-src 'self'`) refuses; the UI has them put into a constructed style sheet instead
+ * (editorStyles.ts), so no element is written and the browser reports nothing (UIP-36). This runs
+ * in every engine, under the real header, and checks that the editor has its frame, layout and
+ * theme.
  */
-test("the query editor is styled under the server's Content-Security-Policy", async ({ page }) => {
+test("the query editor is styled under the server's Content-Security-Policy", async ({
+  page,
+  consoleGuard,
+  browserName,
+}) => {
   const owner = await Api.owner();
   const name = unique("CSP");
   await owner.createSqliteSource(name, join(fixturesDir(), "sales.db"));
@@ -102,12 +107,41 @@ test("the query editor is styled under the server's Content-Security-Policy", as
   expect(family(styles.font)).toBe(family(styles.expectedFont));
   expect(styles.minHeight).toBe(styles.expectedMinHeight);
 
+  // CodeMirror's rules are in a constructed sheet, and no `<style>` element was written.
+  const placed = await page.evaluate(() => ({
+    elements: [...document.querySelectorAll("style")].filter((style) =>
+      (style.textContent ?? "").includes(".cm-"),
+    ).length,
+    adopted: document.adoptedStyleSheets.some((sheet) =>
+      [...sheet.cssRules].some((rule) => rule.cssText.includes(".cm-scroller")),
+    ),
+  }));
+  expect(placed).toEqual({ elements: 0, adopted: true });
+
   // And it works: a query typed into it runs.
   await fillQuery(page, SQL.series);
   await page.getByRole("button", { name: t("explore.run") }).click();
   await expect(
     page.getByRole("region", { name: t("explore.result") }).locator(".ts__plot"),
   ).toBeVisible();
+
+  // The step picker opens over the editor; still nothing the policy refuses.
+  await page
+    .getByRole("button", { name: t("analysis.steps.add") })
+    .first()
+    .click();
+  const catalog = page.getByRole("dialog", { name: t("analysis.steps.add") });
+  await expect(
+    catalog.getByRole("searchbox", { name: t("analysis.catalog.search") }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(catalog).toBeHidden();
+  // With no permitted style write left, the guard's budget is the engine's own notices at load
+  // (WebKit's inspector), checked for every engine when the test ends (support/test.ts);
+  // Chromium has none, so there the count is zero.
+  if (browserName === "chromium") {
+    expect(await consoleGuard.styleNotices()).toBe(0);
+  }
 });
 
 /**
@@ -143,7 +177,10 @@ for (const [name, { inject, problem }] of Object.entries(REFUSED_STYLES)) {
       .getByRole("navigation", { name: t("nav.label") })
       .getByRole("link", { name: t("nav.members"), exact: true })
       .click();
-    await expect(page.getByRole("heading", { name: t("admin.members.title") })).toBeVisible();
+    // The page heading; the members card has a heading of the same name.
+    await expect(
+      page.getByRole("heading", { level: 1, name: t("admin.members.title") }),
+    ).toBeVisible();
     // Nothing so far: what the guard finds below comes from the probe's style.
     expect(await consoleGuard.drain()).toEqual([]);
     await page.evaluate(inject);

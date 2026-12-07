@@ -212,9 +212,8 @@ export function CodeMirrorEditor({
     };
     // Whether the focus left the editor since it last had it (unknown before the first focus).
     let left = false;
-    // The server's CSP blocks CodeMirror's style element; see withEditorStyles.
+    // CodeMirror's styles go into a constructed sheet the server's CSP allows; see withEditorStyles.
     const view = withEditorStyles(
-      host.ownerDocument,
       () =>
         new EditorView({
           parent: host,
