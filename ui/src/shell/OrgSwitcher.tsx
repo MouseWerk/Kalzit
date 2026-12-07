@@ -1,4 +1,3 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, type LinkProps, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import type { Me } from "../api/auth";
@@ -17,10 +16,9 @@ import {
 } from "../components/Menu";
 import { canOpenAdministration } from "../features/admin/visibility";
 import { type MessageKey, useI18n } from "../i18n/i18n";
-import { setTeamContext, teamContextQuery, useTeamContext } from "../org/teamContext";
+import { useChooseTeam, useTeamContext } from "../org/teamContext";
 import { currentOrgOf, switchOrg, useOrgPermissions } from "../org/useOrg";
 import type { AllOrgsDialogProps } from "./AllOrgsDialog";
-import { HOME_KEY } from "./homeApi";
 import { useMenuButton } from "./useMenuButton";
 import "./shellUx.css";
 
@@ -30,9 +28,6 @@ interface OrgLink {
   to: NonNullable<LinkProps["to"]>;
   label: MessageKey;
 }
-
-/** The lists a team context scopes, read again after a switch. */
-const SCOPED_KEYS = ["folders", "dashboards", HOME_KEY];
 
 // "All organizations…" loads on first use, with the administration's calls it needs.
 const ALL_ORGS = pieceSource<AllOrgsDialogProps>(() =>
@@ -50,7 +45,7 @@ function formatDay(ms: number, language: string, zone: string | null): string {
 /**
  * The workspace card on top of the sidebar: the organization's mark, its name, the active team
  * below it (the role when the member has no team) and a chevron. It opens the organization menu:
- * who you are in it, the team to work in (with more than one to pick), and where its settings,
+ * who you are in it, the team to work in (or all areas), and where its settings,
  * members and (for a server admin) the other organizations are. Without anything to open, it is a
  * plain card.
  */
@@ -72,18 +67,10 @@ export function OrgSwitcher({ me, rail }: { me: Me; rail: boolean }) {
   }
   const name = org?.name ?? brand.productName;
   const { context, team } = useTeamContext();
-  const queryClient = useQueryClient();
-  const chooseTeam = useMutation({
-    mutationFn: (teamId: string | null) => setTeamContext(org?.id ?? "", teamId),
-    onSuccess: async (stored) => {
-      queryClient.setQueryData(teamContextQuery(org?.id ?? "").queryKey, stored);
-      await Promise.all(
-        SCOPED_KEYS.map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
-      );
-    },
-  });
-  // One team needs no switching; the card names it all the same.
-  const switchesTeams = context.teams.length > 1;
+  const chooseTeam = useChooseTeam();
+  // With any team there is a choice: that team or all areas, so a narrowed view is one pick away
+  // from everything again.
+  const switchesTeams = context.teams.length > 0;
 
   // Members and Teams lead into the administration for who manages them, else to the read-only
   // pages (board Access084, D6): nobody lands on "No access".
