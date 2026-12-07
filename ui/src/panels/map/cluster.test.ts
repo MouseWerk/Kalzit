@@ -3,7 +3,6 @@ import {
   bundleDistance,
   clusterEdges,
   clusterLevel,
-  clusterPoints,
   clusterRadius,
   clusterWorld,
   levelFor,
@@ -171,15 +170,6 @@ describe("bundles in world units", () => {
     expect(level.lines).toHaveLength(1);
     expect(level.lines[0]?.edges.map((e) => e.id)).toEqual(["1", "2"]);
     expect(clusterEdges([], level.clusters)).toEqual([]);
-  });
-
-  it("in pixels leaves out bundles beyond the margin off the panel", () => {
-    const points = [point("in", 50, 8), point("out", -40, 150)];
-    const view: View = { center: project(50, 8), zoom: 5 };
-    expect(clusterPoints(points, view, SIZE, 12).map((c) => c.id)).toEqual(["in"]);
-    const [inside] = clusterPoints(points, view, SIZE, 12);
-    expect(inside?.x).toBeCloseTo(SIZE.width / 2, 6);
-    expect(worldPixels(5)).toBe(8192);
   });
 });
 

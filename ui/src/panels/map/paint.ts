@@ -21,6 +21,7 @@ export interface ToneStyle {
 
 export interface PaintStyles {
   tones: Map<string, ToneStyle>;
+  /** The colour of the lines; empty when the probe had none, and then no line is drawn. */
   edge: string;
   /** The canvas font of a bundle's number. */
   countFont: string;
@@ -30,8 +31,6 @@ export interface PaintStyles {
 export interface PaintLayer {
   level: ClusterLevel;
 }
-
-const FALLBACK: ToneStyle = { fill: "gray", stroke: "white", strokeWidth: 2, countFill: "white" };
 
 /**
  * Reads the styles from the hidden probe: one `g.map__mark.<tone>` per tone with a
@@ -58,7 +57,7 @@ export function readStyles(probe: Element): PaintStyles {
   const countSize = c === null ? 12 : Number.parseFloat(c.fontSize) || 12;
   return {
     tones,
-    edge: edge === null ? "gray" : getComputedStyle(edge).stroke,
+    edge: edge === null ? "" : getComputedStyle(edge).stroke,
     countFont:
       c === null
         ? `600 ${countSize}px sans-serif`
@@ -69,7 +68,7 @@ export function readStyles(probe: Element): PaintStyles {
 
 /**
  * Paints `layers` (back to front) in `view`: per layer its lines, then its circles in their order,
- * then the numbers on its bundles. Marks off the panel are skipped.
+ * each bundle's number right after its circle. Marks off the panel are skipped.
  */
 export function paintLayers(
   context: CanvasRenderingContext2D,
@@ -90,7 +89,7 @@ export function paintLayers(
   context.textBaseline = "alphabetic";
   for (const { level } of layers) {
     // Lines under the circles, in the edge colour, wider for more edges.
-    if (level.lines.length > 0) {
+    if (level.lines.length > 0 && styles.edge !== "") {
       context.strokeStyle = styles.edge;
       for (const line of level.lines) {
         const x1 = line.from.wx * scale + ox;
@@ -112,7 +111,7 @@ export function paintLayers(
         context.stroke();
       }
     }
-    let style: ToneStyle = FALLBACK;
+    let style: ToneStyle | undefined;
     let tone: string | null = null;
     const { clusters } = level;
     for (const cluster of clusters) {
@@ -123,10 +122,15 @@ export function paintLayers(
       if (x < -reach || y < -reach || x > width + reach || y > height + reach) continue;
       if (cluster.tone !== tone) {
         tone = cluster.tone;
-        style = styles.tones.get(tone) ?? styles.tones.get("") ?? FALLBACK;
-        context.strokeStyle = style.stroke;
-        context.lineWidth = style.strokeWidth;
+        // A tone the probe does not hold takes the plain one, which it always holds.
+        style = styles.tones.get(tone) ?? styles.tones.get("");
+        if (style !== undefined) {
+          context.strokeStyle = style.stroke;
+          context.lineWidth = style.strokeWidth;
+        }
       }
+      // Without a style read from the stylesheet nothing is drawn rather than a made-up colour.
+      if (style === undefined) continue;
       context.fillStyle = style.fill;
       context.beginPath();
       context.arc(x, y, r, 0, 2 * Math.PI);

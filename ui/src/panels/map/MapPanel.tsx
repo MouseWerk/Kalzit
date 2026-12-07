@@ -64,6 +64,7 @@ import {
 import { type MapInfo, useMapInfo } from "./source";
 import { CircleIndex } from "./spatialIndex";
 import { TileLayer, visibleTiles } from "./tiles";
+import { useDevicePixelRatio } from "./useDevicePixelRatio";
 import { useOutlines } from "./useOutlines";
 import "./map.css";
 import { Button } from "../../components/Button";
@@ -816,6 +817,9 @@ function MapCanvas({
   const probeRef = useRef<SVGSVGElement>(null);
   const size = useElementSize(boxRef);
   const themeVersion = useThemeVersion();
+  // Read here so that a change of the ratio alone (the window moved to another screen, the
+  // browser's zoom) renders the panel and draws the canvas again.
+  const ratio = useDevicePixelRatio();
   const [moved, setMoved] = useState<View | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const listId = useId();
@@ -933,7 +937,6 @@ function MapCanvas({
     const canvas = canvasRef.current;
     const probe = probeRef.current;
     if (canvas === null || probe === null) return;
-    const ratio = window.devicePixelRatio || 1;
     const key = [
       ...levels.map(({ level }) => level),
       view.center.x,
@@ -1067,6 +1070,8 @@ function MapCanvas({
               ref={boxRef}
               className="map__box"
               onPointerDown={(event) => {
+                // A press that ended outside the panel never got its release: it opens nothing.
+                pressed.current = null;
                 if (event.button !== 0) return;
                 const bundle = bundleOf(hoverAt(event));
                 if (bundle !== null) {
@@ -1116,6 +1121,7 @@ function MapCanvas({
                 pressed.current = null;
               }}
               onPointerLeave={() => {
+                pressed.current = null;
                 if (drag.current === null) leave();
               }}
             >

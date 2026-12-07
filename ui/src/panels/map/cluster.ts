@@ -1,7 +1,7 @@
 import { toneClass } from "./graphStyle";
 import { CLUSTER_DISTANCE } from "./options";
 import type { MapEdge, MapPoint } from "./points";
-import { type Size, toScreen, type View, worldPixels } from "./projection";
+import { worldPixels } from "./projection";
 
 /**
  * Bundles points that lie closer than a distance on the panel into one circle with their number,
@@ -11,17 +11,9 @@ import { type Size, toScreen, type View, worldPixels } from "./projection";
  * (`levelFor` keeps the last few zooms per layer).
  */
 
-export interface Cluster {
-  /** The id of its first point; stable while the same points lead. */
-  id: string;
-  /** Pixels on the panel (`clusterPoints`); the world position is `wx`, `wy`. */
-  x: number;
-  y: number;
-  points: MapPoint[];
-}
-
 /** A bundle in world units: where it lies at every pan of its zoom. */
 export interface WorldCluster {
+  /** The id of its first point; stable while the same points lead. */
   id: string;
   wx: number;
   wy: number;
@@ -32,7 +24,7 @@ export interface WorldCluster {
   tone: string;
 }
 
-export interface ClusterEdge<C extends { id: string } = Cluster> {
+export interface ClusterEdge<C extends { id: string } = WorldCluster> {
   id: string;
   from: C;
   to: C;
@@ -146,28 +138,6 @@ export function clusterWorld(
     }
   }
   return clusters;
-}
-
-/**
- * Groups `points` as they lie on the panel in `view`: the bundles of `clusterWorld` at the view's
- * zoom, in pixels, without those beyond `margin` off the panel.
- */
-export function clusterPoints(
-  points: readonly MapPoint[],
-  view: View,
-  size: Size,
-  distance: number,
-  margin = 40,
-): Cluster[] {
-  const out: Cluster[] = [];
-  for (const cluster of clusterWorld(points, view.zoom, distance)) {
-    const { x, y } = toScreen({ x: cluster.wx, y: cluster.wy }, view, size);
-    if (x < -margin || y < -margin || x > size.width + margin || y > size.height + margin) {
-      continue;
-    }
-    out.push({ id: cluster.id, x, y, points: cluster.points });
-  }
-  return out;
 }
 
 /** The edges between bundles: one line per pair, whichever way its edges point. */
