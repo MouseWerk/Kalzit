@@ -27,13 +27,20 @@ export function Tabs<K extends string>({
   onChange: (key: K) => void;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
-  // The chosen tab in the row's view, also when it was chosen from outside (an address).
+  // The chosen tab in the row's view, also when it was chosen from outside (an address). Once
+  // now and once in the next frame: a tab kept in the address changes the location, and the
+  // router's scroll restoration then puts back where the row stood for the old address.
   useLayoutEffect(() => {
-    const list = listRef.current;
-    const tab = document.getElementById(tabId(idBase, value));
-    if (list !== null && tab !== null && list.contains(tab)) {
-      revealInRow(list, tab);
-    }
+    const reveal = () => {
+      const list = listRef.current;
+      const tab = document.getElementById(tabId(idBase, value));
+      if (list !== null && tab !== null && list.contains(tab)) {
+        revealInRow(list, tab);
+      }
+    };
+    reveal();
+    const frame = requestAnimationFrame(reveal);
+    return () => cancelAnimationFrame(frame);
   }, [idBase, value]);
   function move(event: KeyboardEvent<HTMLDivElement>) {
     const at = tabs.findIndex((tab) => tab.key === value);
