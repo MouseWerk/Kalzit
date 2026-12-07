@@ -19,6 +19,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 /** Fields that hold a role's id, shown by the role's name. */
 const ROLE_KEYS = new Set(["role", "from", "to"]);
+/**
+ * The fields whose value is a list of changed field names (written in words); every other list
+ * holds values (group names, roles) and stays as recorded, even where one reads like a field.
+ */
+const CHANGED_LIST_KEYS = new Set(["fields", "keys", "changed"]);
 /** Times are recorded in Unix milliseconds; anything this large in an `…At` field is one. */
 const MIN_TIME_MS = 100_000_000_000;
 
@@ -111,9 +116,11 @@ function readable(
     return ROLE_KEYS.has(key) && isBuiltInRole(value) ? roleLabel(t, value, undefined) : value;
   }
   if (Array.isArray(value)) {
-    // Lists of changed fields name each field in words ("Einstellungen: Pfad").
     if (value.every((item) => typeof item === "string")) {
-      return value.map((item) => fieldLabel(t, item)).join(", ");
+      // Lists of changed fields name each field in words ("Felder: Pfad").
+      return CHANGED_LIST_KEYS.has(key)
+        ? value.map((item) => fieldLabel(t, item)).join(", ")
+        : value.join(", ");
     }
     if (value.every((item) => typeof item === "number")) {
       return value.map((item) => numbers.format(item)).join(", ");

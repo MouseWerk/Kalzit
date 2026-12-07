@@ -35,7 +35,7 @@ import {
   updateServiceAccount,
 } from "../api";
 import { roleLabel } from "../catalog";
-import { DateField, isBadDay } from "../components/DateField";
+import { DateField, isBadDay, parseDay } from "../components/DateField";
 import { ConfirmDialog, Dialog } from "../components/Dialog";
 import { formatDateTime, startOfDay, startOfNextDay } from "../components/format";
 import { usePagedList } from "../components/lists";
@@ -776,6 +776,12 @@ function CreateTokenDialog({
             value={date}
             onChange={setDate}
             calendar="inline"
+            // A whole day outside the allowed range (past, or past the longest life) says so.
+            error={
+              parseDay(date.trim()) !== null && !expiryValid
+                ? t("admin.serviceAccounts.expiryRule")
+                : undefined
+            }
           />
         ) : null}
         <Hint>

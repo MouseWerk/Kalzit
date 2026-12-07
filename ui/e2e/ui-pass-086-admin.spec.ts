@@ -27,7 +27,7 @@ test.describe("Verwaltung on a phone", () => {
       window: document.documentElement.clientWidth,
     }));
     expect(widths.page).toBeLessThanOrEqual(widths.window);
-    const table = page.getByRole("table", { name: t("admin.members.title") });
+    const table = page.getByRole("table", { name: t("admin.members.cardTitle") });
     const overflow = await table.evaluate((element) => {
       const scroller = element.parentElement as HTMLElement;
       return scroller.scrollWidth - scroller.clientWidth;

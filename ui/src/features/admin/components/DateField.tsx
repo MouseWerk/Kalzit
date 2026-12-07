@@ -60,6 +60,10 @@ export function DateField({
   const { t } = useI18n();
   const settings = useTimeSettings();
   const [open, setOpen] = useState(false);
+  // The form error waits until the text is whole (ten characters) or the field is left, so
+  // typing "2026-0" is not called wrong; an incomplete text filters nothing meanwhile.
+  const [left, setLeft] = useState(false);
+  const formError = isBadDay(value) && (left || value.trim().length >= 10);
   const boxRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const chosen = parseDay(value.trim());
@@ -90,7 +94,7 @@ export function DateField({
     <Field
       id={id}
       label={label}
-      error={isBadDay(value) ? t("serverAdmin.audit.dateInvalid") : error}
+      error={formError ? t("serverAdmin.audit.dateInvalid") : error}
       className="admin-date-field"
     >
       <div className="admin-date-field__box" ref={boxRef}>
@@ -103,7 +107,11 @@ export function DateField({
             inputMode="numeric"
             spellCheck={false}
             autoComplete="off"
-            onChange={(event) => onChange(event.currentTarget.value)}
+            onChange={(event) => {
+              onChange(event.currentTarget.value);
+              setLeft(false);
+            }}
+            onBlur={() => setLeft(true)}
           />
           <IconButton
             ref={buttonRef}
@@ -129,6 +137,7 @@ export function DateField({
               label={pickLabel}
               onPick={(day) => {
                 onChange(dayText(day));
+                setLeft(false);
                 setOpen(false);
                 buttonRef.current?.focus();
               }}

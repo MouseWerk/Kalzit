@@ -274,7 +274,7 @@ export function MembersPage() {
           <div className="admin-members-scroll">
             <table
               className="admin-table admin-members"
-              aria-label={t("admin.members.title")}
+              aria-label={t("admin.members.cardTitle")}
               {...STACK_ROLES.table}
             >
               <thead {...STACK_ROLES.rowgroup}>

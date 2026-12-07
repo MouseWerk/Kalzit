@@ -77,7 +77,8 @@ describe("audit details", () => {
         summary: {
           kind: "sqlite",
           secrets: [],
-          settings: ["path"],
+          fields: ["path"],
+          groups: ["name", "ops"],
           role: "viewer",
           teamId: "t1",
           userId: "01a24f53-3885-4a7e-9a52-6f0e1d2c3b4a",
@@ -92,7 +93,9 @@ describe("audit details", () => {
     expect(details.about).toBe("Datenquelle");
     expect(details.facts).toEqual([
       "Art: sqlite",
-      "Einstellungen: Pfad",
+      "Felder: Pfad",
+      // A list of values stays as recorded, even an item that reads like a field ("name").
+      "Gruppen: name, ops",
       "Rolle: Betrachter",
       "KI darf lesen: ja",
     ]);

@@ -477,7 +477,7 @@ describe("requests above the members", () => {
 
   it("shows no requests to an organization admin, who cannot decide them", async () => {
     const { server } = await openAdmin("/admin/members", { setupServer: withRequests });
-    await screen.findByRole("table", { name: "Members" });
+    await screen.findByRole("table", { name: "People" });
     expect(screen.queryByRole("region", { name: /Requests/ })).toBeNull();
     expect(server.calls.some((call) => call.path.includes("/admin/registrations"))).toBe(false);
   });

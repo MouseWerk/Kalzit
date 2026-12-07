@@ -194,5 +194,8 @@
   "serverAdmin.auditField.wasExpired": "War abgelaufen",
   "serverAdmin.auditField.restricted": "Eingeschränkt",
   "serverAdmin.auditField.size": "Größe",
-  "serverAdmin.serviceAccounts.pickExpiry": "Ablaufdatum im Kalender wählen"
+  "serverAdmin.serviceAccounts.pickExpiry": "Ablaufdatum im Kalender wählen",
+  "serverAdmin.auditField.keys": "Schlüssel",
+  "serverAdmin.auditField.changed": "Geändert",
+  "serverAdmin.auditField.groups": "Gruppen"
 }

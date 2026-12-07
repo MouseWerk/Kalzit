@@ -108,9 +108,13 @@ describe("audit log", () => {
     const filters = screen.getByRole("search", { name: "Filter the audit log" });
     const from = within(filters).getByLabelText("From");
     expect(from.getAttribute("type")).not.toBe("date");
-    // A day still being typed sends nothing and says how to write it.
+    // A day still being typed sends nothing and is not called wrong yet (L1).
     const before = auditCalls(server, "/api/orgs/o1/audit").length;
-    await user.type(from, "2026-02-30");
+    await user.type(from, "2026-0");
+    expect(within(filters).queryByText(/Enter a date as YYYY-MM-DD/)).toBeNull();
+    expect(auditCalls(server, "/api/orgs/o1/audit")).toHaveLength(before);
+    // A whole text that is no day says how to write it, and still sends nothing.
+    await user.type(from, "2-30");
     expect(await within(filters).findByText(/Enter a date as YYYY-MM-DD/)).toBeTruthy();
     expect(from.getAttribute("aria-invalid")).toBe("true");
     expect(auditCalls(server, "/api/orgs/o1/audit")).toHaveLength(before);

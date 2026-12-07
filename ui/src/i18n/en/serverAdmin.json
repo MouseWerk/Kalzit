@@ -194,5 +194,8 @@
   "serverAdmin.auditField.wasExpired": "Was expired",
   "serverAdmin.auditField.restricted": "Restricted",
   "serverAdmin.auditField.size": "Size",
-  "serverAdmin.serviceAccounts.pickExpiry": "Pick the expiry date on a calendar"
+  "serverAdmin.serviceAccounts.pickExpiry": "Pick the expiry date on a calendar",
+  "serverAdmin.auditField.keys": "Keys",
+  "serverAdmin.auditField.changed": "Changed",
+  "serverAdmin.auditField.groups": "Groups"
 }
