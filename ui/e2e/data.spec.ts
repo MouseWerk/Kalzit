@@ -21,7 +21,11 @@ test("the owner connects SQLite, explores a time series and builds a dashboard w
   await page.getByRole("button", { name: t("datasources.form.create") }).click();
   // The source's own page, headed by its name.
   await expect(page.getByRole("heading", { level: 1, name: source, exact: true })).toBeVisible();
-  await page.getByRole("button", { name: t("datasources.drawer.test"), exact: true }).click();
+  // The header's test (the form's footer offers the same action under the same name).
+  await page
+    .getByRole("button", { name: t("datasources.health.test"), exact: true })
+    .first()
+    .click();
   const health = page.locator(".ds-health-region");
   await expect(health).toContainText(pattern("datasources.health.ok"));
   await expect(health).toContainText(pattern("datasources.reason.health.connected_read_only"));

@@ -7,6 +7,14 @@ import { fakeProvisioned } from "../provisioning/test/fakeProvisioning";
 import { preferredSource } from "./api";
 import { PG_ID, PROM_ID } from "./test/fakeDatasources";
 
+/**
+ * The form's own test: the last button of that name (the source page's header has one too), the
+ * only one on the add page.
+ */
+function formTest(): HTMLElement {
+  return screen.getAllByRole("button", { name: "Test connection" }).at(-1) as HTMLElement;
+}
+
 function open(path: string, role = "admin") {
   const user = { ...TEST_USER, isServerAdmin: false, orgs: [{ id: "o1", name: "Org", role }] };
   const server = installFakeServer({ signedIn: true, user });
@@ -33,7 +41,7 @@ describe("a passing test in the form", () => {
       screen.getByRole("textbox", { name: "Absolute path of the file" }),
       "/data/a.db",
     );
-    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    await user.click(formTest());
     expect(await screen.findByText(/Connected in \d+ ms/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Add data source" }));
     await waitFor(() => expect(location().pathname).toBe("/data-sources/ds-new-1"));
@@ -56,7 +64,7 @@ describe("a passing test in the form", () => {
     await fill(user, await screen.findByRole("textbox", { name: "Name" }), "Local");
     const path = screen.getByRole("textbox", { name: "Absolute path of the file" });
     await fill(user, path, "/data/a.db");
-    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    await user.click(formTest());
     expect(await screen.findByText(/Connected in \d+ ms/)).toBeTruthy();
     await fill(user, path, "x");
     await user.click(screen.getByRole("button", { name: "Add data source" }));
@@ -74,7 +82,7 @@ describe("a passing test in the form", () => {
       screen.getByRole("textbox", { name: "Absolute path of the file" }),
       "/data/a.db",
     );
-    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    await user.click(formTest());
     expect(await screen.findByText("The connection failed")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Add data source" }));
     await waitFor(() => expect(location().pathname).toBe("/data-sources/ds-new-1"));
@@ -86,7 +94,7 @@ describe("a passing test in the form", () => {
     await screen.findByRole("textbox", { name: "Name" });
     await user.click(screen.getByRole("button", { name: /^Limits/ }));
     await user.type(await screen.findByRole("textbox", { name: "Row limit (optional)" }), "1000");
-    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    await user.click(formTest());
     expect(await screen.findByText(/Tested with the settings you entered/)).toBeTruthy();
     expect(server.areas.datasources.healthChecks).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Save" }));

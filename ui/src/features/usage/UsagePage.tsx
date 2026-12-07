@@ -4,6 +4,7 @@ import { type ReactNode, useId, useState } from "react";
 import type { Frame } from "../../api/generated/shapes";
 import { CutText } from "../../components/CutText";
 import { type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
+import type { FieldConfig } from "../../panels/fieldConfig/fieldConfig";
 import { timeseriesPanel } from "../../panels/timeseries";
 import { adminKeys, listOrgs, MAX_PAGE_SIZE } from "../admin/api";
 import { formatDateTime } from "../admin/components/format";
@@ -313,6 +314,27 @@ export function trendFrame(report: UsageReport, t: Translate): Frame {
   };
 }
 
+/**
+ * A colour of its own for each count (UIP-10): palette entries far apart, so the views and the
+ * queries never stand in two close blues, and the errors in the error tone.
+ */
+const TREND_TONES = [
+  ["usage.totals.views", "chart-1"],
+  ["usage.totals.panelRuns", "chart-2"],
+  ["usage.totals.queries", "chart-5"],
+  ["usage.trend.errors", "critical"],
+] as const;
+
+export function trendFieldConfig(t: Translate): FieldConfig {
+  return {
+    defaults: {},
+    overrides: TREND_TONES.map(([key, tone]) => ({
+      matcher: { type: "name", value: t(key) },
+      properties: { color: tone },
+    })),
+  };
+}
+
 function TrendCard({ report }: { report: UsageReport }) {
   const { t } = useI18n();
   const Panel = timeseriesPanel.Panel;
@@ -325,6 +347,7 @@ function TrendCard({ report }: { report: UsageReport }) {
         <Panel
           frames={[trendFrame(report, t)]}
           options={timeseriesPanel.options(undefined)}
+          fieldConfig={trendFieldConfig(t)}
           timeRange={{ from: report.from, to: report.to }}
           title={t("usage.trend.title")}
         />

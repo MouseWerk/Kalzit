@@ -141,6 +141,8 @@ describe("Fragen", () => {
     ).toBeTruthy();
     const open_ = await within(pane).findByRole("checkbox", { name: "Allow Sales DB" });
     expect((open_ as HTMLInputElement).disabled).toBe(false);
+    // None chosen asks every open source, so it is checked, as the composer shows it (UIP-28).
+    expect((open_ as HTMLInputElement).checked).toBe(true);
     const closed = within(pane)
       .getAllByRole("checkbox")
       .find((box) => box.getAttribute("aria-describedby")?.endsWith(PROM_ID));

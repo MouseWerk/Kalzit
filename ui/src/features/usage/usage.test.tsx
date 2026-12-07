@@ -5,7 +5,7 @@ import { pickOption } from "../../test/select";
 import { openAdmin, sent } from "../admin/test/openAdmin";
 import { errorRate, hitRate } from "./api";
 import { sampleReport } from "./test/fakeUsage";
-import { trendFrame } from "./UsagePage";
+import { trendFieldConfig, trendFrame } from "./UsagePage";
 
 const table = (name: string) => {
   const heading = screen.getByRole("heading", { name });
@@ -191,5 +191,19 @@ describe("usage helpers", () => {
     ]);
     expect(frame.fields[0]?.type).toBe("time");
     expect(frame.fields[4]?.values).toEqual([3, 0]);
+  });
+
+  it("gives each trend series its own colour, far apart, and the errors the error tone", () => {
+    const t = (key: Parameters<typeof translate>[1]) => translate("en", key);
+    const names = trendFrame(sampleReport(), t)
+      .fields.slice(1)
+      .map((field) => field.name);
+    const config = trendFieldConfig(t);
+    expect(config.overrides.map((o) => [o.matcher.value, o.properties.color])).toEqual([
+      [names[0], "chart-1"],
+      [names[1], "chart-2"],
+      [names[2], "chart-5"],
+      [names[3], "critical"],
+    ]);
   });
 });

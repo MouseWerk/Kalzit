@@ -118,7 +118,7 @@
   "features/datasources/DataSourceDrawer.tsx": 5,
   "features/datasources/DataSourceEdit.tsx": 7,
   "features/datasources/DataSourceForm.tsx": 32,
-  "features/datasources/DataSourcesPage.tsx": 9,
+  "features/datasources/DataSourcesPage.tsx": 8,
   "features/datasources/editors/FileQueryEditor.tsx": 3,
   "features/datasources/editors/GraphiteRedisQueryEditors.tsx": 2,
   "features/datasources/editors/GraphModes.tsx": 2,
