@@ -410,12 +410,9 @@ function AskChat({
 
   function toggle(id: string) {
     // None chosen asks every open source, so each shows as chosen (UIP-28): taking one off
-    // chooses the others; the only one stays, now chosen by name, as the composer has no way to
-    // take it off either.
+    // chooses the others. The only one cannot be taken off (its box says so), as in the composer.
     if (chosen.length === 0) {
-      if (openSources.length < 2) {
-        setSelection([id]);
-      } else {
+      if (openSources.length > 1) {
         dropFromAll(id);
       }
       return;
@@ -1004,6 +1001,8 @@ function SourceChoices({
   const open = sources.filter((source) => source.open);
   // None chosen asks every open source: each is checked, as in the composer (UIP-28).
   const all = chosen.length === 0;
+  // The only open source while none is chosen is always asked: it stays checked, and says why.
+  const fixed = all && open.length < 2;
   return (
     <>
       {open.map((source) => (
@@ -1016,10 +1015,21 @@ function SourceChoices({
               <span className="ask-source__name truncate" title={source.name}>
                 {source.name}
               </span>
+              {fixed ? (
+                <span id={`${prefix}-${source.id}`} className="ask-result__note">
+                  {t("ai.chat.onlySource")}
+                </span>
+              ) : null}
             </>
           }
           checked={all || chosen.includes(source.id)}
-          onChange={() => onToggle(source.id)}
+          aria-disabled={fixed || undefined}
+          aria-describedby={fixed ? `${prefix}-${source.id}` : undefined}
+          onChange={() => {
+            if (!fixed) {
+              onToggle(source.id);
+            }
+          }}
           aria-label={t("ai.chat.allowSource", { name: source.name })}
         />
       ))}

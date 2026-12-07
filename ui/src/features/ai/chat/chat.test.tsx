@@ -140,9 +140,12 @@ describe("Fragen", () => {
       within(pane).getByText("By its address in the own network; a gateway there may forward"),
     ).toBeTruthy();
     const open_ = await within(pane).findByRole("checkbox", { name: "Allow Sales DB" });
-    expect((open_ as HTMLInputElement).disabled).toBe(false);
     // None chosen asks every open source, so it is checked, as the composer shows it (UIP-28).
+    // The only open one cannot be taken off, and says why.
     expect((open_ as HTMLInputElement).checked).toBe(true);
+    expect(open_.getAttribute("aria-disabled")).toBe("true");
+    expect(open_.getAttribute("aria-describedby")).toBeTruthy();
+    expect(within(pane).getByText("Always asked: the only source open to AI")).toBeTruthy();
     const closed = within(pane)
       .getAllByRole("checkbox")
       .find((box) => box.getAttribute("aria-describedby")?.endsWith(PROM_ID));
@@ -234,6 +237,7 @@ describe("Fragen", () => {
 
   it("asks for the notice, then streams every tool call and the answer, and keeps the chat", async () => {
     const { server, user, location } = open("/ask", { ...USABLE, noticeAcknowledged: false });
+    server.areas.aiAdmin.access[PROM_ID] = { readable: true, excludedFields: [] };
     server.areas.aiChat.answer = {
       events: [
         { event: "meta", data: { chatId: "chat-1", provider: USABLE.provider } },
@@ -249,7 +253,8 @@ describe("Fragen", () => {
       turn: TURN,
     };
     const pane = await screen.findByRole("complementary", { name: "Context and controls" });
-    await user.click(await within(pane).findByRole("checkbox", { name: "Allow Sales DB" }));
+    // Two open sources, both asked while none is chosen: taking Metrics off chooses Sales DB.
+    await user.click(await within(pane).findByRole("checkbox", { name: "Allow Metrics" }));
     const question = screen.getByRole("textbox", { name: "Question about your data" });
     await user.type(question, "Wie entwickelt sich der Umsatz je Region?{Enter}");
     const notice = await screen.findByRole("dialog", { name: "Before you use AI" });
@@ -362,13 +367,15 @@ describe("Fragen", () => {
 
   it("chooses sources with + Source and leaves out one that is gone", async () => {
     const { server, user } = open("/ask?chat=c-gone", USABLE);
+    server.areas.aiAdmin.access[PROM_ID] = { readable: true, excludedFields: [] };
     server.areas.aiChat.chats = [
       fakeChat({ id: "c-gone", title: "Alt", datasourceIds: ["ds-deleted"] }),
     ];
     const composer = await screen.findByRole("form", { name: "Ask a question" });
     expect(await within(composer).findByText("All sources open to AI")).toBeTruthy();
     await user.click(within(composer).getByRole("button", { name: "+ Source" }));
-    await user.click(within(composer).getByRole("checkbox", { name: "Allow Sales DB" }));
+    // Two open sources, both asked while none is chosen: taking Metrics off chooses Sales DB.
+    await user.click(within(composer).getByRole("checkbox", { name: "Allow Metrics" }));
     expect(within(composer).getByRole("button", { name: "Remove Sales DB" })).toBeTruthy();
     await user.type(within(composer).getByRole("textbox"), "Frage{Enter}");
     await waitFor(() => expect(server.areas.aiChat.asks).toHaveLength(1));

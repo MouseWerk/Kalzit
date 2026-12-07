@@ -189,7 +189,12 @@ function DataSourceList({
   ) : canCreate || canSeeTrash ? (
     <div className="toolbar ds-actions">
       {/* The main action last, on the right, as on the blueprint; one row on phones too. */}
-      <Link to="/data-sources" search={{ trash: true }} className="button button--ghost">
+      <Link
+        to="/data-sources"
+        search={{ trash: true }}
+        className="button button--ghost"
+        title={t("datasources.trash.link")}
+      >
         <Icon name="trash" />
         <span className="ds-actions__quiet">{t("datasources.trash.link")}</span>
       </Link>
@@ -425,10 +430,6 @@ function SourceOverview({
     ...zoneOption(timeZone),
   });
   const ids = {
-    search: useId(),
-    team: useId(),
-    status: useId(),
-    sort: useId(),
     drawer: useId(),
     check: useId(),
   };
