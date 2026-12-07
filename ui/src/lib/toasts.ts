@@ -17,6 +17,11 @@ export interface Toast {
   undo?: (() => void) | undefined;
   /** An error is announced assertively, drawn with the danger tint and stays until dismissed. */
   error?: boolean | undefined;
+  /**
+   * `info` for a message that reports no success ("Back kept your input"): the info icon instead
+   * of the check. Errors ignore it.
+   */
+  tone?: "info" | undefined;
   /** A way on from the message ("Show in the list"), offered as a button. */
   action?: { label: string; run: () => void } | undefined;
 }
@@ -30,10 +35,13 @@ export interface Toasts {
   error: Toast | null;
 }
 
-/** How long a confirmation stays; paused while the pointer or focus is on it. */
-export const TOAST_MS = 8000;
-/** Longer when it offers undo, so there is time to reach the button. */
-export const UNDO_TOAST_MS = 12_000;
+/**
+ * How long a confirmation stays (board Toast.dc.html, D5); paused while the pointer or focus is
+ * on it and while the window is hidden.
+ */
+export const TOAST_MS = 6000;
+/** Longer when it offers Undo or another action, so there is time to reach the button. */
+export const UNDO_TOAST_MS = 10_000;
 
 let current: Toasts = { confirmation: null, undo: null, error: null };
 let nextId = 1;
