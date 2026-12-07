@@ -13,6 +13,7 @@ import { Icon } from "../../../components/Icon";
 import { LazyPiece, pieceSource } from "../../../components/LazyPiece";
 import { Notice as KitNotice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
+import { STACK_ROLES } from "../../../components/stackTable";
 import { TextField } from "../../../components/TextField";
 import { ToolbarMenu } from "../../../components/ToolbarMenu";
 import { loadArea, type Translate, useI18n } from "../../../i18n/i18n";
@@ -269,23 +270,37 @@ export function MembersPage() {
         >
           {/* Only the table scrolls sideways; the title line stays in place. */}
           <div className="admin-members-scroll">
-            <table className="admin-table admin-members" aria-label={t("admin.members.title")}>
-              <thead>
-                <tr>
-                  <th scope="col">{t("admin.members.colPerson")}</th>
-                  <th scope="col">{t("admin.members.colRole")}</th>
-                  <th scope="col">{t("admin.members.colTeam")}</th>
-                  <th scope="col">{t("admin.members.colSignIn")}</th>
-                  <th scope="col" className="admin-members__fold">
+            <table
+              className="admin-table admin-members"
+              aria-label={t("admin.members.title")}
+              {...STACK_ROLES.table}
+            >
+              <thead {...STACK_ROLES.rowgroup}>
+                <tr {...STACK_ROLES.row}>
+                  <th scope="col" {...STACK_ROLES.columnheader}>
+                    {t("admin.members.colPerson")}
+                  </th>
+                  <th scope="col" {...STACK_ROLES.columnheader}>
+                    {t("admin.members.colRole")}
+                  </th>
+                  <th scope="col" {...STACK_ROLES.columnheader}>
+                    {t("admin.members.colTeam")}
+                  </th>
+                  <th scope="col" {...STACK_ROLES.columnheader}>
+                    {t("admin.members.colSignIn")}
+                  </th>
+                  <th scope="col" {...STACK_ROLES.columnheader} className="admin-members__fold">
                     {t("admin.members.colSecondFactor")}
                   </th>
-                  <th scope="col">{t("admin.members.colActive")}</th>
-                  <th scope="col">
+                  <th scope="col" {...STACK_ROLES.columnheader}>
+                    {t("admin.members.colActive")}
+                  </th>
+                  <th scope="col" {...STACK_ROLES.columnheader}>
                     <span className="visually-hidden">{t("admin.members.colActions")}</span>
                   </th>
                 </tr>
               </thead>
-              <tbody {...keys.listProps}>
+              <tbody {...STACK_ROLES.rowgroup} {...keys.listProps}>
                 {members.map((member, index) => {
                   // Nobody changes or removes someone whose role holds more than they do, nor a
                   // role an "IdP decides" group mapping sets. The server says per row what its guards
@@ -301,8 +316,13 @@ export function MembersPage() {
                     ((member.secondFactor?.methods.length ?? 0) > 0 ||
                       member.secondFactor?.lockedUntil != null);
                   return (
-                    <tr key={member.userId} className="admin-table__row" {...keys.rowProps(index)}>
-                      <td>
+                    <tr
+                      key={member.userId}
+                      className="admin-table__row"
+                      {...STACK_ROLES.row}
+                      {...keys.rowProps(index)}
+                    >
+                      <td {...STACK_ROLES.cell}>
                         <div className="admin-person">
                           <span className="admin-person__avatar" aria-hidden="true">
                             {initialsOf(member.name)}
@@ -326,7 +346,7 @@ export function MembersPage() {
                           </div>
                         </div>
                       </td>
-                      <td>
+                      <td {...STACK_ROLES.cell}>
                         <div className="admin-members__role">
                           {canChange ? (
                             <RoleSelect
@@ -364,10 +384,18 @@ export function MembersPage() {
                         </div>
                         <MemberOrigin member={member} roles={roles.data} />
                       </td>
-                      <td className="admin-table__muted">
+                      <td
+                        {...STACK_ROLES.cell}
+                        className="admin-table__muted"
+                        data-label={t("admin.members.colTeam")}
+                      >
                         <TeamNames teams={member.teams ?? []} />
                       </td>
-                      <td className="admin-table__muted">
+                      <td
+                        {...STACK_ROLES.cell}
+                        className="admin-table__muted"
+                        data-label={t("admin.members.colSignIn")}
+                      >
                         {/* Only those who manage members see how and when others sign in. */}
                         {!canWrite
                           ? "–"
@@ -377,10 +405,14 @@ export function MembersPage() {
                           <SecondFactorBadge summary={member.secondFactor} />
                         </span>
                       </td>
-                      <td className="admin-members__fold admin-table__nowrap">
+                      <td {...STACK_ROLES.cell} className="admin-members__fold admin-table__nowrap">
                         <SecondFactorBadge summary={member.secondFactor} />
                       </td>
-                      <td className="admin-table__muted admin-table__nowrap">
+                      <td
+                        {...STACK_ROLES.cell}
+                        className="admin-table__muted admin-table__nowrap"
+                        data-label={t("admin.members.colActive")}
+                      >
                         {member.lastActiveAt == null
                           ? "–"
                           : relativeTime(
@@ -390,7 +422,7 @@ export function MembersPage() {
                               t("admin.members.justNow"),
                             )}
                       </td>
-                      <td className="admin-table__actions">
+                      <td {...STACK_ROLES.cell} className="admin-table__actions">
                         {canChange || canRemove ? (
                           <ToolbarMenu
                             label={t("admin.members.moreFor", { name: member.name })}
@@ -440,8 +472,12 @@ export function MembersPage() {
                   );
                 })}
                 {removed.map((person) => (
-                  <tr key={`removed-${person.userId}`} className="admin-table__row">
-                    <td>
+                  <tr
+                    key={`removed-${person.userId}`}
+                    className="admin-table__row"
+                    {...STACK_ROLES.row}
+                  >
+                    <td {...STACK_ROLES.cell}>
                       <div className="admin-person">
                         <span className="admin-person__avatar" aria-hidden="true">
                           {initialsOf(person.name)}
@@ -452,7 +488,11 @@ export function MembersPage() {
                         </div>
                       </div>
                     </td>
-                    <td colSpan={5} className="admin-table__muted">
+                    <td
+                      {...STACK_ROLES.cell}
+                      colSpan={5}
+                      className="admin-table__muted admin-members__removed"
+                    >
                       <Badge>{t("admin.members.removedBadge")}</Badge>{" "}
                       {t("admin.members.removedOrigin", {
                         by: person.byName ?? "–",
@@ -460,7 +500,7 @@ export function MembersPage() {
                         groups: groupsText(t, person.groups),
                       })}
                     </td>
-                    <td className="admin-table__actions">
+                    <td {...STACK_ROLES.cell} className="admin-table__actions">
                       {holdsRole(
                         access,
                         person.role === "owner" ? "admin" : person.role,

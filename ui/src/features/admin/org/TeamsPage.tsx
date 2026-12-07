@@ -5,6 +5,7 @@ import { Button } from "../../../components/Button";
 import { Hint } from "../../../components/Hint";
 import { List, Row } from "../../../components/List";
 import { Select } from "../../../components/Select";
+import { ToolbarMenu } from "../../../components/ToolbarMenu";
 import { useI18n } from "../../../i18n/i18n";
 import { adminKeys, createTeam, deleteTeam, listTeams, type Team } from "../api";
 import { ConfirmDialog } from "../components/Dialog";
@@ -74,24 +75,35 @@ export function TeamsPage() {
             <Row
               key={team.id}
               {...keys.rowProps(index)}
-              title={<Link to={links.team(team.id)}>{team.name}</Link>}
+              title={
+                <Link className="admin-title-link" to={links.team(team.id)}>
+                  {team.name}
+                </Link>
+              }
               meta={t(team.memberCount === 1 ? "admin.teams.memberOne" : "admin.teams.memberMany", {
                 count: team.memberCount,
               })}
               actions={
                 // Deleting takes the team's roles from its members; that needs holding them.
+                // The row's actions sit in one menu, as on every other list (UIP-16).
                 canWrite && team.roles.every((role) => holdsRole(access, role, roles.data)) ? (
-                  <Button
-                    aria-label={t("admin.teams.deleteNamed", { name: team.name })}
-                    onClick={() => {
-                      remove.reset();
-                      setTransferTo("");
-                      setChoiceMissing(false);
-                      setDeleting(team);
-                    }}
-                  >
-                    {t("admin.common.deleteAsk")}
-                  </Button>
+                  <ToolbarMenu
+                    label={t("admin.teams.moreFor", { name: team.name })}
+                    icon="more"
+                    entries={[
+                      {
+                        key: "delete",
+                        label: t("admin.common.deleteAsk"),
+                        danger: true,
+                        onSelect: () => {
+                          remove.reset();
+                          setTransferTo("");
+                          setChoiceMissing(false);
+                          setDeleting(team);
+                        },
+                      },
+                    ]}
+                  />
                 ) : null
               }
             />

@@ -305,6 +305,20 @@
     color: var(--text);
   }
 
+  /*
+   * A record's name that opens it (Rollen, Teams, Benutzer): text colour and weight, underlined
+   * only on hover and keyboard focus, as on every other list (UIP-17).
+   */
+  .admin-title-link {
+    color: var(--text);
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+  }
+
+  .admin-title-link:is(:hover, :focus-visible) {
+    text-decoration: underline;
+  }
+
   .admin-row__meta {
     color: var(--text-muted);
     font-size: var(--font-size-sm);
@@ -423,6 +437,43 @@
     width: 100%;
   }
 
+  /* A day typed or picked: the field and its calendar button, the calendar under them. */
+  .admin-date-field__box {
+    position: relative;
+  }
+
+  .admin-date-field__row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .admin-date-field__input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .admin-date-field__calendar {
+    position: absolute;
+    inset-block-start: calc(100% + var(--space-1));
+    inset-inline-start: 0;
+    z-index: var(--z-popover);
+    width: max-content;
+    padding: var(--space-3);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+    box-shadow: var(--shadow-menu);
+  }
+
+  /* In a dialog, which scrolls and would clip a popover, the calendar takes its place in the flow. */
+  .admin-date-field__calendar--inline {
+    position: static;
+    width: auto;
+    margin-block-start: var(--space-2);
+    box-shadow: none;
+  }
+
   .admin-picker {
     display: flex;
     flex-wrap: wrap;
@@ -444,6 +495,20 @@
   .admin-audit {
     display: grid;
     gap: var(--space-4);
+  }
+
+  /* The ids behind an audit entry: folded under it, one cut line each. */
+  .admin-audit__raw {
+    display: grid;
+    flex: 1 0 100%;
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .admin-audit__raw > summary {
+    justify-self: start;
+    cursor: pointer;
   }
 
   /* Notices and small buttons */
@@ -510,13 +575,6 @@
     font-style: italic;
   }
 
-  .admin-permission-list {
-    display: grid;
-    gap: var(--space-2);
-    padding: 0;
-    list-style: none;
-  }
-
   /* "Rechte, die du nicht hast": folded below the held ones, each with "Warum nicht?". */
   .admin-permission-missing {
     display: grid;
@@ -529,17 +587,22 @@
     cursor: pointer;
   }
 
-  .admin-permission-list__item {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-1) var(--space-3);
+  /*
+   * A right in the rights list: "Warum?" stays at the row's end on every width, so the buttons
+   * form one column instead of wrapping under the text (UIP-39).
+   */
+  .admin-permission-row {
+    flex-wrap: nowrap;
   }
 
-  .admin-permission-list__text {
-    flex: 1 1 16rem;
-    color: var(--text-muted);
-    font-size: var(--font-size-sm);
+  .admin-permission-row > .list__main {
+    flex: 1 1 0;
+  }
+
+  /* A right's key under its name in the rights list: quiet, in the code font. */
+  .admin-permission-key {
+    font-size: var(--font-size-xs);
+    overflow-wrap: anywhere;
   }
 
   /* "Why?" popover */
@@ -809,6 +872,90 @@
     }
   }
 
+  /*
+   * Phones (the list narrower than 40rem): each person becomes a stacked block instead of a table
+   * that runs off the screen (UIP-4). Name and address with the "…" menu in the head, the role
+   * select at full width, then team, sign-in and last active as labelled lines, as the data
+   * source list does. The table roles stay spelled out (STACK_ROLES), so screen readers still
+   * hear rows and columns.
+   */
+  @container admin-members (max-width: 40rem) {
+    .admin-members,
+    .admin-members tbody {
+      display: block;
+    }
+
+    .admin-members thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .admin-members tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: var(--space-2);
+      padding: var(--space-3);
+      border-block-end: var(--border-width) solid var(--border);
+    }
+
+    .admin-members tbody tr:last-child {
+      border-block-end: 0;
+    }
+
+    .admin-members td {
+      grid-column: 1 / -1;
+      min-width: 0;
+      padding: 0;
+      border-block-end: 0;
+      white-space: normal;
+    }
+
+    .admin-members td:first-child {
+      grid-column: 1;
+    }
+
+    /* The "…" menu stays in the row's head, beside the name. */
+    .admin-members td.admin-table__actions {
+      grid-row: 1;
+      grid-column: 2;
+      width: auto;
+    }
+
+    .admin-members .admin-person {
+      width: auto;
+    }
+
+    .admin-members__role,
+    .admin-members__role .select {
+      width: 100%;
+      min-width: 0;
+    }
+
+    .admin-members td[data-label] {
+      padding-inline-start: var(--space-stack-label);
+      text-indent: calc(-1 * var(--space-stack-label));
+    }
+
+    .admin-members td[data-label] > * {
+      text-indent: 0;
+    }
+
+    /* The label is the column header's text, which the cell already has: not read twice. */
+    .admin-members td[data-label]::before {
+      content: attr(data-label) / "";
+      display: inline-block;
+      min-width: var(--size-label);
+      margin-inline-end: var(--space-2);
+      color: var(--text-muted);
+      font-size: var(--font-size-xs);
+      text-indent: 0;
+    }
+  }
+
   .admin-sa-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
@@ -915,40 +1062,6 @@
     margin: 0;
     padding: 0;
     border: 0;
-  }
-
-  .admin-segmented {
-    display: inline-flex;
-    flex-wrap: wrap;
-    justify-self: start;
-    gap: var(--space-half);
-    padding: var(--space-half);
-    border: var(--border-width) solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--bg-surface);
-  }
-
-  .admin-segmented__option {
-    display: inline-flex;
-    align-items: center;
-    min-height: calc(var(--control-height) - var(--space-half));
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-sm);
-    color: var(--text-muted);
-    font-size: var(--font-size-sm);
-    cursor: pointer;
-  }
-
-  .admin-segmented__option:has(:checked) {
-    background: var(--bg-raised);
-    color: var(--text);
-    font-weight: var(--font-weight-semibold);
-    box-shadow: var(--shadow-raised);
-  }
-
-  .admin-segmented__option:has(:focus-visible) {
-    outline: var(--focus-outline);
-    outline-offset: var(--focus-ring-offset);
   }
 
   .admin-sa-secret {

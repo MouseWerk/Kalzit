@@ -3,6 +3,7 @@ import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { meQuery, type OrgMembership } from "../../../api/auth";
 import { isApiError } from "../../../api/client";
+import type { Permission } from "../../../api/generated/shapes";
 import { MIN_PASSWORD_LENGTH, trimWhitespace } from "../../../auth/validation";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
@@ -523,6 +524,22 @@ function TeamsSection() {
   );
 }
 
+/**
+ * One right as a row: the plain-language name as the title, its key as quiet mono meta, and
+ * "Warum?" at the row's end, in line with every other row's.
+ */
+function PermissionRow({ permission, held }: { permission: Permission; held: boolean }) {
+  const { t } = useI18n();
+  return (
+    <Row
+      className="admin-permission-row"
+      title={t(PERMISSION_TEXT[permission])}
+      meta={<code className="admin-permission-key">{permission}</code>}
+      actions={<WhyCanI permission={permission} held={held} />}
+    />
+  );
+}
+
 /** The user's role and permissions in the current organization, each with where it comes from. */
 function PermissionsSection() {
   const { t } = useI18n();
@@ -545,31 +562,21 @@ function PermissionsSection() {
       {!permissions.loaded ? null : held.length === 0 ? (
         <p className="admin-empty">{t("admin.account.noPermissions")}</p>
       ) : (
-        <ul className="admin-permission-list">
+        <List label={t("admin.account.permissions")}>
           {held.map((permission) => (
-            <li key={permission} className="admin-permission-list__item">
-              <code>{permission}</code>
-              <span className="admin-permission-list__text">{t(PERMISSION_TEXT[permission])}</span>
-              <WhyCanI permission={permission} />
-            </li>
+            <PermissionRow key={permission} permission={permission} held />
           ))}
-        </ul>
+        </List>
       )}
       {/* What is missing, each with the roles that would give it (RG-45). */}
       {!permissions.loaded || missing.length === 0 ? null : (
         <details className="admin-permission-missing">
           <summary>{t("admin.account.missingPermissions", { count: missing.length })}</summary>
-          <ul className="admin-permission-list">
+          <List label={t("admin.account.missingPermissions", { count: missing.length })}>
             {missing.map((permission) => (
-              <li key={permission} className="admin-permission-list__item">
-                <code>{permission}</code>
-                <span className="admin-permission-list__text">
-                  {t(PERMISSION_TEXT[permission])}
-                </span>
-                <WhyCanI permission={permission} held={false} />
-              </li>
+              <PermissionRow key={permission} permission={permission} held={false} />
             ))}
-          </ul>
+          </List>
         </details>
       )}
     </AccountSection>

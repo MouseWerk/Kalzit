@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Badge } from "../../../components/Badge";
-import { Button, buttonClass } from "../../../components/Button";
+import { buttonClass } from "../../../components/Button";
 import { Field } from "../../../components/Field";
 import { List, Row } from "../../../components/List";
 import { Select } from "../../../components/Select";
+import { ToolbarMenu } from "../../../components/ToolbarMenu";
 import { useI18n } from "../../../i18n/i18n";
 import { isLocked, ManagedBadge, useManagedOf } from "../../provisioning/Managed";
 import { adminKeys, deleteRole, getRoleHolders, MAX_CUSTOM_ROLES, type Role } from "../api";
@@ -83,7 +84,11 @@ export function RolesPage() {
             <Row
               key={role.id}
               {...keys.rowProps(index)}
-              title={<Link to={links.role(role.id)}>{roleLabel(t, role.id, list)}</Link>}
+              title={
+                <Link className="admin-title-link" to={links.role(role.id)}>
+                  {roleLabel(t, role.id, list)}
+                </Link>
+              }
               meta={role.builtin ? t("admin.roles.builtinText") : role.description}
               detail={t(
                 role.permissions.length === 1
@@ -100,16 +105,22 @@ export function RolesPage() {
                     <Badge>{t("admin.roles.builtin")}</Badge>
                   ) : isLocked(managed.get(role.id)) ? null : canWrite &&
                     holdsAll(access.has, role.permissions) ? (
-                    <Button
-                      aria-label={t("admin.roles.deleteNamed", { name: role.name })}
-                      onClick={() => {
-                        remove.reset();
-                        setMoveTo("viewer");
-                        setDeleting(role);
-                      }}
-                    >
-                      {t("admin.common.deleteAsk")}
-                    </Button>
+                    <ToolbarMenu
+                      label={t("admin.roles.moreFor", { name: role.name })}
+                      icon="more"
+                      entries={[
+                        {
+                          key: "delete",
+                          label: t("admin.common.deleteAsk"),
+                          danger: true,
+                          onSelect: () => {
+                            remove.reset();
+                            setMoveTo("viewer");
+                            setDeleting(role);
+                          },
+                        },
+                      ]}
+                    />
                   ) : null}
                 </>
               }

@@ -26,7 +26,7 @@
   "features/admin/account/EmailConfirmation.tsx": 3,
   "features/admin/AdminLayout.tsx": 1,
   "features/admin/components/AuditExport.tsx": 3,
-  "features/admin/components/AuditLog.tsx": 12,
+  "features/admin/components/AuditLog.tsx": 8,
   "features/admin/components/Section.tsx": 1,
   "features/admin/org/Invitations.tsx": 11,
   "features/admin/org/MembersPage.tsx": 4,

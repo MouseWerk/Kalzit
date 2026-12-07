@@ -5,11 +5,11 @@ import { isApiError } from "../../../api/client";
 import { Badge } from "../../../components/Badge";
 import { Button, buttonClass } from "../../../components/Button";
 import { Checkbox } from "../../../components/Checkbox";
-import { Field, Input } from "../../../components/Field";
 import { FigureTile, FigureTiles } from "../../../components/FigureTile";
 import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
 import { Notice } from "../../../components/Notice";
+import { SegmentedControl } from "../../../components/SegmentedControl";
 import { TextField } from "../../../components/TextField";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { basePath } from "../../../lib/basePath";
@@ -35,6 +35,7 @@ import {
   updateServiceAccount,
 } from "../api";
 import { roleLabel } from "../catalog";
+import { DateField, isBadDay } from "../components/DateField";
 import { ConfirmDialog, Dialog } from "../components/Dialog";
 import { formatDateTime, startOfDay, startOfNextDay } from "../components/format";
 import { usePagedList } from "../components/lists";
@@ -624,11 +625,6 @@ function CreateAccountDialog({
 
 type ExpiryChoice = (typeof TOKEN_DAY_CHOICES)[number] | "date";
 
-/** `yyyy-mm-dd` of a time, for the bounds of a date input (the browser's own zone is fine here). */
-function isoDate(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
-
 function CreateTokenDialog({
   orgId,
   account,
@@ -658,7 +654,12 @@ function CreateTokenDialog({
     : "tooMany" in allowList
       ? t("admin.serviceAccounts.ipTooMany")
       : t("admin.serviceAccounts.ipInvalid", { line: allowList.line, value: allowList.value });
-  const expiresAt = choice === "date" ? startOfNextDay(date, timeZone) : now + choice * DAY_MS;
+  const expiresAt =
+    choice !== "date"
+      ? now + choice * DAY_MS
+      : isBadDay(date)
+        ? undefined
+        : startOfNextDay(date.trim(), timeZone);
   const expiryValid =
     expiresAt !== undefined && expiresAt > now && expiresAt <= now + MAX_TOKEN_DAYS * DAY_MS;
 
@@ -750,30 +751,32 @@ function CreateTokenDialog({
         <legend className="field__label" id={expiryId}>
           {t("admin.serviceAccounts.expiresAfter")}
         </legend>
-        <div className="admin-segmented">
-          {choices.map((option) => (
-            <label key={option.value} className="admin-segmented__option">
-              <input
-                type="radio"
-                name={expiryId}
-                className="visually-hidden"
-                checked={choice === option.value}
-                onChange={() => setChoice(option.value)}
-              />
-              {option.label}
-            </label>
-          ))}
+        <div>
+          <SegmentedControl
+            labelledBy={expiryId}
+            value={String(choice)}
+            options={choices.map((option) => ({
+              value: String(option.value),
+              label: option.label,
+            }))}
+            onChange={(next) =>
+              setChoice(
+                next === "date"
+                  ? "date"
+                  : (TOKEN_DAY_CHOICES.find((days) => String(days) === next) ?? DEFAULT_TOKEN_DAYS),
+              )
+            }
+          />
         </div>
         {choice === "date" ? (
-          <Field id={dateId} label={t("admin.serviceAccounts.expiryDate")}>
-            <Input
-              type="date"
-              min={isoDate(now + DAY_MS)}
-              max={isoDate(now + (MAX_TOKEN_DAYS - 1) * DAY_MS)}
-              value={date}
-              onChange={(event) => setDate(event.currentTarget.value)}
-            />
-          </Field>
+          <DateField
+            id={dateId}
+            label={t("admin.serviceAccounts.expiryDate")}
+            pickLabel={t("admin.serviceAccounts.pickExpiry")}
+            value={date}
+            onChange={setDate}
+            calendar="inline"
+          />
         ) : null}
         <Hint>
           {expiryValid && expiresAt !== undefined

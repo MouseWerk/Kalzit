@@ -70,7 +70,9 @@ describe("service accounts", () => {
     await user.click(await within(detail).findByRole("button", { name: "Create token" }));
     const dialog = screen.getByRole("dialog", { name: "Token for export-nightly" });
     await user.type(within(dialog).getByRole("textbox", { name: "Token name" }), "backup02");
-    expect(within(dialog).getByRole("radio", { name: "90 days" })).toHaveProperty("checked", true);
+    expect(
+      within(dialog).getByRole("radio", { name: "90 days" }).getAttribute("aria-checked"),
+    ).toBe("true");
     const ips = within(dialog).getByRole("textbox", { name: "Allowed IP addresses (optional)" });
     await user.type(ips, "10.20.8.0/24{Enter}10.20.0.0/33");
     expect(within(dialog).getByRole("alert").textContent).toBe(
