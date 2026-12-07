@@ -364,13 +364,26 @@ describe("the probe in the page", () => {
     delete (window as unknown as Record<string, unknown>)[binding];
   });
 
-  it("reports an error toast as it appears", async () => {
+  it("reports toasts as they appear, error ones by their kind (components/Toaster.tsx)", async () => {
+    const region = document.createElement("div");
+    region.className = "toaster__region";
+    document.body.append(region);
     const toast = document.createElement("div");
-    toast.className = "toast notice notice--danger";
-    toast.innerHTML = '<div class="toast__text">Could not save</div>';
-    document.body.append(toast);
+    toast.className = "toast toast--error";
+    toast.dataset.kind = "error";
+    toast.innerHTML =
+      '<div class="toast__body"><div class="toast__text">Could not save</div></div>';
+    region.append(toast);
     await vi.waitFor(() => expect(sent.map((one) => one.type)).toEqual(["toast"]));
     expect(sent[0]).toMatchObject({ type: "toast", text: "Could not save", error: true });
+    // A region added with its toast inside, and a confirmation, which is no error.
+    const other = document.createElement("div");
+    other.className = "toaster__region";
+    other.innerHTML =
+      '<div class="toast" data-kind="success"><div class="toast__text">Saved</div></div>';
+    document.body.append(other);
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ type: "toast", text: "Saved", error: false });
   });
 
   it("reports focus that falls to <body> when its dialog closes", async () => {

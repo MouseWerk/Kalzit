@@ -777,6 +777,7 @@ function probe(binding: string, limits: typeof THRESHOLDS): void {
 
   // Toasts as they appear (components/Toaster.tsx), and a focused element taken out with its
   // dialog or menu.
+  const toastsSeen = new WeakSet<Element>();
   new MutationObserver((records) => {
     if (scoped !== null && !scoped.element.isConnected) {
       const left = scoped;
@@ -785,12 +786,22 @@ function probe(binding: string, limits: typeof THRESHOLDS): void {
     }
     for (const record of records) {
       for (const node of record.addedNodes) {
-        if (node instanceof Element && node.classList.contains("toast")) {
+        if (!(node instanceof Element)) {
+          continue;
+        }
+        // A toast added on its own, or inside a region added with it; `data-kind` says error.
+        const toasts = node.matches(".toast") ? [node] : [...node.querySelectorAll(".toast")];
+        for (const toast of toasts) {
+          // One batch may add a region and, in a later record, the toast inside it.
+          if (toastsSeen.has(toast)) {
+            continue;
+          }
+          toastsSeen.add(toast);
           emit({
             type: "toast",
             at: performance.now(),
-            text: (node.querySelector(".toast__text")?.textContent ?? "").trim(),
-            error: node.classList.contains("notice--danger"),
+            text: (toast.querySelector(".toast__text")?.textContent ?? "").trim(),
+            error: toast.getAttribute("data-kind") === "error",
           });
         }
       }
