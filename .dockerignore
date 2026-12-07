@@ -23,6 +23,11 @@ docs/operations/*
 !docs/operations/updates.md
 !docs/operations/high-availability.md
 !docs/operations/winget.md
+!docs/operations/de/
+docs/operations/de/*
+!docs/operations/de/updates.md
+!docs/operations/de/high-availability.md
+!docs/operations/de/winget.md
 
 **/target/
 **/node_modules/

@@ -65,12 +65,12 @@ Links; der Lizenztext öffnet sich aus Kalzit selbst.
    Windows-Dienst mit `SELFUPDATE=1`), installierst du es sofort oder im Wartungsfenster; eine
    SQLite-Datenbank wird vorher gesichert. Sonst stoppst du den Server und führst
    `kalzit update apply` aus
-   ([Anleitung zu Updates](../../operations/updates.md#installing-from-the-command-line));
+   ([Anleitung zu Updates](../../operations/de/updates.md#über-die-befehlszeile-installieren));
    deb- und rpm-Installationen aktualisierst du stattdessen mit dem neuen Paket. Mit PostgreSQL
    führst du vorher `pg_dump` aus.
 
 Der Upload braucht im Datenordner Platz für die doppelte Größe des Pakets. Die drei einzelnen
 Dateien (Manifest, Signatur, Programm) lassen sich stattdessen über die API hochladen; siehe den
-[Anleitung zu Updates](../../operations/updates.md#offline-installations) und
+[Anleitung zu Updates](../../operations/de/updates.md#offline-installationen) und
 [docs/api/updates.md](../../api/updates.md). Auch ein Plugin aus einer Datei zu installieren
 braucht kein Internet.

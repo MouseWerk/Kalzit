@@ -14,7 +14,7 @@ außerdem einen eigenen Eintrag in der Seitenleiste.
   ([Teilen](sharing.md)), **Provisioning** ([Provisioning als Code](provisioning.md)),
   **Einstellungen**, **Audit-Log** und **Nutzung**.
 - Server: **Benutzer**, **Organisationen**, **Server-Einstellungen**, **Updates**, **Instanzen**
-  ([mehrere Server](../../operations/high-availability.md)), **Audit-Log des Servers** und
+  ([mehrere Server](../../operations/de/high-availability.md)), **Audit-Log des Servers** und
   **Nutzung**.
 
 ## Dein Konto
@@ -417,8 +417,8 @@ Tage auch für die schon im Papierkorb), ob und wie lange Nutzung aufgezeichnet 
 **Verwaltung** > **Updates** (Server-Admins). Kalzit installiert nur Versionen, die mit seinem
 eingebauten Schlüssel signiert sind; eine ältere Version, eine veränderte Datei oder ein Paket für
 eine andere Plattform wird abgelehnt. Die vollständige Anleitung für Betreiber, mit dem
-Release-Schlüssel, der Kommandozeile und der Wiederherstellung, ist
-[docs/operations/updates.md](../../operations/updates.md).
+Release-Schlüssel, der Kommandozeile und der Wiederherstellung, steht in der
+[Anleitung zu Updates](../../operations/de/updates.md).
 
 ![Updates](../../screenshots/updates.png)
 

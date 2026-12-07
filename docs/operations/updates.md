@@ -1,3 +1,5 @@
+English | [Deutsch](de/updates.md)
+
 # Updates: operator guide
 
 How Kalzit finds, verifies, installs and returns from new versions, and what the project owner

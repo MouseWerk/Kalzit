@@ -49,7 +49,7 @@ Um einen Download mit dem signierten Manifest abzugleichen, vergleiche seine SHA
 Eintrag unter `installers` im Manifest (`sha256sum kalzit-0.8.5-linux-x64.deb`);
 `kalzit-sign verify --public-key <key> --manifest kalzit-0.8.5-manifest.json --signature
 kalzit-0.8.5-manifest.json.sig --installer kalzit-0.8.5-linux-x64.deb` prüft auch die Signatur
-des Manifests ([Updates](../../operations/updates.md)).
+des Manifests ([Updates](../../operations/de/updates.md)).
 
 ### Was das Paket installiert
 
@@ -107,7 +107,7 @@ systemd-Credential `kalzit-database-url` (`sudo systemd-creds encrypt --name=kal
 `KALZIT_DATABASE_URL_FILE` nennt. Um eine bestehende Installation von SQLite auf PostgreSQL
 umzuziehen, stoppst du sie und führst `kalzit db copy --to postgres://user@host/datenbank` aus (nur
 in eine Richtung; siehe
-[Moving from SQLite to PostgreSQL](../../operations/high-availability.md#moving-from-sqlite-to-postgresql)).
+[Von SQLite zu PostgreSQL wechseln](../../operations/de/high-availability.md#von-sqlite-zu-postgresql-wechseln)).
 PostgreSQL kann Kalzit nicht für dich sichern: Verwende `pg_dump`.
 
 ### Updates
@@ -123,7 +123,7 @@ sudo apt install ./kalzit-<version>-linux-x64.deb   # or: sudo dnf install ./kal
 
 Das Paket startet einen laufenden Dienst neu; die neue Version migriert die Datenbank bei ihrem
 ersten Start. Sichere vorher `/var/lib/kalzit` (das Paket tut es nicht); zu Backups und PostgreSQL
-siehe die [Anleitung zu Updates](../../operations/updates.md).
+siehe die [Anleitung zu Updates](../../operations/de/updates.md).
 
 ### Entfernen
 
@@ -696,7 +696,7 @@ ein `kalzit service install` mit `kalzit service uninstall`.
   seinem Risiko oben): Er stoppt den Dienst geordnet, sichert die Datenbank, legt die neue
   `kalzit.exe` an ihren Platz, und der Dienststeuerungs-Manager startet sie wieder. Meldet die neue
   Version sich nicht als gesund, kehrt Kalzit mit dem Backup zur vorherigen zurück
-  ([Anleitung zu Updates](../../operations/updates.md)). Einstellungen, Apps zeigt weiter die
+  ([Anleitung zu Updates](../../operations/de/updates.md)). Einstellungen, Apps zeigt weiter die
   Version, die das MSI-Paket installiert hat; die Seite Updates zeigt die, die läuft.
 
 ### Deinstallieren
