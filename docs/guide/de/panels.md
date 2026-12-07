@@ -508,8 +508,11 @@ Schritt, der noch lädt, lässt sich abbrechen, und **Rückgängig** (Strg+Z) un
 Schritte zurück. **Nachbarn pro Schritt** (höchstens 200, die am besten vernetzten zuerst),
 **Kantentypen** und **Richtung** gelten für den nächsten Schritt; **Weitere N laden** macht mit
 den nächsten Nachbarn eines Knotens weiter. **Als Abfrage in Explore öffnen** macht aus dem
-Gezeigten eine lesende Cypher-Abfrage im Editor von Explore. Nachbarn zu laden braucht
-Abfragezugriff auf die Datenquelle; für TigerGraph-Quellen gibt es den Explorer nicht.
+Gezeigten eine lesende Cypher-Abfrage im Editor von Explore (bei Neo4j und Memgraph). Nachbarn zu
+laden braucht Abfragezugriff auf die Datenquelle. Bei TigerGraph schreibt Kalzit das GSQL für
+jeden Schritt aus dem Schema des Graphen; gerichteten Kantentypen folgt der Explorer gegen ihre
+Richtung nur über ihren Rückwärts-Kantentyp und sagt, welchen er nicht folgen kann
+([Datenquellen](data-sources.md#tigergraph-explorer-schritte-und-algorithmen-in-der-datenbank)).
 
 Das Menü **Layout** eines Netzwerks bietet Kräfte, Hierarchie und sechs weitere Layouts, jedes mit
 einem kurzen Satz dazu, was es tut oder warum es für dieses Ergebnis nicht geht: **Radial** (Ringe
