@@ -3,7 +3,10 @@
 Design pass for 0.8.6, the whole-UI fix-and-polish release (owner decision 2026-11-30: every
 screen, hover and button, no new features). An audit only: nothing is fixed here. Each finding is
 fixed in the batch named below and then marked fixed (with the commit) or not fixed (with the
-reason or the release it moves to). File references are on `902a9308` (`origin/main`).
+reason or the release it moves to). The screens were taken on `902a9308`; findings and file
+references were re-checked on `176f0a75` (`origin/main` after #533 and #527): the dashboard right
+rail and the outline are gone since #533, so UIP-26 and UIP-27 are dropped, and UIP-9 is dropped
+(see each).
 
 This pass does not repeat what is already written down and still open: UI-1 to UI-22
 (`ui-testkit-interactions-2026-12-01.md`), UT-1 to UT-22 (`ui-testkit-2026-11-30.md`), PANEL-44
@@ -38,31 +41,31 @@ visible inconsistency or wrong text; polish = small detail.
 | --- | --- | --- | --- | --- |
 | UIP-1 | major | Shell on phones | A | not fixed; target 0.8.6 |
 | UIP-2 | major | Datenquellen list, 1280 | E | not fixed; target 0.8.6 |
-| UIP-3 | major | Row menus on phones | B | not fixed; target 0.8.6 |
-| UIP-4 | major | Mitglieder on phones | C | not fixed; target 0.8.6 |
+| UIP-3 | major | Row menus on phones | K | not fixed; target 0.8.6 |
+| UIP-4 | major | Mitglieder on phones | C (after #518) | not fixed; target 0.8.6 |
 | UIP-5 | minor | Start, Audit-Log | C | not fixed; target 0.8.6 |
 | UIP-6 | minor | Audit-Log | C | not fixed; target 0.8.6 |
 | UIP-7 | minor | Audit-Log filters | C | not fixed; target 0.8.6 |
-| UIP-8 | minor | Start figure tiles | B | not fixed; target 0.8.6 |
-| UIP-9 | minor | Dashboard time range | D | not fixed; target 0.8.6 |
+| UIP-8 | minor | Start figure tiles | K | not fixed; target 0.8.6 |
+| UIP-9 | - | Dashboard time range | - | dropped: placement as designed (#533) |
 | UIP-10 | minor | Nutzung chart | E | not fixed; target 0.8.6 |
-| UIP-11 | minor | Switches (light) | B | not fixed; target 0.8.6 |
+| UIP-11 | minor | Switches (light) | K | not fixed; target 0.8.6 |
 | UIP-12 | polish | Share dialog | D | not fixed; target 0.8.6 |
-| UIP-13 | minor | Segmented controls | B | not fixed; target 0.8.6 |
-| UIP-14 | minor | Select carets | B | not fixed; target 0.8.6 |
-| UIP-15 | minor | List toolbars | C, D, F | not fixed; target 0.8.6 |
+| UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | not fixed; target 0.8.6 |
+| UIP-14 | minor | Select carets | K | not fixed; target 0.8.6 |
+| UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | not fixed; target 0.8.6 |
 | UIP-16 | minor | Teams, Benutzer rows | C | not fixed; target 0.8.6 |
 | UIP-17 | polish | Row title links | C | not fixed; target 0.8.6 |
 | UIP-18 | minor | Phone list toolbars | E | not fixed; target 0.8.6 |
-| UIP-19 | polish | Alerting | E | not fixed; target 0.8.6 |
+| UIP-19 | polish | Alerting | K (EmptyState), E | not fixed; target 0.8.6 |
 | UIP-20 | polish | Gespeicherte Auswertungen | F | not fixed; target 0.8.6 |
 | UIP-21 | polish | Neuer Bericht | E | not fixed; target 0.8.6 |
 | UIP-22 | polish | Datenquelle detail | E | not fixed; target 0.8.6 |
 | UIP-23 | polish | Panel editor | D | not fixed; target 0.8.6 |
 | UIP-24 | minor | Panel editor header | D | not fixed; target 0.8.6 |
 | UIP-25 | polish | Visualization picker | D | not fixed; target 0.8.6 |
-| UIP-26 | minor | Dashboard right rail | D | not fixed; target 0.8.6 |
-| UIP-27 | polish | Gliederung | D | not fixed; target 0.8.6 |
+| UIP-26 | - | Dashboard right rail | - | dropped: rail removed in #533 (534a487f) |
+| UIP-27 | - | Gliederung | - | dropped: outline removed in #533 (534a487f) |
 | UIP-28 | polish | Fragen | E | not fixed; target 0.8.6 |
 | UIP-29 | polish | Darstellung und Marke | B | not fixed; target 0.8.6 |
 | UIP-30 | polish | Profil und Sprache | B | not fixed; target 0.8.6 |
@@ -73,7 +76,7 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-35 | polish | Step picker | F | not fixed; target 0.8.6 |
 | UIP-36 | minor | Explore (CSP) | F | not fixed; target 0.8.6 |
 | UIP-37 | polish | Dashboards list | D | not fixed; target 0.8.6 |
-| UIP-38 | polish | Tabs on phones | B | not fixed; target 0.8.6 |
+| UIP-38 | polish | Tabs on phones | K | not fixed; target 0.8.6 |
 | UIP-39 | polish | Rights list ("Warum?") | C | not fixed; target 0.8.6 |
 
 ## Findings
@@ -137,6 +140,9 @@ visible inconsistency or wrong text; polish = small detail.
   active, the "…" in the row's head. Place: `ui/src/features/admin/org/MembersPage.tsx`. Check
   the other admin tables with more than three columns (teams' members, service accounts,
   shares, users) in the same batch.
+- Overlap: PR #518 rewrites `MembersPage.tsx` (filter into the card header). Start this finding
+  after #518 has merged and apply it to the new page; re-check at 360 first, #518 may change
+  the phone layout.
 
 ### UIP-5 Raw audit action shown: "datasource.ai_access_changed" (minor)
 
@@ -187,17 +193,15 @@ visible inconsistency or wrong text; polish = small detail.
   two lines (`line-clamp: 2`, full text as title), and give the picture column a fixed width
   (`6rem`) instead of a share of the tile; fixes UI-6 in the same change.
 
-### UIP-9 Dashboard time range popover opens far left of its button (minor)
+### UIP-9 Dashboard time range popover (dropped)
 
-- Where: dashboard toolbar, "Letzte 6 Stunden", 1280 and wider. Shot:
+- Seen: on `902a9308` the 700 px wide popover opened with its right edge on the button's right
+  edge and so reached the left edge of the window at 1280, over the folded sidebar rail. Shot:
   `ui-pass-086/uip-9-time-popover-1280.png`.
-- Problem: the button sits in the middle of the toolbar (x 450 to 760), the popover starts at
-  the left edge of the content (x 17 with the sidebar folded), 400 px left of its button, and
-  covers the sidebar rail. The UT-1 fix (no clipping on the left) overshot.
-- Proposed fix: place the popover with the kit's `menuPlacement`: align its right edge with the
-  button's right edge, move it left only as far as needed to stay inside the content area,
-  never over the sidebar. Place: `ui/src/features/dashboards/RangePopover.tsx`. Re-check UT-1 at
-  1024 and UT-21 at 360 after the change.
+- Why dropped: that is the intended placement (right edge on the button, moved only to stay in
+  the window), now in `ui/src/features/dashboards/popoverPlacement.ts` (#533, 534a487f); the
+  popover is not cut and stays tied to its button. Covering the folded rail while open is
+  accepted; no change.
 
 ### UIP-10 Nutzung: two series in nearly the same blue (minor)
 
@@ -217,8 +221,11 @@ visible inconsistency or wrong text; polish = small detail.
 - Proposed fix: change the one switch look (`.settings-switch` in
   `ui/src/styles/components.css`, used by settings and `ui/src/features/sharing/ShareDialog.tsx`):
   on = track `--text` with a `--surface` knob, off = track `--surface-sunken` with a hairline and
-  a `--text-muted` knob, in both themes. Wrap it as a kit `Switch` (role `switch`; the guard in
-  `ui/src/components/Checkbox.tsx` already knows it) so screens stop writing the class by hand.
+  a `--text-muted` knob, in both themes. Batch K moves the rules into a kit sheet
+  `ui/src/components/switch.css` and adds a kit `Switch` (role `switch`; the guard in
+  `ui/src/components/Checkbox.tsx` already knows it). The look changes for every caller at once;
+  callers move from the hand-written class to `Switch` in the batch that owns their screen
+  (`ShareDialog.tsx` in D, settings in B).
 
 ### UIP-12 Share dialog ends with an empty separator (polish)
 
@@ -237,8 +244,10 @@ visible inconsistency or wrong text; polish = small detail.
   `settings.css`, `sharing.css`), each with its own wrapping.
 - Proposed fix: one kit `SegmentedControl` (a `radiogroup` with the look of today's settings
   control) in `ui/src/components/`, which below its natural width becomes a full-width vertical
-  list instead of wrapping; migrate the settings rows in this batch and the others in the batch
-  that owns their screen, with a `kitBaseline.json` entry.
+  list instead of wrapping (batch K, component only, with a `kitBaseline.json` entry). Each
+  screen batch then moves its own controls to it and deletes its local rules: B `settings.css`,
+  `plugins.css`, `auth.css`, `patterns.css`; C `admin.css`, `sso.css`; D `toolbar.css`,
+  `sharing.css`; E `datasources.css`; F `analyses.css`.
 
 ### UIP-14 Two caret icons for things that open a list (minor)
 
@@ -255,11 +264,12 @@ visible inconsistency or wrong text; polish = small detail.
   Auswertungen: a loose label and a select that wraps onto its own row; Benutzer: four labelled
   fields stacked in two rows; Mitglieder: "Zeigen" label above a 16rem select.
 - Proposed fix: the Datenquellen pattern for all of them: one toolbar row with the search field
-  first, then selects with an inner label, wrapping as a whole on narrow screens. Places: Batch
-  C `ui/src/features/admin/server/UsersPage.tsx`, `ui/src/features/admin/org/MembersPage.tsx`;
-  Batch D the dashboards list (`ui/src/features/dashboards/`); Batch F
-  `ui/src/features/analyses/AnalysesPage.tsx`. Extract the toolbar into the kit in the first
-  batch that lands; the others use it.
+  first, then selects with an inner label, wrapping as a whole on narrow screens. Batch K adds
+  it as a kit `ListToolbar` (and the labelled select it holds) in `ui/src/components/`, taken
+  from `DataSourcesPage.tsx`'s toolbar without changing that page. Then: C
+  `ui/src/features/admin/server/UsersPage.tsx`; D the dashboards list
+  (`ui/src/features/dashboards/`); F `ui/src/features/analyses/AnalysesPage.tsx`. Mitglieder is
+  left out: PR #518 moves its filter into the card header, which settles it there.
 
 ### UIP-16 Teams and Benutzer put every action on every row (minor)
 
@@ -302,8 +312,9 @@ visible inconsistency or wrong text; polish = small detail.
   Abfrage in Explore" and "Explore öffnen").
 - Proposed fix: `alerting.silences.add` = "Neue Stummschaltung" / "New silence"; the empty
   state's action as secondary (`EmptyState` with a secondary action) wherever the page header
-  already has the primary. Places: `ui/src/features/alerting/RulesPage.tsx`,
-  `ui/src/components/EmptyState.tsx` (callers stay as they are).
+  already has the primary. Batch K gives `ui/src/components/EmptyState.tsx` a secondary action
+  variant (default unchanged); E sets it in `ui/src/features/alerting/RulesPage.tsx` and renames
+  the button, F sets it on Gespeicherte Auswertungen (`AnalysesPage.tsx`).
 
 ### UIP-20 "Noch keine Auswertungen in Alle Auswertungen" (polish)
 
@@ -353,20 +364,16 @@ visible inconsistency or wrong text; polish = small detail.
 - Proposed fix: two lines (`line-clamp: 2`) plus the full text as title via
   `useEllipsisTitle`; fix it together with UI-7 if one batch takes both.
 
-### UIP-26 Dashboard right rail: "turned on" and "open" look the same (minor)
+### UIP-26 Dashboard right rail: "turned on" and "open" looked the same (dropped)
 
-- Where: dashboard right rail: Gliederung (opens a panel), Variablen and Anmerkungen (toggles).
-- Problem: the two toggles are tinted all the time (they are on), with the same tint the
-  Gliederung button gets while its panel is open; with the outline open, three buttons are
-  tinted and nothing tells which one opened the panel.
-- Proposed fix: keep the tint for "panel open" only; show "on" of a toggle by the icon in full
-  text colour with `aria-pressed` and a small neutral dot under the icon (no accent, no border),
-  and say on or off in the tooltip. Place: the right rail in `ui/src/features/dashboards/`.
+- Seen on `902a9308`: the Variablen and Anmerkungen toggles of the right rail carried the same
+  tint as the open Gliederung button.
+- Why dropped: #533 (534a487f) removed the right rail; its options moved into the dashboard
+  toolbar. The next pass checks the new toolbar options.
 
-### UIP-27 Gliederung: "0 Zeilen, 4 Panels" (polish)
+### UIP-27 Gliederung: "0 Zeilen, 4 Panels" (dropped)
 
-- Proposed fix: leave out the row count when it is zero ("4 Panels"). Place: the outline in
-  `ui/src/features/dashboards/`.
+- Why dropped: #533 (534a487f) removed the outline.
 
 ### UIP-28 Fragen: the allowed source looks unchecked (polish)
 
@@ -411,8 +418,11 @@ visible inconsistency or wrong text; polish = small detail.
 ### UIP-33 Dashboard "Mehr" menu: two items with the same icon (polish)
 
 - Where: dashboard "…": "Zugriff…" and "Team und Sichtbarkeit" both show the people icon.
-- Proposed fix: a lock or key icon for "Zugriff…". Place: the dashboard toolbar menu in
-  `ui/src/features/dashboards/`.
+  Still so on `176f0a75`: both entries use `icon: "members"`
+  (`ui/src/features/dashboards/DashboardToolbar.tsx:265` and `:273`); the `lock` icon at `:430`
+  belongs to the locked Edit button of a dashboard managed by files, not to "Zugriff…".
+- Proposed fix: a key icon for "Zugriff…" (not `lock`, which already means "managed by files"
+  in the same toolbar). Place: `ui/src/features/dashboards/DashboardToolbar.tsx`.
 
 ### UIP-34 Help pages: list items lose their second paragraph (minor)
 
@@ -472,23 +482,35 @@ visible inconsistency or wrong text; polish = small detail.
 
 ## Implementation batches
 
-Each batch touches its own files, so batches can run in parallel. i18n catalog changes are
-per-namespace files; where two batches touch the same catalog, the second merges `origin/main`
-first. UIP-1 is the large item; it gets a builder of its own.
+Batch K comes first: it holds every shared kit piece the other batches build on (menu
+placement, `Switch`, `SegmentedControl`, `ListToolbar`, the `EmptyState` secondary action, the
+select caret, `FigureTile`, `Tabs`). It adds components and changes their look without moving
+any screen to them. Batches A to F start after K has merged (A may start at once, it uses none
+of K's pieces) and then touch disjoint files: each owns the feature folders listed and moves
+only its own screens to the new components. UIP-1 is the large item; batch A gets a builder of
+its own.
 
-| Batch | Findings | Files (main) |
+| Batch | Findings | Files it owns |
 | --- | --- | --- |
-| A Shell on phones | UIP-1, UIP-31, UIP-32 | `ui/src/shell/*`, `ui/src/components/Breadcrumbs.tsx`, shell rules in `ui/src/styles/components.css` |
-| B Kit components and settings | UIP-3, UIP-8, UIP-11, UIP-13, UIP-14, UIP-29, UIP-30, UIP-38 (and UI-6) | `ui/src/components/{menuPlacement.ts,FigureTile.tsx,figureTile.css,select.css,field.css,Tabs.tsx}`, new `SegmentedControl` and `Switch`, `ui/src/features/settings/*` |
-| C Verwaltung lists | UIP-4, UIP-5, UIP-6, UIP-7, UIP-15 (Users, Members), UIP-16, UIP-17, UIP-39 | `ui/src/features/admin/**`, `i18n/*/admin.json`, `i18n/*/shell.json` (start texts) |
-| D Dashboards and panel editor | UIP-9, UIP-12, UIP-15 (dashboards list), UIP-23, UIP-24, UIP-25, UIP-26, UIP-27, UIP-33, UIP-37 | `ui/src/features/dashboards/**`, `ui/src/features/sharing/**` |
-| E Sources, alerting, reports, usage, Fragen | UIP-2, UIP-10, UIP-18, UIP-19, UIP-21, UIP-22, UIP-28 | `ui/src/features/{datasources,alerting,reports,usage,ai/chat}/**`, `ui/src/components/EmptyState.tsx` |
-| F Explore, analyses, handbook | UIP-15 (analyses), UIP-20, UIP-34, UIP-35, UIP-36 | `ui/src/features/analyses/**`, `ui/src/analysis/**`, `ui/src/handbook/**` |
+| K Kit (first) | UIP-3, UIP-8 (and UI-6), UIP-11 (look and component), UIP-13 (component), UIP-14, UIP-15 (component), UIP-19 (`EmptyState` variant), UIP-38 | `ui/src/components/**` (`menuPlacement.ts`, `FigureTile.tsx`, `figureTile.css`, `select.css`, `field.css`, `Tabs.tsx`, `EmptyState.tsx`, new `Switch`, `switch.css`, `SegmentedControl`, `ListToolbar`, `kitBaseline.json`), the `.settings-switch` block of `ui/src/styles/components.css` (moved out) |
+| A Shell on phones | UIP-1, UIP-31, UIP-32 | `ui/src/shell/**`, `ui/src/components/Breadcrumbs.tsx`, the `.shell` rules of `ui/src/styles/components.css` |
+| B Settings | UIP-29, UIP-30, UIP-11 and UIP-13 for settings, plugins, sign-in and graph patterns | `ui/src/features/settings/**`, `ui/src/features/plugins/**`, `ui/src/auth/auth.css`, `ui/src/features/graphPatterns/patterns.css` |
+| C Verwaltung | UIP-5, UIP-6, UIP-7, UIP-13 (`admin.css`, `sso.css`), UIP-15 (Benutzer), UIP-16, UIP-17, UIP-39; UIP-4 after #518 | `ui/src/features/admin/**`, `ui/src/i18n/*/admin.json`, `ui/src/i18n/*/shell.json` |
+| D Dashboards, panel editor, sharing | UIP-11 and UIP-13 for `ShareDialog.tsx`, `toolbar.css`, `sharing.css`; UIP-12, UIP-15 (dashboards list), UIP-23, UIP-24, UIP-25, UIP-33, UIP-37 | `ui/src/features/dashboards/**`, `ui/src/features/sharing/**`, `ui/src/i18n/*/{dashboards,dashboardTools,toolbar,sharing}.json` |
+| E Sources, alerting, reports, usage, Fragen | UIP-2, UIP-10, UIP-13 (`datasources.css`), UIP-18, UIP-19 (Alerting), UIP-21, UIP-22, UIP-28 | `ui/src/features/{datasources,alerting,reports,usage,ai}/**`, their i18n namespaces |
+| F Explore, analyses, handbook | UIP-13 (`analyses.css`), UIP-15 (analyses), UIP-19 (analyses), UIP-20, UIP-34, UIP-35, UIP-36 | `ui/src/features/analyses/**`, `ui/src/analysis/**`, `ui/src/handbook/**`, `ui/src/i18n/*/analyses.json` |
 
-Order: B before the parts of C, D and F that adopt the new `SegmentedControl` and `Switch` (they
-can land first with today's controls and migrate after B). UIP-31 after or with UIP-1. Each
-batch adds a release note fragment under "## Fixed" and keeps the README screenshots current
-where a shown screen changes.
+Overlaps that remain, stated so builders expect them:
+
+- `ui/src/styles/components.css`: K removes the `.settings-switch` block, A changes the `.shell`
+  rules. Different blocks of one file; the later batch merges `origin/main` first.
+- PR #518 (in the gate) rewrites `ui/src/features/admin/org/MembersPage.tsx` and touches
+  `admin.css` and `i18n/*/dashboards.json`. UIP-4 waits for #518; the Mitglieder part of UIP-15
+  is settled by #518 and dropped; C and D merge `origin/main` after #518 before they start.
+- UIP-31 (breadcrumbs on phones) lands with or after UIP-1, both in A.
+
+Each batch adds a release note fragment under "## Fixed" and keeps the README screenshots
+current where a shown screen changes.
 
 ## Known items seen again
 
@@ -497,7 +519,7 @@ where a shown screen changes.
 | UI-6 Nutzung tiles cut labels | Nutzung at 1280, both languages | open; fixed with UIP-8 |
 | UI-7 Data source kinds cut descriptions | Datenquelle hinzufügen at 1280 | open |
 | UI-19 Dashboard edit toolbar on phones: "…" alone | dashboard view at 360 (refresh and share icons on one row, "…" after them) | open |
-| UT-1 / UT-21 time picker | not clipped any more; now opens away from its button (UIP-9) | fixed in af42fa50; see UIP-9 |
+| UT-1 / UT-21 time picker | not clipped any more; opens with its right edge on the button (see UIP-9, dropped) | fixed in af42fa50 |
 | UW-M3 lists stop at the content width | Start, Dashboards, Mitglieder, Alerting at 2560 still span the window | open |
 | UW-M4 reading-width pages centred | settings and data source page at 2560 still hug the left | open |
 | UW-S1 Start stretches at large widths | Start at 2560: tiles 550 px wide, rows 2 200 px | open |
@@ -505,11 +527,17 @@ where a shown screen changes.
 
 ## Not covered
 
-- Graph canvas, explorations and the graph source (no Docker for the Neo4j seed on this run);
-  the next pass with `instance-start --graph` covers them, together with traces and logs
+Left for a later pass (the "0.8.6 UI pass, part 2"), on a fresh build of `origin/main` once
+the batches above have landed:
+
+- Graph canvas, explorations and the graph source: Docker was not running on 2026-12-07 (checked
+  again at the review), so `instance-start --graph` could not seed Neo4j; traces and logs too
   (no Tempo or Loki source in the demo seed).
-- Kiosk and TV mode, playlists in play, public links and snapshots as a visitor, the setup
-  wizard past its first step, the contrast theme and forced colours.
+- Kiosk and TV mode, playlists in play, public links and snapshots as a visitor: they need a
+  second build of the new `origin/main` (#533 changed the dashboard toolbar these modes start
+  from), which this revision did not do; UI-1 (kiosk focus) stays open meanwhile.
+- The dashboard toolbar options that replaced the right rail in #533.
+- The setup wizard past its first step, the contrast theme and forced colours.
 - Hover states were checked on the crawled triggers only (each was hovered before its click);
   focus rings were checked in code (`:focus-visible` only) and on the auto-focused fields seen
   in the shots, not by a keyboard walk.
