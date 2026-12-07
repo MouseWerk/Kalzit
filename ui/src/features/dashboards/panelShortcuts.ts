@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import { openLayerCount } from "../../lib/layers";
 import { isTypingTarget } from "../../shell/sidebarState";
 import { isMac } from "../../shortcuts/platform";
@@ -76,6 +76,97 @@ export function usePanelShortcuts(
       const card = event.target instanceof Element ? event.target.closest("[data-panel-id]") : null;
       if (onShortcut(shortcut, card?.getAttribute("data-panel-id") ?? null, hoveredPanelId())) {
         event.preventDefault();
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [enabled]);
+}
+
+/** What V and I do for one panel card (board Panels, decision 2): view it, inspect it. */
+export interface PanelKeyActions {
+  view?: (() => void) | undefined;
+  inspect?: (() => void) | undefined;
+}
+
+// The actions of each panel card on the page, by its element.
+const cardActions = new WeakMap<Element, PanelKeyActions>();
+
+/**
+ * Registers what V and I do for the panel card `card` holds, while it is on the page. The
+ * actions are read when the key is pressed, so they may change with every render.
+ */
+export function usePanelKeyActions(
+  card: RefObject<HTMLElement | null>,
+  actions: PanelKeyActions,
+): void {
+  const view = useEffectEvent(() => actions.view?.());
+  const inspect = useEffectEvent(() => actions.inspect?.());
+  const hasView = actions.view !== undefined;
+  const hasInspect = actions.inspect !== undefined;
+  useEffect(() => {
+    const element = card.current;
+    if (element === null) {
+      return;
+    }
+    cardActions.set(element, {
+      view: hasView ? () => view() : undefined,
+      inspect: hasInspect ? () => inspect() : undefined,
+    });
+    return () => {
+      cardActions.delete(element);
+    };
+  }, [card, hasView, hasInspect]);
+}
+
+/** V or I, with the same limits as the other panel keys (`panelShortcutOf`), or null. */
+export function panelViewKeyOf(event: KeyboardEvent): "view" | "inspect" | null {
+  if (event.defaultPrevented || event.altKey || event.isComposing || openLayerCount() > 0) {
+    return null;
+  }
+  const target = event.target;
+  if (isTypingTarget(target) || (target instanceof Element && target.closest(OWN_KEYS) !== null)) {
+    return null;
+  }
+  return matchesShortcut("panel.view", event)
+    ? "view"
+    : matchesShortcut("panel.inspect", event)
+      ? "inspect"
+      : null;
+}
+
+/**
+ * Runs V and I for the panel with the focus, else the one under the pointer, in the normal view
+ * and in edit mode (board Panels, decision 2): V shows it alone, I inspects it. Without such a
+ * panel they do nothing. While a panel is shown alone, V leaves that view (`onLeaveView`).
+ */
+export function usePanelViewKeys(enabled: boolean, onLeaveView: (() => void) | undefined): void {
+  // Read when the key comes, not when the listener was added: V right after V must leave.
+  const leave = useEffectEvent((): boolean => {
+    onLeaveView?.();
+    return onLeaveView !== undefined;
+  });
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      const key = panelViewKeyOf(event);
+      if (key === null) {
+        return;
+      }
+      if (key === "view" && leave()) {
+        event.preventDefault();
+        return;
+      }
+      const focused =
+        event.target instanceof Element ? event.target.closest("[data-panel-id]") : null;
+      const hovered = [...document.querySelectorAll("[data-panel-id]:hover")].at(-1) ?? null;
+      const card = focused ?? hovered;
+      const action = card === null ? undefined : cardActions.get(card)?.[key];
+      if (action !== undefined) {
+        event.preventDefault();
+        action();
       }
     }
     document.addEventListener("keydown", onKeyDown);

@@ -2,10 +2,11 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { GraphSet } from "../../../api/generated/shapes";
+import { ContextMenu } from "../../../components/ContextMenu";
 import { GraphTable } from "../GraphTable";
 import { buildGraphModel, edgeWidths, nodeSizes } from "../model";
 import { allVisible, buildView } from "../view";
-import { ContextMenu } from "./ContextMenu";
+import { kitEntries } from "./ContextMenu";
 import { EMPTY_HISTORY, pushStep } from "./history";
 import { ToolStrip, type ToolStripProps } from "./ToolStrip";
 
@@ -112,10 +113,14 @@ describe("canvas context menu", () => {
     render(
       <ContextMenu
         title="Anna Weber · Kunde"
-        at={{ x: 10, y: 10 }}
-        host={null}
+        opening={{
+          at: { x: 10, y: 10 },
+          via: "pointer",
+          target: document.body,
+          owner: document.body,
+        }}
         onClose={onClose}
-        entries={[
+        entries={kitEntries([
           { key: "hide", label: "Hide", shortcut: "graph.hide", onSelect: hide },
           { kind: "separator", key: "s" },
           {
@@ -124,7 +129,7 @@ describe("canvas context menu", () => {
             unavailable: "Nothing is pinned.",
             onSelect: vi.fn(),
           },
-        ]}
+        ])}
       />,
     );
     const menu = screen.getByRole("menu", { name: "Anna Weber · Kunde" });

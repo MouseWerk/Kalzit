@@ -1,0 +1,62 @@
+/*
+ * The context menu (ContextMenu.tsx, board ContextMenus086): the kit's menu (menu.css) drawn in
+ * the window at a point. Its own sheet, loaded with the menu, so the first page load stays as it
+ * was; the menu's items keep their look from menu.css.
+ */
+@layer components {
+  /* 220 to 320 px wide, as high as the window allows; its heading stays while items scroll. */
+  .context-menu {
+    position: fixed;
+    inset: var(--menu-top, 0) auto auto var(--menu-left, 0);
+    width: max-content;
+    min-width: var(--size-context-menu-min);
+    max-width: var(--size-menu-max);
+    max-height: var(--menu-max, calc(100dvh - var(--space-4)));
+    padding-block-start: 0;
+    animation: context-menu-in var(--duration-fast) var(--easing);
+  }
+
+  @keyframes context-menu-in {
+    from {
+      clip-path: inset(0 0 100% 0);
+    }
+  }
+
+  /* The name of what the menu is for and its kind, one line each, cut with an ellipsis. */
+  .context-menu__head {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: var(--z-sticky);
+    display: grid;
+    margin-inline: calc(var(--space-1) * -1);
+    margin-block-end: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    border-block-end: var(--border-width) solid var(--border);
+    background: var(--bg-raised);
+  }
+
+  .context-menu__title {
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .context-menu__detail {
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  /* Long names are cut, never wrapped. */
+  .context-menu .toolbar-menu__label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Opened by a finger: rows big enough for it, and no key hints (no keyboard in sight). */
+  .context-menu[data-via="touch"] .menu__item {
+    min-height: var(--size-menu-row-touch);
+  }
+
+  .context-menu[data-via="touch"] .toolbar-menu__key:not(.toolbar-menu__note) {
+    display: none;
+  }
+}
