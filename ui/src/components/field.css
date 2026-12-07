@@ -105,16 +105,25 @@
     max-width: 100%;
     /*
      * The system's own arrow differs per browser and theme (a large native glyph in dark Chrome);
-     * a small chevron in the muted text color instead, drawn from two triangles so it follows the
-     * tokens in every theme. The list itself stays the browser's, for keyboard and screen readers.
+     * the icon set's chevronDown in the muted text color instead, the same as on a menu button,
+     * drawn as two lines (one per arm, each the diagonal of a square) so it follows the tokens in
+     * every theme. The arms overlap by half a stroke, so the tip is not cut. The list itself
+     * stays the browser's, for keyboard and screen readers.
      */
+    --select-chevron-line:
+      transparent calc(50% - var(--size-select-chevron-stroke)),
+      var(--text-muted) calc(50% - var(--size-select-chevron-stroke) / 2),
+      var(--text-muted) calc(50% + var(--size-select-chevron-stroke) / 2),
+      transparent calc(50% + var(--size-select-chevron-stroke));
     appearance: none;
     padding-inline-end: var(--space-8);
     background-image:
-      linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
-      linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+      linear-gradient(45deg, var(--select-chevron-line)),
+      linear-gradient(135deg, var(--select-chevron-line));
     background-position:
-      right calc(var(--space-3) + var(--size-select-chevron)) center,
+      right
+      calc(var(--space-3) + var(--size-select-chevron) - var(--size-select-chevron-stroke) / 2)
+      center,
       right var(--space-3) center;
     background-size: var(--size-select-chevron) var(--size-select-chevron);
     background-repeat: no-repeat;
