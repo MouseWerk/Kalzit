@@ -524,6 +524,8 @@
   "dashboards.empty.starredText": "Star a dashboard to find it here.",
   "dashboards.empty.recentTitle": "Nothing opened yet",
   "dashboards.empty.recentText": "The dashboards you open appear here, the last one first.",
+  "dashboards.empty.narrowed": "Showing {team} and areas without a team only; other teams’ spaces may hold more.",
+  "dashboards.empty.allAreas": "Show all areas",
   "dashboards.editor.panelDescription": "Description",
   "dashboards.editor.panelDescriptionHint": "Shown behind the info sign in the panel header. Markdown for links and emphasis; variables such as $host are filled in.",
   "dashboards.editor.panelTransparent": "Transparent background",

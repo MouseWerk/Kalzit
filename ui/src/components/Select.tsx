@@ -528,7 +528,7 @@ export function Select({
       {name === undefined ? null : <input type="hidden" name={name} value={shown?.value ?? ""} />}
       {open
         ? createPortal(
-            <div ref={popupRef} className="select-popup" data-select-popup="">
+            <div ref={popupRef} className="select-popup" data-select-popup="" data-layout="popup">
               {withSearch ? (
                 <input
                   ref={searchRef}

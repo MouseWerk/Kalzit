@@ -54,7 +54,11 @@ export function Section({
         ) : allowed === undefined ? null : (
           <>
             {back}
-            {actions === undefined ? null : <div className="admin-section__actions">{actions}</div>}
+            {actions === undefined ? null : (
+              <div className="admin-section__actions" data-layout="row">
+                {actions}
+              </div>
+            )}
             {tabs}
             {children}
           </>
@@ -83,13 +87,18 @@ export function Section({
       {/* The back link sits above the header row, so the actions line up with the heading. */}
       <div className="admin-section__top">
         {back}
-        <div className="admin-section__header">
-          <div className="admin-section__heading">
+        {/* data-layout: the layout rules of the e2e checks (e2e/support/layout-rules.ts). */}
+        <div className="admin-section__header" data-layout="header">
+          <div className="admin-section__heading" data-layout-part="title">
             <h1 id={titleId}>{heading ?? t(title)}</h1>
             {lead === undefined ? null : <p className="admin-section__lead">{t(lead)}</p>}
             {leadText === undefined ? null : <p className="admin-section__lead">{leadText}</p>}
           </div>
-          {actions === undefined ? null : <div className="admin-section__actions">{actions}</div>}
+          {actions === undefined ? null : (
+            <div className="admin-section__actions" data-layout="row" data-layout-part="actions">
+              {actions}
+            </div>
+          )}
         </div>
       </div>
       {tabs}
