@@ -20,7 +20,9 @@ export const replaceSelectionInput: Extension = EditorView.domEventHandlers({
       event.data === null ||
       event.isComposing ||
       !event.cancelable ||
+      // Also right after compositionstart, and Safari's dead keys, which CodeMirror ends late.
       view.composing ||
+      view.compositionStarted ||
       (view.contentDOM as HTMLElement & { editContext?: unknown }).editContext != null
     ) {
       return false;
@@ -30,6 +32,10 @@ export const replaceSelectionInput: Extension = EditorView.domEventHandlers({
       return false;
     }
     event.preventDefault();
+    // A read-only editor takes no typed text, as CodeMirror ignores the browser's change there.
+    if (state.readOnly) {
+      return true;
+    }
     const text = event.data;
     const insert = () =>
       state.update(state.replaceSelection(text), {

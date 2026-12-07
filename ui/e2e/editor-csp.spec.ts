@@ -134,6 +134,11 @@ test("the query editor is styled under the server's Content-Security-Policy", as
   }
   await fillQuery(page, SQL.regions);
   expect(await page.locator(".cm-content [style]").count()).toBe(0);
+  // The real check: CodeMirror redraws the line and drops such a span at once, so only the
+  // browser's report shows it was written. Chromium reports none at all.
+  if (browserName === "chromium") {
+    expect(await consoleGuard.styleNotices()).toBe(0);
+  }
 
   // The step picker opens over the editor; still nothing the policy refuses.
   await page

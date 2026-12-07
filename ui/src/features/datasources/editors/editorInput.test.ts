@@ -56,6 +56,14 @@ describe("replaceSelectionInput", () => {
     expect(view.state.doc.toString()).toBe("ax");
   });
 
+  it("types nothing over a selection in a read-only editor", () => {
+    const view = editor("SELECT 1", [replaceSelectionInput, EditorState.readOnly.of(true)]);
+    view.dispatch({ selection: EditorSelection.single(0, view.state.doc.length) });
+    const event = type(view, "S");
+    expect(event.defaultPrevented).toBe(true);
+    expect(view.state.doc.toString()).toBe("SELECT 1");
+  });
+
   it("leaves typing at a caret to the browser and CodeMirror", () => {
     const view = editor("SELECT 1");
     view.dispatch({ selection: EditorSelection.cursor(8) });
