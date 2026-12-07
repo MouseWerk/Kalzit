@@ -4,7 +4,7 @@ Follow-up found during 0.8.2. File references are on `origin/main` at `441cd7f4`
 
 | Id | Severity | Status |
 |---|---|---|
-| IC-1 | polish | not fixed, moves to 0.8.5 (UI polish) |
+| IC-1 | polish | not fixed, moves to 0.8.6 (UI polish) |
 
 ## IC-1 Four icons are missing from the board's inventory
 
@@ -17,4 +17,4 @@ Follow-up found during 0.8.2. File references are on `origin/main` at `441cd7f4`
   whole set, and a later icon pass that works from the board would miss them.
 - **Proposed fix:** add the four icons to the board's inventory with their meaning, where they
   are used and their kind (chrome or content), and update the counts in the frame's heading.
-- **Status:** not fixed; target 0.8.5 (UI polish release, PLAN section 15).
+- **Status:** not fixed; target 0.8.6 (UI polish release, PLAN section 15).

@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { CutText } from "../../components/CutText";
 import { Icon, type IconName } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
 import { isComposingKey } from "../../lib/ime";
@@ -322,7 +323,12 @@ export function FolderTree({
           )}
           <span className="folder-tree__name" id={`${ids}-${id || "all"}-name`}>
             <Icon name={icon} />
-            {label}
+            {typeof label === "string" ? (
+              <CutText className="folder-tree__label truncate" text={label} />
+            ) : (
+              // A folder's label brings its parts, each cut with its own title (renderNodes).
+              <span className="folder-tree__label folder-tree__label--parts">{label}</span>
+            )}
             {/* Inside the name, so the visible number is part of the accessible name (WCAG 2.5.3). */}
             {count === undefined ? null : (
               <>

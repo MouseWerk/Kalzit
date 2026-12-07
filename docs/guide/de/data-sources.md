@@ -10,20 +10,27 @@ Datenquellen gehören zu einer Organisation. API: [data sources and queries](../
 **Datenquellen** zeigt einen Statusüberblick (Zahl der Quellen, Arten und dass alle nur lesbar sind,
 wie viele noch nicht getestet sind, mittlere Antwortzeit, die langsamste, wie viele ausgefallen
 sind) und eine Liste, die du nach Name oder Art durchsuchen, nach **Status** filtern und sortieren
-kannst (**Name A–Z**, **Status, Probleme zuerst**, **Neueste zuerst**). Die Arten sind gruppiert als
+kannst (**Name A–Z**, **Status, Probleme zuerst**, **Zuletzt genutzt**, **Zuletzt geändert**). Die Arten sind gruppiert als
 Tabellen, Metriken, Dokumente, Graphen, APIs und Dateien.
+
+![Die Liste der Datenquellen: Statusüberblick, Suche, Statusfilter, Sortierung und Alle testen, dazu fünf Quellen mit Adresse, Art, Team und Freigabe, Status mit der Antwortzeit der letzten 24 Stunden, Verwendung in Dashboards und letzter Änderung](../../screenshots/data-sources-light.png)
 
 **Alle testen** testet jede Quelle. Ein Status ist **Verbunden**, **Langsam** (Antwort in 500 ms
 oder mehr), **Nicht erreichbar**, **Test fehlgeschlagen**, **Nicht getestet**, **Nur in Dashboards**
 (du darfst sie nicht abfragen) oder **Kein Zugriff**.
 
-**Details** öffnet ein Seitenpanel mit zwei Tabs:
+**Details** öffnet ein Seitenpanel mit vier Tabs:
 
 - **Übersicht**: Art, Datenformen (**Tabelle**, **Dokumente**, **Graph**), wann sie getestet
   wurde, und die Aktionen **In Explore öffnen**, **Testen** und **Bearbeiten**.
 - **Zugriff**: dein eigener Zugriff (**Abfragen**, **Abfragen und bearbeiten**, **Abfragen,
   bearbeiten und Zugriff verwalten** oder **Gespeicherte Abfragen in Dashboards**) und wer über
   seine Rolle hinaus Zugriff hat, mit **Zugriff verwalten…**.
+- **Nutzung**: die Dashboards, die die Quelle nutzen, mit ihren Abfragen und den Fehlern des
+  letzten Tages.
+- **Verlauf**: was mit der Quelle geschehen ist und wer es getan hat.
+
+![Das Seitenpanel einer SQLite-Quelle neben der Liste: In Explore öffnen, Testen und Bearbeiten, die Tabs Übersicht, Zugriff, Nutzung und Verlauf und die Übersicht mit Art, Adresse, Datenform, Datum des Hinzufügens, deinem Zugriff und dem letzten Verbindungstest](../../screenshots/data-source-details-light.png)
 
 Bearbeiter und höher sehen und fragen jede Datenquelle ab; Betrachter sehen nur die Quellen, die
 ihnen gegeben sind. Der Server prüft den Zugriff bei jeder Anfrage.
@@ -312,12 +319,14 @@ steht in [Explore](explore.md#graphen) und [Panels](panels.md#graph-panels).
 
 ### TigerGraph: Explorer, Schritte und Algorithmen in der Datenbank
 
-**Explorer.** Der Graph-Explorer funktioniert auch mit TigerGraph: Kalzit schreibt das GSQL für die
-Nachbarn eines Knotens aus dem Schema des Graphen (Vertex- und Kantentypen, ihre Richtungen) und
-führt es als interpretierte Abfrage mit dem lesenden Benutzer der Quelle aus. Ungerichteten
-Kantentypen folgt er in jede Richtung, einem gerichteten gegen seine Richtung nur über seinen
-Rückwärts-Kantentyp; lege Kantentypen also `WITH REVERSE_EDGE` an, wenn du sie rückwärts erkunden
-willst (der Explorer sagt, welchen er nicht folgen kann).
+**Explorer.** In Graph-Panels funktioniert der Explorer (einen Knoten per Klick erweitern) nur mit
+Neo4j und Memgraph; bei einer TigerGraph-Quelle sagt das Panel das und öffnet die Details des
+Knotens. Über die API (`{"explore": ...}`, [Datenquellen-API](../../api/datasources.md)) schreibt
+Kalzit das GSQL für die Nachbarn eines Knotens aus dem Schema des Graphen (Vertex- und Kantentypen,
+ihre Richtungen) und führt es als interpretierte Abfrage mit dem lesenden Benutzer der Quelle aus.
+Ungerichteten Kantentypen folgt Kalzit in jede Richtung, einem gerichteten gegen seine Richtung nur
+über seinen Rückwärts-Kantentyp; lege Kantentypen also `WITH REVERSE_EDGE` an, wenn du sie
+rückwärts erkunden willst (die Antwort sagt, welchen Kalzit nicht folgen kann).
 
 **Schritte in der Datenbank.** Das Zählen der Vertex-Typen läuft in TigerGraph, wenn eine
 interpretierte Abfrage nur Vertex-Mengen ausgibt (`PRINT A, B;`): Es zählt das ganze Ergebnis, nicht
@@ -338,13 +347,21 @@ Es gibt zwei Wege, sie zu installieren:
   Benutzer** und **Installations-Passwort** an. Nur Admins der Datenquelle können das setzen, das
   Passwort wird wie jedes Geheimnis verschlüsselt gespeichert, und der Installations-Zugang dient
   nur dazu, Kalzits Abfragen zu installieren, zu aktualisieren, zu entfernen und ihre Texte zu
-  lesen; der normale Benutzer bleibt `queryreader` und führt sie aus. Kalzit zeigt das genaue GSQL,
-  bevor es etwas installiert, aktualisiert oder entfernt, und führt nur aus, was du bestätigt hast.
+  lesen; der normale Benutzer bleibt `queryreader` und führt sie aus. Installieren, Aktualisieren
+  und Entfernen laufen über die API, nicht über eine Schaltfläche in der Oberfläche:
+  `GET /api/orgs/{orgId}/datasources/{id}/tigergraph/algorithms` zeigt den Zustand jeder Abfrage
+  und das genaue GSQL, das eine Installation oder Entfernung ausführen würde, mit seiner Prüfsumme,
+  und `POST` (installieren oder aktualisieren) oder `DELETE` (entfernen) auf demselben Pfad führt
+  nur das Skript aus, dessen Prüfsumme du mitschickst
+  ([Datenquellen-API](../../api/datasources.md#tigergraph-the-install-access-and-kalzits-algorithm-queries));
+  beides braucht das Recht, die Datenquelle zu bearbeiten (`datasources:write` oder eine
+  `admin`-Freigabe an ihr).
   Es fasst nur Abfragen namens `kalzit_...` an, die es selbst installiert hat, bricht ab, wenn ein
   solcher Name jemand anderem gehört, speichert eine Prüfsumme jeder installierten Abfrage und
   führt keine Abfrage aus, deren Text in der Datenbank geändert wurde. Nach einem Kalzit-Update wird
-  nichts von selbst ersetzt: Abfragen einer älteren Version rechnen auf dem Server, bis du das
-  Update bestätigst. Jede Installation, Aktualisierung und Entfernung steht im Audit-Log, ebenso
+  nichts von selbst ersetzt: Abfragen einer älteren Version rechnen auf dem Server, bis ein Admin
+  das Update über die API bestätigt (Abfragen, die Kalzit 0.8.3 oder 0.8.4 installiert hat, stehen
+  als `older`). Jede Installation, Aktualisierung und Entfernung steht im Audit-Log, ebenso
   das Speichern des Installations-Zugangs und das Ein- und Ausschalten des Schalters.
 - **Ein Administrator installiert sie.** Ersetze `MyGraph` in `algorithms.gsql` (im Kalzit-
   Repository, `server/src/datasources/tigergraph/`), führe die Datei mit `gsql` aus und dann
@@ -352,22 +369,28 @@ Es gibt zwei Wege, sie zu installieren:
   Weil ein `queryreader` Abfragetexte nicht lesen kann, trage die fünf Namen unter **Freigegebene
   installierte Abfragen** ein; TigerGraph muss melden, dass sie keine Daten ändern.
 
-Der Installations-Zugang muss ein anderer Benutzer sein, mit einer Rolle, die nur `READ_SCHEMA`,
-`READ_QUERY`, `CREATE_QUERY`, `DROP_QUERY` und `INSTALL_QUERY` hat; Kalzit prüft seine Rechte vor
-jeder Nutzung und lehnt einen ab, der mehr hat (auch Abfragen ausführen oder Daten lesen), eine
-eingebaute Rolle wie `designer` oder `admin` oder Superuser ist („Zugang darf zu viel“). Mit TigerGraph 4.x, für den Graphen `social`:
+Der Installations-Zugang muss ein anderer Benutzer sein, der `CREATE_QUERY` und `READ_DATA` hat
+(und höchstens `READ_SCHEMA`, `READ_QUERY`, `DROP_QUERY` und `INSTALL_QUERY`); Kalzit prüft seine
+Rechte vor jeder Nutzung und lehnt einen ab, der mehr hat (auch Abfragen ausführen oder Daten oder
+das Schema schreiben), eine eingebaute Rolle wie `designer` oder `admin` oder Superuser ist
+(„Zugang darf zu viel“). In TigerGraph 4.x gehört eine Abfrage dem Benutzer, der sie anlegt, und er
+darf sie installieren und entfernen; dafür reicht `CREATE_QUERY` auf dem Graphen. Um eine Abfrage
+anzulegen, die Vertices jedes Typs liest, verlangt TigerGraph außerdem `READ_DATA` auf dem Graphen
+(READ auf einzelnen Vertextypen reicht nicht). Als Besitzer dürfte dieser Benutzer laut TigerGraph
+auch Kalzits fünf lesende Abfragen ausführen; Kalzit führt mit dem Installations-Zugang nie eine
+Abfrage aus. Für den Graphen `social`:
 
 ```
-CREATE ROLE kalzit_installer
-GRANT READ_SCHEMA, READ_QUERY, CREATE_QUERY, DROP_QUERY, INSTALL_QUERY ON GRAPH social TO kalzit_installer
 CREATE USER
-GRANT ROLE kalzit_installer ON GRAPH social TO kalzit_install
+GRANT CREATE ON ALL QUERIES IN GRAPH social TO kalzit_install
+GRANT READ ON ALL DATA IN GRAPH social TO kalzit_install
 ```
 
-(`CREATE USER` fragt nach dem Namen, `kalzit_install`, und dem Passwort.) Prüfe die Rolle mit
-`SHOW PRIVILEGE ON ROLE kalzit_installer`; die Namen der Rechte unterscheiden sich je nach Version
-(3.x hat ein einziges `WRITE_QUERY` statt der Rechte zum Anlegen, Entfernen und Installieren). Die
-Algorithmus-Abfragen brauchen TigerGraph 4.x.
+(`CREATE USER` fragt nach dem Namen, `kalzit_install`, und dem Passwort.) Das geht auch in der
+Community Edition, die keine eigenen Rollen kennt; in der Enterprise Edition kannst du das Recht
+stattdessen einer Rolle geben (`CREATE ROLE kalzit_installer`, dasselbe `GRANT ... TO
+kalzit_installer`, dann `GRANT ROLE kalzit_installer ON GRAPH social TO kalzit_install`). Prüfe es
+mit `SHOW PRIVILEGE ON USER kalzit_install`. Die Algorithmus-Abfragen brauchen TigerGraph 4.x.
 
 **Vervollständigung.** Der GSQL-Editor vervollständigt Vertex- und Kantentypen mit ihren Attributen
 und den Richtungen, in denen einem Kantentyp gefolgt werden kann, sowie die Akkumulator-Typen von

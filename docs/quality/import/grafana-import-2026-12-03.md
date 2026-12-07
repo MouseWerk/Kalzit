@@ -544,7 +544,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   variable takes custom values), otherwise take the first option with a note `current_reset`; at
   run time, an invalid value of a variable a query does not use must not fail that query (check
   what the dashboard run validates and limit it to the variables the query uses).
-- Status: converter part fixed in PR #491 (`current_reset`). Not fixed: the run-time part (validate only the variables a query uses) changes the query route's variable check, a security path, and goes with its own review (moved to 0.8.5).
+- Status: converter part fixed in PR #491 (`current_reset`). Not fixed: the run-time part (validate only the variables a query uses) changes the query route's variable check, a security path, and goes with its own review (moved to 0.8.6).
 
 ### Annotations and links
 
@@ -672,7 +672,7 @@ Next in line: GI-7 (logs and traces), GI-10 (importing again), GI-17 (repeat clo
   formatting the panel shows in the UI.
 - Proposed fix: read the panel's Markdown in the PDF renderer (headings, emphasis, code, lists,
   links as their label, escapes), as the UI does.
-- Status: not fixed; outside the import, moved to 0.8.5 (report renderer).
+- Status: not fixed; outside the import, moved to 0.8.6 (report renderer).
 
 ## Decisions checked
 

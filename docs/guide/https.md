@@ -175,4 +175,5 @@ accounts.
 With several Kalzit servers on one PostgreSQL database behind a load balancer, the leading server
 orders and renews the certificate and every server serves it; HTTP-01 validations are answered
 by whichever server the certificate authority reaches. Prefer HTTP-01 there: TLS-ALPN-01 needs
-the balancer to pass port 443 through as plain TCP. See docs/operations/high-availability.md.
+the balancer to pass port 443 through as plain TCP. See
+[Several Kalzit servers](../operations/high-availability.md).

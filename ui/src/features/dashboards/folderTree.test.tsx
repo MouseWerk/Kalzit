@@ -138,4 +138,18 @@ describe("the folder tree", () => {
       ]),
     );
   });
+
+  it("cuts a long folder name to its column but keeps the whole name for screen readers", async () => {
+    const server = setup();
+    const long = "Vertrieb und Marketing Region Nord-Ost mit allen Filialen und Partnern";
+    addFolder(server.areas.dashboards, "f-long", long);
+    renderApp("/dashboards");
+    const nav = await tree();
+    const row = await within(nav).findByRole("treeitem", { name: item(long) });
+    // The cut is CSS only: the name carries the whole text and keeps it as its title, inside a
+    // label that may shrink to its column.
+    const name = row.querySelector(".folder-tree__label--parts > .truncate");
+    expect(name?.textContent).toBe(long);
+    expect(name?.getAttribute("title")).toBe(long);
+  });
 });

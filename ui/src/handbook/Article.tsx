@@ -111,7 +111,7 @@ function AppLink({ path, children }: { path: string; children: ReactNode }) {
   );
 }
 
-/** "Open Administration > Backups": the place in the sentence of the language. */
+/** "Open Settings > Backups": the place in the sentence of the language. */
 function AppLabel({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const marker = "\u0000";

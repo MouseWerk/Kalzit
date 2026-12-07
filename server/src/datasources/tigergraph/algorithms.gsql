@@ -1,4 +1,4 @@
-// Read-only algorithm queries for Kalzit, version 1 (docs/guide/data-sources.md, "TigerGraph:
+// Read-only algorithm queries for Kalzit, version 2 (docs/guide/data-sources.md, "TigerGraph:
 // explorer, steps and algorithms in the database"). Kalzit installs them itself through a
 // source's install access, after an administrator confirmed the exact GSQL; or an administrator
 // installs them: replace MyGraph with the graph's name, run this file with `gsql`, then INSTALL
@@ -23,7 +23,7 @@
 
 CREATE QUERY kalzit_pagerank(SET<VERTEX> nodes, SET<STRING> edge_types, STRING direction,
     DOUBLE damping, INT max_iterations, DOUBLE tolerance) FOR GRAPH MyGraph SYNTAX V1 {
-  // Kalzit algorithm query, version 1. Installed by Kalzit or an administrator; do not edit.
+  // Kalzit algorithm query, version 2. Installed by Kalzit or an administrator; do not edit.
   OrAccum @kalzit_in;
   SumAccum<DOUBLE> @kalzit_degree;
   SumAccum<DOUBLE> @kalzit_value;
@@ -37,7 +37,7 @@ CREATE QUERY kalzit_pagerank(SET<VERTEX> nodes, SET<STRING> edge_types, STRING d
   kalzit_all = {nodes};
   kalzit_all = SELECT v FROM kalzit_all:v POST-ACCUM v.@kalzit_in = TRUE;
   kalzit_n = kalzit_all.size();
-  kalzit_seen = SELECT s FROM kalzit_all:s -(edge_types:e)- :t
+  kalzit_seen (ANY) = SELECT s FROM kalzit_all:s -(edge_types:e)- :t
       WHERE t.@kalzit_in AND (e.isDirected() OR getvid(s) <= getvid(t))
       ACCUM @@kalzit_edges += 1,
             IF e.isDirected() THEN s.@kalzit_ends += (e.type + ">" -> 1), t.@kalzit_ends += (e.type + "<" -> 1)
@@ -49,7 +49,7 @@ CREATE QUERY kalzit_pagerank(SET<VERTEX> nodes, SET<STRING> edge_types, STRING d
     kalzit_round = kalzit_round + 1;
     @@kalzit_dangling = 0;
     @@kalzit_change = 0;
-    kalzit_seen = SELECT v FROM kalzit_all:v WHERE v.@kalzit_degree <= 0
+    kalzit_seen = SELECT v FROM kalzit_all:v WHERE v.@kalzit_degree < 0.5
         POST-ACCUM @@kalzit_dangling += v.@kalzit_value;
     kalzit_seen = SELECT s FROM kalzit_all:s -(edge_types:e)- :t
         WHERE t.@kalzit_in AND (e.isDirected() OR getvid(s) <= getvid(t))
@@ -68,7 +68,7 @@ CREATE QUERY kalzit_pagerank(SET<VERTEX> nodes, SET<STRING> edge_types, STRING d
 }
 
 CREATE QUERY kalzit_wcc(SET<VERTEX> nodes, SET<STRING> edge_types) FOR GRAPH MyGraph SYNTAX V1 {
-  // Kalzit algorithm query, version 1. Installed by Kalzit or an administrator; do not edit.
+  // Kalzit algorithm query, version 2. Installed by Kalzit or an administrator; do not edit.
   OrAccum @kalzit_in;
   MinAccum<INT> @kalzit_value;
   MinAccum<INT> @kalzit_last;
@@ -78,7 +78,7 @@ CREATE QUERY kalzit_wcc(SET<VERTEX> nodes, SET<STRING> edge_types) FOR GRAPH MyG
   kalzit_all = {nodes};
   kalzit_all = SELECT v FROM kalzit_all:v
       POST-ACCUM v.@kalzit_in = TRUE, v.@kalzit_value = getvid(v), v.@kalzit_last = getvid(v);
-  kalzit_seen = SELECT s FROM kalzit_all:s -(edge_types:e)- :t
+  kalzit_seen (ANY) = SELECT s FROM kalzit_all:s -(edge_types:e)- :t
       WHERE t.@kalzit_in AND (e.isDirected() OR getvid(s) <= getvid(t))
       ACCUM @@kalzit_edges += 1,
             IF e.isDirected() THEN s.@kalzit_ends += (e.type + ">" -> 1), t.@kalzit_ends += (e.type + "<" -> 1)
@@ -98,7 +98,7 @@ CREATE QUERY kalzit_wcc(SET<VERTEX> nodes, SET<STRING> edge_types) FOR GRAPH MyG
 }
 
 CREATE QUERY kalzit_kcore(SET<VERTEX> nodes, SET<STRING> edge_types) FOR GRAPH MyGraph SYNTAX V1 {
-  // Kalzit algorithm query, version 1. Installed by Kalzit or an administrator; do not edit.
+  // Kalzit algorithm query, version 2. Installed by Kalzit or an administrator; do not edit.
   OrAccum @kalzit_in;
   OrAccum @kalzit_done;
   SetAccum<VERTEX> @kalzit_near;
@@ -109,7 +109,7 @@ CREATE QUERY kalzit_kcore(SET<VERTEX> nodes, SET<STRING> edge_types) FOR GRAPH M
   INT kalzit_k = 0;
   kalzit_all = {nodes};
   kalzit_all = SELECT v FROM kalzit_all:v POST-ACCUM v.@kalzit_in = TRUE;
-  kalzit_seen = SELECT s FROM kalzit_all:s -(edge_types:e)- :t
+  kalzit_seen (ANY) = SELECT s FROM kalzit_all:s -(edge_types:e)- :t
       WHERE t.@kalzit_in AND (e.isDirected() OR getvid(s) <= getvid(t))
       ACCUM @@kalzit_edges += 1,
             IF e.isDirected() THEN s.@kalzit_ends += (e.type + ">" -> 1), t.@kalzit_ends += (e.type + "<" -> 1)
@@ -135,7 +135,7 @@ CREATE QUERY kalzit_kcore(SET<VERTEX> nodes, SET<STRING> edge_types) FOR GRAPH M
 }
 
 CREATE QUERY kalzit_triangles(SET<VERTEX> nodes, SET<STRING> edge_types) FOR GRAPH MyGraph SYNTAX V1 {
-  // Kalzit algorithm query, version 1. Installed by Kalzit or an administrator; do not edit.
+  // Kalzit algorithm query, version 2. Installed by Kalzit or an administrator; do not edit.
   OrAccum @kalzit_in;
   SetAccum<VERTEX> @kalzit_near;
   MapAccum<VERTEX, MaxAccum<INT>> @kalzit_shared;
@@ -145,7 +145,7 @@ CREATE QUERY kalzit_triangles(SET<VERTEX> nodes, SET<STRING> edge_types) FOR GRA
   MapAccum<STRING, SumAccum<INT>> @kalzit_ends;
   kalzit_all = {nodes};
   kalzit_all = SELECT v FROM kalzit_all:v POST-ACCUM v.@kalzit_in = TRUE;
-  kalzit_seen = SELECT s FROM kalzit_all:s -(edge_types:e)- :t
+  kalzit_seen (ANY) = SELECT s FROM kalzit_all:s -(edge_types:e)- :t
       WHERE t.@kalzit_in AND (e.isDirected() OR getvid(s) <= getvid(t))
       ACCUM @@kalzit_edges += 1,
             IF e.isDirected() THEN s.@kalzit_ends += (e.type + ">" -> 1), t.@kalzit_ends += (e.type + "<" -> 1)
@@ -175,7 +175,7 @@ CREATE QUERY kalzit_triangles(SET<VERTEX> nodes, SET<STRING> edge_types) FOR GRA
 
 CREATE QUERY kalzit_reachable(SET<VERTEX> nodes, SET<STRING> edge_types, STRING direction,
     SET<VERTEX> starts, INT max_hops) FOR GRAPH MyGraph SYNTAX V1 {
-  // Kalzit algorithm query, version 1. Installed by Kalzit or an administrator; do not edit.
+  // Kalzit algorithm query, version 2. Installed by Kalzit or an administrator; do not edit.
   OrAccum @kalzit_in;
   OrAccum @kalzit_seen;
   OrAccum @kalzit_front;
@@ -186,7 +186,7 @@ CREATE QUERY kalzit_reachable(SET<VERTEX> nodes, SET<STRING> edge_types, STRING 
   INT kalzit_hop = 0;
   kalzit_all = {nodes};
   kalzit_all = SELECT v FROM kalzit_all:v POST-ACCUM v.@kalzit_in = TRUE;
-  kalzit_seen = SELECT s FROM kalzit_all:s -(edge_types:e)- :t
+  kalzit_seen (ANY) = SELECT s FROM kalzit_all:s -(edge_types:e)- :t
       WHERE t.@kalzit_in AND (e.isDirected() OR getvid(s) <= getvid(t))
       ACCUM @@kalzit_edges += 1,
             IF e.isDirected() THEN s.@kalzit_ends += (e.type + ">" -> 1), t.@kalzit_ends += (e.type + "<" -> 1)

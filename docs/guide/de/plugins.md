@@ -2,9 +2,10 @@
 
 # Plugins
 
-Plugins fügen Kalzit Arten von Datenquellen und Panel-Typen hinzu. Ein Datenquellen-Plugin läuft als
-eigener Prozess in einer Sandbox des Betriebssystems; ein Panel-Plugin läuft in deinem Browser, in
-einem Rahmen, der von Kalzit abgeschottet ist („Panels aus Plugins“ unten). Ein Plugin wird nur
+Plugins fügen Kalzit Arten von Datenquellen, Panel-Typen und Apps hinzu. Ein Datenquellen-Plugin
+läuft als eigener Prozess in einer Sandbox des Betriebssystems; ein Panel-Plugin oder eine App läuft
+in deinem Browser, in einem Rahmen, der von Kalzit abgeschottet ist („Panels aus Plugins“ und
+„Apps“ unten). Ein Plugin wird nur
 geladen, wenn seine Signatur zu einem vertrauenswürdigen Schlüssel passt: Kalzits eigenem Schlüssel
 oder einem Herausgeber-Schlüssel, den ein Server-Admin hinzugefügt hat. Plugins installieren, ihnen
 vertrauen und sie freigeben ist Sache der Server-Admins; Organisationen können ein Plugin für sich
@@ -20,11 +21,12 @@ Die Seite ist **Einstellungen > Plugins**, in der Gruppe **Server**, mit drei Ta
 
 Eine Leiste oben zählt die installierten Plugins, wie viele laufen, die Probleme, wartende
 Aktualisierungen, den Katalog und ob unsignierte Plugins erlaubt sind. **Alle**, **Probleme** und
-**Updates** filtern die Tabelle, die je Plugin zeigt:
+**Aktualisierungen** filtern die Tabelle nach Zustand, ein zweiter Filter nach Art
+(**Datenquellen**, **Panels**, **Apps**). Die Tabelle zeigt je Plugin:
 
 - **Plugin**: seinen Namen und seine ID, die zugleich die ID seiner Datenquellen-Art oder seines
   Panel-Typs ist.
-- **Art**: **Datenquelle** oder **Panel**.
+- **Art**: **Datenquelle**, **Panel** oder **App**.
 - **Herausgeber, Signatur**: den Herausgeber, wie das Manifest ihn nennt (ein neutrales Abzeichen,
   keine bestätigte Identität), und die Signatur: **Von Kalzit signiert**, **Signiert** mit der
   Schlüssel-ID in Vierergruppen, **Unsigniert** oder **Schlüssel nicht mehr vertraut**.
@@ -32,9 +34,10 @@ Aktualisierungen, den Katalog und ob unsignierte Plugins erlaubt sind. **Alle**,
 - **Netzwerkziele**: die Ziele, die das Plugin angibt, feste Hosts wie
   `license.example.dev:443 (tls)` oder „der Host in der Einstellung `host`“.
 - **Zustand** als Punkt und Wort: **Wartet auf Freigabe**, **Ausgeschaltet**, **Bereit, startet bei
-  Bedarf**, **Läuft**, **Abgestürzt** mit der Zeit bis zum nächsten Versuch und der Nummer des
-  Versuchs, **Angehalten** nach wiederholten Fehlern, **Nicht geladen** mit dem Grund (zum Beispiel
-  ein Linux-Server ohne Landlock) und **Angehalten: Schlüssel nicht vertraut**.
+  Bedarf**, **Läuft**, **Aktiv, zeichnet im Browser** (Panel-Plugins), **Abgestürzt** mit der Zeit
+  bis zum nächsten Versuch und der Nummer des Versuchs, **Angehalten** nach wiederholten Fehlern,
+  **Nicht geladen** mit dem Grund (zum Beispiel ein Linux-Server ohne Landlock) und **Angehalten:
+  Schlüssel nicht vertraut**.
 
 ## Plugin-Ordner
 
@@ -123,6 +126,7 @@ Die Seite zeigt ID, Herausgeber, Signatur, Lizenz und Installationsdatum des Plu
   Prozesses: Prozess-ID, Startzeit, Starts, Fehler in Folge, der letzte Fehler und die
   Sandbox-Schichten, die auf diesem Server wirken und fehlen.
 - **Manifest-Datei**: `kalzit-plugin.toml` aus dem Paket, wie signiert.
+- **Berechtigungen**: alles, was dem Plugin erteilt wurde.
 - **Protokoll**: stdout und stderr des Prozesses (die letzten 2000 Zeilen), auf Wunsch auf stderr
   gefiltert, aktualisierbar und als Textdatei herunterladbar.
 - **Genutzt in**: die Datenquellen der Art des Plugins in jeder Organisation.
@@ -278,6 +282,20 @@ Betrachter sehen die Panels eines Plugins auf den Dashboards, die sie lesen dür
 hinzuzufügen braucht das Recht, das Dashboard zu bearbeiten. Die Entwicklerkonsole des Browsers
 zeigt die Logzeilen eines Plugins und was Kalzit von ihm abgelehnt hat, für die Person, die das
 Plugin schreibt.
+
+## Apps
+
+Ein App-Plugin bringt eigene Seiten in die Navigation. Wie ein Panel läuft es nur im Browser, in
+einem abgeschotteten Rahmen ohne Netzwerk und ohne Prozess auf dem Server, und bittet Kalzit nur um
+das, was sein Manifest nennt, immer mit deinen Rechten und nur lesend: Dashboards lesen,
+gespeicherte Auswertungen lesen und ausführen und Daten im eigenen Speicher ablegen (50 MB je
+Organisation). Nie Passwörter oder Tokens von Datenquellen, Sitzungen, Schreibzugriff oder Daten
+anderer Organisationen. Eine Aktualisierung, die mehr verlangt, wartet auf Freigabe wie die
+Netzwerkziele eines Datenquellen-Plugins.
+
+**Einstellungen** > **Apps** (für Mitglieder mit `plugins:configure`) sperrt eine App für die
+Organisation oder legt die niedrigste Rolle fest, die sie sieht (standardmäßig Betrachter). Details:
+[API-Referenz](../../api/plugins.md#app-plugins).
 
 ## Sandbox und Netzwerk
 

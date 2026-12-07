@@ -9,8 +9,8 @@ an organization. API: [data sources and queries](../api/datasources.md).
 
 **Data sources** shows a status overview (number of sources, kinds and that all are read-only,
 how many are not tested yet, median response time, the slowest, how many are down) and a list you
-can search by name or kind, filter by **Status** and sort (**Name A-Z**, **Status, problems
-first**, **Newest first**). Kinds are grouped as Tables, Metrics, Documents, Graphs, APIs and
+can search by name or kind, filter by **Status** and sort (**Name A–Z**, **Status, problems
+first**, **Last used**, **Last changed**). Kinds are grouped as Tables, Metrics, Documents, Graphs, APIs and
 Files.
 
 ![The data source list: the status overview, search, status filter, sort and Test all, and five sources with their address, kind, team and sharing, status with the latency of the last 24 hours, use in dashboards and last change](../screenshots/data-sources-light.png)
@@ -299,11 +299,13 @@ Edges appear only when the query returns them. What you do with the result is in
 
 ### TigerGraph: explorer, steps and algorithms in the database
 
-**Explorer.** The graph explorer works on TigerGraph too: Kalzit writes the GSQL for a vertex's
+**Explorer.** In graph panels the explorer (expanding a node by a click) works with Neo4j and
+Memgraph only; with a TigerGraph source the panel says so and opens the node's details. Through the
+API (`{"explore": ...}`, [Data sources API](../api/datasources.md)) Kalzit writes the GSQL for a vertex's
 neighbours from the graph's schema (vertex and edge types, their directions) and runs it as an
 interpreted query with the source's reading user. Undirected edge types are followed in every
 direction; a directed one against its direction only through its reverse edge type, so create
-edge types `WITH REVERSE_EDGE` if you want to explore them backwards (the explorer says which ones
+edge types `WITH REVERSE_EDGE` if you want to explore them backwards (the answer says which ones
 it cannot follow).
 
 **Steps in the database.** Counting vertex types runs in TigerGraph when an interpreted query
@@ -324,12 +326,18 @@ There are two ways to install them:
   source and give a second TigerGraph user under **Install user** and **Install password**. Only
   data source admins can set these, the password is kept encrypted like every secret, and the
   install access is used for nothing else than installing, updating and removing Kalzit's queries
-  and reading their texts; the normal user stays a `queryreader` and runs them. Kalzit shows the
-  exact GSQL before it installs, updates or removes anything and runs only what you confirmed. It
+  and reading their texts; the normal user stays a `queryreader` and runs them. Installing,
+  updating and removing go through the API, not a button in the interface:
+  `GET /api/orgs/{orgId}/datasources/{id}/tigergraph/algorithms` shows each query's state and the
+  exact GSQL an install or a removal would run, with its checksum, and `POST` (install or update)
+  or `DELETE` (remove) on the same path runs only the script whose checksum you send
+  ([Data sources API](../api/datasources.md#tigergraph-the-install-access-and-kalzits-algorithm-queries));
+  both need the right to edit the data source (`datasources:write` or an `admin` grant on it). It
   touches only queries named `kalzit_...` that it installed itself, stops when such a name belongs
   to someone else, keeps a checksum of each query it installed, and does not run a query whose
   text was changed in the database. After a Kalzit update nothing is replaced by itself: queries of
-  an older version run on the server until you confirm the update. Every install, update and
+  an older version run on the server until an admin confirms the update through the API (queries
+  installed by Kalzit 0.8.3 or 0.8.4 show as `older`). Every install, update and
   removal is in the audit log, as are storing the install access and turning the switch on or off.
 - **An administrator installs them.** Replace `MyGraph` in `algorithms.gsql` (in Kalzit's
   repository, `server/src/datasources/tigergraph/`), run it with `gsql` and
@@ -337,22 +345,27 @@ There are two ways to install them:
   Since a `queryreader` cannot read query texts, add the five names to **Approved installed
   queries**; TigerGraph must report that they do not change data.
 
-The install access must be another user with a role that holds only `READ_SCHEMA`, `READ_QUERY`,
-`CREATE_QUERY`, `DROP_QUERY` and `INSTALL_QUERY`; Kalzit checks its privileges before every use and
-refuses one that holds anything more (running queries and reading data included), a built-in role
-such as `designer` or `admin`, or superuser. On TigerGraph 4.x, for the graph `social`:
+The install access must be another user that holds `CREATE_QUERY` and `READ_DATA` (and at most
+`READ_SCHEMA`, `READ_QUERY`, `DROP_QUERY` and `INSTALL_QUERY`); Kalzit checks its privileges before
+every use and refuses one that holds anything more (running queries and writing data or the schema
+included), a built-in role such as `designer` or `admin`, or superuser. On TigerGraph 4.x the user
+who creates a query owns it and may install and drop it, so `CREATE_QUERY` on the graph is enough
+for that; TigerGraph also asks for `READ_DATA` on the graph to create a query that reads vertices of
+any type (READ on single vertex types is not enough). As owner, TigerGraph would also let that user
+run Kalzit's five read-only queries; Kalzit never runs a query with the install access. For the
+graph `social`:
 
 ```
-CREATE ROLE kalzit_installer
-GRANT READ_SCHEMA, READ_QUERY, CREATE_QUERY, DROP_QUERY, INSTALL_QUERY ON GRAPH social TO kalzit_installer
 CREATE USER
-GRANT ROLE kalzit_installer ON GRAPH social TO kalzit_install
+GRANT CREATE ON ALL QUERIES IN GRAPH social TO kalzit_install
+GRANT READ ON ALL DATA IN GRAPH social TO kalzit_install
 ```
 
-(`CREATE USER` asks for the name, `kalzit_install`, and the password.) Check the role with
-`SHOW PRIVILEGE ON ROLE kalzit_installer`; the privilege names differ between versions (3.x has
-one `WRITE_QUERY` instead of the create, drop and install privileges). The algorithm queries need
-TigerGraph 4.x.
+(`CREATE USER` asks for the name, `kalzit_install`, and the password.) This works in the Community
+Edition too, which has no own roles; in the Enterprise Edition you may grant it to a role instead
+(`CREATE ROLE kalzit_installer`, the same `GRANT ... TO kalzit_installer`, then
+`GRANT ROLE kalzit_installer ON GRAPH social TO kalzit_install`). Check it with
+`SHOW PRIVILEGE ON USER kalzit_install`. The algorithm queries need TigerGraph 4.x.
 
 **Completion.** The GSQL editor completes vertex and edge types with their attributes and the
 directions an edge type can be followed in, and GSQL's accumulator types.

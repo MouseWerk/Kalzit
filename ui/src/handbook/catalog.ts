@@ -1,7 +1,7 @@
 /**
  * The pages of the built-in handbook (docs/design/blueprint/Handbook.dc.html, decisions 3 and 9):
  * the user guide in docs/guide (English) and docs/guide/de (German), the operator pages of
- * docs/operations (English only) and the glossary, in the order and groups of the table of
+ * docs/operations (English) and docs/operations/de (German) and the glossary, in the order and groups of the table of
  * contents. The build reads this list (src/handbook/build/plugin.ts) and ships every page with
  * the UI; a test checks that every guide file is listed here, so a new page is not forgotten. A
  * page outside docs/guide must also be let into the container image's build (.dockerignore and a
@@ -53,6 +53,7 @@ const operations = (slug: string, label: { en: string; de: string }): CatalogPag
   slug,
   group: "operations",
   en: `operations/${slug}.md`,
+  de: `operations/de/${slug}.md`,
   label,
 });
 
@@ -71,6 +72,7 @@ export const HANDBOOK_PAGES: readonly CatalogPage[] = [
   guide("explore", "data"),
   guide("saved-analyses", "data"),
   guide("graph-patterns", "data", { en: "Graph patterns", de: "Graph-Muster" }),
+  guide("graph-explorations", "data", { en: "Graph explorations", de: "Graph-Erkundungen" }),
   guide("calculated-fields", "data"),
   guide("graph-algorithms", "data"),
   guide("graph-filters", "data", { en: "Filtering a graph", de: "Graph filtern" }),
@@ -124,6 +126,7 @@ export type HandbookSlug =
   | "explore"
   | "saved-analyses"
   | "graph-patterns"
+  | "graph-explorations"
   | "calculated-fields"
   | "graph-algorithms"
   | "graph-filters"

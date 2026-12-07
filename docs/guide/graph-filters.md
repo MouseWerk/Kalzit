@@ -80,5 +80,5 @@ handle names its value.
 ## Limits
 
 A view takes at most 20 filters and a value list at most 200 values. The server admin can change
-both in **Administration > Settings > Graph**; an organization can only lower them in its own
-settings.
+both in **Settings > Graph**; an organization can only lower them in **Settings > Graph of the
+organization**.

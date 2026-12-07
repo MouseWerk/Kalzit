@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Frame, GraphSet } from "../../api/generated/shapes";
 import { type PanelHost, PanelHostContext } from "../host";
 import { getPanel } from "../registry";
@@ -57,7 +57,133 @@ async function renderMap(
   return view;
 }
 
+/** A 2D context that only counts what it is asked to draw (jsdom has no canvas). */
+function recordingCanvas() {
+  const drawn = { arcs: 0, texts: [] as string[], clears: 0 };
+  const context = new Proxy(
+    {
+      arc: () => {
+        drawn.arcs += 1;
+      },
+      fillText: (text: string) => {
+        drawn.texts.push(text);
+      },
+      clearRect: () => {
+        drawn.clears += 1;
+      },
+    } as Record<string, unknown>,
+    {
+      get: (target, key: string) => target[key] ?? (() => undefined),
+      set: () => true,
+    },
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+    () => context as unknown as CanvasRenderingContext2D,
+  );
+  return drawn;
+}
+
+beforeEach(() => {
+  // Without a stub jsdom reports every canvas as "not implemented".
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+});
+
 describe("map panel", () => {
+  it("draws the places on one canvas, and a hover or the keyboard leaves it alone", async () => {
+    const drawn = recordingCanvas();
+    await renderMap({ frames: [CITIES] }, { layers: [{ kind: "points", valueField: "umsatz" }] });
+    const points = screen.getByTestId("map-points");
+    expect(points.dataset.marks).toBe("2");
+    expect(document.querySelectorAll(".map__svg circle.map__dot")).toHaveLength(0);
+    await waitFor(() => expect(drawn.arcs).toBeGreaterThanOrEqual(2));
+    const [arcs, clears] = [drawn.arcs, drawn.clears];
+    // The chosen place is drawn on the overlay with its ring and its name in bold.
+    fireEvent.keyDown(screen.getByRole("group", { name: "Map: Umsatz je Stadt" }), {
+      key: "ArrowRight",
+    });
+    expect(document.querySelector(".map__overlay .map__mark--active .map__ring")).not.toBeNull();
+    expect(document.querySelector(".map__overlay .map__mark--active")?.textContent).toBe("Paris");
+    expect([drawn.arcs, drawn.clears]).toEqual([arcs, clears]);
+    // The keyboard's zoom draws it again.
+    fireEvent.keyDown(screen.getByRole("group", { name: "Map: Umsatz je Stadt" }), { key: "+" });
+    await waitFor(() => expect(drawn.clears).toBeGreaterThan(clears));
+  });
+
+  it("finds the place under the pointer and opens a bundle with a click", async () => {
+    // Berlin and Potsdam lie a few pixels apart at the zoom that fits Paris too: one bundle.
+    const near = frame([
+      ["stadt", "string", ["Berlin", "Potsdam", "Paris"]],
+      ["lat", "number", [52.52, 52.4, 48.86]],
+      ["lon", "number", [13.4, 13.06, 2.35]],
+      ["umsatz", "number", [48_200, 3_000, 12_000]],
+    ]);
+    const options = { layers: [{ kind: "points", valueField: "umsatz" }] };
+    // Where the keyboard's active mark lies: the same place a pointer has to go.
+    const where = async (steps: number) => {
+      const view = await renderMap({ frames: [near] }, options);
+      for (let i = 0; i < steps; i++) {
+        fireEvent.keyDown(screen.getByRole("group", { name: "Map: Umsatz je Stadt" }), {
+          key: "ArrowRight",
+        });
+      }
+      const mark = document.querySelector(".map__overlay .map__mark--active");
+      const [x, y] = (mark?.getAttribute("transform") ?? "").match(/[\d.-]+/g)?.map(Number) ?? [];
+      view.unmount();
+      return { x: x as number, y: y as number };
+    };
+    const paris = await where(1);
+    const bundle = await where(2);
+
+    // The canvas draws again only when the view changes (a hover never does).
+    const drawn = recordingCanvas();
+    await renderMap({ frames: [near] }, options);
+    await waitFor(() => expect(drawn.clears).toBeGreaterThan(0));
+    const zoomOf = () => drawn.clears;
+    const box = document.querySelector(".map__box") as HTMLElement;
+    // The pointer over Paris shows its tooltip and the ordinary cursor.
+    fireEvent.pointerMove(box, { clientX: paris.x + 2, clientY: paris.y - 1 });
+    await waitFor(() =>
+      expect(document.querySelector(".readout__tooltip")?.textContent).toContain("Paris"),
+    );
+    expect(box.dataset.over).toBe("mark");
+    // Beside it there is nothing.
+    fireEvent.pointerMove(box, { clientX: paris.x + 40, clientY: paris.y + 40 });
+    expect(box.dataset.over).toBe("");
+
+    // A press on the bundle that ends outside the panel does not zoom later.
+    const before = zoomOf();
+    fireEvent.pointerMove(box, { clientX: bundle.x, clientY: bundle.y });
+    expect(box.dataset.over).toBe("bundle");
+    fireEvent.pointerDown(box, { clientX: bundle.x, clientY: bundle.y, button: 0 });
+    fireEvent.pointerLeave(box);
+    fireEvent.pointerUp(box, { clientX: bundle.x, clientY: bundle.y, button: 0 });
+    // Give a zoom every chance to render and draw (the case below needs this too) before
+    // saying there was none.
+    await act(() => new Promise((done) => setTimeout(done, 100)));
+    expect(zoomOf()).toBe(before);
+    // Pressed and released on it, it zooms in.
+    fireEvent.pointerDown(box, { clientX: bundle.x, clientY: bundle.y, button: 0 });
+    fireEvent.pointerUp(box, { clientX: bundle.x, clientY: bundle.y, button: 0 });
+    await waitFor(() => expect(zoomOf()).not.toBe(before));
+  });
+
+  it("finds a country under the pointer through its outline", async () => {
+    await renderMap(
+      { frames: [COUNTRY_SALES] },
+      { layers: [{ kind: "areas", valueField: "umsatz" }] },
+    );
+    await screen.findByText(/^2 of 3 countries/);
+    const box = document.querySelector(".map__box") as HTMLElement;
+    const area = screen.getAllByTestId("map-areas")[0]?.querySelector("path[data-mark]");
+    expect(area).not.toBeNull();
+    // Far off every circle (there are none): the outline under the pointer is the mark.
+    fireEvent.pointerMove(area as Element, { clientX: 1, clientY: 1 });
+    await waitFor(() =>
+      expect(document.querySelector(".readout__tooltip")?.textContent).toMatch(/umsatz/),
+    );
+    expect(box.dataset.over ?? "").toBe("");
+  });
+
   it("draws rows with coordinates and counts the rows without a place honestly", async () => {
     const user = userEvent.setup();
     await renderMap({ frames: [CITIES] }, { layers: [{ kind: "points", valueField: "umsatz" }] });

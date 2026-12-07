@@ -6,15 +6,14 @@ Export a panel or an Explore result as a file, with the [analysis steps](calcula
 applied, or save a panel as a picture. API: [export](../api/datasources.md#export). The audit log
 has its own export, see [Audit log](administration.md#audit-log).
 
-The file keeps the shape of the result: a table stays a table, documents stay documents and a
-graph stays a graph. Kalzit never turns one into another on its own; for a table of documents or
+The file keeps the shape of the result: a table stays a table, documents stay documents, a graph
+stays a graph and a trace stays a trace. Kalzit never turns one into another on its own; for a table of documents or
 of a graph, add the step that makes one first (see "Tables from documents and graphs" below).
 
 ## How
 
-- **Panel:** the **Export...** entry in the panel's menu, or **Export...** in the
-  panel editor.
-- **Explore:** **Export...** next to the result.
+- **Panel:** the **Export…** entry in the panel's menu, or **Export…** in the panel editor.
+- **Explore:** **Export…** next to the result.
 
 The dialog asks for the **Result** when there are several (each named with its shape: table,
 documents or graph), the **Format** that result can have, and for CSV the **Numbers in the CSV
@@ -58,6 +57,15 @@ loaded** or only the **Visible nodes** (those you have not hidden or closed in a
 edges between them. GraphML also records where the nodes are, as drawn, so Gephi and yEd open the graph
 as you see it; nodes inside a cluster have no position. Nodes you loaded with the explorer are not part of a file: the server makes it from
 the panel's query.
+
+### Traces
+
+| Format | Details |
+|---|---|
+| JSON | The trace as OTLP JSON, the form OpenTelemetry tools read back. |
+
+For CSV or Excel add the step **Spans as a table** or **Traces as a table** first
+([Traces](traces.md#exports)).
 
 ### Tables from documents and graphs
 
