@@ -121,7 +121,6 @@
   "graph.count.community.one": "{count} Community",
   "graph.count.community.other": "{count} Communities",
   "graph.announce.variableRefused": "${name} kennt den Wert {value} nicht und bleibt, wie sie ist.",
-  "graph.explorer.noTigerGraph": "Für TigerGraph-Quellen gibt es den Explorer nicht.",
   "graph.explorer.toggle": "Explorer",
   "graph.explorer.more": "Weitere {count} laden",
   "graph.explorer.loadedOf": "{name} hat {total} Nachbarn, geladen sind {count}.",
