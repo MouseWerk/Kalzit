@@ -475,8 +475,9 @@ test.describe("the navigation drawer at 360 px", () => {
     const nav = drawer.getByRole("navigation", { name: t("nav.label") });
     await expect(nav.getByRole("link", { name: t("dashboards.nav") })).toBeFocused();
     // Width: min(20rem, 100% - 3.5rem), so 304 px of 360; the page behind is inert.
+    // Measured once it has slid in.
+    await expect.poll(async () => Math.round((await drawer.boundingBox())?.x ?? -1)).toBe(0);
     const box = await drawer.boundingBox();
-    expect(Math.round(box?.x ?? -1)).toBe(0);
     expect(Math.round(box?.width ?? 0)).toBe(304);
     await expect(page.locator("main")).toHaveAttribute("inert", "");
     // Tab runs through the drawer and comes back to its start, never into the page.
@@ -519,12 +520,19 @@ test.describe("the navigation drawer at 360 px", () => {
     await page.mouse.click(340, 400);
     await expect(drawer).toBeHidden();
 
-    // Back closes the drawer and stays on the page.
+    // Back closes the drawer and stays on the page (after a move inside the app, so Back has an
+    // entry of the app to go to).
+    await menu.click();
+    await drawer
+      .getByRole("navigation", { name: t("nav.label") })
+      .getByRole("link", { name: t("datasources.nav") })
+      .click();
+    await expect(page).toHaveURL(/\/data-sources$/);
     await menu.click();
     await expect(drawer).toBeVisible();
     await page.goBack();
     await expect(drawer).toBeHidden();
-    await expect(page).toHaveURL(/\/dashboards$/);
+    await expect(page).toHaveURL(/\/data-sources$/);
   });
 
   test("a link closes it and the new page takes the focus; the page does not scroll", async ({

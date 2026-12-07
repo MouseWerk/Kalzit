@@ -99,18 +99,10 @@ export function useDrawer({
         openerRef.current?.focus();
         return;
       }
-      // After a navigation, on the new page: its heading, else the main area. The page may still
-      // be loading, so a frame later.
-      requestAnimationFrame(() => {
-        const main = document.getElementById("main");
-        const heading = main?.querySelector<HTMLElement>("h1");
-        if (heading != null) {
-          if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
-          heading.focus();
-        } else {
-          main?.focus();
-        }
-      });
+      // After a navigation, on the new page: its main area, whose heading is read first. Not the
+      // heading itself: the old page's may still stand there while the new one loads, and the
+      // focus would be lost with it.
+      document.getElementById("main")?.focus();
     };
   }, [shown, openerRef]);
 

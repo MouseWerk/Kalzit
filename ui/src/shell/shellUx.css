@@ -2205,10 +2205,11 @@
         visibility var(--duration-fast);
     }
 
+    /* Visible at once when it opens, so the focus can move into it in the same frame. */
     .shell[data-drawer="open"] > .shell__sidebar {
       transition:
         translate var(--duration-normal) ease-out,
-        visibility var(--duration-normal);
+        visibility 0s;
     }
 
     .shell__scrim {
@@ -2217,10 +2218,11 @@
         visibility var(--duration-fast);
     }
 
+    /* The veil takes a tap from the first frame, before its tint has faded in. */
     .shell[data-drawer="open"] > .shell__scrim {
       transition:
         background-color var(--duration-normal) ease-out,
-        visibility var(--duration-normal);
+        visibility 0s;
     }
   }
 

@@ -269,8 +269,9 @@ test.describe("a phone's width", () => {
     expect(parent?.bottom).toBeLessThanOrEqual(current?.top ?? 0);
     expect(parent?.size).toBeLessThan(current?.size ?? 0);
     await expect(trail.getByRole("link", { name: t("settings.title", {}, "de") })).toBeHidden();
-    // The parent is a link back; the bar stays 48 px high with both lines.
-    await expect(trail.getByRole("link")).toHaveCount(2);
+    // The parent is a link back (the only link shown); the bar stays 48 px high with both lines.
+    await expect(trail.getByRole("link")).toHaveCount(1);
+    await expect(trail.getByRole("link")).toBeVisible();
     const bar = await page.locator(".top-bar").boundingBox();
     expect(Math.round(bar?.height ?? 0)).toBeLessThanOrEqual(49);
   });
