@@ -134,6 +134,41 @@ impl TestApp {
         format!("kalzit_session={token}")
     }
 
+    /// A server admin, a member with `role` or no member at all, signed in with a session that
+    /// proved a second factor: (user id, cookie).
+    async fn server_admin(&self, name: &str, role: Option<&str>) -> (String, String) {
+        let id = uuid::Uuid::now_v7().to_string();
+        sqlx::query("INSERT INTO users (id, email, name, created_at, is_server_admin) VALUES ($1, $2, $3, 0, 1)")
+            .bind(&id)
+            .bind(format!("{}@example.de", name.to_lowercase()))
+            .bind(name)
+            .execute(&self.state.db)
+            .await
+            .unwrap();
+        if let Some(role) = role {
+            sqlx::query("INSERT INTO org_members (org_id, user_id, role, created_at) VALUES ($1, $2, $3, 0)")
+                .bind(&self.org)
+                .bind(&id)
+                .bind(role)
+                .execute(&self.state.db)
+                .await
+                .unwrap();
+        }
+        let cookie = self.session_for(&id).await;
+        self.confirm_factor(&id, true).await;
+        (id, cookie)
+    }
+
+    /// Marks the sessions of `user_id` as having proved a second factor now, or as not.
+    async fn confirm_factor(&self, user_id: &str, proved: bool) {
+        sqlx::query("UPDATE sessions SET second_factor_at = $1, sign_in_second_factor = NULL WHERE user_id = $2")
+            .bind(proved.then(|| self.clock.now_ms()))
+            .bind(user_id)
+            .execute(&self.state.db)
+            .await
+            .unwrap();
+    }
+
     /// A new user in the organization with `role`, signed in: (user id, cookie).
     async fn member(&self, name: &str, role: &str) -> (String, String) {
         let id = uuid::Uuid::now_v7().to_string();
@@ -293,6 +328,7 @@ on_both_databases! {
     admins_reading_shared_content_leave_no_trace;
     other_teams_content_goes_into_a_space_through_admins;
     the_team_answer_names_the_space_the_caller_may_open;
+    admins_who_join_a_team_still_see_all_areas;
 }
 
 /// Two teams with an editor each and a space each: (team a, team b, a's editor, b's editor).
@@ -508,19 +544,20 @@ async fn the_team_context_is_checked_against_membership(t: TestApp) {
     // "All areas" is a choice of its own.
     let r = t.put("~/team-context", json!({ "teamId": null }), &s.anna).await;
     assert_eq!(r.body["teamId"], Value::Null, "{}", r.body);
-    // The owner (an org admin) may pick any team; the scope hides other teams' spaces.
+    // The owner (an org admin) may pick any team; for members the scope hides other teams'
+    // spaces (for admins it hides nothing, see `admins_who_join_a_team_still_see_all_areas`).
     let r = t.put("~/team-context", json!({ "teamId": s.b }), &t.owner).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(r.body["teams"].as_array().unwrap().len(), 2);
-    let scoped = t.get(&format!("~/dashboards?team={}", s.b), &t.owner).await;
+    let scoped = t.get(&format!("~/dashboards?team={}", s.b), &s.bert).await;
     assert_eq!(scoped.titles(), ["Angebote", "Firmenweit"]);
     let all = t.get("~/dashboards", &t.owner).await;
     assert_eq!(all.titles(), ["Angebote", "Firmenweit", "Netzlast"]);
-    let tree = t.get(&format!("~/folders?team={}", s.b), &t.owner).await;
+    let tree = t.get(&format!("~/folders?team={}", s.b), &s.bert).await;
     assert_eq!(tree.folder_names(), ["Vertrieb"]);
     // A space shared with team B comes into B's scope.
     t.grant_team(&s.b, "folder", &s.space_a, "view").await;
-    let scoped = t.get(&format!("~/dashboards?team={}", s.b), &t.owner).await;
+    let scoped = t.get(&format!("~/dashboards?team={}", s.b), &s.bert).await;
     assert_eq!(scoped.titles(), ["Angebote", "Firmenweit", "Netzlast"]);
     // The start page lists follow the scope too.
     let netz = t.get("~/dashboards?q=netzlast", &s.anna).await.items()[0]["id"].as_str().unwrap().to_string();
@@ -1131,4 +1168,96 @@ async fn the_team_answer_names_the_space_the_caller_may_open(t: TestApp) {
     assert_eq!(space_of(&r), Value::Null, "{}", r.body);
     let r = t.get(&format!("~/teams/{t2}"), &t.owner).await;
     assert_eq!(space_of(&r), space.as_str(), "{}", r.body);
+}
+
+async fn admins_who_join_a_team_still_see_all_areas(t: TestApp) {
+    let s = two_teams(&t).await;
+    t.dashboard("Netzlast", Some(&s.space_a), &s.anna).await;
+    t.dashboard("Angebote", Some(&s.space_b), &s.bert).await;
+    // The server owner (set up with the organization) joins team A without choosing a context:
+    // all areas stay in view, the other team's space included.
+    let (owner_id,): (String,) =
+        sqlx::query_as("SELECT id FROM users WHERE is_server_admin = 1").fetch_one(&t.state.db).await.unwrap();
+    t.join(&s.a, &owner_id, "member").await;
+    let ctx = t.get("~/team-context", &t.owner).await;
+    assert_eq!(ctx.body["teamId"], Value::Null, "{}", ctx.body);
+    assert_eq!(ctx.body["teams"][0]["id"], s.a.as_str(), "{}", ctx.body);
+    assert_eq!(ctx.body["teams"][0]["member"], true);
+    assert_eq!(t.get("~/folders", &t.owner).await.folder_names(), ["Betrieb", "Vertrieb"]);
+    assert_eq!(t.get("~/dashboards", &t.owner).await.titles(), ["Angebote", "Netzlast"]);
+    // A restricted folder without a team, and a context the owner picks: nothing is hidden, in
+    // the folder tree, the dashboard list, its counts and the start page lists.
+    let vault = t.folder("Tresor", None, true).await;
+    let secret = t.dashboard("Geheim", Some(&vault), &t.owner).await;
+    t.put("~/team-context", json!({ "teamId": s.a }), &t.owner).await;
+    let scoped = format!("team={}", s.a);
+    assert_eq!(t.get(&format!("~/folders?{scoped}"), &t.owner).await.folder_names(), ["Betrieb", "Tresor", "Vertrieb"]);
+    assert_eq!(t.get(&format!("~/dashboards?{scoped}"), &t.owner).await.titles(), ["Angebote", "Geheim", "Netzlast"]);
+    assert_eq!(t.get(&format!("~/dashboards/counts?{scoped}"), &t.owner).await.body["total"], 3);
+    let d = t.get("~/dashboards?q=angebote", &t.owner).await.items()[0]["id"].as_str().unwrap().to_string();
+    for id in [&d, &secret] {
+        let r = t.put(&format!("~/dashboards/{id}/star"), json!(null), &t.owner).await;
+        assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    }
+    assert_eq!(t.get(&format!("~/stars?{scoped}"), &t.owner).await.titles().len(), 2);
+    // A server admin who is no member of the organization reaches it with a confirmed second
+    // factor: all areas by default, and nothing hidden in a team they pick.
+    let (_, sven) = t.server_admin("Sven", None).await;
+    let ctx = t.get("~/team-context", &sven).await;
+    assert_eq!(ctx.body["teamId"], Value::Null, "{}", ctx.body);
+    assert_eq!(ctx.body["teams"].as_array().unwrap().len(), 2, "{}", ctx.body);
+    assert_eq!(t.get(&format!("~/folders?{scoped}"), &sven).await.folder_names(), ["Betrieb", "Tresor", "Vertrieb"]);
+    let r = t.put("~/team-context", json!({ "teamId": s.a }), &sven).await;
+    assert_eq!(r.body["teamId"], s.a.as_str(), "{}", r.body);
+    assert_eq!(t.get(&format!("~/folders?{scoped}"), &sven).await.folder_names(), ["Betrieb", "Tresor", "Vertrieb"]);
+    assert_eq!(t.get(&format!("~/dashboards?{scoped}"), &sven).await.titles(), ["Angebote", "Geheim", "Netzlast"]);
+    // A server admin who is an editor member of team A: as long as the session proved no second
+    // factor, the editor membership holds and the team narrows like any member's.
+    let (edda_id, edda) = t.server_admin("Edda", Some("editor")).await;
+    t.join(&s.a, &edda_id, "member").await;
+    t.confirm_factor(&edda_id, false).await;
+    assert_eq!(t.get("~/team-context", &edda).await.body["teamId"], s.a.as_str());
+    assert_eq!(t.get(&format!("~/folders?{scoped}"), &edda).await.folder_names(), ["Betrieb"]);
+    // With the factor confirmed the server-admin reach applies: all areas, also in team A.
+    t.confirm_factor(&edda_id, true).await;
+    assert_eq!(t.get("~/team-context", &edda).await.body["teamId"], Value::Null);
+    assert_eq!(t.get("~/folders", &edda).await.folder_names(), ["Betrieb", "Tresor", "Vertrieb"]);
+    t.put("~/team-context", json!({ "teamId": s.a }), &edda).await;
+    assert_eq!(t.get(&format!("~/folders?{scoped}"), &edda).await.folder_names(), ["Betrieb", "Tresor", "Vertrieb"]);
+    assert_eq!(t.get(&format!("~/dashboards?{scoped}"), &edda).await.titles(), ["Angebote", "Geheim", "Netzlast"]);
+    // A member of team A with context A does not see team B's space nor the restricted folder.
+    let (dora_id, dora) = t.member("Dora", "editor").await;
+    t.join(&s.a, &dora_id, "member").await;
+    t.put("~/team-context", json!({ "teamId": s.a }), &dora).await;
+    assert_eq!(t.get(&format!("~/folders?{scoped}"), &dora).await.folder_names(), ["Betrieb"]);
+    assert_eq!(t.get(&format!("~/dashboards?{scoped}"), &dora).await.titles(), ["Netzlast"]);
+    // An org admin who joins a team sees all areas too.
+    let (olga_id, olga) = t.member("Olga", "admin").await;
+    t.join(&s.b, &olga_id, "member").await;
+    let ctx = t.get("~/team-context", &olga).await;
+    assert_eq!(ctx.body["teamId"], Value::Null, "{}", ctx.body);
+    assert_eq!(ctx.body["teams"].as_array().unwrap().len(), 2);
+    // A choice they store still applies, and "all areas" can be chosen back.
+    let r = t.put("~/team-context", json!({ "teamId": s.b }), &olga).await;
+    assert_eq!(r.body["teamId"], s.b.as_str(), "{}", r.body);
+    assert_eq!(t.get("~/team-context", &olga).await.body["teamId"], s.b.as_str());
+    // With team B chosen she still sees team A's space and the restricted folder.
+    let tree = t.get(&format!("~/folders?team={}", s.b), &olga).await;
+    assert_eq!(tree.folder_names(), ["Betrieb", "Tresor", "Vertrieb"]);
+    assert_eq!(t.get(&format!("~/dashboards?team={}", s.b), &olga).await.titles(), ["Angebote", "Geheim", "Netzlast"]);
+    let r = t.put("~/team-context", json!({ "teamId": null }), &olga).await;
+    assert_eq!(r.body["teamId"], Value::Null, "{}", r.body);
+    // A stored team they are no longer allowed to pick falls back to all areas, not their team.
+    sqlx::query("UPDATE team_contexts SET team_id = $1 WHERE user_id = $2")
+        .bind("gone")
+        .bind(&olga_id)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    assert_eq!(t.get("~/team-context", &olga).await.body["teamId"], Value::Null);
+    // Regular members keep working in their first team by default.
+    let (carl_id, carl) = t.member("Carl", "editor").await;
+    t.join(&s.b, &carl_id, "member").await;
+    assert_eq!(t.get("~/team-context", &carl).await.body["teamId"], s.b.as_str());
+    assert_eq!(t.get(&format!("~/folders?team={}", s.b), &carl).await.folder_names(), ["Vertrieb"]);
 }
