@@ -57,14 +57,16 @@ Name und Ablage, die Datenquelle, ihren Eigentümer (**Eigentümer**: das Eigent
 einem Team gehört, sonst wer sie angelegt hat; **Du** für deine eigenen, **Unbekannt**, sobald das
 Konto entfernt wurde; **Du** im Filter meint, was du angelegt hast und keinem Team gehört), die
 Dashboards, die sie verwenden (**Genutzt in**), und wann und von wem sie zuletzt geändert wurde.
-J und K wechseln zwischen den Zeilen, Eingabe öffnet.
+Die Spalte und der Filter **Art** unterscheiden Auswertungen, Suchvorlagen und Erkundungen
+(Erkundungen zeigen, wie viele Knoten, Schritte und Notizen sie enthalten). J und K wechseln
+zwischen den Zeilen, Eingabe öffnet.
 
 Ein leerer Ordner bietet **Explore öffnen** und **Aus anderer Ablage verschieben**; das listet die
 Auswertungen auf, die du verschieben darfst, und verschiebt die gewählte in den Ordner. Eine Suche
 ohne Treffer in einem Ordner sagt, wie viele Treffer die anderen Ablagen enthalten, mit **In allen
 Ablagen suchen** und **Filter zurücksetzen**.
 
-![Die Liste der Auswertungen mit Datenquelle, Ersteller, Verwendung in Dashboards und letzter Änderung](../../screenshots/analyses.png)
+![Die Liste der Auswertungen mit Ablage, Datenquelle, Eigentümer, den Dashboards, die sie verwenden, und der letzten Änderung](../../screenshots/analyses.png)
 
 **Öffnen** und der Name öffnen die Auswertung in Explore, wenn du ihre Datenquelle abfragen darfst.
 Ohne dieses Recht (Betrachter, oder eine Quelle, die nicht für dich freigegeben ist) öffnen sie sie

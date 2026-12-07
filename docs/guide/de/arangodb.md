@@ -1,3 +1,5 @@
+[English](../arangodb.md) | Deutsch
+
 # ArangoDB
 
 Kalzit liest ArangoDB ab 3.11 über die HTTP-API. Abfragen schreibst du in AQL. Ein Ergebnis mit
@@ -7,7 +9,7 @@ machst.
 
 ## Verbinden
 
-Lege unter **Verwaltung > Datenquellen** eine Datenquelle der Art **ArangoDB** an.
+Lege unter **Datenquellen** > **Datenquelle hinzufügen** eine Datenquelle der Art **ArangoDB** an.
 
 | Einstellung | Bedeutung |
 |---|---|
@@ -16,9 +18,10 @@ Lege unter **Verwaltung > Datenquellen** eine Datenquelle der Art **ArangoDB** a
 | Benutzername, Passwort | Die Anmeldung; das Passwort wird verschlüsselt gespeichert |
 | CA-Zertifikat | Eine eigene CA in PEM, für HTTPS mit einem Zertifikat deiner CA |
 | Benutzer mit Schreibrechten erlauben | Standardmäßig aus; siehe unten |
-| Knoten- und Kantenlimit | Der größte Graph, den eine Abfrage liefert |
+| Knoten- und Kantenlimit | Der größte Graph, den eine Abfrage liefert (10.000 Knoten und 50.000 Kanten, wenn nicht niedriger gesetzt) |
 
-Die Adresse muss wie bei jeder Datenquelle von den Zielregeln des Servers erlaubt sein.
+Die Adresse muss wie bei jeder Datenquelle von den Zielregeln des Servers erlaubt sein; Kalzits
+eigene Datenbank und Metadaten-Adressen werden immer abgelehnt.
 
 **Verbindung testen** zeigt Version und Edition von ArangoDB und ob der Benutzer schreiben darf.
 

@@ -8,16 +8,16 @@ und im Container. Übe die Wiederherstellung einmal (die [Übung](#wiederherstel
 bevor du dich darauf verlässt.
 
 Kalzit kann sich selbst nach Zeitplan sichern (siehe [Geplante Sicherungen](#geplante-sicherungen)),
-oder du führst die Schritte unten aus deinem üblichen Sicherungswerkzeug oder einem Timer aus. Das eingebaute Update sichert die SQLite-Datenbank
-vor jedem Update, das es selbst installiert (nicht vor einem Upgrade per Paket, MSI oder Image),
-und **Verwaltung** > **Updates** hat **Jetzt sichern**; diese Kopien bleiben auf derselben
-Festplatte und sind für den Weg zurück nach einem Update gedacht, nicht als deine einzige Sicherung
-([Anleitung zu Updates](../../operations/updates.md#backups)).
+oder du führst die Schritte unten aus deinem üblichen Sicherungswerkzeug oder einem Timer aus. Der
+eingebaute Updater sichert die SQLite-Datenbank vor jedem Update, das er selbst installiert (nicht
+vor einem Upgrade per Paket, MSI oder Image), und **Verwaltung** > **Updates** hat **Jetzt
+sichern**; diese Kopien bleiben auf derselben Festplatte und sind für den Weg zurück nach einem
+Update gedacht, nicht als deine einzige Sicherung ([Anleitung zu Updates](../../operations/de/updates.md#sicherungen)).
 
 ## Geplante Sicherungen
 
 Mit `backups.schedule_enabled` und einem gespeicherten Sicherungsziel legt der Server (bei mehreren
-Servern der Leader) alle `backups.interval_hours` Stunden eine Sicherung an: eine Datei
+Servern der leitende Server) alle `backups.interval_hours` Stunden eine Sicherung an: eine Datei
 `kalzit-backup-<UTC-Zeit>.zip.enc` mit einer konsistenten Kopie der Datenbank (SQLite), `acme/`,
 `plugins/` und `kalzit.toml`. Sie ist mit dem Secrets-Schlüssel verschlüsselt (`backups.encrypt`,
 standardmäßig an; ohne Verschlüsselung bleibt `kalzit.toml` draußen, da sie Geheimnisse enthalten kann) und enthält den Schlüssel selbst nie: Bewahr ihn getrennt auf, wie unten
@@ -26,7 +26,7 @@ Datenordner), oder ein Bucket eines S3-kompatiblen Speichers (Amazon S3, MinIO, 
 Kalzit legt den Bucket nie an). Gespeichert wird das Ziel erst nach einem bestandenen
 Verbindungstest. Am Ziel bleiben die neuesten `backups.keep_count` (14) Sicherungen. Jeder Lauf
 steht im Verlauf und im Audit-Log (docs/api/backups.md). Eingerichtet wird das unter
-[Verwaltung > Sicherungen](app:/settings/backups).
+[Einstellungen > Sicherungen](app:/settings/backups).
 
 Mit PostgreSQL enthält eine geplante Sicherung nur die Dateien und einen Hinweis auf `pg_dump`
 ([unten](#postgresql)): Die Datenbank sicherst du mit den Werkzeugen von PostgreSQL.
@@ -42,11 +42,35 @@ sudo -u kalzit kalzit backup restore /srv/backup/kalzit-backup-20261114T020000.0
 sudo systemctl start kalzit
 ```
 
+Bei einer Installation aus dem deb- oder rpm-Paket ist der Schlüssel ein systemd-Credential, das
+nur der Dienst bekommt; ein mit `sudo` gestarteter Befehl findet deshalb keinen Schlüssel und sagt
+das. Führe ihn stattdessen als Dienstbenutzer mit diesem Credential aus; die Dateien, die er
+schreibt, gehören dann ebenfalls `kalzit`, und die Sicherungsdatei muss für diesen Benutzer lesbar
+sein:
+
+```sh
+sudo systemctl stop kalzit
+sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p UMask=0077 \
+  -p ImportCredential=kalzit-secrets-key -p ImportCredential=kalzit-database-url \
+  /usr/bin/kalzit --config /etc/kalzit/kalzit.toml \
+  backup restore /srv/backup/kalzit-backup-20261114T020000.000Z.zip.enc --yes
+sudo systemctl start kalzit
+```
+
+Die Datenbank-URL kommt mit, wenn der Dienst sie ebenfalls in einem Credential hat; ohne eines
+bewirkt das zweite `ImportCredential=` nichts. `ImportCredential=` braucht systemd 254 oder neuer.
+Mit einem älteren systemd (etwa Debian 12) nennst du stattdessen jede Datei:
+`-p LoadCredentialEncrypted=kalzit-secrets-key:/etc/credstore.encrypted/kalzit-secrets-key`, oder
+`-p LoadCredential=kalzit-secrets-key:/etc/credstore/kalzit-secrets-key`, wenn der Schlüssel in
+`/etc/credstore` liegt, und ebenso `kalzit-database-url`, falls es das gibt. Auf dieselbe Weise laufen `kalzit db copy` und `kalzit secrets rotate`
+([Installation](installation.md#konfiguration-und-secrets-schlüssel)).
+
 Unter Windows führst du `kalzit.exe backup restore <Datei> --yes` in einer Eingabeaufforderung als
 Administrator aus, während der Dienst gestoppt ist. Der Befehl ersetzt die Datenbank (SQLite) und
 die Ordner `acme/` und `plugins/`; die bisherigen Ordner bleiben daneben als
 `<Name>.before-restore-<Zeit>`. Die `kalzit.toml` der Sicherung landet als `kalzit.toml.restored`
 im Datenordner zum Vergleich; die gültige Konfiguration wird nie überschrieben.
+
 ## Was du sichern solltest
 
 | Was | Wo | Warum |
@@ -182,7 +206,7 @@ Datenbank) sind Aufgabe von PostgreSQL; Kalzit verbindet sich nach einem Failove
 ## Mehrere Server
 
 Bei mehreren Kalzit-Servern auf einer PostgreSQL-Datenbank
-([Anleitung für den Betrieb](../../operations/high-availability.md)) teilen sich alle die Datenbank
+([Anleitung für den Betrieb](../../operations/de/high-availability.md)) teilen sich alle die Datenbank
 und den Secrets-Schlüssel; der Datenordner gehört jedem Server allein. Sichere die Datenbank einmal
 und `kalzit.toml` jedes Servers. Um einen Server neu aufzubauen, starte Kalzit mit einem leeren
 Datenordner, derselben Datenbank-URL und demselben Schlüssel: Er trägt sich selbst ein und entpackt

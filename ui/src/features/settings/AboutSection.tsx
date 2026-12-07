@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useDeferredValue, useId, useState } from "react";
-import { type MessageKey, useI18n } from "../../i18n/i18n";
+import { DOCS_REF } from "../../help/docs";
+import { type Language, type MessageKey, useI18n } from "../../i18n/i18n";
 import { withBase } from "../../lib/basePath";
 import { getAbout, getLicenses, type LicenseEntry } from "./api";
 import { CalciteCrystal } from "./CalciteCrystal";
@@ -10,6 +11,14 @@ import "./settings.css";
 export const REPOSITORY_URL = "https://github.com/MouseWerk/Kalzit";
 export const WEBSITE_URL = "https://kalzit.dev";
 export const SECURITY_URL = `${REPOSITORY_URL}/blob/main/SECURITY.md`;
+export const ISSUES_URL = `${REPOSITORY_URL}/issues`;
+/** The release notes of the release this build belongs to. */
+export const RELEASE_URL = `${REPOSITORY_URL}/releases/tag/${DOCS_REF}`;
+
+/** The website in the shown language: English at the root, German under /de/. */
+export function websiteUrl(language: Language, path = ""): string {
+  return `${WEBSITE_URL}${language === "de" ? "/de" : ""}/${path}`;
+}
 /** The license text shipped with Kalzit (ui/public/LICENSE.txt), so it opens without internet. */
 export const LICENSE_TEXT_URL = "/LICENSE.txt";
 /** The license texts of the shipped packages, written into the bundle by the build. */
@@ -44,7 +53,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
  * runs, and the licenses of the software it ships with. Every signed-in user may read it.
  */
 export function AboutSection() {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   return (
     <div className="about">
       <div className="settings-card about-hero">
@@ -62,10 +71,21 @@ export function AboutSection() {
         <p className="about-text">{t("settings.about.companyText")}</p>
         <ul className="about-links">
           <li>
+            <ExternalLink href={websiteUrl(language)}>{t("settings.about.website")}</ExternalLink>
+          </li>
+          <li>
+            <ExternalLink href={websiteUrl(language, "docs/")}>
+              {t("settings.about.docs")}
+            </ExternalLink>
+          </li>
+          <li>
+            <ExternalLink href={RELEASE_URL}>{t("settings.about.releaseNotes")}</ExternalLink>
+          </li>
+          <li>
             <ExternalLink href={REPOSITORY_URL}>{t("settings.about.repository")}</ExternalLink>
           </li>
           <li>
-            <ExternalLink href={WEBSITE_URL}>{t("settings.about.website")}</ExternalLink>
+            <ExternalLink href={ISSUES_URL}>{t("settings.about.issues")}</ExternalLink>
           </li>
           <li>
             <ExternalLink href={SECURITY_URL}>{t("settings.about.security")}</ExternalLink>

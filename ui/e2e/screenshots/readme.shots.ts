@@ -211,9 +211,8 @@ test("dashboard in edit mode, dark", async ({ browser }) => {
   await page.goto(`/dashboards/${demo.dashboardId}`);
   await dashboardReady(page);
   await startEditing(page);
-  const rail = page.getByRole("complementary", { name: t("toolbar.rail") });
-  await rail.getByRole("button", { name: t("toolbar.add"), exact: true }).click();
-  await expect(rail.getByRole("region", { name: t("toolbar.add") })).toBeVisible();
+  await page.getByRole("button", { name: t("toolbar.add"), exact: true }).click();
+  await expect(page.getByRole("dialog", { name: t("toolbar.add") })).toBeVisible();
   await shoot(page, "dashboard-edit-dark");
   await page.context().close();
 });

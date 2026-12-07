@@ -556,6 +556,12 @@
     --size-text-max: 24rem;
     /* A panel's state message (no data, failed) is never wider than this, on any panel width. */
     --size-panel-message: 28rem;
+    /* A notification (Toaster.tsx): every toast this wide, its text at least this wide beside
+       its actions before they go under it. */
+    --size-toast: 26rem;
+    --size-toast-text-min: 10rem;
+    /* A toast's text on the middle of a control's height (`lh` is the text's own line). */
+    --space-toast-text: calc((var(--control-height) - 1lh) / 2);
     /* The narrowest a tip's text gets before its buttons go below it. */
     --size-help-tip-text: 14rem;
     --size-form: 40rem;
@@ -1079,15 +1085,8 @@
     --size-time-picker: 44rem;
     /* The search field in the top bar. */
     --size-top-search: 18rem;
-    /* The rail's Add pane: three visualization tiles abreast. */
-    --size-add-pane: 15rem;
-    /*
-     * How far a dashboard pane that floats over the panels (a narrow canvas) pulls back over
-     * them: its own width plus the gap to the rail, per kind of pane.
-     */
-    --space-pane-pull-column: calc(-1 * (var(--size-column) + var(--space-2)));
-    --space-pane-pull-add: calc(-1 * (var(--size-add-pane) + var(--space-2)));
-    --space-pane-pull-drawer: calc(-1 * (var(--size-drawer) + var(--space-2)));
+    /* The Add popover while editing: three visualization tiles abreast. */
+    --size-add-pane: 20rem;
   }
 }
 

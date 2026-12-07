@@ -32,9 +32,10 @@ aus dem Speicher statt aus der Datenbank.
 Jede Datenquelle hat in ihren Einstellungen einen Abschnitt **Cache**:
 
 - **Antworten auf dem Server zwischenspeichern**: standardmäßig an für SQL-Datenbanken
-  (PostgreSQL, MySQL und MariaDB, SQL Server, SQLite), Elasticsearch und OpenSearch, Neo4j,
-  Memgraph und TigerGraph; standardmäßig aus für Prometheus, MongoDB, Dateien, HTTP-APIs und
-  Plugins, deren Werte oft live sind.
+  (PostgreSQL, MySQL und MariaDB, SQL Server, Oracle, SQLite), die Data Warehouses (BigQuery,
+  Snowflake, Databricks), Elasticsearch und OpenSearch, Neo4j, Memgraph, TigerGraph, ArangoDB,
+  Gremlin-Quellen und Couchbase; standardmäßig aus für alle anderen, etwa Prometheus, MongoDB,
+  Dateien, HTTP-APIs, Trace-Quellen und Plugins, deren Werte oft live sind.
 - **Antworten behalten für (Sekunden)**: standardmäßig 60, bis zu einem Tag. Nimm ein paar Sekunden
   für Daten, die sich oft ändern, Minuten für aufwendige Auswertungen über Daten, die sich langsam
   ändern. Schalte den Cache für Werte aus, die immer aktuell sein müssen.
@@ -43,7 +44,7 @@ Jede Änderung an den Einstellungen einer Datenquelle verwirft ihre behaltenen A
 
 ### Für den Server
 
-Unter **Verwaltung > Einstellungen > Datenquellen und Ziele** finden Server-Admins:
+Unter **Einstellungen > Datenquellen und Ziele** finden Server-Admins:
 
 - **Abfrage-Cache**: an oder aus für den ganzen Server. Ausgeschaltet wird nichts behalten, und was
   behalten wurde, wird verworfen.

@@ -169,11 +169,7 @@ describe("the panel editor page", () => {
     expect(await screen.findByRole("article", { name: "Orders" })).toBeTruthy();
     expect(editTag()).toBe("Editing");
 
-    await user.click(
-      within(screen.getByRole("complementary", { name: "Dashboard tools" })).getByRole("button", {
-        name: "Add",
-      }),
-    );
+    await user.click(screen.getByRole("button", { name: "Add" }));
     await user.click(screen.getByRole("button", { name: "All" }));
     const added = await screen.findByRole("region", { name: "New panel" });
     expect(location().pathname).toBe("/dashboards/d-main/panels/new");
@@ -372,11 +368,7 @@ describe("adding and leaving panels", () => {
     const { stored } = setup();
     const { user, location } = renderApp("/dashboards/d-main");
     await user.click(await screen.findByRole("button", { name: "Edit" }));
-    await user.click(
-      within(screen.getByRole("complementary", { name: "Dashboard tools" })).getByRole("button", {
-        name: "Add",
-      }),
-    );
+    await user.click(screen.getByRole("button", { name: "Add" }));
     await user.click(screen.getByRole("button", { name: "All" }));
     const editor = await screen.findByRole("region", { name: "New panel" });
     expect(location().pathname).toBe("/dashboards/d-main/panels/new");

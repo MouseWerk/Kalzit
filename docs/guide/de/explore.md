@@ -23,7 +23,8 @@ und **Aufbau zeigen** neben einer Tabelle, Collection oder einem Label dasselbe 
 Eintrag. **Spickzettel** (Umschalt+F1, oder Strg+/ bzw. Cmd+/ außerhalb des Editors) listet die
 gängigen Klauseln, Makros und Variablen der aktuellen Sprache, und eine fehlgeschlagene Abfrage
 kommt mit einem Hinweis, was zu ändern ist. Kleine Tipps erscheinen einmal und lassen sich
-wegklicken; schalte sie unter **Konto** > **Einstellungen für dich** > **Tipps anzeigen** aus.
+wegklicken; schalte sie unter **Konto** > **Einstellungen für dich** > **Tipps** mit **Keine
+Tipps anzeigen** aus.
 Beispiele je Art der Quelle: [Abfragesprachen für Einsteiger](query-languages.md).
 
 ![Explore mit leerem Editor: Hier anfangen mit dem Inhalt der Quelle, die Tabelle sales ausgewählt, die Einstiege mit einer gezeigten Abfrage und rechts die Schemaliste](../../screenshots/explore-start-dark.png)
@@ -36,6 +37,10 @@ Beispiele je Art der Quelle: [Abfragesprachen für Einsteiger](query-languages.m
 3. Drücke **Abfrage ausführen**. Der Reiter **Ergebnis** zeigt die Visualisierung; **Untersuchen**
    zeigt die Größe des Ergebnisses, die ausgeführte Abfrage und Hinweise des Servers. Neben den
    Reitern steht, wie viel zurückkam und wie lange es gedauert hat („312 Dokumente · 18 ms“).
+   Bei einer Graph-Quelle (Neo4j, Memgraph, TigerGraph) zeigt **Schema** das Schema als Graphen
+   und **Plan** den Abfrageplan, und statt Abfragetext kann ein gezeichnetes Muster stehen
+   ([Graph-Muster](graph-patterns.md)). Ist KI
+   eingeschaltet, erklärt und entwirft Explore Abfragen ([KI](ai.md)).
 4. Wähle bei Bedarf eine andere **Visualisierung**; Arten, die nicht zum Ergebnis passen, kommen
    zuletzt.
 
@@ -52,8 +57,8 @@ Explore.
 
 Eine Abfrage, die der Server ablehnen würde, sagt schon vor dem Ausführen, warum. Der Zeitraum ist
 der, den du für Explore eingestellt hast; die Makros unten übernehmen ihn. Variablen und Makros
-erreichen die Datenbank als Parameter, nie als Text in der Abfrage. Schreibende Abfragen werden
-immer abgelehnt, siehe [Datenquellen](data-sources.md#nur-lesend).
+ändern nie den Aufbau einer Abfrage: SQL, Cypher und MongoDB bekommen sie als Parameter, PromQL,
+LogQL, InfluxQL und Lucene als maskierten Text. Schreibende Abfragen werden immer abgelehnt, siehe [Datenquellen](data-sources.md#nur-lesend).
 
 ## Live
 
@@ -71,13 +76,22 @@ Mit **Weitere Dokumente laden** geladene Seiten fallen weg, wenn ein neues Ergeb
 | Art | Abfrage | Form des Ergebnisses |
 |---|---|---|
 | PostgreSQL, MySQL und MariaDB, SQL Server, SQLite | Eine Anweisung `SELECT` oder `WITH` | `frame` |
+| ClickHouse, Oracle, BigQuery, Snowflake, Databricks SQL | Eine Anweisung `SELECT` oder `WITH` im Dialekt der Quelle | `frame` |
 | Prometheus | PromQL; optional **Sofortabfrage** und **Kleinster Schritt** | `frame` |
+| Loki | LogQL; optional **Sofortabfrage** für Metrikabfragen | `documents` (Logzeilen), `frame` (Metrikabfragen) |
+| InfluxDB | Flux, InfluxQL oder SQL (3.x) | `frame` |
+| Graphite | Ein Target | `frame` |
+| Redis | Ein lesender Befehl | `frame` oder `documents` |
+| Tempo, Jaeger | Suchfelder oder TraceQL (Tempo) oder eine Trace-ID | `frame` (Suche), `trace` (ein Trace) |
 | Elasticsearch, OpenSearch | **Lucene**-Abfragetext oder **JSON-DSL**; Index oder Muster, Anzahl der Treffer, Zeitfeld | `documents` (Treffer), `frame` (Aggregationen) |
 | MongoDB | **Aggregations-Pipeline** (Stufen) oder **Find** (Filter, Projektion, Sortierung, Limit, Überspringen) auf einer Collection | `documents` |
 | CSV-, JSON-, NDJSON-Dateien | Keine eigene Abfrage; die Datenquelle nennt die Datei und wie sie gelesen wird | `frame` (CSV), `documents` (JSON, NDJSON) |
 | HTTP JSON | Ein **Pfad** unter der URL der Quelle, **Abfrageparameter** und der **Pfad zu den Dokumenten** | `documents` |
 | Neo4j, Memgraph | Cypher (nur lesend) | `graph` |
-| TigerGraph | **GSQL schreiben** (`INTERPRET QUERY ...`) oder **Eine installierte Abfrage ausführen** | `graph` |
+| TigerGraph | **GSQL schreiben** (`INTERPRET QUERY ...`) oder **Installierte Abfrage ausführen** | `graph` |
+| ArangoDB | AQL | `documents` oder `graph` |
+| Gremlin | Eine Traversal | `graph` oder `documents` |
+| Couchbase | SQL++ | `documents` |
 
 ### Makros
 
@@ -97,7 +111,8 @@ Makros übernehmen den Zeitraum des Dashboards oder von Explore:
 - **MongoDB**: In einem `$match` oder Filter behält `{"$__timeFilter": "ts"}` den Zeitraum, und
   `"${name}"` steht für eine Variable.
 
-Der Editor listet die Makros der aktuellen Art neben der Abfrage.
+Der Editor listet die Makros der aktuellen Art neben der Abfrage. Alle anderen Sprachen und ihre
+Makros: [Abfragesprachen für Einsteiger](query-languages.md).
 
 ### Suchquellen
 
@@ -125,7 +140,7 @@ sendet nur Anfragen mit `GET`; ihre Vorschau zeigt die Anfrage.
 Der Cypher-Editor (Neo4j, Memgraph) schlägt Labels, Beziehungstypen und Property-Schlüssel aus
 der Datenbank vor; jede Abfrage läuft in einer lesenden Transaktion. Variablen erreichen Cypher
 als Parameter (`$customerId`). Bei TigerGraph wählst du **GSQL schreiben** für eine interpretierte
-Abfrage (`INTERPRET QUERY (STRING name) FOR GRAPH Shop { ... }`) oder **Eine installierte Abfrage
+Abfrage (`INTERPRET QUERY (STRING name) FOR GRAPH Shop { ... }`) oder **Installierte Abfrage
 ausführen** und wählst eine der installierten Abfragen des Graphen; der Editor listet ihre
 Parameter mit ihren Typen, und ein leer gelassener Parameter nimmt die Dashboard-Variable mit
 demselben Namen. GSQL nimmt Variablen nur als deklarierte Parameter: `$name` in GSQL-Code wird mit
@@ -198,6 +213,10 @@ Knotens. Was der Explorer auf einem Dashboard-Panel geladen hat, öffnet sich hi
 Abfrage in Explore öffnen** als Cypher-Abfrage; sie öffnet sich, ohne zu laufen, sodass du sie lesen kannst, bevor du
 **Abfrage ausführen** drückst.
 
+Bei Datenquellen Neo4j und Memgraph behält das Menü **Erkundung** unter einem Namen, was du erkundet
+hast: die Abfrage, die Schritte des Explorers und die Ansicht, mit Notizen, Snapshots und Teilen.
+Siehe [Graph-Erkundungen](graph-explorations.md).
+
 ![Ein Netzwerk aus Kunden, Bestellungen und Produkten aus Neo4j](../../screenshots/graph-network-dark.png)
 
 ## Schritte
@@ -219,7 +238,8 @@ je Label“, „Anzahl je Kantentyp“, „Gradverteilung“, „Gemeinsame Nach
 dieselben Produkte gekauft haben), „Top-N nach Grad“, „Grad“ (der Grad als Property des
 Knotens) und „Teilgraph filtern“ (diese drei bleiben ein Graph) sowie „In Tabelle umwandeln“
 (Knoten oder Kanten mit den gewählten Properties als Zeilen). Jeder Schritt zeigt die Form, die
-er liest und erzeugt („Graph → Tabelle“), und wo er läuft: „Läuft in Neo4j (Cypher)“ beim ersten
+er liest und erzeugt („Graph → Tabelle“), und wo er läuft: „Läuft in Neo4j (Cypher)“ (oder
+Memgraph) beim ersten
 Graph-Schritt einer Neo4j- oder Memgraph-Abfrage, der dann über das ganze Ergebnis zählt, nicht
 nur über die gezeichneten Knoten; „Im Server“ bei den anderen. „Formen der Schritte“ unter der
 Liste verfolgt das Ergebnis von Schritt zu Schritt. Tabellenschritte wie „Gruppieren“ stehen zur

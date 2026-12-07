@@ -2,7 +2,7 @@ English | [Deutsch](de/graph-patterns.md)
 
 # Graph patterns, search templates, schema and plans
 
-For Neo4j, Memgraph and TigerGraph the query editor has two forms: **Pattern** (Muster) to draw
+For Neo4j, Memgraph and TigerGraph the query editor has two forms: **Pattern** to draw
 what you are looking for, and the text (Cypher or GSQL). Kalzit writes the query for a pattern and
 always shows it. A pattern can be saved as a search template that people who may read it run with
 their own values, viewers too. Beside the result, the **Schema** tab shows the source's labels and

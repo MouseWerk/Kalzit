@@ -3,6 +3,7 @@ import { Icon } from "../../components/Icon";
 import { WithTooltip } from "../../components/IconButton";
 import { ToolbarMenu, type ToolbarMenuEntry } from "../../components/ToolbarMenu";
 import { useI18n } from "../../i18n/i18n";
+import type { DashboardPin } from "../../shell/useDashboardPin";
 import { useWideLayout } from "../../shell/sidebarState";
 import { useHeightVar } from "../../shell/useHeightVar";
 import { type LiveChoice, RefreshControl } from "./RefreshControl";
@@ -10,7 +11,7 @@ import { TimeControls } from "./TimeRangePicker";
 import type { TextRange } from "./timeRange";
 import "./toolbar.css";
 
-/** What the toolbar and the rail can start; the page decides what each does. */
+/** What the toolbar can start; the page decides what each does. */
 export interface ToolbarActions {
   edit: () => void;
   /** Leaves edit mode: asks first when something changed. */
@@ -34,6 +35,17 @@ export interface ToolbarActions {
   kiosk: () => void;
   tv: () => void;
   exitMode: () => void;
+  /** The dashboard's info: folder, version, tags, panels, time zone. */
+  info: () => void;
+}
+
+/** The "View" menu's choices: what the dashboard shows, and full screen. */
+export interface ToolbarView {
+  filtersShown: boolean;
+  onFilters: () => void;
+  annotationsShown: boolean;
+  onAnnotations: () => void;
+  fullscreen: () => void;
 }
 
 interface DashboardToolbarProps {
@@ -79,14 +91,20 @@ interface DashboardToolbarProps {
   /** While the panels' queries run: the refresh icon turns. */
   refreshing?: boolean;
   actions: ToolbarActions;
+  /** Outside edit mode: the "View" menu (on a phone its entries are in the overflow menu). */
+  view?: ToolbarView | undefined;
+  /** Pin to the sidebar, once the pins are loaded. */
+  pin?: DashboardPin | undefined;
+  /** While editing on a wide screen: the Add button with its popover (AddPopover.tsx). */
+  add?: ReactNode;
 }
 
 /**
  * The dashboard's toolbar row, under the top bar that names the dashboard in its trail: the star
  * on the left; on the right the time range with its neighbors, refresh and share as split
- * buttons, one overflow menu and Edit (Save is the one copper button, in edit mode). Adding
- * panels, settings, export and the outline are on the rail at the canvas' right edge. On a phone
- * the rail's actions and Edit move into the overflow menu.
+ * buttons, "View" (what the dashboard shows, kiosk, TV, full screen), Edit and one overflow
+ * menu (Save is the one copper button, in edit mode, after Add and the settings). On a phone
+ * "View", Add and Edit move into the overflow menu.
  */
 export function DashboardToolbar({
   title,
@@ -115,9 +133,12 @@ export function DashboardToolbar({
   onRefresh,
   refreshing = false,
   actions,
+  view,
+  pin,
+  add,
 }: DashboardToolbarProps) {
   const { t } = useI18n();
-  // The toolbar sticks under the top bar; the rail sticks under both.
+  // The toolbar sticks under the top bar; the inspector's drawer sticks under both.
   const toolbarRef = useRef<HTMLDivElement>(null);
   useHeightVar(toolbarRef, "--dash-toolbar-height", "(min-width: 48rem)");
   const wide = useWideLayout();
@@ -140,9 +161,44 @@ export function DashboardToolbar({
     },
   ];
 
+  const viewEntries: ToolbarMenuEntry[] =
+    view === undefined
+      ? []
+      : [
+          { key: "show-heading", kind: "heading", label: t("toolbar.view.show") },
+          {
+            key: "filters",
+            kind: "checkbox",
+            label: t("toolbar.view.filters"),
+            checked: view.filtersShown,
+            onSelect: view.onFilters,
+          },
+          {
+            key: "annotations",
+            kind: "checkbox",
+            label: t("toolbar.view.annotations"),
+            checked: view.annotationsShown,
+            onSelect: view.onAnnotations,
+          },
+          { key: "show-sep", kind: "separator" },
+          {
+            key: "kiosk",
+            label: t("dashboardTools.view.kiosk"),
+            icon: "expand",
+            onSelect: actions.kiosk,
+          },
+          { key: "tv", label: t("dashboardTools.view.tv"), icon: "screen", onSelect: actions.tv },
+          {
+            key: "fullscreen",
+            label: t("toolbar.view.fullscreen"),
+            icon: "expand",
+            onSelect: view.fullscreen,
+          },
+        ];
+
   const more: ToolbarMenuEntry[] = [];
   if (!wide) {
-    // The rail's actions and Edit, which a phone has no room for.
+    // Add, "View" and Edit, which a phone has no room for.
     if (editing) {
       more.push(
         {
@@ -160,6 +216,13 @@ export function DashboardToolbar({
     } else if (can.edit) {
       more.push({ key: "edit", label: t("dashboards.edit"), icon: "edit", onSelect: actions.edit });
     }
+    if (viewEntries.length > 0) {
+      more.push(
+        { key: "view-heading", kind: "heading", label: t("toolbar.view") },
+        ...viewEntries.filter((entry) => entry.key !== "show-heading"),
+        { key: "view-sep", kind: "separator" },
+      );
+    }
   }
   // While editing on a wide screen the settings are a button of their own, as on the board.
   if (can.edit && !(editing && wide)) {
@@ -170,16 +233,31 @@ export function DashboardToolbar({
       onSelect: actions.settings,
     });
   }
+  // Kiosk and TV are in "View"; while editing there is no "View", so they stay here.
+  if (view === undefined) {
+    more.push(
+      {
+        key: "kiosk",
+        label: t("dashboardTools.view.kiosk"),
+        icon: "expand",
+        onSelect: actions.kiosk,
+      },
+      { key: "tv", label: t("dashboardTools.view.tv"), icon: "screen", onSelect: actions.tv },
+    );
+  }
   more.push(
-    {
-      key: "kiosk",
-      label: t("dashboardTools.view.kiosk"),
-      icon: "expand",
-      onSelect: actions.kiosk,
-    },
-    { key: "tv", label: t("dashboardTools.view.tv"), icon: "screen", onSelect: actions.tv },
     { key: "history", label: t("dashboards.versions"), icon: "history", onSelect: actions.history },
+    { key: "info", label: t("toolbar.info"), icon: "info", onSelect: actions.info },
   );
+  if (pin !== undefined) {
+    more.push({
+      key: "pin",
+      kind: "checkbox",
+      label: t("shell.pins.pinHere"),
+      checked: pin.pinned,
+      onSelect: pin.toggle,
+    });
+  }
   if (can.access) {
     more.push({
       key: "access",
@@ -291,10 +369,19 @@ export function DashboardToolbar({
                 entries={shareEntries}
               />
             </div>
+            {view !== undefined && wide ? (
+              <ToolbarMenu
+                label={t("toolbar.view")}
+                icon="eye"
+                text={<span className="dash-toolbar__text">{t("toolbar.view")}</span>}
+                entries={viewEntries}
+              />
+            ) : null}
             {editing ? (
               <>
                 {wide ? (
                   <>
+                    {add}
                     {can.edit ? (
                       <button
                         type="button"

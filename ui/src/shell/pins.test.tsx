@@ -113,16 +113,21 @@ describe("pinned dashboards in the sidebar", () => {
     expect(within(region).queryByRole("button", { name: "Pin dashboard" })).toBeNull();
   });
 
-  it("pins the open dashboard from its rail", async () => {
+  it("pins the open dashboard from its More menu", async () => {
     setup();
     const { user } = renderApp("/dashboards/d-stock");
-    const rail = await screen.findByRole("complementary", { name: "Dashboard tools" });
-    const pin = await within(rail).findByRole("button", { name: "Pin to sidebar" });
-    expect(pin.getAttribute("aria-pressed")).toBe("false");
+    const pinEntry = async () => {
+      await user.click(await screen.findByRole("button", { name: "More" }));
+      const menu = screen.getByRole("menu", { name: "More" });
+      return within(menu).findByRole("menuitemcheckbox", { name: "Pin to sidebar" });
+    };
+    let pin = await pinEntry();
+    expect(pin.getAttribute("aria-checked")).toBe("false");
     await user.click(pin);
-    await waitFor(() => expect(pin.getAttribute("aria-pressed")).toBe("true"));
     const region = await pinnedRegion();
     expect(await within(region).findByRole("link", { name: "Stock" })).toBeTruthy();
+    pin = await pinEntry();
+    await waitFor(() => expect(pin.getAttribute("aria-checked")).toBe("true"));
     await user.click(pin);
     await waitFor(() => expect(within(region).queryByRole("link", { name: "Stock" })).toBeNull());
   });

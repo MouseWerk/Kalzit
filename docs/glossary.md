@@ -46,13 +46,10 @@ catalog.
 | Variable | Variable | Ein Platzhalter wie `$host` in Abfragen und Titeln, gesetzt in der Leiste über dem Dashboard oder durch einen Klick auf eine Zeile, ein Dokument oder einen Knoten; geht als Parameter an die Datenbank, nie als Text in die Abfrage. | |
 | Anmerkung | Annotation | Eine Markierung an einem Zeitpunkt oder Zeitraum in Zeitreihen, mit Text, im Team sichtbar; von Hand oder aus einer Anmerkungsabfrage. | Annotation (im Deutschen), Notiz (für Anmerkungen) |
 | Papierkorb | Trash | Gelöschte Dashboards, Ordner, Auswertungen und Datenquellen liegen hier eine Zeit lang und lassen sich wiederherstellen. | Mülleimer, Trash (im Deutschen) |
-| Datenform | Result shape | Die Form eines Ergebnisses: `frame` (Tabelle oder Zeitreihe), `documents` (Dokumente) oder `graph` (Knoten und Kanten). Bleibt erhalten; umgewandelt wird nur in einem sichtbaren Schritt. | Ergebnisform (im Deutschen), Datentyp (für die Form) |
+| Datenform | Result shape | Die Form eines Ergebnisses: `frame` (Tabelle oder Zeitreihe), `documents` (Dokumente) oder `graph` (Knoten und Kanten) oder `trace` (Spans eines Traces). Bleibt erhalten; umgewandelt wird nur in einem sichtbaren Schritt. | Ergebnisform (im Deutschen), Datentyp (für die Form) |
 | Explore | Explore | Ad-hoc-Abfragen ohne Dashboard, mit Verlauf. Name der Funktion, nicht übersetzt. | Erkunden |
 | Auswertung | Analysis | Gespeicherte Abfrage mit Schritten und Ansicht, teilbar im Team. | Analyse (als Name), Report |
 | Dokument | Document | Ein Eintrag aus einer Dokumentdatenbank (MongoDB), als Baum. | Datensatz (für Dokumente) |
-| Logs | Logs | Die Ansicht in Explore, die Dokumente als Logzeilen zeigt: Zeit, Text und Level je Dokument, mit dem Volumen je Level darüber. Keine eigene Datenform; Name in beiden Sprachen. | Protokolle |
-| Logzeile | Log line | Ein Eintrag in der Logs-Ansicht; dahinter steht genau ein Dokument der Quelle. | Protokollzeile |
-| Level | Level | Die Stufe einer Logzeile: Kritisch, Fehler, Warnung, Info, Debug, Trace oder unbekannt; als Punkt und Wort, nie nur als Farbe. | Schweregrad |
 | Feldpfad | Field path | Pfad zu einem Wert in einem Dokument, z. B. `address.city`. | |
 | Knoten | Node | Ein Element eines Graphen (Neo4j, Memgraph, TigerGraph). In der UI immer „Knoten“, auch wenn die Quelle selbst einen anderen Begriff verwendet. | Vertex, Ecke |
 | Kante | Edge | Eine Beziehung zwischen zwei Knoten. | Relation, Verbindung (für Kanten) |
@@ -104,9 +101,15 @@ catalog.
 | KI-Anbieter | AI provider | Der Dienst, der die Antworten liefert: eine OpenAI-kompatible API (auch lokal, etwa Ollama) oder Anthropic. | Provider (im Deutschen), LLM-Anbieter |
 | Schlüssel (KI) | API key | Der Zugangsschlüssel eines KI-Anbieters; nur verschlüsselt gespeichert, nie angezeigt. | API-Key (im Deutschen), Token (für den Schlüssel) |
 | Fragen | Ask | Der Chat über die eigenen Daten (Beta): die KI liest Schemas und führt lesende Abfragen und Panels mit den Rechten der fragenden Person aus. Name der Funktion. | |
-| Plugin | Plugin | Eine Erweiterung aus einem signierten Paket: ein Datenquellen-Typ (eigener Prozess in einer Sandbox) oder ein Panel-Typ (im abgeschotteten Rahmen im Browser). | |
+| Plugin | Plugin | Eine Erweiterung aus einem signierten Paket: ein Datenquellen-Typ (eigener Prozess in einer Sandbox), ein Panel-Typ (im abgeschotteten Rahmen im Browser) oder eine App. | |
+| App | App | Plugin-Art: eigene Seiten im abgeschotteten Rahmen, nur lesend und immer mit den Rechten der angemeldeten Person; Admins einer Organisation sperren eine App oder beschränken sie auf Rollen (Einstellungen > Apps). | |
 | Herausgeber | Publisher | Wer ein Plugin veröffentlicht, wie es das Manifest nennt; bestätigt wird nur der Schlüssel, der es signiert. | |
 | Katalog | Catalog | Die signierte Liste von Plugins zum Installieren; standardmäßig aus. | |
+| Freigabe | Share | Ein geteilter Link oder Snapshot eines Dashboards oder einer Erkundung; Admins sehen sie unter Verwaltung > Freigaben. | Share (im Deutschen) |
+| Bericht | Report | Ein Dashboard oder ausgewählte Panels als PDF oder CSV per Mail, nach Zeitplan; „Berichte“ in der Navigation. | Report (im Deutschen) |
+| Kontingent | Quota | Eine Obergrenze je Organisation für Mitglieder, Dashboards, Datenquellen, Dienstkonten oder API-Tokens; Organisationen dürfen sie nur senken. | Quota (im Deutschen) |
+| Kontaktpunkt | Contact point | Wohin eine Alarmmeldung geht: Mail, Webhook, Slack oder Teams. | |
+| Stummschaltung | Silence | Hält Meldungen passender Alarme für eine Zeit zurück; gilt als Bestätigung. | |
 | Dienstkonto | Service account | Ein Konto für Skripte und andere Systeme in einer Organisation, mit einer Rolle; arbeitet nur mit API-Tokens und meldet sich nie an. | Servicekonto |
 | API-Token | API token | Der Zugang eines Dienstkontos: einmal angezeigt, nur als Hash gespeichert, läuft spätestens nach einem Jahr ab. | Zugangstoken, Personal access token |
 | Umfang | Scope | Wie viel vom Graphen eine Exportdatei oder ein Bild enthält: Sichtbarer Ausschnitt, Ganzer Graph oder nur die Auswahl. | |
@@ -138,9 +141,9 @@ catalog.
 | Zeitachse | Timeline | Graph-Layout: Knoten nach einer Zeit-Property, je Label eine Bahn. | Timeline (im Deutschen) |
 | Neu anordnen | Arrange again | Ordnet die Knoten neu (Kräfte: anderer Start; Radial: um die aktuelle Auswahl); nur dort, wo das Ergebnis anders ausfallen kann. | Neu berechnen, Mischen |
 | Handbuch | Handbook | Kalzits Anleitung in der App: im Programm enthalten, durchsuchbar, nur zum Lesen; Hilfe > Handbuch und „Hilfe zu dieser Seite“. Die Dateien im Repository (`docs/guide`) heißen weiter „Anleitung“ / “guide”. | |
-| Logs | Logs | Die Ansicht und das Panel für Logzeilen aus Loki, Elasticsearch, OpenSearch und Dokument-Quellen. Eine Ansicht auf die Datenform `documents`, die Zeit, Text und Level liest; keine eigene Datenform und keine Projektion. In beiden Sprachen „Logs“. | |
-| Logzeile | Log line | Ein Eintrag in der Logs-Ansicht: ein Dokument mit Zeitpunkt, Text und, wenn vorhanden, Level. | |
-| Level | Level | Die Schwere einer Logzeile, in jeder Quelle auf sieben Werte gebracht: Kritisch, Fehler, Warnung, Info, Debug, Trace, unbekannt (Critical, Error, Warning, Info, Debug, Trace, unknown). Als Punkt und Wort gezeigt, nie nur als Farbe. | |
+| Logs | Logs | Die Ansicht und das Panel für Logzeilen aus Loki, Elasticsearch, OpenSearch und Dokument-Quellen. Eine Ansicht auf die Datenform `documents`, die Zeit, Text und Level liest; keine eigene Datenform und keine Projektion. In beiden Sprachen „Logs“. | Protokolle |
+| Logzeile | Log line | Ein Eintrag in der Logs-Ansicht: ein Dokument mit Zeitpunkt, Text und, wenn vorhanden, Level. | Protokollzeile |
+| Level | Level | Die Schwere einer Logzeile, in jeder Quelle auf sieben Werte gebracht: Kritisch, Fehler, Warnung, Info, Debug, Trace, unbekannt (Critical, Error, Warning, Info, Debug, Trace, unknown). Als Punkt und Wort gezeigt, nie nur als Farbe. | Schweregrad |
 | Volumen je Level | Volume by level | Das gestapelte Balkendiagramm über der Logs-Liste: Anzahl der Logzeilen je Level über den ganzen Zeitraum; aus einer Zählabfrage der Quelle, sonst aus den geladenen Zeilen und dann so beschriftet. | |
 | Umgebung zeigen | Show context | Die Logzeilen direkt vor und nach einer Zeile im selben Strom, ohne die Textfilter der Abfrage; eine neue Abfrage, braucht `datasources:query`. | |
 | Freie Filter | Ad hoc filters | Variablen-Art: Filter aus Feld, Vergleich und Wert, die als Chips in der Variablenleiste stehen und für alle Panels einer Datenquelle gelten; der Server baut sie in die Abfrage ein, Werte als Parameter. | |
@@ -152,7 +155,7 @@ catalog.
 | Besonderer Wert | Special value | Art einer Wertzuordnung für Null, NaN, Leer, Wahr und Falsch. | |
 | Fußzeile | Footer | Die Zeile unter einer Tabelle mit einer Rechnung je Spalte (Summe, Mittel, Anzahl, …); sagt, worüber sie rechnet. | |
 | Trend (Panel) | Trend (panel) | Panel wie die Zeitreihe, dessen X-Achse ein Zahlfeld mit aufsteigenden Werten ist statt der Zeit. | |
-| Trendlinie | Trend line | Der neue Name des Schritts „Trend“, der eine Trendlinie durch die Werte legt. Die Kataloge nennen ihn noch „Trend“; umbenannt wird er mit dem PR, der das Panel „Trend“ einführt, damit Panel und Schritt nicht gleich heißen. | |
+| Trendlinie | Trend line | Schritt, der eine Trendlinie durch die Werte legt; heißt nicht „Trend“, damit er sich vom Panel „Trend“ unterscheidet. | Trend (für den Schritt) |
 | XY-Diagramm | XY chart | Panel, das zwei Zahlfelder gegeneinander stellt: jede Zeile ein Punkt, wahlweise verbunden. | |
 | Ebene (Karte) | Layer (map) | Eine Art, Orte auf der Karte zu zeichnen: Punkte, Dichte, Flächen, Linien (Points, Density, Areas, Lines); höchstens vier je Karte. | |
 | Ort (Karte) | Place (map) | Woher die Karte die Lage einer Zeile nimmt: Koordinaten, Geohash oder Nachschlagen eines Länder- oder Regionscodes; Zeilen „ohne Ort“ werden gezählt und genannt. | |

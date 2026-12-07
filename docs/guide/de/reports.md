@@ -40,7 +40,7 @@ erscheint mit `reports:read`, solange Berichte für den Server und die Organisat
   Bericht, dessen Ersteller ein Recht verloren hat oder gegangen ist.
 
 Ohne Mailserver sagen die Seiten das, mit dem Weg zu Einstellungen > E-Mail für Server-Admins. Die
-Einstellungen stehen unter Verwaltung > Berichte (Server) und im Abschnitt Berichte der
+Einstellungen stehen unter Einstellungen > Berichte (Server) und Einstellungen > Berichte der
 Organisation. Die API (`/api/orgs/{orgId}/reports`) steht weiter unten.
 
 ## Was ein Bericht enthält
@@ -94,8 +94,8 @@ Platzhalter mit dem Grund; Kalzit macht aus Dokumenten oder Graphen nie von selb
 CSV-Dateien enthalten nur Tabellenergebnisse, eine Datei je Ergebnis, geschrieben wie ein Export
 (Semikolons und Dezimalkommas auf Deutsch, Kommas und Punkte auf Englisch). Mehrere Dateien kommen
 als eine Zip-Datei. Ein Dokument-, Graph- oder Trace-Panel steht nur dann in den CSV-Dateien, wenn
-es einen Schritt hat, der eine Tabelle daraus macht („In Tabelle“, ein Graph-Schritt mit
-Tabellenergebnis oder „Span-Tabelle“ (`spanTable`) bei Traces); sonst nennt die Mail es als
+es einen Schritt hat, der eine Tabelle daraus macht („In Tabelle projizieren“, ein Graph-Schritt mit
+Tabellenergebnis oder „Spans als Tabelle“ (`spanTable`) bzw. „Traces als Tabelle“ (`traceTable`) bei Traces); sonst nennt die Mail es als
 ausgelassen.
 
 ## Läufe und Rechte

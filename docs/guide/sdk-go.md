@@ -10,8 +10,8 @@ native shape (`QueryResult` with `Frame`, `Documents`, `Graph` or `Trace`; `AsFr
 
 ## Use
 
-Make a service account and a token as for the TypeScript SDK (docs/guide/sdk-typescript.md, "A
-token").
+Make a service account and a token as for the TypeScript SDK
+([A token](sdk-typescript.md#a-token)).
 
 ```go
 import kalzit "github.com/MouseWerk/Kalzit/sdk/go"

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
+import { IconButton } from "../../components/IconButton";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
 import { isComposingKey } from "../../lib/ime";
@@ -37,6 +38,8 @@ export interface InspectorActions {
   onCopy: () => void;
   onRemove: () => void;
   onMakeLibrary: () => void;
+  /** Closes the inspector's drawer: the panel is no longer selected. */
+  onClose: () => void;
 }
 
 /**
@@ -98,7 +101,14 @@ export function PanelInspector({
 
   return (
     <aside className="inspector" aria-labelledby={`${id}-title`}>
-      <p className="inspector__caps">{t("dashboardTools.inspector.selected")}</p>
+      <div className="inspector__top">
+        <p className="inspector__caps">{t("dashboardTools.inspector.selected")}</p>
+        <IconButton
+          icon="close"
+          label={t("dashboardTools.inspector.close")}
+          onClick={actions.onClose}
+        />
+      </div>
       <div className="inspector__head">
         <span className="inspector__type" aria-hidden="true">
           <Icon name={panelIcon(panel.type)} />
