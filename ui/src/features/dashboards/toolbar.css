@@ -94,6 +94,15 @@
     white-space: nowrap;
   }
 
+  /*
+   * Wider rows drop only as much as their filters and tools need to stay in one row (measured in
+   * toolbarFold.ts; German labels with two filters at 1440 px): first the zone, then the words.
+   */
+  .dash-toolbar[data-fold="1"] .time-picker__zone-tag,
+  .dash-toolbar[data-fold="2"] :is(.time-picker__zone-tag, .dash-toolbar__text) {
+    display: none;
+  }
+
   .time-picker__chevron {
     color: var(--text-muted);
   }
