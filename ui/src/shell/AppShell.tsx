@@ -1,6 +1,7 @@
-import { getRouteApi, Outlet, useRouterState } from "@tanstack/react-router";
+import { getRouteApi, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import {
   type ComponentProps,
+  type RefObject,
   useEffect,
   useEffectEvent,
   useId,
@@ -10,9 +11,13 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useAppearanceSync } from "../appearance/api";
+import { useBrand } from "../appearance/brand";
+import { Icon } from "../components/Icon";
+import { IconButton } from "../components/IconButton";
 import { LazyPiece, pieceSource } from "../components/LazyPiece";
 import { Toaster } from "../components/Toaster";
 import { NAV_SECTIONS } from "../features/nav";
+import { HANDBOOK_START, handbookLocation, useHandbookEnabled } from "../help/handbook";
 import { type MessageKey, useI18n } from "../i18n/i18n";
 import { openLayerCount } from "../lib/layers";
 import { useBackGuard } from "../lib/useBackGuard";
@@ -52,6 +57,7 @@ import {
 } from "./sidebarState";
 import { TopBar } from "./TopBar";
 import { UserMenu } from "./UserMenu";
+import { useDrawer } from "./useDrawer";
 import { useSidebarPeek } from "./useSidebarPeek";
 import "./shellUx.css";
 
@@ -65,7 +71,8 @@ const appRoute = getRouteApi("/_app");
 /**
  * Sidebar, account menu and the page outlet. F6 and Shift+F6 move focus between the navigation
  * and the main content, as in desktop apps. The sidebar collapses to an icon rail with its
- * toggle or Ctrl+B (Cmd+B on macOS); each viewer's choice is remembered.
+ * toggle or Ctrl+B (Cmd+B on macOS); each viewer's choice is remembered. Below 48rem a slim top
+ * bar stays and the whole sidebar comes in as a drawer from the left (board MobileNav).
  */
 export function AppShell() {
   const { t } = useI18n();
@@ -113,7 +120,16 @@ export function AppShell() {
     }
   }, [width]);
   const wide = useWideLayout();
-  // Below the column breakpoint the sidebar is a bar on top; it has nothing to collapse or hide.
+  const brand = useBrand();
+  const handbook = useHandbookEnabled();
+  // Below the column breakpoint the sidebar is a drawer; it has nothing to collapse or hide.
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const drawer = useDrawer({
+    narrow: !wide,
+    pathname,
+    panelRef: sidebarRef,
+    openerRef: menuButtonRef,
+  });
   const hidden = focusMode && wide;
   const railColumn = collapsed && wide && !hidden;
   // Focus mode hides the closed peek: focus inside it would be lost, so it goes to the page.
@@ -154,8 +170,13 @@ export function AppShell() {
     return openLayerCount() - openFlyouts.current > 0;
   }
 
+  // Layers opened over the drawer (its organization menu, a dialog): the drawer itself is one.
+  function layersOverDrawer(): boolean {
+    return openLayerCount() - openFlyouts.current - (drawer.open ? 1 : 0) > 0;
+  }
+
   function toggleFocusMode() {
-    // Below the column breakpoint the sidebar is a bar on top: nothing to hide, nothing to keep.
+    // Below the column breakpoint the sidebar is a drawer: nothing to hide, nothing to keep.
     if (!wide) return;
     withSidebarMotion(() =>
       flushSync(() =>
@@ -258,7 +279,17 @@ export function AppShell() {
       return;
     }
     if (isToggleShortcut(event)) {
-      if (!wide || event.defaultPrevented || isTypingTarget(event.target) || blockingLayers()) {
+      if (event.defaultPrevented || isTypingTarget(event.target)) {
+        return;
+      }
+      // On a narrow screen it opens and closes the drawer.
+      if (!wide) {
+        if (layersOverDrawer()) return;
+        event.preventDefault();
+        if (!event.repeat) drawer.toggle();
+        return;
+      }
+      if (blockingLayers()) {
         return;
       }
       event.preventDefault();
@@ -291,14 +322,16 @@ export function AppShell() {
     const stops: HTMLElement[] = [nav, main, ...toasts];
     const active = document.activeElement;
     const at = stops.findIndex((stop) => stop.contains(active));
+    // On a narrow screen the navigation is in the closed drawer: F6 opens it.
+    const toNav = () => (wide ? focusNav(nav) : drawer.show());
     if (at === -1) {
-      focusNav(nav);
+      toNav();
       return;
     }
     const step = event.shiftKey ? -1 : 1;
     const next = stops[(at + step + stops.length) % stops.length];
     if (next === nav) {
-      focusNav(nav);
+      toNav();
     } else if (next === main) {
       main.focus();
     } else {
@@ -320,6 +353,9 @@ export function AppShell() {
 
   // Set from a ref callback, so breadcrumbs move into the header before the first paint.
   const [crumbSlot, setCrumbSlot] = useState<HTMLElement | null>(null);
+  // In the column a header landmark; on a narrow screen a modal dialog, the drawer.
+  const Sidebar = wide ? "header" : "div";
+  const account = <UserMenu me={me} rail={rail} onLeaving={setLeaving} narrow={!wide} />;
   return (
     <div
       ref={shellRef}
@@ -327,6 +363,7 @@ export function AppShell() {
       data-sidebar={rail ? "collapsed" : "expanded"}
       data-layout={layout}
       data-peek={peek.state === "closed" ? undefined : peek.state}
+      data-drawer={wide ? undefined : drawer.open ? "open" : "closed"}
     >
       <button type="button" className="skip-link" onClick={skipToContent}>
         {t("common.skipToContent")}
@@ -343,17 +380,25 @@ export function AppShell() {
           onPointerLeave={() => peek.close()}
         />
       ) : null}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: hovering peeks as a pointer shortcut; F6 brings the keyboard there */}
-      <header
-        ref={sidebarRef}
+      {wide ? null : (
+        // The page behind is dimmed; a tap on it closes the drawer (Escape does from the keyboard).
+        <div className="shell__scrim" aria-hidden="true" onClick={drawer.close} />
+      )}
+      <Sidebar
+        ref={sidebarRef as RefObject<HTMLDivElement>}
         id={sidebarId}
         className="shell__sidebar"
+        role={wide ? undefined : "dialog"}
+        aria-modal={wide ? undefined : true}
+        aria-label={wide ? undefined : t("shell.drawer.label")}
+        inert={!wide && !drawer.open}
+        {...(wide ? {} : drawer.panelProps)}
         // Touch has no hover: a tap on the rail opens its links, not the peek.
         onPointerEnter={(event) => {
-          if (event.pointerType !== "touch") peek.open();
+          if (wide && event.pointerType !== "touch") peek.open();
         }}
         onPointerLeave={(event) => {
-          if (event.pointerType !== "touch") peek.close();
+          if (wide && event.pointerType !== "touch") peek.close();
         }}
         onBlur={(event) => {
           if (peek.state === "open" && !event.currentTarget.contains(event.relatedTarget)) {
@@ -372,6 +417,17 @@ export function AppShell() {
           }
         }}
       >
+        {wide ? null : (
+          <div className="shell__drawer-head">
+            <span className="shell__drawer-title">{brand.productName}</span>
+            <IconButton
+              icon="close"
+              label={t("shell.drawer.close")}
+              className="shell__drawer-close"
+              onClick={drawer.close}
+            />
+          </div>
+        )}
         <div className="shell__top">
           <OrgSwitcher me={me} rail={rail} />
         </div>
@@ -382,19 +438,18 @@ export function AppShell() {
               // biome-ignore lint/suspicious/noArrayIndexKey: the groups are a fixed list in a fixed order
               key={index}
               first={index === 0}
-              heading={rail || !wide ? undefined : section.heading}
+              heading={rail ? undefined : section.heading}
               items={section.items}
               rail={rail}
-              wide={wide}
               permissions={permissions}
               onFlyoutLayerChange={onFlyoutLayerChange}
             />
           ))}
           {currentOrg === undefined ? null : (
-            <AppsSection key={currentOrg.id} orgId={currentOrg.id} heading={!rail && wide} />
+            <AppsSection key={currentOrg.id} orgId={currentOrg.id} heading={!rail} />
           )}
-          {/* The pins need room for their titles: the column, not the rail or the bar on top. */}
-          {currentOrg === undefined || rail || !wide ? null : (
+          {/* The pins need room for their titles: the column or the drawer, not the rail. */}
+          {currentOrg === undefined || rail ? null : (
             <>
               <hr className="shell__divider" />
               <PinnedSection key={currentOrg.id} orgId={currentOrg.id} />
@@ -412,7 +467,17 @@ export function AppShell() {
             placement="sidebar"
           />
         )}
-        <UserMenu me={me} rail={rail} onLeaving={setLeaving} />
+        {/* On a narrow screen the account sits in the top bar, the handbook at the drawer's foot. */}
+        {wide ? (
+          account
+        ) : handbook ? (
+          <div className="shell__drawer-foot">
+            <Link {...handbookLocation(HANDBOOK_START)} className="nav-link">
+              <Icon name="documents" />
+              <span className="nav-link__label">{t("shell.top.handbook")}</span>
+            </Link>
+          </div>
+        ) : null}
         {layout === "column" && wide ? (
           <SidebarResizer
             shellRef={shellRef}
@@ -428,7 +493,7 @@ export function AppShell() {
           />
         ) : null}
         <RailTooltip rail={rail} sidebarRef={sidebarRef} />
-      </header>
+      </Sidebar>
       {/* The page's scroll container next to the sidebar; the router restores its position by
           this name. */}
       <main
@@ -437,6 +502,8 @@ export function AppShell() {
         className="shell__main"
         tabIndex={-1}
         data-scroll-restoration-id="main"
+        // Behind the open drawer the page is out of reach for the keyboard and screen readers.
+        inert={drawer.open}
       >
         {/*
           The top bar: the sidebar toggle and the page's breadcrumbs (Breadcrumbs portals them
@@ -447,6 +514,10 @@ export function AppShell() {
           rail={layout !== "column"}
           sidebarId={sidebarId}
           onToggleSidebar={toggleSidebar}
+          drawerOpen={drawer.open}
+          onOpenDrawer={drawer.show}
+          menuButtonRef={menuButtonRef}
+          account={wide ? null : account}
           crumbSlot={setCrumbSlot}
           lead={
             reach !== undefined && bandFolded ? (

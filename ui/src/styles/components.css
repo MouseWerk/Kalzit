@@ -747,7 +747,7 @@
    * Next to the sidebar column the main area is the page's scroll container, not the document:
    * the sidebar, the top bar and the dashboard toolbar stay put, and the stable gutter keeps
    * the content from shifting sideways when it grows past the window. Anchor jumps land below
-   * the sticky bars (scroll-padding). On a phone, where the sidebar is a bar on top, and in
+   * the sticky bars (scroll-padding). On a phone, where the sidebar is a drawer, and in
    * print the document scrolls as before.
    */
   @media screen and (width > 48rem) {
@@ -772,101 +772,52 @@
     }
   }
 
+  /*
+   * Narrow screens (board MobileNav): the page takes the whole width under a slim top bar, and
+   * the whole sidebar is a drawer from the left over a dimmed page. Closed, it waits outside the
+   * window, hidden and inert. Its width leaves at least a rail's width of the page to tap.
+   */
   @media (max-width: 48rem) {
     .shell {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto 1fr;
     }
 
     .shell__sidebar {
-      position: static;
-      flex-flow: row wrap;
-      align-items: center;
+      position: fixed;
+      z-index: var(--z-dialog);
+      inset-block: 0;
+      inset-inline-start: 0;
+      width: min(20rem, 100% - var(--sidebar-rail-width));
       height: auto;
-      gap: var(--space-2);
-      padding: var(--space-2) var(--space-3);
-      border-inline-end: 0;
-      border-block-end: var(--border-width) solid var(--border);
+      gap: 0;
+      padding-block: calc(var(--space-half) + env(safe-area-inset-top, 0px))
+        calc(var(--space-half) + env(safe-area-inset-bottom, 0px));
+      border-inline-end: var(--border-width) solid var(--border);
+      box-shadow: var(--shadow-menu);
+      overscroll-behavior: contain;
+      touch-action: pan-y;
+      visibility: hidden;
+      translate: -100% 0;
     }
 
+    .shell[data-drawer="open"] > .shell__sidebar {
+      visibility: visible;
+      translate: 0 0;
+    }
+
+    /* The device's safe area on the left (a phone held sideways) stays clear of the rows. */
     .shell__top {
-      flex: 1;
+      padding: var(--space-2) var(--space-2) 0
+        calc(var(--space-2) + env(safe-area-inset-left, 0px));
     }
 
-    /* The bar on top has nothing to collapse. */
-    .shell__toggle,
-    .nav-group__toggle {
-      display: none;
-    }
-
-    /* The links wrap instead of scrolling, so no label is ever cut off at the edge. */
     .shell__nav {
-      display: flex;
-      flex: 1 0 100%;
-      flex-wrap: wrap;
-      order: 3;
-      gap: var(--space-1);
-      overflow: visible;
-    }
-
-    /*
-     * The groups' entries share the bar's one wrapping row. As a box of its own, the group with
-     * the open sub-pages took a whole line, which left its entry alone on a second row.
-     */
-    .shell__nav-list {
-      display: contents;
-    }
-
-    .nav-group__row > .nav-link {
-      padding-inline-end: var(--space-2);
-    }
-
-    /*
-     * The entry stays in line with the others; only the sub-pages of the entry the current page
-     * is in take a line of their own, below the entries.
-     */
-    .nav-group,
-    .nav-group__row {
-      display: contents;
-    }
-
-    .nav-sub,
-    .nav-sub__group,
-    .nav-sub__list {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-1);
-      padding: 0;
-    }
-
-    .nav-sub {
-      flex: 1 0 100%;
-      order: 1;
-    }
-
-    .nav-group:not([data-within]) > .nav-sub,
-    .nav-sub__title {
-      display: none;
+      padding: var(--space-2) var(--space-2) var(--space-2)
+        calc(var(--space-2) + env(safe-area-inset-left, 0px));
     }
 
     .shell__main {
       padding: var(--space-page-top) var(--space-4) var(--space-page-bottom);
-    }
-  }
-
-  /* Phones: icons only; the label stays as the accessible name and the title as a tooltip. */
-  @media (max-width: 25rem) {
-    .shell__nav {
-      justify-content: space-between;
-    }
-
-    .nav-link__label {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
     }
   }
 
@@ -1097,12 +1048,8 @@
     }
   }
 
+  /* In the narrow top bar the account button is the avatar alone (board MobileNav). */
   @media (max-width: 48rem) {
-    .shell__alert {
-      flex: 1 0 100%;
-      order: 4;
-    }
-
     .user-button__text {
       display: none;
     }
