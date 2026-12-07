@@ -51,14 +51,14 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-10 | minor | Nutzung chart | E | not fixed; target 0.8.6 |
 | UIP-11 | minor | Switches (light) | K | look and `Switch` fixed in #540 (aa19f3713); callers move in B and D |
 | UIP-12 | polish | Share dialog | D | not fixed; target 0.8.6 |
-| UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | component fixed in #540 (aa19f3713, f1fac0bd0); C (`admin.css`, `sso.css`) fixed in #545 (713c4db8c); screens open in B, D, E, F |
+| UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | component fixed in #540 (aa19f3713, f1fac0bd0); C (`admin.css`, `sso.css`) fixed in #545 (713c4db8c); F fixed in #544 (5fc9974d4, 622295a3d); screens open in B, D, E |
 | UIP-14 | minor | Select carets | K | fixed in #540 (aa19f3713) |
-| UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | component fixed in #540 (aa19f3713); Benutzer fixed in #545 (713c4db8c); lists open in D, F |
+| UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | component fixed in #540 (aa19f3713); Benutzer fixed in #545 (713c4db8c); F fixed in #544 (622295a3d, 1d323f9ed); lists open in D |
 | UIP-16 | minor | Teams, Benutzer rows | C | fixed in #545 (713c4db8c); Rollen too |
 | UIP-17 | polish | Row title links | C | fixed in #545 (713c4db8c) |
 | UIP-18 | minor | Phone list toolbars | E | not fixed; target 0.8.6 |
-| UIP-19 | polish | Alerting | K (EmptyState), E | `EmptyState` action fixed in #540 (aa19f3713); screens open in E, F |
-| UIP-20 | polish | Gespeicherte Auswertungen | F | not fixed; target 0.8.6 |
+| UIP-19 | polish | Alerting | K (EmptyState), E | `EmptyState` action fixed in #540 (aa19f3713); F fixed in #544 (622295a3d); screens open in E |
+| UIP-20 | polish | Gespeicherte Auswertungen | F | fixed in #544 (622295a3d) |
 | UIP-21 | polish | Neuer Bericht | E | not fixed; target 0.8.6 |
 | UIP-22 | polish | Datenquelle detail | E | not fixed; target 0.8.6 |
 | UIP-23 | polish | Panel editor | D | not fixed; target 0.8.6 |
@@ -72,9 +72,9 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-31 | minor | Breadcrumbs on phones | A | not fixed; target 0.8.6 |
 | UIP-32 | polish | Account menu | A | not fixed; target 0.8.6 |
 | UIP-33 | polish | Dashboard "Mehr" menu | D | not fixed; target 0.8.6 |
-| UIP-34 | minor | Help pages | F | not fixed; target 0.8.6 |
-| UIP-35 | polish | Step picker | F | not fixed; target 0.8.6 |
-| UIP-36 | minor | Explore (CSP) | F | not fixed; target 0.8.6 |
+| UIP-34 | minor | Help pages | F | fixed in #544 (a1dbaebf5); the help route used the text-panel renderer, not the handbook's |
+| UIP-35 | polish | Step picker | F | fixed in #544 (5fc9974d4) |
+| UIP-36 | minor | Explore (CSP) | F | fixed in #544 (2a3ee53ff); CodeMirror's style element, see the finding |
 | UIP-37 | polish | Dashboards list | D | not fixed; target 0.8.6 |
 | UIP-38 | polish | Tabs on phones | K | fixed in #540 (aa19f3713, f1fac0bd0, d9cfa5fbe) |
 | UIP-39 | polish | Rights list ("Warum?") | C | fixed in #545 (713c4db8c) |
@@ -434,6 +434,9 @@ visible inconsistency or wrong text; polish = small detail.
 - Proposed fix: the handbook's Markdown renderer (`ui/src/handbook/markdown.ts`) keeps indented
   continuation lines and code inside the list item; add a case to `markdown.test.ts`. If the
   source text is not indented, indent it in the guide.
+- Fixed in a1dbaebf5: the handbook's parser and article already kept these items; the help
+  route (`/help/<page>`, `src/help/HelpPage.tsx`) drew the guide with the text-panel renderer,
+  which knows only flat lists. It now draws the handbook's tree (`src/help/GuideBlocks.tsx`).
 
 ### UIP-35 Step picker: "neu" on most steps, an unlabelled key chip (polish)
 
@@ -453,6 +456,20 @@ visible inconsistency or wrong text; polish = small detail.
 - Proposed fix: find the element (the hash is of the style text; `editor-csp.spec.ts` shows how
   the e2e test catches it) and set the value through CSSOM (`element.style.setProperty`) or a
   class, as the rest of the UI does; add the state to `editor-csp.spec.ts`.
+- Fixed in 2a3ee53ff: the full hash is `sha256-6YE/syxPQAN7SXseO8mo/49Y7EBTP+YCHBYjf+v6Wik=` and
+  belongs to CodeMirror's `<style>` element (Chrome words a refused element the same way as an
+  attribute), written by `style-mod` on every page with an editor, at every width; the UI only
+  mirrored it afterwards. `style-mod` now mounts into a constructed sheet for the document as
+  well (`editorStyles.ts`), so no element is written and nothing is reported; the policy is
+  unchanged. `editor-csp.spec.ts` checks it with the step picker open.
+- Second cause, found by the gate of #544 (`data.spec`, `documents.spec`): typing over a
+  selection (select all, then type) let the browser edit the highlighted text, and Chrome kept
+  the first token's look in a `<span style="font-weight: 600;">` (`sha256-PZ34nvhNd2GJWH0zTDBjQP3K/Kdp5AfPgEmhCOmjMgI=`,
+  the SQL keyword; `sha256-pidlgh2QR1kBfjsniUY/vU7yDoxuXtjA1xJEXXIYndA=` in the MongoDB stage).
+  It sat inside `.cm-content`, which the console guard exempts, and the notice budget that
+  CodeMirror's `<style>` element used to grant hid it. `editorInput.ts` now applies text typed
+  over a selection as CodeMirror's own transaction; `editor-csp.spec.ts` types over the
+  highlighted query and checks that nothing is reported.
 
 ### UIP-37 Dashboards list: "Zuletzt geöffnet" twice and a loose heading (polish)
 
@@ -517,6 +534,9 @@ Overlaps that remain, stated so builders expect them:
   `admin.css` and `i18n/*/dashboards.json`. UIP-4 waits for #518; the Mitglieder part of UIP-15
   is settled by #518 and dropped; C and D merge `origin/main` after #518 before they start.
 - UIP-31 (breadcrumbs on phones) lands with or after UIP-1, both in A.
+- #544 (F, UIP-36) changes `ui/src/features/datasources/editors/editorStyles.ts` and
+  `CodeMirrorEditor.tsx` in batch E's folder: E merges `origin/main` before touching the query
+  editor.
 
 Each batch adds a release note fragment under "## Fixed" and keeps the README screenshots
 current where a shown screen changes.

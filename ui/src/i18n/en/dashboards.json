@@ -635,5 +635,11 @@
   "dashboards.panelError.kind.busy": "The server is busy right now. Try again in a moment.",
   "dashboards.panelError.kind.offline": "The Kalzit server cannot be reached right now.",
   "dashboards.panelError.kind.other": "The data source reported an error.",
+  "dashboards.panel.noDataYet": "no data yet",
+  "dashboards.panel.group.open": "Open",
+  "dashboards.panel.group.output": "Output",
+  "dashboards.panel.group.ai": "AI",
+  "dashboards.panel.group.alerts": "Alerts",
+  "dashboards.panel.group.change": "Change",
   "dashboards.panelError.withheld": "The query failed. A server admin can find the cause in the server log with the request ID."
 }

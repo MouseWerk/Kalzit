@@ -7,7 +7,12 @@ describe("panel menu and scrolling", () => {
   afterEach(() => vi.restoreAllMocks());
 
   function openMenu() {
-    render(<PanelMenu title="Lagerbestand" items={[{ key: "a", label: "Edit", name: "Edit" }]} />);
+    render(
+      <PanelMenu
+        title="Lagerbestand"
+        entries={[{ key: "a", label: "Edit", name: "Edit", onSelect: () => {} }]}
+      />,
+    );
     const button = screen.getByRole("button");
     let top = 100;
     vi.spyOn(button, "getBoundingClientRect").mockImplementation(

@@ -2,36 +2,15 @@ import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFloatingMenu } from "../shell/useFloatingMenu";
 import { useMenuButton } from "../shell/useMenuButton";
-import type { ShortcutId } from "../shortcuts/registry";
 import { buttonClass } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { type ShortcutKeys, WithTooltip } from "./IconButton";
-import { Menu, MenuHeading, MenuItem, MenuSeparator } from "./Menu";
+import { Menu, MenuEntries, type MenuEntry } from "./Menu";
 import "../shell/shellUx.css";
 import "./iconButton.css";
 
-/** One entry of a toolbar menu. */
-export type ToolbarMenuEntry =
-  | {
-      kind?: "action";
-      key: string;
-      label: string;
-      /** A second, quieter line under the label: what the entry does. */
-      description?: string | undefined;
-      icon?: IconName | undefined;
-      onSelect: () => void;
-      /** Deletes or discards: the label in the danger text color. */
-      danger?: boolean | undefined;
-      disabled?: boolean | undefined;
-      /** The registry's shortcut that does the same: its keys at the end of the item. */
-      shortcut?: ShortcutId | undefined;
-      /** A quiet word at the end of the item instead of keys: what a disabled entry needs. */
-      note?: string | undefined;
-    }
-  | { kind: "radio"; key: string; label: string; checked: boolean; onSelect: () => void }
-  | { kind: "checkbox"; key: string; label: string; checked: boolean; onSelect: () => void }
-  | { kind: "separator"; key: string }
-  | { kind: "heading"; key: string; label: string };
+/** One entry of a toolbar menu: the kit's menu entry, shared with the context menu. */
+export type ToolbarMenuEntry = MenuEntry;
 
 interface ToolbarMenuProps {
   /** The button's accessible name and tooltip. */
@@ -126,45 +105,7 @@ export function ToolbarMenu({
               className="toolbar-menu__list"
               onKeyDown={onMenuKeyDown}
             >
-              {entries.map((entry) => {
-                switch (entry.kind) {
-                  case "separator":
-                    return <MenuSeparator key={entry.key} />;
-                  case "heading":
-                    return <MenuHeading key={entry.key}>{entry.label}</MenuHeading>;
-                  case "radio":
-                  case "checkbox":
-                    return (
-                      <MenuItem
-                        key={entry.key}
-                        kind={entry.kind}
-                        checked={entry.checked}
-                        label={entry.label}
-                        onSelect={() => {
-                          closeMenu(true);
-                          entry.onSelect();
-                        }}
-                      />
-                    );
-                  default:
-                    return (
-                      <MenuItem
-                        key={entry.key}
-                        label={entry.label}
-                        description={entry.description}
-                        icon={entry.icon}
-                        danger={entry.danger}
-                        disabled={entry.disabled}
-                        shortcut={entry.shortcut}
-                        note={entry.note}
-                        onSelect={() => {
-                          closeMenu(true);
-                          entry.onSelect();
-                        }}
-                      />
-                    );
-                }
-              })}
+              <MenuEntries entries={entries} onChosen={closeMenu} />
             </Menu>,
             host ?? document.body,
           )

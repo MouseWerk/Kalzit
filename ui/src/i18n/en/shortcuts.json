@@ -111,7 +111,6 @@
   "shortcuts.graph.redo": "Redo a step of the view",
   "shortcuts.graph.tools": "Pointer, rectangle, lasso",
   "shortcuts.graph.search": "Open the search on the canvas",
-  "shortcuts.graph.menu": "Context menu for the focus or the selection",
   "shortcuts.graph.card": "Info card of the focused element",
   "shortcuts.graph.minimap": "Minimap on and off",
   "shortcuts.graph.zoom": "Zoom in, zoom out, show all",
@@ -163,5 +162,11 @@
   "shortcuts.graphTime.play": "Play and pause",
   "shortcuts.graphTime.ends": "Range to the start, to the end",
   "shortcuts.graphTime.zoom": "Zoom the time axis in and out",
-  "shortcuts.graphTime.clear": "Clear the range: everything"
+  "shortcuts.graphTime.clear": "Clear the range: everything",
+  "shortcuts.area.dashboard": "Dashboard",
+  "shortcuts.area.dashboardDetail": "panel under the pointer or with the focus",
+  "shortcuts.context.menu": "Open the context menu",
+  "shortcuts.context.browserMenu": "Shift + right-click: browser menu",
+  "shortcuts.panel.view": "View the panel, or leave the view",
+  "shortcuts.panel.inspect": "Inspect the panel"
 }

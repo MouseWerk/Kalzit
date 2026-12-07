@@ -111,7 +111,6 @@
   "shortcuts.graph.redo": "Schritt der Ansicht wiederholen",
   "shortcuts.graph.tools": "Zeiger, Rechteck, Lasso",
   "shortcuts.graph.search": "Suche auf der Zeichenfläche öffnen",
-  "shortcuts.graph.menu": "Kontextmenü für Fokus oder Auswahl",
   "shortcuts.graph.card": "Info-Karte des fokussierten Elements",
   "shortcuts.graph.minimap": "Minikarte ein und aus",
   "shortcuts.graph.zoom": "Größer, kleiner, alles zeigen",
@@ -163,5 +162,11 @@
   "shortcuts.graphTime.play": "Abspielen und anhalten",
   "shortcuts.graphTime.ends": "Bereich an den Anfang, ans Ende",
   "shortcuts.graphTime.zoom": "Zeitachse vergrößern und verkleinern",
-  "shortcuts.graphTime.clear": "Bereich aufheben: alles"
+  "shortcuts.graphTime.clear": "Bereich aufheben: alles",
+  "shortcuts.area.dashboard": "Dashboard",
+  "shortcuts.area.dashboardDetail": "Panel unter dem Zeiger oder mit Fokus",
+  "shortcuts.context.menu": "Kontextmenü öffnen",
+  "shortcuts.context.browserMenu": "Umschalt + Rechtsklick: Menü des Browsers",
+  "shortcuts.panel.view": "Panel ansehen oder die Ansicht verlassen",
+  "shortcuts.panel.inspect": "Panel untersuchen"
 }
