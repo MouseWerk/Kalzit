@@ -1,13 +1,39 @@
-/** The gap between a menu and the window's edge, in pixels. */
-const EDGE_PX = 8;
 /** The gap between a menu and its button, in pixels. */
 const GAP_PX = 4;
+/** The fewest items a menu shows before it scrolls in itself, when it has more. */
+const LEAST_ITEMS = 5;
 
-/** Under the button, or above it when there is no room below. */
-function belowOrAbove(box: DOMRect, height: number, viewHeight: number): number {
-  return box.bottom + GAP_PX + height + EDGE_PX <= viewHeight
-    ? box.bottom + GAP_PX
-    : box.top - GAP_PX - height;
+/** The least gap between a menu and the window's edge: --space-4 (16 px when it cannot be read). */
+function edgeOf(list: HTMLElement): number {
+  return tokenPx(list, "--space-4") || 16;
+}
+
+/** Where a menu goes up or down: its top, and the height it is capped to when it does not fit. */
+interface Vertical {
+  top: number;
+  max?: number;
+}
+
+/**
+ * Under the button when the menu fits there, else above it when it fits there; when neither side
+ * holds the whole menu, on the side with more room, capped to that room (it scrolls in itself).
+ */
+function belowOrAbove(box: DOMRect, height: number, viewHeight: number, edge: number): Vertical {
+  const below = viewHeight - box.bottom - GAP_PX - edge;
+  const above = box.top - GAP_PX - edge;
+  if (height <= below) {
+    return { top: box.bottom + GAP_PX };
+  }
+  if (height <= above) {
+    return { top: box.top - GAP_PX - height };
+  }
+  return below >= above ? { top: box.bottom + GAP_PX, max: below } : { top: edge, max: above };
+}
+
+/** The height of the menu's first `count` items: what it shows at least before it scrolls. */
+function leastHeight(list: HTMLElement, height: number): number {
+  const item = list.querySelector('[role^="menuitem"]')?.getBoundingClientRect().height ?? 0;
+  return item > 0 ? Math.min(height, item * LEAST_ITEMS) : 0;
 }
 
 /**
@@ -15,38 +41,53 @@ function belowOrAbove(box: DOMRect, height: number, viewHeight: number): number 
  * its button. "below" puts it under the button, its right edge on the button's; "beside" puts it
  * to the right of the button, its top on the button's (a menu in the sidebar). Either flips when
  * the window's edge is near: up instead of down, left instead of right, and stays inside the
- * visible area (without the scroll bar).
+ * visible area (without the scroll bar), a gutter (--space-4) from its edges. When neither side
+ * of the button holds the whole menu, it opens on the side with more room, capped to it
+ * (--menu-max); when that room shows fewer than five of its items (a button low on a phone), the
+ * page first scrolls the button to the middle of the window.
  */
 export function placeMenu(
   button: HTMLElement,
   list: HTMLElement,
   side: "below" | "beside" = "below",
 ): void {
-  const box = button.getBoundingClientRect();
+  list.style.removeProperty("--menu-max");
   const { width, height } = list.getBoundingClientRect();
   const viewWidth = document.documentElement.clientWidth || window.innerWidth;
   const viewHeight = document.documentElement.clientHeight || window.innerHeight;
+  const edge = edgeOf(list);
+  let box = button.getBoundingClientRect();
+  const least = leastHeight(list, height);
+  const room = Math.max(viewHeight - box.bottom, box.top) - GAP_PX - edge;
+  if (room < least && typeof button.scrollIntoView === "function") {
+    button.scrollIntoView({ block: "center", inline: "nearest" });
+    box = button.getBoundingClientRect();
+  }
   let left: number;
-  let top: number;
+  let vertical: Vertical;
   if (side === "beside") {
     left =
-      box.right + GAP_PX + width + EDGE_PX <= viewWidth
+      box.right + GAP_PX + width + edge <= viewWidth
         ? box.right + GAP_PX
         : box.left - GAP_PX - width;
-    top = box.top + height + EDGE_PX <= viewHeight ? box.top : box.bottom - height;
+    vertical = { top: box.top + height + edge <= viewHeight ? box.top : box.bottom - height };
     // No room on either side (a phone): under the button, or above it, instead.
-    if (left < EDGE_PX) {
+    if (left < edge) {
       left = box.right - width;
-      top = belowOrAbove(box, height, viewHeight);
+      vertical = belowOrAbove(box, height, viewHeight, edge);
     }
   } else {
     left = box.right - width;
-    top = belowOrAbove(box, height, viewHeight);
+    vertical = belowOrAbove(box, height, viewHeight, edge);
   }
-  const maxLeft = viewWidth - width - EDGE_PX;
-  const maxTop = viewHeight - height - EDGE_PX;
-  list.style.setProperty("--menu-left", `${Math.max(Math.min(left, maxLeft), EDGE_PX)}px`);
-  list.style.setProperty("--menu-top", `${Math.max(Math.min(top, maxTop), EDGE_PX)}px`);
+  const shown = vertical.max ?? height;
+  if (vertical.max !== undefined) {
+    list.style.setProperty("--menu-max", `${vertical.max}px`);
+  }
+  const maxLeft = viewWidth - width - edge;
+  const maxTop = viewHeight - shown - edge;
+  list.style.setProperty("--menu-left", `${Math.max(Math.min(left, maxLeft), edge)}px`);
+  list.style.setProperty("--menu-top", `${Math.max(Math.min(vertical.top, maxTop), edge)}px`);
 }
 
 /**

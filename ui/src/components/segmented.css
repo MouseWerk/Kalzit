@@ -1,0 +1,79 @@
+@layer components {
+  /*
+   * A segmented choice (SegmentedControl.tsx): the parts stand on the border color with a
+   * hairline gap, so no part needs a side border. The chosen part carries a quiet fill and weight,
+   * never the accent. As wide as its parts in one row; where that row does not fit, the parts
+   * become a full-width list, one under the other (`data-stacked`, set by the component), and
+   * never wrap into a grid with an empty cell.
+   */
+  .segmented-control {
+    display: inline-grid;
+    grid-auto-columns: auto;
+    grid-auto-flow: column;
+    gap: var(--space-px);
+    overflow: hidden;
+    border: var(--border-width) solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--border);
+    vertical-align: middle;
+  }
+
+  .segmented-control[data-stacked] {
+    display: grid;
+    grid-auto-flow: row;
+    width: 100%;
+  }
+
+  .segmented-control__option {
+    min-height: var(--control-height);
+    padding: 0 var(--space-3);
+    border: 0;
+    background: var(--bg-raised);
+    color: var(--text-muted);
+    font: inherit;
+    /* One line per part: the row's width is what the parts need. */
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  /* Stacked, a part takes the whole width and its words may wrap. */
+  .segmented-control[data-stacked] .segmented-control__option {
+    padding-block: var(--space-1);
+    text-align: start;
+    white-space: normal;
+  }
+
+  .segmented-control__option:hover {
+    background: var(--bg-hover);
+    color: var(--text);
+  }
+
+  .segmented-control__option[aria-checked="true"] {
+    background: var(--bg-active);
+    color: var(--text);
+    font-weight: var(--font-weight-medium);
+  }
+
+  /* The group clips its corners, so the ring is drawn inside the part. */
+  .segmented-control__option:focus-visible {
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  /* A locked choice keeps showing which part is chosen, without hover or a pointer. */
+  .segmented-control__option:disabled {
+    background: var(--bg-surface);
+    color: var(--text-muted);
+    cursor: not-allowed;
+  }
+
+  .segmented-control__option:disabled[aria-checked="true"] {
+    background: var(--bg-active);
+  }
+
+  @media (forced-colors: active) {
+    .segmented-control__option[aria-checked="true"] {
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
+}

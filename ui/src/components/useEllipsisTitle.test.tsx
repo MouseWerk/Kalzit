@@ -1,5 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CutText } from "./CutText";
 import { Select } from "./Select";
 import { useEllipsisTitle } from "./useEllipsisTitle";
 
@@ -97,6 +98,21 @@ describe("useEllipsisTitle", () => {
     shown = "Ein sehr langer Name";
     rerender(<Name text={shown} />);
     expect(screen.getByText(shown).getAttribute("title")).toBe(shown);
+  });
+
+  it("measures a text clamped to lines by its height, not its width (UIP-8)", () => {
+    let height = 60;
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => height);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(40);
+    render(<CutText className="tile__label" text="Änderungen, 7 Tage" lines />);
+    const label = screen.getByText("Änderungen, 7 Tage");
+    // Three lines' worth of text in a box of two: cut, whole in the title.
+    expect(label.getAttribute("title")).toBe("Änderungen, 7 Tage");
+    height = 40;
+    resized(label);
+    expect(label.hasAttribute("title")).toBe(false);
   });
 
   it("follows the element's width", () => {

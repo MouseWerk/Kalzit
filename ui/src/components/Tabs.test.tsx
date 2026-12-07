@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import { TabPanel, Tabs } from "./Tabs";
+import { revealInRow, TabPanel, Tabs } from "./Tabs";
 
 const TABS = [
   { key: "one", label: "One" },
@@ -56,5 +56,34 @@ describe("Tabs", () => {
     expect(screen.getByText("Panel three")).toBeTruthy();
     fireEvent.keyDown(list, { key: "Home" });
     expect(screen.getByText("Panel one")).toBeTruthy();
+  });
+
+  it("scrolls a row that scrolls sideways to show a tab whole, and leaves a row that fits", () => {
+    const row = (scrollWidth: number) => {
+      const list = document.createElement("div");
+      Object.defineProperty(list, "scrollWidth", { value: scrollWidth });
+      Object.defineProperty(list, "clientWidth", { value: 300 });
+      list.getBoundingClientRect = () => new DOMRect(0, 0, 300, 32);
+      return list;
+    };
+    const tab = (left: number, width: number) => {
+      const element = document.createElement("button");
+      element.getBoundingClientRect = () => new DOMRect(left, 0, width, 32);
+      return element;
+    };
+    // A tab past the right edge: the row moves left by what is cut.
+    const narrow = row(600);
+    revealInRow(narrow, tab(280, 80));
+    expect(narrow.scrollLeft).toBe(60);
+    // A tab before the left edge: the row moves back by what is cut.
+    revealInRow(narrow, tab(-20, 80));
+    expect(narrow.scrollLeft).toBe(40);
+    // A tab in view stays where it is.
+    revealInRow(narrow, tab(100, 80));
+    expect(narrow.scrollLeft).toBe(40);
+    // A row that fits never scrolls.
+    const wide = row(300);
+    revealInRow(wide, tab(280, 80));
+    expect(wide.scrollLeft).toBe(0);
   });
 });

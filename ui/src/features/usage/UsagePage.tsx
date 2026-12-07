@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId, useState } from "react";
 import type { Frame } from "../../api/generated/shapes";
+import { CutText } from "../../components/CutText";
 import { type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { timeseriesPanel } from "../../panels/timeseries";
 import { adminKeys, listOrgs, MAX_PAGE_SIZE } from "../admin/api";
@@ -275,7 +276,7 @@ function Tiles({ report }: { report: UsageReport }) {
     <ul className="usage-tiles" aria-label={t("usage.totals.title")}>
       {tiles.map((tile) => (
         <li key={tile.label} className="usage-tile">
-          <span className="usage-tile__label">{t(tile.label)}</span>
+          <CutText className="usage-tile__label" text={t(tile.label)} lines />
           <span className="usage-tile__value">{tile.value}</span>
         </li>
       ))}

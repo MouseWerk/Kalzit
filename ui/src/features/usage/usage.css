@@ -62,12 +62,19 @@
     background: var(--bg-raised);
   }
 
+  /*
+   * Up to two lines (a German label is often longer than the English one): a longer label is
+   * cut after the second line and, while it is cut, whole in its title.
+   */
   .usage-tile__label {
+    display: -webkit-box;
     overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     color: var(--text-muted);
     font-size: var(--font-size-sm);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .usage-tile__value {
