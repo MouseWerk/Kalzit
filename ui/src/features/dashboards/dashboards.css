@@ -348,9 +348,22 @@
     }
   }
 
-  /* A failed restore takes the header's whole width under the heading. */
+  /*
+   * The heading stands level with the first view entry beside it (as tall as an entry, its words
+   * centered) and one gap above the toolbar (UIP-37). A failed restore takes the header's whole
+   * width under the heading.
+   */
+  .dashboards-browser .browser__header {
+    min-height: var(--control-height);
+  }
+
   .dashboards-browser .browser__header > .form-alert:not(:empty) {
     flex-basis: 100%;
+  }
+
+  /* An empty live region (a star that failed) stays in place but adds no second gap. */
+  .dashboards-browser .browser__main > .form-alert:empty {
+    margin-block-start: calc(-1 * var(--space-4));
   }
 
   /* List or tiles: two toggle buttons joined, the chosen one tinted. */

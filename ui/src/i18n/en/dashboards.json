@@ -495,7 +495,7 @@
   "dashboards.editor.traceNeedsStep": "Other panels need a step that makes a table or a graph.",
   "dashboards.editor.traceAddStep": "Add step {shape}",
   "dashboards.import.menu": "Import",
-  "dashboards.searchPlaceholder": "Search dashboards, folders or tags",
+  "dashboards.searchPlaceholder": "Search",
   "dashboards.views.label": "Show dashboards",
   "dashboards.views.starred": "Favorites",
   "dashboards.views.recent": "Recently opened",
