@@ -114,10 +114,15 @@ function recordStyleWrites(): void {
   report();
   // A style attribute the policy refused keeps its text but applies no declaration. Writes
   // through the CSSOM (element.style, as React does) are allowed and always apply.
+  // The editor gets no exemption: CodeMirror writes its own inline styles through the CSSOM too
+  // (`style.cssText` for its content, gutters and measuring elements), so they always apply and
+  // never show up here. A refused attribute inside the editor is markup the browser's own
+  // editing inserted, such as the `<span style>` Chrome kept when text was typed over a
+  // highlighted selection (editorInput.ts), and the policy drops it like any other.
   const checkAttribute = (element: Element) => {
     const text = element.getAttribute("style")?.trim() ?? "";
     const applied = (element as HTMLElement).style?.length ?? 0;
-    if (text !== "" && applied === 0 && element.closest('[class*="cm-"]') === null) {
+    if (text !== "" && applied === 0) {
       log.refusedAttributes.push(`<${element.tagName.toLowerCase()} style="${text.slice(0, 60)}">`);
     }
   };
