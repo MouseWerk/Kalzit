@@ -138,10 +138,31 @@ export interface ContextTriggerProps {
 
 /**
  * A long press shared by nested triggers (a row in a panel): the innermost starts the one timer,
- * the outer ones only queue behind it. When it fires they are asked in turn, inside out, until one
- * opens its menu; so one press opens one menu, and the outer one only where the inner has none.
+ * the outer ones join it. When it fires they are asked in turn, inside out, until one opens its
+ * menu; so one press opens one menu, and the outer one only where the inner has none. Any of them
+ * ends it (a move, a lift, a second finger on the outer element); one that goes away during the
+ * press only leaves it, and the press ends when none is left.
  */
-const pressChains = new WeakMap<Event, Array<() => boolean>>();
+interface Press {
+  id: number;
+  x: number;
+  y: number;
+  asks: Array<() => boolean>;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+const pressOf = new WeakMap<Event, Press>();
+
+function endPress(press: Press): void {
+  clearTimeout(press.timer);
+  press.asks.length = 0;
+}
+
+function leavePress(press: Press, ask: () => boolean): void {
+  const at = press.asks.indexOf(ask);
+  if (at >= 0) press.asks.splice(at, 1);
+  if (press.asks.length === 0) endPress(press);
+}
 
 /** Whether an event comes from inside the element in the page, not from a portal in its tree. */
 function inside(owner: Element, target: EventTarget | null): target is Element {
@@ -164,12 +185,8 @@ export function useContextTrigger(
     openRef.current = onOpen;
   });
   const open = (opening: MenuOpening) => openRef.current(opening);
-  const press = useRef<{
-    id: number;
-    x: number;
-    y: number;
-    timer: ReturnType<typeof setTimeout>;
-  } | null>(null);
+  // The press this trigger is part of, and its own question in it.
+  const press = useRef<{ shared: Press; ask: () => boolean } | null>(null);
   const fingers = useRef(new Set<number>());
   // Until when the browser's menu event and the lifted finger's click are swallowed.
   const swallowUntil = useRef(0);
@@ -177,15 +194,16 @@ export function useContextTrigger(
 
   const cancel = () => {
     if (press.current !== null) {
-      clearTimeout(press.current.timer);
+      endPress(press.current.shared);
       press.current = null;
     }
   };
-  // A finger still resting when the element goes away opens nothing.
+  // Gone during a press (a row drawn anew), this trigger leaves it; the outer ones still answer.
   useEffect(
     () => () => {
       if (press.current !== null) {
-        clearTimeout(press.current.timer);
+        leavePress(press.current.shared, press.current.ask);
+        press.current = null;
       }
     },
     [],
@@ -267,34 +285,40 @@ export function useContextTrigger(
         return;
       }
       const ask = () => {
-        if (!open({ at, via: "touch", target, owner })) {
+        // Gone from the page: no menu here. What was pressed may have been drawn anew inside it;
+        // the menu is then asked for the element itself.
+        const on = target.isConnected ? target : owner;
+        if (!owner.isConnected || !open({ at, via: "touch", target: on, owner })) {
           return false;
         }
         swallowUntil.current = performance.now() + LONG_PRESS_SWALLOW_MS;
         swallowClick.current = true;
         return true;
       };
-      // An inner trigger already holds this press: this one only queues behind it.
-      const chain = pressChains.get(event.nativeEvent);
-      if (chain !== undefined) {
-        chain.push(ask);
+      // An inner trigger already started this press: this one joins it.
+      const joined = pressOf.get(event.nativeEvent);
+      if (joined !== undefined) {
+        joined.asks.push(ask);
+        press.current = { shared: joined, ask };
         return;
       }
-      const asks = [ask];
-      pressChains.set(event.nativeEvent, asks);
-      press.current = {
+      const shared: Press = {
         id: event.pointerId,
         ...at,
+        asks: [ask],
         timer: setTimeout(() => {
-          press.current = null;
+          const asks = [...shared.asks];
+          endPress(shared);
           asks.some((each) => each());
         }, LONG_PRESS_MS),
       };
+      pressOf.set(event.nativeEvent, shared);
+      press.current = { shared, ask };
     },
     onPointerMove(event) {
-      const held = press.current;
+      const held = press.current?.shared;
       if (
-        held !== null &&
+        held !== undefined &&
         held.id === event.pointerId &&
         Math.hypot(event.clientX - held.x, event.clientY - held.y) > LONG_PRESS_SLOP_PX
       ) {

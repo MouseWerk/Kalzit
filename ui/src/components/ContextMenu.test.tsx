@@ -256,29 +256,14 @@ describe("a trigger that declines", () => {
 });
 
 /** A panel with a table whose rows have menus of their own; its header has none. */
-function Nested() {
+function Nested({ table = true }: { table?: boolean }) {
   const panel = useContextMenu({ title: "Orders", detail: "Panel · Stat", entries: ENTRIES });
   const [row, setRow] = useState<MenuOpening | null>(null);
-  const rows = useContextTrigger((opening) => {
-    if (opening.target.closest("tbody tr") === null) return false;
-    setRow(opening);
-    return true;
-  });
   return (
     <>
       <article aria-label="Orders" tabIndex={-1} {...panel.trigger}>
-        <table {...rows}>
-          <thead>
-            <tr>
-              <th>Name</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Anna</td>
-            </tr>
-          </tbody>
-        </table>
+        <p>Total</p>
+        {table ? <PanelRows onRow={setRow} /> : null}
       </article>
       <ContextMenu {...panel.props} />
       <ContextMenu
@@ -288,6 +273,29 @@ function Nested() {
         onClose={() => setRow(null)}
       />
     </>
+  );
+}
+
+/** The table of `Nested` with its own trigger, so both can go away during a press. */
+function PanelRows({ onRow }: { onRow: (opening: MenuOpening) => void }) {
+  const rows = useContextTrigger((opening) => {
+    if (opening.target.closest("tbody tr") === null) return false;
+    onRow(opening);
+    return true;
+  });
+  return (
+    <table {...rows}>
+      <thead>
+        <tr>
+          <th>Name</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Anna</td>
+        </tr>
+      </tbody>
+    </table>
   );
 }
 
@@ -317,6 +325,32 @@ describe("nested triggers", () => {
     expect(screen.queryAllByRole("menu")).toHaveLength(0);
 
     press(screen.getByText("Name"), 2);
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    expect(screen.getAllByRole("menu").map((menu) => menu.getAttribute("aria-label"))).toEqual([
+      "Orders, Panel · Stat",
+    ]);
+  });
+
+  it("end the press for all of them when a second finger lands on the outer element", () => {
+    vi.useFakeTimers();
+    render(<Nested />);
+    press(screen.getByRole("cell", { name: "Anna" }), 1);
+    fireEvent.pointerDown(screen.getByText("Total"), {
+      pointerType: "touch",
+      pointerId: 2,
+      isPrimary: false,
+      clientX: 40,
+      clientY: 40,
+    });
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    expect(screen.queryAllByRole("menu")).toHaveLength(0);
+  });
+
+  it("hand the press to the outer one when the inner goes away during it", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<Nested />);
+    press(screen.getByRole("cell", { name: "Anna" }), 1);
+    rerender(<Nested table={false} />);
     act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
     expect(screen.getAllByRole("menu").map((menu) => menu.getAttribute("aria-label"))).toEqual([
       "Orders, Panel · Stat",
