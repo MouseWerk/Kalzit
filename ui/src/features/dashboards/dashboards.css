@@ -361,9 +361,12 @@
     flex-basis: 100%;
   }
 
-  /* An empty live region (a star that failed) stays in place but adds no second gap. */
+  /*
+   * An empty live region (for a star that failed) stays in the page for screen readers, but out
+   * of the grid: as a row of its own it would add a second gap above the list.
+   */
   .dashboards-browser .browser__main > .form-alert:empty {
-    margin-block-start: calc(-1 * var(--space-4));
+    position: absolute;
   }
 
   /* List or tiles: two toggle buttons joined, the chosen one tinted. */
