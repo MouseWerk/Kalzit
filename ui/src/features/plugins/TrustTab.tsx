@@ -4,6 +4,7 @@ import { isApiError } from "../../api/client";
 import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
+import { Switch } from "../../components/Switch";
 import { useI18n } from "../../i18n/i18n";
 import { showToast } from "../../lib/toasts";
 import { Dialog } from "../admin/components/Dialog";
@@ -158,13 +159,9 @@ export function TrustTab({
               </h3>
               <p className="plugins-hint">{t("plugins.trust.unsigned.lead")}</p>
             </div>
-            <input
-              type="checkbox"
-              role="switch"
-              className="settings-switch"
+            <Switch
               aria-labelledby={`${titleId}-unsigned`}
               checked={list.allowUnsigned}
-              aria-checked={list.allowUnsigned}
               aria-disabled={hostSwitch.isPending}
               onChange={(event) => {
                 if (hostSwitch.isPending) return;
@@ -200,13 +197,9 @@ export function TrustTab({
                     : t("plugins.trust.landlock.missing")}
                 </p>
               </div>
-              <input
-                type="checkbox"
-                role="switch"
-                className="settings-switch"
+              <Switch
                 aria-labelledby={`${titleId}-landlock`}
                 checked={list.allowWithoutLandlock}
-                aria-checked={list.allowWithoutLandlock}
                 aria-disabled={hostSwitch.isPending}
                 onChange={(event) => {
                   if (hostSwitch.isPending) return;

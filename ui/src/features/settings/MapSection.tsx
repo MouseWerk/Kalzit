@@ -4,6 +4,7 @@ import { isApiError } from "../../api/client";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { Icon } from "../../components/Icon";
+import { Switch } from "../../components/Switch";
 import { hasMessage, type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { forgetMapInfo } from "../../panels/map/source";
 import { formatDateTime } from "../admin/components/format";
@@ -269,12 +270,8 @@ function MapCards({ view }: { view: MapAdminView }) {
         </p>
       </div>
       <div className="settings-row__control">
-        <input
-          type="checkbox"
-          className="settings-switch"
-          role="switch"
+        <Switch
           checked={editing}
-          aria-checked={editing}
           aria-labelledby={switchId}
           aria-describedby={`${switchId}-description`}
           onChange={(event) => onSwitch(event.currentTarget.checked)}

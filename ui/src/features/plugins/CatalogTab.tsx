@@ -3,6 +3,7 @@ import { type FormEvent, Fragment, type ReactNode, useDeferredValue, useId, useS
 import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
+import { Switch } from "../../components/Switch";
 import { type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { showToast } from "../../lib/toasts";
 import { updateServerSetting } from "../admin/api";
@@ -247,6 +248,7 @@ function OffCard({
 }) {
   const { t } = useI18n();
   const titleId = useId();
+  const switchId = useId();
   const change = useSettingChange();
   const enabled = view.settings.enabled;
   return (
@@ -260,13 +262,10 @@ function OffCard({
             {t("plugins.catalog.title")}
           </h3>
           <p className="plugins-hint catalog-off__lead">{t("plugins.catalog.lead")}</p>
-          <label className="catalog-switch">
-            <input
-              type="checkbox"
-              role="switch"
-              className="settings-switch"
+          <label className="catalog-switch" htmlFor={switchId}>
+            <Switch
+              id={switchId}
               checked={false}
-              aria-checked={false}
               disabled={!enabled.editable}
               onChange={() =>
                 change.mutate(
@@ -362,6 +361,7 @@ function SettingsCard({
   const urlId = useId();
   const hoursId = useId();
   const proxyHintId = useId();
+  const proxyId = useId();
   const change = useSettingChange();
   const { url, refreshHours, useProxy } = view.settings;
   const [draft, setDraft] = useState<string | null>(null);
@@ -466,13 +466,10 @@ function SettingsCard({
             </p>
           </div>
           <div className="catalog-setting__control">
-            <label className="catalog-switch">
-              <input
-                type="checkbox"
-                role="switch"
-                className="settings-switch"
+            <label className="catalog-switch" htmlFor={proxyId}>
+              <Switch
+                id={proxyId}
                 checked={useProxy.value}
-                aria-checked={useProxy.value}
                 aria-describedby={proxyHintId}
                 disabled={!useProxy.editable}
                 onChange={() =>

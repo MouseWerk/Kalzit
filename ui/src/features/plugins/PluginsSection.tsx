@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, useId, useState } from "react";
 import { Button, buttonClass } from "../../components/Button";
 import { Icon } from "../../components/Icon";
+import { SegmentedControl } from "../../components/SegmentedControl";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { LoadState } from "../admin/components/Section";
 import { listKeys, type Plugin, type PluginList, pluginKeys } from "./api";
@@ -345,49 +346,52 @@ function InstalledTab({ list, catalog }: { list: PluginList; catalog: CatalogVie
             onChange={(event) => setSearch(event.currentTarget.value)}
           />
         </label>
-        {/* biome-ignore lint/a11y/useSemanticElements: a row of toggle buttons, not a form group */}
-        <div className="plugins-filters__group" role="group" aria-label={t("plugins.filter.kind")}>
-          {(
-            [
-              ["all", "plugins.filter.all", items.length],
-              ["datasource", "plugins.filter.datasources", sources],
-              ["panel", "plugins.filter.panels", panels],
-              ["app", "plugins.filter.apps", apps],
-            ] as const
-          )
-            // Apps are listed once one is installed; without, the row stays as it was.
-            .filter(([value]) => value !== "app" || apps > 0)
-            .map(([value, label, count]) => (
-              <button
-                key={value}
-                type="button"
-                className="plugins-filter"
-                aria-pressed={kind === value}
-                onClick={() => setKind(value)}
-              >
-                {t(label)} <span className="plugins__count">{count}</span>
-              </button>
-            ))}
+        <div className="plugins-filters__group">
+          <SegmentedControl
+            label={t("plugins.filter.kind")}
+            value={kind}
+            options={(
+              [
+                ["all", "plugins.filter.all", items.length],
+                ["datasource", "plugins.filter.datasources", sources],
+                ["panel", "plugins.filter.panels", panels],
+                ["app", "plugins.filter.apps", apps],
+              ] as const
+            )
+              // Apps are listed once one is installed; without, the row stays as it was.
+              .filter(([value]) => value !== "app" || apps > 0)
+              .map(([value, label, count]) => ({
+                value,
+                label: (
+                  <>
+                    {t(label)} <span className="plugins__count">{count}</span>
+                  </>
+                ),
+              }))}
+            onChange={setKind}
+          />
         </div>
-        {/* biome-ignore lint/a11y/useSemanticElements: a row of toggle buttons, not a form group */}
-        <div className="plugins-filters__group" role="group" aria-label={t("plugins.filter.label")}>
-          {(
-            [
-              ["all", "plugins.filter.anyStatus", null],
-              ["problems", "plugins.filter.problems", problems.length],
-              ["updates", "plugins.filter.updates", updates.length],
-            ] as const
-          ).map(([value, label, count]) => (
-            <button
-              key={value}
-              type="button"
-              className="plugins-filter"
-              aria-pressed={status === value}
-              onClick={() => setStatus(value)}
-            >
-              {t(label)} {count === null ? null : <span className="plugins__count">{count}</span>}
-            </button>
-          ))}
+        <div className="plugins-filters__group">
+          <SegmentedControl
+            label={t("plugins.filter.label")}
+            value={status}
+            options={(
+              [
+                ["all", "plugins.filter.anyStatus", null],
+                ["problems", "plugins.filter.problems", problems.length],
+                ["updates", "plugins.filter.updates", updates.length],
+              ] as const
+            ).map(([value, label, count]) => ({
+              value,
+              label: (
+                <>
+                  {t(label)}{" "}
+                  {count === null ? null : <span className="plugins__count">{count}</span>}
+                </>
+              ),
+            }))}
+            onChange={setStatus}
+          />
         </div>
         {list.platform === undefined ? null : (
           <span className="plugins-filters__platform">
