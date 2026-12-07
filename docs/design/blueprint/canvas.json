@@ -353,6 +353,14 @@
       "w": 1440,
       "x": 0,
       "y": 32640
+    },
+    "Toast.dc.html": {
+      "expand": "fill",
+      "h": 4440,
+      "title": "Notifications (toasts)",
+      "w": 1440,
+      "x": 51680,
+      "y": 0
     }
   },
   "createdOnFiles": {
