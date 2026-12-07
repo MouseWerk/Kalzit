@@ -1,3 +1,5 @@
+English | [Deutsch](de/winget.md)
+
 # winget: operator guide
 
 Kalzit's Windows installer (the MSI package) is offered through winget as `MouseWerk.Kalzit`, so

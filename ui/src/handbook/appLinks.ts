@@ -4,7 +4,7 @@ import { SECTIONS } from "../features/settings/sections";
 import type { OrgPermissions } from "../org/useOrg";
 
 /**
- * Links from the handbook into the app (`[Administration > Backups](app:/settings/backups)`,
+ * Links from the handbook into the app (`[Settings > Backups](app:/settings/backups)`,
  * decision 7): who may open the screen, by the same rules as the navigation. Only for showing the
  * button; the server checks every request of the screen anyway.
  */

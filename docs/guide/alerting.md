@@ -52,7 +52,7 @@ A rule has three parts, all visible as steps in the editor, like the steps in
 | `graph` | The number of nodes, edges or paths, optionally only for one label or edge type | One per rule |
 
 For documents and graphs, 0 is a value (so OK), not missing data. A query that answers a trace
-needs a table step first (span table or trace table); the table is then reduced.
+needs a table step first (**Spans as a table** or **Traces as a table**); the table is then reduced.
 
 **Evaluation** settings per rule: the interval (at least 30 seconds by default, at most a day), the
 **Fires after** ("for") duration (a multiple of the interval, at most a day; "Right away" by
@@ -96,6 +96,11 @@ sends sample content. A contact point cannot be deleted while rules or policies 
 Slack and Teams messages show state, group and, per instance, rule, labels, reduced value and
 condition, with buttons to open the rule or panel and to silence; up to 10 instances, then "and N
 more". Messages never hold rows, documents or nodes from the result.
+
+A message that fails is tried up to three times (again after 10 seconds and after a minute). At
+most 1,000 messages of an organization and 100 per contact point wait to be sent; a message still
+waiting after an hour is given up, and after three timeouts or connection failures in a row a
+contact point is left alone for 5 minutes. Resolves skip these caps and the hourly limit.
 
 ## Notification routes
 

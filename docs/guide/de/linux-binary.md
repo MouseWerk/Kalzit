@@ -17,7 +17,7 @@ braucht die glibc, gegen die es gebaut wurde: Debian 13, Ubuntu 24.04, Fedora 41
 AlmaLinux 10 oder neuer. Vergleiche seinen SHA-256 (`sha256sum kalzit-<version>-linux-x64`) mit dem
 Eintrag im signierten Manifest des Releases, `kalzit-<version>-manifest.json`; `kalzit-sign verify`
 prüft zusätzlich die Signatur des Manifests
-([Anleitung zu Updates](../../operations/updates.md#what-kalzit-trusts)).
+([Anleitung zu Updates](../../operations/de/updates.md#wem-kalzit-vertraut)).
 
 ## 2. Konto und Ordner
 
@@ -184,7 +184,7 @@ stehen im Journal: `journalctl -u kalzit`.
   /usr/local/bin/kalzit`, `sudo systemctl start kalzit`. Die neue Version migriert die Datenbank
   beim ersten Start; sichere vorher ([Sichern und wiederherstellen](backup.md)). Die Seite Updates
   kann auch ein Release für `kalzit update apply` herunterladen und prüfen
-  ([Anleitung zu Updates](../../operations/updates.md#installing-from-the-command-line)); das
+  ([Anleitung zu Updates](../../operations/de/updates.md#über-die-befehlszeile-installieren)); das
   behält das vorige Binary und kehrt zu ihm zurück, wenn das neue nicht gesund startet.
 - **Updates durch Kalzit:** Verwaltung > Updates, **Jetzt installieren** oder eine geplante Zeit im
   Wartungsfenster ([Aktualisieren](upgrading.md)).

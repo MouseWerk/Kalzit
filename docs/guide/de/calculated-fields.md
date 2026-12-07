@@ -124,8 +124,8 @@ Mittelwert 20,17, der Median 20, das Minimum 10, das Maximum 30,5 und das 90. Pe
 
 ## Trendlinie, gleitender Durchschnitt, Korrelation
 
-- **Trendlinie** (hieß vor dem Panel „Trend“ selbst Trend): die Regressionsgerade (kleinste Quadrate) eines Felds **Über** das Zeitfeld (sonst
-  die Zeilennummer). Wähle **Trendlinie als neues Feld** oder **Steigung pro Tag und
+- **Trendlinie**: die Regressionsgerade (kleinste Quadrate) eines Felds **Über** das Zeitfeld
+  (sonst die Zeilennummer). Wähle **Trendlinie als neues Feld** oder **Steigung pro Tag und
   Bestimmtheitsmaß R²** (dazu der Achsenabschnitt und die Anzahl der Punkte).
 - **Gleitender Durchschnitt**: der nachlaufende Mittelwert über ein **Fenster in Zeilen** (1 bis
   10.000), leer, bis das Fenster voll ist.
@@ -164,13 +164,15 @@ Editor des Dokumente-Panels; Schritte danach arbeiten auf der Tabelle. Höchsten
 ## Graph-Schritte
 
 Bei einem `graph`-Ergebnis beginnen die Schritte mit Graph-Schritten: **Anzahl je Label**, **Anzahl
-je Kantentyp**, **Gradverteilung**, **Top-N nach Grad**, **Gemeinsame Nachbarn**, **Grad
-berechnen**, **Teilgraph filtern** und **In Tabelle umwandeln**. Jeder sagt, welche Form er liest
-und erzeugt („Graph → Tabelle“) und wo er läuft: Bei Neo4j und Memgraph läuft der erste
-Graph-Schritt als Cypher in der Datenbank und zählt über das ganze Ergebnis; die anderen laufen auf
-dem Server. Sobald ein Schritt eine Tabelle erzeugt hat, folgen die Tabellenschritte oben
-(Gruppieren, Statistik, berechnete Felder). Details und ein Beispiel:
-[Explore, Graph-Schritte](explore.md#graph-schritte).
+je Kantentyp**, **Gradverteilung**, **Top-N nach Grad**, **Gemeinsame Nachbarn**, **Grad**,
+**Teilgraph filtern** und **In Tabelle umwandeln**. Jeder sagt, welche Form er liest und erzeugt
+(„Graph → Tabelle“) und wo er läuft: Bei Neo4j und Memgraph läuft der erste Graph-Schritt als
+Cypher in der Datenbank und zählt über das ganze Ergebnis, bei TigerGraph **Anzahl je Label**, wenn
+eine interpretierte Abfrage nur Knotenmengen ausgibt; die anderen laufen auf dem Server. Sobald ein
+Schritt eine Tabelle erzeugt hat, folgen die Tabellenschritte oben (Gruppieren, Statistik,
+berechnete Felder). Details und ein Beispiel: [Explore, Graph-Schritte](explore.md#graph-schritte).
+Die Graph-Algorithmen (Zentralität, Communities, Pfade und mehr) beschreibt
+[Graph-Algorithmen und Pfade](graph-algorithms.md).
 
 ## Grenzen
 

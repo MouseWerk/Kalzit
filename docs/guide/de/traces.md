@@ -87,27 +87,27 @@ haben.
 |---|---|---|
 | **Spans filtern** (`filterSpans`) | Trace | die Spans bestimmter `services`, `operations` oder `kinds`, mit einem `status`, zwischen `minDurationMs` und `maxDurationMs`, oder deren `attribute` eine Bedingung erfüllt (Span-Attribute, sonst Ressourcen-Attribute) |
 | **Kritischer Pfad** (`criticalPath`) | Trace | je Trace die Spans, die seine Dauer bestimmen: von der Wurzel aus das Kind, das zuletzt fertig wurde, dann dessen eigener kritischer Pfad und so weiter; Spans neben einem langsameren fallen weg; ein Trace ohne Wurzel beginnt bei seinem frühesten Span (`trace.no_root`) |
-| **Span-Tabelle** (`spanTable`) | Tabelle | eine Zeile je Span (unten) |
-| **Trace-Tabelle** (`traceTable`) | Tabelle | eine Zeile je Trace: `traceId`, `rootService`, `rootOperation`, `start`, `duration` (ms), `spans`, `errors`, `services` |
-| **Service-Karte** (`serviceMap`) | Graph | die Dienste und die Aufrufe zwischen ihnen (unten) |
-| **Span-Baum** (`spanTree`) | Graph | jeder Span ein Knoten (`Span`), jeder Eltern-Span eine Kante `CHILD` zu seinem Kind; über 100.000 Spans fragt er zuerst nach, wie die Service-Karte |
+| **Spans als Tabelle** (`spanTable`) | Tabelle | eine Zeile je Span (unten) |
+| **Traces als Tabelle** (`traceTable`) | Tabelle | eine Zeile je Trace: `traceId`, `rootService`, `rootOperation`, `start`, `duration` (ms), `spans`, `errors`, `services` |
+| **Dienstkarte** (`serviceMap`) | Graph | die Dienste und die Aufrufe zwischen ihnen (unten) |
+| **Span-Baum als Graph** (`spanTree`) | Graph | jeder Span ein Knoten (`Span`), jeder Eltern-Span eine Kante `CHILD` zu seinem Kind; über 100.000 Spans fragt er zuerst nach, wie die Dienstkarte |
 
-### Span-Tabelle
+### Spans als Tabelle
 
 Eine Zeile je Span: `traceId`, `spanId`, `parentSpanId`, `service`, `operation`, `start` (Zeit),
 `duration` (Zahl, Millisekunden), `status`, `statusMessage`, `kind` sowie `attributes`,
-`resource`, `events` und `links` als JSON. Nenne unter **Attribute** Schlüssel, die eigene Spalten
-werden sollen, typisiert nach ihren Werten: `http.status_code` wird eine Zahlenspalte. Zuerst
-zählen die Attribute des Spans, dann die der Ressource; ein Schlüssel, der schon eine feste Spalte
-ist (`service`), heißt `attributes.service`.
+`resource`, `events` und `links` als JSON. Nenne unter **Attribute als Spalten** Schlüssel, die
+eigene Spalten werden sollen, typisiert nach ihren Werten: `http.status_code` wird eine
+Zahlenspalte. Zuerst zählen die Attribute des Spans, dann die der Ressource; ein Schlüssel, der
+schon eine feste Spalte ist (`service`), heißt `attributes.service`.
 
 ```json
 { "id": "s1", "type": "spanTable", "frame": "A", "attributes": ["http.status_code"] }
 ```
 
-### Service-Karte
+### Dienstkarte
 
-Die Service-Karte wird auf dem Server berechnet:
+Die Dienstkarte wird auf dem Server berechnet:
 
 - jeder Dienst ist ein Knoten mit dem Label `Service` und den Eigenschaften `name`, `spans`
   (seine Spans) und `errors` (Spans mit Status `error`);
@@ -130,7 +130,7 @@ fehlschlagenden Aufruf von `payment`, die zweite über `frontend` und `payment`:
 
 - die Span-Tabelle hat sieben Zeilen, eine je Span; der fehlgeschlagene Zahlungs-Span hat
   `status` `error` und `statusMessage` `card declined`; die Trace-Tabelle hat zwei Zeilen;
-- die Service-Karte hat die Knoten `audit`, `cart`, `frontend` und `payment` und zwei Kanten:
+- die Dienstkarte hat die Knoten `audit`, `cart`, `frontend` und `payment` und zwei Kanten:
   `frontend → cart` (ein Aufruf) und `frontend → payment` (zwei Aufrufe, ein Fehler, 50 ms
   mittlere Dauer). Der Redis-Aufruf bleibt innerhalb von `cart`, und ein Span ohne vorhandenen
   Eltern-Span ist kein Aufruf;
