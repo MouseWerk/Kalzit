@@ -4,8 +4,9 @@
 
 Diese Seite führt dich von einem frischen Server bis zur ersten Abfrage auf einem Dashboard. Wie du
 den Server installierst und startest, steht unter [Installation](installation.md) (das
-Container-Image) und in der [README](../../../README.md#quick-start); Sicherungen und Dienste für
-den Betrieb findest du in [ARCHITECTURE](../../ARCHITECTURE.md).
+Container-Image) und in der [README](../../../README.md#quick-start); Sicherungen stehen unter
+[Sichern und wiederherstellen](backup.md), die Dienste je Art der Installation unter
+[Installation](installation.md).
 
 ## Einrichtung
 
@@ -58,7 +59,7 @@ behält alles, was du eingegeben hast.
 4. **Fertig**: die nächsten Schritte als Karten. **Datenquelle hinzufügen** öffnet den Dialog
    zum Verbinden einer Datenquelle, **Explore mit Beispieldaten** fügt die mitgelieferte
    Beispieldatenbank hinzu (siehe unten) und öffnet Explore damit, **Personen einladen** führt zu
-   den Mitgliedern. **Zur Startseite** öffnet Start.
+   den Mitgliedern. **Zu Start** öffnet die Startseite.
 
 Ist Kalzit schon eingerichtet, sagt die Einrichtungsseite nur das und führt zur Anmeldung. Hat
 jemand anderes die Einrichtung abgeschlossen, während du das Formular ausgefüllt hast, sagt das
@@ -76,9 +77,9 @@ du das Recht, Datenquellen hinzuzufügen. Kalzit schreibt die Datei in den Ordne
 Datenordners, den einzigen Ort dort, aus dem eine SQLite-Datenquelle lesen darf. Entferne die
 Datenquelle wie jede andere; die Datei bleibt.
 
-![Die Anmeldeseite](../../screenshots/sign-in.png)
-
 ## Anmelden
+
+![Die Anmeldeseite: E-Mail-Adresse, Passwort und die Schaltfläche Anmelden, oben Sprache, Darstellung und Hilfe](../../screenshots/sign-in.png)
 
 Gib die **E-Mail-Adresse** und das **Passwort** deines Kontos ein und drück **Anmelden**. Das
 Passwortfeld kann zeigen, was du getippt hast, und warnt bei aktivierter Feststelltaste. Nach zu
@@ -91,7 +92,8 @@ OpenID Connect oder SAML; mit LDAP oder Active Directory gibst du im selben Form
 Namen und dein Passwort aus dem Verzeichnisdienst ein. Einen zweiten Faktor, falls du einen hast, fragt die
 Seite danach ab ([Anmeldung und Sicherheit](account-security.md)). Eine Wahl „Angemeldet
 bleiben“ gibt es nicht: Eine Sitzung dauert so lange, wie die Sitzungseinstellungen des Servers
-erlauben.
+erlauben. An einem geteilten oder fremden Computer setz den Haken bei **Geteilter oder fremder
+Computer**: Kalzit merkt sich diesen Browser dann nicht für dein Konto.
 
 Die Leiste oben hat **Sprache**, **Darstellung** und **Hilfe**. Eine Sprache oder Darstellung,
 die du dort wählst, wird beim Anmelden zu deiner Einstellung, sofern du noch keine hast.
@@ -162,8 +164,8 @@ Dashboard** und drück **Panel hinzufügen**. Das Dashboard öffnet sich mit dem
 
 Oder fang in der Liste der Dashboards an: **Dashboards**, **Neues Dashboard**, ein Titel,
 **Anlegen**; dann **Bearbeiten**, **Hinzufügen** und eine Visualisierung wählen. Wähl im
-Panel-Editor die Datenquelle, schreib die Abfrage und drück **Übernehmen**, dann **Speichern…**,
-um das Dashboard als neue Version zu sichern.
+Panel-Editor die Datenquelle, schreib die Abfrage und drück **Übernehmen**, dann **Dashboard
+speichern**, um das Dashboard als neue Version zu sichern.
 
 Mehr dazu: [Dashboards](dashboards.md) und [Panels](panels.md).
 

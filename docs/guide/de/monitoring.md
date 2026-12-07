@@ -78,6 +78,7 @@ scrape_configs:
 | `kalzit_alert_evaluations_total{outcome}` | counter | Geplante Auswertungen von Alert-Regeln, `ok` oder mit dem Zustand `error` |
 | `kalzit_alert_evaluations_skipped_total` | counter | Geplante Auswertungen, die ausgelassen wurden, weil die Regel vor ihrem nächsten Takt nicht starten konnte |
 | `kalzit_alert_deliveries_total{result}` | counter | Versuche, eine Alert-Benachrichtigung zuzustellen, `ok` oder `failed` |
+| `kalzit_graph_quick_actions_total{action,outcome}` | counter | Schnellaktionen der Zeichenfläche eines Graphen (`path`, `connect`, `top`), `ran` oder `busy` |
 
 Labels enthalten nie Benutzernamen, E-Mail- oder Client-Adressen, Abfragetext, IDs von Dashboards
 oder Datenquellen oder Geheimnisse. Mit mehreren Servern auf einer Datenbank meldet jeder Server

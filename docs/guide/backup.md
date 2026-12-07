@@ -25,7 +25,7 @@ an administrator allowed in `backups.allowed_dirs` (never the data folder) or a 
 S3-compatible store (Amazon S3, MinIO, Ceph, Garage; Kalzit never creates the bucket). The target
 is saved only after a connection test passed. The newest `backups.keep_count` (14) backups stay at
 the target. Every run is in the run history and the audit log (docs/api/backups.md). Set it up
-under [Administration > Backups](app:/settings/backups).
+under [Settings > Backups](app:/settings/backups).
 
 With PostgreSQL, a scheduled backup holds the files only and a note that points to `pg_dump`
 ([below](#postgresql)): back the database up with the tools of PostgreSQL.
@@ -68,6 +68,7 @@ stopped. The command replaces the database (SQLite) and the `acme/` and `plugins
 previous folders stay next to them as `<name>.before-restore-<time>`. The backup's `kalzit.toml`
 is written as `kalzit.toml.restored` in the data folder for you to compare; the configuration in
 force is never overwritten.
+
 ## What to back up
 
 | What | Where | Why |

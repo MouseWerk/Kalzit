@@ -10,20 +10,27 @@ Datenquellen gehören zu einer Organisation. API: [data sources and queries](../
 **Datenquellen** zeigt einen Statusüberblick (Zahl der Quellen, Arten und dass alle nur lesbar sind,
 wie viele noch nicht getestet sind, mittlere Antwortzeit, die langsamste, wie viele ausgefallen
 sind) und eine Liste, die du nach Name oder Art durchsuchen, nach **Status** filtern und sortieren
-kannst (**Name A–Z**, **Status, Probleme zuerst**, **Neueste zuerst**). Die Arten sind gruppiert als
+kannst (**Name A–Z**, **Status, Probleme zuerst**, **Zuletzt genutzt**, **Zuletzt geändert**). Die Arten sind gruppiert als
 Tabellen, Metriken, Dokumente, Graphen, APIs und Dateien.
+
+![Die Liste der Datenquellen: Statusüberblick, Suche, Statusfilter, Sortierung und Alle testen, dazu fünf Quellen mit Adresse, Art, Team und Freigabe, Status mit der Antwortzeit der letzten 24 Stunden, Verwendung in Dashboards und letzter Änderung](../../screenshots/data-sources-light.png)
 
 **Alle testen** testet jede Quelle. Ein Status ist **Verbunden**, **Langsam** (Antwort in 500 ms
 oder mehr), **Nicht erreichbar**, **Test fehlgeschlagen**, **Nicht getestet**, **Nur in Dashboards**
 (du darfst sie nicht abfragen) oder **Kein Zugriff**.
 
-**Details** öffnet ein Seitenpanel mit zwei Tabs:
+**Details** öffnet ein Seitenpanel mit vier Tabs:
 
 - **Übersicht**: Art, Datenformen (**Tabelle**, **Dokumente**, **Graph**), wann sie getestet
   wurde, und die Aktionen **In Explore öffnen**, **Testen** und **Bearbeiten**.
 - **Zugriff**: dein eigener Zugriff (**Abfragen**, **Abfragen und bearbeiten**, **Abfragen,
   bearbeiten und Zugriff verwalten** oder **Gespeicherte Abfragen in Dashboards**) und wer über
   seine Rolle hinaus Zugriff hat, mit **Zugriff verwalten…**.
+- **Nutzung**: die Dashboards, die die Quelle nutzen, mit ihren Abfragen und den Fehlern des
+  letzten Tages.
+- **Verlauf**: was mit der Quelle geschehen ist und wer es getan hat.
+
+![Das Seitenpanel einer SQLite-Quelle neben der Liste: In Explore öffnen, Testen und Bearbeiten, die Tabs Übersicht, Zugriff, Nutzung und Verlauf und die Übersicht mit Art, Adresse, Datenform, Datum des Hinzufügens, deinem Zugriff und dem letzten Verbindungstest](../../screenshots/data-source-details-light.png)
 
 Bearbeiter und höher sehen und fragen jede Datenquelle ab; Betrachter sehen nur die Quellen, die
 ihnen gegeben sind. Der Server prüft den Zugriff bei jeder Anfrage.
@@ -312,12 +319,14 @@ steht in [Explore](explore.md#graphen) und [Panels](panels.md#graph-panels).
 
 ### TigerGraph: Explorer, Schritte und Algorithmen in der Datenbank
 
-**Explorer.** Der Graph-Explorer funktioniert auch mit TigerGraph: Kalzit schreibt das GSQL für die
-Nachbarn eines Knotens aus dem Schema des Graphen (Vertex- und Kantentypen, ihre Richtungen) und
-führt es als interpretierte Abfrage mit dem lesenden Benutzer der Quelle aus. Ungerichteten
-Kantentypen folgt er in jede Richtung, einem gerichteten gegen seine Richtung nur über seinen
-Rückwärts-Kantentyp; lege Kantentypen also `WITH REVERSE_EDGE` an, wenn du sie rückwärts erkunden
-willst (der Explorer sagt, welchen er nicht folgen kann).
+**Explorer.** In Graph-Panels funktioniert der Explorer (einen Knoten per Klick erweitern) nur mit
+Neo4j und Memgraph; bei einer TigerGraph-Quelle sagt das Panel das und öffnet die Details des
+Knotens. Über die API (`{"explore": ...}`, [Datenquellen-API](../../api/datasources.md)) schreibt
+Kalzit das GSQL für die Nachbarn eines Knotens aus dem Schema des Graphen (Vertex- und Kantentypen,
+ihre Richtungen) und führt es als interpretierte Abfrage mit dem lesenden Benutzer der Quelle aus.
+Ungerichteten Kantentypen folgt Kalzit in jede Richtung, einem gerichteten gegen seine Richtung nur
+über seinen Rückwärts-Kantentyp; lege Kantentypen also `WITH REVERSE_EDGE` an, wenn du sie
+rückwärts erkunden willst (die Antwort sagt, welchen Kalzit nicht folgen kann).
 
 **Schritte in der Datenbank.** Das Zählen der Vertex-Typen läuft in TigerGraph, wenn eine
 interpretierte Abfrage nur Vertex-Mengen ausgibt (`PRINT A, B;`): Es zählt das ganze Ergebnis, nicht
@@ -338,13 +347,21 @@ Es gibt zwei Wege, sie zu installieren:
   Benutzer** und **Installations-Passwort** an. Nur Admins der Datenquelle können das setzen, das
   Passwort wird wie jedes Geheimnis verschlüsselt gespeichert, und der Installations-Zugang dient
   nur dazu, Kalzits Abfragen zu installieren, zu aktualisieren, zu entfernen und ihre Texte zu
-  lesen; der normale Benutzer bleibt `queryreader` und führt sie aus. Kalzit zeigt das genaue GSQL,
-  bevor es etwas installiert, aktualisiert oder entfernt, und führt nur aus, was du bestätigt hast.
+  lesen; der normale Benutzer bleibt `queryreader` und führt sie aus. Installieren, Aktualisieren
+  und Entfernen laufen über die API, nicht über eine Schaltfläche in der Oberfläche:
+  `GET /api/orgs/{orgId}/datasources/{id}/tigergraph/algorithms` zeigt den Zustand jeder Abfrage
+  und das genaue GSQL, das eine Installation oder Entfernung ausführen würde, mit seiner Prüfsumme,
+  und `POST` (installieren oder aktualisieren) oder `DELETE` (entfernen) auf demselben Pfad führt
+  nur das Skript aus, dessen Prüfsumme du mitschickst
+  ([Datenquellen-API](../../api/datasources.md#tigergraph-the-install-access-and-kalzits-algorithm-queries));
+  beides braucht das Recht, die Datenquelle zu bearbeiten (`datasources:write` oder eine
+  `admin`-Freigabe an ihr).
   Es fasst nur Abfragen namens `kalzit_...` an, die es selbst installiert hat, bricht ab, wenn ein
   solcher Name jemand anderem gehört, speichert eine Prüfsumme jeder installierten Abfrage und
   führt keine Abfrage aus, deren Text in der Datenbank geändert wurde. Nach einem Kalzit-Update wird
-  nichts von selbst ersetzt: Abfragen einer älteren Version rechnen auf dem Server, bis du das
-  Update bestätigst. Jede Installation, Aktualisierung und Entfernung steht im Audit-Log, ebenso
+  nichts von selbst ersetzt: Abfragen einer älteren Version rechnen auf dem Server, bis ein Admin
+  das Update über die API bestätigt (Abfragen, die Kalzit 0.8.3 oder 0.8.4 installiert hat, stehen
+  als `older`). Jede Installation, Aktualisierung und Entfernung steht im Audit-Log, ebenso
   das Speichern des Installations-Zugangs und das Ein- und Ausschalten des Schalters.
 - **Ein Administrator installiert sie.** Ersetze `MyGraph` in `algorithms.gsql` (im Kalzit-
   Repository, `server/src/datasources/tigergraph/`), führe die Datei mit `gsql` aus und dann

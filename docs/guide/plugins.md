@@ -2,12 +2,12 @@ English | [Deutsch](de/plugins.md)
 
 # Plugins
 
-Plugins add data source kinds and panel types to Kalzit. A data source plugin runs as a process
-of its own in a sandbox of the operating system; a panel plugin runs in your browser, in a frame
-sealed off from Kalzit ("Panels of plugins" below). A plugin is loaded only when its signature
-fits a trusted key: Kalzit's own key or
-a publisher key a server admin added. Installing, trusting and approving plugins is for server
-admins; organizations can block a plugin for themselves. API: [plugins](../api/plugins.md).
+Plugins add data source kinds, panel types and apps to Kalzit. A data source plugin runs as a
+process of its own in a sandbox of the operating system; a panel plugin or an app runs in your
+browser, in a frame sealed off from Kalzit ("Panels of plugins" and "Apps" below). A plugin is
+loaded only when its signature fits a trusted key: Kalzit's own key or a publisher key a server
+admin added. Installing, trusting and approving plugins is for server admins; organizations can
+block a plugin for themselves. API: [plugins](../api/plugins.md).
 
 The page is **Settings > Plugins** (Einstellungen > Plugins), in the **Server** group, with three
 tabs: **Installed** (Installiert), **Catalog** (Katalog) and **Signature and trust** (Signatur und
@@ -20,10 +20,11 @@ plugin its own page (`/settings/plugins/<plugin id>`).
 
 A strip on top counts the installed plugins, how many run, the problems, waiting updates, the
 catalog and whether unsigned plugins are allowed. **All**, **Problems** and **Updates** filter the
-table, which shows per plugin:
+table by status, a second filter by kind (**Data sources**, **Panels**, **Apps**). The table shows
+per plugin:
 
 - **Plugin**: its name and id, which is also the id of its data source kind or panel type.
-- **Kind**: **Data source** (Datenquelle) or **Panel**.
+- **Kind**: **Data source** (Datenquelle), **Panel** or **App**.
 - **Publisher, signature**: the publisher as the manifest names it (a neutral badge, not a
   confirmed identity) and the signature: **Signed by Kalzit**, **Signed** with the key id in groups
   of four, **Unsigned**, or **Key no longer trusted**.
@@ -31,7 +32,8 @@ table, which shows per plugin:
 - **Network targets**: the targets the plugin declares, fixed hosts such as
   `license.example.dev:443 (tls)` or "the host in the setting `host`".
 - **Status** as a dot and a word: **Waiting for approval**, **Turned off** (Ausgeschaltet),
-  **Ready, starts when needed**, **Running** (Läuft), **Crashed** (Abgestürzt) with the time
+  **Ready, starts when needed**, **Running** (Läuft), **Active, draws in the browser** (panel
+  plugins), **Crashed** (Abgestürzt) with the time
   until the next attempt and the attempt number, **Stopped** (Angehalten) after repeated failures,
   **Not loaded** with the reason (for example a Linux server without Landlock), and **Stopped: key
   not trusted**.
@@ -114,6 +116,7 @@ The page shows the plugin's id, publisher, signature, license and installation d
   id, start time, starts, failures in a row, the last error and the sandbox layers in force and
   missing on this server.
 - **Manifest**: `kalzit-plugin.toml` from the package, as signed.
+- **Permissions**: everything the plugin was granted.
 - **Log**: stdout and stderr of the process (the last 2000 lines), filtered to stderr if you like,
   refreshed and downloaded as a text file.
 - **Used in** (Genutzt in): the data sources of the plugin's kind in every organization.
@@ -256,6 +259,19 @@ Decimals and Label.
 Viewers see a plugin's panels on the dashboards they may read; adding one needs the right to edit
 the dashboard. The browser's developer console shows a plugin's log lines and what Kalzit
 refused from it, for the plugin's author.
+
+## Apps
+
+An app plugin brings pages of its own into the navigation. Like a panel it runs only in the
+browser, in a sealed frame without network and without a process on the server, and asks Kalzit
+only for what its manifest names, always with your rights and read-only: read dashboards, read
+and run saved analyses, and keep data in its own storage (50 MB per organization). Never passwords
+or tokens of data sources, sessions, write access or data of other organizations. An update that
+asks for more waits for approval like the network targets of a data source plugin.
+
+**Settings** > **Apps** (for members with `plugins:configure`) blocks an app for the organization
+or sets the least role that sees it (viewer by default). Details:
+[API reference](../api/plugins.md#app-plugins).
 
 ## Sandbox and network
 

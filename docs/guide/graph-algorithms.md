@@ -30,6 +30,16 @@ database (Neo4j with Graph Data Science, Memgraph with MAGE) or on the Kalzit se
 fit, so a step computes right after it was added; only a path needs its two ends, which start as the
 first two nodes of the result.
 
+With TigerGraph 4.x, five steps run in the database once Kalzit's own read-only algorithm queries
+are installed on the graph: PageRank, Connected components, k-core, Triangles and clustering, and
+Reachable within n steps. The catalog still lists them as computing on the Kalzit server. Every
+other step, and these five without the queries, runs on the server, and the step says why. An admin
+installs or updates the queries through the API with the data source's install access, which needs
+`CREATE_QUERY` and `READ_DATA` on the graph (there is no button for it), or installs them by hand.
+Queries installed by Kalzit 0.8.3 or 0.8.4 run on the server until an admin confirms the update.
+See
+[TigerGraph: explorer, steps and algorithms in the database](data-sources.md#tigergraph-explorer-steps-and-algorithms-in-the-database).
+
 ## What a step shows
 
 - **Where it ran.** "Runs in Neo4j (GDS)", "Runs in Memgraph (MAGE)" or "Runs on the server". When
@@ -47,8 +57,8 @@ first two nodes of the result.
   slightly between runs.
 
 The steps compute on exactly the query's result, never on the whole database. Their limits are
-server settings under Settings › Data sources (time, nodes, memory, steps at once, paths and
-cycles, top k, suggestions); organizations can only lower them.
+server settings under Settings › Data sources and targets (time, nodes, memory, steps at once,
+paths and cycles, top k, suggestions); an organization can only lower them, through the API.
 
 ## Results on the canvas
 
@@ -65,8 +75,9 @@ like any other property. In the panel editor a step's card offers:
   data palette.
 
 Suggested edges of link prediction are drawn dotted with an open diamond. They are not in the
-database, are not counted ("Plus 5 suggested edges; they are not counted"), go into no later step
-and are left out of exports. **Hide suggestions** (or the key U) hides them.
+database, are not counted ("Plus 5 suggested edges; they are not counted and are not in the
+database."), go into no later step and are left out of exports. **Show suggested edges** next to
+that sentence (or the key U) shows and hides them.
 
 ## Quick actions on the canvas
 

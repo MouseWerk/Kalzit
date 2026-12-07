@@ -14,7 +14,7 @@ import { DOCS_BASE_URL, REPOSITORY_URL } from "./docs";
  *
  * Every link names a page and, if it likes, a section by its English anchor; the handbook finds
  * the same section in German (src/handbook/content.ts, `resolveAnchor`). With the handbook turned
- * off (Administration > Appearance) a link leads to the page on GitHub as of this release.
+ * off (Settings > Appearance and brand) a link leads to the page on GitHub as of this release.
  */
 
 export type { HandbookSlug };

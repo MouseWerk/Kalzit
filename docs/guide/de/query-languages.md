@@ -9,10 +9,11 @@ Abfrage gelangen. Die genauen Regeln je Art stehen in der API-Referenz: [Datenqu
 
 Du musst nicht mit einem leeren Editor anfangen:
 
-- **Hier anfangen** erscheint, solange der Editor leer ist. Seine Startaktionen setzen eine sichere,
-  nur lesende Abfrage für die gewählte Datenquelle ein, etwa die ersten Zeilen einer Tabelle oder
-  die neuesten Logzeilen. Führe sie so aus, wie sie ist, und ändere sie dann Stück für Stück.
-- Die Liste **Schema** zeigt die Tabellen, Collections, Metriken, Indizes oder Labels der Quelle.
+- **Hier anfangen** erscheint, solange der Editor leer ist. Seine Einstiegsaktionen setzen
+  eine sichere, nur lesende Abfrage für die gewählte Datenquelle ein, etwa die ersten Zeilen einer
+  Tabelle oder die neuesten Logzeilen. Führe sie so aus, wie sie ist, und ändere sie dann Stück für
+  Stück.
+- Die **Schemaliste** zeigt die Tabellen, Collections, Metriken, Indizes oder Labels der Quelle.
   Neben einem Eintrag setzt **Zeilen zeigen** eine Abfrage für seine ersten Zeilen ein, **Zählen**
   zählt sie und **Aufbau zeigen** listet seine Spalten oder Felder mit ihren Typen.
 - **Spickzettel** (Umschalt+F1 überall, oder Strg+/ / Cmd+/ außerhalb des Editors, wo diese Tasten
@@ -20,7 +21,7 @@ Du musst nicht mit einem leeren Editor anfangen:
   die Makros und wie Variablen geschrieben werden.
 - Schlägt eine Abfrage fehl, kommt der Fehler mit einem **Hinweis** in einfachen Worten: was die
   Quelle nicht angenommen hat und was du stattdessen versuchen kannst.
-- **Abfrage zeigen** neben einer Startaktion oder einem Schritt zeigt die Abfrage dahinter, damit
+- **Abfrage zeigen** neben einem Einstieg oder einem Schritt zeigt die Abfrage dahinter, damit
   du lesen kannst, wie sie geschrieben ist, und die Sprache an deinen eigenen Daten lernst.
 
 Jedes Ergebnis behält seine eigene Form: ein `frame` (Zeilen und Spalten), `documents` (so, wie die
@@ -33,11 +34,12 @@ abgewiesen, bevor sie die Quelle erreicht (siehe [Datenquellen](data-sources.md#
 
 Der Zeitraum, den du in Explore (oder auf dem Dashboard) wählst, filtert in den meisten Sprachen
 nichts von selbst: Du setzt ein **Makro** wie `$__timeFilter(created_at)` oder `$__timeFrom` in die
-Abfrage, und Kalzit füllt den Zeitraum ein. Prometheus, Loki und die Suchquellen sind die
-Ausnahmen: Sie fragen immer den gewählten Zeitraum ab. Makros wie `$__interval` liefern ein
-Gruppierungsintervall, das zum Zeitraum und zur Breite des Panels passt. **Dashboard-Variablen**
-werden `$name` (oder `${name}`) geschrieben und auf einem Dashboard gefüllt; Explore hat keine
-Variablen, also probiere eine Abfrage zuerst mit einem festen Wert und ersetze ihn durch die
+Abfrage, und Kalzit füllt den Zeitraum ein. Prometheus, Loki und die Trace-Quellen sind die
+Ausnahmen: Sie fragen immer den gewählten Zeitraum ab, die Suchquellen, solange **Nach dem
+Zeitraum filtern** an ist. Makros wie `$__interval` liefern ein Gruppierungsintervall, das zum
+Zeitraum und zur Breite des Panels passt. **Dashboard-Variablen** werden `$name` (oder `${name}`)
+geschrieben und auf einem Dashboard gefüllt; Explore hat keine Variablen (nur der Muster-Baukasten
+nimmt einen Probewert je Variable), also probiere eine Abfrage zuerst mit einem festen Wert und ersetze ihn durch die
 Variable, sobald die Abfrage in einem Panel steht. Ein Wert ändert nie den Aufbau einer Abfrage:
 SQL, Cypher und MongoDB erhalten Werte als gebundene Parameter, und PromQL, LogQL, InfluxQL und
 Lucene bekommen sie in den Text geschrieben, wobei jedes Anführungszeichen und Sonderzeichen
@@ -735,9 +737,9 @@ Neo4j, Memgraph und TigerGraph nehmen statt Abfragetext auch ein **Muster**: die
 suchst (mit Labels und Bedingungen auf ihre Eigenschaften), die Kanten dazwischen (Typen,
 Richtung, wie viele Schritte, optionale Teile) und wie viele Treffer kommen sollen. Kalzit schreibt
 das Cypher oder GSQL dazu und zeigt es immer beim Ergebnis; die Datenbank führt genau diesen Text
-aus, nur lesend wie jede Abfrage. Der Muster-Baukasten in Explore folgt in einer späteren Version;
-bis dahin schreibst du Muster als JSON in der API und in Provisioning-Dateien
-(docs/api/datasources.md, „Graph patterns“).
+aus, nur lesend wie jede Abfrage. In Explore zeichnest du ein Muster im Muster-Baukasten
+([Graph-Muster](graph-patterns.md)); die API und Provisioning-Dateien nehmen dasselbe Muster als
+JSON (docs/api/datasources.md, „Graph patterns“).
 
 ```json
 {
@@ -758,15 +760,15 @@ eine `in`-Bedingung und füge die Werte in einen Listen-Parameter ein: einen pro
 getrennt durch Kommas, Semikolons oder Tabs (Ids auch durch Leerzeichen). Doppelte und leere
 Einträge werden entfernt und genannt, und nach dem Lauf sagt Kalzit, wie viele der Werte es
 gefunden hat („9 von 12 gefunden“). Eine Liste fasst bis zu 10.000 Werte; ein Admin stellt das in
-Einstellungen › Datenquellen ein, neben dem längsten Pfad, den ein Muster verlangen darf
+**Einstellungen** > **Datenquellen und Ziele** ein, neben dem längsten Pfad, den ein Muster verlangen darf
 (6 Schritte, solange nichts geändert ist).
 
 Ein Muster zeigt höchstens 500 Treffer, solange du nichts änderst, und nie mehr, als die
 Datenquelle an Zeilen erlaubt. Ist die Grenze erreicht, sagt Kalzit das, ohne zu zählen; die
 Treffer zählen ist eine zweite Abfrage, die du selbst startest.
 
-**Suchvorlagen:** Speichere eine Analyse, deren Abfrage Parameter hat, etwa „Kunden von $firma“.
-Alle, die die Analyse lesen dürfen, auch Betrachter, können sie mit ihrem eigenen Wert für
+**Suchvorlagen:** Speichere eine Auswertung, deren Abfrage Parameter hat, etwa „Kunden von
+$firma“. Alle, die die Auswertung lesen dürfen, auch Betrachter, können sie mit ihrem eigenen Wert für
 `firma` ausführen; sie führen nur die gespeicherte Abfrage aus, nie eine eigene. Eine Eingabe kann
 auch eine Auswahl aus den Werten einer Eigenschaft anbieten (höchstens 200, mit Suche).
 

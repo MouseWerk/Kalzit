@@ -1851,7 +1851,7 @@ refuses falls back to the query as written.
 ### TigerGraph: algorithm steps in the database
 
 Algorithm steps run in Kalzit's own read-only variants of TigerGraph's library queries
-(`server/src/datasources/tigergraph/algorithms.gsql`, version 1): `kalzit_pagerank` (PageRank),
+(`server/src/datasources/tigergraph/algorithms.gsql`, version 2): `kalzit_pagerank` (PageRank),
 `kalzit_wcc` (weakly connected components), `kalzit_kcore` (core numbers), `kalzit_triangles`
 (triangles and local clustering) and `kalzit_reachable` (reachable within `maxHops`). They take
 the result's vertices as a set and the edge types the step reads, compute on the edges of those

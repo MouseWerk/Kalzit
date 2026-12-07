@@ -64,7 +64,8 @@ The menu also sets the **step**: automatic (12 to 60 bars), day, week, month, qu
   The list next to the bar counts them, and the table view
   adds a column "A → B". **Only changes** leaves out what is the same at both dates. The
   difference takes every time set up for the view, each for its own label or edge type; a time
-  marked **time of change** only says that something changed.
+  marked **time of change** only says that something changed. In an exploration,
+  **Snapshot as A…** compares a kept snapshot (A) with the graph now (B).
 
 The range is a filter: it shows as a time filter in the filter bar too ("one filter, two views"),
 and dim or hide of the filter bar applies to it.
@@ -115,5 +116,5 @@ May 2026. 5 of 15 edges in the range."; a playback says where it stands at most 
 ## Limits
 
 The histogram draws at most 400 bars and a playback step lasts at least 250 milliseconds. The
-server admin can change both in **Administration > Settings > Graph**; an organization can only
-make them stricter in its own settings.
+server admin can change both in **Settings > Graph**; an organization can only make them
+stricter in **Settings > Graph of the organization**.
