@@ -807,8 +807,7 @@
 
     /* The device's safe area on the left (a phone held sideways) stays clear of the rows. */
     .shell__top {
-      padding: var(--space-2) var(--space-2) 0
-        calc(var(--space-2) + env(safe-area-inset-left, 0px));
+      padding: var(--space-2) var(--space-2) 0 calc(var(--space-2) + env(safe-area-inset-left, 0px));
     }
 
     .shell__nav {
