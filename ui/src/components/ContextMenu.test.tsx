@@ -1,9 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ContextMenu,
   LONG_PRESS_MS,
+  type MenuOpening,
   menuInGroups,
   useContextMenu,
   useContextTrigger,
@@ -180,6 +182,14 @@ describe("a context menu", () => {
     thing().addEventListener("click", tap);
     fireEvent.click(text);
     expect(tap).not.toHaveBeenCalled();
+
+    // Only the browser's own menu event after the press is swallowed, never a mouse's right click.
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(menuOf()).toBeNull();
+    const right = createEvent.contextMenu(text, { clientX: 30, clientY: 30 });
+    Object.defineProperty(right, "pointerType", { value: "mouse" });
+    fireEvent(text, right);
+    expect(menuOf()?.getAttribute("data-via")).toBe("pointer");
   });
 
   it("does not open when the finger moves more than 8 px, lifts early or a second finger comes", () => {
@@ -241,7 +251,92 @@ describe("a trigger that declines", () => {
   it("leaves the browser's menu where it has none", () => {
     render(<Rows />);
     expect(fireEvent.contextMenu(screen.getByText("Name"))).toBe(true);
-    expect(fireEvent.contextMenu(screen.getByText("Anna"))).toBe(false);
+    expect(fireEvent.contextMenu(screen.getByRole("cell", { name: "Anna" }))).toBe(false);
+  });
+});
+
+/** A panel with a table whose rows have menus of their own; its header has none. */
+function Nested() {
+  const panel = useContextMenu({ title: "Orders", detail: "Panel · Stat", entries: ENTRIES });
+  const [row, setRow] = useState<MenuOpening | null>(null);
+  const rows = useContextTrigger((opening) => {
+    if (opening.target.closest("tbody tr") === null) return false;
+    setRow(opening);
+    return true;
+  });
+  return (
+    <>
+      <article aria-label="Orders" tabIndex={-1} {...panel.trigger}>
+        <table {...rows}>
+          <thead>
+            <tr>
+              <th>Name</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Anna</td>
+            </tr>
+          </tbody>
+        </table>
+      </article>
+      <ContextMenu {...panel.props} />
+      <ContextMenu
+        opening={row}
+        title="Anna"
+        entries={[{ key: "open", label: "Open", onSelect: vi.fn() }]}
+        onClose={() => setRow(null)}
+      />
+    </>
+  );
+}
+
+describe("nested triggers", () => {
+  const press = (element: HTMLElement, id = 1) =>
+    fireEvent.pointerDown(element, {
+      pointerType: "touch",
+      pointerId: id,
+      isPrimary: true,
+      clientX: 10,
+      clientY: 10,
+    });
+
+  it("open one menu for one long press: the inner one, or the outer one where the inner has none", () => {
+    vi.useFakeTimers();
+    render(<Nested />);
+    press(screen.getByRole("cell", { name: "Anna" }));
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    expect(screen.getAllByRole("menu").map((menu) => menu.getAttribute("aria-label"))).toEqual([
+      "Anna",
+    ]);
+    fireEvent.pointerUp(screen.getByRole("cell", { name: "Anna" }), {
+      pointerType: "touch",
+      pointerId: 1,
+    });
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(screen.queryAllByRole("menu")).toHaveLength(0);
+
+    press(screen.getByText("Name"), 2);
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    expect(screen.getAllByRole("menu").map((menu) => menu.getAttribute("aria-label"))).toEqual([
+      "Orders, Panel · Stat",
+    ]);
+  });
+
+  it("forget a finger whose lift they never saw", () => {
+    vi.useFakeTimers();
+    render(<Nested />);
+    // The first finger lifts outside (no pointerup here); the next first finger still presses.
+    press(screen.getByRole("cell", { name: "Anna" }), 1);
+    fireEvent.pointerMove(screen.getByRole("cell", { name: "Anna" }), {
+      pointerType: "touch",
+      pointerId: 1,
+      clientX: 60,
+      clientY: 60,
+    });
+    press(screen.getByRole("cell", { name: "Anna" }), 2);
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    expect(screen.getByRole("menu", { name: "Anna" })).toBeTruthy();
   });
 });
 

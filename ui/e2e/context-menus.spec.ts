@@ -373,6 +373,14 @@ test.describe("a graph node's context menu", () => {
     await expect(menu).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
+    // A long press on the row: its node's menu only, not the panel's as well.
+    const place = await cell.boundingBox();
+    await longPress(page, (place?.x ?? 0) + 8, (place?.y ?? 0) + 8);
+    await expect(menu).toBeVisible();
+    await expect(menu).toHaveAttribute("data-via", "touch");
+    await expect(page.getByRole("menu")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
     // The header of the table is no entry: no node's menu there, the panel's own instead.
     await nodes.getByRole("columnheader", { name: t("graph.table.name") }).click({
       button: "right",

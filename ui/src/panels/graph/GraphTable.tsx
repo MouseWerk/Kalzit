@@ -3,7 +3,7 @@ import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
 import { useContextTrigger } from "../../components/ContextMenu";
 import { Input } from "../../components/Field";
-import type { MenuVia } from "../../components/menuPlacement";
+import type { MenuVia } from "../../components/pointPlacement";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { shortcutProps } from "../../shortcuts/registry";
 import type { HiddenEntry } from "./canvas/CanvasParts";

@@ -17,7 +17,7 @@ import {
   LONG_PRESS_SLOP_PX,
   LONG_PRESS_SWALLOW_MS,
 } from "../../components/ContextMenu";
-import type { MenuVia } from "../../components/menuPlacement";
+import type { MenuVia } from "../../components/pointPlacement";
 import { IMAGE_REDRAW } from "../image";
 import { labelWidth } from "../measure";
 import { applyPositionsTo } from "./applyPositions";

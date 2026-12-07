@@ -18,7 +18,7 @@ import type { GraphSet } from "../../api/generated/shapes";
 import { Button } from "../../components/Button";
 import { ContextMenu, type MenuOpening } from "../../components/ContextMenu";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
-import type { MenuVia } from "../../components/menuPlacement";
+import type { MenuVia } from "../../components/pointPlacement";
 import { SEQUENCE_MS } from "../../features/dashboards/timeShortcuts";
 import { noticeText } from "../../features/datasources/reasons";
 import type { ExplorationShareDialogProps } from "../../features/sharing/ExplorationShareDialog";

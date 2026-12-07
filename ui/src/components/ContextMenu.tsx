@@ -14,7 +14,7 @@ import { useEscapeLayer } from "../lib/layers";
 import { menuItems, moveInMenu } from "../shell/useMenuButton";
 import { matchesShortcut } from "../shortcuts/registry";
 import { Menu, MenuEntries, type MenuEntry } from "./Menu";
-import { type MenuVia, placeAtPoint } from "./menuPlacement";
+import { type MenuVia, placeAtPoint } from "./pointPlacement";
 import "./contextMenu.css";
 
 /**
@@ -136,6 +136,13 @@ export interface ContextTriggerProps {
   onClickCapture?: (event: MouseEvent<HTMLElement>) => void;
 }
 
+/**
+ * A long press shared by nested triggers (a row in a panel): the innermost starts the one timer,
+ * the outer ones only queue behind it. When it fires they are asked in turn, inside out, until one
+ * opens its menu; so one press opens one menu, and the outer one only where the inner has none.
+ */
+const pressChains = new WeakMap<Event, Array<() => boolean>>();
+
 /** Whether an event comes from inside the element in the page, not from a portal in its tree. */
 function inside(owner: Element, target: EventTarget | null): target is Element {
   return target instanceof Element && owner.contains(target);
@@ -151,7 +158,12 @@ export function useContextTrigger(
   onOpen: (opening: MenuOpening) => boolean,
   { enabled = true, always = false }: ContextTriggerOptions = {},
 ): ContextTriggerProps {
-  const open = useEffectEvent(onOpen);
+  // The latest `onOpen`, for handlers and the long press's timer.
+  const openRef = useRef(onOpen);
+  useLayoutEffect(() => {
+    openRef.current = onOpen;
+  });
+  const open = (opening: MenuOpening) => openRef.current(opening);
   const press = useRef<{
     id: number;
     x: number;
@@ -189,7 +201,9 @@ export function useContextTrigger(
       if (!inside(owner, event.target) || event.defaultPrevented) {
         return;
       }
-      if (performance.now() < swallowUntil.current) {
+      const pointerType = (event.nativeEvent as { pointerType?: string }).pointerType;
+      // The browser's own menu event after a long press or the menu key (never a mouse's).
+      if (pointerType !== "mouse" && performance.now() < swallowUntil.current) {
         event.preventDefault();
         return;
       }
@@ -198,7 +212,6 @@ export function useContextTrigger(
         return;
       }
       cancel();
-      const pointerType = (event.nativeEvent as { pointerType?: string }).pointerType;
       // A menu event without a pointer comes from the keyboard: open at the focused element.
       const fromKeys = pointerType === "";
       const opened = open({
@@ -236,6 +249,11 @@ export function useContextTrigger(
       if (event.pointerType !== "touch") {
         return;
       }
+      // A first finger starts afresh: ids of fingers lifted elsewhere (or on an element that went
+      // away) are gone.
+      if (event.isPrimary) {
+        fingers.current.clear();
+      }
       fingers.current.add(event.pointerId);
       cancel();
       // Two fingers zoom or scroll; never a menu.
@@ -248,15 +266,28 @@ export function useContextTrigger(
       if (!always && browserMenuWanted(target, owner, null)) {
         return;
       }
+      const ask = () => {
+        if (!open({ at, via: "touch", target, owner })) {
+          return false;
+        }
+        swallowUntil.current = performance.now() + LONG_PRESS_SWALLOW_MS;
+        swallowClick.current = true;
+        return true;
+      };
+      // An inner trigger already holds this press: this one only queues behind it.
+      const chain = pressChains.get(event.nativeEvent);
+      if (chain !== undefined) {
+        chain.push(ask);
+        return;
+      }
+      const asks = [ask];
+      pressChains.set(event.nativeEvent, asks);
       press.current = {
         id: event.pointerId,
         ...at,
         timer: setTimeout(() => {
           press.current = null;
-          if (open({ at, via: "touch", target, owner })) {
-            swallowUntil.current = performance.now() + LONG_PRESS_SWALLOW_MS;
-            swallowClick.current = true;
-          }
+          asks.some((each) => each());
         }, LONG_PRESS_MS),
       };
     },
