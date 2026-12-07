@@ -562,9 +562,9 @@ The team context is a view, not a right. Lists take it as `?team=<teamId>`: `GET
 top-level folders a team owns), unless a grant to the team, to the caller in person or to one of
 their roles reaches it (on the space, a folder in it, or the dashboard). For callers who may pick
 every team (org admins and owners, server admins) the team context leaves nothing out (owner
-decision, 0.8.6): they keep seeing every restricted folder and every team's space, and the
-chosen team only orders the folder tree (its spaces first) and sets `defaultFolderId`. The team
-is checked against the caller's choices on every call (`422 validation` `team`).
+decision, 0.8.6): they keep seeing every restricted folder and every team's space. The lists
+answer as without a team context; the chosen team only sets `defaultFolderId`, and the UI puts
+its spaces first in the folder tree. The team is checked against the caller's choices on every call (`422 validation` `team`).
 
 ## Roles
 

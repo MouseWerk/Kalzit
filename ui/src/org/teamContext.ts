@@ -9,7 +9,7 @@ import { useCurrentOrg, useOrgPermissions } from "./useOrg";
  * Dashboards page and the start page lists and names where new dashboards go. A view only: the
  * server decides access on every request. Without a stored choice, members work in their first
  * team; whoever may pick every team (org admins and owners, the server owner) sees all areas, and
- * for them a chosen team only orders the lists: the server leaves nothing out.
+ * for them the server leaves nothing out: a chosen team only comes first in the folder tree.
  */
 
 export interface TeamSpaceRef {
@@ -97,7 +97,7 @@ export interface TeamContextState {
   scope: string | undefined;
   /**
    * The active team leaves other teams' spaces out of the lists: for members, never for those
-   * who may pick every team (`folders:permissions`), whose lists the team only orders.
+   * who may pick every team (`folders:permissions`), whose folder tree only shows it first.
    */
   narrows: boolean;
   settled: boolean;

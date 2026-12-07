@@ -1202,7 +1202,7 @@ async fn admins_who_join_a_team_still_see_all_areas(t: TestApp) {
     assert_eq!(t.get(&format!("~/stars?{scoped}"), &t.owner).await.titles().len(), 2);
     // A server admin who is no member of the organization reaches it with a confirmed second
     // factor: all areas by default, and nothing hidden in a team they pick.
-    let (sven_id, sven) = t.server_admin("Sven", None).await;
+    let (_, sven) = t.server_admin("Sven", None).await;
     let ctx = t.get("~/team-context", &sven).await;
     assert_eq!(ctx.body["teamId"], Value::Null, "{}", ctx.body);
     assert_eq!(ctx.body["teams"].as_array().unwrap().len(), 2, "{}", ctx.body);
@@ -1211,7 +1211,6 @@ async fn admins_who_join_a_team_still_see_all_areas(t: TestApp) {
     assert_eq!(r.body["teamId"], s.a.as_str(), "{}", r.body);
     assert_eq!(t.get(&format!("~/folders?{scoped}"), &sven).await.folder_names(), ["Betrieb", "Tresor", "Vertrieb"]);
     assert_eq!(t.get(&format!("~/dashboards?{scoped}"), &sven).await.titles(), ["Angebote", "Geheim", "Netzlast"]);
-    let _ = sven_id;
     // A server admin who is an editor member of team A: as long as the session proved no second
     // factor, the editor membership holds and the team narrows like any member's.
     let (edda_id, edda) = t.server_admin("Edda", Some("editor")).await;

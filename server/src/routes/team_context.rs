@@ -66,8 +66,9 @@ pub async fn scope(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, team: Option<&s
 /// Refuses a team context that is not one the caller may pick, and answers the team to leave
 /// other teams' spaces out by, for lists that apply the scope in SQL (`folders::scope_cte`).
 /// Callers who may pick every team (org admins and owners, the server owner) get `None`: a team
-/// context never hides anything from them (owner decision, 0.8.6); the team they work in only
-/// orders the lists and names where new dashboards go.
+/// context never hides anything from them (owner decision, 0.8.6), and the server answers their
+/// lists as without one. The team they work in still sets `defaultFolderId` here, and the UI puts
+/// its spaces first in the folder tree.
 pub async fn check_team<'a>(
     conn: &mut sqlx::AnyConnection,
     ctx: &OrgCtx,
