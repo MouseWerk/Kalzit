@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { listCssFiles, parseCss } from "../test/cssParse";
 import baseline from "./kitBaseline.json";
+import { handlesContextMenu, ownContextMenus } from "./kitContextScan";
 import { KIT_MODULES, rawKitUses, scanRawKitUses } from "./kitScan";
 
 /**
@@ -28,6 +29,7 @@ const KIT_SHEETS = [
   "components/button.css",
   "components/field.css",
   "components/menu.css",
+  "components/contextMenu.css",
   "components/list.css",
   "components/card.css",
   "components/badge.css",
@@ -371,5 +373,22 @@ describe("raw kit classes", () => {
     for (const module of KIT_MODULES) {
       expect(counts[module], module).toBeUndefined();
     }
+  });
+});
+
+describe("context menus", () => {
+  it("tells a right click handled by hand from prose", () => {
+    expect(handlesContextMenu("<div onContextMenu={(event) => event.preventDefault()} />")).toBe(
+      true,
+    );
+    expect(handlesContextMenu('host.addEventListener("contextmenu", open);')).toBe(true);
+    expect(handlesContextMenu("// A right click (contextmenu) opens the browser's menu")).toBe(
+      false,
+    );
+    expect(handlesContextMenu("{...menu.trigger}")).toBe(false);
+  });
+
+  it("leaves every right click to the kit's ContextMenu: no module opens a menu of its own", () => {
+    expect(ownContextMenus(SRC)).toEqual([]);
   });
 });

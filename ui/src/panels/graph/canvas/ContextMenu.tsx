@@ -1,13 +1,13 @@
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef } from "react";
-import { createPortal } from "react-dom";
-import { Icon, type IconName } from "../../../components/Icon";
-import { Menu, MenuHeading } from "../../../components/Menu";
-import { useEscapeLayer } from "../../../lib/layers";
-import { Keys } from "../../../shortcuts/Keys";
-import { type ShortcutId, shortcutProps } from "../../../shortcuts/registry";
-import "../../../components/iconButton.css";
-import "../graph.css";
-import "./canvas.css";
+import type { MenuOpening } from "../../../components/ContextMenu";
+import type { IconName } from "../../../components/Icon";
+import type { MenuEntry } from "../../../components/Menu";
+import type { ShortcutId } from "../../../shortcuts/registry";
+
+/**
+ * The canvas's context menus (Graph 0.8.1 board, frame 3) are the kit's `ContextMenu` (board
+ * ContextMenus086, frame 5): its entries and their order stay as the canvas builds them here,
+ * and `kitEntries` hands them to the kit unchanged in words and keys.
+ */
 
 /** One entry of a canvas menu. */
 export type CanvasMenuEntry =
@@ -34,163 +34,49 @@ export type CanvasMenuEntry =
 export interface CanvasMenu {
   kind: "node" | "edge" | "selection" | "canvas";
   index: number;
-  at: { x: number; y: number };
+  opening: MenuOpening;
 }
 
-/** The gap kept between the menu and the window's edge, in px. */
-const EDGE_PX = 8;
-
-/** Where a menu of `size` opens for a click at `at`, kept inside a window of `view`. */
-export function menuPlace(
-  at: { x: number; y: number },
-  size: { width: number; height: number },
-  view: { width: number; height: number },
-): { left: number; top: number } {
-  const left = at.x + size.width + EDGE_PX <= view.width ? at.x : at.x - size.width;
-  const top = at.y + size.height + EDGE_PX <= view.height ? at.y : at.y - size.height;
-  return {
-    left: Math.max(EDGE_PX, Math.min(left, view.width - size.width - EDGE_PX)),
-    top: Math.max(EDGE_PX, Math.min(top, view.height - size.height - EDGE_PX)),
-  };
-}
-
-/**
- * A context menu of the canvas (Graph 0.8.1 board, frame 3): for a node, an edge, the selection
- * or the empty canvas. It opens at the pointer (or at the focused element for Shift+F10 and the
- * menu key), drawn in the window so the panel never clips it. The first entry has the focus;
- * arrow keys, Home and End move, Escape, Tab and a click elsewhere close. An entry that cannot
- * act right now stays, greyed, with the reason as its title.
- */
-export function ContextMenu({
-  title,
-  at,
-  entries,
-  onClose,
-  host,
-}: {
-  /** What the menu is for: "Anna Weber · Customer". Its accessible name and first line. */
+/** A canvas menu's title, detail and entries as the kit's context menu takes them. */
+export function canvasMenuProps(menu: {
   title: string;
-  /** Where it opens, in CSS px from the viewport's top left. */
-  at: { x: number; y: number };
+  detail?: string;
   entries: readonly CanvasMenuEntry[];
-  /** `refocus`: whether the focus goes back to the canvas (not after a click elsewhere). */
-  onClose: (refocus: boolean) => void;
-  /** Where the menu is drawn: the page's main landmark, else the body. */
-  host: Element | null;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEscapeLayer(true, () => onClose(true));
+}): { title: string; detail?: string; entries: MenuEntry[] } {
+  const entries = kitEntries(menu.entries);
+  return menu.detail === undefined
+    ? { title: menu.title, entries }
+    : { title: menu.title, detail: menu.detail, entries };
+}
 
-  useLayoutEffect(() => {
-    const menu = ref.current;
-    if (menu === null) return;
-    const { width, height } = menu.getBoundingClientRect();
-    const view = {
-      width: document.documentElement.clientWidth || window.innerWidth,
-      height: document.documentElement.clientHeight || window.innerHeight,
+/** The canvas's entries as the kit's: a switch is a check box item, a group a heading. */
+export function kitEntries(entries: readonly CanvasMenuEntry[]): MenuEntry[] {
+  return entries.map((entry): MenuEntry => {
+    if (entry.kind === "separator") {
+      return entry;
+    }
+    if (entry.kind === "group") {
+      return { kind: "heading", key: entry.key, label: entry.label };
+    }
+    if (entry.checked !== undefined) {
+      return {
+        kind: "checkbox",
+        key: entry.key,
+        label: entry.label,
+        checked: entry.checked,
+        shortcut: entry.shortcut,
+        reason: entry.unavailable,
+        onSelect: entry.onSelect,
+      };
+    }
+    return {
+      key: entry.key,
+      label: entry.label,
+      icon: entry.icon,
+      shortcut: entry.shortcut,
+      reason: entry.unavailable,
+      note: entry.note,
+      onSelect: entry.onSelect,
     };
-    const place = menuPlace(at, { width, height }, view);
-    // Through the CSSOM: the content security policy refuses style attributes, not script.
-    menu.style.setProperty("--menu-left", `${place.left}px`);
-    menu.style.setProperty("--menu-top", `${place.top}px`);
-    menu.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
-  }, [at]);
-
-  useEffect(() => {
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && ref.current?.contains(event.target) !== true) {
-        onClose(false);
-      }
-    };
-    const away = () => onClose(false);
-    document.addEventListener("pointerdown", outside);
-    window.addEventListener("resize", away);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      window.removeEventListener("resize", away);
-    };
-  }, [onClose]);
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const items = Array.from(
-      ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [],
-    );
-    const index = items.indexOf(document.activeElement as HTMLElement);
-    let next: HTMLElement | undefined;
-    if (event.key === "ArrowDown") next = items[(index + 1) % items.length];
-    else if (event.key === "ArrowUp") next = items[(index - 1 + items.length) % items.length];
-    else if (event.key === "Home") next = items[0];
-    else if (event.key === "End") next = items.at(-1);
-    else if (event.key === "Tab") {
-      event.preventDefault();
-      onClose(true);
-      return;
-    } else return;
-    event.preventDefault();
-    // The canvas under the menu does not take its keys.
-    event.stopPropagation();
-    next?.focus();
-  }
-
-  return createPortal(
-    <Menu
-      ref={ref}
-      label={title}
-      className="toolbar-menu__list graph-menu"
-      onKeyDown={onKeyDown}
-      onContextMenu={(event) => event.preventDefault()}
-    >
-      <MenuHeading>{title}</MenuHeading>
-      {entries.map((entry) => {
-        if (entry.kind === "separator") {
-          return <hr key={entry.key} className="toolbar-menu__separator" />;
-        }
-        if (entry.kind === "group") {
-          return (
-            <div key={entry.key} className="menu__label graph-menu__group" role="presentation">
-              {entry.label}
-            </div>
-          );
-        }
-        const off = entry.unavailable !== undefined;
-        return (
-          <button
-            key={entry.key}
-            type="button"
-            // A switch is a check box item with its state; any other entry a plain item.
-            {...(entry.checked === undefined
-              ? { role: "menuitem" }
-              : { role: "menuitemcheckbox", "aria-checked": entry.checked })}
-            className="menu__item"
-            // aria-disabled, not disabled: the entry stays in the arrow-key order, so its name
-            // and why it is unavailable are still announced.
-            aria-disabled={off ? true : undefined}
-            title={entry.unavailable}
-            {...(entry.shortcut === undefined ? {} : shortcutProps(entry.shortcut))}
-            onClick={() => {
-              if (off) return;
-              onClose(true);
-              entry.onSelect();
-            }}
-          >
-            {entry.checked === true ? (
-              <Icon name="check" />
-            ) : entry.icon === undefined ? (
-              <span className="toolbar-menu__check" aria-hidden="true" />
-            ) : (
-              <Icon name={entry.icon} />
-            )}
-            <span className="toolbar-menu__label">{entry.label}</span>
-            {entry.note === undefined ? null : (
-              <span className="graph-menu__note">{entry.note}</span>
-            )}
-            {entry.shortcut === undefined ? null : (
-              <Keys id={entry.shortcut} className="toolbar-menu__key" />
-            )}
-          </button>
-        );
-      })}
-    </Menu>,
-    host ?? document.body,
-  );
+  });
 }

@@ -35,7 +35,6 @@ export const GRAPH_WORDS: GraphWords = {
         : [],
       to: variant.table === true ? "frame" : "graph",
       graphGroup: variant.group,
-      isNew: true,
       where:
         library === undefined
           ? t("graphSteps.where.serverAlgo")

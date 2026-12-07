@@ -143,19 +143,6 @@ const CATALOG_ORDER: readonly (readonly [string, CatalogGroup])[] = [
   ["compare", "calculate"],
 ];
 
-/** Steps marked "new" in the catalog. */
-const NEW_STEPS: readonly string[] = [
-  "organize",
-  "filterFields",
-  "convert",
-  "filterRows",
-  "sort",
-  "limit",
-  "stack",
-  "seriesToRows",
-  "reduceSeries",
-];
-
 /**
  * Words that find a step besides its name and description, the same in both languages: the
  * common terms of the trade (decision 7: invisible, the names in the product stay Kalzit's).
@@ -600,7 +587,6 @@ export function StepsEditor({
       from,
       to: traceOut ?? (GRAPH_TO_GRAPH.includes(type) ? "graph" : "frame"),
       ...(group === undefined ? {} : { group }),
-      ...(NEW_STEPS.includes(type) ? { isNew: true } : {}),
       where: from === "frame" ? t("analysis.where.browser") : t("analysis.where.server"),
       ...(needsTwo
         ? { unavailable: t("analysis.catalog.needsTwo") }

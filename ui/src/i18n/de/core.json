@@ -108,5 +108,8 @@
   "notFound.text": "Diese Adresse gibt es nicht. Vielleicht wurde sie verschoben oder falsch eingegeben.",
   "notFound.home": "Zu Start",
   "home.title": "Start",
-  "home.welcome": "Willkommen, {name}"
+  "home.welcome": "Willkommen, {name}",
+  "contextMenu.label": "{name}, {kind}",
+  "contextMenu.kind.node": "Knoten · {labels}",
+  "contextMenu.kind.panel": "Panel · {type}"
 }
