@@ -11,6 +11,8 @@ import {
   GRAPH_GROUPS,
   GRAPH_VARIANTS,
   graphWords,
+  LIBRARY_NAMES,
+  libraryOf,
   newAlgoStep,
   plannedPlace,
   variantOf,
@@ -83,6 +85,22 @@ describe("the catalog's graph steps", () => {
     expect(plannedPlace(pageRank, "postgres")).toBeUndefined();
   });
 
+  it("says which steps TigerGraph computes with Kalzit's installed queries", () => {
+    // The five of server/src/analysis/algo/library.rs (`tigergraph`); every other one on the server.
+    const inTigerGraph = GRAPH_VARIANTS.filter(
+      (v) => plannedPlace(v, "tigergraph") === "tigergraph",
+    ).map((v) => v.key);
+    expect(inTigerGraph).toEqual([
+      "centrality.pageRank",
+      "communities.weaklyConnected",
+      "kCore",
+      "triangles",
+      "reachable",
+    ]);
+    expect(libraryOf("tigergraph")).toBe("tigergraph");
+    expect(LIBRARY_NAMES.tigergraph.engine).toBe("TigerGraph");
+  });
+
   it("fills new steps in so they compute at once, paths between the first two nodes", () => {
     const at = (key: string) => GRAPH_VARIANTS.find((v) => v.key === key);
     const path = newAlgoStep(at("paths.weighted") as never, "A", GRAPH);
@@ -147,7 +165,15 @@ describe("the words of an algorithm step", () => {
   });
 });
 
-function Harness({ initial, run }: { initial: Step[]; run?: StepsRun }) {
+function Harness({
+  initial,
+  run,
+  kind = "neo4j",
+}: {
+  initial: Step[];
+  run?: StepsRun;
+  kind?: string;
+}) {
   const [steps, setSteps] = useState(initial);
   const [rules, setRules] = useState<string[]>([]);
   return (
@@ -158,7 +184,7 @@ function Harness({ initial, run }: { initial: Step[]; run?: StepsRun }) {
         refIds={["A"]}
         inputs={INPUTS}
         run={run}
-        kindOf={() => "neo4j"}
+        kindOf={() => kind}
         onUseResult={(use, property) => setRules([...rules, `${use}:${property}`])}
       />
       <output data-testid="steps">{JSON.stringify(steps)}</output>
@@ -189,6 +215,20 @@ describe("algorithm steps in the steps editor", () => {
     expect(within(card).getByText("Computing…")).toBeTruthy();
     await pickOption(user, within(card).getByLabelText("Place"), "Always on the server");
     expect(stored()[0]).toMatchObject({ place: "server" });
+  });
+
+  it("places TigerGraph's steps in its installed queries, the others on the server", async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={[]} kind="tigergraph" />);
+    const dialog = await openCatalog(user);
+    expect(within(catalogOption(dialog, "PageRank")).getByText("TigerGraph")).toBeTruthy();
+    expect(
+      within(catalogOption(dialog, "Betweenness")).getByText("Runs on the server"),
+    ).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await addStep(user, "PageRank");
+    const card = screen.getByRole("listitem", { name: "Step 1" });
+    expect(within(card).getByText("Runs in TigerGraph (kalzit_*)")).toBeTruthy();
   });
 
   it("finds steps by the question they answer", async () => {
