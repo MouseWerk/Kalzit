@@ -57,7 +57,7 @@ changes to the specs. A probe in every document (an init script) records:
 | `focus-lost`        | Focus that left a dialog, menu or popup (or went with it) and is on `<body>` 100 ms later; a click outside on something that takes no focus does not count                                                              |
 | `scroll-jump`       | A scroll of 200 px or more with no input and no route change in the second before and no input in the 500 ms after (Playwright scrolls an element into view, then clicks)                                               |
 | `error-toast`       | An error toast                                                                                                                                                                                                          |
-| `duplicate-request` | The same POST, PUT, PATCH or DELETE (address and body) twice within one page's document within one second; POSTs to the read-only routes named in `READ_ONLY_POST_ROUTES` are left out                                  |
+| `duplicate-request` | The same POST, PUT, PATCH or DELETE (address and body) twice within one page's document within one second (a document starts with a navigation request of the main frame; a route change inside the app stays in it); POSTs to the read-only routes in `READ_ONLY_POST_ROUTES` are left out |
 
 The thresholds are fixed (`THRESHOLDS`), far from what a healthy page does, so a busy machine does
 not change the verdict. Records go to the runner as they happen and are read once more from the
@@ -73,9 +73,9 @@ test("a conflict shows an error", async ({ page, glitches }) => {
 });
 ```
 
-The reason is required, and a pattern that matches the empty text is refused (it would allow every
-finding of the category). A declaration that matches nothing shows in the report, so it goes once
-its glitch is gone.
+The reason is required, and a pattern that matches any finding is refused (the empty text, `/./`,
+`/\S/`, the category name: it would allow every finding of the category). A declaration that
+matches nothing shows in the report, so it goes once its glitch is gone.
 
 Contexts a test opens with `browser.newContext()` are watched after `await glitches.watch(context)`;
 `pageAs` does that for its own.

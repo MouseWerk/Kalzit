@@ -163,6 +163,9 @@ describe("duplicate requests", () => {
     expect(isReadOnlyPost("http://x/api/orgs/o1/ai/provider-test")).toBe(false);
     expect(isReadOnlyPost("http://x/api/admin/backups/target/test")).toBe(false);
     expect(isReadOnlyPost("http://x/api/orgs/o1/query/saved")).toBe(false);
+    // Reads that the server serves only as GET are no exception for a POST.
+    expect(isReadOnlyPost("http://x/api/orgs/o1/explain")).toBe(false);
+    expect(isReadOnlyPost("http://x/api/orgs/o1/search")).toBe(false);
     const sent = duplicateRequests([
       request("POST", "http://x/api/orgs/o1/alerting/contact-points/c1/test", "{}", 0),
       request("POST", "http://x/api/orgs/o1/alerting/contact-points/c1/test", "{}", 5),
@@ -221,11 +224,31 @@ describe("allowances and gating", () => {
     expect(() =>
       checkAllowance({ category: "error-toast", pattern: /Conflict/, reason: "  " }),
     ).toThrow(/give a reason/);
-    for (const pattern of [/.*/, /(?:)/, /x?/, /^/]) {
+    for (const pattern of [
+      /.*/,
+      /(?:)/,
+      /x?/,
+      /^/,
+      /./,
+      /\S/,
+      /[\s\S]/,
+      /\w/,
+      / /,
+      /\//,
+      /^error-toast/,
+      /.+/s,
+    ]) {
       expect(() => checkAllowance({ category: "error-toast", pattern, reason: "r" })).toThrow(
-        /matches the empty text/,
+        /matches any finding/,
       );
     }
+    // The declarations the specs make name something in particular.
+    expect(() =>
+      checkAllowance({ category: "scroll-jump", pattern: /shell__main/, reason: "r" }),
+    ).not.toThrow();
+    expect(() =>
+      checkAllowance({ category: "error-toast", pattern: /not valid/, reason: "r" }),
+    ).not.toThrow();
   });
 
   it("fails only open findings of gating categories that are not known", () => {

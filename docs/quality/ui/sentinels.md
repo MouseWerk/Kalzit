@@ -36,7 +36,9 @@ jump, 1 error toast and 2 duplicate requests. The scroll jump (`shell.spec.ts` s
 itself) and the error toast (`updates.spec.ts` uploads a file that is no update) are what those
 tests provoke; both are declared with `glitches.allow` and are no findings. Duplicate
 `POST /api/dashboards/:id/views` across reloads were a fault of the sentinel (one counter for all
-pages) and are gone since requests are compared per page and document. The long frames are
+pages) and are gone since requests are compared per page and document. A document starts with a
+navigation request of the page's main frame; a route change inside the app sends none and stays
+in the same document, so a save sent twice around it is still a duplicate. The long frames are
 discussed under SEN-11.
 
 The keys of SEN-1 to SEN-10 are in `KNOWN_GLITCHES` (`ui/e2e/support/glitch-policy.ts`), so the

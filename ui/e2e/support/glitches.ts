@@ -65,8 +65,6 @@ export const READ_ONLY_POST_ROUTES = [
   "/api/orgs/*/dashboards/*/annotation-queries/*/query",
   "/api/orgs/*/analyses/*/query",
   "/api/public/dashboards/*/panels/*/query",
-  "/api/orgs/*/explain",
-  "/api/orgs/*/search",
   "/api/orgs/*/dashboards/validate",
   "/api/orgs/*/datasources/test",
   "/api/orgs/*/datasources/*/plan",
@@ -298,16 +296,27 @@ export function findGlitches(probes: readonly Probe[], requests: readonly Reques
 }
 
 /**
- * Checks a declaration before it is kept: it needs a reason, and a pattern that matches nothing
- * in particular (one that matches the empty text would set aside every finding of its category).
+ * A finding with nothing in it but its category and the shape every key has (a route, a subject, a
+ * detail). A declaration that matches it names nothing particular, so it would allow every finding
+ * of its category: `/./`, `/\S/`, `/[\s\S]/`, `/ /`, `/\//` or the category itself.
+ */
+function placeholderText(category: Category): string {
+  return `${category} /~ ~ ~`;
+}
+
+/**
+ * Checks a declaration before it is kept: it needs a reason, and a pattern that names something in
+ * particular (one that matches the empty text or a placeholder finding would set aside every
+ * finding of its category).
  */
 export function checkAllowance(allowance: Allowance): void {
   if (allowance.reason.trim() === "") {
     throw new Error(`glitches.allow(${allowance.category}, ${allowance.pattern}): give a reason`);
   }
-  if (new RegExp(allowance.pattern.source, allowance.pattern.flags.replace(/[gy]/g, "")).test("")) {
+  const pattern = new RegExp(allowance.pattern.source, allowance.pattern.flags.replace(/[gy]/g, ""));
+  if (pattern.test("") || pattern.test(placeholderText(allowance.category))) {
     throw new Error(
-      `glitches.allow(${allowance.category}, ${allowance.pattern}): the pattern matches the empty text, so it would allow every finding of the category`,
+      `glitches.allow(${allowance.category}, ${allowance.pattern}): the pattern matches any finding, so it would allow every finding of the category; name the route, element or text`,
     );
   }
 }

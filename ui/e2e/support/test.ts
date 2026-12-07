@@ -422,7 +422,7 @@ export interface Glitches {
   /**
    * Declares a finding this test causes on purpose, such as an error toast it provokes or a save
    * it sends twice to test a conflict. The pattern sees the finding's key and detail. A reason is
-   * required, a pattern that matches the empty text is refused, and a declaration that matches
+   * required, a pattern that matches any finding is refused, and a declaration that matches
    * nothing shows in the report.
    */
   allow(category: Category, pattern: RegExp, reason: string): void;
@@ -431,7 +431,7 @@ export interface Glitches {
 }
 
 /** Watches the contexts of one test for glitches (glitches.ts) and judges them at its end. */
-class Sentinel {
+export class Sentinel {
   constructor(private readonly on: boolean) {}
 
   private readonly probes = new Map<string, Probe>();
@@ -449,35 +449,29 @@ class Sentinel {
     await context.exposeBinding(GLITCH_BINDING, (_source, record: Probe) => this.keep(record));
     await context.addInitScript({ content: probeScript(GLITCH_BINDING) });
     // Requests count as one action's only within one document of one page: two pages, or a
-    // reload, may send the same request on their own.
-    const track = (page: Page) => {
-      this.documents.set(page, 0);
-      // A new document of the page itself: its main frame navigated (a frame inside it does not
-      // count, nor does a document that never reaches its content).
-      page.on("framenavigated", (frame) => {
-        if (frame === page.mainFrame()) {
-          this.documents.set(page, (this.documents.get(page) ?? 0) + 1);
-        }
-      });
-    };
-    for (const page of context.pages()) {
-      track(page);
-    }
-    context.on("page", track);
+    // reload, may send the same request on their own. A new document is a navigation request of
+    // the page's main frame; a route change inside the app (history API) sends none and stays in
+    // the same document, and so does a frame inside the page.
     context.on("request", (request) => {
       const method = request.method();
+      let page: Page | null = null;
+      try {
+        page = request.frame().page();
+      } catch {
+        // A service worker's request has no frame.
+      }
+      if (page !== null && request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+        this.documents.set(page, (this.documents.get(page) ?? 0) + 1);
+      }
       if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
         return;
       }
       let source = "worker";
-      try {
-        const page = request.frame().page();
+      if (page !== null) {
         if (!this.pageIds.has(page)) {
           this.pageIds.set(page, this.pageIds.size);
         }
         source = `page ${this.pageIds.get(page)}, document ${this.documents.get(page) ?? 0}`;
-      } catch {
-        // A service worker's request has no frame.
       }
       this.requests.push({
         method,
