@@ -295,5 +295,6 @@
   "shell.preferences.saved.showTips": "Tips setting saved.",
   "shell.preferences.saved.seenTips": "Every tip will show once more.",
   "shell.nav.reports": "Reports",
-  "shell.apps.title": "Apps"
+  "shell.apps.title": "Apps",
+  "shell.start.changeOf.datasource.ai_access_changed": "{actor} changed AI access of the data source “{target}”"
 }

@@ -42,20 +42,28 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-1 | major | Shell on phones | A | not fixed; target 0.8.6 |
 | UIP-2 | major | Datenquellen list, 1280 | E | not fixed; target 0.8.6 |
 | UIP-3 | major | Row menus on phones | K | fixed in #540 (aa19f3713); the 70 px squeeze itself did not reproduce on 176f0a75 |
-| UIP-4 | major | Mitglieder on phones | C (after #518) | not fixed; target 0.8.6 |
-| UIP-5 | minor | Start, Audit-Log | C | not fixed; target 0.8.6 |
-| UIP-6 | minor | Audit-Log | C | not fixed; target 0.8.6 |
-| UIP-7 | minor | Audit-Log filters | C | not fixed; target 0.8.6 |
+| UIP-4 | major | Mitglieder on phones | C (after #518) | fixed in #545 (713c4db8c, a54215839) |
+| UIP-5 | minor | Start, Audit-Log | C | fixed in #545 (713c4db8c); 15 more unnamed actions found and named |
+| UIP-6 | minor | Audit-Log | C | fixed in #545 (713c4db8c, a54215839) |
+| UIP-7 | minor | Audit-Log filters | C | fixed in #545 (713c4db8c); the token expiry date too |
 | UIP-8 | minor | Start figure tiles | K | fixed in #540 (aa19f3713) |
 | UIP-9 | - | Dashboard time range | - | dropped: placement as designed (#533) |
 | UIP-10 | minor | Nutzung chart | E | not fixed; target 0.8.6 |
 | UIP-11 | minor | Switches (light) | K | look and `Switch` fixed in #540 (aa19f3713); settings and plugins fixed in #543 (137b99304); share dialog open in D |
 | UIP-12 | polish | Share dialog | D | not fixed; target 0.8.6 |
+<<<<<<< 5be107b3437a7f3fc48742d50ee1eeda85c7356f
 | UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | component fixed in #540 (aa19f3713, f1fac0bd0); settings, plugins, sign-in and graph patterns fixed in #543 (137b99304); F fixed in #544 (5fc9974d4, 622295a3d); screens open in C, D, E |
 | UIP-14 | minor | Select carets | K | fixed in #540 (aa19f3713) |
 | UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | component fixed in #540 (aa19f3713); F fixed in #544 (622295a3d, 1d323f9ed); lists open in C, D |
 | UIP-16 | minor | Teams, Benutzer rows | C | not fixed; target 0.8.6 |
 | UIP-17 | polish | Row title links | C | not fixed; target 0.8.6 |
+=======
+| UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | component fixed in #540 (aa19f3713, f1fac0bd0); C (`admin.css`, `sso.css`) fixed in #545 (713c4db8c); F fixed in #544 (5fc9974d4, 622295a3d); screens open in B, D, E |
+| UIP-14 | minor | Select carets | K | fixed in #540 (aa19f3713) |
+| UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | component fixed in #540 (aa19f3713); Benutzer fixed in #545 (713c4db8c); F fixed in #544 (622295a3d, 1d323f9ed); lists open in D |
+| UIP-16 | minor | Teams, Benutzer rows | C | fixed in #545 (713c4db8c); Rollen too |
+| UIP-17 | polish | Row title links | C | fixed in #545 (713c4db8c) |
+>>>>>>> origin/ux/ui-pass-086-admin
 | UIP-18 | minor | Phone list toolbars | E | not fixed; target 0.8.6 |
 | UIP-19 | polish | Alerting | K (EmptyState), E | `EmptyState` action fixed in #540 (aa19f3713); F fixed in #544 (622295a3d); screens open in E |
 | UIP-20 | polish | Gespeicherte Auswertungen | F | fixed in #544 (622295a3d) |
@@ -77,7 +85,7 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-36 | minor | Explore (CSP) | F | fixed in #544 (2a3ee53ff); CodeMirror's style element, see the finding |
 | UIP-37 | polish | Dashboards list | D | not fixed; target 0.8.6 |
 | UIP-38 | polish | Tabs on phones | K | fixed in #540 (aa19f3713, f1fac0bd0, d9cfa5fbe) |
-| UIP-39 | polish | Rights list ("Warum?") | C | not fixed; target 0.8.6 |
+| UIP-39 | polish | Rights list ("Warum?") | C | fixed in #545 (713c4db8c) |
 
 ## Findings
 
@@ -540,6 +548,39 @@ Overlaps that remain, stated so builders expect them:
 
 Each batch adds a release note fragment under "## Fixed" and keeps the README screenshots
 current where a shown screen changes.
+
+Batch C landed in #545 (713c4db8c, a54215839, 0d4ad59aa, 2c0a3e68a), on top of #540:
+
+- UIP-4: below a 40rem list width each person is a stacked block (container query on the
+  card); the table roles stay spelled out (`STACK_ROLES`). The other admin tables with more
+  than three columns were checked at 360 by `e2e/layout.spec.ts` (service accounts, shares)
+  and needed nothing; Benutzer and a team's members are lists, not tables.
+- UIP-5: `ui/src/features/admin/auditTexts.test.ts` scans `server/src` for `action: "…"` and
+  fails for an action without `admin.auditAction.*` in both languages. It found 15 more
+  actions without a text besides `datasource.ai_access_changed` (password reset, recovery
+  code, backup target, mail server, map tiles, org purge, app roles, refused plugin package,
+  SCIM token creator, team space admin access, ACME, certificate request, confirmed address,
+  second factor set up). Start falls back to that text where it has no sentence of its own;
+  `shell.start.changeOf.datasource.ai_access_changed` is added. Actions built at run time
+  (`format!`) are outside the scan.
+- UIP-6: UI only. The server already sends `resourceName` (the current name, where the viewer
+  may see the resource, `server/src/routes/audit.rs`), so no server change was needed. Fields
+  that are ids, hashes or nested values go under "Details"; empty and null values are left out;
+  field names, built-in roles and changed-key lists are written in words.
+- UIP-7: `ui/src/features/admin/components/DateField.tsx`, a typed `yyyy-mm-dd` field with the
+  dashboard calendar (`features/dashboards/Calendar.tsx`); a day that does not exist
+  (2026-02-30) shows a field error and filters nothing. The person's own regional format is not
+  there yet (regional format PR), so the field takes ISO dates as the time range input does.
+- UIP-16: "Server-Admin" and "Gesperrt" moved into the row menu with a confirmation each
+  (making and removing a server admin is new; locking and giving up one's own role had one);
+  the row shows a "Server-Admin" badge. Rollen got the same "…" menu for Löschen….
+- Bundle budget: the first page load stays within its budget. The Audit-Log's texts (field
+  and resource names, the date field) live in the deferred `serverAdmin` catalog and load with
+  the Audit-Log, the service accounts and a server's org page; the date field, audit entry and
+  Mitglieder phone rules are their own CSS files that load with those screens.
+- Mitglieder: the card's title was "Mitglieder" like the page's (since #518), which failed
+  `a11y.spec.ts` (landmark-unique) and `editor-csp.spec.ts` (two headings "Members"); the card
+  is now titled "Personen".
 
 ## Known items seen again
 

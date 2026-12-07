@@ -164,6 +164,13 @@ describe("keys of a deferred area", () => {
       "features/admin/org/Registrations.tsx",
       "auth/RegisterPage.tsx",
       "features/settings/BackupsSection.tsx",
+      // The Audit-Log (org, server and a server's org page) and the token expiry's date field.
+      "features/admin/org/AuditPage.tsx",
+      "features/admin/server/ServerAuditPage.tsx",
+      "features/admin/components/AuditLog.tsx",
+      "features/admin/components/auditDetails.ts",
+      "features/admin/components/DateField.tsx",
+      "features/admin/org/ServiceAccountsPage.tsx",
     ],
     apps: [
       "features/plugins/apps/AppPage.tsx",
@@ -271,7 +278,8 @@ describe("keys of a deferred area", () => {
     provisioning: 5,
     reports: 4,
     traces: 4,
-    serverAdmin: 5,
+    // With the service accounts, both Audit-Log routes and the audit tab of a server's org page.
+    serverAdmin: 9,
     apps: 5,
     // The graph panels, their editor and toolbar, and the table panel's rule code.
     graphStyle: 8,

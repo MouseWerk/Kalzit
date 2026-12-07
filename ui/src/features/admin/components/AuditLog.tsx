@@ -1,16 +1,20 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Button } from "../../../components/Button";
-import { Field, Input } from "../../../components/Field";
+import { CutText } from "../../../components/CutText";
+import { Field } from "../../../components/Field";
 import { type Language, useI18n } from "../../../i18n/i18n";
 import { type AuditEvent, type AuditFilter, adminKeys, listAudit } from "../api";
 import { AUDIT_AREAS, auditActionLabel, knownAuditActions } from "../catalog";
 import { AuditExportDialog } from "./AuditExport";
-import { formatDateTime, formatSummary, startOfDay, startOfNextDay } from "./format";
+import { auditDetails } from "./auditDetails";
+import { DateField, isBadDay } from "./DateField";
+import { formatDateTime, startOfDay, startOfNextDay } from "./format";
 import { PagedSelect, type PickerOption } from "./PagedSelect";
 import { useRowKeys } from "./rows";
 import { LoadState } from "./Section";
 import "../admin.css";
+import "./auditLog.css";
 import { Select } from "../../../components/Select";
 
 /** A list to filter by (people, organizations), loaded page by page. */
@@ -40,8 +44,10 @@ function toFilter(input: FilterInput, zone: string | null): AuditFilter {
   return {
     actor: input.actor === "" ? undefined : input.actor,
     action: input.action === "" ? undefined : input.action,
-    from: startOfDay(input.from, zone),
-    to: startOfNextDay(input.to, zone),
+    // A day still being typed, or one that does not exist (2026-02-30), filters nothing yet; its
+    // field says what is wrong.
+    from: isBadDay(input.from) ? undefined : startOfDay(input.from.trim(), zone),
+    to: isBadDay(input.to) ? undefined : startOfNextDay(input.to.trim(), zone),
     orgId: input.orgId === "" ? undefined : input.orgId,
     viaServerAdmin: input.via === "" ? undefined : input.via === "yes",
   };
@@ -98,7 +104,6 @@ export function AuditLog({
     setCursors([undefined]);
   }
 
-  const toErrorId = `${ids.to}-error`;
   return (
     <div className="admin-audit">
       {/* biome-ignore lint/a11y/useSemanticElements: jsdom, which the tests run in, does not know the search element yet; the role gives the same landmark. */}
@@ -161,32 +166,21 @@ export function AuditLog({
             <option value="no">{t("admin.audit.viaMembers")}</option>
           </Select>
         </Field>
-        <Field id={ids.from} label={t("admin.audit.from")}>
-          <Input
-            type="date"
-            value={input.from}
-            onChange={(event) => change("from", event.currentTarget.value)}
-          />
-        </Field>
-        <div className="field">
-          <label className="field__label" htmlFor={ids.to}>
-            {t("admin.audit.to")}
-          </label>
-          <input
-            id={ids.to}
-            type="date"
-            className="input"
-            value={input.to}
-            aria-invalid={backwards ? true : undefined}
-            aria-describedby={backwards ? toErrorId : undefined}
-            onChange={(event) => change("to", event.currentTarget.value)}
-          />
-          {backwards ? (
-            <p className="field__error" id={toErrorId}>
-              {t("admin.audit.toBeforeFrom")}
-            </p>
-          ) : null}
-        </div>
+        <DateField
+          id={ids.from}
+          label={t("admin.audit.from")}
+          pickLabel={t("serverAdmin.audit.pickFrom")}
+          value={input.from}
+          onChange={(value) => change("from", value)}
+        />
+        <DateField
+          id={ids.to}
+          label={t("admin.audit.to")}
+          pickLabel={t("serverAdmin.audit.pickTo")}
+          value={input.to}
+          onChange={(value) => change("to", value)}
+          error={backwards ? t("admin.audit.toBeforeFrom") : undefined}
+        />
       </div>
 
       {backwards ? null : page.data === undefined ? (
@@ -257,11 +251,7 @@ function AuditRow({
     token === undefined || token === null
       ? name
       : t("admin.audit.actorWithToken", { name, token: `${token}…` });
-  const resource =
-    event.resourceType === null
-      ? null
-      : t("admin.audit.resource", { type: event.resourceType, id: event.resourceId ?? "" }).trim();
-  const summary = formatSummary(event.summary);
+  const details = auditDetails(t, event, language, timeZone);
   return (
     <>
       <div className="admin-row__main">
@@ -275,8 +265,10 @@ function AuditRow({
         </span>
       </div>
       <div className="admin-row__detail">
-        {resource === null ? null : <span className="admin-row__meta">{resource}</span>}
-        {summary === "" ? null : <span className="admin-row__meta">{summary}</span>}
+        {details.about === null ? null : <span className="admin-row__meta">{details.about}</span>}
+        {details.facts.length === 0 ? null : (
+          <span className="admin-row__meta">{details.facts.join(" · ")}</span>
+        )}
         {orgName !== undefined && event.orgId !== null ? (
           <span className="admin-row__meta">
             {t("admin.serverAudit.org", { name: orgName(event.orgId) })}
@@ -286,6 +278,17 @@ function AuditRow({
       <time className="admin-row__meta" dateTime={new Date(event.createdAt).toISOString()}>
         {formatDateTime(event.createdAt, language, timeZone)}
       </time>
+      {details.raw.length === 0 ? null : (
+        // The ids and the rest a person rarely needs: folded, one cut line each, whole in the title.
+        <details className="admin-audit__raw">
+          <summary>{t("serverAdmin.audit.details")}</summary>
+          <div className="admin-audit__raw-lines">
+            {details.raw.map((line) => (
+              <CutText key={line} className="admin-table__mono truncate" text={line} />
+            ))}
+          </div>
+        </details>
+      )}
     </>
   );
 }
