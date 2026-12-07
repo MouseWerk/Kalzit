@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Frame } from "../../api/generated/shapes";
 import { installFakeServer } from "../../test/fakeServer";
 import { type PanelHost, PanelHostContext } from "../host";
@@ -26,6 +26,11 @@ const CITIES = {
 } as unknown as Frame;
 
 afterEach(() => forgetMapInfo());
+
+beforeEach(() => {
+  // The panel draws its points on a canvas, which jsdom reports as "not implemented".
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+});
 
 describe("the map images a view needs", () => {
   it("takes the zoom level nearest to the view and covers the stage", () => {

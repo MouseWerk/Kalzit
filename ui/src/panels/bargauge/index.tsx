@@ -193,32 +193,102 @@ const ROW_MAX = 40;
 const VALUE_SLACK = 4;
 
 /**
- * Lengths the layout takes from the stylesheet, in px: the gap between rows, the line of a name
- * above its bar, and the gap between a bar's end and its value. Read once the rows are drawn;
- * until then (and where nothing is laid out, as in the tests) these stand in for them.
+ * Lengths the layout takes from the stylesheet, in px: the gaps between rows and between
+ * columns, the line of a name above its bar, and the gap between a bar's end and its value. Read
+ * once the rows are drawn; until then (and where nothing is laid out, as in the tests) these
+ * stand in for them.
  */
 export interface GaugeMetrics {
   rowGap: number;
+  columnGap: number;
   nameLine: number;
   valueGap: number;
 }
 
-export const FALLBACK_METRICS: GaugeMetrics = { rowGap: 8, nameLine: 18, valueGap: 8 };
+export const FALLBACK_METRICS: GaugeMetrics = {
+  rowGap: 8,
+  columnGap: 12,
+  nameLine: 18,
+  valueGap: 8,
+};
+
+/**
+ * Where a bar gauge's columns last stood out of their list: the list's height then, and the
+ * columns' layout (count, width, options) it holds for.
+ */
+export interface ColumnOverflow {
+  height: number;
+  layout: string;
+}
+
+/**
+ * The orientation a bar gauge draws in. Columns need the value, the bar and the name above each
+ * other; in a list lower than that (the height at which the columns last overflowed, from the
+ * drawn list) they draw as rows, which fit any height, and go back to columns once the list is
+ * higher again. A different layout (more or fewer columns, another width or other options) tries
+ * columns again. A list not measured yet keeps the chosen orientation.
+ */
+export function drawnOrientation(
+  chosen: BarGaugeOptions["orientation"],
+  height: number,
+  overflow: ColumnOverflow | null,
+  layout: string,
+): BarGaugeOptions["orientation"] {
+  if (
+    chosen === "vertical" &&
+    height > 0 &&
+    overflow !== null &&
+    overflow.layout === layout &&
+    height <= overflow.height
+  ) {
+    return "horizontal";
+  }
+  return chosen;
+}
+
+/**
+ * Whether the columns of a vertical bar gauge are narrower than its widest value at the large
+ * type step: then the values take the small step (and an ellipsis if even that does not fit), so
+ * a value is never cut at its edges. A list not measured yet (width 0) counts as wide enough.
+ */
+export function narrowColumns(
+  width: number,
+  count: number,
+  widest: number,
+  metrics: GaugeMetrics = FALLBACK_METRICS,
+): boolean {
+  if (width <= 0 || count === 0) {
+    return false;
+  }
+  const column = (width - metrics.columnGap * (count - 1)) / count;
+  return widest > column;
+}
 
 /**
  * Row and bar height of a horizontal bar gauge: the rows share the panel's height between a
  * least and a largest height, and the value text is sized to the bar (in CSS, from these).
+ *
+ * In a list lower than its rows nothing is cut: a single row shrinks to the list instead of
+ * standing out of it, and when not even one name line and the least bar fit above each other,
+ * the name moves beside its bar (`placement`). More rows than fit scroll from the first one
+ * (the list's `safe center`). A height of 0 is a list not measured yet.
  */
 export function gaugeRows(
   height: number,
   count: number,
   namePlacement: BarGaugeOptions["namePlacement"],
   metrics: GaugeMetrics = FALLBACK_METRICS,
-): { row: number; bar: number } {
+): { row: number; bar: number; placement: BarGaugeOptions["namePlacement"] } {
+  const measured = height > 0;
+  const placement =
+    namePlacement === "top" && measured && height < metrics.nameLine + ROW_MIN
+      ? "left"
+      : namePlacement;
   const shared = count > 0 ? (height - metrics.rowGap * (count - 1)) / count : height;
-  const name = namePlacement === "top" ? metrics.nameLine : 0;
-  const row = Math.floor(Math.min(Math.max(shared, ROW_MIN + name), ROW_MAX + name));
-  return { row, bar: row - name };
+  const name = placement === "top" ? metrics.nameLine : 0;
+  const clamped = Math.floor(Math.min(Math.max(shared, ROW_MIN + name), ROW_MAX + name));
+  const row = count === 1 && measured ? Math.min(clamped, Math.floor(height)) : clamped;
+  return { row, bar: row - name, placement };
 }
 
 /**
@@ -313,6 +383,7 @@ function useGaugeMetrics(
       font: `${valueStyle.fontWeight} ${valueStyle.fontSize} ${valueStyle.fontFamily}`,
       metrics: {
         rowGap: px(getComputedStyle(listElement).rowGap) ?? FALLBACK_METRICS.rowGap,
+        columnGap: px(getComputedStyle(listElement).columnGap) ?? FALLBACK_METRICS.columnGap,
         nameLine: nameHeight > 0 ? Math.ceil(nameHeight) : FALLBACK_METRICS.nameLine,
         valueGap:
           (lane === null ? undefined : px(getComputedStyle(lane).columnGap)) ??
@@ -367,20 +438,42 @@ function GaugeBody({
   const listRef = useRef<HTMLUListElement>(null);
   const valueProbeRef = useRef<HTMLSpanElement>(null);
   const nameProbeRef = useRef<HTMLSpanElement>(null);
-  const { height } = useElementSize(listRef);
+  const { width, height } = useElementSize(listRef);
   const [size, setSize] = useState<ReturnType<typeof valueSize> | undefined>(undefined);
   const { font, metrics } = useGaugeMetrics(listRef, valueProbeRef, nameProbeRef, size);
-  const { row, bar } = gaugeRows(height, items.length, options.namePlacement, metrics);
-  const nextSize = options.orientation === "horizontal" ? valueSize(bar) : undefined;
+  const [overflow, setOverflow] = useState<ColumnOverflow | null>(null);
+  const layout = [
+    items.length,
+    Math.round(width),
+    options.displayMode,
+    options.namePlacement,
+    options.valueDisplay,
+  ].join(" ");
+  const orientation = drawnOrientation(options.orientation, height, overflow, layout);
+  const drawn = orientation === options.orientation ? options : { ...options, orientation };
+  const vertical = orientation === "vertical";
+  // Columns that stand out of their list: note the height and layout, so they draw as rows up to
+  // that height while the layout stays.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (vertical && height > 0 && list !== null && list.scrollHeight > list.clientHeight + 1) {
+      setOverflow({ height, layout });
+    }
+  }, [vertical, height, layout]);
+  const rows = gaugeRows(height, items.length, options.namePlacement, metrics);
+  const { row, bar } = rows;
+  // Columns (vertical) keep their name below the bar; only rows move it beside the bar.
+  const placement = vertical ? options.namePlacement : rows.placement;
+  const nextSize = vertical ? undefined : valueSize(bar);
   if (nextSize !== size) {
     setSize(nextSize);
   }
   // Horizontal bars in the basic style stand on no track: each value follows its bar's end, and
   // the longest bar leaves room for the widest value.
-  const lane = options.orientation === "horizontal" && options.displayMode === "basic";
+  const lane = !vertical && options.displayMode === "basic";
   const shownValue = (item: ReducedItem) => (item.display.text === "" ? "–" : item.display.text);
   const widest =
-    !lane || options.valueDisplay === "hidden"
+    !(lane || vertical) || options.valueDisplay === "hidden"
       ? 0
       : Math.max(
           0,
@@ -393,7 +486,8 @@ function GaugeBody({
             ),
           ),
         );
-  const valueRoom = widest === 0 ? 0 : Math.ceil(widest) + metrics.valueGap + VALUE_SLACK;
+  const valueRoom = !lane || widest === 0 ? 0 : Math.ceil(widest) + metrics.valueGap + VALUE_SLACK;
+  const narrow = vertical && narrowColumns(width, items.length, widest + VALUE_SLACK, metrics);
   useStyleVars(listRef, {
     "--bargauge-row": `${row}px`,
     "--bargauge-value-room": `${valueRoom}px`,
@@ -403,7 +497,7 @@ function GaugeBody({
       title={title}
       items={readoutItems(items, t)}
       tooltip="all"
-      className={`bargauge bargauge--${options.orientation} bargauge--name-${options.namePlacement}${lane ? " bargauge--lane" : ""}`}
+      className={`bargauge bargauge--${orientation} bargauge--name-${placement}${lane ? " bargauge--lane" : ""}${narrow ? " bargauge--narrow" : ""}`}
     >
       {(active, hover) => (
         <div className="bargauge__box" data-value-size={nextSize}>
@@ -435,7 +529,7 @@ function GaugeBody({
                   }
                   onPointerEnter={() => hover(index)}
                 >
-                  {options.namePlacement === "hidden" ? null : (
+                  {placement === "hidden" ? null : (
                     <span className="bargauge__name truncate" title={item.name}>
                       {item.name}
                     </span>
@@ -452,7 +546,7 @@ function GaugeBody({
                     </div>
                   ) : (
                     <>
-                      <Bar item={item} options={options} />
+                      <Bar item={item} options={drawn} />
                       {value}
                     </>
                   )}
