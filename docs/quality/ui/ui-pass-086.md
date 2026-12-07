@@ -49,9 +49,9 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-8 | minor | Start figure tiles | K | fixed in #540 (aa19f3713) |
 | UIP-9 | - | Dashboard time range | - | dropped: placement as designed (#533) |
 | UIP-10 | minor | Nutzung chart | E | not fixed; target 0.8.6 |
-| UIP-11 | minor | Switches (light) | K | look and `Switch` fixed in #540 (aa19f3713); callers move in B and D |
+| UIP-11 | minor | Switches (light) | K | look and `Switch` fixed in #540 (aa19f3713); settings and plugins fixed in #543 (137b99304); share dialog open in D |
 | UIP-12 | polish | Share dialog | D | not fixed; target 0.8.6 |
-| UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | component fixed in #540 (aa19f3713, f1fac0bd0); C (`admin.css`, `sso.css`) fixed in #545 (713c4db8c); F fixed in #544 (5fc9974d4, 622295a3d); screens open in B, D, E |
+| UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | component fixed in #540 (aa19f3713, f1fac0bd0); settings, plugins, sign-in and graph patterns fixed in #543 (137b99304); C (`admin.css`, `sso.css`) fixed in #545 (713c4db8c); F fixed in #544 (5fc9974d4, 622295a3d); screens open in D, E |
 | UIP-14 | minor | Select carets | K | fixed in #540 (aa19f3713) |
 | UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | component fixed in #540 (aa19f3713); Benutzer fixed in #545 (713c4db8c); F fixed in #544 (622295a3d, 1d323f9ed); lists open in D |
 | UIP-16 | minor | Teams, Benutzer rows | C | fixed in #545 (713c4db8c); Rollen too |
@@ -67,8 +67,8 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-26 | - | Dashboard right rail | - | dropped: rail removed in #533 (534a487f) |
 | UIP-27 | - | Gliederung | - | dropped: outline removed in #533 (534a487f) |
 | UIP-28 | polish | Fragen | E | not fixed; target 0.8.6 |
-| UIP-29 | polish | Darstellung und Marke | B | not fixed; target 0.8.6 |
-| UIP-30 | polish | Profil und Sprache | B | not fixed; target 0.8.6 |
+| UIP-29 | polish | Darstellung und Marke | B | fixed in #543 (137b99304) |
+| UIP-30 | polish | Profil und Sprache | B | fixed in #543 (137b99304, 0c7fad2c9); the screen lives in `ui/src/preferences/` |
 | UIP-31 | minor | Breadcrumbs on phones | A | not fixed; target 0.8.6 |
 | UIP-32 | polish | Account menu | A | not fixed; target 0.8.6 |
 | UIP-33 | polish | Dashboard "Mehr" menu | D | not fixed; target 0.8.6 |

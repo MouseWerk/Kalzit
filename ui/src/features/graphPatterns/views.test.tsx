@@ -100,7 +100,7 @@ describe("schema of a graph source", () => {
       }),
     ).toBeTruthy();
     expect(screen.getByText(/^Schema from Neo4j: 3 labels, 3 edge types\./)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: t("graphPatterns.schema.list") }));
+    fireEvent.click(screen.getByRole("radio", { name: t("graphPatterns.schema.list") }));
     fireEvent.click(screen.getByRole("button", { name: /^Kunde/ }));
     const properties = screen.getByRole("table", { name: t("graphPatterns.schema.properties") });
     expect(within(properties).getByRole("cell", { name: "kundennr" })).toBeTruthy();
@@ -123,7 +123,7 @@ describe("schema of a graph source", () => {
     api.count.mockResolvedValue(18_240);
     wrap(<GraphSchemaView orgId="org" datasource={{ id: "ds", kind: "memgraph" }} />);
     expect(await screen.findByText(t("graphPatterns.schema.sample"))).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: t("graphPatterns.schema.list") }));
+    fireEvent.click(screen.getByRole("radio", { name: t("graphPatterns.schema.list") }));
     fireEvent.click(screen.getByRole("button", { name: /^Kunde/ }));
     expect(screen.getByText(t("graphPatterns.schema.labelNoCount"))).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: t("graphPatterns.schema.count") }));
