@@ -7,9 +7,9 @@ otherwise.
 
 | Id | Severity | Status |
 |---|---|---|
-| PANEL-44 | major | fixed (STATUS-44) |
-| PANEL-45 | minor | fixed (STATUS-45) |
-| PANEL-46 | minor | fixed (STATUS-46) |
+| PANEL-44 | major | fixed (`988343940`, #535) |
+| PANEL-45 | minor | fixed (`988343940`, #535) |
+| PANEL-46 | minor | fixed (`988343940`, #535) |
 | PANEL-47 | minor | not fixed (moves to the map follow-up) |
 
 ## PANEL-44 Bar gauge: rows that do not fit are cut through the name and cannot be scrolled to
@@ -36,7 +36,7 @@ otherwise.
      keeps the chosen placement.
   3. Regression: unit tests of `gaugeRows` (`ui/src/panels/viz.test.tsx`) and the e2e check
      `ui/e2e/panel-clipping.spec.ts` (see "Regression checks").
-- **Status:** STATUS-44
+- **Status:** fixed in `988343940` (#535).
 
 ## PANEL-45 Short stat panel: name and value cut at both edges at once
 
@@ -54,7 +54,7 @@ otherwise.
   value (4.125 rem) the name gives way (it stays for screen readers and in the value's tooltip);
   below the small value with its padding (2.5625 rem) the value stands without padding at the
   body type size (`stat--tiny`). Unit tests in `ui/src/panels/chartFit.test.ts`.
-- **Status:** STATUS-45
+- **Status:** fixed in `988343940` (#535).
 
 ## PANEL-46 Graph panel state in a short panel: its top is lost
 
@@ -65,7 +65,7 @@ otherwise.
 - **Problem:** icon, sentence and actions are centred in a scroll container; when they are
   higher than the panel the icon and the first line are cut and cannot be scrolled to.
 - **Fix:** `.graph__state` centres with `align-content: safe center`.
-- **Status:** STATUS-46
+- **Status:** fixed in `988343940` (#535).
 
 ## Same pattern elsewhere (sweep)
 
