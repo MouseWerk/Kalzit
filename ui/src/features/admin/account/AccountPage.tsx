@@ -41,6 +41,7 @@ import { LoadState } from "../components/Section";
 import { errorText } from "../errors";
 import { nameMessage, newPasswordMessage } from "../validation";
 import { EmailConfirmation } from "./EmailConfirmation";
+import "./permissions.css";
 
 const appRoute = getRouteApi("/_app");
 

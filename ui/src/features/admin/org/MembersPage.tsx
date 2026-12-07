@@ -46,6 +46,7 @@ import { type IssuedInvitation, invitationKeys, sendPasswordLink } from "../invi
 import { allowedWhen, useAdminAccess } from "../sections";
 import { InviteDialog, LinksDialog, PendingInvitations } from "./Invitations";
 import { groupsText, holdsRole, RoleSelect, useRoles } from "./shared";
+import "./members.css";
 
 // The requests from self-registration, with their texts: only where registration is used.
 const REQUESTS = pieceSource<{ orgId: string }>(() =>

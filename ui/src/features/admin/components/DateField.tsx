@@ -6,6 +6,7 @@ import { useEscapeLayer } from "../../../lib/layers";
 import { useTimeSettings } from "../../../lib/timeSettings";
 import { wallOf } from "../../../lib/zonedTime";
 import { Calendar, type Day, dayText } from "../../dashboards/Calendar";
+import "./dateField.css";
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 

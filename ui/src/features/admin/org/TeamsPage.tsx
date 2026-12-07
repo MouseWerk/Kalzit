@@ -18,6 +18,7 @@ import { errorText } from "../errors";
 import { TEAM_ERRORS } from "../errorTexts";
 import { allowedWhen, useAdminAccess, useAdminLinks } from "../sections";
 import { holdsRole, useRoles } from "./shared";
+import "../components/titleLink.css";
 
 export function TeamsPage() {
   const { t } = useI18n();

@@ -14,6 +14,7 @@ import { PagedSelect, type PickerOption } from "./PagedSelect";
 import { useRowKeys } from "./rows";
 import { LoadState } from "./Section";
 import "../admin.css";
+import "./auditLog.css";
 import { Select } from "../../../components/Select";
 
 /** A list to filter by (people, organizations), loaded page by page. */

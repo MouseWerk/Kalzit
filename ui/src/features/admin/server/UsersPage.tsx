@@ -53,6 +53,7 @@ import { LOCK_ERRORS, SERVER_ADMIN_ERRORS } from "../errorTexts";
 import { allowedWhen, useAdminAccess } from "../sections";
 import { fetchSignInOverview, ssoKeys } from "../sso/api";
 import { newPasswordMessage } from "../validation";
+import "../components/titleLink.css";
 
 const appRoute = getRouteApi("/_app");
 
