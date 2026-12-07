@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type Block,
+  blockText,
   createSlugger,
   headingsOf,
   imagesOf,
@@ -54,6 +55,32 @@ describe("the handbook's Markdown", () => {
     });
     const nested = items[0]?.[2] as Extract<Block, { type: "list" }>;
     expect(nested.items).toHaveLength(2);
+  });
+
+  it("keeps an item's indented lines and its paragraph after a nested list in the item", () => {
+    // The shape of "Where do I find the code?" in getting-started.md (UIP-34).
+    const source = [
+      "1. **Setup code**: where it is:",
+      "   - **File**: `setup-token.txt` in the data folder, by default",
+      "     `C:\\ProgramData\\Kalzit\\data\\setup-token.txt` on Windows.",
+      "     - Windows: enter",
+      '       `Get-Content "setup-token.txt"`.',
+      "     - Linux: `sudo kalzit setup-code`.",
+      "",
+      "     `kalzit setup-code` finds a data folder of your own.",
+      "   - **Server log**: says where the file is.",
+      "2. **Your account**",
+    ].join("\n");
+    const [list] = parseBlocks(source);
+    const items = (list as Extract<Block, { type: "list" }>).items;
+    expect(items).toHaveLength(2);
+    const places = items[0]?.[1] as Extract<Block, { type: "list" }>;
+    expect(places.items).toHaveLength(2);
+    const file = places.items[0] ?? [];
+    expect(file.map((block) => block.type)).toEqual(["paragraph", "list", "paragraph"]);
+    expect(blockText(file.slice(0, 1))).toContain("C:\\ProgramData\\Kalzit\\data");
+    expect(blockText(file.slice(1, 2))).toContain('Get-Content "setup-token.txt"');
+    expect(blockText(file.slice(2))).toBe("kalzit setup-code finds a data folder of your own.");
   });
 
   it("splits table cells, but not at a bar inside code", () => {
