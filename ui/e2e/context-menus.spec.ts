@@ -150,6 +150,8 @@ test.describe("a panel's context menu", () => {
     await panel.hover();
     await page.keyboard.press("v");
     await expect(page).toHaveURL(/viewPanel=p1/);
+    // The panel is shown alone once its way back is there, not only once the address changed.
+    await expect(page.getByRole("button", { name: t("dashboardTools.view.back") })).toBeVisible();
     await page.keyboard.press("v");
     await expect(page).not.toHaveURL(/viewPanel=/);
     await panel.hover();
@@ -233,7 +235,7 @@ async function seedGraph(title: string): Promise<string> {
       panels: [
         {
           id: "g",
-          type: "graph",
+          type: "network",
           title,
           grid: { x: 0, y: 0, w: 24, h: 12 },
           targets: [{ refId: "A", datasourceId: sourceId, query: { do: "graph" } }],
@@ -272,6 +274,26 @@ async function drawnNode(scope: Locator, caption: string): Promise<{ x: number; 
   throw new Error(`${caption} is not drawn`);
 }
 
+/** The first of the nodes whose drawn point is the drawing's own, not a control over it. */
+async function reachableNode(
+  scope: Locator,
+  captions: readonly string[],
+): Promise<{ name: string; at: { x: number; y: number } }> {
+  for (const name of captions) {
+    const at = await drawnNode(scope, name);
+    const onDrawing = await scope
+      .page()
+      .evaluate(
+        ({ x, y }) => document.elementFromPoint(x, y)?.closest(".graph__canvas") != null,
+        at,
+      );
+    if (onDrawing) {
+      return { name, at };
+    }
+  }
+  throw new Error(`none of ${captions.join(", ")} can be reached on the drawing`);
+}
+
 /** Software WebGL's performance note while Sigma reads its picking buffer (graph.spec.ts). */
 const SIGMA_WEBGL_NOTICES = [
   /^warning: \[\.WebGL-0x[0-9a-f]+\]GL Driver Message \(OpenGL, Performance, GL_CLOSE_PATH_NV, High\): GPU stall due to ReadPixels/,
@@ -307,11 +329,12 @@ test.describe("a graph node's context menu", () => {
 
     // Right click on node a: its menu, the node's name over its kind; with Shift as well (the
     // canvas never shows the browser's menu).
-    const a = await drawnNode(panel, "a");
+    // The node not covered by the overview map in the corner (two nodes spread to the edges).
+    const { name, at: a } = await reachableNode(panel, ["a", "b"]);
     await page.keyboard.down("Shift");
     await page.mouse.click(a.x, a.y, { button: "right" });
     await page.keyboard.up("Shift");
-    const menu = contextMenu(page, "a");
+    const menu = contextMenu(page, name);
     await expect(menu).toBeVisible({ timeout: STEP_MS });
     await expect(menu).toHaveAttribute("data-via", "pointer");
     await expect(menu.getByRole("menuitem").first()).toBeFocused();
@@ -343,17 +366,22 @@ test.describe("a graph node's context menu", () => {
       exact: true,
     });
     await expect(nodes).toBeVisible({ timeout: STEP_MS });
-    const row = nodes.getByRole("row").filter({ hasText: /^a/ }).first();
-    const cell = row.getByRole("cell").filter({ hasText: /^a$/ }).first();
+    const nameCell = page.getByRole("rowheader", { name, exact: true });
+    const row = nodes.getByRole("row").filter({ has: nameCell });
+    const cell = row.getByRole("cell", { name: "Person", exact: true });
     await cell.click({ button: "right" });
     await expect(menu).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
-    // The header of the table is no entry: the browser's menu stays there.
+    // The header of the table is no entry: no node's menu there, the panel's own instead.
     await nodes.getByRole("columnheader", { name: t("graph.table.name") }).click({
       button: "right",
     });
-    await expect(page.getByRole("menu")).toHaveCount(0);
+    const panelMenu = contextMenu(page, title);
+    await expect(panelMenu).toBeVisible();
+    await expect(menu).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(panelMenu).toHaveCount(0);
     // Shift+F10 on a control of the row opens its menu under the row.
     await row.getByRole("button").first().focus();
     await page.keyboard.press("Shift+F10");

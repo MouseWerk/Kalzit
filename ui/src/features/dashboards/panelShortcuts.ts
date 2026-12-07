@@ -141,8 +141,11 @@ export function panelViewKeyOf(event: KeyboardEvent): "view" | "inspect" | null 
  * panel they do nothing. While a panel is shown alone, V leaves that view (`onLeaveView`).
  */
 export function usePanelViewKeys(enabled: boolean, onLeaveView: (() => void) | undefined): void {
-  const leave = useEffectEvent(() => onLeaveView?.());
-  const alone = onLeaveView !== undefined;
+  // Read when the key comes, not when the listener was added: V right after V must leave.
+  const leave = useEffectEvent((): boolean => {
+    onLeaveView?.();
+    return onLeaveView !== undefined;
+  });
   useEffect(() => {
     if (!enabled) {
       return;
@@ -152,9 +155,8 @@ export function usePanelViewKeys(enabled: boolean, onLeaveView: (() => void) | u
       if (key === null) {
         return;
       }
-      if (key === "view" && alone) {
+      if (key === "view" && leave()) {
         event.preventDefault();
-        leave();
         return;
       }
       const focused =
@@ -169,7 +171,7 @@ export function usePanelViewKeys(enabled: boolean, onLeaveView: (() => void) | u
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [enabled, alone]);
+  }, [enabled]);
 }
 
 /** A copied panel, with the library panel or saved analysis it shows, to paste anywhere. */

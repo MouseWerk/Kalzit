@@ -297,7 +297,8 @@ export function useContextTrigger(
 function focusable(element: Element): element is HTMLElement {
   return (
     element instanceof HTMLElement &&
-    (element.hasAttribute("tabindex") || element.matches("a[href], button, input, select, textarea"))
+    (element.hasAttribute("tabindex") ||
+      element.matches("a[href], button, input, select, textarea"))
   );
 }
 
