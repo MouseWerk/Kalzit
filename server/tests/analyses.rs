@@ -723,6 +723,13 @@ async fn team_spaces_and_team_ownership(t: TestApp) {
     assert_eq!(t.get(&format!("~/analyses?team={betrieb}"), &anna).await.titles(), ["Störungen"]);
     let r = t.get(&format!("~/analyses?team={betrieb}"), &bert).await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    // For org admins a team context leaves nothing out: in Vertrieb's context the owner still
+    // lists the analysis in Betrieb's space, and counts it.
+    let r = t.get(&format!("~/analyses?team={vertrieb}"), &t.owner).await;
+    assert!(r.titles().iter().any(|t| t == "Störungen"), "{}", r.body);
+    let r = t.get(&format!("~/analyses/counts?team={vertrieb}"), &t.owner).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(r.body["folders"].as_array().unwrap().iter().any(|f| f["folderId"] == space.as_str()), "{}", r.body);
     // Sharing the space with the other team gives it read access.
     t.grant("team", &vertrieb, "folder", &space, "view").await;
     assert_eq!(t.run(&id, &bert).await.status, StatusCode::OK);

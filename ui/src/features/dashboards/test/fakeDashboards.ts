@@ -63,7 +63,10 @@ export interface FakeDashboardsState {
   folders: StoredFolder[];
   /** The teams the caller may pick in the team context. */
   teams: FakeTeam[];
-  /** The stored team context: `undefined` follows the first own team, `null` is all areas. */
+  /**
+   * The stored team context: `undefined` follows the first own team (all areas for whoever may
+   * pick every team, as on the server), `null` is all areas.
+   */
   teamId: string | null | undefined;
   /** The organization setting `dashboards.new_in_team_space`. */
   newInTeamSpace: boolean;
@@ -590,9 +593,11 @@ export function dashboardsFake(areas: FakeAreaStates): FakeArea<FakeDashboardsSt
       can("folders:permissions") ||
       !restrictedChain(folderId) ||
       state.teams.some((t) => t.member && t.id === topOf(folderId)?.ownerTeamId);
-    // A team context leaves out folders in other teams' spaces.
-    const scoped = search.get("team");
-    if (scoped !== null && !state.teams.some((t) => t.id === scoped)) return validation("team");
+    // A team context leaves out folders in other teams' spaces, for members only: whoever may
+    // pick every team sees everything, as on the server.
+    const asked = search.get("team");
+    if (asked !== null && !state.teams.some((t) => t.id === asked)) return validation("team");
+    const scoped = can("folders:permissions") ? null : asked;
     const inScope = (folderId: string | null) => {
       const owner = folderId === null ? null : (topOf(folderId)?.ownerTeamId ?? null);
       return scoped === null || owner === null || owner === scoped;
@@ -605,7 +610,11 @@ export function dashboardsFake(areas: FakeAreaStates): FakeArea<FakeDashboardsSt
         state.teamId = next;
       }
       const current =
-        state.teamId === undefined ? (state.teams.find((t) => t.member)?.id ?? null) : state.teamId;
+        state.teamId === undefined
+          ? can("folders:permissions")
+            ? null
+            : (state.teams.find((t) => t.member)?.id ?? null)
+          : state.teamId;
       const spaces = (teamId: string) =>
         state.folders
           .filter((f) => f.parentId === null && f.ownerTeamId === teamId && f.deletedAt === null)
