@@ -97,6 +97,7 @@
   "graphSteps.catalog.graphGroup.other": "More",
   "graphSteps.where.library": "Runs in {engine} ({library})",
   "graphSteps.where.libraryOrServer": "Computes in {engine} ({library}) when the library is installed, else on the Kalzit server. Always on the query’s result, never on the whole database.",
+  "graphSteps.where.queriesOrServer": "Computes in TigerGraph when Kalzit’s read-only algorithm queries (kalzit_*) are installed on the graph, else on the Kalzit server. Always on the query’s result, never on the whole database.",
   "graphSteps.where.serverAlgo": "Computes on the Kalzit server, on the query’s result.",
   "graphSteps.algo.running": "Computing…",
   "graphSteps.algo.varies": "The result may differ slightly between runs. The number of groups and the values stay close; single nodes at the edge may switch.",

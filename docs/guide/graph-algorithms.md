@@ -26,9 +26,11 @@ The steps from before (count per label, filter subgraph, turn into a table and o
 centralities, "loop" the cycles, "group" the communities.
 
 Next to each name the catalog says where the step computes with the chosen data source: in the
-database (Neo4j with Graph Data Science, Memgraph with MAGE) or on the Kalzit server. The defaults
-fit, so a step computes right after it was added; only a path needs its two ends, which start as the
-first two nodes of the result.
+database (Neo4j with Graph Data Science, Memgraph with MAGE, TigerGraph with Kalzit's read-only
+`kalzit_*` queries installed on the graph, see
+[Data sources](data-sources.md#tigergraph-explorer-steps-and-algorithms-in-the-database)) or on
+the Kalzit server. The defaults fit, so a step computes right after it was added; only a path
+needs its two ends, which start as the first two nodes of the result.
 
 With TigerGraph 4.x, five steps run in the database once Kalzit's own read-only algorithm queries
 are installed on the graph: PageRank, Connected components, k-core, Triangles and clustering, and
@@ -42,7 +44,8 @@ See
 
 ## What a step shows
 
-- **Where it ran.** "Runs in Neo4j (GDS)", "Runs in Memgraph (MAGE)" or "Runs on the server". When
+- **Where it ran.** "Runs in Neo4j (GDS)", "Runs in Memgraph (MAGE)", "Runs in TigerGraph
+  (kalzit_*)" or "Runs on the server". When
   a step ran on the server although the database has a library, a line says why, for example "the
   database's library did not answer; the result is the same". Under **Place** a step can be set to
   "Always on the server", to compare runs.
