@@ -55,7 +55,7 @@ Eine Regel hat drei Teile, alle als sichtbare Schritte im Editor, wie die Schrit
 | `graph` | Die Anzahl der Knoten, Kanten oder Pfade, optional nur für ein Label oder einen Kantentyp | Eine je Regel |
 
 Bei Dokumenten und Graphen ist 0 ein Wert (also OK), keine fehlenden Daten. Eine Abfrage, die
-einen Trace liefert, braucht zuerst einen Tabellenschritt (Span-Tabelle oder Trace-Tabelle); die
+einen Trace liefert, braucht zuerst einen Tabellenschritt (**Spans als Tabelle** oder **Traces als Tabelle**); die
 Tabelle wird dann reduziert.
 
 **Auswertung** je Regel: das Intervall (standardmäßig mindestens 30 Sekunden, höchstens ein Tag),
@@ -104,6 +104,12 @@ Nachrichten an Slack und Teams zeigen Zustand, Gruppe und je Instanz Regel, Labe
 Wert und Bedingung, mit Schaltflächen, um die Regel oder das Panel zu öffnen und stummzuschalten;
 bis zu 10 Instanzen, danach „und N weitere“. Nachrichten enthalten nie Zeilen, Dokumente oder
 Knoten aus dem Ergebnis.
+
+Eine Nachricht, die scheitert, wird bis zu dreimal versucht (nach 10 Sekunden und nach einer
+Minute noch einmal). Höchstens 1.000 Nachrichten einer Organisation und 100 je Kontaktpunkt warten
+auf den Versand; eine Nachricht, die nach einer Stunde noch wartet, wird aufgegeben, und nach drei
+Zeitüberschreitungen oder Verbindungsfehlern in Folge bleibt ein Kontaktpunkt 5 Minuten in Ruhe.
+Nachrichten über behobene Alerts umgehen diese Grenzen und das Stundenlimit.
 
 ## Wege der Benachrichtigung
 

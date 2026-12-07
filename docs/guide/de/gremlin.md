@@ -1,3 +1,5 @@
+[English](../gremlin.md) | Deutsch
+
 # Gremlin
 
 Kalzit liest Graphdatenbanken, die das Protokoll von Apache TinkerPop Gremlin Server sprechen (ab
@@ -7,7 +9,7 @@ sind ein **Graph**; andere Werte sind **Dokumente**.
 
 ## Verbinden
 
-Lege unter **Verwaltung > Datenquellen** eine Datenquelle der Art **Gremlin** an.
+Lege unter **Datenquellen** > **Datenquelle hinzufügen** eine Datenquelle der Art **Gremlin** an.
 
 | Einstellung | Bedeutung |
 |---|---|
@@ -72,5 +74,5 @@ Label. Mehr Beispiele stehen im Abfragesprachen-Leitfaden ([Gremlin](query-langu
   Schritte (darunter Graph-Algorithmen, die einen Graph-Computer brauchen).
 - **Gremlin Server hat das Traversal abgelehnt, weil es Daten ändern würde**: die
   `ReadOnlyStrategy` des Servers hat einen ändernden Schritt gefunden.
-- **Die WebSocket-Verbindung ist fehlgeschlagen**: prüfe die URL und ihren Pfad (meist
+- **Die WebSocket-Verbindung zum Gremlin Server ist fehlgeschlagen**: prüfe die URL und ihren Pfad (meist
   `/gremlin`) und bei `wss://` das Zertifikat.

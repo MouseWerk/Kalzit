@@ -23,7 +23,7 @@ Warehouses bill what queries read or how long they run. Kalzit therefore:
 Data sources are read-only. Kalzit refuses everything but one `SELECT`/`WITH` statement on the
 server, before it reaches the warehouse, and also refuses functions that read files, stages or
 secrets, query other servers, send HTTP requests or call AI models (see the
-[API reference](../api/datasources.md#bigquery-snowflake-and-databricks-sql-sql)). That check is
+[API reference](../api/datasources.md#bigquery-snowflake-and-databricks-sql-sql-)). That check is
 the second line. **The real boundary is a login that can only read:**
 
 ### BigQuery

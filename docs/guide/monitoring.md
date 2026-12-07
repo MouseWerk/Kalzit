@@ -75,6 +75,7 @@ scrape_configs:
 | `kalzit_alert_evaluations_total{outcome}` | counter | Scheduled alert rule evaluations, `ok` or ending in the state `error` |
 | `kalzit_alert_evaluations_skipped_total` | counter | Scheduled evaluations skipped because the rule could not start before its next slot |
 | `kalzit_alert_deliveries_total{result}` | counter | Attempts to deliver an alert notification, `ok` or `failed` |
+| `kalzit_graph_quick_actions_total{action,outcome}` | counter | Quick actions of the graph canvas (`path`, `connect`, `top`), `ran` or `busy` |
 
 Labels never carry user names, email or client addresses, query text, ids of dashboards or data
 sources, or secrets. With several servers on one database, each server reports its own counts;

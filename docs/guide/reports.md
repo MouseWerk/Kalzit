@@ -37,8 +37,8 @@ organization.
 - **Duplicate** creates a copy that runs with your rights, which is the way to take over a report
   whose creator lost a right or left.
 
-Without a mail server the pages say so, with the way to Administration > Mail for server admins.
-The settings are under Administration > Reports (server) and the organization's Reports section.
+Without a mail server the pages say so, with the way to Settings > Email for server admins.
+The settings are under Settings > Reports (server) and Settings > Reports of the organization.
 The API (`/api/orgs/{orgId}/reports`) is below.
 
 ## What a report holds
@@ -89,7 +89,7 @@ documents or graphs into a table on its own.
 CSV files hold table results only, one file per result, written like an export (semicolons and
 decimal commas in German, commas and points in English). Several files arrive as one zip file.
 A documents, graph or trace panel is in the CSV files only when it has a step that makes a table of it
-("To table", a graph step with a table result, or "Span table" (`spanTable`) for traces); otherwise the
+("Project into a table", a graph step with a table result, or "Spans as a table" (`spanTable`) or "Traces as a table" (`traceTable`) for traces); otherwise the
 mail names it as left out.
 
 ## Runs and rights
@@ -152,7 +152,7 @@ without addresses.
 | `reports.history_retention_days` | 90 | How long runs are kept |
 
 Organization settings: `reports.org_enabled` (on; an organization may only turn reports off),
-`reports.allow_external_recipients` (off) and `reports.external_domains` (empty: any domain). A mail server must be set up (Administration > Mail).
+`reports.allow_external_recipients` (off) and `reports.external_domains` (empty: any domain). A mail server must be set up (Settings > Email).
 
 ## API
 

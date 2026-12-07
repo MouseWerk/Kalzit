@@ -1,3 +1,5 @@
+English | [Deutsch](de/high-availability.md)
+
 # Several Kalzit servers: operator guide
 
 Run two or more Kalzit servers behind a load balancer on one PostgreSQL database, so a server can
@@ -264,6 +266,6 @@ credential ("What every server needs").
 | "another Kalzit server is already running on the SQLite database" | A second server on one SQLite file: stop it, or move to PostgreSQL |
 | Instances shows "No heartbeat" for a server | The process hangs or cannot reach the database; its lease passes after 15 s and another server leads |
 | "Changes arrive: By polling" | The notification connection is down or a pooler blocks `LISTEN`; changes still arrive within a second |
-| A plugin runs on one server only | The log line "the plugin's package is not on this server" names why; install the plugin again |
+| A plugin runs on one server only | The log line "the plugin's package is refused" on that server (and `plugins.package_refused` in the audit log) names why; install the plugin again |
 | Data sources fail on one server with "not loaded" keys | That server has another secrets key |
 | `kalzit db copy` says "the stored secrets are encrypted with keys ..." | Run it with the secrets key of the server that wrote the SQLite database |

@@ -38,7 +38,12 @@ second factor.
 When someone enters your password wrongly three times in a row in a signed-in browser (when
 changing the password or confirming it for a second factor), Kalzit writes it to the audit log
 and, when it can send mail, tells you by mail. If that was not you, end the sessions you do not
-know under **Settings > Sign-in and security** and change your password.
+know under **Settings > Profile and language** (**Sessions**; **See all sessions** on this page
+leads there) and change your password.
+
+**Recent sign-ins** lists the latest sign-ins to your account: when, the browser and device, how
+(password, passkey or a provider) and with which second factor, and refused attempts with the
+reason.
 
 Removing a method, making new recovery codes, adding another method and changing your password
 first ask you to confirm with a method you have (a passkey, a code from the app or a recovery
@@ -60,8 +65,8 @@ choose **Confirm with a passkey**; with the app, type the six-digit code (it is 
 all six digits are there); without either, choose **Use a recovery code**. After a recovery code
 the page says how many are left.
 
-Five wrong codes within 15 minutes lock the second step of your account for 15 minutes, whatever
-device they came from; the page shows until when. Passkeys are not locked. If you cannot use any
+Five wrong codes within 15 minutes pause the second step of your account for 15 minutes, whatever
+device they came from; the page shows until when. Passkeys are not paused. If you cannot use any
 of your methods any more, ask an administrator to reset your second factor.
 
 The second step has to be finished within five minutes; until then you are not signed in.
@@ -119,7 +124,7 @@ applies to the first-run setup too: the first owner sets up a second factor befo
 
 When someone has lost their methods, open **Administration > Members** (or **Users** as a
 server admin) and choose **Reset second factor…** in their row. The list shows each person's
-methods, "Missing" when one is required and not set up, and a running lockout.
+methods, "Missing" when one is required and not set up, and a running pause.
 
 A reset removes the person's app, passkeys and recovery codes and signs them out everywhere; at
 their next sign-in they set up a new second factor if one is required. You confirm with your own

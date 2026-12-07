@@ -2,28 +2,28 @@ English | [Deutsch](de/saved-analyses.md)
 
 # Saved analyses
 
-A saved analysis (Auswertung) is an Explore query kept under a name: its data source and query,
+A saved analysis is an Explore query kept under a name: its data source and query,
 the analysis steps and the chosen visualization. Analyses live in folders and team spaces like
 dashboards and follow the same rights; dashboard panels can show one and stay linked to it. API:
 [saved analyses](../api/analyses.md).
 
 ## Saving in Explore
 
-**Save** (Speichern, Ctrl+S) next to **Run query** opens **Save analysis** for a query that is not
+**Save** (Ctrl+S) next to **Run query** opens **Save analysis** for a query that is not
 saved yet:
 
 - **Name**, required.
-- **Location** (Ablage): the top level of the organization, one of its folders, or a folder of a
+- **Location**: the top level of the organization, one of its folders, or a folder of a
   team space. The line below says who will see the analysis, and that only people who may query
   the data source can change the query.
 - **Description**, optional.
 - **What is saved**: the data source, the queries, the number of steps and the visualization.
-- **Keep the time range** (Zeitraum mitspeichern) is off by default: the analysis then opens with
+- **Keep the time range** is off by default: the analysis then opens with
   whatever range is set at the time, and a dashboard panel uses the dashboard's range. Turned on,
   the range in use is stored with it.
 
 Once saved, Explore shows the analysis's place and name above the toolbar, "Saved ... by you"
-next to the buttons and a neutral **Changed** (Geändert) mark as soon as the query, the steps, the
+next to the buttons and a neutral **Changed** mark as soon as the query, the steps, the
 visualization or a kept range differ from the saved version. **Save** then saves a new version.
 The menu beside it offers:
 
@@ -39,22 +39,23 @@ Without the right to save the analysis, **Save** becomes **Save as**.
 
 ## Opening
 
-**Open** (Öffnen, Ctrl+O) in Explore lists the saved analyses, newest change first; type to filter,
+**Open** (Ctrl+O) in Explore lists the saved analyses, newest change first; type to filter,
 Up and Down to move, Enter to open. Opening loads the query, the steps and the visualization into
 Explore and runs them. Analyses also appear in the command palette (Ctrl+K) by name.
 
 ## The list
 
-**Saved** (Gespeichert) sits under **Explore** in the sidebar. It shows the folders and team spaces
+**Saved** sits under **Explore** in the sidebar. It shows the folders and team spaces
 on the left with the number of analyses in each, a search, filters for **Data source** and
 **Owner** (everyone, you, or one of your teams) and the sort (**Last changed**, **Name A to Z**
 or **Last opened**, which puts what you opened last first). The header leads to the **Trash** with
 its count and to a new query in Explore. Each row shows the name and location, the data source,
-its owner (**Owner**, Eigentümer: the owner team when a team owns it, else whoever created it;
+its owner (**Owner**: the owner team when a team owns it, else whoever created it;
 **You** for your own, **Unknown** once the account was removed; **You** in the filter means what
 you created and no team owns), the
-dashboards that use it (**Used in**) and when and by whom it was last changed. J and K move
-between rows, Enter opens.
+dashboards that use it (**Used in**) and when and by whom it was last changed. The **Kind** column
+and filter tell analyses, search templates and explorations apart (explorations show how many
+nodes, steps and notes they hold). J and K move between rows, Enter opens.
 
 An empty folder offers **Open Explore** and **Move from another location**, which lists the analyses
 you may move and moves the one you pick into the folder. A search without matches in a folder says

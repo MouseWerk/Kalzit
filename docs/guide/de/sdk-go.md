@@ -12,7 +12,7 @@ anderer Datenform ab).
 ## Verwendung
 
 Lege ein Dienstkonto und ein Token an wie beim TypeScript-SDK
-([TypeScript-SDK](sdk-typescript.md), „Ein Token“).
+([Ein Token](sdk-typescript.md#ein-token)).
 
 ```go
 import kalzit "github.com/MouseWerk/Kalzit/sdk/go"

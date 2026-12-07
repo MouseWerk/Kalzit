@@ -32,6 +32,16 @@ Datenbank (Neo4j mit Graph Data Science, Memgraph mit MAGE) oder im Kalzit-Serve
 Standardwerte passen, ein Schritt rechnet also gleich nach dem Hinzufügen; nur ein Pfad braucht
 seine beiden Enden, die zuerst die ersten zwei Knoten des Ergebnisses sind.
 
+Bei TigerGraph 4.x rechnen fünf Schritte in der Datenbank, sobald Kalzits eigene, nur lesende
+Algorithmus-Abfragen auf dem Graphen installiert sind: PageRank, Verbundene Komponenten, k-Core,
+Dreiecke und Clustering und Erreichbar in n Schritten. Der Katalog nennt für sie weiter den
+Kalzit-Server. Alle anderen Schritte, und diese fünf ohne die Abfragen, rechnen im Server, und der
+Schritt sagt, warum. Ein Admin installiert oder aktualisiert die Abfragen über die API mit dem
+Installations-Zugang der Datenquelle, der `CREATE_QUERY` und `READ_DATA` auf dem Graphen braucht
+(eine Schaltfläche dafür gibt es nicht), oder installiert sie von Hand. Abfragen, die Kalzit 0.8.3
+oder 0.8.4 installiert hat, rechnen im Server, bis ein Admin das Update bestätigt. Siehe
+[TigerGraph: Explorer, Schritte und Algorithmen in der Datenbank](data-sources.md#tigergraph-explorer-schritte-und-algorithmen-in-der-datenbank).
+
 ## Was ein Schritt zeigt
 
 - **Wo er gerechnet hat.** „Läuft in Neo4j (GDS)“, „Läuft in Memgraph (MAGE)“ oder „Im Server“.
@@ -50,8 +60,9 @@ seine beiden Enden, die zuerst die ersten zwei Knoten des Ergebnisses sind.
   zwischen Läufen leicht abweichen können.
 
 Die Schritte rechnen genau auf dem Ergebnis der Abfrage, nie auf der ganzen Datenbank. Ihre
-Grenzen sind Server-Einstellungen unter Einstellungen › Datenquellen (Zeit, Knoten, Speicher,
-Schritte gleichzeitig, Pfade und Zyklen, Top-k, Vorschläge); Organisationen können sie nur senken.
+Grenzen sind Server-Einstellungen unter Einstellungen › Datenquellen und Ziele (Zeit, Knoten,
+Speicher, Schritte gleichzeitig, Pfade und Zyklen, Top-k, Vorschläge); eine Organisation kann sie
+über die API nur senken.
 
 ## Ergebnisse auf der Zeichenfläche
 
@@ -68,15 +79,15 @@ Alert-Regeln lesen sie wie jede andere Property. Im Panel-Editor bietet die Kart
   bekommen die Datenpalette.
 
 Vorgeschlagene Kanten der Kanten-Vorhersage sind gepunktet und tragen eine offene Raute. Sie sind
-nicht in der Datenbank, zählen nicht mit („Dazu 5 vorgeschlagene Kanten; sie zählen nicht mit“),
-gehen in keinen späteren Schritt ein und fehlen im Export. **Vorschläge ausblenden** (oder die
-Taste U) blendet sie aus.
+nicht in der Datenbank, zählen nicht mit („Dazu 5 vorgeschlagene Kanten; sie zählen nicht mit und
+sind nicht in der Datenbank.“), gehen in keinen späteren Schritt ein und fehlen im Export.
+**Vorgeschlagene Kanten zeigen** neben diesem Satz (oder die Taste U) blendet sie ein und aus.
 
 ## Schnellaktionen auf der Zeichenfläche
 
 Drei Fragen gehen ohne Schrittliste. Sie rechnen im Kalzit-Server auf dem, was die Zeichenfläche
 geladen hat, fragen die Datenquelle nichts und werden nicht gespeichert; darum stehen sie auch
-Betrachtern offen. Auf Freigabe-Links und Snapshots sind sie aus.
+Betrachtern offen. Auf öffentlichen Links und Snapshots sind sie aus.
 
 - **Pfad finden** bei zwei gewählten Knoten: kürzester Pfad, alle kürzesten Pfade, „Gewichteter Pfad
   nach <Eigenschaft>“ für jede Zahl an den Kanten (ohne sie bleibt der Eintrag sichtbar, mit dem
