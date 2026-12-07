@@ -49,11 +49,11 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-8 | minor | Start figure tiles | K | fixed in #540 (aa19f3713) |
 | UIP-9 | - | Dashboard time range | - | dropped: placement as designed (#533) |
 | UIP-10 | minor | Nutzung chart | E | not fixed; target 0.8.6 |
-| UIP-11 | minor | Switches (light) | K | look and `Switch` fixed in #540 (aa19f3713); callers move in B and D |
-| UIP-12 | polish | Share dialog | D | not fixed; target 0.8.6 |
-| UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | component fixed in #540 (aa19f3713, f1fac0bd0); F fixed in #544 (5fc9974d4, 622295a3d); screens open in B, C, D, E |
+| UIP-11 | minor | Switches (light) | K | look and `Switch` fixed in #540 (aa19f3713); D's callers fixed in #553 (8a5aac138); callers move in B |
+| UIP-12 | polish | Share dialog | D | fixed in #553 (8a5aac138) |
+| UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | component fixed in #540 (aa19f3713, f1fac0bd0); F fixed in #544 (5fc9974d4, 622295a3d); D fixed in #553 (8a5aac138); screens open in B, C, E |
 | UIP-14 | minor | Select carets | K | fixed in #540 (aa19f3713) |
-| UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | component fixed in #540 (aa19f3713); F fixed in #544 (622295a3d, 1d323f9ed); lists open in C, D |
+| UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | component fixed in #540 (aa19f3713); F fixed in #544 (622295a3d, 1d323f9ed); D fixed in #553 (8a5aac138, dbcaebbfa); lists open in C |
 | UIP-16 | minor | Teams, Benutzer rows | C | not fixed; target 0.8.6 |
 | UIP-17 | polish | Row title links | C | not fixed; target 0.8.6 |
 | UIP-18 | minor | Phone list toolbars | E | not fixed; target 0.8.6 |
@@ -61,9 +61,9 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-20 | polish | Gespeicherte Auswertungen | F | fixed in #544 (622295a3d) |
 | UIP-21 | polish | Neuer Bericht | E | not fixed; target 0.8.6 |
 | UIP-22 | polish | Datenquelle detail | E | not fixed; target 0.8.6 |
-| UIP-23 | polish | Panel editor | D | not fixed; target 0.8.6 |
-| UIP-24 | minor | Panel editor header | D | not fixed; target 0.8.6 |
-| UIP-25 | polish | Visualization picker | D | not fixed; target 0.8.6 |
+| UIP-23 | polish | Panel editor | D | fixed in #553 (8a5aac138) |
+| UIP-24 | minor | Panel editor header | D | fixed in #553 (8a5aac138, dbcaebbfa) |
+| UIP-25 | polish | Visualization picker | D | fixed in #553 (8a5aac138): whole descriptions, a row per type in a narrow options pane |
 | UIP-26 | - | Dashboard right rail | - | dropped: rail removed in #533 (534a487f) |
 | UIP-27 | - | Gliederung | - | dropped: outline removed in #533 (534a487f) |
 | UIP-28 | polish | Fragen | E | not fixed; target 0.8.6 |
@@ -71,11 +71,11 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-30 | polish | Profil und Sprache | B | not fixed; target 0.8.6 |
 | UIP-31 | minor | Breadcrumbs on phones | A | not fixed; target 0.8.6 |
 | UIP-32 | polish | Account menu | A | not fixed; target 0.8.6 |
-| UIP-33 | polish | Dashboard "Mehr" menu | D | not fixed; target 0.8.6 |
+| UIP-33 | polish | Dashboard "Mehr" menu | D | fixed in #553 (8a5aac138) |
 | UIP-34 | minor | Help pages | F | fixed in #544 (a1dbaebf5); the help route used the text-panel renderer, not the handbook's |
 | UIP-35 | polish | Step picker | F | fixed in #544 (5fc9974d4) |
 | UIP-36 | minor | Explore (CSP) | F | fixed in #544 (2a3ee53ff); CodeMirror's style element, see the finding |
-| UIP-37 | polish | Dashboards list | D | not fixed; target 0.8.6 |
+| UIP-37 | polish | Dashboards list | D | fixed in #553 (8a5aac138, dbcaebbfa, 963a31834): strip dropped, nav entry kept |
 | UIP-38 | polish | Tabs on phones | K | fixed in #540 (aa19f3713, f1fac0bd0, d9cfa5fbe) |
 | UIP-39 | polish | Rights list ("Warum?") | C | not fixed; target 0.8.6 |
 
