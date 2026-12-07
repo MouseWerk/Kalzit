@@ -251,9 +251,10 @@ export function MembersPage() {
         <LoadState error={list.query.error} onRetry={() => void list.query.refetch()} />
       ) : (
         // The list's filter sits in its card's title line (board Access084, frame 13), never as
-        // a bare row of its own under the page's title.
+        // a bare row of its own under the page's title. The card has a title of its own: two
+        // regions and headings named "Mitglieder" cannot be told apart by a screen reader.
         <Card
-          title={t("admin.members.title")}
+          title={t("admin.members.cardTitle")}
           className="admin-members-card"
           headerEnd={
             canWrite ? (

@@ -1836,5 +1836,6 @@
   "admin.users.revokeAdminTitle": "Remove server admin",
   "admin.users.revokeAdminConfirm": "Remove",
   "admin.users.revokeAdminText": "Take the server admin role from {name}? The server administration is then out of their reach.",
-  "admin.serviceAccounts.pickExpiry": "Pick the expiry date on a calendar"
+  "admin.serviceAccounts.pickExpiry": "Pick the expiry date on a calendar",
+  "admin.members.cardTitle": "People"
 }

@@ -511,6 +511,17 @@
     cursor: pointer;
   }
 
+  /* Each line as wide as the row at most, cut with an ellipsis and whole in its title. */
+  .admin-audit__raw-lines {
+    display: grid;
+    min-width: 0;
+  }
+
+  .admin-audit__raw-lines > * {
+    display: block;
+    min-width: 0;
+  }
+
   /* Notices and small buttons */
 
   .admin-notice {

@@ -281,9 +281,11 @@ function AuditRow({
         // The ids and the rest a person rarely needs: folded, one cut line each, whole in the title.
         <details className="admin-audit__raw">
           <summary>{t("admin.audit.details")}</summary>
-          {details.raw.map((line) => (
-            <CutText key={line} className="admin-table__mono truncate" text={line} />
-          ))}
+          <div className="admin-audit__raw-lines">
+            {details.raw.map((line) => (
+              <CutText key={line} className="admin-table__mono truncate" text={line} />
+            ))}
+          </div>
         </details>
       )}
     </>

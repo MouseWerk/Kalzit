@@ -1836,5 +1836,6 @@
   "admin.users.revokeAdminTitle": "Server-Admin entziehen",
   "admin.users.revokeAdminConfirm": "Entziehen",
   "admin.users.revokeAdminText": "{name} die Rolle Server-Admin entziehen? Die Server-Verwaltung ist dann für diese Person nicht mehr erreichbar.",
-  "admin.serviceAccounts.pickExpiry": "Ablaufdatum im Kalender wählen"
+  "admin.serviceAccounts.pickExpiry": "Ablaufdatum im Kalender wählen",
+  "admin.members.cardTitle": "Personen"
 }
