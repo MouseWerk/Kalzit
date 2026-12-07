@@ -51,7 +51,8 @@ const others = [
  * takes, with KALZIT_E2E_BINARY) the binary, starts it on a free port with a fresh data
  * directory and a fixture SQLite database, and stops it afterwards.
  */
-export default defineConfig({
+// The type names the test options of support/test.ts that projects set (`sentinels`).
+export default defineConfig<{ sentinels: boolean }>({
   testDir: ".",
   outputDir: join(OUTPUT, "results"),
   globalSetup: "./global-setup.ts",
@@ -66,6 +67,8 @@ export default defineConfig({
   reporter: [
     ["list"],
     ["html", { outputFolder: join(OUTPUT, "report"), open: "never" }],
+    // The glitch sentinels' findings: glitches.json and glitches.md (support/glitches.ts).
+    ["./support/glitch-reporter.ts", { outputDir: OUTPUT }],
     ...(BLOB ? [["blob"] as [string]] : []),
     ...(CI ? [["./support/exit-guard.ts"] as [string]] : []),
   ],
@@ -88,12 +91,13 @@ export default defineConfig({
       testIgnore: BUDGETS,
       use: { ...devices["Desktop Chrome"] },
     },
-    // The performance budgets run last and alone, so no other test shares the CPU with them.
+    // The performance budgets run last and alone, so no other test shares the CPU with them, and
+    // without the glitch sentinels, whose probe would change what the budgets measure.
     {
       name: "budget",
       dependencies: ["chromium"],
       testMatch: BUDGETS,
-      use: { ...devices["Desktop Chrome"] },
+      use: { ...devices["Desktop Chrome"], sentinels: false },
     },
     ...others.map((browser) => ({
       name: browser.name,
