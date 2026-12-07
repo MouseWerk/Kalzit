@@ -10,6 +10,7 @@ import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-route
 import { useEffect, useId, useState } from "react";
 import type { Page as ResultPage } from "../../api/generated/shapes";
 import { Breadcrumbs, folderTrail } from "../../components/Breadcrumbs";
+import { Button } from "../../components/Button";
 import { CutText } from "../../components/CutText";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
@@ -23,7 +24,7 @@ import { stillOnRoute } from "../../lib/stillOnRoute";
 import { readPreference, writePreference } from "../../lib/storage";
 import { showToast } from "../../lib/toasts";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
-import { useTeamContext } from "../../org/teamContext";
+import { useChooseTeam, useTeamContext } from "../../org/teamContext";
 import { useCurrentOrg, useOrgPermissions } from "../../org/useOrg";
 import { HOME_KEY, recentsQuery, setStarred } from "../../shell/homeApi";
 import { relativeTime } from "../../shell/startData";
@@ -634,6 +635,8 @@ function DashboardList({
 }) {
   const { t, language, timeZone } = useI18n();
   const queryClient = useQueryClient();
+  const teamContext = useTeamContext();
+  const chooseTeam = useChooseTeam();
   const tiles = display === "tiles";
   const list = useInfiniteQuery({
     queryKey: [DASHBOARDS_KEY, orgId, "list", { ...filter, team: team ?? null, tiles }],
@@ -698,6 +701,19 @@ function DashboardList({
   }
   const items = list.data.pages.flatMap((page) => page.items);
   if (items.length === 0) {
+    // A team context leaves out other teams' spaces: say so, and lead back to all areas.
+    const narrowedName =
+      team === undefined || !teamContext.narrows ? undefined : teamContext.team?.name;
+    const narrowed =
+      narrowedName === undefined ? null : (
+        <> {t("dashboards.empty.narrowed", { team: narrowedName })}</>
+      );
+    const allAreas =
+      narrowedName === undefined ? null : (
+        <Button loading={chooseTeam.isPending} onClick={() => chooseTeam.mutate(null)}>
+          {t("dashboards.empty.allAreas")}
+        </Button>
+      );
     const filtered = filter.q !== undefined || filter.tag !== undefined;
     if (filtered) {
       return (
@@ -705,16 +721,20 @@ function DashboardList({
           icon="search"
           title={t("dashboards.empty.search")}
           actions={
-            <button type="button" className="button button--secondary" onClick={onClearFilters}>
-              {filter.tag === undefined
-                ? t("dashboards.empty.clearSearch")
-                : t("dashboards.empty.clearFilters")}
-            </button>
+            <>
+              <Button onClick={onClearFilters}>
+                {filter.tag === undefined
+                  ? t("dashboards.empty.clearSearch")
+                  : t("dashboards.empty.clearFilters")}
+              </Button>
+              {allAreas}
+            </>
           }
         >
           {filter.tag === undefined
             ? t("dashboards.empty.searchText")
             : t("dashboards.empty.filterText")}
+          {narrowed}
         </EmptyState>
       );
     }
@@ -727,10 +747,12 @@ function DashboardList({
               ? t("dashboards.empty.starredTitle")
               : t("dashboards.empty.recentTitle")
           }
+          actions={allAreas ?? undefined}
         >
           {view === "starred"
             ? t("dashboards.empty.starredText")
             : t("dashboards.empty.recentText")}
+          {narrowed}
         </EmptyState>
       );
     }
@@ -739,15 +761,20 @@ function DashboardList({
         icon="dashboards"
         title={t("dashboards.empty.title")}
         actions={
-          onCreate !== undefined ? (
-            <button type="button" className="button button--secondary" onClick={onCreate}>
-              <Icon name="plus" />
-              {t("dashboards.empty.create")}
-            </button>
+          onCreate !== undefined || allAreas !== null ? (
+            <>
+              {onCreate !== undefined ? (
+                <Button icon="plus" onClick={onCreate}>
+                  {t("dashboards.empty.create")}
+                </Button>
+              ) : null}
+              {allAreas}
+            </>
           ) : undefined
         }
       >
         {t("dashboards.empty.text")}
+        {narrowed}
       </EmptyState>
     );
   }

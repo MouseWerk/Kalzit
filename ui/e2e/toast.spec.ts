@@ -21,6 +21,15 @@ async function box(locator: Locator) {
   return found;
 }
 
+/** Waits until the element's own animations (and its parts') have finished. */
+async function settled(locator: Locator): Promise<void> {
+  await locator.evaluate((element) =>
+    Promise.all(
+      element.getAnimations({ subtree: true }).map((animation) => animation.finished),
+    ).then(() => undefined),
+  );
+}
+
 test("toasts stack over the content, time out, undo and close with Escape", async ({
   page,
   consoleGuard,
@@ -55,6 +64,8 @@ test("toasts stack over the content, time out, undo and close with Escape", asyn
     await selectOption(weekStart(page), { label: t("shell.preferences.week.saturday") });
     const errorToast = errors.locator(".toast");
     await expect(errorToast).toBeVisible();
+    // Measured once both rest: the new toast rises into place (toast-in moves it by the gap).
+    await Promise.all([errorToast, undoToast].map(settled));
     const [error, undo, main] = await Promise.all([
       box(errorToast),
       box(undoToast),

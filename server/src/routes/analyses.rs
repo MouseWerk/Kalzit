@@ -703,7 +703,7 @@ async fn list(
         }
     }
     let index = AccessIndex::load(&mut conn, &ctx).await?;
-    super::team_context::check_team(&mut conn, &ctx, q.team.as_deref()).await?;
+    let team = super::team_context::check_team(&mut conn, &ctx, q.team.as_deref()).await?;
     // Lower case by Unicode rules on both sides: `search_title` is written by the server.
     let pattern = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(|s| like_contains(&s.to_lowercase()));
     let (after, order) = match q.sort {
@@ -771,7 +771,7 @@ async fn list(
             .bind(after_title.as_deref().map(collation::key))
             .bind(after_id.as_deref())
             .bind(limit as i64 + 1)
-            .bind(q.team.as_deref())
+            .bind(team)
             .bind(after_time)
             .bind(q.datasource_id.as_deref())
             .bind(q.created_by.as_deref())
@@ -886,7 +886,7 @@ async fn counts(
     QueryParams(q): QueryParams<CountQuery>,
 ) -> ApiResult<Json<Counts>> {
     let mut conn = state.db.acquire().await?;
-    super::team_context::check_team(&mut conn, &ctx, q.team.as_deref()).await?;
+    let team = super::team_context::check_team(&mut conn, &ctx, q.team.as_deref()).await?;
     let pattern = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(|s| like_contains(&s.to_lowercase()));
     let templates = q.templates == Some(true);
     // Grouped in the database; with the template filter per row, so search templates are told by
@@ -929,7 +929,7 @@ async fn counts(
         .bind(&ctx.role)
         .bind(folders::sees_every_folder(&ctx))
         .bind(pattern.as_deref())
-        .bind(q.team.as_deref())
+        .bind(team)
         .bind(q.datasource_id.as_deref())
         .bind(q.created_by.as_deref())
         .bind(q.owner_team_id.as_deref())

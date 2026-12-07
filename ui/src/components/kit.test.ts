@@ -39,6 +39,10 @@ const KIT_SHEETS = [
   // The kit's own Select: its closed control is a `.select` drawn as a button.
   "components/select.css",
   "components/toast.css",
+  "components/switch.css",
+  "components/segmented.css",
+  "components/listToolbar.css",
+  "components/figureTile.css",
 ];
 
 function classesOf(selector: string): string[] {
@@ -283,13 +287,20 @@ describe("raw kit classes", () => {
     expect(rawKitUses('const look = clsx(\n  wide ? "wide" : null,\n  "button",\n);')).toBe(1);
     expect(rawKitUses('buttonClass({ variant: "ghost", className: "button" })')).toBe(1);
     expect(rawKitUses('format(t("x"), "button")')).toBe(0);
-    // A check box by hand counts; the switch is a control of its own, the kit's Checkbox is fine.
+    // A check box by hand counts; a switch by hand counts once, by its class, not as a check box
+    // too; the kit's Checkbox and Switch are fine.
     expect(
       rawKitUses('<input\n  type="checkbox"\n  onChange={(e) => set(e.currentTarget.checked)}\n/>'),
     ).toBe(1);
     expect(rawKitUses('<input type="checkbox" role="switch" className="settings-switch" />')).toBe(
-      0,
+      1,
     );
+    expect(rawKitUses("<Switch checked={on} aria-labelledby={id} onChange={toggle} />")).toBe(0);
+    // A segmented control and a list toolbar by hand count too.
+    expect(rawKitUses('<div className="segmented-control" role="radiogroup">')).toBe(1);
+    expect(rawKitUses('<button type="button" className="segmented-control__option">')).toBe(1);
+    expect(rawKitUses('<div className="list-toolbar">')).toBe(1);
+    expect(rawKitUses('<div className="labelled-select">')).toBe(1);
     expect(rawKitUses('<Checkbox label="Archiv" checked={on} onChange={toggle} />')).toBe(0);
     expect(rawKitUses('<label className="checkbox"><input type="checkbox" />x</label>')).toBe(2);
     expect(rawKitUses('<div role="menuitemcheckbox" aria-checked="true">')).toBe(0);

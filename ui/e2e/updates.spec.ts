@@ -8,9 +8,11 @@ import { expect, signInOwner, test } from "./support/test";
 test("refuses a file that is not an update package and makes a backup on request", async ({
   page,
   consoleGuard,
+  glitches,
 }) => {
   // The refused upload is the point of the test.
   consoleGuard.allow(/status of 422 .*\/api\/admin\/updates\/upload$/);
+  glitches.allow("error-toast", /not valid/, "the test uploads a file that is not an update");
   await signInOwner(page, "en");
   await page.goto("/admin/server/updates");
   await expect(

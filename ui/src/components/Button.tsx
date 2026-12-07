@@ -112,6 +112,8 @@ export function Button({
       ref={ref}
       type={type}
       className={buttonClass({ variant, size, block, className })}
+      // The label stays on one line and inside the button (e2e/support/layout-rules.ts).
+      data-layout="one-line"
       {...rest}
       {...(loading ? { "aria-busy": true, "aria-disabled": true } : {})}
       onClick={(event: MouseEvent<HTMLButtonElement>) => {
@@ -155,7 +157,12 @@ export function LinkButton({
   ...rest
 }: LinkButtonProps) {
   return (
-    <a ref={ref} className={buttonClass({ variant, size, block, className })} {...rest}>
+    <a
+      ref={ref}
+      className={buttonClass({ variant, size, block, className })}
+      data-layout="one-line"
+      {...rest}
+    >
       <Content icon={icon} iconEnd={iconEnd} playIcon={playIcon} loading={false}>
         {children}
       </Content>

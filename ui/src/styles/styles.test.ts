@@ -248,16 +248,40 @@ describe("tokens only", () => {
     }
   });
 
-  it("defines the one switch only in the shared stylesheet, and no second one", () => {
+  it("defines the one switch only in the kit's switch sheet, and no second one", () => {
     const switchRules = allRules().filter((rule) => /\.settings-switch\b/.test(rule.selector));
     expect(switchRules.length).toBeGreaterThan(0);
     for (const rule of switchRules) {
-      expect(rule.file, rule.selector).toBe("styles/components.css");
+      expect(rule.file, rule.selector).toBe("components/switch.css");
     }
     // A knob of its own is a second switch component with its own sizes.
     for (const rule of allRules()) {
       expect(/[\w-]+-switch__knob\b/.test(rule.selector), where(rule, "selector")).toBe(false);
     }
+  });
+
+  // UIP-11: on and off differ by the track's fill, not only by the knob's side and a step of grey.
+  it("draws the switch on as a track in the text color and off as a sunken track", () => {
+    const declared = (selector: string) =>
+      allRules().find((rule) => rule.selector.split(/,\s*/).includes(selector))?.declarations;
+    expect(declared(".settings-switch")).toEqual(
+      expect.arrayContaining([
+        { property: "background-color", value: "var(--bg-surface)" },
+        { property: "--switch-line", value: "var(--border-strong)" },
+        { property: "--switch-knob", value: "var(--text-muted)" },
+      ]),
+    );
+    expect(declared(".settings-switch:checked")).toEqual(
+      expect.arrayContaining([
+        { property: "background-color", value: "var(--text)" },
+        { property: "--switch-knob", value: "var(--bg-raised)" },
+      ]),
+    );
+    // One look in every theme: no theme draws a switch of its own.
+    const themed = allRules().filter(
+      (rule) => /\.settings-switch\b/.test(rule.selector) && rule.selector.includes("data-theme"),
+    );
+    expect(themed.map((rule) => rule.selector)).toEqual([]);
   });
 
   // WCAG 2.2, 2.5.8: a pointer target is at least 24 px. Drawings that stay smaller get a

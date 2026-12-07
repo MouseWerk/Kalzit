@@ -15,7 +15,8 @@
     inset-inline-start: 0;
     z-index: var(--z-menu);
     width: max(100%, var(--size-menu-min));
-    max-height: calc(100dvh - var(--space-16));
+    /* --menu-max: the room left beside its button when it fits on neither side (placeMenu). */
+    max-height: var(--menu-max, calc(100dvh - var(--space-16)));
     overflow-y: auto;
     padding: var(--space-1);
     border: var(--border-width) solid var(--border);

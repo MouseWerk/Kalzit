@@ -524,6 +524,8 @@
   "dashboards.empty.starredText": "Markiere ein Dashboard mit dem Stern, dann findest du es hier.",
   "dashboards.empty.recentTitle": "Noch nichts geöffnet",
   "dashboards.empty.recentText": "Die Dashboards, die du öffnest, erscheinen hier, das zuletzt geöffnete zuerst.",
+  "dashboards.empty.narrowed": "Du siehst nur {team} und Bereiche ohne Team; in den Bereichen anderer Teams kann mehr liegen.",
+  "dashboards.empty.allAreas": "Alle Bereiche zeigen",
   "dashboards.editor.panelDescription": "Beschreibung",
   "dashboards.editor.panelDescriptionHint": "Erscheint hinter dem Info-Zeichen im Panel-Kopf. Markdown für Links und Hervorhebung; Variablen wie $host werden ersetzt.",
   "dashboards.editor.panelTransparent": "Transparenter Hintergrund",
