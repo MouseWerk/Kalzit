@@ -326,7 +326,8 @@ export function FolderTree({
             {typeof label === "string" ? (
               <CutText className="folder-tree__label truncate" text={label} />
             ) : (
-              <span className="folder-tree__label truncate">{label}</span>
+              // A folder's label brings its parts, each cut with its own title (renderNodes).
+              <span className="folder-tree__label folder-tree__label--parts">{label}</span>
             )}
             {/* Inside the name, so the visible number is part of the accessible name (WCAG 2.5.3). */}
             {count === undefined ? null : (
