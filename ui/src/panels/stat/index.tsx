@@ -107,19 +107,33 @@ const SPARKLINE_FROM = 112;
 const LARGE_FROM_HEIGHT = 72;
 const LARGE_FROM_WIDTH = 128;
 
+/**
+ * Heights in rem from the type and space tokens. A name above its value needs the name's line
+ * (--font-size-sm at --line-height), the gap (--space-1), the small value's line (--font-size-xl
+ * at --line-height-tight) and the padding (2 x --space-2): 4.03rem, rounded up.
+ */
+const NAME_FROM_REM = 4.125;
+/** The small value's line and the padding around it: 1.5625rem + 1rem. */
+const PADDED_FROM_REM = 2.5625;
+
 export interface StatLayout {
   columns: number;
   /** The trend lines are left out: the values need the height. */
   compact: boolean;
   /** The values are written smaller. */
   small: boolean;
+  /** The names give way to the values (they stay readable to screen readers and on hover). */
+  nameless: boolean;
+  /** Even the small value with its padding does not fit: no padding, the body type size. */
+  tiny: boolean;
 }
 
 /**
  * How several values share a panel: the number of columns that gives each value the largest box
  * (a value reads best about twice as wide as high), so two values in a short panel stand side
  * by side instead of the second being cut off below the first. Where a box is still short, the
- * trend lines and then the large number give way.
+ * trend lines, the large number, the names and then the padding give way, so name and value are
+ * never cut through.
  */
 export function statLayout(count: number, width: number, height: number, rem = 16): StatLayout {
   const gap = STAT_GAP_REM * rem;
@@ -133,10 +147,14 @@ export function statLayout(count: number, width: number, height: number, rem = 1
       best = { columns, score, cellWidth, cellHeight };
     }
   }
+  // Not measured yet (a height of 0): nothing gives way, so the first frame does not jump.
+  const measured = height > 0;
   return {
     columns: best.columns,
     compact: best.cellHeight < SPARKLINE_FROM,
     small: best.cellHeight < LARGE_FROM_HEIGHT || best.cellWidth < LARGE_FROM_WIDTH,
+    nameless: measured && best.cellHeight < NAME_FROM_REM * rem,
+    tiny: measured && best.cellHeight < PADDED_FROM_REM * rem,
   };
 }
 
@@ -160,7 +178,14 @@ function StatPanel({ frames, options, fieldConfig = EMPTY_FIELD_CONFIG }: PanelP
   return (
     <ul
       ref={listRef}
-      className={`stat${layout.compact ? " stat--compact" : ""}${layout.small ? " stat--small" : ""}`}
+      className={[
+        "stat",
+        layout.compact ? "stat--compact" : "",
+        layout.small ? "stat--small" : "",
+        layout.tiny ? "stat--tiny" : "",
+      ]
+        .filter((c) => c !== "")
+        .join(" ")}
     >
       {items.map((item) => {
         const tone: Tone | undefined = item.display.tone ?? toneOf(item.options.color);
@@ -176,12 +201,18 @@ function StatPanel({ frames, options, fieldConfig = EMPTY_FIELD_CONFIG }: PanelP
         return (
           <li key={item.index} className={classes}>
             {showName ? (
-              <span className="stat__name truncate" title={item.name}>
+              <span
+                className={layout.nameless && showValue ? "visually-hidden" : "stat__name truncate"}
+                title={item.name}
+              >
                 {item.name}
               </span>
             ) : null}
             {showValue ? (
-              <span className="stat__value">
+              <span
+                className="stat__value"
+                title={showName && layout.nameless ? item.name : undefined}
+              >
                 {text}
                 {item.display.suffix === "" || item.display.text === "" ? null : (
                   <span className="stat__unit">{`\u00a0${item.display.suffix}`}</span>

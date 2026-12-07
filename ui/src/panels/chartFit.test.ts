@@ -198,4 +198,22 @@ describe("stat values", () => {
   it("write the number smaller where a box is tight", () => {
     expect(statLayout(4, 300, 60).small).toBe(true);
   });
+
+  // PANEL-45: a panel 3 grid rows high has a 58 px body, 2 rows an 18 px one (16 px rem).
+  it("let the names give way before name and value are cut, then the padding", () => {
+    const three = statLayout(3, 440, 58);
+    expect(three).toMatchObject({ nameless: true, tiny: false });
+    const two = statLayout(1, 440, 18);
+    expect(two).toMatchObject({ nameless: true, tiny: true });
+    expect(statLayout(1, 440, 66)).toMatchObject({ nameless: false, tiny: false });
+  });
+
+  it("follow the root font size", () => {
+    expect(statLayout(1, 440, 58, 12).nameless).toBe(false);
+    expect(statLayout(1, 440, 58, 20).nameless).toBe(true);
+  });
+
+  it("give nothing up before the box is measured", () => {
+    expect(statLayout(1, 0, 0)).toMatchObject({ nameless: false, tiny: false });
+  });
 });
