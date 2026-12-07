@@ -125,6 +125,16 @@ test("the query editor is styled under the server's Content-Security-Policy", as
     page.getByRole("region", { name: t("explore.result") }).locator(".ts__plot"),
   ).toBeVisible();
 
+  // Typed over the highlighted query (select all, then type, as the panel editor and the
+  // documents stages are filled): left to the browser, Chrome would keep the first token's colour
+  // in a `<span style="...">` the policy refuses (editorInput.ts). The text arrives whole, with
+  // nothing styled inside the editor's text.
+  if (browserName === "chromium") {
+    expect(await consoleGuard.styleNotices()).toBe(0);
+  }
+  await fillQuery(page, SQL.regions);
+  expect(await page.locator(".cm-content [style]").count()).toBe(0);
+
   // The step picker opens over the editor; still nothing the policy refuses.
   await page
     .getByRole("button", { name: t("analysis.steps.add") })

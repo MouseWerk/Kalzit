@@ -462,6 +462,14 @@ visible inconsistency or wrong text; polish = small detail.
   mirrored it afterwards. `style-mod` now mounts into a constructed sheet for the document as
   well (`editorStyles.ts`), so no element is written and nothing is reported; the policy is
   unchanged. `editor-csp.spec.ts` checks it with the step picker open.
+- Second cause, found by the gate of #544 (`data.spec`, `documents.spec`): typing over a
+  selection (select all, then type) let the browser edit the highlighted text, and Chrome kept
+  the first token's look in a `<span style="font-weight: 600;">` (`sha256-PZ34nvhNd2GJWH0zTDBjQP3K/Kdp5AfPgEmhCOmjMgI=`,
+  the SQL keyword; `sha256-pidlgh2QR1kBfjsniUY/vU7yDoxuXtjA1xJEXXIYndA=` in the MongoDB stage).
+  It sat inside `.cm-content`, which the console guard exempts, and the notice budget that
+  CodeMirror's `<style>` element used to grant hid it. `editorInput.ts` now applies text typed
+  over a selection as CodeMirror's own transaction; `editor-csp.spec.ts` types over the
+  highlighted query and checks that nothing is reported.
 
 ### UIP-37 Dashboards list: "Zuletzt geöffnet" twice and a loose heading (polish)
 
