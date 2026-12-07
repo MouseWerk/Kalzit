@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, type LinkProps } from "@tanstack/react-router";
 import { type ReactNode, useId, useMemo } from "react";
 import { Breadcrumbs } from "../components/Breadcrumbs";
+import { CutText } from "../components/CutText";
 import { EmptyState } from "../components/EmptyState";
 import { FormAlert } from "../components/FormAlert";
 import { Icon } from "../components/Icon";
@@ -302,7 +303,7 @@ function Stats({ orgId }: { orgId: string }) {
           <li key={stat.key}>
             <Link to={stat.to} className="stat-tile">
               <span className="stat-tile__text">
-                <span className="stat-tile__label">{t(stat.label)}</span>
+                <CutText className="stat-tile__label" text={t(stat.label)} lines />
                 <StatValue count={stat.count} failed={stat.failed} />
                 {stat.summary === undefined ? null : (
                   <span className="visually-hidden">{stat.summary}</span>

@@ -48,9 +48,15 @@ function watch(element: Element, check: () => void): () => void {
  * The `title` of a text that may end in an ellipsis: the whole text while the element cuts it,
  * none while it fits (a tooltip that repeats what is on screen is noise). Measured on the
  * element, not guessed from the text's length, so it follows the width, the font and the
- * language. The ref goes on the element that carries `text-overflow: ellipsis`.
+ * language. The ref goes on the element that carries `text-overflow: ellipsis`, or with
+ * `{ lines: true }` on one clamped to a few lines (`line-clamp`), which is cut when its text
+ * needs more height than it has.
  */
-export function useEllipsisTitle<T extends HTMLElement>(text: string) {
+export function useEllipsisTitle<T extends HTMLElement>(
+  text: string,
+  options: { lines?: boolean } = {},
+) {
+  const lines = options.lines === true;
   const ref = useRef<T>(null);
   const [cut, setCut] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new text is measured anew
@@ -59,9 +65,14 @@ export function useEllipsisTitle<T extends HTMLElement>(text: string) {
     if (element === null) {
       return;
     }
-    const check = () => setCut(element.scrollWidth > element.clientWidth + 1);
+    const check = () =>
+      setCut(
+        lines
+          ? element.scrollHeight > element.clientHeight + 1
+          : element.scrollWidth > element.clientWidth + 1,
+      );
     check();
     return watch(element, check);
-  }, [text]);
+  }, [text, lines]);
   return { ref, title: cut ? text : undefined };
 }

@@ -41,23 +41,23 @@ visible inconsistency or wrong text; polish = small detail.
 | --- | --- | --- | --- | --- |
 | UIP-1 | major | Shell on phones | A | not fixed; target 0.8.6 |
 | UIP-2 | major | Datenquellen list, 1280 | E | not fixed; target 0.8.6 |
-| UIP-3 | major | Row menus on phones | K | not fixed; target 0.8.6 |
+| UIP-3 | major | Row menus on phones | K | fixed in #540 (aa19f3713); the 70 px squeeze itself did not reproduce on 176f0a75 |
 | UIP-4 | major | Mitglieder on phones | C (after #518) | not fixed; target 0.8.6 |
 | UIP-5 | minor | Start, Audit-Log | C | not fixed; target 0.8.6 |
 | UIP-6 | minor | Audit-Log | C | not fixed; target 0.8.6 |
 | UIP-7 | minor | Audit-Log filters | C | not fixed; target 0.8.6 |
-| UIP-8 | minor | Start figure tiles | K | not fixed; target 0.8.6 |
+| UIP-8 | minor | Start figure tiles | K | fixed in #540 (aa19f3713) |
 | UIP-9 | - | Dashboard time range | - | dropped: placement as designed (#533) |
 | UIP-10 | minor | Nutzung chart | E | not fixed; target 0.8.6 |
-| UIP-11 | minor | Switches (light) | K | not fixed; target 0.8.6 |
+| UIP-11 | minor | Switches (light) | K | look and `Switch` fixed in #540 (aa19f3713); callers move in B and D |
 | UIP-12 | polish | Share dialog | D | not fixed; target 0.8.6 |
-| UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | not fixed; target 0.8.6 |
-| UIP-14 | minor | Select carets | K | not fixed; target 0.8.6 |
-| UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | not fixed; target 0.8.6 |
+| UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | component fixed in #540 (aa19f3713, f1fac0bd0); screens open in B, C, D, E, F |
+| UIP-14 | minor | Select carets | K | fixed in #540 (aa19f3713) |
+| UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | component fixed in #540 (aa19f3713); lists open in C, D, F |
 | UIP-16 | minor | Teams, Benutzer rows | C | not fixed; target 0.8.6 |
 | UIP-17 | polish | Row title links | C | not fixed; target 0.8.6 |
 | UIP-18 | minor | Phone list toolbars | E | not fixed; target 0.8.6 |
-| UIP-19 | polish | Alerting | K (EmptyState), E | not fixed; target 0.8.6 |
+| UIP-19 | polish | Alerting | K (EmptyState), E | `EmptyState` action fixed in #540 (aa19f3713); screens open in E, F |
 | UIP-20 | polish | Gespeicherte Auswertungen | F | not fixed; target 0.8.6 |
 | UIP-21 | polish | Neuer Bericht | E | not fixed; target 0.8.6 |
 | UIP-22 | polish | Datenquelle detail | E | not fixed; target 0.8.6 |
@@ -76,7 +76,7 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-35 | polish | Step picker | F | not fixed; target 0.8.6 |
 | UIP-36 | minor | Explore (CSP) | F | not fixed; target 0.8.6 |
 | UIP-37 | polish | Dashboards list | D | not fixed; target 0.8.6 |
-| UIP-38 | polish | Tabs on phones | K | not fixed; target 0.8.6 |
+| UIP-38 | polish | Tabs on phones | K | fixed in #540 (aa19f3713, f1fac0bd0, d9cfa5fbe) |
 | UIP-39 | polish | Rights list ("Warum?") | C | not fixed; target 0.8.6 |
 
 ## Findings
@@ -500,6 +500,15 @@ its own.
 | E Sources, alerting, reports, usage, Fragen | UIP-2, UIP-10, UIP-13 (`datasources.css`), UIP-18, UIP-19 (Alerting), UIP-21, UIP-22, UIP-28 | `ui/src/features/{datasources,alerting,reports,usage,ai}/**`, their i18n namespaces |
 | F Explore, analyses, handbook | UIP-13 (`analyses.css`), UIP-15 (analyses), UIP-19 (analyses), UIP-20, UIP-34, UIP-35, UIP-36 | `ui/src/features/analyses/**`, `ui/src/analysis/**`, `ui/src/handbook/**`, `ui/src/i18n/*/analyses.json` |
 
+Batch K landed in #540 (branch commits named in the table). Besides `ui/src/components/**`, it
+also touches `ui/src/styles/components.css` (the `.settings-switch` block moved out, the `.tabs`
+block), `ui/src/styles/tokens.css`, `ui/src/shell/shellUx.css` (the Start tile label, batch A's
+folder), `ui/src/features/usage/UsagePage.tsx` and `usage.css` (the Nutzung tile labels, batch E)
+and `ui/src/pages/HomePage.tsx`; batches A and E start from `main` after #540. Hand-written
+`settings-switch`, `segmented-control`, `list-toolbar` and `labelled-select` classes now count in
+`kitBaseline.json`, so a screen moved to `Switch` lowers its count. The kit's segmented control is
+`segmented-control` (`auth.css` already owns `.segmented`).
+
 Overlaps that remain, stated so builders expect them:
 
 - `ui/src/styles/components.css`: K removes the `.settings-switch` block, A changes the `.shell`
@@ -516,7 +525,7 @@ current where a shown screen changes.
 
 | Item | Seen in this pass | Status |
 | --- | --- | --- |
-| UI-6 Nutzung tiles cut labels | Nutzung at 1280, both languages | open; fixed with UIP-8 |
+| UI-6 Nutzung tiles cut labels | Nutzung at 1280, both languages | labels fixed in #540 (aa19f3713); the layout shift (CLS) stays open |
 | UI-7 Data source kinds cut descriptions | Datenquelle hinzufügen at 1280 | open |
 | UI-19 Dashboard edit toolbar on phones: "…" alone | dashboard view at 360 (refresh and share icons on one row, "…" after them) | open |
 | UT-1 / UT-21 time picker | not clipped any more; opens with its right edge on the button (see UIP-9, dropped) | fixed in af42fa50 |

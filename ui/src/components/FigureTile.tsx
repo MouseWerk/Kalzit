@@ -44,7 +44,9 @@ export function FigureTile({
   small?: boolean;
 }) {
   // Only a label that is plain text has a text to show whole; anything else names itself.
-  const cut = useEllipsisTitle<HTMLSpanElement>(typeof label === "string" ? label : "");
+  const cut = useEllipsisTitle<HTMLSpanElement>(typeof label === "string" ? label : "", {
+    lines: true,
+  });
   return (
     <li className="figure-tile">
       <span

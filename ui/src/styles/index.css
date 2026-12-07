@@ -14,6 +14,7 @@
 @import "../components/notice.css";
 @import "../components/dialog.css";
 @import "../components/checkbox.css";
+@import "../components/switch.css";
 @import "../components/toast.css";
 @import "./components.css";
 @import "./utilities.css";
