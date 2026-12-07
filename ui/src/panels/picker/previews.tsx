@@ -3,14 +3,23 @@ import "../panels.css";
 import "../viz.css";
 
 /**
- * Small drawings of each panel type for the panel picker, made only of palette and tone
- * classes so they follow the theme. Decorative: the picker names every type in text.
+ * Small drawings of each panel type for the panel picker. Every drawing is laid out on the same
+ * 64 x 40 grid and drawn through one inset (`Frame`), so all of them keep the same margin inside
+ * their box, centered, and nothing touches or crosses its edge. Colors come from one calm scale
+ * (viz.css: `preview__ink`, `preview__mid`, `preview__soft` on the theme's heat steps) and the
+ * neutral fills, so they follow the theme. Decorative: the picker names every type in text.
  */
 
-function Frame({ children }: { children: ReactNode }) {
+/** The drawing grid and the inset every drawing is scaled into (a fifth of the box as margin). */
+export const PREVIEW_VIEWBOX = "0 0 64 40";
+export const PREVIEW_INSET = "translate(6.4 4) scale(0.8)";
+
+export function Frame({ children }: { children: ReactNode }) {
   return (
-    <svg className="preview" viewBox="0 0 64 40" aria-hidden="true">
-      {children}
+    <svg className="preview" viewBox={PREVIEW_VIEWBOX} aria-hidden="true">
+      <g className="preview__art" transform={PREVIEW_INSET}>
+        {children}
+      </g>
     </svg>
   );
 }
@@ -18,8 +27,11 @@ function Frame({ children }: { children: ReactNode }) {
 export function TimeSeriesPreview() {
   return (
     <Frame>
-      <path className="preview__line series-1" d="M2 30L12 22L22 26L32 12L42 18L52 8L62 14" />
-      <path className="preview__line series-2" d="M2 34L12 30L22 32L32 26L42 28L52 22L62 24" />
+      <path className="preview__line" d="M2 30L12 22L22 26L32 12L42 18L52 8L62 14" />
+      <path
+        className="preview__line preview__line--soft"
+        d="M2 34L12 30L22 32L32 26L42 28L52 22L62 24"
+      />
     </Frame>
   );
 }
@@ -28,11 +40,8 @@ export function StatPreview() {
   return (
     <Frame>
       <rect className="preview__block" x="14" y="6" width="36" height="14" rx="2" />
-      <path
-        className="preview__area series-1"
-        d="M2 38L12 32L22 34L32 26L42 30L52 22L62 24L62 40L2 40Z"
-      />
-      <path className="preview__line series-1" d="M2 38L12 32L22 34L32 26L42 30L52 22L62 24" />
+      <path className="preview__area" d="M2 38L12 32L22 34L32 26L42 30L52 22L62 24L62 40L2 40Z" />
+      <path className="preview__line" d="M2 38L12 32L22 34L32 26L42 30L52 22L62 24" />
     </Frame>
   );
 }
@@ -41,14 +50,7 @@ export function BarPreview() {
   return (
     <Frame>
       {[14, 24, 10, 30, 20].map((h, i) => (
-        <rect
-          key={h}
-          className="preview__fill series-1"
-          x={4 + i * 12}
-          y={38 - h}
-          width="8"
-          height={h}
-        />
+        <rect key={h} className="preview__ink" x={4 + i * 12} y={38 - h} width="8" height={h} />
       ))}
     </Frame>
   );
@@ -75,7 +77,7 @@ export function TracePreview() {
       <rect className="preview__block" x="2" y="5" width="60" height="4" />
       <rect className="preview__muted" x="6" y="13" width="30" height="4" />
       <rect className="preview__muted" x="10" y="21" width="12" height="4" />
-      <rect className="preview__fill tone--critical" x="26" y="29" width="34" height="4" />
+      <rect className="preview__ink" x="26" y="29" width="34" height="4" />
     </Frame>
   );
 }
@@ -84,7 +86,7 @@ export function GaugePreview() {
   return (
     <Frame>
       <path className="preview__track" d="M14 34A20 20 0 1 1 50 34" />
-      <path className="preview__stroke tone--ok" d="M14 34A20 20 0 0 1 38 15" />
+      <path className="preview__stroke" d="M14 34A20 20 0 0 1 38 15" />
     </Frame>
   );
 }
@@ -96,7 +98,7 @@ export function BarGaugePreview() {
         <g key={w}>
           <rect className="preview__muted" x="4" y={6 + i * 11} width="56" height="7" />
           <rect
-            className={`preview__fill ${i === 2 ? "tone--critical" : "tone--ok"}`}
+            className={i === 2 ? "preview__ink" : "preview__mid"}
             x="4"
             y={6 + i * 11}
             width={w}
@@ -109,11 +111,12 @@ export function BarGaugePreview() {
 }
 
 export function PiePreview() {
+  // Three slices of one circle (center 32 20, radius 18): 110, 125 and 125 degrees.
   return (
     <Frame>
-      <path className="preview__fill series-1" d="M32 20L32 2A18 18 0 0 1 49 26Z" />
-      <path className="preview__fill series-2" d="M32 20L49 26A18 18 0 0 1 18 31Z" />
-      <path className="preview__fill series-3" d="M32 20L18 31A18 18 0 0 1 32 2Z" />
+      <path className="preview__ink" d="M32 20L32 2A18 18 0 0 1 48.91 26.16Z" />
+      <path className="preview__mid" d="M32 20L48.91 26.16A18 18 0 0 1 17.26 30.32Z" />
+      <path className="preview__soft" d="M32 20L17.26 30.32A18 18 0 0 1 32 2Z" />
     </Frame>
   );
 }
@@ -144,7 +147,7 @@ export function HistogramPreview() {
         <rect
           // biome-ignore lint/suspicious/noArrayIndexKey: a fixed drawing
           key={i}
-          className="preview__fill series-3"
+          className="preview__soft"
           x={2 + i * 7.6}
           y={38 - h}
           width="7"
@@ -157,20 +160,20 @@ export function HistogramPreview() {
 
 export function XYPreview() {
   const points: [number, number, string][] = [
-    [8, 30, "series-1"],
-    [14, 26, "series-1"],
-    [20, 28, "series-2"],
-    [26, 20, "series-1"],
-    [32, 22, "series-2"],
-    [38, 14, "series-3"],
-    [44, 18, "series-2"],
-    [50, 10, "series-3"],
-    [56, 8, "series-3"],
+    [8, 30, "preview__ink"],
+    [14, 26, "preview__ink"],
+    [20, 28, "preview__mid"],
+    [26, 20, "preview__ink"],
+    [32, 22, "preview__mid"],
+    [38, 14, "preview__soft"],
+    [44, 18, "preview__mid"],
+    [50, 10, "preview__soft"],
+    [56, 8, "preview__soft"],
   ];
   return (
     <Frame>
       {points.map(([x, y, color]) => (
-        <circle key={`${x}-${y}`} className={`preview__fill ${color}`} cx={x} cy={y} r="2.5" />
+        <circle key={`${x}-${y}`} className={color} cx={x} cy={y} r="2.5" />
       ))}
     </Frame>
   );
@@ -179,8 +182,8 @@ export function XYPreview() {
 export function TrendPreview() {
   return (
     <Frame>
-      <path className="preview__line series-1" d="M2 8L10 14L20 20L32 25L44 28L62 31" />
-      <path className="preview__line series-2" d="M2 16L10 22L20 27L32 31L44 33L62 35" />
+      <path className="preview__line" d="M2 8L10 14L20 20L32 25L44 28L62 31" />
+      <path className="preview__line preview__line--soft" d="M2 16L10 22L20 27L32 31L44 33L62 35" />
     </Frame>
   );
 }
@@ -188,15 +191,22 @@ export function TrendPreview() {
 export function StateTimelinePreview() {
   return (
     <Frame>
-      <rect className="preview__fill tone--ok" x="2" y="6" width="34" height="10" />
-      <rect className="preview__fill tone--warn" x="36" y="6" width="12" height="10" />
-      <rect className="preview__fill tone--ok" x="48" y="6" width="14" height="10" />
-      <rect className="preview__fill tone--ok" x="2" y="22" width="16" height="10" />
-      <rect className="preview__fill tone--critical" x="18" y="22" width="20" height="10" />
-      <rect className="preview__fill tone--ok" x="38" y="22" width="24" height="10" />
+      <rect className="preview__mid" x="2" y="6" width="34" height="10" />
+      <rect className="preview__soft" x="36" y="6" width="12" height="10" />
+      <rect className="preview__mid" x="48" y="6" width="14" height="10" />
+      <rect className="preview__mid" x="2" y="22" width="16" height="10" />
+      <rect className="preview__ink" x="18" y="22" width="20" height="10" />
+      <rect className="preview__mid" x="38" y="22" width="24" height="10" />
     </Frame>
   );
 }
+
+/** The states of the status drawings as steps of the one scale, the "worst" the strongest. */
+const TONE_CLASS: Readonly<Record<string, string>> = {
+  ok: "preview__mid",
+  warn: "preview__soft",
+  critical: "preview__ink",
+};
 
 export function StatusHistoryPreview() {
   const tones = ["ok", "ok", "warn", "ok", "critical", "ok", "ok", "ok"];
@@ -207,7 +217,7 @@ export function StatusHistoryPreview() {
           <rect
             // biome-ignore lint/suspicious/noArrayIndexKey: a fixed drawing
             key={`${y}-${i}`}
-            className={`preview__fill tone--${row === 1 && i === 2 ? "ok" : tone}`}
+            className={TONE_CLASS[row === 1 && i === 2 ? "ok" : tone] ?? "preview__mid"}
             x={2 + i * 7.6}
             y={y}
             width="6.6"
@@ -230,7 +240,14 @@ export function TextPreview() {
   );
 }
 
-/** Nodes as dots of their label's color, joined by neutral edges. */
+/** The node labels of the graph drawings as steps of the one scale. */
+const NODE_CLASS: Readonly<Record<number, string>> = {
+  1: "preview__ink",
+  2: "preview__mid",
+  3: "preview__soft",
+};
+
+/** Nodes as dots of their label's step, joined by neutral edges. */
 function Nodes({ nodes, edges }: { nodes: [number, number, number][]; edges: [number, number][] }) {
   return (
     <>
@@ -251,7 +268,7 @@ function Nodes({ nodes, edges }: { nodes: [number, number, number][]; edges: [nu
       {nodes.map(([x, y, series]) => (
         <circle
           key={`${x}-${y}`}
-          className={`preview__fill series-${series}`}
+          className={NODE_CLASS[series] ?? "preview__mid"}
           cx={x}
           cy={y}
           r="3.5"
@@ -339,6 +356,19 @@ export function PathPreview() {
   );
 }
 
+/** A map: land, a filled country and three places. */
+export function MapPreview() {
+  return (
+    <Frame>
+      <path className="preview__block" d="M6 10L22 5L40 8L58 6L60 24L46 34L24 36L8 30Z" />
+      <path className="preview__mid" d="M22 5L40 8L36 22L20 20Z" />
+      <circle className="preview__ink" cx="18" cy="26" r="3" />
+      <circle className="preview__ink" cx="34" cy="14" r="3" />
+      <circle className="preview__ink" cx="50" cy="22" r="3" />
+    </Frame>
+  );
+}
+
 /** For panel types without a drawing of their own. */
 export function GenericPreview() {
   return (
@@ -381,13 +411,7 @@ export function SchemaPreview() {
       ].map(([y, w]) => (
         <g key={y}>
           <rect className="preview__muted" x="2" y={y} width="22" height="4" />
-          <rect
-            className="preview__fill series-1"
-            x="28"
-            y={y}
-            width={((w ?? 0) * 34) / 50}
-            height="4"
-          />
+          <rect className="preview__ink" x="28" y={y} width={((w ?? 0) * 34) / 50} height="4" />
         </g>
       ))}
     </Frame>
@@ -402,7 +426,7 @@ export function DistributionPreview() {
         <rect
           // biome-ignore lint/suspicious/noArrayIndexKey: a fixed drawing
           key={i}
-          className="preview__fill series-1"
+          className="preview__ink"
           x={4 + i * 8}
           y={26 - h}
           width="6"

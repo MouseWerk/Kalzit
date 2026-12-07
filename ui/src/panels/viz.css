@@ -1383,32 +1383,56 @@
     text-overflow: ellipsis;
   }
 
+  /*
+   * A drawing in the panel picker (picker/previews.tsx): as wide as its tile and in the shape of
+   * its 64 x 40 grid, so it grows and shrinks with the tile instead of floating small in a wide
+   * box; capped in height, centered where the cap holds. The drawing itself keeps a fifth of the
+   * box as margin (its inset), so nothing touches the edge.
+   */
   .preview {
     display: block;
     width: 100%;
-    height: var(--space-10);
+    height: auto;
+    max-height: var(--size-thumb-height);
+    aspect-ratio: 8 / 5;
     border-radius: var(--radius-sm);
     background: var(--bg-surface);
   }
 
+  /*
+   * One calm scale for every drawing: steps of the theme's sequential heat colors (one hue),
+   * strong, middle and soft, next to the neutral fills; no series or status colors.
+   */
+  .preview__ink {
+    fill: var(--heat-6);
+  }
+
+  .preview__mid {
+    fill: var(--heat-4);
+  }
+
+  .preview__soft {
+    fill: var(--heat-2);
+  }
+
   .preview__line {
     fill: none;
-    stroke: var(--series-color);
+    stroke: var(--heat-6);
     stroke-width: 2;
+    stroke-linecap: round;
     stroke-linejoin: round;
   }
 
-  .preview__area,
-  .preview__muted {
-    fill: var(--series-bg, var(--bg-active));
+  .preview__line--soft {
+    stroke: var(--heat-3);
+  }
+
+  .preview__area {
+    fill: var(--heat-1);
   }
 
   .preview__muted {
     fill: var(--bg-active);
-  }
-
-  .preview__fill {
-    fill: var(--series-color);
   }
 
   .preview__block {
@@ -1423,7 +1447,7 @@
 
   .preview__stroke {
     fill: none;
-    stroke: var(--series-color);
+    stroke: var(--heat-6);
     stroke-width: 6;
   }
 
