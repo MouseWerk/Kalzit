@@ -370,7 +370,7 @@ describe("apps among the plugins", () => {
         server.areas.plugins.plugins.push(app);
       },
     });
-    const filter = await screen.findByRole("button", { name: /^Apps 1$/ });
+    const filter = await screen.findByRole("radio", { name: /^Apps 1$/ });
     await user.click(filter);
     const row = screen.getByRole("row", { name: /Capacity planning/ });
     expect(within(row).getByText("App")).toBeTruthy();
