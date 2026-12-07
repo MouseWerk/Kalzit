@@ -251,11 +251,11 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
               {where}
             </h2>
           </div>
-          <ListToolbar>
+          <ListToolbar className="analyses-toolbar">
             <ListSearch
               id={searchId}
               label={t("analyses.list.search")}
-              placeholder={t("analyses.list.searchPlaceholder")}
+              placeholder={t("analyses.list.searchShort")}
               value={query}
               onChange={setQuery}
             />

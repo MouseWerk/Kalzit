@@ -94,6 +94,7 @@
   "analyses.list.newInExplore": "New query in Explore",
   "analyses.list.search": "Search analyses",
   "analyses.list.searchPlaceholder": "Search by name",
+  "analyses.list.searchShort": "Search",
   "analyses.list.source": "Data source",
   "analyses.list.owner": "Owner",
   "analyses.list.any": "All",
