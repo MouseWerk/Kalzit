@@ -313,7 +313,10 @@ export function checkAllowance(allowance: Allowance): void {
   if (allowance.reason.trim() === "") {
     throw new Error(`glitches.allow(${allowance.category}, ${allowance.pattern}): give a reason`);
   }
-  const pattern = new RegExp(allowance.pattern.source, allowance.pattern.flags.replace(/[gy]/g, ""));
+  const pattern = new RegExp(
+    allowance.pattern.source,
+    allowance.pattern.flags.replace(/[gy]/g, ""),
+  );
   if (pattern.test("") || pattern.test(placeholderText(allowance.category))) {
     throw new Error(
       `glitches.allow(${allowance.category}, ${allowance.pattern}): the pattern matches any finding, so it would allow every finding of the category; name the route, element or text`,

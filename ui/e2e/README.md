@@ -57,7 +57,7 @@ changes to the specs. A probe in every document (an init script) records:
 | `focus-lost`        | Focus that left a dialog, menu or popup (or went with it) and is on `<body>` 100 ms later; a click outside on something that takes no focus does not count                                                              |
 | `scroll-jump`       | A scroll of 200 px or more with no input and no route change in the second before and no input in the 500 ms after (Playwright scrolls an element into view, then clicks)                                               |
 | `error-toast`       | An error toast                                                                                                                                                                                                          |
-| `duplicate-request` | The same POST, PUT, PATCH or DELETE (address and body) twice within one page's document within one second (a document starts with a navigation request of the main frame; a route change inside the app stays in it); POSTs to the read-only routes in `READ_ONLY_POST_ROUTES` are left out |
+| `duplicate-request` | The same POST, PUT, PATCH or DELETE (address and body) twice within one second in one document of a page (a route change inside the app stays in it); POSTs to `READ_ONLY_POST_ROUTES` are left out                     |
 
 The thresholds are fixed (`THRESHOLDS`), far from what a healthy page does, so a busy machine does
 not change the verdict. Records go to the runner as they happen and are read once more from the

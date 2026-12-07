@@ -51,9 +51,7 @@ test("a save sent twice around a route change inside the app is a duplicate", as
   }
 });
 
-test("a save sent once in each of two documents of a page is no duplicate", async ({
-  browser,
-}) => {
+test("a save sent once in each of two documents of a page is no duplicate", async ({ browser }) => {
   const { context, page, sentinel } = await watchedPage(browser);
   try {
     await page.goto(`${ORIGIN}/a`);
