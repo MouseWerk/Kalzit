@@ -211,7 +211,9 @@ export function clippingMessage(violations: readonly ClippingViolation[]): strin
 /**
  * Measures every text node and every scroll container inside the root (the root itself counts
  * as a clipper and a scroller). Left out: SVG text (drawn, its own rules), visually hidden text
- * (1 px boxes, `clip-path`), and text under `visibility: hidden`, `hidden` or `inert`.
+ * (an absolute box of at most 1 px that clips, as `.visually-hidden`), and text under
+ * `visibility: hidden`, `hidden` or `inert`. Wrappers with `display: contents` are looked
+ * through.
  */
 export function measureClipping(root: Locator): Promise<ClippingMeasurement> {
   return root.evaluate((rootElement): ClippingMeasurement => {
@@ -226,9 +228,10 @@ export function measureClipping(root: Locator): Promise<ClippingMeasurement> {
       return `${up} > ${own}`;
     };
     const clips = (style: CSSStyleDeclaration) =>
-      style.overflowX !== "visible" ||
-      style.overflowY !== "visible" ||
-      /\bpaint\b|\bstrict\b|\bcontent\b/.test(style.contain);
+      style.display !== "contents" &&
+      (style.overflowX !== "visible" ||
+        style.overflowY !== "visible" ||
+        /\bpaint\b|\bstrict\b|\bcontent\b/.test(style.contain));
     const scrolls = (value: string) => value === "auto" || value === "scroll";
     const paddingBox = (element: Element): Box => {
       const r = element.getBoundingClientRect();
@@ -253,15 +256,25 @@ export function measureClipping(root: Locator): Promise<ClippingMeasurement> {
         scrollTop: element.scrollTop,
       };
     };
+    // The visually hidden pattern: taken out of the flow, at most 1 px, and clipped.
+    const visuallyHidden = (a: Element, s: CSSStyleDeclaration): boolean => {
+      if (s.position !== "absolute" && s.position !== "fixed") return false;
+      const r = a.getBoundingClientRect();
+      const clipped =
+        (s.clipPath !== "none" && s.clipPath !== "") ||
+        (s.clip !== "auto" && s.clip !== "") ||
+        s.overflowX !== "visible" ||
+        s.overflowY !== "visible";
+      return r.width <= 1 && r.height <= 1 && clipped;
+    };
     const hiddenText = (element: Element): boolean => {
       for (let a: Element | null = element; a !== null; a = a.parentElement) {
         if (a instanceof SVGElement) return true;
         if (a.closest("[hidden], [inert]") !== null) return true;
         const s = getComputedStyle(a);
         if (s.display === "none") return true;
-        if (s.clipPath !== "none" && s.clipPath !== "") return true;
-        const r = a.getBoundingClientRect();
-        if (r.width <= 1 && r.height <= 1) return true;
+        // A wrapper without a box of its own (display: contents) neither hides nor clips.
+        if (s.display !== "contents" && visuallyHidden(a, s)) return true;
         if (a === rootElement) break;
       }
       return getComputedStyle(element).visibility !== "visible";

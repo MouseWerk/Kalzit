@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fitAxisLabels } from "./axis";
 import { categoryLabels, clampLabel, FLAT_HEIGHT } from "./categoryAxis";
@@ -5,7 +7,7 @@ import { legendFit, MIN_PLOT_HEIGHT } from "./fieldConfig/Legend";
 import { axisTickFormat } from "./fieldConfig/units";
 import { shortenText } from "./measure";
 import { outsideLabelsFit, pieGeometry } from "./piechart";
-import { statLayout } from "./stat";
+import { NAME_FROM_REM, PADDED_FROM_REM, statLayout } from "./stat";
 
 const NBSP = " ";
 /** Seven px per character, as the charts estimate where text cannot be measured. */
@@ -215,5 +217,22 @@ describe("stat values", () => {
 
   it("give nothing up before the box is measured", () => {
     expect(statLayout(1, 0, 0)).toMatchObject({ nameless: false, tiny: false });
+  });
+
+  // The steps are written in rem; they must follow the type and space tokens they come from.
+  it("take their steps from the type and space tokens", () => {
+    const tokens = readFileSync(resolve(import.meta.dirname, "../styles/tokens.css"), "utf8");
+    const token = (name: string) => {
+      const found = new RegExp(`--${name}:\\s*([\\d.]+)(rem)?;`).exec(tokens);
+      if (found === null) throw new Error(`token --${name} not found`);
+      return Number(found[1]);
+    };
+    const smallValue = token("font-size-xl") * token("line-height-tight");
+    const padding = 2 * token("space-2");
+    const nameAndValue =
+      token("font-size-sm") * token("line-height") + token("space-1") + smallValue + padding;
+    expect(PADDED_FROM_REM).toBeCloseTo(smallValue + padding, 4);
+    expect(NAME_FROM_REM).toBeGreaterThanOrEqual(nameAndValue);
+    expect(NAME_FROM_REM - nameAndValue).toBeLessThan(0.125);
   });
 });

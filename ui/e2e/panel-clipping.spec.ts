@@ -179,13 +179,39 @@ async function open(page: Page): Promise<void> {
   const cards = page.locator("[data-panel-id]");
   await expect(cards).toHaveCount(panelIds.length);
   await expect(page.locator('[data-panel-id][aria-busy="true"]')).toHaveCount(0);
-  // Panels measure their box and draw again once; two frames let that settle.
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      ),
-  );
+  await settled(page);
+}
+
+/** Frames to wait at most for the panels' layout to stop changing. */
+const SETTLE_FRAMES = 120;
+
+/**
+ * Waits until the fonts are drawn and the panels' layout is still: panels measure their box and
+ * draw again, the bar gauge in several passes (size, metrics, value step, columns to rows). Still
+ * means two measurements of every box in the panels, a frame apart, that are the same. This waits
+ * for the layout; the check itself runs once.
+ */
+async function settled(page: Page): Promise<void> {
+  const still = await page.evaluate(async (frames) => {
+    await document.fonts.ready;
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const boxes = () =>
+      [...document.querySelectorAll("[data-panel-id], [data-panel-id] *")]
+        .map((e) => {
+          const r = e.getBoundingClientRect();
+          return `${r.x},${r.y},${r.width},${r.height}`;
+        })
+        .join(";");
+    let last = boxes();
+    for (let i = 0; i < frames; i += 1) {
+      await frame();
+      const now = boxes();
+      if (now === last) return true;
+      last = now;
+    }
+    return false;
+  }, SETTLE_FRAMES);
+  expect(still, "the panels' layout kept changing").toBe(true);
 }
 
 async function clippedPanels(page: Page): Promise<string[]> {

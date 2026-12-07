@@ -213,17 +213,34 @@ export const FALLBACK_METRICS: GaugeMetrics = {
 };
 
 /**
+ * Where a bar gauge's columns last stood out of their list: the list's height then, and the
+ * columns' layout (count, width, options) it holds for.
+ */
+export interface ColumnOverflow {
+  height: number;
+  layout: string;
+}
+
+/**
  * The orientation a bar gauge draws in. Columns need the value, the bar and the name above each
  * other; in a list lower than that (the height at which the columns last overflowed, from the
  * drawn list) they draw as rows, which fit any height, and go back to columns once the list is
- * higher again. A list not measured yet keeps the chosen orientation.
+ * higher again. A different layout (more or fewer columns, another width or other options) tries
+ * columns again. A list not measured yet keeps the chosen orientation.
  */
 export function drawnOrientation(
   chosen: BarGaugeOptions["orientation"],
   height: number,
-  overflowAt: number | null,
+  overflow: ColumnOverflow | null,
+  layout: string,
 ): BarGaugeOptions["orientation"] {
-  if (chosen === "vertical" && height > 0 && overflowAt !== null && height <= overflowAt) {
+  if (
+    chosen === "vertical" &&
+    height > 0 &&
+    overflow !== null &&
+    overflow.layout === layout &&
+    height <= overflow.height
+  ) {
     return "horizontal";
   }
   return chosen;
@@ -424,17 +441,25 @@ function GaugeBody({
   const { width, height } = useElementSize(listRef);
   const [size, setSize] = useState<ReturnType<typeof valueSize> | undefined>(undefined);
   const { font, metrics } = useGaugeMetrics(listRef, valueProbeRef, nameProbeRef, size);
-  const [overflowAt, setOverflowAt] = useState<number | null>(null);
-  const orientation = drawnOrientation(options.orientation, height, overflowAt);
+  const [overflow, setOverflow] = useState<ColumnOverflow | null>(null);
+  const layout = [
+    items.length,
+    Math.round(width),
+    options.displayMode,
+    options.namePlacement,
+    options.valueDisplay,
+  ].join(" ");
+  const orientation = drawnOrientation(options.orientation, height, overflow, layout);
   const drawn = orientation === options.orientation ? options : { ...options, orientation };
   const vertical = orientation === "vertical";
-  // Columns that stand out of their list: note the height, so they draw as rows up to it.
+  // Columns that stand out of their list: note the height and layout, so they draw as rows up to
+  // that height while the layout stays.
   useLayoutEffect(() => {
     const list = listRef.current;
     if (vertical && height > 0 && list !== null && list.scrollHeight > list.clientHeight + 1) {
-      setOverflowAt(height);
+      setOverflow({ height, layout });
     }
-  }, [vertical, height]);
+  }, [vertical, height, layout]);
   const rows = gaugeRows(height, items.length, options.namePlacement, metrics);
   const { row, bar } = rows;
   // Columns (vertical) keep their name below the bar; only rows move it beside the bar.

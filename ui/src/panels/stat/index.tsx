@@ -110,11 +110,12 @@ const LARGE_FROM_WIDTH = 128;
 /**
  * Heights in rem from the type and space tokens. A name above its value needs the name's line
  * (--font-size-sm at --line-height), the gap (--space-1), the small value's line (--font-size-xl
- * at --line-height-tight) and the padding (2 x --space-2): 4.03rem, rounded up.
+ * at --line-height-tight) and the padding (2 x --space-2): 4.03rem, rounded up to an eighth.
+ * A unit test holds both against tokens.css.
  */
-const NAME_FROM_REM = 4.125;
+export const NAME_FROM_REM = 4.125;
 /** The small value's line and the padding around it: 1.5625rem + 1rem. */
-const PADDED_FROM_REM = 2.5625;
+export const PADDED_FROM_REM = 2.5625;
 
 export interface StatLayout {
   columns: number;

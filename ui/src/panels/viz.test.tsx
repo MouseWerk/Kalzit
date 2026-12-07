@@ -396,11 +396,19 @@ describe("gauge and bar gauge", () => {
 
   // A 2-row panel: value, bar and name of a column do not fit in 18 px.
   it("draws columns as rows up to the height at which they overflowed", () => {
-    expect(drawnOrientation("vertical", 18, 18)).toBe("horizontal");
-    expect(drawnOrientation("vertical", 58, 18)).toBe("vertical");
-    expect(drawnOrientation("vertical", 18, null)).toBe("vertical");
-    expect(drawnOrientation("vertical", 0, 18)).toBe("vertical");
-    expect(drawnOrientation("horizontal", 18, 18)).toBe("horizontal");
+    const at18 = { height: 18, layout: "4 236" };
+    expect(drawnOrientation("vertical", 18, at18, "4 236")).toBe("horizontal");
+    expect(drawnOrientation("vertical", 58, at18, "4 236")).toBe("vertical");
+    expect(drawnOrientation("vertical", 18, null, "4 236")).toBe("vertical");
+    expect(drawnOrientation("vertical", 0, at18, "4 236")).toBe("vertical");
+    expect(drawnOrientation("horizontal", 18, at18, "4 236")).toBe("horizontal");
+  });
+
+  // Fewer values or a wider panel may fit as columns at the same height: try them again.
+  it("tries columns again when the data, the width or the options change", () => {
+    const at18 = { height: 18, layout: "4 236" };
+    expect(drawnOrientation("vertical", 18, at18, "2 236")).toBe("vertical");
+    expect(drawnOrientation("vertical", 18, at18, "4 480")).toBe("vertical");
   });
 
   it("counts an unmeasured list or no columns as wide enough", () => {
