@@ -14,7 +14,7 @@ import {
 import { setLanguage } from "../../i18n/i18n";
 import { resetBasePath, withBase } from "../../lib/basePath";
 import { openAdmin } from "../admin/test/openAdmin";
-import { filterLicenses, LICENSE_TEXT_URL, NOTICES_URL } from "./AboutSection";
+import { filterLicenses, LICENSE_TEXT_URL, NOTICES_URL, websiteUrl } from "./AboutSection";
 import {
   crossing,
   EDGES,
@@ -68,7 +68,12 @@ describe("settings, About", () => {
         .getByRole("link", { name: new RegExp(`^${name}`) })
         .getAttribute("href") ?? "";
     expect(href("GitHub repository")).toBe("https://github.com/MouseWerk/Kalzit");
-    expect(href("Website")).toBe("https://kalzit.dev");
+    expect(href("Website")).toBe("https://kalzit.dev/");
+    expect(href("Documentation")).toBe("https://kalzit.dev/docs/");
+    expect(href("Release notes for this version")).toMatch(
+      /^https:\/\/github\.com\/MouseWerk\/Kalzit\/releases\/tag\/v\d+\.\d+\.\d+/,
+    );
+    expect(href("Issues on GitHub")).toBe("https://github.com/MouseWerk/Kalzit/issues");
     expect(href("Security policy")).toBe(
       "https://github.com/MouseWerk/Kalzit/blob/main/SECURITY.md",
     );
@@ -350,5 +355,13 @@ describe("calcite crystal", () => {
     expect(still.reveal).toBeGreaterThan(0.9);
     const end = phaseAt(1);
     expect(end.light).toBe(0);
+  });
+});
+
+describe("websiteUrl", () => {
+  it("points German readers at the German pages and everyone else at the English ones", () => {
+    expect(websiteUrl("en")).toBe("https://kalzit.dev/");
+    expect(websiteUrl("de")).toBe("https://kalzit.dev/de/");
+    expect(websiteUrl("de", "docs/")).toBe("https://kalzit.dev/de/docs/");
   });
 });

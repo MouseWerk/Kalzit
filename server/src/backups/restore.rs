@@ -67,7 +67,10 @@ fn open_zip(file: &Path, work: &Path, keyring: Option<&Keyring>) -> Result<zip::
         .read(&mut head)
         .context("reading the backup")?;
     let path = if super::archive::is_encrypted(&head[..read]) {
-        let Some(keyring) = keyring else { bail!("the backup is encrypted, and no secrets key is loaded") };
+        let Some(keyring) = keyring else {
+            let hint = crate::secrets::package_key_hint().map(|hint| format!("; {hint}")).unwrap_or_default();
+            bail!("the backup is encrypted, and no secrets key is loaded{hint}")
+        };
         let plain = work.join("backup.zip");
         let mut input = io::BufReader::new(std::fs::File::open(file)?);
         let mut output = io::BufWriter::new(std::fs::File::create(&plain)?);
