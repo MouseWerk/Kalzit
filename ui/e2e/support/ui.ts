@@ -62,15 +62,15 @@ export async function startEditing(page: Page, language: Language = "en"): Promi
 }
 
 /**
- * Adds a panel while editing: the rail's Add pane on wide screens (any visualization), the
- * overflow menu on a phone, where there is no rail.
+ * Adds a panel while editing: the toolbar's Add popover on wide screens (any visualization), the
+ * overflow menu on a phone, where the toolbar has no Add button.
  */
 export async function addPanel(page: Page, language: Language = "en"): Promise<void> {
-  const rail = page.getByRole("complementary", { name: t("toolbar.rail", {}, language) });
-  if (await rail.isVisible()) {
-    await rail.getByRole("button", { name: t("toolbar.add", {}, language), exact: true }).click();
+  const add = page.getByRole("button", { name: t("toolbar.add", {}, language), exact: true });
+  if (await add.isVisible()) {
+    await add.click();
     await page
-      .getByRole("region", { name: t("toolbar.add", {}, language) })
+      .getByRole("dialog", { name: t("toolbar.add", {}, language) })
       .getByRole("button", { name: t("toolbar.add.all", {}, language), exact: true })
       .click();
   } else {

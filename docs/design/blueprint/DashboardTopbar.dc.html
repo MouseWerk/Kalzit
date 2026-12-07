@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Dashboard: options in the top bar, no rail, no outline</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#141416}
+button{font:inherit}
+.f{border:1px solid #2a2a2e;border-radius:12px;margin:0 0 32px;overflow:hidden;background:#141416}
+.cap{padding:10px 16px;color:#8f8f97;font-size:12px;border-bottom:1px solid #222226}
+.cap b{color:#ececef;font-weight:600}
+.bar{display:flex;align-items:center;gap:8px;padding:12px 16px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;background:#18181b;border:1px solid #2a2a2e;border-radius:8px;height:32px;overflow:hidden;color:#ececef}
+.chip>span{padding:0 10px;display:flex;align-items:center;height:100%}
+.chip>span+span{border-left:1px solid #2a2a2e}
+.btn{height:32px;padding:0 12px;border-radius:8px;background:#18181b;border:1px solid #2a2a2e;color:#ececef;display:flex;align-items:center;gap:6px;box-sizing:border-box}
+.ghost{height:32px;min-width:32px;padding:0 8px;border-radius:8px;background:transparent;border:1px solid transparent;color:#a6a6ae;display:flex;align-items:center;gap:6px;box-sizing:border-box}
+.open{background:#232327;color:#ececef}
+.copper{height:32px;padding:0 14px;border-radius:8px;background:#d79a6b;border:0;color:#1a1209;font-weight:600}
+.menu{position:absolute;top:44px;min-width:230px;background:#1c1c1f;border:1px solid #2a2a2e;border-radius:10px;padding:6px;box-shadow:0 8px 24px #0008;z-index:2}
+.mi{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:6px;color:#ececef}
+.mi.h{color:#8f8f97;font-size:11px;height:24px}
+.mi.d{color:#e07a6f}
+.mi .k{margin-left:auto;color:#8f8f97;font-size:11px}
+.sep{height:1px;background:#2a2a2e;margin:4px 0}
+.ck{width:14px;height:14px;border:1px solid #4a4a50;border-radius:4px;display:grid;place-items:center;font-size:10px}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;padding:0 16px 16px}
+.p{background:#18181b;border:1px solid #2a2a2e;border-radius:10px;height:120px;padding:10px;color:#c9c9cf;box-sizing:border-box}
+.sel{background:#202024}
+.new{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:#232327;color:#c9c9cf;font-size:10px}
+table{border-collapse:collapse;width:100%;font-size:12px}
+td,th{border-bottom:1px solid #222226;padding:7px 12px;text-align:left;vertical-align:top}
+th{color:#8f8f97;font-weight:500}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #ececef; background: #141416; font-size: 13px; padding: 24px; width: 1392px">
+
+<h1 style="font-size: 18px; margin: 0 0 6px">Dashboard: alle Optionen in der Werkzeugleiste</h1>
+<p style="color: #8f8f97; margin: 0 0 24px; max-width: 900px">Die Leiste am rechten Rand und die Gliederung entfallen. Die Fläche gehört ganz den Panels. Was die Leiste konnte, liegt in der Werkzeugleiste: als eigener Knopf, im Menü "Ansicht" oder im Menü "Mehr" (⋯). Ausgewählte und geöffnete Zustände nur als ruhige neutrale Tönung, keine Akzentrahmen.</p>
+
+<!-- Frame 1: view mode, wide -->
+<section class="f" aria-label="Frame 1">
+<div class="cap"><b>1 · Ansicht, breit (1440 px)</b> · Menü "Ansicht" geöffnet; rechts daneben "Mehr" zum Vergleich</div>
+<div class="bar" style="position: relative">
+<div class="chip"><span style="color:#8f8f97">Region</span><span>Nord ▾</span></div>
+<div class="chip"><span style="color:#8f8f97">Produkt</span><span>Alle ▾</span></div>
+<div style="flex:1"></div>
+<div class="chip"><span>«</span><span>◷ Letzte 24 Stunden ▾</span><span>»</span><span>⊖</span></div>
+<div class="chip"><span>↻ Aktualisieren</span><span>▾</span></div>
+<div class="chip"><span>⇪ Teilen</span><span>▾</span></div>
+<span class="ghost open" style="position: relative">▭ Ansicht ▾<span class="new">neu</span>
+  <div class="menu" style="right:0">
+    <div class="mi h">Einblenden</div>
+    <div class="mi"><span class="ck">✓</span>Filterleiste</div>
+    <div class="mi"><span class="ck">✓</span>Annotationen</div>
+    <div class="sep"></div>
+    <div class="mi">⤢ Kiosk-Modus</div>
+    <div class="mi">▭ TV-Modus</div>
+    <div class="mi">⛶ Vollbild</div>
+  </div>
+</span>
+<span class="btn">✎ Bearbeiten</span>
+<span class="ghost" style="position: relative">⋯
+  <div class="menu" style="right:0; top:250px">
+    <div class="mi">⚙ Einstellungen</div>
+    <div class="mi">⟲ Versionen</div>
+    <div class="mi">ⓘ Dashboard-Infos <span class="new">aus Leiste</span></div>
+    <div class="mi"><span class="ck">✓</span>An Seitenleiste anheften <span class="new">aus Leiste</span></div>
+    <div class="sep"></div>
+    <div class="mi">Zugriff</div>
+    <div class="mi">Besitzer-Team</div>
+    <div class="mi">Speichern unter</div>
+    <div class="mi">Bericht erstellen</div>
+    <div class="sep"></div>
+    <div class="mi d">Löschen</div>
+  </div>
+</span>
+</div>
+<div class="grid" style="padding-top: 4px; min-height: 520px">
+<div class="p" style="grid-column: span 3">Umsatz</div><div class="p" style="grid-column: span 3">Bestellungen</div><div class="p" style="grid-column: span 3">Retouren</div><div class="p" style="grid-column: span 3">Marge</div>
+<div class="p" style="grid-column: span 8; height: 200px">Umsatz über Zeit</div><div class="p" style="grid-column: span 4; height: 200px">Anteil nach Region</div>
+</div>
+</section>
+
+<!-- Frame 2: edit mode, wide -->
+<section class="f" aria-label="Frame 2">
+<div class="cap"><b>2 · Bearbeiten, breit (1440 px)</b> · "Hinzufügen" geöffnet (der bisherige Bereich der Leiste, jetzt als Aufklappfeld unter dem Knopf). Ein ausgewähltes Panel zeigt seinen Inspektor als Schublade über der Fläche, nur solange es ausgewählt ist (Esc oder ✕ schließt).</div>
+<div class="bar" style="position: relative">
+<div style="flex:1"></div>
+<div class="chip"><span>◷ Letzte 24 Stunden ▾</span></div>
+<div class="chip"><span>↻</span><span>▾</span></div>
+<div class="chip"><span>⇪ Teilen</span><span>▾</span></div>
+<span class="btn open" style="position: relative">＋ Hinzufügen ▾
+  <div class="menu" style="right:0; width: 340px; padding: 10px">
+    <div style="display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border:1px solid #2a2a2e;border-radius:7px;color:#8f8f97">⌕ Suchen</div>
+    <div class="mi h" style="margin-top:6px">Visualisierung</div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+      <div class="p" style="height:52px;padding:6px">Zeitreihe</div><div class="p" style="height:52px;padding:6px">Balken</div><div class="p" style="height:52px;padding:6px">Kennzahl</div>
+      <div class="p" style="height:52px;padding:6px">Tabelle</div><div class="p" style="height:52px;padding:6px">Graph</div><div class="p" style="height:52px;padding:6px">Alle …</div>
+    </div>
+    <div class="mi h" style="margin-top:6px">Struktur</div>
+    <div class="mi">☰ Zeile</div><div class="mi">T Text</div>
+    <div class="mi h">Wiederverwenden</div>
+    <div class="mi">▤ Bibliotheks-Panel</div><div class="mi">⎘ Kopiertes Panel einfügen <span class="k">Strg V</span></div>
+    <div class="mi h">Dashboard</div>
+    <div class="mi">Variable</div><div class="mi">Annotationen</div><div class="mi">Link</div>
+  </div>
+</span>
+<span class="btn">Einstellungen</span>
+<span class="btn">Bearbeiten beenden</span>
+<button class="copper">Dashboard speichern</button>
+<span class="ghost">⋯</span>
+</div>
+<div style="position: relative">
+<div class="grid" style="padding-top: 4px; min-height: 540px">
+<div class="p" style="grid-column: span 3">Umsatz</div><div class="p sel" style="grid-column: span 3"><b>Bestellungen</b> · ausgewählt</div><div class="p" style="grid-column: span 3">Retouren</div><div class="p" style="grid-column: span 3">Marge</div>
+<div class="p" style="grid-column: span 8; height: 200px">Umsatz über Zeit</div><div class="p" style="grid-column: span 4; height: 200px">Anteil nach Region</div>
+</div>
+<aside style="position:absolute; right: 16px; top: 4px; width: 320px; bottom: 16px; background:#1c1c1f; border:1px solid #2a2a2e; border-radius: 12px; padding: 12px; box-shadow: 0 8px 24px #0008; box-sizing: border-box">
+<div style="display:flex;align-items:center"><span style="color:#8f8f97;font-size:11px">AUSGEWÄHLT</span><span style="margin-left:auto;color:#a6a6ae">✕</span></div>
+<div style="font-weight:600;margin:6px 0 2px">Bestellungen</div>
+<div style="color:#8f8f97;font-size:12px">Kennzahl in Zeile Überblick</div>
+<div style="margin-top:12px;color:#c9c9cf">▾ Allgemein · ▸ Layout · ▸ Daten · ▸ Anzeige · ▸ Verhalten</div>
+<div style="margin-top:8px;color:#8f8f97;font-size:12px">Inhalt wie bisher (DashboardEditSelected, Inspektor), nur ohne Gliederung darüber.</div>
+</aside>
+</div>
+</section>
+
+<!-- Frame 3: phone -->
+<section class="f" aria-label="Frame 3" style="width: 360px">
+<div class="cap"><b>3 · Telefon (360 px)</b> · alles im Menü "Mehr"</div>
+<div class="bar" style="position: relative">
+<div class="chip"><span>◷ 24 h ▾</span></div>
+<div class="chip"><span>↻</span></div>
+<div class="chip"><span>⇪</span></div>
+<div style="flex:1"></div>
+<span class="ghost open" style="position: relative">⋯
+  <div class="menu" style="right:0; width: 250px">
+    <div class="mi">✎ Bearbeiten</div>
+    <div class="sep"></div>
+    <div class="mi h">Ansicht</div>
+    <div class="mi"><span class="ck">✓</span>Filterleiste</div>
+    <div class="mi"><span class="ck">✓</span>Annotationen</div>
+    <div class="mi">Kiosk-Modus</div><div class="mi">TV-Modus</div><div class="mi">Vollbild</div>
+    <div class="sep"></div>
+    <div class="mi">Einstellungen</div><div class="mi">Versionen</div><div class="mi">Dashboard-Infos</div>
+    <div class="mi"><span class="ck"></span>An Seitenleiste anheften</div>
+    <div class="mi">… Zugriff, Besitzer-Team, Speichern unter, Bericht</div>
+    <div class="sep"></div>
+    <div class="mi d">Löschen</div>
+  </div>
+</span>
+</div>
+<div style="height: 520px"></div>
+</section>
+
+<!-- Frame 4: where each rail option goes -->
+<section class="f" aria-label="Frame 4">
+<div class="cap"><b>4 · Wohin jede Option der Leiste wandert</b></div>
+<table>
+<tr><th>Option der Leiste</th><th>Modus</th><th>Neuer Ort (breit)</th><th>Telefon</th></tr>
+<tr><td>Gliederung (mit Panel-Suche, Zeilen auf/zu)</td><td>beide</td><td><b>entfällt</b>. Zeilen klappt man in der Fläche auf und zu; Panels wählt man in der Fläche.</td><td>entfällt</td></tr>
+<tr><td>Hinzufügen (Bereich mit Visualisierungen, Struktur, Wiederverwenden, Dashboard)</td><td>Bearbeiten</td><td>Knopf "Hinzufügen ▾" mit demselben Inhalt als Aufklappfeld; der Knopf am Ende der Fläche öffnet es ebenso</td><td>Mehr › Hinzufügen (wie heute)</td></tr>
+<tr><td>Inspektor des ausgewählten Panels (lag in der Gliederung)</td><td>Bearbeiten</td><td>Schublade über der Fläche, nur solange ein Panel ausgewählt ist</td><td>wie heute nicht vorhanden; Panel-Menü › Bearbeiten</td></tr>
+<tr><td>Filter und Variablen ein/aus</td><td>Ansicht</td><td>Ansicht ▾ › Filterleiste (Häkchen)</td><td>Mehr › Ansicht</td></tr>
+<tr><td>Annotationen ein/aus</td><td>Ansicht</td><td>Ansicht ▾ › Annotationen (Häkchen)</td><td>Mehr › Ansicht</td></tr>
+<tr><td>Teilen (Link kopieren)</td><td>Ansicht</td><td>Teilen ▾ › Link kopieren (gibt es schon)</td><td>Teilen ▾</td></tr>
+<tr><td>Exportieren</td><td>beide</td><td>Teilen ▾ › Exportieren (gibt es schon)</td><td>Teilen ▾</td></tr>
+<tr><td>Kiosk- und TV-Modus</td><td>Ansicht</td><td>Ansicht ▾ › Kiosk-Modus, TV-Modus (aus "Mehr" hierher)</td><td>Mehr › Ansicht</td></tr>
+<tr><td>Vollbild</td><td>Ansicht</td><td>Ansicht ▾ › Vollbild</td><td>Mehr › Ansicht</td></tr>
+<tr><td>An Seitenleiste anheften</td><td>Ansicht</td><td>Mehr ⋯ › An Seitenleiste anheften (Häkchen)</td><td>Mehr</td></tr>
+<tr><td>Versionen</td><td>Ansicht</td><td>Mehr ⋯ › Versionen (gibt es schon)</td><td>Mehr</td></tr>
+<tr><td>Dashboard-Infos</td><td>Ansicht</td><td>Mehr ⋯ › Dashboard-Infos</td><td>Mehr</td></tr>
+<tr><td>Einstellungen</td><td>beide</td><td>Ansicht: Mehr ⋯ › Einstellungen (gibt es schon); Bearbeiten: eigener Knopf (gibt es schon)</td><td>Mehr</td></tr>
+</table>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2400}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
