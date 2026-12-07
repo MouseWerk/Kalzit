@@ -452,7 +452,47 @@ async fn auth_off_rest_without_authentication_warns() {
     t.finish().await;
 }
 
-/// The install access of setup.sh: a role with only the query privileges.
+/// What a graph step answered: every node's properties by id, and the step's summary. With
+/// `partition`, every property value is replaced by the order it first appears in (by node id),
+/// so community ids compare as the grouping they make, whichever ids each side picked.
+fn step_answer(r: &Value, partition: bool) -> Value {
+    let mut nodes: Vec<&Value> =
+        r["results"]["A"]["result"]["graph"]["nodes"].as_array().map(|n| n.iter().collect()).unwrap_or_default();
+    nodes.sort_by_key(|n| n["id"].as_str().unwrap_or_default().to_string());
+    let mut seen: std::collections::HashMap<(String, String), usize> = std::collections::HashMap::new();
+    let nodes: Vec<Value> = nodes
+        .into_iter()
+        .map(|n| {
+            let mut props = n["properties"].as_object().cloned().unwrap_or_default();
+            if partition {
+                for (k, v) in props.iter_mut() {
+                    let next = seen.keys().filter(|(key, _)| key == k).count();
+                    *v = json!(*seen.entry((k.clone(), v.to_string())).or_insert(next));
+                }
+            }
+            json!({ "id": n["id"], "properties": props })
+        })
+        .collect();
+    json!({ "nodes": nodes, "summary": r["results"]["A"]["steps"][0]["summary"] })
+}
+
+/// Whether two answers are equal, numbers within a relative 1e-6 (PageRank iterates in floating
+/// point, in another order on each side).
+fn close(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => {
+            let (x, y) = (x.as_f64().unwrap_or(f64::NAN), y.as_f64().unwrap_or(f64::NAN));
+            (x - y).abs() <= 1e-6 * (1.0 + x.abs().max(y.abs()))
+        }
+        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(x, y)| close(x, y)),
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| close(v, w)))
+        }
+        _ => a == b,
+    }
+}
+
+/// The install access of setup.sh: CREATE on the graph's queries and READ on all of its data.
 const INSTALLER: (&str, &str) = ("kalzit_einbau", "einbau-Passwort1");
 
 /// The explorer's neighbours as generated GSQL, and counting vertex types in the database.
@@ -484,8 +524,8 @@ async fn explorer_and_steps_in_the_database() {
     t.finish().await;
 }
 
-/// The install access installs Kalzit's algorithm queries after the confirmation, PageRank runs in
-/// them, and they are removed again (also when an assertion failed before, as far as possible).
+/// The install access installs Kalzit's algorithm queries after the confirmation, each of them runs
+/// a step in the database, and they are removed again (also when an assertion failed before, as far as possible).
 #[tokio::test]
 #[ignore = "needs a real TigerGraph (KALZIT_TEST_TIGERGRAPH_URL), see the nightly job"]
 async fn install_access_installs_and_runs_algorithm_queries() {
@@ -502,16 +542,39 @@ async fn install_access_installs_and_runs_algorithm_queries() {
     eprintln!("status: {s}");
     assert_eq!(status, StatusCode::OK, "{s}");
     assert_eq!(s["installCredential"], true, "{s}");
+    // Each of the five queries has one step. `set` names the vertex set, so the runs before and
+    // after the install are different queries and never come from the result cache.
+    let steps = [
+        json!({ "id": "s", "frame": "A", "type": "centrality", "measure": "pageRank" }),
+        json!({ "id": "s", "frame": "A", "type": "communities", "algorithm": "weaklyConnected" }),
+        json!({ "id": "s", "frame": "A", "type": "kCore" }),
+        json!({ "id": "s", "frame": "A", "type": "triangles" }),
+        json!({ "id": "s", "frame": "A", "type": "reachable", "from": ["Person:1"], "maxHops": 2 }),
+    ];
+    let run_all = |set: &'static str| {
+        let (t, id, steps) = (&t, &id, &steps);
+        async move {
+            let mut out = Vec::new();
+            for step in steps {
+                let gsql = format!(
+                    "INTERPRET QUERY () FOR GRAPH social {{ SetAccum<EDGE> @@e; {set} = {{Person.*}}; \
+                     R = SELECT t FROM {set}:s -(Friend:e)- Person:t ACCUM @@e += e; PRINT {set}; PRINT @@e; }}"
+                );
+                let item = json!({ "refId": "A", "datasourceId": id, "query": { "gsql": gsql }, "steps": [step] });
+                let body = json!({ "queries": [item],
+                    "timeRange": { "from": 1_700_000_000_000_i64, "to": 1_800_000_000_000_i64 } });
+                let (_, r) = t.send(Method::POST, "/query", Some(body)).await;
+                eprintln!("{set} {}: {r}", step["type"]);
+                out.push(r);
+            }
+            out
+        }
+    };
+    // Before the install the queries are missing: Kalzit computes every step on its server.
+    let on_server = run_all("S").await;
     let (status, installed) = t.send(Method::POST, &path, Some(json!({ "checksum": s["installChecksum"] }))).await;
     eprintln!("installed: {installed}");
-    let item = json!({ "refId": "A", "datasourceId": id,
-        "query": { "gsql": "INTERPRET QUERY () FOR GRAPH social { SetAccum<EDGE> @@e; S = {Person.*}; \
-                    R = SELECT t FROM S:s -(Friend:e)- Person:t ACCUM @@e += e; PRINT S; PRINT @@e; }" },
-        "steps": [{ "id": "s", "frame": "A", "type": "centrality", "measure": "pageRank" }] });
-    let body =
-        json!({ "queries": [item], "timeRange": { "from": 1_700_000_000_000_i64, "to": 1_800_000_000_000_i64 } });
-    let (_, ran) = t.send(Method::POST, "/query", Some(body)).await;
-    eprintln!("pagerank: {ran}");
+    let ran = run_all("V").await;
     // Removed before the checks, so a failure leaves the graph as setup.sh made it.
     let (_, now) = t.send(Method::GET, &path, None).await;
     if let Some(sum) = now["removeChecksum"].as_str() {
@@ -519,9 +582,20 @@ async fn install_access_installs_and_runs_algorithm_queries() {
         eprintln!("removed: {removed}");
         assert_eq!(status, StatusCode::OK, "{removed}");
     }
-    assert_eq!(status, StatusCode::OK, "{installed}");
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the install access (CREATE_QUERY and READ_DATA on the graph, setup.sh) did not install: {installed}"
+    );
     assert!(installed["queries"].as_array().unwrap().iter().all(|q| q["state"] == "current"), "{installed}");
-    assert_eq!(ran["results"]["A"]["steps"][0]["ranIn"], "database", "{ran}");
+    // Every step ran in the database and answers what Kalzit's own server computed.
+    for ((step, server), database) in steps.iter().zip(&on_server).zip(&ran) {
+        assert_eq!(server["results"]["A"]["steps"][0]["ranIn"], "server", "{server}");
+        assert_eq!(database["results"]["A"]["steps"][0]["ranIn"], "database", "{database}");
+        let partition = step["type"] == "communities";
+        let (a, b) = (step_answer(server, partition), step_answer(database, partition));
+        assert!(close(&a, &b), "{}: server {a} and database {b} differ", step["type"]);
+    }
     let (_, after) = t.send(Method::GET, &path, None).await;
     assert!(after["queries"].as_array().unwrap().iter().all(|q| q["state"] == "missing"), "{after}");
     t.finish().await;
