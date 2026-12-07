@@ -53,7 +53,7 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-12 | polish | Share dialog | D | not fixed; target 0.8.6 |
 | UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | component fixed in #540 (aa19f3713, f1fac0bd0); F fixed in #544 (5fc9974d4, 622295a3d); screens open in B, C, D, E |
 | UIP-14 | minor | Select carets | K | fixed in #540 (aa19f3713) |
-| UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | component fixed in #540 (aa19f3713); F fixed in #544 (622295a3d); lists open in C, D |
+| UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | component fixed in #540 (aa19f3713); F fixed in #544 (622295a3d, 1d323f9ed); lists open in C, D |
 | UIP-16 | minor | Teams, Benutzer rows | C | not fixed; target 0.8.6 |
 | UIP-17 | polish | Row title links | C | not fixed; target 0.8.6 |
 | UIP-18 | minor | Phone list toolbars | E | not fixed; target 0.8.6 |
