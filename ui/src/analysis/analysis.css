@@ -305,9 +305,9 @@
     gap: var(--space-1);
   }
 
-  .step-catalog__shapes [aria-checked="true"] {
-    background: var(--bg-active);
-    font-weight: var(--font-weight-medium);
+  /* The shape choice's own cell, so it can measure its room (SegmentedControl). */
+  .step-catalog__shape-choice {
+    min-width: 0;
   }
 
   .step-catalog__before {
@@ -377,11 +377,6 @@
 
   .step-catalog__option[aria-disabled="true"] {
     cursor: default;
-  }
-
-  .step-catalog__new {
-    color: var(--text-muted);
-    font-size: var(--font-size-xs);
   }
 
   .step-catalog__about,

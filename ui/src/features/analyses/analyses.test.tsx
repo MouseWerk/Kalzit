@@ -325,10 +325,16 @@ describe("the list of saved analyses", () => {
   it("shows an empty location with a way to Explore", async () => {
     setup();
     renderApp("/explore/saved");
-    expect(
-      await screen.findByRole("heading", { name: "No analyses in All analyses yet" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open Explore" })).toBeTruthy();
+    // The "all" place has a text of its own (UIP-20).
+    expect(await screen.findByRole("heading", { name: "No saved analyses yet" })).toBeTruthy();
+    // The header holds the one primary action; the empty state's way to Explore is secondary
+    // (UIP-19).
+    expect(screen.getByRole("link", { name: "New query in Explore" }).className).toContain(
+      "button--primary",
+    );
+    const open = screen.getByRole("link", { name: "Open Explore" });
+    expect(open.className).toContain("button--secondary");
+    expect(open.className).not.toContain("button--primary");
   });
 
   it("says when a search found nothing and resets it", async () => {

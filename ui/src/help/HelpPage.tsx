@@ -4,16 +4,16 @@ import { AccessLayout } from "../auth/AccessLayout";
 import { Icon } from "../components/Icon";
 import { type Language, useI18n } from "../i18n/i18n";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
-import { markdown } from "../panels/text/markdown";
 import { GUIDE_URL } from "./docs";
+import { GuideBlocks } from "./GuideBlocks";
 import "../auth/auth.css";
 import { HELP_PAGES, type HelpPageName } from "./helpPages";
 
 /**
  * The guide pages someone needs before they can sign in, shipped with the UI (and so with the
  * binary) and readable without an account: getting started and installation, in the language
- * the page shows. They are the files of docs/guide (docs/guide/de in German), rendered with the
- * same safe Markdown renderer as text panels; links to other guide pages lead to the repository as
+ * the page shows. They are the files of docs/guide (docs/guide/de in German), rendered from the
+ * handbook's Markdown tree (GuideBlocks.tsx); links to other guide pages lead to the repository as
  * of this release, pictures are left out.
  */
 export { HELP_PAGES, type HelpPageName };
@@ -173,7 +173,7 @@ export function HelpPage() {
             </a>
           </p>
         ) : (
-          markdown(prepareGuide(shown.guide.source, guideUrl(shown.guide.language)), {}, 0)
+          <GuideBlocks source={prepareGuide(shown.guide.source, guideUrl(shown.guide.language))} />
         )}
       </article>
     </AccessLayout>

@@ -86,11 +86,12 @@ describe("the step catalog dialog", () => {
     expect(
       within(dialog).getByText("The result before this step is a table: 3 rows, 2 fields"),
     ).toBeTruthy();
-    const organize = catalogOption(dialog, "Arrange and rename fields");
-    expect(organize.querySelector(".step-catalog__new")?.textContent).toBe("new");
-    expect(
-      catalogOption(dialog, "Calculated field").querySelector(".step-catalog__new"),
-    ).toBeNull();
+    // Every step has shipped for a while: none is marked "new" (UIP-35).
+    expect(catalogOption(dialog, "Arrange and rename fields").textContent).not.toMatch(/\bnew\b/);
+    // The footer says what the key chip does.
+    const keys = dialog.querySelector(".step-catalog__keys");
+    expect(keys?.textContent).toBe("Enter adds");
+    expect(keys?.querySelector("kbd")?.textContent).toBe("Enter");
   });
 
   it("finds steps by generic keywords and says why", async () => {
