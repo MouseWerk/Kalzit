@@ -20,6 +20,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEscapeLayer } from "../../../lib/layers";
 import type { CodeEditorProps, CodeLanguage } from "./CodeEditor";
 import type { CompletionKind } from "./completion";
+import { replaceSelectionInput } from "./editorInput";
 import { codeMirrorKeys } from "./editorKeys";
 import { withEditorStyles } from "./editorStyles";
 import {
@@ -212,9 +213,8 @@ export function CodeMirrorEditor({
     };
     // Whether the focus left the editor since it last had it (unknown before the first focus).
     let left = false;
-    // The server's CSP blocks CodeMirror's style element; see withEditorStyles.
+    // CodeMirror's styles go into a constructed sheet the server's CSP allows; see withEditorStyles.
     const view = withEditorStyles(
-      host.ownerDocument,
       () =>
         new EditorView({
           parent: host,
@@ -247,6 +247,8 @@ export function CodeMirrorEditor({
               autocompletion({ override: [source], icons: false }),
               highlighter(language),
               EditorView.lineWrapping,
+              // Typing over a selection never leaves an inline style the CSP refuses.
+              replaceSelectionInput,
               theme,
               attributes.current.of(EditorView.contentAttributes.of({})),
               // Suggestions belong to the caret, so they go when the focus leaves the editor.

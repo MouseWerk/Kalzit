@@ -175,26 +175,17 @@
     }
   }
 
-  /* A long data source name in a select must not widen the list column on a phone. */
-  .analysis-filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3);
-    min-width: 0;
-  }
-
-  .analysis-filters .select {
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .analysis-filters__search {
-    flex: 1 1 var(--size-column);
-  }
-
-  .analysis-filters__sort {
-    margin-inline-start: auto;
+  /*
+   * Search, data source, owner, kind and sort in one row on a desktop in both languages (UIP-15):
+   * the search gives way first, but never below the width of its short placeholder ("Suchen",
+   * "Search", with the room the field keeps for its icon and clear button), before the row wraps
+   * as a whole. On a phone the kit's full-width search stays (listToolbar.css).
+   */
+  @media not (max-width: 30rem) {
+    .analyses-toolbar .list-toolbar__search {
+      flex-basis: calc(var(--size-label) + var(--space-4));
+      min-width: calc(var(--size-label) + var(--space-4));
+    }
   }
 
   .analysis-row__title {
@@ -324,29 +315,9 @@
     gap: var(--space-2);
   }
 
-  .analysis-segmented {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-  }
-
-  .analysis-segmented__item {
-    padding: var(--space-1) var(--space-2);
-    border: var(--border-width) solid var(--border);
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-muted);
-    font-size: var(--font-size-sm);
-  }
-
-  .analysis-segmented__item:hover {
-    background: var(--bg-hover);
-  }
-
-  .analysis-segmented__item[aria-pressed="true"] {
-    background: var(--bg-active);
-    color: var(--text);
-    font-weight: var(--font-weight-medium);
+  /* The scope choice's own cell, so it can measure its room (SegmentedControl). */
+  .analysis-picker__scope {
+    min-width: 0;
   }
 
   .analysis-picker__options {

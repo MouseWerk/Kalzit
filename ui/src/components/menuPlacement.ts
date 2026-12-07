@@ -1,5 +1,5 @@
 /** The gap between a menu and its button, in pixels. */
-const GAP_PX = 4;
+export const GAP_PX = 4;
 /** The fewest items a menu shows before it scrolls in itself, when it has more. */
 const LEAST_ITEMS = 5;
 

@@ -104,5 +104,8 @@
   "notFound.text": "This address does not exist. It may have moved or been mistyped.",
   "notFound.home": "Go to Home",
   "home.title": "Home",
-  "home.welcome": "Welcome, {name}"
+  "home.welcome": "Welcome, {name}",
+  "contextMenu.label": "{name}, {kind}",
+  "contextMenu.kind.node": "Node · {labels}",
+  "contextMenu.kind.panel": "Panel · {type}"
 }

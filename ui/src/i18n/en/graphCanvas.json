@@ -64,7 +64,6 @@
   "graphCanvas.minimap.folded": "Minimap",
   "graphCanvas.menu.canvas": "Canvas",
   "graphCanvas.menu.export": "Export: {format}",
-  "graphCanvas.menu.nodeTitle": "{name} · {labels}",
   "graphCanvas.menu.expand": "Load neighbours",
   "graphCanvas.menu.allLoaded": "All neighbours are loaded.",
   "graphCanvas.menu.openGroup": "Open group",

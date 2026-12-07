@@ -18,7 +18,9 @@ import { type ExportChoice, ExportDialog, exportResults } from "../../analysis/E
 import { runPanelSteps, useAnalysisCalendar } from "../../analysis/panel";
 import { asSteps, isProjection, type StepsRun, stepFrames } from "../../analysis/steps";
 import type { DocumentSet, GraphSet, TimeRange } from "../../api/generated/shapes";
+import { ContextMenu, menuInGroups, useContextMenu } from "../../components/ContextMenu";
 import { Icon } from "../../components/Icon";
+import type { MenuEntry } from "../../components/Menu";
 import { Skeleton } from "../../components/Skeleton";
 import { useI18n } from "../../i18n/i18n";
 import { isComposingKey } from "../../lib/ime";
@@ -36,7 +38,7 @@ import {
   useSharedSelection,
 } from "../../panels/interplay/store";
 import "../../panels/interplay/interplay.css";
-import { getPanel, isTraceList, useExternalPanels } from "../../panels/registry";
+import { getPanel, isTraceList, panelName, useExternalPanels } from "../../panels/registry";
 import { inline } from "../../panels/text/markdown";
 // PanelBody's own layout; Explore shows it without the dashboard stylesheet.
 import "../../panels/panels.css";
@@ -80,8 +82,9 @@ import {
   type VariableValues,
   variableTexts,
 } from "./model";
-import { PanelMenu, type PanelMenuItem } from "./PanelMenu";
+import { PanelMenu } from "./PanelMenu";
 import { PanelFailed, PanelProblemMarker } from "./PanelProblem";
+import { usePanelKeyActions } from "./panelShortcuts";
 import { TIME_PANELS, timeNote } from "./panelTime";
 import { queryLimits } from "./queryLimits";
 import {
@@ -251,6 +254,7 @@ export function PanelCard({
   const mayWriteAlerts = permissions.has("alerts:write");
   const alertingOn = useAlertingOn();
   const handleRef = useRef<HTMLButtonElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const keepHandleFocus = useRef(false);
   // While the pointer drags or resizes: the card follows through a transform and a placeholder
   // shows the cell it will land in; both are styled through the CSSOM, without a render per move.
@@ -660,62 +664,68 @@ export function PanelCard({
         onInspect={inspect}
       />
     );
-  // Every action of the panel, in one menu: its links first, then viewing, then editing.
-  const menuItems: PanelMenuItem[] = [
-    ...links.map((link) => ({
-      key: `link:${link.title}${link.url}`,
-      label: link.title,
-      name: link.title,
-      href: link.href,
-      ...(link.newTab === true ? { newTab: true } : {}),
-    })),
-  ];
+  // Every action of the panel, in one menu with fixed groups (board Panels, frame 4): its links,
+  // Open, Output, AI, Alerts, Change and Remove. A right click on the panel shows the same list
+  // (board ContextMenus086, D2). Entries the person may not use are left out; one that can do
+  // nothing right now stays, greyed, with the reason.
+  const noDataYet = t("dashboards.panel.noDataYet");
+  const openGroup: MenuEntry[] = [];
   if (view?.onView !== undefined && !alone) {
     const onView = view.onView;
-    menuItems.push({
+    openGroup.push({
       key: "view",
       label: t("dashboardTools.view.panel"),
       name: t("dashboardTools.view.panelNamed", { title }),
+      shortcut: "panel.view",
       onSelect: () => onView(panel.id),
     });
   }
-  if (onAnnotate !== undefined && isTimePanel) {
-    menuItems.push({
-      key: "annotate",
-      label: t("annotations.add"),
-      name: t("annotations.addNamed", { title }),
-      onSelect: () => onAnnotate(panel.id, Math.min(Date.now(), query.range.to)),
+  if (edit !== undefined) {
+    openGroup.push({
+      key: "edit",
+      label: t("dashboards.panel.edit"),
+      name: t("dashboards.panel.editNamed", { title }),
+      shortcut: "panel.edit",
+      onSelect: edit.onEdit,
     });
   }
-  menuItems.push({
+  // A failure is worth inspecting even without a result.
+  const nothingToInspect = noData && problems.length === 0;
+  openGroup.push({
     key: "inspect",
     label: t("dashboards.panel.inspect"),
     name: t("dashboards.panel.inspectNamed", { title }),
+    shortcut: "panel.inspect",
     onSelect: () => setInspecting(true),
-    // A failure is worth inspecting even without a result.
-    disabled: noData && problems.length === 0,
+    reason: nothingToInspect ? noDataYet : undefined,
+    note: nothingToInspect ? noDataYet : undefined,
   });
+  const outputGroup: MenuEntry[] = [];
   if (mayExport) {
-    menuItems.push({
+    outputGroup.push({
       key: "export",
       label: t("analysis.export.button"),
       name: t("analysis.export.buttonNamed", { title }),
       onSelect: () => setExporting(true),
-      disabled: noData,
+      reason: noData ? noDataYet : undefined,
+      note: noData ? noDataYet : undefined,
     });
     // What the panel shows, as a picture: made in the browser, from the screen.
-    menuItems.push({
+    outputGroup.push({
       key: "image",
       label: t("dashboards.panel.image"),
       name: t("dashboards.panel.imageNamed", { title }),
       onSelect: () => setImaging(true),
-      disabled: noData || imaging,
+      disabled: imaging,
+      reason: noData ? noDataYet : undefined,
+      note: noData ? noDataYet : undefined,
     });
   }
   // Each AI function shows while its own provider can be used.
+  const aiGroup: MenuEntry[] = [];
   const storedView = query.source === "stored" && edit === undefined;
   if (storedView && featureUsable(ai.status, "summarize")) {
-    menuItems.push({
+    aiGroup.push({
       key: "summarize",
       label: t("ai.call.summarize"),
       name: t("ai.call.summarizeNamed", { title }),
@@ -724,7 +734,7 @@ export function PanelCard({
   }
   if (storedView && featureUsable(ai.status, "chat")) {
     // "In Fragen öffnen": a chat about this dashboard, the question about the panel ready.
-    menuItems.push({
+    aiGroup.push({
       key: "ask",
       label: t("ai.chat.openInAsk"),
       name: t("ai.chat.openInAskNamed", { title }),
@@ -735,6 +745,15 @@ export function PanelCard({
         }),
     });
   }
+  const alertGroup: MenuEntry[] = [];
+  if (onAnnotate !== undefined && isTimePanel) {
+    alertGroup.push({
+      key: "annotate",
+      label: t("annotations.add"),
+      name: t("annotations.addNamed", { title }),
+      onSelect: () => onAnnotate(panel.id, Math.min(Date.now(), query.range.to)),
+    });
+  }
   // "Alert-Regel erstellen": a rule with a copy of this panel's query, kept linked for the badge.
   if (
     storedView &&
@@ -743,7 +762,7 @@ export function PanelCard({
     alertingOn &&
     panel.targets.length > 0
   ) {
-    menuItems.push({
+    alertGroup.push({
       key: "alert",
       label: t("alerting.panel.create"),
       name: t("alerting.panel.createNamed", { title }),
@@ -756,48 +775,78 @@ export function PanelCard({
   }
   // Only where something is drawn to hide: a limit or a firing area on a time axis.
   if (isTimePanel && alertLimits(panelRules).length > 0) {
-    menuItems.push({
+    alertGroup.push({
       key: "alertOverlay",
       label: t(overlayHidden ? "alerting.panel.showOverlay" : "alerting.panel.hideOverlay"),
       name: t(
         overlayHidden ? "alerting.panel.showOverlayNamed" : "alerting.panel.hideOverlayNamed",
-        {
-          title,
-        },
+        { title },
       ),
       onSelect: () => setOverlayHidden(!overlayHidden),
     });
   }
+  const changeGroup: MenuEntry[] = [];
+  const removeGroup: MenuEntry[] = [];
   if (edit !== undefined) {
-    menuItems.push(
-      {
-        key: "edit",
-        label: t("dashboards.panel.edit"),
-        name: t("dashboards.panel.editNamed", { title }),
-        onSelect: edit.onEdit,
-      },
-      {
-        key: "duplicate",
-        label: t("dashboards.panel.duplicate"),
-        name: t("dashboards.panel.duplicateNamed", { title }),
-        onSelect: edit.onDuplicate,
-      },
-    );
+    changeGroup.push({
+      key: "duplicate",
+      label: t("dashboards.panel.duplicate"),
+      name: t("dashboards.panel.duplicateNamed", { title }),
+      shortcut: "panel.duplicate",
+      onSelect: edit.onDuplicate,
+    });
     if (edit.onCopy !== undefined) {
-      menuItems.push({
+      changeGroup.push({
         key: "copy",
         label: t("dashboardTools.copy.panel"),
         name: t("dashboardTools.copy.panelNamed", { title }),
         onSelect: edit.onCopy,
       });
     }
-    menuItems.push({
+    removeGroup.push({
       key: "remove",
       label: t("dashboards.panel.remove"),
       name: t("dashboards.panel.removeNamed", { title }),
+      shortcut: "panel.remove",
+      danger: true,
       onSelect: edit.onRemove,
     });
   }
+  const linkEntries: MenuEntry[] = links.map((link) => ({
+    kind: "link",
+    key: `link:${link.title}${link.url}`,
+    label: link.title,
+    name: link.title,
+    href: link.href,
+    newTab: link.newTab === true,
+  }));
+  const menuEntries = menuInGroups([
+    { key: "links", entries: linkEntries },
+    { key: "open", label: t("dashboards.panel.group.open"), entries: openGroup },
+    { key: "output", label: t("dashboards.panel.group.output"), entries: outputGroup },
+    { key: "ai", label: t("dashboards.panel.group.ai"), entries: aiGroup },
+    { key: "alerts", label: t("dashboards.panel.group.alerts"), entries: alertGroup },
+    { key: "change", label: t("dashboards.panel.group.change"), entries: changeGroup },
+    { key: "remove", entries: removeGroup },
+  ]);
+  // V and I for this panel when it has the focus or the pointer (board Panels, decision 2).
+  usePanelKeyActions(ref, {
+    view: view?.onView === undefined || alone ? undefined : () => view.onView?.(panel.id),
+    inspect: nothingToInspect ? undefined : () => setInspecting(true),
+  });
+  const panelType = getPanel(panel.type);
+  const contextMenu = useContextMenu({
+    title,
+    detail:
+      panelType === undefined
+        ? undefined
+        : t("contextMenu.kind.panel", { type: panelName(t, panelType) }),
+    entries: menuEntries,
+    // Opening it while editing makes it the selected panel, as opening "…" does.
+    onOpen: edit?.selected === true ? undefined : edit?.onSelect,
+    // After a right click the focus comes back to the panel's "…".
+    returnFocus: () => menuButtonRef.current,
+  });
   const selected = edit?.selected === true && !alone;
   const className = [
     "panel-card",
@@ -806,6 +855,8 @@ export function PanelCard({
     panel.transparent === true ? "panel-card--transparent" : "",
     alone ? "panel-card--alone" : "",
     dragging === null ? "" : `panel-card--${dragging === "move" ? "dragging" : "resizing"}`,
+    // The quiet tint of hover while its context menu is open, so it is clear what it is for.
+    contextMenu.open ? "panel-card--menu" : "",
   ]
     .filter((c) => c !== "")
     .join(" ");
@@ -823,6 +874,7 @@ export function PanelCard({
         aria-labelledby={titleId}
         aria-busy={results.isFetching}
         aria-current={selected ? "true" : undefined}
+        {...contextMenu.trigger}
         onClick={
           edit?.onSelect === undefined
             ? undefined
@@ -918,8 +970,9 @@ export function PanelCard({
             {/* Opening a panel's menu while editing makes it the selected panel. */}
             <PanelMenu
               title={title}
-              items={menuItems}
+              entries={menuEntries}
               onOpen={selected ? undefined : edit?.onSelect}
+              buttonRef={menuButtonRef}
             />
           </div>
         </header>
@@ -1009,6 +1062,7 @@ export function PanelCard({
           />
         ) : null}
       </article>
+      <ContextMenu {...contextMenu.props} />
     </>
   );
 }
