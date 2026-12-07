@@ -154,7 +154,9 @@ export function Row({
       )}
       {children}
       {actions === undefined || actions === null ? null : (
-        <div className="list__actions">{actions}</div>
+        <div className="list__actions" data-layout="row">
+          {actions}
+        </div>
       )}
     </li>
   );

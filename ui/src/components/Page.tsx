@@ -21,12 +21,13 @@ export function Page({
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <div className="page">
-      <div className="page__top">
-        <div className="page__header">
+      {/* data-layout: the layout rules of the e2e checks (e2e/support/layout-rules.ts). */}
+      <div className="page__top" data-layout="header">
+        <div className="page__header" data-layout-part="title">
           <h1>{title}</h1>
           {lead === undefined ? null : <p className="page__lead">{lead}</p>}
         </div>
-        <div ref={setSlot} className="page__actions" />
+        <div ref={setSlot} className="page__actions" data-layout="row" data-layout-part="actions" />
       </div>
       <ActionsSlotContext value={slot}>{children}</ActionsSlotContext>
     </div>

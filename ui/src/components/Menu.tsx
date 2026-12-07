@@ -27,6 +27,7 @@ export function Menu({ label, className, ref, children, ...rest }: MenuProps) {
       role="menu"
       aria-label={label}
       className={className === undefined ? "menu" : `menu ${className}`}
+      data-layout="popup"
       {...rest}
     >
       {children}

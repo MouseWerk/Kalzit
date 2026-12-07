@@ -171,12 +171,18 @@ export function SectionPage() {
   }
   return (
     <section className="settings-section" aria-labelledby="settings-section-title">
-      <header className="settings-section__header">
-        <div className="settings-section__heading">
+      {/* data-layout: the layout rules of the e2e checks (e2e/support/layout-rules.ts). */}
+      <header className="settings-section__header" data-layout="header">
+        <div className="settings-section__heading" data-layout-part="title">
           <h2 id="settings-section-title">{sectionLabel(t, section, org?.name)}</h2>
           <p className="settings-section__lead">{t(section.lead)}</p>
         </div>
-        <div className="settings-section__actions" ref={setActions} />
+        <div
+          className="settings-section__actions"
+          ref={setActions}
+          data-layout="row"
+          data-layout-part="actions"
+        />
       </header>
       <SectionActionsSlot value={actions}>
         <SectionBody section={section} />
