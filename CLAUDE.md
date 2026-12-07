@@ -307,9 +307,9 @@ skip or weaken a test.
     quarantine, loosen or retry a test into green, and never push an empty commit to re-run CI.
     Splitting a failed batch into smaller batches to find the culprit is not a rerun.
   - Finish before starting: no new feature builders while reviewed PRs wait to merge. At most
-    three builders at a time (review and research agents not counted), and none builds or runs
-    tests while a local CI run holds `C:/Users/klein/kz-ci/run.lock` (a `main-watch.sh` full run
-    on main holds it too; a `gh-run.sh` run on GitHub does not).
+    six builders at a time (review and research agents not counted; owner decision 2026-12-08),
+    and none builds or runs tests while a local CI run holds `C:/Users/klein/kz-ci/run.lock` (a
+    `main-watch.sh` full run on main holds it too; a `gh-run.sh` run on GitHub does not).
   - On a branch with an open PR: merge `origin/main` in; never rebase or force push pushed
     commits unless the owner asks.
   - Every PR gets a review agent before it merges, the orchestrator's own small fixes included.
