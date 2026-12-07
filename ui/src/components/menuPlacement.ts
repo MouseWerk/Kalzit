@@ -1,5 +1,5 @@
 /** The gap between a menu and the window's edge, in pixels. */
-export const EDGE_PX = 8;
+const EDGE_PX = 8;
 /** The gap between a menu and its button, in pixels. */
 export const GAP_PX = 4;
 

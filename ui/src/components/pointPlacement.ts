@@ -1,4 +1,4 @@
-import { EDGE_PX, GAP_PX } from "./menuPlacement";
+import { GAP_PX } from "./menuPlacement";
 
 /*
  * Placement at a point for the context menu (ContextMenu.tsx), in its own module so it loads with
@@ -8,6 +8,11 @@ import { EDGE_PX, GAP_PX } from "./menuPlacement";
 /** How a context menu was opened: it decides the offset from the point and the edge gap. */
 export type MenuVia = "pointer" | "keyboard" | "touch";
 
+/**
+ * The gap between a context menu and the window's edge, in pixels (board ContextMenus086, frame 2):
+ * its own, apart from the gutter placeMenu keeps around a menu at a button.
+ */
+const EDGE_PX = 8;
 /** The gap between a menu opened by touch and the finger, and the window's edge, in pixels. */
 const TOUCH_PX = 12;
 /** The offset from the pointer, so it does not cover the first entry, in pixels. */
