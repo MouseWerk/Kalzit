@@ -526,6 +526,9 @@ Overlaps that remain, stated so builders expect them:
   `admin.css` and `i18n/*/dashboards.json`. UIP-4 waits for #518; the Mitglieder part of UIP-15
   is settled by #518 and dropped; C and D merge `origin/main` after #518 before they start.
 - UIP-31 (breadcrumbs on phones) lands with or after UIP-1, both in A.
+- #544 (F, UIP-36) changes `ui/src/features/datasources/editors/editorStyles.ts` and
+  `CodeMirrorEditor.tsx` in batch E's folder: E merges `origin/main` before touching the query
+  editor.
 
 Each batch adds a release note fragment under "## Fixed" and keeps the README screenshots
 current where a shown screen changes.
