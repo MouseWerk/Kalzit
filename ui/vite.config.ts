@@ -22,13 +22,21 @@ const proxy = {
   "/readyz": SERVER,
 };
 
+// The React Compiler, except for the graph panel's body. The compiler rejects that one function
+// and leaves it as written, so skipping it changes no output; analysing its 3,300 lines first
+// took 7 to 10 s on the transform thread of every cold test run, which held up every other
+// module waiting for a transform (GraphPanelBody.tsx says more).
+const NOT_COMPILED = /[\\/]src[\\/]panels[\\/]graph[\\/]GraphPanelBody\.tsx$/;
+const compiler = reactCompilerPreset();
+compiler.rolldown.filter = { ...compiler.rolldown.filter, id: { exclude: NOT_COMPILED } };
+
 export default defineConfig({
   // Relative, so the bundle works under any sub-path (`server.base_path`): the server writes the
   // prefix into index.html (`web::index_html`), and chunks find each other from their own URL.
   base: "./",
   plugins: [
     react(),
-    babel({ presets: [reactCompilerPreset()] }),
+    babel({ presets: [compiler] }),
     // The built-in handbook: the guide's pages, pictures and search index (src/handbook).
     handbook(fileURLToPath(new URL(".", import.meta.url))),
   ],

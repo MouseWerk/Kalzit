@@ -176,6 +176,8 @@ describe("keys of a deferred area", () => {
     graphStyle: [
       "panels/graph/GraphPanels.tsx",
       "panels/graph/GraphPanel.tsx",
+      "panels/graph/GraphPanelBody.tsx",
+      "panels/graph/GraphPanelParts.tsx",
       // The path panel's options take the variable options of the graph editor.
       "panels/path/PathPanel.tsx",
       "panels/graph/GraphEditor.tsx",
@@ -194,6 +196,8 @@ describe("keys of a deferred area", () => {
     graphCanvas: [
       "panels/graph/GraphPanels.tsx",
       "panels/graph/GraphPanel.tsx",
+      "panels/graph/GraphPanelBody.tsx",
+      "panels/graph/GraphPanelParts.tsx",
       "panels/path/PathPanel.tsx",
       "panels/graph/GraphEditor.tsx",
       "panels/graph/GraphTable.tsx",
@@ -276,7 +280,7 @@ describe("keys of a deferred area", () => {
     // The graph panels, their editor and toolbar, and the table panel's rule code.
     graphStyle: 8,
     // The graph panels' canvas, behind the same gates as the style rules, and the time bar's
-    // pieces, which the drawn panel loads after it (GraphPanel.tsx, TIME_PIECES).
+    // pieces, which the drawn panel loads after it (GraphPanelBody.tsx, TIME_PIECES).
     // The exploration's parts: after the panel drew, and the key table of Explore's save dialog.
     // And the exploration's share dialog, behind both areas.
     graphCanvas: 10,
