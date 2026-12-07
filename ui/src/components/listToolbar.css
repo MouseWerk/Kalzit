@@ -1,0 +1,79 @@
+@layer components {
+  /*
+   * The row above a list (ListToolbar.tsx), after the data source list: search first, then the
+   * selects with their label inside the frame, then the list's own actions at the end. One row
+   * that wraps as a whole; on a phone the search takes the whole width.
+   */
+  .list-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .list-toolbar__search {
+    position: relative;
+    display: flex;
+    flex: 1 1 var(--size-field);
+    align-items: center;
+    min-width: 0;
+    max-width: var(--size-text-max);
+    color: var(--text-muted);
+  }
+
+  .list-toolbar__search > .icon {
+    position: absolute;
+    inset-inline-start: var(--space-3);
+    pointer-events: none;
+  }
+
+  .list-toolbar .list-toolbar__search-input {
+    padding-inline-start: var(--space-8);
+  }
+
+  .list-toolbar__end {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-inline-start: auto;
+  }
+
+  /* A select with its label inside the same frame ("Sortieren | Name A–Z"). */
+  .labelled-select {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    border: var(--border-width) solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--bg-raised);
+  }
+
+  .labelled-select:hover {
+    border-color: var(--text-muted);
+  }
+
+  .labelled-select__label {
+    flex: none;
+    padding-inline: var(--space-3) var(--space-2);
+    border-inline-end: var(--border-width) solid var(--border);
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+    white-space: nowrap;
+  }
+
+  /* The frame is the group's; the select inside keeps only its text and chevron. */
+  .labelled-select .labelled-select__select {
+    width: auto;
+    min-width: 0;
+    border: 0;
+    background-color: transparent;
+  }
+
+  @media (max-width: 30rem) {
+    .list-toolbar__search {
+      flex-basis: 100%;
+      max-width: none;
+    }
+  }
+}

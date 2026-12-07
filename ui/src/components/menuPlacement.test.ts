@@ -8,6 +8,17 @@ function boxed(x: number, y: number, width: number, height: number): HTMLElement
   return element;
 }
 
+/** A menu of `items` items 36 px high and 8 px of padding, `width` wide. */
+function menuOf(items: number, width: number): HTMLElement {
+  const list = boxed(0, 0, width, items * 36 + 8);
+  for (let i = 0; i < items; i += 1) {
+    const item = boxed(0, 4 + i * 36, width, 36);
+    item.setAttribute("role", "menuitem");
+    list.append(item);
+  }
+  return list;
+}
+
 function placed(list: HTMLElement) {
   return {
     left: Number.parseFloat(list.style.getPropertyValue("--menu-left")),
@@ -58,10 +69,62 @@ describe("placing a menu next to its button", () => {
     const list = boxed(0, 0, 200, 100);
     // The button at the left edge: right-aligned, the menu would start off screen.
     placeMenu(boxed(10, 100, 30, 30), list);
-    expect(placed(list).left).toBe(8);
+    expect(placed(list).left).toBe(16);
     // No room on either side of a button in the middle of a phone: below it instead.
     placeMenu(boxed(160, 600, 30, 30), list, "beside");
-    expect(placed(list)).toEqual({ left: 8, top: 496 });
+    expect(placed(list)).toEqual({ left: 16, top: 496 });
+  });
+
+  it("opens a row menu low on a phone upwards, whole, a gutter from the edge", () => {
+    // UIP-3: a row's "..." 60 px above the bottom of a 360 x 900 window, a menu of seven items.
+    viewport(360, 900);
+    const list = menuOf(7, 200);
+    placeMenu(boxed(300, 816, 24, 24), list);
+    expect(placed(list)).toEqual({ left: 124, top: 816 - 4 - 260 });
+    expect(list.style.getPropertyValue("--menu-max")).toBe("");
+  });
+
+  it("caps a menu that fits on neither side to the side with more room", () => {
+    viewport(360, 640);
+    const list = menuOf(20, 200);
+    // More room above the button: from the gutter down to the button, scrolling in itself.
+    placeMenu(boxed(300, 400, 24, 24), list);
+    expect(placed(list)).toEqual({ left: 124, top: 16 });
+    expect(list.style.getPropertyValue("--menu-max")).toBe(`${400 - 4 - 16}px`);
+    // More room below: under the button, down to the gutter.
+    placeMenu(boxed(300, 200, 24, 24), list);
+    expect(placed(list)).toEqual({ left: 124, top: 228 });
+    expect(list.style.getPropertyValue("--menu-max")).toBe(`${640 - 224 - 4 - 16}px`);
+    // A menu that fits again loses the cap.
+    const short = menuOf(3, 200);
+    short.style.setProperty("--menu-max", "10px");
+    placeMenu(boxed(300, 200, 24, 24), short);
+    expect(short.style.getPropertyValue("--menu-max")).toBe("");
+  });
+
+  it("scrolls the button up first when the larger side shows fewer than five items", () => {
+    viewport(360, 640);
+    const list = menuOf(7, 200);
+    // A short window with the button in its middle: 100 px either side, less than five items.
+    vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(260);
+    let top = 120;
+    const button = document.createElement("button");
+    button.getBoundingClientRect = () => new DOMRect(300, top, 24, 24);
+    const scrolled = vi.fn(() => {
+      top = 20;
+    });
+    button.scrollIntoView = scrolled;
+    placeMenu(button, list);
+    expect(scrolled).toHaveBeenCalledWith({ block: "center", inline: "nearest" });
+    // Placed from where the button is after the scroll: below it, capped to the room there.
+    expect(placed(list)).toEqual({ left: 124, top: 48 });
+    expect(list.style.getPropertyValue("--menu-max")).toBe(`${260 - 44 - 4 - 16}px`);
+    // With room for five items, the page stays where it is.
+    scrolled.mockClear();
+    vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(900);
+    top = 816;
+    placeMenu(button, list);
+    expect(scrolled).not.toHaveBeenCalled();
   });
 });
 

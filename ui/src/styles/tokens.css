@@ -608,8 +608,12 @@
      */
     --space-switch-pad: calc((var(--size-target-min) - var(--size-switch-height)) / 2);
     --space-switch-pull: calc(-1 * var(--space-switch-pad));
-    /* Each of the two triangles that draw the chevron of a select. */
-    --size-select-chevron: 0.3125rem;
+    /*
+     * The chevron of a select, drawn as the icon set's chevronDown at the icon size: each of its
+     * two arms fills a square this wide, with a line of the icons' stroke.
+     */
+    --size-select-chevron: calc(var(--icon-size) * 5.5 / 24);
+    --size-select-chevron-stroke: calc(var(--icon-size) * var(--icon-stroke) / 24);
     /* A cell of the plugins' status strip: six fit in one row beside the settings list. */
     --size-plugins-tile: 9.5rem;
     /* The search field above the installed plugins. */
@@ -848,7 +852,8 @@
     --size-stat-min: 14rem;
     /* The narrowest the start page's paired cards (status and hints) get before they stack. */
     --size-start-card: 20rem;
-    --size-stat-well: 6.5rem;
+    /* The drawing column of a Start tile: fixed, so the label keeps most of a narrow tile. */
+    --size-stat-well: 6rem;
     --size-stat-height: 5.75rem;
     --size-thumb-width: 5.75rem;
     --size-thumb-height: 4.25rem;

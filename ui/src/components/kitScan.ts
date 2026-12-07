@@ -8,7 +8,7 @@ import { relative, resolve } from "node:path";
 
 /** Kit classes that must not be written by hand any more, and their families. */
 const RAW_FAMILIES =
-  /^(button|button--[\w-]+|link-button|field|field__[\w-]+|input|input--[\w-]+|select|form|form__actions|hint|notice|notice--[\w-]+|menu|menu-anchor|menu__(item|separator|label|group|account)|list|list--[\w-]+|list__[\w-]+|card|card--[\w-]+|card__[\w-]+|badge|badge--[\w-]+|admin-(row|list|badge)|admin-row--[\w-]+|settings-(row|card|badge)|settings-row--[\w-]+|settings-card--[\w-]+|security-(row|card|chip)|checkbox|checkbox__[\w-]+|checkbox-field)$/;
+  /^(button|button--[\w-]+|link-button|field|field__[\w-]+|input|input--[\w-]+|select|form|form__actions|hint|notice|notice--[\w-]+|menu|menu-anchor|menu__(item|separator|label|group|account)|list|list--[\w-]+|list__[\w-]+|card|card--[\w-]+|card__[\w-]+|badge|badge--[\w-]+|admin-(row|list|badge)|admin-row--[\w-]+|settings-(row|card|badge)|settings-row--[\w-]+|settings-card--[\w-]+|security-(row|card|chip)|checkbox|checkbox__[\w-]+|checkbox-field|settings-switch|segmented-control|segmented-control__option|list-toolbar|list-toolbar__[\w-]+|labelled-select|labelled-select__[\w-]+)$/;
 
 /**
  * One-word values that are no class unless they stand in a className (`type="button"`,
@@ -40,7 +40,10 @@ export const KIT_MODULES = new Set([
   "components/Hint.tsx",
   "components/List.tsx",
   "components/Menu.tsx",
+  "components/ListToolbar.tsx",
   "components/Notice.tsx",
+  "components/SegmentedControl.tsx",
+  "components/Switch.tsx",
 ]);
 
 /** The helpers that join class names; a literal among their arguments is a class. */
@@ -110,7 +113,9 @@ export function rawKitUses(source: string): number {
 
 /**
  * Check boxes written by hand: an `<input type="checkbox">` instead of the kit's `Checkbox`. The
- * on/off switch (`role="switch"`, `settings-switch`) is a control of its own and does not count.
+ * on/off switch (`role="switch"`, `settings-switch`) is a control of its own and does not count
+ * here; a hand-written switch counts by its class (`settings-switch`) instead of the kit's
+ * `Switch`.
  * JSX inputs close with `/>`; an arrow function's `=>` inside the tag does not end it.
  */
 function rawCheckboxes(code: string): number {
@@ -122,7 +127,7 @@ function rawCheckboxes(code: string): number {
     if (
       /\btype=["{]?["']?checkbox["']/.test(tag) &&
       !/role=["{]?["']?switch["']/.test(tag) &&
-      !tag.includes("settings-switch")
+      !/\bsettings-switch\b/.test(tag)
     ) {
       count += 1;
     }
