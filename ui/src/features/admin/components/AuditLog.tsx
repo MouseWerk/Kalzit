@@ -168,14 +168,14 @@ export function AuditLog({
         <DateField
           id={ids.from}
           label={t("admin.audit.from")}
-          pickLabel={t("admin.audit.pickFrom")}
+          pickLabel={t("serverAdmin.audit.pickFrom")}
           value={input.from}
           onChange={(value) => change("from", value)}
         />
         <DateField
           id={ids.to}
           label={t("admin.audit.to")}
-          pickLabel={t("admin.audit.pickTo")}
+          pickLabel={t("serverAdmin.audit.pickTo")}
           value={input.to}
           onChange={(value) => change("to", value)}
           error={backwards ? t("admin.audit.toBeforeFrom") : undefined}
@@ -280,7 +280,7 @@ function AuditRow({
       {details.raw.length === 0 ? null : (
         // The ids and the rest a person rarely needs: folded, one cut line each, whole in the title.
         <details className="admin-audit__raw">
-          <summary>{t("admin.audit.details")}</summary>
+          <summary>{t("serverAdmin.audit.details")}</summary>
           <div className="admin-audit__raw-lines">
             {details.raw.map((line) => (
               <CutText key={line} className="admin-table__mono truncate" text={line} />

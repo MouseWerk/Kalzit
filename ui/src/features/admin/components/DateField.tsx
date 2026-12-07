@@ -89,7 +89,7 @@ export function DateField({
     <Field
       id={id}
       label={label}
-      error={isBadDay(value) ? t("admin.audit.dateInvalid") : error}
+      error={isBadDay(value) ? t("serverAdmin.audit.dateInvalid") : error}
       className="admin-date-field"
     >
       <div className="admin-date-field__box" ref={boxRef}>
@@ -98,7 +98,7 @@ export function DateField({
             mono
             className="admin-date-field__input"
             value={value}
-            placeholder={t("admin.audit.datePlaceholder")}
+            placeholder={t("serverAdmin.audit.datePlaceholder")}
             inputMode="numeric"
             spellCheck={false}
             autoComplete="off"

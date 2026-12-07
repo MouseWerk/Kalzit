@@ -38,13 +38,13 @@ function looksLikeId(value: unknown): boolean {
 
 /** A recorded field's name in words, or the field as recorded for one this UI has no text for. */
 function fieldLabel(t: Translate, key: string): string {
-  const message = `admin.auditField.${key}`;
+  const message = `serverAdmin.auditField.${key}`;
   return hasMessage(message) ? t(message) : key;
 }
 
 /** A resource kind in words, or the kind as recorded. */
 function resourceLabel(t: Translate, type: string): string {
-  const message = `admin.auditResource.${type}`;
+  const message = `serverAdmin.auditResource.${type}`;
   return hasMessage(message) ? t(message) : type;
 }
 
@@ -64,7 +64,8 @@ export function auditDetails(
   if (event.resourceType !== null) {
     const kind = resourceLabel(t, event.resourceType);
     const name = event.resourceName;
-    about = name === undefined || name === "" ? kind : t("admin.audit.about", { type: kind, name });
+    about =
+      name === undefined || name === "" ? kind : t("serverAdmin.audit.about", { type: kind, name });
     if (event.resourceId !== null && event.resourceId !== "") {
       raw.push(`${event.resourceType} ${event.resourceId}`);
     }
@@ -99,7 +100,7 @@ function readable(
   zone: string | null,
 ): string | null {
   if (typeof value === "boolean") {
-    return t(value ? "admin.audit.yes" : "admin.audit.no");
+    return t(value ? "serverAdmin.audit.yes" : "serverAdmin.audit.no");
   }
   if (typeof value === "number") {
     return key.endsWith("At") && value > MIN_TIME_MS

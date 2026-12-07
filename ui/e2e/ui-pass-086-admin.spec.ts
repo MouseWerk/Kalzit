@@ -89,15 +89,15 @@ test("the Audit-Log names what changed and takes days in the app's own field", a
   const filters = page.getByRole("search", { name: t("admin.audit.filters") });
   const from = filters.getByLabel(t("admin.audit.from"), { exact: true });
   await expect(from).not.toHaveAttribute("type", "date");
-  await filters.getByRole("button", { name: t("admin.audit.pickFrom") }).click();
+  await filters.getByRole("button", { name: t("serverAdmin.audit.pickFrom") }).click();
   const calendar = filters.getByRole("table", {
-    name: new RegExp(`^${t("admin.audit.pickFrom")}`),
+    name: new RegExp(`^${t("serverAdmin.audit.pickFrom")}`),
   });
   await expect(calendar).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(calendar).toBeHidden();
   await from.fill("2026-02-30");
-  await expect(filters.getByText(t("admin.audit.dateInvalid"))).toBeVisible();
+  await expect(filters.getByText(t("serverAdmin.audit.dateInvalid"))).toBeVisible();
 });
 
 for (const width of [360, 1280]) {

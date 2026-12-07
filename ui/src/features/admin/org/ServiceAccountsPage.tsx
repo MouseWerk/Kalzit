@@ -772,7 +772,7 @@ function CreateTokenDialog({
           <DateField
             id={dateId}
             label={t("admin.serviceAccounts.expiryDate")}
-            pickLabel={t("admin.serviceAccounts.pickExpiry")}
+            pickLabel={t("serverAdmin.serviceAccounts.pickExpiry")}
             value={date}
             onChange={setDate}
             calendar="inline"
