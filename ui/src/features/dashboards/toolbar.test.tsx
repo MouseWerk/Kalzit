@@ -410,27 +410,40 @@ describe("the dashboard's time options", () => {
   });
 });
 
-describe("the rail", () => {
-  it("offers export and the outline, and is always shown", async () => {
+describe("the former rail's tools in the toolbar", () => {
+  it("offers export, info and the filter bar to a viewer, without Add or an outline", async () => {
     setup("viewer");
     const { user } = renderApp("/dashboards/d-main");
-    const rail = await screen.findByRole("complementary", { name: "Dashboard tools" });
-    expect(within(rail).getByRole("button", { name: "Export (JSON)" })).toBeTruthy();
-    expect(within(rail).queryByRole("button", { name: "Add" })).toBeNull();
-    const outlineButton = within(rail).getByRole("button", { name: "Outline" });
-    await user.click(outlineButton);
-    expect(outlineButton.getAttribute("aria-expanded")).toBe("true");
-    const outline = within(rail).getByRole("navigation", { name: "Outline" });
-    // Each entry names the panel, then its visualization and size.
-    await user.click(within(outline).getByRole("button", { name: /^Orders/ }));
-    await user.click(within(rail).getByRole("button", { name: "Dashboard info" }));
+    await screen.findByRole("heading", { level: 1, name: "Main" });
+    expect(screen.queryByRole("complementary", { name: "Dashboard tools" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Outline" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "More ways to share" }));
+    expect(
+      within(screen.getByRole("menu", { name: "More ways to share" })).getByRole("menuitem", {
+        name: "Export as JSON",
+      }),
+    ).toBeTruthy();
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByRole("button", { name: "More" }));
+    await user.click(
+      within(screen.getByRole("menu", { name: "More" })).getByRole("menuitem", {
+        name: "Dashboard info",
+      }),
+    );
     const info = screen.getByRole("dialog", { name: "About this dashboard" });
     expect(within(info).getByText("Panels").nextElementSibling?.textContent).toBe("1");
     await user.keyboard("{Escape}");
-    await user.click(within(rail).getByRole("button", { name: "Filters and variables" }));
+
+    await user.click(screen.getByRole("button", { name: "View" }));
+    await user.click(
+      within(screen.getByRole("menu", { name: "View" })).getByRole("menuitemcheckbox", {
+        name: "Filter bar",
+      }),
+    );
     expect(screen.queryByRole("region", { name: "Variables" })).toBeNull();
-    // Nothing folds it away.
-    expect(within(rail).queryByRole("button", { name: /tools/i })).toBeNull();
   });
 });
 

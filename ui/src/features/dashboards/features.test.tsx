@@ -117,11 +117,7 @@ describe("rows", () => {
     const { server, stored } = setup("editor", withRows());
     const { user } = renderApp("/dashboards/d-main");
     await user.click(await screen.findByRole("button", { name: "Edit" }));
-    await user.click(
-      within(screen.getByRole("complementary", { name: "Dashboard tools" })).getByRole("button", {
-        name: "Add",
-      }),
-    );
+    await user.click(screen.getByRole("button", { name: "Add" }));
     await user.click(screen.getByRole("button", { name: /^Row\s*Groups/ }));
     const handle = screen.getByRole("button", { name: "Move row “Details”" });
     // The way to move it is read with the handle, not only shown on hover.
@@ -1117,7 +1113,7 @@ describe("view modes", () => {
     try {
       setup("viewer", { ...emptyModel("Main"), panels: [panel("p1", "Orders")] });
       const { user, location } = renderApp("/dashboards/d-main");
-      await user.click(await screen.findByRole("button", { name: "More" }));
+      await user.click(await screen.findByRole("button", { name: "View" }));
       await user.click(screen.getByRole("menuitem", { name: "TV mode" }));
       await waitFor(() => expect(location().search).toMatchObject({ kiosk: "tv" }));
       const bar = screen
@@ -1279,11 +1275,7 @@ describe("library panels", () => {
     withLibrary(server);
     const { user } = renderApp("/dashboards/d-main");
     await user.click((await screen.findAllByRole("button", { name: "Edit" }))[0] as HTMLElement);
-    await user.click(
-      within(screen.getByRole("complementary", { name: "Dashboard tools" })).getByRole("button", {
-        name: "Add",
-      }),
-    );
+    await user.click(screen.getByRole("button", { name: "Add" }));
     await user.click(screen.getByRole("button", { name: /^Library panel/ }));
     const dialog = screen.getByRole("dialog", { name: "Add library panel" });
     await user.click(await within(dialog).findByRole("radio", { name: /Revenue per day/ }));

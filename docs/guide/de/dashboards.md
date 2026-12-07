@@ -26,18 +26,17 @@ Die obere Leiste nennt das Dashboard in ihrem Pfad. Darunter liegt eine ruhige W
 - **Markieren** am Anfang: Ein Favorit erscheint auf deiner Startseite.
 - Den **Variablen** als Filterleiste (siehe [Variablen](#variablen-und-filter)).
 - Rechts: dem **Zeitraum** mit seiner Zeitzone, **Aktualisieren** und **Teilen** als geteilte
-  Schaltflächen, **Bearbeiten** und einem Menü **Mehr**.
+  Schaltflächen, **Ansicht**, **Bearbeiten** und einem Menü **Mehr**.
 
-Eine Spalte am rechten Rand der Fläche, die Dashboard-Werkzeuge, enthält **Gliederung** (zu Zeilen
-und Panels springen), **Filter und Variablen** und **Anmerkungen** (ein- oder ausblenden),
-**Teilen**, **Kiosk- und TV-Modus**, **Vollbild**, **Verlauf** und **Dashboard-Infos** (Ordner,
-Version, zuletzt gespeichert, Schlagwörter, Anzahl der Panels, Zeitzone). Sie lässt sich
-einklappen und bleibt für dich eingeklappt. Auf dem Handy nimmt die Werkzeugzeile zwei Zeilen ein,
-und das Menü Mehr enthält die Aktionen der Spalte.
+Die Panels nehmen die ganze Breite unter der Werkzeugzeile ein. **Teilen** kopiert den Link und
+exportiert das Dashboard. **Ansicht** blendet die **Filterleiste** und die **Anmerkungen** ein oder
+aus und startet **Kioskmodus**, **TV-Modus** oder **Vollbild**.
 
-**Mehr** enthält Einstellungen, Kioskmodus, TV-Modus, Verlauf, Zugriff…, Team und Sichtbarkeit,
-Speichern unter…, Bericht anlegen… (und die Berichte des Dashboards, sobald es welche gibt) und
-Löschen…; was du siehst, hängt von deinen Rechten ab.
+**Mehr** enthält Einstellungen…, Verlauf, **Dashboard-Infos** (Ordner, Version, zuletzt
+gespeichert, Schlagwörter, Anzahl der Panels, Zeitzone), **An Seitenleiste anheften**, Zugriff…,
+Team und Sichtbarkeit, Speichern unter…, Bericht anlegen… (und die Berichte des Dashboards, sobald
+es welche gibt) und Löschen…; was du siehst, hängt von deinen Rechten ab. Auf dem Handy nimmt die
+Werkzeugzeile zwei Zeilen ein, und Mehr enthält auch Bearbeiten und die Einträge von Ansicht.
 
 Die Aktionen eines Panels liegen in einer Menüschaltfläche in seiner Titelleiste und erscheinen,
 wenn du auf das Panel zeigst oder es mit der Tastatur erreichst: seine Links, allein ansehen,
@@ -55,8 +54,11 @@ Markierung **Bearbeiten**, und die Werkzeugzeile zeigt **Einstellungen**, **Bear
 - Zieh ein Panel an seinem Titel, um es zu verschieben, oder nimm die Schaltfläche zum Anordnen
   und die Pfeiltasten (Umschalt und Pfeiltasten ändern die Größe). Zeilen verschiebst du per
   Ziehen oder mit den Pfeiltasten nach oben und unten.
-- Die Spalte rechts hat jetzt den Bereich **Hinzufügen**; siehe unten. **Panel oder Zeile
-  hinzufügen** am Ende der Fläche öffnet ihn ebenfalls.
+- **Hinzufügen** in der Werkzeugzeile öffnet, was du hinzufügen kannst; siehe unten. **Panel oder
+  Zeile hinzufügen** am Ende der Fläche öffnet es ebenfalls.
+- Klick auf ein Panel, um es auszuwählen: Sein Inspektor öffnet sich über der rechten Seite der
+  Fläche (Titel, Layout, Daten, Anzeige, Verhalten, Bibliothek). **Esc** oder seine Schaltfläche
+  zum Schließen schließt ihn.
 - Tastenkürzel für das ausgewählte Panel (oder das, dessen Karte den Fokus hat): **E** öffnet es
   im Editor, **Strg+D** dupliziert es, **Strg+C** kopiert es, **Strg+V** fügt das kopierte Panel
   ein (in diesem oder einem anderen Dashboard derselben Organisation) und **Entf** löscht es (auf
@@ -80,7 +82,7 @@ Markierung **Bearbeiten**, und die Werkzeugzeile zeigt **Einstellungen**, **Bear
   du kannst weiter bearbeiten, deine verwerfen und die andere Version öffnen, **Meine als Kopie
   speichern…** (beide bleiben) oder **Meine als neueste Version speichern**.
 
-![Ein Dashboard im Bearbeitungsmodus mit seinem Bereich Hinzufügen](../../screenshots/dashboard-edit-dark.png)
+![Ein Dashboard im Bearbeitungsmodus mit dem geöffneten Hinzufügen](../../screenshots/dashboard-edit-dark.png)
 
 ### Das Menü Hinzufügen
 
@@ -483,8 +485,8 @@ Abfragen brauchen `datasources:query` (ab Bearbeiter).
 
 - **Markiere** ein Dashboard auf seiner Seite oder an seiner Karte auf der Startseite; Favoriten
   stehen auf der Startseite. Markieren ist persönlich.
-- **Hefte** ein Dashboard an die Seitenleiste **an** (die Schaltfläche zum Anheften in den
-  Dashboard-Werkzeugen oder **Angeheftet** > **Dashboard anheften** in der Seitenleiste).
+- **Hefte** ein Dashboard an die Seitenleiste **an** (**Mehr** > **An Seitenleiste anheften** auf
+  dem Dashboard oder **Angeheftet** > **Dashboard anheften** in der Seitenleiste).
   Angeheftete Dashboards sind persönlich, gelten je Organisation, stehen in deiner eigenen
   Reihenfolge (**Nach oben**, **Nach unten**, **Lösen**) und sind auf 10 begrenzt; sind 10
   angeheftet, sagt die Seitenleiste das.

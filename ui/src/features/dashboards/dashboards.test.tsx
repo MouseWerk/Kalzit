@@ -882,12 +882,11 @@ describe("editing a dashboard", () => {
     const done = await screen.findByRole("button", { name: "Finish editing" });
     const save = screen.getByRole("button", { name: "Save dashboard" });
     expect([...tools.children].slice(-3, -1)).toEqual([done, save]);
-    // Nothing unsaved: Save stays disabled, and adding is on the rail, not in the toolbar.
+    // Nothing unsaved: Save stays disabled; adding is one Add button with its popover.
     expect(save.hasAttribute("disabled")).toBe(true);
     expect(within(tools).queryByRole("button", { name: "Add panel" })).toBeNull();
-    const rail = screen.getByRole("complementary", { name: "Dashboard tools" });
-    await user.click(within(rail).getByRole("button", { name: "Add" }));
-    const add = screen.getByRole("region", { name: "Add" });
+    await user.click(within(tools).getByRole("button", { name: "Add" }));
+    const add = await screen.findByRole("dialog", { name: "Add" });
     expect(within(add).getByRole("button", { name: "Time series" })).toBeTruthy();
     expect(within(add).getByRole("button", { name: /^Row\s*Groups/ })).toBeTruthy();
   });

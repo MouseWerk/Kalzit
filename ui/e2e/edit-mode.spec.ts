@@ -6,7 +6,7 @@ import { expect, signInOwner, test, type World } from "./support/test";
 
 // Edit mode does what the mouse asks: a real click on Edit in a selected panel's header opens
 // the panel editor (the header's drag starts only after the pointer moved), selecting a panel
-// never narrows the canvas (the outline's room is taken as edit mode starts), and the panel
+// never narrows the canvas (the inspector's drawer floats over the panels), and the panel
 // editor shows the dashboard's variables above its preview.
 
 /** Three panels `width` columns wide, in reading order, and the region variable they use. */
@@ -90,7 +90,8 @@ test.describe("editing a dashboard with the mouse", () => {
     page,
     world,
   }) => {
-    // 8 of 24 columns at 1600 px, with the outline open: the header has room for its actions.
+    // 8 of 24 columns at 1600 px, with the inspector's drawer open: the header has room for its
+    // actions.
     const dashboardId = await seedDashboard(world, 8);
     await signInOwner(page, "en");
     await page.goto(`/dashboards/${dashboardId}?edit=true`);

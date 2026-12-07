@@ -35,19 +35,14 @@ function setup(extra: PanelModel[] = []) {
   return server;
 }
 
-/** The inspector of the selected panel: its own landmark beside the outline. */
+/** The inspector of the selected panel: its own landmark, in a drawer over the canvas. */
 function inspectorOf(title: string): Promise<HTMLElement> {
   return screen.findByRole("complementary", { name: title });
 }
 
-/** Selects a panel from the outline and returns its inspector. */
-async function selectFromOutline(user: ReturnType<typeof renderApp>["user"], title: string) {
-  // Selecting any panel opens the outline.
-  if (screen.queryByRole("navigation", { name: "Outline" }) === null) {
-    await user.click(bodyOf(await screen.findByRole("article", { name: "Orders" })));
-  }
-  const outline = await screen.findByRole("navigation", { name: "Outline" });
-  await user.click(within(outline).getByRole("button", { name: new RegExp(`^${title}`) }));
+/** Selects a panel by a click on its card's body and returns its inspector. */
+async function selectPanel(user: ReturnType<typeof renderApp>["user"], title: string) {
+  await user.click(bodyOf(await screen.findByRole("article", { name: title })));
   return inspectorOf(title);
 }
 
@@ -71,12 +66,12 @@ describe("selecting a panel while editing", () => {
     expect(card.querySelector(".panel-card__size")?.textContent).toBe("12 × 8");
     const toolbar = within(card).getByRole("group", { name: "Actions for Orders" });
     expect(within(toolbar).getByRole("button", { name: "Edit “Orders”" })).toBeTruthy();
-    const outline = await screen.findByRole("navigation", { name: "Outline" });
     const inspector = await inspectorOf("Orders");
-    expect(outline.contains(inspector)).toBe(false);
+    expect(inspector.closest(".dash-inspector")).not.toBeNull();
     expect(within(inspector).getByText("Table in no row")).toBeTruthy();
-    const entry = within(outline).getByRole("button", { name: /^Orders/ });
-    expect(entry.getAttribute("aria-current")).toBe("true");
+    // No outline and no column of tools beside the panels.
+    expect(screen.queryByRole("navigation", { name: "Outline" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Dashboard tools" })).toBeNull();
   });
 
   it("changes title, description, size, transparency and visualization from the inspector", async () => {
@@ -115,41 +110,25 @@ describe("selecting a panel while editing", () => {
     expect(within(inspector).getByText("Stat in no row")).toBeTruthy();
   });
 
-  it("filters the outline and folds a row from its actions", async () => {
+  it("closes its drawer with the close button or Escape, focus back on the panel", async () => {
     setup();
     const { user, card } = await openEditing();
-    await user.click(bodyOf(card));
-    const outline = await screen.findByRole("navigation", { name: "Outline" });
-    expect(within(outline).getByText("1 row, 2 panels")).toBeTruthy();
-    expect(within(outline).getByText("6×5")).toBeTruthy();
-    const filter = within(outline).getByRole("searchbox", { name: "Filter panels" });
-    await user.type(filter, "zzz");
-    expect(within(outline).getByText("No panel matches.")).toBeTruthy();
-    await user.clear(filter);
-    await user.type(filter, "sto");
-    expect(within(outline).queryByRole("button", { name: /^Orders/ })).toBeNull();
-    expect(within(outline).getByRole("button", { name: /^Stock/ })).toBeTruthy();
-    await user.clear(filter);
+    // Nothing selected: no drawer, the panels have the canvas to themselves.
+    expect(document.querySelector(".dash-inspector")).toBeNull();
+    let inspector = await selectPanel(user, "Orders");
+    await user.click(within(inspector).getByRole("button", { name: "Close inspector" }));
+    await waitFor(() => expect(document.querySelector(".dash-inspector")).toBeNull());
+    expect(card.getAttribute("aria-current")).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(card).getByRole("button", { name: "Panel menu of “Orders”" }),
+      ),
+    );
 
-    await user.click(within(outline).getByRole("button", { name: "Fold row Details" }));
-    expect(await within(outline).findByText("folded")).toBeTruthy();
-    expect(within(outline).queryByRole("button", { name: /^Stock/ })).toBeNull();
-    await user.click(within(outline).getByRole("button", { name: "Unfold row Details" }));
-    expect(await within(outline).findByRole("button", { name: /^Stock/ })).toBeTruthy();
-  });
-
-  it("selects a panel from the outline", async () => {
-    setup();
-    const { user, card } = await openEditing();
-    await user.click(bodyOf(card));
-    const outline = await screen.findByRole("navigation", { name: "Outline" });
-    const entry = within(outline).getByRole("button", { name: /^Stock/ });
-    await user.click(entry);
-    const inspector = await inspectorOf("Stock");
+    inspector = await selectPanel(user, "Stock");
     expect(within(inspector).getByText("Table in Details")).toBeTruthy();
-    // Focus stays where the choice was made.
-    await new Promise((resolve) => window.requestAnimationFrame(resolve));
-    expect(document.activeElement).toBe(entry);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(document.querySelector(".dash-inspector")).toBeNull());
   });
 
   it("selects with Enter on the arrange handle, not on every tab stop", async () => {
@@ -249,25 +228,10 @@ describe("selecting a panel while editing", () => {
     await waitFor(() => expect(location().pathname).toBe("/dashboards/d-main/panels/p1/edit"));
   });
 
-  it("opens the outline as edit mode starts, and selecting keeps it as the person left it", async () => {
-    setup();
-    const { user, card } = await openEditing();
-    // Its room is there from the start, so a selection never narrows the canvas.
-    const outline = await screen.findByRole("navigation", { name: "Outline" });
-    expect(outline).toBeTruthy();
-    const rail = screen.getByRole("complementary", { name: "Dashboard tools" });
-    await user.click(within(rail).getByRole("button", { name: "Outline" }));
-    expect(screen.queryByRole("navigation", { name: "Outline" })).toBeNull();
-    await user.click(bodyOf(card));
-    expect(card.getAttribute("aria-current")).toBe("true");
-    // Closed by the person: selecting does not open it again.
-    expect(screen.queryByRole("navigation", { name: "Outline" })).toBeNull();
-  });
-
   it("clamps X to the grid and pushes an overlapped panel down when Y changes", async () => {
     setup([panel("p3", "Returns", { grid: { x: 0, y: 8, w: 12, h: 4 } })]);
     const { user } = await openEditing();
-    let inspector = await selectFromOutline(user, "Returns");
+    let inspector = await selectPanel(user, "Returns");
     const y = within(inspector).getByRole("spinbutton", { name: "Row (Y)" });
     await user.clear(y);
     // Nothing moves while typing, and an empty field is fine on the way.
@@ -280,7 +244,7 @@ describe("selecting a panel while editing", () => {
     await user.clear(x);
     await user.type(x, "30{Enter}");
     await waitFor(() => expect((x as HTMLInputElement).value).toBe("12"));
-    inspector = await selectFromOutline(user, "Orders");
+    inspector = await selectPanel(user, "Orders");
     const ordersY = within(inspector).getByRole("spinbutton", { name: "Row (Y)" });
     expect((ordersY as HTMLInputElement).value).toBe("4");
   });
@@ -303,7 +267,7 @@ describe("selecting a panel while editing", () => {
       }),
     ]);
     const { user } = await openEditing();
-    const inspector = await selectFromOutline(user, "Returns");
+    const inspector = await selectPanel(user, "Returns");
     await user.click(within(inspector).getByRole("button", { name: "Table" }));
     expect(within(inspector).getByText("Table in no row")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty(
@@ -316,15 +280,15 @@ describe("selecting a panel while editing", () => {
     expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty("disabled", true);
   });
 
-  it("removes a panel and moves focus to the next outline entry", async () => {
+  it("removes a panel and moves focus to the next panel", async () => {
     setup([panel("p3", "Returns", { grid: { x: 0, y: 8, w: 12, h: 4 } })]);
     const { user } = await openEditing();
-    const inspector = await selectFromOutline(user, "Orders");
+    const inspector = await selectPanel(user, "Orders");
     await user.click(within(inspector).getByRole("button", { name: "Delete" }));
-    const outline = screen.getByRole("navigation", { name: "Outline" });
+    const returns = screen.getByRole("article", { name: "Returns" });
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        within(outline).getByRole("button", { name: /^Returns/ }),
+        within(returns).getByRole("button", { name: "Panel menu of “Returns”" }),
       ),
     );
   });
@@ -341,13 +305,13 @@ describe("selecting a panel while editing", () => {
       version: 1,
     });
     const { user } = await openEditing();
-    let inspector = await selectFromOutline(user, "Orders");
+    let inspector = await selectPanel(user, "Orders");
     await user.click(within(inspector).getByRole("button", { name: /^Library/ }));
     await user.click(within(inspector).getByRole("button", { name: "Make library panel…" }));
     expect(await screen.findByRole("dialog", { name: "Make library panel" })).toBeTruthy();
     await user.keyboard("{Escape}");
 
-    inspector = await selectFromOutline(user, "Returns");
+    inspector = await selectPanel(user, "Returns");
     await user.click(within(inspector).getByRole("button", { name: /^Library/ }));
     expect(within(inspector).getByText(/“Shared returns”/)).toBeTruthy();
     await user.click(
