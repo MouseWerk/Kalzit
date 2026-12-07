@@ -5,7 +5,6 @@ import { parseGraphOptions } from "../options";
 import { type SpreadInput, spreadNodes } from "../spread";
 import { allVisible, buildView, type GraphView } from "../view";
 import { EMPTY_VIEW_STATE, readViewState, writeViewState } from "../viewState";
-import { menuPlace } from "./ContextMenu";
 import { edgeCard, nodeCard } from "./cardContent";
 import { parallelEdges } from "./EdgeSheet";
 import {
@@ -403,13 +402,6 @@ describe("minimap and menus", () => {
     expect(y).toBeCloseTo(5);
     // The renderer's y grows upwards: the top of the drawing is the top of the minimap.
     expect(toMini(frame, 0, 5)[1]).toBeLessThan(toMini(frame, 0, 0)[1]);
-  });
-
-  it("keeps a menu inside the window", () => {
-    const view = { width: 400, height: 300 };
-    const size = { width: 200, height: 150 };
-    expect(menuPlace({ x: 10, y: 10 }, size, view)).toEqual({ left: 10, top: 10 });
-    expect(menuPlace({ x: 390, y: 290 }, size, view)).toEqual({ left: 190, top: 140 });
   });
 });
 

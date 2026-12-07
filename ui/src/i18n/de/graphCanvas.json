@@ -64,7 +64,6 @@
   "graphCanvas.minimap.folded": "Minikarte",
   "graphCanvas.menu.canvas": "Zeichenfläche",
   "graphCanvas.menu.export": "Exportieren: {format}",
-  "graphCanvas.menu.nodeTitle": "{name} · {labels}",
   "graphCanvas.menu.expand": "Nachbarn laden",
   "graphCanvas.menu.allLoaded": "Alle Nachbarn sind geladen.",
   "graphCanvas.menu.openGroup": "Gruppe öffnen",
