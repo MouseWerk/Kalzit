@@ -1,12 +1,13 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { isApiError } from "../../../api/client";
-import { Card, CardBody } from "../../../components/Card";
-import { Field, Input } from "../../../components/Field";
+import { Card } from "../../../components/Card";
+import { Input } from "../../../components/Field";
 import { Select } from "../../../components/Select";
 import { useI18n } from "../../../i18n/i18n";
 import { timeZones } from "../../../lib/timeSettings";
 import { search } from "../../../shell/homeApi";
+import { RowFrame } from "../../settings/rows";
 import { type Team, type TeamPatch, updateTeam } from "../api";
 import type { useNotice } from "../components/Notice";
 import { errorText } from "../errors";
@@ -37,7 +38,8 @@ function undoPatch(patch: TeamPatch, team: Team): TeamPatch {
 /**
  * "Einstellungen" of a team (board Access084, frame 11; RG-42): its name, a contact address, and
  * the start dashboard and time zone for members who chose none themselves. Each change applies at
- * once and offers to undo it; a refused value shows at its field.
+ * once and offers to undo it; a refused value shows at its field. Each setting is a row as on the
+ * settings pages: its name and hint on the left, a control of the settings width on the right.
  */
 export function TeamSettingsCard({
   orgId,
@@ -111,28 +113,30 @@ export function TeamSettingsCard({
 
   return (
     <Card title={t("admin.teams.settings.title")}>
-      <CardBody>
-        <TextSetting
-          label={t("admin.teams.name")}
-          value={team.name}
-          error={errors.name}
-          busy={change.isPending}
-          onCommit={(name) => apply({ name })}
-        />
-        <TextSetting
-          label={t("admin.teams.settings.contactEmail")}
-          type="email"
-          value={team.contactEmail ?? ""}
-          error={errors.contactEmail}
-          busy={change.isPending}
-          onCommit={(email) => apply({ contactEmail: email === "" ? null : email })}
-        />
-        <Field
-          label={t("admin.teams.settings.startDashboard")}
-          hint={t("admin.teams.settings.forMembers")}
-          error={errors.startDashboardId}
-        >
+      <TextSetting
+        label={t("admin.teams.name")}
+        value={team.name}
+        error={errors.name}
+        busy={change.isPending}
+        onCommit={(name) => apply({ name })}
+      />
+      <TextSetting
+        label={t("admin.teams.settings.contactEmail")}
+        type="email"
+        value={team.contactEmail ?? ""}
+        error={errors.contactEmail}
+        busy={change.isPending}
+        onCommit={(email) => apply({ contactEmail: email === "" ? null : email })}
+      />
+      <SettingRow
+        label={t("admin.teams.settings.startDashboard")}
+        hint={t("admin.teams.settings.forMembers")}
+        error={errors.startDashboardId}
+      >
+        {(labelled) => (
           <Select
+            {...labelled}
+            className="settings-select"
             value={team.startDashboardHidden === true ? HIDDEN : (start?.id ?? "")}
             aria-disabled={change.isPending}
             onChange={(value) => {
@@ -151,13 +155,17 @@ export function TeamSettingsCard({
               </option>
             ))}
           </Select>
-        </Field>
-        <Field
-          label={t("admin.teams.settings.timeZone")}
-          hint={t("admin.teams.settings.forMembers")}
-          error={errors.timeZone}
-        >
+        )}
+      </SettingRow>
+      <SettingRow
+        label={t("admin.teams.settings.timeZone")}
+        hint={t("admin.teams.settings.forMembers")}
+        error={errors.timeZone}
+      >
+        {(labelled) => (
           <Select
+            {...labelled}
+            className="settings-select"
             value={team.timeZone ?? ""}
             aria-disabled={change.isPending}
             onChange={(value) => {
@@ -171,9 +179,58 @@ export function TeamSettingsCard({
               </option>
             ))}
           </Select>
-        </Field>
-      </CardBody>
+        )}
+      </SettingRow>
     </Card>
+  );
+}
+
+/** What a setting's control carries: its name (the row's title), hint and error, and validity. */
+interface Labelled {
+  "aria-labelledby": string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: true;
+}
+
+/**
+ * One setting of the card as a row of the settings pages: the title names the control, the hint
+ * and an error describe it.
+ */
+function SettingRow({
+  label,
+  hint,
+  error,
+  children,
+}: {
+  label: string;
+  hint?: string | undefined;
+  error: string | undefined;
+  children: (labelled: Labelled) => ReactNode;
+}) {
+  const id = useId();
+  const titleId = `${id}-title`;
+  const errorId = `${id}-error`;
+  const described = [
+    hint === undefined ? null : `${titleId}-description`,
+    error === undefined ? null : errorId,
+  ].filter((part): part is string => part !== null);
+  const labelled: Labelled = {
+    "aria-labelledby": titleId,
+    ...(described.length === 0 ? {} : { "aria-describedby": described.join(" ") }),
+    ...(error === undefined ? {} : { "aria-invalid": true }),
+  };
+  return (
+    <RowFrame
+      id={id}
+      title={label}
+      titleId={titleId}
+      description={hint ?? null}
+      error={error}
+      errorId={errorId}
+      found={false}
+    >
+      {children(labelled)}
+    </RowFrame>
   );
 }
 
@@ -207,20 +264,25 @@ function TextSetting({
     if (!busy && next !== value) onCommit(next);
   };
   return (
-    <form
-      onSubmit={(event: FormEvent) => {
-        event.preventDefault();
-        commit();
-      }}
-    >
-      <Field label={label} hint={hint} error={error}>
-        <Input
-          type={type}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={commit}
-        />
-      </Field>
-    </form>
+    <SettingRow label={label} hint={hint} error={error}>
+      {(labelled) => (
+        <form
+          className="settings-field"
+          onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            commit();
+          }}
+        >
+          <Input
+            {...labelled}
+            className="settings-input"
+            type={type}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={commit}
+          />
+        </form>
+      )}
+    </SettingRow>
   );
 }

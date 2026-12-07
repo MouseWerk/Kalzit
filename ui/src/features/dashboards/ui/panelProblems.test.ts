@@ -12,6 +12,8 @@ import {
 
 const de: Translate = (key, params) => translate("de", key, params);
 const en: Translate = (key, params) => translate("en", key, params);
+const WITHHELD_EN =
+  "The query failed. A server admin can find the cause in the server log with the request ID.";
 
 /** The SQL check's answer the owner saw as a red box (sql.rs, `sql.parse_error`). */
 const PARSE: ErrorFacts = {
@@ -137,6 +139,57 @@ describe("queryProblem", () => {
     expect(`${other.plain}${other.detail}`).not.toContain("db:5432");
     expect(queryProblem(en, "A", PARSE, hidden).detail).toBe("");
   });
+
+  it("says the query failed and points at the request id when the server withheld the reason", () => {
+    // The shape the server sends to someone without rights on the source: the code, its neutral
+    // message, no reason or params, and a request id (docs/api/datasources.md, panel query).
+    const withheld = {
+      code: "query_rejected",
+      message: "the query failed",
+      requestId: "7f3a-22c1",
+    };
+    for (const view of [{ sourceText: false }, { sourceText: true }]) {
+      const problem = queryProblem(en, "A", withheld, view);
+      expect(problem.withheld).toBe(true);
+      expect(problem.plain).toBe(WITHHELD_EN);
+      expect(problem.detail).toBe("Request ID: 7f3a-22c1");
+    }
+    expect(queryProblem(de, "A", withheld).plain).toBe(
+      "Die Abfrage ist fehlgeschlagen. Ein Server-Admin findet die Ursache mit der Anfrage-ID im Server-Log.",
+    );
+    // A withheld error of the source itself ("other") would say the source reported an error with
+    // only the id behind it: it gets the same sentence.
+    const source = queryProblem(en, "A", { ...withheld, code: "datasource_error" });
+    expect(source.kind).toBe("other");
+    expect(source.withheld).toBe(true);
+    expect(source.plain).toBe(WITHHELD_EN);
+    expect(source.detail).toBe("Request ID: 7f3a-22c1");
+    // A kind whose sentence needs no details keeps it.
+    const slow = queryProblem(en, "A", { ...withheld, code: "query_timeout" });
+    expect(slow.withheld).toBe(true);
+    expect(slow.plain).toMatch(/^The query took too long/);
+    // Without a request id there is nothing to look up: the kind's own sentence stays.
+    const noId = queryProblem(en, "A", { code: "query_rejected" }, { sourceText: false });
+    expect(noId.plain).toBe("Kalzit did not run this query. The technical details say why.");
+    // Kalzit's own refusal with its reason keeps its sentence and its details.
+    const own = queryProblem(en, "A", { ...PARSE, requestId: "7f3a-22c1" });
+    expect(own.withheld).toBeUndefined();
+    expect(own.plain).toMatch(/^Kalzit could not read the query\./);
+  });
+
+  it("keeps the reason for a person with rights, even beside the neutral message", () => {
+    const facts = {
+      code: "query_rejected",
+      message: "the query failed",
+      reason: "sql.parse_error",
+      requestId: "7f3a-22c1",
+    };
+    const problem = queryProblem(en, "A", facts);
+    expect(problem.withheld).toBeUndefined();
+    expect(problem.plain).toMatch(/^Kalzit could not read the query\./);
+    expect(problem.detail).toContain("sql.parse_error");
+    expect(problem.detail).toContain("Request ID: 7f3a-22c1");
+  });
 });
 
 describe("requestProblem", () => {
@@ -171,6 +224,20 @@ describe("requestProblem", () => {
     expect(problem.withheld).toBe(true);
     expect(`${problem.plain}${problem.detail}`).not.toContain("no such table");
     expect(problem.detail).toContain("ab12");
+  });
+
+  it("says the query failed for a request the server withheld, also where the UI could read it", () => {
+    const error = new ApiError("query_rejected", 400, "the query failed", undefined, {
+      error: { code: "query_rejected", message: "the query failed", requestId: "ab12" },
+    });
+    const problem = requestProblem(en, error, { sourceText: true });
+    expect(problem.withheld).toBe(true);
+    expect(problem.plain).toBe(WITHHELD_EN);
+    expect(problem.detail).toBe("Request ID: ab12");
+    const source = new ApiError("datasource_error", 502, "the query failed", undefined, {
+      error: { code: "datasource_error", message: "the query failed", requestId: "ab12" },
+    });
+    expect(requestProblem(en, source, { sourceText: true }).plain).toBe(WITHHELD_EN);
   });
 
   it("treats a plain error as internal", () => {

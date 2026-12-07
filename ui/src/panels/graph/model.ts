@@ -71,6 +71,25 @@ export interface ModelOptions {
 }
 
 /**
+ * TigerGraph's explorer steps name the directed edge types they could not follow against their
+ * direction (no reverse edge type); steps from different vertices may name different ones.
+ */
+const NO_REVERSE_EDGE = "tigergraph.explore_no_reverse_edge";
+
+/** One such notice naming the edge types of both, each once, in the order they came. */
+function withTypes(kept: Notice, added: Notice): Notice {
+  const list = (n: Notice) =>
+    (n.params?.types ?? "")
+      .split(",")
+      .map((type) => type.trim())
+      .filter((type) => type !== "");
+  const types = [...new Set([...list(kept), ...list(added)])].join(", ");
+  // The English fallback as the server words it (explore.rs, `no_reverse`), for the merged list.
+  const text = `${types} cannot be followed against their direction: the schema has no reverse edge type for them (create the edge type WITH REVERSE_EDGE)`;
+  return { ...kept, params: { ...kept.params, types }, text };
+}
+
+/**
  * Merges results by id (a later one adds labels and properties to a node it repeats), then keeps
  * the `nodeLimit` best connected nodes when there are more. Ties keep the order of the result, so
  * the same data always draws the same graph.
@@ -92,7 +111,11 @@ export function buildGraphModel(sets: readonly GraphSet[], options: ModelOptions
     const extras = graphExtras(raw);
     truncated ||= set.truncated !== undefined;
     for (const notice of extras.notices) {
-      if (!notices.some((n) => n.code === notice.code)) notices.push(notice);
+      const at = notices.findIndex((n) => n.code === notice.code);
+      if (at < 0) notices.push(notice);
+      else if (notice.code === NO_REVERSE_EDGE) {
+        notices[at] = withTypes(notices[at] as Notice, notice);
+      }
     }
     // A cut without its own notice still says so, by the reason it names: a code the UI
     // translates, with no English text of its own (the panel's generic text stands in).

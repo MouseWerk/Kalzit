@@ -121,7 +121,6 @@
   "graph.count.community.one": "{count} community",
   "graph.count.community.other": "{count} communities",
   "graph.announce.variableRefused": "${name} has no value {value}, so it stays as it is.",
-  "graph.explorer.noTigerGraph": "The explorer is not available for TigerGraph sources.",
   "graph.explorer.toggle": "Explorer",
   "graph.explorer.more": "Load {count} more",
   "graph.explorer.loadedOf": "{name} has {total} neighbours, {count} are loaded.",

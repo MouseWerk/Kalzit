@@ -97,6 +97,7 @@
   "graphSteps.catalog.graphGroup.other": "Weitere",
   "graphSteps.where.library": "Läuft in {engine} ({library})",
   "graphSteps.where.libraryOrServer": "Rechnet in {engine} ({library}), wenn die Bibliothek installiert ist, sonst im Kalzit-Server. Immer auf dem Ergebnis der Abfrage, nie auf der ganzen Datenbank.",
+  "graphSteps.where.queriesOrServer": "Rechnet in TigerGraph, wenn Kalzits lesende Algorithmus-Abfragen (kalzit_*) auf dem Graphen installiert sind, sonst im Kalzit-Server. Immer auf dem Ergebnis der Abfrage, nie auf der ganzen Datenbank.",
   "graphSteps.where.serverAlgo": "Rechnet im Kalzit-Server, auf dem Ergebnis der Abfrage.",
   "graphSteps.algo.running": "Rechnet…",
   "graphSteps.algo.varies": "Das Ergebnis kann zwischen Läufen leicht abweichen. Die Zahl der Gruppen und die Werte bleiben nah beieinander; einzelne Knoten am Rand können wechseln.",
