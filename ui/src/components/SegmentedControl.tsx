@@ -39,15 +39,17 @@ export function SegmentedControl<V extends string>({
   const groupRef = useRef<HTMLDivElement>(null);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const chosen = options.findIndex((option) => option.value === value);
-  // The part reached with Tab: the chosen one, or the first that can be chosen.
+  // The part reached with Tab: the chosen one while it can be chosen, else the first that can
+  // (a disabled button takes no focus, and the group would have no tab stop at all).
   const tabStop =
-    chosen >= 0
+    chosen >= 0 && options[chosen]?.disabled !== true
       ? chosen
       : Math.max(
           0,
-          options.findIndex((o) => !o.disabled),
+          options.findIndex((o) => o.disabled !== true),
         );
-  useStackWhenNarrow(groupRef, options);
+  // Keyed on the values, not the array: callers pass their options inline, a new array per render.
+  useStackWhenNarrow(groupRef, JSON.stringify(options.map((option) => option.value)));
 
   function move(from: number, step: 1 | -1) {
     for (let i = 1; i <= options.length; i += 1) {
@@ -123,17 +125,26 @@ function roomOf(element: HTMLElement): number {
  * own width is measured as a row each time (the mark taken off for the reading), so the group
  * goes back to a row as soon as there is room again. Measured when the parent's size or the
  * loaded fonts change, and when the options change.
+ *
+ * The room is the parent's whole content width, so the parent must be the group's own cell: a
+ * wrapper or grid cell with nothing else beside the group, which may shrink (`min-width: 0` in a
+ * flex or grid row). A sibling beside it in the same parent would take room the check does not
+ * see; in development that is reported in the console.
  */
-function useStackWhenNarrow(
-  groupRef: { current: HTMLDivElement | null },
-  options: readonly unknown[],
-) {
+function useStackWhenNarrow(groupRef: { current: HTMLDivElement | null }, optionsKey: string) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: new options are measured anew
   useLayoutEffect(() => {
     const group = groupRef.current;
     const parent = group?.parentElement;
     if (group === null || group === undefined || parent === null || parent === undefined) {
       return;
+    }
+    if (import.meta.env.DEV && parent.childElementCount > 1) {
+      // biome-ignore lint/suspicious/noConsole: a note for developers only, never in a build
+      console.warn(
+        "SegmentedControl: its parent holds other elements too; wrap it in a cell of its own, so its width check sees the room it really has.",
+        parent,
+      );
     }
     const check = () => {
       group.removeAttribute("data-stacked");
@@ -151,5 +162,5 @@ function useStackWhenNarrow(
       observer?.disconnect();
       fonts?.removeEventListener("loadingdone", check);
     };
-  }, [groupRef, options]);
+  }, [groupRef, optionsKey]);
 }

@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef } from "react";
 
 export interface TabItem<K extends string> {
@@ -27,9 +28,12 @@ export function Tabs<K extends string>({
   onChange: (key: K) => void;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
-  // The chosen tab in the row's view, also when it was chosen from outside (an address). Once
-  // now and once in the next frame: a tab kept in the address changes the location, and the
-  // router's scroll restoration then puts back where the row stood for the old address.
+  // Null outside a router (a dialog's tabs in a test): the tab set works without one.
+  const router = useRouter({ warn: false }) as ReturnType<typeof useRouter> | null;
+  // The chosen tab in the row's view, also when it was chosen from outside (an address). Now,
+  // and again after each navigation has rendered: a tab kept in the address changes the
+  // location, and the router's scroll restoration (subscribed before any page) then puts back
+  // where the row stood for the old address, however late the new location commits.
   useLayoutEffect(() => {
     const reveal = () => {
       const list = listRef.current;
@@ -39,9 +43,8 @@ export function Tabs<K extends string>({
       }
     };
     reveal();
-    const frame = requestAnimationFrame(reveal);
-    return () => cancelAnimationFrame(frame);
-  }, [idBase, value]);
+    return router?.subscribe("onRendered", reveal);
+  }, [idBase, value, router]);
   function move(event: KeyboardEvent<HTMLDivElement>) {
     const at = tabs.findIndex((tab) => tab.key === value);
     let next: number | undefined;

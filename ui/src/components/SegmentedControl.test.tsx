@@ -103,4 +103,82 @@ describe("SegmentedControl", () => {
     expect(group?.hasAttribute("data-stacked")).toBe(false);
     vi.unstubAllGlobals();
   });
+
+  it("keeps a tab stop when the chosen part cannot be chosen: the first one that can", () => {
+    render(
+      <SegmentedControl
+        label="Farbschema"
+        value="contrast"
+        options={[
+          { value: "contrast", label: "Hoher Kontrast", disabled: true },
+          { value: "light", label: "Hell" },
+          { value: "dark", label: "Dunkel" },
+        ]}
+        onChange={() => undefined}
+      />,
+    );
+    const contrast = screen.getByRole("radio", { name: "Hoher Kontrast" });
+    expect(contrast.getAttribute("aria-checked")).toBe("true");
+    expect(contrast.getAttribute("tabindex")).toBe("-1");
+    expect(screen.getByRole("radio", { name: "Hell" }).getAttribute("tabindex")).toBe("0");
+    expect(screen.getByRole("radio", { name: "Dunkel" }).getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("measures again when the options change, not on every render with inline options", () => {
+    const measure = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    const shown = (values: readonly string[], tick: number) => (
+      <div className="cell" data-tick={tick}>
+        <SegmentedControl
+          label="Farbschema"
+          value="a"
+          // A new array on every render, as callers write it.
+          options={values.map((value) => ({ value, label: value }))}
+          onChange={() => undefined}
+        />
+      </div>
+    );
+    const { rerender } = render(shown(["a", "b"], 0));
+    const groupMeasures = () =>
+      measure.mock.contexts.filter(
+        (context) => (context as HTMLElement).classList?.contains("segmented-control") === true,
+      ).length;
+    const first = groupMeasures();
+    expect(first).toBeGreaterThan(0);
+    rerender(shown(["a", "b"], 1));
+    rerender(shown(["a", "b"], 2));
+    expect(groupMeasures()).toBe(first);
+    rerender(shown(["a", "b", "c"], 3));
+    expect(groupMeasures()).toBeGreaterThan(first);
+  });
+
+  it("says in development when its parent is not a cell of its own", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    render(
+      <div>
+        <span>Farbschema</span>
+        <SegmentedControl
+          label="Farbschema"
+          value="light"
+          options={[{ value: "light", label: "Hell" }]}
+          onChange={() => undefined}
+        />
+      </div>,
+    );
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("SegmentedControl: its parent holds other elements too"),
+      expect.anything(),
+    );
+    warn.mockClear();
+    render(
+      <div>
+        <SegmentedControl
+          label="Farbschema"
+          value="light"
+          options={[{ value: "light", label: "Hell" }]}
+          onChange={() => undefined}
+        />
+      </div>,
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
 });
