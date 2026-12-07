@@ -42,6 +42,29 @@ sudo -u kalzit kalzit backup restore /srv/backup/kalzit-backup-20261114T020000.0
 sudo systemctl start kalzit
 ```
 
+Bei einer Installation aus dem deb- oder rpm-Paket ist der Schlüssel ein systemd-Credential, das
+nur der Dienst bekommt; ein mit `sudo` gestarteter Befehl findet deshalb keinen Schlüssel und sagt
+das. Führe ihn stattdessen als Dienstbenutzer mit diesem Credential aus; die Dateien, die er
+schreibt, gehören dann ebenfalls `kalzit`, und die Sicherungsdatei muss für diesen Benutzer lesbar
+sein:
+
+```sh
+sudo systemctl stop kalzit
+sudo systemd-run --pipe --wait --uid=kalzit --gid=kalzit -p UMask=0077 \
+  -p ImportCredential=kalzit-secrets-key -p ImportCredential=kalzit-database-url \
+  /usr/bin/kalzit --config /etc/kalzit/kalzit.toml \
+  backup restore /srv/backup/kalzit-backup-20261114T020000.000Z.zip.enc --yes
+sudo systemctl start kalzit
+```
+
+Die Datenbank-URL kommt mit, wenn der Dienst sie ebenfalls in einem Credential hat; ohne eines
+bewirkt das zweite `ImportCredential=` nichts. `ImportCredential=` braucht systemd 254 oder neuer.
+Mit einem älteren systemd (etwa Debian 12) nennst du stattdessen jede Datei:
+`-p LoadCredentialEncrypted=kalzit-secrets-key:/etc/credstore.encrypted/kalzit-secrets-key`, oder
+`-p LoadCredential=kalzit-secrets-key:/etc/credstore/kalzit-secrets-key`, wenn der Schlüssel in
+`/etc/credstore` liegt, und ebenso `kalzit-database-url`, falls es das gibt. Auf dieselbe Weise laufen `kalzit db copy` und `kalzit secrets rotate`
+([Installation](installation.md#konfiguration-und-secrets-schlüssel)).
+
 Unter Windows führst du `kalzit.exe backup restore <Datei> --yes` in einer Eingabeaufforderung als
 Administrator aus, während der Dienst gestoppt ist. Der Befehl ersetzt die Datenbank (SQLite) und
 die Ordner `acme/` und `plugins/`; die bisherigen Ordner bleiben daneben als
