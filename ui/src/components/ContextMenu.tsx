@@ -140,7 +140,7 @@ export interface ContextTriggerProps {
  * A long press shared by nested triggers (a row in a panel): the innermost starts the one timer,
  * the outer ones join it. When it fires they are asked in turn, inside out, until one opens its
  * menu; so one press opens one menu, and the outer one only where the inner has none. Any of them
- * ends it (a move, a lift, a second finger on the outer element); one that goes away during the
+ * ends it (a move, a lift, a second finger anywhere on the page); one that goes away during the
  * press only leaves it, and the press ends when none is left.
  */
 interface Press {
