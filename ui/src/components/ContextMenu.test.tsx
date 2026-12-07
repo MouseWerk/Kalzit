@@ -261,6 +261,7 @@ function Nested({ table = true }: { table?: boolean }) {
   const [row, setRow] = useState<MenuOpening | null>(null);
   return (
     <>
+      <button type="button">Elsewhere</button>
       <article aria-label="Orders" tabIndex={-1} {...panel.trigger}>
         <p>Total</p>
         {table ? <PanelRows onRow={setRow} /> : null}
@@ -346,15 +347,43 @@ describe("nested triggers", () => {
     expect(screen.queryAllByRole("menu")).toHaveLength(0);
   });
 
-  it("hand the press to the outer one when the inner goes away during it", () => {
+  it("end the press when a second finger lands anywhere on the page", () => {
+    vi.useFakeTimers();
+    render(<Nested />);
+    press(screen.getByRole("cell", { name: "Anna" }), 1);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Elsewhere" }), {
+      pointerType: "touch",
+      pointerId: 2,
+      isPrimary: false,
+    });
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    expect(screen.queryAllByRole("menu")).toHaveLength(0);
+  });
+
+  it("open no menu when what was pressed goes away during the press", () => {
     vi.useFakeTimers();
     const { rerender } = render(<Nested />);
     press(screen.getByRole("cell", { name: "Anna" }), 1);
+    // The table is drawn anew without the row: the finger rests on something else now.
     rerender(<Nested table={false} />);
     act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
-    expect(screen.getAllByRole("menu").map((menu) => menu.getAttribute("aria-label"))).toEqual([
-      "Orders, Panel · Stat",
-    ]);
+    expect(screen.queryAllByRole("menu")).toHaveLength(0);
+  });
+
+  it("end the press cleanly when every trigger goes away during it", () => {
+    vi.useFakeTimers();
+    const removed = vi.spyOn(document, "removeEventListener");
+    const { rerender } = render(<Nested />);
+    press(screen.getByRole("cell", { name: "Anna" }), 1);
+    // The whole panel goes away (another dashboard opens): both triggers with it.
+    rerender(<p>Another page</p>);
+    // The page-wide listener for a second finger is gone with the press, before its time is up.
+    expect(
+      removed.mock.calls.some(([type, , capture]) => type === "pointerdown" && capture === true),
+    ).toBe(true);
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    expect(screen.queryAllByRole("menu")).toHaveLength(0);
+    removed.mockRestore();
   });
 
   it("forget a finger whose lift they never saw", () => {

@@ -149,6 +149,8 @@ interface Press {
   y: number;
   asks: Array<() => boolean>;
   timer: ReturnType<typeof setTimeout>;
+  /** Ends the press for a second finger anywhere on the page, not only on its own elements. */
+  onOtherFinger: (event: globalThis.PointerEvent) => void;
 }
 
 const pressOf = new WeakMap<Event, Press>();
@@ -156,6 +158,7 @@ const pressOf = new WeakMap<Event, Press>();
 function endPress(press: Press): void {
   clearTimeout(press.timer);
   press.asks.length = 0;
+  document.removeEventListener("pointerdown", press.onOtherFinger, true);
 }
 
 function leavePress(press: Press, ask: () => boolean): void {
@@ -285,10 +288,9 @@ export function useContextTrigger(
         return;
       }
       const ask = () => {
-        // Gone from the page: no menu here. What was pressed may have been drawn anew inside it;
-        // the menu is then asked for the element itself.
-        const on = target.isConnected ? target : owner;
-        if (!owner.isConnected || !open({ at, via: "touch", target: on, owner })) {
+        // What was pressed has left the page (a row drawn anew by a refresh): the finger now
+        // rests on something else, so the press opens no menu, neither this one nor an outer one.
+        if (!target.isConnected || !open({ at, via: "touch", target, owner })) {
           return false;
         }
         swallowUntil.current = performance.now() + LONG_PRESS_SWALLOW_MS;
@@ -311,7 +313,13 @@ export function useContextTrigger(
           endPress(shared);
           asks.some((each) => each());
         }, LONG_PRESS_MS),
+        onOtherFinger: (other) => {
+          if (other.pointerType === "touch" && other.pointerId !== shared.id) {
+            endPress(shared);
+          }
+        },
       };
+      document.addEventListener("pointerdown", shared.onOtherFinger, true);
       pressOf.set(event.nativeEvent, shared);
       press.current = { shared, ask };
     },
