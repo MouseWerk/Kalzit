@@ -3,10 +3,13 @@ import type { GraphSet } from "../../api/generated/shapes";
 import { graphOutcome, ID } from "../../features/datasources/test/fakeGraph";
 import { type Translate, translate } from "../../i18n/i18n";
 import {
+  canExplore,
+  canOpenAsQuery,
   communitiesQuery,
   countQuery,
   expandQuery,
   explorationQuery,
+  MAX_QUERY_NODES,
   nodeCaption,
   nodesQuery,
   readCommunities,
@@ -105,7 +108,7 @@ describe("adapter", () => {
     expect(typedId({ id: "4:abc:7", labels: ["Person"], properties: {} })).toBe("4:abc:7");
   });
 
-  it("builds expand queries with the node id as a parameter, and none for TigerGraph", () => {
+  it("builds expand queries with the node id as a parameter", () => {
     const neo = expandQuery("neo4j", "4:abc:7", { limit: 500 });
     expect(neo?.query).toEqual({
       cypher: [
@@ -133,10 +136,65 @@ describe("adapter", () => {
     expect(memgraph).toContain("(n)-[r]->(m) WHERE type(r) IN $edgeTypes");
     expect(memgraph).not.toContain("KNOWS");
     expect(typed?.variables).toEqual({ nodeId: "17", edgeTypes: ["KNOWS", "a`b"] });
-    expect(expandQuery("tigergraph", "Person:1", { limit: 5 })).toBeNull();
     expect(JSON.stringify(countQuery("neo4j", "4:a:1", { direction: "in" })?.query)).toContain(
       "(n)<-[e]-(m) WHERE elementId(n) = $nodeId RETURN count(DISTINCT m) AS total",
     );
+    expect(expandQuery("postgres", "1", { limit: 5 })).toBeNull();
+    expect(countQuery("postgres", "1", {})).toBeNull();
+  });
+
+  it("sends TigerGraph's steps as forms the server writes the GSQL for", () => {
+    expect(canExplore("tigergraph")).toBe(true);
+    // All edge types in both directions: no edge types named, the limit bounded as for Cypher.
+    expect(expandQuery("tigergraph", "Person:1", { limit: 500 })).toEqual({
+      query: {
+        explore: { op: "neighbours", node: "Person:1", direction: "both", limit: 200, skip: 0 },
+      },
+      variables: {},
+    });
+    // Chosen types and direction, and "load more" with its skip; the id stays as it is.
+    expect(
+      expandQuery("tigergraph", 'Person:a"} DELETE', {
+        limit: 5.7,
+        skip: 25,
+        types: ["Lebt", "Friend"],
+        direction: "in",
+      }),
+    ).toEqual({
+      query: {
+        explore: {
+          op: "neighbours",
+          node: 'Person:a"} DELETE',
+          edgeTypes: ["Lebt", "Friend"],
+          direction: "in",
+          limit: 5,
+          skip: 25,
+        },
+      },
+      variables: {},
+    });
+    expect(countQuery("tigergraph", "Ort:7", { types: ["Lebt"], direction: "out" })).toEqual({
+      query: { explore: { op: "count", node: "Ort:7", edgeTypes: ["Lebt"], direction: "out" } },
+      variables: {},
+    });
+    expect(countQuery("tigergraph", "Ort:7", {})?.query).toEqual({
+      explore: { op: "count", node: "Ort:7", direction: "both" },
+    });
+    // Pins kept from an earlier visit: the vertices by id, at most MAX_QUERY_NODES.
+    expect(nodesQuery("tigergraph", ["Person:1", "Ort:7"])).toEqual({
+      query: { explore: { op: "nodes", ids: ["Person:1", "Ort:7"] } },
+      variables: {},
+    });
+    expect(
+      nodesQuery(
+        "tigergraph",
+        Array.from({ length: MAX_QUERY_NODES + 1 }, (_, i) => `Person:${i}`),
+      ),
+    ).toBeNull();
+    // The GSQL is the server's: no text to open in Explore, and no community form.
+    expect(canOpenAsQuery("tigergraph")).toBe(false);
+    expect(canOpenAsQuery("neo4j")).toBe(true);
+    expect(explorationQuery("tigergraph", ["Person:1"])).toBeNull();
   });
 
   it("builds the queries for pinned nodes and for Explore", () => {
@@ -148,7 +206,6 @@ describe("adapter", () => {
     expect(JSON.stringify(nodesQuery("memgraph", ["1", "2"])?.query)).toContain(
       "id(n) IN [x IN $nodeIds | toInteger(x)]",
     );
-    expect(nodesQuery("tigergraph", ["a"])).toBeNull();
     expect(explorationQuery("neo4j", ["4:a:1", '4:a:"2'])).toBe(
       [
         'WITH ["4:a:1", "4:a:\\"2"] AS ids',
@@ -214,6 +271,31 @@ describe("model", () => {
     // Malformed extras are ignored rather than shown.
     const odd = { ...SMALL, notices: [{ code: 7 }, "x"], truncated: { limit: 1, reason: 3 } };
     expect(model([odd as unknown as GraphSet]).notices).toEqual([]);
+  });
+
+  it("names every edge type TigerGraph's explorer steps could not follow, in one notice", () => {
+    const step = (types: string) =>
+      ({
+        ...SMALL,
+        notices: [
+          {
+            severity: "info",
+            code: "tigergraph.explore_no_reverse_edge",
+            params: { types },
+            text: `${types} cannot be followed against their direction`,
+          },
+        ],
+      }) as unknown as GraphSet;
+    const m = model([SMALL, step("Mag"), step("Mag, Folgt"), step("Folgt")]);
+    expect(m.notices.map((n) => [n.code, n.params?.types, n.severity])).toEqual([
+      ["tigergraph.explore_no_reverse_edge", "Mag, Folgt", "info"],
+    ]);
+    // The English fallback names the merged list too.
+    expect(m.notices[0]?.text).toMatch(/^Mag, Folgt cannot be followed against their direction/);
+    // Other codes stay once each, as the first result said them.
+    const cut = (limit: number) =>
+      ({ ...SMALL, truncated: { limit, reason: "graph.node_limit" } }) as GraphSet;
+    expect(model([cut(4), cut(5)]).notices.map((n) => n.params?.limit)).toEqual(["4"]);
   });
 
   it("sizes by degree or property and reads edge times", () => {

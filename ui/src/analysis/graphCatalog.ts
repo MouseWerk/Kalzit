@@ -39,7 +39,9 @@ export const GRAPH_WORDS: GraphWords = {
       where:
         library === undefined
           ? t("graphSteps.where.serverAlgo")
-          : t("graphSteps.where.libraryOrServer", LIBRARY_NAMES[library]),
+          : library === "tigergraph"
+            ? t("graphSteps.where.queriesOrServer")
+            : t("graphSteps.where.libraryOrServer", LIBRARY_NAMES[library]),
       whereShort:
         library === undefined ? t("analysis.where.server") : LIBRARY_NAMES[library].engine,
     };
