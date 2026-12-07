@@ -62,6 +62,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
+    // The e2e checks' own logic (layout rules, glitch sentinels) is tested here too.
     include: ["src/**/*.test.{ts,tsx}", "e2e/support/**/*.test.ts"],
     restoreMocks: true,
     unstubGlobals: true,

@@ -171,7 +171,12 @@ test("the settings navigation stays in view while the section scrolls", async ({
   expect(nav.y).toBeLessThan(bar.y + bar.height + 40);
 });
 
-test("a dashboard's toolbar sticks right below the top bar", async ({ page, world }) => {
+test("a dashboard's toolbar sticks right below the top bar", async ({ page, world, glitches }) => {
+  glitches.allow(
+    "scroll-jump",
+    /shell__main/,
+    "the test scrolls the page itself to check the bars",
+  );
   const owner = await Api.owner();
   const model = regionDashboard(unique("Lang"), world.sourceId);
   const [first] = model.panels as Record<string, unknown>[];
