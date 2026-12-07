@@ -23,7 +23,7 @@ export interface PaintStyles {
   tones: Map<string, ToneStyle>;
   /** The colour of the lines; empty when the probe had none, and then no line is drawn. */
   edge: string;
-  /** The canvas font of a bundle's number. */
+  /** The canvas font of a bundle's number; empty when the probe had none, and then no number. */
   countFont: string;
   countSize: number;
 }
@@ -58,10 +58,7 @@ export function readStyles(probe: Element): PaintStyles {
   return {
     tones,
     edge: edge === null ? "" : getComputedStyle(edge).stroke,
-    countFont:
-      c === null
-        ? `600 ${countSize}px sans-serif`
-        : `${c.fontWeight} ${countSize}px ${c.fontFamily}`,
+    countFont: c === null ? "" : `${c.fontWeight} ${countSize}px ${c.fontFamily}`,
     countSize,
   };
 }
@@ -84,7 +81,7 @@ export function paintLayers(
   const { width, height } = size;
   let drawn = 0;
   context.lineCap = "round";
-  context.font = styles.countFont;
+  if (styles.countFont !== "") context.font = styles.countFont;
   context.textAlign = "center";
   context.textBaseline = "alphabetic";
   for (const { level } of layers) {
@@ -137,7 +134,7 @@ export function paintLayers(
       context.fill();
       if (style.strokeWidth > 0) context.stroke();
       drawn++;
-      if (cluster.points.length > 1) {
+      if (cluster.points.length > 1 && styles.countFont !== "") {
         // The number lies on its own circle, under the circles drawn after it, as in SVG, where
         // it is placed with dy 0.35em from its baseline.
         context.fillStyle = style.countFill;

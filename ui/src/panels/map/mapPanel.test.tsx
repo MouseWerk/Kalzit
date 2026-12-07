@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Frame, GraphSet } from "../../api/generated/shapes";
@@ -157,6 +157,9 @@ describe("map panel", () => {
     fireEvent.pointerDown(box, { clientX: bundle.x, clientY: bundle.y, button: 0 });
     fireEvent.pointerLeave(box);
     fireEvent.pointerUp(box, { clientX: bundle.x, clientY: bundle.y, button: 0 });
+    // Give a zoom every chance to render and draw (the case below needs this too) before
+    // saying there was none.
+    await act(() => new Promise((done) => setTimeout(done, 100)));
     expect(zoomOf()).toBe(before);
     // Pressed and released on it, it zooms in.
     fireEvent.pointerDown(box, { clientX: bundle.x, clientY: bundle.y, button: 0 });
