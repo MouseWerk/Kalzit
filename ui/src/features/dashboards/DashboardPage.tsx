@@ -46,9 +46,9 @@ import { PanelHostContext } from "../../panels/host";
 import { InterplayChip } from "../../panels/interplay/InterplayChip";
 import { dashboardKeys } from "../../panels/interplay/model";
 import { createInterplayStore, InterplayContext } from "../../panels/interplay/store";
-import { PinButton } from "../../shell/PinButton";
 import { StarButton, useRecordView } from "../../shell/StarButton";
 import { useWideLayout } from "../../shell/sidebarState";
+import { useDashboardPin } from "../../shell/useDashboardPin";
 import { shortcutText } from "../../shortcuts/registry";
 import { AccessDialog } from "../admin/access";
 import { datasourcesQuery } from "../datasources/api";
@@ -84,11 +84,11 @@ import "./dashboards.css";
 import "./dashboardTools.css";
 import { useHeldResults } from "../../api/resultCache";
 import { withBase } from "../../lib/basePath";
+import { AddButton } from "./AddPopover";
 import { decodeFilters } from "./adhoc";
 import { DashboardGrid, resolvePanel } from "./DashboardGrid";
 import { DashboardInfo } from "./DashboardInfo";
 import { DashboardLinks } from "./DashboardLinks";
-import { DashboardRail } from "./DashboardRail";
 import {
   DashboardSettingsPage,
   SETTINGS_SECTIONS,
@@ -1489,6 +1489,18 @@ function DashboardView({
         selectedId,
         onSelect: (id: string) => setSelectedId(id),
       };
+  /** Closes the inspector's drawer; focus goes back to the panel it showed. */
+  function closeInspector() {
+    const id = selectedId;
+    setSelectedId(null);
+    if (id !== null) {
+      window.requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>(`[data-panel-id="${CSS.escape(id)}"] .panel-menu__button`)
+          ?.focus(),
+      );
+    }
+  }
   const inspector =
     editActions === undefined || selectedPanel === undefined ? null : (
       <PanelInspector
@@ -1513,26 +1525,16 @@ function DashboardView({
           onDuplicate: () => editActions.onDuplicate(selectedPanel.id),
           onCopy: () => copyToClipboard(selectedPanel.id),
           onRemove: () => {
-            // Focus moves on to the next outline entry (or the one before), not to the page.
-            const entries = [
-              ...document.querySelectorAll<HTMLElement>(".dash-pane [data-outline-id]"),
-            ];
-            const at = entries.findIndex((e) => e.dataset.outlineId === selectedPanel.id);
-            const next = entries[at + 1] ?? entries[at - 1];
+            // Focus moves on to the next card (or the one before), not to the page.
+            const cards = [...document.querySelectorAll<HTMLElement>("[data-panel-id]")];
+            const at = cards.findIndex((c) => c.dataset.panelId === selectedPanel.id);
+            const nextId = (cards[at + 1] ?? cards[at - 1])?.dataset.panelId;
             setSelectedId(null);
             editActions.onRemove(selectedPanel.id);
-            const nextId = next?.dataset.outlineId;
-            window.requestAnimationFrame(() =>
-              (
-                (nextId === undefined
-                  ? null
-                  : document.querySelector<HTMLElement>(
-                      `.dash-pane [data-outline-id="${CSS.escape(nextId)}"]`,
-                    )) ?? document.querySelector<HTMLElement>(".dash-canvas__add")
-              )?.focus(),
-            );
+            focusAfterRemoval(nextId);
           },
           onMakeLibrary: () => setDialog({ kind: "makeLibrary", panel: selectedPanel }),
+          onClose: closeInspector,
         }}
       />
     );
@@ -1907,6 +1909,7 @@ function DashboardView({
     kiosk: () => onDisplay({ mode: "kiosk" }),
     tv: () => onDisplay({ mode: "tv" }),
     exitMode: () => onDisplay({ mode: "normal" }),
+    info: () => setDialog({ kind: "info" }),
   };
 
   // The filter bar at the start of the toolbar: the variables and links. Ad hoc filters (P2-6)
@@ -1957,26 +1960,16 @@ function DashboardView({
       </div>
     ) : null;
 
-  // The rail at the canvas' right edge, on wide screens outside kiosk and TV mode.
-
-  const showRail = wideLayout && mode === "normal";
-
-  /**
-   * Shows a panel from the outline: its row opens when it is folded, then it scrolls in. Focus
-   * moves to the panel unless it should stay where the choice was made (selecting while editing).
-   */
-  function goToPanel(panel: PanelModel, focus = true) {
-    const row = rows.find((r) => r.id === panel.rowId);
-    if (row !== undefined && (openRows[row.id] === undefined ? row.collapsed : !openRows[row.id])) {
-      setOpenRows((current) => ({ ...current, [row.id]: true }));
-    }
-    window.requestAnimationFrame(() => {
-      const card = document.querySelector<HTMLElement>(`[data-panel-id="${CSS.escape(panel.id)}"]`);
-      // jsdom has no scrollIntoView; every browser has.
-      card?.scrollIntoView?.({ block: "nearest" });
-      if (focus) card?.querySelector<HTMLElement>(".panel-menu__button")?.focus();
-    });
-  }
+  // On wide screens outside kiosk and TV mode: Add opens its popover from the toolbar, and the
+  // selected panel's inspector shows in a drawer over the canvas.
+  const wideCanvas = wideLayout && mode === "normal";
+  // Escape closes it, but not while the panel editor or the settings are open over the canvas.
+  useEscapeLayer(
+    wideCanvas && inspector !== null && editing === undefined && !onSettings && dialog === null,
+    closeInspector,
+    { blocking: false, base: true },
+  );
+  const pin = useDashboardPin(orgId, dashboard.id);
 
   /** The address of this dashboard with the time range on screen, for sharing. */
   async function copyLink() {
@@ -2147,6 +2140,36 @@ function DashboardView({
               onRefresh={tick}
               refreshing={refreshing}
               actions={toolbarActions}
+              view={
+                draft === null && mode === "normal"
+                  ? {
+                      filtersShown,
+                      onFilters: () => setFiltersShown((shown) => !shown),
+                      annotationsShown,
+                      onAnnotations: () => setAnnotationsShown((shown) => !shown),
+                      fullscreen: () => {
+                        // Refused without a user gesture or by policy; nothing to tell then.
+                        document.documentElement.requestFullscreen?.().catch(() => undefined);
+                      },
+                    }
+                  : undefined
+              }
+              pin={inTrash ? undefined : pin}
+              add={
+                draft === null || !wideCanvas ? undefined : (
+                  <AddButton
+                    orgId={orgId}
+                    openRequest={addRequest}
+                    actions={{
+                      addPanel,
+                      addRow,
+                      addLibraryPanel: toolbarActions.addLibraryPanel,
+                      pastePanel,
+                      settings: toolbarActions.settings,
+                    }}
+                  />
+                )
+              }
               reports={
                 inTrash
                   ? undefined
@@ -2217,7 +2240,7 @@ function DashboardView({
                 </PanelHostContext>
               </div>
             ) : (
-              <div className={showRail ? "dash-canvas dash-canvas--rail" : "dash-canvas"}>
+              <div className="dash-canvas">
                 {model.panels.length === 0 && rows.length === 0 ? (
                   <EmptyState
                     icon="dashboards"
@@ -2273,55 +2296,21 @@ function DashboardView({
                       </CrosshairContext>
                     </PanelHostContext>
                     {draft === null ? null : (
-                      // At the end of the canvas: the rail's Add pane, or a new panel without it.
+                      // At the end of the canvas: the toolbar's Add popover, or a new panel
+                      // where the toolbar has no Add button (a phone).
                       <button
                         type="button"
                         className="dash-canvas__add"
-                        onClick={() => (showRail ? setAddRequest((n) => n + 1) : addPanel())}
+                        onClick={() => (wideCanvas ? setAddRequest((n) => n + 1) : addPanel())}
                       >
                         <Icon name="plus" />
-                        {showRail ? t("dashboards.addPanelOrRow") : t("dashboards.addPanel")}
+                        {wideCanvas ? t("dashboards.addPanelOrRow") : t("dashboards.addPanel")}
                       </button>
                     )}
                   </div>
                 )}
-                {showRail ? (
-                  <DashboardRail
-                    orgId={orgId}
-                    pin={<PinButton orgId={orgId} dashboardId={dashboard.id} />}
-                    selectedId={selectedPanel?.id ?? null}
-                    inspector={inspector}
-                    onSelect={(panel) => {
-                      setSelectedId(panel.id);
-                      goToPanel(panel, false);
-                    }}
-                    rowActions={
-                      editActions === undefined
-                        ? undefined
-                        : { onToggle: editActions.onRowToggle, onEdit: editActions.onRowEdit }
-                    }
-                    editing={draft !== null}
-                    addRequest={addRequest}
-                    panels={model.panels}
-                    rows={rows}
-                    untitled={t("dashboards.panel.untitled")}
-                    canEdit={canEdit}
-                    onGoTo={(panel) => goToPanel(panel)}
-                    filtersShown={filtersShown}
-                    onFilters={() => setFiltersShown((shown) => !shown)}
-                    annotationsShown={annotationsShown}
-                    onAnnotations={() => setAnnotationsShown((shown) => !shown)}
-                    actions={{
-                      ...toolbarActions,
-                      addPanel,
-                      fullscreen: () => {
-                        // Refused without a user gesture or by policy; nothing to tell then.
-                        document.documentElement.requestFullscreen?.().catch(() => undefined);
-                      },
-                      info: () => setDialog({ kind: "info" }),
-                      pastePanel,
-                    }}
-                  />
+                {wideCanvas && inspector !== null ? (
+                  <div className="dash-inspector">{inspector}</div>
                 ) : null}
               </div>
             )

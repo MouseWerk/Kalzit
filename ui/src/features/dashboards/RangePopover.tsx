@@ -13,13 +13,13 @@ import {
 import { createPortal } from "react-dom";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
-import { placeUnderButton, tokenPx } from "../../components/menuPlacement";
 import { useI18n } from "../../i18n/i18n";
 import { isComposingKey } from "../../lib/ime";
 import { useEscapeLayer } from "../../lib/layers";
 import { type TimeSettings, useTimeSettings, zoneOption } from "../../lib/timeSettings";
 import { wallOf } from "../../lib/zonedTime";
 import { Calendar, type Day, dayText } from "./Calendar";
+import { placePopover } from "./popoverPlacement";
 import { useRangeClipboard } from "./rangeClipboard";
 import { presetLabel, rangeLabel, zoneOffset } from "./rangeLabel";
 import { readRecentRanges } from "./recentRanges";
@@ -56,38 +56,6 @@ function zoneText(language: string, zone: string | null): string {
   const name = zone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone;
   const offset = zoneOffset(language, zone);
   return offset === "" ? name : `${name}, ${offset}`;
-}
-
-/**
- * Under the button, its right edge on the button's, moved sideways to stay inside the window (a
- * button near the left edge would push it out on the left); above the button when there is more
- * room there. On a phone across the width (toolbar.css).
- */
-function placePopover(button: HTMLElement | null, popover: HTMLElement | null) {
-  if (button === null || popover === null) {
-    return;
-  }
-  const box = button.getBoundingClientRect();
-  const { width } = popover.getBoundingClientRect();
-  // The whole content's height, not what an earlier limit lets show.
-  const height = popover.scrollHeight + popover.offsetHeight - popover.clientHeight;
-  const place = placeUnderButton(
-    box,
-    { width, height },
-    {
-      width: document.documentElement.clientWidth || window.innerWidth,
-      height: document.documentElement.clientHeight || window.innerHeight,
-    },
-    tokenPx(popover, "--space-4"),
-    tokenPx(popover, "--space-1"),
-  );
-  popover.style.setProperty("--popover-left", `${place.left}px`);
-  popover.style.setProperty("--popover-top", place.top === undefined ? "auto" : `${place.top}px`);
-  popover.style.setProperty(
-    "--popover-bottom",
-    place.bottom === undefined ? "auto" : `${place.bottom}px`,
-  );
-  popover.style.setProperty("--popover-max", `${place.maxHeight}px`);
 }
 
 export function RangePopover({

@@ -598,11 +598,7 @@ describe("a panel from a saved analysis", () => {
     });
     const { user } = renderApp("/dashboards/d-main");
     await user.click(await screen.findByRole("button", { name: "Edit" }));
-    await user.click(
-      within(screen.getByRole("complementary", { name: "Dashboard tools" })).getByRole("button", {
-        name: "Add",
-      }),
-    );
+    await user.click(screen.getByRole("button", { name: "Add" }));
     await user.click(screen.getByRole("button", { name: "All" }));
     const editor = await screen.findByRole("region", { name: "New panel" });
     // How the panel begins: a new query by default.
@@ -673,11 +669,7 @@ describe("a panel from a saved analysis", () => {
     });
     const { user } = renderApp("/dashboards/d-main");
     await user.click(await screen.findByRole("button", { name: "Edit" }));
-    await user.click(
-      within(screen.getByRole("complementary", { name: "Dashboard tools" })).getByRole("button", {
-        name: "Add",
-      }),
-    );
+    await user.click(screen.getByRole("button", { name: "Add" }));
     await user.click(screen.getByRole("button", { name: "All" }));
     const editor = await screen.findByRole("region", { name: "New panel" });
     await user.click(within(editor).getByRole("radio", { name: /From saved analysis/ }));
@@ -709,11 +701,7 @@ describe("a panel from a saved analysis", () => {
     });
     const { user } = renderApp("/dashboards/d-main");
     await user.click(await screen.findByRole("button", { name: "Edit" }));
-    await user.click(
-      within(screen.getByRole("complementary", { name: "Dashboard tools" })).getByRole("button", {
-        name: "Add",
-      }),
-    );
+    await user.click(screen.getByRole("button", { name: "Add" }));
     await user.click(screen.getByRole("button", { name: "All" }));
     const editor = await screen.findByRole("region", { name: "New panel" });
     await user.click(within(editor).getByRole("radio", { name: /From saved analysis/ }));

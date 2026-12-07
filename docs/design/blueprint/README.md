@@ -11,7 +11,7 @@ titles and heights.
 
 | Board | Screen |
 | --- | --- |
-| `Main.dc.html` | Dashboard view: sidebar, top bar, toolbar with filters, panel grid, right rail |
+| `Main.dc.html` | Dashboard view: sidebar, top bar, toolbar with filters, panel grid (its right rail is superseded since 2026-12-06 by `DashboardTopbar.dc.html`) |
 | `PanelEditor.dc.html` | Full-page panel editor with queries, colours and thresholds |
 | `Explore.dc.html` | Explore with documents, schema and analysis steps; below it the guidance: "Hier anfangen" with starters per source, the schema list with its actions, the cheat sheet (Shift+F1) and a tip, hints next to errors, the query of a step, empty states, and tips in the preferences |
 | `Updates.dc.html` | Online and offline updates, backups and history |
@@ -21,7 +21,8 @@ titles and heights.
 | `Settings.dc.html` | Server settings with live preview and undo (superseded on 2026-11-25 by `SettingsRedesign.dc.html`; kept for reference, no longer binding) |
 | `DataSources.dc.html` | Data source list with team access drawer |
 | `DataChat.dc.html` | "Fragen", the AI agent chat (M4), with the changes frame 11 of `AI.dc.html` lists |
-| `DashboardEditSelected.dc.html` | Edit mode with the outline and the panel inspector (its floating mini toolbar over the selected panel is superseded since 2026-11-25 by the tinted header in `Panels.dc.html`, frame 5; the rest stays) |
+| `DashboardEditSelected.dc.html` | Edit mode with the outline and the panel inspector (the outline is gone and the inspector sits in a drawer since 2026-12-06, see `DashboardTopbar.dc.html`; its floating mini toolbar over the selected panel is superseded since 2026-11-25 by the tinted header in `Panels.dc.html`, frame 5; the rest stays) |
+| `DashboardTopbar.dc.html` | Dashboard without the right rail and without the outline (approved by the owner 2026-12-06, binding; supersedes the rail of `Main.dc.html` and the outline of `DashboardEditSelected.dc.html`): every former rail option in the toolbar, "Ansicht" (filter bar, annotations, kiosk, TV, full screen), "Mehr" (settings, versions, dashboard info, pin to sidebar), "Hinzufügen" as a popover while editing, the selected panel's inspector in a drawer over the canvas only while a panel is selected, the phone layout, and where each option went |
 | `SavedAnalyses.dc.html` | Saved analyses: save dialog and saved state in Explore, the list under Explore, the panel editor's "From saved analysis", and the conflict on save |
 | `Access.dc.html` | Sign in and first-run setup on the calm backdrop: every state of both, 360 px layouts, light and dark, notes on motion and accessibility. Since 2026-11-17 (owner decision) the pages before the app are split on wide screens: the form on the left, a panel with the backdrop and the admin's notice on the right (frames 1E and 1F); see "Layout of the pages before the app" below |
 | `Graph.dc.html` | Graph native (M3): network panel, explorer, hierarchy and paths, the graph panel editor, and Explore with graph steps (frames 5A and 5B) |
