@@ -3,7 +3,7 @@ import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState 
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
-import { kindMonogram } from "../datasources/kindMarks";
+import { kindMonogram } from "../datasources/kindFamilies";
 import { listPlugins, type Plugin, type PluginList, pluginKeys } from "./api";
 import { groupedKeyId, pluginStatus } from "./status";
 import "../dashboards/ui/shared.css";
