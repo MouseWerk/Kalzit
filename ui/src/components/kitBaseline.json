@@ -85,7 +85,7 @@
   "features/dashboards/DashboardLinks.tsx": 10,
   "features/dashboards/DashboardPage.tsx": 8,
   "features/dashboards/DashboardSettingsPage.tsx": 32,
-  "features/dashboards/DashboardsPage.tsx": 17,
+  "features/dashboards/DashboardsPage.tsx": 15,
   "features/dashboards/DashboardToolbar.tsx": 8,
   "features/dashboards/ImportDialog.tsx": 1,
   "features/dashboards/LibraryPanelsPage.tsx": 2,

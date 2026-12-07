@@ -134,6 +134,41 @@ impl TestApp {
         format!("kalzit_session={token}")
     }
 
+    /// A server admin, a member with `role` or no member at all, signed in with a session that
+    /// proved a second factor: (user id, cookie).
+    async fn server_admin(&self, name: &str, role: Option<&str>) -> (String, String) {
+        let id = uuid::Uuid::now_v7().to_string();
+        sqlx::query("INSERT INTO users (id, email, name, created_at, is_server_admin) VALUES ($1, $2, $3, 0, 1)")
+            .bind(&id)
+            .bind(format!("{}@example.de", name.to_lowercase()))
+            .bind(name)
+            .execute(&self.state.db)
+            .await
+            .unwrap();
+        if let Some(role) = role {
+            sqlx::query("INSERT INTO org_members (org_id, user_id, role, created_at) VALUES ($1, $2, $3, 0)")
+                .bind(&self.org)
+                .bind(&id)
+                .bind(role)
+                .execute(&self.state.db)
+                .await
+                .unwrap();
+        }
+        let cookie = self.session_for(&id).await;
+        self.confirm_factor(&id, true).await;
+        (id, cookie)
+    }
+
+    /// Marks the sessions of `user_id` as having proved a second factor now, or as not.
+    async fn confirm_factor(&self, user_id: &str, proved: bool) {
+        sqlx::query("UPDATE sessions SET second_factor_at = $1, sign_in_second_factor = NULL WHERE user_id = $2")
+            .bind(proved.then(|| self.clock.now_ms()))
+            .bind(user_id)
+            .execute(&self.state.db)
+            .await
+            .unwrap();
+    }
+
     /// A new user in the organization with `role`, signed in: (user id, cookie).
     async fn member(&self, name: &str, role: &str) -> (String, String) {
         let id = uuid::Uuid::now_v7().to_string();
@@ -1165,6 +1200,32 @@ async fn admins_who_join_a_team_still_see_all_areas(t: TestApp) {
         assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
     }
     assert_eq!(t.get(&format!("~/stars?{scoped}"), &t.owner).await.titles().len(), 2);
+    // A server admin who is no member of the organization reaches it with a confirmed second
+    // factor: all areas by default, and nothing hidden in a team they pick.
+    let (sven_id, sven) = t.server_admin("Sven", None).await;
+    let ctx = t.get("~/team-context", &sven).await;
+    assert_eq!(ctx.body["teamId"], Value::Null, "{}", ctx.body);
+    assert_eq!(ctx.body["teams"].as_array().unwrap().len(), 2, "{}", ctx.body);
+    assert_eq!(t.get(&format!("~/folders?{scoped}"), &sven).await.folder_names(), ["Betrieb", "Tresor", "Vertrieb"]);
+    let r = t.put("~/team-context", json!({ "teamId": s.a }), &sven).await;
+    assert_eq!(r.body["teamId"], s.a.as_str(), "{}", r.body);
+    assert_eq!(t.get(&format!("~/folders?{scoped}"), &sven).await.folder_names(), ["Betrieb", "Tresor", "Vertrieb"]);
+    assert_eq!(t.get(&format!("~/dashboards?{scoped}"), &sven).await.titles(), ["Angebote", "Geheim", "Netzlast"]);
+    let _ = sven_id;
+    // A server admin who is an editor member of team A: as long as the session proved no second
+    // factor, the editor membership holds and the team narrows like any member's.
+    let (edda_id, edda) = t.server_admin("Edda", Some("editor")).await;
+    t.join(&s.a, &edda_id, "member").await;
+    t.confirm_factor(&edda_id, false).await;
+    assert_eq!(t.get("~/team-context", &edda).await.body["teamId"], s.a.as_str());
+    assert_eq!(t.get(&format!("~/folders?{scoped}"), &edda).await.folder_names(), ["Betrieb"]);
+    // With the factor confirmed the server-admin reach applies: all areas, also in team A.
+    t.confirm_factor(&edda_id, true).await;
+    assert_eq!(t.get("~/team-context", &edda).await.body["teamId"], Value::Null);
+    assert_eq!(t.get("~/folders", &edda).await.folder_names(), ["Betrieb", "Tresor", "Vertrieb"]);
+    t.put("~/team-context", json!({ "teamId": s.a }), &edda).await;
+    assert_eq!(t.get(&format!("~/folders?{scoped}"), &edda).await.folder_names(), ["Betrieb", "Tresor", "Vertrieb"]);
+    assert_eq!(t.get(&format!("~/dashboards?{scoped}"), &edda).await.titles(), ["Angebote", "Geheim", "Netzlast"]);
     // A member of team A with context A does not see team B's space nor the restricted folder.
     let (dora_id, dora) = t.member("Dora", "editor").await;
     t.join(&s.a, &dora_id, "member").await;

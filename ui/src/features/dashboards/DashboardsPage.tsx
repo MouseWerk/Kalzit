@@ -722,11 +722,11 @@ function DashboardList({
           title={t("dashboards.empty.search")}
           actions={
             <>
-              <button type="button" className="button button--secondary" onClick={onClearFilters}>
+              <Button onClick={onClearFilters}>
                 {filter.tag === undefined
                   ? t("dashboards.empty.clearSearch")
                   : t("dashboards.empty.clearFilters")}
-              </button>
+              </Button>
               {allAreas}
             </>
           }
@@ -764,10 +764,9 @@ function DashboardList({
           onCreate !== undefined || allAreas !== null ? (
             <>
               {onCreate !== undefined ? (
-                <button type="button" className="button button--secondary" onClick={onCreate}>
-                  <Icon name="plus" />
+                <Button icon="plus" onClick={onCreate}>
                   {t("dashboards.empty.create")}
-                </button>
+                </Button>
               ) : null}
               {allAreas}
             </>

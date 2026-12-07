@@ -4,7 +4,8 @@ import { expect, test } from "./support/test";
 
 /**
  * The team context (docs/api/access.md, "Team spaces"): a server owner who joins a team keeps
- * seeing every area, other teams' spaces included, also after picking a team.
+ * seeing every area, other teams' spaces included, also after picking a team; so does a server
+ * admin who reaches the organization without a membership.
  */
 
 test("a server owner who joins a team still sees another team's space, also in that team", async ({
@@ -22,11 +23,11 @@ test("a server owner who joins a team still sees another team's space, also in t
   });
   expect(user.ok(), await user.text()).toBe(true);
   const userId = ((await user.json()) as { id: string }).id;
-  await root.dispose();
   const created = await owner.context.post("/api/admin/orgs", {
     data: { name: unique("Teamwerk"), ownerUserId: userId },
   });
   expect(created.ok(), await created.text()).toBe(true);
+  const orgId = ((await created.json()) as { id: string }).id;
   await owner.dispose();
 
   const admin = await Api.signIn(email, password);
@@ -78,4 +79,25 @@ test("a server owner who joins a team still sees another team's space, also in t
   await expect(page.locator("button.org-switcher")).toContainText(ownName);
   await expect(tree.getByRole("treeitem", { name: new RegExp(spaceName) })).toBeVisible();
   await expect(page.getByRole("link", { name: title })).toBeVisible();
+
+  // `ROOT`, a server admin who is no member here, reaches the organization through the
+  // server-admin path (its session confirmed a second factor): all areas by default, and a team
+  // it picks hides nothing either.
+  const base = `/api/orgs/${orgId}`;
+  try {
+    const reached = await root.get(`${base}/team-context`);
+    expect(reached.ok(), await reached.text()).toBe(true);
+    expect(((await reached.json()) as { teamId: string | null }).teamId).toBeNull();
+    const picked = await root.put(`${base}/team-context`, { data: { teamId: own } });
+    expect(picked.ok(), await picked.text()).toBe(true);
+    expect(((await picked.json()) as { teamId: string | null }).teamId).toBe(own);
+    const folders = await root.get(`${base}/folders?team=${encodeURIComponent(own)}`);
+    expect(folders.ok(), await folders.text()).toBe(true);
+    expect(await folders.text()).toContain(spaceName);
+    const listed = await root.get(`${base}/dashboards?team=${encodeURIComponent(own)}`);
+    expect(listed.ok(), await listed.text()).toBe(true);
+    expect(await listed.text()).toContain(title);
+  } finally {
+    await root.dispose();
+  }
 });
