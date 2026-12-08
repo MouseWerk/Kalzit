@@ -1301,7 +1301,11 @@ impl MockJira {
     /// Requests that change something in Jira (a search reads).
     fn writes(&self) -> Vec<String> {
         let s = self.state.lock().unwrap();
-        s.requests.iter().filter(|(m, p, _)| m == "POST" && !p.ends_with("/search/jql")).map(|(_, p, _)| p.clone()).collect()
+        s.requests
+            .iter()
+            .filter(|(m, p, _)| m == "POST" && !p.ends_with("/search/jql"))
+            .map(|(_, p, _)| p.clone())
+            .collect()
     }
 
     fn close(&self, key: &str) {
@@ -1539,7 +1543,8 @@ async fn jira_opens_one_issue_per_alert_and_comments_until_it_is_closed() {
     assert_eq!(issues.len(), 2);
     assert_eq!(issues[1].key, "OPS-2");
     assert!(issues[1].fields["description"].to_string().contains("Vorher: OPS-1"));
-    let kept: String = sqlx::query_scalar("SELECT issue_key FROM alert_jira_issues").fetch_one(&t.state.db).await.unwrap();
+    let kept: String =
+        sqlx::query_scalar("SELECT issue_key FROM alert_jira_issues").fetch_one(&t.state.db).await.unwrap();
     assert_eq!(kept, "OPS-2");
 
     // The issue key in the history: only for people who may read or query the rule's source.
@@ -1555,7 +1560,11 @@ async fn jira_opens_one_issue_per_alert_and_comments_until_it_is_closed() {
     let items = r.body["items"].as_array().unwrap();
     assert!(!items.is_empty());
     for e in items {
-        assert_eq!((&e["issueKey"], &e["issueUrl"], &e["dataHidden"]), (&Value::Null, &Value::Null, &json!(true)), "{e}");
+        assert_eq!(
+            (&e["issueKey"], &e["issueUrl"], &e["dataHidden"]),
+            (&Value::Null, &Value::Null, &json!(true)),
+            "{e}"
+        );
     }
     assert!(!r.body.to_string().contains("OPS-"), "{}", r.body);
     // Settings without alerts:contacts: name, kind and host only.
@@ -1563,7 +1572,8 @@ async fn jira_opens_one_issue_per_alert_and_comments_until_it_is_closed() {
     assert_eq!((r.body["jira"].is_null(), r.body["host"].as_str()), (true, Some("127.0.0.1")), "{}", r.body);
     let _ = rule;
     // The token is nowhere: no answer, no audit entry.
-    let summaries: Vec<(String,)> = sqlx::query_as("SELECT summary FROM audit_events").fetch_all(&t.state.db).await.unwrap();
+    let summaries: Vec<(String,)> =
+        sqlx::query_as("SELECT summary FROM audit_events").fetch_all(&t.state.db).await.unwrap();
     assert!(summaries.iter().all(|(s,)| !s.contains(JIRA_TOKEN) && !s.contains(&basic)));
     t.finish().await;
 }
@@ -1617,7 +1627,12 @@ async fn jira_finds_its_issue_by_label_and_moves_it_on_resolve() {
     assert_eq!(issues[1].comments.len(), 1);
     let r = t.call(&Who::Owner, Method::GET, "/alerting/history?kind=delivery", None).await;
     let newest = &r.body["items"][0];
-    assert_eq!((newest["result"].as_str(), newest["note"].as_str()), (Some("ok"), Some("jira.transition_failed")), "{}", r.body);
+    assert_eq!(
+        (newest["result"].as_str(), newest["note"].as_str()),
+        (Some("ok"), Some("jira.transition_failed")),
+        "{}",
+        r.body
+    );
     assert_eq!(newest["issueKey"], "OPS-2");
     t.finish().await;
 }
@@ -1657,19 +1672,36 @@ async fn jira_check_and_lists_write_nothing_and_a_test_opens_one_issue() {
     assert!(!r.body.to_string().contains(JIRA_TOKEN));
 
     // The stored token is used for another check only at the same address.
-    let cp = t.jira(&jira, json!({ "fields": [{ "id": "customfield_10010", "name": "Team", "kind": "option",
-                                                "value": "Lager" }] }))
+    let cp = t
+        .jira(
+            &jira,
+            json!({ "fields": [{ "id": "customfield_10010", "name": "Team", "kind": "option",
+                                                "value": "Lager" }] }),
+        )
         .await;
     let mut moved = settings.clone();
     moved["url"] = json!("http://127.0.0.2:9/");
     let r = t
-        .call(&Who::Owner, Method::POST, "/alerting/contact-points/jira/lookup",
-              Some(json!({ "jira": moved, "contactPointId": cp })))
+        .call(
+            &Who::Owner,
+            Method::POST,
+            "/alerting/contact-points/jira/lookup",
+            Some(json!({ "jira": moved, "contactPointId": cp })),
+        )
         .await;
-    assert_eq!((r.status, r.body["error"]["reason"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some("alerts.jira.token_required")), "{}", r.body);
+    assert_eq!(
+        (r.status, r.body["error"]["reason"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("alerts.jira.token_required")),
+        "{}",
+        r.body
+    );
     let r = t
-        .call(&Who::Owner, Method::POST, "/alerting/contact-points/jira/lookup",
-              Some(json!({ "jira": settings, "contactPointId": cp })))
+        .call(
+            &Who::Owner,
+            Method::POST,
+            "/alerting/contact-points/jira/lookup",
+            Some(json!({ "jira": settings, "contactPointId": cp })),
+        )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     // Changing the address needs the token again.

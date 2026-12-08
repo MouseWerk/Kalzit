@@ -113,6 +113,39 @@ Boards, Sprints, Arbeitsprotokolle und die Angaben des eigenen Kontos. Die Abfra
 und keine eigene Methode. Meldungen nach Jira gehen über einen Kontaktpunkt in Alerting mit
 eigenem Zugang, nie über das Token dieser Quelle.
 
+## Alerts als Jira-Vorgänge
+
+Ein Kontaktpunkt der Art **Jira** (Alerting > Kontaktpunkte) legt einen Vorgang an, wenn ein
+Alert feuert. Er hat einen eigenen Zugang zum Schreiben: ein Konto, das im Zielprojekt Vorgänge
+anlegen, kommentieren und weiterschalten darf, sonst nichts. Auf Jira Cloud sind das die E-Mail
+des Kontos und ein API-Token, auf Data Center ein persönliches Zugriffstoken. Das Token wird
+verschlüsselt gespeichert und nie wieder angezeigt. **Aus Datenquelle** übernimmt von einer
+Jira-Quelle nur Adresse, Bereitstellung und CA-Zertifikat, nie ihr Token.
+
+1. Gib Adresse und Zugang ein, dann **Aus Jira laden**: Projekte, Vorgangstypen, Prioritäten und
+   Status. Ohne Verbindung bleiben gespeicherte Werte stehen und sind als Text änderbar.
+2. Wähl Projekt und Vorgangstyp, die Zusammenfassung (mit Platzhaltern wie `{group}`, `{count}`
+   und `{label.severity}`), eine freiwillige Einleitung und die Labels.
+3. Ordne bei Bedarf die Werte eines Labels (etwa `severity`) Jira-Prioritäten zu, die höchste
+   zuerst.
+4. Wähl, was beim Beheben passiert: Kommentar schreiben (Standard), Übergang in einen Status
+   ausführen und kommentieren, oder nichts.
+5. Verlangt der Vorgangstyp Felder, die Kalzit nicht füllt, leg für sie feste Werte fest.
+6. **Prüfen** liest Jira und schreibt nichts: Projekt, Vorgangstyp, die Rechte des Kontos, den
+   Status und die Pflichtfelder. **Testvorgang anlegen** legt einen echten Vorgang mit dem Label
+   `kalzit-test` an; Kalzit schließt ihn nicht.
+
+Ein Alert, ein Vorgang: Kalzit setzt ein Label `kalzit-<Fingerabdruck>` an den Vorgang und
+erkennt ihn daran wieder. Solange der Vorgang offen ist, kommen neue oder behobene Instanzen und
+Eskalationen als Kommentar dazu, eine Wiederholung ohne Änderung bringt nichts. Ist er
+geschlossen, legt das nächste Feuern einen neuen Vorgang an, der den alten nennt. Der Vorgang
+enthält, was auch Slack und Mail enthalten: Labels, reduzierte Werte und Bedingungen, nie
+Rohdaten.
+
+Der Verlauf zeigt den Vorgangsschlüssel mit einem Link nach Jira, aber nur Personen, die die
+Quelle der Regel lesen dürfen. Zustellungen folgen denselben Regeln wie bei den anderen
+Kontaktpunkten: Wiederholungen, Grenzen und der Ausgangs-Proxy.
+
 ## Wenn Jira nicht erreichbar ist
 
 Nur die Panels dieser Quelle zeigen einen ruhigen Hinweis; das Dashboard, andere Quellen und

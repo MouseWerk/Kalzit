@@ -316,12 +316,16 @@ impl Jira {
     /// A client for `settings` with `token`; refuses an address that is Kalzit itself or that the
     /// target rules refuse when it connects.
     pub async fn connect(state: &AppState, settings: &JiraSettings, token: &str) -> Result<Self, Failure> {
-        let site =
-            site_url(&settings.url).ok_or_else(|| Failure::new("failed", "jira.url_invalid", "the address is invalid"))?;
+        let site = site_url(&settings.url)
+            .ok_or_else(|| Failure::new("failed", "jira.url_invalid", "the address is invalid"))?;
         let deployment = Deployment::parse(&settings.deployment)
             .ok_or_else(|| Failure::new("failed", "jira.deployment_invalid", "the deployment is invalid"))?;
         if crate::routes::ai::is_kalzit_itself(state, &site) {
-            return Err(Failure::new("blocked", "alerts.webhook_url_kalzit", "the address points at this Kalzit server"));
+            return Err(Failure::new(
+                "blocked",
+                "alerts.webhook_url_kalzit",
+                "the address points at this Kalzit server",
+            ));
         }
         let policy = state.datasources.policy(state).await.map_err(|e| {
             tracing::warn!("jira delivery: the target rules cannot be read: {}", e.message);
@@ -339,7 +343,7 @@ impl Jira {
         )
         .map_err(|e| {
             let d = e.detail();
-            Failure::new("failed", &d.reason, d.message)
+            Failure::new("failed", d.reason, d.message)
         })?;
         let (auth, secrets) = match deployment {
             Deployment::Cloud => {
@@ -422,7 +426,7 @@ impl Jira {
                 HttpError::Connection(_) => "connection",
                 HttpError::TooLarge(_) | HttpError::Other(_) => "failed",
             };
-            Failure::new(result, &d.reason, self.scrub(&d.message))
+            Failure::new(result, d.reason, self.scrub(&d.message))
         })?;
         let status = response.status();
         let captcha = response
@@ -445,7 +449,7 @@ impl Jira {
         }
         let body = crate::http::read_limited(response, MAX_RESPONSE).await.map_err(|e| {
             let d = e.detail();
-            Failure::new("failed", &d.reason, self.scrub(&d.message))
+            Failure::new("failed", d.reason, self.scrub(&d.message))
         })?;
         if status.is_success() {
             if body.iter().all(u8::is_ascii_whitespace) {
@@ -461,7 +465,9 @@ impl Jira {
                 "jira.captcha",
                 "Jira asks this account to sign in in the browser first (CAPTCHA after failed sign-ins)".to_string(),
             ),
-            StatusCode::UNAUTHORIZED => ("jira.auth_failed", "Jira refuses the sign-in; check the email and token".into()),
+            StatusCode::UNAUTHORIZED => {
+                ("jira.auth_failed", "Jira refuses the sign-in; check the email and token".into())
+            }
             StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => {
                 ("jira.not_visible", format!("Jira does not show this to the account: {text}"))
             }
@@ -517,7 +523,8 @@ impl Jira {
 
     /// The newest issue of the project with the label.
     pub async fn find_by_label(&self, project: &str, label: &str) -> Result<Option<Issue>, Failure> {
-        let jql = format!("project = \"{}\" AND labels = \"{}\" ORDER BY created DESC", jql_text(project), jql_text(label));
+        let jql =
+            format!("project = \"{}\" AND labels = \"{}\" ORDER BY created DESC", jql_text(project), jql_text(label));
         let body = json!({ "jql": jql, "fields": ["status"], "maxResults": 1 });
         // Cloud's search with tokens; Data Center's classic search.
         let path: &[&str] = match self.deployment {
@@ -551,7 +558,8 @@ impl Jira {
         let v = self.call(Method::GET, &["issue", issue, "transitions"], &[], None).await?;
         let found = v["transitions"].as_array().into_iter().flatten().find(|t| {
             t["to"]["id"].as_str() == Some(status.id.as_str())
-                || (!status.name.is_empty() && t["to"]["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(&status.name)))
+                || (!status.name.is_empty()
+                    && t["to"]["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(&status.name)))
         });
         let Some(id) = found.and_then(|t| t["id"].as_str()) else { return Ok(false) };
         let body = json!({ "transition": { "id": id } });
@@ -873,8 +881,7 @@ pub fn unknown_placeholders(template: &str) -> Vec<String> {
         let after = &rest[open + 1..];
         let Some(close) = after.find('}') else { break };
         let name = &after[..close];
-        let known = PLACEHOLDERS.contains(&name)
-            || name.strip_prefix("label.").is_some_and(|l| super::rule::is_label_name(l));
+        let known = PLACEHOLDERS.contains(&name) || name.strip_prefix("label.").is_some_and(super::rule::is_label_name);
         if !known && !out.iter().any(|o| o == name) {
             out.push(name.to_string());
         }
@@ -1085,7 +1092,9 @@ pub async fn deliver(state: &AppState, out: &Outgoing) -> Attempt {
     };
     let now = state.clock.now_ms();
     match run(&jira, state, out, settings, &digest, step(&out.message, active), now, zone.as_deref()).await {
-        Ok(outcome) => Attempt { ok: true, result: "ok".into(), sent_to: Vec::new(), retry_after_secs: None, jira: outcome },
+        Ok(outcome) => {
+            Attempt { ok: true, result: "ok".into(), sent_to: Vec::new(), retry_after_secs: None, jira: outcome }
+        }
         Err(f) => f.attempt(),
     }
 }
@@ -1130,7 +1139,8 @@ async fn run(
         None => (jira.find_by_label(&settings.project, &label).await?, true),
     };
     let open = known.clone().filter(|i| i.open);
-    let remember = |issue: &Issue| (found || kept.is_none()).then(|| fingerprint.clone()).filter(|_| !issue.id.is_empty());
+    let remember =
+        |issue: &Issue| (found || kept.is_none()).then(|| fingerprint.clone()).filter(|_| !issue.id.is_empty());
     match step {
         Step::Resolve { whole } => {
             let Some(issue) = open else { return Ok(None) };
@@ -1423,13 +1433,10 @@ pub struct Lookup {
 
 /// Projects and priorities, and with a project its issue types, with an issue type too its
 /// statuses and required fields. Reads only.
-pub async fn lookup(
-    state: &AppState,
-    settings: &JiraSettings,
-    token: &str,
-) -> Result<Lookup, Problem> {
+pub async fn lookup(state: &AppState, settings: &JiraSettings, token: &str) -> Result<Lookup, Problem> {
     let jira = Jira::connect(state, settings, token).await?;
-    let mut out = Lookup { projects: jira.projects().await?, priorities: jira.priorities().await?, ..Lookup::default() };
+    let mut out =
+        Lookup { projects: jira.projects().await?, priorities: jira.priorities().await?, ..Lookup::default() };
     if !settings.project.is_empty() {
         out.issue_types = jira.issue_types(&settings.project).await?;
         if !settings.issue_type.is_empty() {

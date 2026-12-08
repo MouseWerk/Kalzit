@@ -169,12 +169,42 @@ fn rich_text_is_a_document_on_cloud_and_escaped_wiki_text_on_data_center() {
 fn a_new_issue_carries_summary_description_labels_priority_and_fixed_values() {
     let mut s = settings();
     s.fields = vec![
-        FixedField { id: "customfield_10010".into(), name: "Team".into(), kind: FieldKind::Option, value: "Lager".into() },
-        FixedField { id: "customfield_10011".into(), name: "System".into(), kind: FieldKind::Text, value: "Shop".into() },
-        FixedField { id: "customfield_10012".into(), name: "Zahl".into(), kind: FieldKind::Number, value: "2.5".into() },
-        FixedField { id: "components".into(), name: "Komponenten".into(), kind: FieldKind::Components, value: "API, Lager".into() },
-        FixedField { id: "labels".into(), name: "Labels".into(), kind: FieldKind::Labels, value: "extra, kalzit".into() },
-        FixedField { id: "customfield_10013".into(), name: "Notiz".into(), kind: FieldKind::Textarea, value: "Text".into() },
+        FixedField {
+            id: "customfield_10010".into(),
+            name: "Team".into(),
+            kind: FieldKind::Option,
+            value: "Lager".into(),
+        },
+        FixedField {
+            id: "customfield_10011".into(),
+            name: "System".into(),
+            kind: FieldKind::Text,
+            value: "Shop".into(),
+        },
+        FixedField {
+            id: "customfield_10012".into(),
+            name: "Zahl".into(),
+            kind: FieldKind::Number,
+            value: "2.5".into(),
+        },
+        FixedField {
+            id: "components".into(),
+            name: "Komponenten".into(),
+            kind: FieldKind::Components,
+            value: "API, Lager".into(),
+        },
+        FixedField {
+            id: "labels".into(),
+            name: "Labels".into(),
+            kind: FieldKind::Labels,
+            value: "extra, kalzit".into(),
+        },
+        FixedField {
+            id: "customfield_10013".into(),
+            name: "Notiz".into(),
+            kind: FieldKind::Textarea,
+            value: "Text".into(),
+        },
     ];
     let mut g = group();
     g.alerts[0].instance.labels.insert("severity".into(), "critical".into());
@@ -229,7 +259,12 @@ fn an_issue_lists_at_most_ten_instances() {
 #[test]
 fn required_fields_leave_out_what_kalzit_fills_and_name_the_kind() {
     let mut s = settings();
-    s.fields = vec![FixedField { id: "customfield_1".into(), name: "Team".into(), kind: FieldKind::Option, value: "Lager".into() }];
+    s.fields = vec![FixedField {
+        id: "customfield_1".into(),
+        name: "Team".into(),
+        kind: FieldKind::Option,
+        value: "Lager".into(),
+    }];
     let meta = vec![
         json!({ "fieldId": "summary", "name": "Summary", "required": true, "schema": { "type": "string" } }),
         json!({ "fieldId": "reporter", "name": "Reporter", "required": true, "schema": { "type": "user" } }),
@@ -286,5 +321,7 @@ fn settings_keep_their_defaults_and_refuse_unknown_fields() {
     .unwrap();
     assert_eq!(s.priority_label, "severity");
     assert_eq!(s.on_resolve, OnResolve::Comment);
-    assert!(serde_json::from_value::<JiraSettings>(json!({ "deployment": "cloud", "url": "x", "token": "t" })).is_err());
+    assert!(
+        serde_json::from_value::<JiraSettings>(json!({ "deployment": "cloud", "url": "x", "token": "t" })).is_err()
+    );
 }

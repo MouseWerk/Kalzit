@@ -18,8 +18,8 @@ use crate::alerting::contact_points::{
     SECRET_FIELD, Settings, URL_FIELD, host_of, shorten_address, url_end,
 };
 use crate::alerting::eval::{Event, State as AlertState};
-use crate::alerting::jira::{self, JiraSettings, OnResolve};
 use crate::alerting::group_message::Payload;
+use crate::alerting::jira::{self, JiraSettings, OnResolve};
 use crate::alerting::message::{self, Instance, Links, Message, Organization, RuleInfo};
 use crate::alerting::outbox::{self, Outgoing};
 use crate::alerting::rule::{Condition, FrameFunction, Op, Reduce, invalid};
@@ -315,7 +315,14 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
                     .with_field("kind")
                     .because("alerts.mail_not_configured"));
             }
-            Settings { recipients: check_recipients(&body.recipients)?, url: None, language, host: None, url_end: None, jira: None }
+            Settings {
+                recipients: check_recipients(&body.recipients)?,
+                url: None,
+                language,
+                host: None,
+                url_end: None,
+                jira: None,
+            }
         }
         "webhook" => {
             if !body.recipients.is_empty() {
@@ -434,15 +441,16 @@ async fn check_jira(state: &AppState, raw: &JiraSettings, full: bool) -> ApiResu
         return Err(invalid("jira.url", "url is the site's address without query", "alerts.jira.url_invalid"));
     };
     j.url = site.to_string();
-    j.email = match (j.deployment.as_str(), j.email.as_deref().map(str::trim).filter(|e| !e.is_empty())) {
-        ("cloud", Some(e)) => Some(crate::routes::normalize_email(e).map_err(|_| {
-            invalid("jira.email", "email is the Jira account's address", "alerts.jira.email_invalid")
-        })?),
-        ("cloud", None) => {
-            return Err(invalid("jira.email", "Jira Cloud needs the account's email", "alerts.jira.email_invalid"));
-        }
-        _ => None,
-    };
+    j.email =
+        match (j.deployment.as_str(), j.email.as_deref().map(str::trim).filter(|e| !e.is_empty())) {
+            ("cloud", Some(e)) => Some(crate::routes::normalize_email(e).map_err(|_| {
+                invalid("jira.email", "email is the Jira account's address", "alerts.jira.email_invalid")
+            })?),
+            ("cloud", None) => {
+                return Err(invalid("jira.email", "Jira Cloud needs the account's email", "alerts.jira.email_invalid"));
+            }
+            _ => None,
+        };
     j.ca_cert = j.ca_cert.map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
     if let Some(ca) = &j.ca_cert
         && (ca.len() > jira::MAX_CA_CERT_BYTES || !ca.contains("-----BEGIN CERTIFICATE-----"))
@@ -479,12 +487,8 @@ async fn check_jira(state: &AppState, raw: &JiraSettings, full: bool) -> ApiResu
     }
     for (name, text) in [("jira.summary", &j.summary), ("jira.intro", &j.intro)] {
         if let Some(unknown) = jira::unknown_placeholders(text).first() {
-            return Err(invalid(
-                name,
-                format!("{{{unknown}}} is no placeholder"),
-                "alerts.jira.placeholder_unknown",
-            )
-            .param("placeholder", format!("{{{unknown}}}")));
+            return Err(invalid(name, format!("{{{unknown}}} is no placeholder"), "alerts.jira.placeholder_unknown")
+                .param("placeholder", format!("{{{unknown}}}")));
         }
     }
     let mut labels: Vec<String> = Vec::new();
@@ -503,8 +507,9 @@ async fn check_jira(state: &AppState, raw: &JiraSettings, full: bool) -> ApiResu
         }
     }
     if labels.len() > jira::MAX_LABELS {
-        return Err(invalid("jira.labels", "at most 10 labels", "alerts.jira.too_many_labels")
-            .param("max", jira::MAX_LABELS));
+        return Err(
+            invalid("jira.labels", "at most 10 labels", "alerts.jira.too_many_labels").param("max", jira::MAX_LABELS)
+        );
     }
     j.labels = labels;
     j.priority_label = j.priority_label.trim().to_string();
@@ -547,8 +552,12 @@ async fn check_jira(state: &AppState, raw: &JiraSettings, full: bool) -> ApiResu
         let number_ok = f.kind != jira::FieldKind::Number || f.value.parse::<f64>().is_ok_and(f64::is_finite);
         let own = ["project", "issuetype", "summary", "description"].contains(&f.id.as_str());
         if !id_ok || !value_ok || !number_ok || own {
-            return Err(invalid("jira.fields", format!("{} needs a value of its kind", f.id), "alerts.jira.field_invalid")
-                .param("field", if f.name.is_empty() { f.id.clone() } else { f.name.clone() }));
+            return Err(invalid(
+                "jira.fields",
+                format!("{} needs a value of its kind", f.id),
+                "alerts.jira.field_invalid",
+            )
+            .param("field", if f.name.is_empty() { f.id.clone() } else { f.name.clone() }));
         }
     }
     Ok(j)
@@ -997,7 +1006,8 @@ pub async fn jira_lookup(
 ) -> ApiResult<Json<jira::Lookup>> {
     let (settings, token) = probe_access(&state, &ctx, &probe, false).await?;
     jira::lookup(&state, &settings, &token).await.map(Json).map_err(|p| {
-        let params = p.params.into_iter().map(|(k, v)| (k, v.as_str().map_or_else(|| v.to_string(), String::from))).collect();
+        let params =
+            p.params.into_iter().map(|(k, v)| (k, v.as_str().map_or_else(|| v.to_string(), String::from))).collect();
         ApiError::new(StatusCode::BAD_GATEWAY, "jira_unavailable", p.message).with_reason_string(p.reason, params)
     })
 }

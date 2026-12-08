@@ -803,7 +803,8 @@ A Slack contact point: `{ "kind": "slack", "host": "hooks.slack.com", "urlEnd": 
 false, … }` (no `url`, for anyone).
 
 - `kind` is `mail` (`recipients`, 1 to 20 addresses), `webhook` (`url`), `slack` or `teams`
-  (`url`: the channel's incoming webhook URL); `language` is `de` or `en`. The kind cannot change.
+  (`url`: the channel's incoming webhook URL) or `jira` (`jira` and `token`, below); `language`
+  is `de` or `en`. The kind cannot change.
 - `rules` counts the rules that notify it directly, `policies` the policies (and escalation
   steps) that use it.
 - `lastDelivery` is answered with `alerts:contacts` only (`null` otherwise): when a contact point
@@ -816,6 +817,12 @@ false, … }` (no `url`, for anyone).
   `url`. Without it (`alerts:read` only), `recipients` are shortened (`j…@mousewerk.test`), `url`
   and `previousSecretUntil` are left out, and `host` is all of the address.
 - A mail contact point needs a mail server (Administration > Mail).
+- **Jira**: `jira` holds the settings below and is answered with `alerts:contacts` only; every
+  view has `host` (the Jira site's host). The `token` (an API token with the account's `email` on
+  Jira Cloud, a personal access token on Data Center) is write-only: it is stored encrypted in
+  the secret store and never answered, logged or audited. A `PUT` without `token` keeps the stored
+  one while `url`, `deployment` and `email` stay the same; changing one of them needs the token
+  again (`alerts.jira.token_required`). The contact point never uses a Jira data source's token.
 - A webhook URL is `http://` or `https://` (`insecure: true` for `http://`), without credentials
   or fragment; it passes the same target check as data sources (private networks allowed, Kalzit
   itself and metadata addresses never). Redirects are not followed when sending.
@@ -833,8 +840,70 @@ false, … }` (no `url`, for anyone).
 | `DELETE /orgs/{orgId}/alerting/contact-points/{contactPointId}` | `alerts:contacts` | `204`; `409 alerts.contact_point_in_use` while rules notify it or policies use it (params `rules`, the count, and `policies`, the names of the policies, comma separated) |
 | `POST /orgs/{orgId}/alerting/contact-points/{contactPointId}/secret` | `alerts:contacts` | `200 { secret, previousSecretUntil }` |
 
-Body of `POST` and `PUT`: `{ name, kind, language?, recipients?, url?, version? }` (`version`
-for `PUT`; for `slack` and `teams` `url` is required by `POST` and optional for `PUT`).
+Body of `POST` and `PUT`: `{ name, kind, language?, recipients?, url?, jira?, token?, version? }`
+(`version` for `PUT`; for `slack` and `teams` `url` is required by `POST` and optional for `PUT`;
+`jira` and `token` only for `jira`, `token` required by `POST`).
+
+`JiraSettings` (camelCase; unknown fields are refused):
+
+```json
+{
+  "deployment": "cloud", "url": "https://mousewerk.atlassian.net", "email": "kalzit-bot@mousewerk.test",
+  "caCert": null, "project": "OPS", "issueType": "10004", "issueTypeName": "Incident",
+  "summary": "[Kalzit] {group}: {count} feuern", "intro": "", "labels": ["kalzit"],
+  "priorityLabel": "severity",
+  "priorities": [{ "value": "critical", "id": "1", "name": "Highest" }],
+  "onResolve": "comment", "resolveStatus": null,
+  "fields": [{ "id": "customfield_10020", "name": "Team", "kind": "option", "value": "Betrieb" }]
+}
+```
+
+- `deployment` is `cloud` or `datacenter`; `url` the site's address (`https://`, or `http://`
+  for a private Jira, without query or credentials), passing the same target check as webhooks;
+  `email` is required on Jira Cloud; `caCert` (PEM, Data Center) adds a certificate authority,
+  the certificate check itself has no switch.
+- `summary` (1 to 255 characters, cut at sending) and `intro` (at most 2,000) take the
+  placeholders `{state}`, `{group}`, `{rule}`, `{count}`, `{org}` and `{label.NAME}`; any other
+  is refused (`alerts.jira.placeholder_unknown`). Below `intro` the description always has Kalzit's
+  fixed part: state, group, per instance the rule, labels, reduced value and condition, links to
+  the rule and to silence; at most 10 instances, then "and N more". Never rows, documents or
+  nodes. Jira Cloud gets it as a formatted document (REST v3), Data Center as wiki text (REST v2).
+- `labels`: at most 10, without spaces; labels starting with `kalzit-` are Kalzit's own. Kalzit
+  adds `kalzit-<fingerprint>` (8 hex digits of the group or the direct rule) and finds the issue
+  again by it.
+- `priorities`: up to 10 values of the label `priorityLabel`, highest first; the highest value a
+  group carries picks the priority, no match leaves the project's default.
+- `onResolve`: `comment` (default), `transition` to `resolveStatus` (`{ id, name }`, required
+  then) and a comment, or `nothing`.
+- `fields`: fixed values for fields the issue type requires (at most 20; `kind` `text`,
+  `textarea`, `number`, `option`, `labels` or `components`).
+
+What a Jira contact point sends, per message of a group or a direct rule: a firing with no open
+issue creates one (with "Before: OPS-3401" when the last one is closed); while the issue is
+open, new or resolved instances and escalations add a comment, a repetition without change adds
+nothing; the resolve of the whole group comments, or transitions when set. When no transition
+leads to the status from the issue's current one, it stays a comment and the history entry
+notes `jira.transition_failed`. The mapping from fingerprint to issue is stored in Kalzit's
+database; when the issue was deleted or moved, Kalzit searches the label. A `429` waits for
+Jira's `Retry-After` (at most 60 seconds) before the next attempt. Every request uses the
+outbound proxy when one is configured, 10 seconds per call, answers up to 4 MiB, and follows no
+redirect.
+
+| Route | Permission | Answer |
+|---|---|---|
+| `POST /orgs/{orgId}/alerting/contact-points/jira/check` | `alerts:contacts` | `200 { ok, problems: [{ reason, message, params }], requiredFields, durationMs }`; reads Jira, writes nothing |
+| `POST /orgs/{orgId}/alerting/contact-points/jira/lookup` | `alerts:contacts` | `200 { projects, issueTypes, priorities, statuses, requiredFields }` (`{ id, name }` each); `502 jira_unavailable` with the reason when Jira cannot be read |
+
+Both take `{ jira, token?, contactPointId? }`: a typed token, or the stored one of
+`contactPointId` (same rules as `PUT`). The check runs at most 5 times per minute and
+organization (`429 rate_limited`). It finds the project, the issue type, the account's permissions
+(`CREATE_ISSUES`, `ADD_COMMENTS`, and `TRANSITION_ISSUES` for `transition`), the status and the
+required fields; its `problems` have the reasons `alerts.jira.project_missing`,
+`issue_type_missing`, `permission_missing` (`permission`), `status_missing` (`status`),
+`field_missing` and `field_unsupported` (`field`). `requiredFields` lists `{ id, name, kind,
+options, filled }`; `kind` is `null` for a field Kalzit cannot fill. Jira's own failures read
+`jira.auth_failed`, `jira.captcha`, `jira.not_visible`, `jira.redirect`, `jira.rate_limited`,
+`jira.rejected`, `jira.http_error` (`status`) and `jira.not_jira`.
 
 ### Test send
 
@@ -849,7 +918,9 @@ when the attempt ended, within 10 seconds for a webhook:
 { "ok": false, "result": "429", "durationMs": 182, "retryAfterSecs": 12 }
 ```
 
-`retryAfterSecs` is the receiver's `Retry-After` of a `429` (Slack and Teams), else `null`.
+`retryAfterSecs` is the receiver's `Retry-After` of a `429` (Slack, Teams and Jira), else
+`null`. A Jira test creates one real issue with the label `kalzit-test` and example content and
+answers its `issueKey` and `issueUrl`; Kalzit does not close it. The UI asks before it sends.
 
 `result` is `ok`, the status of the receiver's answer (`503`; a redirect is not followed and
 answers its status, `302`), or why there was none: `timeout`, `blocked` (the target check refused
@@ -903,9 +974,14 @@ recipients shortened, the URL as its host).
   "labels": { "instance": "lager-api-2" }, "kind": "transition", "fromState": "ok",
   "toState": "pending", "pendingTarget": "firing", "value": 1.62, "error": null, "silenceId": null,
   "reason": null, "contactPointId": null, "event": null, "attempt": null, "result": null,
-  "policyId": null, "groupId": null, "stage": null, "at": 0
+  "policyId": null, "groupId": null, "stage": null, "issueKey": null, "issueUrl": null,
+  "note": null, "at": 0
 }
 ```
+
+A Jira delivery has `issueKey` and `issueUrl` (`OPS-3402`, the issue's address) and, when a
+transition was not possible, `note: "jira.transition_failed"`. They are `null` in entries with
+`dataHidden`: the issue key is shown only to those who may read or query the rule's source.
 
 A delivery of a group's message has `policyId`, `groupId` and `stage` (`0`, the repetition's
 number, `e1` to `e3`); its `event` can also be `escalation`. Deliveries of direct rules and

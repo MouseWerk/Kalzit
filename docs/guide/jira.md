@@ -107,6 +107,37 @@ boards, sprints, worklogs and the account's own details. The query form has no p
 Alerts to Jira go through a contact point in Alerting with an access of its own, never through
 this source's token.
 
+## Alerts as Jira issues
+
+A contact point of the kind **Jira** (Alerting > Contact points) opens an issue when an alert
+fires. It has its own access to write: an account that may create, comment on and transition
+issues in the target project, nothing else. On Jira Cloud that is the account's email and an API
+token, on Data Center a personal access token. The token is stored encrypted and never shown
+again. **From data source** takes only the address, the deployment and the CA certificate of a
+Jira source, never its token.
+
+1. Enter the address and the access, then **Load from Jira**: projects, issue types, priorities
+   and statuses. Without a connection the stored values stay and can be changed as text.
+2. Choose the project and the issue type, the summary (with placeholders such as `{group}`,
+   `{count}` and `{label.severity}`), an optional introduction and the labels.
+3. Optionally map the values of a label (such as `severity`) to Jira priorities, highest first.
+4. Choose what a resolve does: write a comment (default), transition the issue to a status and
+   comment, or nothing.
+5. If the issue type requires fields Kalzit does not fill, set fixed values for them.
+6. **Check** reads Jira and writes nothing: project, issue type, the account's permissions, the
+   status and the required fields. **Create test issue** opens one real issue with the label
+   `kalzit-test`; Kalzit does not close it.
+
+One alert, one issue: Kalzit puts a label `kalzit-<fingerprint>` on the issue and finds it again
+by it. While the issue is open, new or resolved instances and escalations add a comment, a
+repetition without change adds nothing. Once it is closed, the next firing opens a new issue that
+names the old one. The issue holds what Slack and mail hold too: labels, reduced values and
+conditions, never raw data.
+
+The history shows the issue key with a link into Jira, to people who may read the rule's source
+only. Deliveries follow the same rules as the other contact points: retries, limits and the
+outbound proxy.
+
 ## When Jira is not reachable
 
 Only the panels of this source show a calm note; the dashboard, other sources and Alerting keep
