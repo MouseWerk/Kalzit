@@ -5,6 +5,7 @@ import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
 import { showErrorToast, showToast } from "../../lib/toasts";
 import { wallOf } from "../../lib/zonedTime";
+import { annotationEnd, annotationWhen } from "../../panels/annotations";
 import type { DashboardMark } from "./annotations";
 import {
   ANNOTATIONS_KEY,
@@ -168,10 +169,8 @@ export function AnnotationDialog(props: Props) {
         <dl className="ann-details">
           <dt>{t("annotations.time")}</dt>
           <dd>
-            {mark.allDay === true
-              ? `${new Date(mark.time).toLocaleDateString(language)}, ${t("annotations.allDay")}`
-              : new Date(mark.time).toLocaleString(language)}
-            {mark.timeEnd === null ? "" : ` – ${new Date(mark.timeEnd).toLocaleString(language)}`}
+            {annotationWhen(mark, language, t("annotations.allDay"))}
+            {mark.timeEnd === null ? "" : ` – ${annotationEnd(mark, language)}`}
           </dd>
           <dt>{t("annotations.text")}</dt>
           <dd className="ann-details__text">{mark.text}</dd>

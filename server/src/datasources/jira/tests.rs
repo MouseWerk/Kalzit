@@ -549,6 +549,63 @@ async fn the_test_fails_at_the_right_field() {
     assert_eq!(h.detail.reason, "jira.captcha");
 }
 
+/// A site that names `cloud_id` at `/_edge/tenant_info` and answers every other path with the
+/// path itself, so a test sees where the client sent its request.
+#[expect(clippy::disallowed_methods, reason = "a fake Jira site and gateway, not an API route")]
+async fn serve_gateway(cloud_id: &'static str) -> (String, Arc<Mutex<Vec<String>>>) {
+    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+    let log = Arc::clone(&seen);
+    let app = Router::new()
+        .route(
+            "/_edge/tenant_info",
+            axum::routing::get(move || async move { axum::Json(json!({ "cloudId": cloud_id })) }),
+        )
+        .fallback(move |uri: Uri| {
+            let log = Arc::clone(&log);
+            async move {
+                log.lock().unwrap().push(uri.path().to_string());
+                json_response(StatusCode::OK, json!({ "accountId": "a1", "displayName": "Kalzit" }))
+            }
+        });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://localhost:{}", listener.local_addr().unwrap().port());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (url, seen)
+}
+
+async fn scoped_client(url: &str) -> api::Client {
+    let conn = cloud(url, TOKEN, json!({ "scopedToken": true })).await;
+    let target = api::Target { url, deployment: Deployment::Cloud, email: Some(EMAIL), scoped: true, ca_cert: None };
+    api::Client::new(&conn, target).unwrap().with_gateway(reqwest::Url::parse(&format!("{url}/ex/jira/")).unwrap())
+}
+
+#[tokio::test]
+async fn a_scoped_token_goes_through_the_gateway_with_the_sites_cloud_id() {
+    let (url, seen) = serve_gateway("4a1c-77e2").await;
+    let api = scoped_client(&url).await;
+    let budget = ResponseBudget::new(1 << 20);
+    let mut run = api::Run::new(&budget, Duration::from_secs(10));
+    let me = api.get(&api::Endpoint::Myself, None, api::MAX_SMALL_RESPONSE, &mut run).await.unwrap();
+    assert_eq!(me["accountId"], "a1");
+    // The cloud ID is read once; later requests reuse it.
+    api.get(&api::Endpoint::Projects, None, api::MAX_SMALL_RESPONSE, &mut run).await.unwrap();
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert_eq!(seen[0], "/ex/jira/4a1c-77e2/rest/api/3/myself");
+    assert!(seen[1].starts_with("/ex/jira/4a1c-77e2/rest/api/3/"), "{seen:?}");
+}
+
+#[tokio::test]
+async fn a_cloud_id_that_could_leave_the_gateway_path_is_refused() {
+    let (url, seen) = serve_gateway("../../evil").await;
+    let api = scoped_client(&url).await;
+    let budget = ResponseBudget::new(1 << 20);
+    let mut run = api::Run::new(&budget, Duration::from_secs(10));
+    let e = api.get(&api::Endpoint::Myself, None, api::MAX_SMALL_RESPONSE, &mut run).await.unwrap_err();
+    assert_eq!((e.detail().reason, e.detail().params["field"].as_str()), ("jira.cloud_id_unknown", "url"));
+    assert!(seen.lock().unwrap().is_empty(), "nothing is sent past the refused cloud ID");
+}
+
 #[tokio::test]
 async fn jira_slowing_down_is_waited_out() {
     let fake = Fake::new(Flavor::Cloud, 3);

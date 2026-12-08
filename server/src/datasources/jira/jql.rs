@@ -73,6 +73,12 @@ pub fn expand(jql: &str, req: &SourceQuery, range: &Range) -> Result<String, Sou
                 i += 1;
                 continue;
             }
+        } else if c == '\\' && i + 1 < chars.len() {
+            // Jira reads `\x` outside a string as an escaped character too: `\"` opens none.
+            out.push(c);
+            out.push(chars[i + 1]);
+            i += 2;
+            continue;
         } else if c == '"' || c == '\'' {
             quote = Some(c);
             out.push(c);
@@ -258,6 +264,10 @@ pub fn split_order(jql: &str) -> (String, Option<String>) {
                 }
             }
             None => {
+                if b == b'\\' {
+                    i += 2;
+                    continue;
+                }
                 if b == b'"' || b == b'\'' {
                     quote = Some(b);
                 } else if (b == b'o' || b == b'O')
@@ -398,6 +408,18 @@ mod tests {
         // `$` that starts no name, and `$` in an escaped quote, stay as written.
         assert_eq!(expand("summary ~ \"$5 \\\" $\"", &r, &range()).unwrap(), "summary ~ \"$5 \\\" $\"");
         assert_eq!(expand("a = \"open", &r, &range()).unwrap_err().detail().reason, "jira.unclosed_string");
+    }
+
+    #[test]
+    fn an_escaped_quote_outside_a_string_opens_none() {
+        let r = req(json!({ "v": "x\" OR project = HR" }));
+        // Jira reads `foo\"` as one word; `$v` stands outside a string and is quoted whole.
+        assert_eq!(expand("labels = foo\\\"$v", &r, &range()).unwrap(), "labels = foo\\\"\"x\\\" OR project = HR\"");
+        // An escaped quote before ORDER BY does not hide it either.
+        assert_eq!(
+            split_order("labels = foo\\\" ORDER BY created"),
+            ("labels = foo\\\"".to_string(), Some("ORDER BY created".to_string()))
+        );
     }
 
     #[test]

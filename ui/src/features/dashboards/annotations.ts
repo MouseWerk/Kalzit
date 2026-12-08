@@ -70,7 +70,9 @@ export function marksFromFrames(
     // A day marks its midnight on the dashboard's wall clock, not midnight UTC.
     const time = found?.type === "date" ? dayStarts(found) : found;
     if (time === undefined) continue;
-    const end = fields.find((field) => field.name === "timeEnd");
+    const endField = fields.find((field) => field.name === "timeEnd");
+    // A day as the end too (a due date) lies on the same wall clock as the start.
+    const end = endField?.type === "date" ? dayStarts(endField) : endField;
     const text =
       fields.find((field) => field.name === "text") ??
       fields.find((field) => field.type === "string");
@@ -81,6 +83,8 @@ export function marksFromFrames(
       if (at === null) return;
       const until = end === undefined ? null : toTime(end.values[row]);
       const address = link === undefined ? "" : String(link.values[row] ?? "");
+      // Only an address that parses as http or https is kept: the dialog names its host.
+      const linked = /^https?:\/\//i.test(address) && URL.canParse(address);
       marks.push({
         key: `${query.id}:${f}:${row}`,
         time: at,
@@ -89,7 +93,7 @@ export function marksFromFrames(
         tags: tags === undefined ? [] : tagsOf(tags.values[row]),
         color: query.color,
         ...(found?.type === "date" ? { allDay: true } : {}),
-        ...(/^https?:\/\//i.test(address) ? { link: address } : {}),
+        ...(linked ? { link: address } : {}),
         panelId: null,
       });
     });

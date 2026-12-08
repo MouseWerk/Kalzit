@@ -65,8 +65,8 @@ project = SHOP AND issuetype = Bug AND $__timeFilter(created) ORDER BY created D
   as properties; links are directed edges named as Jira names them (`blocks`), parents and
   subtasks edges of their own (`parent of`). Linked issues the JQL does not match show what Jira
   tells in the link (key, summary, status, priority, type) at no further request; their property
-  `outside` is `true`, so a style rule can draw them dashed. Each kind of edge, and the neighbours,
-  can be turned off. At most 500 issues from the JQL and 2,000 nodes. The graph gets everything
+  `outside` is `true`, and they are drawn with a dashed border unless a style rule sets one. Each
+  kind of edge, and the neighbours, can be turned off. At most 500 issues from the JQL and 2,000 nodes. The graph gets everything
   the canvas can do: layouts, style rules, algorithms and paths, filters.
 
 **Time range and variables.** `$__timeFilter(created)` puts in the time range for a date field,
