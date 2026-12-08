@@ -82,6 +82,7 @@ describe("the handbook's content", () => {
       arangodb: true,
       gremlin: true,
       couchbase: true,
+      jira: true,
       warehouses: true,
       sharing: true,
       reports: true,

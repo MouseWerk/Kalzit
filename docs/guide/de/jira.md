@@ -1,0 +1,93 @@
+[English](../jira.md) | Deutsch
+
+# Jira
+
+Kalzit liest Vorgänge aus Jira Cloud und aus Jira Data Center oder Server mit JQL, der
+Abfragesprache von Jira. Jede Abfrage hat ein **Ergebnis**, und jedes Ergebnis hat eine feste
+Form: **Vorgänge**, **Zeitreihe**, **Sprints** und **Arbeitsprotokolle** sind Tabellen
+(`frame`). Die Quelle liest nur; Kalzit legt über sie in Jira nie etwas an und ändert nichts.
+
+## Verbinden
+
+Leg unter **Datenquellen** > **Datenquelle hinzufügen** eine Quelle der Art **Jira** an (Gruppe
+**Vorgänge und Betrieb**).
+
+| Einstellung | Bedeutung |
+|---|---|
+| Wo läuft euer Jira? | **Jira Cloud** (Adressen auf `.atlassian.net`) oder **Data Center / Server** |
+| Adresse | Die Adresse, unter der du Jira öffnest, nur `https`, mit Kontextpfad, falls es einen hat (`https://intern.example/jira`) |
+| E-Mail des Jira-Kontos, API-Token | Cloud: die E-Mail des Kontos und ein API-Token aus deinem Atlassian-Konto (**Sicherheit** > **API-Token**); das Passwort funktioniert nicht |
+| API-Token mit Bereichen | Cloud: an für ein Token mit Bereichen. Es braucht `read:jira-work` und `read:jira-user`, für Sprints dazu `read:board-scope:jira-software` und `read:sprint:jira-software`. Solche Token gehen nur über die API-Adresse von Atlassian; Kalzit schickt seine Anfragen dann an `api.atlassian.com` mit der Cloud-Id eurer Seite |
+| Persönliches Zugriffstoken | Data Center: in Jira unter **Profil** > **Persönliche Zugriffstoken** (Jira 8.14 und neuer) |
+| CA-Zertifikat | Data Center mit interner Zertifizierungsstelle: ihr Zertifikat als PEM |
+| Vorgänge je Abfrage | Standard 1.000; eine Abfrage kann bis 10.000 anheben |
+| Personen in Arbeitsprotokollen ausblenden | Arbeitsprotokolle zeigen dann Zeiten je Vorgang und Tag, ohne Namen |
+
+Token werden verschlüsselt gespeichert und nie wieder angezeigt. Einen Schalter, der die Prüfung
+des Zertifikats abschaltet, gibt es nicht, auch nicht unter Erweitert und nicht in
+Provisioning-Dateien: Ein fehlendes oder falsches CA-Zertifikat ist ein Fehler an seinem Feld.
+
+**Verbindung testen** liest die Angaben des Servers, das Konto und seine Projekte. Der Test nennt
+Bereitstellung und Version, das Konto und wie viele Projekte es sieht, und warnt, wenn das Konto
+auch schreiben darf (ein Konto nur mit Leserechten ist besser), wenn Jira Software (Boards und
+Sprints) fehlt und wenn ein Data Center älter ist als die Versionen, mit denen Kalzit getestet ist
+(10.3 LTS und neuer). Findet der Test die andere Bereitstellung als gewählt, sagt er es am Feld.
+
+**Wer was sieht.** Wer die Quelle abfragen darf, sieht, was ihr Jira-Konto sieht. Kalzit prüft
+seine eigenen Rechte an der Quelle; Jiras Rechte je Person kennt es nicht. Gib dem Konto nur die
+Projekte, die in Kalzit sichtbar sein sollen. Betrachter führen nur die gespeicherten Abfragen von
+Dashboards aus; eigene JQL braucht das Recht, Datenquellen abzufragen.
+
+## Abfragen
+
+Wähl das Ergebnis und schreib dann JQL:
+
+```
+project = SHOP AND issuetype = Bug AND $__timeFilter(created) ORDER BY created DESC
+```
+
+- **Vorgänge**: eine Zeile je Vorgang. Vorn steht der Schlüssel; **Felder** wählt die Spalten
+  (Standard: Zusammenfassung, Status, Priorität, Zugewiesen und Erstellt; eigene Felder auch).
+  Zeiten sind Zeiten, Zahlen Zahlen, Listenfelder wie Labels Listen in der Zelle, Personen stehen
+  mit Namen da. **Höchstens** begrenzt die Vorgänge; leer gilt die Grenze der Quelle.
+- **Zeitreihe**: erstellt, erledigt und offener Bestand je Stunde, Tag oder Woche. Jira kennt keine
+  Zeitreihen; Kalzit holt deshalb nur die beiden Zeitfelder der Treffer und zählt auf dem Server,
+  in der Zeitzone des Jira-Kontos. Trifft die JQL mehr als 10.000 Vorgänge, bricht die Abfrage mit
+  einem Satz ab, statt eine halbe Kurve zu zeichnen.
+- **Sprints**: eine Zeile je Sprint eines Boards (neueste zuerst) mit Zustand, Daten und der Zahl
+  der Vorgänge und der erledigten. Eine JQL zählt nur ihre Treffer. Braucht Jira Software.
+- **Arbeitsprotokolle**: eine Zeile je Eintrag, der im Zeitraum beginnt: Vorgang, Person, Beginn,
+  Dauer in Sekunden und Kommentar.
+
+**Zeitraum und Variablen.** `$__timeFilter(created)` setzt den Zeitraum für ein Datumsfeld ein,
+`$__from` und `$__to` seine Grenzen, als JQL-Daten in der Zeitzone des Jira-Kontos. Variablen
+werden immer als maskierter JQL-Text eingesetzt, nie roh: `labels in ($team)` wird für eine
+Variable mit zwei Werten zu `labels in ("web", "shop")`. In Anführungszeichen nimmt eine Variable
+einen Wert. `currentUser()` ist immer das Jira-Konto der Quelle, nie die Person vor dem
+Bildschirm.
+
+**Grenzen.** Kalzit liest in Seiten zu 100 Vorgängen. Bremst Jira, wartet Kalzit so lange, wie
+Jira es vorgibt, und sagt es unter dem Ergebnis. Wird ein Ergebnis an der Grenze gekürzt, steht
+darüber ein Hinweis, wie viele Vorgänge es etwa sind.
+
+**Anfrage zeigen** im Inspektor zeigt die Anfragen, die Kalzit an Jira geschickt hat, mit
+eingesetztem Zeitraum und eingesetzten Variablen; das Token steht nie dort, nicht in Fehlern und
+nicht im Audit-Log.
+
+## Nur lesend
+
+Die Quelle ruft nur eine feste Liste lesender Endpunkte auf: Suche, Felder, Projekte, Boards,
+Sprints, Arbeitsprotokolle und die Angaben des eigenen Kontos. Die Abfrage hat keinen eigenen Pfad
+und keine eigene Methode. Meldungen nach Jira gehen über einen Kontaktpunkt in Alerting mit
+eigenem Zugang, nie über das Token dieser Quelle.
+
+## Wenn Jira nicht erreichbar ist
+
+Nur die Panels dieser Quelle zeigen einen ruhigen Hinweis; das Dashboard, andere Quellen und
+Alerting laufen weiter. Alert-Regeln auf einer Jira-Quelle gehen in den Zustand **Fehler**, wie
+bei jeder Quelle. Kalzit lädt nichts von Atlassian nach: keine Schriften, Bilder oder Skripte.
+
+## Versionen
+
+Jira Cloud sowie Jira Data Center 10.3 LTS, 11.3 LTS und neuer. Ältere Versionen werden nicht
+abgelehnt; der Test sagt, dass Kalzit mit ihnen nicht getestet ist.

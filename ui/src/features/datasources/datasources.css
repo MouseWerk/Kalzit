@@ -777,6 +777,10 @@
     color: var(--brand-neo4j);
   }
 
+  .kind-logo[data-logo="jira"] {
+    color: var(--brand-jira);
+  }
+
   /* High contrast: every mark in the text color on the usual tile, as one-color shapes. */
   :root[data-theme="contrast"] .kind-mark {
     background: var(--bg-surface);

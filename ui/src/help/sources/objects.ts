@@ -85,6 +85,9 @@ export function schemaObjects(schema: SourceSchema | undefined): SchemaObject[] 
     }
     case "fields":
       return [];
+    case "jira":
+      // Jira has no objects to pick from: JQL searches all issues the account sees.
+      return [];
     case "keys":
       // A key's type stands in for its fields: the guide picks the command by it.
       return schema.keys.map((key) => ({

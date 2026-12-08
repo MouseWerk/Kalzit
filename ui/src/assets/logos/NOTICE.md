@@ -30,6 +30,12 @@ in the text color in the high-contrast theme.
 | `opensearch.svg`    | Elasticsearch / OpenSearch (prepared) | `#005EB8`   | https://opensearch.org/trademark-brand-policy.html                            | https://opensearch.org/trademark-brand-policy.html                                      |
 | `neo4j.svg`         | Neo4j (prepared)                      | `#4581C3`   | https://neo4j.com/brand/#logo                                                 | https://neo4j.com/brand/                                                                |
 
+`jira.svg` (Jira, brand color `#0052CC`) is copied unchanged from Simple Icons **16.39.0**
+(the same CC0 collection); Simple Icons names https://atlassian.design/resources/logo-library as
+its source and https://atlassian.design/foundations/logos/ as the owner's guidelines. Atlassian
+and Jira are trademarks of Atlassian; Kalzit shows the mark only next to the name of the Jira data
+source.
+
 "Prepared" kinds arrive with later changes; their logos are mapped in
 `ui/src/features/datasources/kindMarks.tsx` already.
 

@@ -1037,3 +1037,26 @@ One row per flight of each route's schedule array.
 **Time range and variables:** `$name` takes the dashboard variable `name` as a named parameter;
 `$__timeFrom` and `$__timeTo` are the time range in Unix milliseconds (`STR_TO_MILLIS()` reads a
 date text).
+
+## Jira
+
+A Jira source is asked with JQL, Jira's own query language: conditions joined with `AND` and
+`OR`, and an optional `ORDER BY`. Above the JQL you choose the result: issues as a table, a time
+series, sprints or worklogs. See [Jira](jira.md) for the connection and the read-only rules.
+
+```
+project = SHOP AND resolution is EMPTY ORDER BY created DESC
+```
+
+The issues of the project `SHOP` that are not done, newest first.
+
+```
+project = SHOP AND issuetype = Bug AND $__timeFilter(created)
+```
+
+The bugs created in the time range; as **Time series** the same JQL counts created and resolved
+bugs per day.
+
+**Time range and variables:** `$__timeFilter(field)` keeps the issues whose date field lies in the
+time range; `$__from` and `$__to` are its ends. `$name` takes the dashboard variable `name` as
+quoted JQL text, a list as several values for `in (…)`.

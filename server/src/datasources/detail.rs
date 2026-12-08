@@ -108,6 +108,7 @@ mod tests {
         "arangodb",
         "gremlin",
         "couchbase",
+        "jira",
         "mongodb",
         "documents",
         "distribution",

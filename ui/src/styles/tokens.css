@@ -256,6 +256,7 @@
     --brand-elasticsearch: #005571;
     --brand-opensearch: #005eb8;
     --brand-neo4j: #4581c3;
+    --brand-jira: #0052cc;
     --control-height: 2rem;
     /*
      * The least pointer target (WCAG 2.2, 2.5.8). A drawing that stays smaller (the switch, a

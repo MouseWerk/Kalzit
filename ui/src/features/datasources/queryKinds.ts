@@ -53,6 +53,7 @@ export type EditorFamily =
   | "http"
   | "graphite"
   | "redis"
+  | "jira"
   | "plugin";
 
 export interface SqlQuery {
@@ -159,7 +160,83 @@ export function familyOf(kind: string): EditorFamily | undefined {
   if (kind === "redis") {
     return "redis";
   }
+  if (kind === "jira") {
+    return "jira";
+  }
   return kind === "prometheus" ? "promql" : undefined;
+}
+
+/** Jira's result kinds: each has one shape (issues, time series, sprints, worklogs: frame). */
+export const JIRA_RESULTS = ["issues", "timeseries", "sprints", "worklogs"] as const;
+export type JiraResult = (typeof JIRA_RESULTS)[number];
+export const JIRA_SERIES = ["created", "resolved", "open"] as const;
+export type JiraSeries = (typeof JIRA_SERIES)[number];
+export const JIRA_INTERVALS = ["hour", "day", "week"] as const;
+export type JiraInterval = (typeof JIRA_INTERVALS)[number];
+export const JIRA_SPRINT_STATES = ["all", "active", "closed", "future"] as const;
+export type JiraSprintState = (typeof JIRA_SPRINT_STATES)[number];
+/** The server's highest issue limit for one query. */
+export const JIRA_MAX_ISSUES = 10_000;
+
+/**
+ * Jira (docs/api/datasources.md, "Jira"): one result kind, JQL, and the options of that kind.
+ * Fields are ids (`summary`, `customfield_10016`); empty means Kalzit's default columns.
+ */
+export interface JiraQuery {
+  result: JiraResult;
+  jql: string;
+  fields?: string[];
+  limit?: number;
+  series?: JiraSeries[];
+  interval?: JiraInterval;
+  board?: number;
+  sprintState?: JiraSprintState;
+}
+
+function oneOf<T extends string>(list: readonly T[], value: unknown): T | undefined {
+  return typeof value === "string" && (list as readonly string[]).includes(value)
+    ? (value as T)
+    : undefined;
+}
+
+export function parseJiraQuery(query: unknown): JiraQuery {
+  const value = isRecord(query) ? query : {};
+  const parsed: JiraQuery = {
+    result: oneOf(JIRA_RESULTS, value.result) ?? "issues",
+    jql: typeof value.jql === "string" ? value.jql : "",
+  };
+  if (Array.isArray(value.fields)) {
+    const fields = value.fields.filter((f): f is string => typeof f === "string");
+    if (fields.length > 0) {
+      parsed.fields = fields;
+    }
+  }
+  if (
+    typeof value.limit === "number" &&
+    Number.isInteger(value.limit) &&
+    value.limit >= 1 &&
+    value.limit <= JIRA_MAX_ISSUES
+  ) {
+    parsed.limit = value.limit;
+  }
+  if (Array.isArray(value.series)) {
+    const series = value.series.flatMap((s) => oneOf(JIRA_SERIES, s) ?? []);
+    if (series.length > 0) {
+      parsed.series = series;
+    }
+  }
+  const interval = oneOf(JIRA_INTERVALS, value.interval);
+  if (interval !== undefined) {
+    parsed.interval = interval;
+  }
+  if (typeof value.board === "number" && Number.isInteger(value.board) && value.board > 0) {
+    parsed.board = value.board;
+  }
+  const state = oneOf(JIRA_SPRINT_STATES, value.sprintState);
+  if (state !== undefined) {
+    parsed.sprintState = state;
+  }
+  return parsed;
 }
 
 export function parseSqlQuery(query: unknown): SqlQuery {
@@ -287,6 +364,8 @@ export function emptyQuery(kind: string): unknown {
       return { lucene: "" };
     case "trace":
       return { service: "" };
+    case "jira":
+      return { result: "issues", jql: "" };
     case "file":
     case "http":
     case "plugin":
@@ -332,6 +411,9 @@ export function queryText(query: unknown): string {
     }
     if (typeof query.command === "string") {
       return query.command;
+    }
+    if (typeof query.jql === "string") {
+      return query.jql;
     }
     for (const language of Object.values(TEXT_LANGUAGE_KINDS)) {
       const text = query[language];
@@ -389,6 +471,7 @@ const TEXT_KEYS = [
   "installed",
   "target",
   "command",
+  "jql",
   "aql",
   "gremlin",
   "sqlpp",
@@ -433,6 +516,11 @@ export function hasQuery(query: unknown, kind?: string): boolean {
   }
   if (family === "http") {
     return isHttpQuery(query);
+  }
+  if (family === "jira") {
+    // Sprints need their board; the other kinds need JQL, so nothing reads every issue unasked.
+    const jira = parseJiraQuery(query);
+    return jira.result === "sprints" ? jira.board !== undefined : jira.jql.trim() !== "";
   }
   if (family === "trace") {
     // A text form needs its text; a search without a query language needs one field.

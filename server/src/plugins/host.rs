@@ -134,6 +134,7 @@ fn settings_form(m: &Manifest) -> &'static [SettingField] {
                 target: s.target,
                 options: Box::leak(options.into_boxed_slice()),
                 default,
+                show_when: None,
             }
         })
         .collect();

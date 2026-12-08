@@ -63,6 +63,8 @@ export interface SettingSpec {
   options?: string[];
   /** What the server uses when the field is left out; the form starts with it. */
   default?: unknown;
+  /** Shown only while `field` holds `value` (Jira's sign-in fields per deployment). */
+  showWhen?: { field: string; value: string };
   /** A plugin field's label and help from its manifest, by language (`en`, maybe `de`). */
   labels?: Record<string, string>;
   help?: Record<string, string>;
@@ -388,7 +390,15 @@ export interface LabelsSchema {
   values: Record<string, string[]>;
 }
 
+/** Jira: its fields (id, name as Jira names it, type) and the boards the account sees. */
+export interface JiraSchema {
+  kind: "jira";
+  fields: { id: string; name: string; type: string; items?: string; custom: boolean }[];
+  boards: { id: number; name: string; type: string }[];
+}
+
 export type SourceSchema =
+  | JiraSchema
   | SqlSchema
   | PromSchema
   | LabelsSchema
@@ -921,6 +931,9 @@ export async function fetchSchema(
   if (isRecord(value) && value.kind === "fields" && Array.isArray(value.fields)) {
     return { kind: "fields", fields: value.fields.flatMap(parseFieldSchema) };
   }
+  if (isRecord(value) && value.kind === "jira") {
+    return parseJiraSchema(value);
+  }
   if (isRecord(value) && value.kind === "keys" && Array.isArray(value.keys)) {
     return {
       kind: "keys",
@@ -1117,4 +1130,30 @@ export function schemaQuery(orgId: string, id: string) {
     staleTime: 5 * 60_000,
     ...BUSY_RETRY,
   });
+}
+
+/** Jira's schema: fields and boards, each kept only when its id and name are there. */
+export function parseJiraSchema(value: Record<string, unknown>): JiraSchema {
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter(isRecord) : []);
+  return {
+    kind: "jira",
+    fields: list(value.fields).flatMap((f) =>
+      typeof f.id === "string" && typeof f.name === "string"
+        ? [
+            {
+              id: f.id,
+              name: f.name,
+              type: typeof f.type === "string" ? f.type : "",
+              ...(typeof f.items === "string" ? { items: f.items } : {}),
+              custom: f.custom === true,
+            },
+          ]
+        : [],
+    ),
+    boards: list(value.boards).flatMap((b) =>
+      typeof b.id === "number" && typeof b.name === "string"
+        ? [{ id: b.id, name: b.name, type: typeof b.type === "string" ? b.type : "" }]
+        : [],
+    ),
+  };
 }
