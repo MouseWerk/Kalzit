@@ -5,6 +5,7 @@
 // holds the areas that load with their pages too (deferred.ts), so every rule covers them.
 import { de as deStart } from "./de";
 import deApps from "./de/apps.json";
+import deDependencies from "./de/dependencies.json";
 import deGraphCanvas from "./de/graphCanvas.json";
 import deGraphPatterns from "./de/graphPatterns.json";
 import deGraphSteps from "./de/graphSteps.json";
@@ -21,6 +22,7 @@ import deSharing from "./de/sharing.json";
 import deTraces from "./de/traces.json";
 import { en as enStart } from "./en";
 import enApps from "./en/apps.json";
+import enDependencies from "./en/dependencies.json";
 import enGraphCanvas from "./en/graphCanvas.json";
 import enGraphPatterns from "./en/graphPatterns.json";
 import enGraphSteps from "./en/graphSteps.json";
@@ -53,6 +55,7 @@ export const de = {
   ...deInterplay,
   ...deJira,
   ...dePanelSave,
+  ...deDependencies,
 };
 export const en = {
   ...enStart,
@@ -71,4 +74,5 @@ export const en = {
   ...enInterplay,
   ...enJira,
   ...enPanelSave,
+  ...enDependencies,
 };

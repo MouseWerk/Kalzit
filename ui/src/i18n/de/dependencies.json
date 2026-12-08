@@ -1,0 +1,19 @@
+{
+  "dependencies.empty": "Dieses Dashboard hat noch keine Variablen.",
+  "dependencies.graph": "Abhängigkeiten der Variablen",
+  "dependencies.caption": "Welche Variable von welcher abhängt und wo sie benutzt wird",
+  "dependencies.variable": "Variable",
+  "dependencies.dependsOn": "hängt ab von",
+  "dependencies.usedIn": "wird benutzt in",
+  "dependencies.nowhere": "nirgends",
+  "dependencies.unusedNode": "wird nicht benutzt",
+  "dependencies.panels": "Panels: {count}",
+  "dependencies.untitledPanel": "Panel ohne Titel",
+  "dependencies.row": "Zeile „{name}“",
+  "dependencies.annotation": "Anmerkung „{name}“",
+  "dependencies.link": "Link „{name}“",
+  "dependencies.andMore": "{names} und {count} weitere",
+  "dependencies.cycle": "Kreis: {names}. Keine dieser Variablen kann zuerst laden. Nimm eine davon aus der Abfrage der anderen.",
+  "dependencies.unknown": "Unbekannt: {places} nennt {name}, aber diese Variable gibt es nicht.",
+  "dependencies.create": "Variable {name} anlegen"
+}
