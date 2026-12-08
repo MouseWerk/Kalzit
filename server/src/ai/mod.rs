@@ -296,7 +296,7 @@ pub fn provider(
     proxy: Option<Arc<crate::outbound::OutboundProxy>>,
 ) -> Result<Box<dyn Provider>, AiError> {
     let http = crate::http::client_proxied(
-        HttpOptions { timeout: config.timeout, extra_root_pem: None, policy },
+        HttpOptions { timeout: config.timeout, extra_root_pem: None, skip_tls_verify: false, policy },
         config.local_guard.clone(),
         proxy,
     )

@@ -25,8 +25,13 @@ async fn proxy_variables_are_ignored() {
         unsafe { std::env::set_var(name, "http://127.0.0.1:9") };
     }
     let policy = TargetPolicy::new(&std::env::temp_dir().join("kalzit-none"), "sqlite::memory:", &[], &[]);
-    let c = client(HttpOptions { timeout: Duration::from_secs(5), extra_root_pem: None, policy: Arc::new(policy) })
-        .unwrap();
+    let c = client(HttpOptions {
+        timeout: Duration::from_secs(5),
+        extra_root_pem: None,
+        skip_tls_verify: false,
+        policy: Arc::new(policy),
+    })
+    .unwrap();
     let r = c.send(Method::GET, Url::parse(&format!("http://{addr}/")).unwrap(), HeaderMap::new()).await.unwrap();
     assert_eq!(r.text().await.unwrap(), "direkt", "the request went to the target, not to the proxy");
 }

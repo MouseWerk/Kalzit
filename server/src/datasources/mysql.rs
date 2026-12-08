@@ -34,6 +34,7 @@ const SETTINGS: &[SettingField] = &[
         .options(&["auto", "disabled", "preferred", "required", "verify_ca", "verify_identity"])
         .default(DefaultValue::Text(connect::AUTO_TLS)),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
 ];
 const POOL_SIZE: u32 = 4;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -57,11 +58,17 @@ struct Settings {
     user: String,
     ssl_mode: Option<String>,
     ca_cert: Option<String>,
+    tls_skip_verify: Option<bool>,
 }
 
 /// The driver's mode for the setting and the address the connection goes to; `auto` and a
 /// missing mode as for PostgreSQL (`postgres::ssl_mode`).
-fn ssl_mode(s: Option<&str>, addr: std::net::IpAddr) -> MySqlSslMode {
+/// With `skip_verify` (`tlsSkipVerify`, `datasources::tls`) TLS is required and the certificate not
+/// checked, whatever mode is set; `check_settings` refuses it together with `disabled`.
+fn ssl_mode(s: Option<&str>, skip_verify: bool, addr: std::net::IpAddr) -> MySqlSslMode {
+    if skip_verify {
+        return MySqlSslMode::Required;
+    }
     match s {
         Some("disabled") => MySqlSslMode::Disabled,
         Some("required") => MySqlSslMode::Required,
@@ -79,7 +86,7 @@ async fn pool(conn: &Connection) -> Result<Arc<SqlPool<sqlx::MySql>>, SourceErro
         let s: Settings = conn.settings_as()?;
         let port = s.port.unwrap_or(3306) as u16;
         let addr = conn.policy().pick_address(&s.host, port, CONNECT_TIMEOUT).await?;
-        let mode = ssl_mode(s.ssl_mode.as_deref(), addr.ip());
+        let mode = ssl_mode(s.ssl_mode.as_deref(), s.tls_skip_verify.unwrap_or(false), addr.ip());
         let address = connect::address(&s.host, port);
         // As for PostgreSQL: the checked address, except where the certificate must match the name.
         let host = if matches!(mode, MySqlSslMode::VerifyIdentity) { s.host.clone() } else { addr.ip().to_string() };
@@ -222,6 +229,7 @@ impl DataSourcePlugin for MySql {
         super::check_host("host", &s.host)?;
         super::check_port("port", s.port)?;
         super::check_pem("caCert", s.ca_cert.as_deref())?;
+        super::tls::check_needs_tls(s.tls_skip_verify, s.ssl_mode.as_deref() != Some("disabled"))?;
         Ok(())
     }
 
@@ -481,14 +489,15 @@ mod tests {
     #[test]
     fn auto_requires_tls_towards_public_addresses_only() {
         let ip = |s: &str| s.parse::<std::net::IpAddr>().unwrap();
-        assert!(matches!(ssl_mode(Some("auto"), ip("8.8.8.8")), MySqlSslMode::Required));
-        assert!(matches!(ssl_mode(Some("auto"), ip("2a00:1450::1")), MySqlSslMode::Required));
+        assert!(matches!(ssl_mode(Some("auto"), false, ip("8.8.8.8")), MySqlSslMode::Required));
+        assert!(matches!(ssl_mode(Some("auto"), false, ip("2a00:1450::1")), MySqlSslMode::Required));
         for private in ["127.0.0.1", "10.1.2.3", "192.168.0.5", "::1", "fd00::5"] {
-            assert!(matches!(ssl_mode(Some("auto"), ip(private)), MySqlSslMode::Preferred), "{private}");
+            assert!(matches!(ssl_mode(Some("auto"), false, ip(private)), MySqlSslMode::Preferred), "{private}");
         }
-        assert!(matches!(ssl_mode(None, ip("8.8.8.8")), MySqlSslMode::Preferred));
-        assert!(matches!(ssl_mode(Some("disabled"), ip("8.8.8.8")), MySqlSslMode::Disabled));
-        assert!(matches!(ssl_mode(Some("verify_identity"), ip("10.0.0.1")), MySqlSslMode::VerifyIdentity));
+        assert!(matches!(ssl_mode(None, false, ip("8.8.8.8")), MySqlSslMode::Preferred));
+        assert!(matches!(ssl_mode(Some("disabled"), false, ip("8.8.8.8")), MySqlSslMode::Disabled));
+        assert!(matches!(ssl_mode(Some("verify_identity"), false, ip("10.0.0.1")), MySqlSslMode::VerifyIdentity));
+        assert!(matches!(ssl_mode(Some("verify_identity"), true, ip("10.0.0.1")), MySqlSslMode::Required));
     }
 
     async fn write_packet(s: &mut tokio::net::TcpStream, seq: u8, payload: &[u8]) {

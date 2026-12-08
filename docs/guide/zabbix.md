@@ -16,9 +16,13 @@ Add a data source of the kind **Zabbix** under **Data sources** > **Add data sou
 | Zabbix URL | The frontend, such as `https://zabbix.intern/zabbix`, or its `api_jsonrpc.php` |
 | API token | A token from Zabbix (**Users** > **API tokens**); it is stored encrypted |
 | CA certificate | A private CA in PEM, for HTTPS with a certificate of your own CA |
+| Don’t verify certificate | Accepts any certificate (off by default); see below |
 
-There is no option to skip the certificate check: for a certificate of your own CA, paste that
-CA under **CA certificate**.
+For a certificate of your own CA, paste that CA under **CA certificate**: the check stays on. Where
+you cannot get it, **Don’t verify certificate** accepts the server's certificate unchecked; the
+connection stays encrypted, but the token goes to whoever answers at that address. See
+[Certificates and plain http](data-sources.md#certificates-and-plain-http). A plain `http://` URL
+works too, with a warning that the token travels unencrypted.
 
 **Test connection** reads the Zabbix version (without the token, as Zabbix asks) and then one item
 with the token, so a wrong or expired token fails the test.
@@ -69,5 +73,5 @@ query. **Inspect** shows the `item.get` and `history.get` requests Kalzit sent (
 | The data source refused the login | The token is wrong, expired or disabled; create a new one in Zabbix |
 | The server answered, but not like the Zabbix API | Check the URL: the frontend's address or its `api_jsonrpc.php` |
 | Zabbix redirected ... Kalzit does not follow it | Enter the address Zabbix redirects to, often `https://` instead of `http://` |
-| A certificate error on HTTPS | Paste the CA that signed Zabbix's certificate under **CA certificate** |
+| A certificate error on HTTPS | Paste the CA that signed Zabbix's certificate under **CA certificate**, or, where you cannot get it, turn on **Don’t verify certificate** |
 | No item matched the query | Check the key (exactly as in Zabbix) and the host name, and that the token's user may read the host |

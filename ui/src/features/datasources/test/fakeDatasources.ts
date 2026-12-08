@@ -29,6 +29,7 @@ interface WireSetting {
   target: boolean;
   options?: string[];
   default?: unknown;
+  showWhen?: { field: string; value: string };
 }
 
 /** The fields marked `target` by the server's kinds (datasources/*.rs on m1/data). */
@@ -41,6 +42,7 @@ const TARGET_FIELDS = new Set([
   "caCert",
   "encrypt",
   "trustServerCertificate",
+  "tlsSkipVerify",
   "path",
   "url",
   "basicAuthUser",
@@ -98,6 +100,10 @@ function sqlKind(kind: string, name: string, port: number, tls: WireSetting[]): 
       setting("password", "string", { secret: true }),
       ...tls,
       setting("caCert", "text"),
+      // SQL Server keeps its older name for the switch (`trustServerCertificate`).
+      ...(tls.some((spec) => spec.name === "trustServerCertificate")
+        ? []
+        : [setting("tlsSkipVerify", "bool", { default: false })]),
       ...COMMON,
     ],
   };
@@ -139,6 +145,7 @@ export const FAKE_KINDS: WireKind[] = [
       setting("user", "string", { default: "default" }),
       setting("password", "string", { secret: true }),
       setting("caCert", "text"),
+      setting("tlsSkipVerify", "bool", { default: false }),
       ...COMMON,
     ],
   },
@@ -153,6 +160,7 @@ export const FAKE_KINDS: WireKind[] = [
       setting("basicAuthPassword", "string", { secret: true }),
       setting("bearerToken", "string", { secret: true }),
       setting("caCert", "text"),
+      setting("tlsSkipVerify", "bool", { default: false }),
       ...COMMON,
     ],
   },
@@ -177,6 +185,7 @@ export const FAKE_KINDS: WireKind[] = [
       setting("password", "string", { secret: true }),
       setting("token", "string", { secret: true }),
       setting("caCert", "text"),
+      setting("tlsSkipVerify", "bool", { default: false }),
       ...COMMON,
     ],
   },
@@ -192,6 +201,7 @@ export const FAKE_KINDS: WireKind[] = [
       setting("bearerToken", "string", { secret: true }),
       setting("tenantId", "string", { target: true }),
       setting("caCert", "text"),
+      setting("tlsSkipVerify", "bool", { default: false }),
       ...COMMON,
     ],
   },
@@ -207,6 +217,7 @@ export const FAKE_KINDS: WireKind[] = [
       setting("apiKey", "string", { secret: true }),
       setting("bearerToken", "string", { secret: true }),
       setting("caCert", "text"),
+      setting("tlsSkipVerify", "bool", { default: false }),
       setting("index", "string"),
       setting("timeField", "string", { default: "@timestamp" }),
       ...COMMON,
@@ -242,6 +253,7 @@ export const FAKE_KINDS: WireKind[] = [
       setting("apiKeyHeader", "string"),
       setting("apiKey", "string", { secret: true }),
       setting("caCert", "text"),
+      setting("tlsSkipVerify", "bool", { default: false }),
       setting("documentsPath", "string"),
       ...COMMON,
     ],
@@ -262,6 +274,7 @@ export const FAKE_KINDS: WireKind[] = [
       setting("authSource", "string"),
       setting("tls", "bool", { default: false }),
       setting("caCert", "text"),
+      setting("tlsSkipVerify", "bool", { default: false }),
       setting("maxResponseBytes", "number"),
       ...COMMON,
     ],
@@ -287,6 +300,7 @@ export const FAKE_KINDS: WireKind[] = [
       setting("password", "string", { secret: true }),
       setting("secret", "string", { secret: true, labelKey: "datasources.settings.restppSecret" }),
       setting("caCert", "text"),
+      setting("tlsSkipVerify", "bool", { default: false }),
       setting("approvedQueries", "text", { target: true }),
       setting("maxNodes", "number", { default: 10_000 }),
       setting("maxEdges", "number", { default: 50_000 }),
@@ -1006,6 +1020,9 @@ export function datasourcesFake(areas: FakeAreaStates): FakeArea<FakeDatasources
         if (!trash && may(ds.id, "read")) {
           const address = ds.settings.url ?? ds.settings.host ?? ds.settings.path;
           if (typeof address === "string") item.address = address;
+          if (ds.settings.tlsSkipVerify === true || ds.settings.trustServerCertificate === true) {
+            item.tlsSkipVerify = true;
+          }
           if (ds.lastTest !== undefined) item.lastTest = ds.lastTest;
           item.latency = ds.latency ?? [];
           if (ds.lastUsedAt !== undefined) item.lastUsedAt = ds.lastUsedAt;

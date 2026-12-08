@@ -877,6 +877,12 @@
     padding-left: var(--space-4);
   }
 
+  /* The certificate switch with its hint, refusal and warning (as a field: label, then notes). */
+  .alert-tls {
+    display: grid;
+    gap: var(--space-1);
+  }
+
   .alert-dialog-body {
     display: flex;
     flex-direction: column;

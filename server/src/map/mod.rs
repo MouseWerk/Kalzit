@@ -615,7 +615,7 @@ pub async fn fetch(state: &AppState, source: &TileSource, key: Option<&str>, id:
     let proxy = crate::outbound::current(state).await.map_err(|e| failed(&e.message))?;
     let via_proxy = proxy.as_ref().is_some_and(|p| !p.bypasses(&url));
     let client = crate::http::client_proxied(
-        HttpOptions { timeout: FETCH_TIMEOUT, extra_root_pem: None, policy },
+        HttpOptions { timeout: FETCH_TIMEOUT, extra_root_pem: None, skip_tls_verify: false, policy },
         local_guard(state, &url),
         proxy,
     )

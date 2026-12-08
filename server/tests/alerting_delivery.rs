@@ -1262,6 +1262,108 @@ async fn an_owed_resolve_does_not_expire() {
     t.finish().await;
 }
 
+/// A webhook receiver over HTTPS with a self-signed certificate for `localhost`: its URL, and the
+/// requests it got.
+#[expect(clippy::disallowed_methods, reason = "a webhook receiver, not an API route")]
+async fn tls_receiver() -> (String, Arc<Mutex<Vec<Bytes>>>) {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let ck = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+    let (cert, key) = (ck.cert.pem(), ck.signing_key.serialize_pem());
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let s = seen.clone();
+    let app = Router::new().route(
+        "/hook",
+        axum::routing::post(move |body: Bytes| {
+            let s = s.clone();
+            async move {
+                s.lock().unwrap().push(body);
+                StatusCode::NO_CONTENT
+            }
+        }),
+    );
+    let tls = axum_server::tls_rustls::RustlsConfig::from_pem(cert.into_bytes(), key.into_bytes()).await.unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(
+        async move { axum_server::from_tcp_rustls(listener, tls).unwrap().serve(app.into_make_service()).await },
+    );
+    (format!("https://localhost:{port}/hook"), seen)
+}
+
+/// A webhook to a self-signed receiver is refused until "Don't verify certificate" is on; turning
+/// it on and off is audited; mail has no such switch, and Slack needs its URL again to change it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_webhook_skips_the_certificate_check_only_when_told() {
+    let mut t = TestApp::new().await;
+    let (url, seen) = tls_receiver().await;
+    let (cp, _) = t.webhook(&url).await;
+    let test = format!("/alerting/contact-points/{cp}/test");
+    let r = t.call(&Who::Owner, Method::POST, &test, None).await;
+    assert_eq!(r.body["ok"].as_bool(), Some(false), "refused without the switch: {}", r.body);
+    assert!(seen.lock().unwrap().is_empty());
+
+    let path = format!("/alerting/contact-points/{cp}");
+    let version = t.call(&Who::Owner, Method::GET, &path, None).await.body["version"].as_i64().unwrap();
+    let body = json!({ "name": "Lager-Webhook", "kind": "webhook", "language": "de", "url": url,
+                       "tlsSkipVerify": true, "version": version });
+    // Only those who manage contact points may set it.
+    let editor = t.as_role("editor").await;
+    let r = t.call(&editor, Method::PUT, &path, Some(body.clone())).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    let r = t.call(&Who::Owner, Method::PUT, &path, Some(body)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["tlsSkipVerify"], true, "{}", r.body);
+    let r = t.call(&Who::Owner, Method::POST, &test, None).await;
+    assert_eq!((r.body["ok"].as_bool(), r.body["result"].as_str()), (Some(true), Some("ok")), "{}", r.body);
+    assert_eq!(seen.lock().unwrap().len(), 1);
+
+    let version = t.call(&Who::Owner, Method::GET, &path, None).await.body["version"].as_i64().unwrap();
+    let body = json!({ "name": "Lager-Webhook", "kind": "webhook", "language": "de", "url": url, "version": version });
+    let r = t.call(&Who::Owner, Method::PUT, &path, Some(body)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["tlsSkipVerify"], false, "{}", r.body);
+    let actions: Vec<(String,)> = sqlx::query_as(
+        "SELECT action FROM audit_events WHERE action LIKE 'alert_contact_point.tls_verify_%' ORDER BY rowid",
+    )
+    .fetch_all(&t.state.db)
+    .await
+    .unwrap();
+    let actions: Vec<&str> = actions.iter().map(|a| a.0.as_str()).collect();
+    assert_eq!(actions, ["alert_contact_point.tls_verify_off", "alert_contact_point.tls_verify_on"]);
+
+    // Slack keeps its URL as the secret: changing the switch needs it again.
+    let slack = json!({ "name": "Kanal", "kind": "slack", "language": "de", "url": url });
+    let r = t.call(&Who::Owner, Method::POST, "/alerting/contact-points", Some(slack)).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let slack_path = format!("/alerting/contact-points/{}", r.body["id"].as_str().unwrap());
+    let version = r.body["version"].as_i64().unwrap();
+    let without_url =
+        json!({ "name": "Kanal", "kind": "slack", "language": "de", "tlsSkipVerify": true, "version": version });
+    let r = t.call(&Who::Owner, Method::PUT, &slack_path, Some(without_url)).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "alerts.chat_url_resend", "{}", r.body);
+    let with_url = json!({ "name": "Kanal", "kind": "slack", "language": "de", "url": url,
+                           "tlsSkipVerify": true, "version": version });
+    let r = t.call(&Who::Owner, Method::PUT, &slack_path, Some(with_url)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(r.body.get("url").is_none_or(Value::is_null), "the URL is never answered: {}", r.body);
+
+    // Mail goes through the server's mail settings, and over http:// nothing is encrypted.
+    let mail = json!({ "name": "Bereitschaft", "kind": "mail", "language": "de",
+                       "recipients": ["bereitschaft@mousewerk.test"], "tlsSkipVerify": true });
+    let r = t.call(&Who::Owner, Method::POST, "/alerting/contact-points", Some(mail)).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "alerts.tls_skip_unsupported", "{}", r.body);
+    assert_eq!(r.body["error"]["field"], "tlsSkipVerify", "{}", r.body);
+    let plain = json!({ "name": "Klartext", "kind": "webhook", "language": "de",
+                        "url": url.replace("https://", "http://"), "tlsSkipVerify": true });
+    let r = t.call(&Who::Owner, Method::POST, "/alerting/contact-points", Some(plain)).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "alerts.tls_skip_needs_https", "{}", r.body);
+    t.finish().await;
+}
+
 /// One issue of the mock Jira.
 #[derive(Clone)]
 struct MockIssue {
@@ -1292,11 +1394,13 @@ struct MockJiraState {
 struct MockJira {
     addr: SocketAddr,
     state: Arc<Mutex<MockJiraState>>,
+    /// Served over https with a self-signed certificate for `localhost`.
+    tls: bool,
 }
 
 impl MockJira {
     fn url(&self) -> String {
-        format!("http://{}/", self.addr)
+        if self.tls { format!("https://localhost:{}/", self.addr.port()) } else { format!("http://{}/", self.addr) }
     }
 
     fn issues(&self) -> Vec<MockIssue> {
@@ -1429,6 +1533,10 @@ fn mock_answer(state: &Arc<Mutex<MockJiraState>>, method: &Method, path: &str, b
 }
 
 async fn mock_jira() -> MockJira {
+    mock_jira_on(false).await
+}
+
+async fn mock_jira_on(tls: bool) -> MockJira {
     let state = Arc::new(Mutex::new(MockJiraState::default()));
     let shared = state.clone();
     let app = Router::new().fallback(move |method: Method, uri: axum::http::Uri, headers: HeaderMap, body: Bytes| {
@@ -1449,10 +1557,27 @@ async fn mock_jira() -> MockJira {
             response
         }
     });
+    if tls {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let ck = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+        let config = axum_server::tls_rustls::RustlsConfig::from_pem(
+            ck.cert.pem().into_bytes(),
+            ck.signing_key.serialize_pem().into_bytes(),
+        )
+        .await
+        .unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum_server::from_tcp_rustls(listener, config).unwrap().serve(app.into_make_service()).await
+        });
+        return MockJira { addr, state, tls };
+    }
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    MockJira { addr, state }
+    MockJira { addr, state, tls }
 }
 
 const JIRA_TOKEN: &str = "ATATT3xJiraTokenNurFuerTests0815";
@@ -1900,5 +2025,64 @@ async fn jira_check_and_lists_write_nothing_and_a_test_opens_one_issue() {
     assert!(issues[0].fields["labels"].as_array().unwrap().contains(&json!("kalzit-test")));
     assert_eq!(issues[0].fields["customfield_10010"], json!({ "value": "Lager" }));
     assert_eq!(t.count("SELECT COUNT(*) FROM alert_jira_issues").await, 0, "a test issue is not kept");
+    t.finish().await;
+}
+
+/// A Jira contact point on a self-signed Data Center: refused until "Don't verify certificate" is
+/// on, which only `alerts:contacts` sets and which needs the token again; over http:// the switch
+/// is refused.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_jira_contact_point_skips_the_certificate_check_only_when_told() {
+    let mut t = TestApp::new().await;
+    let jira = mock_jira_on(true).await;
+    let cp = t.jira(&jira, json!({})).await;
+    let test = format!("/alerting/contact-points/{cp}/test");
+    let r = t.call(&Who::Owner, Method::POST, &test, None).await;
+    assert_eq!(r.body["ok"].as_bool(), Some(false), "refused without the switch: {}", r.body);
+    assert!(jira.issues().is_empty());
+
+    let path = format!("/alerting/contact-points/{cp}");
+    let current = t.call(&Who::Owner, Method::GET, &path, None).await.body;
+    let change = |token: Option<&str>| {
+        let mut body = json!({ "name": "Jira Betrieb", "kind": "jira", "language": "de",
+                               "jira": current["jira"], "tlsSkipVerify": true, "version": current["version"] });
+        if let Some(token) = token {
+            body["token"] = json!(token);
+        }
+        body
+    };
+    let editor = t.as_role("editor").await;
+    let r = t.call(&editor, Method::PUT, &path, Some(change(Some(JIRA_TOKEN)))).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    // Who may receive the token changes with the check: it is sent again.
+    let r = t.call(&Who::Owner, Method::PUT, &path, Some(change(None))).await;
+    assert_eq!(r.body["error"]["reason"], "alerts.jira.token_required", "{}", r.body);
+    let r = t.call(&Who::Owner, Method::PUT, &path, Some(change(Some(JIRA_TOKEN)))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["tlsSkipVerify"], true, "{}", r.body);
+    let r = t.call(&Who::Owner, Method::POST, &test, None).await;
+    assert_eq!(r.body["ok"].as_bool(), Some(true), "{}", r.body);
+    assert_eq!(jira.issues().len(), 1);
+    // The form's lists read with the same switch and the stored token.
+    let lookup = json!({ "jira": current["jira"], "contactPointId": cp, "tlsSkipVerify": true });
+    let r = t.call(&Who::Owner, Method::POST, "/alerting/contact-points/jira/lookup", Some(lookup)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let actions: Vec<(String,)> = sqlx::query_as(
+        "SELECT action FROM audit_events WHERE action LIKE 'alert_contact_point.tls_verify_%' ORDER BY rowid",
+    )
+    .fetch_all(&t.state.db)
+    .await
+    .unwrap();
+    assert_eq!(actions.iter().map(|a| a.0.as_str()).collect::<Vec<_>>(), ["alert_contact_point.tls_verify_off"]);
+
+    // Over http:// nothing is encrypted.
+    let plain = mock_jira().await;
+    let mut settings = current["jira"].clone();
+    settings["url"] = json!(plain.url());
+    let body = json!({ "name": "Jira Klartext", "kind": "jira", "language": "de", "jira": settings,
+                       "token": JIRA_TOKEN, "tlsSkipVerify": true });
+    let r = t.call(&Who::Owner, Method::POST, "/alerting/contact-points", Some(body)).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "alerts.tls_skip_needs_https", "{}", r.body);
     t.finish().await;
 }

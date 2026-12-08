@@ -1,7 +1,8 @@
 //! The connection of the kinds that speak their own protocol over TCP without a driver that
 //! connects by itself (Redis, ClickHouse's native protocol): Kalzit opens the socket to the
 //! checked address (`TargetPolicy::connect`) and, when asked, TLS against the configured name,
-//! trusting the platform's certificates and an optional CA in PEM.
+//! trusting the platform's certificates and an optional CA in PEM, or any certificate when the
+//! source skips the check (`tls::client_config`).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,6 +19,8 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send + Sync> Stream for T {}
 pub struct Tls<'a> {
     /// PEM certificates trusted in addition to the platform's store.
     pub ca_pem: Option<&'a str>,
+    /// Accept any certificate (`tlsSkipVerify`, `datasources::tls`).
+    pub skip_verify: bool,
 }
 
 /// An open connection: the stream, and for plain TCP a second handle on the socket, so a pool
@@ -48,7 +51,7 @@ pub async fn open(
         let tcp = tokio::net::TcpStream::from_std(socket).map_err(io)?;
         return Ok(Opened { stream: Box::new(tcp), probe: Some(probe) });
     };
-    let config = client_config(tls.ca_pem, reason)?;
+    let config = super::tls::client_config(tls.ca_pem, tls.skip_verify, reason)?;
     let name = rustls::pki_types::ServerName::try_from(host.trim_matches(['[', ']']).to_string()).map_err(|e| {
         SourceError::failed(reason, format!("TLS failed: {host} cannot be checked: {e}")).with("detail", e)
     })?;
@@ -63,46 +66,9 @@ pub async fn open(
     Ok(Opened { stream: Box::new(stream), probe: None })
 }
 
-/// The platform's certificates plus `ca_pem`, with ring, as every TLS connection of Kalzit.
-fn client_config(ca_pem: Option<&str>, reason: &'static str) -> Result<rustls::ClientConfig, SourceError> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let builder = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|e| SourceError::failed(reason, format!("TLS failed: {e}")).with("detail", e))?;
-    let mut roots = rustls::RootCertStore::empty();
-    let native = rustls_native_certs::load_native_certs();
-    for e in &native.errors {
-        tracing::warn!("reading the platform's certificates: {e}");
-    }
-    roots.add_parsable_certificates(native.certs);
-    if let Some(pem) = ca_pem.filter(|p| !p.trim().is_empty()) {
-        use rustls::pki_types::pem::PemObject;
-        for cert in rustls::pki_types::CertificateDer::pem_slice_iter(pem.as_bytes()) {
-            let cert = cert.map_err(|e| {
-                SourceError::failed(reason, format!("TLS failed: the CA certificate is not valid PEM: {e}"))
-                    .with("detail", e)
-            })?;
-            roots.add(cert).map_err(|e| {
-                SourceError::failed(reason, format!("TLS failed: the CA certificate cannot be used: {e}"))
-                    .with("detail", e)
-            })?;
-        }
-    }
-    Ok(builder.with_root_certificates(roots).with_no_client_auth())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_ca_that_is_not_pem_is_named() {
-        let e =
-            client_config(Some("-----BEGIN CERTIFICATE-----\nnot base64\n-----END CERTIFICATE-----\n"), "redis.tls")
-                .unwrap_err();
-        assert_eq!(e.detail().reason, "redis.tls");
-        assert!(client_config(None, "redis.tls").is_ok());
-    }
 
     #[tokio::test]
     async fn a_refused_target_is_refused_before_connecting() {

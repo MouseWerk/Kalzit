@@ -70,18 +70,20 @@ pub struct Answer {
 
 impl JsonApi {
     /// The client of one source: `url` as stored, basic auth with `user` and the secret
-    /// `password` when a user is set, and the private CA.
+    /// `password` when a user is set, and the private CA, or any certificate with `skip_verify`.
     pub fn new(
         conn: &Connection,
         url: &str,
         user: Option<&str>,
         ca_cert: Option<String>,
+        skip_verify: bool,
         reasons: Reasons,
     ) -> Result<Self, SourceError> {
         let base = parse_base_url(url).map_err(SourceError::Failed)?;
         let http = crate::http::client(HttpOptions {
             timeout: CLIENT_TIMEOUT,
             extra_root_pem: ca_cert,
+            skip_tls_verify: skip_verify,
             policy: Arc::new(conn.policy().clone()),
         })
         .map_err(|e| SourceError::Failed(e.detail()))?;

@@ -23,13 +23,18 @@ const proxy = {
   "/readyz": SERVER,
 };
 
-// The React Compiler, except for the graph panel's body. The compiler rejects that one function
-// and leaves it as written, so skipping it changes no output; analysing its 3,300 lines first
-// took 7 to 10 s on the transform thread of every cold test run, which held up every other
-// module waiting for a transform (GraphPanelBody.tsx says more).
-const NOT_COMPILED = /[\\/]src[\\/]panels[\\/]graph[\\/]GraphPanelBody\.tsx$/;
+// The React Compiler. The graph panel's body is compiled for the dev server and the build, but
+// not in unit tests: compiling its 3,300 lines takes about 7 s (0.3 s without the compiler) on
+// the transform thread of every cold test run, which holds up every other module waiting for a
+// transform. The e2e runs test the compiled build (GraphPanelBody.tsx says more).
+const NOT_COMPILED_IN_TESTS = /[\\/]src[\\/]panels[\\/]graph[\\/]GraphPanelBody\.tsx$/;
 const compiler = reactCompilerPreset();
-compiler.rolldown.filter = { ...compiler.rolldown.filter, id: { exclude: NOT_COMPILED } };
+if (process.env.VITEST !== undefined) {
+  compiler.rolldown.filter = {
+    ...compiler.rolldown.filter,
+    id: { exclude: NOT_COMPILED_IN_TESTS },
+  };
+}
 
 export default defineConfig({
   // Relative, so the bundle works under any sub-path (`server.base_path`): the server writes the

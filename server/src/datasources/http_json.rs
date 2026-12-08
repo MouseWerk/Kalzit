@@ -34,6 +34,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("apiKeyHeader", "datasources.settings.apiKeyHeader", SettingType::String).target(),
     SettingField::new("apiKey", "datasources.settings.apiKey", SettingType::String).secret(),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
     SettingField::new("documentsPath", "datasources.settings.documentsPath", SettingType::String),
 ];
 /// The client's own limit; the query timeout around each call is usually shorter.
@@ -62,6 +63,7 @@ struct Settings {
     basic_auth_user: Option<String>,
     api_key_header: Option<String>,
     ca_cert: Option<String>,
+    tls_skip_verify: Option<bool>,
     documents_path: Option<String>,
 }
 
@@ -131,6 +133,7 @@ async fn client(conn: &Connection) -> Result<Arc<Client>, SourceError> {
         let http = crate::http::client(HttpOptions {
             timeout: CLIENT_TIMEOUT,
             extra_root_pem: s.ca_cert,
+            skip_tls_verify: s.tls_skip_verify.unwrap_or(false),
             policy: Arc::new(conn.policy().clone()),
         })
         .map_err(|e| SourceError::Failed(e.detail()))?;
@@ -712,6 +715,7 @@ mod review_followup_tests {
         let http = crate::http::client(crate::http::HttpOptions {
             timeout: Duration::from_secs(5),
             extra_root_pem: None,
+            skip_tls_verify: false,
             policy: Arc::new(policy),
         })
         .unwrap();

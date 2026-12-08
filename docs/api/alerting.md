@@ -830,6 +830,17 @@ false, … }` (no `url`, for anyone).
   `POST` and to the rotation as `secret`. It is stored encrypted like data source secrets. After a
   rotation the previous secret still signs for 24 hours (`previousSecretUntil`): during that time
   `Kalzit-Signature` carries two `v1` values.
+- `tlsSkipVerify` (bool, default false; webhook, Slack and Teams) is "Don't verify certificate":
+  sending accepts any certificate of the receiver, so the connection stays encrypted but the
+  receiver is not verified. Every view answers it, so the warning shows to everyone. Only
+  `alerts:contacts` may set it (as every change); for Slack and Teams, whose URL is the secret, a
+  `PUT` that changes it must send `url` again (`alerts.chat_url_resend`). Turning it on or off
+  writes `alert_contact_point.tls_verify_off` / `alert_contact_point.tls_verify_on` (id and name,
+  never the URL). A mail contact point refuses it (`alerts.tls_skip_unsupported`): mail goes
+  through the server's mail settings. It needs an `https://` URL (`alerts.tls_skip_needs_https`),
+  and no `https://` outbound proxy on the way to the receiver (`alerts.tls_skip_https_proxy`): the
+  switch would leave the proxy's certificate and its sign-in unverified too. Sending refuses such a
+  request as well (`target.tls_skip_https_proxy`) when the proxy is set later.
 
 | Route | Permission | Answer |
 |---|---|---|
@@ -861,8 +872,10 @@ Body of `POST` and `PUT`: `{ name, kind, language?, recipients?, url?, jira?, to
 - `deployment` is `cloud` or `datacenter`; `url` the site's address, `https://` only (`http://`
   only for `localhost`, `127.0.0.1` and `[::1]`), without query or credentials
   (`alerts.jira.url_invalid`), passing the same target check as webhooks;
-  `email` is required on Jira Cloud; `caCert` (PEM, Data Center) adds a certificate authority,
-  the certificate check itself has no switch.
+  `email` is required on Jira Cloud; `caCert` (PEM, Data Center) adds a certificate authority.
+  The contact point's `tlsSkipVerify` (see webhooks: `alerts:contacts`, `https://` only, no
+  `https://` outbound proxy in between, audited) applies to Jira too; changing it needs the token
+  again (`alerts.jira.token_required`).
 - `summary` (1 to 255 characters, cut at sending) and `intro` (at most 2,000) take the
   placeholders `{state}`, `{group}`, `{rule}`, `{count}`, `{org}` and `{label.NAME}`; any other
   is refused (`alerts.jira.placeholder_unknown`). Below `intro` the description always has Kalzit's
@@ -906,8 +919,8 @@ redirect.
 | `POST /orgs/{orgId}/alerting/contact-points/jira/check` | `alerts:contacts` | `200 { ok, problems: [{ reason, message, params }], requiredFields, durationMs }`; reads Jira, writes nothing |
 | `POST /orgs/{orgId}/alerting/contact-points/jira/lookup` | `alerts:contacts` | `200 { projects, issueTypes, priorities, statuses, requiredFields }` (`{ id, name }` each); `502 jira_unavailable` with the reason when Jira cannot be read |
 
-Both take `{ jira, token?, contactPointId? }`: a typed token, or the stored one of
-`contactPointId` (same rules as `PUT`). The check runs at most 5 times and the lists 30 times
+Both take `{ jira, token?, contactPointId?, tlsSkipVerify? }`: a typed token, or the stored one
+of `contactPointId` (same rules as `PUT`, the switch included). The check runs at most 5 times and the lists 30 times
 per minute and organization (`429 rate_limited`). It finds the project, the issue type, the account's permissions
 (`CREATE_ISSUES`, `ADD_COMMENTS`, and `TRANSITION_ISSUES` for `transition`), the status and the
 required fields; its `problems` have the reasons `alerts.jira.project_missing`,
@@ -1085,6 +1098,10 @@ sources' own.
 | `alerts.version_unexpected` | | `POST` with `version` |
 | `alerts.kind_invalid` | | a contact point kind that is not `mail`, `webhook`, `slack` or `teams`, or a changed kind |
 | `alerts.chat_url_invalid` | | a Slack or Teams URL that is not `https://`, has credentials or a fragment, or is missing on `POST` |
+| `alerts.chat_url_resend` | | a Slack or Teams `PUT` changes `tlsSkipVerify` without sending `url` again |
+| `alerts.tls_skip_unsupported` | | `tlsSkipVerify` on a mail contact point |
+| `alerts.tls_skip_needs_https` | | `tlsSkipVerify` on a webhook with an `http://` URL |
+| `alerts.tls_skip_https_proxy` | | `tlsSkipVerify` while the outbound proxy is `https://` and does not bypass the receiver |
 | `alerts.routing_invalid` | | `routing` is not `policies` or `direct`, or `contactPointIds` with `policies` |
 | `alerts.policy_name_invalid` | | a policy without a name, or the root renamed |
 | `alerts.policy_matchers_invalid` | `max` | more than 10 matchers, a bad label name or value, or matchers on the root |

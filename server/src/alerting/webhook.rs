@@ -67,6 +67,7 @@ pub async fn send(
     secrets: &[impl AsRef<str>],
     delivery_id: &str,
     event: &str,
+    skip_verify: bool,
 ) -> (bool, String) {
     let t = state.clock.now_ms().div_euclid(1000);
     let mut headers = HeaderMap::new();
@@ -82,7 +83,7 @@ pub async fn send(
         };
         headers.insert(HeaderName::from_static(name), value);
     }
-    let posted = post(state, url, headers, body, delivery_id).await;
+    let posted = post(state, url, headers, body, delivery_id, skip_verify).await;
     (posted.ok, posted.result)
 }
 
@@ -99,7 +100,15 @@ pub struct Posted {
 /// `POST`s a JSON `body` to `url` once, as webhooks, Slack and Teams send: Kalzit itself is
 /// refused, the target rules of data sources and the outbound proxy apply, redirects are not
 /// followed and the answer's body is not read. The cause of a failure goes to the server log only.
-pub async fn post(state: &AppState, url: &str, mut headers: HeaderMap, body: Vec<u8>, delivery_id: &str) -> Posted {
+/// With `skip_verify` (the contact point's "Don't verify certificate") any certificate is accepted.
+pub async fn post(
+    state: &AppState,
+    url: &str,
+    mut headers: HeaderMap,
+    body: Vec<u8>,
+    delivery_id: &str,
+    skip_verify: bool,
+) -> Posted {
     let failed = |result: &str| Posted { ok: false, result: result.to_string(), retry_after_secs: None };
     let Ok(url) = url::Url::parse(url) else { return failed("failed") };
     if crate::routes::ai::is_kalzit_itself(state, &url) {
@@ -121,7 +130,7 @@ pub async fn post(state: &AppState, url: &str, mut headers: HeaderMap, body: Vec
         }
     };
     let client = crate::http::client_proxied(
-        HttpOptions { timeout: TIMEOUT, extra_root_pem: None, policy },
+        HttpOptions { timeout: TIMEOUT, extra_root_pem: None, skip_tls_verify: skip_verify, policy },
         local_guard(state, &url),
         proxy,
     );
