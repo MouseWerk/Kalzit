@@ -832,6 +832,14 @@ function SourceOverview({
                               {source.isDefault === true ? (
                                 <span className="ds-tag">{t("datasources.default.badge")}</span>
                               ) : null}
+                              {details?.tlsSkipVerify === true ? (
+                                <span
+                                  className="ds-tag"
+                                  title={t("datasources.tlsTrust.badgeTitle")}
+                                >
+                                  {t("datasources.tlsTrust.badge")}
+                                </span>
+                              ) : null}
                             </span>
                           </span>
                         </td>

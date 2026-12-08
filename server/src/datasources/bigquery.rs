@@ -208,6 +208,7 @@ async fn client(conn: &Connection) -> Result<Arc<Client>, SourceError> {
         let http = crate::http::client(HttpOptions {
             timeout: warehouse::CLIENT_TIMEOUT,
             extra_root_pem: None,
+            skip_tls_verify: false,
             policy: Arc::new(conn.policy().clone()),
         })
         .map_err(|e| SourceError::failed("source.error", e.to_string()))?;

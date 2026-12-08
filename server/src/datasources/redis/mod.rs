@@ -40,6 +40,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("password", "datasources.settings.password", SettingType::String).secret(),
     SettingField::new("tls", "datasources.settings.tls", SettingType::Bool).target().default(DefaultValue::Bool(false)),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
 ];
 const POOL_SIZE: usize = 4;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -68,6 +69,7 @@ struct Settings {
     user: Option<String>,
     tls: Option<bool>,
     ca_cert: Option<String>,
+    tls_skip_verify: Option<bool>,
 }
 
 pub struct Redis;
@@ -148,7 +150,10 @@ async fn pool(conn: &Connection) -> Result<Arc<ConnPool<Conn>>, SourceError> {
 async fn open(conn: &Connection) -> Result<Conn, SourceError> {
     let s: Settings = conn.settings_as()?;
     let port = s.port.unwrap_or(6379) as u16;
-    let tls = s.tls.unwrap_or(false).then_some(socket::Tls { ca_pem: s.ca_cert.as_deref() });
+    let tls = s
+        .tls
+        .unwrap_or(false)
+        .then_some(socket::Tls { ca_pem: s.ca_cert.as_deref(), skip_verify: s.tls_skip_verify.unwrap_or(false) });
     let opened = socket::open(conn.policy(), &s.host, port, CONNECT_TIMEOUT, tls, "redis.tls").await?;
     let mut c = Conn { stream: BufStream::new(opened.stream), probe: opened.probe, broken: false };
     let login = async {
@@ -223,6 +228,7 @@ impl DataSourcePlugin for Redis {
             return Err(FieldError::new("user", "settings.user_invalid", "the user name must not contain spaces"));
         }
         super::check_pem("caCert", s.ca_cert.as_deref())?;
+        super::tls::check_needs_tls(s.tls_skip_verify, s.tls.unwrap_or(false))?;
         Ok(())
     }
 

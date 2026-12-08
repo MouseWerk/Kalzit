@@ -121,9 +121,12 @@ impl Fetcher {
         // The target policy's allow-list holds the release hosts, so a name cannot reach any
         // other address either, also not through the outbound proxy.
         let policy = TargetPolicy::new(data_dir, db_url, &[], &source.hosts);
-        let client =
-            http::client_proxied(HttpOptions { timeout, extra_root_pem: None, policy: Arc::new(policy) }, None, proxy)
-                .map_err(|e| UpdateError::SourceUnreachable(e.to_string()))?;
+        let client = http::client_proxied(
+            HttpOptions { timeout, extra_root_pem: None, skip_tls_verify: false, policy: Arc::new(policy) },
+            None,
+            proxy,
+        )
+        .map_err(|e| UpdateError::SourceUnreachable(e.to_string()))?;
         Ok(Self { client, source })
     }
 

@@ -100,6 +100,13 @@ verfolgt; ist ein Ausgangs-Proxy eingestellt, geht es darüber. **Testsenden** (
 Minute und Kontaktpunkt) sendet Beispielinhalt. Ein Kontaktpunkt lässt sich nicht löschen, solange
 Regeln oder Richtlinien ihn verwenden.
 
+Ein Empfänger im Intranet mit selbst signiertem Zertifikat: Webhook, Slack und Teams haben
+**Zertifikat nicht prüfen** (standardmäßig aus). Die Meldung bleibt verschlüsselt, aber Kalzit
+prüft nicht, wer sie empfängt; das Formular warnt, solange der Schalter an ist, die Liste markiert
+den Kontaktpunkt mit **Zertifikat nicht geprüft**, und das Audit-Log hält Ein- und Ausschalten fest.
+Bei Slack und Teams gibst du zum Ändern die URL des Kanals erneut ein. Mail hat keinen solchen
+Schalter: sie geht über die Mail-Einstellungen des Servers.
+
 Nachrichten an Slack und Teams zeigen Zustand, Gruppe und je Instanz Regel, Labels, reduzierten
 Wert und Bedingung, mit Schaltflächen, um die Regel oder das Panel zu öffnen und stummzuschalten;
 bis zu 10 Instanzen, danach „und N weitere“. Nachrichten enthalten nie Zeilen, Dokumente oder

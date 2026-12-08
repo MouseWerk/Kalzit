@@ -129,6 +129,8 @@ export interface LatencyPoint {
 export interface SourceDetails {
   /** Where it connects, without login or query; absent for kinds without a target. */
   address?: string;
+  /** The certificate check is turned off: the connection is encrypted, the server not verified. */
+  tlsSkipVerify?: boolean;
   lastTest?: LastTest;
   /** The hours of the last 24 with queries, oldest first. */
   latency: LatencyPoint[];
@@ -169,6 +171,7 @@ function parseDetails(value: Record<string, unknown>): SourceDetails | undefined
     : undefined;
   return {
     ...(typeof value.address === "string" ? { address: value.address } : {}),
+    ...(value.tlsSkipVerify === true ? { tlsSkipVerify: true } : {}),
     ...lastTestOf(value.lastTest),
     latency: parseLatency(value.latency),
     ...(typeof value.lastUsedAt === "number" ? { lastUsedAt: value.lastUsedAt } : {}),

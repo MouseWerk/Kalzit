@@ -1261,3 +1261,92 @@ async fn an_owed_resolve_does_not_expire() {
     assert_eq!(t.count("SELECT COUNT(*) FROM alert_deliveries WHERE event = 'firing' AND result = 'expired'").await, 1);
     t.finish().await;
 }
+
+/// A webhook receiver over HTTPS with a self-signed certificate for `localhost`: its URL, and the
+/// requests it got.
+#[expect(clippy::disallowed_methods, reason = "a webhook receiver, not an API route")]
+async fn tls_receiver() -> (String, Arc<Mutex<Vec<Bytes>>>) {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let ck = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+    let (cert, key) = (ck.cert.pem(), ck.signing_key.serialize_pem());
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let s = seen.clone();
+    let app = Router::new().route(
+        "/hook",
+        axum::routing::post(move |body: Bytes| {
+            let s = s.clone();
+            async move {
+                s.lock().unwrap().push(body);
+                StatusCode::NO_CONTENT
+            }
+        }),
+    );
+    let tls = axum_server::tls_rustls::RustlsConfig::from_pem(cert.into_bytes(), key.into_bytes()).await.unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(
+        async move { axum_server::from_tcp_rustls(listener, tls).unwrap().serve(app.into_make_service()).await },
+    );
+    (format!("https://localhost:{port}/hook"), seen)
+}
+
+/// A webhook to a self-signed receiver is refused until "Don't verify certificate" is on; turning
+/// it on and off is audited; mail has no such switch, and Slack needs its URL again to change it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_webhook_skips_the_certificate_check_only_when_told() {
+    let mut t = TestApp::new().await;
+    let (url, seen) = tls_receiver().await;
+    let (cp, _) = t.webhook(&url).await;
+    let test = format!("/alerting/contact-points/{cp}/test");
+    let r = t.call(&Who::Owner, Method::POST, &test, None).await;
+    assert_eq!(r.body["ok"].as_bool(), Some(false), "refused without the switch: {}", r.body);
+    assert!(seen.lock().unwrap().is_empty());
+
+    let path = format!("/alerting/contact-points/{cp}");
+    let version = t.call(&Who::Owner, Method::GET, &path, None).await.body["version"].as_i64().unwrap();
+    let body = json!({ "name": "Lager-Webhook", "kind": "webhook", "language": "de", "url": url,
+                       "tlsSkipVerify": true, "version": version });
+    // Only those who manage contact points may set it.
+    let editor = t.as_role("editor").await;
+    let r = t.call(&editor, Method::PUT, &path, Some(body.clone())).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    let r = t.call(&Who::Owner, Method::PUT, &path, Some(body)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["tlsSkipVerify"], true, "{}", r.body);
+    let r = t.call(&Who::Owner, Method::POST, &test, None).await;
+    assert_eq!((r.body["ok"].as_bool(), r.body["result"].as_str()), (Some(true), Some("ok")), "{}", r.body);
+    assert_eq!(seen.lock().unwrap().len(), 1);
+
+    let version = t.call(&Who::Owner, Method::GET, &path, None).await.body["version"].as_i64().unwrap();
+    let body = json!({ "name": "Lager-Webhook", "kind": "webhook", "language": "de", "url": url, "version": version });
+    let r = t.call(&Who::Owner, Method::PUT, &path, Some(body)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["tlsSkipVerify"], false, "{}", r.body);
+    let actions: Vec<(String,)> = sqlx::query_as(
+        "SELECT action FROM audit_events WHERE action LIKE 'alert_contact_point.tls_verify_%' ORDER BY rowid",
+    )
+    .fetch_all(&t.state.db)
+    .await
+    .unwrap();
+    let actions: Vec<&str> = actions.iter().map(|a| a.0.as_str()).collect();
+    assert_eq!(actions, ["alert_contact_point.tls_verify_off", "alert_contact_point.tls_verify_on"]);
+
+    // Slack keeps its URL as the secret: changing the switch needs it again.
+    let slack = json!({ "name": "Kanal", "kind": "slack", "language": "de", "url": url });
+    let r = t.call(&Who::Owner, Method::POST, "/alerting/contact-points", Some(slack)).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let slack_path = format!("/alerting/contact-points/{}", r.body["id"].as_str().unwrap());
+    let version = r.body["version"].as_i64().unwrap();
+    let without_url =
+        json!({ "name": "Kanal", "kind": "slack", "language": "de", "tlsSkipVerify": true, "version": version });
+    let r = t.call(&Who::Owner, Method::PUT, &slack_path, Some(without_url)).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "alerts.chat_url_resend", "{}", r.body);
+    let with_url = json!({ "name": "Kanal", "kind": "slack", "language": "de", "url": url,
+                           "tlsSkipVerify": true, "version": version });
+    let r = t.call(&Who::Owner, Method::PUT, &slack_path, Some(with_url)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(r.body.get("url").is_none_or(Value::is_null), "the URL is never answered: {}", r.body);
+    t.finish().await;
+}

@@ -2128,7 +2128,7 @@ pub async fn apply(state: &AppState, ctx: &OrgCtx, info: &RequestInfo, prepared:
                         s.fields.clone()
                     };
                     let password = patch.contains_key("installPassword");
-                    for (action, summary) in crate::routes::datasources::install_audit(&changed, settings, password) {
+                    for (action, summary) in crate::routes::datasources::setting_audit(&changed, settings, password) {
                         record(&mut tx, &event(ctx, info, action, ("datasource", &s.id), summary, now)).await?;
                     }
                     touched_sources.push(s.id.clone());

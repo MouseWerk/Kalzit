@@ -32,6 +32,10 @@ pub struct HttpOptions {
     pub timeout: Duration,
     /// PEM certificates trusted in addition to the platform's store (a private CA).
     pub extra_root_pem: Option<String>,
+    /// Accept any server certificate: a data source whose owner turned the check off
+    /// (`tlsSkipVerify`, `datasources::tls`). The connection stays encrypted, but the server is
+    /// not verified. Kalzit's own requests always verify.
+    pub skip_tls_verify: bool,
     pub policy: Arc<TargetPolicy>,
 }
 
@@ -310,6 +314,9 @@ pub fn client_proxied(
             builder = builder.add_root_certificate(cert);
         }
     }
+    if opts.skip_tls_verify {
+        builder = builder.tls_danger_accept_invalid_certs(true);
+    }
     let client = builder.build().map_err(|e| HttpError::Other(format!("building the HTTP client: {e}")))?;
     Ok(HttpClient { client, policy: opts.policy, guard, proxy })
 }
@@ -536,7 +543,13 @@ mod tests {
     fn test_client(allowed: &[&str]) -> HttpClient {
         let allowed: Vec<String> = allowed.iter().map(|s| s.to_string()).collect();
         let policy = TargetPolicy::new(&std::env::temp_dir().join("kalzit-none"), "sqlite::memory:", &[], &allowed);
-        client(HttpOptions { timeout: Duration::from_secs(5), extra_root_pem: None, policy: Arc::new(policy) }).unwrap()
+        client(HttpOptions {
+            timeout: Duration::from_secs(5),
+            extra_root_pem: None,
+            skip_tls_verify: false,
+            policy: Arc::new(policy),
+        })
+        .unwrap()
     }
 
     #[tokio::test]
@@ -675,7 +688,12 @@ mod tests {
         };
         let policy = TargetPolicy::new(std::path::Path::new("."), "sqlite::memory:", &[], &[]);
         let c = client_guarded(
-            HttpOptions { timeout: Duration::from_secs(5), extra_root_pem: None, policy: Arc::new(policy) },
+            HttpOptions {
+                timeout: Duration::from_secs(5),
+                extra_root_pem: None,
+                skip_tls_verify: false,
+                policy: Arc::new(policy),
+            },
             Some(guard),
         )
         .unwrap();
@@ -880,7 +898,12 @@ mod tests {
         )
         .unwrap()
         .map(Arc::new);
-        let opts = HttpOptions { timeout: Duration::from_secs(5), extra_root_pem: None, policy: Arc::new(policy) };
+        let opts = HttpOptions {
+            timeout: Duration::from_secs(5),
+            extra_root_pem: None,
+            skip_tls_verify: false,
+            policy: Arc::new(policy),
+        };
         client_proxied(opts, guard, proxy).unwrap()
     }
 

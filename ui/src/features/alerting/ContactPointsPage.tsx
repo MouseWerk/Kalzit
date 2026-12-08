@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { isApiError } from "../../api/client";
+import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
+import { Notice } from "../../components/Notice";
 import { PageActions } from "../../components/Page";
 import { Select } from "../../components/Select";
 import { STACK_ROLES } from "../../components/stackTable";
@@ -194,6 +196,14 @@ export function ContactPointsPage() {
                     </td>
                     <td {...STACK_ROLES.cell} data-label={t("alerting.contact.column.kind")}>
                       <span className="alert-chip">{t(`alerting.contact.kind.${point.kind}`)}</span>
+                      {point.tlsSkipVerify === true ? (
+                        <span
+                          className="alert-chip"
+                          title={t("alerting.contact.tlsSkipBadgeTitle")}
+                        >
+                          {t("alerting.contact.tlsSkipBadge")}
+                        </span>
+                      ) : null}
                     </td>
                     {/* The last delivery is answered with `alerts:contacts` only. */}
                     {canContacts ? (
@@ -355,6 +365,7 @@ function ContactPointDialog({
   const [language, setLanguage] = useState<"de" | "en">(point?.language ?? "de");
   const [recipients, setRecipients] = useState((point?.recipients ?? []).join("\n"));
   const [url, setUrl] = useState(point?.url ?? "");
+  const [tlsSkipVerify, setTlsSkipVerify] = useState(point?.tlsSkipVerify === true);
   // Slack and Teams: the stored URL is never shown again; "Ersetzen" asks for a new one.
   const [replacing, setReplacing] = useState(point === null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -377,8 +388,8 @@ function ContactPointDialog({
         kind === "mail"
           ? { name: name.trim(), kind, language, recipients: list }
           : chat && !replacing
-            ? { name: name.trim(), kind, language }
-            : { name: name.trim(), kind, language, url: url.trim() };
+            ? { name: name.trim(), kind, language, tlsSkipVerify }
+            : { name: name.trim(), kind, language, url: url.trim(), tlsSkipVerify };
       if (point === null) return createContactPoint(orgId, input);
       return {
         point: await updateContactPoint(orgId, point.id, { ...input, version: point.version }),
@@ -607,6 +618,37 @@ function ContactPointDialog({
               </div>
             )}
           </>
+        )}
+        {kind === "mail" ? null : (
+          <div className="field">
+            <Checkbox
+              id={`${ids}-tls-skip`}
+              checked={tlsSkipVerify}
+              onChange={(event) => {
+                const next = event.currentTarget.checked;
+                setTlsSkipVerify(next);
+                // Slack and Teams keep their URL as the secret: changing the check needs it again.
+                if (
+                  chat &&
+                  point !== null &&
+                  !replacing &&
+                  next !== (point.tlsSkipVerify === true)
+                ) {
+                  setUrl("");
+                  setReplacing(true);
+                }
+              }}
+              label={t("alerting.contact.tlsSkip")}
+            />
+            <p className="field__hint">
+              {t(chat ? "alerting.contact.tlsSkipHintChat" : "alerting.contact.tlsSkipHint")}
+            </p>
+            <div role="status">
+              {tlsSkipVerify ? (
+                <Notice icon="alert">{t("alerting.contact.tlsSkipWarning")}</Notice>
+              ) : null}
+            </div>
+          </div>
         )}
         <div className="field">
           <label className="field__label" htmlFor={`${ids}-language`}>

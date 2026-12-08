@@ -29,6 +29,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("bearerToken", "datasources.settings.bearerToken", SettingType::String).secret(),
     SettingField::new("tenantId", "datasources.settings.tenantId", SettingType::String).target(),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
 ];
 
 /// Spans per span set a search asks for when the query does not say (Tempo's own default is 3).

@@ -75,6 +75,23 @@ describe("data source list", () => {
     expect(screen.getByRole("link", { name: "Add data source" })).toBeTruthy();
   });
 
+  it("marks a source whose certificate is not verified, calmly, in the list", async () => {
+    const { server } = open("/data-sources");
+    server.areas.datasources.datasources.push({
+      id: "ds-intranet",
+      name: "Intranet metrics",
+      kind: "prometheus",
+      settings: { url: "https://metrics.intranet", tlsSkipVerify: true },
+      secrets: {},
+      createdAt: Date.UTC(2026, 5, 1),
+      updatedAt: Date.UTC(2026, 5, 1),
+    });
+    const table = await screen.findByRole("table");
+    const row = within(table).getByRole("link", { name: "Intranet metrics" }).closest("tr");
+    expect(within(row as HTMLElement).getByText("Certificate not verified")).toBeTruthy();
+    expect(within(table).getAllByText("Certificate not verified")).toHaveLength(1);
+  });
+
   it("pages through a long list with the cursor", async () => {
     const { server, user } = open("/data-sources");
     for (let i = 0; i < 60; i++) {
@@ -556,6 +573,7 @@ describe("adding a data source", () => {
         database: "dwh",
         user: "kalzit_reader",
         sslMode: "auto",
+        tlsSkipVerify: false,
       },
       secrets: { password: "pw" },
     });
@@ -599,6 +617,35 @@ describe("adding a data source", () => {
       "password",
     );
     expect(screen.queryByText(/Access token|certificate check/)).toBeNull();
+  });
+
+  it("warns while the certificate check is off and names the CA certificate as the better way", async () => {
+    const { server, user } = open("/data-sources/new");
+    await pickKind(user, "Prometheus");
+    await fill(user, screen.getByRole("textbox", { name: "Name" }), "Intranet");
+    await fill(user, screen.getByRole("textbox", { name: "URL" }), "https://metrics.intranet");
+    await openSection(user, "TLS");
+    expect(screen.getByText(/Better: enter your server’s CA certificate/)).toBeTruthy();
+    expect(screen.queryByText(/does not check that your server is at the other end/)).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "Don’t verify certificate" }));
+    expect(screen.getByText(/does not check that your server is at the other end/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Add data source" }));
+    await waitFor(() =>
+      expect(lastCall(server, "POST", "/datasources")?.body).toMatchObject({
+        settings: { url: "https://metrics.intranet", tlsSkipVerify: true },
+      }),
+    );
+  });
+
+  it("warns that credentials go unencrypted over plain http", async () => {
+    const { user } = open("/data-sources/new");
+    await pickKind(user, "Prometheus");
+    const url = screen.getByRole("textbox", { name: "URL" });
+    await fill(user, url, "https://metrics.intranet");
+    expect(screen.queryByText(/passwords and tokens are sent unencrypted/)).toBeNull();
+    await user.clear(url);
+    await fill(user, url, "http://metrics.intranet:9090");
+    expect(screen.getByText(/passwords and tokens are sent unencrypted/)).toBeTruthy();
   });
 
   it("groups the kinds, finds them by search and shows the steps", async () => {
@@ -656,6 +703,7 @@ describe("adding a data source", () => {
           database: "shop",
           user: "kalzit",
           sslMode: "require",
+          tlsSkipVerify: false,
         },
         secrets: { password: "se@cret" },
       }),

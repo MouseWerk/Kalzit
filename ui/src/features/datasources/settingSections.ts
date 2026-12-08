@@ -57,6 +57,7 @@ const SECTION_OF: Readonly<Record<string, Section>> = {
   encrypt: "tls",
   tls: "tls",
   trustServerCertificate: "tls",
+  tlsSkipVerify: "tls",
   caCert: "tls",
   maxRows: "limits",
   queryTimeoutSecs: "limits",

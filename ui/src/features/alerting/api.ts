@@ -191,6 +191,8 @@ export interface ContactPoint {
   /** Slack and Teams: the last four characters of the URL, which is never answered again. */
   urlEnd?: string;
   insecure?: boolean;
+  /** The receiver's certificate is not checked ("Don't verify certificate"). */
+  tlsSkipVerify?: boolean;
   previousSecretUntil?: number | null;
   lastDelivery: { at: number; ok: boolean; error?: string | null } | null;
   rules: number;
@@ -206,6 +208,8 @@ export interface ContactPointInput {
   language: "de" | "en";
   recipients?: string[];
   url?: string;
+  /** Webhook, Slack and Teams: accept any certificate of the receiver. */
+  tlsSkipVerify?: boolean;
   version?: number;
 }
 
@@ -546,6 +550,7 @@ function parseContactPoint(value: unknown): ContactPoint | null {
   if (typeof value.host === "string") point.host = value.host;
   if (typeof value.url === "string") point.url = value.url;
   if (typeof value.insecure === "boolean") point.insecure = value.insecure;
+  if (value.tlsSkipVerify === true) point.tlsSkipVerify = true;
   if (value.previousSecretUntil !== undefined) {
     point.previousSecretUntil = num(value.previousSecretUntil);
   }

@@ -173,6 +173,20 @@ out gets `auto`, and a change that leaves it out keeps `auto` when the source st
 stored without `sslMode` (created over the API before 0.6.0) keeps the earlier fallback, TLS
 preferred, until a mode is set; sources keep any mode they store.
 
+`tlsSkipVerify` (bool, default false, a target field) turns the certificate check off: every kind
+above with `caCert` has it except `mssql`, `neo4j` and `memgraph`, where `trustServerCertificate`
+is the same switch. The connection stays encrypted, but any certificate is accepted, so the
+server is not verified; `caCert` with the server's own CA keeps the check and is the better way
+for a private or self-signed certificate. It is a target field: only a data source admin may
+change it, and only with every stored secret again (`secrets.resend_on_target_change`), as for a
+new host. Off is stored as no value, so sending `false` to a source that never turned it off is
+no change. Turning it on or off writes `datasource.tls_verify_off` / `datasource.tls_verify_on`
+(with the `field` name) besides `datasource.updated`, also on create and through provisioning.
+PostgreSQL and MySQL then require TLS whatever `sslMode` says (`disable` / `disabled` with it is
+`settings.tls_skip_needs_tls`), and so do the kinds with a `tls` switch (MongoDB, Redis, Oracle,
+ClickHouse native): with TLS off the switch is refused the same way. Plain `http://` and `ws://`
+URLs are accepted for every kind; credentials then travel unencrypted, which the form says.
+
 `maxNodes` and `maxEdges` (at least 1) limit graph answers; both are capped by the row limit
 (`maxRows` and the server's `datasources.max_rows`). `allowWriteCapableUser` and
 `approvedQueries` are target fields although they name no address: they decide what runs with the
@@ -219,6 +233,7 @@ connection; the page's reads take a fixed number of queries whatever its size.
 | Field | Meaning |
 | --- | --- |
 | `address` | Where it connects, from the settings: `url` without login, query and fragment; else `host[:port]` or `hosts`, with `/database` or `/graph`; else `path`. Absent for kinds without one. |
+| `tlsSkipVerify` | `true` when the certificate check is turned off (`tlsSkipVerify` or `trustServerCertificate`); absent otherwise. |
 | `lastTest` | The stored last test, as under [One data source](#one-data-source); absent until one ran. |
 | `latency` | `[{ "at": <hour start>, "ms": <median> }]`: the hours of the last 24 in which queries ran in the source, oldest first, from the usage counts (empty while usage recording is off). |
 | `lastUsedAt` | The start of the last hour a query ran (within the usage retention). |
@@ -2868,6 +2883,7 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `settings.user_invalid` | | Redis: the user name contains spaces |
 | `settings.service_name_invalid` | | Oracle: the service name holds other characters than letters, digits and `_ - . $ #` (a connect descriptor, say) |
 | `settings.pem_invalid` | | `caCert` holds no PEM certificate |
+| `settings.tls_skip_needs_tls` | | `tlsSkipVerify` is on for a connection without TLS (`sslMode` `disable`, `tls` off) |
 | `settings.path_relative` | | the SQLite path is not absolute |
 | `settings.url_invalid` | `detail` | the URL cannot be parsed |
 | `settings.url_scheme` | | the URL is not `http://` or `https://` |

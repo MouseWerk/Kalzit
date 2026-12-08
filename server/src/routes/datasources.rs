@@ -213,14 +213,21 @@ fn access(ctx: &OrgCtx, held: Option<BTreeSet<Permission>>) -> DatasourceAccess 
     }
 }
 
-/// Whether the caller may change where a source connects: they may change the source at all
-/// (write on it), and where it connects is decided by those who administer it: the org-wide
-/// right, or an admin grant on this source. An edit grant changes names, limits and secrets only.
-/// The audit entries of a TigerGraph install access (D16) for a change whose changed fields are
-/// `changed` (`settings.<name>`, `secrets.<name>`), with the settings after it: storing the
-/// access (user, and whether a password was stored, never the password) and the switch.
-pub(crate) fn install_audit(changed: &[String], settings: &Value, password: bool) -> Vec<(&'static str, Value)> {
+/// The audit entries of their own for a change whose changed fields are `changed`
+/// (`settings.<name>`, `secrets.<name>`), with the settings after it: the certificate check turned
+/// off or on again (`tlsSkipVerify`, `datasources::tls`), and a TigerGraph install access (D16):
+/// storing the access (user, and whether a password was stored, never the password) and the switch.
+pub(crate) fn setting_audit(changed: &[String], settings: &Value, password: bool) -> Vec<(&'static str, Value)> {
     let mut out = Vec::new();
+    if let Some(field) =
+        datasources::tls::SKIP_VERIFY_FIELDS.iter().find(|f| changed.iter().any(|c| *c == format!("settings.{f}")))
+    {
+        let off = datasources::tls::skips_verify(settings);
+        out.push((
+            if off { "datasource.tls_verify_off" } else { "datasource.tls_verify_on" },
+            json!({ "field": field }),
+        ));
+    }
     if changed.iter().any(|c| c == "settings.installUser" || c == "secrets.installPassword") {
         out.push((
             "datasource.install_access_stored",
@@ -234,6 +241,9 @@ pub(crate) fn install_audit(changed: &[String], settings: &Value, password: bool
     out
 }
 
+/// Whether the caller may change where a source connects: they may change the source at all
+/// (write on it), and where it connects is decided by those who administer it: the org-wide
+/// right, or an admin grant on this source. An edit grant changes names, limits and secrets only.
 fn may_change_target(ctx: &OrgCtx, held: &BTreeSet<Permission>) -> bool {
     held.contains(&Permission::DatasourcesWrite)
         && (ctx.permissions.contains(&Permission::DatasourcesWrite)
@@ -630,7 +640,7 @@ async fn create(
         })
         .unwrap_or_default();
     created.extend(secrets.keys().map(|k| format!("secrets.{k}")));
-    for (action, summary) in install_audit(&created, &settings, secrets.contains_key("installPassword")) {
+    for (action, summary) in setting_audit(&created, &settings, secrets.contains_key("installPassword")) {
         record(&mut tx, &event(&ctx, &info, action, &id, summary, now)).await?;
     }
     let ds = datasources::resolve_in_org(&mut *tx, &ctx.org_id, &id).await?;
@@ -918,8 +928,8 @@ async fn update(
         datasources::forget_last_test(&mut tx, &ds.id).await?;
     }
     record(&mut tx, &event(&ctx, &info, "datasource.updated", &ds.id, json!({ "changed": changed }), now)).await?;
-    // A TigerGraph install access and its switch get entries of their own (D16).
-    for (action, summary) in install_audit(&changed, &settings, body.secrets.contains_key("installPassword")) {
+    // The certificate check, a TigerGraph install access and its switch get entries of their own.
+    for (action, summary) in setting_audit(&changed, &settings, body.secrets.contains_key("installPassword")) {
         record(&mut tx, &event(&ctx, &info, action, &ds.id, summary, now)).await?;
     }
     let saved = datasources::resolve_in_org(&mut *tx, &ctx.org_id, &ds.id).await?;

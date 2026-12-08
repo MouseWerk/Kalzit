@@ -29,6 +29,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("basicAuthPassword", "datasources.settings.basicAuthPassword", SettingType::String).secret(),
     SettingField::new("bearerToken", "datasources.settings.bearerToken", SettingType::String).secret(),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
 ];
 
 /// Services and operations the schema reads for completion.

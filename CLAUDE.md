@@ -41,6 +41,12 @@ where it is more specific.
   separate permission (M7).
 - Data sources may target private networks and localhost; Kalzit's own data and database,
   metadata addresses and SQLite files outside admin-allowed directories are always refused.
+- TLS for data sources (owner decision 2026-12-08, replaces "caCert, never a TLS skip"): every
+  source that speaks TLS has an opt-in "Zertifikat nicht prüfen" (`tlsSkipVerify`), off by
+  default, a target field (data source admins only, secrets again), audited, with a calm warning in
+  the form and the list; caCert stays the recommended way. Plain http is allowed for every source,
+  with a warning. Webhook, Slack and Teams contact points have the same switch (`alerts:contacts`
+  only, URL again for Slack and Teams, audited, warning); their http rule stays as it was.
 - The secrets key comes from `KALZIT_SECRETS_KEY`, systemd credentials (Linux) or DPAPI (Windows);
   a 0600 key file in the data directory with a log warning is the last resort.
 - Default data directory: `%ProgramData%\Kalzit\data` on Windows, `/var/lib/kalzit` on Linux; configured relative paths resolve against the config file.

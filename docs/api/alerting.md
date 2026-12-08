@@ -823,6 +823,14 @@ false, … }` (no `url`, for anyone).
   `POST` and to the rotation as `secret`. It is stored encrypted like data source secrets. After a
   rotation the previous secret still signs for 24 hours (`previousSecretUntil`): during that time
   `Kalzit-Signature` carries two `v1` values.
+- `tlsSkipVerify` (bool, default false; webhook, Slack and Teams) is "Don't verify certificate":
+  sending accepts any certificate of the receiver, so the connection stays encrypted but the
+  receiver is not verified. Every view answers it, so the warning shows to everyone. Only
+  `alerts:contacts` may set it (as every change); for Slack and Teams, whose URL is the secret, a
+  `PUT` that changes it must send `url` again (`alerts.chat_url_resend`). Turning it on or off
+  writes `alert_contact_point.tls_verify_off` / `alert_contact_point.tls_verify_on` (id and name,
+  never the URL). A mail contact point refuses it (`alerts.tls_skip_unsupported`): mail goes
+  through the server's mail settings.
 
 | Route | Permission | Answer |
 |---|---|---|
@@ -997,6 +1005,8 @@ sources' own.
 | `alerts.version_unexpected` | | `POST` with `version` |
 | `alerts.kind_invalid` | | a contact point kind that is not `mail`, `webhook`, `slack` or `teams`, or a changed kind |
 | `alerts.chat_url_invalid` | | a Slack or Teams URL that is not `https://`, has credentials or a fragment, or is missing on `POST` |
+| `alerts.chat_url_resend` | | a Slack or Teams `PUT` changes `tlsSkipVerify` without sending `url` again |
+| `alerts.tls_skip_unsupported` | | `tlsSkipVerify` on a mail contact point |
 | `alerts.routing_invalid` | | `routing` is not `policies` or `direct`, or `contactPointIds` with `policies` |
 | `alerts.policy_name_invalid` | | a policy without a name, or the root renamed |
 | `alerts.policy_matchers_invalid` | `max` | more than 10 matchers, a bad label name or value, or matchers on the root |

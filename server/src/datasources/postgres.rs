@@ -36,6 +36,7 @@ const SETTINGS: &[SettingField] = &[
         .options(&["auto", "disable", "prefer", "require", "verify-ca", "verify-full"])
         .default(DefaultValue::Text(connect::AUTO_TLS)),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
 ];
 const POOL_SIZE: u32 = 4;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -64,13 +65,19 @@ struct Settings {
     user: String,
     ssl_mode: Option<String>,
     ca_cert: Option<String>,
+    tls_skip_verify: Option<bool>,
 }
 
 /// The driver's mode for the setting and the address the connection goes to. `auto`, the
 /// default of new sources, requires TLS towards a public address and prefers it towards a private
 /// or loopback one (`connect::tls_required`). Without a stored mode (sources from before `auto`)
 /// TLS stays preferred, as it was.
-fn ssl_mode(s: Option<&str>, addr: std::net::IpAddr) -> PgSslMode {
+/// With `skip_verify` (`tlsSkipVerify`, `datasources::tls`) TLS is required and the certificate not
+/// checked, whatever mode is set; `check_settings` refuses it together with `disable`.
+fn ssl_mode(s: Option<&str>, skip_verify: bool, addr: std::net::IpAddr) -> PgSslMode {
+    if skip_verify {
+        return PgSslMode::Require;
+    }
     match s {
         Some("disable") => PgSslMode::Disable,
         Some("require") => PgSslMode::Require,
@@ -100,7 +107,7 @@ async fn pool(conn: &Connection) -> Result<Arc<SqlPool<sqlx::Postgres>>, SourceE
         let s: Settings = conn.settings_as()?;
         let port = s.port.unwrap_or(5432) as u16;
         let addr = conn.policy().pick_address(&s.host, port, CONNECT_TIMEOUT).await?;
-        let mode = ssl_mode(s.ssl_mode.as_deref(), addr.ip());
+        let mode = ssl_mode(s.ssl_mode.as_deref(), s.tls_skip_verify.unwrap_or(false), addr.ip());
         let address = connect::address(&s.host, port);
         // The driver connects to the checked address. With verify-full it must connect by name,
         // because the driver checks the certificate against the host it connects to and has no
@@ -254,6 +261,7 @@ impl DataSourcePlugin for Postgres {
         super::check_host("host", &s.host)?;
         super::check_port("port", s.port)?;
         super::check_pem("caCert", s.ca_cert.as_deref())?;
+        super::tls::check_needs_tls(s.tls_skip_verify, s.ssl_mode.as_deref() != Some("disable"))?;
         Ok(())
     }
 
@@ -662,18 +670,21 @@ mod tests {
         for public in
             ["8.8.8.8", "2a00:1450::1", "::ffff:8.8.4.4", "2002:a00:1::1", "2002:c0a8:1::1", "2001:0:a00:1::1"]
         {
-            assert!(matches!(ssl_mode(Some("auto"), ip(public)), PgSslMode::Require), "{public}");
+            assert!(matches!(ssl_mode(Some("auto"), false, ip(public)), PgSslMode::Require), "{public}");
         }
         for private in ["127.0.0.1", "10.1.2.3", "192.168.0.5", "172.16.0.1", "::1", "fd00::5", "::ffff:10.0.0.1"] {
-            assert!(matches!(ssl_mode(Some("auto"), ip(private)), PgSslMode::Prefer), "{private}");
+            assert!(matches!(ssl_mode(Some("auto"), false, ip(private)), PgSslMode::Prefer), "{private}");
         }
         // A stored source without a mode keeps preferring TLS, also towards the internet; chosen
         // modes stay what they are.
-        assert!(matches!(ssl_mode(None, ip("8.8.8.8")), PgSslMode::Prefer));
-        assert!(matches!(ssl_mode(Some("prefer"), ip("8.8.8.8")), PgSslMode::Prefer));
-        assert!(matches!(ssl_mode(Some("disable"), ip("8.8.8.8")), PgSslMode::Disable));
-        assert!(matches!(ssl_mode(Some("verify-full"), ip("10.0.0.1")), PgSslMode::VerifyFull));
-        assert!(matches!(ssl_mode(Some("require"), ip("127.0.0.1")), PgSslMode::Require));
+        assert!(matches!(ssl_mode(None, false, ip("8.8.8.8")), PgSslMode::Prefer));
+        assert!(matches!(ssl_mode(Some("prefer"), false, ip("8.8.8.8")), PgSslMode::Prefer));
+        assert!(matches!(ssl_mode(Some("disable"), false, ip("8.8.8.8")), PgSslMode::Disable));
+        assert!(matches!(ssl_mode(Some("verify-full"), false, ip("10.0.0.1")), PgSslMode::VerifyFull));
+        assert!(matches!(ssl_mode(Some("require"), false, ip("127.0.0.1")), PgSslMode::Require));
+        // Skipping the certificate check requires TLS without checking it, whatever the mode.
+        assert!(matches!(ssl_mode(Some("verify-full"), true, ip("10.0.0.1")), PgSslMode::Require));
+        assert!(matches!(ssl_mode(Some("auto"), true, ip("10.0.0.1")), PgSslMode::Require));
     }
 
     /// A PostgreSQL server that logs everyone in and answers simple queries and syncs. Connections

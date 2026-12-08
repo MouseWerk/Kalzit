@@ -85,6 +85,8 @@ pub struct ContactPoint {
     url_end: Option<String>,
     /// Webhook over `http://`: the payload and its signature travel unencrypted.
     insecure: bool,
+    /// The receiver's certificate is not checked ("Don't verify certificate").
+    tls_skip_verify: bool,
     /// Until when the previous webhook secret still signs after a rotation (`alerts:contacts`).
     #[serde(skip_serializing_if = "Option::is_none")]
     previous_secret_until: Option<i64>,
@@ -115,6 +117,7 @@ fn view(row: Row, details: bool, now: i64) -> ContactPoint {
         language: "de".into(),
         host: None,
         url_end: None,
+        tls_skip_verify: false,
     });
     let is_mail = row.kind == "mail";
     let recipients = is_mail.then(|| {
@@ -134,6 +137,7 @@ fn view(row: Row, details: bool, now: i64) -> ContactPoint {
         recipients,
         host: url.as_deref().and_then(host_of).or(settings.host),
         insecure: url.as_deref().is_some_and(|u| u.starts_with("http://")),
+        tls_skip_verify: settings.tls_skip_verify,
         url: url.filter(|_| details),
         url_end: settings.url_end.filter(|_| details),
         previous_secret_until: row.previous_secret_until.filter(|u| details && *u > now),
@@ -197,6 +201,10 @@ pub struct Body {
     #[serde(default)]
     recipients: Vec<String>,
     url: Option<String>,
+    /// Webhook, Slack and Teams: accept any certificate of the receiver. Changing it for Slack or
+    /// Teams needs the URL (their secret) again.
+    #[serde(default)]
+    tls_skip_verify: bool,
     /// Required for `PUT`.
     version: Option<i64>,
 }
@@ -293,7 +301,21 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
                     .with_field("kind")
                     .because("alerts.mail_not_configured"));
             }
-            Settings { recipients: check_recipients(&body.recipients)?, url: None, language, host: None, url_end: None }
+            if body.tls_skip_verify {
+                return Err(invalid(
+                    "tlsSkipVerify",
+                    "a mail contact point uses the server's mail settings",
+                    "alerts.tls_skip_unsupported",
+                ));
+            }
+            Settings {
+                recipients: check_recipients(&body.recipients)?,
+                url: None,
+                language,
+                host: None,
+                url_end: None,
+                tls_skip_verify: false,
+            }
         }
         "webhook" => {
             if !body.recipients.is_empty() {
@@ -308,6 +330,7 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
                 language,
                 host: None,
                 url_end: None,
+                tls_skip_verify: body.tls_skip_verify,
             }
         }
         kind if CHAT_KINDS.contains(&kind) => {
@@ -323,9 +346,18 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
                         language,
                         host: host_of(&url),
                         url_end: Some(url_end(&url)),
+                        tls_skip_verify: body.tls_skip_verify,
                     };
                     chat_url = Some(url);
                     settings
+                }
+                // Who may receive the URL changes with the certificate check: it is sent again.
+                (None, Some(stored)) if stored.tls_skip_verify != body.tls_skip_verify => {
+                    return Err(invalid(
+                        "url",
+                        "changing the certificate check needs the url again",
+                        "alerts.chat_url_resend",
+                    ));
                 }
                 (None, Some(stored)) => Settings { language, ..stored.clone() },
                 (None, None) => {
@@ -413,6 +445,11 @@ pub async fn create(
     let summary = audit_summary(&id, &name, &body.kind, &settings);
     audit(&mut tx, &actor, Some(&ctx.org_id), "alert_contact_point.created", ("alert_contact_point", &id), summary)
         .await?;
+    if settings.tls_skip_verify {
+        let summary = json!({ "contactPointId": id, "name": name });
+        let action = "alert_contact_point.tls_verify_off";
+        audit(&mut tx, &actor, Some(&ctx.org_id), action, ("alert_contact_point", &id), summary).await?;
+    }
     let row = load(&mut *tx, &ctx.org_id, &id).await?;
     crate::db::commit(tx).await?;
     Ok((
@@ -470,6 +507,15 @@ pub async fn update(
     summary["urlReplaced"] = json!(chat_url.is_some());
     audit(&mut tx, &actor, Some(&ctx.org_id), "alert_contact_point.updated", ("alert_contact_point", &id), summary)
         .await?;
+    if stored.as_ref().map(|s| s.tls_skip_verify) != Some(settings.tls_skip_verify) {
+        let action = if settings.tls_skip_verify {
+            "alert_contact_point.tls_verify_off"
+        } else {
+            "alert_contact_point.tls_verify_on"
+        };
+        let summary = json!({ "contactPointId": id, "name": name });
+        audit(&mut tx, &actor, Some(&ctx.org_id), action, ("alert_contact_point", &id), summary).await?;
+    }
     let row = load(&mut *tx, &ctx.org_id, &id).await?;
     crate::db::commit(tx).await?;
     Ok(Json(view(row, true, now)))

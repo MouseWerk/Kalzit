@@ -654,6 +654,52 @@ describe("Alerting pages", () => {
     );
   });
 
+  it("warns while a webhook skips the certificate check and tags it in the list", async () => {
+    const { user, server } = open("/alerting/contact-points", "admin");
+    await user.click(await screen.findByRole("button", { name: "Contact point" }));
+    const dialog = await screen.findByRole("dialog", { name: "New contact point" });
+    await user.click(within(dialog).getByRole("radio", { name: "Webhook" }));
+    await user.type(within(dialog).getByLabelText("Name"), "Lager-Webhook");
+    await user.type(within(dialog).getByLabelText("URL"), "https://hooks.lager.test/kalzit");
+    expect(within(dialog).queryByText(t("alerting.contact.tlsSkipWarning"))).toBeNull();
+    await user.click(within(dialog).getByLabelText(t("alerting.contact.tlsSkip")));
+    expect(within(dialog).getByText(t("alerting.contact.tlsSkipWarning"))).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    const secret = await screen.findByRole("dialog", { name: "Secret of “Lager-Webhook”" });
+    await user.click(within(secret).getByRole("button", { name: "I have stored it" }));
+    expect(await screen.findByText(t("alerting.contact.tlsSkipBadge"))).toBeTruthy();
+    expect(server.areas.alerting.contactPoints[0]?.tlsSkipVerify).toBe(true);
+  });
+
+  it("asks for a channel's URL again when its certificate check changes", async () => {
+    const { user, server } = open("/alerting/contact-points", "admin", (s) => {
+      s.areas.alerting.contactPoints = [
+        {
+          id: "cp1",
+          name: "Kanal Lager",
+          kind: "slack",
+          language: "de",
+          urlEnd: "x9Z1",
+          lastDelivery: null,
+          rules: 0,
+          version: 1,
+          updatedAt: 0,
+        },
+      ];
+    });
+    await user.click(await screen.findByRole("button", { name: /Actions for/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByLabelText(t("alerting.contact.tlsSkip")));
+    const url = within(dialog).getByLabelText(/URL/);
+    await user.type(url, "https://hooks.slack.com/services/T0/B0/x9Z1");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(server.areas.alerting.contactPoints[0]?.tlsSkipVerify).toBe(true));
+    expect(server.areas.alerting.contactPoints[0]?.url).toBe(
+      "https://hooks.slack.com/services/T0/B0/x9Z1",
+    );
+  });
+
   it("shows contact points read-only to editors", async () => {
     open("/alerting/contact-points", "editor", (s) => {
       s.areas.alerting.contactPoints = [

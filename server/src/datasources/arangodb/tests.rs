@@ -395,7 +395,7 @@ async fn redirects_are_refused_and_secrets_stay_out_of_errors() {
     // The levels endpoint does not exist under /redirect: the setup fails before the version.
     assert!(!format!("{h:?}").contains("geheim-pw"));
     let c = Client {
-        api: JsonApi::new(&conn, &format!("http://{addr}/redirect"), Some("leser"), None, REASONS).unwrap(),
+        api: JsonApi::new(&conn, &format!("http://{addr}/redirect"), Some("leser"), None, false, REASONS).unwrap(),
         database: "kalzit".into(),
         user: Some("leser".into()),
         allow_write: false,
