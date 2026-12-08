@@ -1116,3 +1116,9 @@ sources' own.
 | `alerts.history_kind_invalid` | | a history `kind` filter that is not `transition` or `delivery` |
 | `alerts.label_filter_invalid` | | a history `label` filter that is not `name=value` |
 | `alerts.max_concurrent_invalid` | | a data source's `maxConcurrent` outside 1 to 100 |
+| `jira.auth_failed` | | a Jira delivery's result: Jira refused the sign-in (`401`); check the email and the token |
+| `jira.rejected` | | a Jira delivery's result: Jira refused the request (`400`), its message follows |
+| `jira.redirect` | | a Jira delivery's result: Jira answered with a redirect, which Kalzit does not follow |
+| `jira.url_invalid` | | a Jira delivery's result: the stored address of the site cannot be used |
+| `jira.deployment_invalid` | | a Jira delivery's result: the stored deployment is neither `cloud` nor `datacenter` |
+| `jira.transition_failed` | | a Jira delivery's note: the comment was made, the issue could not be moved to the resolve status |
