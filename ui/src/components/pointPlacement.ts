@@ -37,7 +37,8 @@ export interface PointPlace {
  * - Touch: 12 px above the finger, so the finger does not cover it, else 12 px below it; 12 px
  *   from the window's edges.
  * - Neither above nor below enough room: as high as the window less the two edge gaps; the menu
- *   then scrolls in itself.
+ *   then scrolls in itself. For touch it takes the larger side of the finger instead, as high as
+ *   that side allows, so the finger never covers it.
  *
  * It always keeps the edge gap (8 px, 12 px for touch) inside the visible area, without the
  * scroll bar.
@@ -88,6 +89,14 @@ export function placeAtPoint(
           ? below
           : above - size.height
         : null;
+  if (top === null && via === "touch") {
+    // No room either way of the finger: the larger side, scrolling in itself.
+    const roomAbove = Math.max(0, above - edge);
+    const roomBelow = Math.max(0, view.height - edge - below);
+    return roomAbove >= roomBelow
+      ? { left, top: edge, maxHeight: roomAbove }
+      : { left, top: below, maxHeight: roomBelow };
+  }
   if (top === null) {
     // No room either way: as high as the window allows, scrolling in itself.
     const room = Math.max(0, view.height - 2 * edge);

@@ -1008,7 +1008,8 @@ export function dashboardsFake(areas: FakeAreaStates): FakeArea<FakeDashboardsSt
       if (panel?.id !== panelId) return validation("panel");
       const current = latest(dashboard);
       const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-      const find = (model: DashboardModel | undefined) => model?.panels.find((p) => p.id === panelId);
+      const find = (model: DashboardModel | undefined) =>
+        model?.panels.find((p) => p.id === panelId);
       const rebased = body.version !== current.version;
       if (rebased) {
         const opened = dashboard.versions.find((v) => v.version === body.version)?.model;
