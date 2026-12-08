@@ -825,7 +825,7 @@
   "alerting.jira.testText": "Kalzit creates exactly one issue with the label kalzit-test and sample content. It does not close it; delete or close it in Jira. At most 5 tests per minute.",
   "alerting.jira.testOk": "Test issue {key} created with the label kalzit-test. Kalzit does not close it; delete or close it in Jira.",
   "alerting.jira.openIssue": "Open in Jira",
-  "alerting.jira.issueLink": "{key} in Jira",
+  "alerting.jira.issueLink": "Open {key} in Jira",
   "alerting.note.jira.transition_failed": "transition not possible, comment only",
   "alerting.result.jira.captcha": "Jira asks the account to sign in in the browser first",
   "alerting.reason.alerts.jira.settings_missing": "A Jira contact point needs its settings.",

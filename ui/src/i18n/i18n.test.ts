@@ -140,6 +140,7 @@ describe("catalogs", () => {
       "TLS",
       // Jira's product and query terms, as Jira itself shows them in German.
       "Jira Cloud",
+      "Jira",
       "Data Center / Server",
       "Sprints",
       "JQL",

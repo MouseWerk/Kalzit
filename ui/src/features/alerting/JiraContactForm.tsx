@@ -397,7 +397,8 @@ export function JiraContactForm({
           onValueChange={(priorityLabel) => set({ priorityLabel })}
         />
         {priorities.map((row, index) => (
-          <div className="alert-jira__pair" key={`${index}-${row.id}`}>
+          // biome-ignore lint/suspicious/noArrayIndexKey: rows are edited in place by position
+          <div className="alert-jira__pair" key={index}>
             <TextField
               label={t("alerting.jira.priorityValue")}
               value={row.value}
