@@ -256,7 +256,7 @@ pub async fn shared(conn: &Connection) -> Result<Arc<Shared>, SourceError> {
         let deployment = Deployment::parse(&s.deployment).ok_or_else(|| {
             SourceError::failed("settings.stored_invalid", "the stored deployment is not cloud or datacenter")
         })?;
-        let api = Client::new(
+        let api = Client::open(
             conn,
             Target {
                 url: &s.url,

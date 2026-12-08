@@ -19,95 +19,26 @@ import {
   type JiraRequiredField,
   lookupJira,
 } from "./api";
+import {
+  cleanJiraSettings,
+  JIRA_PLACEHOLDERS,
+  newJiraSettings,
+  splitLabels,
+  unknownPlaceholders,
+} from "./jiraSettings";
 import { alertingErrorText } from "./reasons";
 import { Segmented } from "./shared";
 
-/** The placeholders of the summary and the introduction (D18): a fixed list, no logic. */
-export const JIRA_PLACEHOLDERS = [
-  "{state}",
-  "{group}",
-  "{rule}",
-  "{count}",
-  "{label.NAME}",
-  "{org}",
-];
+export { cleanJiraSettings, JIRA_PLACEHOLDERS, newJiraSettings, splitLabels, unknownPlaceholders };
+
 const MAX_SUMMARY = 255;
 const MAX_PRIORITIES = 10;
 const ON_RESOLVE: readonly JiraOnResolve[] = ["comment", "transition", "nothing"];
 
-/** A new Jira contact point, in the language of its messages. */
-export function newJiraSettings(language: "de" | "en"): JiraContactSettings {
-  return {
-    deployment: "cloud",
-    url: "",
-    email: "",
-    project: "",
-    issueType: "",
-    summary:
-      language === "de" ? "[Kalzit] {group}: {count} feuern" : "[Kalzit] {group}: {count} firing",
-    intro: "",
-    labels: ["kalzit"],
-    priorityLabel: "severity",
-    priorities: [],
-    onResolve: "comment",
-    fields: [],
-  };
-}
-
-/** Labels as typed ("kalzit, betrieb"): trimmed, without empty or repeated entries. */
-export function splitLabels(text: string): string[] {
-  const out: string[] = [];
-  for (const label of text.split(/[,\s]+/).map((part) => part.trim())) {
-    if (label !== "" && !out.includes(label)) out.push(label);
-  }
-  return out;
-}
-
-/** Placeholders a template uses that are not on the list, for a hint at the field. */
-export function unknownPlaceholders(template: string): string[] {
-  const out: string[] = [];
-  for (const match of template.matchAll(/\{([^{}]*)\}/g)) {
-    const name = match[1] ?? "";
-    const known =
-      ["state", "group", "rule", "count", "org"].includes(name) ||
-      /^label\.[A-Za-z_][A-Za-z0-9_]*$/.test(name);
-    if (!known && !out.includes(`{${name}}`)) out.push(`{${name}}`);
-  }
-  return out;
-}
-
-/** What the server would send: the settings cleaned of empty optional parts. */
-export function cleanJiraSettings(value: JiraContactSettings): JiraContactSettings {
-  const out: JiraContactSettings = {
-    deployment: value.deployment,
-    url: value.url.trim(),
-    project: value.project.trim().toUpperCase(),
-    issueType: value.issueType.trim(),
-    summary: value.summary.trim(),
-  };
-  if (value.deployment === "cloud" && (value.email ?? "").trim() !== "") {
-    out.email = (value.email ?? "").trim();
-  }
-  if ((value.caCert ?? "").trim() !== "") out.caCert = (value.caCert ?? "").trim();
-  if ((value.issueTypeName ?? "") !== "") out.issueTypeName = value.issueTypeName ?? "";
-  if ((value.intro ?? "").trim() !== "") out.intro = (value.intro ?? "").trim();
-  if ((value.labels ?? []).length > 0) out.labels = value.labels ?? [];
-  out.priorityLabel = (value.priorityLabel ?? "").trim() || "severity";
-  const priorities = (value.priorities ?? []).filter((p) => p.value.trim() !== "" && p.id !== "");
-  if (priorities.length > 0) out.priorities = priorities;
-  out.onResolve = value.onResolve ?? "comment";
-  if (out.onResolve === "transition" && value.resolveStatus !== undefined) {
-    out.resolveStatus = value.resolveStatus;
-  }
-  const fields = (value.fields ?? []).filter((f) => f.value.trim() !== "");
-  if (fields.length > 0) out.fields = fields;
-  return out;
-}
-
 /** A finding of the check or a failed list, in the UI's language. */
 export function jiraProblemText(t: Translate, problem: JiraProblem): string {
   const key = `alerting.reason.${problem.reason}`;
-  return hasMessage(key) ? t(key, problem.params) : t("alerting.jira.problemUnknown");
+  return hasMessage(key) ? t(key, problem.params) : t("jira.contact.problemUnknown");
 }
 
 /**
@@ -116,15 +47,7 @@ export function jiraProblemText(t: Translate, problem: JiraProblem): string {
  * required fields (D20). The lists come from Jira once the access stands; without a connection
  * the stored values stay and can be changed as text. "Check" writes nothing (D19).
  */
-export function JiraContactForm({
-  orgId,
-  pointId,
-  value,
-  onChange,
-  token,
-  onToken,
-  tokenStored,
-}: {
+export interface JiraContactFormProps {
   orgId: string;
   /** The stored contact point, whose token the lists and the check may use. */
   pointId: string | null;
@@ -134,7 +57,17 @@ export function JiraContactForm({
   onToken: (token: string) => void;
   /** A token is stored and no new one was typed. */
   tokenStored: boolean;
-}) {
+}
+
+export function JiraContactForm({
+  orgId,
+  pointId,
+  value,
+  onChange,
+  token,
+  onToken,
+  tokenStored,
+}: JiraContactFormProps) {
   const { t } = useI18n();
   const [replacing, setReplacing] = useState(!tokenStored);
   const [labelsText, setLabelsText] = useState((value.labels ?? []).join(", "));
@@ -178,18 +111,18 @@ export function JiraContactForm({
   return (
     <>
       <fieldset className="alert-jira__section">
-        <legend className="alert-jira__legend">{t("alerting.jira.access")}</legend>
+        <legend className="alert-jira__legend">{t("jira.contact.access")}</legend>
         <Segmented
-          label={t("alerting.jira.deployment")}
+          label={t("jira.contact.deployment")}
           value={value.deployment}
           options={[
-            { value: "cloud", label: t("alerting.jira.deployment.cloud") },
-            { value: "datacenter", label: t("alerting.jira.deployment.datacenter") },
+            { value: "cloud", label: t("jira.contact.deployment.cloud") },
+            { value: "datacenter", label: t("jira.contact.deployment.datacenter") },
           ]}
           onChange={(next) => set({ deployment: next === "datacenter" ? "datacenter" : "cloud" })}
         />
         <TextField
-          label={t("alerting.jira.url")}
+          label={t("jira.contact.url")}
           value={value.url}
           mono
           type="url"
@@ -199,7 +132,7 @@ export function JiraContactForm({
           onValueChange={(url) => set({ url })}
         />
         {jiraSources.length === 0 ? null : (
-          <Field label={t("alerting.jira.fromSource")} hint={t("alerting.jira.fromSourceHint")}>
+          <Field label={t("jira.contact.fromSource")} hint={t("jira.contact.fromSourceHint")}>
             <Select
               value=""
               onChange={async (id) => {
@@ -219,7 +152,7 @@ export function JiraContactForm({
                 });
               }}
             >
-              <option value="">{t("alerting.jira.fromSourceChoose")}</option>
+              <option value="">{t("jira.contact.fromSourceChoose")}</option>
               {jiraSources.map((source) => (
                 <option key={source.id} value={source.id}>
                   {source.name}
@@ -230,7 +163,7 @@ export function JiraContactForm({
         )}
         {cloud ? (
           <TextField
-            label={t("alerting.jira.email")}
+            label={t("jira.contact.email")}
             value={value.email ?? ""}
             type="email"
             autoComplete="off"
@@ -238,8 +171,8 @@ export function JiraContactForm({
           />
         ) : null}
         <Field
-          label={t(cloud ? "alerting.jira.apiToken" : "alerting.jira.pat")}
-          hint={t("alerting.jira.tokenHint")}
+          label={t(cloud ? "jira.contact.apiToken" : "jira.contact.pat")}
+          hint={t("jira.contact.tokenHint")}
         >
           {replacing ? (
             <Input
@@ -251,7 +184,7 @@ export function JiraContactForm({
             />
           ) : (
             <div className="alert-row-actions">
-              <span className="alert-chip alert-chip--mono">{t("alerting.jira.tokenStored")}</span>
+              <span className="alert-chip alert-chip--mono">{t("jira.contact.tokenStored")}</span>
               <Button size="small" onClick={() => setReplacing(true)}>
                 {t("alerting.contact.replace")}
               </Button>
@@ -259,7 +192,7 @@ export function JiraContactForm({
           )}
         </Field>
         {cloud ? null : (
-          <Field label={t("alerting.jira.caCert")} hint={t("alerting.jira.caCertHint")}>
+          <Field label={t("jira.contact.caCert")} hint={t("jira.contact.caCertHint")}>
             <Textarea
               mono
               rows={3}
@@ -276,9 +209,9 @@ export function JiraContactForm({
             loading={load.isPending}
             onClick={() => !load.isPending && load.mutate()}
           >
-            {t("alerting.jira.load")}
+            {t("jira.contact.load")}
           </Button>
-          <span className="alert-sub">{t("alerting.jira.loadHint")}</span>
+          <span className="alert-sub">{t("jira.contact.loadHint")}</span>
         </div>
         {load.isError ? (
           <Notice tone="danger" role="alert">
@@ -288,16 +221,16 @@ export function JiraContactForm({
       </fieldset>
 
       <fieldset className="alert-jira__section">
-        <legend className="alert-jira__legend">{t("alerting.jira.issue")}</legend>
+        <legend className="alert-jira__legend">{t("jira.contact.issue")}</legend>
         <div className="alert-jira__pair">
           {lists !== null && lists.projects.length > 0 ? (
-            <Field label={t("alerting.jira.project")}>
+            <Field label={t("jira.contact.project")}>
               <Select
                 value={value.project}
                 searchable
                 onChange={(project) => set({ project, issueType: "", issueTypeName: "" })}
               >
-                <option value="">{t("alerting.jira.choose")}</option>
+                <option value="">{t("jira.contact.choose")}</option>
                 {lists.projects.map((p) => (
                   <option key={p.id} value={p.id}>{`${p.name} (${p.id})`}</option>
                 ))}
@@ -305,7 +238,7 @@ export function JiraContactForm({
             </Field>
           ) : (
             <TextField
-              label={t("alerting.jira.projectKey")}
+              label={t("jira.contact.projectKey")}
               value={value.project}
               mono
               autoComplete="off"
@@ -313,7 +246,7 @@ export function JiraContactForm({
             />
           )}
           {lists !== null && lists.issueTypes.length > 0 ? (
-            <Field label={t("alerting.jira.issueType")}>
+            <Field label={t("jira.contact.issueType")}>
               <Select
                 value={value.issueType}
                 onChange={(id) =>
@@ -323,7 +256,7 @@ export function JiraContactForm({
                   })
                 }
               >
-                <option value="">{t("alerting.jira.choose")}</option>
+                <option value="">{t("jira.contact.choose")}</option>
                 {lists.issueTypes.map((type) => (
                   <option key={type.id} value={type.id}>
                     {type.name}
@@ -333,7 +266,7 @@ export function JiraContactForm({
             </Field>
           ) : (
             <TextField
-              label={t("alerting.jira.issueTypeId")}
+              label={t("jira.contact.issueTypeId")}
               value={value.issueType}
               mono
               inputMode="numeric"
@@ -348,25 +281,25 @@ export function JiraContactForm({
           )}
         </div>
         <TextField
-          label={t("alerting.jira.summary")}
+          label={t("jira.contact.summary")}
           value={value.summary}
           maxLength={MAX_SUMMARY}
           autoComplete="off"
-          hint={t("alerting.jira.summaryHint", { placeholders: JIRA_PLACEHOLDERS.join(" ") })}
+          hint={t("jira.contact.summaryHint", { placeholders: JIRA_PLACEHOLDERS.join(" ") })}
           error={
             summaryUnknown.length === 0
               ? undefined
-              : t("alerting.jira.placeholderUnknown", { names: summaryUnknown.join(" ") })
+              : t("jira.contact.placeholderUnknown", { names: summaryUnknown.join(" ") })
           }
           onValueChange={(summary) => set({ summary })}
         />
         <Field
-          label={t("alerting.jira.intro")}
-          hint={t("alerting.jira.introHint")}
+          label={t("jira.contact.intro")}
+          hint={t("jira.contact.introHint")}
           error={
             introUnknown.length === 0
               ? undefined
-              : t("alerting.jira.placeholderUnknown", { names: introUnknown.join(" ") })
+              : t("jira.contact.placeholderUnknown", { names: introUnknown.join(" ") })
           }
         >
           <Textarea
@@ -376,10 +309,10 @@ export function JiraContactForm({
           />
         </Field>
         <TextField
-          label={t("alerting.jira.labels")}
+          label={t("jira.contact.labels")}
           value={labelsText}
           autoComplete="off"
-          hint={t("alerting.jira.labelsHint", { example: "kalzit-a41f09c2" })}
+          hint={t("jira.contact.labelsHint", { example: "kalzit-a41f09c2" })}
           onValueChange={(text) => {
             setLabelsText(text);
             set({ labels: splitLabels(text) });
@@ -388,9 +321,9 @@ export function JiraContactForm({
       </fieldset>
 
       <fieldset className="alert-jira__section">
-        <legend className="alert-jira__legend">{t("alerting.jira.priority")}</legend>
+        <legend className="alert-jira__legend">{t("jira.contact.priority")}</legend>
         <TextField
-          label={t("alerting.jira.priorityLabel")}
+          label={t("jira.contact.priorityLabel")}
           value={value.priorityLabel ?? "severity"}
           mono
           autoComplete="off"
@@ -400,7 +333,7 @@ export function JiraContactForm({
           // biome-ignore lint/suspicious/noArrayIndexKey: rows are edited in place by position
           <div className="alert-jira__pair" key={index}>
             <TextField
-              label={t("alerting.jira.priorityValue")}
+              label={t("jira.contact.priorityValue")}
               value={row.value}
               mono
               autoComplete="off"
@@ -411,7 +344,7 @@ export function JiraContactForm({
               }
             />
             {lists !== null && lists.priorities.length > 0 ? (
-              <Field label={t("alerting.jira.priorityJira")}>
+              <Field label={t("jira.contact.priorityJira")}>
                 <Select
                   value={row.id}
                   onChange={(id) =>
@@ -428,7 +361,7 @@ export function JiraContactForm({
                     })
                   }
                 >
-                  <option value="">{t("alerting.jira.choose")}</option>
+                  <option value="">{t("jira.contact.choose")}</option>
                   {lists.priorities.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
@@ -438,7 +371,7 @@ export function JiraContactForm({
               </Field>
             ) : (
               <TextField
-                label={t("alerting.jira.priorityId")}
+                label={t("jira.contact.priorityId")}
                 value={row.id}
                 mono
                 inputMode="numeric"
@@ -455,7 +388,7 @@ export function JiraContactForm({
             )}
             <IconButton
               icon="trash"
-              label={t("alerting.jira.priorityRemove", { value: row.value })}
+              label={t("jira.contact.priorityRemove", { value: row.value })}
               onClick={() => set({ priorities: priorities.filter((_, i) => i !== index) })}
             />
           </div>
@@ -467,30 +400,30 @@ export function JiraContactForm({
               icon="plus"
               onClick={() => set({ priorities: [...priorities, { value: "", id: "", name: "" }] })}
             >
-              {t("alerting.jira.priorityAdd")}
+              {t("jira.contact.priorityAdd")}
             </Button>
           </div>
         ) : null}
-        <p className="alert-sub">{t("alerting.jira.priorityHint")}</p>
+        <p className="alert-sub">{t("jira.contact.priorityHint")}</p>
       </fieldset>
 
       <fieldset className="alert-jira__section">
-        <legend className="alert-jira__legend">{t("alerting.jira.onResolve")}</legend>
+        <legend className="alert-jira__legend">{t("jira.contact.onResolve")}</legend>
         <Segmented
-          label={t("alerting.jira.onResolve")}
+          label={t("jira.contact.onResolve")}
           value={value.onResolve ?? "comment"}
           options={ON_RESOLVE.map((option) => ({
             value: option,
-            label: t(`alerting.jira.onResolve.${option}`),
+            label: t(`jira.contact.onResolve.${option}`),
           }))}
           onChange={(next) => set({ onResolve: next as JiraOnResolve })}
         />
         <p className="alert-sub">
-          {t(`alerting.jira.onResolve.${value.onResolve ?? "comment"}Hint`)}
+          {t(`jira.contact.onResolve.${value.onResolve ?? "comment"}Hint`)}
         </p>
         {value.onResolve === "transition" ? (
           lists !== null && lists.statuses.length > 0 ? (
-            <Field label={t("alerting.jira.status")} hint={t("alerting.jira.statusHint")}>
+            <Field label={t("jira.contact.status")} hint={t("jira.contact.statusHint")}>
               <Select
                 value={value.resolveStatus?.id ?? ""}
                 onChange={(id) =>
@@ -502,7 +435,7 @@ export function JiraContactForm({
                   })
                 }
               >
-                <option value="">{t("alerting.jira.choose")}</option>
+                <option value="">{t("jira.contact.choose")}</option>
                 {lists.statuses.map((status) => (
                   <option key={status.id} value={status.id}>
                     {status.name}
@@ -512,29 +445,29 @@ export function JiraContactForm({
             </Field>
           ) : (
             <TextField
-              label={t("alerting.jira.statusId")}
+              label={t("jira.contact.statusId")}
               value={value.resolveStatus?.id ?? ""}
               mono
               inputMode="numeric"
               autoComplete="off"
-              hint={value.resolveStatus?.name || t("alerting.jira.statusHint")}
+              hint={value.resolveStatus?.name || t("jira.contact.statusHint")}
               onValueChange={(id) =>
                 set({ resolveStatus: { id: id.trim(), name: value.resolveStatus?.name ?? "" } })
               }
             />
           )
         ) : null}
-        <p className="alert-sub">{t("alerting.jira.dedup")}</p>
+        <p className="alert-sub">{t("jira.contact.dedup")}</p>
       </fieldset>
 
       {required.length === 0 ? null : (
         <fieldset className="alert-jira__section">
-          <legend className="alert-jira__legend">{t("alerting.jira.required")}</legend>
-          <p className="alert-sub">{t("alerting.jira.requiredHint")}</p>
+          <legend className="alert-jira__legend">{t("jira.contact.required")}</legend>
+          <p className="alert-sub">{t("jira.contact.requiredHint")}</p>
           {required.map((field) =>
             field.kind === null ? (
               <p key={field.id} className="alert-sub">
-                <strong>{field.name}</strong>: {t("alerting.jira.fieldUnsupported")}
+                <strong>{field.name}</strong>: {t("jira.contact.fieldUnsupported")}
               </p>
             ) : field.kind === "option" && field.options.length > 0 ? (
               <Field key={field.id} label={field.name}>
@@ -542,7 +475,7 @@ export function JiraContactForm({
                   value={fieldValue(field.id)}
                   onChange={(text) => setFieldValue(field, text)}
                 >
-                  <option value="">{t("alerting.jira.choose")}</option>
+                  <option value="">{t("jira.contact.choose")}</option>
                   {field.options.map((option) => (
                     <option key={option} value={option}>
                       {option}
@@ -557,7 +490,7 @@ export function JiraContactForm({
                 value={fieldValue(field.id)}
                 autoComplete="off"
                 inputMode={field.kind === "number" ? "decimal" : undefined}
-                hint={t(`alerting.jira.fieldKind.${field.kind}`)}
+                hint={t(`jira.contact.fieldKind.${field.kind}`)}
                 onValueChange={(text) => setFieldValue(field, text)}
               />
             ),
@@ -567,9 +500,9 @@ export function JiraContactForm({
 
       <div className="alert-row-actions">
         <Button loading={run.isPending} onClick={() => !run.isPending && run.mutate()}>
-          {t("alerting.jira.check")}
+          {t("jira.contact.check")}
         </Button>
-        <span className="alert-sub">{t("alerting.jira.checkHint")}</span>
+        <span className="alert-sub">{t("jira.contact.checkHint")}</span>
       </div>
       <div role="status" aria-live="polite">
         {run.isError ? <Notice tone="danger">{alertingErrorText(t, run.error)}</Notice> : null}
@@ -577,14 +510,14 @@ export function JiraContactForm({
           <Notice>
             {t(
               value.onResolve === "transition"
-                ? "alerting.jira.checkOkTransition"
-                : "alerting.jira.checkOk",
+                ? "jira.contact.checkOkTransition"
+                : "jira.contact.checkOk",
               { ms: check.durationMs ?? 0 },
             )}
           </Notice>
         ) : (
           <Notice tone="danger">
-            <span>{t("alerting.jira.checkFailed")}</span>
+            <span>{t("jira.contact.checkFailed")}</span>
             <ul className="alert-message__lines">
               {check.problems.map((problem) => (
                 <li key={`${problem.reason}-${JSON.stringify(problem.params)}`}>

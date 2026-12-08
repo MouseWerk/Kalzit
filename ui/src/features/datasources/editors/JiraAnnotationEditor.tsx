@@ -10,6 +10,7 @@ import { TextField } from "../../../components/TextField";
 import { useI18n } from "../../../i18n/i18n";
 import { type JiraSchema, schemaQuery } from "../api";
 import {
+  JIRA_ANNOTATION_QUERY,
   JIRA_MAX_ISSUES,
   JIRA_VERSION_CHOICES,
   type JiraMapping,
@@ -60,8 +61,7 @@ export const JIRA_MARK_DEFAULTS: Record<MarkKind, FullMapping> = {
   },
 };
 
-/** A new Jira annotation query: the versions template. */
-export const JIRA_ANNOTATION_QUERY: JiraQuery = { result: "versions", jql: "" };
+export { JIRA_ANNOTATION_QUERY };
 
 /** The mapping as it applies: the query's own parts, the template's for the rest. */
 export function effectiveMapping(query: JiraQuery): FullMapping {
@@ -125,7 +125,7 @@ export function JiraAnnotationEditor({
     kind === "versions"
       ? (["releaseDate", "startDate"] as const).map((field) => ({
           id: field,
-          name: t(`datasources.editor.jira.mark.field.${field}`),
+          name: t(`jira.editor.mark.field.${field}`),
         }))
       : dateFields(schema);
   const limitText = value.limit === undefined ? "" : String(value.limit);
@@ -135,13 +135,13 @@ export function JiraAnnotationEditor({
   return (
     <fieldset className="query-editor source-query">
       <legend className="visually-hidden">{label ?? t("datasources.editor.label")}</legend>
-      <Field id={`${id}-kind`} label={t("datasources.editor.jira.mark.kind")}>
+      <Field id={`${id}-kind`} label={t("jira.editor.mark.kind")}>
         <SegmentedControl
           labelledBy={`${id}-kind-label`}
           value={kind}
           options={MARK_KINDS.map((k) => ({
             value: k,
-            label: t(`datasources.editor.jira.mark.kind.${k}`),
+            label: t(`jira.editor.mark.kind.${k}`),
           }))}
           onChange={(next) => {
             setTagsText((JIRA_MARK_DEFAULTS[next].tags ?? []).join(", "));
@@ -157,7 +157,7 @@ export function JiraAnnotationEditor({
         <div className="source-query__head">
           {schema === undefined || schema.projects.length === 0 ? (
             <TextField
-              label={t("datasources.editor.jira.mark.projectKey")}
+              label={t("jira.editor.mark.projectKey")}
               value={value.project ?? ""}
               autoComplete="off"
               onValueChange={(text) => {
@@ -167,7 +167,7 @@ export function JiraAnnotationEditor({
               }}
             />
           ) : (
-            <Field id={`${id}-project`} label={t("datasources.editor.jira.mark.project")}>
+            <Field id={`${id}-project`} label={t("jira.editor.mark.project")}>
               <Select
                 value={value.project ?? ""}
                 onChange={(next) => {
@@ -175,7 +175,7 @@ export function JiraAnnotationEditor({
                   update(next === "" ? rest : { ...rest, project: next });
                 }}
               >
-                <option value="">{t("datasources.editor.jira.mark.chooseProject")}</option>
+                <option value="">{t("jira.editor.mark.chooseProject")}</option>
                 {schema.projects.map((project) => (
                   <option key={project.key} value={project.key}>
                     {`${project.name} (${project.key})`}
@@ -184,13 +184,13 @@ export function JiraAnnotationEditor({
               </Select>
             </Field>
           )}
-          <Field id={`${id}-versions`} label={t("datasources.editor.jira.mark.versions")}>
+          <Field id={`${id}-versions`} label={t("jira.editor.mark.versions")}>
             <SegmentedControl
               labelledBy={`${id}-versions-label`}
               value={value.versions ?? "released"}
               options={JIRA_VERSION_CHOICES.map((choice) => ({
                 value: choice,
-                label: t(`datasources.editor.jira.mark.versions.${choice}`),
+                label: t(`jira.editor.mark.versions.${choice}`),
               }))}
               onChange={(versions) => update({ ...value, versions })}
             />
@@ -200,7 +200,7 @@ export function JiraAnnotationEditor({
         <>
           <CodeEditor
             language="sql"
-            label={t("datasources.editor.jira.jql")}
+            label={t("jira.editor.jql")}
             describedBy={`${id}-hint`}
             rows={2}
             value={value.jql}
@@ -208,20 +208,15 @@ export function JiraAnnotationEditor({
             complete={(text, cursor, explicit) => jqlCompletions(text, cursor, schema, explicit)}
           />
           <Hint id={`${id}-hint`}>
-            {t("datasources.editor.shortcuts", editorHintKeys())}{" "}
-            {t("datasources.editor.jira.hint")}
+            {t("datasources.editor.shortcuts", editorHintKeys())} {t("jira.editor.hint")}
           </Hint>
-          {hasTimeFilter(value.jql) ? null : (
-            <Notice>{t("datasources.editor.jira.mark.noTimeFilter")}</Notice>
-          )}
+          {hasTimeFilter(value.jql) ? null : <Notice>{t("jira.editor.mark.noTimeFilter")}</Notice>}
         </>
       )}
       <fieldset className="source-query__choice">
-        <legend className="source-query__legend">
-          {t("datasources.editor.jira.mark.mapping")}
-        </legend>
+        <legend className="source-query__legend">{t("jira.editor.mark.mapping")}</legend>
         <div className="source-query__head">
-          <Field id={`${id}-time`} label={t("datasources.editor.jira.mark.time")}>
+          <Field id={`${id}-time`} label={t("jira.editor.mark.time")}>
             <Select value={mapping.time ?? ""} onChange={(time) => setMapping({ time })}>
               {timeOptions.map((field) => (
                 <option key={field.id} value={field.id}>
@@ -230,9 +225,9 @@ export function JiraAnnotationEditor({
               ))}
             </Select>
           </Field>
-          <Field id={`${id}-end`} label={t("datasources.editor.jira.mark.end")}>
+          <Field id={`${id}-end`} label={t("jira.editor.mark.end")}>
             <Select value={mapping.end ?? ""} onChange={(end) => setMapping({ end })}>
-              <option value="">{t("datasources.editor.jira.mark.noEnd")}</option>
+              <option value="">{t("jira.editor.mark.noEnd")}</option>
               {timeOptions.map((field) => (
                 <option key={field.id} value={field.id}>
                   {field.name}
@@ -245,34 +240,34 @@ export function JiraAnnotationEditor({
           <Checkbox
             checked={mapping.openUntilNow !== false}
             onChange={(event) => setMapping({ openUntilNow: event.currentTarget.checked })}
-            label={t("datasources.editor.jira.mark.openUntilNow")}
+            label={t("jira.editor.mark.openUntilNow")}
           />
         ) : null}
-        <Hint>{t("datasources.editor.jira.mark.dateHint")}</Hint>
+        <Hint>{t("jira.editor.mark.dateHint")}</Hint>
         <TextField
-          label={t("datasources.editor.jira.mark.text")}
+          label={t("jira.editor.mark.text")}
           value={mapping.text ?? ""}
           autoComplete="off"
           onValueChange={(text) => setMapping({ text })}
-          hint={t("datasources.editor.jira.mark.textHint", {
+          hint={t("jira.editor.mark.textHint", {
             example: kind === "versions" ? "{name}: {description}" : "{key} {summary}",
           })}
         />
         <TextField
-          label={t("datasources.editor.jira.mark.tags")}
+          label={t("jira.editor.mark.tags")}
           value={tagsText}
           autoComplete="off"
           onValueChange={(text) => {
             setTagsText(text);
             setMapping({ tags: splitTags(text) });
           }}
-          hint={t("datasources.editor.jira.mark.tagsHint", {
+          hint={t("jira.editor.mark.tagsHint", {
             example: kind === "versions" ? "{project}" : "{labels}",
           })}
         />
       </fieldset>
       <TextField
-        label={t("datasources.editor.jira.mark.limit")}
+        label={t("jira.editor.mark.limit")}
         value={limitText}
         inputMode="numeric"
         placeholder="200"
@@ -285,9 +280,9 @@ export function JiraAnnotationEditor({
               : rest,
           );
         }}
-        hint={t("datasources.editor.jira.mark.limitHint")}
+        hint={t("jira.editor.mark.limitHint")}
       />
-      <Hint>{t("datasources.editor.jira.mark.hint")}</Hint>
+      <Hint>{t("jira.editor.mark.hint")}</Hint>
     </fieldset>
   );
 }

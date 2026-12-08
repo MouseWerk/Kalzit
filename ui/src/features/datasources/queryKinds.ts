@@ -235,6 +235,9 @@ export interface JiraQuery {
   mapping?: JiraMapping;
 }
 
+/** A new Jira annotation query: the versions template (board Jira, frame 11). */
+export const JIRA_ANNOTATION_QUERY: JiraQuery = { result: "versions", jql: "" };
+
 function oneOf<T extends string>(list: readonly T[], value: unknown): T | undefined {
   return typeof value === "string" && (list as readonly string[]).includes(value)
     ? (value as T)

@@ -270,6 +270,12 @@ describe("keys of a deferred area", () => {
       "features/graphPatterns/sentence.ts",
     ],
     interplay: ["panels/interplay/InterplayEditor.tsx"],
+    // Jira's query and annotation forms and the contact point's form.
+    jira: [
+      "features/datasources/editors/JiraQueryEditor.tsx",
+      "features/datasources/editors/JiraAnnotationEditor.tsx",
+      "features/alerting/JiraContactForm.tsx",
+    ],
   };
 
   /**
@@ -306,6 +312,8 @@ describe("keys of a deferred area", () => {
     graphSteps: 1,
     // The interplay group's editor, behind the panel editor's lazy piece.
     interplay: 1,
+    // The query editor, the dashboard's annotation queries and the contact point's form.
+    jira: 3,
   };
 
   const files = sources(SRC).map((path) => ({

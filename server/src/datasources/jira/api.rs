@@ -231,7 +231,7 @@ pub fn site_url(raw: &str) -> Result<Url, Detail> {
 }
 
 impl Client {
-    pub fn new(conn: &Connection, t: Target<'_>) -> Result<Self, SourceError> {
+    pub fn open(conn: &Connection, t: Target<'_>) -> Result<Self, SourceError> {
         let site = site_url(t.url).map_err(|d| SourceError::Failed(d.with("field", "url")))?;
         let http = crate::http::client(HttpOptions {
             timeout: CLIENT_TIMEOUT,
