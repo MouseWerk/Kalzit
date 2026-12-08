@@ -170,6 +170,15 @@ describe("rows", () => {
     expect(document.activeElement).toBe(costs);
   });
 
+  // Kiosk and TV mark the whole dashboard as a place of the browser's menu.
+  it("leaves a row header's right click to the browser in kiosk mode (D9)", async () => {
+    setup("viewer", withRows());
+    renderApp("/dashboards/d-main?kiosk=kiosk");
+    const costs = await screen.findByRole("button", { name: "Costs" });
+    expect(fireEvent.contextMenu(costs, { clientX: 10, clientY: 10 })).toBe(true);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("adds the header's buttons to a row's menu in edit mode", async () => {
     const { stored } = setup("editor", withRows());
     const { user } = renderApp("/dashboards/d-main");
