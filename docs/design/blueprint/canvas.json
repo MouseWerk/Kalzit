@@ -369,6 +369,14 @@
       "w": 1440,
       "x": 53200,
       "y": 0
+    },
+    "PluginPlatform.dc.html": {
+      "expand": "fill",
+      "h": 15400,
+      "title": "Plugin platform: plugins.kalzit.dev and the catalog in Kalzit (M9, draft)",
+      "w": 1440,
+      "x": 54720,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -435,7 +443,8 @@
     "Access084.dc.html",
     "Jira.dc.html",
     "DashboardTopbar.dc.html",
-    "Toast.dc.html"
+    "Toast.dc.html",
+    "PluginPlatform.dc.html"
   ],
   "pages": [],
   "title": "Kalzit Design Blueprint"

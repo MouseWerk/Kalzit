@@ -753,6 +753,13 @@ Jeder Fix mit Test, der ohne den Fix fehlschlägt; keine übersprungenen Tests; 
     und weitere, mit den Design-Tokens und Themen), damit App-Plugins in ihrem abgeschirmten
     iframe wie Kalzit selbst aussehen; die Oberfläche entsteht von jetzt an nur noch aus
     Baukasten-Komponenten (Entscheidung des Inhabers vom 05.12.2026).
+    Seit dem 08.12.2026 (Entscheidung des Inhabers) wird daraus ein eigener Dienst unter
+    `plugins.kalzit.dev` im Stil von Modrinth oder CurseForge: Anmeldung mit GitHub, Plugin-Seiten
+    mit Versionen, Änderungen, Bildern und Verträglichkeit, Hochladen, Suche, Downloads mit
+    Zählern, Herausgeber-Seiten, Prüfwarteschlange, Meldungen und eine API für Kalzit. Der
+    signierte Katalog bleibt der Vertrauensanker, Kalzit bleibt ohne den Dienst voll benutzbar.
+    Konzept mit Recherche, Sicherheitsmodell, Architektur, Phasen und den offenen Entscheidungen:
+    `docs/plugins/platform.md`; Board `docs/design/blueprint/PluginPlatform.dc.html`.
 11. **M10 Icon-Satz**: Kalzits eigener, animierter Icon-Satz in der Sprache „Facette“ (Board in
     PR #361, vom Inhaber am 21.11.2026 freigegeben). Vorgezogen: die
     statischen Zeichnungen und danach die Bewegung je Bereich laufen schon neben M8.
