@@ -1,5 +1,4 @@
 import type { GraphModel } from "../model";
-import type { PinnedNodes } from "../pinned";
 import type { GraphView } from "../view";
 import type { Place } from "./edits";
 
@@ -89,17 +88,4 @@ export function fixedIndexes(
     if (index !== null) out.set(index, at);
   }
   return out;
-}
-
-/**
- * The pinned nodes as the layouts read them (pinned.ts): every pinned node with a place, by node
- * id, in the drawing's own units, and the way to release them all.
- */
-export function pinnedForLayouts(
-  places: ReadonlyMap<string, Place>,
-  release: (() => void) | undefined,
-): PinnedNodes {
-  return release === undefined || places.size === 0
-    ? { positions: places }
-    : { positions: places, release };
 }

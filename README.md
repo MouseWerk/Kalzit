@@ -673,7 +673,7 @@ same checks on GitHub's runners by hand.
 
 The full plan, milestone by milestone, is in [docs/PLAN.md](docs/PLAN.md) (German).
 
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/roadmap/progress-light.svg"><img src="docs/roadmap/progress-dark.svg" alt="Milestone progress. M0 Foundation: done. M1 Core: done. M2 Documents: done. M3 Graphs: done. M4 Plugins and AI: done. M5 Operations: done. M6 Polish: done. M7 Expansion: done. M8 Analysis depth: planned. M9 Plugin store: planned. M10 Icon set: planned. M11 Multi-model and own data: planned."></picture>
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/roadmap/progress-light.svg"><img src="docs/roadmap/progress-dark.svg" alt="Milestone progress. M0 Foundation: done. M1 Core: done. M2 Documents: done. M3 Graphs: done. M4 Plugins and AI: done. M5 Operations: done. M6 Polish: done. M7 Expansion: done. M8 Analysis depth: in progress, 5 of 9 stages done. M9 Plugin store: planned. M10 Icon set: in progress, 2 of 4 steps done. M11 Multi-model and own data: planned."></picture>
 
 The bars come from [docs/roadmap/progress.json](docs/roadmap/progress.json). A milestone counts as
 done once its last release is published; work merged into `main` but not yet released is not
@@ -689,9 +689,9 @@ counted, and nothing on this list is promised for a date.
 | M5 Operations | OIDC, LDAP and Active Directory, SAML and SCIM, two-factor sign-in, recent sign-ins, mail and invitations, ACME, service accounts, high availability on PostgreSQL, Windows service installer, deb and rpm packages, query cache, usage insights, InfluxDB, Loki, ClickHouse | Done |
 | M6 Polish | No new features: fixing and polishing every area, open review points, UI flaws, flaky tests, performance, accessibility and docs, plus promised work not built yet (graph export, read-only database graph algorithms, shape per label); released as 0.6.0 | Done |
 | M7 Expansion | Alerting with notification policies, Slack and Teams (0.7.0 to 0.7.3); public links and snapshots, provisioning as code with Git and a CLI, scheduled PDF and CSV reports by mail, import of Grafana dashboards, traces as a fourth shape, further sources (Graphite, Redis, Oracle, Tempo, Jaeger, ArangoDB, Gremlin, Couchbase, BigQuery, Snowflake, Databricks), CORS, self-registration, scheduled backups, app plugins and SDKs (0.7.4 and 0.7.5) | Done |
-| M8 Analysis depth | Next. Graph analysis first (canvas, algorithms, pattern builder, time and explorations, scale, graph alerts), then deeper Explore and variables, dashboard tabs, XY and map panels, forecast and outlier steps, an MCP server, measured performance work with a benchmark suite, and follow-ups deferred from M6 | Planned |
+| M8 Analysis depth | Graph analysis first: canvas, style rules and layouts (0.8.1), algorithms and paths (0.8.2), pattern search and TigerGraph parity (0.8.3), time, filters and explorations (0.8.4), a TigerGraph patch (0.8.5); next a polish release of the whole UI, scale and graph alerts; then deeper Explore and variables, dashboard tabs, XY and map panels, forecast and outlier steps, an MCP server, measured performance work with a benchmark suite, and follow-ups deferred from M6 | In progress |
 | M9 Plugin store | Community store for plugins: a site with every plugin, submissions by community authors, review and signing, revocations; the source of the catalog in Kalzit | Planned |
-| M10 Icon set | Kalzit's own animated icon set; runs next to M8 | Planned |
+| M10 Icon set | Kalzit's own animated icon set, next to M8: every UI icon redrawn and in motion since 0.8.1; start page pictures, empty states and own graph node icons to come | In progress |
 | M11 Multi-model and own data | Multi-model sources in their native shapes (ArangoDB, SurrealDB, PostgreSQL with Apache AGE) and a built-in store for uploaded CSV, JSON, NDJSON and GraphML files, read-only to queries | Planned |
 
 ## Documentation
