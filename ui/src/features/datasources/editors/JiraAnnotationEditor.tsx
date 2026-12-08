@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Checkbox } from "../../../components/Checkbox";
 import { Field } from "../../../components/Field";
+import { Hint } from "../../../components/Hint";
 import { SegmentedControl } from "../../../components/SegmentedControl";
 import { Select } from "../../../components/Select";
 import { TextField } from "../../../components/TextField";
@@ -197,14 +198,16 @@ export function JiraAnnotationEditor({
             onChange={(jql) => update({ ...value, result: "events", jql })}
             complete={(text, cursor, explicit) => jqlCompletions(text, cursor, schema, explicit)}
           />
-          <p className="field__hint" id={`${id}-hint`}>
+          <Hint id={`${id}-hint`}>
             {t("datasources.editor.shortcuts", editorHintKeys())}{" "}
             {t("datasources.editor.jira.hint")}
-          </p>
+          </Hint>
         </>
       )}
       <fieldset className="source-query__choice">
-        <legend className="field__label">{t("datasources.editor.jira.mark.mapping")}</legend>
+        <legend className="source-query__legend">
+          {t("datasources.editor.jira.mark.mapping")}
+        </legend>
         <div className="source-query__head">
           <Field id={`${id}-time`} label={t("datasources.editor.jira.mark.time")}>
             <Select value={mapping.time ?? ""} onChange={(time) => setMapping({ time })}>
@@ -233,7 +236,7 @@ export function JiraAnnotationEditor({
             label={t("datasources.editor.jira.mark.openUntilNow")}
           />
         ) : null}
-        <p className="field__hint">{t("datasources.editor.jira.mark.dateHint")}</p>
+        <Hint>{t("datasources.editor.jira.mark.dateHint")}</Hint>
         <TextField
           label={t("datasources.editor.jira.mark.text")}
           value={mapping.text ?? ""}
@@ -272,7 +275,7 @@ export function JiraAnnotationEditor({
         }}
         hint={t("datasources.editor.jira.mark.limitHint")}
       />
-      <p className="field__hint">{t("datasources.editor.jira.mark.hint")}</p>
+      <Hint>{t("datasources.editor.jira.mark.hint")}</Hint>
     </fieldset>
   );
 }
