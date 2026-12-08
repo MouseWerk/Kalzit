@@ -5,6 +5,7 @@ import { isApiError } from "../../api/client";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
+import { Hint } from "../../components/Hint";
 import { Icon } from "../../components/Icon";
 import { Page, PageActions } from "../../components/Page";
 import { TextField } from "../../components/TextField";
@@ -1410,7 +1411,7 @@ function SettingField({
             </option>
           ))}
         </Select>
-        {help === undefined ? null : <p className="field__hint">{help}</p>}
+        {help === undefined ? null : <Hint>{help}</Hint>}
         {errorText}
       </div>
     );
