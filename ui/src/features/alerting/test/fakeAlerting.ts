@@ -348,6 +348,10 @@ export function alertingFake(_areas: FakeAreaStates): FakeArea<FakeAlertingState
         }
         if (!details) return refusal(403, "forbidden");
         if (item === undefined && method === "POST") {
+          // The certificate switch needs an https:// receiver.
+          if (body.tlsSkipVerify === true && String(body.url ?? "").startsWith("http://")) {
+            return refusal(422, "validation", "alerts.tls_skip_needs_https");
+          }
           const point = {
             ...body,
             id: id("cp"),

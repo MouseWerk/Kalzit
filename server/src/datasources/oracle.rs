@@ -49,6 +49,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("password", "datasources.settings.password", SettingType::String).secret(),
     SettingField::new("tls", "datasources.settings.tls", SettingType::Bool).target().default(DefaultValue::Bool(false)),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
 ];
 const POOL_SIZE: usize = 4;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -83,6 +84,7 @@ struct Settings {
     user: String,
     tls: Option<bool>,
     ca_cert: Option<String>,
+    tls_skip_verify: Option<bool>,
 }
 
 pub struct Oracle;
@@ -205,7 +207,10 @@ fn config(
     if s.tls.unwrap_or(false) {
         // The certificate is checked against the configured name, not the address.
         let mut tls = oracle_rs::TlsConfig::new().with_server_name(s.host.trim_matches(['[', ']']));
-        if let Some(path) = ca_file {
+        if s.tls_skip_verify.unwrap_or(false) {
+            // `tlsSkipVerify` (`datasources::tls`): any certificate, the connection stays encrypted.
+            tls = tls.danger_accept_invalid_certs();
+        } else if let Some(path) = ca_file {
             tls = tls.with_ca_cert(path.to_string_lossy());
         }
         config = config.tls_config(tls);
@@ -486,6 +491,7 @@ impl DataSourcePlugin for Oracle {
             ));
         }
         super::check_pem("caCert", s.ca_cert.as_deref())?;
+        super::tls::check_needs_tls(s.tls_skip_verify, s.tls.unwrap_or(false))?;
         Ok(())
     }
 

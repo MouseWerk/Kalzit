@@ -56,6 +56,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("authSource", "datasources.settings.authSource", SettingType::String).target(),
     SettingField::new("tls", "datasources.settings.tls", SettingType::Bool).target().default(DefaultValue::Bool(false)),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
     SettingField::new("maxResponseBytes", "datasources.settings.maxResponseBytes", SettingType::Number),
 ];
 
@@ -112,6 +113,7 @@ struct Settings {
     auth_source: Option<String>,
     tls: Option<bool>,
     ca_cert: Option<String>,
+    tls_skip_verify: Option<bool>,
     max_response_bytes: Option<u64>,
 }
 
@@ -230,6 +232,8 @@ struct Watcher {
     options: ClientOptions,
     /// The CA certificate, written to a file again while the client is built.
     ca_pem: Option<String>,
+    /// `tlsSkipVerify`, kept with the CA when the client is built.
+    skip_verify: bool,
     ca_dir: std::path::PathBuf,
     client: tokio::sync::OnceCell<Client>,
     /// One permit per open stream of the source (`stream_permits`).
@@ -262,6 +266,7 @@ impl Watcher {
                         let file = write_ca(&self.ca_dir, pem)?;
                         let mut tls = TlsOptions::default();
                         tls.ca_file_path = Some(file.0.clone());
+                        tls.allow_invalid_certificates = self.skip_verify.then_some(true);
                         options.tls = Some(Tls::Enabled(tls));
                         Some(file)
                     }
@@ -506,8 +511,11 @@ async fn build(conn: &Connection, selection_timeout: Duration) -> Result<Shared,
         options.credential = Some(credential);
     }
     let mut ca = None;
+    let skip_verify = s.tls() && s.tls_skip_verify.unwrap_or(false);
     options.tls = Some(if s.tls() {
         let mut tls = TlsOptions::default();
+        // `tlsSkipVerify` (`datasources::tls`): any certificate, the connection stays encrypted.
+        tls.allow_invalid_certificates = skip_verify.then_some(true);
         if let Some(pem) = Settings::non_empty(&s.ca_cert) {
             let file = write_ca(conn.policy().data_dir(), pem)?;
             tls.ca_file_path = Some(file.0.clone());
@@ -537,6 +545,7 @@ async fn build(conn: &Connection, selection_timeout: Duration) -> Result<Shared,
     let watcher = Watcher {
         options: watch_options,
         ca_pem,
+        skip_verify,
         ca_dir: conn.policy().data_dir().to_path_buf(),
         client: tokio::sync::OnceCell::new(),
         streams: stream_permits(conn.datasource_id()),
@@ -938,6 +947,7 @@ impl DataSourcePlugin for MongoDb {
         }
         check_database(&s.database)?;
         super::check_pem("caCert", s.ca_cert.as_deref())?;
+        super::tls::check_needs_tls(s.tls_skip_verify, s.tls())?;
         if Settings::non_empty(&s.ca_cert).is_some() && !s.tls() {
             return Err(FieldError::new("caCert", "mongodb.ca_without_tls", "a CA certificate needs TLS turned on"));
         }
@@ -1297,6 +1307,7 @@ mod tests {
             auth_source: None,
             tls: None,
             ca_cert: None,
+            tls_skip_verify: None,
             max_response_bytes: None,
         };
         assert_eq!(
@@ -1340,7 +1351,10 @@ mod tests {
         assert_eq!(bad(json!({ "maxResponseBytes": 0 })).field, "maxResponseBytes");
         assert_eq!(bad(json!({ "password": "x" })).detail.reason, "settings.secret_in_settings");
         let targets: Vec<&str> = kind.all_settings().filter(|f| f.target).map(|f| f.name).collect();
-        assert_eq!(targets, ["hosts", "port", "srv", "replicaSet", "database", "user", "authSource", "tls", "caCert"]);
+        assert_eq!(
+            targets,
+            ["hosts", "port", "srv", "replicaSet", "database", "user", "authSource", "tls", "caCert", "tlsSkipVerify"]
+        );
     }
 
     #[test]

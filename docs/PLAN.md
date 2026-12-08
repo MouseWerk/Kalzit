@@ -197,6 +197,10 @@ liefert die Form, die ihr Datenmodell hat; relationale und Zeitreihen-Quellen si
       aus; ohne sie läuft jede installierte Abfrage für jeden, daher ist sie Voraussetzung.
     - Kalzit ruft weder Upsert- noch Lade-Endpunkte von REST++ auf.
     - Variablen gehen als typisierte Abfrageparameter an REST++, nie als Text in den GSQL-Code.
+- TLS: Das Zertifikat wird geprüft (Plattform-Zertifikate plus optionales CA-Zertifikat je
+  Quelle). Ein Admin der Datenquelle kann die Prüfung je Quelle abschalten („Zertifikat nicht
+  prüfen“, auditiert, mit Hinweis); `http://` ist erlaubt, mit Hinweis (Abschnitt 15,
+  „Zertifikatsprüfung und http für Datenquellen“).
 - Limits je Datenquelle: Zeitlimit, maximale Dokumente/Knoten, maximale Antwortgröße.
 - Collection- bzw. Label-Allowlist pro Datenquelle möglich.
 - Guard-Tests prüfen genau diese Ablehnungen (Testfälle mit schreibenden Abfragen).
@@ -1473,7 +1477,8 @@ Parity-Programm kamen schon mit 0.8.1 das XY-Panel und Teile der tieferen Variab
 Entscheidung des Inhabers vom 04.12.2026: eine kleine, nur lesende Zabbix-Quelle als erster PR
 nach der Freigabe von 0.8.4. Sie liest Items und ihren Verlauf über die Zabbix-API (`item.get`,
 `history.get`) als `frame`, mit API-Token und einem CA-Zertifikat für interne
-Zertifizierungsstellen; die Zertifikatsprüfung lässt sich nicht abschalten. Die vollständige
+Zertifizierungsstellen; die Zertifikatsprüfung lässt sich wie bei jeder Quelle abschalten (siehe
+„Zertifikatsprüfung und http für Datenquellen“). Die vollständige
 Zabbix-Unterstützung (Probleme, Ereignisse, Hosts, Karten) bleibt in M11 (Abschnitt 12).
 
 Gebaut für 0.8.6 als Art `zabbix`: nur `apiinfo.version`, `item.get` und `history.get`, jede andere
@@ -1496,7 +1501,8 @@ freiwillig: Nichts in Kalzit hängt davon ab, dass Jira erreichbar ist. KI ist n
   (erstellt und erledigt je Intervall), Sprints und Arbeitsprotokolle sind `frame`, Verknüpfungen
   zwischen Vorgängen sind `graph`; Umwandlungen bleiben sichtbare Schritte. Anmeldung mit E-Mail
   und API-Token (Cloud) oder persönlichem Zugriffstoken (Data Center), CA-Zertifikat für interne
-  Zertifizierungsstellen, nie ein Abschalten der Zertifikatsprüfung. Der Server ruft nur eine feste
+  Zertifizierungsstellen; die Zertifikatsprüfung lässt sich wie bei jeder Quelle abschalten. Der
+  Server ruft nur eine feste
   Liste lesender Endpunkte auf.
 - Kontaktpunkt „Jira“ in Alerting: Eine feuernde Gruppe legt einen Vorgang an; beim Beheben ein
   Kommentar oder ein Übergang (einstellbar); derselbe Fingerabdruck legt keinen zweiten Vorgang an.
@@ -1505,6 +1511,35 @@ freiwillig: Nichts in Kalzit hängt davon ab, dass Jira erreichbar ist. KI ist n
 - Anmerkungen: Jira als Quelle einer Anmerkungsabfrage, mit Vorlagen für Versionen eines Projekts
   und für Vorgänge zu einer JQL.
 - Die Quelle kommt beim Bau in die Tabelle in Abschnitt 3.
+
+### Zertifikatsprüfung und http für Datenquellen (0.8.6)
+
+Entscheidung des Inhabers vom 08.12.2026: Server im Intranet mit selbst signierten Zertifikaten und
+mit `http://` sollen gehen. Das ersetzt die frühere Regel „CA-Zertifikat, nie ein Abschalten der
+Prüfung“.
+
+- Jede Datenquelle, die über TLS spricht, hat „Zertifikat nicht prüfen“ (`tlsSkipVerify`; bei SQL
+  Server, Neo4j und Memgraph weiter `trustServerCertificate`). Standardmäßig aus; ein Zielfeld,
+  also nur für Admins der Datenquelle und nur mit erneut eingegebenen Geheimnissen, wie ein neuer
+  Host. Ein- und Ausschalten steht im Audit-Log (`datasource.tls_verify_off`,
+  `datasource.tls_verify_on`). Formular und Liste zeigen einen ruhigen Hinweis: verschlüsselt, aber
+  der Server ist nicht geprüft.
+- Das CA-Zertifikat bleibt der empfohlene Weg; das Formular sagt es neben dem Schalter.
+- An einer Stelle gebaut: der HTTP-Client (`crate::http::client`) und ein gemeinsamer
+  TLS-Baustein (`datasources::tls`) für die Treiber mit eigenem TLS; Treiber mit eigenem
+  TLS-Stapel bekommen ihren eigenen Schalter dafür.
+- `http://` (und `ws://`) ist für jede Datenquelle erlaubt; das Formular warnt, dass Passwörter und
+  Tokens unverschlüsselt gehen. Für Kontaktpunkte und Webhooks bleibt die http-Regel unverändert.
+- Erweiterung (Owner, 2026-12-08): Webhook, Slack und Teams bekommen denselben Schalter
+  (`tlsSkipVerify`): standardmäßig aus, nur mit `alerts:contacts`; bei Slack und Teams ist die URL
+  das Geheimnis und wird zum Ändern erneut eingegeben; ruhiger Hinweis im Formular, Markierung in
+  der Liste, Audit (`alert_contact_point.tls_verify_off`, `alert_contact_point.tls_verify_on`).
+  Mail-Kontaktpunkte lehnen ihn ab (Mail geht über die Mail-Einstellungen des Servers). Der
+  Jira-Kontaktpunkt hat ihn auch (das Token wird zum Ändern erneut eingegeben), ebenso die
+  Zabbix- und die Jira-Quelle (Jira nur Data Center, wie das CA-Zertifikat); die Jira-Quelle nimmt
+  wie jede Quelle auch `http://` mit Hinweis.
+- Unverändert: die Zielregeln (private Netze erlaubt, Kalzits eigene Daten und Metadaten-Adressen
+  abgelehnt), Umleitungen, keine Geheimnisse in Logs, die Regeln für KI und Schwärzung.
 
 ### Netzwerkprofile für ausgehende Verbindungen (0.8.6)
 

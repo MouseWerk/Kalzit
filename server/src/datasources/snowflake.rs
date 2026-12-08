@@ -41,6 +41,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("database", "datasources.settings.database", SettingType::String),
     SettingField::new("schema", "datasources.settings.schema", SettingType::String),
     SettingField::new("url", "datasources.settings.snowflakeUrl", SettingType::String).target(),
+    super::tls::SKIP_VERIFY_FIELD,
 ];
 
 /// The JWT's lifetime; Snowflake accepts at most one hour.
@@ -67,6 +68,7 @@ struct Settings {
     database: Option<String>,
     schema: Option<String>,
     url: Option<String>,
+    tls_skip_verify: Option<bool>,
 }
 
 pub struct Snowflake;
@@ -113,6 +115,7 @@ async fn client(conn: &Connection) -> Result<Arc<Client>, SourceError> {
         let http = crate::http::client(HttpOptions {
             timeout: warehouse::CLIENT_TIMEOUT,
             extra_root_pem: None,
+            skip_tls_verify: s.tls_skip_verify == Some(true),
             policy: Arc::new(conn.policy().clone()),
         })
         .map_err(|e| SourceError::failed("source.error", e.to_string()))?;

@@ -44,6 +44,10 @@ pub struct Settings {
     /// Slack and Teams: the URL's last four characters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url_end: Option<String>,
+    /// Webhook, Slack and Teams: any server certificate is accepted (`datasources::tls`); the
+    /// connection stays encrypted, the receiver is not verified. Off by default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tls_skip_verify: bool,
     /// Jira: where and how issues are opened; its token is the secret (`jira::TOKEN_FIELD`), and
     /// `host` is the site's host.
     #[serde(default, skip_serializing_if = "Option::is_none")]

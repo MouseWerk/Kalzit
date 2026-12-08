@@ -166,7 +166,7 @@ Fields per kind (common fields omitted):
 | `arangodb` | `url`* (`http(s)://host[:port][/path]`, usually port 8529), `database` (default `_system`), `user`, `password` S, `caCert`, `allowWriteCapableUser` (bool, default false, a target field), `maxNodes`, `maxEdges` |
 | `gremlin` | `url`* (`ws(s)://host[:port][/path]`, usually `ws://host:8182/gremlin`), `traversalSource` (default `g`; letters, digits, `_`), `user`, `password` S (SASL PLAIN), `caCert`, `maxNodes`, `maxEdges` |
 | `couchbase` | `url`* (the query service, `http(s)://host[:port]`, usually port 8093 or 18093), `user`, `password` S, `caCert`, `allowWriteCapableUser` (bool, default false, a target field), `bucket` (lists only this bucket's collections in the schema) |
-| `zabbix` | `url`* (the frontend, `http(s)://host[:port][/path]`, or its `api_jsonrpc.php`), `apiToken` S (sent as `Authorization: Bearer`, Zabbix 6.4 and later), `caCert` |
+| `zabbix` | `url`* (the frontend, `http(s)://host[:port][/path]`, or its `api_jsonrpc.php`), `apiToken` S (sent as `Authorization: Bearer`, Zabbix 6.4 and later), `caCert`, `tlsSkipVerify` |
 
 `sslMode: auto` (PostgreSQL and MySQL) requires TLS when the address the source connects to is
 public and prefers it when the address is private, loopback or otherwise local (RFC 1918,
@@ -176,6 +176,23 @@ certificate; `verify-full` / `verify_identity` also check it. A new source that 
 out gets `auto`, and a change that leaves it out keeps `auto` when the source stores it. A source
 stored without `sslMode` (created over the API before 0.6.0) keeps the earlier fallback, TLS
 preferred, until a mode is set; sources keep any mode they store.
+
+`tlsSkipVerify` (bool, default false, a target field) turns the certificate check off: every kind
+above with `caCert` has it, and so do `bigquery`, `snowflake` and `databricks` (for a custom API or
+workspace URL behind an intranet gateway), except `mssql`, `neo4j` and `memgraph`, where
+`trustServerCertificate` is the same switch. The connection stays encrypted, but any certificate is accepted, so the
+server is not verified; `caCert` with the server's own CA keeps the check and is the better way
+for a private or self-signed certificate. It is a target field: only a data source admin may
+change it, and only with every stored secret again (`secrets.resend_on_target_change`), as for a
+new host. Off is stored as no value, and both switches compare as on or off, so sending `false`
+to a source that never turned it off (or stores `trustServerCertificate: false`) is no change. Turning it on or off writes `datasource.tls_verify_off` / `datasource.tls_verify_on`
+(with the `field` name) besides `datasource.updated`, also on create and through provisioning.
+PostgreSQL and MySQL then require TLS whatever `sslMode` says (`disable` / `disabled` with it is
+`settings.tls_skip_needs_tls`), and so do the kinds with a `tls` switch (MongoDB, Redis, Oracle,
+ClickHouse native): with TLS off the switch is refused the same way, as it is with an `http://` or
+`ws://` `url` or `restppUrl` and with `encrypt` off (`mssql`, `neo4j`, `memgraph`), so a source
+never shows "not verified" on a connection without encryption. Plain `http://` and `ws://` URLs
+are accepted for every kind; credentials then travel unencrypted, which the form says.
 
 `maxNodes` and `maxEdges` (at least 1) limit graph answers; both are capped by the row limit
 (`maxRows` and the server's `datasources.max_rows`). `allowWriteCapableUser` and
@@ -223,6 +240,7 @@ connection; the page's reads take a fixed number of queries whatever its size.
 | Field | Meaning |
 | --- | --- |
 | `address` | Where it connects, from the settings: `url` without login, query and fragment; else `host[:port]` or `hosts`, with `/database` or `/graph`; else `path`. Absent for kinds without one. |
+| `tlsSkipVerify` | `true` when the certificate check is turned off (`tlsSkipVerify` or `trustServerCertificate`); absent otherwise. |
 | `lastTest` | The stored last test, as under [One data source](#one-data-source); absent until one ran. |
 | `latency` | `[{ "at": <hour start>, "ms": <median> }]`: the hours of the last 24 in which queries ran in the source, oldest first, from the usage counts (empty while usage recording is off). |
 | `lastUsedAt` | The start of the last hour a query ran (within the usage retention). |
@@ -2073,12 +2091,12 @@ collections that can be read.
 ### Jira: `{"result": "issues", "jql": "..."}`
 
 Jira Cloud (REST v3) and Data Center or Server (REST v2), both with Agile 1.0 for boards and
-sprints. The settings are `deployment` (`cloud` or `datacenter`), `url` (the site, `https`;
-`http` only for `localhost`), on Cloud `email` with the secret `apiToken` and `scopedToken` for
+sprints. The settings are `deployment` (`cloud` or `datacenter`), `url` (the site; plain `http`
+is allowed, with the form's warning), on Cloud `email` with the secret `apiToken` and `scopedToken` for
 an API token with scopes (then requests go to `https://api.atlassian.com/ex/jira/{cloudId}`, the
 cloud ID read from the site's `/_edge/tenant_info`), on Data Center the secret
-`personalAccessToken` and `caCert`; `maxIssues` (default 1,000, at most 10,000) and
-`hideWorklogPeople`. There is no setting that skips certificate checks. Fields with `showWhen`
+`personalAccessToken`, `caCert` and `tlsSkipVerify` (see the settings above); `maxIssues`
+(default 1,000, at most 10,000) and `hideWorklogPeople`. Fields with `showWhen`
 in the kind list are shown only while that field (`deployment`) has that value.
 
 The query has one result kind (`result`) and so one shape: `frame`, except `links` (`graph`):
@@ -2962,6 +2980,7 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `settings.user_invalid` | | Redis: the user name contains spaces |
 | `settings.service_name_invalid` | | Oracle: the service name holds other characters than letters, digits and `_ - . $ #` (a connect descriptor, say) |
 | `settings.pem_invalid` | | `caCert` holds no PEM certificate |
+| `settings.tls_skip_needs_tls` | | `tlsSkipVerify` or `trustServerCertificate` is on for a connection without TLS (`sslMode` `disable`, `tls` or `encrypt` off, an `http://` or `ws://` URL) |
 | `settings.path_relative` | | the SQLite path is not absolute |
 | `settings.url_invalid` | `detail` | the URL cannot be parsed |
 | `settings.url_scheme` | | the URL is not `http://` or `https://` |
@@ -2988,8 +3007,8 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `secrets.unknown` | `name` | not a secret of this kind |
 | `secrets.too_long` | | the secret is too long |
 | `secrets.resend_on_target_change` | `field`, `secret` | a target changed; send `secret` again or remove it |
-| `jira.https_required` | | Jira: the address does not start with `https://` (`http` only for `localhost`) |
 | `jira.email_required` | | Jira Cloud: the email of the account is missing |
+| `jira.tls_skip_cloud` | | Jira Cloud: `tlsSkipVerify` is on (the switch is for Data Center only) |
 | `jira.max_issues_range` | `max` | Jira: `maxIssues` outside 1 to `max` |
 
 ### Targets (`datasource_target_blocked`, or `datasource_error` where noted)
@@ -2999,6 +3018,7 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `target.sqlite_path_refused` | | the SQLite file is outside the allowed directories, in Kalzit's data folder (except its `samples` directory), Kalzit's own database or one of its own files (configuration, TLS certificate and key, `$CREDENTIALS_DIRECTORY`), a hard link, missing, or a network path (one reason for all, so it does not tell whether a file exists) |
 | `target.sqlite_path_relative` | | the SQLite path is not absolute |
 | `target.url_credentials` | | an HTTP request or redirect URL contains a user name or password |
+| `target.tls_skip_https_proxy` | | a request with the certificate check off would go through an `https://` outbound proxy, whose certificate and sign-in the switch would leave unverified too |
 | `target.file_path_refused` | | the CSV or JSON file is outside `datasources.file_dirs`, in Kalzit's data folder, Kalzit's own database or one of its own files (configuration, TLS certificate and key, `$CREDENTIALS_DIRECTORY`), a hard link, missing, or a network path (one reason for all) |
 | `target.file_path_relative` | | the file path is not absolute |
 | `target.metadata_address` | `address` or `host` | a link-local or cloud metadata address (also when a name resolves to one) |

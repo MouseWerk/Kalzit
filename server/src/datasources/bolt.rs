@@ -356,7 +356,7 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
 pub struct Tls {
     /// PEM certificates trusted in addition to the platform's store.
     pub ca_pem: Option<String>,
-    /// Accept any certificate (for tests only; the settings form says so).
+    /// Accept any certificate (`trustServerCertificate`, `datasources::tls`).
     pub trust_any: bool,
 }
 
@@ -386,76 +386,6 @@ pub struct BoltConn {
     summary: Option<Bv>,
 }
 
-fn tls_config(tls: &Tls) -> Result<rustls::ClientConfig, SourceError> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let builder = rustls::ClientConfig::builder_with_provider(provider.clone())
-        .with_safe_default_protocol_versions()
-        .map_err(|e| SourceError::failed("bolt.tls", format!("TLS setup failed: {e}")).with("detail", e))?;
-    if tls.trust_any {
-        return Ok(builder
-            .dangerous()
-            .with_custom_certificate_verifier(Arc::new(AnyCertificate(provider)))
-            .with_no_client_auth());
-    }
-    let mut roots = rustls::RootCertStore::empty();
-    let native = rustls_native_certs::load_native_certs();
-    for e in &native.errors {
-        tracing::warn!("reading the platform's certificates: {e}");
-    }
-    roots.add_parsable_certificates(native.certs);
-    if let Some(pem) = tls.ca_pem.as_deref().filter(|p| !p.trim().is_empty()) {
-        use rustls::pki_types::pem::PemObject;
-        for cert in rustls::pki_types::CertificateDer::pem_slice_iter(pem.as_bytes()) {
-            let cert = cert.map_err(|e| {
-                SourceError::failed("bolt.tls", format!("the CA certificate is not valid PEM: {e}")).with("detail", e)
-            })?;
-            roots.add(cert).map_err(|e| {
-                SourceError::failed("bolt.tls", format!("the CA certificate cannot be used: {e}")).with("detail", e)
-            })?;
-        }
-    }
-    Ok(builder.with_root_certificates(roots).with_no_client_auth())
-}
-
-/// Accepts every certificate, but still checks the handshake signatures.
-#[derive(Debug)]
-struct AnyCertificate(Arc<rustls::crypto::CryptoProvider>);
-
-impl rustls::client::danger::ServerCertVerifier for AnyCertificate {
-    fn verify_server_cert(
-        &self,
-        _end_entity: &rustls::pki_types::CertificateDer<'_>,
-        _intermediates: &[rustls::pki_types::CertificateDer<'_>],
-        _server_name: &rustls::pki_types::ServerName<'_>,
-        _ocsp_response: &[u8],
-        _now: rustls::pki_types::UnixTime,
-    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
-        Ok(rustls::client::danger::ServerCertVerified::assertion())
-    }
-
-    fn verify_tls12_signature(
-        &self,
-        message: &[u8],
-        cert: &rustls::pki_types::CertificateDer<'_>,
-        dss: &rustls::DigitallySignedStruct,
-    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        rustls::crypto::verify_tls12_signature(message, cert, dss, &self.0.signature_verification_algorithms)
-    }
-
-    fn verify_tls13_signature(
-        &self,
-        message: &[u8],
-        cert: &rustls::pki_types::CertificateDer<'_>,
-        dss: &rustls::DigitallySignedStruct,
-    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        rustls::crypto::verify_tls13_signature(message, cert, dss, &self.0.signature_verification_algorithms)
-    }
-
-    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        self.0.signature_verification_algorithms.supported_schemes()
-    }
-}
-
 /// The versions Kalzit offers: 5.8 down to 5.0, then 4.4.
 const PROPOSALS: [[u8; 4]; 4] = [[0, 8, 8, 5], [0, 0, 4, 4], [0; 4], [0; 4]];
 
@@ -467,7 +397,7 @@ pub async fn connect(policy: &TargetPolicy, opts: ConnectOptions<'_>) -> Result<
     let stream: Box<dyn Stream> = match &opts.tls {
         None => Box::new(tcp),
         Some(tls) => {
-            let config = tls_config(tls)?;
+            let config = super::tls::client_config(tls.ca_pem.as_deref(), tls.trust_any, "bolt.tls")?;
             let name = rustls::pki_types::ServerName::try_from(opts.host.trim_matches(['[', ']']).to_string())
                 .map_err(|e| SourceError::failed("bolt.tls", format!("{} cannot be checked: {e}", opts.host)))?;
             let connector = tokio_rustls::TlsConnector::from(Arc::new(config));

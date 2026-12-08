@@ -41,6 +41,7 @@ pub struct Settings {
     pub basic_auth_user: Option<String>,
     pub tenant_id: Option<String>,
     pub ca_cert: Option<String>,
+    pub tls_skip_verify: Option<bool>,
 }
 
 /// Checks the settings without the network: the URL and the certificate.
@@ -110,6 +111,7 @@ pub async fn client(conn: &Connection, endpoints: &'static Endpoints) -> Result<
         let http = crate::http::client(HttpOptions {
             timeout: CLIENT_TIMEOUT,
             extra_root_pem: s.ca_cert,
+            skip_tls_verify: s.tls_skip_verify.unwrap_or(false),
             policy: Arc::new(conn.policy().clone()),
         })
         .map_err(|e| SourceError::Failed(e.detail()))?;

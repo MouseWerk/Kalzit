@@ -47,6 +47,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("user", "datasources.settings.user", SettingType::String).target(),
     SettingField::new("password", "datasources.settings.password", SettingType::String).secret(),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
     // Deciding that only the query checks protect the data is an admin's decision, so the field is
     // a target field (it needs the admin level and the secrets again to change).
     SettingField::new("allowWriteCapableUser", "datasources.settings.allowWriteCapableUser", SettingType::Bool)
@@ -89,6 +90,7 @@ struct Settings {
     database: Option<String>,
     user: Option<String>,
     ca_cert: Option<String>,
+    tls_skip_verify: Option<bool>,
     allow_write_capable_user: Option<bool>,
     max_nodes: Option<u64>,
     max_edges: Option<u64>,
@@ -123,7 +125,14 @@ fn is_name(s: &str) -> bool {
 async fn client(conn: &Connection) -> Result<Arc<Client>, SourceError> {
     conn.shared(|| async {
         let s: Settings = conn.settings_as()?;
-        let api = JsonApi::new(conn, &s.url, s.user.as_deref(), s.ca_cert.clone(), REASONS)?;
+        let api = JsonApi::new(
+            conn,
+            &s.url,
+            s.user.as_deref(),
+            s.ca_cert.clone(),
+            s.tls_skip_verify.unwrap_or(false),
+            REASONS,
+        )?;
         let mut c = Client {
             api,
             database: s.database().to_string(),

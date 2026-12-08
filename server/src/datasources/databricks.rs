@@ -44,6 +44,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("token", "datasources.settings.token", SettingType::String).secret(),
     SettingField::new("clientId", "datasources.settings.clientId", SettingType::String).target(),
     SettingField::new("clientSecret", "datasources.settings.clientSecret", SettingType::String).secret(),
+    super::tls::SKIP_VERIFY_FIELD,
 ];
 
 /// How long one request waits for the statement before it answers (Databricks allows 5 to 50 s).
@@ -67,6 +68,7 @@ struct Settings {
     schema: Option<String>,
     auth_type: Option<String>,
     client_id: Option<String>,
+    tls_skip_verify: Option<bool>,
 }
 
 pub struct Databricks;
@@ -102,6 +104,7 @@ async fn client(conn: &Connection) -> Result<Arc<Client>, SourceError> {
         let http = crate::http::client(HttpOptions {
             timeout: warehouse::CLIENT_TIMEOUT,
             extra_root_pem: None,
+            skip_tls_verify: s.tls_skip_verify == Some(true),
             policy: Arc::new(conn.policy().clone()),
         })
         .map_err(|e| SourceError::failed("source.error", e.to_string()))?;

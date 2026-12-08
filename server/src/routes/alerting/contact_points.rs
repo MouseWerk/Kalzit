@@ -91,6 +91,8 @@ pub struct ContactPoint {
     jira: Option<JiraSettings>,
     /// Webhook over `http://`: the payload and its signature travel unencrypted.
     insecure: bool,
+    /// The receiver's certificate is not checked ("Don't verify certificate").
+    tls_skip_verify: bool,
     /// Until when the previous webhook secret still signs after a rotation (`alerts:contacts`).
     #[serde(skip_serializing_if = "Option::is_none")]
     previous_secret_until: Option<i64>,
@@ -121,6 +123,7 @@ fn view(row: Row, details: bool, now: i64) -> ContactPoint {
         language: "de".into(),
         host: None,
         url_end: None,
+        tls_skip_verify: false,
         jira: None,
     });
     let is_mail = row.kind == "mail";
@@ -141,6 +144,7 @@ fn view(row: Row, details: bool, now: i64) -> ContactPoint {
         recipients,
         host: url.as_deref().and_then(host_of).or(settings.host),
         insecure: url.as_deref().is_some_and(|u| u.starts_with("http://")),
+        tls_skip_verify: settings.tls_skip_verify,
         url: url.filter(|_| details),
         url_end: settings.url_end.filter(|_| details),
         jira: settings.jira.filter(|_| details),
@@ -205,6 +209,10 @@ pub struct Body {
     #[serde(default)]
     recipients: Vec<String>,
     url: Option<String>,
+    /// Webhook, Slack and Teams: accept any certificate of the receiver. Changing it for Slack or
+    /// Teams needs the URL (their secret) again.
+    #[serde(default)]
+    tls_skip_verify: bool,
     /// Jira: where and how issues are opened.
     jira: Option<JiraSettings>,
     /// Jira: the API token (Cloud) or personal access token (Data Center); write-only. A `PUT`
@@ -310,6 +318,13 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
             if body.url.is_some() {
                 return Err(invalid("url", "a mail contact point has no url", "alerts.webhook_url_invalid"));
             }
+            if body.tls_skip_verify {
+                return Err(invalid(
+                    "tlsSkipVerify",
+                    "a mail contact point uses the server's mail settings",
+                    "alerts.tls_skip_unsupported",
+                ));
+            }
             if !crate::mail::settings::effective(state).await?.configured() {
                 return Err(conflict("no mail server is set up (Administration > Mail)")
                     .with_field("kind")
@@ -321,6 +336,7 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
                 language,
                 host: None,
                 url_end: None,
+                tls_skip_verify: false,
                 jira: None,
             }
         }
@@ -337,6 +353,7 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
                 language,
                 host: None,
                 url_end: None,
+                tls_skip_verify: body.tls_skip_verify,
                 jira: None,
             }
         }
@@ -353,10 +370,19 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
                         language,
                         host: host_of(&url),
                         url_end: Some(url_end(&url)),
+                        tls_skip_verify: body.tls_skip_verify,
                         jira: None,
                     };
                     chat_url = Some(url);
                     settings
+                }
+                // Who may receive the URL changes with the certificate check: it is sent again.
+                (None, Some(stored)) if stored.tls_skip_verify != body.tls_skip_verify => {
+                    return Err(invalid(
+                        "url",
+                        "changing the certificate check needs the url again",
+                        "alerts.chat_url_resend",
+                    ));
                 }
                 (None, Some(stored)) => Settings { language, ..stored.clone() },
                 (None, None) => {
@@ -369,7 +395,8 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
                 return Err(invalid("jira", "a Jira contact point needs its settings", "alerts.jira.settings_missing"));
             };
             let checked = check_jira(state, raw, true).await?;
-            let stored_jira = stored.and_then(|s| s.jira.as_ref());
+            let stored_jira =
+                stored.filter(|s| s.tls_skip_verify == body.tls_skip_verify).and_then(|s| s.jira.as_ref());
             token = new_token(body.token.as_deref(), &checked, stored_jira)?;
             Settings {
                 recipients: Vec::new(),
@@ -377,6 +404,7 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
                 language,
                 host: jira::site_url(&checked.url).and_then(|u| u.host_str().map(str::to_string)),
                 url_end: None,
+                tls_skip_verify: body.tls_skip_verify,
                 jira: Some(checked),
             }
         }
@@ -386,11 +414,22 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
                 .because("alerts.kind_invalid"));
         }
     };
+    if settings.tls_skip_verify
+        && let Some(url) = chat_url
+            .as_ref()
+            .map(|u| u.as_str())
+            .or(settings.url.as_deref())
+            .or(settings.jira.as_ref().map(|j| j.url.as_str()))
+    {
+        check_tls_skip(state, url).await?;
+    }
     Ok(Checked { name, settings, chat_url, token })
 }
 
 /// The token of a body: a new one, or `None` to keep the stored one, which is allowed only while
 /// address, deployment and email stay as they were (a stored token never goes to another place).
+/// The caller passes no `stored` settings when the certificate check changed: the token goes again
+/// then too.
 fn new_token(
     raw: Option<&str>,
     settings: &JiraSettings,
@@ -579,6 +618,30 @@ async fn check_jira(state: &AppState, raw: &JiraSettings, full: bool) -> ApiResu
     Ok(j)
 }
 
+/// "Don't verify certificate" needs something encrypted to apply to: an `https://` receiver, and
+/// no `https://` outbound proxy in between, whose own certificate and sign-in the switch would
+/// leave unverified too (`http::tls_skip_through_https_proxy`).
+async fn check_tls_skip(state: &AppState, url: &str) -> ApiResult<()> {
+    let Ok(url) = url::Url::parse(url) else { return Ok(()) };
+    if url.scheme() != "https" {
+        return Err(invalid(
+            "tlsSkipVerify",
+            "the certificate check can only be turned off for an https:// url",
+            "alerts.tls_skip_needs_https",
+        ));
+    }
+    if let Some(proxy) = crate::outbound::current(state).await?
+        && crate::http::tls_skip_through_https_proxy(&proxy, &url)
+    {
+        return Err(invalid(
+            "tlsSkipVerify",
+            "the certificate check cannot be turned off while the outbound proxy is https://",
+            "alerts.tls_skip_https_proxy",
+        ));
+    }
+    Ok(())
+}
+
 /// What the audit log keeps of a contact point: no URL path or query, recipients shortened.
 fn audit_summary(id: &str, name: &str, kind: &str, settings: &Settings) -> Value {
     json!({
@@ -654,6 +717,11 @@ pub async fn create(
     let summary = audit_summary(&id, &name, &body.kind, &settings);
     audit(&mut tx, &actor, Some(&ctx.org_id), "alert_contact_point.created", ("alert_contact_point", &id), summary)
         .await?;
+    if settings.tls_skip_verify {
+        let summary = json!({ "contactPointId": id, "name": name });
+        let action = "alert_contact_point.tls_verify_off";
+        audit(&mut tx, &actor, Some(&ctx.org_id), action, ("alert_contact_point", &id), summary).await?;
+    }
     let row = load(&mut *tx, &ctx.org_id, &id).await?;
     crate::db::commit(tx).await?;
     Ok((
@@ -717,6 +785,15 @@ pub async fn update(
     }
     audit(&mut tx, &actor, Some(&ctx.org_id), "alert_contact_point.updated", ("alert_contact_point", &id), summary)
         .await?;
+    if stored.as_ref().map(|s| s.tls_skip_verify) != Some(settings.tls_skip_verify) {
+        let action = if settings.tls_skip_verify {
+            "alert_contact_point.tls_verify_off"
+        } else {
+            "alert_contact_point.tls_verify_on"
+        };
+        let summary = json!({ "contactPointId": id, "name": name });
+        audit(&mut tx, &actor, Some(&ctx.org_id), action, ("alert_contact_point", &id), summary).await?;
+    }
     let row = load(&mut *tx, &ctx.org_id, &id).await?;
     crate::db::commit(tx).await?;
     Ok(Json(view(row, true, now)))
@@ -961,6 +1038,9 @@ pub struct JiraProbe {
     /// address, deployment and email only).
     token: Option<String>,
     contact_point_id: Option<String>,
+    /// "Don't verify certificate" as the form has it; reusing the stored token needs the same.
+    #[serde(default)]
+    tls_skip_verify: bool,
 }
 
 /// The settings and the token a probe reads Jira with.
@@ -971,13 +1051,20 @@ async fn probe_access(
     full: bool,
 ) -> ApiResult<(JiraSettings, Zeroizing<String>)> {
     let settings = check_jira(state, &probe.jira, full).await?;
+    if probe.tls_skip_verify {
+        check_tls_skip(state, &settings.url).await?;
+    }
     let stored = match &probe.contact_point_id {
         Some(id) => {
             let row = load(&state.db, &ctx.org_id, id).await?;
             if row.kind != "jira" {
                 return Err(invalid("contactPointId", "the contact point is not a Jira one", "alerts.kind_invalid"));
             }
-            serde_json::from_str::<Settings>(&row.settings).ok().and_then(|s| s.jira).map(|j| (id.clone(), j))
+            serde_json::from_str::<Settings>(&row.settings)
+                .ok()
+                .filter(|s| s.tls_skip_verify == probe.tls_skip_verify)
+                .and_then(|s| s.jira)
+                .map(|j| (id.clone(), j))
         }
         None => None,
     };
@@ -1007,7 +1094,7 @@ pub async fn jira_check(
         .map_err(|wait| ApiError::rate_limited("at most 5 checks per minute and organization", wait))?;
     let (settings, token) = probe_access(&state, &ctx, &probe, true).await?;
     let started = std::time::Instant::now();
-    let checked = jira::check(&state, &settings, &token).await;
+    let checked = jira::check(&state, &settings, &token, probe.tls_skip_verify).await;
     let duration_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
     let mut out = serde_json::to_value(checked).unwrap_or_default();
     out["durationMs"] = json!(duration_ms);
@@ -1028,7 +1115,7 @@ pub async fn jira_lookup(
         .try_acquire(&key, &key, state.clock.monotonic_ms())
         .map_err(|wait| ApiError::rate_limited("at most 30 Jira list loads per minute and organization", wait))?;
     let (settings, token) = probe_access(&state, &ctx, &probe, false).await?;
-    jira::lookup(&state, &settings, &token).await.map(Json).map_err(|p| {
+    jira::lookup(&state, &settings, &token, probe.tls_skip_verify).await.map(Json).map_err(|p| {
         let params =
             p.params.into_iter().map(|(k, v)| (k, v.as_str().map_or_else(|| v.to_string(), String::from))).collect();
         ApiError::new(StatusCode::BAD_GATEWAY, "jira_unavailable", p.message).with_reason_string(p.reason, params)

@@ -40,6 +40,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("user", "datasources.settings.user", SettingType::String).target(),
     SettingField::new("password", "datasources.settings.password", SettingType::String).secret(),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
     // Deciding that only the statement check and the read-only request protect the data is an
     // admin's decision, so the field is a target field.
     SettingField::new("allowWriteCapableUser", "datasources.settings.allowWriteCapableUser", SettingType::Bool)
@@ -95,6 +96,7 @@ struct Settings {
     url: String,
     user: Option<String>,
     ca_cert: Option<String>,
+    tls_skip_verify: Option<bool>,
     allow_write_capable_user: Option<bool>,
     bucket: Option<String>,
 }
@@ -124,7 +126,14 @@ fn quoted(name: &str) -> String {
 async fn client(conn: &Connection) -> Result<Arc<Client>, SourceError> {
     conn.shared(|| async {
         let s: Settings = conn.settings_as()?;
-        let api = JsonApi::new(conn, &s.url, s.user.as_deref(), s.ca_cert.clone(), REASONS)?;
+        let api = JsonApi::new(
+            conn,
+            &s.url,
+            s.user.as_deref(),
+            s.ca_cert.clone(),
+            s.tls_skip_verify.unwrap_or(false),
+            REASONS,
+        )?;
         let c = Client { api, allow_write: s.allow_write_capable_user.unwrap_or(false) };
         c.checked_roles().await?;
         Ok(c)
