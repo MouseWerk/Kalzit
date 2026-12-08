@@ -192,10 +192,10 @@ pub fn teams(d: &Digest) -> Value {
     }
 }
 
-/// Posts `body` to the channel's `url` once.
-pub async fn send(state: &AppState, url: &str, body: &Value, delivery_id: &str) -> Posted {
+/// Posts `body` to the channel's `url` once; `skip_verify` accepts any certificate.
+pub async fn send(state: &AppState, url: &str, body: &Value, delivery_id: &str, skip_verify: bool) -> Posted {
     let body = serde_json::to_vec(body).expect("a message always serializes");
-    webhook::post(state, url, Default::default(), body, delivery_id).await
+    webhook::post(state, url, Default::default(), body, delivery_id, skip_verify).await
 }
 
 #[cfg(test)]

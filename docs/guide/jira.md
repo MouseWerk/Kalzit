@@ -16,17 +16,20 @@ Add a data source of the kind **Jira** under **Data sources** > **Add data sourc
 | Setting | Meaning |
 |---|---|
 | Where does your Jira run? | **Jira Cloud** (addresses ending in `.atlassian.net`) or **Data Center / Server** |
-| Address | The address you open Jira at, `https` only, with its context path if it has one (`https://intern.example/jira`) |
+| Address | The address you open Jira at, with its context path if it has one (`https://intern.example/jira`); plain `http` works too, with a warning that the token travels unencrypted |
 | Email of the Jira account, API token | Cloud: the account's email and an API token from your Atlassian account (**Security** > **API tokens**); the password does not work |
 | API token with scopes | Cloud: on for a token with scopes. It needs `read:jira-work` and `read:jira-user`, for sprints also `read:board-scope:jira-software` and `read:sprint:jira-software`. Such tokens only work through Atlassian's API address, so Kalzit then sends its requests to `api.atlassian.com` with your site's cloud ID |
 | Personal access token | Data Center: in Jira under **Profile** > **Personal access tokens** (Jira 8.14 and newer) |
 | CA certificate | Data Center with an internal certificate authority: its certificate in PEM |
+| Don’t verify certificate | Data Center: accepts any certificate (off by default); see below |
 | Issues per query | 1,000 by default; a query may raise it up to 10,000 |
 | Hide people in worklogs | Worklogs then show time per issue and day, without names |
 
-Tokens are stored encrypted and never shown again. There is no switch to skip the certificate
-check, not under advanced settings and not in provisioning files: a missing or wrong CA
-certificate is an error at its field.
+Tokens are stored encrypted and never shown again. For a certificate of your own CA, paste that CA
+under **CA certificate**: the check stays on. Where you cannot get it, **Don’t verify
+certificate** accepts the server's certificate unchecked; the connection stays encrypted, but the
+token goes to whoever answers at that address. See
+[Certificates and plain http](data-sources.md#certificates-and-plain-http).
 
 **Test connection** reads the server's details, the account and its projects. It names the
 deployment and version, the account and how many projects it sees, and warns when the account may
@@ -114,7 +117,8 @@ fires. It has its own access to write: an account that may create, comment on an
 issues in the target project, nothing else. On Jira Cloud that is the account's email and an API
 token, on Data Center a personal access token. For now the contact point needs a classic API
 token of the site; API tokens with scopes work for the data source, not here yet. The address
-starts with `https://`. The token is stored encrypted and never shown
+starts with `https://`. **Don’t verify certificate** works as for webhooks; changing it needs the
+token again. The token is stored encrypted and never shown
 again. **From data source** takes only the address, the deployment and the CA certificate of a
 Jira source, never its token.
 

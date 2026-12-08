@@ -75,6 +75,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("password", "datasources.settings.password", SettingType::String).secret(),
     SettingField::new("secret", "datasources.settings.restppSecret", SettingType::String).secret(),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
     // Which installed queries may run without a readable text decides what runs with the stored
     // secrets, so changing the list needs the admin level, like a target.
     SettingField::new("approvedQueries", "datasources.settings.approvedQueries", SettingType::Text).target(),
@@ -219,6 +220,7 @@ struct Settings {
     graph: String,
     user: String,
     ca_cert: Option<String>,
+    tls_skip_verify: Option<bool>,
     approved_queries: Option<String>,
     max_nodes: Option<u64>,
     max_edges: Option<u64>,
@@ -374,6 +376,7 @@ async fn client(conn: &Connection) -> Result<Arc<Client>, SourceError> {
         let http = crate::http::client(HttpOptions {
             timeout: CLIENT_TIMEOUT,
             extra_root_pem: s.ca_cert.clone(),
+            skip_tls_verify: s.tls_skip_verify.unwrap_or(false),
             policy: Arc::new(conn.policy().clone()),
         })
         .map_err(|e| SourceError::Failed(e.detail()))?;

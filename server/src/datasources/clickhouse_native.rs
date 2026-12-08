@@ -44,6 +44,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("password", "datasources.settings.password", SettingType::String).secret(),
     SettingField::new("tls", "datasources.settings.tls", SettingType::Bool).target().default(DefaultValue::Bool(false)),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
 ];
 const POOL_SIZE: usize = 4;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -68,6 +69,7 @@ struct Settings {
     user: Option<String>,
     tls: Option<bool>,
     ca_cert: Option<String>,
+    tls_skip_verify: Option<bool>,
 }
 
 pub struct ClickHouseNative;
@@ -107,7 +109,10 @@ async fn pool(conn: &Connection) -> Result<Arc<ConnPool<Conn>>, SourceError> {
 async fn open(conn: &Connection) -> Result<Conn, SourceError> {
     let s: Settings = conn.settings_as()?;
     let port = s.port.unwrap_or(9000) as u16;
-    let tls = s.tls.unwrap_or(false).then_some(socket::Tls { ca_pem: s.ca_cert.as_deref() });
+    let tls = s
+        .tls
+        .unwrap_or(false)
+        .then_some(socket::Tls { ca_pem: s.ca_cert.as_deref(), skip_verify: s.tls_skip_verify.unwrap_or(false) });
     let opened = socket::open(conn.policy(), &s.host, port, CONNECT_TIMEOUT, tls, "clickhouse.tls").await?;
     let (read, write) = tokio::io::split(opened.stream);
     let options = ClientOptions {
@@ -411,6 +416,7 @@ impl DataSourcePlugin for ClickHouseNative {
         super::check_host("host", &s.host)?;
         super::check_port("port", s.port)?;
         super::check_pem("caCert", s.ca_cert.as_deref())?;
+        super::tls::check_needs_tls(s.tls_skip_verify, s.tls.unwrap_or(false))?;
         Ok(())
     }
 

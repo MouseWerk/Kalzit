@@ -60,6 +60,7 @@ pub mod sqlite;
 pub mod targets;
 pub mod tempo;
 pub mod tigergraph;
+pub mod tls;
 pub mod traces;
 pub mod warehouse;
 pub mod zabbix;
@@ -987,8 +988,13 @@ impl Kind {
     }
 
     /// The target fields whose value differs between two settings objects.
+    /// The certificate switch counts as changed only between off and on: a stored `false` and
+    /// no value are the same (`tls::same_setting`).
     pub fn changed_targets(&self, old: &Value, new: &Value) -> Vec<&'static str> {
-        self.all_settings().filter(|f| f.target && old.get(f.name) != new.get(f.name)).map(|f| f.name).collect()
+        self.all_settings()
+            .filter(|f| f.target && !tls::same_setting(f.name, old.get(f.name), new.get(f.name)))
+            .map(|f| f.name)
+            .collect()
     }
 
     /// Checks `settings` against the form and the plugin and returns it without `null`
@@ -1089,6 +1095,16 @@ impl Kind {
                 FieldError::new("maxRows", "settings.out_of_range", "maxRows must be at least 1").with("min", 1)
             );
         }
+        // The certificate check on is stored as no value, so sending `false` to a source that never
+        // turned it off is no change (of its target, or for the audit log).
+        if clean.get(tls::SKIP_VERIFY) == Some(&Value::Bool(false)) {
+            clean.remove(tls::SKIP_VERIFY);
+        }
+        let encrypt_default = self.field("encrypt").and_then(|f| match f.default {
+            Some(DefaultValue::Bool(b)) => Some(b),
+            _ => None,
+        });
+        tls::check_encrypted(&clean, encrypt_default)?;
         let clean = Value::Object(clean);
         self.plugin.check_settings(&plugin_settings(&clean))?;
         Ok(clean)

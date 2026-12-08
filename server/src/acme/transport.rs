@@ -36,6 +36,7 @@ impl Transport {
         let options = HttpOptions {
             timeout: TIMEOUT,
             extra_root_pem: directory_ca.map(str::to_string),
+            skip_tls_verify: false,
             policy: Arc::new(policy),
         };
         let client = http::client_proxied(options, None, proxy)?;

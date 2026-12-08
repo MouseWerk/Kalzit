@@ -34,6 +34,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("basicAuthPassword", "datasources.settings.basicAuthPassword", SettingType::String).secret(),
     SettingField::new("bearerToken", "datasources.settings.bearerToken", SettingType::String).secret(),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
 ];
 /// The client's own limit; the query timeout around each call is usually shorter.
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(3600);
@@ -58,6 +59,7 @@ struct Settings {
     url: String,
     basic_auth_user: Option<String>,
     ca_cert: Option<String>,
+    tls_skip_verify: Option<bool>,
 }
 
 /// `{"target": "sumSeries(app.*.requests)"}`.
@@ -86,6 +88,7 @@ async fn client(conn: &Connection) -> Result<Arc<Client>, SourceError> {
         let http = crate::http::client(HttpOptions {
             timeout: CLIENT_TIMEOUT,
             extra_root_pem: s.ca_cert,
+            skip_tls_verify: s.tls_skip_verify.unwrap_or(false),
             policy: Arc::new(conn.policy().clone()),
         })
         .map_err(|e| SourceError::Failed(e.detail()))?;

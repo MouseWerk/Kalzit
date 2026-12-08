@@ -54,6 +54,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text)
         .target()
         .when("deployment", "datacenter"),
+    super::tls::SKIP_VERIFY_FIELD.when("deployment", "datacenter"),
     SettingField::new("maxIssues", "datasources.settings.jiraMaxIssues", SettingType::Number)
         .default(DefaultValue::Number(DEFAULT_MAX_ISSUES as u64)),
     SettingField::new("hideWorklogPeople", "datasources.settings.jiraHideWorklogPeople", SettingType::Bool),
@@ -98,6 +99,8 @@ struct Settings {
     scoped_token: bool,
     #[serde(default)]
     ca_cert: Option<String>,
+    #[serde(default)]
+    tls_skip_verify: Option<bool>,
     #[serde(default)]
     max_issues: Option<u64>,
     #[serde(default)]
@@ -264,6 +267,7 @@ pub async fn shared(conn: &Connection) -> Result<Arc<Shared>, SourceError> {
                 email: s.email.as_deref(),
                 scoped: s.scoped_token,
                 ca_cert: s.ca_cert.filter(|c| !c.trim().is_empty()),
+                skip_verify: s.tls_skip_verify == Some(true),
             },
         )?;
         Ok(Shared {
@@ -345,12 +349,19 @@ impl DataSourcePlugin for Jira {
         let deployment = Deployment::parse(&s.deployment).ok_or_else(|| {
             FieldError::new("deployment", "settings.invalid", "the deployment is cloud or datacenter")
         })?;
-        let url = api::site_url(&s.url).map_err(|d| FieldError { field: "url", detail: d.with("field", "url") })?;
-        if url.scheme() != "https" && !local(&url) {
-            return Err(FieldError::new("url", "jira.https_required", "Jira is reached over https"));
-        }
+        // Plain http:// is allowed, as for every source; the form warns that the token then travels
+        // unencrypted.
+        api::site_url(&s.url).map_err(|d| FieldError { field: "url", detail: d.with("field", "url") })?;
         if deployment == Deployment::Cloud && s.email.as_deref().is_none_or(|e| e.trim().is_empty()) {
             return Err(FieldError::new("email", "jira.email_required", "Jira Cloud needs the email of the account"));
+        }
+        // The switch is a Data Center field; Jira Cloud has a public certificate and keeps the check.
+        if deployment == Deployment::Cloud && super::tls::skips_verify(settings) {
+            return Err(FieldError::new(
+                "tlsSkipVerify",
+                "jira.tls_skip_cloud",
+                "Jira Cloud always checks the certificate",
+            ));
         }
         if let Some(max) = s.max_issues
             && !(1..=MAX_ISSUES as u64).contains(&max)
@@ -400,10 +411,6 @@ impl DataSourcePlugin for Jira {
             Err(_) => Err(SourceError::Timeout(timeout.as_secs())),
         }
     }
-}
-
-fn local(url: &reqwest::Url) -> bool {
-    matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
 }
 
 async fn check(conn: &Connection) -> Result<Health, SourceError> {

@@ -1,4 +1,8 @@
-import type { MenuOpening } from "../../../components/ContextMenu";
+import {
+  ContextMenu,
+  type ContextMenuProps,
+  type MenuOpening,
+} from "../../../components/ContextMenu";
 import type { IconName } from "../../../components/Icon";
 import type { MenuEntry } from "../../../components/Menu";
 import type { ShortcutId } from "../../../shortcuts/registry";
@@ -47,6 +51,20 @@ export function canvasMenuProps(menu: {
   return menu.detail === undefined
     ? { title: menu.title, entries }
     : { title: menu.title, detail: menu.detail, entries };
+}
+
+/**
+ * The kit's context menu showing a canvas menu. Its entries go in as a prop, not through
+ * `canvasMenuProps` in the panel's render: the React Compiler takes a function given entries
+ * whose actions use the canvas's ref as one that reads the ref, and leaves the panel uncompiled.
+ */
+export function CanvasContextMenu({
+  menu,
+  ...rest
+}: Omit<ContextMenuProps, "title" | "detail" | "entries"> & {
+  menu: { title: string; detail?: string; entries: readonly CanvasMenuEntry[] };
+}) {
+  return <ContextMenu {...canvasMenuProps(menu)} {...rest} />;
 }
 
 /** The canvas's entries as the kit's: a switch is a check box item, a group a heading. */

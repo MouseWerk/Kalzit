@@ -3,7 +3,8 @@
  * pinned keeps its position, saved per panel, and every layout arranges the other nodes around
  * it. Who pins, where the positions are kept (the panel's options while editing, the viewer's
  * view state while viewing) and undo belong to the canvas interaction, which hands them over
- * with `pinnedForLayouts` (canvas/indexes.ts); the layouts only read this.
+ * as these positions; the layouts only read them. Releasing them (a change of layout, the layout
+ * menu's "Release pinned nodes") belongs to the panel too.
  */
 
 /** Node id (as in the result, not the view key) to its position in the layout's coordinates. */
@@ -11,11 +12,6 @@ export type PinnedPositions = ReadonlyMap<string, readonly [x: number, y: number
 
 export interface PinnedNodes {
   positions: PinnedPositions;
-  /**
-   * Releases every pinned node: a change of layout does, and so does the layout menu's
-   * "Release pinned nodes". Absent where nothing can be released.
-   */
-  release?: () => void;
 }
 
 /** No pinned nodes: what a layout reads when it is given none. */

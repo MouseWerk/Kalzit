@@ -72,7 +72,13 @@ async fn gremlin_reads_graphs_and_values_and_refuses_writes() {
     let policy = TargetPolicy::new(&std::env::temp_dir().join("kalzit-none"), "sqlite::memory:", &[], &[]);
     let parsed = reqwest::Url::parse(&url).unwrap();
     let steps = vec![traversal::Step { name: "addV".into(), args: vec![traversal::Arg::Str("kalzit".into())] }];
-    let target = wire::Target { url: &parsed, ca_pem: None, timeout: Duration::from_secs(10), max_message: 1 << 20 };
+    let target = wire::Target {
+        url: &parsed,
+        ca_pem: None,
+        skip_verify: false,
+        timeout: Duration::from_secs(10),
+        max_message: 1 << 20,
+    };
     let mut w = wire::Wire::connect(&policy, target).await.unwrap();
     let args = json!({ "gremlin": traversal::bytecode(&steps), "aliases": { "g": "g" } });
     let e = w

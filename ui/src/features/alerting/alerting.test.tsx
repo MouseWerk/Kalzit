@@ -654,6 +654,134 @@ describe("Alerting pages", () => {
     );
   });
 
+  it("warns while a webhook skips the certificate check and tags it in the list", async () => {
+    const { user, server } = open("/alerting/contact-points", "admin");
+    await user.click(await screen.findByRole("button", { name: "Contact point" }));
+    const dialog = await screen.findByRole("dialog", { name: "New contact point" });
+    await user.click(within(dialog).getByRole("radio", { name: "Webhook" }));
+    await user.type(within(dialog).getByLabelText("Name"), "Lager-Webhook");
+    await user.type(within(dialog).getByLabelText("URL"), "https://hooks.lager.test/kalzit");
+    expect(within(dialog).queryByText(t("alerting.contact.tlsSkipWarning"))).toBeNull();
+    await user.click(within(dialog).getByLabelText(t("alerting.contact.tlsSkip")));
+    expect(within(dialog).getByText(t("alerting.contact.tlsSkipWarning"))).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    const secret = await screen.findByRole("dialog", { name: "Secret of “Lager-Webhook”" });
+    await user.click(within(secret).getByRole("button", { name: "I have stored it" }));
+    expect(await screen.findByText(t("alerting.contact.tlsSkipBadge"))).toBeTruthy();
+    expect(server.areas.alerting.contactPoints[0]?.tlsSkipVerify).toBe(true);
+  });
+
+  it("asks for a channel's URL again when its certificate check changes", async () => {
+    const { user, server } = open("/alerting/contact-points", "admin", (s) => {
+      s.areas.alerting.contactPoints = [
+        {
+          id: "cp1",
+          name: "Kanal Lager",
+          kind: "slack",
+          language: "de",
+          urlEnd: "x9Z1",
+          lastDelivery: null,
+          rules: 0,
+          version: 1,
+          updatedAt: 0,
+        },
+      ];
+    });
+    await user.click(await screen.findByRole("button", { name: /Actions for/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    const tls = within(dialog).getByLabelText(t("alerting.contact.tlsSkip"));
+    await user.click(tls);
+    expect(within(dialog).getByLabelText(/URL/)).toBeTruthy();
+    // Back at the stored value, the URL is not needed again.
+    await user.click(tls);
+    expect(within(dialog).queryByLabelText(/URL/)).toBeNull();
+    await user.click(tls);
+    const url = within(dialog).getByLabelText(/URL/);
+    await user.type(url, "https://hooks.slack.com/services/T0/B0/x9Z1");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(server.areas.alerting.contactPoints[0]?.tlsSkipVerify).toBe(true));
+    expect(server.areas.alerting.contactPoints[0]?.url).toBe(
+      "https://hooks.slack.com/services/T0/B0/x9Z1",
+    );
+  });
+
+  it("shows a refused certificate switch at the switch", async () => {
+    const { user, server } = open("/alerting/contact-points", "admin");
+    await user.click(await screen.findByRole("button", { name: "Contact point" }));
+    const dialog = await screen.findByRole("dialog", { name: "New contact point" });
+    await user.click(within(dialog).getByRole("radio", { name: "Webhook" }));
+    await user.type(within(dialog).getByLabelText("Name"), "Klartext");
+    await user.type(within(dialog).getByLabelText("URL"), "http://hooks.lager.test/kalzit");
+    const tls = within(dialog).getByLabelText(t("alerting.contact.tlsSkip"));
+    await user.click(tls);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(
+      await within(dialog).findByText(t("alerting.reason.alerts.tls_skip_needs_https")),
+    ).toBeTruthy();
+    expect(tls.getAttribute("aria-invalid")).toBe("true");
+    expect(server.areas.alerting.contactPoints).toHaveLength(0);
+  });
+
+  it("sends a Jira contact point's certificate switch with its token", async () => {
+    const { user, server } = open("/alerting/contact-points", "admin");
+    await user.click(await screen.findByRole("button", { name: "Contact point" }));
+    const dialog = await screen.findByRole("dialog", { name: "New contact point" });
+    await user.click(within(dialog).getByRole("radio", { name: "Jira" }));
+    await user.click(await within(dialog).findByRole("radio", { name: "Data Center / Server" }));
+    await user.type(within(dialog).getByLabelText("Name"), "Jira Lager");
+    await user.type(within(dialog).getByLabelText("Address"), "https://jira.lager.test");
+    await user.type(within(dialog).getByLabelText("Jira personal access token"), "pat-lager");
+    await user.type(within(dialog).getByLabelText("Project key"), "OPS");
+    await user.type(within(dialog).getByLabelText("Issue type (id)"), "10001");
+    await user.click(within(dialog).getByLabelText(t("alerting.contact.tlsSkip")));
+    expect(within(dialog).getByText(t("alerting.contact.tlsSkipWarning"))).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(server.areas.alerting.contactPoints).toHaveLength(1));
+    const saved = server.areas.alerting.contactPoints[0];
+    expect(saved?.kind).toBe("jira");
+    expect(saved?.tlsSkipVerify).toBe(true);
+    expect(saved?.token).toBe("pat-lager");
+  });
+
+  it("asks for a Jira contact point's token again when its certificate check changes", async () => {
+    const { user } = open("/alerting/contact-points", "admin", (s) => {
+      s.areas.alerting.contactPoints = [
+        {
+          id: "cp1",
+          name: "Jira Lager",
+          kind: "jira",
+          language: "de",
+          host: "jira.lager.test",
+          jira: {
+            deployment: "datacenter",
+            url: "https://jira.lager.test",
+            project: "OPS",
+            issueType: "10001",
+            summary: "[Kalzit] {alertname}",
+          },
+          lastDelivery: null,
+          rules: 0,
+          version: 1,
+          updatedAt: 0,
+        },
+      ];
+    });
+    await user.click(await screen.findByRole("button", { name: /Actions for/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByLabelText("Address");
+    const tokenHint = t("jira.contact.tokenForTlsSkip");
+    expect(within(dialog).queryByText(tokenHint)).toBeNull();
+    const tls = within(dialog).getByLabelText(t("alerting.contact.tlsSkip"));
+    await user.click(tls);
+    expect(within(dialog).getByText(tokenHint)).toBeTruthy();
+    expect(within(dialog).getByLabelText("Jira personal access token")).toBeTruthy();
+    // Back at the stored value, the stored token stands again.
+    await user.click(tls);
+    expect(within(dialog).queryByText(tokenHint)).toBeNull();
+  });
+
   it("shows contact points read-only to editors", async () => {
     open("/alerting/contact-points", "editor", (s) => {
       s.areas.alerting.contactPoints = [

@@ -40,6 +40,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("apiKey", "datasources.settings.apiKey", SettingType::String).secret(),
     SettingField::new("bearerToken", "datasources.settings.bearerToken", SettingType::String).secret(),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
     SettingField::new("index", "datasources.settings.index", SettingType::String),
     SettingField::new("timeField", "datasources.settings.timeField", SettingType::String)
         .default(DefaultValue::Text("@timestamp")),
@@ -155,6 +156,7 @@ struct Settings {
     url: String,
     basic_auth_user: Option<String>,
     ca_cert: Option<String>,
+    tls_skip_verify: Option<bool>,
     index: Option<String>,
     time_field: Option<String>,
 }
@@ -1168,6 +1170,7 @@ async fn client(conn: &Connection) -> Result<Arc<Client>, SourceError> {
         let http = crate::http::client(HttpOptions {
             timeout: CLIENT_TIMEOUT,
             extra_root_pem: s.ca_cert,
+            skip_tls_verify: s.tls_skip_verify.unwrap_or(false),
             policy: Arc::new(conn.policy().clone()),
         })
         .map_err(|e| SourceError::Failed(e.detail()))?;
@@ -1478,6 +1481,7 @@ mod tests {
             url: "http://es:9200".into(),
             basic_auth_user: None,
             ca_cert: None,
+            tls_skip_verify: None,
             index: Some("logs-*".into()),
             time_field: None,
         }
@@ -2007,6 +2011,7 @@ mod hardening_tests {
             url: "http://es:9200".into(),
             basic_auth_user: None,
             ca_cert: None,
+            tls_skip_verify: None,
             index: Some("logs".into()),
             time_field: None,
         }
