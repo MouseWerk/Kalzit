@@ -41,6 +41,10 @@ where it is more specific.
   separate permission (M7).
 - Data sources may target private networks and localhost; Kalzit's own data and database,
   metadata addresses and SQLite files outside admin-allowed directories are always refused.
+- Outbound network profiles (owner decision 2026-12-08, board `Network086.dc.html`, D1-D19 as
+  recommended): server-wide proxy profiles (Direkt, System, Manuell with HTTP, HTTPS or SOCKS5; no
+  PAC), routed per Kalzit service and per data source and contact point, shared with organizations
+  by server admins; sources default to Direkt; CONNECT and SOCKS5 go to the address Kalzit checked.
 - The secrets key comes from `KALZIT_SECRETS_KEY`, systemd credentials (Linux) or DPAPI (Windows);
   a 0600 key file in the data directory with a log warning is the last resort.
 - Default data directory: `%ProgramData%\Kalzit\data` on Windows, `/var/lib/kalzit` on Linux; configured relative paths resolve against the config file.
