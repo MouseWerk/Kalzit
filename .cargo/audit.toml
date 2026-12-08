@@ -1,7 +1,7 @@
 # cargo audit: advisories that do not apply to how Kalzit uses the crate, each with its reason.
-# The ignores of RUSTSEC-2023-0071 (rsa, Marvin attack) and RUSTSEC-2026-0387 (crypto-bigint 0.5)
-# are gone: gamlastan 0.11 and bergshamra 0.12 moved SAML to rsa 0.10.0, the fixed release, and
-# the tree has only crypto-bigint 0.7 now.
+# RUSTSEC-2023-0071 (rsa, Marvin attack) is no longer ignored: gamlastan 0.11 and bergshamra 0.12
+# moved SAML to rsa 0.10.0, the fixed release. The ignore of RUSTSEC-2026-0387 (crypto-bigint 0.5)
+# was dropped with it; it had been stale already, as crypto-bigint 0.5 had left the tree earlier.
 # RUSTSEC-2026-0620 (curve25519-dalek 4.1.3): ignore decided by the owner on 2026-11-29 (PR #458).
 [advisories]
 ignore = [
