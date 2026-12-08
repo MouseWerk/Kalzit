@@ -457,7 +457,7 @@ function OrgLinkTab({
   links,
   snapshots,
 }: ShareDialogProps & { links: number; snapshots: number }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const ids = useId();
   const [withRange, setWithRange] = useState(true);
   const relative = isRelative(textRange.from) || isRelative(textRange.to);
@@ -481,7 +481,7 @@ function OrgLinkTab({
   if (onlyPanel && panelId !== "") {
     url.searchParams.set("viewPanel", panelId);
   }
-  const label = rangeLabel(t, language, textRange, timeZone);
+  const label = rangeLabel(t, dateLocale, textRange, timeZone);
   const summary =
     links === 0 && snapshots === 0
       ? undefined
@@ -508,7 +508,7 @@ function OrgLinkTab({
           text={
             fixed
               ? t("sharing.org.rangeFixed", {
-                  range: fixedRangeText(range, language, timeZone),
+                  range: fixedRangeText(range, dateLocale, timeZone),
                 })
               : t("sharing.org.rangeRelative", { range: label })
           }
@@ -617,8 +617,8 @@ export function ExpiryRow({
   now: number;
   disabled: boolean;
 }) {
-  const { t, language, timeZone } = useI18n();
-  const date = dateText(now + days * DAY_MS, language, timeZone);
+  const { dateLocale, t, timeZone } = useI18n();
+  const date = dateText(now + days * DAY_MS, dateLocale, timeZone);
   return (
     <Row
       title={t("sharing.expires")}
@@ -662,7 +662,7 @@ export function ExistingList({
   now: number;
   onManage: (share: Share, what: "expiry" | "revoke") => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   if (shares.length === 0) {
     return null;
   }
@@ -688,7 +688,7 @@ export function ExistingList({
                     share.snapshot.title
                   ) : (
                     t("sharing.existing.linkFrom", {
-                      date: dateText(item.createdAt, language, timeZone),
+                      date: dateText(item.createdAt, dateLocale, timeZone),
                     })
                   )}
                 </span>
@@ -699,7 +699,7 @@ export function ExistingList({
                       ? t(share.snapshot.public ? "sharing.scope.public" : "sharing.scope.org")
                       : null,
                     t("sharing.expiresOn", {
-                      date: dateText(item.expiresAt, language, timeZone),
+                      date: dateText(item.expiresAt, dateLocale, timeZone),
                     }),
                     t("sharing.views", { count: item.views }),
                     status === "active"
@@ -753,7 +753,7 @@ function PublicLinkTab({
   onManage,
   onClose,
 }: PublicTabProps & { canSeeAll: boolean }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const queryClient = useQueryClient();
   const [now] = useState(() => Date.now());
   const { days, choices, setDays } = useExpiryChoice(limits);
@@ -820,7 +820,9 @@ function PublicLinkTab({
         />
         <p className="share-once">{t("sharing.public.once")}</p>
         <ul className="share-facts">
-          <li>{t("sharing.expiresOn", { date: dateText(item.expiresAt, language, timeZone) })}</li>
+          <li>
+            {t("sharing.expiresOn", { date: dateText(item.expiresAt, dateLocale, timeZone) })}
+          </li>
           <li>
             {t("sharing.public.window", {
               window: durationText(t, link.kind === "link" ? link.link.maxWindowMs : windowMs),
@@ -892,7 +894,7 @@ function PublicLinkTab({
         <Row title={t("sharing.public.startsWith")}>
           <span className="share-value">
             {isRelative(textRange.from) && isRelative(textRange.to)
-              ? rangeLabel(t, language, textRange, timeZone)
+              ? rangeLabel(t, dateLocale, textRange, timeZone)
               : t("sharing.public.startsWithOwn")}
           </span>
         </Row>
@@ -955,14 +957,14 @@ function SnapshotTab({
   onManage,
   onClose,
 }: PublicTabProps & { canInternal: boolean }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const ids = useId();
   const queryClient = useQueryClient();
   const [now] = useState(() => Date.now());
   const [title, setTitle] = useState(() =>
     t("sharing.snapshot.defaultName", {
       name: dashboard.title,
-      date: dateText(now, language, timeZone),
+      date: dateText(now, dateLocale, timeZone),
     }),
   );
   const { days, choices, setDays } = useExpiryChoice(limits);
@@ -1030,9 +1032,9 @@ function SnapshotTab({
         />
         {snapshot.public ? <p className="share-once">{t("sharing.public.once")}</p> : null}
         <ul className="share-facts">
-          <li>{fixedRangeText(snapshot.timeRange, language, timeZone)}</li>
+          <li>{fixedRangeText(snapshot.timeRange, dateLocale, timeZone)}</li>
           <li>
-            {t("sharing.expiresOn", { date: dateText(snapshot.expiresAt, language, timeZone) })}
+            {t("sharing.expiresOn", { date: dateText(snapshot.expiresAt, dateLocale, timeZone) })}
           </li>
           <li>
             {limits.snapshotMaxBytes === undefined
@@ -1117,12 +1119,12 @@ function SnapshotTab({
           text={
             isRelative(textRange.from) || isRelative(textRange.to)
               ? t("sharing.snapshot.rangeFrom", {
-                  range: rangeLabel(t, language, textRange, timeZone),
+                  range: rangeLabel(t, dateLocale, textRange, timeZone),
                 })
               : undefined
           }
         >
-          <span className="share-value">{fixedRangeText(range, language, timeZone)}</span>
+          <span className="share-value">{fixedRangeText(range, dateLocale, timeZone)}</span>
         </Row>
         {variables.length === 0 ? null : (
           <Row title={t("sharing.public.values")}>

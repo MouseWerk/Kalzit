@@ -22,6 +22,7 @@ import {
   restoreFolder,
 } from "./api";
 import "./dashboards.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 import { zoneOption } from "../../lib/timeSettings";
 import { ConfirmDialog } from "./ui/Dialog";
 import { errorMessage } from "./ui/errors";
@@ -63,7 +64,7 @@ interface TrashItem {
 
 /** Trashed folders (each with what was trashed with it) and dashboards: restore or purge. */
 function TrashList({ orgId, canFolders }: { orgId: string; canFolders: boolean }) {
-  const { t, language, timeZone } = useI18n();
+  const { t, dateLocale, timeZone } = useI18n();
   const queryClient = useQueryClient();
   const [purging, setPurging] = useState<TrashItem | null>(null);
   const dashboards = useInfiniteQuery({
@@ -98,7 +99,7 @@ function TrashList({ orgId, canFolders }: { orgId: string; canFolders: boolean }
       await refresh();
     },
   });
-  const format = new Intl.DateTimeFormat(language, {
+  const format = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
     ...zoneOption(timeZone),

@@ -157,7 +157,7 @@ function bytesText(bytes: number, language: string): string {
 }
 
 function MapCards({ view }: { view: MapAdminView }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const queryClient = useQueryClient();
   const notice = useNotice();
   const on = view.source?.enabled === true;
@@ -482,7 +482,7 @@ function MapCards({ view }: { view: MapAdminView }) {
               <span>
                 <b>
                   {t("map.admin.lastError", {
-                    time: formatDateTime(view.lastError.at, language, timeZone),
+                    time: formatDateTime(view.lastError.at, dateLocale, timeZone),
                   })}
                 </b>{" "}
                 {mapReasonText(t, {

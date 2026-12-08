@@ -316,7 +316,7 @@ function Explore({
   /** A shared Explore state from a link (`share.ts`), opened once; it runs only on Run. */
   share?: string | undefined;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const navigate = useNavigate();
   const meId = appRoute.useRouteContext().me.id;
   const calendar = useAnalysisCalendar();
@@ -2339,7 +2339,7 @@ function Explore({
             steps: asSteps(storableTransformations(steps)).length,
             visualization: visualizationName(t, type),
           }}
-          rangeLabel={rangeLabel(t, language, range, timeZone)}
+          rangeLabel={rangeLabel(t, dateLocale, range, timeZone)}
           busy={persist.isPending}
           error={persist.isError ? errorMessage(t, persist.error) : undefined}
           query={savingHandoff && saveDialog === "save" ? query : undefined}

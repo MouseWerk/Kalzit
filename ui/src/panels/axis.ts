@@ -1,3 +1,4 @@
+import type { DateLocale } from "../lib/regionalFormat";
 import { axisTickFormat, unitDef } from "./fieldConfig/units";
 import { shortenText } from "./measure";
 import { niceTicks } from "./timeseries/series";
@@ -15,7 +16,8 @@ export function fitAxisLabels(
   ticks: readonly number[],
   unit: string | undefined,
   decimals: number | undefined,
-  language: string,
+  /** A plain language or `dateLocale` from `useI18n()`. */
+  language: DateLocale,
   maxWidth: number,
   measure: (text: string) => number,
   font: string | null = null,

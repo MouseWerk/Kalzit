@@ -121,7 +121,7 @@ function TrendPanel({
   title,
   fieldConfig = EMPTY_FIELD_CONFIG,
 }: PanelProps<TrendOptions>) {
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const reason = emptyReason(frames, "noValues");
   if (reason === "noData") {
     return <EmptyPanel reason={reason} />;
@@ -151,15 +151,15 @@ function TrendPanel({
       legend={options.legend}
       tooltip={options.tooltip.mode}
       format={(index, value) =>
-        displayText(displayValue(value, "number", data.series[index]?.options ?? {}, language))
+        displayText(displayValue(value, "number", data.series[index]?.options ?? {}, dateLocale))
       }
       // The value axis comes from the series' own options (ends included), as in a time series.
       axisFormat={(value, _key, ticks) =>
-        axisTickFormat(ticks, unit(yOptions.unit), yOptions.decimals, language)(value)
+        axisTickFormat(ticks, unit(yOptions.unit), yOptions.decimals, dateLocale)(value)
       }
       numberAxis={{
         format: (x) =>
-          joinFormatted(formatUnit(x, unit(xOptions.unit), xOptions.decimals, language)),
+          joinFormatted(formatUnit(x, unit(xOptions.unit), xOptions.decimals, dateLocale)),
       }}
     />
   );

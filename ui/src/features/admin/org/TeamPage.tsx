@@ -67,8 +67,8 @@ function sameRoles(a: readonly string[], b: readonly string[]): boolean {
  * Team-Admins manage it: rename, roles they hold, members (board Access084, D9).
  */
 export function TeamPage({ teamId, listPath }: { teamId: string; listPath: AdminTo }) {
-  const { t, language, timeZone } = useI18n();
-  const when = (ms: number) => formatDateTime(ms, language, timeZone);
+  const { dateLocale, t, timeZone } = useI18n();
+  const when = (ms: number) => formatDateTime(ms, dateLocale, timeZone);
   const access = useAdminAccess();
   const orgId = access.orgId ?? "";
   const queryClient = useQueryClient();

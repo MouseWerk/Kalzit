@@ -170,7 +170,7 @@ export function DocumentTree({
   activateLabel,
   linksOf,
 }: DocumentTreeProps) {
-  const { t, language } = useI18n();
+  const { dateLocale, t } = useI18n();
   const baseId = useId();
   const hintId = useId();
   const listRef = useRef<HTMLDivElement>(null);
@@ -322,7 +322,7 @@ export function DocumentTree({
         id={domId(index)}
         row={row}
         active={index === activeIndex}
-        summary={row.more === undefined ? valueSummary(t, row.value, language) : ""}
+        summary={row.more === undefined ? valueSummary(t, row.value, dateLocale) : ""}
         type={row.more === undefined ? typeLabel(t, typeOf(row.value)) : ""}
         moreLabel={
           row.more === undefined

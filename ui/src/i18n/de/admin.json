@@ -793,6 +793,8 @@
   "admin.settings.appearance.time_zone.description": "Für alle ohne eigene Wahl. Zeiten in Dashboards und Listen richten sich danach.",
   "admin.settings.appearance.week_start.label": "Erster Wochentag",
   "admin.settings.appearance.week_start.description": "Für Kalender und Zeiträume wie „diese Woche“, für alle ohne eigene Wahl.",
+  "admin.settings.appearance.regional_format.label": "Regionales Format",
+  "admin.settings.appearance.regional_format.description": "Wie Datum und Uhrzeit geschrieben werden, für alle ohne eigene Wahl. Die Sprache bleibt, wie sie ist.",
   "admin.settings.signin.welcome.label": "Begrüßungstext der Anmeldung",
   "admin.settings.signin.welcome.description": "Ersetzt die Zeile unter der Überschrift der Anmeldeseite.",
   "admin.settings.signin.organization.label": "Organisation auf der Anmeldeseite",

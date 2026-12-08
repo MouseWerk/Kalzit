@@ -99,7 +99,7 @@ export function originText(t: Translate, member: Member): string {
 }
 
 export function MembersPage() {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const { me } = appRoute.useRouteContext();
   const access = useAdminAccess();
   const orgId = access.orgId ?? "";
@@ -514,7 +514,7 @@ export function MembersPage() {
                       <Badge>{t("admin.members.removedBadge")}</Badge>{" "}
                       {t("admin.members.removedOrigin", {
                         by: person.byName ?? "–",
-                        date: formatDateTime(person.removedAt, language, timeZone),
+                        date: formatDateTime(person.removedAt, dateLocale, timeZone),
                         groups: groupsText(t, person.groups),
                       })}
                     </td>
@@ -670,7 +670,7 @@ function MemberOrigin({
   member: Member;
   roles: Parameters<typeof roleLabel>[2];
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const origin = originText(t, member);
   const lowered = member.lowered;
   if (origin === "" && lowered === undefined) {
@@ -683,7 +683,7 @@ function MemberOrigin({
         <span>
           {t("admin.members.lowered", {
             by: lowered.byName ?? "–",
-            date: formatDateTime(lowered.at, language, timeZone),
+            date: formatDateTime(lowered.at, dateLocale, timeZone),
             role: roleLabel(t, lowered.groupRole, roles),
           })}
         </span>

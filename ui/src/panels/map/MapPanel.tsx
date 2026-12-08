@@ -449,7 +449,7 @@ function MapLegend({
   layers: readonly LayerData[];
   fieldConfig: FieldConfig;
 }) {
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const number = new Intl.NumberFormat(language);
   const entries = layers.flatMap((layer) => {
     if (layer.kind === "graph") {
@@ -488,7 +488,7 @@ function MapLegend({
         <li key={layer.index} className="map-legend__item">
           <span>{name}</span>
           <span className="map-legend__value">
-            {formatValue(layer.range.min, fieldConfig, language)}
+            {formatValue(layer.range.min, fieldConfig, dateLocale)}
           </span>
           <span className="map-legend__scale" aria-hidden="true">
             {Array.from({ length: HEAT_STEPS }, (_, i) => (
@@ -497,7 +497,7 @@ function MapLegend({
             ))}
           </span>
           <span className="map-legend__value">
-            {formatValue(layer.range.max, fieldConfig, language)}
+            {formatValue(layer.range.max, fieldConfig, dateLocale)}
           </span>
         </li>,
       ];
@@ -808,7 +808,7 @@ function MapCanvas({
   tilesDown: boolean;
   onTilesFailed: () => void;
 }) {
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const maxZoom = tilesOn
     ? Math.max(MAX_ZOOM, Math.min(MAX_TILE_VIEW_ZOOM, info.maxZoom + ZOOM_PAST_TILES))
     : MAX_ZOOM;
@@ -923,7 +923,7 @@ function MapCanvas({
     filled.length === 1 ? (filled[0] as Mark[]) : filled.flat().sort((a, b) => a.x - b.x);
   const clusterMarks = marks.filter((mark): mark is ClusterMark => mark.kind === "cluster");
   const singles = clusterMarks.filter((mark) => mark.cluster.points.length === 1);
-  const value = (v: number | null) => formatValue(v, fieldConfig, language);
+  const value = (v: number | null) => formatValue(v, fieldConfig, dateLocale);
   const items: ReadoutItem[] = marks.map((mark) => markItem(mark, t, language, number, value));
   const indexOf = new Map<object, number>(
     marks.map((mark, i) => [mark.kind === "area" ? mark.area : mark.cluster, i]),

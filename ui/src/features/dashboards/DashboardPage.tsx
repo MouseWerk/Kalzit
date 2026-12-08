@@ -10,6 +10,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
+  type ComponentProps,
   type ReactNode,
   useEffect,
   useEffectEvent,
@@ -80,7 +81,7 @@ import {
   storedModel,
 } from "./api";
 import { PanelInspector } from "./PanelInspector";
-import { LeavePanelDialog, PanelConflictDialog } from "./PanelSaveDialogs";
+import type { LeavePanelDialog, PanelConflictDialog } from "./PanelSaveDialogs";
 import { OwnerDialog } from "./TeamDialogs";
 import { resultTime } from "./ui/panelProblems";
 import "./dashboards.css";
@@ -188,6 +189,16 @@ const IMPORT_NOTICE = pieceSource<{ dashboardId: string }>(() =>
   loadArea("provisioning")
     .then(() => import("../provisioning/ImportReport"))
     .then((module) => ({ default: module.ImportNoticeBar })),
+);
+
+// The two questions of the panel editor opened from the view load with their texts when that
+// editor opens: most views of a dashboard never ask them.
+const saveDialogs = () => loadArea("panelSave").then(() => import("./PanelSaveDialogs"));
+const LEAVE_PANEL_DIALOG = pieceSource<ComponentProps<typeof LeavePanelDialog>>(() =>
+  saveDialogs().then((module) => ({ default: module.LeavePanelDialog })),
+);
+const PANEL_CONFLICT_DIALOG = pieceSource<ComponentProps<typeof PanelConflictDialog>>(() =>
+  saveDialogs().then((module) => ({ default: module.PanelConflictDialog })),
 );
 
 const dashboardRoute = getRouteApi("/_app/dashboards/$dashboardId");
@@ -768,6 +779,13 @@ function DashboardView({
   // The version the view editor builds on: the one it opened on, or a newer one taken over
   // after a conflict (D12).
   const [viewBase, setViewBase] = useState<number | null>(null);
+  // Its questions load while the editor is open, so they show at once when asked.
+  useEffect(() => {
+    if (viewEditing) {
+      void LEAVE_PANEL_DIALOG.load().catch(() => undefined);
+      void PANEL_CONFLICT_DIALOG.load().catch(() => undefined);
+    }
+  }, [viewEditing]);
   // While the panel editor or the settings stand in the grid's place, its panels' answers stay:
   // back on the dashboard only the edited panel asks again.
   useHeldResults(editing !== undefined || onSettings, [PANEL_DATA_KEY, orgId, dashboard.id]);
@@ -2587,60 +2605,66 @@ function DashboardView({
         </>
       )}
       {blocker.status === "blocked" && viewEditing && panelConflict === null ? (
-        <LeavePanelDialog
-          title={edited === undefined ? "" : panelTitle(snapshot.current?.panel() ?? edited)}
-          busy={viewSave.isPending}
-          onStay={() => blocker.reset()}
-          onDiscard={() => {
-            leaveMode.current = "discard";
-            blocker.proceed();
-          }}
-          onSave={() => {
-            const state = snapshot.current;
-            if (state === null) {
-              blocker.reset();
-              return;
-            }
-            afterSave.current = () => blocker.proceed();
-            viewSave.mutate({ panel: state.panel() });
+        <LazyPiece
+          source={LEAVE_PANEL_DIALOG}
+          props={{
+            title: edited === undefined ? "" : panelTitle(snapshot.current?.panel() ?? edited),
+            busy: viewSave.isPending,
+            onStay: () => blocker.reset(),
+            onDiscard: () => {
+              leaveMode.current = "discard";
+              blocker.proceed();
+            },
+            onSave: () => {
+              const state = snapshot.current;
+              if (state === null) {
+                blocker.reset();
+                return;
+              }
+              afterSave.current = () => blocker.proceed();
+              viewSave.mutate({ panel: state.panel() });
+            },
           }}
         />
       ) : null}
       {panelConflict !== null && edited !== undefined ? (
-        <PanelConflictDialog
-          title={panelTitle(panelConflict.mine)}
-          byName={panelConflict.current.updatedByName ?? null}
-          version={panelConflict.current.version}
-          time={resultTime(language, panelConflict.current.updatedAt)}
-          opened={storedPanel(edited)}
-          mine={storedPanel(panelConflict.mine)}
-          theirs={(() => {
-            const theirs = panelConflict.current.model.panels.find((p) => p.id === edited.id);
-            return theirs === undefined ? undefined : storedPanel(theirs);
-          })()}
-          busy={viewSave.isPending}
-          onStay={() => {
-            // Back in the editor, on top of the newer version.
-            setViewBase(panelConflict.current.version);
-            setPanelConflict(null);
-            afterSave.current = null;
-            if (blocker.status === "blocked") {
-              blocker.reset();
-            }
+        <LazyPiece
+          source={PANEL_CONFLICT_DIALOG}
+          props={{
+            title: panelTitle(panelConflict.mine),
+            byName: panelConflict.current.updatedByName ?? null,
+            version: panelConflict.current.version,
+            time: resultTime(language, panelConflict.current.updatedAt),
+            opened: storedPanel(edited),
+            mine: storedPanel(panelConflict.mine),
+            theirs: (() => {
+              const theirs = panelConflict.current.model.panels.find((p) => p.id === edited.id);
+              return theirs === undefined ? undefined : storedPanel(theirs);
+            })(),
+            busy: viewSave.isPending,
+            onStay: () => {
+              // Back in the editor, on top of the newer version.
+              setViewBase(panelConflict.current.version);
+              setPanelConflict(null);
+              afterSave.current = null;
+              if (blocker.status === "blocked") {
+                blocker.reset();
+              }
+            },
+            onDiscardMine: () => {
+              setPanelConflict(null);
+              leaveMode.current = "discard";
+              const proceed = afterSave.current;
+              afterSave.current = null;
+              if (proceed !== null) {
+                proceed();
+              } else {
+                onDisplay({ editPanel: undefined });
+              }
+              void queryClient.invalidateQueries({ queryKey: [DASHBOARDS_KEY, orgId] });
+            },
+            onSaveMine: () => viewSave.mutate({ panel: panelConflict.mine, onTop: true }),
           }}
-          onDiscardMine={() => {
-            setPanelConflict(null);
-            leaveMode.current = "discard";
-            const proceed = afterSave.current;
-            afterSave.current = null;
-            if (proceed !== null) {
-              proceed();
-            } else {
-              onDisplay({ editPanel: undefined });
-            }
-            void queryClient.invalidateQueries({ queryKey: [DASHBOARDS_KEY, orgId] });
-          }}
-          onSaveMine={() => viewSave.mutate({ panel: panelConflict.mine, onTop: true })}
         />
       ) : null}
       {dialog?.kind === "discardPanel" ? (

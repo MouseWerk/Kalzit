@@ -43,6 +43,7 @@ import {
 } from "./styles";
 import { type Paint, thresholdHooks, uplotSeries } from "./uplotSeries";
 import "../panels.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 /** The palette, monochrome and tone classes, one probe each. */
 const SERIES_CLASSES = [
@@ -181,7 +182,7 @@ export function UplotTimeSeriesChart({
   axisFormat,
   note,
 }: TimeSeriesChartProps) {
-  const { language, timeZone } = useI18n();
+  const { dateLocale, timeZone } = useI18n();
   const { axes, axisOf } = chartAxes({ series, styles, axes: givenAxes, axisOf: givenAxisOf });
   const boxRef = useRef<HTMLDivElement>(null);
   const targetRef = useRef<HTMLDivElement>(null);
@@ -201,7 +202,8 @@ export function UplotTimeSeriesChart({
     live.current = { timeRange, axes, axisFormat };
   });
   // A new chart only when what it is built from changes: the series' names and styles (colors,
-  // draw style, fills, stacking), language, time zone and theme. Data alone goes through setData.
+  // draw style, fills, stacking), language and regional format, time zone and theme. Data alone
+  // goes through setData.
   const structure = `${series.map((s) => s.name).join("\u0000")}\n${styleKey(styles)}\n${axesKey(axes, axisOf)}`;
   const scales = `${timeRange.from},${timeRange.to},${JSON.stringify(axes.map((a) => a.spec))}`;
   const builtFor = useRef<{
@@ -232,11 +234,11 @@ export function UplotTimeSeriesChart({
     const hatchSpacing = probeNumber(probes, "--chart-hatch-spacing", 6);
     const fadeTo = probeNumber(probes, "--chart-fade-to", 0.15);
     const bandAlpha = probeNumber(probes, "--chart-threshold-alpha", 0.12);
-    // Time labels in the UI language: dates for steps of a day or more, else hours and minutes.
+    // Time labels in the regional format: dates for steps of a day or more, else hours and minutes.
     // Ticks and labels on the wall clock of the user's time zone.
     const zone = zoneOption(timeZone);
-    const dates = new Intl.DateTimeFormat(language, { day: "2-digit", month: "2-digit", ...zone });
-    const times = new Intl.DateTimeFormat(language, {
+    const dates = dateTimeFormat(dateLocale, { day: "2-digit", month: "2-digit", ...zone });
+    const times = dateTimeFormat(dateLocale, {
       hour: "2-digit",
       minute: "2-digit",
       ...zone,
@@ -368,7 +370,7 @@ export function UplotTimeSeriesChart({
       chartRef.current = null;
       builtFor.current = null;
     };
-  }, [structure, language, timeZone, themeVersion]);
+  }, [structure, dateLocale, timeZone, themeVersion]);
 
   // New data, range, value bounds or axis labels for the chart that stands: setData redraws it
   // in place (the scales read the range and bounds through `live`).

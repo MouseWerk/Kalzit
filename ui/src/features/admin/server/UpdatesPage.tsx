@@ -6,7 +6,7 @@ import { Button, buttonClass } from "../../../components/Button";
 import { Checkbox } from "../../../components/Checkbox";
 import { Field, Input } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
-import { type Language, type MessageKey, type Translate, useI18n } from "../../../i18n/i18n";
+import { type MessageKey, type Translate, useI18n } from "../../../i18n/i18n";
 import { formatBytes } from "../../../lib/bytes";
 import { fromWall, wallOf } from "../../../lib/zonedTime";
 import { errorReason, reasonText } from "../../datasources/reasons";
@@ -50,6 +50,7 @@ import {
 } from "./updatesApi";
 import "./updates.css";
 import { Select } from "../../../components/Select";
+import { type DateLocale, dateTimeFormat } from "../../../lib/regionalFormat";
 
 /** Phases in which the status changes by itself; the page asks again every second. */
 const BUSY = new Set(["checking", "downloading", "applying", "restarting"]);
@@ -114,8 +115,8 @@ export function nextWindow(
   return undefined;
 }
 
-function timeOfDay(ms: number, language: Language, zone: string | null): string {
-  return new Intl.DateTimeFormat(language, {
+function timeOfDay(ms: number, dateLocale: DateLocale, zone: string | null): string {
+  return dateTimeFormat(dateLocale, {
     hour: "2-digit",
     minute: "2-digit",
     ...(zone === null ? {} : { timeZone: zone }),
@@ -415,7 +416,7 @@ function StatusStrip({
   lockOf: (key: string) => string | undefined;
   problemOf: (key: string) => string | undefined;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const channelId = useId();
   // A search result for one of these settings opens the page at its cell (#updates.channel).
   const found = useFoundRow();
@@ -457,7 +458,7 @@ function StatusStrip({
           {data.installed.since === null ? null : (
             <span className="updates-muted">
               {t("admin.updates.since", {
-                date: formatDateTime(data.installed.since, language, timeZone),
+                date: formatDateTime(data.installed.since, dateLocale, timeZone),
               })}
             </span>
           )}
@@ -522,7 +523,7 @@ function StatusStrip({
             ? t("admin.updates.neverChecked")
             : data.lastCheck.error === null
               ? t("admin.updates.lastChecked", {
-                  date: formatDateTime(data.lastCheck.at, language, timeZone),
+                  date: formatDateTime(data.lastCheck.at, dateLocale, timeZone),
                 })
               : t("admin.updates.checkFailed", { reason: reasonOf(t, data.lastCheck.error) })}
         </div>
@@ -623,7 +624,7 @@ function ReleaseCard({
   onSkip: (version: string) => void;
   onDiscard: () => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const offer = data.available;
   const staged = data.staged;
   // An uploaded release stands in for the offer when it is not the offered one.
@@ -722,7 +723,7 @@ function ReleaseCard({
             {release.releasedAt === null ? null : (
               <span>
                 {t("admin.updates.released", {
-                  date: new Intl.DateTimeFormat(language, { dateStyle: "medium" }).format(
+                  date: dateTimeFormat(dateLocale, { dateStyle: "medium" }).format(
                     new Date(release.releasedAt),
                   ),
                 })}
@@ -799,7 +800,7 @@ function ReleaseCard({
               <Button disabled={working} onClick={onUnschedule}>
                 <Icon name="clock" />
                 {t("admin.updates.unschedule", {
-                  time: formatDateTime(scheduled.at, language, timeZone),
+                  time: formatDateTime(scheduled.at, dateLocale, timeZone),
                 })}
               </Button>
             ) : window === undefined ? null : (
@@ -812,7 +813,7 @@ function ReleaseCard({
                   wallOf(window.at, timeZone).day === wallOf(Date.now(), timeZone).day
                     ? "admin.updates.scheduleToday"
                     : "admin.updates.scheduleTomorrow",
-                  { time: timeOfDay(window.at, language, timeZone) },
+                  { time: timeOfDay(window.at, dateLocale, timeZone) },
                 )}
               </Button>
             )}
@@ -1111,7 +1112,7 @@ function Backups({
   busy: boolean;
   onBackup: () => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const total = data.backups.reduce((sum, b) => sum + b.size, 0);
   const label = (b: Backup) =>
     b.kind === "manual"
@@ -1149,7 +1150,7 @@ function Backups({
               <div className="updates-backups__text">
                 <div>{label(b)}</div>
                 <div className="updates-muted">
-                  {formatDateTime(b.at, language, timeZone)}
+                  {formatDateTime(b.at, dateLocale, timeZone)}
                   {b.kind === "manual" ? ` · ${personName(data, b.by, t)}` : ""}
                 </div>
               </div>
@@ -1187,7 +1188,7 @@ function History({
   data: UpdateStatus;
   onReturn: (version: string, restore: boolean) => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const [filter, setFilter] = useState<Filter>("all");
   const shown = data.history.filter((h) =>
     filter === "all" ? true : filter === "failed" ? h.outcome !== "installed" : h.source === filter,
@@ -1266,7 +1267,7 @@ function History({
                         </Badge>
                       ) : null}
                     </td>
-                    <td>{formatDateTime(h.at, language, timeZone)}</td>
+                    <td>{formatDateTime(h.at, dateLocale, timeZone)}</td>
                     <td>{kindText(h)}</td>
                     <td>{personName(data, h.actor, t)}</td>
                     <td>

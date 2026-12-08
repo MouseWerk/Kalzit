@@ -303,7 +303,7 @@ function PasswordSection() {
 }
 
 function SessionsSection() {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const queryClient = useQueryClient();
   const notice = useNotice();
   const sessions = usePagedList(adminKeys.sessions, (cursor) => listMySessions(cursor));
@@ -342,15 +342,15 @@ function SessionsSection() {
       ) : (
         <List label={t("admin.account.sessions")} {...keys.listProps}>
           {list.map((session, index) => {
-            const created = formatDateTime(session.createdAt, language, timeZone);
+            const created = formatDateTime(session.createdAt, dateLocale, timeZone);
             return (
               <Row
                 key={session.id}
                 {...keys.rowProps(index)}
                 title={t("admin.account.sessionCreated", { date: created })}
                 meta={t("admin.account.sessionTimes", {
-                  seen: formatDateTime(session.lastSeenAt, language, timeZone),
-                  expires: formatDateTime(session.expiresAt, language, timeZone),
+                  seen: formatDateTime(session.lastSeenAt, dateLocale, timeZone),
+                  expires: formatDateTime(session.expiresAt, dateLocale, timeZone),
                 })}
                 actions={
                   session.current ? (

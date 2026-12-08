@@ -84,7 +84,7 @@ const MAX_LINE_CHARS = 10_000;
 
 export function LogsView(props: LogsViewProps) {
   const { kind, datasourceId, documents, range, volume } = props;
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const number = new Intl.NumberFormat(language);
   const source: LogSource = logSourceOf(kind);
   const [prefs, setPrefs] = useState<LogViewPrefs>(readViewPrefs);
@@ -336,7 +336,7 @@ export function LogsView(props: LogsViewProps) {
             ? t("logs.status.limitPlain", { count: number.format(lines.length) })
             : t("logs.status.limit", {
                 count: number.format(lines.length),
-                time: lineTime(oldest, "date", language, timeZone, t),
+                time: lineTime(oldest, "date", dateLocale, timeZone, t),
               })}
         </p>
       ) : null}
@@ -456,7 +456,7 @@ function LineList({
   onColumn: (key: string) => void;
   onCopy: (text: string) => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const [open, setOpen] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [shown, setShown] = useState(PAGE);
@@ -567,7 +567,7 @@ function LineList({
               {showTime ? (
                 // biome-ignore lint/a11y/useSemanticElements: a cell of the grid
                 <span className="logs__time" role="gridcell" tabIndex={-1}>
-                  {lineTime(line.timeMs, prefs.time, language, timeZone, t, now)}
+                  {lineTime(line.timeMs, prefs.time, dateLocale, timeZone, t, now)}
                 </span>
               ) : null}
               {/* biome-ignore lint/a11y/useSemanticElements: a cell of the grid */}
@@ -700,7 +700,7 @@ function LineDetails({
   onColumn: (key: string) => void;
   onCopy: (text: string) => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 0 });
   const groups: { title: string; fields: LogField[] }[] = [
     { title: t("logs.labels"), fields: line.labels },
@@ -720,7 +720,7 @@ function LineDetails({
           {t("logs.copyLine")}
         </button>
         {line.timeMs === null ? null : (
-          <span className="logs__full-time">{fullTime(line.timeMs, language, timeZone)}</span>
+          <span className="logs__full-time">{fullTime(line.timeMs, dateLocale, timeZone)}</span>
         )}
         {line.levelRaw === null ? null : (
           <span className="logs__full-time">{t("logs.levelRaw", { value: line.levelRaw })}</span>

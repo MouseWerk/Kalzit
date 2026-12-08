@@ -19,6 +19,7 @@ import {
 import { policiesQuery, routingAvailable } from "./policies";
 import { labelPairs } from "./ruleModel";
 import "./alerting.css";
+import { type DateLocale, dateTimeFormat } from "../../lib/regionalFormat";
 
 export interface AlertingContext {
   orgId: string;
@@ -100,10 +101,10 @@ export function LabelChips({ labels }: { labels: Readonly<Record<string, string>
 
 /** Times as the board writes them: today as "13:41", other days with the date. */
 export function useAlertTime(): (ms: number) => string {
-  const { language, timeZone } = useI18n();
+  const { dateLocale, timeZone } = useI18n();
   const zone = zoneOption(timeZone);
-  const time = new Intl.DateTimeFormat(language, { timeStyle: "short", ...zone });
-  const dateTime = new Intl.DateTimeFormat(language, {
+  const time = dateTimeFormat(dateLocale, { timeStyle: "short", ...zone });
+  const dateTime = dateTimeFormat(dateLocale, {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
@@ -125,17 +126,17 @@ export function useAlertTime(): (ms: number) => string {
 export function shortEndText(
   ms: number,
   now: number,
-  language: string,
+  dateLocale: DateLocale,
   zone: { timeZone?: string } = {},
 ): string {
   const day = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", ...zone });
   if (day.format(ms) === day.format(now)) {
-    return new Intl.DateTimeFormat(language, { timeStyle: "short", ...zone }).format(ms);
+    return dateTimeFormat(dateLocale, { timeStyle: "short", ...zone }).format(ms);
   }
   // In another year the year too ("25.11.2027"), so the day is never read as this year's.
   const year = new Intl.DateTimeFormat("en-CA", { year: "numeric", ...zone });
   const sameYear = year.format(ms) === year.format(now);
-  return new Intl.DateTimeFormat(language, {
+  return dateTimeFormat(dateLocale, {
     day: "2-digit",
     month: "2-digit",
     ...(sameYear ? {} : { year: "numeric" }),
@@ -145,9 +146,9 @@ export function shortEndText(
 
 /** shortEndText in the person's language and time zone. */
 export function useShortEnd(): (ms: number) => string {
-  const { language, timeZone } = useI18n();
+  const { dateLocale, timeZone } = useI18n();
   const zone = zoneOption(timeZone);
-  return (ms: number) => shortEndText(ms, Date.now(), language, zone);
+  return (ms: number) => shortEndText(ms, Date.now(), dateLocale, zone);
 }
 
 /** "vor 12 s", "vor 4 min", "vor 2 h". */

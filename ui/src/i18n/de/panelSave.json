@@ -1,0 +1,13 @@
+{
+  "panelSave.leave.title": "Änderung an „{title}“ speichern?",
+  "panelSave.leave.text": "Du hast dieses Panel geändert. Ohne Speichern ist die Änderung weg.",
+  "panelSave.conflict.title": "{name} hat dieses Panel inzwischen geändert",
+  "panelSave.conflict.removed": "{name} hat dieses Panel entfernt",
+  "panelSave.conflict.text": "Version {version} wurde um {time} gespeichert, während du „{title}“ bearbeitet hast. Entscheide, welche Fassung bleibt.",
+  "panelSave.conflict.mine": "Deine Änderung",
+  "panelSave.conflict.theirs": "Von {name}",
+  "panelSave.conflict.gone": "Panel entfernt",
+  "panelSave.conflict.discardMine": "Meine verwerfen",
+  "panelSave.conflict.saveMine": "Meine speichern",
+  "panelSave.conflict.addBack": "Wieder hinzufügen und speichern"
+}

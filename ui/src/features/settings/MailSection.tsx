@@ -542,7 +542,7 @@ function PublicUrlNotice({ view }: { view: MailView }) {
 }
 
 function TestResult({ delivered, security }: { delivered: Delivered; security: MailSecurity }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const parts = [t("settings.mail.testReply", { reply: delivered.reply, ms: delivered.elapsedMs })];
   if (delivered.tls !== null) {
     parts.push(
@@ -554,7 +554,7 @@ function TestResult({ delivered, security }: { delivered: Delivered; security: M
   if (delivered.certificateNotAfter !== null) {
     parts.push(
       t("settings.mail.testCertificate", {
-        date: formatDateTime(delivered.certificateNotAfter, language, timeZone),
+        date: formatDateTime(delivered.certificateNotAfter, dateLocale, timeZone),
       }),
     );
   }

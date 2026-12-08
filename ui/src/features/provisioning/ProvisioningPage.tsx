@@ -19,6 +19,7 @@ import { PROVISIONING_KEY, provisionedQuery } from "./api";
 import { UnlockDialog } from "./ManagedBadge";
 import "../admin/admin.css";
 import "./provisioning.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 const KINDS: readonly ResourceKind[] = ["dashboard", "datasource", "role", "alertRule"];
 
@@ -123,7 +124,7 @@ function count(summary: Record<string, unknown>, name: string): number {
  * are applied with `kalzit provision apply`, never here.
  */
 export function ProvisioningPage() {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const access = useAdminAccess();
   const orgId = access.orgId ?? "";
   const allowed = access.has("provisioning:read");
@@ -138,7 +139,7 @@ export function ProvisioningPage() {
   });
   const [set, setSet] = useState("all");
   const [unlocking, setUnlocking] = useState<Provisioned | null>(null);
-  const clock = new Intl.DateTimeFormat(language, {
+  const clock = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
     ...zoneOption(timeZone),

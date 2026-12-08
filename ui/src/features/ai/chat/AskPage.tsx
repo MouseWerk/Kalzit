@@ -37,6 +37,7 @@ import { ChatAnswer, QuestionBubble, type SourceRights } from "./ChatTurn";
 import { type ChatContext, ContextPicker } from "./ContextPicker";
 import { addCall, addText, type LiveAnswer, setRecord, stepsOf } from "./turn";
 import "./chat.css";
+import { dateTimeFormat } from "../../../lib/regionalFormat";
 
 /** The longest question, as the server takes it. */
 export const MAX_QUESTION = 4000;
@@ -78,10 +79,10 @@ function usePickerSources(orgId: string): PickerSource[] {
 
 /** "Heute, 09:42", "Gestern, 18:10", or the date. */
 export function useWhen(): (ms: number) => string {
-  const { t, language, timeZone } = useI18n();
+  const { t, dateLocale, timeZone } = useI18n();
   const zone = zoneOption(timeZone);
-  const time = new Intl.DateTimeFormat(language, { timeStyle: "short", ...zone });
-  const date = new Intl.DateTimeFormat(language, { dateStyle: "medium", ...zone });
+  const time = dateTimeFormat(dateLocale, { timeStyle: "short", ...zone });
+  const date = dateTimeFormat(dateLocale, { dateStyle: "medium", ...zone });
   const day = new Intl.DateTimeFormat("en-CA", {
     year: "numeric",
     month: "2-digit",

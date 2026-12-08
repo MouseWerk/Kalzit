@@ -2,6 +2,7 @@ import { type RefObject, useId, useLayoutEffect, useRef, useState } from "react"
 import { isRecord } from "../../api/client";
 import type { Frame } from "../../api/generated/shapes";
 import { useI18n } from "../../i18n/i18n";
+import type { DateLocale } from "../../lib/regionalFormat";
 import {
   displayValue,
   EMPTY_FIELD_CONFIG,
@@ -74,7 +75,8 @@ export function gaugeItems(
   frames: readonly Frame[],
   config: FieldConfig,
   reducer: Reducer,
-  language: string,
+  /** `dateLocale` from `useI18n()`: numbers in its language, times in its regional format. */
+  dateLocale: DateLocale,
   zone: string | null,
 ): GaugeItems {
   const byRow = frames.find(
@@ -88,9 +90,9 @@ export function gaugeItems(
   const field = byRow === undefined ? undefined : valueFields(byRow)[0];
   if (byRow === undefined || label === undefined || field === undefined) {
     const items = onOneScale(
-      reduceFrames(frames, config, reducer, language, zone),
+      reduceFrames(frames, config, reducer, dateLocale, zone),
       reducer,
-      language,
+      dateLocale,
       zone,
     );
     return { items, truncated: false, dropped: false };
@@ -102,9 +104,9 @@ export function gaugeItems(
     frame: byRow,
     field,
     options,
-    name: formatValue(label.type, label.values[row], language, zone),
+    name: formatValue(label.type, label.values[row], dateLocale, zone),
     type: field.type,
-    display: displayValue(field.values[row], field.type, options, language, range, zone),
+    display: displayValue(field.values[row], field.type, options, dateLocale, range, zone),
     range,
     index: row,
   }));
@@ -130,7 +132,7 @@ const OWN_RANGE_UNITS = new Set(["percent", "percentunit"]);
 function onOneScale(
   items: ReducedItem[],
   reducer: Reducer,
-  language: string,
+  dateLocale: DateLocale,
   zone: string | null,
 ): ReducedItem[] {
   const groups = new Map<string, ReducedItem[]>();
@@ -161,7 +163,7 @@ function onOneScale(
             reduceField(item.field, reducer).value,
             item.type,
             item.options,
-            language,
+            dateLocale,
             range,
             zone,
           );
@@ -411,8 +413,8 @@ function BarGaugePanel({
   title,
   fieldConfig = EMPTY_FIELD_CONFIG,
 }: PanelProps<BarGaugeOptions>) {
-  const { language, timeZone } = useI18n();
-  const gauge = gaugeItems(frames, fieldConfig, options.reducer, language, timeZone);
+  const { dateLocale, timeZone } = useI18n();
+  const gauge = gaugeItems(frames, fieldConfig, options.reducer, dateLocale, timeZone);
   // Without any row there is nothing to reduce, even when the fields are there.
   if (gauge.items.length === 0 || emptyReason(frames, "noValues") === "noData") {
     return <EmptyPanel reason={emptyReason(frames, "noValues")} />;

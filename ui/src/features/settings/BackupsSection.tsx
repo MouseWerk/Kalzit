@@ -89,7 +89,7 @@ const s3Place = (target: Extract<BackupTarget, { kind: "s3" }>): string =>
   [target.endpoint, target.region, target.prefix].filter((part) => part !== "").join(" · ");
 
 function Backups({ view }: { view: BackupsView }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const queryClient = useQueryClient();
   const notice = useNotice();
   const { settings, changes, byKey } = useServerRows();
@@ -148,7 +148,7 @@ function Backups({ view }: { view: BackupsView }) {
         <FigureTile
           small
           label={t("serverAdmin.backup.last")}
-          value={last === null ? "–" : formatDateTime(last.startedAt, language, timeZone)}
+          value={last === null ? "–" : formatDateTime(last.startedAt, dateLocale, timeZone)}
           note={
             last === null ? undefined : last.status === "failed" ? (
               <span className="s75-danger">{runProblem(t, last)}</span>
@@ -170,7 +170,7 @@ function Backups({ view }: { view: BackupsView }) {
           label={t("serverAdmin.backup.next")}
           value={
             schedule.enabled && schedule.nextRunAt !== null && target !== null
-              ? formatDateTime(schedule.nextRunAt, language, timeZone)
+              ? formatDateTime(schedule.nextRunAt, dateLocale, timeZone)
               : t("settings.off")
           }
           note={t("serverAdmin.backup.every", { hours: schedule.intervalHours })}
@@ -274,7 +274,7 @@ function Backups({ view }: { view: BackupsView }) {
                 {runs.data.map((run) => (
                   <tr key={run.id} {...STACK_ROLES.row}>
                     <td className="s75-runs__time" {...STACK_ROLES.cell}>
-                      {formatDateTime(run.startedAt, language, timeZone)}
+                      {formatDateTime(run.startedAt, dateLocale, timeZone)}
                     </td>
                     <td data-label={t("admin.updates.history.kind")} {...STACK_ROLES.cell}>
                       {t(`serverAdmin.backup.kind.${run.kind}`)}

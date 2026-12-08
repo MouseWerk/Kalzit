@@ -32,9 +32,15 @@ Open your name at the bottom of the sidebar, then **Your account** (it opens **S
 - **Your organizations**: the organizations you belong to; **Leave…** takes you out of one.
 - **Preferences**: **Language**, **Theme** (mode System, Light, Dark or High contrast, with a
   light variant Light, Paper or Calcite and a dark variant Dark, Graphite or Night), **Time zone**
-  (all times in Kalzit follow it), **Start dashboard**, **First day of the week** and **Tips**
-  (with **Show all tips again**). They apply at once, can be undone, and follow you to every
-  browser.
+  (all times in Kalzit follow it), **Start dashboard**, **First day of the week**, **Regional
+  format** and **Tips** (with **Show all tips again**). They apply at once, can be undone, and
+  follow you to every browser.
+- **Regional format** decides how dates and times are written, apart from the language: **Like the
+  browser** (the default), **ISO 8601** (2026-12-05 14:30), **German** (05.12.2026), **English,
+  UK** (05/12/2026) or **English, US** (12/05/2026). Every date and time follows it: chart hover
+  and axes, tables, the graph time bar, lists, annotations and audit logs. Month and weekday names
+  stay in your language, so the English interface can write 05.12.2026 or 2026-12-05. Left
+  at **Default**, you get your organization's format.
 
 ![Your account: the sessions of the signed-in account and the permissions of your role](../screenshots/account.png)
 
@@ -284,8 +290,10 @@ colors, or **Custom...** as `#rrggbb` when its contrast is high enough: 3:1 agai
 the dark page and 4.5:1 for the label), **Product name**, **Logo** (PNG, JPEG or WebP, at most 256
 KiB; in the sidebar, on the sign-in page and as the browser tab icon; upload, replace and remove
 can be undone), density (Compact, Balanced, Comfortable), font size, start page, time zone and
-first day of the week, with a live preview. An organization can set its own accent, density, font
-size, start page, time zone and week start or follow the server (**Like the server**).
+first day of the week and regional format, with a live preview. An organization can set its own
+accent, density, font size, start page, time zone, week start and regional format or follow the
+server (**Like the server**); only organization admins change it, and each person may still choose
+their own format on the account page.
 
 The **Sign-in page** can show your own **Welcome text** (up to 280 characters) and a **Notice**
 (up to 2000), with bold, italic and links.

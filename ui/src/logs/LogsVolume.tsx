@@ -6,6 +6,7 @@ import { stepText } from "./format";
 import { LEVELS, type Level } from "./levels";
 import { axisTop, tallest, type Volume } from "./volume";
 import "./logs.css";
+import { dateTimeFormat } from "../lib/regionalFormat";
 
 /** The levels drawn from the bottom up: what needs attention first, the quiet ones on top. */
 const STACK: readonly Level[] = LEVELS;
@@ -31,15 +32,14 @@ export function LogsVolume({
   onLevels: (hidden: Set<Level>) => void;
   onRange?: ((from: number, to: number) => void) | undefined;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const number = new Intl.NumberFormat(language);
   const top = axisTop(tallest(volume));
   const span = Math.max(1, volume.to - volume.from);
   const x = (ms: number) => ((ms - volume.from) / span) * WIDTH;
-  const clock = new Intl.DateTimeFormat(language, {
+  const clock = dateTimeFormat(dateLocale, {
     hour: "2-digit",
     minute: "2-digit",
-    hourCycle: "h23",
     ...(span > 2 * 86_400_000 ? { day: "2-digit", month: "2-digit" } : {}),
     ...(timeZone === null ? {} : { timeZone }),
   });

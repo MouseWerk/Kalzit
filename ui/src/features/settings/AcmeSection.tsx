@@ -471,9 +471,9 @@ function StatusCard({
   onRenew: () => void;
   renewing: boolean;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const titleId = useId();
-  const when = (ms: number) => formatDateTime(ms, language, timeZone);
+  const when = (ms: number) => formatDateTime(ms, dateLocale, timeZone);
   const { status } = view;
   const certificate = status.certificate;
   const error = status.lastError;

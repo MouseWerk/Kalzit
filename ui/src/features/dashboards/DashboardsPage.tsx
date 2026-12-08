@@ -55,6 +55,7 @@ import "./dashboards.css";
 import { Checkbox } from "../../components/Checkbox";
 import { ContextMenu, useRowContextMenu } from "../../components/ContextMenu";
 import { Select } from "../../components/Select";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 import { zoneOption } from "../../lib/timeSettings";
 import { useDashboardRowMenu } from "./DashboardRowMenu";
 import { DashboardSketch } from "./DashboardSketch";
@@ -556,7 +557,7 @@ function DashboardList({
   /** Opens "New dashboard" here; absent without the right to create one. */
   onCreate: (() => void) | undefined;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const queryClient = useQueryClient();
   const teamContext = useTeamContext();
   const chooseTeam = useChooseTeam();
@@ -629,7 +630,7 @@ function DashboardList({
     const item = list.data?.pages.flatMap((page) => page.items).find((each) => each.id === id);
     return item === undefined ? null : menuOf(item);
   });
-  const dateFormat = new Intl.DateTimeFormat(language, {
+  const dateFormat = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
     ...zoneOption(timeZone),

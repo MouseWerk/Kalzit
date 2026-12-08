@@ -86,7 +86,7 @@ export function ExpiryDialog({
   maxExpiryDays: number | undefined;
   onClose: () => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const queryClient = useQueryClient();
   const fieldId = useId();
   const hintId = `${fieldId}-hint`;
@@ -123,7 +123,7 @@ export function ExpiryDialog({
   } else if (chosen <= now) {
     problem = t("sharing.expiry.past");
   } else if (latest !== undefined && chosen > latest) {
-    problem = t("sharing.expiry.tooLate", { date: dateText(latest, language, timeZone) });
+    problem = t("sharing.expiry.tooLate", { date: dateText(latest, dateLocale, timeZone) });
   } else if (save.isError && refusedMaxDays(save.error) === undefined) {
     problem = sharingErrorText(t, save.error, language);
   }
@@ -186,7 +186,7 @@ export function ExpiryDialog({
             {latest === undefined || maxDays === undefined
               ? t("sharing.expiry.hintPlain")
               : t("sharing.expiry.hint", {
-                  date: dateText(latest, language, timeZone),
+                  date: dateText(latest, dateLocale, timeZone),
                   duration: durationText(t, maxDays * DAY_MS),
                 })}
           </Hint>

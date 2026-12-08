@@ -30,7 +30,7 @@ const ROLES = ["viewer", "editor"] as const;
  * unless another one is picked.
  */
 export function PendingRegistrations({ orgId }: { orgId: string }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const queryClient = useQueryClient();
   const notice = useNotice();
   const headingId = useId();
@@ -114,7 +114,7 @@ export function PendingRegistrations({ orgId }: { orgId: string }) {
                   <span className="signups__address">{request.email}</span>
                 </td>
                 <td className="admin-table__nowrap">
-                  {formatDateTime(request.confirmedAt ?? request.createdAt, language, timeZone)}
+                  {formatDateTime(request.confirmedAt ?? request.createdAt, dateLocale, timeZone)}
                 </td>
                 <td>
                   <Select

@@ -131,7 +131,7 @@ export function OrgRoutePage() {
  * workspace; "Organisation öffnen" switches into it for its content.
  */
 function OrgPage({ orgId, tab }: { orgId: string; tab: OrgTab }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const access = useAdminAccess();
   const navigate = orgRoute.useNavigate();
   const router = useRouter();
@@ -152,7 +152,7 @@ function OrgPage({ orgId, tab }: { orgId: string; tab: OrgTab }) {
   const [deleting, setDeleting] = useState(false);
   const [teamGroups, setTeamGroups] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: adminKeys.server });
-  const when = (ms: number) => formatDateTime(ms, language, timeZone);
+  const when = (ms: number) => formatDateTime(ms, dateLocale, timeZone);
   const resetRules = useMutation({
     mutationFn: () => confirmed.run(() => resetOrgSignInRules(orgId)),
     onSuccess: async () => {
@@ -393,7 +393,7 @@ function useSignInText() {
 }
 
 function Overview({ org, onRename }: { org: AdminOrgDetail; onRename: () => void }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const quotaText = useQuotaText();
   const signIn = useSignInText();
   const inTrash = org.deletedAt !== null;
@@ -408,8 +408,8 @@ function Overview({ org, onRename }: { org: AdminOrgDetail; onRename: () => void
         <Row
           title={t("admin.orgPage.trash")}
           detail={t("admin.orgs.inTrash", {
-            deleted: formatDateTime(org.deletedAt ?? 0, language, timeZone),
-            purged: formatDateTime(org.purgeAt ?? org.deletedAt ?? 0, language, timeZone),
+            deleted: formatDateTime(org.deletedAt ?? 0, dateLocale, timeZone),
+            purged: formatDateTime(org.purgeAt ?? org.deletedAt ?? 0, dateLocale, timeZone),
           })}
         />
       ) : null}

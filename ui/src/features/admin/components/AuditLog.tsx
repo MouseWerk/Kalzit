@@ -3,7 +3,8 @@ import { useId, useState } from "react";
 import { Button } from "../../../components/Button";
 import { CutText } from "../../../components/CutText";
 import { Field } from "../../../components/Field";
-import { type Language, useI18n } from "../../../i18n/i18n";
+import { useI18n } from "../../../i18n/i18n";
+import type { DateLocale } from "../../../lib/regionalFormat";
 import { type AuditEvent, type AuditFilter, adminKeys, listAudit } from "../api";
 import { AUDIT_AREAS, auditActionLabel, knownAuditActions } from "../catalog";
 import { AuditExportDialog } from "./AuditExport";
@@ -72,7 +73,7 @@ export function AuditLog({
   /** The action or area filter to start with (`plugins.` from the plugins page). */
   action?: string;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { t, dateLocale, timeZone } = useI18n();
   const ids = {
     actor: useId(),
     action: useId(),
@@ -198,7 +199,7 @@ export function AuditLog({
                     ? (id) => orgs?.options?.find((option) => option.id === id)?.label ?? id
                     : undefined
                 }
-                language={language}
+                dateLocale={dateLocale}
               />
             </li>
           ))}
@@ -234,12 +235,13 @@ export function AuditLog({
 function AuditRow({
   event,
   orgName,
-  language,
+  dateLocale,
 }: {
   event: AuditEvent;
   /** Server audit log: the name of an event's organization. */
   orgName: ((id: string) => string) | undefined;
-  language: Language;
+  /** The rows render again when it changes. */
+  dateLocale: DateLocale;
 }) {
   const { t, timeZone } = useI18n();
   // An actor id without a name is an account deleted since (RG-7): the entry stays, the name goes.
@@ -251,7 +253,7 @@ function AuditRow({
     token === undefined || token === null
       ? name
       : t("admin.audit.actorWithToken", { name, token: `${token}…` });
-  const details = auditDetails(t, event, language, timeZone);
+  const details = auditDetails(t, event, dateLocale, timeZone);
   return (
     <>
       <div className="admin-row__main">
@@ -276,7 +278,7 @@ function AuditRow({
         ) : null}
       </div>
       <time className="admin-row__meta" dateTime={new Date(event.createdAt).toISOString()}>
-        {formatDateTime(event.createdAt, language, timeZone)}
+        {formatDateTime(event.createdAt, dateLocale, timeZone)}
       </time>
       {details.raw.length === 0 ? null : (
         // The ids and the rest a person rarely needs: folded, one cut line each, whole in the title.

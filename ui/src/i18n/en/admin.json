@@ -793,6 +793,8 @@
   "admin.settings.appearance.time_zone.description": "For everyone who has not chosen one. Times in dashboards and lists use it.",
   "admin.settings.appearance.week_start.label": "First day of the week",
   "admin.settings.appearance.week_start.description": "For calendars and ranges like “this week”, for everyone who has not chosen one.",
+  "admin.settings.appearance.regional_format.label": "Regional format",
+  "admin.settings.appearance.regional_format.description": "How dates and times are written, for everyone who has not chosen one. The language stays as it is.",
   "admin.settings.signin.welcome.label": "Sign-in welcome text",
   "admin.settings.signin.welcome.description": "Replaces the line under the heading of the sign-in page.",
   "admin.settings.signin.organization.label": "Organization on the sign-in page",
