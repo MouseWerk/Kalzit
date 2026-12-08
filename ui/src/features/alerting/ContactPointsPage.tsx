@@ -733,7 +733,7 @@ function ContactPointDialog({
           </>
         )}
         {kind === "mail" ? null : (
-          <div className="field">
+          <div className="alert-tls">
             <Checkbox
               id={`${ids}-tls-skip`}
               checked={tlsSkipVerify}
@@ -759,15 +759,15 @@ function ContactPointDialog({
                 }
               }}
               label={t("alerting.contact.tlsSkip")}
+              description={t(
+                chat ? "alerting.contact.tlsSkipHintChat" : "alerting.contact.tlsSkipHint",
+              )}
             />
             {tlsProblem === null ? null : (
-              <p className="field__error" id={`${ids}-tls-error`} role="alert">
+              <Notice tone="danger" id={`${ids}-tls-error`} role="alert">
                 {tlsProblem}
-              </p>
+              </Notice>
             )}
-            <p className="field__hint">
-              {t(chat ? "alerting.contact.tlsSkipHintChat" : "alerting.contact.tlsSkipHint")}
-            </p>
             <div role="status">
               {tlsSkipVerify ? (
                 <Notice icon="alert">{t("alerting.contact.tlsSkipWarning")}</Notice>

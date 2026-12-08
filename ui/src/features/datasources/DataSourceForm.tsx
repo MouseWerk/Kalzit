@@ -1177,7 +1177,7 @@ function SkipVerifyNotes({ on }: { on: boolean }) {
   const { t } = useI18n();
   return (
     <>
-      <p className="field__hint">{t("datasources.tlsTrust.skipHint")}</p>
+      <Hint>{t("datasources.tlsTrust.skipHint")}</Hint>
       <div role="status">
         {on ? <Notice icon="alert">{t("datasources.tlsTrust.skipWarning")}</Notice> : null}
       </div>
