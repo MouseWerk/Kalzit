@@ -489,29 +489,39 @@
   /*
    * The visualization picker in the options pane: every description whole, never clamped. Where
    * the pane is narrow, each type is a row (its drawing small at the left, name and description
-   * beside it), so the text gets the pane's width instead of half of it.
+   * beside it), so the text gets the pane's width instead of half of it. Scoped to the pane, so
+   * these win over the picker's base rules (viz.css) whichever file loads last.
    */
   @container options-pane (max-width: 28rem) {
-    .picker__grid {
+    .options-pane .picker__grid {
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .picker__card {
+    .options-pane .picker__card {
       grid-template-columns: var(--size-thumb-width) minmax(0, 1fr);
       column-gap: var(--space-2);
       align-items: start;
       padding: var(--space-2);
     }
 
-    .picker__card > .preview {
+    .options-pane .picker__card > .preview {
       grid-row: 1 / span 3;
       height: auto;
       aspect-ratio: 8 / 5;
     }
 
-    .picker__card > :not(.preview, .picker__radio) {
+    .options-pane .picker__card > :not(.preview, .picker__radio) {
       grid-column: 2;
     }
+  }
+
+  /* An on/off option in the options pane: its name at the left, the switch at the right. */
+  .panel-editor__switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-size: var(--font-size-sm);
   }
 
   .options-pane {
