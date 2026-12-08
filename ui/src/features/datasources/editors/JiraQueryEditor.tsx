@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { Checkbox } from "../../../components/Checkbox";
 import { Field } from "../../../components/Field";
+import { Hint } from "../../../components/Hint";
 import { IconButton } from "../../../components/IconButton";
 import { SegmentedControl } from "../../../components/SegmentedControl";
 import { Select } from "../../../components/Select";
@@ -226,13 +227,13 @@ export function JiraQueryEditor({
         complete={(text, cursor, explicit) => jqlCompletions(text, cursor, schema, explicit)}
         {...(onRun === undefined ? {} : { onRun })}
       />
-      <p className="field__hint" id={`${id}-hint`}>
+      <Hint id={`${id}-hint`}>
         {t("datasources.editor.shortcuts", editorHintKeys())} {t("datasources.editor.jira.hint")}
         {schemaResult.isError ? ` ${t("datasources.editor.schemaFailed")}` : ""}
-      </p>
+      </Hint>
       {value.result === "issues" ? (
         <fieldset className="source-query__choice">
-          <legend className="field__label">{t("datasources.editor.jira.fields")}</legend>
+          <legend className="source-query__legend">{t("datasources.editor.jira.fields")}</legend>
           <ul className="source-query__param-list" aria-label={t("datasources.editor.jira.fields")}>
             {fields.map((fieldId) => (
               <li key={fieldId} className="source-query__param">
@@ -268,7 +269,7 @@ export function JiraQueryEditor({
       {value.result === "timeseries" ? (
         <div className="source-query__head">
           <fieldset className="source-query__choice">
-            <legend className="field__label">{t("datasources.editor.jira.count")}</legend>
+            <legend className="source-query__legend">{t("datasources.editor.jira.count")}</legend>
             {JIRA_SERIES.map((one) => (
               <Checkbox
                 key={one}
