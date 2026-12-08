@@ -101,6 +101,10 @@ fn check(kind: &str, query: &Value) -> Result<(), String> {
         "arangodb" => super::arangodb::aql::check(text(query, "aql")).map(|_| ()).map_err(|e| e.message),
         "gremlin" => super::gremlin::traversal::parse(text(query, "gremlin")).map(|_| ()).map_err(|e| e.message),
         "couchbase" => super::couchbase::sqlpp::check(text(query, "sqlpp")).map(|_| ()).map_err(|e| e.message),
+        "zabbix" => {
+            let q: super::zabbix::ZabbixQuery = serde_json::from_value(query.clone()).map_err(|e| e.to_string())?;
+            super::zabbix::prepare(&q, &req).map(|_| ()).map_err(|e| e.to_string())
+        }
         // Files and HTTP JSON take `{}`: there is no language to check.
         "file" | "http_json" => {
             if query == &json!({}) {

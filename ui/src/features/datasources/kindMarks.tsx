@@ -62,6 +62,7 @@ export const KIND_FAMILIES: Readonly<Record<string, KindFamily>> = {
   arangodb: "graph",
   gremlin: "graph",
   couchbase: "documents",
+  zabbix: "metrics",
 };
 
 /** The files as bundled: one filled path each on a 24 px box, read once at load. */

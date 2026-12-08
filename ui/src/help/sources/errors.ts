@@ -187,6 +187,7 @@ export type RuleSet =
   | "http"
   | "graphite"
   | "redis"
+  | "zabbix"
   | "plugin";
 
 export const ERROR_RULES: Record<RuleSet, readonly ErrorRule[]> = {
@@ -388,6 +389,15 @@ export const ERROR_RULES: Record<RuleSet, readonly ErrorRule[]> = {
       match: reasons("graphite.variable_characters"),
     },
     syntax(/unknown function\W*([\w.]+)/i),
+  ],
+  zabbix: [
+    ...COMMON,
+    {
+      id: "zabbixItem",
+      hint: "help.hint.zabbixItem",
+      topic: "basics",
+      match: reasons("zabbix.no_items", "zabbix.no_item"),
+    },
   ],
   redis: [
     ...COMMON,

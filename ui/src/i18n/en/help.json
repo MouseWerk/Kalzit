@@ -418,5 +418,12 @@
   "help.cheat.sqlpp.variable.text": "$name takes the variable’s value as a named parameter.",
   "help.hint.gremlinSteps": "Kalzit runs one traversal from g.V() or g.E() made of reading steps, without lambdas. The cheat sheet shows the common steps.",
   "help.hint.couchbaseIndex": "The collection {name} has no index this query can use. A Couchbase admin can create one, such as a primary index.",
-  "help.starter.trace.latest": "The latest traces"
+  "help.starter.trace.latest": "The latest traces",
+  "help.source.zabbix.holds": "This source reads Zabbix items: each item is a value Zabbix collects on a host, such as agent.ping or system.cpu.load[all,avg1], with its history over time. You ask with the item’s key (and a host) or its ID; each item becomes one series.",
+  "help.source.zabbix.time": "Time range: the history is read over the range picked at the top. “Only the latest value” reads the newest value whatever the range.",
+  "help.source.zabbix.variables": "Variables: on a dashboard, $name in the key, host or item ID takes the variable’s value. Explore has no variables, so try a fixed value here first.",
+  "help.source.zabbix.tip": "Item keys are listed under Latest data in Zabbix. A stat panel with “Only the latest value” shows an item’s current value.",
+  "help.starter.zabbix.latest": "The latest value of agent.ping",
+  "help.starter.zabbix.history": "The history of agent.ping",
+  "help.hint.zabbixItem": "Enter the item key exactly as Zabbix shows it, with the host name (not the visible name), and check that the token’s user may read that host."
 }

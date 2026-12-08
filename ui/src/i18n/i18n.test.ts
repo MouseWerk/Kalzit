@@ -117,6 +117,8 @@ describe("catalogs", () => {
       "JSON",
       "Format",
       "Text",
+      // The text history type of a Zabbix item, as Zabbix names it in German too.
+      "4 · Text",
       "Neutral",
       // A style rule target, used as is in German (docs/PLAN.md section 15, Graph081 board).
       "Icon",
