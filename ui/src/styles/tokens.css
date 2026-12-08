@@ -256,6 +256,13 @@
     --brand-elasticsearch: #005571;
     --brand-opensearch: #005eb8;
     --brand-neo4j: #4581c3;
+    --brand-googlebigquery: #669df6;
+    --brand-snowflake: #29b5e8;
+    --brand-databricks: #ff3621;
+    --brand-jaeger: #66cfe3;
+    --brand-redis: #ff4438;
+    --brand-arangodb: #dddf72;
+    --brand-couchbase: #ea2328;
     --control-height: 2rem;
     /*
      * The least pointer target (WCAG 2.2, 2.5.8). A drawing that stays smaller (the switch, a
@@ -520,9 +527,8 @@
     color-scheme: dark;
   }
 
-  /* The tiles of the variants on the profile page: a tile's least width and its picture. */
+  /* The tiles of the variants on the profile page: a tile's picture. */
   :root {
-    --size-variant-tile: 10rem;
     --size-variant-tile-preview: 4.5rem;
     --size-variant-tile-rail: 1.25rem;
     --size-variant-tile-line: 0.375rem;

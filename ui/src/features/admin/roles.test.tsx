@@ -29,7 +29,7 @@ describe("roles", () => {
     expect(within(rows[0] as HTMLElement).getByText("Built-in")).toBeTruthy();
     expect(within(rows[0] as HTMLElement).queryByRole("button")).toBeNull();
     expect(
-      within(rows[4] as HTMLElement).getByRole("button", { name: "Delete Auditor…" }),
+      within(rows[4] as HTMLElement).getByRole("button", { name: "More for Auditor" }),
     ).toBeTruthy();
   });
 
@@ -43,7 +43,8 @@ describe("roles", () => {
       },
     });
     const list = await screen.findByRole("list", { name: "Roles" });
-    await user.click(within(list).getByRole("button", { name: "Delete Auditor…" }));
+    await user.click(within(list).getByRole("button", { name: "More for Auditor" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
     const dialog = screen.getByRole("dialog");
     // Who has it, by name, and the role they get instead (RG-43).
     expect(
@@ -208,7 +209,7 @@ describe("roles", () => {
     });
     const list = await screen.findByRole("list", { name: "Roles" });
     // Auditor holds audit:read, which this user does not have.
-    expect(within(list).queryByRole("button", { name: "Delete Auditor…" })).toBeNull();
+    expect(within(list).queryByRole("button", { name: "More for Auditor" })).toBeNull();
     await user.click(within(list).getByRole("link", { name: "Auditor" }));
     expect(
       await screen.findByText(
@@ -337,7 +338,8 @@ describe("roles", () => {
   it("deletes a custom role after confirming", async () => {
     const { user, admin } = await openAdmin("/admin/roles");
     await screen.findByRole("list", { name: "Roles" });
-    await user.click(screen.getByRole("button", { name: "Delete Auditor…" }));
+    await user.click(screen.getByRole("button", { name: "More for Auditor" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
     await user.click(screen.getByRole("button", { name: "Delete" }));
     expect(await screen.findByText("Role “Auditor” was deleted.")).toBeTruthy();
     expect(admin.roles.map((role) => role.id)).not.toContain("r1");

@@ -14,11 +14,13 @@ import {
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
 import { Checkbox } from "../../../components/Checkbox";
-import { Field, Input } from "../../../components/Field";
+import { Field } from "../../../components/Field";
+import { LabelledSelect, ListSearch, ListToolbar } from "../../../components/ListToolbar";
 import { Notice as KitNotice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
 import { TextField } from "../../../components/TextField";
-import { useI18n } from "../../../i18n/i18n";
+import { ToolbarMenu, type ToolbarMenuEntry } from "../../../components/ToolbarMenu";
+import { type MessageKey, useI18n } from "../../../i18n/i18n";
 import { resetUserSecondFactor } from "../../security/api";
 import { UserSignInsDialog } from "../../security/RecentSignIns";
 import { ResetSecondFactorDialog, SecondFactorBadge } from "../../security/ResetDialog";
@@ -51,6 +53,7 @@ import { LOCK_ERRORS, SERVER_ADMIN_ERRORS } from "../errorTexts";
 import { allowedWhen, useAdminAccess } from "../sections";
 import { fetchSignInOverview, ssoKeys } from "../sso/api";
 import { newPasswordMessage } from "../validation";
+import "../components/titleLink.css";
 
 const appRoute = getRouteApi("/_app");
 
@@ -65,6 +68,42 @@ export function roleText(
 }
 
 const BUILT_IN = ["owner", "admin", "editor", "viewer"] as const;
+
+/** The changes of a row's menu that are confirmed first. */
+type ConfirmKind = "lock" | "demoteSelf" | "grantAdmin" | "revokeAdmin";
+
+const CONFIRMED_PATCH: Record<ConfirmKind, UserPatch> = {
+  lock: { disabled: true },
+  demoteSelf: { isServerAdmin: false },
+  grantAdmin: { isServerAdmin: true },
+  revokeAdmin: { isServerAdmin: false },
+};
+
+const CONFIRM_TEXT: Record<
+  ConfirmKind,
+  { title: MessageKey; confirm: MessageKey; text: MessageKey }
+> = {
+  lock: {
+    title: "admin.users.lockTitle",
+    confirm: "admin.users.lockConfirm",
+    text: "admin.users.lockText",
+  },
+  demoteSelf: {
+    title: "admin.users.demoteSelfTitle",
+    confirm: "admin.users.demoteSelfConfirm",
+    text: "admin.users.demoteSelfText",
+  },
+  grantAdmin: {
+    title: "admin.users.grantAdminTitle",
+    confirm: "admin.users.grantAdminConfirm",
+    text: "admin.users.grantAdminText",
+  },
+  revokeAdmin: {
+    title: "admin.users.revokeAdminTitle",
+    confirm: "admin.users.revokeAdminConfirm",
+    text: "admin.users.revokeAdminText",
+  },
+};
 
 /** Every account on the server: create, rename, lock, make server admin, set a password. */
 export function UsersPage() {
@@ -134,17 +173,12 @@ export function UsersPage() {
     onError: (error) => notice.showError(errorText(t, error, SERVER_ADMIN_ERRORS)),
   });
 
-  // Locking someone, and giving up one's own server admin role, happen only after a confirmation.
-  const [confirming, setConfirming] = useState<{
-    kind: "lock" | "demoteSelf";
-    user: AdminUser;
-  } | null>(null);
+  // Locking someone and changing who is a server admin happen only after a confirmation: they
+  // change a person's rights, so they sit in the row's menu, never one click from its title.
+  const [confirming, setConfirming] = useState<{ kind: ConfirmKind; user: AdminUser } | null>(null);
   const confirm = useMutation({
-    mutationFn: (input: { kind: "lock" | "demoteSelf"; user: AdminUser }) =>
-      updateUser(
-        input.user.id,
-        input.kind === "lock" ? { disabled: true } : { isServerAdmin: false },
-      ),
+    mutationFn: (input: { kind: ConfirmKind; user: AdminUser }) =>
+      updateUser(input.user.id, CONFIRMED_PATCH[input.kind]),
     onSuccess: async (_, { kind, user }) => {
       setConfirming(null);
       if (kind === "demoteSelf") {
@@ -158,11 +192,91 @@ export function UsersPage() {
         return;
       }
       await refresh();
+      if (kind === "lock") {
+        notice.show({ message: t("admin.users.locked", { name: user.name }) });
+        return;
+      }
+      // A server admin made or taken back: undo puts back what it was, as the other changes do.
+      const made = kind === "grantAdmin";
       notice.show({
-        message: t("admin.users.locked", { name: user.name }),
+        message: t(made ? "admin.users.madeAdmin" : "admin.users.removedAdmin", {
+          name: user.name,
+        }),
+        undo: () =>
+          update.mutate({ user, patch: { isServerAdmin: !made }, undo: { isServerAdmin: made } }),
       });
     },
   });
+
+  /**
+   * The row's one menu (UIP-16): what changes the account, then what changes its rights, each
+   * of those behind a confirmation. Unlocking needs none: it gives nothing new and has an undo.
+   */
+  function rowEntries(user: AdminUser): ToolbarMenuEntry[] {
+    const self = user.id === me.id;
+    const ask = (kind: ConfirmKind) => () => {
+      confirm.reset();
+      setConfirming({ kind, user });
+    };
+    const entries: ToolbarMenuEntry[] = [
+      { key: "rename", label: t("admin.common.rename"), onSelect: () => setRenaming(user) },
+    ];
+    if (!self) {
+      entries.push({
+        key: "password",
+        label: t("admin.users.setPassword"),
+        onSelect: () => setSettingPassword(user),
+      });
+    }
+    entries.push({
+      key: "sign-ins",
+      label: t("security.signIns.adminShow"),
+      onSelect: () => setSignIns(user),
+    });
+    if (
+      !self &&
+      ((user.secondFactor?.methods.length ?? 0) > 0 || user.secondFactor?.lockedUntil != null)
+    ) {
+      entries.push({
+        key: "reset",
+        label: t("security.admin.reset"),
+        onSelect: () => setResetting(user),
+      });
+    }
+    entries.push({ kind: "separator", key: "rights" });
+    entries.push(
+      user.isServerAdmin
+        ? {
+            key: "admin",
+            label: t(self ? "admin.users.demoteSelfAsk" : "admin.users.revokeAdminAsk"),
+            onSelect: ask(self ? "demoteSelf" : "revokeAdmin"),
+          }
+        : {
+            key: "admin",
+            label: t("admin.users.grantAdminAsk"),
+            onSelect: ask("grantAdmin"),
+          },
+    );
+    if (!self) {
+      entries.push(
+        user.disabled
+          ? {
+              key: "lock",
+              label: t("admin.users.unlock"),
+              disabled: update.isPending,
+              onSelect: () =>
+                update.mutate({ user, patch: { disabled: false }, undo: { disabled: true } }),
+            }
+          : {
+              key: "lock",
+              label: t("admin.users.lockAsk"),
+              danger: true,
+              onSelect: ask("lock"),
+            },
+      );
+    }
+    return entries;
+  }
 
   return (
     <Section
@@ -176,52 +290,41 @@ export function UsersPage() {
       }
     >
       <Notice notice={notice.notice} onDismiss={notice.clear} />
-      <div className="admin-filters">
-        <Field label={t("admin.users.search")}>
-          <Input
-            type="search"
-            value={search}
-            autoComplete="off"
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </Field>
-        <Field label={t("admin.users.filter")}>
-          <Select
-            value={filter}
-            onChange={(next) => setFilter(USER_FILTERS.find((option) => option === next) ?? "")}
-          >
-            <option value="">{t("admin.users.filterAll")}</option>
-            {USER_FILTERS.map((option) => (
-              <option key={option} value={option}>
-                {t(`admin.users.filter.${option}`)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={t("admin.users.source")}>
-          <Select value={source} onChange={setSource}>
-            <option value="">{t("admin.users.sourceAll")}</option>
-            <option value="local">{t("admin.users.sourceLocal")}</option>
-            {(providers.data?.providers ?? []).map((provider) => (
-              <option key={provider.id} value={provider.id}>
-                {provider.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={t("admin.users.sort")}>
-          <Select
-            value={sort}
-            onChange={(next) => setSort(USER_SORTS.find((option) => option === next) ?? "created")}
-          >
-            {USER_SORTS.map((option) => (
-              <option key={option} value={option}>
-                {t(`admin.users.sort.${option}`)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
+      <ListToolbar className="admin-users-toolbar">
+        <ListSearch label={t("admin.users.search")} value={search} onChange={setSearch} />
+        <LabelledSelect
+          label={t("admin.users.filter")}
+          value={filter}
+          onChange={(next) => setFilter(USER_FILTERS.find((option) => option === next) ?? "")}
+        >
+          <option value="">{t("admin.users.filterAll")}</option>
+          {USER_FILTERS.map((option) => (
+            <option key={option} value={option}>
+              {t(`admin.users.filter.${option}`)}
+            </option>
+          ))}
+        </LabelledSelect>
+        <LabelledSelect label={t("admin.users.source")} value={source} onChange={setSource}>
+          <option value="">{t("admin.users.sourceAll")}</option>
+          <option value="local">{t("admin.users.sourceLocal")}</option>
+          {(providers.data?.providers ?? []).map((provider) => (
+            <option key={provider.id} value={provider.id}>
+              {provider.name}
+            </option>
+          ))}
+        </LabelledSelect>
+        <LabelledSelect
+          label={t("admin.users.sort")}
+          value={sort}
+          onChange={(next) => setSort(USER_SORTS.find((option) => option === next) ?? "created")}
+        >
+          {USER_SORTS.map((option) => (
+            <option key={option} value={option}>
+              {t(`admin.users.sort.${option}`)}
+            </option>
+          ))}
+        </LabelledSelect>
+      </ListToolbar>
       {list.items !== undefined &&
       users.length === 0 &&
       (q !== "" || filter !== "" || source !== "") ? (
@@ -235,12 +338,17 @@ export function UsersPage() {
             <li key={user.id} className="admin-row" {...keys.rowProps(index)}>
               <div className="admin-row__main">
                 <span className="admin-row__title">
-                  <Link to="/admin/server/users/$userId" params={{ userId: user.id }}>
+                  <Link
+                    className="admin-title-link"
+                    to="/admin/server/users/$userId"
+                    params={{ userId: user.id }}
+                  >
                     {user.name}
                   </Link>
                   {user.id === me.id ? (
                     <span className="admin-row__meta"> {t("admin.users.you")}</span>
                   ) : null}
+                  {user.isServerAdmin ? <Badge>{t("admin.users.serverAdmin")}</Badge> : null}
                   {user.disabled ? <Badge>{t("admin.users.lockedLabel")}</Badge> : null}
                   {user.technical === true ? (
                     <Badge>{t("admin.users.technicalLabel")}</Badge>
@@ -271,83 +379,11 @@ export function UsersPage() {
                 <SecondFactorBadge summary={user.secondFactor} />
               </div>
               <div className="admin-row__actions">
-                <Checkbox
-                  checked={user.isServerAdmin}
-                  aria-disabled={update.isPending}
-                  aria-label={t("admin.users.serverAdminOf", { name: user.name })}
-                  onChange={() => {
-                    if (update.isPending) {
-                      return;
-                    }
-                    if (user.id === me.id && user.isServerAdmin) {
-                      // Taking it from oneself cannot be undone from here: ask first.
-                      confirm.reset();
-                      setConfirming({ kind: "demoteSelf", user });
-                      return;
-                    }
-                    update.mutate({
-                      user,
-                      patch: { isServerAdmin: !user.isServerAdmin },
-                      undo: { isServerAdmin: user.isServerAdmin },
-                    });
-                  }}
-                  label={t("admin.users.serverAdmin")}
+                <ToolbarMenu
+                  label={t("admin.users.moreFor", { name: user.name })}
+                  icon="more"
+                  entries={rowEntries(user)}
                 />
-                {user.id === me.id ? null : (
-                  <Checkbox
-                    checked={user.disabled}
-                    aria-disabled={update.isPending}
-                    aria-label={t("admin.users.lockedOf", { name: user.name })}
-                    onChange={() => {
-                      if (update.isPending) {
-                        return;
-                      }
-                      if (!user.disabled) {
-                        // Locking ends every session of the account at once: ask first.
-                        confirm.reset();
-                        setConfirming({ kind: "lock", user });
-                        return;
-                      }
-                      // Unlocking has an undo like every other instant change (RG-16).
-                      update.mutate({
-                        user,
-                        patch: { disabled: false },
-                        undo: { disabled: true },
-                      });
-                    }}
-                    label={t("admin.users.lockedLabel")}
-                  />
-                )}
-                <Button
-                  aria-label={t("admin.users.renameNamed", { name: user.name })}
-                  onClick={() => setRenaming(user)}
-                >
-                  {t("admin.common.rename")}
-                </Button>
-                {user.id === me.id ? null : (
-                  <Button
-                    aria-label={t("admin.users.setPasswordNamed", { name: user.name })}
-                    onClick={() => setSettingPassword(user)}
-                  >
-                    {t("admin.users.setPassword")}
-                  </Button>
-                )}
-                <Button
-                  aria-label={t("security.signIns.adminShowNamed", { name: user.name })}
-                  onClick={() => setSignIns(user)}
-                >
-                  {t("security.signIns.adminShow")}
-                </Button>
-                {user.id !== me.id &&
-                ((user.secondFactor?.methods.length ?? 0) > 0 ||
-                  user.secondFactor?.lockedUntil != null) ? (
-                  <Button
-                    aria-label={t("security.admin.resetNamed", { name: user.name })}
-                    onClick={() => setResetting(user)}
-                  >
-                    {t("security.admin.reset")}
-                  </Button>
-                ) : null}
               </div>
             </li>
           ))}
@@ -391,12 +427,8 @@ export function UsersPage() {
       )}
       <ConfirmDialog
         open={confirming !== null}
-        title={t(
-          confirming?.kind === "lock" ? "admin.users.lockTitle" : "admin.users.demoteSelfTitle",
-        )}
-        confirmLabel={t(
-          confirming?.kind === "lock" ? "admin.users.lockConfirm" : "admin.users.demoteSelfConfirm",
-        )}
+        title={t(CONFIRM_TEXT[confirming?.kind ?? "lock"].title)}
+        confirmLabel={t(CONFIRM_TEXT[confirming?.kind ?? "lock"].confirm)}
         busy={confirm.isPending}
         error={
           confirm.error === null
@@ -414,7 +446,7 @@ export function UsersPage() {
           }
         }}
       >
-        {t(confirming?.kind === "lock" ? "admin.users.lockText" : "admin.users.demoteSelfText", {
+        {t(CONFIRM_TEXT[confirming?.kind ?? "lock"].text, {
           name: confirming?.user.name ?? "",
         })}
       </ConfirmDialog>

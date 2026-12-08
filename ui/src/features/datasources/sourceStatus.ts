@@ -7,7 +7,7 @@ import {
   type Health,
   type LastTest,
 } from "./api";
-import { kindFamily } from "./kindMarks";
+import { kindFamily } from "./kindFamilies";
 
 /**
  * What the list knows about a source's connection: the result of a connection test run in this

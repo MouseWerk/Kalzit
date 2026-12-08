@@ -1,6 +1,6 @@
 import type { MessageKey } from "../../i18n/i18n";
 import type { SettingSpec } from "./api";
-import { kindFamily } from "./kindMarks";
+import { kindFamily } from "./kindFamilies";
 
 /**
  * The sections of the settings form, in their order on the page. Each setting the server offers

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
+import { Switch } from "../../components/Switch";
 import { useI18n } from "../../i18n/i18n";
 import { showToast } from "../../lib/toasts";
 import { useCurrentOrg } from "../../org/useOrg";
@@ -88,13 +89,9 @@ export function OrgPluginsSection() {
                   </td>
                   <td className="plugins-mono">{plugin.version}</td>
                   <td className="plugins-table__actions">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      className="settings-switch"
+                    <Switch
                       aria-label={t("plugins.org.offeredNamed", { name: plugin.name })}
                       checked={!plugin.blocked}
-                      aria-checked={!plugin.blocked}
                       aria-disabled={block.isPending}
                       onChange={(event) => {
                         if (!block.isPending) {

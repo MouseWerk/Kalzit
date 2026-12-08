@@ -468,8 +468,8 @@ Datenquelle kann ändern, wohin eine Quelle sich verbindet.
 
 **Verbindung testen** im Formular prüft die Einstellungen, die du eingegeben hast, gespeichert oder
 nicht, sodass du eine Änderung ausprobieren kannst, bevor du sie behältst; bei einer bearbeiteten
-Quelle wird ein Passwort, das du leer lässt, aus der gespeicherten Quelle genommen. **Testen** im
-Kopf und in der Liste prüft die gespeicherte Quelle. So oder so: Die Quelle ist erreichbar, der
+Quelle wird ein Passwort, das du leer lässt, aus der gespeicherten Quelle genommen. **Verbindung
+testen** im Kopf der Seite und **Testen** im Seitenbereich der Liste prüfen die gespeicherte Quelle. So oder so: Die Quelle ist erreichbar, der
 Login funktioniert und der Login ist nur lesend. Ein Test ungespeicherter Einstellungen folgt
 denselben Regeln wie das Speichern (private Netze, Kalzits eigene Datenbank, Ordner) und braucht das
 Recht, Datenquellen zu ändern. Er zeigt die Engine und Version und die Antwortzeit („Verbunden in

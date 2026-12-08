@@ -5,8 +5,8 @@ import { Button } from "../../../components/Button";
 import { Card } from "../../../components/Card";
 import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
+import { SegmentedControl } from "../../../components/SegmentedControl";
 import { useI18n } from "../../../i18n/i18n";
-import { Segmented } from "../../settings/rows";
 import { adminKeys, listOrgs, listUsers, MAX_PAGE_SIZE } from "../api";
 import { roleLabel } from "../catalog";
 import { Dialog } from "../components/Dialog";
@@ -308,8 +308,8 @@ function UnmappedCard({ unmapped }: { unmapped: Unmapped }) {
           <p className="settings-row__description">{t("sso.unmapped.description")}</p>
         </div>
         <div className="settings-row__control">
-          <Segmented
-            labelled={{ "aria-labelledby": `${ids}-rule` }}
+          <SegmentedControl
+            labelledBy={`${ids}-rule`}
             value={unmapped.rule}
             options={[
               { value: "default", label: t("sso.unmapped.default") },
@@ -707,15 +707,17 @@ function MappingDialog({
           <span className="field__label" id={`${ids}-decides`}>
             {t("sso.mappings.decides")}
           </span>
-          <Segmented
-            labelled={{ "aria-labelledby": `${ids}-decides` }}
-            value={idpDecides ? "idp" : "kalzit"}
-            options={[
-              { value: "kalzit", label: t("sso.mappings.kalzitAdds") },
-              { value: "idp", label: t("sso.mappings.idpDecides") },
-            ]}
-            onChange={(value) => setIdpDecides(value === "idp")}
-          />
+          <div>
+            <SegmentedControl
+              labelledBy={`${ids}-decides`}
+              value={idpDecides ? "idp" : "kalzit"}
+              options={[
+                { value: "kalzit", label: t("sso.mappings.kalzitAdds") },
+                { value: "idp", label: t("sso.mappings.idpDecides") },
+              ]}
+              onChange={(value) => setIdpDecides(value === "idp")}
+            />
+          </div>
           <Hint>
             {t(idpDecides ? "sso.mappings.idpDecidesHint" : "sso.mappings.kalzitAddsHint")}
           </Hint>

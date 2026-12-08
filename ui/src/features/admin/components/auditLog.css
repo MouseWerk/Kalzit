@@ -1,0 +1,27 @@
+/* The Audit-Log's entries: loads with the Audit-Log, not with the first page. */
+@layer components {
+  /* The ids behind an audit entry: folded under it, one cut line each. */
+  .admin-audit__raw {
+    display: grid;
+    flex: 1 0 100%;
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .admin-audit__raw > summary {
+    justify-self: start;
+    cursor: pointer;
+  }
+
+  /* Each line as wide as the row at most, cut with an ellipsis and whole in its title. */
+  .admin-audit__raw-lines {
+    display: grid;
+    min-width: 0;
+  }
+
+  .admin-audit__raw-lines > * {
+    display: block;
+    min-width: 0;
+  }
+}

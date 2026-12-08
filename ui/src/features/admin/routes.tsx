@@ -52,7 +52,11 @@ const roleRoute = createRoute({
 const serviceAccountsRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/service-accounts",
-  component: lazyRouteComponent(() => import("./org/ServiceAccountsPage"), "ServiceAccountsPage"),
+  // The token's date field and the audit texts load with the server sections' catalog.
+  component: lazyRouteComponent(
+    () => loadArea("serverAdmin").then(() => import("./org/ServiceAccountsPage")),
+    "ServiceAccountsPage",
+  ),
 });
 
 const orgSettingsRoute = createRoute({
@@ -72,7 +76,10 @@ const orgSettingsRoute = createRoute({
 const auditRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/audit",
-  component: lazyRouteComponent(() => import("./org/AuditPage"), "AuditPage"),
+  component: lazyRouteComponent(
+    () => loadArea("serverAdmin").then(() => import("./org/AuditPage")),
+    "AuditPage",
+  ),
 });
 
 // Usage insights, for organization admins and server administrators (features/usage).
@@ -215,7 +222,10 @@ const serverAuditRoute = createRoute({
   // The action or area to filter by first (`plugins.` from the plugins page).
   validateSearch: (search: Record<string, unknown>): { action?: string } =>
     typeof search.action === "string" && search.action !== "" ? { action: search.action } : {},
-  component: lazyRouteComponent(() => import("./server/ServerAuditPage"), "ServerAuditPage"),
+  component: lazyRouteComponent(
+    () => loadArea("serverAdmin").then(() => import("./server/ServerAuditPage")),
+    "ServerAuditPage",
+  ),
 });
 
 // Members and Teams to read, outside the administration (board Access084, D6): for editors and
