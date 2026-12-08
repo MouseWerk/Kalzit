@@ -327,6 +327,7 @@ on_both_databases! {
     recents_keep_the_newest_and_follow_access;
     preferences_are_personal_validated_and_reset;
     theme_variants_are_personal_with_server_defaults;
+    regional_format_is_personal_with_an_organization_default;
     tips_are_seen_once_and_can_be_turned_off;
     start_dashboards_must_be_readable;
     about_names_the_build_to_signed_in_users;
@@ -630,7 +631,7 @@ async fn preferences_are_personal_validated_and_reset(t: TestApp) {
     assert_eq!(
         r.body,
         json!({ "language": null, "theme": null, "themeLight": null, "themeDark": null, "timeZone": null,
-                "weekStart": null, "startDashboard": null, "showTips": true, "seenTips": [],
+                "weekStart": null, "regionalFormat": null, "startDashboard": null, "showTips": true, "seenTips": [],
                 "defaults": { "language": "de", "theme": "system", "themeLight": "light", "themeDark": "dark" } })
     );
 
@@ -679,6 +680,51 @@ async fn preferences_are_personal_validated_and_reset(t: TestApp) {
     .unwrap();
     assert_eq!(events.len(), 2, "{events:?}");
     assert!(events[0].1.contains("timeZone") && events[1].1.contains("theme"), "{events:?}");
+}
+
+async fn regional_format_is_personal_with_an_organization_default(t: TestApp) {
+    let viewer = t.member("Vera", "viewer").await;
+    let admin = t.member("Anton", "admin").await;
+    // The browser's format until anyone chooses one.
+    assert_eq!(t.get("~/appearance", &viewer).await.body["regionalFormat"], "browser");
+
+    // Each person sets their own; null follows the organization again.
+    let r = t.patch("/me/preferences", json!({ "regionalFormat": "en-GB" }), &viewer).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["regionalFormat"], "en-GB");
+    assert_eq!(t.get("/me/preferences", &viewer).await.body["regionalFormat"], "en-GB");
+    assert_eq!(t.get("/me/preferences", &t.owner).await.body["regionalFormat"], Value::Null, "per user");
+    for bad in ["browser", "en-gb", "fr", ""] {
+        let r = t.patch("/me/preferences", json!({ "regionalFormat": bad }), &viewer).await;
+        assert_eq!(
+            (r.status, r.code(), r.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "validation", "regionalFormat"),
+            "{bad}"
+        );
+    }
+    let r = t.patch("/me/preferences", json!({ "regionalFormat": null }), &viewer).await;
+    assert_eq!(r.body["regionalFormat"], Value::Null);
+
+    // The organization's default: only those who may change its settings set it.
+    let r = t.patch("~/settings/appearance.regional_format", json!({ "value": "iso", "version": 0 }), &viewer).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r =
+        t.patch("/admin/settings/appearance.regional_format", json!({ "value": "iso", "version": 0 }), &admin).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "an organization admin never sets the server's");
+    let r = t.patch("~/settings/appearance.regional_format", json!({ "value": "de", "version": 0 }), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(t.get("~/appearance", &viewer).await.body["regionalFormat"], "de");
+    let r = t.patch("~/settings/appearance.regional_format", json!({ "value": "fr", "version": 1 }), &admin).await;
+    assert_eq!(r.code(), "validation", "{}", r.body);
+
+    // Inherit follows the server's default.
+    let r = t.patch("~/settings/appearance.regional_format", json!({ "value": "inherit", "version": 1 }), &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = t
+        .patch("/admin/settings/appearance.regional_format", json!({ "value": "en-US", "version": 0 }), &t.owner)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(t.get("~/appearance", &viewer).await.body["regionalFormat"], "en-US");
 }
 
 async fn theme_variants_are_personal_with_server_defaults(t: TestApp) {

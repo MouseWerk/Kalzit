@@ -59,7 +59,7 @@ export function SharesList({
   orgName?: (orgId: string) => string | undefined;
   maxExpiryDays: number | undefined;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const searchId = useId();
   const [now] = useState(() => Date.now());
   const [text, setText] = useState("");
@@ -189,7 +189,7 @@ export function SharesList({
                   ? suspendedText(t, item.suspendedReason)
                   : shown === "revoked" && item.revokedAt !== null
                     ? t("sharing.list.revokedOn", {
-                        date: dateText(item.revokedAt, language, timeZone),
+                        date: dateText(item.revokedAt, dateLocale, timeZone),
                       })
                     : undefined;
               return (
@@ -218,7 +218,7 @@ export function SharesList({
                             : null,
                         share.kind === "explorationLink" && share.link.failedAt !== null && !ended
                           ? t("sharing.list.incomplete", {
-                              date: dateText(share.link.failedAt, language, timeZone),
+                              date: dateText(share.link.failedAt, dateLocale, timeZone),
                             })
                           : null,
                         org,
@@ -236,7 +236,7 @@ export function SharesList({
                     </span>
                     <span className="share-table__sub share-table__fold-mid">
                       {t("sharing.list.expiresOn", {
-                        date: dateText(item.expiresAt, language, timeZone),
+                        date: dateText(item.expiresAt, dateLocale, timeZone),
                       })}
                       {" · "}
                       {t("sharing.views", { count: number.format(item.views) })}
@@ -249,10 +249,10 @@ export function SharesList({
                     </td>
                   ) : null}
                   <td className="share-table__date share-table__wide">
-                    {dateText(item.createdAt, language, timeZone)}
+                    {dateText(item.createdAt, dateLocale, timeZone)}
                   </td>
                   <td className="share-table__date share-table__mid">
-                    {dateText(item.expiresAt, language, timeZone)}
+                    {dateText(item.expiresAt, dateLocale, timeZone)}
                   </td>
                   <td className="share-table__num share-table__mid">{number.format(item.views)}</td>
                   <td>

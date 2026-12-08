@@ -43,6 +43,7 @@ import {
 } from "./styles";
 import { type Paint, thresholdHooks, uplotSeries } from "./uplotSeries";
 import "../panels.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 /** The palette, monochrome and tone classes, one probe each. */
 const SERIES_CLASSES = [
@@ -181,7 +182,7 @@ export function UplotTimeSeriesChart({
   axisFormat,
   note,
 }: TimeSeriesChartProps) {
-  const { language, timeZone } = useI18n();
+  const { dateLocale, language, timeZone } = useI18n();
   const { axes, axisOf } = chartAxes({ series, styles, axes: givenAxes, axisOf: givenAxisOf });
   const boxRef = useRef<HTMLDivElement>(null);
   const targetRef = useRef<HTMLDivElement>(null);
@@ -232,11 +233,11 @@ export function UplotTimeSeriesChart({
     const hatchSpacing = probeNumber(probes, "--chart-hatch-spacing", 6);
     const fadeTo = probeNumber(probes, "--chart-fade-to", 0.15);
     const bandAlpha = probeNumber(probes, "--chart-threshold-alpha", 0.12);
-    // Time labels in the UI language: dates for steps of a day or more, else hours and minutes.
+    // Time labels in the regional format: dates for steps of a day or more, else hours and minutes.
     // Ticks and labels on the wall clock of the user's time zone.
     const zone = zoneOption(timeZone);
-    const dates = new Intl.DateTimeFormat(language, { day: "2-digit", month: "2-digit", ...zone });
-    const times = new Intl.DateTimeFormat(language, {
+    const dates = dateTimeFormat(dateLocale, { day: "2-digit", month: "2-digit", ...zone });
+    const times = dateTimeFormat(dateLocale, {
       hour: "2-digit",
       minute: "2-digit",
       ...zone,

@@ -5,6 +5,7 @@ import type { PanelAnnotation, PanelAnnotations } from "./annotations";
 import { useStyleVars } from "./styleVars";
 import "./annotations.css";
 import "./panels.css";
+import { formatDateTime } from "../lib/regionalFormat";
 
 /** The registry's key for adding an annotation at the keyboard readout ("A"). */
 export function isAddAnnotationKey(event: KeyboardEvent): boolean {
@@ -73,10 +74,10 @@ function Mark({
   width: number;
   onOpen: () => void;
 }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   useStyleVars(ref, { "--ann-x": `${x}px`, "--ann-w": `${width}px` });
-  const when = new Date(mark.time).toLocaleString(language);
+  const when = formatDateTime(dateLocale, mark.time);
   const color = mark.color === undefined ? "" : ` series-${mark.color}`;
   return (
     <div ref={ref} className={`ann${mark.timeEnd === null ? "" : " ann--span"}${color}`}>

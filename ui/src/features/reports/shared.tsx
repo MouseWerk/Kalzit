@@ -14,6 +14,7 @@ import { type ReportsStatus, type RunStatus, statusQuery } from "./api";
 // Lists, steps and states look as in alerting; reports.css adds what only reports have.
 import "../alerting/alerting.css";
 import "./reports.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 export interface ReportsContext {
   orgId: string;
@@ -95,9 +96,9 @@ export function useReportTime(zone?: string): {
   day: (ms: number) => string;
   clock: (ms: number) => string;
 } {
-  const { language, timeZone } = useI18n();
+  const { dateLocale, timeZone } = useI18n();
   const option = zoneOption(zone ?? timeZone);
-  const dayTime = new Intl.DateTimeFormat(language, {
+  const dayTime = dateTimeFormat(dateLocale, {
     weekday: "short",
     day: "2-digit",
     month: "2-digit",
@@ -105,8 +106,8 @@ export function useReportTime(zone?: string): {
     minute: "2-digit",
     ...option,
   });
-  const day = new Intl.DateTimeFormat(language, { day: "2-digit", month: "2-digit", ...option });
-  const clock = new Intl.DateTimeFormat(language, {
+  const day = dateTimeFormat(dateLocale, { day: "2-digit", month: "2-digit", ...option });
+  const clock = dateTimeFormat(dateLocale, {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",

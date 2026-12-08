@@ -266,7 +266,7 @@ function PiePanel({
   title,
   fieldConfig = EMPTY_FIELD_CONFIG,
 }: PanelProps<PieOptions>) {
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const boxRef = useRef<HTMLDivElement>(null);
   const { width, height } = useElementSize(boxRef);
   const probeRef = useRef<HTMLSpanElement>(null);
@@ -279,7 +279,7 @@ function PiePanel({
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   const nameOf = (slice: Slice) => (slice.other === true ? t("panels.pie.other") : slice.name);
   const valueText = (slice: Slice) =>
-    displayText(displayValue(slice.value, "number", slice.options, language));
+    displayText(displayValue(slice.value, "number", slice.options, dateLocale));
   const classOf = (slice: Slice, index: number) => toneClass(slice.tone, index);
   let angle = 0;
   const arcs = slices.map((slice) => {

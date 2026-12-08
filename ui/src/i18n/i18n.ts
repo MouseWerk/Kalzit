@@ -1,5 +1,11 @@
 import { useSyncExternalStore } from "react";
 import { getBrand, subscribeBrand } from "../appearance/brand";
+import {
+  type DateLocale,
+  dateLocaleFor,
+  getRegionalFormat,
+  subscribeRegionalFormat,
+} from "../lib/regionalFormat";
 import { readPreference, writePreference } from "../lib/storage";
 import { getTimeSettings, subscribeTimeSettings, type WeekStart } from "../lib/timeSettings";
 import { showErrorToast } from "../lib/toasts";
@@ -371,20 +377,34 @@ function anyCatalog(): Catalog | undefined {
 export type Translate = (key: MessageKey, params?: MessageParams) => string;
 
 /**
- * The UI language with its translate function, and the user's time zone and first day of the
- * week: whatever formats or rounds times reads them here, so a change re-renders it.
+ * The UI language with its translate function, the user's time zone and first day of the week,
+ * and the locale dates and times are written in (`lib/regionalFormat.ts`): whatever formats or
+ * rounds times reads them here, so a change re-renders it.
  */
 export function useI18n(): {
   language: Language;
   t: Translate;
   timeZone: string | null;
   weekStart: WeekStart | null;
+  /** For `dateTimeFormat`: the UI language in the regional format of dates and times. */
+  dateLocale: DateLocale;
 } {
   const language = useSyncExternalStore(subscribe, getLanguage, getLanguage);
   const time = useSyncExternalStore(subscribeTimeSettings, getTimeSettings, getTimeSettings);
+  const regional = useSyncExternalStore(
+    subscribeRegionalFormat,
+    getRegionalFormat,
+    getRegionalFormat,
+  );
   const brand = useSyncExternalStore(subscribeBrand, getBrand, getBrand);
   // `{product}` is the product name an admin may set (window titles and the like).
   const t: Translate = (key, params) =>
     translate(language, key, { product: brand.productName, ...params });
-  return { language, t, timeZone: time.timeZone, weekStart: time.weekStart };
+  return {
+    language,
+    t,
+    timeZone: time.timeZone,
+    weekStart: time.weekStart,
+    dateLocale: dateLocaleFor(language, regional),
+  };
 }

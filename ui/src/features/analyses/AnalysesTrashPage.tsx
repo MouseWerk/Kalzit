@@ -16,6 +16,7 @@ import { errorMessage } from "../dashboards/ui/errors";
 import { ANALYSES_KEY, type Analysis, fetchAnalyses, purgeAnalysis, restoreAnalysis } from "./api";
 import "../dashboards/dashboards.css";
 import "./analyses.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 export function AnalysesTrashPage() {
   const { t } = useI18n();
@@ -50,7 +51,7 @@ export function AnalysesTrashPage() {
  * a dashboard still links, a trashed dashboard too, cannot be purged; the server says so.
  */
 function TrashList({ orgId }: { orgId: string }) {
-  const { t, language, timeZone } = useI18n();
+  const { t, dateLocale, timeZone } = useI18n();
   const queryClient = useQueryClient();
   const [purging, setPurging] = useState<Analysis | null>(null);
   const list = useInfiniteQuery({
@@ -72,7 +73,7 @@ function TrashList({ orgId }: { orgId: string }) {
       await refresh();
     },
   });
-  const format = new Intl.DateTimeFormat(language, {
+  const format = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
     ...zoneOption(timeZone),

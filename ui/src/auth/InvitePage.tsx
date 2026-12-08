@@ -123,9 +123,9 @@ function InvalidLink() {
 }
 
 function Invitation({ token, info }: { token: string; info: InvitationInfo }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const brand = useBrand();
-  const until = formatDateTime(info.expiresAt, language, timeZone);
+  const until = formatDateTime(info.expiresAt, dateLocale, timeZone);
   // Built-in roles in the reader's language; a custom role by its name.
   const role = isBuiltInRole(info.role) ? roleLabel(t, info.role, undefined) : info.roleName;
 

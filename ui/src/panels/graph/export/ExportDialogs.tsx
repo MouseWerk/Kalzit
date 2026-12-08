@@ -30,6 +30,7 @@ import { pictureSvg } from "./svg";
 import "../../../features/dashboards/ui/shared.css";
 import "../graph.css";
 import "./graphExport.css";
+import { type DateLocale, dateTimeFormat } from "../../../lib/regionalFormat";
 
 /**
  * The two dialogs of a graph's export menu (Graph081 board, frame 18): a picture asks for its
@@ -158,11 +159,11 @@ export function pictureLegend(
 }
 
 /** The lines under a picture's title: the data sources and the time range. */
-function captionLines(about: ReturnType<NonNullable<PanelHost["about"]>>, language: Language) {
+function captionLines(about: ReturnType<NonNullable<PanelHost["about"]>>, dateLocale: DateLocale) {
   const lines: string[] = [];
   if (about.source !== undefined && about.source !== "") lines.push(about.source);
   if (about.range !== undefined) {
-    const format = new Intl.DateTimeFormat(language, {
+    const format = dateTimeFormat(dateLocale, {
       dateStyle: "short",
       timeStyle: "short",
       ...zoneOption(getTimeSettings().timeZone),
@@ -258,7 +259,7 @@ function ImageDialog({
   format: first,
   onClose,
 }: ExportSource & { format: ImageFormat; onClose: () => void }) {
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const host = usePanelHost();
   const id = useId();
   const counts = scopeCounts(model, view, visibility, selected);
@@ -272,7 +273,7 @@ function ImageDialog({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const about = host.about?.() ?? {};
-  const lines = captionLines(about, language);
+  const lines = captionLines(about, dateLocale);
   const shown = scope === "selection" ? counts.selected : counts.visible;
   const name = t(`graph.export.${format}`);
 

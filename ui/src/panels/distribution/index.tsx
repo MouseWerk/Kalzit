@@ -110,7 +110,7 @@ function DistributionPanel({
   distribution: source,
   revision,
 }: PanelProps<DistributionOptions>) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const pathId = useId();
   const [index, setIndex] = useState(0);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -155,7 +155,7 @@ function DistributionPanel({
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   const format = (value: number) =>
     result.scale === "date"
-      ? dateTimeFormat(language, timeZone).format(value)
+      ? dateTimeFormat(dateLocale, timeZone).format(value)
       : number.format(value);
   const show = (value: unknown) =>
     typeof value === "number" ? format(value) : valueSummary(t, value, language);

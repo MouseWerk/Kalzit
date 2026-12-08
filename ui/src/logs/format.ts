@@ -1,13 +1,17 @@
 import type { Translate } from "../i18n/i18n";
+import { type DateLocale, dateTimeFormat, languageOf } from "../lib/regionalFormat";
 import { zoneOption } from "../lib/timeSettings";
 import type { TimeFormat } from "./prefs";
 
-/** Times of log lines as the bar's time menu sets them (board Logs.dc.html, frame 3). */
+/**
+ * Times of log lines as the bar's time menu sets them (board Logs.dc.html, frame 3), in the
+ * regional format: `locale` is `dateLocale` from `useI18n()`.
+ */
 
 const formats = new Map<string, Intl.DateTimeFormat>();
 
-function format(language: string, zone: string | null, kind: TimeFormat): Intl.DateTimeFormat {
-  const key = `${language}|${zone ?? ""}|${kind}`;
+function format(locale: DateLocale, zone: string | null, kind: TimeFormat): Intl.DateTimeFormat {
+  const key = `${locale}|${zone ?? ""}|${kind}`;
   let found = formats.get(key);
   if (found === undefined) {
     const time: Intl.DateTimeFormatOptions = {
@@ -17,7 +21,7 @@ function format(language: string, zone: string | null, kind: TimeFormat): Intl.D
       hourCycle: "h23",
     };
     const day: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit" };
-    found = new Intl.DateTimeFormat(language, {
+    found = dateTimeFormat(locale, {
       ...(kind === "time" ? {} : day),
       ...time,
       ...(kind === "ms" ? { fractionalSecondDigits: 3 } : {}),
@@ -30,7 +34,8 @@ function format(language: string, zone: string | null, kind: TimeFormat): Intl.D
 
 const relative = new Map<string, Intl.RelativeTimeFormat>();
 
-function relativeText(language: string, ms: number, now: number): string {
+function relativeText(locale: DateLocale, ms: number, now: number): string {
+  const language = languageOf(locale);
   let found = relative.get(language);
   if (found === undefined) {
     found = new Intl.RelativeTimeFormat(language, { numeric: "always", style: "short" });
@@ -48,25 +53,25 @@ function relativeText(language: string, ms: number, now: number): string {
 export function lineTime(
   ms: number | null,
   kind: TimeFormat,
-  language: string,
+  locale: DateLocale,
   zone: string | null,
   t: Translate,
   now = Date.now(),
 ): string {
   if (kind === "off") return "";
   if (ms === null) return t("logs.noTime");
-  if (kind === "relative") return relativeText(language, ms, now);
-  return format(language, zone, kind).format(ms);
+  if (kind === "relative") return relativeText(locale, ms, now);
+  return format(locale, zone, kind).format(ms);
 }
 
 const fullFormats = new Map<string, Intl.DateTimeFormat>();
 
 /** The full time of a line for its details: date, time with ms, and the zone it is read in. */
-export function fullTime(ms: number, language: string, zone: string | null): string {
-  const key = `${language}|${zone ?? ""}`;
+export function fullTime(ms: number, locale: DateLocale, zone: string | null): string {
+  const key = `${locale}|${zone ?? ""}`;
   let found = fullFormats.get(key);
   if (found === undefined) {
-    found = new Intl.DateTimeFormat(language, {
+    found = dateTimeFormat(locale, {
       year: "numeric",
       month: "2-digit",
       day: "2-digit",

@@ -14,6 +14,7 @@ import { Dialog } from "../dashboards/ui/Dialog";
 import { errorMessage } from "../dashboards/ui/errors";
 import { PROVISIONING_KEY, unlockResource } from "./api";
 import "./provisioning.css";
+import { type DateLocale, dateTimeFormat } from "../../lib/regionalFormat";
 
 const KIND_TEXT: Record<ResourceKind, MessageKey> = {
   dashboard: "provisioning.managed.dashboard",
@@ -30,8 +31,8 @@ const OUTSIDE_TEXT: Record<ResourceKind, MessageKey> = {
   alertRule: "provisioning.outside.alertRule",
 };
 
-function dateTime(ms: number, language: string, zone: string | null): string {
-  return new Intl.DateTimeFormat(language, {
+function dateTime(ms: number, dateLocale: DateLocale, zone: string | null): string {
+  return dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
     ...zoneOption(zone),
@@ -78,7 +79,7 @@ export function ManagedBadge({
   name: string;
   compact: boolean;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   // The organization the page works on (`useRecords` in Managed.tsx); its provisioning page is
   // linked only when that is the current one.
   const access = useAdminAccess();
@@ -160,7 +161,7 @@ export function ManagedBadge({
             </div>
             <div>
               <dt>{t("provisioning.fact.applied")}</dt>
-              <dd>{dateTime(record.appliedAt, language, timeZone)}</dd>
+              <dd>{dateTime(record.appliedAt, dateLocale, timeZone)}</dd>
             </div>
             <div>
               <dt>{t("provisioning.fact.uid")}</dt>
@@ -170,7 +171,7 @@ export function ManagedBadge({
           {unlocked ? (
             <p className="managed__state">
               {t("provisioning.popover.unlocked", {
-                date: dateTime(record.unlockedAt ?? 0, language, timeZone),
+                date: dateTime(record.unlockedAt ?? 0, dateLocale, timeZone),
               })}
             </p>
           ) : record.drifted ? (

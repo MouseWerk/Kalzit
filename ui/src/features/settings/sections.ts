@@ -138,6 +138,7 @@ export const SECTIONS: readonly SectionDef[] = [
       "appearance.start_page",
       "appearance.time_zone",
       "appearance.week_start",
+      "appearance.regional_format",
       "log.level",
       "log.format",
       "log.event_log",
@@ -518,6 +519,7 @@ export const SECTIONS: readonly SectionDef[] = [
       "appearance.start_page",
       "appearance.time_zone",
       "appearance.week_start",
+      "appearance.regional_format",
       "dashboards.default_time_range",
       "dashboards.new_in_team_space",
       // Organizations may only be stricter than the server: inherit, or off for their members.

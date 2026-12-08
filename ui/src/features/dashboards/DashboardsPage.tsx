@@ -48,6 +48,7 @@ import {
 import "./dashboards.css";
 import { Checkbox } from "../../components/Checkbox";
 import { Select } from "../../components/Select";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 import { zoneOption } from "../../lib/timeSettings";
 import { DashboardSketch } from "./DashboardSketch";
 import { descendantIds, FolderTree, isRestricted } from "./FolderTree";
@@ -633,7 +634,7 @@ function DashboardList({
   /** Opens "New dashboard" here; absent without the right to create one. */
   onCreate: (() => void) | undefined;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const queryClient = useQueryClient();
   const teamContext = useTeamContext();
   const chooseTeam = useChooseTeam();
@@ -685,7 +686,7 @@ function DashboardList({
       await queryClient.invalidateQueries({ queryKey: [HOME_KEY, orgId] });
     },
   });
-  const dateFormat = new Intl.DateTimeFormat(language, {
+  const dateFormat = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
     ...zoneOption(timeZone),

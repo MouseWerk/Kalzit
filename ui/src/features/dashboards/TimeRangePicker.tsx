@@ -87,13 +87,13 @@ export function TimeRangePicker({
   showZone = false,
   nowDelay,
 }: TimeRangePickerProps) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const [open, setOpen] = useState(false);
   const Popover = usePopover(open);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverId = useId();
-  const label = rangeLabel(t, language, value, timeZone);
-  const zone = showZone ? zoneOffset(language, timeZone) : "";
+  const label = rangeLabel(t, dateLocale, value, timeZone);
+  const zone = showZone ? zoneOffset(dateLocale, timeZone) : "";
   // The name holds what the button shows, the zone included.
   const shown = zone === "" ? label : `${label} ${zone}`;
   const accessible =

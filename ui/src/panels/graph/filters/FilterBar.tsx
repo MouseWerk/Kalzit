@@ -94,9 +94,9 @@ export function FilterBar({
   focusSignal,
   help,
 }: FilterBarProps) {
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const number = new Intl.NumberFormat(language);
-  const format = useMemo(() => filterFormat(language), [language]);
+  const format = useMemo(() => filterFormat(dateLocale), [dateLocale]);
   const [open, setOpen] = useState<Open>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const chipRefs = useRef(new Map<string, HTMLButtonElement>());

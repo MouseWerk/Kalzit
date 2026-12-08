@@ -47,6 +47,7 @@ import { getRegistration, registrationKey } from "./registrationApi";
 import { playSignInLight } from "./signInLight";
 import { SSO_OUTCOMES, type SsoOutcome } from "./ssoOutcome";
 import "./auth.css";
+import { dateTimeFormat } from "../lib/regionalFormat";
 import {
   type FieldErrors,
   fieldFromServer,
@@ -111,7 +112,7 @@ type FormMode = "plain" | "expanded" | "collapsed" | "hidden";
  * counts down the wait the server names, and only its end is announced.
  */
 function SignInPage({ variant, search }: { variant: "main" | "local"; search: LoginSearch }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   useDocumentTitle(variant === "local" ? "access.login.localTitle" : "access.login.title");
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -356,9 +357,7 @@ function SignInPage({ variant, search }: { variant: "main" | "local"; search: Lo
         tone="danger"
         icon="clock"
         title={t("access.login.addressLocked", {
-          time: new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit" }).format(
-            until,
-          ),
+          time: dateTimeFormat(dateLocale, { hour: "2-digit", minute: "2-digit" }).format(until),
         })}
         detail={
           maxFailures === null

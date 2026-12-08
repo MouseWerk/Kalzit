@@ -640,7 +640,7 @@ function RecentCard({ entry }: { entry: DashboardEntry }) {
 
 /** Changes in the organization, newest first: who did what and when (needs `audit:read`). */
 function RecentChanges({ orgId }: { orgId: string }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const titleId = useId();
   const changes = useQuery(recentChangesQuery(orgId));
   let body: ReactNode;
@@ -659,7 +659,7 @@ function RecentChanges({ orgId }: { orgId: string }) {
           return (
             <li key={event.id} className="start__change">
               <span className="start__change-time">
-                {changeTime(event.createdAt, now, language, timeZone)}
+                {changeTime(event.createdAt, now, dateLocale, timeZone)}
               </span>
               <span className="truncate" title={text}>
                 {text}

@@ -7,6 +7,7 @@ import { Input } from "../../components/Field";
 import { Hint } from "../../components/Hint";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 import { errorMessage } from "../dashboards/ui/errors";
 import { countInSchema, fetchGraphSchema, graphSchemaQuery } from "./api";
 import { KIND_TEXT } from "./ElementPanel";
@@ -42,7 +43,7 @@ interface GraphSchemaViewProps {
  * under it; a sample is called a sample.
  */
 export function GraphSchemaView({ orgId, datasource, onUseLabel }: GraphSchemaViewProps) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const id = useId();
   const client = useQueryClient();
   const schema = useQuery(graphSchemaQuery(orgId, datasource.id));
@@ -116,7 +117,7 @@ export function GraphSchemaView({ orgId, datasource, onUseLabel }: GraphSchemaVi
         engine,
         labels: data.labels.length,
         types: data.edgeTypes.length,
-        time: new Intl.DateTimeFormat(language, {
+        time: dateTimeFormat(dateLocale, {
           dateStyle: "short",
           timeStyle: "short",
           ...(timeZone === null ? {} : { timeZone }),

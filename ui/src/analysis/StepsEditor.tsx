@@ -4,6 +4,7 @@ import { Checkbox } from "../components/Checkbox";
 import { LazyPiece, pieceSource } from "../components/LazyPiece";
 import { reasonText } from "../features/datasources/reasons";
 import { hasMessage, loadArea, type MessageKey, type Translate, useI18n } from "../i18n/i18n";
+import type { DateLocale } from "../lib/regionalFormat";
 import { formatValue, isNumeric } from "../panels/frame";
 import type { ResultUse } from "./AlgoOutcome";
 import {
@@ -2067,7 +2068,7 @@ function Preview({
   title: string;
   onShowInput: (() => void) | undefined;
 }) {
-  const { t, language } = useI18n();
+  const { dateLocale, t } = useI18n();
   const id = useId();
   const [chosen, setChosen] = useState<string | null>(null);
   const current = frames.find((f) => f.name === chosen) ?? frames[0];
@@ -2108,13 +2109,13 @@ function Preview({
           <p className="field__hint">{t("analysis.preview.none")}</p>
         )
       ) : (
-        <PreviewTable frame={current.frame} language={language} />
+        <PreviewTable frame={current.frame} dateLocale={dateLocale} />
       )}
     </section>
   );
 }
 
-function PreviewTable({ frame, language }: { frame: Frame; language: string }) {
+function PreviewTable({ frame, dateLocale }: { frame: Frame; dateLocale: DateLocale }) {
   const { t } = useI18n();
   const rows = frame.fields[0]?.values.length ?? 0;
   const shown = Math.min(rows, PREVIEW_ROWS);
@@ -2138,7 +2139,7 @@ function PreviewTable({ frame, language }: { frame: Frame; language: string }) {
             <tr key={row}>
               {frame.fields.map((f, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: field names may repeat
-                <td key={i}>{formatValue(f.type, f.values[row], language)}</td>
+                <td key={i}>{formatValue(f.type, f.values[row], dateLocale)}</td>
               ))}
             </tr>
           ))}

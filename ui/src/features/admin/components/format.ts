@@ -1,10 +1,10 @@
-import type { Language } from "../../../i18n/i18n";
+import { type DateLocale, dateTimeFormat } from "../../../lib/regionalFormat";
 import { zoneOption } from "../../../lib/timeSettings";
 import { fromWall } from "../../../lib/zonedTime";
 
-/** A point in time (Unix milliseconds) as date and time in the user's language. */
-export function formatDateTime(ms: number, language: Language, zone: string | null): string {
-  return new Intl.DateTimeFormat(language, {
+/** A point in time (Unix milliseconds) as date and time in the user's regional format. */
+export function formatDateTime(ms: number, dateLocale: DateLocale, zone: string | null): string {
+  return dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
     ...zoneOption(zone),

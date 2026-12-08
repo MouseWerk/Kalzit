@@ -91,7 +91,7 @@ function TimeSeriesPanel({
   title,
   fieldConfig = EMPTY_FIELD_CONFIG,
 }: PanelProps<TimeSeriesOptions>) {
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const alert = usePanelAlertMarks();
   const config = legacyLineWidth(legacyUnit(fieldConfig, options.unit), options.lineWidth);
   const series = buildSeries(frames, options.seriesName, config);
@@ -126,7 +126,7 @@ function TimeSeriesPanel({
       legend={options.legend}
       tooltip={options.tooltip}
       format={(index, value) =>
-        displayText(displayValue(value, "number", series[index]?.options ?? {}, language))
+        displayText(displayValue(value, "number", series[index]?.options ?? {}, dateLocale))
       }
       axes={axes}
       axisOf={axisOf}

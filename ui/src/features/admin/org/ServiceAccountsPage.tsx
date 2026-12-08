@@ -202,7 +202,7 @@ function AccountDetail({
   accountId: string;
   onClose: () => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const access = useAdminAccess();
   const queryClient = useQueryClient();
   const roles = useRoles(access.orgId, access.has("roles:read"));
@@ -363,11 +363,11 @@ function AccountDetail({
                     const ended =
                       token.revokedAt !== null
                         ? t("admin.serviceAccounts.revokedOn", {
-                            date: formatDateTime(token.revokedAt, language, timeZone),
+                            date: formatDateTime(token.revokedAt, dateLocale, timeZone),
                             name: token.revokedByName ?? "–",
                           })
                         : t("admin.serviceAccounts.expiredOn", {
-                            date: formatDateTime(token.expiresAt, language, timeZone),
+                            date: formatDateTime(token.expiresAt, dateLocale, timeZone),
                           });
                     return (
                       <tr key={token.id} className="admin-table__row admin-table__row--ended">
@@ -381,7 +381,7 @@ function AccountDetail({
                     <tr key={token.id} className="admin-table__row">
                       {name}
                       <td className="admin-table__nowrap">
-                        {formatDateTime(token.expiresAt, language, timeZone)}
+                        {formatDateTime(token.expiresAt, dateLocale, timeZone)}
                         <div className="admin-table__muted">
                           {t("admin.serviceAccounts.inDays", {
                             count: daysUntil(token.expiresAt, now),
@@ -636,7 +636,7 @@ function CreateTokenDialog({
   onClose: () => void;
   onCreated: (created: CreatedToken) => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const [now] = useState(() => Date.now());
   const [name, setName] = useState("");
   const [choice, setChoice] = useState<ExpiryChoice>(DEFAULT_TOKEN_DAYS);
@@ -787,7 +787,7 @@ function CreateTokenDialog({
         <Hint>
           {expiryValid && expiresAt !== undefined
             ? t("admin.serviceAccounts.expiresOn", {
-                date: formatDateTime(expiresAt, language, timeZone),
+                date: formatDateTime(expiresAt, dateLocale, timeZone),
               })
             : t("admin.serviceAccounts.expiryRule")}
         </Hint>
@@ -912,7 +912,7 @@ function startOfToday(zone: string | null): number {
  * last error.
  */
 function ScimCard({ orgId }: { orgId: string }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const queryClient = useQueryClient();
   const access = useAdminAccess();
   const { ago } = useAgo();
@@ -1058,9 +1058,9 @@ function ScimCard({ orgId }: { orgId: string }) {
                       ? "admin.serviceAccounts.scimMetaFrom"
                       : "admin.serviceAccounts.scimMeta",
                     {
-                      created: formatDateTime(token.createdAt, language, timeZone),
+                      created: formatDateTime(token.createdAt, dateLocale, timeZone),
                       name: token.createdByName ?? "–",
-                      expires: formatDateTime(token.expiresAt, language, timeZone),
+                      expires: formatDateTime(token.expiresAt, dateLocale, timeZone),
                       used: ago(token.lastUsedAt),
                       address: token.lastUsedAddress ?? "",
                     },
@@ -1070,7 +1070,7 @@ function ScimCard({ orgId }: { orgId: string }) {
                   <Notice>
                     {t("admin.serviceAccounts.scimCreatorLostAdmin", {
                       name: token.createdByName ?? "–",
-                      date: formatDateTime(status.creatorLostAdminAt, language, timeZone),
+                      date: formatDateTime(status.creatorLostAdminAt, dateLocale, timeZone),
                     })}
                   </Notice>
                 )}

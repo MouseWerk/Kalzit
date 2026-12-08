@@ -7,6 +7,7 @@ import { usePagedList } from "../admin/components/lists";
 import { LoadState } from "../admin/components/Section";
 import { deviceOf, fetchMySignIns, fetchUserSignIns, type SignIn, signInKeys } from "./signIns";
 import "./security.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 /** How many sign-ins the account page shows beside its cards. */
 const ACCOUNT_LIMIT = 5;
@@ -18,23 +19,23 @@ type Translate = ReturnType<typeof useI18n>["t"];
 
 /** "Today, 08:12", "Yesterday, 19:40", "21 Oct, 07:58", or with the year when it is another. */
 function useWhen(): (ms: number) => string {
-  const { t, language, timeZone } = useI18n();
+  const { t, dateLocale, timeZone } = useI18n();
   const zone = timeZone === null ? {} : { timeZone };
-  const time = new Intl.DateTimeFormat(language, { timeStyle: "short", ...zone });
+  const time = dateTimeFormat(dateLocale, { timeStyle: "short", ...zone });
   const day = new Intl.DateTimeFormat("en-CA", {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
     ...zone,
   });
-  const thisYear = new Intl.DateTimeFormat(language, {
+  const thisYear = dateTimeFormat(dateLocale, {
     day: "numeric",
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
     ...zone,
   });
-  const otherYear = new Intl.DateTimeFormat(language, {
+  const otherYear = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
     ...zone,

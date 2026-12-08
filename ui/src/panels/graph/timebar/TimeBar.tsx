@@ -51,6 +51,7 @@ import "../../../components/iconButton.css";
 import "../graph.css";
 import "../filters/filters.css";
 import "./timebar.css";
+import { type DateLocale, dateTimeFormat } from "../../../lib/regionalFormat";
 
 /** A range of the bar: open where an end is absent. */
 export interface BarRange {
@@ -115,12 +116,12 @@ function placeAt(share: number) {
 }
 
 /** How a time and a step are written in the bar: days, months, quarters in the account's zone. */
-function useTimeFormat(language: string, zone: string | null) {
+function useTimeFormat(dateLocale: DateLocale, zone: string | null) {
   return useMemo(() => {
     const z = zone === null ? {} : { timeZone: zone };
-    const day = new Intl.DateTimeFormat(language, { dateStyle: "medium", ...z });
-    const month = new Intl.DateTimeFormat(language, { month: "short", year: "numeric", ...z });
-    const year = new Intl.DateTimeFormat(language, { year: "numeric", ...z });
+    const day = dateTimeFormat(dateLocale, { dateStyle: "medium", ...z });
+    const month = dateTimeFormat(dateLocale, { month: "short", year: "numeric", ...z });
+    const year = dateTimeFormat(dateLocale, { year: "numeric", ...z });
     return {
       day: (ms: number) => day.format(new Date(ms)),
       /** A step's name: "1 Mar 2026", "Mar 2026", "2026". */
@@ -140,7 +141,7 @@ function useTimeFormat(language: string, zone: string | null) {
         return day.format(new Date(ms));
       },
     };
-  }, [language, zone]);
+  }, [dateLocale, zone]);
 }
 
 /** "KAUFT · am", "Produkt · gültig_ab bis gültig_bis", "KAUFT · tag, gelesen als DD.MM.YYYY". */
@@ -197,9 +198,9 @@ export function TimeBar(props: TimeBarProps) {
     help,
     snapshot,
   } = props;
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const number = new Intl.NumberFormat(language);
-  const format = useTimeFormat(language, timeZone);
+  const format = useTimeFormat(dateLocale, timeZone);
   const source = activeSource(bar);
   const sourceText =
     bar.mode === "difference" && bar.sources.length > 1

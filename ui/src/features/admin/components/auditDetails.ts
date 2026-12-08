@@ -1,4 +1,5 @@
-import { hasMessage, type Language, type Translate } from "../../../i18n/i18n";
+import { hasMessage, type Translate } from "../../../i18n/i18n";
+import { type DateLocale, languageOf } from "../../../lib/regionalFormat";
 import type { AuditEvent } from "../api";
 import { isBuiltInRole, roleLabel } from "../catalog";
 import { formatDateTime } from "./format";
@@ -61,7 +62,7 @@ function resourceLabel(t: Translate, type: string): string {
 export function auditDetails(
   t: Translate,
   event: Pick<AuditEvent, "resourceType" | "resourceId" | "resourceName" | "summary">,
-  language: Language,
+  dateLocale: DateLocale,
   zone: string | null,
 ): AuditDetails {
   const raw: string[] = [];
@@ -75,7 +76,7 @@ export function auditDetails(
       raw.push(`${event.resourceType} ${event.resourceId}`);
     }
   }
-  const numbers = new Intl.NumberFormat(language);
+  const numbers = new Intl.NumberFormat(languageOf(dateLocale));
   const facts: string[] = [];
   for (const [key, value] of Object.entries(event.summary ?? {})) {
     if (isEmpty(value)) {
@@ -85,7 +86,7 @@ export function auditDetails(
       raw.push(`${key}: ${Array.isArray(value) ? value.join(", ") : String(value)}`);
       continue;
     }
-    const text = readable(t, key, value, numbers, language, zone);
+    const text = readable(t, key, value, numbers, dateLocale, zone);
     if (text === null) {
       raw.push(`${key}: ${JSON.stringify(value)}`);
     } else {
@@ -101,7 +102,7 @@ function readable(
   key: string,
   value: unknown,
   numbers: Intl.NumberFormat,
-  language: Language,
+  dateLocale: DateLocale,
   zone: string | null,
 ): string | null {
   if (typeof value === "boolean") {
@@ -109,7 +110,7 @@ function readable(
   }
   if (typeof value === "number") {
     return key.endsWith("At") && value > MIN_TIME_MS
-      ? formatDateTime(value, language, zone)
+      ? formatDateTime(value, dateLocale, zone)
       : numbers.format(value);
   }
   if (typeof value === "string") {

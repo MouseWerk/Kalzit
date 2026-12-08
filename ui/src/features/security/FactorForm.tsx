@@ -10,6 +10,7 @@ import { type FactorMethod, lockedUntilOf, type Proof, reasonOf } from "./api";
 import { CodeField, digitsOf } from "./parts";
 import { getPasskey, isPasskeyCancelled, passkeysAvailable } from "./webauthn";
 import "./security.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 type PasskeyState = "idle" | "waiting" | "cancelled" | "unavailable";
 
@@ -35,7 +36,7 @@ export function FactorForm({
   /** The label of the code's button; "Confirm" by default. */
   submitLabel?: string;
 }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const hasPasskey = methods.includes("passkey");
   const hasApp = methods.includes("totp");
   const hasRecovery = methods.includes("recovery");
@@ -141,7 +142,7 @@ export function FactorForm({
   }
 
   const time = (until: number) =>
-    new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit" }).format(until);
+    dateTimeFormat(dateLocale, { hour: "2-digit", minute: "2-digit" }).format(until);
 
   let notice = null;
   if (locked && lockedUntil !== null) {

@@ -28,6 +28,7 @@ import { StatusLabel } from "./StatusLabel";
 import { type HealthEntry, median, type SourceStatus } from "./sourceStatus";
 import { TeamAccess } from "./TeamAccess";
 import "./datasources.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 export { initials };
 
@@ -89,9 +90,9 @@ export function DataSourceDrawer({
   onTest: () => void;
   onClose: () => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { t, dateLocale, timeZone } = useI18n();
   const permissions = useOrgPermissions();
-  const timeFormat = new Intl.DateTimeFormat(language, {
+  const timeFormat = dateTimeFormat(dateLocale, {
     timeStyle: "short",
     ...zoneOption(timeZone),
   });

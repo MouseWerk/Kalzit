@@ -106,5 +106,6 @@ Schneller geht es so:
 | Esc | Menü, Dialog oder Palette schließen |
 
 Deine Sprache (Englisch oder Deutsch), Darstellung (System, Hell, Dunkel, Hoher Kontrast, mit
-einer hellen und einer dunklen Variante), Zeitzone, dein Start-Dashboard, den ersten Tag der Woche
-und die Tipps stellst du auf deiner Kontoseite ein (siehe [Verwaltung](administration.md#dein-konto)).
+einer hellen und einer dunklen Variante), Zeitzone, dein Start-Dashboard, den ersten Tag der Woche,
+das regionale Format (wie Datum und Uhrzeit geschrieben werden) und die Tipps stellst du auf deiner
+Kontoseite ein (siehe [Verwaltung](administration.md#dein-konto)).

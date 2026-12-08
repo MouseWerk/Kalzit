@@ -4,6 +4,7 @@ import type { Dashboard } from "./api";
 import { BROWSER_ZONE } from "./model";
 import { Dialog } from "./ui/Dialog";
 import "./toolbar.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 /** What the rail's Info shows: where the dashboard lies, its version and its time options. */
 export function DashboardInfo({
@@ -16,9 +17,9 @@ export function DashboardInfo({
   folder: string | undefined;
   onClose: () => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { t, dateLocale, timeZone } = useI18n();
   const model = dashboard.model;
-  const saved = new Intl.DateTimeFormat(language, {
+  const saved = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
     ...zoneOption(timeZone),

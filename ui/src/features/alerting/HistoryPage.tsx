@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { Select } from "../../components/Select";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 import { zoneOption } from "../../lib/timeSettings";
 import {
   ALERTING_KEY,
@@ -61,7 +62,7 @@ export function stageText(t: ReturnType<typeof useI18n>["t"], stage: string): st
  * instance, with the list below as its table view.
  */
 export function HistoryPage() {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const search = useSearch({ from: "/_app/alerting/history" }) as HistorySearch;
   const navigate = useNavigate();
   const { orgId, status } = useAlerting();
@@ -99,8 +100,8 @@ export function HistoryPage() {
     (points.data ?? []).map((point: ContactPoint) => [point.id, point.name]),
   );
   const zone = zoneOption(timeZone);
-  const clock = new Intl.DateTimeFormat(language, { timeStyle: "medium", ...zone });
-  const dateClock = new Intl.DateTimeFormat(language, {
+  const clock = dateTimeFormat(dateLocale, { timeStyle: "medium", ...zone });
+  const dateClock = dateTimeFormat(dateLocale, {
     dateStyle: "short",
     timeStyle: "medium",
     ...zone,
@@ -319,9 +320,9 @@ function Timeline({
   from: number;
   to: number;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { t, dateLocale, timeZone } = useI18n();
   const rows = timelineRows(entries, from, to).slice(0, 20);
-  const clock = new Intl.DateTimeFormat(language, { timeStyle: "short", ...zoneOption(timeZone) });
+  const clock = dateTimeFormat(dateLocale, { timeStyle: "short", ...zoneOption(timeZone) });
   if (rows.length === 0) {
     return null;
   }

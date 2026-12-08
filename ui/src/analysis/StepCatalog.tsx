@@ -526,7 +526,7 @@ const PREVIEW_FIELDS = 4;
 const PREVIEW_ROWS = 3;
 
 function MiniTable({ frame, caption }: { frame: Frame; caption: string }) {
-  const { language } = useI18n();
+  const { dateLocale } = useI18n();
   const fields = frame.fields.slice(0, PREVIEW_FIELDS);
   const rows = Math.min(frame.fields[0]?.values.length ?? 0, PREVIEW_ROWS);
   return (
@@ -548,7 +548,7 @@ function MiniTable({ frame, caption }: { frame: Frame; caption: string }) {
           <tr key={row}>
             {fields.map((f, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: field names may repeat
-              <td key={i}>{formatValue(f.type, f.values[row], language)}</td>
+              <td key={i}>{formatValue(f.type, f.values[row], dateLocale)}</td>
             ))}
           </tr>
         ))}

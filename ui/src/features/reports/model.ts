@@ -1,4 +1,5 @@
 import type { MessageKey, MessageParams, Translate } from "../../i18n/i18n";
+import { type DateLocale, dateTimeFormat } from "../../lib/regionalFormat";
 import { fromWall, normalizeWall, type Wall, wallOf, weekdayOf } from "../../lib/zonedTime";
 import type {
   Recipient,
@@ -224,14 +225,14 @@ export function validateDraft(draft: ReportDraft, maxRecipients: number): DraftE
 /** Monday of a week that starts on a Monday, for naming weekdays through Intl. */
 const MONDAY_MS = Date.UTC(2024, 0, 1);
 
-export function weekdayName(language: string, day: Weekday, style: "short" | "long"): string {
-  return new Intl.DateTimeFormat(language, { weekday: style, timeZone: "UTC" }).format(
+export function weekdayName(dateLocale: DateLocale, day: Weekday, style: "short" | "long"): string {
+  return dateTimeFormat(dateLocale, { weekday: style, timeZone: "UTC" }).format(
     MONDAY_MS + WEEKDAYS.indexOf(day) * 86_400_000,
   );
 }
 
 /** "Täglich 06:30", "Mo, Fr 07:00", "Am 1. um 08:00", or the cron expression itself. */
-export function scheduleText(t: Translate, language: string, schedule: Schedule): string {
+export function scheduleText(t: Translate, dateLocale: DateLocale, schedule: Schedule): string {
   switch (schedule.kind) {
     case "daily":
       return t("reports.schedule.dailyAt", { time: schedule.time });
@@ -239,8 +240,8 @@ export function scheduleText(t: Translate, language: string, schedule: Schedule)
       return t("reports.schedule.weeklyAt", {
         days:
           schedule.weekdays.length === 1 && schedule.weekdays[0] !== undefined
-            ? weekdayName(language, schedule.weekdays[0], "long")
-            : schedule.weekdays.map((day) => weekdayName(language, day, "short")).join(", "),
+            ? weekdayName(dateLocale, schedule.weekdays[0], "long")
+            : schedule.weekdays.map((day) => weekdayName(dateLocale, day, "short")).join(", "),
         time: schedule.time,
       });
     case "monthly":

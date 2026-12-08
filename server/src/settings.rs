@@ -1079,6 +1079,13 @@ pub const REGISTRY: &[SettingDef] = &[
         ui_editable: true,
         description: "First day of the week for users who have not chosen one.",
     },
+    SettingDef {
+        key: "appearance.regional_format",
+        scope: Scope::Server,
+        default: || json!("browser"),
+        ui_editable: true,
+        description: "How dates and times are written for users who have not chosen it: browser, iso, de, en-GB or en-US.",
+    },
     // Mails (docs/api/mail.md, "Look").
     SettingDef {
         key: "mail.mark_image",
@@ -1258,6 +1265,13 @@ pub const REGISTRY: &[SettingDef] = &[
         default: || json!("inherit"),
         ui_editable: true,
         description: "First day of the week in this organization; inherit follows the server.",
+    },
+    SettingDef {
+        key: "appearance.regional_format",
+        scope: Scope::Org,
+        default: || json!("inherit"),
+        ui_editable: true,
+        description: "How dates and times are written in this organization; inherit follows the server.",
     },
     // Network, TLS, proxies, security and logging live in the configuration only (a wrong value
     // could lock the admin out); the settings page shows them read-only with their source.
@@ -1827,6 +1841,7 @@ fn rule(key: &str) -> Option<Rule> {
         "appearance.start_page" => Rule::OneOf(crate::appearance::START_PAGES),
         "appearance.time_zone" => Rule::TimeZone,
         "appearance.week_start" => Rule::OneOf(crate::routes::preferences::WEEK_STARTS),
+        "appearance.regional_format" => Rule::OneOf(crate::routes::preferences::REGIONAL_DEFAULTS),
         "appearance.handbook" => Rule::Bool,
         "signin.local_password" => Rule::OneOf(&["on", "off"]),
         "signin.password_form" => Rule::OneOf(&["expanded", "collapsed", "hidden"]),
@@ -2600,6 +2615,8 @@ mod tests {
             ("appearance.start_page", json!("explore"), json!("/admin")),
             ("appearance.time_zone", json!("Europe/Berlin"), json!("Europe/../etc")),
             ("appearance.week_start", json!("sunday"), json!("friday")),
+            ("appearance.regional_format", json!("en-GB"), json!("en-gb")),
+            ("appearance.regional_format", json!("browser"), json!("fr")),
             ("appearance.product_name", json!("Datenwerk"), json!("")),
             ("signin.welcome", json!("Willkommen!\nMelde dich an."), json!("a\u{0007}")),
         ] {

@@ -51,6 +51,7 @@ import {
   sameLine,
 } from "./status";
 import "./plugins.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 const TABS = ["overview", "manifest", "permissions", "log", "used"] as const;
 type Tab = (typeof TABS)[number];
@@ -94,7 +95,7 @@ export function PluginRoutePage() {
  * "Used in" lists the dashboards that show it.
  */
 export function PluginPage({ pluginId }: { pluginId: string }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const tabsId = useId();
@@ -198,7 +199,7 @@ export function PluginPage({ pluginId }: { pluginId: string }) {
             )}
             <span>
               {t("plugins.details.installed", {
-                date: new Intl.DateTimeFormat(language, { dateStyle: "medium" }).format(
+                date: dateTimeFormat(dateLocale, { dateStyle: "medium" }).format(
                   plugin.installedAt,
                 ),
               })}
@@ -401,7 +402,7 @@ function CrashNote({
  * its process, the sandbox around it and when it was installed.
  */
 function GrantsCard({ plugin, full = false }: { plugin: PluginDetail; full?: boolean }) {
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const panel = inBrowser(plugin);
   const limits = plugin.limits;
   const sandbox = plugin.process?.sandbox ?? [];
@@ -502,7 +503,7 @@ function GrantsCard({ plugin, full = false }: { plugin: PluginDetail; full?: boo
           full ? (
             <p className="plugins-hint">
               {t("plugins.details.grantedNote", {
-                date: new Intl.DateTimeFormat(language, { dateStyle: "medium" }).format(
+                date: dateTimeFormat(dateLocale, { dateStyle: "medium" }).format(
                   plugin.installedAt,
                 ),
               })}
@@ -570,9 +571,9 @@ function MetricRows({ plugin, now }: { plugin: PluginDetail; now: number }) {
 }
 
 function Overview({ plugin, now }: { plugin: PluginDetail; now: number }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const process = plugin.process;
-  const time = new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "medium" });
+  const time = dateTimeFormat(dateLocale, { dateStyle: "short", timeStyle: "medium" });
   return (
     <div className="plugin-grid">
       <GrantsCard plugin={plugin} />
@@ -755,13 +756,13 @@ function dashboardCount(t: ReturnType<typeof useI18n>["t"], plugin: PluginDetail
 }
 
 function LogCard({ plugin }: { plugin: Plugin }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const [only, setOnly] = useState<"all" | "stderr">("all");
   const logs = useQuery({
     queryKey: pluginKeys.logs(plugin.id),
     queryFn: ({ signal }) => pluginLogs(plugin.id, signal),
   });
-  const time = new Intl.DateTimeFormat(language, { timeStyle: "medium" });
+  const time = dateTimeFormat(dateLocale, { timeStyle: "medium" });
   const lines = (logs.data?.lines ?? []).filter(
     (line) => only === "all" || line.stream === "stderr",
   );

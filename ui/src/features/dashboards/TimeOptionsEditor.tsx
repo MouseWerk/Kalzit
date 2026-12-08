@@ -13,6 +13,7 @@ import { parseDuration } from "./timeRange";
 import "./ui/shared.css";
 import "./toolbar.css";
 import { Select } from "../../components/Select";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 /** The time options as the settings dialog edits them: text and choices, checked on apply. */
 export interface TimeOptionsDraft {
@@ -116,12 +117,12 @@ interface TimeOptionsEditorProps {
 
 /** The dashboard's time options in its settings: zone, week, fiscal year, now delay, refresh. */
 export function TimeOptionsEditor({ draft, onChange, problems }: TimeOptionsEditorProps) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const id = useId();
   const zones = timeZones();
   const months = Array.from({ length: 12 }, (_, i) => ({
     value: String(i + 1),
-    label: new Intl.DateTimeFormat(language, { month: "long", timeZone: "UTC" }).format(
+    label: dateTimeFormat(dateLocale, { month: "long", timeZone: "UTC" }).format(
       new Date(Date.UTC(2026, i, 15)),
     ),
   }));

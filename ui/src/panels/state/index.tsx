@@ -19,6 +19,7 @@ import type { PanelEditorProps, PanelPlugin, PanelProps } from "../types";
 import { useElementSize } from "../useElementSize";
 import { columns, mergeNarrow, type StateData, segments, stateData } from "./stateData";
 import "../viz.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 export interface StateOptions {
   legend: LegendOptions;
@@ -43,10 +44,10 @@ const DAY = 86_400_000;
 const percent = (value: number) => `${(Math.min(Math.max(value, 0), 1) * 100).toFixed(3)}%`;
 
 function TimeAxis({ from, to }: { from: number; to: number }) {
-  const { language, timeZone } = useI18n();
+  const { dateLocale, timeZone } = useI18n();
   const { ticks, step } = timeTicks(from, to, 5, timeZone);
-  const format = new Intl.DateTimeFormat(
-    language,
+  const format = dateTimeFormat(
+    dateLocale,
     step >= DAY
       ? { day: "2-digit", month: "2-digit", ...zoneOption(timeZone) }
       : { hour: "2-digit", minute: "2-digit", ...zoneOption(timeZone) },
@@ -88,7 +89,7 @@ function StateTimelinePanel({
   title,
   fieldConfig = EMPTY_FIELD_CONFIG,
 }: PanelProps<StateOptions>) {
-  const { language, timeZone } = useI18n();
+  const { dateLocale, language, timeZone } = useI18n();
   const gridRef = useRef<HTMLDivElement>(null);
   const { width } = useElementSize(gridRef);
   const data = stateData(frames, fieldConfig, language, options.colorStateWords);
@@ -97,7 +98,7 @@ function StateTimelinePanel({
   }
   const { from, to } = timeRange;
   const span = to - from || 1;
-  const dateTime = new Intl.DateTimeFormat(language, {
+  const dateTime = dateTimeFormat(dateLocale, {
     dateStyle: "short",
     timeStyle: "medium",
     ...zoneOption(timeZone),
@@ -166,14 +167,14 @@ function StatusHistoryPanel({
   title,
   fieldConfig = EMPTY_FIELD_CONFIG,
 }: PanelProps<StateOptions>) {
-  const { language, timeZone } = useI18n();
+  const { dateLocale, language, timeZone } = useI18n();
   const data = stateData(frames, fieldConfig, language, options.colorStateWords, false);
   if (data === null || data.times.length === 0) {
     return <EmptyPanel reason={emptyReason(frames, "noTimeSeries")} />;
   }
   const picked = columns(data, MAX_COLUMNS);
   const width = 1 / picked.length;
-  const dateTime = new Intl.DateTimeFormat(language, {
+  const dateTime = dateTimeFormat(dateLocale, {
     dateStyle: "short",
     timeStyle: "medium",
     ...zoneOption(timeZone),

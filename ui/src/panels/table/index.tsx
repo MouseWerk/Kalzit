@@ -13,6 +13,7 @@ import { isRecord } from "../../api/client";
 import type { Field, Frame } from "../../api/generated/shapes";
 import { Checkbox } from "../../components/Checkbox";
 import { loadArea, type Translate, useI18n } from "../../i18n/i18n";
+import type { DateLocale } from "../../lib/regionalFormat";
 import {
   cellLink,
   type DisplayValue,
@@ -442,7 +443,7 @@ function columnsOf(frame: Frame, config: FieldConfig): Column[] {
 function Cell({
   column,
   raw,
-  language,
+  dateLocale,
   timeZone,
   colIndex,
   look,
@@ -450,7 +451,8 @@ function Cell({
 }: {
   column: Column;
   raw: unknown;
-  language: string;
+  /** The cells render again when it changes. */
+  dateLocale: DateLocale;
   timeZone: string | null;
   /** The column's place (from 1) when only the columns in view are rendered. */
   colIndex: number | undefined;
@@ -464,9 +466,9 @@ function Cell({
   // Without options a cell is its value as it came; this is the fast path for big tables.
   const display: DisplayValue | null = plain
     ? null
-    : displayValue(raw, field.type, options, language, column.range, timeZone);
+    : displayValue(raw, field.type, options, dateLocale, column.range, timeZone);
   const text =
-    display === null ? formatValue(field.type, raw, language, timeZone) : displayText(display);
+    display === null ? formatValue(field.type, raw, dateLocale, timeZone) : displayText(display);
   const mode = options.cellDisplay ?? "auto";
   const tone = display?.tone;
   const state = toneName(tone);
@@ -654,7 +656,7 @@ function FrameTable({
   config: FieldConfig;
   options: TableOptions;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const clicked = useClickVariable(options.variable);
   const filterId = useId();
   const scrollRef = useRef<HTMLElement>(null);
@@ -831,7 +833,7 @@ function FrameTable({
           key={index}
           column={column}
           raw={column.field.values[row]}
-          language={language}
+          dateLocale={dateLocale}
           timeZone={timeZone}
           colIndex={colIndex(index)}
           look={looks?.cells[row]?.get(index)}

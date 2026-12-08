@@ -146,7 +146,7 @@ function BarPanel({
   title,
   fieldConfig = EMPTY_FIELD_CONFIG,
 }: PanelProps<BarOptions>) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const boxRef = useRef<HTMLDivElement>(null);
   const { width, height } = useElementSize(boxRef);
   const probeRef = useRef<HTMLSpanElement>(null);
@@ -207,7 +207,7 @@ function BarPanel({
     axis.ticks,
     axisUnit,
     axisOptions.decimals,
-    language,
+    dateLocale,
     Math.max((axis.width ?? Math.floor(width * MAX_AXIS_SHARE)) - AXIS_GAP, 0),
     measure,
     labelFont,
@@ -247,7 +247,7 @@ function BarPanel({
   const colorOf = (tone: Tone | undefined, index: number) =>
     tone === undefined && data.series.length === 1 ? "series-mono" : toneClass(tone, index);
   const shown = (s: BarSeries, value: number) =>
-    displayValue(value, "number", s.options, language, {
+    displayValue(value, "number", s.options, dateLocale, {
       min: yMin,
       max: yMax,
     });
@@ -271,7 +271,7 @@ function BarPanel({
       s.values,
       undefined,
       (value) => displayText(shown(s, value)),
-      language,
+      dateLocale,
       timeZone,
     );
     return {

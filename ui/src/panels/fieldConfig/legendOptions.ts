@@ -1,4 +1,10 @@
 import { isRecord } from "../../api/client";
+import {
+  currentDateLocale,
+  type DateLocale,
+  dateTimeFormat,
+  languageOf,
+} from "../../lib/regionalFormat";
 import { type Calc, calcKind, calculateAll, MAX_CALCS, parseCalcs } from "../calcs";
 
 /**
@@ -106,7 +112,8 @@ export function legendTexts(
   values: ArrayLike<number | null>,
   times: ArrayLike<number> | undefined,
   format: (value: number) => string,
-  language: string,
+  /** `dateLocale` from `useI18n()`: counts in its language, times in its regional format. */
+  dateLocale: DateLocale,
   timeZone: string | null,
 ): { texts: Record<string, string>; numbers: Record<string, number> } {
   const results = calculateAll(calcs, values, times);
@@ -121,20 +128,22 @@ export function legendTexts(
     }
     switch (calcKind(calc)) {
       case "count":
-        texts[calc] = new Intl.NumberFormat(language, { maximumFractionDigits: 0 }).format(value);
+        texts[calc] = new Intl.NumberFormat(languageOf(dateLocale), {
+          maximumFractionDigits: 0,
+        }).format(value);
         break;
       case "percent":
-        texts[calc] = new Intl.NumberFormat(language, {
+        texts[calc] = new Intl.NumberFormat(languageOf(dateLocale), {
           style: "percent",
           maximumFractionDigits: 1,
         }).format(value / 100);
         break;
       case "time":
-        texts[calc] = new Date(value).toLocaleString(language, {
+        texts[calc] = dateTimeFormat(currentDateLocale(dateLocale), {
           dateStyle: "short",
           timeStyle: "short",
           ...(timeZone === null ? {} : { timeZone }),
-        });
+        }).format(value);
         break;
       default:
         texts[calc] = format(value);

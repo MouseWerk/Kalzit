@@ -105,5 +105,6 @@ Faster ways:
 | Esc | Close a menu, dialog or the palette |
 
 Your language (English or German), theme (system, light, dark, high contrast, with a light and a
-dark variant), time zone, start dashboard, first day of the week and tips are set on your account
-page (see [Administration](administration.md#your-account)).
+dark variant), time zone, start dashboard, first day of the week, regional format (how dates and
+times are written) and tips are set on your account page (see
+[Administration](administration.md#your-account)).

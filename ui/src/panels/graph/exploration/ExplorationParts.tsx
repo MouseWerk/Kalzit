@@ -34,6 +34,7 @@ import type { ReplayState } from "./useExploration";
 import "../graph.css";
 import "../../../features/dashboards/ui/shared.css";
 import "./exploration.css";
+import { dateTimeFormat } from "../../../lib/regionalFormat";
 
 /*
  * The exploration's parts on the graph panel (board Graph084, frames 11 to 17): the menu
@@ -321,9 +322,9 @@ export function NodeNotes(props: NodeNotesProps) {
 }
 
 function PublicNodeNotes({ notes }: { notes: NonNullable<ShownExploration["notes"]> }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const id = useId();
-  const date = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
+  const date = dateTimeFormat(dateLocale, { dateStyle: "medium", timeStyle: "short" });
   return (
     <section className="exploration-notes" aria-labelledby={`${id}-title`}>
       <h4 className="graph-sheet__heading" id={`${id}-title`}>
@@ -402,11 +403,11 @@ function DraftNotes({
   focusKey,
 }: NodeNotesProps & { host: ExplorationHost }) {
   const drafts = useNoteDrafts(host.orgId);
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
-  const date = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
+  const date = dateTimeFormat(dateLocale, { dateStyle: "medium", timeStyle: "short" });
   const mine = drafts.list.filter((draft) => draft.nodeId === node.id);
   const tooLong = [...text].length > maxChars;
   return (
@@ -490,7 +491,7 @@ function SavedNotes({
   maxChars,
   focusKey,
 }: NodeNotesProps & { host: ExplorationHost; analysisId: string }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const id = useId();
   const client = useQueryClient();
   const orgId = host.orgId;
@@ -509,7 +510,7 @@ function SavedNotes({
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<Note | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const date = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
+  const date = dateTimeFormat(dateLocale, { dateStyle: "medium", timeStyle: "short" });
   const tooLong = [...text].length > maxChars;
   const refresh = () => client.invalidateQueries({ queryKey: notesKey(orgId, analysisId) });
   const save = useMutation({
@@ -691,13 +692,13 @@ export interface NotesDialogProps {
 
 /** "Notizen" (frame 16): every note, by node; those whose node is missing under "Ohne Knoten". */
 export function NotesDialog({ orgId, analysisId, find, onJump, onClose }: NotesDialogProps) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const notes = useQuery({
     queryKey: notesKey(orgId, analysisId),
     queryFn: ({ signal }) => fetchNotes(orgId, analysisId, signal),
   });
   const [q, setQ] = useState("");
-  const date = new Intl.DateTimeFormat(language, { dateStyle: "medium" });
+  const date = dateTimeFormat(dateLocale, { dateStyle: "medium" });
   const shown = (notes.data ?? []).filter(
     (note) =>
       q === "" ||
@@ -899,7 +900,7 @@ export function DifferenceDialog({
   onClose,
 }: DifferenceDialogProps) {
   const nodes = model.nodes;
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const id = useId();
   const list = useQuery({
     queryKey: snapshotsKey(orgId, analysisId),
@@ -911,7 +912,7 @@ export function DifferenceDialog({
     queryFn: ({ signal }) => fetchSnapshot(orgId, analysisId, chosen, signal),
     enabled: chosen !== "",
   });
-  const date = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
+  const date = dateTimeFormat(dateLocale, { dateStyle: "medium", timeStyle: "short" });
   const number = new Intl.NumberFormat(language);
   const difference =
     snapshot.data === undefined || snapshot.data === null

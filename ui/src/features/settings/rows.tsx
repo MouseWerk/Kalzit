@@ -11,8 +11,10 @@ import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { Switch } from "../../components/Switch";
-import { LANGUAGES, type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
+import { getLanguage, LANGUAGES, type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
+import { REGIONAL_FORMATS } from "../../lib/regionalFormat";
 import { WEEK_STARTS } from "../../lib/timeSettings";
+import { regionalLabel } from "../../preferences/regionalLabel";
 import { DARK_VARIANTS, LIGHT_VARIANTS, THEMES } from "../../theme/theme";
 import type { Setting } from "../admin/api";
 import { settingText } from "../admin/catalog";
@@ -113,6 +115,11 @@ function choicesOf(t: Translate, key: string): Choice[] | undefined {
       return START_PAGES.map((value) => ({ value, label: t(`settings.startPage.${value}`) }));
     case "appearance.week_start":
       return WEEK_STARTS.map((value) => ({ value, label: t(`settings.weekStart.${value}`) }));
+    case "appearance.regional_format":
+      return [null, ...REGIONAL_FORMATS].map((format) => ({
+        value: format ?? "browser",
+        label: regionalLabel(t, getLanguage(), format),
+      }));
     case "updates.channel":
       return [
         { value: "stable", label: t("admin.updates.channel.stable") },

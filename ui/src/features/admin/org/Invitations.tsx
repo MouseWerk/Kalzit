@@ -80,7 +80,7 @@ export function PendingInvitations({
   /** Shows links to pass on (no mail server). */
   onLinks: (items: IssuedInvitation[]) => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const access = useAdminAccess();
   const queryClient = useQueryClient();
   const roles = useRoles(access.orgId, access.has("roles:read"));
@@ -190,7 +190,7 @@ export function PendingInvitations({
                     expired
                       ? undefined
                       : t("admin.invitations.validUntil", {
-                          date: formatDateTime(invitation.expiresAt, language, timeZone),
+                          date: formatDateTime(invitation.expiresAt, dateLocale, timeZone),
                         })
                   }
                 >
@@ -514,7 +514,7 @@ export function LinksDialog({
   items: IssuedInvitation[];
   onClose: () => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const access = useAdminAccess();
   const notice = useNotice();
   const doneRef = useRef<HTMLButtonElement>(null);
@@ -533,7 +533,7 @@ export function LinksDialog({
     >
       <DialogText>
         {t("admin.invitations.createdText", {
-          date: first === undefined ? "" : formatDateTime(first.expiresAt, language, timeZone),
+          date: first === undefined ? "" : formatDateTime(first.expiresAt, dateLocale, timeZone),
         })}
       </DialogText>
       <ul className="invitations__links">
