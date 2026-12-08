@@ -1542,12 +1542,22 @@ async fn get_one(
     if !deleted
         && authz::check_resource(&state.db, &ctx, Permission::DashboardsWrite, Resource::Dashboard(&id)).await.is_ok()
     {
-        answer.public_links_block_save =
-            match crate::sharing::check_live_links(&state, &ctx, std::slice::from_ref(&id), "model").await {
-                Ok(()) => false,
-                Err(e) if e.code == "forbidden" => true,
-                Err(e) => return Err(e),
-            };
+        answer.public_links_block_save = match crate::sharing::check_live_links(
+            &state,
+            &ctx,
+            std::slice::from_ref(&id),
+            "model",
+        )
+        .await
+        {
+            Ok(()) => false,
+            Err(e) if e.code == "forbidden" => true,
+            // Reading the dashboard never fails over this hint; a save checks again.
+            Err(e) => {
+                tracing::warn!(dashboard = %id, "checking the live public links for the edit hint failed: {}", e.message);
+                false
+            }
+        };
     }
     Ok(Json(answer))
 }

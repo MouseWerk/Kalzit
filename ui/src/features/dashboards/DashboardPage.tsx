@@ -776,9 +776,16 @@ function DashboardView({
   // (board ContextMenus086, D11). With a draft of this tab, the editor is edit mode's as today.
   const viewEditing =
     editing !== undefined && !isNewPanel && display.fromView === true && draft === null;
-  // The version the view editor builds on: the one it opened on, or a newer one taken over
-  // after a conflict (D12).
-  const [viewBase, setViewBase] = useState<number | null>(null);
+  // The newer version the view editor took over after a conflict (D12), with its model: the next
+  // save builds on it and Undo puts back its panel. It belongs to one opening of the editor and
+  // is dropped as soon as the editor closes or shows another panel, so a later opening never
+  // sends a version it did not open on.
+  const [viewBase, setViewBase] = useState<Dashboard | null>(null);
+  const [viewBaseFor, setViewBaseFor] = useState(editing);
+  if (viewBaseFor !== editing) {
+    setViewBaseFor(editing);
+    setViewBase(null);
+  }
   // Its questions load while the editor is open, so they show at once when asked.
   useEffect(() => {
     if (viewEditing) {
@@ -1185,13 +1192,15 @@ function DashboardView({
       const stored = storedPanel(linked === undefined ? panel : linkedPlace(panel));
       const saved = await savePanel(orgId, dashboard.id, {
         panel: stored,
-        version: viewBase ?? dashboard.version,
+        version: viewBase?.version ?? dashboard.version,
         message: t("dashboards.editor.message", { title: panelTitle(panel) }),
         onTop,
       });
       // What Undo puts back: the panel as it stood in the version this one went onto.
       const replaced =
-        onTop === true ? panelConflict?.current.model.panels : dashboard.model.panels;
+        onTop === true
+          ? panelConflict?.current.model.panels
+          : (viewBase?.model ?? dashboard.model).panels;
       const before = replaced?.find((p) => p.id === panel.id);
       return {
         panel,
@@ -1926,11 +1935,14 @@ function DashboardView({
       onAnnotate: canAnnotate
         ? (panelId: string, time: number) => setDialog({ kind: "annotate", time, panelId })
         : undefined,
+      // Kiosk and TV keep the browser's menu and offer no editing (D9).
+      menus: display.mode === "normal",
       // From the view the editor saves the panel alone (D11); in edit mode it is edit mode's.
-      onEditPanel: mayEdit
-        ? (panelId: string) =>
-            onDisplay({ editPanel: panelId, fromView: draftRef.current === null })
-        : undefined,
+      onEditPanel:
+        mayEdit && display.mode === "normal"
+          ? (panelId: string) =>
+              onDisplay({ editPanel: panelId, fromView: draftRef.current === null })
+          : undefined,
       editBlocked: !mayEdit
         ? undefined
         : locked
@@ -1939,7 +1951,17 @@ function DashboardView({
             ? t("dashboards.panel.publicShared")
             : undefined,
     }),
-    [onDisplay, marks, canAnnotate, mayEdit, locked, dashboard.publicLinksBlockSave, t, setDialog],
+    [
+      onDisplay,
+      marks,
+      canAnnotate,
+      mayEdit,
+      display.mode,
+      locked,
+      dashboard.publicLinksBlockSave,
+      t,
+      setDialog,
+    ],
   );
 
   const alone =
@@ -2610,6 +2632,7 @@ function DashboardView({
           props={{
             title: edited === undefined ? "" : panelTitle(snapshot.current?.panel() ?? edited),
             busy: viewSave.isPending,
+            error: viewSaveError,
             onStay: () => blocker.reset(),
             onDiscard: () => {
               leaveMode.current = "discard";
@@ -2642,9 +2665,10 @@ function DashboardView({
               return theirs === undefined ? undefined : storedPanel(theirs);
             })(),
             busy: viewSave.isPending,
+            error: viewSaveError,
             onStay: () => {
               // Back in the editor, on top of the newer version.
-              setViewBase(panelConflict.current.version);
+              setViewBase(panelConflict.current);
               setPanelConflict(null);
               afterSave.current = null;
               if (blocker.status === "blocked") {

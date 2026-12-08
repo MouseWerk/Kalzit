@@ -12,6 +12,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import type { ResultUse } from "../../analysis/AlgoOutcome";
@@ -197,6 +198,20 @@ interface PanelEditorProps {
 }
 
 /** The panel without the link to a saved analysis (and a template's inputs with it). */
+const PHONE = "(max-width: 48rem)";
+
+/** True on a phone-width window: the editor from the view keeps only Save beside More there. */
+function usePhone(): boolean {
+  return useSyncExternalStore(
+    (notify) => {
+      const query = window.matchMedia?.(PHONE);
+      query?.addEventListener("change", notify);
+      return () => query?.removeEventListener("change", notify);
+    },
+    () => window.matchMedia?.(PHONE).matches ?? false,
+  );
+}
+
 function unlinked(panel: PanelModel): PanelModel {
   const {
     analysisId: _analysisId,
@@ -941,6 +956,7 @@ export function PanelEditor({
   // Ctrl+S saves the panel when the editor came from the view (board ContextMenus086, frame 11).
   const saveFromView = useRef<(() => void) | null>(null);
   const viewMode = fromView !== undefined;
+  const phone = usePhone();
   useEffect(() => {
     if (!viewMode) {
       return;
@@ -1199,9 +1215,11 @@ export function PanelEditor({
             </div>
           ) : (
             <div className="panel-editor__actions">
-              <Button variant="ghost" onClick={onDiscard}>
-                {t("dashboards.editor.discard")}
-              </Button>
+              {phone ? null : (
+                <Button variant="ghost" onClick={onDiscard}>
+                  {t("dashboards.editor.discard")}
+                </Button>
+              )}
               <Button
                 variant="primary"
                 onClick={() => fromView.onSave(compose())}
@@ -1222,6 +1240,16 @@ export function PanelEditor({
                 label={t("dashboards.editor.more")}
                 icon="more"
                 entries={[
+                  // On a phone, Discard joins the menu (board ContextMenus086, frame 13).
+                  ...(phone
+                    ? [
+                        {
+                          key: "discard",
+                          label: t("dashboards.editor.discard"),
+                          onSelect: onDiscard,
+                        },
+                      ]
+                    : []),
                   {
                     key: "continueInEdit",
                     label: t("dashboards.editor.continueInEdit"),

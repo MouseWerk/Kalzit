@@ -141,6 +141,26 @@ test.describe("editing a panel from the normal view", () => {
     await expect(panel).toBeVisible();
   });
 
+  test("kiosk mode keeps the browser's menu and offers no editing", async ({ page, world }) => {
+    const dashboardId = await seed(world);
+    await signInOwner(page, "en");
+    await page.goto(`/dashboards/${dashboardId}?kiosk=kiosk`);
+    const panel = page.getByRole("article", { name: PANEL, exact: true });
+    await expect(panel).toBeVisible();
+    // The page leaves the right click to the browser: the event is not prevented.
+    const prevented = await panel.evaluate((node) => {
+      const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      node.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    expect(prevented).toBe(false);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await panel.focus();
+    await page.keyboard.press("e");
+    await expect(page).toHaveURL(new RegExp(`/dashboards/${dashboardId}\\?kiosk`));
+    await expect(editorOf(page)).toHaveCount(0);
+  });
+
   test.describe("on a touch screen", () => {
     test.use({ hasTouch: true });
 
