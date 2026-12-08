@@ -291,7 +291,7 @@
   "alerting.contact.copyFailed": "Kopieren ging nicht; markiere das Geheimnis und kopiere es selbst.",
   "alerting.contact.secretDone": "Ich habe es gespeichert",
   "alerting.silences.lead": "Stummschaltungen unterdrücken Meldungen, nie die Auswertung.",
-  "alerting.silences.add": "Stummschaltung",
+  "alerting.silences.add": "Neue Stummschaltung",
   "alerting.silences.filter": "Welche Stummschaltungen",
   "alerting.silences.current": "Aktiv und geplant",
   "alerting.silences.expired": "Abgelaufen",

@@ -6,6 +6,7 @@ import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
 import { FigureTile, FigureTiles } from "../../components/FigureTile";
 import { Icon } from "../../components/Icon";
+import { Switch } from "../../components/Switch";
 import { STACK_ROLES } from "../../components/stackTable";
 import { HandbookLink } from "../../help/handbook";
 import { hasMessage, type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
@@ -553,12 +554,8 @@ function TargetForm({
             error={undefined}
           >
             {(labelled) => (
-              <input
-                type="checkbox"
-                className="settings-switch"
-                role="switch"
+              <Switch
                 checked={draft.pathStyle}
-                aria-checked={draft.pathStyle}
                 {...labelled}
                 onChange={(event) => change({ pathStyle: event.currentTarget.checked })}
               />

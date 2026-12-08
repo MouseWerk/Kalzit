@@ -370,7 +370,7 @@ describe("apps among the plugins", () => {
         server.areas.plugins.plugins.push(app);
       },
     });
-    const filter = await screen.findByRole("button", { name: /^Apps 1$/ });
+    const filter = await screen.findByRole("radio", { name: /^Apps 1$/ });
     await user.click(filter);
     const row = screen.getByRole("row", { name: /Capacity planning/ });
     expect(within(row).getByText("App")).toBeTruthy();
@@ -477,7 +477,7 @@ describe("requests above the members", () => {
 
   it("shows no requests to an organization admin, who cannot decide them", async () => {
     const { server } = await openAdmin("/admin/members", { setupServer: withRequests });
-    await screen.findByRole("table", { name: "Members" });
+    await screen.findByRole("table", { name: "People" });
     expect(screen.queryByRole("region", { name: /Requests/ })).toBeNull();
     expect(server.calls.some((call) => call.path.includes("/admin/registrations"))).toBe(false);
   });

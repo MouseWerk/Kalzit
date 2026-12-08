@@ -1,36 +1,22 @@
 import { useId } from "react";
 import { Button } from "../components/Button";
 import { Segmented } from "../features/settings/rows";
-import { type MessageKey, useI18n } from "../i18n/i18n";
+import { useI18n } from "../i18n/i18n";
 import {
   DARK_VARIANTS,
   type DarkVariant,
   LIGHT_VARIANTS,
   type LightVariant,
   THEMES,
-  type Theme,
 } from "../theme/theme";
 import type { Preferences, PreferencesPatch } from "./preferences";
 import "../features/settings/settings.css";
 import "./themeChoice.css";
 
-/** When a side's variant shows, for the line beside its heading (board Themes, frame 7). */
-function appliesText(side: "light" | "dark", mode: Theme): MessageKey {
-  if (mode === "contrast") {
-    return "theme.applies.contrast";
-  }
-  if (mode === "system") {
-    return side === "light" ? "theme.applies.whenLight" : "theme.applies.whenDark";
-  }
-  if (mode === side) {
-    return "theme.applies.always";
-  }
-  return side === "light" ? "theme.applies.keptLight" : "theme.applies.keptDark";
-}
-
 /**
  * The theme on the profile page (board Themes, frame 7): the mode, and below it one light and one
- * dark variant, both always kept; the mode says which applies. Each tile is a small picture drawn
+ * dark variant, both always kept; the mode says which applies, and each side's note says when, in
+ * the words of Darstellung und Marke. Each tile is a small picture drawn
  * with the real tokens of its variant. A value the person never chose shows the server's default;
  * choosing one makes it their own, and "Use the default" lets all three follow the default again.
  */
@@ -87,14 +73,12 @@ export function ThemeChoice({
         side="light"
         variants={LIGHT_VARIANTS}
         value={light}
-        mode={mode}
         onChange={(variant) => change({ themeLight: variant as LightVariant })}
       />
       <VariantTiles
         side="dark"
         variants={DARK_VARIANTS}
         value={dark}
-        mode={mode}
         onChange={(variant) => change({ themeDark: variant as DarkVariant })}
       />
       {own ? (
@@ -123,13 +107,11 @@ function VariantTiles({
   side,
   variants,
   value,
-  mode,
   onChange,
 }: {
   side: "light" | "dark";
   variants: readonly (LightVariant | DarkVariant)[];
   value: string;
-  mode: Theme;
   onChange: (variant: string) => void;
 }) {
   const { t } = useI18n();
@@ -145,7 +127,7 @@ function VariantTiles({
           {t(side === "light" ? "theme.lightVariant" : "theme.darkVariant")}
         </span>{" "}
         <span className="theme-choice__applies" id={appliesId}>
-          {t(appliesText(side, mode))}
+          {t(side === "light" ? "theme.appliesNote.light" : "theme.appliesNote.dark")}
         </span>
       </legend>
       <div className="theme-choice__tiles">

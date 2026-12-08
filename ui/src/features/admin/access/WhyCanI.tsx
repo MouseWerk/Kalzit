@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Permission } from "../../../api/generated/shapes";
+import { Button } from "../../../components/Button";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { useEscapeLayer } from "../../../lib/layers";
 import { useCurrentOrg } from "../../../org/useOrg";
@@ -55,7 +56,7 @@ function sourceText(t: Translate, source: GrantSource, resource: WhyCanIProps["r
 const EDGE = 8;
 
 /**
- * A small "Why?" button that opens a popover listing where a permission comes from: the
+ * A small ghost "Why?" button that opens a popover listing where a permission comes from: the
  * organization role, a custom role, a team's role or a grant (the explain route). It asks the
  * server only when opened. The popover is placed fixed to the window, so a dialog that scrolls
  * does not clip it.
@@ -150,10 +151,10 @@ export function WhyCanI({ permission, resource, orgId, held = true }: WhyCanIPro
   const sources = explain.data?.sources ?? [];
   return (
     <span className="admin-why">
-      <button
+      <Button
         ref={buttonRef}
-        type="button"
-        className="admin-link-button"
+        variant="ghost"
+        size="small"
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
         aria-label={t(held ? "admin.why.buttonLabel" : "admin.why.notButtonLabel", {
@@ -162,7 +163,7 @@ export function WhyCanI({ permission, resource, orgId, held = true }: WhyCanIPro
         onClick={() => (open ? close(false) : setOpen(true))}
       >
         {t(held ? "admin.why.button" : "admin.why.notButton")}
-      </button>
+      </Button>
       {open ? (
         <div
           ref={popoverRef}

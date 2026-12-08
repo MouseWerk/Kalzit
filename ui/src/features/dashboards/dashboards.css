@@ -212,6 +212,8 @@
 
   .folder-tree__restricted {
     display: inline-flex;
+    /* The lock keeps its size in a narrow tree; the name is what gives way. */
+    flex: none;
     color: var(--text-muted);
   }
 

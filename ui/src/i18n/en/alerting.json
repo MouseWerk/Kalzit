@@ -291,7 +291,7 @@
   "alerting.contact.copyFailed": "Could not copy; select the secret and copy it by hand.",
   "alerting.contact.secretDone": "I have stored it",
   "alerting.silences.lead": "Silences hold back notifications, never the evaluation.",
-  "alerting.silences.add": "Silence",
+  "alerting.silences.add": "New silence",
   "alerting.silences.filter": "Which silences",
   "alerting.silences.current": "Active and planned",
   "alerting.silences.expired": "Ended",

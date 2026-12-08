@@ -1,6 +1,11 @@
+import arangodb from "../../assets/logos/arangodb.svg?raw";
 import clickhouse from "../../assets/logos/clickhouse.svg?raw";
+import couchbase from "../../assets/logos/couchbase.svg?raw";
+import databricks from "../../assets/logos/databricks.svg?raw";
 import elasticsearch from "../../assets/logos/elasticsearch.svg?raw";
+import googlebigquery from "../../assets/logos/googlebigquery.svg?raw";
 import influxdb from "../../assets/logos/influxdb.svg?raw";
+import jaeger from "../../assets/logos/jaeger.svg?raw";
 import jira from "../../assets/logos/jira.svg?raw";
 import mariadb from "../../assets/logos/mariadb.svg?raw";
 import mongodb from "../../assets/logos/mongodb.svg?raw";
@@ -9,69 +14,40 @@ import neo4j from "../../assets/logos/neo4j.svg?raw";
 import opensearch from "../../assets/logos/opensearch.svg?raw";
 import postgresql from "../../assets/logos/postgresql.svg?raw";
 import prometheus from "../../assets/logos/prometheus.svg?raw";
+import redis from "../../assets/logos/redis.svg?raw";
+import snowflake from "../../assets/logos/snowflake.svg?raw";
 import sqlite from "../../assets/logos/sqlite.svg?raw";
 import { Icon, type IconName } from "../../components/Icon";
 import { hasMessage, type MessageKey, type Translate } from "../../i18n/i18n";
-import { monogram } from "../../lib/monogram";
+import {
+  isPluginKind,
+  KIND_FAMILIES,
+  type KindFamily,
+  kindFamily,
+  kindMonogram,
+} from "./kindFamilies";
 import "./datasources.css";
+
+export { isPluginKind, KIND_FAMILIES, type KindFamily, kindFamily, kindMonogram };
 
 /**
  * How a data source kind is shown: the product's logo where there is one (Simple Icons files in
  * ui/src/assets/logos, see NOTICE.md there), used only to identify the data source, next to the
- * product name; otherwise a neutral line glyph for its family of data. A kind added later only
- * needs an entry in KIND_FAMILIES and, with a logo, in KIND_LOGOS; one without an entry gets the
- * generic glyph.
+ * product name; otherwise a neutral line glyph for its family of data (kindFamilies.ts). A kind
+ * added later only needs an entry in KIND_FAMILIES and, with a logo, in KIND_LOGOS; one without an
+ * entry gets the generic glyph.
  */
-export type KindFamily =
-  | "sql"
-  | "sqlFile"
-  | "metrics"
-  | "documents"
-  | "search"
-  | "file"
-  | "http"
-  | "graph"
-  | "issues"
-  | "plugin"
-  | "generic";
-
-export const KIND_FAMILIES: Readonly<Record<string, KindFamily>> = {
-  postgres: "sql",
-  mysql: "sql",
-  mssql: "sql",
-  sqlite: "sqlFile",
-  clickhouse: "sql",
-  clickhouse_native: "sql",
-  oracle: "sql",
-  bigquery: "sql",
-  snowflake: "sql",
-  databricks: "sql",
-  prometheus: "metrics",
-  graphite: "metrics",
-  influxdb: "metrics",
-  loki: "search",
-  tempo: "search",
-  jaeger: "search",
-  mongodb: "documents",
-  elasticsearch: "search",
-  opensearch: "search",
-  file: "file",
-  http_json: "http",
-  neo4j: "graph",
-  memgraph: "graph",
-  tigergraph: "graph",
-  redis: "documents",
-  arangodb: "graph",
-  gremlin: "graph",
-  couchbase: "documents",
-  jira: "issues",
-};
 
 /** The files as bundled: one filled path each on a 24 px box, read once at load. */
 const LOGO_FILES = {
+  arangodb,
   clickhouse,
+  couchbase,
+  databricks,
   elasticsearch,
+  googlebigquery,
   influxdb,
+  jaeger,
   jira,
   mariadb,
   mongodb,
@@ -80,6 +56,8 @@ const LOGO_FILES = {
   opensearch,
   postgresql,
   prometheus,
+  redis,
+  snowflake,
   sqlite,
 } as const;
 
@@ -96,7 +74,8 @@ export const LOGO_PATHS = Object.fromEntries(
 /**
  * The logos per kind. A kind that serves two products (MySQL and MariaDB, Elasticsearch and
  * OpenSearch) shows both. SQL Server, Loki, Memgraph and TigerGraph have no file their owners allow to
- * be copied into another product, so they keep the glyph (NOTICE.md).
+ * be copied into another product, and Simple Icons' "Graphite" is another product than the metrics
+ * store, so they keep the glyph (NOTICE.md).
  */
 export const KIND_LOGOS: Readonly<Record<string, readonly LogoName[]>> = {
   postgres: ["postgresql"],
@@ -110,6 +89,13 @@ export const KIND_LOGOS: Readonly<Record<string, readonly LogoName[]>> = {
   elasticsearch: ["elasticsearch", "opensearch"],
   opensearch: ["opensearch"],
   neo4j: ["neo4j"],
+  bigquery: ["googlebigquery"],
+  snowflake: ["snowflake"],
+  databricks: ["databricks"],
+  jaeger: ["jaeger"],
+  redis: ["redis"],
+  arangodb: ["arangodb"],
+  couchbase: ["couchbase"],
   jira: ["jira"],
 };
 
@@ -135,26 +121,6 @@ const FAMILY_ICONS: Record<KindFamily, IconName> = {
   // A database cylinder, for kinds this UI does not know yet.
   generic: "dataSources",
 };
-
-/**
- * Whether a kind comes from a plugin: plugin ids are reverse domain names with at least one dot
- * (docs/ARCHITECTURE.md, "Manifest"), built-in kinds never have one.
- */
-export function isPluginKind(kind: string): boolean {
-  return kind.includes(".");
-}
-
-export function kindFamily(kind: string): KindFamily {
-  if (Object.hasOwn(KIND_FAMILIES, kind)) {
-    return KIND_FAMILIES[kind] as KindFamily;
-  }
-  return isPluginKind(kind) ? "plugin" : "generic";
-}
-
-/** The two letters of a plugin kind's tile: "Sn" for Snowflake, "SH" for SAP HANA. */
-export function kindMonogram(name: string): string {
-  return monogram(name);
-}
 
 /** The one-line summary of a kind for the picker, when this UI has one. */
 export function kindSummary(t: Translate, kind: string): string | null {

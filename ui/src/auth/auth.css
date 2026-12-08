@@ -735,7 +735,7 @@
     color: var(--text-muted);
   }
 
-  /* Setup defaults: language as a segmented choice, theme as tiles, the time zone. */
+  /* Setup defaults: language as a segmented choice (kit), theme as tiles, the time zone. */
   .setup-defaults {
     display: flex;
     flex-direction: column;
@@ -751,42 +751,21 @@
     border: 0;
   }
 
-  .setup-choice > legend {
+  .setup-choice > legend,
+  .setup-choice > .field__label {
+    display: block;
     margin-block-end: var(--space-1);
+  }
+
+  /* The language choice's own cell: the kit control measures it to stack on a narrow page. */
+  .setup-choice__segmented {
+    min-width: 0;
   }
 
   .setup-choice__select {
     width: 100%;
   }
 
-  .segmented {
-    display: inline-flex;
-    gap: var(--space-half);
-    padding: var(--space-half);
-    border: var(--border-width) solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--bg-surface);
-  }
-
-  .segmented__option {
-    display: inline-flex;
-    align-items: center;
-    min-height: calc(var(--control-height) - var(--space-half));
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-sm);
-    color: var(--text-muted);
-    font-size: var(--font-size-sm);
-    cursor: pointer;
-  }
-
-  .segmented__option:has(:checked) {
-    background: var(--bg-raised);
-    color: var(--text);
-    font-weight: var(--font-weight-semibold);
-    box-shadow: var(--shadow-raised);
-  }
-
-  .segmented__option:has(:focus-visible),
   .theme-tile:has(:focus-visible) {
     outline: var(--focus-outline);
     outline-offset: var(--focus-ring-offset);

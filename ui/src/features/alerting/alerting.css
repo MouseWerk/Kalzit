@@ -778,7 +778,12 @@
     cursor: pointer;
   }
 
-  .alert-seg__item--mono {
+  /* Alerting's choices (shared.tsx): the kit control in a cell of its own. */
+  .alert-seg-cell {
+    min-width: 0;
+  }
+
+  .alert-seg__mono {
     font-family: var(--font-mono);
     font-variant-ligatures: none;
   }

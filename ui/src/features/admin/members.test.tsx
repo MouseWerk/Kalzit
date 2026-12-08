@@ -8,7 +8,7 @@ import { ALL_PERMISSIONS, openAdmin, sent } from "./test/openAdmin";
 const EDITOR_PERMISSIONS = [...BUILT_IN_ROLE_PERMISSIONS.editor];
 
 async function membersList() {
-  return screen.findByRole("table", { name: "Members" });
+  return screen.findByRole("table", { name: "People" });
 }
 
 /** The rows of a table, without its header row. */
