@@ -350,6 +350,25 @@ async fn a_private_ca_is_trusted_only_when_given() {
     assert_eq!((e.field, e.detail.reason), ("caCert", "settings.pem_invalid"));
 }
 
+/// "Don't verify certificate" accepts the self-signed server without its certificate; over plain
+/// http:// there is nothing to skip, and the switch is refused.
+#[tokio::test]
+async fn the_certificate_check_is_skipped_only_when_told() {
+    let (url, _) = fake_tls().await;
+    let settings = json!({ "url": format!("{url}/zabbix"), "tlsSkipVerify": true });
+    let skipped = Zabbix.health(&test_connection(settings, &[("apiToken", TOKEN)], policy()).await).await;
+    assert!(skipped.ok, "{:?}", skipped.detail);
+    let kind = super::kind();
+    let targets: Vec<&str> = kind.all_settings().filter(|f| f.target).map(|f| f.name).collect();
+    assert_eq!(targets, ["url", "caCert", "tlsSkipVerify"]);
+    let e = kind.validate_settings(&json!({ "url": "http://zabbix.intern.test", "tlsSkipVerify": true })).unwrap_err();
+    assert_eq!((e.field, e.detail.reason), ("tlsSkipVerify", "settings.tls_skip_needs_tls"));
+    assert!(
+        kind.validate_settings(&json!({ "url": "http://zabbix.intern.test" })).is_ok(),
+        "plain http itself is allowed"
+    );
+}
+
 #[tokio::test]
 async fn a_slow_server_ends_at_the_query_time_limit() {
     let (url, _) = fake().await;
