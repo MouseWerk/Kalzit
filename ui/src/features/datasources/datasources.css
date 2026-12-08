@@ -752,6 +752,34 @@
     color: var(--brand-neo4j);
   }
 
+  .kind-logo[data-logo="googlebigquery"] {
+    color: var(--brand-googlebigquery);
+  }
+
+  .kind-logo[data-logo="snowflake"] {
+    color: var(--brand-snowflake);
+  }
+
+  .kind-logo[data-logo="databricks"] {
+    color: var(--brand-databricks);
+  }
+
+  .kind-logo[data-logo="jaeger"] {
+    color: var(--brand-jaeger);
+  }
+
+  .kind-logo[data-logo="redis"] {
+    color: var(--brand-redis);
+  }
+
+  .kind-logo[data-logo="arangodb"] {
+    color: var(--brand-arangodb);
+  }
+
+  .kind-logo[data-logo="couchbase"] {
+    color: var(--brand-couchbase);
+  }
+
   /* High contrast: every mark in the text color on the usual tile, as one-color shapes. */
   :root[data-theme="contrast"] .kind-mark {
     background: var(--bg-surface);
