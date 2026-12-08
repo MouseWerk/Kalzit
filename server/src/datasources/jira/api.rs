@@ -1,5 +1,6 @@
 //! Jira's REST API as the data source reads it, through the one client factory (`crate::http`),
-//! which checks every connection target and uses the outbound proxy.
+//! which checks every connection target. Like every data source it connects directly, without
+//! the outbound proxy.
 //!
 //! Read-only by construction: a request can only be made from an `Endpoint`, a fixed list of
 //! reading endpoints (search, fields, projects, versions, boards, sprints, worklogs and the
@@ -201,6 +202,8 @@ pub struct Client {
     scrubber: Scrubber,
     /// The base requests go to: the site, or the gateway with the site's cloud ID.
     base: OnceCell<Url>,
+    /// Atlassian's API gateway for tokens with scopes; tests point it at a fake.
+    gateway: Url,
 }
 
 /// What the settings say about where and how to connect.
@@ -248,7 +251,15 @@ impl Client {
             auth,
             scrubber,
             base: OnceCell::new(),
+            gateway: Url::parse(GATEWAY).map_err(|e| SourceError::failed("internal", e.to_string()))?,
         })
+    }
+
+    /// The same client with another gateway, for tests against a fake.
+    #[cfg(test)]
+    pub fn with_gateway(mut self, gateway: Url) -> Self {
+        self.gateway = gateway;
+        self
     }
 
     pub fn deployment(&self) -> Deployment {
@@ -289,7 +300,7 @@ impl Client {
                 .with("field", "url")
             })?;
         let base =
-            Url::parse(&format!("{GATEWAY}{id}/")).map_err(|e| SourceError::failed("internal", e.to_string()))?;
+            self.gateway.join(&format!("{id}/")).map_err(|e| SourceError::failed("internal", e.to_string()))?;
         let _ = self.base.set(base.clone());
         Ok(base)
     }
@@ -546,11 +557,15 @@ impl Cursor {
     /// held.
     pub fn next(&self, page: &Value, got: usize) -> Option<Self> {
         match self {
-            Cursor::Token(_) => {
-                if page["isLast"].as_bool() == Some(true) {
+            Cursor::Token(current) => {
+                // An empty page, or a token that comes back, would ask for the same page again.
+                if page["isLast"].as_bool() == Some(true) || got == 0 {
                     return None;
                 }
-                page["nextPageToken"].as_str().filter(|t| !t.is_empty()).map(|t| Cursor::Token(Some(t.to_string())))
+                page["nextPageToken"]
+                    .as_str()
+                    .filter(|t| !t.is_empty() && current.as_deref() != Some(*t))
+                    .map(|t| Cursor::Token(Some(t.to_string())))
             }
             Cursor::StartAt(at) => {
                 let total = page["total"].as_u64().unwrap_or(0) as usize;
@@ -593,6 +608,20 @@ mod tests {
         }
         assert_eq!(Endpoint::Search.request(Deployment::Cloud).1.join("/"), "rest/api/3/search/jql");
         assert_eq!(Endpoint::Search.request(Deployment::DataCenter).1.join("/"), "rest/api/2/search");
+    }
+
+    #[test]
+    fn a_token_page_ends_when_it_is_empty_or_its_token_repeats() {
+        let first = Cursor::first(Deployment::Cloud);
+        let page = json!({ "issues": [{}], "nextPageToken": "t2" });
+        let second = first.next(&page, 1).unwrap();
+        assert_eq!(second, Cursor::Token(Some("t2".into())));
+        // Empty, yet with a token: the end, not a loop until the timeout.
+        assert_eq!(first.next(&json!({ "issues": [], "nextPageToken": "t2" }), 0), None);
+        // The same token again: the end.
+        assert_eq!(second.next(&json!({ "issues": [{}], "nextPageToken": "t2" }), 1), None);
+        assert_eq!(second.next(&json!({ "issues": [{}], "nextPageToken": "t3" }), 1), Some(Cursor::Token(Some("t3".into()))));
+        assert_eq!(second.next(&json!({ "issues": [{}], "isLast": true, "nextPageToken": "t3" }), 1), None);
     }
 
     #[test]
