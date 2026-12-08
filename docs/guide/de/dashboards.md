@@ -475,9 +475,19 @@ Abfragen brauchen `datasources:query` (ab Bearbeiter).
 
 ## Kiosk, TV-Modus, Vollbild, Playlists
 
-- **Kioskmodus** zeigt das Dashboard allein, ohne die App drumherum.
-- **TV-Modus** ist dasselbe mit Bedienelementen, die sich selbst ausblenden und mit der Maus oder
-  einer Taste zurückkommen.
+- **Kioskmodus** zeigt das Dashboard allein, ohne die App drumherum: ohne Seitenleiste,
+  Werkzeugleiste, Filterleiste und Panel-Menüs. Bewegst du den Zeiger, tippst oder drückst eine
+  Taste, erscheint ein einziger Knopf, **Vollbild verlassen**.
+- **TV-Modus** ist dasselbe mit der Werkzeugleiste des Dashboards oben; sie blendet sich nach 4
+  Sekunden ohne Eingabe aus und kommt mit dem Zeiger, einer Berührung oder einer Taste zurück.
+- Starte beide über **Ansicht** > **Kioskmodus** oder **TV-Modus** (im Bearbeitungsmodus über
+  **Mehr**), oder öffne die Adresse des Dashboards mit angehängtem `?kiosk=kiosk` oder
+  `?kiosk=tv`, zum Beispiel `https://kalzit.example.com/dashboards/<id>?kiosk=tv`; ein
+  Wandbildschirm kann sie als Startseite behalten. Der Zeitraum (`from`, `to`) passt in dieselbe
+  Adresse.
+- In beiden Modi bleiben Suche und Befehlspalette zu; `?` zeigt weiterhin die Tastenkürzel. Am
+  Bildschirm muss eine Person angemeldet sein, die das Dashboard lesen darf, und sie bleibt nur
+  in den Grenzen der Sitzungen des Servers angemeldet.
 - Ein einzelnes Panel lässt sich allein zeigen (**Ansehen** in seinem Menü) oder im **Vollbild**.
   Esc verlässt zuerst ein allein gezeigtes Panel, dann den Kiosk- oder TV-Modus.
 - **Playlists** (**Dashboards** > **Playlists**) zeigen Dashboards nacheinander: ein Name, die
