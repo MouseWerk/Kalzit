@@ -1482,16 +1482,35 @@ freiwillig: Nichts in Kalzit hängt davon ab, dass Jira erreichbar ist. KI ist n
   und für Vorgänge zu einer JQL.
 - Die Quelle kommt beim Bau in die Tabelle in Abschnitt 3.
 
-### Netzwerkprofile für ausgehende Verbindungen (Board zur Freigabe)
+### Netzwerkprofile für ausgehende Verbindungen (0.8.6)
 
 Wunsch des Inhabers vom 08.12.2026: Proxys und verwandte Netzwerk-Einstellungen so einstellen wie
 in Arcalo. Heute hat Kalzit einen ausgehenden Proxy für seine eigenen Anfragen; Datenquellen nutzen
-nie einen. Das Board `docs/design/blueprint/Network086.dc.html` zeichnet benannte Profile (Direkt,
-System, Manuell mit HTTP, HTTPS oder SOCKS5) mit Ausnahmen, Stammzertifikaten und Zeit für den
-Verbindungsaufbau, die Zuordnung je Dienst von Kalzit und je Datenquelle und Kontaktpunkt, die
-Zielregeln mit CONNECT und SOCKS5 zur geprüften Adresse, das Zusammenspiel mit „Zertifikat nicht
-prüfen“ und der CA einer Quelle, mehrere Organisationen, Geheimnisse, Audit-Log, `kalzit.toml` und
-Provisioning, mit 19 offenen Entscheidungen (D1 bis D19). Gebaut wird nach der Freigabe und nach dem
-Merge von `feat/tls-skip-intranet`: eine gemeinsame Stelle für die HTTP-Clients je Profil, die
-Umstellung des heutigen Proxys in das Profil „Standard“ ohne geänderten Weg, Tests mit Mock-Proxys
-für HTTP CONNECT und SOCKS5 und für die Zielregeln, Handbuch auf Deutsch und Englisch.
+nie einen. Die Oberfläche folgt dem Board `docs/design/blueprint/Network086.dc.html`, das der
+Inhaber am 08.12.2026 mit allen Empfehlungen (D1 bis D19) freigegeben hat. Gebaut wird für 0.8.6
+nach dem Merge von #569 (`feat/tls-skip-intranet`), auf dem Branch `feat/network-profiles`.
+
+- Eigener Bereich Verwaltung > Server > Ausgehende Verbindungen. Profile mit den Arten Direkt,
+  System (Umgebung des Dienstes, unter Windows ersatzweise WinHTTP) und Manuell mit einer
+  Proxy-Adresse (`http://`, `https://`, `socks5://`); kein PAC. Je Profil Ausnahmen, zusätzliche
+  Stammzertifikate, Zeit für den Verbindungsaufbau (Vorgabe 10 s), Anmeldung am Proxy.
+- Eingebaut „Direkt“ (fest) und „Standard“ aus der heutigen Einstellung; was heute den Proxy nutzt,
+  folgt Standard, Datenquellen und OpenID Connect stehen auf Direkt: kein Weg ändert sich.
+- Zuordnung je Dienst (Plugin-Katalog, Updates, ACME, KI je Anbieter, Alerting, Karten-Bilder,
+  Sicherungen, OpenID Connect) sofort mit Undo; E-Mail und LDAP bleiben direkt. Datenquellen über
+  HTTP und mit Kalzits eigenem Socket (Redis, ClickHouse nativ) wählen ihr Profil, Vorgabe Direkt;
+  Arten mit eigenem Treiber zeigen den Grund. Kontaktpunkte folgen Alerting, außer sie wählen selbst.
+- Kalzit löst Ziele auf, prüft sie und schickt CONNECT und SOCKS5 zur geprüften Adresse, TLS gegen
+  den Namen; je Profil „Namen auflösen: Proxy“ für Netze ohne eigenes DNS, mit Warnung und Audit.
+- Stammzertifikate des Profils gelten für den Proxy und jedes Ziel darüber, zusätzlich zur CA der
+  Quelle; kein Abschalten der Prüfung am Profil. Fingerabdruck je Quelle, Kontaktpunkt und Profil.
+- Profile nur auf dem Server, für alle oder ausgewählte Organisationen freigegeben; wählen darf,
+  wer die Quelle bearbeiten darf (Kontaktpunkte: `alerts:contacts`). Ein Profil speichert einmal
+  nach bestandenem Test des Proxys; ein benutztes Profil lässt sich nicht löschen.
+- Passwörter im Geheimnisspeicher, nie wieder angezeigt; Audit-Log für Profile, Freigaben und
+  Zuordnungen; eine Debug-Zeile `kalzit::net` je Anfrage ohne Pfad und Zugangsdaten.
+- `[[network.profile]]`, `[network.routes]` und `KALZIT_NETWORK_ROUTE_*` sperren in der Oberfläche;
+  Provisioning-Dateien von Quellen nennen `network.profile`.
+- Bau: eine gemeinsame Stelle für die HTTP-Clients je Profil, Umstellung ohne geänderten Weg, Tests
+  mit Mock-Proxys für HTTP CONNECT und SOCKS5 und für die Zielregeln, Handbuch auf Deutsch und
+  Englisch, Release-Fragment.
