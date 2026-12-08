@@ -8479,6 +8479,102 @@
     }
   },
   {
+    "kind": "jira",
+    "id": "starter.open",
+    "query": {
+      "result": "issues",
+      "jql": "resolution is EMPTY ORDER BY created DESC"
+    }
+  },
+  {
+    "kind": "jira",
+    "id": "starter.recent",
+    "query": {
+      "result": "issues",
+      "jql": "$__timeFilter(created) ORDER BY created DESC"
+    }
+  },
+  {
+    "kind": "jira",
+    "id": "starter.curve",
+    "query": {
+      "result": "timeseries",
+      "jql": "resolution is EMPTY OR resolution is not EMPTY"
+    }
+  },
+  {
+    "kind": "jira",
+    "id": "cheat.project",
+    "query": {
+      "result": "issues",
+      "jql": "project = SHOP"
+    }
+  },
+  {
+    "kind": "jira",
+    "id": "cheat.values",
+    "query": {
+      "result": "issues",
+      "jql": "status in (Open, \"In Progress\")"
+    }
+  },
+  {
+    "kind": "jira",
+    "id": "cheat.range",
+    "query": {
+      "result": "issues",
+      "jql": "$__timeFilter(created)"
+    }
+  },
+  {
+    "kind": "jira",
+    "id": "cheat.notDone",
+    "query": {
+      "result": "issues",
+      "jql": "resolution is EMPTY"
+    }
+  },
+  {
+    "kind": "jira",
+    "id": "cheat.mine",
+    "query": {
+      "result": "issues",
+      "jql": "assignee = currentUser()"
+    }
+  },
+  {
+    "kind": "jira",
+    "id": "cheat.sprint",
+    "query": {
+      "result": "issues",
+      "jql": "sprint in openSprints()"
+    }
+  },
+  {
+    "kind": "jira",
+    "id": "cheat.text",
+    "query": {
+      "result": "issues",
+      "jql": "text ~ \"voucher\""
+    }
+  },
+  {
+    "kind": "jira",
+    "id": "cheat.variable",
+    "query": {
+      "result": "issues",
+      "jql": "labels in ($team)"
+    }
+  },
+  {
+    "kind": "jira",
+    "id": "cheat.order",
+    "query": {
+      "result": "issues",
+      "jql": "ORDER BY created DESC"
+    }
+  },
+  {
     "kind": "zabbix",
     "id": "starter.latest",
     "query": {

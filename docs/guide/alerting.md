@@ -93,11 +93,11 @@ networks are allowed, Kalzit itself and metadata addresses never, and redirects 
 the outbound proxy is used when one is set. **Send test** (at most 5 a minute per contact point)
 sends sample content. A contact point cannot be deleted while rules or policies use it.
 
-A receiver in the intranet with a self-signed certificate: webhook, Slack and Teams have **Don’t
+A receiver in the intranet with a self-signed certificate: webhook, Slack, Teams and Jira have **Don’t
 verify certificate** (off by default). The message stays encrypted, but Kalzit does not check who
 receives it; the form shows a warning while it is on, the list marks the contact point with
 **Certificate not verified**, and the audit log records turning it on and off. For Slack and Teams
-you enter the channel's URL again to change it. Mail has no such switch: it goes through the
+you enter the channel's URL again to change it, for Jira its token. Mail has no such switch: it goes through the
 server's mail settings. The switch needs an `https://` address, and it is refused while the
 outbound proxy is `https://` and the receiver is not among its exceptions: the proxy and its sign-in
 would not be verified either.

@@ -264,6 +264,7 @@ async fn kinds_describe_their_settings_forms() {
             "arangodb",
             "gremlin",
             "couchbase",
+            "jira",
             "zabbix"
         ]
     );

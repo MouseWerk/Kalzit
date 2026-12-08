@@ -85,6 +85,7 @@ export const HANDBOOK_PAGES: readonly CatalogPage[] = [
   guide("arangodb", "sources"),
   guide("gremlin", "sources"),
   guide("couchbase", "sources"),
+  guide("jira", "sources"),
   guide("zabbix", "sources"),
   guide("warehouses", "sources", { en: "Data warehouses", de: "Data-Warehouses" }),
   guide("sharing", "sharing"),
@@ -140,6 +141,7 @@ export type HandbookSlug =
   | "arangodb"
   | "gremlin"
   | "couchbase"
+  | "jira"
   | "zabbix"
   | "warehouses"
   | "sharing"

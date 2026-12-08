@@ -1523,6 +1523,8 @@ Prüfung“.
   das Geheimnis und wird zum Ändern erneut eingegeben; ruhiger Hinweis im Formular, Markierung in
   der Liste, Audit (`alert_contact_point.tls_verify_off`, `alert_contact_point.tls_verify_on`).
   Mail-Kontaktpunkte lehnen ihn ab (Mail geht über die Mail-Einstellungen des Servers). Der
-  Jira-Kontaktpunkt bekommt ihn nach seinem Merge.
+  Jira-Kontaktpunkt hat ihn auch (das Token wird zum Ändern erneut eingegeben), ebenso die
+  Zabbix- und die Jira-Quelle (Jira nur Data Center, wie das CA-Zertifikat); die Jira-Quelle nimmt
+  wie jede Quelle auch `http://` mit Hinweis.
 - Unverändert: die Zielregeln (private Netze erlaubt, Kalzits eigene Daten und Metadaten-Adressen
   abgelehnt), Umleitungen, keine Geheimnisse in Logs, die Regeln für KI und Schwärzung.

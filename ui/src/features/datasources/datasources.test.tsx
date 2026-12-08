@@ -626,9 +626,9 @@ describe("adding a data source", () => {
     await fill(user, screen.getByRole("textbox", { name: "URL" }), "https://metrics.intranet");
     await openSection(user, "TLS");
     expect(screen.getByText(/Better: enter your server’s CA certificate/)).toBeTruthy();
-    expect(screen.queryByText(/does not check that your server is at the other end/)).toBeNull();
+    expect(screen.queryByText(/does not check who answers: whoever takes over the address reads passwords/)).toBeNull();
     await user.click(screen.getByRole("checkbox", { name: "Don’t verify certificate" }));
-    expect(screen.getByText(/does not check that your server is at the other end/)).toBeTruthy();
+    expect(screen.getByText(/does not check who answers: whoever takes over the address reads passwords/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Add data source" }));
     await waitFor(() =>
       expect(lastCall(server, "POST", "/datasources")?.body).toMatchObject({

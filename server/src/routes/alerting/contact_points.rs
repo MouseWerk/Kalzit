@@ -1,6 +1,8 @@
 //! Contact points (docs/api/alerting.md, "Contact points"). Organization admins
 //! (`alerts:contacts`) create, change and delete them and rotate webhook secrets; everyone with
 //! `alerts:read` sees name, kind, the last delivery, shortened recipients and the webhook host.
+//! A Jira contact point keeps its own token in the secret store (D13); "Check" and the lists of
+//! its form read Jira without writing anything (D19).
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -17,6 +19,7 @@ use crate::alerting::contact_points::{
 };
 use crate::alerting::eval::{Event, State as AlertState};
 use crate::alerting::group_message::Payload;
+use crate::alerting::jira::{self, JiraSettings, OnResolve};
 use crate::alerting::message::{self, Instance, Links, Message, Organization, RuleInfo};
 use crate::alerting::outbox::{self, Outgoing};
 use crate::alerting::rule::{Condition, FrameFunction, Op, Reduce, invalid};
@@ -83,6 +86,9 @@ pub struct ContactPoint {
     /// Slack and Teams: the last four characters of the URL (the URL itself is never answered).
     #[serde(skip_serializing_if = "Option::is_none")]
     url_end: Option<String>,
+    /// Jira: its settings (never the token), with `alerts:contacts` only; others see the host.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    jira: Option<JiraSettings>,
     /// Webhook over `http://`: the payload and its signature travel unencrypted.
     insecure: bool,
     /// The receiver's certificate is not checked ("Don't verify certificate").
@@ -118,6 +124,7 @@ fn view(row: Row, details: bool, now: i64) -> ContactPoint {
         host: None,
         url_end: None,
         tls_skip_verify: false,
+        jira: None,
     });
     let is_mail = row.kind == "mail";
     let recipients = is_mail.then(|| {
@@ -140,6 +147,7 @@ fn view(row: Row, details: bool, now: i64) -> ContactPoint {
         tls_skip_verify: settings.tls_skip_verify,
         url: url.filter(|_| details),
         url_end: settings.url_end.filter(|_| details),
+        jira: settings.jira.filter(|_| details),
         previous_secret_until: row.previous_secret_until.filter(|u| details && *u > now),
         // When it last sent follows the alerts it carried, hidden ones included: with
         // `alerts:contacts` only.
@@ -205,6 +213,11 @@ pub struct Body {
     /// Teams needs the URL (their secret) again.
     #[serde(default)]
     tls_skip_verify: bool,
+    /// Jira: where and how issues are opened.
+    jira: Option<JiraSettings>,
+    /// Jira: the API token (Cloud) or personal access token (Data Center); write-only. A `PUT`
+    /// without it keeps the stored one, unless the address, deployment or email changed.
+    token: Option<String>,
     /// Required for `PUT`.
     version: Option<i64>,
 }
@@ -280,6 +293,8 @@ struct Checked {
     name: String,
     settings: Settings,
     chat_url: Option<Zeroizing<String>>,
+    /// Jira: a new token to store as the secret (`None` keeps the stored one).
+    token: Option<Zeroizing<String>>,
 }
 
 /// Checks a body against its kind. `stored` are the settings of the contact point a `PUT`
@@ -291,6 +306,13 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
     }
     let language = body.language.clone();
     let mut chat_url = None;
+    let mut token = None;
+    if body.kind != "jira" && (body.jira.is_some() || body.token.is_some()) {
+        return Err(invalid("jira", "only a Jira contact point has Jira settings", "alerts.kind_invalid"));
+    }
+    if body.kind == "jira" && (body.url.is_some() || !body.recipients.is_empty()) {
+        return Err(invalid("url", "a Jira contact point has its address in jira.url", "alerts.webhook_url_invalid"));
+    }
     let settings = match body.kind.as_str() {
         "mail" => {
             if body.url.is_some() {
@@ -315,6 +337,7 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
                 host: None,
                 url_end: None,
                 tls_skip_verify: false,
+                jira: None,
             }
         }
         "webhook" => {
@@ -331,6 +354,7 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
                 host: None,
                 url_end: None,
                 tls_skip_verify: body.tls_skip_verify,
+                jira: None,
             }
         }
         kind if CHAT_KINDS.contains(&kind) => {
@@ -347,6 +371,7 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
                         host: host_of(&url),
                         url_end: Some(url_end(&url)),
                         tls_skip_verify: body.tls_skip_verify,
+                        jira: None,
                     };
                     chat_url = Some(url);
                     settings
@@ -365,6 +390,24 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
                 }
             }
         }
+        "jira" => {
+            let Some(raw) = &body.jira else {
+                return Err(invalid("jira", "a Jira contact point needs its settings", "alerts.jira.settings_missing"));
+            };
+            let checked = check_jira(state, raw, true).await?;
+            let stored_jira =
+                stored.filter(|s| s.tls_skip_verify == body.tls_skip_verify).and_then(|s| s.jira.as_ref());
+            token = new_token(body.token.as_deref(), &checked, stored_jira)?;
+            Settings {
+                recipients: Vec::new(),
+                url: None,
+                language,
+                host: jira::site_url(&checked.url).and_then(|u| u.host_str().map(str::to_string)),
+                url_end: None,
+                tls_skip_verify: body.tls_skip_verify,
+                jira: Some(checked),
+            }
+        }
         other => {
             return Err(ApiError::validation(format!("{other} is not a contact point kind ({})", KINDS.join(", ")))
                 .with_field("kind")
@@ -372,11 +415,207 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
         }
     };
     if settings.tls_skip_verify
-        && let Some(url) = chat_url.as_ref().map(|u| u.as_str()).or(settings.url.as_deref())
+        && let Some(url) = chat_url
+            .as_ref()
+            .map(|u| u.as_str())
+            .or(settings.url.as_deref())
+            .or(settings.jira.as_ref().map(|j| j.url.as_str()))
     {
         check_tls_skip(state, url).await?;
     }
-    Ok(Checked { name, settings, chat_url })
+    Ok(Checked { name, settings, chat_url, token })
+}
+
+/// The token of a body: a new one, or `None` to keep the stored one, which is allowed only while
+/// address, deployment and email stay as they were (a stored token never goes to another place).
+/// The caller passes no `stored` settings when the certificate check changed: the token goes again
+/// then too.
+fn new_token(
+    raw: Option<&str>,
+    settings: &JiraSettings,
+    stored: Option<&JiraSettings>,
+) -> ApiResult<Option<Zeroizing<String>>> {
+    match raw.map(str::trim) {
+        Some(t) if !t.is_empty() => {
+            if t.chars().count() > 4096 || t.chars().any(|c| c.is_whitespace() || c.is_control()) {
+                return Err(invalid(
+                    "token",
+                    "the token is 1 to 4096 characters without spaces",
+                    "alerts.jira.token_invalid",
+                ));
+            }
+            Ok(Some(Zeroizing::new(t.to_string())))
+        }
+        _ => match stored {
+            Some(s) if s.url == settings.url && s.deployment == settings.deployment && s.email == settings.email => {
+                Ok(None)
+            }
+            _ => Err(invalid(
+                "token",
+                "enter the token: a new address, deployment or email needs it again",
+                "alerts.jira.token_required",
+            )),
+        },
+    }
+}
+
+/// A project key: letters, digits and underscores, as Jira allows them.
+fn is_project_key(key: &str) -> bool {
+    (1..=255).contains(&key.len()) && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+fn is_jira_id(id: &str) -> bool {
+    (1..=40).contains(&id.len()) && id.chars().all(|c| c.is_ascii_digit())
+}
+
+/// Checks and normalizes Jira settings. `full` checks the issue parts too (saving); without it
+/// only the connection (the lists of the form).
+async fn check_jira(state: &AppState, raw: &JiraSettings, full: bool) -> ApiResult<JiraSettings> {
+    let mut j = raw.clone();
+    if jira::Deployment::parse(&j.deployment).is_none() {
+        return Err(invalid("jira.deployment", "deployment is cloud or datacenter", "alerts.jira.deployment_invalid"));
+    }
+    // The token goes with every request: https only, except to this machine.
+    let parsed = url::Url::parse(j.url.trim()).ok().filter(|u| {
+        let local = matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+        (u.scheme() == "https" || (u.scheme() == "http" && local))
+            && u.username().is_empty()
+            && u.password().is_none()
+            && u.fragment().is_none()
+            && j.url.trim().chars().count() <= MAX_URL_CHARS
+    });
+    if parsed.is_none() {
+        return Err(invalid(
+            "jira.url",
+            "url is the site's https:// address without credentials (http only for localhost)",
+            "alerts.jira.url_invalid",
+        ));
+    }
+    let url = check_url(state, &j.url, false).await.map_err(|e| e.with_field("jira.url"))?;
+    let Some(site) = jira::site_url(&url) else {
+        return Err(invalid("jira.url", "url is the site's address without query", "alerts.jira.url_invalid"));
+    };
+    j.url = site.to_string();
+    j.email =
+        match (j.deployment.as_str(), j.email.as_deref().map(str::trim).filter(|e| !e.is_empty())) {
+            ("cloud", Some(e)) => Some(crate::routes::normalize_email(e).map_err(|_| {
+                invalid("jira.email", "email is the Jira account's address", "alerts.jira.email_invalid")
+            })?),
+            ("cloud", None) => {
+                return Err(invalid("jira.email", "Jira Cloud needs the account's email", "alerts.jira.email_invalid"));
+            }
+            _ => None,
+        };
+    j.ca_cert = j.ca_cert.map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
+    if let Some(ca) = &j.ca_cert
+        && (ca.len() > jira::MAX_CA_CERT_BYTES || !ca.contains("-----BEGIN CERTIFICATE-----"))
+    {
+        return Err(invalid("jira.caCert", "caCert is one or more PEM certificates", "alerts.jira.ca_cert_invalid"));
+    }
+    j.project = j.project.trim().to_uppercase();
+    j.issue_type = j.issue_type.trim().to_string();
+    if !full {
+        if !j.project.is_empty() && !is_project_key(&j.project) {
+            return Err(invalid("jira.project", "project is a project key", "alerts.jira.project_invalid"));
+        }
+        if !j.issue_type.is_empty() && !is_jira_id(&j.issue_type) {
+            return Err(invalid("jira.issueType", "issueType is an issue type id", "alerts.jira.issue_type_invalid"));
+        }
+        return Ok(j);
+    }
+    if !is_project_key(&j.project) {
+        return Err(invalid("jira.project", "project is a project key", "alerts.jira.project_invalid"));
+    }
+    if !is_jira_id(&j.issue_type) {
+        return Err(invalid("jira.issueType", "issueType is an issue type id", "alerts.jira.issue_type_invalid"));
+    }
+    j.issue_type_name = j.issue_type_name.trim().chars().take(255).collect();
+    j.summary = j.summary.trim().to_string();
+    if j.summary.is_empty() || j.summary.chars().count() > jira::MAX_SUMMARY_CHARS {
+        return Err(invalid("jira.summary", "summary has 1 to 255 characters", "alerts.jira.summary_invalid")
+            .param("max", jira::MAX_SUMMARY_CHARS));
+    }
+    j.intro = j.intro.trim().to_string();
+    if j.intro.chars().count() > jira::MAX_INTRO_CHARS {
+        return Err(invalid("jira.intro", "intro has at most 2000 characters", "alerts.jira.intro_invalid")
+            .param("max", jira::MAX_INTRO_CHARS));
+    }
+    for (name, text) in [("jira.summary", &j.summary), ("jira.intro", &j.intro)] {
+        if let Some(unknown) = jira::unknown_placeholders(text).first() {
+            return Err(invalid(name, format!("{{{unknown}}} is no placeholder"), "alerts.jira.placeholder_unknown")
+                .param("placeholder", format!("{{{unknown}}}")));
+        }
+    }
+    let mut labels: Vec<String> = Vec::new();
+    for l in &j.labels {
+        let l = l.trim();
+        if l.is_empty()
+            || l.chars().count() > 255
+            || l.chars().any(char::is_whitespace)
+            || l.starts_with(jira::LABEL_PREFIX)
+        {
+            return Err(invalid("jira.labels", format!("{l} is no label Kalzit may set"), "alerts.jira.label_invalid")
+                .param("label", l.to_string()));
+        }
+        if !labels.iter().any(|x| x == l) {
+            labels.push(l.to_string());
+        }
+    }
+    if labels.len() > jira::MAX_LABELS {
+        return Err(
+            invalid("jira.labels", "at most 10 labels", "alerts.jira.too_many_labels").param("max", jira::MAX_LABELS)
+        );
+    }
+    j.labels = labels;
+    j.priority_label = j.priority_label.trim().to_string();
+    if !crate::alerting::rule::is_label_name(&j.priority_label) {
+        return Err(invalid("jira.priorityLabel", "priorityLabel is a label name", "alerts.jira.priority_invalid"));
+    }
+    if j.priorities.len() > jira::MAX_PRIORITIES {
+        return Err(invalid("jira.priorities", "at most 10 priorities", "alerts.jira.priority_invalid"));
+    }
+    for p in &mut j.priorities {
+        p.value = p.value.trim().to_string();
+        p.id = p.id.trim().to_string();
+        if p.value.is_empty() || p.value.chars().count() > 255 || !is_jira_id(&p.id) {
+            return Err(invalid(
+                "jira.priorities",
+                "each priority has a label value and a priority id",
+                "alerts.jira.priority_invalid",
+            ));
+        }
+    }
+    match (j.on_resolve, &j.resolve_status) {
+        (OnResolve::Transition, Some(status)) if is_jira_id(status.id.trim()) => {}
+        (OnResolve::Transition, _) => {
+            return Err(invalid(
+                "jira.resolveStatus",
+                "a transition needs the status to move to",
+                "alerts.jira.status_required",
+            ));
+        }
+        _ => j.resolve_status = None,
+    }
+    if j.fields.len() > jira::MAX_FIXED_FIELDS {
+        return Err(invalid("jira.fields", "at most 20 fixed values", "alerts.jira.field_invalid"));
+    }
+    for f in &mut j.fields {
+        f.id = f.id.trim().to_string();
+        f.value = f.value.trim().to_string();
+        let id_ok = (1..=100).contains(&f.id.len()) && f.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        let value_ok = !f.value.is_empty() && f.value.chars().count() <= jira::MAX_FIELD_VALUE_CHARS;
+        let number_ok = f.kind != jira::FieldKind::Number || f.value.parse::<f64>().is_ok_and(f64::is_finite);
+        let own = ["project", "issuetype", "summary", "description"].contains(&f.id.as_str());
+        if !id_ok || !value_ok || !number_ok || own {
+            return Err(invalid(
+                "jira.fields",
+                format!("{} needs a value of its kind", f.id),
+                "alerts.jira.field_invalid",
+            )
+            .param("field", if f.name.is_empty() { f.id.clone() } else { f.name.clone() }));
+        }
+    }
+    Ok(j)
 }
 
 /// "Don't verify certificate" needs something encrypted to apply to: an `https://` receiver, and
@@ -411,6 +650,7 @@ fn audit_summary(id: &str, name: &str, kind: &str, settings: &Settings) -> Value
         "kind": kind,
         "recipients": settings.recipients.iter().map(|r| shorten_address(r)).collect::<Vec<_>>(),
         "host": settings.url.as_deref().and_then(host_of).or_else(|| settings.host.clone()),
+        "project": settings.jira.as_ref().map(|j| j.project.clone()),
     })
 }
 
@@ -427,7 +667,7 @@ pub async fn create(
     if body.version.is_some() {
         return Err(invalid("version", "a new contact point has no version", "alerts.version_unexpected"));
     }
-    let Checked { name, settings, chat_url } = check_body(&state, &body, None).await?;
+    let Checked { name, settings, chat_url, token } = check_body(&state, &body, None).await?;
     let id = crate::routes::new_id();
     let now = state.clock.now_ms();
     let max = crate::alerting::limits::for_org(&state, &ctx.org_id).await?.max_contact_points_per_org;
@@ -470,6 +710,9 @@ pub async fn create(
     if let Some(url) = &chat_url {
         store::store_secret(&mut tx, &state.secrets, &id, URL_FIELD, url).await?;
     }
+    if let Some(token) = &token {
+        store::store_secret(&mut tx, &state.secrets, &id, jira::TOKEN_FIELD, token).await?;
+    }
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: now };
     let summary = audit_summary(&id, &name, &body.kind, &settings);
     audit(&mut tx, &actor, Some(&ctx.org_id), "alert_contact_point.created", ("alert_contact_point", &id), summary)
@@ -502,7 +745,7 @@ pub async fn update(
         return Err(invalid("kind", "the kind of a contact point cannot change", "alerts.kind_invalid"));
     }
     let stored: Option<Settings> = serde_json::from_str(&before.settings).ok();
-    let Checked { name, settings, chat_url } = check_body(&state, &body, stored.as_ref()).await?;
+    let Checked { name, settings, chat_url, token } = check_body(&state, &body, stored.as_ref()).await?;
     let now = state.clock.now_ms();
     let mut tx = crate::db::begin(&state.db).await?;
     lock_org(&mut tx, &ctx.org_id).await?;
@@ -531,9 +774,15 @@ pub async fn update(
     if let Some(url) = &chat_url {
         store::store_secret(&mut tx, &state.secrets, &id, URL_FIELD, url).await?;
     }
+    if let Some(token) = &token {
+        store::store_secret(&mut tx, &state.secrets, &id, jira::TOKEN_FIELD, token).await?;
+    }
     let actor = Actor { user_id: &ctx.user.id, info: &info, at_ms: now };
     let mut summary = audit_summary(&id, &name, &body.kind, &settings);
     summary["urlReplaced"] = json!(chat_url.is_some());
+    if body.kind == "jira" {
+        summary["tokenReplaced"] = json!(token.is_some());
+    }
     audit(&mut tx, &actor, Some(&ctx.org_id), "alert_contact_point.updated", ("alert_contact_point", &id), summary)
         .await?;
     if stored.as_ref().map(|s| s.tls_skip_verify) != Some(settings.tls_skip_verify) {
@@ -666,8 +915,13 @@ pub struct Tested {
     /// `blocked`, `connection`, `mail.*`), never content.
     result: String,
     duration_ms: i64,
-    /// The receiver's `Retry-After` of a `429` (Slack, Teams).
+    /// The receiver's `Retry-After` of a `429` (Slack, Teams, Jira).
     retry_after_secs: Option<u64>,
+    /// Jira: the test issue's key and address.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    issue_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    issue_url: Option<String>,
 }
 
 /// The longest a test send waits for its answer (a webhook has 10 seconds of it).
@@ -744,6 +998,7 @@ pub async fn test(
         message: Payload::Rule(test_message(&ctx.org_id, &org_name, &settings.language, now)),
         settings: settings.clone(),
         sent_to: Vec::new(),
+        attempt: 1,
     };
     let started = std::time::Instant::now();
     let attempt = outbox::send_within(&state, &out, TEST_LIMIT).await;
@@ -755,8 +1010,114 @@ pub async fn test(
     let mut summary = audit_summary(&id, &row.name, &row.kind, &settings);
     summary["ok"] = json!(attempt.ok);
     summary["result"] = json!(attempt.result);
+    if let Some(issue) = &attempt.jira {
+        summary["issueKey"] = json!(issue.issue_key);
+    }
     audit(&mut tx, &actor, Some(&ctx.org_id), "alert_contact_point.tested", ("alert_contact_point", &id), summary)
         .await?;
     crate::db::commit(tx).await?;
-    Ok(Json(Tested { ok: attempt.ok, result: attempt.result, duration_ms, retry_after_secs: attempt.retry_after_secs }))
+    let (issue_key, issue_url) = match attempt.jira {
+        Some(issue) => (Some(issue.issue_key), Some(issue.issue_url)),
+        None => (None, None),
+    };
+    Ok(Json(Tested {
+        ok: attempt.ok,
+        result: attempt.result,
+        duration_ms,
+        retry_after_secs: attempt.retry_after_secs,
+        issue_key,
+        issue_url,
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JiraProbe {
+    jira: JiraSettings,
+    /// A token typed into the form; without it the stored one of `contactPointId` (same
+    /// address, deployment and email only).
+    token: Option<String>,
+    contact_point_id: Option<String>,
+    /// "Don't verify certificate" as the form has it; reusing the stored token needs the same.
+    #[serde(default)]
+    tls_skip_verify: bool,
+}
+
+/// The settings and the token a probe reads Jira with.
+async fn probe_access(
+    state: &AppState,
+    ctx: &OrgCtx,
+    probe: &JiraProbe,
+    full: bool,
+) -> ApiResult<(JiraSettings, Zeroizing<String>)> {
+    let settings = check_jira(state, &probe.jira, full).await?;
+    if probe.tls_skip_verify {
+        check_tls_skip(state, &settings.url).await?;
+    }
+    let stored = match &probe.contact_point_id {
+        Some(id) => {
+            let row = load(&state.db, &ctx.org_id, id).await?;
+            if row.kind != "jira" {
+                return Err(invalid("contactPointId", "the contact point is not a Jira one", "alerts.kind_invalid"));
+            }
+            serde_json::from_str::<Settings>(&row.settings)
+                .ok()
+                .filter(|s| s.tls_skip_verify == probe.tls_skip_verify)
+                .and_then(|s| s.jira)
+                .map(|j| (id.clone(), j))
+        }
+        None => None,
+    };
+    let token = match new_token(probe.token.as_deref(), &settings, stored.as_ref().map(|(_, j)| j))? {
+        Some(token) => token,
+        None => {
+            let (id, _) = stored.ok_or_else(|| invalid("token", "enter the token", "alerts.jira.token_required"))?;
+            jira::token(state, &id).await?
+        }
+    };
+    Ok((settings, token))
+}
+
+/// "Check" (D19): project, issue type, the account's permissions, the transition's status and
+/// the project's required fields, without writing anything. At most 5 per minute and
+/// organization.
+pub async fn jira_check(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<OrgCtx>,
+    JsonBody(probe): JsonBody<JiraProbe>,
+) -> ApiResult<Json<Value>> {
+    let key = format!("alert-jira-check:{}", ctx.org_id);
+    state
+        .alerting
+        .tests
+        .try_acquire(&key, &key, state.clock.monotonic_ms())
+        .map_err(|wait| ApiError::rate_limited("at most 5 checks per minute and organization", wait))?;
+    let (settings, token) = probe_access(&state, &ctx, &probe, true).await?;
+    let started = std::time::Instant::now();
+    let checked = jira::check(&state, &settings, &token, probe.tls_skip_verify).await;
+    let duration_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
+    let mut out = serde_json::to_value(checked).unwrap_or_default();
+    out["durationMs"] = json!(duration_ms);
+    Ok(Json(out))
+}
+
+/// The lists of the form (projects, issue types, priorities, statuses, required fields), read
+/// from Jira with the access typed or stored.
+pub async fn jira_lookup(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<OrgCtx>,
+    JsonBody(probe): JsonBody<JiraProbe>,
+) -> ApiResult<Json<jira::Lookup>> {
+    let key = format!("alert-jira-lookup:{}", ctx.org_id);
+    state
+        .alerting
+        .jira_lookups
+        .try_acquire(&key, &key, state.clock.monotonic_ms())
+        .map_err(|wait| ApiError::rate_limited("at most 30 Jira list loads per minute and organization", wait))?;
+    let (settings, token) = probe_access(&state, &ctx, &probe, false).await?;
+    jira::lookup(&state, &settings, &token, probe.tls_skip_verify).await.map(Json).map_err(|p| {
+        let params =
+            p.params.into_iter().map(|(k, v)| (k, v.as_str().map_or_else(|| v.to_string(), String::from))).collect();
+        ApiError::new(StatusCode::BAD_GATEWAY, "jira_unavailable", p.message).with_reason_string(p.reason, params)
+    })
 }

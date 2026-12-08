@@ -263,6 +263,7 @@
     --brand-redis: #ff4438;
     --brand-arangodb: #dddf72;
     --brand-couchbase: #ea2328;
+    --brand-jira: #0052cc;
     --control-height: 2rem;
     /*
      * The least pointer target (WCAG 2.2, 2.5.8). A drawing that stays smaller (the switch, a

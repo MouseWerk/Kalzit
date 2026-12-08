@@ -35,6 +35,8 @@ pub const PREVIEWS_PER_MINUTE: u32 = 20;
 /// Route checks per person and minute, and within [`ROUTE_CHECK_BURST_SECS`]: typing in the rule
 /// editor (which waits for a pause) stays far below both.
 pub const ROUTE_CHECKS_PER_MINUTE: u32 = 120;
+/// Loads of the Jira form's lists per organization and minute (the check has 5).
+pub const JIRA_LOOKUPS_PER_MINUTE: u32 = 30;
 pub const ROUTE_CHECK_BURST: u32 = 30;
 pub const ROUTE_CHECK_BURST_SECS: u64 = 10;
 /// Test sends per contact point and minute.
@@ -67,6 +69,8 @@ pub struct Alerting {
     pub tests: RateLimiter,
     /// Test sends, per organization.
     pub org_tests: RateLimiter,
+    /// Loading the lists of the Jira form, per organization.
+    pub jira_lookups: RateLimiter,
     /// Contact points the delivery worker backs off from after repeated timeouts.
     pub breakers: super::outbox::Breakers,
     /// Messages each organization sent in the last hour.
@@ -89,6 +93,7 @@ impl Default for Alerting {
             previews: RateLimiter::new(PREVIEWS_PER_MINUTE, 60, Capacity::SMALL),
             tests: RateLimiter::new(TESTS_PER_MINUTE, 60, Capacity::SMALL),
             org_tests: RateLimiter::new(TESTS_PER_ORG_MINUTE, 60, Capacity::SMALL),
+            jira_lookups: RateLimiter::new(JIRA_LOOKUPS_PER_MINUTE, 60, Capacity::SMALL),
             breakers: super::outbox::Breakers::default(),
             sent: super::outbox::SentPerHour::default(),
             trees: super::policy::TreeCache::default(),

@@ -335,12 +335,15 @@ export function SummaryCard({
   title,
   sourceLink,
   onClose,
+  inDialog = false,
   followUp,
 }: {
   call: ReturnType<typeof useAiCall>;
   title: string;
   sourceLink?: { datasourceId: string; name: string } | undefined;
   onClose?: () => void;
+  /** Shown in a dialog: the dialog's X closes it, so the card draws no Close of its own. */
+  inDialog?: boolean;
   /** Where "In Fragen weiterfragen" starts a chat: a dashboard or a source as its context. */
   followUp?: { dashboard?: string; source?: string; q: string } | undefined;
 }) {
@@ -353,7 +356,7 @@ export function SummaryCard({
       call={call}
       footnote={sentNote(t, call.state.meta)}
       sourceLink={sourceLink}
-      onClose={onClose ?? call.reset}
+      onClose={inDialog ? undefined : (onClose ?? call.reset)}
       actions={
         followUp === undefined || !chat ? undefined : (
           <Link

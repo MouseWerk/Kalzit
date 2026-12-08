@@ -187,6 +187,7 @@ export type RuleSet =
   | "http"
   | "graphite"
   | "redis"
+  | "jira"
   | "zabbix"
   | "plugin";
 
@@ -389,6 +390,15 @@ export const ERROR_RULES: Record<RuleSet, readonly ErrorRule[]> = {
       match: reasons("graphite.variable_characters"),
     },
     syntax(/unknown function\W*([\w.]+)/i),
+  ],
+  jira: [
+    ...COMMON,
+    {
+      id: "jiraJql",
+      hint: "help.hint.jiraJql",
+      topic: "basics",
+      match: reasons("jira.jql_invalid", "jira.no_issues"),
+    },
   ],
   zabbix: [
     ...COMMON,

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { vendored } from "../../../../scripts/licenses.mjs";
 import type { Frame } from "../../../api/generated/shapes";
 import type { GraphView } from "../view";
-import { evaluateStyle, styleView } from "./apply";
+import { evaluateStyle, OUTSIDE_BORDER, styleView, withDefaultLooks } from "./apply";
 import { ATLAS_SLOTS, iconRect, NO_ICON, resetAtlas } from "./iconAtlas";
 import { loadIcons } from "./icons/load";
 import data from "./icons/lucide.json";
@@ -145,6 +145,35 @@ describe("the looks of a view", () => {
     expect(looks.edgeLabels).toBe(true);
     expect(looks.edges[3]?.label).toBe("3 ×");
     expect(looks.icons).toEqual(["user"]);
+  });
+
+  it("draws nodes outside the query dashed without a rule, unless a rule sets the border", () => {
+    const outside = {
+      nodes: [
+        { labels: ["Issue"], properties: { key: "OPS-1" } },
+        { labels: ["Issue"], properties: { key: "OPS-2", outside: true } },
+        { labels: ["Issue"], properties: { key: "OPS-3", outside: "true" } },
+      ],
+      edges: [],
+    };
+    const view = viewOf(3, 0);
+    const looks = withDefaultLooks(outside as never, view, null);
+    expect(looks?.nodes.map((look) => look?.border)).toEqual([
+      undefined,
+      OUTSIDE_BORDER,
+      undefined,
+    ]);
+    // Nothing outside: no looks at all, the panel draws as before.
+    expect(withDefaultLooks({ nodes: [outside.nodes[0]] } as never, viewOf(1, 0), null)).toBeNull();
+    // A rule's border wins; its other looks stay.
+    const style = parseGraphStyle({
+      nodes: [{ id: "b", when: { kind: "always" }, set: { border: "solid", icon: "user" } }],
+      edges: [],
+    });
+    const evaluation = evaluateStyle(outside as never, style);
+    if (evaluation === null) throw new Error("rules expected");
+    const ruled = withDefaultLooks(outside as never, view, styleView(view, evaluation));
+    expect(ruled?.nodes[1]).toMatchObject({ border: "solid", icon: "user" });
   });
 
   it("counts mixed types of one property by their text", () => {

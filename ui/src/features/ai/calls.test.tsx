@@ -319,6 +319,8 @@ describe("AI on dashboards", () => {
       (await within(dialog).findAllByText("Die Bestellungen steigen.")).length,
     ).toBeGreaterThan(0);
     expect(within(dialog).getByText(/Sent: title, query A and 3 rows to Lokal/)).toBeTruthy();
+    // One Close, the X in the title line: the answer inside draws none of its own.
+    expect(within(dialog).getAllByRole("button", { name: "Close" })).toHaveLength(1);
     const call = server.areas.aiAdmin.calls.at(-1);
     expect(call?.path).toBe("/api/orgs/o1/dashboards/d-sales/panels/p-orders/ai/summarize");
     expect(call?.body).toMatchObject({ variables: {}, language: "en" });

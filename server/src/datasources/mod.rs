@@ -36,6 +36,7 @@ pub mod http_json;
 pub mod http_source;
 pub mod influxdb;
 pub mod jaeger;
+pub mod jira;
 pub mod json_api;
 pub mod json_documents;
 pub mod loki;
@@ -350,6 +351,13 @@ pub enum SourceSchema {
         /// directions, accumulator types).
         #[serde(skip_serializing_if = "Option::is_none")]
         gsql: Option<Box<crate::shapes::GsqlSchema>>,
+    },
+    /// Jira: its fields (id, name, type) and the boards the account sees.
+    Jira {
+        fields: Vec<jira::JiraField>,
+        boards: Vec<jira::JiraBoard>,
+        #[serde(default)]
+        projects: Vec<jira::JiraProject>,
     },
     /// Keys found with SCAN and their types (Redis); `complete` when the scan reached the end.
     Keys {
@@ -883,11 +891,32 @@ pub struct SettingField {
     pub options: &'static [&'static str],
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default: Option<DefaultValue>,
+    /// Shown only while another field holds a value (`deployment` is `cloud`); hidden fields are
+    /// not sent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub show_when: Option<ShowWhen>,
+}
+
+/// The condition under which a settings field is shown: `field` holds `value`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct ShowWhen {
+    pub field: &'static str,
+    pub value: &'static str,
 }
 
 impl SettingField {
     pub const fn new(name: &'static str, label_key: &'static str, field_type: SettingType) -> Self {
-        Self { name, label_key, field_type, required: false, secret: false, target: false, options: &[], default: None }
+        Self {
+            name,
+            label_key,
+            field_type,
+            required: false,
+            secret: false,
+            target: false,
+            options: &[],
+            default: None,
+            show_when: None,
+        }
     }
 
     pub const fn required(mut self) -> Self {
@@ -912,6 +941,11 @@ impl SettingField {
 
     pub const fn default(mut self, value: DefaultValue) -> Self {
         self.default = Some(value);
+        self
+    }
+
+    pub const fn when(mut self, field: &'static str, value: &'static str) -> Self {
+        self.show_when = Some(ShowWhen { field, value });
         self
     }
 }

@@ -100,11 +100,11 @@ verfolgt; ist ein Ausgangs-Proxy eingestellt, geht es darüber. **Testsenden** (
 Minute und Kontaktpunkt) sendet Beispielinhalt. Ein Kontaktpunkt lässt sich nicht löschen, solange
 Regeln oder Richtlinien ihn verwenden.
 
-Ein Empfänger im Intranet mit selbst signiertem Zertifikat: Webhook, Slack und Teams haben
+Ein Empfänger im Intranet mit selbst signiertem Zertifikat: Webhook, Slack, Teams und Jira haben
 **Zertifikat nicht prüfen** (standardmäßig aus). Die Meldung bleibt verschlüsselt, aber Kalzit
 prüft nicht, wer sie empfängt; das Formular warnt, solange der Schalter an ist, die Liste markiert
 den Kontaktpunkt mit **Zertifikat nicht geprüft**, und das Audit-Log hält Ein- und Ausschalten fest.
-Bei Slack und Teams gibst du zum Ändern die URL des Kanals erneut ein. Mail hat keinen solchen
+Bei Slack und Teams gibst du zum Ändern die URL des Kanals erneut ein, bei Jira das Token. Mail hat keinen solchen
 Schalter: sie geht über die Mail-Einstellungen des Servers. Der Schalter braucht eine
 `https://`-Adresse, und Kalzit lehnt ihn ab, solange der Ausgangs-Proxy `https://` ist und der
 Empfänger nicht zu seinen Ausnahmen gehört: auch der Proxy und seine Anmeldung blieben sonst

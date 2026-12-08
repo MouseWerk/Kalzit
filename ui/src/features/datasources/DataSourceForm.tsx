@@ -5,6 +5,7 @@ import { isApiError } from "../../api/client";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
+import { Hint } from "../../components/Hint";
 import { Icon } from "../../components/Icon";
 import { Notice } from "../../components/Notice";
 import { Page, PageActions } from "../../components/Page";
@@ -49,6 +50,7 @@ import {
   pickerGroup,
   type Section,
   type SummaryPart,
+  settingShown,
   summarize,
 } from "./settingSections";
 import { plainUrl, SKIP_VERIFY_FIELDS } from "./tlsTrust";
@@ -69,9 +71,22 @@ export function settingLabel(t: Translate, spec: SettingSpec, language: string):
   return spec.labels?.[language] ?? spec.labels?.en ?? spec.name;
 }
 
-/** A plugin field's help from its manifest, in the UI's language or English. */
-function settingHelp(spec: SettingSpec, language: string): string | undefined {
+/**
+ * A field's help: Kalzit's own (`<labelKey>Help`), else a plugin field's from its manifest, in the
+ * UI's language or English.
+ */
+function settingHelp(t: Translate, spec: SettingSpec, language: string): string | undefined {
+  const own = `${spec.labelKey}Help`;
+  if (hasMessage(own)) {
+    return t(own);
+  }
   return spec.help?.[language] ?? spec.help?.en;
+}
+
+/** An option of a select field as the catalog names it (`<labelKey>.<option>`), else as sent. */
+function optionLabel(t: Translate, spec: SettingSpec, option: string): string {
+  const key = `${spec.labelKey}.${option}`;
+  return hasMessage(key) ? t(key) : option;
 }
 
 /** The line under a kind's name: its summary, or for a plugin kind who publishes it. */
@@ -772,7 +787,10 @@ export function SettingsForm({
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   const [focusInvalid, setFocusInvalid] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
-  const groups = groupSettings(kind.settings);
+  // Fields shown only for one value of another (Jira's sign-in per deployment) leave the form,
+  // and what is sent, while that field holds another value.
+  const shown = (spec: SettingSpec) => settingShown(spec, values);
+  const groups = groupSettings(kind.settings.filter(shown));
   const [openSections, setOpenSections] = useState<Partial<Record<Section, boolean>>>(() =>
     Object.fromEntries(groups.map(({ section, specs }) => [section, openAtFirst(section, specs)])),
   );
@@ -803,6 +821,9 @@ export function SettingsForm({
     // Every field as the form holds it; undefined for an empty one.
     const parsed: Record<string, unknown> = {};
     for (const spec of plain) {
+      if (!shown(spec)) {
+        continue;
+      }
       const value = values[spec.name];
       if (spec.type === "bool") {
         parsed[spec.name] = value === true;
@@ -858,6 +879,9 @@ export function SettingsForm({
     const reenter: string[] = [];
     const secretOutput: Record<string, string | null> = {};
     for (const spec of secret) {
+      if (!shown(spec)) {
+        continue;
+      }
       const state = secrets[spec.name] ?? { mode: "keep" };
       const isStored = initial?.secrets[spec.name]?.set === true;
       if (
@@ -1396,7 +1420,7 @@ function SettingField({
   const id = useId();
   const errorId = `${id}-error`;
   const label = settingLabel(t, spec, language);
-  const help = settingHelp(spec, language);
+  const help = settingHelp(t, spec, language);
   const errorText =
     error === undefined ? null : (
       <p className="field__error" id={errorId}>
@@ -1438,10 +1462,11 @@ function SettingField({
           )}
           {(spec.options ?? []).map((option) => (
             <option key={option} value={option}>
-              {option}
+              {optionLabel(t, spec, option)}
             </option>
           ))}
         </Select>
+        {help === undefined ? null : <Hint>{help}</Hint>}
         {errorText}
       </div>
     );
@@ -1554,7 +1579,10 @@ function SecretField({
       <TextField
         type="password"
         label={spec.required ? label : t("datasources.form.optional", { label })}
-        hint={stored ? t("datasources.secret.replaceHint") : t("datasources.secret.hint")}
+        hint={
+          settingHelp(t, spec, language) ??
+          (stored ? t("datasources.secret.replaceHint") : t("datasources.secret.hint"))
+        }
         value={state.value}
         onValueChange={(value) => onChange({ mode: "set", value })}
         error={error}

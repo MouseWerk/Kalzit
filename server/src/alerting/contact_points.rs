@@ -8,7 +8,7 @@ use zeroize::Zeroizing;
 use crate::error::{ApiError, ApiResult};
 use crate::secrets::{Blob, Keyring};
 
-pub const KINDS: &[&str] = &["mail", "webhook", "slack", "teams"];
+pub const KINDS: &[&str] = &["mail", "webhook", "slack", "teams", "jira"];
 /// The kinds whose URL is the secret: Slack's and Teams' incoming webhooks.
 pub const CHAT_KINDS: &[&str] = &["slack", "teams"];
 /// The secret field of a Slack or Teams URL.
@@ -29,7 +29,7 @@ pub fn secret_owner(contact_point_id: &str) -> String {
 
 /// What a contact point stores besides its secret: recipients (mail) or the URL (webhook), and
 /// the language of the messages. Slack and Teams keep their URL as the secret and here only its
-/// host and last four characters.
+/// host and last four characters; Jira keeps its token as the secret and here its settings.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings {
@@ -48,6 +48,10 @@ pub struct Settings {
     /// connection stays encrypted, the receiver is not verified. Off by default.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tls_skip_verify: bool,
+    /// Jira: where and how issues are opened; its token is the secret (`jira::TOKEN_FIELD`), and
+    /// `host` is the site's host.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jira: Option<super::jira::JiraSettings>,
 }
 
 /// The last four characters of a URL, all people see of a Slack or Teams URL after saving.

@@ -108,6 +108,7 @@ mod tests {
         "arangodb",
         "gremlin",
         "couchbase",
+        "jira",
         "zabbix",
         "mongodb",
         "documents",
@@ -334,6 +335,16 @@ mod tests {
         // The stored source of the map images and its audit action.
         "map.tiles",
         "map.tiles_changed",
+        // Field paths of a Jira contact point's settings in its field errors.
+        "jira.deployment",
+        "jira.email",
+        "jira.fields",
+        "jira.intro",
+        "jira.labels",
+        "jira.priorities",
+        "jira.project",
+        "jira.summary",
+        "jira.url",
     ];
 
     /// Calls whose arguments name a reason. A `"x.y"` literal in their arguments must be in one of

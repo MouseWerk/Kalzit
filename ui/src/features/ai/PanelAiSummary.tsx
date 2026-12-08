@@ -68,7 +68,7 @@ export function PanelAiSummary({
           <SummaryCard
             call={call}
             title={title}
-            onClose={close}
+            inDialog
             followUp={{ dashboard: dashboardId, q: t("ai.chat.followUpPanel", { title }) }}
           />
         </Dialog>

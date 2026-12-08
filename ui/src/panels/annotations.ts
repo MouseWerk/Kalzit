@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { getTimeZone, zoneOption } from "../lib/timeSettings";
 
 /**
  * Annotations a time panel draws on its time axis. The dashboard provides them around each panel
@@ -15,6 +16,40 @@ export interface PanelAnnotation {
   tags: readonly string[];
   /** 1 to 8: an entry of the chart palette; none draws the neutral annotation color. */
   color?: number | undefined;
+  /** A day without a time of day: drawn at its midnight and read as "all day". */
+  allDay?: boolean | undefined;
+  /** Where the annotation comes from (an http or https address of its source, a query's `link`). */
+  link?: string | undefined;
+}
+
+/**
+ * When an annotation is, as text: a day without a time of day as its date followed by `allDay`,
+ * otherwise date and time, both on the dashboard's wall clock (the zone `dayStarts` puts a day
+ * in), so a day never reads as the day before in a browser west of it.
+ */
+export function annotationWhen(
+  mark: Pick<PanelAnnotation, "time" | "allDay">,
+  language: string,
+  allDay: string,
+  zone: string | null = getTimeZone(),
+): string {
+  const options = zoneOption(zone);
+  return mark.allDay === true
+    ? `${new Date(mark.time).toLocaleDateString(language, options)}, ${allDay}`
+    : new Date(mark.time).toLocaleString(language, options);
+}
+
+/** The end of a span as text, a day or a time like its start (`annotationWhen`). */
+export function annotationEnd(
+  mark: Pick<PanelAnnotation, "timeEnd" | "allDay">,
+  language: string,
+  zone: string | null = getTimeZone(),
+): string {
+  if (mark.timeEnd === null) return "";
+  const options = zoneOption(zone);
+  return mark.allDay === true
+    ? new Date(mark.timeEnd).toLocaleDateString(language, options)
+    : new Date(mark.timeEnd).toLocaleString(language, options);
 }
 
 export interface PanelAnnotations {

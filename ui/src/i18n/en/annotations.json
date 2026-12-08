@@ -30,5 +30,7 @@
   "annotations.queries.add": "Add annotation query",
   "annotations.queries.remove": "Remove “{name}”",
   "annotations.queries.defaultName": "Annotations",
-  "annotations.queries.incomplete": "Every annotation query needs a name and a data source."
+  "annotations.queries.incomplete": "Every annotation query needs a name and a data source.",
+  "annotations.allDay": "all day",
+  "annotations.openLink": "Open at {host}"
 }

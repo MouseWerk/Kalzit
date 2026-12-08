@@ -4,12 +4,13 @@ import { useId, useState } from "react";
 import { isApiError } from "../../api/client";
 import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
+import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { Notice } from "../../components/Notice";
 import { PageActions } from "../../components/Page";
 import { Select } from "../../components/Select";
 import { STACK_ROLES } from "../../components/stackTable";
 import { ToolbarMenu, type ToolbarMenuEntry } from "../../components/ToolbarMenu";
-import { useI18n } from "../../i18n/i18n";
+import { loadArea, useI18n } from "../../i18n/i18n";
 import { writeClipboard } from "../../lib/clipboard";
 import { showToast } from "../../lib/toasts";
 import { useCurrentOrg } from "../../org/useOrg";
@@ -24,15 +25,25 @@ import {
   contactPointsQuery,
   createContactPoint,
   deleteContactPoint,
+  type JiraContactSettings,
   rotateSecret,
   type TestResult,
   testContactPoint,
   updateContactPoint,
 } from "./api";
 import { GroupedMessage, sampleGroup } from "./GroupedMessage";
+import type { JiraContactFormProps } from "./JiraContactForm";
+import { cleanJiraSettings, newJiraSettings } from "./jiraSettings";
 import { chatUrlText, contactSummary } from "./RuleEditorPage";
 import { alertingErrorText, deliveryResultText } from "./reasons";
 import { AlertingLayout, Segmented, useAlerting, useAlertTime } from "./shared";
+
+// The Jira part of the form loads with the Jira texts (area jira).
+const JIRA_FORM = pieceSource<JiraContactFormProps>(() =>
+  loadArea("jira")
+    .then(() => import("./JiraContactForm"))
+    .then((module) => ({ default: module.JiraContactForm })),
+);
 
 const MAX_RECIPIENTS = 20;
 
@@ -52,6 +63,8 @@ export function ContactPointsPage() {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [deleting, setDeleting] = useState<ContactPoint | null>(null);
   const [secret, setSecret] = useState<{ name: string; secret: string } | null>(null);
+  // A Jira test opens a real issue: it asks first (D19).
+  const [confirmTest, setConfirmTest] = useState<ContactPoint | null>(null);
   const time = useAlertTime();
 
   const remove = useMutation({
@@ -167,7 +180,8 @@ export function ContactPointsPage() {
                     key: "test",
                     label: t("alerting.contact.test"),
                     icon: "upload",
-                    onSelect: () => test.mutate(point),
+                    onSelect: () =>
+                      point.kind === "jira" ? setConfirmTest(point) : test.mutate(point),
                   },
                   ...(point.kind === "webhook"
                     ? [
@@ -265,6 +279,19 @@ export function ContactPointsPage() {
           onRotate={(point) => rotate.mutate(point)}
         />
       )}
+      <ConfirmDialog
+        open={confirmTest !== null}
+        title={t("alerting.jira.testTitle", { name: confirmTest?.name ?? "" })}
+        confirmLabel={t("alerting.jira.testConfirm")}
+        busy={test.isPending}
+        onConfirm={() => {
+          if (confirmTest !== null) test.mutate(confirmTest);
+          setConfirmTest(null);
+        }}
+        onClose={() => setConfirmTest(null)}
+      >
+        {t("alerting.jira.testText")}
+      </ConfirmDialog>
       <SecretDialog
         value={secret}
         onClose={() => {
@@ -293,6 +320,9 @@ export function ContactPointsPage() {
 function testText(t: ReturnType<typeof useI18n>["t"], result: TestResult, name: string): string {
   if (result.result === "429" && result.retryAfterSecs !== null) {
     return t("alerting.contact.testThrottled", { name, secs: result.retryAfterSecs });
+  }
+  if (result.ok && result.issueKey !== null) {
+    return t("alerting.jira.testOk", { key: result.issueKey });
   }
   if (result.ok) {
     return result.durationMs === null
@@ -383,6 +413,12 @@ function ContactPointDialog({
   const { language: uiLanguage } = useI18n();
   const org = useCurrentOrg();
   const [tested, setTested] = useState<string | null>(null);
+  const [testedUrl, setTestedUrl] = useState<string | null>(null);
+  const [jira, setJira] = useState<JiraContactSettings>(
+    point?.jira ?? newJiraSettings(point?.language ?? "de"),
+  );
+  const [token, setToken] = useState("");
+  const [confirmTest, setConfirmTest] = useState(false);
 
   const list = recipients
     .split(/[\s,;]+/)
@@ -395,9 +431,17 @@ function ContactPointDialog({
       const input: ContactPointInput =
         kind === "mail"
           ? { name: name.trim(), kind, language, recipients: list }
-          : chat && !replacing
-            ? { name: name.trim(), kind, language, tlsSkipVerify }
-            : { name: name.trim(), kind, language, url: url.trim(), tlsSkipVerify };
+          : kind === "jira"
+            ? {
+                name: name.trim(),
+                kind,
+                language,
+                jira: cleanJiraSettings(jira),
+                ...(token.trim() === "" ? {} : { token: token.trim() }),
+              }
+            : chat && !replacing
+              ? { name: name.trim(), kind, language, tlsSkipVerify }
+              : { name: name.trim(), kind, language, url: url.trim(), tlsSkipVerify };
       if (point === null) return createContactPoint(orgId, input);
       return {
         point: await updateContactPoint(orgId, point.id, { ...input, version: point.version }),
@@ -418,8 +462,14 @@ function ContactPointDialog({
   });
   const test = useMutation({
     mutationFn: () => testContactPoint(orgId, point?.id ?? ""),
-    onSuccess: (result) => setTested(testText(t, result, point?.name ?? "")),
-    onError: (error) => setTested(testErrorText(t, error)),
+    onSuccess: (result) => {
+      setTested(testText(t, result, point?.name ?? ""));
+      setTestedUrl(result.issueUrl);
+    },
+    onError: (error) => {
+      setTested(testErrorText(t, error));
+      setTestedUrl(null);
+    },
   });
 
   function submit() {
@@ -434,6 +484,20 @@ function ContactPointDialog({
     if (kind === "webhook" && !/^https?:\/\//i.test(url.trim())) {
       setProblem(t("alerting.reason.alerts.webhook_url_invalid"));
       return;
+    }
+    if (kind === "jira") {
+      const clean = cleanJiraSettings(jira);
+      const missing =
+        !/^https?:\/\//i.test(clean.url) ||
+        clean.project === "" ||
+        clean.issueType === "" ||
+        clean.summary === "" ||
+        (clean.deployment === "cloud" && (clean.email ?? "") === "") ||
+        (point === null && token.trim() === "");
+      if (missing) {
+        setProblem(t("alerting.jira.incomplete"));
+        return;
+      }
     }
     if (chat && replacing && !/^https:\/\/[^/\s]+/i.test(url.trim())) {
       setProblem(null);
@@ -460,9 +524,17 @@ function ContactPointDialog({
               type="button"
               className="button button--secondary"
               aria-disabled={test.isPending || undefined}
-              onClick={() => !test.isPending && test.mutate()}
+              onClick={() =>
+                !test.isPending && (kind === "jira" ? setConfirmTest(true) : test.mutate())
+              }
             >
-              {t(kind === "mail" ? "alerting.contact.testMail" : "alerting.contact.test")}
+              {t(
+                kind === "mail"
+                  ? "alerting.contact.testMail"
+                  : kind === "jira"
+                    ? "alerting.jira.test"
+                    : "alerting.contact.test",
+              )}
             </button>
           )}
           <span className="alert-spacer" />
@@ -492,6 +564,18 @@ function ContactPointDialog({
             onChange={(value) => setKind(value as ContactKind)}
           />
         ) : null}
+        <ConfirmDialog
+          open={confirmTest}
+          title={t("alerting.jira.testTitle", { name: point?.name ?? "" })}
+          confirmLabel={t("alerting.jira.testConfirm")}
+          onConfirm={() => {
+            setConfirmTest(false);
+            test.mutate();
+          }}
+          onClose={() => setConfirmTest(false)}
+        >
+          {t("alerting.jira.testText")}
+        </ConfirmDialog>
         {kind === "mail" && !mailConfigured ? (
           <p className="alert-note">
             <span>
@@ -532,6 +616,24 @@ function ContactPointDialog({
               {t("alerting.contact.recipientsHint")}
             </p>
           </div>
+        ) : kind === "jira" ? (
+          <LazyPiece
+            source={JIRA_FORM}
+            props={{
+              orgId,
+              pointId: point?.id ?? null,
+              value: jira,
+              onChange: setJira,
+              token,
+              onToken: setToken,
+              tokenStored: point !== null && point.kind === "jira",
+              tlsSkipVerify,
+              tlsChanged:
+                point !== null &&
+                point.kind === "jira" &&
+                (point.tlsSkipVerify === true) !== tlsSkipVerify,
+            }}
+          />
         ) : chat ? (
           <div className="field">
             <p className="field__hint">{t(`alerting.contact.${kind}Hint`)}</p>
@@ -685,7 +787,9 @@ function ContactPointDialog({
             <option value="en">{t("alerting.contact.english")}</option>
           </Select>
         </div>
-        {kind === "mail" || chat ? (
+        {kind === "jira" ? (
+          <p className="alert-sub">{t("alerting.jira.content")}</p>
+        ) : kind === "mail" || chat ? (
           <div className="field">
             <span className="field__label">{t("alerting.contact.content")}</span>
             <GroupedMessage
@@ -722,6 +826,14 @@ function ContactPointDialog({
         {tested === null ? null : (
           <p className="alert-note" role="status">
             {tested}
+            {testedUrl === null ? null : (
+              <>
+                {" "}
+                <a href={testedUrl} target="_blank" rel="noreferrer noopener">
+                  {t("alerting.jira.openIssue")}
+                </a>
+              </>
+            )}
           </p>
         )}
         {chat ? (
