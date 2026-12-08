@@ -155,6 +155,37 @@ fn wiki_text_turns_line_breaks_and_control_characters_into_spaces() {
 }
 
 #[test]
+fn wiki_text_counts_escaped_characters_twice_and_stays_below_jiras_limit() {
+    // Every character is escaped: the wiki text is twice as long as the text.
+    let marks = "-_|".repeat(MAX_LINE_CHARS);
+    let text = Text {
+        blocks: vec![
+            Block::Paragraph(marks.repeat(2)),
+            Block::List(vec![marks.clone(); 200]),
+            Block::Links(vec![(marks.clone(), "https://kalzit.example/r".into())]),
+        ],
+    };
+    let wiki = text.wiki();
+    assert!(wiki.chars().count() < 32_767, "{}", wiki.chars().count());
+    assert!(wiki.chars().count() > MAX_TEXT_CHARS, "the cap still fills the text");
+    let capped = text.capped_for_wiki();
+    let Block::Paragraph(intro) = &capped.blocks[0] else { panic!("{capped:?}") };
+    assert_eq!(intro.chars().count(), MAX_INTRO_CHARS / 2, "{intro}");
+    let Block::List(items) = &capped.blocks[1] else { panic!("{capped:?}") };
+    assert!(items.iter().all(|i| i.chars().count() <= MAX_LINE_CHARS / 2 + 1));
+    // Plain text keeps its full length; the document form is not cut more.
+    let plain = Text { blocks: vec![Block::Paragraph("a".repeat(MAX_INTRO_CHARS))] };
+    assert_eq!(plain.capped_for_wiki(), plain);
+    assert_eq!(text.capped().blocks[0], Block::Paragraph(cut_like_capped(&marks.repeat(2), MAX_INTRO_CHARS)));
+}
+
+fn cut_like_capped(text: &str, max: usize) -> String {
+    let mut out: String = text.chars().take(max - 1).collect();
+    out.push('…');
+    out
+}
+
+#[test]
 fn long_lines_and_long_texts_are_cut_below_jiras_limit() {
     let long = "x".repeat(2 * MAX_LINE_CHARS);
     let text = Text {

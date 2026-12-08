@@ -890,9 +890,12 @@ and takes an open issue with it, else it creates a new one that names the old on
 contact point sends one message per group or direct rule at a time, oldest first: a resolve
 waits for the firing before it, also while that one waits for its retry. Each line of a
 description or comment is cut at 500 characters (the introduction at 2,000), the whole text at
-30,000. When the answer to creating an issue is lost (a timeout or a `5xx`), the next attempt
-comes after at least 30 seconds and searches the label, twice with 5 seconds between, before it
-creates one; if Jira's search still has not caught up by then, a second issue is possible. A
+30,000; on Data Center an escaped character counts twice. When the answer to creating an issue
+is lost (a timeout or a `5xx`), the next attempt comes after at least 30 seconds and searches the
+label, twice with 5 seconds between, before it creates one; the first delivery after one that
+was given up that way searches the same. An open issue found so is kept without a comment, as it
+holds the message already. If Jira's search still has not caught up by then, a second issue is
+possible. A
 `429` waits for
 Jira's `Retry-After` (at most 60 seconds) before the next attempt. Every request uses the
 outbound proxy when one is configured, 10 seconds per call, answers up to 4 MiB, and follows no

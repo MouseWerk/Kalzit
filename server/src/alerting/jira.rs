@@ -732,14 +732,24 @@ impl Text {
     /// the introduction, [`MAX_INTRO_CHARS`]), and all of it at most [`MAX_TEXT_CHARS`]; what
     /// does not fit is left out.
     pub fn capped(&self) -> Text {
-        fn take(left: &mut usize, text: &str, max: usize) -> Option<String> {
+        self.capped_by(|_| 1)
+    }
+
+    /// [`Text::capped`] for wiki text: an escaped character counts twice, as it is sent as two.
+    pub fn capped_for_wiki(&self) -> Text {
+        self.capped_by(|c| if wiki_markup(c) { 2 } else { 1 })
+    }
+
+    /// [`Text::capped`] with the length of a character as `width` gives it.
+    fn capped_by(&self, width: fn(char) -> usize) -> Text {
+        let take = |left: &mut usize, text: &str, max: usize| -> Option<String> {
             if *left == 0 {
                 return None;
             }
-            let cut = cut_chars(text, max.min(*left));
-            *left = left.saturating_sub(cut.chars().count());
+            let cut = cut_width(text, max.min(*left), width);
+            *left = left.saturating_sub(cut.chars().map(width).sum());
             Some(cut)
-        }
+        };
         let mut left = MAX_TEXT_CHARS;
         let mut blocks = Vec::new();
         for b in &self.blocks {
@@ -803,7 +813,7 @@ impl Text {
     }
 
     pub fn wiki(&self) -> String {
-        let capped = self.capped();
+        let capped = self.capped_for_wiki();
         let mut out: Vec<String> = Vec::new();
         for b in &capped.blocks {
             match b {
@@ -827,14 +837,27 @@ impl Text {
     }
 }
 
-/// At most `max` characters of `text`, the last one an ellipsis when it was cut.
-fn cut_chars(text: &str, max: usize) -> String {
-    if text.chars().count() <= max {
+/// At most `max` of `text`, measured by `width`, the last character an ellipsis when it was cut.
+fn cut_width(text: &str, max: usize, width: fn(char) -> usize) -> String {
+    if text.chars().map(width).sum::<usize>() <= max {
         return text.to_string();
     }
-    let mut out: String = text.chars().take(max.saturating_sub(1)).collect();
+    let mut out = String::new();
+    let mut used = 1;
+    for c in text.chars() {
+        used += width(c);
+        if used > max {
+            break;
+        }
+        out.push(c);
+    }
     out.push('…');
     out
+}
+
+/// Whether wiki markup escapes `c` with a backslash.
+fn wiki_markup(c: char) -> bool {
+    matches!(c, '\\' | '[' | ']' | '{' | '}' | '|' | '*' | '_' | '+' | '^' | '~' | '?' | '!' | '#' | '-')
 }
 
 /// Wiki text that stays text: markup characters escaped, control characters as spaces.
@@ -846,7 +869,7 @@ fn wiki_escape(text: &str) -> String {
             out.push(' ');
             continue;
         }
-        if matches!(c, '\\' | '[' | ']' | '{' | '}' | '|' | '*' | '_' | '+' | '^' | '~' | '?' | '!' | '#' | '-') {
+        if wiki_markup(c) {
             out.push('\\');
         }
         out.push(c);
@@ -1141,6 +1164,24 @@ async fn remembered(state: &AppState, contact_point_id: &str, fingerprint: &str)
     .flatten()
 }
 
+/// Whether the newest finished delivery of `subject` before `delivery_id` lost its answer (a
+/// timeout or a `5xx`), so that it may have made an issue.
+async fn last_lost(state: &AppState, contact_point_id: &str, subject: &str, delivery_id: Option<&str>) -> bool {
+    sqlx::query_scalar::<_, Option<String>>(
+        "SELECT result FROM alert_deliveries WHERE contact_point_id = $1 AND subject = $2 AND done_at IS NOT NULL \
+         AND id <> $3 ORDER BY done_at DESC, id DESC LIMIT 1",
+    )
+    .bind(contact_point_id)
+    .bind(subject)
+    .bind(delivery_id.unwrap_or(""))
+    .fetch_optional(&state.db)
+    .await
+    .ok()
+    .flatten()
+    .flatten()
+    .is_some_and(|r| r == "timeout" || r.parse::<u16>().is_ok_and(|s| s >= 500))
+}
+
 /// Whether a direct rule still has an instance that fires, has no data or fails.
 async fn rule_active(state: &AppState, rule_id: &str) -> bool {
     sqlx::query_scalar::<_, i64>(
@@ -1215,6 +1256,10 @@ async fn run(
     let label = fingerprint_label(&fingerprint);
     // The issue known for the fingerprint, or the newest one with its label.
     let kept = remembered(state, &out.contact_point_id, &fingerprint).await;
+    // An issue for this subject may exist without being kept: an earlier attempt of this delivery,
+    // or the delivery of the subject before it, lost its answer.
+    let may_exist = kept.is_none()
+        && (out.attempt > 1 || last_lost(state, &out.contact_point_id, &fingerprint, out.delivery_id.as_deref()).await);
     // The kept issue while it is open (D14). Closed or gone: the newest open issue with the
     // label, else a new one that names the kept or the newest closed one as the previous.
     let kept_issue = match &kept {
@@ -1227,7 +1272,7 @@ async fn run(
             let mut by_label = jira.find_by_label(&settings.project, &label).await?;
             // A retry may follow a create whose answer was lost: search once more before a
             // second issue is made, as Jira Cloud's search finds new issues only after a while.
-            if by_label.as_ref().is_none_or(|i| !i.open) && out.attempt > 1 && creates(step) {
+            if by_label.as_ref().is_none_or(|i| !i.open) && may_exist && creates(step) {
                 tokio::time::sleep(SEARCH_AGAIN_AFTER).await;
                 by_label = jira.find_by_label(&settings.project, &label).await?.or(by_label);
             }
@@ -1287,6 +1332,10 @@ async fn run(
         }
         Step::Change | Step::Escalation(_) => {
             if let Some(issue) = open {
+                // The issue an attempt made whose answer was lost: it holds this message already.
+                if may_exist && found {
+                    return Ok(Some(outcome(&issue, remember(&issue), None)));
+                }
                 let head = match step {
                     Step::Escalation(level) => {
                         if de {

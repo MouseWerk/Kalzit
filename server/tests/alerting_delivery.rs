@@ -1653,6 +1653,34 @@ async fn jira_does_not_open_a_second_issue_after_a_lost_answer() {
     t.clock.advance_ms(30_000);
     assert_eq!(outbox::deliver_due(&t.state, &channels).await.unwrap(), 1);
     assert_eq!(jira.issues().len(), 1, "the retry found the issue by its label and made no second one");
+    assert!(jira.issues()[0].comments.is_empty(), "the found issue holds the message already: no comment");
+    let kept: String =
+        sqlx::query_scalar("SELECT issue_key FROM alert_jira_issues").fetch_one(&t.state.db).await.unwrap();
+    assert_eq!(kept, "OPS-1");
+    t.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn jira_searches_twice_after_the_delivery_before_lost_its_answer() {
+    let mut t = TestApp::new().await;
+    let jira = mock_jira().await;
+    let ds = t.source().await;
+    let cp = t.jira(&jira, json!({})).await;
+    t.rule(&ds, &cp, json!({})).await;
+    let channels = Channels(t.state.clone());
+    // The firing's issue is made but its answer is lost, and the delivery is given up.
+    jira.state.lock().unwrap().lose_create_once = true;
+    scheduler::run_due(&t.state).await.unwrap();
+    outbox::deliver_due(&t.state, &channels).await.unwrap();
+    assert_eq!(jira.issues().len(), 1);
+    sqlx::query("UPDATE alert_deliveries SET done_at = $1").bind(t.now()).execute(&t.state.db).await.unwrap();
+    // A second instance fires; Jira's first search does not find the issue yet.
+    jira.state.lock().unwrap().lagging_searches = 1;
+    t.write("INSERT INTO m VALUES ('b', 2.0)").await;
+    t.next_minute().await;
+    assert_eq!(outbox::deliver_due(&t.state, &channels).await.unwrap(), 1);
+    let issues = jira.issues();
+    assert_eq!(issues.len(), 1, "the second search found the issue: no second one");
     let kept: String =
         sqlx::query_scalar("SELECT issue_key FROM alert_jira_issues").fetch_one(&t.state.db).await.unwrap();
     assert_eq!(kept, "OPS-1");
