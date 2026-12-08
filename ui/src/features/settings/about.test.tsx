@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { CURRENT as CURRENT_VERSION } from "virtual:kalzit-release-notes";
 import { act, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -26,6 +27,7 @@ import {
   STILL_PHASE,
   type Vec3,
 } from "./crystal";
+import { serveReleaseNotes } from "./releaseNotes/test/serveNotes";
 import { buildIndex, search } from "./search";
 import { SECTIONS } from "./sections";
 
@@ -70,9 +72,8 @@ describe("settings, About", () => {
     expect(href("GitHub repository")).toBe("https://github.com/MouseWerk/Kalzit");
     expect(href("Website")).toBe("https://kalzit.dev/");
     expect(href("Documentation")).toBe("https://kalzit.dev/docs/");
-    expect(href("Release notes for this version")).toMatch(
-      /^https:\/\/github\.com\/MouseWerk\/Kalzit\/releases\/tag\/v\d+\.\d+\.\d+/,
-    );
+    // The release notes are on this page now, not a link to GitHub.
+    expect(within(company).queryByRole("link", { name: /^Release notes/ })).toBeNull();
     expect(href("Issues on GitHub")).toBe("https://github.com/MouseWerk/Kalzit/issues");
     expect(href("Security policy")).toBe(
       "https://github.com/MouseWerk/Kalzit/blob/main/SECURITY.md",
@@ -87,6 +88,58 @@ describe("settings, About", () => {
         "Independently developed, without code from other dashboard products.",
       ),
     ).toBeTruthy();
+  });
+
+  it("shows the notes of this version open and the earlier ones closed, offline", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const { user } = await openAdmin("/settings/about", {
+      isServerAdmin: false,
+      permissions: [],
+      setupServer: serveReleaseNotes,
+    });
+    await section();
+    const card = await screen.findByRole("region", { name: "Release notes" });
+    const current = await within(card).findByRole("region", {
+      name: `This version: Kalzit ${CURRENT_VERSION}`,
+    });
+    const headings = await within(current).findAllByRole("heading", { level: 5 });
+    expect(headings.length).toBeGreaterThan(0);
+    for (const heading of headings) {
+      expect(["Improved", "Fixed"]).toContain(heading.textContent);
+    }
+    expect(within(card).queryByText(/Checklist for Windows/)).toBeNull();
+    // The notes are written in English and marked as such.
+    expect(current.querySelector('[lang="en"]')).not.toBeNull();
+    // No link of the notes leads outside Kalzit.
+    for (const link of within(card).queryAllByRole("link")) {
+      expect(link.getAttribute("href") ?? "", link.textContent ?? "").toMatch(/^\/handbook\//);
+    }
+
+    const earlier = within(card).getByRole("region", { name: "Earlier versions" });
+    const older = within(earlier).getByText("Kalzit 0.8.1");
+    const details = older.closest("details");
+    expect(details?.open).toBe(false);
+    await user.click(older);
+    expect(details?.open).toBe(true);
+    expect(await within(details as HTMLElement).findByText("Improved")).toBeTruthy();
+  });
+
+  it("frames the notes in German with du and says they are in English", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    await openAdmin("/settings/about", {
+      isServerAdmin: false,
+      permissions: [],
+      setupServer: serveReleaseNotes,
+    });
+    await section();
+    await screen.findByRole("region", { name: `This version: Kalzit ${CURRENT_VERSION}` });
+    act(() => setLanguage("de"));
+    const card = await screen.findByRole("region", { name: "Release Notes" });
+    expect(
+      await within(card).findByRole("region", { name: `Diese Version: Kalzit ${CURRENT_VERSION}` }),
+    ).toBeTruthy();
+    expect(within(card).getByText("Die Release Notes gibt es nur auf Englisch.")).toBeTruthy();
+    expect(within(card).getByRole("heading", { name: "Frühere Versionen" })).toBeTruthy();
   });
 
   it("shows members the version and build date only", async () => {

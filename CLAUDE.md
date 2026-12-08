@@ -115,7 +115,8 @@ where it is more specific.
 - Release notes: each PR adds a fragment `docs/releases/unreleased/<pr>-<topic>.md` with
   "## Improved", "## Fixed" and "## Checklist for Windows (manual)" as needed; the release PR
   assembles them into `docs/releases/v<version>.md` with those three sections; user-facing lines
-  only.
+  only. Settings > About shows "Improved" and "Fixed" of every release offline from the bundle
+  (owner decision 2026-12-08); the UI build fails without the notes of the running version.
 
 ## Checks
 
@@ -331,7 +332,8 @@ skip or weaken a test.
 - Owner decisions are asked as a selection menu with the recommended option first.
 - Boards in `docs/design/blueprint/` are drawn and approved before UI work on a new screen.
 - Release notes: each PR adds a fragment in `docs/releases/unreleased/`; the release PR assembles
-  `docs/releases/v<version>.md`, bumps `server/Cargo.toml`, `Cargo.lock` and the README version.
+  `docs/releases/v<version>.md`, bumps `server/Cargo.toml`, `Cargo.lock` and the README version
+  in one PR; the About page shows those notes offline, and the UI build fails without them.
   Release gate: release PR merged, one full local run on that commit
   (`tools/local-ci/run.sh --ref origin/main --full`), then the tag.
 - After each milestone release: two independent security reviews, fixes as normal PRs.

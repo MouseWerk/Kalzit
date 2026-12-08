@@ -924,6 +924,70 @@
     font-variant-ligatures: none;
   }
 
+  /* The release notes (src/features/settings/releaseNotes): this version open, the earlier ones
+     closed below, in the card's quiet text style. */
+  .about-notes,
+  .about-notes__current,
+  .about-notes__earlier,
+  .about-notes__body,
+  .about-notes__section {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .about-notes {
+    gap: var(--space-3);
+  }
+
+  .about-notes__body {
+    gap: var(--space-3);
+    overflow-wrap: anywhere;
+  }
+
+  .about-notes__body :where(p, ul, ol, blockquote, pre) {
+    margin: 0;
+  }
+
+  .about-notes__body :where(ul, ol) {
+    display: grid;
+    gap: var(--space-1);
+    padding-inline-start: var(--space-5);
+  }
+
+  .about-notes__body pre {
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+  }
+
+  .about-notes__heading,
+  .about-notes__subheading {
+    margin: 0;
+    font-size: var(--font-size-md);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .about-notes__list {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .about-notes__version[open] > .about-notes__body,
+  .about-notes__version[open] > .about-text {
+    margin-top: var(--space-2);
+  }
+
+  .about-notes__failed {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    align-items: center;
+  }
+
   .about-licenses__bar {
     display: flex;
     flex-wrap: wrap;

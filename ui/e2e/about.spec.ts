@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { seriousViolations } from "./support/axe";
 import { t } from "./support/i18n";
@@ -57,6 +58,50 @@ test("shows the build, the company, the license and the shipped packages", async
   await expect(
     page.getByRole("link", { name: new RegExp(`^${t("settings.about.notices")}`) }),
   ).toHaveAttribute("href", "/THIRD-PARTY-NOTICES.txt");
+});
+
+/** The version of this build, as server/Cargo.toml has it. */
+const VERSION =
+  /^version = "([^"]+)"$/m.exec(
+    readFileSync(new URL("../../server/Cargo.toml", import.meta.url), "utf8"),
+  )?.[1] ?? "";
+
+test("shows this version's release notes from the bundle, and the earlier ones closed", async ({
+  page,
+}) => {
+  // Nothing of the notes comes from outside Kalzit.
+  const outside: string[] = [];
+  page.on("request", (request) => {
+    const { protocol, hostname } = new URL(request.url());
+    if (/^https?:$/.test(protocol) && !["127.0.0.1", "localhost", "[::1]"].includes(hostname)) {
+      outside.push(request.url());
+    }
+  });
+  await signInOwner(page, "en");
+  await page.goto("/settings/about");
+  const card = page.getByRole("region", { name: t("settings.about.releaseNotes") });
+  const current = card.getByRole("region", {
+    name: t("handbook.releaseNotes.current", { version: VERSION }),
+  });
+  await expect(current).toBeVisible();
+  // This version's notes, with their user-facing sections only.
+  await expect(current.getByRole("heading", { level: 5 }).first()).toBeVisible();
+  for (const heading of await current.getByRole("heading", { level: 5 }).allTextContents()) {
+    expect([t("handbook.releaseNotes.improved"), t("handbook.releaseNotes.fixed")]).toContain(
+      heading,
+    );
+  }
+  await expect(current.locator("li").first()).toBeVisible();
+  await expect(card.getByText(/Checklist for Windows/)).toHaveCount(0);
+
+  // An earlier version is closed until it is opened.
+  const earlier = card.getByRole("region", { name: t("handbook.releaseNotes.earlier") });
+  const older = earlier.locator("details").first();
+  await expect(older).not.toHaveAttribute("open", "");
+  await older.locator("summary").click();
+  await expect(older.getByRole("heading", { level: 5 }).first()).toBeVisible();
+  expect(await seriousViolations(page)).toEqual([]);
+  expect(outside).toEqual([]);
 });
 
 async function openCrystal(page: Page) {
