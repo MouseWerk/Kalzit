@@ -167,9 +167,12 @@ test.describe("a panel's context menu", () => {
       await signInOwner(page, "en");
       await page.goto(`/dashboards/${dashboardId}`);
       const panel = page.getByRole("article", { name: PANEL, exact: true });
-      await expect(panel).toBeVisible();
-      const box = await panel.boundingBox();
-      const at = { x: (box?.x ?? 0) + 120, y: (box?.y ?? 0) + 160 };
+      // On the panel's title: the chart's first drawing gives way to the real one once that has
+      // loaded, and a press on what goes away opens nothing.
+      const head = panel.getByRole("heading", { name: PANEL });
+      await expect(head).toBeVisible();
+      const box = await head.boundingBox();
+      const at = { x: (box?.x ?? 0) + 10, y: (box?.y ?? 0) + (box?.height ?? 0) / 2 };
       // Lifted early: nothing.
       await longPress(page, at.x, at.y, 200);
       await expect(contextMenu(page, PANEL)).toHaveCount(0);
