@@ -131,7 +131,8 @@ describe("server users", () => {
     await screen.findByRole("list", { name: "Sessions" });
     await user.click(screen.getByRole("button", { name: "Sign out everywhere" }));
     const dialog = screen.getByRole("alertdialog", { name: "Sign out everywhere" });
-    expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
+    // Cancel next to the danger button (board Access084, frame 9); focus starts on it.
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
     await user.click(within(dialog).getByRole("button", { name: "Sign out everywhere" }));
     expect(await screen.findByText("Sessions ended: 1")).toBeTruthy();
     expect(admin.endedSessions.has("u2")).toBe(true);

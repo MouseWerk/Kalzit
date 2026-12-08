@@ -76,7 +76,10 @@ describe("invitations", () => {
     const link = within(created).getByLabelText("Link for nora@example.com") as HTMLInputElement;
     expect(link.value).toMatch(/^https:\/\/kalzit\.example\.com\/invite#/);
     expect(within(created).getByText(/No mail server is set up\./)).toBeTruthy();
-    await user.click(within(created).getByRole("button", { name: "Done" }));
+    // Information only: one Close, the X in the title line, and no button at the bottom.
+    expect(within(created).getAllByRole("button", { name: "Close" })).toHaveLength(1);
+    expect(within(created).queryByRole("button", { name: "Done" })).toBeNull();
+    await user.click(within(created).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     const list = await screen.findByRole("table", { name: "Open invitations" });
     expect(within(list).getByText("Link to pass on")).toBeTruthy();
