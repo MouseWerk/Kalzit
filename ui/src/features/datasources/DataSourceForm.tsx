@@ -41,6 +41,7 @@ import {
   toConnectionString,
 } from "./connectionString";
 import { KindMark, kindSummary } from "./kindMarks";
+import { NetworkProfileField } from "./NetworkProfileField";
 import { errorReason, reasonText } from "./reasons";
 import {
   CHIP_TEXT_KEYS,
@@ -1093,6 +1094,7 @@ export function SettingsForm({
                 <Fragment key={spec.name}>
                   <SettingField
                     spec={spec}
+                    kindName={kind.kind}
                     value={values[spec.name] ?? ""}
                     error={fieldError(spec.name)}
                     onChange={(value) => change(spec.name, value)}
@@ -1415,12 +1417,14 @@ function ConnectionStringPreview({
 
 function SettingField({
   spec,
+  kindName,
   value,
   error,
   onChange,
   disabled = false,
 }: {
   spec: SettingSpec;
+  kindName: string;
   value: string | boolean;
   error: string | undefined;
   onChange: (value: string | boolean) => void;
@@ -1429,6 +1433,17 @@ function SettingField({
   const { t, language } = useI18n();
   const id = useId();
   const errorId = `${id}-error`;
+  if (spec.name === "networkProfile") {
+    return (
+      <NetworkProfileField
+        kind={kindName}
+        value={String(value)}
+        error={error}
+        disabled={disabled}
+        onChange={onChange}
+      />
+    );
+  }
   const label = settingLabel(t, spec, language);
   const help = settingHelp(t, spec, language);
   const errorText =

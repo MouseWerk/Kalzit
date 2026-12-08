@@ -257,6 +257,8 @@ export interface JiraProbe {
   contactPointId?: string;
   /** "Don't verify certificate" as the form has it; the stored token needs the same. */
   tlsSkipVerify?: boolean;
+  /** The network profile the form has; left out, the contact point follows Alerting. */
+  networkProfile?: string;
 }
 
 export interface ContactPoint {
@@ -274,6 +276,8 @@ export interface ContactPoint {
   insecure?: boolean;
   /** The receiver's certificate is not checked ("Don't verify certificate"). */
   tlsSkipVerify?: boolean;
+  /** The network profile it goes out through; left out, it follows Alerting (board Network086). */
+  networkProfile?: string;
   previousSecretUntil?: number | null;
   /** Jira: its settings, with `alerts:contacts` only. */
   jira?: JiraContactSettings;
@@ -293,6 +297,8 @@ export interface ContactPointInput {
   url?: string;
   /** Webhook, Slack and Teams: accept any certificate of the receiver. */
   tlsSkipVerify?: boolean;
+  /** Not for mail: the network profile; empty follows Alerting. */
+  networkProfile?: string;
   jira?: JiraContactSettings;
   /** Jira: the token, write-only; left out it keeps the stored one. */
   token?: string;
@@ -642,6 +648,9 @@ function parseContactPoint(value: unknown): ContactPoint | null {
   if (typeof value.url === "string") point.url = value.url;
   if (typeof value.insecure === "boolean") point.insecure = value.insecure;
   if (value.tlsSkipVerify === true) point.tlsSkipVerify = true;
+  if (typeof value.networkProfile === "string" && value.networkProfile !== "") {
+    point.networkProfile = value.networkProfile;
+  }
   if (value.previousSecretUntil !== undefined) {
     point.previousSecretUntil = num(value.previousSecretUntil);
   }

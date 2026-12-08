@@ -608,7 +608,7 @@ async fn create(
     let secrets: SecretPatch = body.secrets.into_iter().filter(|(_, v)| v.is_some()).collect();
     kind.validate_secrets(&secrets).map_err(field_error)?;
     precheck_targets(&state, &kind, &settings).await?;
-    datasources::check_on_save(&state, &kind, None, &settings, &secrets).await?;
+    datasources::check_on_save(&state, &ctx.org_id, &kind, None, &settings, &secrets).await?;
     if name_taken(&state, &ctx.org_id, &name, "").await? {
         return Err(name_conflict());
     }
@@ -693,7 +693,7 @@ async fn create_sample(
     let settings = kind.validate_settings(&json!({ "path": path.to_string_lossy() })).map_err(field_error)?;
     let secrets = SecretPatch::default();
     precheck_targets(&state, &kind, &settings).await?;
-    datasources::check_on_save(&state, &kind, None, &settings, &secrets).await?;
+    datasources::check_on_save(&state, &ctx.org_id, &kind, None, &settings, &secrets).await?;
 
     let now = state.clock.now_ms();
     let mut tx = crate::db::begin(&state.db).await?;
@@ -902,7 +902,7 @@ async fn update(
         return Ok(Json(view(&state, &ctx, ds).await?));
     }
     if changed.iter().any(|c| c.starts_with("settings.") || c.starts_with("secrets.")) {
-        datasources::check_on_save(&state, &kind, Some(&ds.id), &settings, &body.secrets).await?;
+        datasources::check_on_save(&state, &ctx.org_id, &kind, Some(&ds.id), &settings, &body.secrets).await?;
     }
     // Strictly increasing, so the connection cache sees the change even within one millisecond.
     let now = state.clock.now_ms().max(ds.updated_at + 1);
@@ -1116,6 +1116,7 @@ async fn test_unsaved(
     );
     let report = datasources::check_unsaved(
         &state,
+        &ctx.org_id,
         &ctx.user.id,
         &kind,
         stored.as_ref().map(|d| d.id.as_str()),

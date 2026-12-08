@@ -33,7 +33,8 @@ describe("settings shell", () => {
     for (const name of [
       "Appearance and brand",
       "General",
-      "Network, HTTPS and proxy",
+      "Network and HTTPS",
+      "Outbound connections",
       "Sessions and security",
       "Sign-in",
       "Email",

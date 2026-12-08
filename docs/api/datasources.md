@@ -2974,6 +2974,7 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `settings.proxy_password_invalid` | `maxChars` | the outbound proxy password is longer than `maxChars` characters or has control characters |
 | `settings.proxy_url_missing` | | a proxy password was sent while `network.proxy_url` is empty; the password belongs to the address |
 | `settings.out_of_range` | `min`, `max` (when bounded) | `queryTimeoutSecs` 1 to 3600, `maxRows` at least 1, `cacheTtlSecs` 1 to 86,400 |
+| `settings.network_profile_unsupported` | | `networkProfile` on a kind that connects with its own driver (PostgreSQL, MySQL, SQL Server, Oracle, MongoDB, Neo4j, Gremlin, SQLite, files); those always go out directly ([network.md](network.md)) |
 | `settings.host_credentials` | | the host contains credentials |
 | `settings.host_invalid` | | the host is not a host name or IP address |
 | `settings.port_invalid` | | the port is outside 1 to 65535 |
@@ -3018,7 +3019,7 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `target.sqlite_path_refused` | | the SQLite file is outside the allowed directories, in Kalzit's data folder (except its `samples` directory), Kalzit's own database or one of its own files (configuration, TLS certificate and key, `$CREDENTIALS_DIRECTORY`), a hard link, missing, or a network path (one reason for all, so it does not tell whether a file exists) |
 | `target.sqlite_path_relative` | | the SQLite path is not absolute |
 | `target.url_credentials` | | an HTTP request or redirect URL contains a user name or password |
-| `target.tls_skip_https_proxy` | | a request with the certificate check off would go through an `https://` outbound proxy, whose certificate and sign-in the switch would leave unverified too |
+| `target.tls_skip_https_proxy` | | a request with the certificate check off would have the client's own TLS reach an `https://` proxy (a profile whose proxy resolves names), whose certificate and sign-in the switch would leave unverified too; tunnels to checked addresses are not affected |
 | `target.file_path_refused` | | the CSV or JSON file is outside `datasources.file_dirs`, in Kalzit's data folder, Kalzit's own database or one of its own files (configuration, TLS certificate and key, `$CREDENTIALS_DIRECTORY`), a hard link, missing, or a network path (one reason for all) |
 | `target.file_path_relative` | | the file path is not absolute |
 | `target.metadata_address` | `address` or `host` | a link-local or cloud metadata address (also when a name resolves to one) |

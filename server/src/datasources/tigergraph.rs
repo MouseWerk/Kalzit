@@ -373,13 +373,14 @@ async fn client(conn: &Connection) -> Result<Arc<Client>, SourceError> {
             Some(u) => with_slash(parse_url(u).map_err(SourceError::Failed)?),
             None => gsql.join("restpp/").map_err(|e| SourceError::failed("internal", e.to_string()))?,
         };
-        let http = crate::http::client(HttpOptions {
-            timeout: CLIENT_TIMEOUT,
-            extra_root_pem: s.ca_cert.clone(),
-            skip_tls_verify: s.tls_skip_verify.unwrap_or(false),
-            policy: Arc::new(conn.policy().clone()),
-        })
-        .map_err(|e| SourceError::Failed(e.detail()))?;
+        let http = conn
+            .http(HttpOptions {
+                timeout: CLIENT_TIMEOUT,
+                extra_root_pem: s.ca_cert.clone(),
+                skip_tls_verify: s.tls_skip_verify.unwrap_or(false),
+                policy: Arc::new(conn.policy().clone()),
+            })
+            .map_err(|e| SourceError::Failed(e.detail()))?;
         let mut scrubber = Scrubber::new(conn);
         let basic = Auth::Basic { user: &s.user, password: conn.secret("password").unwrap_or("") }
             .header("tigergraph.credentials_invalid", &mut scrubber)?;

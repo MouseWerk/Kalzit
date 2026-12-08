@@ -625,6 +625,8 @@ pub struct Connection {
     /// Where the close of its SQLite pool runs when it is dropped (`DataSources::close` waits for
     /// it); `None` for a connection `DataSources` did not build.
     closes: Option<Arc<PoolCloses>>,
+    /// The proxy of the source's network profile; `None`: directly.
+    proxy: Option<Arc<crate::outbound::OutboundProxy>>,
 }
 
 /// A connection nobody holds anymore closes its SQLite file, also one that was never cached or
@@ -691,7 +693,24 @@ impl Connection {
             pushdown: PushdownMemo::default(),
             graph_schema: tokio::sync::Mutex::new(None),
             closes: None,
+            proxy: None,
         }
+    }
+
+    /// This connection going out through `proxy` (the source's network profile).
+    pub fn with_proxy(mut self, proxy: Option<Arc<crate::outbound::OutboundProxy>>) -> Self {
+        self.proxy = proxy;
+        self
+    }
+
+    /// The proxy of the source's network profile; `None`: directly.
+    pub fn proxy(&self) -> Option<&Arc<crate::outbound::OutboundProxy>> {
+        self.proxy.as_ref()
+    }
+
+    /// An HTTP client for this source: its target rules, and its network profile.
+    pub fn http(&self, opts: crate::http::HttpOptions) -> Result<crate::http::HttpClient, crate::http::HttpError> {
+        crate::http::client_proxied(opts, None, self.proxy.clone())
     }
 
     /// The graph schema kept with this connection for `graph_schema::TTL`, read with `read` when
@@ -953,12 +972,70 @@ impl SettingField {
 /// Fields every kind has: limits for this source within the server-wide maxima, and the query
 /// cache (`cacheEnabled` defaults per kind, `cache::enabled_by_default`; the kind list shows it).
 pub const COMMON_SETTINGS: &[SettingField] = &[
+    SettingField::new(NETWORK_PROFILE, "datasources.settings.networkProfile", SettingType::String),
     SettingField::new("queryTimeoutSecs", "datasources.settings.queryTimeoutSecs", SettingType::Number),
     SettingField::new("maxRows", "datasources.settings.maxRows", SettingType::Number),
     SettingField::new("cacheEnabled", "datasources.settings.cacheEnabled", SettingType::Bool),
     SettingField::new("cacheTtlSecs", "datasources.settings.cacheTtlSecs", SettingType::Number)
         .default(DefaultValue::Number(cache::DEFAULT_TTL_SECS)),
 ];
+
+/// The setting that names a source's network profile (`network`): the way its connections leave
+/// the server. Empty or missing: directly.
+pub const NETWORK_PROFILE: &str = "networkProfile";
+
+/// The kinds whose connections can go through a network profile: those that speak HTTP through
+/// Kalzit's client, and those whose socket Kalzit opens itself (`socket`). Kinds with a driver
+/// that connects by itself (PostgreSQL, MySQL, SQL Server, Oracle, MongoDB, Neo4j, Gremlin) go
+/// out directly; their form shows why (board Network086, D8).
+pub const NETWORK_PROFILE_KINDS: &[&str] = &[
+    "arangodb",
+    "bigquery",
+    "clickhouse",
+    "clickhouse_native",
+    "couchbase",
+    "databricks",
+    "elasticsearch",
+    "graphite",
+    "http_json",
+    "influxdb",
+    "jaeger",
+    "jira",
+    "loki",
+    "prometheus",
+    "redis",
+    "snowflake",
+    "tempo",
+    "tigergraph",
+    "zabbix",
+];
+
+/// Whether sources of `kind` can go through a network profile.
+pub fn supports_network_profile(kind: &str) -> bool {
+    NETWORK_PROFILE_KINDS.contains(&kind)
+}
+
+/// The profile a source's settings name, if any.
+pub fn network_profile_of(settings: &Value) -> Option<&str> {
+    settings.get(NETWORK_PROFILE).and_then(Value::as_str).filter(|p| !p.is_empty())
+}
+
+/// The proxy of the profile `settings` name, for a source of `kind` in `org_id`; `None`: directly.
+/// A profile that is unknown, not released for the organization or cannot be used is an error,
+/// never a direct connection instead.
+pub async fn source_proxy(
+    state: &AppState,
+    org_id: &str,
+    kind: &str,
+    settings: &Value,
+) -> Result<Option<Arc<crate::outbound::OutboundProxy>>, SourceError> {
+    let Some(profile) = network_profile_of(settings).filter(|_| supports_network_profile(kind)) else {
+        return Ok(None);
+    };
+    crate::network::proxy_for_item(state, org_id, Some(profile), None)
+        .await
+        .map_err(|e| SourceError::failed("network.profile_unavailable", e.message.clone()).with("profile", profile))
+}
 
 /// Longest secret accepted (a client key in PEM fits easily).
 const MAX_SECRET_BYTES: usize = 64 * 1024;
@@ -1089,6 +1166,13 @@ impl Kind {
             )
             .with("min", 1)
             .with("max", cache::MAX_TTL_SECS));
+        }
+        if network_profile_of(&Value::Object(clean.clone())).is_some() && !supports_network_profile(self.kind()) {
+            return Err(FieldError::new(
+                NETWORK_PROFILE,
+                "settings.network_profile_unsupported",
+                format!("{} connects with its own driver and always goes out directly", self.name),
+            ));
         }
         if clean.get("maxRows").and_then(Value::as_u64) == Some(0) {
             return Err(
@@ -1311,6 +1395,9 @@ pub struct QuerySlots {
 struct Cached {
     updated_at: i64,
     policy: Arc<TargetPolicy>,
+    /// What the proxy of the source's profile was when it was built (`OutboundProxy::fingerprint`),
+    /// so an edited profile builds a new connection.
+    proxy: String,
     built: Instant,
     conn: Arc<OnceCell<Arc<Connection>>>,
 }
@@ -1645,12 +1732,15 @@ impl DataSources {
     /// so the next caller tries again.
     pub async fn connection(&self, state: &AppState, ds: &Datasource) -> Result<Arc<Connection>, SourceError> {
         let policy = self.policy(state).await.map_err(|e| SourceError::failed("internal", e.message))?;
+        let proxy = source_proxy(state, &ds.org_id, &ds.kind, &ds.settings).await?;
+        let fingerprint = proxy.as_ref().map(|p| p.fingerprint()).unwrap_or_default();
         let cell = {
             let mut cache = self.connections.lock_or_recover();
             match cache.get(&ds.id) {
                 Some(c)
                     if c.updated_at == ds.updated_at
                         && *c.policy == *policy
+                        && c.proxy == fingerprint
                         && c.built.elapsed() < CONNECTION_REFRESH =>
                 {
                     c.conn.clone()
@@ -1660,6 +1750,7 @@ impl DataSources {
                     let entry = Cached {
                         updated_at: ds.updated_at,
                         policy: policy.clone(),
+                        proxy: fingerprint,
                         built: Instant::now(),
                         conn: cell.clone(),
                     };
@@ -1672,7 +1763,7 @@ impl DataSources {
             .get_or_try_init(|| async {
                 #[cfg(test)]
                 self.connection_builds.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                self.fresh_connection(state, ds, policy).await
+                self.fresh_connection(state, ds, policy, proxy).await
             })
             .await
             .cloned()?;
@@ -1698,10 +1789,12 @@ impl DataSources {
         state: &AppState,
         ds: &Datasource,
         policy: Arc<TargetPolicy>,
+        proxy: Option<Arc<crate::outbound::OutboundProxy>>,
     ) -> Result<Arc<Connection>, SourceError> {
         let secrets =
             crate::secrets::load_all(&state.db, &self.keyring, &ds.id).await.map_err(|e| secrets_error(&ds.id, e))?;
-        let conn = Connection::new(ds.id.clone(), plugin_settings(&ds.settings), secrets, policy, self.own.clone());
+        let conn = Connection::new(ds.id.clone(), plugin_settings(&ds.settings), secrets, policy, self.own.clone())
+            .with_proxy(proxy);
         Ok(Arc::new(conn.closed_in(self.closes.clone())))
     }
 
@@ -2777,11 +2870,15 @@ pub fn precheck_targets(
 /// `datasource_target_blocked`, any other refusal `validation`, both naming the field.
 pub async fn check_on_save(
     state: &AppState,
+    org_id: &str,
     kind: &Kind,
     datasource_id: Option<&str>,
     settings: &Value,
     patch: &crate::secrets::SecretPatch,
 ) -> ApiResult<()> {
+    if let Some(profile) = network_profile_of(settings) {
+        crate::network::check_item_profile(state, org_id, profile, NETWORK_PROFILE).await?;
+    }
     if !kind.plugin.checks_on_save() {
         return Ok(());
     }
@@ -2799,7 +2896,11 @@ pub async fn check_on_save(
     }
     let policy = registry.policy(state).await?;
     let id = datasource_id.unwrap_or("new");
-    let conn = Connection::new(id, plugin_settings(settings), secrets, policy, registry.own.clone());
+    let proxy = source_proxy(state, org_id, kind.kind(), settings).await.map_err(|e| {
+        ApiError::new(StatusCode::BAD_GATEWAY, "network_profile_unavailable", e.detail().message)
+            .with_field(NETWORK_PROFILE)
+    })?;
+    let conn = Connection::new(id, plugin_settings(settings), secrets, policy, registry.own.clone()).with_proxy(proxy);
     let check = tokio::time::timeout(MAX_HEALTH_TIMEOUT, kind.plugin.check_on_save(&conn)).await;
     match check {
         Ok(Err((field, e))) => {
@@ -2968,6 +3069,7 @@ async fn run_health(state: &AppState, user_id: &str, ds: &Datasource) -> ApiResu
 /// (private networks, Kalzit's own database, file folders) are the ones saving applies.
 pub async fn check_unsaved(
     state: &AppState,
+    org_id: &str,
     user_id: &str,
     kind: &Kind,
     datasource_id: Option<&str>,
@@ -3012,14 +3114,24 @@ pub async fn check_unsaved(
             None => secrets.remove(field),
         };
     }
-    let conn = Arc::new(Connection::new(
-        // Never the stored id (nothing cached under it may be touched) and never a shared one.
-        format!("unsaved-{}", uuid::Uuid::now_v7()),
-        plugin_settings(settings),
-        secrets,
-        policy,
-        registry.own.clone(),
-    ));
+    if let Some(profile) = network_profile_of(settings) {
+        crate::network::check_item_profile(state, org_id, profile, NETWORK_PROFILE).await?;
+    }
+    let proxy = match source_proxy(state, org_id, kind.kind(), settings).await {
+        Ok(proxy) => proxy,
+        Err(e) => return Ok(report(false, e.detail(), Some(e.code()))),
+    };
+    let conn = Arc::new(
+        Connection::new(
+            // Never the stored id (nothing cached under it may be touched) and never a shared one.
+            format!("unsaved-{}", uuid::Uuid::now_v7()),
+            plugin_settings(settings),
+            secrets,
+            policy,
+            registry.own.clone(),
+        )
+        .with_proxy(proxy),
+    );
     let run = async {
         let _slots = registry.slots(state, user_id).await?;
         if kind.plugin.checks_on_save()

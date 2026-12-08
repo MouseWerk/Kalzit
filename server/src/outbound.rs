@@ -1,12 +1,17 @@
-//! The outbound proxy (docs/guide/administration.md, "Outbound proxy"): the HTTP or HTTPS proxy
-//! that Kalzit's own requests to the internet go through, the plugin catalog and its packages,
-//! update checks and downloads, ACME and the AI providers. Data sources keep their own
-//! connections and never use it.
+//! The proxy of a network profile in force (`network`, docs/guide/administration.md, "Outbound
+//! connections"): an HTTP, HTTPS or SOCKS5 proxy with its exceptions, sign-in, extra root
+//! certificates, pin and connect timeout. Which profile a request takes is `network`'s matter
+//! (a Kalzit service, a data source, a contact point); this module checks proxy addresses and
+//! hands the proxy to the HTTP client.
 //!
-//! The settings `network.proxy_url`, `network.no_proxy` and `network.proxy_username` live in the
-//! settings registry (undo, locked by `KALZIT_SETTING_*`); the password is a secret of its own in
-//! `server_secrets`. The proxy never widens what Kalzit may reach: the HTTP client still resolves
-//! and checks every target itself before the request goes to the proxy (`http::client_proxied`).
+//! The proxy never widens what Kalzit may reach: the HTTP client still resolves and checks every
+//! target itself before the request goes to the proxy (`http::client_proxied`), and tunnels go to
+//! the checked address through the loopback bridge (`network::bridge`), unless the profile lets
+//! the proxy resolve names.
+//!
+//! The settings `network.proxy_url`, `network.no_proxy` and `network.proxy_username` of earlier
+//! versions, with the password stored for them, are read into the profile "Standard"
+//! (`network::ensure_defaults`); set through `KALZIT_SETTING_NETWORK_PROXY_*` they lock it.
 
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -15,7 +20,6 @@ use ipnet::IpNet;
 use reqwest::Url;
 use zeroize::Zeroizing;
 
-use crate::app::AppState;
 use crate::datasources::targets::{is_always_blocked, is_host_name, parse_ip_literal};
 use crate::error::{ApiError, ApiResult};
 use crate::secrets::{Blob, Keyring};
@@ -63,7 +67,7 @@ fn parse_bypass(raw: &str) -> Option<Bypass> {
     is_host_name(t).then(|| Bypass::Host(normalize(t)))
 }
 
-/// Checks a `network.proxy_url` value: empty, or `http://` or `https://` with a host, an
+/// Checks a proxy address: empty, or `http://`, `https://` or `socks5://` with a host, an
 /// optional port and nothing else (no user name, password, path, query or fragment; the
 /// credentials have their own fields). An address literal must not be a metadata address.
 pub fn check_url(text: &str) -> Result<(), String> {
@@ -71,11 +75,14 @@ pub fn check_url(text: &str) -> Result<(), String> {
         return Ok(());
     }
     if text.len() > 2048 || text.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err("an http:// or https:// address without spaces".into());
+        return Err("an http://, https:// or socks5:// address without spaces".into());
     }
     let url = Url::parse(text).map_err(|e| format!("not an address: {e}"))?;
-    if !matches!(url.scheme(), "http" | "https") {
-        return Err("the address starts with http:// or https://".into());
+    if !matches!(url.scheme(), "http" | "https" | "socks5") {
+        return Err("the address starts with http://, https:// or socks5://".into());
+    }
+    if url.scheme() == "socks5" && url.port().is_none() {
+        return Err("a socks5:// address names its port (usually 1080)".into());
     }
     let Some(host) = url.host_str().filter(|h| !h.is_empty()) else {
         return Err("the address has no host".into());
@@ -264,7 +271,7 @@ type OwnCheckCache = std::collections::HashMap<String, (std::time::Instant, Resu
 static OWN_CHECKS: std::sync::Mutex<Option<OwnCheckCache>> = std::sync::Mutex::new(None);
 
 /// `check_not_own_resolved`, answered from a result at most `OWN_CHECK_TTL` old.
-async fn check_not_own_cached(text: &str, own: &OwnAddresses) -> Result<(), String> {
+pub(crate) async fn check_not_own_cached(text: &str, own: &OwnAddresses) -> Result<(), String> {
     let key = format!("{text} {own:?}");
     let now = std::time::Instant::now();
     let fresh = |seen: &OwnCheckCache| {
@@ -292,14 +299,59 @@ pub fn check_bypass(text: &str) -> Result<(), String> {
         .ok_or_else(|| format!("{text} is not a host name, .domain, *.domain, address, network (10.0.0.0/8) or *"))
 }
 
-/// The proxy in force.
-#[derive(Clone)]
+/// The proxy of a profile in force.
 pub struct OutboundProxy {
     url: Url,
     bypass: Vec<Bypass>,
     username: Option<String>,
     password: Option<Zeroizing<String>>,
+    /// The profile it belongs to, for logs and errors.
+    profile: String,
+    /// The proxy resolves target names (networks without their own DNS); otherwise tunnels go
+    /// to addresses Kalzit checked.
+    resolve_by_proxy: bool,
+    /// Extra root certificates of the profile: for an `https://` proxy and for every target
+    /// reached through it (a proxy that inspects TLS signs with its own CA).
+    ca_pem: Option<String>,
+    /// The proxy's own certificate, when the profile pins it.
+    pin_sha256: Option<[u8; 32]>,
+    connect_timeout: std::time::Duration,
+    bridge: std::sync::OnceLock<Result<Arc<crate::network::bridge::Bridge>, String>>,
 }
+
+impl Clone for OutboundProxy {
+    fn clone(&self) -> Self {
+        Self {
+            url: self.url.clone(),
+            bypass: self.bypass.clone(),
+            username: self.username.clone(),
+            password: self.password.clone(),
+            profile: self.profile.clone(),
+            resolve_by_proxy: self.resolve_by_proxy,
+            ca_pem: self.ca_pem.clone(),
+            pin_sha256: self.pin_sha256,
+            connect_timeout: self.connect_timeout,
+            bridge: std::sync::OnceLock::new(),
+        }
+    }
+}
+
+/// What a profile adds to a proxy address (`OutboundProxy::with_profile`).
+#[derive(Clone, Debug, Default)]
+pub struct ProfileExtras {
+    pub profile: String,
+    pub resolve_by_proxy: bool,
+    pub ca_pem: Option<String>,
+    pub pin_sha256: Option<[u8; 32]>,
+    pub connect_timeout: Option<std::time::Duration>,
+}
+
+/// The connect timeout of a profile that sets none.
+pub const DEFAULT_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// A closed loopback port: where requests go when a bridge cannot start, so they fail rather than
+/// leave by another way.
+const NOWHERE: &str = "socks5://127.0.0.1:9";
 
 impl std::fmt::Debug for OutboundProxy {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -308,7 +360,9 @@ impl std::fmt::Debug for OutboundProxy {
             .field("bypass", &self.bypass)
             .field("username", &self.username)
             .field("password", &self.password.as_ref().map(|_| "<set>"))
-            .finish()
+            .field("profile", &self.profile)
+            .field("resolve_by_proxy", &self.resolve_by_proxy)
+            .finish_non_exhaustive()
     }
 }
 
@@ -328,7 +382,114 @@ impl OutboundProxy {
         let url = Url::parse(url).map_err(|e| e.to_string())?;
         let bypass = no_proxy.iter().filter_map(|e| parse_bypass(e)).collect();
         let username = username.filter(|u| !u.is_empty());
-        Ok(Some(Self { url, bypass, username, password }))
+        Ok(Some(Self {
+            url,
+            bypass,
+            username,
+            password,
+            profile: String::new(),
+            resolve_by_proxy: false,
+            ca_pem: None,
+            pin_sha256: None,
+            connect_timeout: DEFAULT_CONNECT_TIMEOUT,
+            bridge: std::sync::OnceLock::new(),
+        }))
+    }
+
+    /// This proxy with the rest of its profile.
+    pub fn with_profile(mut self, extras: ProfileExtras) -> Self {
+        self.profile = extras.profile;
+        self.resolve_by_proxy = extras.resolve_by_proxy;
+        self.ca_pem = extras.ca_pem.filter(|p| !p.trim().is_empty());
+        self.pin_sha256 = extras.pin_sha256;
+        self.connect_timeout = extras.connect_timeout.unwrap_or(DEFAULT_CONNECT_TIMEOUT);
+        self
+    }
+
+    /// The profile's id.
+    pub fn profile(&self) -> &str {
+        &self.profile
+    }
+
+    /// Whether the proxy resolves target names.
+    pub fn resolves_names(&self) -> bool {
+        self.resolve_by_proxy
+    }
+
+    /// The profile's extra root certificates.
+    pub fn ca_pem(&self) -> Option<&str> {
+        self.ca_pem.as_deref()
+    }
+
+    pub fn connect_timeout(&self) -> std::time::Duration {
+        self.connect_timeout
+    }
+
+    /// The proxy side for tunnels Kalzit opens itself (`network::tunnel`).
+    pub fn upstream(&self) -> crate::network::tunnel::Upstream {
+        crate::network::tunnel::Upstream {
+            url: self.url.clone(),
+            username: self.username.clone(),
+            password: self.password.clone(),
+            ca_pem: self.ca_pem.clone(),
+            pin_sha256: self.pin_sha256,
+            connect_timeout: self.connect_timeout,
+        }
+    }
+
+    /// Whether a request to `url` goes through the loopback bridge (a tunnel Kalzit opens to the
+    /// checked address) rather than reqwest's own proxy support: every request through a SOCKS5
+    /// proxy, and through an HTTP or HTTPS proxy every https request (with a pinned proxy every
+    /// request). A profile whose proxy resolves names leaves http(s) proxies to reqwest, which
+    /// sends `CONNECT` by name.
+    pub fn uses_bridge(&self, url: &Url) -> bool {
+        if self.bypasses(url) {
+            return false;
+        }
+        if self.url.scheme() == "socks5" {
+            return true;
+        }
+        !self.resolve_by_proxy && (url.scheme() == "https" || self.pin_sha256.is_some())
+    }
+
+    /// Whether reqwest opens the TLS connection to this `https://` proxy itself for `url`; then a
+    /// client's "don't verify certificate" would reach the proxy too.
+    pub fn reqwest_tls_reaches_proxy(&self, url: &Url) -> bool {
+        self.url.scheme() == "https" && !self.bypasses(url) && !self.uses_bridge(url)
+    }
+
+    /// The bridge identity: two proxies with the same key share one bridge.
+    fn bridge_key(&self) -> String {
+        let hash = |text: Option<&str>| {
+            text.map(|t| crate::network::tunnel::hex_lower(&crate::network::tunnel::sha256(t.as_bytes())))
+                .unwrap_or_default()
+        };
+        format!(
+            "{} {} {} {} {} {} {}",
+            self.url,
+            self.username.as_deref().unwrap_or_default(),
+            hash(self.password.as_ref().map(|p| p.as_str())),
+            hash(self.ca_pem.as_deref()),
+            self.pin_sha256.map(|p| crate::network::tunnel::hex_lower(&p)).unwrap_or_default(),
+            self.connect_timeout.as_millis(),
+            self.resolve_by_proxy
+        )
+    }
+
+    /// What identifies this proxy and everything that changes how it is reached, for caches that
+    /// must build anew when a profile changes (the data source connections).
+    pub fn fingerprint(&self) -> String {
+        format!("{} {} {:?}", self.profile, self.bridge_key(), self.bypass)
+    }
+
+    /// The running bridge of this proxy.
+    pub fn bridge(&self) -> Result<Arc<crate::network::bridge::Bridge>, String> {
+        self.bridge
+            .get_or_init(|| {
+                crate::network::bridge::Bridge::for_upstream(&self.bridge_key(), self.upstream(), self.resolve_by_proxy)
+                    .map_err(|e| format!("starting the proxy bridge: {e}"))
+            })
+            .clone()
     }
 
     pub fn url(&self) -> &Url {
@@ -357,59 +518,43 @@ impl OutboundProxy {
         })
     }
 
-    /// The proxy as reqwest takes it: every request through it, except those `bypasses` names.
-    /// The sign-in goes only with a user name and a password stored for this proxy; without the
-    /// password (none, or one set for another address) no sign-in is sent at all.
+    /// The proxy as reqwest takes it: every request through it, except those `bypasses` names;
+    /// tunnels to checked addresses through the bridge (`uses_bridge`). The sign-in goes only
+    /// with a user name and a password stored for this proxy; without the password (none, or one
+    /// set for another address) no sign-in is sent at all. A bridge that cannot start refuses the
+    /// requests that need it.
     pub fn reqwest_proxy(self: &Arc<Self>) -> reqwest::Proxy {
         let this = self.clone();
         let target = self.url.clone();
-        let mut proxy = reqwest::Proxy::custom(move |url| (!this.bypasses(url)).then(|| target.clone()));
-        if let (Some(user), Some(password)) = (&self.username, &self.password) {
+        let mut proxy = reqwest::Proxy::custom(move |url| {
+            if this.bypasses(url) {
+                return None;
+            }
+            if this.uses_bridge(url) {
+                return Some(match this.bridge() {
+                    Ok(bridge) => bridge.proxy_url(this.resolve_by_proxy),
+                    Err(e) => {
+                        tracing::error!(target: "kalzit::net", "profile {}: {e}", this.profile);
+                        Url::parse(NOWHERE).expect("a fixed address")
+                    }
+                });
+            }
+            Some(target.clone())
+        });
+        // Only for reqwest's own HTTP proxy requests; the bridge signs in to the proxy itself and
+        // carries its own sign-in in the URL it hands out.
+        if self.url.scheme() != "socks5"
+            && let (Some(user), Some(password)) = (&self.username, &self.password)
+        {
             proxy = proxy.basic_auth(user, password.as_str());
         }
         proxy
     }
-}
 
-/// The proxy in force from the server settings and the stored password; `None` when
-/// `network.proxy_url` is empty.
-pub async fn current(state: &AppState) -> ApiResult<Option<Arc<OutboundProxy>>> {
-    let url = crate::settings::get(state, URL_KEY).await?;
-    let url = url.as_str().unwrap_or_default();
-    if url.is_empty() {
-        return Ok(None);
+    /// The bridge's last tunnel failure, for a readable error after a failed request.
+    pub fn recent_error(&self) -> Option<crate::network::tunnel::TunnelError> {
+        self.bridge.get().and_then(|b| b.as_ref().ok()).and_then(|b| b.recent_error())
     }
-    let no_proxy: Vec<String> = crate::settings::get(state, NO_PROXY_KEY)
-        .await?
-        .as_array()
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
-        .unwrap_or_default();
-    let username = crate::settings::get(state, USERNAME_KEY).await?.as_str().map(String::from);
-    let password = match username.as_deref() {
-        Some(u) if !u.is_empty() => load_password(&state.db, &state.secrets, url).await?,
-        _ => None,
-    };
-    // A proxy stored before this check existed, or set through the environment, is refused too.
-    check_not_own_cached(url, &OwnAddresses::of(&state.config))
-        .await
-        .map_err(|e| ApiError::internal("outbound proxy", e))?;
-    let proxy =
-        OutboundProxy::new(url, &no_proxy, username, password).map_err(|e| ApiError::internal("outbound proxy", e))?;
-    Ok(proxy.map(Arc::new))
-}
-
-/// `current` for work that runs on its own (update checks and downloads, ACME). It fails closed:
-/// when the proxy setting or its password cannot be read, nothing goes out directly instead.
-/// The error is logged at error level, and the caller records the message where operations see
-/// it (the update check, the certificate status).
-pub async fn current_or_refuse(state: &AppState, purpose: &str) -> Result<Option<Arc<OutboundProxy>>, String> {
-    current(state).await.map_err(|e| {
-        tracing::error!(
-            "the outbound proxy setting cannot be read, so {purpose} does not go out until it is fixed: {}",
-            e.message
-        );
-        format!("the outbound proxy setting cannot be read: {}", e.message)
-    })
 }
 
 /// What the secret holds: the password with the proxy address it was set for. A password is only
@@ -421,38 +566,60 @@ struct StoredPassword {
     password: String,
 }
 
-/// The stored password and the proxy address it was set for.
-pub async fn stored_password(db: &sqlx::AnyPool, keyring: &Keyring) -> ApiResult<Option<(String, Zeroizing<String>)>> {
+/// Where the password of a profile is stored: the profile "Standard" keeps the row of the single
+/// proxy of earlier versions, every other profile has its own.
+pub fn password_slot(profile_id: &str) -> (String, &'static str) {
+    if profile_id == crate::network::STANDARD {
+        (SECRET_OWNER.to_string(), PASSWORD_FIELD)
+    } else {
+        (format!("network-profile:{profile_id}"), "password")
+    }
+}
+
+/// The stored password of a profile and the proxy address it was set for.
+pub async fn stored_password(
+    db: &sqlx::AnyPool,
+    keyring: &Keyring,
+    profile_id: &str,
+) -> ApiResult<Option<(String, Zeroizing<String>)>> {
+    let (owner, field) = password_slot(profile_id);
     let row: Option<(String, String, String)> =
         sqlx::query_as("SELECT key_id, nonce, ciphertext FROM server_secrets WHERE owner = $1 AND field = $2")
-            .bind(SECRET_OWNER)
-            .bind(PASSWORD_FIELD)
+            .bind(&owner)
+            .bind(field)
             .fetch_optional(db)
             .await?;
     let Some((key_id, nonce, ciphertext)) = row else { return Ok(None) };
     let plain = keyring
-        .decrypt(SECRET_OWNER, PASSWORD_FIELD, &Blob { key_id, nonce, ciphertext })
+        .decrypt(&owner, field, &Blob { key_id, nonce, ciphertext })
         .map_err(|e| ApiError::internal("decrypting the proxy password", e))?;
     let stored: StoredPassword =
         serde_json::from_str(&plain).map_err(|e| ApiError::internal("reading the proxy password", e))?;
     Ok(Some((stored.proxy, Zeroizing::new(stored.password))))
 }
 
-/// The stored password when it was set for the proxy at `url`.
-pub async fn load_password(db: &sqlx::AnyPool, keyring: &Keyring, url: &str) -> ApiResult<Option<Zeroizing<String>>> {
-    Ok(stored_password(db, keyring).await?.filter(|(proxy, _)| proxy == url).map(|(_, password)| password))
+/// The stored password of a profile when it was set for the proxy at `url`.
+pub async fn load_password(
+    db: &sqlx::AnyPool,
+    keyring: &Keyring,
+    profile_id: &str,
+    url: &str,
+) -> ApiResult<Option<Zeroizing<String>>> {
+    Ok(stored_password(db, keyring, profile_id).await?.filter(|(proxy, _)| proxy == url).map(|(_, password)| password))
 }
 
-/// Stores the password for the proxy at `url` (`Some((url, password))`) or removes it (`None`)
-/// inside the caller's transaction.
+/// Stores the password of a profile for the proxy at `url` (`Some((url, password))`) or removes
+/// it (`None`) inside the caller's transaction.
 pub async fn store_password(
     conn: &mut sqlx::AnyConnection,
     keyring: &Keyring,
+    profile_id: &str,
     password: Option<(&str, &str)>,
 ) -> ApiResult<()> {
+    let (owner, field) = password_slot(profile_id);
     sqlx::query("DELETE FROM server_secrets WHERE owner = $1 AND field = $2")
-        .bind(SECRET_OWNER)
-        .bind(PASSWORD_FIELD)
+        .bind(&owner)
+        .bind(field)
         .execute(&mut *conn)
         .await?;
     if let Some((url, plain)) = password.filter(|(_, p)| !p.is_empty()) {
@@ -460,10 +627,10 @@ pub async fn store_password(
             serde_json::to_string(&StoredPassword { proxy: url.to_string(), password: plain.to_string() })
                 .map_err(|e| ApiError::internal("storing the proxy password", e))?,
         );
-        let blob = keyring.encrypt(SECRET_OWNER, PASSWORD_FIELD, &text);
+        let blob = keyring.encrypt(&owner, field, &text);
         sqlx::query("INSERT INTO server_secrets (owner, field, key_id, nonce, ciphertext) VALUES ($1, $2, $3, $4, $5)")
-            .bind(SECRET_OWNER)
-            .bind(PASSWORD_FIELD)
+            .bind(&owner)
+            .bind(field)
             .bind(&blob.key_id)
             .bind(&blob.nonce)
             .bind(&blob.ciphertext)
@@ -621,9 +788,13 @@ mod tests {
         {
             assert!(check_url(good).is_ok(), "{good}");
         }
+        for good in ["socks5://proxy:1080", "socks5://[fd00::1]:1080"] {
+            assert!(check_url(good).is_ok(), "{good}");
+        }
         for bad in [
             "proxy:3128",
-            "socks5://proxy:1080",
+            "socks5://proxy",
+            "socks4://proxy:1080",
             "ftp://proxy",
             "http://user:secret@proxy:3128",
             "http://proxy:3128/path",

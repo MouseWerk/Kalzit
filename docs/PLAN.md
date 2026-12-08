@@ -1541,13 +1541,14 @@ Prüfung“.
 - Unverändert: die Zielregeln (private Netze erlaubt, Kalzits eigene Daten und Metadaten-Adressen
   abgelehnt), Umleitungen, keine Geheimnisse in Logs, die Regeln für KI und Schwärzung.
 
-### Netzwerkprofile für ausgehende Verbindungen (0.8.6)
+### Netzwerkprofile für ausgehende Verbindungen (0.8.7)
 
 Wunsch des Inhabers vom 08.12.2026: Proxys und verwandte Netzwerk-Einstellungen so einstellen wie
 in Arcalo. Heute hat Kalzit einen ausgehenden Proxy für seine eigenen Anfragen; Datenquellen nutzen
 nie einen. Die Oberfläche folgt dem Board `docs/design/blueprint/Network086.dc.html`, das der
-Inhaber am 08.12.2026 mit allen Empfehlungen (D1 bis D19) freigegeben hat. Gebaut wird für 0.8.6
-nach dem Merge von #569 (`feat/tls-skip-intranet`), auf dem Branch `feat/network-profiles`.
+Inhaber am 08.12.2026 mit allen Empfehlungen (D1 bis D19) freigegeben hat. Gebaut nach dem Merge
+von #569 (`feat/tls-skip-intranet`) auf dem Branch `feat/network-profiles`; es führt 0.8.7 an und
+wird erst nach dem Tag 0.8.6 gemergt (Entscheidung des Inhabers vom 08.12.2026).
 
 - Eigener Bereich Verwaltung > Server > Ausgehende Verbindungen. Profile mit den Arten Direkt,
   System (Umgebung des Dienstes, unter Windows ersatzweise WinHTTP) und Manuell mit einer

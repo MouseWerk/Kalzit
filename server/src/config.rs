@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 
 const ENV_PREFIX: &str = "KALZIT_";
 const SECTIONS: &[&str] = &["server", "tls", "security", "sessions", "database", "paths", "log", "smtp", "metrics"];
+/// `KALZIT_NETWORK_ROUTE_<KEY>`: the route of a service or item (`AI__OPENAI` is `ai:openai`).
+const NETWORK_ROUTE_PREFIX: &str = "NETWORK_ROUTE_";
 /// `KALZIT_*` variables that are not settings. Any other `KALZIT_*` name is a typo and an error.
 const OTHER_VARIABLES: &[&str] = &[
     "CONFIG",
@@ -64,6 +66,9 @@ pub struct Config {
     /// Cross-origin requests (`cors`): a value set here locks that setting in the UI. Not a
     /// `KALZIT_CORS_*` section; the environment sets them as `KALZIT_SETTING_CORS_*`.
     pub cors: CorsConfig,
+    /// Outbound network profiles and routes from the file (`network`): shown read-only in
+    /// Verwaltung > Ausgehende Verbindungen. `KALZIT_NETWORK_ROUTE_<KEY>` sets a route.
+    pub network: NetworkConfig,
     /// The settings `kalzit.toml` sets, as `section.key`, so the settings page can tell a value
     /// from the file from the default even when both are equal.
     #[serde(skip)]
@@ -111,6 +116,41 @@ pub struct ServerConfig {
 }
 
 /// `/metrics` in the Prometheus text format (`metrics`).
+/// `[network]` of `kalzit.toml`: profiles (`[[network.profile]]`) and routes (`[network.routes]`,
+/// service or item key to profile id). Both are locked in the UI (`network`).
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct NetworkConfig {
+    pub profile: Vec<NetworkProfileConfig>,
+    pub routes: std::collections::BTreeMap<String, String>,
+}
+
+/// One `[[network.profile]]`. The password never stands in the file: `password_env` names an
+/// environment variable, `password_file` a file (relative to the configuration file).
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct NetworkProfileConfig {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    /// "direct", "system" or "manual".
+    pub mode: String,
+    pub proxy: String,
+    pub resolve_by_proxy: bool,
+    pub no_proxy: Vec<String>,
+    pub username: String,
+    pub password_env: String,
+    pub password_file: Option<PathBuf>,
+    /// PEM files of extra root certificates (relative to the configuration file).
+    pub ca_files: Vec<PathBuf>,
+    /// SHA-256 of the proxy's own certificate (hex, colons allowed), for an `https://` proxy.
+    pub proxy_pin_sha256: String,
+    /// "10s"; 1 to 60 seconds.
+    pub connect_timeout: String,
+    /// Organization slugs or ids the profile is shared with; `["*"]` for all.
+    pub orgs: Vec<String>,
+}
+
 /// `[cors]` of `kalzit.toml`: each key set here is the value of the setting `cors.<key>`.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
@@ -459,6 +499,13 @@ impl Config {
         if let Some(base) = from_file(&config, "tls.key_file") {
             config.tls.key_file = config.tls.key_file.as_ref().map(|p| base.join(p));
         }
+        // Network profiles come only from the file; their files are relative to it.
+        if let Some(base) = &file_dir {
+            for profile in &mut config.network.profile {
+                profile.ca_files = profile.ca_files.iter().map(|p| base.join(p)).collect();
+                profile.password_file = profile.password_file.as_ref().map(|p| base.join(p));
+            }
+        }
         if config.source("smtp.password") == Source::File && !config.smtp.password.is_empty() {
             config.warnings.push(
                 "smtp.password in the configuration file is readable by everyone who may read the file; give it in \
@@ -536,10 +583,19 @@ impl Config {
             .collect();
         let defaults = toml::Table::try_from(Config::default()).context("serializing the defaults")?;
         let mut env_keys = BTreeSet::new();
+        let mut env_routes = Vec::new();
         for (name, raw) in env {
             let Some(rest) = name.strip_prefix(ENV_PREFIX) else { continue };
             // Runtime settings (`KALZIT_SETTING_<KEY>`) are checked by `settings::check_environment`.
             if OTHER_VARIABLES.contains(&rest) || rest.to_ascii_uppercase().starts_with(SETTING_PREFIX) {
+                continue;
+            }
+            if let Some(key) = rest.to_ascii_uppercase().strip_prefix(NETWORK_ROUTE_PREFIX) {
+                let key = key.to_ascii_lowercase().replace("__", ":");
+                if key.is_empty() || raw.trim().is_empty() {
+                    bail!("{name} needs a service key and a profile id");
+                }
+                env_routes.push((key, raw.trim().to_string()));
                 continue;
             }
             let lower = rest.to_ascii_lowercase();
@@ -564,6 +620,10 @@ impl Config {
         let mut config: Config = toml::Value::Table(doc).try_into().context("reading settings")?;
         config.file_keys = file_keys;
         config.env_keys = env_keys;
+        for (key, profile) in env_routes {
+            config.env_keys.insert(format!("network.routes.{key}"));
+            config.network.routes.insert(key, profile);
+        }
         config.server.base_path = normalize_base_path(&config.server.base_path)?;
         config.validate()?;
         config.warnings.extend(metrics_network_warnings(&config));

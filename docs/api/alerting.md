@@ -1100,8 +1100,9 @@ sources' own.
 | `alerts.chat_url_invalid` | | a Slack or Teams URL that is not `https://`, has credentials or a fragment, or is missing on `POST` |
 | `alerts.chat_url_resend` | | a Slack or Teams `PUT` changes `tlsSkipVerify` without sending `url` again |
 | `alerts.tls_skip_unsupported` | | `tlsSkipVerify` on a mail contact point |
+| `alerts.network_profile_unsupported` | | `networkProfile` on a mail contact point (mail uses the server's mail settings) |
 | `alerts.tls_skip_needs_https` | | `tlsSkipVerify` on a webhook with an `http://` URL |
-| `alerts.tls_skip_https_proxy` | | `tlsSkipVerify` while the outbound proxy is `https://` and does not bypass the receiver |
+| `alerts.tls_skip_https_proxy` | | `tlsSkipVerify` while the contact point's network profile has the client's own TLS reach an `https://` proxy (a proxy that resolves names) |
 | `alerts.routing_invalid` | | `routing` is not `policies` or `direct`, or `contactPointIds` with `policies` |
 | `alerts.policy_name_invalid` | | a policy without a name, or the root renamed |
 | `alerts.policy_matchers_invalid` | `max` | more than 10 matchers, a bad label name or value, or matchers on the root |

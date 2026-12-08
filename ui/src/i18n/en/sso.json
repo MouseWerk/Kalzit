@@ -346,7 +346,7 @@
   "sso.saml.spEntityId": "Kalzit’s entity ID",
   "sso.saml.acsUrl": "ACS URL",
   "sso.saml.addressesHint": "Enter both addresses at the provider, or give it the SP metadata.",
-  "sso.saml.publicUrlMissing": "The public address is missing. SAML addresses are built from it; set it under Network, HTTPS and proxy.",
+  "sso.saml.publicUrlMissing": "The public address is missing. SAML addresses are built from it; set it under Network and HTTPS.",
   "sso.saml.publicUrlMissingShort": "Public address missing",
   "sso.saml.emailAttribute": "Email attribute",
   "sso.saml.nameAttribute": "Name attribute",

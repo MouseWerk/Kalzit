@@ -4,6 +4,7 @@ import { BUILT_IN_ROLE_PERMISSIONS, installFakeServer, TEST_USER } from "../../t
 import { renderApp } from "../../test/renderApp";
 import { optionLabels, pickOption } from "../../test/select";
 import { fakeAdmin } from "../admin/test/fakeAdmin";
+import { profileView } from "../settings/test/fakeNetwork";
 import { FAKE_KINDS, PG_ID, PROM_ID } from "./test/fakeDatasources";
 
 /** The source page's header test; the form's footer offers the same action under the same name. */
@@ -617,6 +618,30 @@ describe("adding a data source", () => {
       "password",
     );
     expect(screen.queryByText(/Access token|certificate check/)).toBeNull();
+  });
+
+  it("offers the profiles released for the organization, Direct by default", async () => {
+    const { server, user } = open("/data-sources/new");
+    server.areas.network.overview.profiles.push(
+      profileView({ id: "firma", name: "Firma", shared: "all", host: "gw.firma.example:8443" }),
+    );
+    await pickKind(user, "Prometheus");
+    const via = await screen.findByRole("combobox", { name: "Connect via" });
+    await waitFor(() => expect(via.textContent).toContain("Direct (default)"));
+    await fill(user, screen.getByRole("textbox", { name: "Name" }), "Partner");
+    await fill(user, screen.getByRole("textbox", { name: "URL" }), "https://metrics.partner");
+    await pickOption(user, via, "firma");
+    await user.click(screen.getByRole("button", { name: "Add data source" }));
+    await waitFor(() => expect(adds(server)).toHaveLength(1));
+    expect(adds(server)[0]?.body).toMatchObject({ settings: { networkProfile: "firma" } });
+  });
+
+  it("turns the profile off with the reason for a kind with its own driver", async () => {
+    const { user } = open("/data-sources/new");
+    await pickKind(user, "PostgreSQL");
+    const via = await screen.findByRole("combobox", { name: "Connect via" });
+    await waitFor(() => expect(via.matches(":disabled")).toBe(true));
+    expect(screen.getByText(/connects with its own driver/)).toBeTruthy();
   });
 
   it("warns while the certificate check is off and names the CA certificate as the better way", async () => {

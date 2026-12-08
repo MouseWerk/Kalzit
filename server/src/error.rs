@@ -36,6 +36,7 @@ pub const ERROR_CODES: &[&str] = &[
     "query_rejected",
     "ai_unavailable",
     "ai_provider_error",
+    "network_profile_unavailable",
     "busy",
     "internal",
 ];

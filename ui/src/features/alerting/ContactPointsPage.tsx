@@ -31,6 +31,7 @@ import {
   testContactPoint,
   updateContactPoint,
 } from "./api";
+import { ContactNetworkField } from "./ContactNetworkField";
 import { GroupedMessage, sampleGroup } from "./GroupedMessage";
 import type { JiraContactFormProps } from "./JiraContactForm";
 import { cleanJiraSettings, newJiraSettings } from "./jiraSettings";
@@ -401,6 +402,7 @@ function ContactPointDialog({
   const [recipients, setRecipients] = useState((point?.recipients ?? []).join("\n"));
   const [url, setUrl] = useState(point?.url ?? "");
   const [tlsSkipVerify, setTlsSkipVerify] = useState(point?.tlsSkipVerify === true);
+  const [networkProfile, setNetworkProfile] = useState(point?.networkProfile ?? "");
   // Slack and Teams: the stored URL is never shown again; "Ersetzen" asks for a new one.
   const [replacing, setReplacing] = useState(point === null);
   // The URL was asked for again only because the certificate switch changed.
@@ -438,11 +440,19 @@ function ContactPointDialog({
                 language,
                 jira: cleanJiraSettings(jira),
                 tlsSkipVerify,
+                networkProfile,
                 ...(token.trim() === "" ? {} : { token: token.trim() }),
               }
             : chat && !replacing
-              ? { name: name.trim(), kind, language, tlsSkipVerify }
-              : { name: name.trim(), kind, language, url: url.trim(), tlsSkipVerify };
+              ? { name: name.trim(), kind, language, tlsSkipVerify, networkProfile }
+              : {
+                  name: name.trim(),
+                  kind,
+                  language,
+                  url: url.trim(),
+                  tlsSkipVerify,
+                  networkProfile,
+                };
       if (point === null) return createContactPoint(orgId, input);
       return {
         point: await updateContactPoint(orgId, point.id, { ...input, version: point.version }),
@@ -633,6 +643,7 @@ function ContactPointDialog({
                 point !== null &&
                 point.kind === "jira" &&
                 (point.tlsSkipVerify === true) !== tlsSkipVerify,
+              networkProfile,
             }}
           />
         ) : chat ? (
@@ -731,6 +742,9 @@ function ContactPointDialog({
               </div>
             )}
           </>
+        )}
+        {kind === "mail" ? null : (
+          <ContactNetworkField orgId={orgId} value={networkProfile} onChange={setNetworkProfile} />
         )}
         {kind === "mail" ? null : (
           <div className="alert-tls">

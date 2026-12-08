@@ -107,5 +107,6 @@
   "home.welcome": "Willkommen, {name}",
   "contextMenu.label": "{name}, {kind}",
   "contextMenu.kind.node": "Knoten · {labels}",
-  "contextMenu.kind.panel": "Panel · {type}"
+  "contextMenu.kind.panel": "Panel · {type}",
+  "errors.network_profile_unavailable": "Das Netzwerkprofil lässt sich gerade nicht nutzen. Frag den Server-Admin."
 }

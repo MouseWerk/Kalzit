@@ -331,20 +331,11 @@ impl Catalog {
             None
         };
         let extra_root_pem = self.extra_root_pem.read_or_recover().clone();
-        // The outbound proxy, if any and unless the administrator turned it off for the catalog;
-        // the clients still check every target first.
-        let use_proxy = crate::settings::get(state, USE_PROXY)
+        // The network profile of the catalog (`network`); the clients still check every target
+        // first. A profile that cannot be used fails the load, never sends it out directly.
+        let proxy = crate::network::proxy_for(state, "catalog")
             .await
-            .map_err(|e| Failure::new("catalog.unreachable", e.message.clone()).with("detail", e.message))?
-            .as_bool()
-            .unwrap_or(true);
-        let proxy = if use_proxy {
-            crate::outbound::current(state)
-                .await
-                .map_err(|e| Failure::new("catalog.unreachable", e.message.clone()).with("detail", e.message))?
-        } else {
-            None
-        };
+            .map_err(|e| Failure::new("catalog.unreachable", e.message.clone()).with("detail", e.message))?;
         let build = |guard: Option<LocalGuard>| {
             http::client_proxied(
                 HttpOptions {

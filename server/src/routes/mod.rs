@@ -39,6 +39,7 @@ pub mod mail;
 pub mod map;
 pub mod me;
 pub mod members;
+pub mod network;
 pub mod orgs;
 pub mod outbound_proxy;
 pub mod panel_plugins;
@@ -88,6 +89,7 @@ pub fn all() -> Vec<table::RouteDef> {
         security::routes(),
         orgs::routes(),
         admin_settings::routes(),
+        network::routes(),
         outbound_proxy::routes(),
         acme::routes(),
         branding::routes(),

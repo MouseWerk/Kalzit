@@ -164,10 +164,18 @@ mod tests {
         "provisioning",
         // Explorations and their notes (docs/api/explorations.md).
         "exploration",
+        // Outbound connections: network profiles and the proxies they name (docs/api/network.md).
+        "network",
+        "proxy",
     ];
 
     /// Literals in these namespaces that are not reasons: audit actions and secret store files.
     const NOT_REASONS: &[&str] = &[
+        // The settings of the profile Standard and the audit key of its password.
+        "network.no_proxy",
+        "network.proxy_password",
+        "network.proxy_url",
+        "network.proxy_username",
         // Settings keys of the graph filter bar.
         "graph.max_filter_values",
         "graph.max_filters",
@@ -497,6 +505,7 @@ mod tests {
             "sharing.md",
             "map.md",
             "explorations.md",
+            "network.md",
         ] {
             let doc = std::fs::read_to_string(root.join("../docs/api").join(file)).unwrap().replace("\r\n", "\n");
             docs.extend(reasons_in_docs(&doc));

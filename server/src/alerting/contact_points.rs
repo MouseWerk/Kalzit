@@ -48,6 +48,10 @@ pub struct Settings {
     /// connection stays encrypted, the receiver is not verified. Off by default.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tls_skip_verify: bool,
+    /// Webhook, Slack, Teams and Jira: the network profile messages leave through (`network`);
+    /// none: the route of alerting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network_profile: Option<String>,
     /// Jira: where and how issues are opened; its token is the secret (`jira::TOKEN_FIELD`), and
     /// `host` is the site's host.
     #[serde(default, skip_serializing_if = "Option::is_none")]

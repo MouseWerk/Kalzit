@@ -38,7 +38,6 @@ import { AppearanceSection } from "./AppearanceSection";
 import { resetSetting } from "./api";
 import { MailSection } from "./MailSection";
 import { usePasswordOffWarning } from "./PasswordOffWarning";
-import { ProxyPasswordCard } from "./ProxyPasswordCard";
 import { QueryCacheCard } from "./QueryCacheCard";
 import { type Changes, SettingRow } from "./rows";
 import { SectionActionsSlot } from "./SectionActions";
@@ -65,6 +64,11 @@ const ACCOUNT_RULES_SECTION = pieceSource<NoProps>(() =>
   loadArea("serverAdmin")
     .then(() => import("./AccountRulesSection"))
     .then((m) => ({ default: m.AccountRulesSection })),
+);
+const OUTBOUND_SECTION = pieceSource<NoProps>(() =>
+  loadArea("serverAdmin")
+    .then(() => import("./OutboundSection"))
+    .then((m) => ({ default: m.OutboundSection })),
 );
 const MAP_SECTION = pieceSource<NoProps>(() =>
   loadArea("map")
@@ -242,10 +246,12 @@ function SectionBody({ section }: { section: SectionDef }) {
       return (
         <>
           <ServerSettings section={section} />
-          <ProxyPasswordCard />
+          <OutboundLink />
           <AcmeSection />
         </>
       );
+    case "outbound":
+      return <LazySection source={OUTBOUND_SECTION} />;
     case "signin":
       return (
         <SignInSection
@@ -343,6 +349,31 @@ function UpdatesPlaceholder() {
           <h3 className="settings-row__title">{t("settings.updates.text")}</h3>
           <Link to="/admin/server/updates" className="settings-planned__link">
             {t("settings.updates.open")}
+          </Link>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * The way from Netzwerk und HTTPS to Ausgehende Verbindungen, where the outbound proxy now lives
+ * as network profiles (board Network086, D1).
+ */
+function OutboundLink() {
+  const { t } = useI18n();
+  return (
+    <Card padded>
+      <div className="settings-planned">
+        <Icon name="network" />
+        <div>
+          <h3 className="settings-row__title">{t("settings.outbound.text")}</h3>
+          <Link
+            to="/settings/$section"
+            params={{ section: "outbound" }}
+            className="settings-planned__link"
+          >
+            {t("settings.outbound.open")}
           </Link>
         </div>
       </div>

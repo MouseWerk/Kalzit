@@ -251,7 +251,7 @@ springt; jeder Abschnitt und jede Einstellung hat eine eigene Adresse.
   falscher Wert dich nie aussperren kann.
 - Ein langer Wert in einer Liste (zum Beispiel eine Zeitzone) endet mit „…“, wenn die Liste
   geschlossen ist; zeige darauf, um ihn ganz zu lesen.
-- Abschnitte für den **Server**: Darstellung und Marke, Allgemein, Netzwerk, HTTPS und Proxy
+- Abschnitte für den **Server**: Darstellung und Marke, Allgemein, Netzwerk und HTTPS, Ausgehende Verbindungen
   ([HTTPS](https.md), [Reverse Proxy](reverse-proxy.md)), CORS, Sitzungen und Sicherheit, Teilen,
   Anmeldung (OpenID Connect, SAML, LDAP, Anmeldung mit Passwort und der zweite Faktor),
   Registrierung, E-Mail, Datenquellen und Ziele, Karte, Graph, Plugins ([Plugins](plugins.md)), KI
@@ -329,54 +329,82 @@ rückgängig machen. Auf einem Server mit eigenem Produktnamen oder Logo ist das
 gezeichnet. Schmale Bildschirme, das Theme „Hoher Kontrast“ und die erzwungenen Farben des
 Betriebssystems zeigen es nie.
 
-### Ausgehender Proxy
+### Ausgehende Verbindungen
 
-Unter **Netzwerk, HTTPS und Proxy** schickt **Ausgehender Proxy** Kalzits eigene Anfragen ins
-Internet über einen HTTP- oder HTTPS-Proxy, etwa `http://proxy.example.com:3128`: den
-Plugin-Katalog, Update-Prüfungen und Downloads, Let's Encrypt (ACME), die KI-Anbieter, die
-Webhooks des Alertings und die Kartenbilder. **Ohne Proxy** listet Hosts, Domains (`.example.com`), Adressen und Netze,
-die direkt erreicht werden; trag Webhook-Empfänger in deinem eigenen Netz dort ein, denn der Proxy
-lehnt private Adressen ab (siehe unten). Wenn
-der Proxy eine Anmeldung verlangt, gib den **Proxy-Benutzernamen** ein und setze darunter das
-**Proxy-Passwort**; das Passwort wird verschlüsselt gespeichert, nie wieder angezeigt und nur mit der
-Proxy-Adresse verwendet, für die es gesetzt wurde. Mit einer `http://`-Proxy-Adresse gehen
-Benutzername und Passwort unverschlüsselt zum Proxy (die Seite sagt das); nimm eine
-`https://`-Proxy-Adresse, wenn du dem Netz dazwischen nicht vertraust. Datenquellen nutzen diesen
-Proxy nie.
+**Ausgehende Verbindungen** (in den Grundlagen des Servers, nach **Netzwerk und HTTPS**) legt
+fest, über welche Proxys Kalzit ins Netz geht. Kalzit braucht keinen Proxy: **Direkt** reicht für
+alles, und nichts auf dieser Seite ist nötig, um offline zu arbeiten.
 
-Kalzit löst jedes Ziel selbst auf und prüft es, bevor die Anfrage an den Proxy geht, die Namen
-müssen sich also auf dem Kalzit-Server auflösen lassen. Jede reine http-Anfrage über den Proxy geht
-an die Adresse, die Kalzit geprüft hat (mit dem Namen im `Host`-Header), der Proxy muss also nichts
-auflösen. HTTPS-Anfragen gehen per `CONNECT` mit dem Namen, weil das Zertifikat gegen den Namen
-geprüft wird: Der Proxy löst den Namen dann erneut auf, und einen Namen, dessen Antwort sich
-dazwischen ändert (DNS-Rebinding), halten nur die eigenen Regeln des Proxys auf. **Der Proxy muss
-private (RFC 1918), Loopback-, Link-Local- und Cloud-Metadaten-Adressen selbst ablehnen.** Da reine
-http-Anfragen an die geprüfte Adresse gebunden sind (IPv4 zuerst), sieht der Proxy diese Adresse,
-nicht den Namen: Namensbasierte virtuelle Hosts bekommen den Namen weiterhin im `Host`, aber Regeln
-auf dem Proxy, die Domains nach Namen erlauben, greifen bei ihnen nicht; erlaube diese Ziele nach
-Adresse oder nimm `https://`. Die Proxy-Adresse darf nicht Kalzits eigener Listener oder der Server
-seiner eigenen Datenbank sein: Kalzit vergleicht den Namen wie geschrieben und jede Adresse, zu der
-er sich auflöst, beim Speichern der Einstellung und bei jeder Nutzung des Proxys, mit den
-Loopback-Adressen, seinen Listenern (ein Listener auf `0.0.0.0` oder `::` mit jeder Adresse dieses
-Computers) und den Adressen seines eigenen PostgreSQL-Servers; numerische Formen wie `2130706433`
-oder `0x7f000001` zählen als die Adresse, die sie meinen. Ein Name, dessen Antwort sich zwischen
-dieser Prüfung und der Anfrage ändert, wird nicht erkannt. Für squid zum Beispiel:
+**Profile.** Ein Profil sagt, wie eine Verbindung den Server verlässt:
+
+- **Direkt**: ohne Proxy. Eingebaut und fest; Datenquellen und die Anmeldung mit OpenID Connect
+  nutzen es, solange du nichts änderst.
+- **Standard**: eingebaut; es hält den Proxy früherer Versionen, und Kalzits eigene Dienste nutzen
+  es: Plugin-Katalog und Pakete, Update-Prüfung und Download, Let's Encrypt (ACME), die
+  KI-Anbieter, Webhooks, Slack, Teams und Jira des Alertings, Kartenbilder und Sicherungen nach S3.
+- Eigene Profile, jedes mit einer **Art**: **Direkt**, **System** (der Proxy, den der
+  Kalzit-Dienst in seiner Umgebung findet, `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` und
+  `NO_PROXY`; unter Windows, wenn sie leer sind, der WinHTTP-Proxy des Rechners) oder **Manuell**
+  mit einer Proxy-Adresse: `http://`, `https://` oder `socks5://` mit Host und Port. Ein zweiter
+  Proxy ist ein zweites Profil.
+
+Jedes Profil hat **Ausnahmen** (Hosts, `.domain`, Adressen und Netze, die direkt erreicht werden;
+`*` heißt: dieses Profil nutzt nie seinen Proxy), eine Zeit für den **Verbindungsaufbau** (1 bis
+60 s, Vorgabe 10 s), Benutzer und Passwort für den Proxy (verschlüsselt gespeichert, nie wieder
+angezeigt und nur mit der Adresse benutzt, für die es gesetzt wurde), **Zusätzliche
+Stammzertifikate** für einen Proxy, der TLS prüft und neu signiert, und bei einem
+`https://`-Proxy einen **Fingerabdruck** statt einer CA. Mit `http://` oder `socks5://` gehen
+Benutzer und Passwort unverschlüsselt zum Proxy (die Seite sagt das); nimm `https://`, wenn du dem
+Netz dazwischen nicht traust.
+
+**Testen, dann speichern.** Die Felder eines Profils hängen zusammen, deshalb speicherst du ein
+Profil einmal, nach einem bestandenen Test mit genau den Werten im Formular: Verbindung, TLS zum
+Proxy und Anmeldung, jeder Schritt mit seiner Zeit. Ein optionales **Ziel** lädt eine Adresse
+über das Profil; scheitert nur das Ziel, kannst du trotzdem speichern. Ohne Ziel ruft der Test
+nichts im Internet auf. Name und Beschreibung speicherst du ohne Test. Ein benutztes Profil lässt
+sich nicht löschen; der Dialog nennt, was es nutzt.
+
+**Zuordnung.** Eine Zeile je Kalzit-Dienst wählt sein Profil; eine Änderung gilt sofort, mit
+Rückgängig, und laufende Anfragen behalten ihren Weg. Ein KI-Anbieter kann eine eigene Zuordnung
+haben. E-Mail (SMTP) und LDAP gehen immer direkt. Zuordnungen und Profile aus `kalzit.toml`
+(`[[network.profile]]`, `[network.routes]`) oder `KALZIT_NETWORK_ROUTE_<DIENST>` stehen gesperrt
+mit ihrer Quelle.
+
+**Datenquellen und Kontaktpunkte.** Eine Quelle wählt ihr Profil unter **Verbindung über** in
+ihrer Verbindung; Vorgabe ist Direkt. Jede Quelle über HTTP kann ein Profil nutzen, Redis und
+ClickHouse (nativ) über SOCKS5 oder HTTP CONNECT; Arten mit eigenem Treiber (PostgreSQL, MySQL,
+SQL Server, Oracle, MongoDB, Neo4j und Memgraph, Gremlin) zeigen das Feld ausgeschaltet mit dem
+Grund. Ein Kontaktpunkt für Webhook, Slack, Teams oder Jira folgt dem Alerting, außer er wählt ein
+Profil. Organisationen wählen nur unter den Profilen, die ein Server-Admin für sie freigegeben hat
+(**Für Organisationen freigeben**: nur Server, alle oder ausgewählte); Benutzer und Passwort des
+Proxys sehen sie nie.
+
+**Wie eine Anfrage hinausgeht.** Kalzit löst jedes Ziel selbst auf und prüft es (nie eine
+Metadatenadresse, nie Kalzit selbst oder seine Datenbank, die erlaubten Ziele der Datenquellen)
+und schickt den Proxy dann zur **geprüften Adresse**: `CONNECT 203.0.113.7:443` oder SOCKS5 mit
+der Adresse, bei reinem http die Adresse in der Anfragezeile und der Name im `Host`. TLS wird
+danach gegen den Namen geprüft. Ein Name, dessen Antwort sich zwischen Prüfung und Verbindung
+ändert (DNS-Rebinding), erreicht so keine andere Adresse. Der Proxy selbst darf im privaten Netz
+stehen, aber nie Kalzits eigener Listener oder der Server seiner eigenen Datenbank sein.
+
+**Namen auflösen: Proxy.** Für Netze ohne eigenes DNS, in denen nur der Proxy Namen auflöst,
+kann ein Profil den Proxy auflösen lassen. Kalzit prüft dann nur den Namen (Adressliterale,
+erlaubte Ziele nach Namen, Ausnahmen) und gibt ihn dem Proxy, deshalb **muss der Proxy private
+(RFC 1918), Loopback-, Link-Local- und Cloud-Metadaten-Adressen und die eigenen Adressen des
+Kalzit-Servers selbst ablehnen**. Die Umstellung steht im Audit-Log. Für squid zum Beispiel:
 
 ```
 acl to_private dst 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8 169.254.0.0/16 100.64.0.0/10 ::1 fc00::/7 fe80::/10
+acl kalzit dst 203.0.113.10
 http_access deny to_private
 http_access deny CONNECT to_private
+http_access deny CONNECT kalzit
 ```
 
-Das gilt auch für `https://`-Webhooks des Alertings: Kalzit prüft die Adresse des Empfängers vor
-dem `CONNECT`, aber der Proxy verbindet sich mit dem, wozu sich der Name in diesem Moment auflöst.
-Lass den Proxy außer den Netzen oben **auch die eigenen Adressen des Kalzit-Servers ablehnen**
-(seine öffentliche Adresse und die Adressen, auf denen er lauscht, etwa mit
-`acl kalzit dst 203.0.113.10` und `http_access deny CONNECT kalzit`), damit kein Webhook auf
-Kalzit zurückgelenkt werden kann. Ohne Proxy oder für Empfänger unter **Ohne Proxy** verbindet
-sich Kalzit selbst mit der geprüften Adresse, und diese Lücke gibt es nicht.
+Ein Proxy, der Ziele nur nach Namen erlaubt, sieht eine Adresse, solange Kalzit auflöst; erlaube
+diese Ziele nach Adresse, oder nimm für dieses Profil **Namen auflösen: Proxy**.
 
-Details: [settings and dashboards](../../api/settings-dashboards.md#outbound-proxy).
+Details: [network profiles](../../api/network.md).
 
 ### Karte
 
@@ -394,7 +422,7 @@ den Cache.
 Browser fragen immer nur Kalzit (`/api/map/tiles/{z}/{x}/{y}`), mit einer Anmeldung oder einem
 gültigen öffentlichen Link, der eine Karte zeigt; der Kalzit-Server prüft die Zahlen gegen die
 höchste Zoomstufe, nimmt das Bild aus seinem Cache oder holt es, über den
-[ausgehenden Proxy](#ausgehender-proxy), wenn einer gesetzt ist, und begrenzt, wie viele Bilder
+ihre Zuordnung unter [Ausgehende Verbindungen](#ausgehende-verbindungen), wenn dort ein Proxy steht, und begrenzt, wie viele Bilder
 eine Person oder ein öffentlicher Link ihn holen lassen kann. Fällt die Quelle aus, zeichnen
 Karten die Umrisse und sagen es, und diese Seite zeigt den letzten Fehler. Details:
 [Kartenbilder](../../api/map.md).

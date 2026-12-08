@@ -14,6 +14,11 @@ export type SectionKind =
   /** The network rows, then the ACME certificates (`AcmeSection`). */
   | "network"
   | "appearance"
+  /**
+   * Verwaltung > Ausgehende Verbindungen: the network profiles and the routing of the services
+   * (`OutboundSection`, board Network086).
+   */
+  | "outbound"
   /** Verwaltung > CORS, Registrierung and Sicherungen (board Settings075.dc.html). */
   | "cors"
   | "registration"
@@ -165,9 +170,23 @@ export const SECTIONS: readonly SectionDef[] = [
       "tls.reload_interval_secs",
       "security.trusted_proxies",
       "security.forwarded_headers",
+    ],
+    visible: serverAdmin,
+  },
+  {
+    // Board Network086.dc.html, frames 3 to 6 and 10 (docs/api/network.md). The proxy settings of
+    // earlier versions are the profile "Standard" here; the catalog's proxy switch is its route.
+    id: "outbound",
+    group: "server",
+    kind: "outbound",
+    label: "settings.section.outbound.label",
+    lead: "settings.section.outbound.lead",
+    keywords: "settings.section.outbound.keywords",
+    keys: [
       "network.proxy_url",
       "network.no_proxy",
       "network.proxy_username",
+      "plugins.catalog_use_proxy",
     ],
     visible: serverAdmin,
   },
@@ -343,12 +362,7 @@ export const SECTIONS: readonly SectionDef[] = [
     lead: "settings.section.plugins.lead",
     keywords: "settings.section.plugins.keywords",
     // The catalog's settings live in its tab (`#catalog`).
-    keys: [
-      "plugins.catalog_enabled",
-      "plugins.catalog_url",
-      "plugins.catalog_refresh_hours",
-      "plugins.catalog_use_proxy",
-    ],
+    keys: ["plugins.catalog_enabled", "plugins.catalog_url", "plugins.catalog_refresh_hours"],
     visible: serverAdmin,
   },
   {

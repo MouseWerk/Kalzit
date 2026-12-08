@@ -37,6 +37,7 @@ const SECTION_OF: Readonly<Record<string, Section>> = {
   role: "connection",
   catalog: "connection",
   schema: "connection",
+  networkProfile: "connection",
   user: "auth",
   password: "auth",
   authSource: "auth",

@@ -806,5 +806,11 @@
   "alerting.reason.jira.rejected": "Jira refused the request.",
   "alerting.reason.jira.http_error": "Jira answered with HTTP {status}.",
   "alerting.reason.jira.not_jira": "The address does not answer like Jira.",
-  "alerting.reason.jira.url_invalid": "Enter the Jira site’s address."
+  "alerting.reason.jira.url_invalid": "Enter the Jira site’s address.",
+  "alerting.contact.network": "Connect via",
+  "alerting.contact.networkLikeAlerting": "Same as Alerting ({name})",
+  "alerting.contact.networkDirect": "Direct",
+  "alerting.contact.networkStandard": "Standard",
+  "alerting.contact.networkHint": "The network profile for this contact point. Default: same as Alerting on the server.",
+  "alerting.reason.alerts.network_profile_unsupported": "Mail always goes directly through the mail server; it takes no network profile."
 }

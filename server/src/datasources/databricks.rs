@@ -101,13 +101,14 @@ async fn client(conn: &Connection) -> Result<Arc<Client>, SourceError> {
     conn.shared(|| async {
         let s: Settings = conn.settings_as()?;
         let base = parse_url(&s.url, false).map_err(SourceError::Failed)?;
-        let http = crate::http::client(HttpOptions {
-            timeout: warehouse::CLIENT_TIMEOUT,
-            extra_root_pem: None,
-            skip_tls_verify: s.tls_skip_verify == Some(true),
-            policy: Arc::new(conn.policy().clone()),
-        })
-        .map_err(|e| SourceError::failed("source.error", e.to_string()))?;
+        let http = conn
+            .http(HttpOptions {
+                timeout: warehouse::CLIENT_TIMEOUT,
+                extra_root_pem: None,
+                skip_tls_verify: s.tls_skip_verify == Some(true),
+                policy: Arc::new(conn.policy().clone()),
+            })
+            .map_err(|e| SourceError::failed("source.error", e.to_string()))?;
         let auth = match s.auth_type.as_deref().unwrap_or("token") {
             "oauth" => Auth::OAuth {
                 client_id: non_empty(s.client_id).ok_or_else(|| {

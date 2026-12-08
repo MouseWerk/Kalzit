@@ -1,6 +1,6 @@
 @layer components {
   /*
-   * ACME certificates in "Network, HTTPS and proxy": a status card and a form card in the rows of
+   * ACME certificates in "Network and HTTPS": a status card and a form card in the rows of
    * the settings board, one explicit Save at the bottom. States are text and quiet tints only.
    */
   .acme-field {

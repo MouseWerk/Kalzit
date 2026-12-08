@@ -171,6 +171,8 @@ describe("keys of a deferred area", () => {
       "features/admin/components/auditDetails.ts",
       "features/admin/components/DateField.tsx",
       "features/admin/org/ServiceAccountsPage.tsx",
+      // Verwaltung > Ausgehende Verbindungen (board Network086).
+      "features/settings/OutboundSection.tsx",
     ],
     apps: [
       "features/plugins/apps/AppPage.tsx",
@@ -288,8 +290,9 @@ describe("keys of a deferred area", () => {
     provisioning: 5,
     reports: 4,
     traces: 4,
-    // With the service accounts, both Audit-Log routes and the audit tab of a server's org page.
-    serverAdmin: 9,
+    // With the service accounts, both Audit-Log routes and the audit tab of a server's org page,
+    // and Verwaltung > Ausgehende Verbindungen.
+    serverAdmin: 10,
     apps: 5,
     // The graph panels, their editor and toolbar, and the table panel's rule code.
     graphStyle: 8,

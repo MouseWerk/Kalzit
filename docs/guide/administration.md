@@ -236,7 +236,7 @@ name, description or key and jumps to it; every section and setting has its own 
   only, so a wrong value can never lock you out.
 - A long value in a list (a time zone, for example) ends in "..." when the list is closed; point
   at it to read it whole.
-- Sections for the **Server**: Appearance and brand, General, Network, HTTPS and proxy
+- Sections for the **Server**: Appearance and brand, General, Network and HTTPS, Outbound connections
   ([HTTPS](https.md), [reverse proxy](reverse-proxy.md)), CORS, Sessions and security, Sharing,
   Sign-in (OpenID Connect, SAML, LDAP, password sign-in and the second factor), Registration,
   Email, Data sources and targets, Map, Graph, Plugins ([Plugins](plugins.md)), AI ([AI](ai.md)),
@@ -309,52 +309,78 @@ the line about the product. The change applies at once and can be undone. On a s
 own product name or logo the picture is drawn fainter. Narrow screens, the high-contrast theme and
 the forced colors of the operating system never show it.
 
-### Outbound proxy
+### Outbound connections
 
-Under **Network, HTTPS and proxy**, **Outbound proxy** sends Kalzit's own requests to the internet
-through an HTTP or HTTPS proxy, such as `http://proxy.example.com:3128`: the plugin catalog,
-update checks and downloads, Let's Encrypt (ACME), the AI providers, alert webhooks and map images.
-**Without proxy** lists hosts, domains (`.example.com`), addresses and networks that are reached
-directly; put webhook receivers in your own network there, since the proxy refuses private
-addresses (see below). If the proxy
-asks for a sign-in, enter the **Proxy user name** and set the **Proxy password** below it; the
-password is stored encrypted, is never shown again and is used only with the proxy address it was
-set for. With an `http://` proxy address the user name and password travel to the proxy
-unencrypted (the page says so); use an `https://` proxy address when the network in between is not
-trusted. Data sources never use this proxy.
+**Outbound connections** (under the server's basics, after **Network and HTTPS**) sets the proxies
+Kalzit uses to reach the network. Kalzit needs no proxy: **Direct** is enough for everything, and
+nothing on this page is required to work offline.
 
-Kalzit resolves and checks every target itself before the request goes to the proxy, so the names
-must resolve on the Kalzit server. Every plain-http request through the proxy goes to the address
-Kalzit checked (with the name in the `Host` header), so the proxy has nothing to resolve. HTTPS
-requests go through `CONNECT` by name, because the certificate is checked against the name: the
-proxy then resolves the name again, and a name whose answer changes in between (DNS rebinding) is
-only stopped by the proxy's own rules. **The proxy must refuse private (RFC 1918), loopback,
-link-local and cloud metadata addresses itself.** Since plain-http requests are pinned to the
-checked address (IPv4 first), the proxy sees that address, not the name: name-based virtual hosts
-still get the name in `Host`, but rules on the proxy that allow domains by name do not match them;
-allow those targets by address or use `https://`. The proxy address cannot be Kalzit's own
-listener or the server of its own database: Kalzit compares the name as written and every
-address it resolves to, when the setting is saved and whenever the proxy is used, with the
-loopback addresses, its listeners (a listener on `0.0.0.0` or `::` with every address of this
-computer) and the addresses of its own PostgreSQL server; numeric forms such as `2130706433` or
-`0x7f000001` count as the address they mean. A name whose answer changes between that check and
-the request is not caught. For squid, for example:
+**Profiles.** A profile says how a connection leaves the server:
+
+- **Direct**: no proxy. Built in and fixed; data sources and sign-in with OpenID Connect use it
+  unless you change that.
+- **Standard**: built in; it holds the proxy of earlier versions and is what Kalzit's own services
+  use: the plugin catalog and its packages, update checks and downloads, Let's Encrypt (ACME), the
+  AI providers, alert webhooks, Slack, Teams and Jira, map images and backups to S3.
+- Your own profiles, each with a **Mode**: **Direct**, **System** (the proxy the Kalzit service
+  finds in its environment, `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`; on Windows,
+  when they are empty, the machine's WinHTTP proxy) or **Manual** with one proxy address:
+  `http://`, `https://` or `socks5://` with host and port. A second proxy is a second profile.
+
+Each profile has **Exceptions** (hosts, `.domain`, addresses and networks reached directly; `*`
+means the profile never uses its proxy), a **Connect timeout** (1 to 60 s, default 10 s), a user
+and password for the proxy (stored encrypted, never shown again and used only with the address it
+was set for), **Additional root certificates** for a proxy that inspects TLS and re-signs, and for
+an `https://` proxy a **fingerprint** instead of a CA. With `http://` or `socks5://` the user and
+password travel to the proxy unencrypted (the page says so); use `https://` when you do not trust
+the network in between.
+
+**Test, then save.** The fields of a profile depend on each other, so a profile is saved once,
+after a passed test with exactly the values in the form: connection, TLS to the proxy and the
+sign-in, each step with its time. An optional **Target** fetches one address through the profile;
+when only the target fails, you can still save. Without a target the test makes no call to the
+internet. Name and description save without a test. A profile in use cannot be deleted; the
+dialog names what uses it.
+
+**Routing.** One row per Kalzit service picks its profile; a change applies at once, with Undo,
+and requests already running keep their way. An AI provider can have its own route. Email (SMTP)
+and LDAP always go directly. Routes and profiles from `kalzit.toml` (`[[network.profile]]`,
+`[network.routes]`) or `KALZIT_NETWORK_ROUTE_<SERVICE>` stand locked with their source.
+
+**Data sources and contact points.** A source picks its profile under **Connect via** in its
+connection; the default is Direct. Every source over HTTP can use a profile, and Redis and
+ClickHouse (native) through SOCKS5 or HTTP CONNECT; kinds with their own driver (PostgreSQL,
+MySQL, SQL Server, Oracle, MongoDB, Neo4j and Memgraph, Gremlin) show the field turned off with the
+reason. A webhook, Slack, Teams or Jira contact point follows Alerting unless it picks a profile.
+Organizations pick only among the profiles a server administrator shared with them (**Share with
+organizations**: server only, all, or selected); they never see the proxy's user or password.
+
+**How a request goes out.** Kalzit resolves and checks every target itself (never a metadata
+address, never Kalzit itself or its database, the allowed targets of data sources), then sends
+the proxy to the **checked address**: `CONNECT 203.0.113.7:443` or SOCKS5 with the address, and
+for plain http the address in the request line with the name in `Host`. TLS is then checked
+against the name. A name whose answer changes between the check and the connection (DNS
+rebinding) cannot reach another address this way. The proxy itself may stand in a private network,
+but never be Kalzit's own listener or the server of its own database.
+
+**Resolve names: Proxy.** For networks without their own DNS, where only the proxy resolves
+names, a profile can let the proxy resolve them. Kalzit then checks only the name (address
+literals, allowed targets by name, exceptions) and gives it to the proxy, so **the proxy must
+refuse private (RFC 1918), loopback, link-local and cloud metadata addresses, and the Kalzit
+server's own addresses, itself**. The switch is recorded in the audit log. For squid, for example:
 
 ```
 acl to_private dst 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8 169.254.0.0/16 100.64.0.0/10 ::1 fc00::/7 fe80::/10
+acl kalzit dst 203.0.113.10
 http_access deny to_private
 http_access deny CONNECT to_private
+http_access deny CONNECT kalzit
 ```
 
-This applies to `https://` alert webhooks too: Kalzit checks the receiver's address before the
-`CONNECT`, but the proxy connects to whatever the name resolves to at that moment. Besides the
-networks above, **let the proxy refuse the Kalzit server's own addresses** (its public address and
-the addresses it listens on, for example with `acl kalzit dst 203.0.113.10` and
-`http_access deny CONNECT kalzit`), so a webhook cannot be turned back onto Kalzit. Without a
-proxy, or for receivers listed under **Without proxy**, Kalzit connects to the checked address
-itself and this gap does not exist.
+A proxy that allows targets by name only sees an address while Kalzit resolves; allow those
+targets by address, or use **Resolve names: Proxy** for that profile.
 
-Details: [settings and dashboards](../api/settings-dashboards.md#outbound-proxy).
+Details: [network profiles](../api/network.md).
 
 ### Map
 
@@ -370,7 +396,7 @@ loaded. Switching off applies at once, with undo, and empties the cache.
 
 Browsers only ever ask Kalzit (`/api/map/tiles/{z}/{x}/{y}`), with a session or a working public
 link that shows a map; the Kalzit server checks the numbers against the highest zoom level, takes
-the picture from its cache or fetches it, through the [outbound proxy](#outbound-proxy) when one
+the picture from its cache or fetches it, through its route under [outbound connections](#outbound-connections) when one
 is set, and limits how many pictures one person or one public link may make it fetch. When the
 source fails, maps draw the outlines and say so, and this page shows the last failure. Details:
 [map images](../api/map.md).

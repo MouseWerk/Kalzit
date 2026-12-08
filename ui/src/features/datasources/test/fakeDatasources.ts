@@ -84,7 +84,12 @@ const setting = (
   ...extra,
 });
 
-const COMMON = [setting("queryTimeoutSecs", "number"), setting("maxRows", "number")];
+// As the server: the limits and the network profile come with every kind (`COMMON_SETTINGS`).
+const COMMON = [
+  setting("networkProfile", "string"),
+  setting("queryTimeoutSecs", "number"),
+  setting("maxRows", "number"),
+];
 
 function sqlKind(kind: string, name: string, port: number, tls: WireSetting[]): WireKind {
   return {
