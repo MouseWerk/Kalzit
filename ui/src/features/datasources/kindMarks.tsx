@@ -6,6 +6,7 @@ import elasticsearch from "../../assets/logos/elasticsearch.svg?raw";
 import googlebigquery from "../../assets/logos/googlebigquery.svg?raw";
 import influxdb from "../../assets/logos/influxdb.svg?raw";
 import jaeger from "../../assets/logos/jaeger.svg?raw";
+import jira from "../../assets/logos/jira.svg?raw";
 import mariadb from "../../assets/logos/mariadb.svg?raw";
 import mongodb from "../../assets/logos/mongodb.svg?raw";
 import mysql from "../../assets/logos/mysql.svg?raw";
@@ -47,6 +48,7 @@ const LOGO_FILES = {
   googlebigquery,
   influxdb,
   jaeger,
+  jira,
   mariadb,
   mongodb,
   mysql,
@@ -94,6 +96,7 @@ export const KIND_LOGOS: Readonly<Record<string, readonly LogoName[]>> = {
   redis: ["redis"],
   arangodb: ["arangodb"],
   couchbase: ["couchbase"],
+  jira: ["jira"],
 };
 
 export function kindLogos(kind: string): readonly LogoName[] {
@@ -113,6 +116,7 @@ const FAMILY_ICONS: Record<KindFamily, IconName> = {
   file: "file",
   http: "globe",
   graph: "network",
+  issues: "checklist",
   plugin: "plugin",
   // A database cylinder, for kinds this UI does not know yet.
   generic: "dataSources",

@@ -30,5 +30,7 @@
   "annotations.queries.add": "Anmerkungsabfrage hinzufügen",
   "annotations.queries.remove": "„{name}“ entfernen",
   "annotations.queries.defaultName": "Anmerkungen",
-  "annotations.queries.incomplete": "Jede Anmerkungsabfrage braucht einen Namen und eine Datenquelle."
+  "annotations.queries.incomplete": "Jede Anmerkungsabfrage braucht einen Namen und eine Datenquelle.",
+  "annotations.allDay": "ganztägig",
+  "annotations.openLink": "Bei {host} öffnen"
 }

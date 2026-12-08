@@ -144,6 +144,30 @@ export function styleView(view: GraphView, evaluation: GraphEvaluation): StyledV
   return { nodes, edges, edgeLabels, icons: [...icons].sort() };
 }
 
+/**
+ * The looks a graph has without any rule: a node a source marks as lying outside its query
+ * (`outside: true`, such as a linked issue beyond the JQL) draws with a dashed border, unless a
+ * rule set its border. Null when nothing needs a look of its own, so the drawing stays as it was.
+ */
+export function withDefaultLooks(
+  model: Pick<GraphModel, "nodes">,
+  view: GraphView,
+  styled: StyledView | null,
+): StyledView | null {
+  const outside = view.nodes.map(
+    (node) => node.node >= 0 && model.nodes[node.node]?.properties.outside === true,
+  );
+  if (!outside.includes(true)) return styled;
+  const base = styled ?? { nodes: [], edges: [], edgeLabels: false, icons: [] };
+  const nodes = view.nodes.map((_, i) => {
+    const look = base.nodes[i];
+    if (outside[i] !== true || look?.border !== undefined) return look;
+    return { ...look, border: OUTSIDE_BORDER };
+  });
+  return { ...base, nodes };
+}
+export const OUTSIDE_BORDER = "dashed" as const;
+
 /** The view indexes of the nodes a node rule applies to, for selecting them from the legend. */
 export function ruleNodes(view: GraphView, evaluation: GraphEvaluation, rule: number): number[] {
   const out: number[] = [];

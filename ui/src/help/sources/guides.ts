@@ -1924,6 +1924,66 @@ const httpGuide = noLanguage("http_json", "http", "HTTP JSON", "http", "http-jso
   { id: "read", title: "help.starter.http.read", build: () => ({}) },
 ]);
 /**
+ * Jira: JQL, one result kind per query. The starters read issues that are not done and the
+ * created/resolved curve; the cheat sheet holds the JQL patterns of board Jira, frame 5.
+ */
+const jiraGuide: SourceGuide = (() => {
+  const q = (jql: string) => ({ result: "issues", jql });
+  const entry = (id: string, topic: string, jql: string) =>
+    snippet(
+      id,
+      topic,
+      `help.cheat.jira.${id}.title` as MessageKey,
+      `help.cheat.jira.${id}.text` as MessageKey,
+      jql,
+      q(jql),
+    );
+  return {
+    id: "jira",
+    family: "jira",
+    language: "JQL",
+    holds: "help.source.jira.holds",
+    pick: null,
+    starters: [
+      {
+        id: "open",
+        title: "help.starter.jira.open",
+        build: () => q("resolution is EMPTY ORDER BY created DESC"),
+      },
+      {
+        id: "recent",
+        title: "help.starter.jira.recent",
+        build: () => q("$__timeFilter(created) ORDER BY created DESC"),
+      },
+      {
+        id: "curve",
+        title: "help.starter.jira.curve",
+        build: () => ({
+          result: "timeseries",
+          jql: "resolution is EMPTY OR resolution is not EMPTY",
+        }),
+      },
+    ],
+    actions: {},
+    cheats: () => [
+      entry("project", "basics", "project = SHOP"),
+      entry("values", "filter", 'status in (Open, "In Progress")'),
+      entry("range", "time", "$__timeFilter(created)"),
+      entry("notDone", "filter", "resolution is EMPTY"),
+      entry("mine", "filter", "assignee = currentUser()"),
+      entry("sprint", "filter", "sprint in openSprints()"),
+      entry("text", "filter", 'text ~ "voucher"'),
+      entry("variable", "variables", "labels in ($team)"),
+      entry("order", "sort", "ORDER BY created DESC"),
+    ],
+    errors: ERROR_RULES.jira,
+    notes: { time: "help.source.jira.time", variables: "help.source.jira.variables" },
+    tip: "help.source.jira.tip",
+    docs: "jira",
+    steps: true,
+  };
+})();
+/**
  * Zabbix: no language, a form with the item's key or ID. Its starters read `agent.ping`, the key
  * Zabbix's agent answers on every host it watches; a key from the schema list reads that item.
  */
@@ -1981,6 +2041,7 @@ export const SOURCE_GUIDES = defineRegistry<SourceGuide>("source guides", [
   aqlGuide,
   gremlinGuide,
   sqlppGuide,
+  jiraGuide,
   zabbixGuide,
 ]);
 

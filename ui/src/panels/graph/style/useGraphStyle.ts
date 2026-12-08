@@ -1,13 +1,20 @@
 import { useMemo } from "react";
 import type { GraphModel } from "../model";
 import type { GraphView } from "../view";
-import { evaluateStyle, type GraphEvaluation, type StyledView, styleView } from "./apply";
+import {
+  evaluateStyle,
+  type GraphEvaluation,
+  type StyledView,
+  styleView,
+  withDefaultLooks,
+} from "./apply";
 import type { GraphStyle } from "./schema";
 
 /**
  * A graph panel's style rules on its model and view: the evaluation (per model node and edge,
- * with a report per rule) and what the drawing makes of it (per view node and edge). Both are
- * null without rules, so a panel without them draws exactly as before.
+ * with a report per rule) and what the drawing makes of it (per view node and edge), with the
+ * looks a graph has without rules (`withDefaultLooks`). Both are null without rules and such
+ * nodes, so a panel without them draws exactly as before.
  */
 export function useGraphStyle(
   model: Pick<GraphModel, "nodes" | "edges">,
@@ -16,8 +23,8 @@ export function useGraphStyle(
 ): { evaluation: GraphEvaluation | null; styled: StyledView | null } {
   const evaluation = useMemo(() => evaluateStyle(model, style), [model, style]);
   const styled = useMemo(
-    () => (evaluation === null ? null : styleView(view, evaluation)),
-    [view, evaluation],
+    () => withDefaultLooks(model, view, evaluation === null ? null : styleView(view, evaluation)),
+    [model, view, evaluation],
   );
   return { evaluation, styled };
 }

@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useRef } from "react";
 import { useI18n } from "../i18n/i18n";
 import { matchesShortcut } from "../shortcuts/registry";
-import type { PanelAnnotation, PanelAnnotations } from "./annotations";
+import { annotationWhen, type PanelAnnotation, type PanelAnnotations } from "./annotations";
 import { useStyleVars } from "./styleVars";
 import "./annotations.css";
 import "./panels.css";
@@ -76,7 +76,7 @@ function Mark({
   const { t, language } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   useStyleVars(ref, { "--ann-x": `${x}px`, "--ann-w": `${width}px` });
-  const when = new Date(mark.time).toLocaleString(language);
+  const when = annotationWhen(mark, language, t("annotations.allDay"));
   const color = mark.color === undefined ? "" : ` series-${mark.color}`;
   return (
     <div ref={ref} className={`ann${mark.timeEnd === null ? "" : " ann--span"}${color}`}>

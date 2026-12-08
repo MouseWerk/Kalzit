@@ -39,6 +39,13 @@ import "../../dashboards/ui/shared.css";
 import { Checkbox } from "../../../components/Checkbox";
 import { editorHintKeys } from "./editorKeys";
 
+// Jira's query form loads with the Jira texts (area jira).
+const JIRA_EDITOR = pieceSource<QueryEditorProps>(() =>
+  loadArea("jira")
+    .then(() => import("./JiraQueryEditor"))
+    .then((module) => ({ default: module.JiraQueryEditor })),
+);
+
 // The search form of the trace sources loads with the texts of the trace screens.
 const TRACE_EDITOR = pieceSource<QueryEditorProps>(() =>
   loadArea("traces")
@@ -108,6 +115,8 @@ export function QueryEditor(props: QueryEditorProps) {
       return <GraphiteQueryEditor {...props} />;
     case "redis":
       return <RedisQueryEditor {...props} />;
+    case "jira":
+      return <LazyPiece source={JIRA_EDITOR} props={props} />;
     case "zabbix":
       return <ZabbixQueryEditor {...props} />;
     case "trace":

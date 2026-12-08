@@ -1261,3 +1261,644 @@ async fn an_owed_resolve_does_not_expire() {
     assert_eq!(t.count("SELECT COUNT(*) FROM alert_deliveries WHERE event = 'firing' AND result = 'expired'").await, 1);
     t.finish().await;
 }
+
+/// One issue of the mock Jira.
+#[derive(Clone)]
+struct MockIssue {
+    id: String,
+    key: String,
+    fields: Value,
+    done: bool,
+    comments: Vec<Value>,
+}
+
+/// A Jira Cloud stand-in: issues, comments, transitions, label search and what the form reads.
+/// It records every request with its `Authorization` header.
+#[derive(Default)]
+struct MockJiraState {
+    issues: Vec<MockIssue>,
+    requests: Vec<(String, String, Option<String>)>,
+    /// No transition is offered from the issue's status.
+    no_transitions: bool,
+    /// The next issue creation answers `429` with `Retry-After: 30`.
+    slow_down_once: bool,
+    /// The next issue creation makes the issue but answers `503`: the answer is lost.
+    lose_create_once: bool,
+    /// Searches that would find an issue and answer none, as Jira Cloud's search before it
+    /// catches up.
+    lagging_searches: usize,
+}
+
+struct MockJira {
+    addr: SocketAddr,
+    state: Arc<Mutex<MockJiraState>>,
+}
+
+impl MockJira {
+    fn url(&self) -> String {
+        format!("http://{}/", self.addr)
+    }
+
+    fn issues(&self) -> Vec<MockIssue> {
+        self.state.lock().unwrap().issues.clone()
+    }
+
+    /// Requests that change something in Jira (a search reads).
+    fn writes(&self) -> Vec<String> {
+        let s = self.state.lock().unwrap();
+        s.requests
+            .iter()
+            .filter(|(m, p, _)| m == "POST" && !p.ends_with("/search/jql"))
+            .map(|(_, p, _)| p.clone())
+            .collect()
+    }
+
+    fn close(&self, key: &str) {
+        let mut s = self.state.lock().unwrap();
+        s.issues.iter_mut().find(|i| i.key == key).unwrap().done = true;
+    }
+}
+
+fn mock_issue_view(i: &MockIssue) -> Value {
+    json!({ "id": i.id, "key": i.key,
+            "fields": { "status": { "statusCategory": { "key": if i.done { "done" } else { "new" } } } } })
+}
+
+fn mock_answer(state: &Arc<Mutex<MockJiraState>>, method: &Method, path: &str, body: &[u8]) -> (StatusCode, Value) {
+    let mut s = state.lock().unwrap();
+    let Some(rest) = path.strip_prefix("/rest/api/3/") else { return (StatusCode::NOT_FOUND, json!({})) };
+    let parts: Vec<&str> = rest.split('/').collect();
+    let body: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+    let find = |s: &MockJiraState, id: &str| s.issues.iter().position(|i| i.id == id || i.key == id);
+    match (method.as_str(), parts.as_slice()) {
+        ("GET", ["myself"]) => (StatusCode::OK, json!({ "accountId": "a-1", "displayName": "Kalzit Alerts" })),
+        ("POST", ["search", "jql"]) => {
+            let jql = body["jql"].as_str().unwrap_or_default().to_string();
+            let label = jql.split("labels = \"").nth(1).and_then(|r| r.split('"').next()).unwrap_or_default();
+            let mut found: Vec<&MockIssue> = s
+                .issues
+                .iter()
+                .filter(|i| i.fields["labels"].as_array().is_some_and(|l| l.iter().any(|x| x == label)))
+                .collect();
+            found.reverse();
+            if !found.is_empty() && s.lagging_searches > 0 {
+                s.lagging_searches -= 1;
+                return (StatusCode::OK, json!({ "issues": [] }));
+            }
+            let max = body["maxResults"].as_u64().unwrap_or(50) as usize;
+            (StatusCode::OK, json!({ "issues": found.into_iter().take(max).map(mock_issue_view).collect::<Vec<_>>() }))
+        }
+        ("POST", ["issue"]) => {
+            if s.slow_down_once {
+                s.slow_down_once = false;
+                return (StatusCode::TOO_MANY_REQUESTS, json!({ "errorMessages": ["Rate limit"] }));
+            }
+            let n = s.issues.len() + 1;
+            let issue = MockIssue {
+                id: (10_000 + n).to_string(),
+                key: format!("OPS-{n}"),
+                fields: body["fields"].clone(),
+                done: false,
+                comments: Vec::new(),
+            };
+            let answer = json!({ "id": issue.id, "key": issue.key });
+            s.issues.push(issue);
+            if s.lose_create_once {
+                s.lose_create_once = false;
+                return (StatusCode::SERVICE_UNAVAILABLE, json!({ "errorMessages": ["Gateway"] }));
+            }
+            (StatusCode::CREATED, answer)
+        }
+        ("GET", ["issue", id]) => match find(&s, id) {
+            Some(at) => (StatusCode::OK, mock_issue_view(&s.issues[at])),
+            None => (StatusCode::NOT_FOUND, json!({ "errorMessages": ["Issue does not exist"] })),
+        },
+        ("POST", ["issue", id, "comment"]) => match find(&s, id) {
+            Some(at) => {
+                s.issues[at].comments.push(body["body"].clone());
+                (StatusCode::CREATED, json!({ "id": "c" }))
+            }
+            None => (StatusCode::NOT_FOUND, json!({})),
+        },
+        ("GET", ["issue", _, "transitions"]) => {
+            let list = if s.no_transitions {
+                json!([])
+            } else {
+                json!([{ "id": "31", "name": "Erledigt", "to": { "id": "10001", "name": "Erledigt" } }])
+            };
+            (StatusCode::OK, json!({ "transitions": list }))
+        }
+        ("POST", ["issue", id, "transitions"]) => {
+            let at = find(&s, id).unwrap();
+            assert_eq!(body["transition"]["id"], "31");
+            s.issues[at].done = true;
+            (StatusCode::NO_CONTENT, Value::Null)
+        }
+        ("GET", ["issue", "createmeta", "OPS", "issuetypes"]) => {
+            (StatusCode::OK, json!({ "issueTypes": [{ "id": "10004", "name": "Störung" }], "total": 1 }))
+        }
+        ("GET", ["issue", "createmeta", "OPS", "issuetypes", "10004"]) => (
+            StatusCode::OK,
+            json!({ "fields": [
+                { "fieldId": "summary", "name": "Zusammenfassung", "required": true, "schema": { "type": "string" } },
+                { "fieldId": "customfield_10010", "name": "Team", "required": true,
+                  "schema": { "type": "option", "custom": "com.atlassian.jira.plugin.system.customfieldtypes:select" },
+                  "allowedValues": [{ "value": "Lager" }] },
+                { "fieldId": "customfield_10011", "name": "Freigabe durch", "required": true, "schema": { "type": "user" } },
+            ] }),
+        ),
+        ("GET", ["mypermissions"]) => (
+            StatusCode::OK,
+            json!({ "permissions": {
+                "CREATE_ISSUES": { "havePermission": true },
+                "ADD_COMMENTS": { "havePermission": true },
+                "TRANSITION_ISSUES": { "havePermission": false },
+            } }),
+        ),
+        ("GET", ["project", "search"]) => {
+            (StatusCode::OK, json!({ "values": [{ "key": "OPS", "name": "Betrieb" }], "isLast": true }))
+        }
+        ("GET", ["priority", "search"]) => {
+            (StatusCode::OK, json!({ "values": [{ "id": "1", "name": "Höchste" }, { "id": "3", "name": "Mittel" }] }))
+        }
+        ("GET", ["project", "OPS", "statuses"]) => {
+            (StatusCode::OK, json!([{ "id": "10004", "statuses": [{ "id": "10001", "name": "Erledigt" }] }]))
+        }
+        _ => (StatusCode::NOT_FOUND, json!({ "errorMessages": ["unknown"] })),
+    }
+}
+
+async fn mock_jira() -> MockJira {
+    let state = Arc::new(Mutex::new(MockJiraState::default()));
+    let shared = state.clone();
+    let app = Router::new().fallback(move |method: Method, uri: axum::http::Uri, headers: HeaderMap, body: Bytes| {
+        let state = shared.clone();
+        async move {
+            let auth = headers.get(header::AUTHORIZATION).map(|v| v.to_str().unwrap().to_string());
+            state.lock().unwrap().requests.push((method.to_string(), uri.path().to_string(), auth));
+            let (status, value) = mock_answer(&state, &method, uri.path(), &body);
+            let mut response = axum::response::Response::new(Body::from(if value.is_null() {
+                String::new()
+            } else {
+                value.to_string()
+            }));
+            *response.status_mut() = status;
+            if status == StatusCode::TOO_MANY_REQUESTS {
+                response.headers_mut().insert(header::RETRY_AFTER, "30".parse().unwrap());
+            }
+            response
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    MockJira { addr, state }
+}
+
+const JIRA_TOKEN: &str = "ATATT3xJiraTokenNurFuerTests0815";
+
+impl TestApp {
+    /// A Jira contact point on the mock; `extra` is merged into its `jira` settings.
+    async fn jira(&mut self, jira: &MockJira, extra: Value) -> String {
+        let mut settings = json!({
+            "deployment": "cloud", "url": jira.url(), "email": "kalzit-alerts@sunstone.example",
+            "project": "ops", "issueType": "10004", "issueTypeName": "Störung",
+            "summary": "[Kalzit] {group}: {count} feuern", "intro": "Gemeldet von Kalzit für {org}.",
+            "labels": ["kalzit", "betrieb"],
+        });
+        for (k, v) in extra.as_object().unwrap() {
+            settings[k] = v.clone();
+        }
+        let body = json!({ "name": "Jira Betrieb", "kind": "jira", "language": "de", "jira": settings,
+                           "token": JIRA_TOKEN });
+        let r = self.call(&Who::Owner, Method::POST, "/alerting/contact-points", Some(body)).await;
+        assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+        assert!(!r.body.to_string().contains(JIRA_TOKEN), "{}", r.body);
+        r.body["id"].as_str().unwrap().to_string()
+    }
+}
+
+fn comment_text(comment: &Value) -> String {
+    comment.to_string()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn jira_opens_one_issue_per_alert_and_comments_until_it_is_closed() {
+    let mut t = TestApp::new().await;
+    let jira = mock_jira().await;
+    let ds = t.source().await;
+    let cp = t.jira(&jira, json!({})).await;
+    let r = t.call(&Who::Owner, Method::GET, &format!("/alerting/contact-points/{cp}"), None).await;
+    assert_eq!((r.body["kind"].as_str(), r.body["host"].as_str()), (Some("jira"), Some("127.0.0.1")), "{}", r.body);
+    assert_eq!(r.body["jira"]["project"], "OPS", "the key is stored in capitals");
+    assert_eq!(r.body["jira"]["onResolve"], "comment");
+    let rule = t.rule(&ds, &cp, json!({ "labels": { "team": "lager", "severity": "critical" } })).await;
+    let channels = Channels(t.state.clone());
+
+    // Fires: one issue, with the fingerprint label, through the contact point's own access.
+    scheduler::run_due(&t.state).await.unwrap();
+    assert_eq!(outbox::deliver_due(&t.state, &channels).await.unwrap(), 1);
+    let issues = jira.issues();
+    assert_eq!(issues.len(), 1);
+    let fields = &issues[0].fields;
+    assert_eq!(fields["project"]["key"], "OPS");
+    assert_eq!(fields["issuetype"]["id"], "10004");
+    assert_eq!(fields["summary"], "[Kalzit] Lager-API Latenz: 1 feuern");
+    let labels: Vec<&str> = fields["labels"].as_array().unwrap().iter().map(|l| l.as_str().unwrap()).collect();
+    assert_eq!(&labels[..2], ["kalzit", "betrieb"]);
+    let fingerprint = labels[2].strip_prefix("kalzit-").unwrap().to_string();
+    assert_eq!(fingerprint.len(), 12);
+    assert_eq!(fields["description"]["type"], "doc", "Cloud gets a document");
+    assert!(fields["description"].to_string().contains("Gemeldet von Kalzit für MouseWerk."));
+    let basic = base64::Engine::encode(
+        &base64::engine::general_purpose::STANDARD,
+        format!("kalzit-alerts@sunstone.example:{JIRA_TOKEN}"),
+    );
+    {
+        let s = jira.state.lock().unwrap();
+        assert!(s.requests.iter().all(|(_, _, auth)| auth.as_deref() == Some(format!("Basic {basic}").as_str())));
+        // Before it opened the issue, Kalzit searched the label.
+        assert_eq!(s.requests[0].1, "/rest/api/3/search/jql");
+    }
+    let kept: (String, String) =
+        sqlx::query_as("SELECT fingerprint, issue_key FROM alert_jira_issues").fetch_one(&t.state.db).await.unwrap();
+    assert_eq!(kept, (fingerprint.clone(), "OPS-1".to_string()));
+
+    // Still firing: nothing new. Resolved: a comment, the issue stays as it is.
+    assert_eq!(t.next_minute().await, 1);
+    assert_eq!(outbox::deliver_due(&t.state, &channels).await.unwrap(), 0);
+    t.write("UPDATE m SET v = 1.0").await;
+    t.next_minute().await;
+    assert_eq!(outbox::deliver_due(&t.state, &channels).await.unwrap(), 1);
+    let issue = &jira.issues()[0];
+    assert_eq!(issue.comments.len(), 1);
+    assert!(comment_text(&issue.comments[0]).contains("Behoben seit"), "{}", issue.comments[0]);
+    assert!(!issue.done, "a comment does not close the issue");
+
+    // Fires again while the issue is open: a comment on the same issue.
+    t.write("UPDATE m SET v = 2.0").await;
+    t.next_minute().await;
+    assert_eq!(outbox::deliver_due(&t.state, &channels).await.unwrap(), 1);
+    assert_eq!(jira.issues().len(), 1);
+    assert_eq!(jira.issues()[0].comments.len(), 2);
+
+    // A person closes it in Jira; after the next resolve the group fires again: a new issue that
+    // names the old one.
+    jira.close("OPS-1");
+    t.write("UPDATE m SET v = 1.0").await;
+    t.next_minute().await;
+    outbox::deliver_due(&t.state, &channels).await.unwrap();
+    assert_eq!(jira.issues()[0].comments.len(), 2, "a closed issue gets no resolve comment");
+    t.write("UPDATE m SET v = 2.0").await;
+    t.next_minute().await;
+    assert_eq!(outbox::deliver_due(&t.state, &channels).await.unwrap(), 1);
+    let issues = jira.issues();
+    assert_eq!(issues.len(), 2);
+    assert_eq!(issues[1].key, "OPS-2");
+    assert!(issues[1].fields["description"].to_string().contains("Vorher: OPS-1"));
+    let kept: String =
+        sqlx::query_scalar("SELECT issue_key FROM alert_jira_issues").fetch_one(&t.state.db).await.unwrap();
+    assert_eq!(kept, "OPS-2");
+
+    // The issue key in the history: only for people who may read or query the rule's source.
+    let r = t.call(&Who::Owner, Method::GET, "/alerting/history?kind=delivery", None).await;
+    let first = r.body["items"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(first["issueKey"], "OPS-1", "{}", r.body);
+    assert_eq!(first["issueUrl"], format!("{}browse/OPS-1", jira.url()));
+    let role = json!({ "name": "Nur Alarme", "description": "", "permissions": ["alerts:read"] });
+    let r = t.call(&Who::Owner, Method::POST, "/roles", Some(role)).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let without_source = t.as_role(r.body["id"].as_str().unwrap()).await;
+    let r = t.call(&without_source, Method::GET, "/alerting/history?kind=delivery", None).await;
+    let items = r.body["items"].as_array().unwrap();
+    assert!(!items.is_empty());
+    for e in items {
+        assert_eq!(
+            (&e["issueKey"], &e["issueUrl"], &e["dataHidden"]),
+            (&Value::Null, &Value::Null, &json!(true)),
+            "{e}"
+        );
+    }
+    assert!(!r.body.to_string().contains("OPS-"), "{}", r.body);
+    // Settings without alerts:contacts: name, kind and host only.
+    let r = t.call(&without_source, Method::GET, &format!("/alerting/contact-points/{cp}"), None).await;
+    assert_eq!((r.body["jira"].is_null(), r.body["host"].as_str()), (true, Some("127.0.0.1")), "{}", r.body);
+    let _ = rule;
+    // The token is nowhere: no answer, no audit entry.
+    let summaries: Vec<(String,)> =
+        sqlx::query_as("SELECT summary FROM audit_events").fetch_all(&t.state.db).await.unwrap();
+    assert!(summaries.iter().all(|(s,)| !s.contains(JIRA_TOKEN) && !s.contains(&basic)));
+    t.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn jira_sends_one_delivery_per_alert_at_a_time_and_a_resolve_waits_for_its_firing() {
+    let mut t = TestApp::new().await;
+    let jira = mock_jira().await;
+    let ds = t.source().await;
+    let cp = t.jira(&jira, json!({})).await;
+    t.rule(&ds, &cp, json!({})).await;
+    let channels = Channels(t.state.clone());
+    // The firing's first attempt fails; before its retry is due, the rule resolves.
+    jira.state.lock().unwrap().slow_down_once = true;
+    scheduler::run_due(&t.state).await.unwrap();
+    outbox::deliver_due(&t.state, &channels).await.unwrap();
+    assert!(jira.issues().is_empty());
+    t.write("UPDATE m SET v = 1.0").await;
+    t.next_minute().await;
+    assert_eq!(t.count("SELECT COUNT(*) FROM alert_deliveries WHERE done_at IS NULL").await, 2);
+    // The firing's retry comes later than the resolve.
+    sqlx::query("UPDATE alert_deliveries SET next_attempt_at = $1 WHERE event = 'firing'")
+        .bind(t.now() + 5_000)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    let before = jira.state.lock().unwrap().requests.len();
+    assert_eq!(outbox::deliver_due(&t.state, &channels).await.unwrap(), 0, "the resolve waits for its firing");
+    assert_eq!(jira.state.lock().unwrap().requests.len(), before, "nothing went to Jira");
+    // The firing opens the issue, then the resolve comments on it: no orphan issue.
+    t.clock.advance_ms(5_000);
+    outbox::deliver_due(&t.state, &channels).await.unwrap();
+    outbox::deliver_due(&t.state, &channels).await.unwrap();
+    let issues = jira.issues();
+    assert_eq!(issues.len(), 1);
+    assert_eq!(issues[0].comments.len(), 1);
+    assert!(comment_text(&issues[0].comments[0]).contains("Behoben seit"), "{}", issues[0].comments[0]);
+    assert_eq!(t.count("SELECT COUNT(*) FROM alert_deliveries WHERE done_at IS NULL").await, 0);
+    t.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn jira_does_not_open_a_second_issue_after_a_lost_answer() {
+    let mut t = TestApp::new().await;
+    let jira = mock_jira().await;
+    let ds = t.source().await;
+    let cp = t.jira(&jira, json!({})).await;
+    t.rule(&ds, &cp, json!({})).await;
+    let channels = Channels(t.state.clone());
+    // Jira makes the issue but the answer is lost; its search finds the issue only on the second
+    // try after that.
+    {
+        let mut s = jira.state.lock().unwrap();
+        s.lose_create_once = true;
+        s.lagging_searches = 1;
+    }
+    scheduler::run_due(&t.state).await.unwrap();
+    outbox::deliver_due(&t.state, &channels).await.unwrap();
+    assert_eq!(jira.issues().len(), 1);
+    let (result, next): (String, i64) =
+        sqlx::query_as("SELECT result, next_attempt_at FROM alert_deliveries").fetch_one(&t.state.db).await.unwrap();
+    assert_eq!(result, "503");
+    assert_eq!(next - t.now(), 30_000, "the retry gives Jira's search time to find the issue");
+    t.clock.advance_ms(30_000);
+    assert_eq!(outbox::deliver_due(&t.state, &channels).await.unwrap(), 1);
+    assert_eq!(jira.issues().len(), 1, "the retry found the issue by its label and made no second one");
+    assert!(jira.issues()[0].comments.is_empty(), "the found issue holds the message already: no comment");
+    let kept: String =
+        sqlx::query_scalar("SELECT issue_key FROM alert_jira_issues").fetch_one(&t.state.db).await.unwrap();
+    assert_eq!(kept, "OPS-1");
+    t.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn jira_searches_twice_after_the_delivery_before_lost_its_answer() {
+    let mut t = TestApp::new().await;
+    let jira = mock_jira().await;
+    let ds = t.source().await;
+    let cp = t.jira(&jira, json!({})).await;
+    t.rule(&ds, &cp, json!({})).await;
+    let channels = Channels(t.state.clone());
+    // The firing's issue is made but its answer is lost, and the delivery is given up.
+    jira.state.lock().unwrap().lose_create_once = true;
+    scheduler::run_due(&t.state).await.unwrap();
+    outbox::deliver_due(&t.state, &channels).await.unwrap();
+    assert_eq!(jira.issues().len(), 1);
+    sqlx::query("UPDATE alert_deliveries SET done_at = $1").bind(t.now()).execute(&t.state.db).await.unwrap();
+    // A second instance fires; Jira's first search does not find the issue yet.
+    jira.state.lock().unwrap().lagging_searches = 1;
+    t.write("INSERT INTO m VALUES ('b', 2.0)").await;
+    t.next_minute().await;
+    assert_eq!(outbox::deliver_due(&t.state, &channels).await.unwrap(), 1);
+    let issues = jira.issues();
+    assert_eq!(issues.len(), 1, "the second search found the issue: no second one");
+    let kept: String =
+        sqlx::query_scalar("SELECT issue_key FROM alert_jira_issues").fetch_one(&t.state.db).await.unwrap();
+    assert_eq!(kept, "OPS-1");
+    t.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn jira_prefers_an_open_issue_with_the_label_over_a_closed_kept_one() {
+    let mut t = TestApp::new().await;
+    let jira = mock_jira().await;
+    let ds = t.source().await;
+    let cp = t.jira(&jira, json!({})).await;
+    t.rule(&ds, &cp, json!({})).await;
+    let channels = Channels(t.state.clone());
+    scheduler::run_due(&t.state).await.unwrap();
+    outbox::deliver_due(&t.state, &channels).await.unwrap();
+    // The kept issue is closed; someone opened another one with the same label.
+    jira.close("OPS-1");
+    {
+        let mut s = jira.state.lock().unwrap();
+        let mut copy = s.issues[0].clone();
+        copy.id = "10002".into();
+        copy.key = "OPS-2".into();
+        copy.done = false;
+        s.issues.push(copy);
+    }
+    t.write("UPDATE m SET v = 1.0").await;
+    t.next_minute().await;
+    assert_eq!(outbox::deliver_due(&t.state, &channels).await.unwrap(), 1);
+    let issues = jira.issues();
+    assert_eq!(issues.len(), 2, "no third issue");
+    assert!(issues[0].comments.is_empty(), "the closed one is left alone");
+    assert_eq!(issues[1].comments.len(), 1, "the open one with the label gets the resolve");
+    let kept: String =
+        sqlx::query_scalar("SELECT issue_key FROM alert_jira_issues").fetch_one(&t.state.db).await.unwrap();
+    assert_eq!(kept, "OPS-2");
+    t.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn jira_finds_its_issue_by_label_and_moves_it_on_resolve() {
+    let mut t = TestApp::new().await;
+    let jira = mock_jira().await;
+    let ds = t.source().await;
+    let cp = t
+        .jira(&jira, json!({ "onResolve": "transition", "resolveStatus": { "id": "10001", "name": "Erledigt" } }))
+        .await;
+    t.rule(&ds, &cp, json!({})).await;
+    let channels = Channels(t.state.clone());
+    // Jira slows Kalzit down: the attempt fails with 429 and waits as Retry-After says.
+    jira.state.lock().unwrap().slow_down_once = true;
+    scheduler::run_due(&t.state).await.unwrap();
+    outbox::deliver_due(&t.state, &channels).await.unwrap();
+    assert!(jira.issues().is_empty());
+    let (result, next): (String, i64) =
+        sqlx::query_as("SELECT result, next_attempt_at FROM alert_deliveries").fetch_one(&t.state.db).await.unwrap();
+    assert_eq!(result, "429");
+    assert_eq!(next - t.now(), 30_000, "the next attempt waits as Retry-After says");
+    t.clock.advance_ms(30_000);
+    assert_eq!(outbox::deliver_due(&t.state, &channels).await.unwrap(), 1);
+    assert_eq!(jira.issues().len(), 1);
+
+    // The mapping is lost (a restored backup): the label finds the issue, no second one opens.
+    sqlx::query("DELETE FROM alert_jira_issues").execute(&t.state.db).await.unwrap();
+    t.write("UPDATE m SET v = 1.0").await;
+    t.next_minute().await;
+    assert_eq!(outbox::deliver_due(&t.state, &channels).await.unwrap(), 1);
+    let issues = jira.issues();
+    assert_eq!(issues.len(), 1);
+    assert_eq!(issues[0].comments.len(), 1);
+    assert!(issues[0].done, "the resolve moved the issue to Erledigt");
+    assert_eq!(t.count("SELECT COUNT(*) FROM alert_jira_issues").await, 1, "found by its label, kept again");
+
+    // Fires again: the issue is closed, so a new one. When no transition goes from its status,
+    // the resolve stays a comment and the delivery notes it.
+    t.write("UPDATE m SET v = 2.0").await;
+    t.next_minute().await;
+    outbox::deliver_due(&t.state, &channels).await.unwrap();
+    assert_eq!(jira.issues().len(), 2);
+    jira.state.lock().unwrap().no_transitions = true;
+    t.write("UPDATE m SET v = 1.0").await;
+    t.next_minute().await;
+    assert_eq!(outbox::deliver_due(&t.state, &channels).await.unwrap(), 1);
+    let issues = jira.issues();
+    assert!(!issues[1].done);
+    assert_eq!(issues[1].comments.len(), 1);
+    let r = t.call(&Who::Owner, Method::GET, "/alerting/history?kind=delivery", None).await;
+    let newest = &r.body["items"][0];
+    assert_eq!(
+        (newest["result"].as_str(), newest["note"].as_str()),
+        (Some("ok"), Some("jira.transition_failed")),
+        "{}",
+        r.body
+    );
+    assert_eq!(newest["issueKey"], "OPS-2");
+    t.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn jira_check_and_lists_write_nothing_and_a_test_opens_one_issue() {
+    let mut t = TestApp::new().await;
+    let jira = mock_jira().await;
+    let editor = t.as_role("editor").await;
+    let settings = json!({ "deployment": "cloud", "url": jira.url(), "email": "kalzit-alerts@sunstone.example",
+                           "project": "OPS", "issueType": "10004", "summary": "[Kalzit] {group}",
+                           "onResolve": "transition", "resolveStatus": { "id": "10001", "name": "Erledigt" } });
+    let probe = json!({ "jira": settings, "token": JIRA_TOKEN });
+    let r = t.call(&editor, Method::POST, "/alerting/contact-points/jira/check", Some(probe.clone())).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "organization admins only");
+    let r = t.call(&Who::Owner, Method::POST, "/alerting/contact-points/jira/check", Some(probe.clone())).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["ok"], false, "{}", r.body);
+    let reasons: Vec<&str> =
+        r.body["problems"].as_array().unwrap().iter().map(|p| p["reason"].as_str().unwrap()).collect();
+    assert_eq!(
+        reasons,
+        ["alerts.jira.permission_missing", "alerts.jira.field_missing", "alerts.jira.field_unsupported"],
+        "{}",
+        r.body
+    );
+    assert_eq!(r.body["problems"][0]["params"]["permission"], "TRANSITION_ISSUES");
+    assert_eq!(r.body["problems"][1]["params"]["field"], "Team");
+    assert_eq!(r.body["requiredFields"][0]["options"], json!(["Lager"]));
+    let r = t.call(&Who::Owner, Method::POST, "/alerting/contact-points/jira/lookup", Some(probe)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["projects"], json!([{ "id": "OPS", "name": "Betrieb" }]));
+    assert_eq!(r.body["issueTypes"][0]["name"], "Störung");
+    assert_eq!(r.body["priorities"].as_array().unwrap().len(), 2);
+    assert_eq!(r.body["statuses"][0]["id"], "10001");
+    assert!(jira.writes().is_empty(), "check and lists write nothing: {:?}", jira.writes());
+    assert!(!r.body.to_string().contains(JIRA_TOKEN));
+
+    // The stored token is used for another check only at the same address.
+    let cp = t
+        .jira(
+            &jira,
+            json!({ "fields": [{ "id": "customfield_10010", "name": "Team", "kind": "option",
+                                                "value": "Lager" }] }),
+        )
+        .await;
+    // Plain http only to this machine: the token goes with every request.
+    let mut plain = settings.clone();
+    plain["url"] = json!("http://127.0.0.2:9/");
+    let r = t
+        .call(
+            &Who::Owner,
+            Method::POST,
+            "/alerting/contact-points/jira/lookup",
+            Some(json!({ "jira": plain, "contactPointId": cp })),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.body["error"]["reason"].as_str(), r.body["error"]["field"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("alerts.jira.url_invalid"), Some("jira.url")),
+        "{}",
+        r.body
+    );
+    let mut moved = settings.clone();
+    moved["url"] = json!("http://localhost:9/");
+    let r = t
+        .call(
+            &Who::Owner,
+            Method::POST,
+            "/alerting/contact-points/jira/lookup",
+            Some(json!({ "jira": moved, "contactPointId": cp })),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.body["error"]["reason"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("alerts.jira.token_required")),
+        "{}",
+        r.body
+    );
+    let r = t
+        .call(
+            &Who::Owner,
+            Method::POST,
+            "/alerting/contact-points/jira/lookup",
+            Some(json!({ "jira": settings, "contactPointId": cp })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    // Changing the address needs the token again.
+    let current = t.call(&Who::Owner, Method::GET, &format!("/alerting/contact-points/{cp}"), None).await.body;
+    let mut jira_settings = current["jira"].clone();
+    jira_settings["url"] = json!("http://localhost:9/");
+    let change = json!({ "name": "Jira Betrieb", "kind": "jira", "language": "de", "jira": jira_settings,
+                         "version": current["version"] });
+    let r = t.call(&Who::Owner, Method::PUT, &format!("/alerting/contact-points/{cp}"), Some(change)).await;
+    assert_eq!(r.body["error"]["reason"], "alerts.jira.token_required", "{}", r.body);
+
+    // The lists load at most 30 times a minute per organization (the check 5 times).
+    let mut limited = false;
+    for _ in 0..40 {
+        let r = t
+            .call(
+                &Who::Owner,
+                Method::POST,
+                "/alerting/contact-points/jira/lookup",
+                Some(json!({ "jira": settings, "contactPointId": cp })),
+            )
+            .await;
+        if r.status == StatusCode::TOO_MANY_REQUESTS {
+            limited = true;
+            break;
+        }
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    }
+    assert!(limited, "the lists have a limit per organization");
+
+    // A test opens exactly one issue, labelled kalzit-test, and answers its key.
+    let r = t.call(&Who::Owner, Method::POST, &format!("/alerting/contact-points/{cp}/test"), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!((r.body["ok"].as_bool(), r.body["issueKey"].as_str()), (Some(true), Some("OPS-1")), "{}", r.body);
+    let issues = jira.issues();
+    assert_eq!(issues.len(), 1);
+    assert!(issues[0].fields["labels"].as_array().unwrap().contains(&json!("kalzit-test")));
+    assert_eq!(issues[0].fields["customfield_10010"], json!({ "value": "Lager" }));
+    assert_eq!(t.count("SELECT COUNT(*) FROM alert_jira_issues").await, 0, "a test issue is not kept");
+    t.finish().await;
+}

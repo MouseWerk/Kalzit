@@ -25,7 +25,7 @@ import { panelRange, TIME_PANELS } from "./panelTime";
  * The annotations of a dashboard for one range: the ones people wrote, and the rows of its
  * enabled annotation queries. A query's frame is read as it is, nothing is converted on the
  * server: the first time field is the time, a field named `timeEnd` the end of a span, `text` (or
- * the first text field) the text and `tags` the tags.
+ * the first text field) the text, `tags` the tags and `link` an address to open it at.
  */
 
 /** A mark with where it came from: a written annotation can be opened to change it. */
@@ -70,15 +70,21 @@ export function marksFromFrames(
     // A day marks its midnight on the dashboard's wall clock, not midnight UTC.
     const time = found?.type === "date" ? dayStarts(found) : found;
     if (time === undefined) continue;
-    const end = fields.find((field) => field.name === "timeEnd");
+    const endField = fields.find((field) => field.name === "timeEnd");
+    // A day as the end too (a due date) lies on the same wall clock as the start.
+    const end = endField?.type === "date" ? dayStarts(endField) : endField;
     const text =
       fields.find((field) => field.name === "text") ??
       fields.find((field) => field.type === "string");
     const tags = fields.find((field) => field.name === "tags");
+    const link = fields.find((field) => field.name === "link");
     time.values.forEach((raw, row) => {
       const at = toTime(raw);
       if (at === null) return;
       const until = end === undefined ? null : toTime(end.values[row]);
+      const address = link === undefined ? "" : String(link.values[row] ?? "");
+      // Only an address that parses as http or https is kept: the dialog names its host.
+      const linked = /^https?:\/\//i.test(address) && URL.canParse(address);
       marks.push({
         key: `${query.id}:${f}:${row}`,
         time: at,
@@ -86,6 +92,8 @@ export function marksFromFrames(
         text: text === undefined ? query.name : String(text.values[row] ?? ""),
         tags: tags === undefined ? [] : tagsOf(tags.values[row]),
         color: query.color,
+        ...(found?.type === "date" ? { allDay: true } : {}),
+        ...(linked ? { link: address } : {}),
         panelId: null,
       });
     });

@@ -1037,6 +1037,15 @@ export function contactSummary(t: ReturnType<typeof useI18n>["t"], point: Contac
       language: t(point.language === "de" ? "alerting.contact.german" : "alerting.contact.english"),
     });
   }
+  if (point.kind === "jira") {
+    // Project and issue type with `alerts:contacts` only; others see the host.
+    const parts = [point.host ?? ""];
+    if (point.jira !== undefined) {
+      parts.push(point.jira.project);
+      if ((point.jira.issueTypeName ?? "") !== "") parts.push(point.jira.issueTypeName ?? "");
+    }
+    return parts.filter((part) => part !== "").join(" · ");
+  }
   return t("alerting.contact.webhookSummary", { host: point.host ?? "" });
 }
 

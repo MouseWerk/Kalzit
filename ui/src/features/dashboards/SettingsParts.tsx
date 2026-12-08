@@ -1,15 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { TextField } from "../../components/TextField";
-import { useI18n } from "../../i18n/i18n";
+import { loadArea, useI18n } from "../../i18n/i18n";
 import { datasourcesQuery } from "../datasources/api";
-import { QueryEditor } from "../datasources/editors/QueryEditor";
-import { emptyQuery } from "../datasources/queryKinds";
+import { QueryEditor, type QueryEditorProps } from "../datasources/editors/QueryEditor";
+import { emptyQuery, JIRA_ANNOTATION_QUERY } from "../datasources/queryKinds";
 import { isAllowedUrl } from "./links";
 import type { AnnotationQueryModel, DashboardLinkModel } from "./model";
 import "./dashboardTools.css";
 import { Checkbox } from "../../components/Checkbox";
 import { Select } from "../../components/Select";
+
+// Jira's annotation form loads with the Jira texts (area jira).
+const JIRA_ANNOTATION_EDITOR = pieceSource<QueryEditorProps>(() =>
+  loadArea("jira")
+    .then(() => import("../datasources/editors/JiraAnnotationEditor"))
+    .then((module) => ({ default: module.JiraAnnotationEditor })),
+);
 
 /**
  * Parts of the dashboard settings that version 2 of the model added: tags, links in the header
@@ -184,7 +192,11 @@ export function AnnotationQueriesEditor({
                   const next = datasources.data?.find((d) => d.id === choice);
                   update(index, {
                     datasourceId: choice,
-                    query: emptyQuery(next?.kind ?? ""),
+                    // Jira starts from its template for annotations (board Jira, frame 11).
+                    query:
+                      next?.kind === "jira"
+                        ? { ...JIRA_ANNOTATION_QUERY }
+                        : emptyQuery(next?.kind ?? ""),
                   });
                 }}
               >
@@ -196,7 +208,17 @@ export function AnnotationQueriesEditor({
                 ))}
               </Select>
             </div>
-            {source === undefined ? null : (
+            {source === undefined ? null : source.kind === "jira" ? (
+              <LazyPiece
+                source={JIRA_ANNOTATION_EDITOR}
+                props={{
+                  orgId,
+                  datasource: source,
+                  query: query.query,
+                  onChange: (next) => update(index, { query: next }),
+                }}
+              />
+            ) : (
               <QueryEditor
                 orgId={orgId}
                 datasource={source}

@@ -154,7 +154,7 @@ pub fn retry_after(headers: &HeaderMap) -> Option<u64> {
 /// When the URL's port is one of Kalzit's own listening ports, every address of this computer is
 /// refused, whichever name points there: a webhook never reaches Kalzit itself. Other local and
 /// private addresses are allowed, as for data sources.
-fn local_guard(state: &AppState, url: &url::Url) -> Option<LocalGuard> {
+pub(crate) fn local_guard(state: &AppState, url: &url::Url) -> Option<LocalGuard> {
     let port = url.port_or_known_default()?;
     let own = [state.config.http_addr(), state.config.https_addr()];
     own.iter().flatten().any(|l| l.port() == port).then(|| LocalGuard {

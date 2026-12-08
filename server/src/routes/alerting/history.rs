@@ -39,6 +39,9 @@ struct Row {
     policy_id: Option<String>,
     stage: Option<String>,
     datasource_id: Option<String>,
+    issue_key: Option<String>,
+    issue_url: Option<String>,
+    note: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -77,6 +80,13 @@ pub struct Entry {
     policy_id: Option<String>,
     group_id: Option<String>,
     stage: Option<String>,
+    /// A Jira delivery: the issue it opened or commented on and its address in Jira; `null` when
+    /// `dataHidden` (the key and link tell project and content, D22).
+    issue_key: Option<String>,
+    issue_url: Option<String>,
+    /// What a delivery noted besides its result (`jira.transition_failed`); `null` when
+    /// `dataHidden`.
+    note: Option<String>,
     at: i64,
 }
 
@@ -117,8 +127,8 @@ pub async fn list(
     let sees = Sees::new(&access, known);
     let mut sql = String::from(
         "SELECT id, rule_id, rule_name, fingerprint, labels, kind, from_state, to_state, pending_target, value, error, \
-         silence_id, reason, contact_point_id, event, attempt, result, at, group_id, policy_id, stage, datasource_id \
-         FROM alert_history WHERE org_id = $1 AND at >= $2 AND at <= $3 \
+         silence_id, reason, contact_point_id, event, attempt, result, at, group_id, policy_id, stage, datasource_id, \
+         issue_key, issue_url, note FROM alert_history WHERE org_id = $1 AND at >= $2 AND at <= $3 \
          AND (at < $4 OR (at = $4 AND id < $5))",
     );
     let mut binds: Vec<String> = Vec::new();
@@ -217,6 +227,9 @@ pub async fn list(
                 policy_id: r.policy_id,
                 group_id: r.group_id,
                 stage: r.stage,
+                issue_key: r.issue_key.filter(|_| visible),
+                issue_url: r.issue_url.filter(|_| visible),
+                note: r.note.filter(|_| visible),
                 at: r.at,
             }
         })

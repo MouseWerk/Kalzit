@@ -14,6 +14,7 @@ export type KindFamily =
   | "file"
   | "http"
   | "graph"
+  | "issues"
   | "plugin"
   | "generic";
 
@@ -46,6 +47,7 @@ export const KIND_FAMILIES: Readonly<Record<string, KindFamily>> = {
   arangodb: "graph",
   gremlin: "graph",
   couchbase: "documents",
+  jira: "issues",
   zabbix: "metrics",
 };
 
