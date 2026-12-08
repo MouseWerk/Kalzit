@@ -71,6 +71,7 @@ impl KindRegistry {
             super::arangodb::kind(),
             super::gremlin::kind(),
             super::couchbase::kind(),
+            super::zabbix::kind(),
         ] {
             registry.register(kind, Origin::BuiltIn).expect("built-in kinds have distinct names");
         }
@@ -200,7 +201,8 @@ mod tests {
                 "clickhouse_native",
                 "arangodb",
                 "gremlin",
-                "couchbase"
+                "couchbase",
+                "zabbix"
             ]
         );
         for kind in registry.all() {

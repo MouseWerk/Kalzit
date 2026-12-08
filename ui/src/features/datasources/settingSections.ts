@@ -45,6 +45,7 @@ const SECTION_OF: Readonly<Record<string, Section>> = {
   token: "auth",
   apiKeyHeader: "auth",
   apiKey: "auth",
+  apiToken: "auth",
   secret: "auth",
   allowWriteCapableUser: "auth",
   authType: "auth",

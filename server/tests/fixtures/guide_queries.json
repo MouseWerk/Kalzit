@@ -8477,5 +8477,20 @@
     "query": {
       "sqlpp": "SELECT k AS field, COUNT(*) AS n\nFROM (SELECT RAW d FROM `b`.`s`.`x; DROP TABLE y` AS d LIMIT 100) AS s\nUNNEST OBJECT_NAMES(s) AS k\nGROUP BY k\nORDER BY n DESC"
     }
+  },
+  {
+    "kind": "zabbix",
+    "id": "starter.latest",
+    "query": {
+      "key": "agent.ping",
+      "latest": true
+    }
+  },
+  {
+    "kind": "zabbix",
+    "id": "starter.history",
+    "query": {
+      "key": "agent.ping"
+    }
   }
 ]

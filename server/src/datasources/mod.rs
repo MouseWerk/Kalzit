@@ -62,6 +62,7 @@ pub mod tigergraph;
 pub mod tls;
 pub mod traces;
 pub mod warehouse;
+pub mod zabbix;
 
 use std::any::Any;
 use std::collections::{BTreeMap, HashMap};

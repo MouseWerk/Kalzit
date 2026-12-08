@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 import { Api, regionDashboard, unique } from "./support/api";
+import { seriousViolations } from "./support/axe";
 import { t } from "./support/i18n";
+import { findOverflow } from "./support/overflow";
 import { expect, signInOwner, test } from "./support/test";
 
 test("Ctrl+B collapses and expands the sidebar, and the choice survives a reload", async ({
@@ -427,4 +429,205 @@ test("a reload shows the boot state, then the sidebar without entries popping in
   for (const [index, row] of settled.entries()) {
     expect(Math.abs(row.top - (first[index]?.top ?? Number.NaN)), row.id).toBeLessThanOrEqual(1);
   }
+});
+
+/*
+ * Narrow screens (board MobileNav): a slim top bar and the whole sidebar as a drawer from the
+ * left, a modal dialog with a scrim, focus trap and focus return.
+ */
+test.describe("the navigation drawer at 360 px", () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+
+  test("the slim bar holds the menu, the title, the search and the account, nothing more", async ({
+    page,
+  }) => {
+    await signInOwner(page);
+    await page.goto("/dashboards");
+    const bar = page.locator(".top-bar");
+    const menu = bar.getByRole("button", { name: t("shell.drawer.open") });
+    await expect(menu).toBeVisible();
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+    await expect(bar.getByRole("button", { name: t("userMenu.label") })).toBeVisible();
+    await expect(bar.getByRole("button", { name: t("shell.top.searchPlaceholder") })).toBeVisible();
+    await expect(bar.getByRole("button", { name: t("shell.top.help") })).toHaveCount(0);
+    await expect(bar.getByRole("button", { name: t("shell.top.new") })).toHaveCount(0);
+    // The bar is 48 px high, its buttons 44 px tap targets; the navigation is not on the page.
+    const box = await bar.boundingBox();
+    expect(Math.round(box?.height ?? 0)).toBeLessThanOrEqual(49);
+    const target = await menu.boundingBox();
+    expect(Math.round(target?.width ?? 0)).toBe(44);
+    expect(Math.round(target?.height ?? 0)).toBe(44);
+    await expect(page.getByRole("navigation", { name: t("nav.label") })).toBeHidden();
+    const overflow = await findOverflow(page);
+    expect(overflow.offenders).toEqual([]);
+  });
+
+  test("opens as a dialog with the focus on the current page, Tab stays inside", async ({
+    page,
+  }) => {
+    await signInOwner(page);
+    await page.goto("/dashboards");
+    const menu = page.getByRole("button", { name: t("shell.drawer.open") });
+    await menu.click();
+    const drawer = page.getByRole("dialog", { name: t("shell.drawer.label") });
+    await expect(drawer).toBeVisible();
+    await expect(menu).toHaveAttribute("aria-expanded", "true");
+    const nav = drawer.getByRole("navigation", { name: t("nav.label") });
+    await expect(nav.getByRole("link", { name: t("dashboards.nav") })).toBeFocused();
+    // Width: min(20rem, 100% - 3.5rem), so 304 px of 360; the page behind is inert.
+    // Measured once it has slid in.
+    await expect.poll(async () => Math.round((await drawer.boundingBox())?.x ?? -1)).toBe(0);
+    const box = await drawer.boundingBox();
+    expect(Math.round(box?.width ?? 0)).toBe(304);
+    await expect(page.locator("main")).toHaveAttribute("inert", "");
+    // Tab runs through the drawer and comes back to its start, never into the page.
+    const close = drawer.getByRole("button", { name: t("shell.drawer.close") });
+    await close.focus();
+    for (let step = 0; step < 40; step += 1) {
+      await page.keyboard.press("Tab");
+      const inside = await page.evaluate(
+        () => document.activeElement?.closest('[role="dialog"]') !== null,
+      );
+      expect(inside).toBe(true);
+    }
+    await page.keyboard.press("Shift+Tab");
+    expect(
+      await page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null),
+    ).toBe(true);
+    expect(await seriousViolations(page)).toEqual([]);
+  });
+
+  test("Escape, the close button, the scrim and Back close it; focus returns", async ({ page }) => {
+    await signInOwner(page);
+    await page.goto("/dashboards");
+    const menu = page.getByRole("button", { name: t("shell.drawer.open") });
+    const drawer = page.getByRole("dialog", { name: t("shell.drawer.label") });
+
+    await menu.click();
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(menu).toBeFocused();
+
+    await menu.click();
+    await drawer.getByRole("button", { name: t("shell.drawer.close") }).click();
+    await expect(drawer).toBeHidden();
+    await expect(menu).toBeFocused();
+
+    await menu.click();
+    await expect(drawer).toBeVisible();
+    // A tap on the dimmed page to the right of the drawer.
+    await page.mouse.click(340, 400);
+    await expect(drawer).toBeHidden();
+
+    // Back closes the drawer and stays on the page (after a move inside the app, so Back has an
+    // entry of the app to go to).
+    await menu.click();
+    await drawer
+      .getByRole("navigation", { name: t("nav.label") })
+      .getByRole("link", { name: t("datasources.nav") })
+      .click();
+    await expect(page).toHaveURL(/\/data-sources$/);
+    await menu.click();
+    await expect(drawer).toBeVisible();
+    await page.goBack();
+    await expect(drawer).toBeHidden();
+    await expect(page).toHaveURL(/\/data-sources$/);
+  });
+
+  test("a link closes it and the new page takes the focus; the page does not scroll", async ({
+    page,
+  }) => {
+    await signInOwner(page);
+    await page.goto("/dashboards");
+    const menu = page.getByRole("button", { name: t("shell.drawer.open") });
+    await menu.click();
+    const drawer = page.getByRole("dialog", { name: t("shell.drawer.label") });
+    await expect(drawer).toBeVisible();
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY)).toBe(
+      "hidden",
+    );
+    await drawer
+      .getByRole("navigation", { name: t("nav.label") })
+      .getByRole("link", {
+        name: t("datasources.nav"),
+      })
+      .click();
+    await expect(page).toHaveURL(/\/data-sources/);
+    await expect(drawer).toBeHidden();
+    await expect(page.locator("main")).not.toHaveAttribute("inert");
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.getElementById("main")?.contains(document.activeElement)),
+      )
+      .toBe(true);
+    expect(
+      await page.evaluate(() => getComputedStyle(document.documentElement).overflowY),
+    ).not.toBe("hidden");
+  });
+
+  test("the organization menu opens inside the drawer, Escape closes it first", async ({
+    page,
+  }) => {
+    await signInOwner(page);
+    await page.goto("/dashboards");
+    await page.getByRole("button", { name: t("shell.drawer.open") }).click();
+    const drawer = page.getByRole("dialog", { name: t("shell.drawer.label") });
+    const card = drawer.locator("button.org-switcher");
+    await card.click();
+    const orgMenu = page.getByRole("menu", { name: t("shell.org.menu") });
+    await expect(orgMenu).toBeVisible();
+    // In the drawer's flow, under the card, and inside the drawer's width.
+    const menuBox = await orgMenu.boundingBox();
+    const cardBox = await card.boundingBox();
+    const drawerBox = await drawer.boundingBox();
+    expect(menuBox?.y ?? 0).toBeGreaterThanOrEqual((cardBox?.y ?? 0) + (cardBox?.height ?? 0));
+    expect((menuBox?.x ?? 0) + (menuBox?.width ?? 0)).toBeLessThanOrEqual(
+      (drawerBox?.x ?? 0) + (drawerBox?.width ?? 0) + 1,
+    );
+    await page.keyboard.press("Escape");
+    await expect(orgMenu).toBeHidden();
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+  });
+
+  test("the account menu has Help and spans the window under the bar", async ({ page }) => {
+    await signInOwner(page);
+    await page.goto("/dashboards");
+    await page.getByRole("button", { name: t("userMenu.label") }).click();
+    const menu = page.getByRole("menu", { name: t("userMenu.label") });
+    await expect(menu.getByRole("menuitem", { name: t("shell.top.shortcuts") })).toBeVisible();
+    const box = await menu.boundingBox();
+    expect(Math.round(box?.x ?? 0)).toBe(8);
+    expect(Math.round(box?.width ?? 0)).toBe(360 - 16);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+  });
+
+  test("with reduced motion the drawer appears without sliding", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await signInOwner(page);
+    await page.goto("/dashboards");
+    await page.getByRole("button", { name: t("shell.drawer.open") }).click();
+    const drawer = page.getByRole("dialog", { name: t("shell.drawer.label") });
+    await expect(drawer).toBeVisible();
+    const duration = await drawer.evaluate(
+      (element) => getComputedStyle(element).transitionDuration,
+    );
+    expect(duration.split(",").every((part) => Number.parseFloat(part) === 0)).toBe(true);
+  });
+});
+
+test("at 1280 px the sidebar stays a column: no drawer, no menu button", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInOwner(page);
+  await page.goto("/dashboards");
+  await expect(page.getByRole("banner")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: t("nav.label") })).toBeVisible();
+  await expect(page.getByRole("button", { name: t("shell.drawer.open") })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: t("shell.drawer.label") })).toHaveCount(0);
+  await expect(
+    page.locator(".top-bar").getByRole("button", { name: t("shell.top.help") }),
+  ).toBeVisible();
 });

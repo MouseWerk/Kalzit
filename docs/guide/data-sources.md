@@ -138,6 +138,7 @@ Snowflake and Databricks for an API or workspace address behind an intranet gate
 | [ArangoDB](arangodb.md) 3.11+ (AQL) | URL, Database (`_system`), User name, Password, CA certificate, Allow a user that may write, Node and edge limits | graph (edges, paths), documents |
 | [Gremlin](gremlin.md) (Apache TinkerPop Gremlin Server 3.7+) | WebSocket URL, Traversal source (`g`), User name, Password, CA certificate, Node and edge limits | graph (vertices, edges, paths), documents |
 | [Couchbase](couchbase.md) 7.x (SQL++) | Query service URL, User name, Password, CA certificate, Allow a user that may write, Bucket (for the schema) | documents |
+| [Zabbix](zabbix.md) 6.4+ (item history) | Zabbix URL, API token, CA certificate | frame |
 
 Every kind ends with the query time limit and row limit. A file's decimal comma and delimiter can
 be set or left on automatic; a `.csv`, `.tsv` or `.txt` file reads as CSV, `.json` as JSON and
