@@ -133,7 +133,7 @@ test.describe("editing a panel from the normal view", () => {
     await editorOf(page).getByRole("heading", { level: 1 }).click();
     await page.keyboard.press("Escape");
     const ask = page.getByRole("dialog", {
-      name: t("dashboards.editor.leaveTitle", { title: "Umsatz morgen" }),
+      name: t("panelSave.leave.title", { title: "Umsatz morgen" }),
     });
     await expect(ask).toBeVisible();
     await ask.getByRole("button", { name: t("dashboards.editor.discard") }).click();

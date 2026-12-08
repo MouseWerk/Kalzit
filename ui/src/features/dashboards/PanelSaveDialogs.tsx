@@ -31,7 +31,7 @@ export function LeavePanelDialog({
   const { t } = useI18n();
   return (
     <Dialog
-      title={t("dashboards.editor.leaveTitle", { title })}
+      title={t("panelSave.leave.title", { title })}
       onClose={onStay}
       backGuard={false}
       footer={
@@ -45,7 +45,7 @@ export function LeavePanelDialog({
         </>
       }
     >
-      <p>{t("dashboards.editor.leaveText")}</p>
+      <p>{t("panelSave.leave.text")}</p>
       <FormAlert>{error ?? undefined}</FormAlert>
     </Dialog>
   );
@@ -67,7 +67,7 @@ function Side({
     <section className="conflict__side" aria-label={heading}>
       <h3 className="conflict__title">{heading}</h3>
       {after === undefined ? (
-        <Hint>{t("dashboards.panelConflict.gone")}</Hint>
+        <Hint>{t("panelSave.conflict.gone")}</Hint>
       ) : parts.length === 0 ? (
         <Hint>{t("dashboards.diff.none")}</Hint>
       ) : (
@@ -129,33 +129,27 @@ export function PanelConflictDialog({
     <Dialog
       title={
         removed
-          ? t("dashboards.panelConflict.removed", { name })
-          : t("dashboards.panelConflict.title", { name })
+          ? t("panelSave.conflict.removed", { name })
+          : t("panelSave.conflict.title", { name })
       }
       onClose={onStay}
       size="medium"
       footer={
         <>
           <Button variant="secondary" onClick={onDiscardMine}>
-            {t("dashboards.panelConflict.discardMine")}
+            {t("panelSave.conflict.discardMine")}
           </Button>
           <Button variant="primary" onClick={onSaveMine} loading={busy} data-autofocus>
-            {removed
-              ? t("dashboards.panelConflict.addBack")
-              : t("dashboards.panelConflict.saveMine")}
+            {removed ? t("panelSave.conflict.addBack") : t("panelSave.conflict.saveMine")}
           </Button>
         </>
       }
     >
-      <p>{t("dashboards.panelConflict.text", { version: String(version), time, title })}</p>
+      <p>{t("panelSave.conflict.text", { version: String(version), time, title })}</p>
       <FormAlert>{error ?? undefined}</FormAlert>
       <div className="conflict">
-        <Side heading={t("dashboards.panelConflict.mine")} before={opened} after={mine} />
-        <Side
-          heading={t("dashboards.panelConflict.theirs", { name })}
-          before={opened}
-          after={theirs}
-        />
+        <Side heading={t("panelSave.conflict.mine")} before={opened} after={mine} />
+        <Side heading={t("panelSave.conflict.theirs", { name })} before={opened} after={theirs} />
       </div>
     </Dialog>
   );

@@ -276,6 +276,8 @@ describe("keys of a deferred area", () => {
       "features/datasources/editors/JiraAnnotationEditor.tsx",
       "features/alerting/JiraContactForm.tsx",
     ],
+    // The leave and conflict dialogs of a panel edited from the normal view.
+    panelSave: ["features/dashboards/PanelSaveDialogs.tsx"],
   };
 
   /**
@@ -314,6 +316,8 @@ describe("keys of a deferred area", () => {
     interplay: 1,
     // The query editor, the dashboard's annotation queries and the contact point's form.
     jira: 3,
+    // Both dialogs, behind one loader in the dashboard page.
+    panelSave: 1,
   };
 
   const files = sources(SRC).map((path) => ({
@@ -331,7 +335,10 @@ describe("keys of a deferred area", () => {
 
   it.each(DEFERRED_AREAS)("%s: are used only in the modules named as gated", async (area) => {
     const keys = new Set(Object.keys(await AREA_LOADERS[area].en()));
-    expect(keys.size).toBeGreaterThan(20);
+    // The loader brings exactly the area's own catalog, never an empty or a wrong one.
+    const own = JSON.parse(readFileSync(join(SRC, "i18n", "en", `${area}.json`), "utf8")) as object;
+    expect(keys.size).toBeGreaterThan(0);
+    expect(keys).toEqual(new Set(Object.keys(own)));
     const gated = new Set(GATED[area]);
     const offenders: string[] = [];
     for (const { name, text } of files) {
