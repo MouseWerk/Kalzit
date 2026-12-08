@@ -576,7 +576,7 @@ async fn serve_gateway(cloud_id: &'static str) -> (String, Arc<Mutex<Vec<String>
 async fn scoped_client(url: &str) -> api::Client {
     let conn = cloud(url, TOKEN, json!({ "scopedToken": true })).await;
     let target = api::Target { url, deployment: Deployment::Cloud, email: Some(EMAIL), scoped: true, ca_cert: None };
-    api::Client::new(&conn, target).unwrap().with_gateway(reqwest::Url::parse(&format!("{url}/ex/jira/")).unwrap())
+    api::Client::open(&conn, target).unwrap().with_gateway(reqwest::Url::parse(&format!("{url}/ex/jira/")).unwrap())
 }
 
 #[tokio::test]

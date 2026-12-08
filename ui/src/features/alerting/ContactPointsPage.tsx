@@ -3,11 +3,12 @@ import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { isApiError } from "../../api/client";
 import { Icon } from "../../components/Icon";
+import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { PageActions } from "../../components/Page";
 import { Select } from "../../components/Select";
 import { STACK_ROLES } from "../../components/stackTable";
 import { ToolbarMenu, type ToolbarMenuEntry } from "../../components/ToolbarMenu";
-import { useI18n } from "../../i18n/i18n";
+import { loadArea, useI18n } from "../../i18n/i18n";
 import { writeClipboard } from "../../lib/clipboard";
 import { showToast } from "../../lib/toasts";
 import { useCurrentOrg } from "../../org/useOrg";
@@ -29,10 +30,18 @@ import {
   updateContactPoint,
 } from "./api";
 import { GroupedMessage, sampleGroup } from "./GroupedMessage";
-import { cleanJiraSettings, JiraContactForm, newJiraSettings } from "./JiraContactForm";
+import type { JiraContactFormProps } from "./JiraContactForm";
+import { cleanJiraSettings, newJiraSettings } from "./jiraSettings";
 import { chatUrlText, contactSummary } from "./RuleEditorPage";
 import { alertingErrorText, deliveryResultText } from "./reasons";
 import { AlertingLayout, Segmented, useAlerting, useAlertTime } from "./shared";
+
+// The Jira part of the form loads with the Jira texts (area jira).
+const JIRA_FORM = pieceSource<JiraContactFormProps>(() =>
+  loadArea("jira")
+    .then(() => import("./JiraContactForm"))
+    .then((module) => ({ default: module.JiraContactForm })),
+);
 
 const MAX_RECIPIENTS = 20;
 
@@ -587,14 +596,17 @@ function ContactPointDialog({
             </p>
           </div>
         ) : kind === "jira" ? (
-          <JiraContactForm
-            orgId={orgId}
-            pointId={point?.id ?? null}
-            value={jira}
-            onChange={setJira}
-            token={token}
-            onToken={setToken}
-            tokenStored={point !== null && point.kind === "jira"}
+          <LazyPiece
+            source={JIRA_FORM}
+            props={{
+              orgId,
+              pointId: point?.id ?? null,
+              value: jira,
+              onChange: setJira,
+              token,
+              onToken: setToken,
+              tokenStored: point !== null && point.kind === "jira",
+            }}
           />
         ) : chat ? (
           <div className="field">

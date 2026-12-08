@@ -28,7 +28,6 @@ import { GraphModes } from "./GraphModes";
 import { GsqlQueryEditor } from "./GsqlQueryEditor";
 import { cypherSchemaCompletions } from "./graphCompletion";
 import { HttpJsonQueryEditor } from "./HttpJsonQueryEditor";
-import { JiraQueryEditor } from "./JiraQueryEditor";
 import { JsonField } from "./JsonField";
 import { MacroHelp } from "./MacroHelp";
 import { MongoQueryEditor, type PreviewRun } from "./MongoQueryEditor";
@@ -39,6 +38,13 @@ import "./editors.css";
 import "../../dashboards/ui/shared.css";
 import { Checkbox } from "../../../components/Checkbox";
 import { editorHintKeys } from "./editorKeys";
+
+// Jira's query form loads with the Jira texts (area jira).
+const JIRA_EDITOR = pieceSource<QueryEditorProps>(() =>
+  loadArea("jira")
+    .then(() => import("./JiraQueryEditor"))
+    .then((module) => ({ default: module.JiraQueryEditor })),
+);
 
 // The search form of the trace sources loads with the texts of the trace screens.
 const TRACE_EDITOR = pieceSource<QueryEditorProps>(() =>
@@ -110,7 +116,7 @@ export function QueryEditor(props: QueryEditorProps) {
     case "redis":
       return <RedisQueryEditor {...props} />;
     case "jira":
-      return <JiraQueryEditor {...props} />;
+      return <LazyPiece source={JIRA_EDITOR} props={props} />;
     case "zabbix":
       return <ZabbixQueryEditor {...props} />;
     case "trace":

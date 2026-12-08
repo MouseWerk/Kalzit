@@ -9,6 +9,7 @@ import type enGraphSteps from "./en/graphSteps.json";
 import type enGraphStyle from "./en/graphStyle.json";
 import type enHandbook from "./en/handbook.json";
 import type enInterplay from "./en/interplay.json";
+import type enJira from "./en/jira.json";
 import type enMap from "./en/map.json";
 import type enProvisioning from "./en/provisioning.json";
 import type enReports from "./en/reports.json";
@@ -28,7 +29,8 @@ export type DeferredMessages = typeof enSharing &
   typeof enHandbook &
   typeof enMap &
   typeof enGraphPatterns &
-  typeof enInterplay;
+  typeof enInterplay &
+  typeof enJira;
 
 export const DEFERRED_AREAS = [
   "sharing",
@@ -57,6 +59,9 @@ export const DEFERRED_AREAS = [
   // The interplay group of the panel editor (Graph084, frame 20): its texts load with its code,
   // which the panel editor fetches as it opens.
   "interplay",
+  // Jira (board Jira): the query and annotation forms and the contact point's form load with
+  // their texts. Jira's reasons stay in the language catalogs, as shared code shows them.
+  "jira",
 ] as const;
 export type DeferredArea = (typeof DEFERRED_AREAS)[number];
 
@@ -117,5 +122,9 @@ export const AREA_LOADERS: Record<DeferredArea, Record<"de" | "en", () => Promis
   interplay: {
     de: () => import("./de/interplay.json").then(pick),
     en: () => import("./en/interplay.json").then(pick),
+  },
+  jira: {
+    de: () => import("./de/jira.json").then(pick),
+    en: () => import("./en/jira.json").then(pick),
   },
 };
