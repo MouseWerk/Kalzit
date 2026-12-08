@@ -8,6 +8,7 @@ import { HandbookLink, type HandbookSlug } from "../../../help/handbook";
 import { type MessageKey, useI18n } from "../../../i18n/i18n";
 import { readHandbookHref } from "./link";
 import type { ReleaseNotes as Notes, ReleaseSectionKind } from "./parse";
+import "../settings.css";
 
 /**
  * The release notes on the About page: this version open, the earlier ones below, each closed

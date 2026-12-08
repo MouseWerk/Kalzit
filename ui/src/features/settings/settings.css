@@ -959,6 +959,7 @@
     overflow-x: auto;
     font-family: var(--font-mono);
     font-size: var(--font-size-sm);
+    font-variant-ligatures: none;
   }
 
   .about-notes__heading,
