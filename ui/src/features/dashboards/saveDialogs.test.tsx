@@ -115,7 +115,7 @@ describe("the query options", () => {
     render(<Options initial={panel("p", { minInterval: "1m", timeShift: "1d" })} />);
     const toggle = screen.getByRole("button", { name: /Query options/ });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(toggle.textContent).toContain("Points: Auto (1,000) · Interval: 1m · 1d earlier");
+    expect(toggle.textContent).toContain("Points: Auto (1,000) · Interval: 1 min · 1d earlier");
   });
 
   it("keep valid values only and show the interval they give", async () => {

@@ -810,9 +810,11 @@
     /* Menus and the rail's flyout: wide enough for an email address, never a column. */
     --size-menu-min: 15rem;
     --size-menu-max: 20rem;
+    /* The least tap target on touch (44 px): the phone shell's bar buttons and drawer rows. */
+    --size-touch-target: 2.75rem;
     /* A context menu (board ContextMenus086): 220 to 320 px wide; 44 px rows opened by touch. */
     --size-context-menu-min: 13.75rem;
-    --size-menu-row-touch: 2.75rem;
+    --size-menu-row-touch: var(--size-touch-target);
 
     /* Skeleton loaders shimmer slowly; components.css stops them for reduced motion. */
     --duration-pulse: 1.4s;

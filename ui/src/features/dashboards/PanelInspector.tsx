@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
+import { SegmentedControl } from "../../components/SegmentedControl";
+import { Switch } from "../../components/Switch";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
 import { isComposingKey } from "../../lib/ime";
@@ -181,23 +183,32 @@ export function PanelInspector({
         })}
         open
       >
-        <fieldset className="inspector__row">
-          <legend className="inspector__label">{t("dashboardTools.inspector.width")}</legend>
-          <div className="inspector__segmented">
-            {WIDTHS.map((w) => (
-              <button
-                key={w}
-                type="button"
-                className="inspector__segment"
-                aria-pressed={panel.grid.w === w}
-                aria-label={t("dashboardTools.inspector.widthOf", { w, total: GRID_COLUMNS })}
-                onClick={() => grid({ w, x: Math.min(panel.grid.x, GRID_COLUMNS - w) })}
-              >
-                {w}
-              </button>
-            ))}
+        <div className="inspector__row">
+          <span className="inspector__label" id={`${id}-width`}>
+            {t("dashboardTools.inspector.width")}
+          </span>
+          <div className="inspector__widths">
+            <SegmentedControl
+              labelledBy={`${id}-width`}
+              value={String(panel.grid.w)}
+              options={WIDTHS.map((w) => ({
+                value: String(w),
+                label: (
+                  <>
+                    <span aria-hidden="true">{w}</span>
+                    <span className="visually-hidden">
+                      {t("dashboardTools.inspector.widthOf", { w, total: GRID_COLUMNS })}
+                    </span>
+                  </>
+                ),
+              }))}
+              onChange={(value) => {
+                const w = Number(value);
+                grid({ w, x: Math.min(panel.grid.x, GRID_COLUMNS - w) });
+              }}
+            />
           </div>
-        </fieldset>
+        </div>
         <NumberRow
           label={t("dashboardTools.inspector.height")}
           hint={t("dashboardTools.inspector.heightHint")}
@@ -248,7 +259,7 @@ export function PanelInspector({
               {t("dashboardTools.inspector.visualization")}
               <span className="inspector__value">{typeName}</span>
             </legend>
-            <div className="inspector__segmented inspector__segmented--icons">
+            <div className="inspector__types">
               {SWITCH_TYPES.map((type) => {
                 const name = getPanel(type)?.name;
                 const label = name === undefined ? type : t(name);
@@ -256,7 +267,7 @@ export function PanelInspector({
                   <button
                     key={type}
                     type="button"
-                    className="inspector__segment"
+                    className="inspector__type"
                     aria-pressed={panel.type === type}
                     aria-label={label}
                     title={label}
@@ -269,12 +280,10 @@ export function PanelInspector({
             </div>
           </fieldset>
         )}
-        <label className="inspector__switch">
+        <label className="inspector__switch" htmlFor={`${id}-transparent`}>
           <span>{t("dashboardTools.inspector.transparent")}</span>
-          <input
-            type="checkbox"
-            role="switch"
-            aria-checked={panel.transparent === true}
+          <Switch
+            id={`${id}-transparent`}
             checked={panel.transparent === true}
             onChange={(event) => set("transparent", event.currentTarget.checked)}
           />
@@ -390,12 +399,10 @@ function TimeOverride({
   }
   return (
     <>
-      <label className="inspector__switch">
+      <label className="inspector__switch" htmlFor={`${hintId}-switch`}>
         <span>{t("dashboardTools.inspector.timeOverride")}</span>
-        <input
-          type="checkbox"
-          role="switch"
-          aria-checked={on}
+        <Switch
+          id={`${hintId}-switch`}
           aria-describedby={on ? hintId : undefined}
           checked={on}
           onChange={(event) => toggle(event.currentTarget.checked)}

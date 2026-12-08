@@ -20,6 +20,13 @@ const UNIT_MS: Readonly<Record<string, number>> = {
   h: 3_600_000,
   d: 86_400_000,
 };
+/** The units `intervalText` reads in, largest first. */
+const READ_UNITS: readonly (readonly [string, number])[] = [
+  ["d", 86_400_000],
+  ["h", 3_600_000],
+  ["min", 60_000],
+  ["s", 1_000],
+];
 const FIXED_DURATION = /^(\d{1,5})([smhd])$/;
 
 /** A length of fixed size in milliseconds (`30s`, `5m`, `2h`, `1d`; not zero), else null. */
@@ -28,6 +35,20 @@ export function fixedDurationMs(text: string): number | null {
   if (match === null) return null;
   const n = Number(match[1]);
   return n > 0 ? n * (UNIT_MS[match[2] as string] as number) : null;
+}
+
+/**
+ * An interval as people read it, in the largest unit it fills, with one decimal at most:
+ * 21600 ms is "21,6 s" in German and "21.6 s" in English, 60000 is "1 min". Unit symbols, not
+ * words, so they need no translation.
+ */
+export function intervalText(ms: number, language: string): string {
+  const number = (value: number) =>
+    new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(value);
+  for (const [unit, size] of READ_UNITS) {
+    if (ms >= size) return `${number(ms / size)} ${unit}`;
+  }
+  return `${number(ms)} ms`;
 }
 
 /** Whether `text` is a valid smallest interval: a fixed length up to a day. */
