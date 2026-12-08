@@ -671,5 +671,20 @@
   "dashboards.panelConflict.saveMine": "Save mine",
   "dashboards.panelConflict.addBack": "Add back and save",
   "dashboards.panel.managed": "managed in files",
-  "dashboards.panel.publicShared": "shared publicly"
+  "dashboards.panel.publicShared": "shared publicly",
+  "dashboards.column.actions": "Actions",
+  "dashboards.row.menu": "Actions for “{title}”",
+  "dashboards.row.open": "Open",
+  "dashboards.row.openNewTab": "Open in new tab",
+  "dashboards.row.copyLink": "Copy link",
+  "dashboards.row.linkCopied": "Link copied",
+  "dashboards.row.linkFailed": "The browser does not allow copying here.",
+  "dashboards.row.star": "Add to favorites",
+  "dashboards.row.unstar": "Remove from favorites",
+  "dashboards.row.move": "Move…",
+  "dashboards.row.moveTitle": "Move “{title}”",
+  "dashboards.row.moveConfirm": "Move",
+  "dashboards.row.saveAs": "Save as…",
+  "dashboards.row.trash": "Move to trash",
+  "dashboards.row.trashed": "“{title}” is in the trash now."
 }

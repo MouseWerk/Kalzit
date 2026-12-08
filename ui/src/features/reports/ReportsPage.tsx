@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useId, useRef, useState } from "react";
 import { appRoute } from "../../app/baseRoutes";
 import { Button, buttonClass } from "../../components/Button";
+import { ContextMenu, useRowContextMenu } from "../../components/ContextMenu";
 import { CutText } from "../../components/CutText";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
@@ -124,6 +125,25 @@ export function ReportsPage() {
     actions: add === null ? null : <PageActions>{add}</PageActions>,
   };
 
+  const reportEntries = useReportMenuEntries();
+  const propsOf = (report: Report): ReportMenuProps => ({
+    report,
+    canWrite,
+    owns: manages(report),
+    sendBlocked,
+    full,
+    onPause: (paused) => pause.mutate({ report, paused }),
+    onSend: () => setSending(report),
+    onDelete: () => setDeleting(report),
+  });
+  // A row's "…" on a right click, a long press or the menu key (board ContextMenus086, frame 6).
+  const rowMenu = useRowContextMenu((id) => {
+    const report = shown.find((each) => each.id === id);
+    return report === undefined
+      ? null
+      : { title: report.name, entries: reportEntries(propsOf(report)) };
+  });
+
   if (reports.isSuccess && all.length === 0) {
     return (
       <ReportsFrame {...frame}>
@@ -207,7 +227,8 @@ export function ReportsPage() {
       ) : null}
       {reports.isSuccess && shown.length > 0 ? (
         <div className="alert-card alert-table-wrap report-list">
-          <table className="alert-table report-table" {...STACK_ROLES.table}>
+          <ContextMenu {...rowMenu.props} />
+          <table className="alert-table report-table" {...STACK_ROLES.table} {...rowMenu.trigger}>
             <thead {...STACK_ROLES.rowgroup}>
               <tr {...STACK_ROLES.row}>
                 <th scope="col" {...STACK_ROLES.columnheader}>
@@ -248,6 +269,7 @@ export function ReportsPage() {
                     key={report.id}
                     className={quiet ? "report-row--quiet" : undefined}
                     {...STACK_ROLES.row}
+                    {...rowMenu.row(report.id)}
                   >
                     <td className="report-table__name" {...STACK_ROLES.cell}>
                       <Link
@@ -298,16 +320,7 @@ export function ReportsPage() {
                       {report.ownerName ?? t("reports.ownerGone")}
                     </td>
                     <td className="report-table__menu" {...STACK_ROLES.cell}>
-                      <ReportMenu
-                        report={report}
-                        canWrite={canWrite}
-                        owns={manages(report)}
-                        sendBlocked={sendBlocked}
-                        full={full}
-                        onPause={(paused) => pause.mutate({ report, paused })}
-                        onSend={() => setSending(report)}
-                        onDelete={() => setDeleting(report)}
-                      />
+                      <ReportMenu {...propsOf(report)} />
                     </td>
                   </tr>
                 );
@@ -459,16 +472,7 @@ function LastRun({ report, day }: { report: Report; day: (ms: number) => string 
   );
 }
 
-function ReportMenu({
-  report,
-  canWrite,
-  owns,
-  sendBlocked,
-  full,
-  onPause,
-  onSend,
-  onDelete,
-}: {
+interface ReportMenuProps {
   report: Report;
   canWrite: boolean;
   /** The person created the report or is an organization admin: may change, send and delete it. */
@@ -479,70 +483,91 @@ function ReportMenu({
   onPause: (paused: boolean) => void;
   onSend: () => void;
   onDelete: () => void;
-}) {
+}
+
+/** The entries of a report's menu: its "…" and its context menu show the same. */
+function useReportMenuEntries() {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const open = () => void navigate({ to: "/reports/$reportId", params: { reportId: report.id } });
-  const entries: ToolbarMenuEntry[] = [
-    owns
-      ? { key: "edit", label: t("reports.menu.edit"), icon: "edit", onSelect: open }
-      : { key: "open", label: t("reports.menu.open"), icon: "eye", onSelect: open },
-    {
-      key: "runs",
-      label: t("reports.tab.runs"),
-      icon: "history",
-      onSelect: () =>
-        void navigate({ to: "/reports/$reportId/runs", params: { reportId: report.id } }),
-    },
-  ];
-  // Anyone who writes reports may stop one; starting, sending and deleting are its creator's.
-  if (canWrite && (owns || !report.paused)) {
-    entries.push({
-      key: "pause",
-      label: t(report.paused ? "reports.menu.resume" : "reports.menu.pause"),
-      onSelect: () => onPause(!report.paused),
-    });
-  }
-  if (owns) {
-    entries.push({
-      key: "send",
-      label: t("reports.menu.send"),
-      disabled: sendBlocked,
-      onSelect: onSend,
-    });
-  }
-  if (canWrite) {
-    entries.push({
-      key: "copy",
-      label: t("reports.menu.copy"),
-      icon: "copy",
-      disabled: full,
-      onSelect: () => void navigate({ to: "/reports/new", search: { copy: report.id } }),
-    });
-  }
-  entries.push({
-    key: "dashboard",
-    label: t("reports.menu.dashboard"),
-    icon: "dashboards",
-    onSelect: () =>
-      void navigate({
-        to: "/dashboards/$dashboardId",
-        params: { dashboardId: report.dashboardId },
-        search: {},
-      }),
-  });
-  if (owns) {
-    entries.push(
-      { kind: "separator", key: "sep" },
+  return ({
+    report,
+    canWrite,
+    owns,
+    sendBlocked,
+    full,
+    onPause,
+    onSend,
+    onDelete,
+  }: ReportMenuProps): ToolbarMenuEntry[] => {
+    const open = () => void navigate({ to: "/reports/$reportId", params: { reportId: report.id } });
+    const entries: ToolbarMenuEntry[] = [
+      owns
+        ? { key: "edit", label: t("reports.menu.edit"), icon: "edit", onSelect: open }
+        : { key: "open", label: t("reports.menu.open"), icon: "eye", onSelect: open },
       {
-        key: "delete",
-        label: t("admin.common.delete"),
-        icon: "trash",
-        danger: true,
-        onSelect: onDelete,
+        key: "runs",
+        label: t("reports.tab.runs"),
+        icon: "history",
+        onSelect: () =>
+          void navigate({ to: "/reports/$reportId/runs", params: { reportId: report.id } }),
       },
-    );
-  }
+    ];
+    // Anyone who writes reports may stop one; starting, sending and deleting are its creator's.
+    if (canWrite && (owns || !report.paused)) {
+      entries.push({
+        key: "pause",
+        label: t(report.paused ? "reports.menu.resume" : "reports.menu.pause"),
+        onSelect: () => onPause(!report.paused),
+      });
+    }
+    if (owns) {
+      entries.push({
+        key: "send",
+        label: t("reports.menu.send"),
+        disabled: sendBlocked,
+        onSelect: onSend,
+      });
+    }
+    if (canWrite) {
+      entries.push({
+        key: "copy",
+        label: t("reports.menu.copy"),
+        icon: "copy",
+        disabled: full,
+        onSelect: () => void navigate({ to: "/reports/new", search: { copy: report.id } }),
+      });
+    }
+    entries.push({
+      key: "dashboard",
+      label: t("reports.menu.dashboard"),
+      icon: "dashboards",
+      onSelect: () =>
+        void navigate({
+          to: "/dashboards/$dashboardId",
+          params: { dashboardId: report.dashboardId },
+          search: {},
+        }),
+    });
+    if (owns) {
+      entries.push(
+        { kind: "separator", key: "sep" },
+        {
+          key: "delete",
+          label: t("admin.common.delete"),
+          icon: "trash",
+          danger: true,
+          onSelect: onDelete,
+        },
+      );
+    }
+    return entries;
+  };
+}
+
+function ReportMenu(props: ReportMenuProps) {
+  const { t } = useI18n();
+  const { report } = props;
+  const entries = useReportMenuEntries()(props);
   return (
     <ToolbarMenu
       label={t("reports.menu.label", { name: report.name })}

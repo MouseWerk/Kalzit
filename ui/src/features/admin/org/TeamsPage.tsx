@@ -2,10 +2,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { Button } from "../../../components/Button";
+import { ContextMenu, useRowContextMenu, withTrigger } from "../../../components/ContextMenu";
 import { Hint } from "../../../components/Hint";
 import { List, Row } from "../../../components/List";
 import { Select } from "../../../components/Select";
-import { ToolbarMenu } from "../../../components/ToolbarMenu";
+import { ToolbarMenu, type ToolbarMenuEntry } from "../../../components/ToolbarMenu";
 import { useI18n } from "../../../i18n/i18n";
 import { adminKeys, createTeam, deleteTeam, listTeams, type Team } from "../api";
 import { ConfirmDialog } from "../components/Dialog";
@@ -52,6 +53,30 @@ export function TeamsPage() {
     },
   });
 
+  // Deleting takes the team's roles from its members; that needs holding them. The row's actions
+  // sit in one menu, as on every other list (UIP-16).
+  const entriesOf = (team: Team): ToolbarMenuEntry[] =>
+    canWrite && team.roles.every((role) => holdsRole(access, role, roles.data))
+      ? [
+          {
+            key: "delete",
+            label: t("admin.common.deleteAsk"),
+            danger: true,
+            onSelect: () => {
+              remove.reset();
+              setTransferTo("");
+              setChoiceMissing(false);
+              setDeleting(team);
+            },
+          },
+        ]
+      : [];
+  // A row's "…" on a right click, a long press or the menu key (board ContextMenus086, frame 6).
+  const rowMenu = useRowContextMenu((id) => {
+    const team = teams.find((each) => each.id === id);
+    return team === undefined ? null : { title: team.name, entries: entriesOf(team) };
+  });
+
   return (
     <Section
       title="admin.teams.title"
@@ -66,16 +91,18 @@ export function TeamsPage() {
       }
     >
       <Notice notice={notice.notice} onDismiss={notice.clear} />
+      <ContextMenu {...rowMenu.props} />
       {list.items === undefined ? (
         <LoadState error={list.query.error} onRetry={() => void list.query.refetch()} />
       ) : teams.length === 0 ? (
         <p className="admin-empty">{t("admin.teams.empty")}</p>
       ) : (
-        <List label={t("admin.teams.title")} {...keys.listProps}>
+        <List label={t("admin.teams.title")} {...withTrigger(keys.listProps, rowMenu.trigger)}>
           {teams.map((team, index) => (
             <Row
               key={team.id}
               {...keys.rowProps(index)}
+              {...rowMenu.row(team.id)}
               title={
                 <Link className="admin-title-link" to={links.team(team.id)}>
                   {team.name}
@@ -85,25 +112,11 @@ export function TeamsPage() {
                 count: team.memberCount,
               })}
               actions={
-                // Deleting takes the team's roles from its members; that needs holding them.
-                // The row's actions sit in one menu, as on every other list (UIP-16).
-                canWrite && team.roles.every((role) => holdsRole(access, role, roles.data)) ? (
+                entriesOf(team).length > 0 ? (
                   <ToolbarMenu
                     label={t("admin.teams.moreFor", { name: team.name })}
                     icon="more"
-                    entries={[
-                      {
-                        key: "delete",
-                        label: t("admin.common.deleteAsk"),
-                        danger: true,
-                        onSelect: () => {
-                          remove.reset();
-                          setTransferTo("");
-                          setChoiceMissing(false);
-                          setDeleting(team);
-                        },
-                      },
-                    ]}
+                    entries={entriesOf(team)}
                   />
                 ) : null
               }

@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { installFakeServer, TEST_USER } from "../../test/fakeServer";
 import { renderApp } from "../../test/renderApp";
@@ -268,5 +268,66 @@ describe("the dashboards page", () => {
     setup();
     renderApp("/dashboards?view=starred");
     expect(await screen.findByRole("heading", { name: "No favorites yet" })).toBeTruthy();
+  });
+
+  it("gives every row a menu, on its … and on a right click, for the row under the pointer", async () => {
+    const server = setup();
+    const { user, location } = renderApp("/dashboards");
+    const link = await screen.findByRole("link", { name: "Orders live" });
+    // A right click on the row (the link covers it) opens the row's menu, not the browser's.
+    expect(fireEvent.contextMenu(link, { clientX: 20, clientY: 20 })).toBe(false);
+    const menu = await screen.findByRole("menu", { name: /^Orders live, Dashboard · / });
+    expect(
+      Array.from(menu.querySelectorAll('[role^="menuitem"]'), (item) => item.textContent),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("Open"),
+        expect.stringContaining("Open in new tab"),
+        expect.stringContaining("Copy link"),
+        expect.stringContaining("Add to favorites"),
+        expect.stringContaining("Edit"),
+        expect.stringContaining("Move…"),
+        expect.stringContaining("Save as…"),
+        expect.stringContaining("Move to trash"),
+      ]),
+    );
+    await user.click(within(menu).getByRole("menuitem", { name: /Move to trash/ }));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Orders live" })).toBeNull());
+    expect(await screen.findByText("“Orders live” is in the trash now.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("link", { name: "Orders live" })).toBeTruthy();
+
+    // The "…" holds the same; Move… takes the dashboard to another folder.
+    await user.click(screen.getByRole("button", { name: "Actions for “Server load”" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Move…/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Move “Server load”" });
+    await pickOption(user, within(dialog).getByRole("combobox", { name: "Folder" }), "Sales");
+    await user.click(within(dialog).getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const moved = server.areas.dashboards.dashboards.find((d) => d.id === "d-load");
+    expect(moved?.folderId).toBe("f-sales");
+
+    // Shift+F10 on a row's link opens its menu at the row; Edit opens the dashboard in edit mode.
+    screen.getByRole("link", { name: "Overview" }).focus();
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    const keyMenu = await screen.findByRole("menu", { name: /^Overview, / });
+    expect(keyMenu.getAttribute("data-via")).toBe("keyboard");
+    await user.click(within(keyMenu).getByRole("menuitem", { name: /^Edit/ }));
+    await waitFor(() => expect(location().pathname).toBe("/dashboards/d-top"));
+    expect(await screen.findByRole("button", { name: "Finish editing" })).toBeTruthy();
+  });
+
+  it("offers a viewer only what reading allows in a row's menu", async () => {
+    setup("viewer");
+    renderApp("/dashboards");
+    const link = await screen.findByRole("link", { name: "Orders live" });
+    fireEvent.contextMenu(link);
+    const menu = await screen.findByRole("menu", { name: /^Orders live, / });
+    const labels = Array.from(
+      menu.querySelectorAll('[role^="menuitem"]'),
+      (item) => item.textContent ?? "",
+    );
+    expect(labels.some((label) => label.includes("Copy link"))).toBe(true);
+    expect(labels.some((label) => /Edit|Move|trash/.test(label))).toBe(false);
   });
 });

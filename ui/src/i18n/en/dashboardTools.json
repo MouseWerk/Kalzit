@@ -145,5 +145,16 @@
   "dashboardTools.import.pick": "Pick a data source",
   "dashboardTools.import.confirm": "Import",
   "dashboardTools.links.menu": "Links",
-  "dashboardTools.import.grafana": "Import from Grafana"
+  "dashboardTools.import.grafana": "Import from Grafana",
+  "dashboardTools.rows.collapse": "Collapse",
+  "dashboardTools.rows.expand": "Expand",
+  "dashboardTools.rows.collapseAll": "Collapse all rows",
+  "dashboardTools.rows.expandAll": "Expand all rows",
+  "dashboardTools.rows.moveGroup": "Move",
+  "dashboardTools.rows.moveUp": "Move up",
+  "dashboardTools.rows.moveDown": "Move down",
+  "dashboardTools.rows.atTop": "already at the top",
+  "dashboardTools.rows.atBottom": "already at the bottom",
+  "dashboardTools.rows.editMenu": "Edit…",
+  "dashboardTools.rows.removeMenu": "Delete…"
 }

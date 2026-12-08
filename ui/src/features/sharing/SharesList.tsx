@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
+import { ContextMenu, useRowContextMenu } from "../../components/ContextMenu";
 import { Hint } from "../../components/Hint";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { Select } from "../../components/Select";
-import { ToolbarMenu } from "../../components/ToolbarMenu";
+import { ToolbarMenu, type ToolbarMenuEntry } from "../../components/ToolbarMenu";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { isExplorationShare, type Share, shareOf } from "./api";
 import {
@@ -95,6 +96,35 @@ export function SharesList({
   });
   const filtered = needle !== "" || kind !== "all" || status !== "all" || creator !== "all";
   const number = new Intl.NumberFormat(language);
+  const keyOf = (share: Share) => `${share.kind}:${shareOf(share).id}`;
+  /** A share's "…": change the expiry or revoke; an ended one has none. */
+  const entriesOf = (share: Share): ToolbarMenuEntry[] => {
+    const shown = shownStatus(share, now);
+    if (shown === "expired" || shown === "revoked" || shareOf(share).status === undefined) {
+      return [];
+    }
+    return [
+      {
+        key: "expiry",
+        label: t("sharing.expiry.title"),
+        icon: "calendar",
+        onSelect: () => setManaging({ share, what: "expiry" }),
+      },
+      { kind: "separator", key: "sep" },
+      {
+        key: "revoke",
+        label: t("sharing.revoke.confirm"),
+        icon: "trash",
+        danger: true,
+        onSelect: () => setManaging({ share, what: "revoke" }),
+      },
+    ];
+  };
+  // A row's "…" on a right click, a long press or the menu key (board ContextMenus086, frame 6).
+  const rowMenu = useRowContextMenu((key) => {
+    const share = rows.find((each) => keyOf(each) === key);
+    return share === undefined ? null : { title: shareName(t, share), entries: entriesOf(share) };
+  });
 
   return (
     <>
@@ -144,7 +174,8 @@ export function SharesList({
         ) : null}
       </div>
       <div className="admin-table-card share-table-card">
-        <table className="admin-table share-table">
+        <ContextMenu {...rowMenu.props} />
+        <table className="admin-table share-table" {...rowMenu.trigger}>
           <thead>
             <tr>
               <th scope="col">{t("sharing.list.name")}</th>
@@ -188,8 +219,9 @@ export function SharesList({
                     : undefined;
               return (
                 <tr
-                  key={`${share.kind}:${item.id}`}
+                  key={keyOf(share)}
                   className={ended ? "admin-table__row--ended" : undefined}
+                  {...rowMenu.row(keyOf(share))}
                 >
                   <th scope="row" className="share-table__name">
                     {share.kind === "snapshot" && !ended ? (
@@ -261,22 +293,7 @@ export function SharesList({
                       <ToolbarMenu
                         label={t("sharing.list.rowMenu", { name })}
                         icon="more"
-                        entries={[
-                          {
-                            key: "expiry",
-                            label: t("sharing.expiry.title"),
-                            icon: "calendar",
-                            onSelect: () => setManaging({ share, what: "expiry" }),
-                          },
-                          { kind: "separator", key: "sep" },
-                          {
-                            key: "revoke",
-                            label: t("sharing.revoke.confirm"),
-                            icon: "trash",
-                            danger: true,
-                            onSelect: () => setManaging({ share, what: "revoke" }),
-                          },
-                        ]}
+                        entries={entriesOf(share)}
                       />
                     )}
                   </td>

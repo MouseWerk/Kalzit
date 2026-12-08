@@ -47,7 +47,9 @@
     cursor: pointer;
   }
 
-  .dash-row__toggle:hover {
+  /* Hovered, or its context menu is open: the quiet tint, so it is clear what the menu is for. */
+  .dash-row__toggle:hover,
+  .dash-row--menu .dash-row__toggle {
     background: var(--bg-hover);
   }
 

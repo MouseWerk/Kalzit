@@ -671,5 +671,20 @@
   "dashboards.panelConflict.saveMine": "Meine speichern",
   "dashboards.panelConflict.addBack": "Wieder hinzufügen und speichern",
   "dashboards.panel.managed": "aus Dateien verwaltet",
-  "dashboards.panel.publicShared": "öffentlich geteilt"
+  "dashboards.panel.publicShared": "öffentlich geteilt",
+  "dashboards.column.actions": "Aktionen",
+  "dashboards.row.menu": "Aktionen für „{title}“",
+  "dashboards.row.open": "Öffnen",
+  "dashboards.row.openNewTab": "In neuem Tab öffnen",
+  "dashboards.row.copyLink": "Link kopieren",
+  "dashboards.row.linkCopied": "Link kopiert",
+  "dashboards.row.linkFailed": "Der Browser lässt das Kopieren hier nicht zu.",
+  "dashboards.row.star": "Zu Favoriten hinzufügen",
+  "dashboards.row.unstar": "Aus Favoriten entfernen",
+  "dashboards.row.move": "Verschieben…",
+  "dashboards.row.moveTitle": "„{title}“ verschieben",
+  "dashboards.row.moveConfirm": "Verschieben",
+  "dashboards.row.saveAs": "Speichern unter…",
+  "dashboards.row.trash": "In den Papierkorb",
+  "dashboards.row.trashed": "„{title}“ liegt jetzt im Papierkorb."
 }

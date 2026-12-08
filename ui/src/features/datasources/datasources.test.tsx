@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { BUILT_IN_ROLE_PERMISSIONS, installFakeServer, TEST_USER } from "../../test/fakeServer";
 import { renderApp } from "../../test/renderApp";
@@ -240,6 +240,37 @@ describe("data source list", () => {
     await user.click(screen.getByRole("button", { name: "Undo" }));
     expect(await screen.findByRole("link", { name: "Sales DB" })).toBeTruthy();
     expect(server.areas.datasources.bulk.at(-1)?.action).toBe("restore");
+  });
+
+  it("opens a row's menu on a right click for that row alone, with the selection left alone", async () => {
+    const { server, user } = open("/data-sources");
+    const table = await screen.findByRole("table");
+    await user.click(within(table).getByRole("checkbox", { name: "Select “Sales DB”" }));
+    // Board ContextMenus086, D7: the menu is for the row under the pointer, not the selection.
+    fireEvent.contextMenu(within(table).getByRole("link", { name: "Metrics" }));
+    const menu = await screen.findByRole("menu", { name: "Metrics" });
+    const labels = Array.from(menu.querySelectorAll('[role="menuitem"]'), (item) =>
+      (item.textContent ?? "").trim(),
+    );
+    await user.keyboard("{Escape}");
+    await user.click(within(table).getByRole("button", { name: "Actions for “Metrics”" }));
+    const more = await screen.findByRole("menu", { name: /Metrics/ });
+    expect(
+      Array.from(more.querySelectorAll('[role="menuitem"]'), (item) => (item.textContent ?? "").trim()),
+    ).toEqual(labels);
+    await user.keyboard("{Escape}");
+    fireEvent.contextMenu(within(table).getByRole("link", { name: "Metrics" }));
+    await user.click(
+      within(await screen.findByRole("menu", { name: "Metrics" })).getByRole("menuitem", {
+        name: "Move to trash",
+      }),
+    );
+    await waitFor(() =>
+      expect(server.areas.datasources.bulk.at(-1)).toEqual({ action: "delete", ids: [PROM_ID] }),
+    );
+    expect(
+      within(screen.getByRole("region", { name: "Selection" })).getByText(/^1 selected/),
+    ).toBeTruthy();
   });
 
   it("shares selected sources with a team, a grant already there counting as shared", async () => {

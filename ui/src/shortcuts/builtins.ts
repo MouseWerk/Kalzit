@@ -254,6 +254,29 @@ export const BUILTIN_SHORTCUTS = [
     label: "shortcuts.row.move",
     context: "rowHandle",
   },
+  // The keys of the move in a row's context menu (board ContextMenus086, frame 4).
+  {
+    id: "row.moveUp",
+    area: "dashboardEdit",
+    keys: [combo("ArrowUp")],
+    partOf: "row.move",
+    context: "rowHandle",
+  },
+  {
+    id: "row.moveDown",
+    area: "dashboardEdit",
+    keys: [combo("ArrowDown")],
+    partOf: "row.move",
+    context: "rowHandle",
+  },
+  // Enter on a row's header opens or closes it, as on every list entry.
+  {
+    id: "row.toggle",
+    area: "dashboard",
+    keys: [combo("Enter")],
+    partOf: "lists.choose",
+    context: "rowHeader",
+  },
 
   // Panel editor
   {
