@@ -54,6 +54,7 @@ export type EditorFamily =
   | "graphite"
   | "redis"
   | "jira"
+  | "zabbix"
   | "plugin";
 
 export interface SqlQuery {
@@ -91,6 +92,21 @@ export interface GraphiteQuery {
 export interface RedisQuery {
   command: string;
 }
+
+/**
+ * Zabbix: the history of items, found by item key (with an optional host) or by item ID. The
+ * history type is the item's own unless set (0 float, 1 character, 2 log, 3 unsigned, 4 text);
+ * `latest` reads only the newest value of each item.
+ */
+export interface ZabbixQuery {
+  key?: string;
+  itemid?: string;
+  host?: string;
+  history?: number;
+  latest?: boolean;
+}
+
+export const ZABBIX_HISTORY_TYPES = [0, 1, 2, 3, 4] as const;
 
 export interface CypherQuery {
   cypher: string;
@@ -162,6 +178,9 @@ export function familyOf(kind: string): EditorFamily | undefined {
   }
   if (kind === "jira") {
     return "jira";
+  }
+  if (kind === "zabbix") {
+    return "zabbix";
   }
   return kind === "prometheus" ? "promql" : undefined;
 }
@@ -315,6 +334,27 @@ export function parseRedisQuery(query: unknown): RedisQuery {
   return { command: typeof value.command === "string" ? value.command : "" };
 }
 
+export function parseZabbixQuery(query: unknown): ZabbixQuery {
+  const value = isRecord(query) ? query : {};
+  const parsed: ZabbixQuery = {};
+  for (const name of ["key", "itemid", "host"] as const) {
+    const text = value[name];
+    if (typeof text === "string") {
+      parsed[name] = text;
+    }
+  }
+  if (
+    typeof value.history === "number" &&
+    (ZABBIX_HISTORY_TYPES as readonly number[]).includes(value.history)
+  ) {
+    parsed.history = value.history;
+  }
+  if (value.latest === true) {
+    parsed.latest = true;
+  }
+  return parsed;
+}
+
 export function parseCypherQuery(query: unknown): CypherQuery {
   const value = isRecord(query) ? query : {};
   return { cypher: typeof value.cypher === "string" ? value.cypher : "" };
@@ -354,6 +394,8 @@ export function emptyQuery(kind: string): unknown {
       return { target: "" };
     case "redis":
       return { command: "" };
+    case "zabbix":
+      return { key: "" };
     case "aql":
       return { aql: "" };
     case "gremlin":
@@ -415,6 +457,13 @@ export function queryText(query: unknown): string {
     if (typeof query.jql === "string") {
       return query.jql;
     }
+    // Zabbix: the item ID, else the item key.
+    if (typeof query.itemid === "string" && query.itemid.trim() !== "") {
+      return query.itemid;
+    }
+    if (typeof query.key === "string") {
+      return query.key;
+    }
     for (const language of Object.values(TEXT_LANGUAGE_KINDS)) {
       const text = query[language];
       if (typeof text === "string") {
@@ -456,6 +505,7 @@ const TEXT_FAMILIES: readonly (EditorFamily | undefined)[] = [
   "gsql",
   "graphite",
   "redis",
+  "zabbix",
   "aql",
   "gremlin",
   "sqlpp",
@@ -472,6 +522,8 @@ const TEXT_KEYS = [
   "target",
   "command",
   "jql",
+  "itemid",
+  "key",
   "aql",
   "gremlin",
   "sqlpp",

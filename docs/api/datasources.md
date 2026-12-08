@@ -40,7 +40,8 @@ translates those, and the English `message` is only the fallback. See [Reasons](
 `Page<Kind>` (all kinds in one page, `nextCursor` is `null`), in this order: `postgres`, `mysql`,
 `sqlite`, `mssql`, `clickhouse`, `bigquery`, `snowflake`, `databricks`, `prometheus`, `influxdb`,
 `loki`, `tempo`, `jaeger`, `elasticsearch`, `file`, `http_json`, `mongodb`, `neo4j`, `memgraph`,
-`tigergraph`, `graphite`, `redis`, `oracle`, `clickhouse_native`, `arangodb`, `gremlin`, `couchbase`.
+`tigergraph`, `graphite`, `redis`, `oracle`, `clickhouse_native`, `arangodb`, `gremlin`, `couchbase`,
+`zabbix`.
 
 ```json
 {
@@ -125,6 +126,8 @@ translates those, and the English `message` is only the fallback. See [Reasons](
   - `couchbase`: "Use a user with only the query_select and data_reader roles. Kalzit sends only
     SELECT statements as read-only requests and refuses a user that may do more, unless you allow
     it below (needed where the edition has no such roles)."
+  - `zabbix`: "Create an API token for a Zabbix user whose role may only read. Kalzit calls only
+    apiinfo.version, item.get and history.get."
 - Every kind ends with the common fields `queryTimeoutSecs` (1 to 3600) and `maxRows` (at least 1):
   limits for this source; the server-wide limits are the maximum. Then `cacheEnabled` (bool) and
   `cacheTtlSecs` (1 to 86,400, default 60): the [query cache](#query-cache) of this source. The
@@ -132,7 +135,7 @@ translates those, and the English `message` is only the fallback. See [Reasons](
   `mysql`, `sqlite`, `mssql`, `oracle`, `bigquery`, `snowflake`, `databricks` (each run costs money
   there), `elasticsearch`, `neo4j`, `memgraph`, `tigergraph`, `arangodb`, `gremlin` and `couchbase`;
   off for
-  `prometheus`, `mongodb`, `file`, `http_json` and plugin kinds, whose values are often live.
+  `prometheus`, `mongodb`, `file`, `http_json`, `zabbix` and plugin kinds, whose values are often live.
 
 Fields per kind (common fields omitted):
 
@@ -163,6 +166,7 @@ Fields per kind (common fields omitted):
 | `arangodb` | `url`* (`http(s)://host[:port][/path]`, usually port 8529), `database` (default `_system`), `user`, `password` S, `caCert`, `allowWriteCapableUser` (bool, default false, a target field), `maxNodes`, `maxEdges` |
 | `gremlin` | `url`* (`ws(s)://host[:port][/path]`, usually `ws://host:8182/gremlin`), `traversalSource` (default `g`; letters, digits, `_`), `user`, `password` S (SASL PLAIN), `caCert`, `maxNodes`, `maxEdges` |
 | `couchbase` | `url`* (the query service, `http(s)://host[:port]`, usually port 8093 or 18093), `user`, `password` S, `caCert`, `allowWriteCapableUser` (bool, default false, a target field), `bucket` (lists only this bucket's collections in the schema) |
+| `zabbix` | `url`* (the frontend, `http(s)://host[:port][/path]`, or its `api_jsonrpc.php`), `apiToken` S (sent as `Authorization: Bearer`, Zabbix 6.4 and later), `caCert` |
 
 `sslMode: auto` (PostgreSQL and MySQL) requires TLS when the address the source connects to is
 public and prefers it when the address is private, loopback or otherwise local (RFC 1918,
@@ -2107,6 +2111,35 @@ search is a `POST` that reads. When Jira answers `429`, Kalzit waits `Retry-Afte
 query's time and tries again. The schema is `jira`: the fields (`id`, `name`, `type`, `items`,
 `custom`) and the boards (`id`, `name`, `type`).
 
+### Zabbix: `{"key": "...", "host": "..."}` or `{"itemid": "..."}`
+
+The history of items through Zabbix's JSON-RPC API (`POST <url>/api_jsonrpc.php`). Kalzit calls
+only the reading methods `apiinfo.version` (the connection test, sent without the token, followed
+by one `item.get` with it), `item.get` and `history.get`; any other method is refused in the
+server before a request is sent (`zabbix.method_refused`), and the query form has no method field.
+A redirect is never followed (`zabbix.redirect_refused`).
+
+The query names its items by `key` (the item key exactly as in Zabbix, with an optional `host`,
+the technical host name; without it every host with that key) or by `itemid`; one of the two.
+`history` (0 float, 1 character, 2 log, 3 unsigned, 4 text) overrides the item's own type;
+binary items (type 5) are skipped with a notice. `latest: true` reads only the newest value of
+each item, whatever the time range (`history.get` sorted by `clock`, newest first, limit 1);
+otherwise `history.get` reads the time range in Unix seconds, at most the row limit. At most 100
+items are read (`zabbix.items_capped`).
+
+The frame has a `time` field (`clock` plus `ns`, in milliseconds) and one field per item, named by
+the item, with `host`, `key`, `itemid` and the item's `unit` as `labels`. Numeric items are
+`number` fields (unsigned values beyond 2^53 make the field `int64` text); the other types are
+`string` fields. The row limit counts points: rows times items. The executed query lists the
+`item.get` and `history.get` requests (without the token).
+
+Variables: `$name` and `${name}` in `key`, `host` and `itemid`. A field that is one variable alone
+may take a list (several keys or item IDs); inside other text a variable takes one value
+(`zabbix.variable_list`), and `host` takes one name (`zabbix.host_list`). A `$` that starts no name
+(`$1` in a key) stays as written. The schema is `metrics`: the item keys the token may read, for
+completion. This is the light first step of the full Zabbix source (M11: problems, events, hosts
+and maps), which adds its read methods to the same client.
+
 ### The trace shape
 
 Trace kinds (Tempo, Jaeger) answer a trace in its own shape, `{"shape": "trace", "trace":
@@ -3045,6 +3078,16 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `graphite.variable_characters` | `name` | outside quotes, a variable value with other characters than letters, digits and `_ - : . # @` |
 | `graphite.unclosed_quote` | | an unclosed quote in the target |
 | `graphite.variable_quote` | `name` | inside quotes, a variable value with a quote or backslash |
+| `zabbix.no_item` | | neither an item key nor an item ID |
+| `zabbix.item_ambiguous` | | both an item key and an item ID |
+| `zabbix.itemid_invalid` | `value` | an item ID that is not a number |
+| `zabbix.history_invalid` | `value` | a history type other than 0 to 4 |
+| `zabbix.host_list` | | the host is a list |
+| `zabbix.variable_list` | `name` | a variable holding a list inside other text |
+| `zabbix.variable_missing` | `name` | a variable without a value |
+| `zabbix.variable_type` | `name` | a variable that is not text, a number or a list of them |
+| `zabbix.method_refused` | `method` | a Zabbix API method that is not one of the reading methods Kalzit calls |
+| `zabbix.redirect_refused` | `path` | Zabbix answered with a redirect, which Kalzit does not follow |
 | `redis.empty` | | the command is empty |
 | `redis.unclosed_quote` | | an unclosed quote in the command |
 | `redis.quote_inside_word` | | a quote inside a word or right after a closing quote |
@@ -3469,6 +3512,10 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `graphite.credentials_invalid` | | the credentials contain characters a header cannot carry |
 | `graphite.not_graphite` | | the server answered without a Graphite answer |
 | `graphite.error` | `status`, `detail` | Graphite answered an error (its page's text, cut short) |
+| `zabbix.credentials_invalid` | | the API token contains characters a header cannot carry |
+| `zabbix.not_zabbix` | | the server answered without a Zabbix API answer |
+| `zabbix.error` | `code`, `detail` | Zabbix answered a JSON-RPC error (a refused token is `source.auth_failed`) |
+| `zabbix.http_error` | `status`, `detail` | Zabbix answered an HTTP error |
 | `redis.tls` | `detail` | TLS failed (the certificate, the CA) |
 | `redis.login_timeout` | | the login did not finish in time |
 | `redis.error` | `detail` | Redis answered an error |
@@ -3598,6 +3645,9 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `bigquery.bytes_estimate` | `bytes` | notice: BigQuery's dry run estimated that the query reads `bytes` bytes |
 | `prometheus.infinite` | `count` | notice: values that were +Inf or -Inf, which have no JSON number, are shown empty |
 | `graphite.no_series` | | notice: no series matched the target |
+| `zabbix.no_items` | | notice: no item matched the query |
+| `zabbix.items_capped` | `items` | notice: more items matched; only the first `items` are read |
+| `zabbix.binary_skipped` | `items` | notice: items of the binary type are not read (their IDs) |
 | `redis.search_total` | `total` | notice: how many documents match an `FT.SEARCH` |
 | `redis.scan_more` | `cursor` | notice: a `SCAN` family command has more entries; run it again with this cursor |
 | `oracle.lob_skipped` | | notice: CLOB or BLOB values too large to come inline are shown empty |

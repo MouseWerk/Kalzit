@@ -15,7 +15,7 @@ export const SIDEBAR_SNAP_WIDTH = 128;
 /** JSON object of navigation entry path to true (expanded) or false (collapsed by the user). */
 export const NAV_GROUPS_STORAGE_KEY = "kalzit.sidebar.groups";
 
-/** Above this width the sidebar is a column that can collapse; below it, a bar on top. */
+/** Above this width the sidebar is a column that can collapse; below it, a drawer. */
 export const WIDE_QUERY = "(width > 48rem)";
 
 export function readCollapsed(): boolean {

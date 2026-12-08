@@ -86,6 +86,7 @@ export const HANDBOOK_PAGES: readonly CatalogPage[] = [
   guide("gremlin", "sources"),
   guide("couchbase", "sources"),
   guide("jira", "sources"),
+  guide("zabbix", "sources"),
   guide("warehouses", "sources", { en: "Data warehouses", de: "Data-Warehouses" }),
   guide("sharing", "sharing"),
   guide("reports", "sharing"),
@@ -141,6 +142,7 @@ export type HandbookSlug =
   | "gremlin"
   | "couchbase"
   | "jira"
+  | "zabbix"
   | "warehouses"
   | "sharing"
   | "reports"

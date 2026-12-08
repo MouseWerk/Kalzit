@@ -22,7 +22,7 @@ async function openShell(path = "/", user = TEST_USER) {
   installFakeServer({ signedIn: true, user });
   const rendered = renderApp(path);
   const nav = await screen.findByRole("navigation", { name: "Main navigation" });
-  // In the content header; left out where the sidebar is a bar on top.
+  // In the content header; left out where the sidebar is a drawer.
   const toggle = screen.queryByRole("button", { name: "Sidebar" }) as HTMLElement;
   const shell = document.querySelector<HTMLElement>(".shell");
   if (shell === null) {
@@ -141,7 +141,9 @@ describe("collapsible sidebar", () => {
       name: "Breadcrumbs",
     });
     expect(toggle.compareDocumentPosition(crumbs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(toggle.getAttribute("aria-controls")).toBe(document.querySelector("header")?.id);
+    expect(toggle.getAttribute("aria-controls")).toBe(
+      document.querySelector(".shell__sidebar")?.id,
+    );
     expect(toggle.getAttribute("aria-keyshortcuts")).toBe("Control+B");
     expect(toggle.getAttribute("title")).toContain("Ctrl+B");
     // It stays in the header with the rail, and brings the column back.
@@ -153,7 +155,7 @@ describe("collapsible sidebar", () => {
     expect(shell.dataset.sidebar).toBe("expanded");
   });
 
-  it("has no rail on narrow screens, and Ctrl+B does nothing there", async () => {
+  it("has no rail on narrow screens, where Ctrl+B opens the drawer instead", async () => {
     window.localStorage.setItem(SIDEBAR_STORAGE_KEY, "true");
     const layout = stubMatchMedia(false);
     const { user, shell, toggle } = await openShell();
@@ -161,6 +163,8 @@ describe("collapsible sidebar", () => {
     expect(toggle).toBeNull();
     await user.keyboard("{Control>}b{/Control}");
     expect(window.localStorage.getItem(SIDEBAR_STORAGE_KEY)).toBe("true");
+    expect(shell.dataset.drawer).toBe("open");
+    await user.keyboard("{Escape}");
     // Wide again, the remembered rail comes back.
     layout.set(true);
     expect(shell.dataset.sidebar).toBe("collapsed");
@@ -262,16 +266,25 @@ describe("sub-pages in the navigation", () => {
     expect(within(server).getAllByRole("link")).toHaveLength(7);
   });
 
-  it("keeps the current group's sub-pages reachable when the layout narrows", async () => {
+  it("keeps the group as it was left and its chevron when the layout narrows", async () => {
     const layout = stubMatchMedia(true);
     const { user, nav } = await openShell("/admin/roles");
     await within(nav).findByRole("list", { name: "Administration sections" });
     await user.click(within(nav).getByRole("button", { name: "Administration sections" }));
     expect(within(nav).queryByRole("list", { name: "Administration sections" })).toBeNull();
-    // The bar on top has no chevron to open it again, so it shows the current group's pages.
+    // The drawer is the same element as the column, so the group stays as it was left (closed),
+    // with the chevron that opens and closes it.
     layout.set(false);
-    const list = within(nav).getByRole("list", { name: "Administration sections" });
+    const drawerNav = screen.getByRole("navigation", { name: "Main navigation" });
+    expect(drawerNav).toBe(nav);
+    expect(within(drawerNav).queryByRole("list", { name: "Administration sections" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open navigation" }));
+    const chevron = within(drawerNav).getByRole("button", { name: "Administration sections" });
+    await user.click(chevron);
+    const list = within(drawerNav).getByRole("list", { name: "Administration sections" });
     expect(within(list).getByRole("link", { name: "Roles" })).toBeTruthy();
+    await user.click(chevron);
+    expect(within(drawerNav).queryByRole("list", { name: "Administration sections" })).toBeNull();
   });
 
   it("keeps entries without sub-pages plain links", async () => {
@@ -548,7 +561,7 @@ describe("focus mode and width", () => {
     expect(shell.dataset.sidebar).toBe("expanded");
   });
 
-  it("has no edge to drag and no focus mode where the sidebar is a bar on top", async () => {
+  it("has no edge to drag and no focus mode where the sidebar is a drawer", async () => {
     stubMatchMedia(false);
     const { user, shell } = await openShell();
     expect(screen.queryByRole("separator", { name: "Sidebar width" })).toBeNull();

@@ -21,10 +21,11 @@ import { asSteps, type StepKind, stepFrames, withUnknown } from "../../analysis/
 import { ApiError, isRecord } from "../../api/client";
 import type { FieldType, Shape, TimeRange } from "../../api/generated/shapes";
 import { Breadcrumbs, type Crumb } from "../../components/Breadcrumbs";
-import { Checkbox } from "../../components/Checkbox";
+import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { LazyPiece, type PieceSource, pieceSource } from "../../components/LazyPiece";
 import { Splitter } from "../../components/Splitter";
+import { Switch } from "../../components/Switch";
 import { useEllipsisTitle } from "../../components/useEllipsisTitle";
 import { ProjectionEditor } from "../../documents/ProjectionEditor";
 import {
@@ -1112,29 +1113,26 @@ export function PanelEditor({
           <span className="panel-editor__label">{editorTitle}</span>
           <PanelName name={look.title === "" ? t("dashboards.panel.untitled") : look.title} />
         </h1>
-        <div className="panel-editor__tools">{toolbar}</div>
-        <div className="panel-editor__actions">
-          <button type="button" className="button button--secondary" onClick={onDiscard}>
-            {t("dashboards.editor.discard")}
-          </button>
-          <button
-            type="button"
-            className="button button--secondary"
-            onClick={back}
-            disabled={cannotApply}
-            title={t("dashboards.editor.applyHint")}
-          >
-            {t("dashboards.editor.apply")}
-          </button>
-          <button
-            type="button"
-            className="button button--primary"
-            onClick={() => onSave(compose())}
-            disabled={cannotApply}
-            aria-describedby={blocked ? `${titleId}-blocked` : undefined}
-          >
-            {t("dashboards.editor.saveDashboard")}
-          </button>
+        {/* The time range and the editor's actions at the end of the one row (PanelEditor board);
+            where the row is too narrow they move below the heading together. */}
+        <div className="panel-editor__end">
+          <div className="panel-editor__tools">{toolbar}</div>
+          <div className="panel-editor__actions">
+            <Button variant="ghost" onClick={onDiscard}>
+              {t("dashboards.editor.discard")}
+            </Button>
+            <Button onClick={back} disabled={cannotApply} title={t("dashboards.editor.applyHint")}>
+              {t("dashboards.editor.apply")}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => onSave(compose())}
+              disabled={cannotApply}
+              aria-describedby={blocked ? `${titleId}-blocked` : undefined}
+            >
+              {t("dashboards.editor.saveDashboard")}
+            </Button>
+          </div>
         </div>
       </div>
       {variablesBar === undefined || variablesBar === null ? null : (
@@ -1797,23 +1795,23 @@ function OptionGroups({
           value={look.transparent === true}
           className="field"
         >
-          <Checkbox
-            label={t("dashboards.editor.panelTransparent")}
-            id={`${titleId}-transparent`}
-            role="switch"
-            aria-checked={look.transparent === true}
-            checked={look.transparent === true}
-            aria-describedby={`${titleId}-transparent-hint`}
-            onChange={(event) => {
-              const on = event.currentTarget.checked;
-              onLook((p) => {
-                const next = { ...p };
-                if (on) next.transparent = true;
-                else delete next.transparent;
-                return next;
-              });
-            }}
-          />
+          <label className="panel-editor__switch" htmlFor={`${titleId}-transparent`}>
+            <span>{t("dashboards.editor.panelTransparent")}</span>
+            <Switch
+              id={`${titleId}-transparent`}
+              checked={look.transparent === true}
+              aria-describedby={`${titleId}-transparent-hint`}
+              onChange={(event) => {
+                const on = event.currentTarget.checked;
+                onLook((p) => {
+                  const next = { ...p };
+                  if (on) next.transparent = true;
+                  else delete next.transparent;
+                  return next;
+                });
+              }}
+            />
+          </label>
           <p className="field__hint" id={`${titleId}-transparent-hint`}>
             {t("dashboards.editor.panelTransparentHint")}
           </p>
