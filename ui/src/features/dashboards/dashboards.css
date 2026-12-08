@@ -803,7 +803,13 @@
     }
 
     /* Kept while the panel's menu is open: the menu is drawn outside the card. */
-    .panel-card:not(.panel-card--editing, :hover, :focus-within, :has([aria-expanded="true"]))
+    .panel-card:not(
+        .panel-card--editing,
+        .panel-card--menu,
+        :hover,
+        :focus-within,
+        :has([aria-expanded="true"])
+      )
       .panel-card__actions {
       max-width: 0;
       overflow: hidden;
@@ -820,6 +826,11 @@
    * the others; the placeholder shows the cell it lands in on release. Resizing grows the
    * placeholder only.
    */
+  /* Its context menu is open (board ContextMenus086): the header quietly tinted, never a border. */
+  .panel-card--menu .panel-card__header {
+    background: var(--bg-hover);
+  }
+
   .panel-card--dragging {
     z-index: var(--z-sticky);
     box-shadow: var(--shadow-menu);

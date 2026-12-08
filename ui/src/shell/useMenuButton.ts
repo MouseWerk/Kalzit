@@ -3,7 +3,7 @@ import { useEscapeLayer } from "../lib/layers";
 
 type FocusTarget = "first" | "last";
 
-function menuItems(menu: HTMLElement | null): HTMLElement[] {
+export function menuItems(menu: HTMLElement | null): HTMLElement[] {
   if (menu === null) {
     return [];
   }
@@ -14,11 +14,77 @@ function menuItems(menu: HTMLElement | null): HTMLElement[] {
   );
 }
 
+/** The text an item starts with, for the jump by first letter: its label, not its keys. */
+function itemText(item: HTMLElement): string {
+  const label = item.querySelector(".toolbar-menu__label")?.firstChild?.textContent;
+  return (label ?? item.textContent ?? "").trim().toLocaleLowerCase();
+}
+
+/**
+ * Moves the focus in a menu for a key press, after the WAI-ARIA menu pattern: the arrow keys
+ * (round), Home and End, and a printable character to the next item starting with it (round,
+ * from the one after the focused item). Unavailable items count, as they stay in the order.
+ * Returns whether the key was a move, so the caller stops its default.
+ */
+export function moveInMenu(
+  event: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean },
+  menu: HTMLElement | null,
+): boolean {
+  const items = menuItems(menu);
+  if (items.length === 0) {
+    return false;
+  }
+  const index = items.indexOf(document.activeElement as HTMLElement);
+  let next: HTMLElement | undefined;
+  switch (event.key) {
+    case "ArrowDown":
+      next = items[(index + 1) % items.length];
+      break;
+    case "ArrowUp":
+      next = items[(index - 1 + items.length) % items.length];
+      break;
+    case "Home":
+      next = items[0];
+      break;
+    case "End":
+      next = items.at(-1);
+      break;
+    default: {
+      // A letter jumps only from an item: typed into a field in the menu (a search), it is text.
+      if (
+        index < 0 ||
+        event.key.length !== 1 ||
+        event.key === " " ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      ) {
+        return false;
+      }
+      const letter = event.key.toLocaleLowerCase();
+      for (let step = 1; step <= items.length; step += 1) {
+        const item = items[(index + step) % items.length];
+        if (item !== undefined && itemText(item).startsWith(letter)) {
+          next = item;
+          break;
+        }
+      }
+      if (next === undefined) {
+        return false;
+      }
+    }
+  }
+  next?.focus();
+  return true;
+}
+
 /**
  * A menu button after the WAI-ARIA pattern, shared by the account menu, the workspace menu and
  * the dashboard's variable and links menus: arrow keys move between items (menu items, radio and
- * checkbox items), Home and End jump, Escape and Tab close, a click elsewhere closes without
- * pulling focus back, and focus returns to the button after a choice, Escape or Tab.
+ * checkbox items), Home and End jump, a letter jumps to the next item starting with it, Escape
+ * and Tab close, a click elsewhere closes without pulling focus back, and focus returns to the
+ * button after a choice, Escape or Tab. The context menu (components/ContextMenu.tsx) moves with
+ * the same keys (`moveInMenu`).
  */
 export function useMenuButton(options: { onOpen?: () => void } = {}) {
   const [open, setOpen] = useState(false);
@@ -99,30 +165,13 @@ export function useMenuButton(options: { onOpen?: () => void } = {}) {
   }
 
   function onMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const items = menuItems(menuRef.current);
-    const index = items.indexOf(document.activeElement as HTMLElement);
-    let next: HTMLElement | undefined;
-    switch (event.key) {
-      case "ArrowDown":
-        next = items[(index + 1) % items.length];
-        break;
-      case "ArrowUp":
-        next = items[(index - 1 + items.length) % items.length];
-        break;
-      case "Home":
-        next = items[0];
-        break;
-      case "End":
-        next = items.at(-1);
-        break;
-      case "Tab":
-        closeMenu(false);
-        return;
-      default:
-        return;
+    if (event.key === "Tab") {
+      closeMenu(false);
+      return;
     }
-    event.preventDefault();
-    next?.focus();
+    if (moveInMenu(event, menuRef.current)) {
+      event.preventDefault();
+    }
   }
 
   return {

@@ -423,7 +423,9 @@ describe("recent sign-ins", () => {
   it("shows a person’s sign-ins to a server admin from the user list", async () => {
     const { user, server } = await openAdmin("/admin/server/users", { isServerAdmin: true });
     server.security.signIns = signIns.map((signIn) => ({ ...signIn, current: false }));
-    await user.click(await screen.findByRole("button", { name: "Recent sign-ins: Grace Hopper" }));
+    // The row's actions sit in its one menu (UIP-16).
+    await user.click(await screen.findByRole("button", { name: "More for Grace Hopper" }));
+    await user.click(screen.getByRole("menuitem", { name: "Recent sign-ins" }));
     const dialog = await screen.findByRole("dialog", { name: "Recent sign-ins of Grace Hopper" });
     expect(await within(dialog).findAllByRole("listitem")).toHaveLength(3);
     expect(within(dialog).queryByText("This session")).toBeNull();

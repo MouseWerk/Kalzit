@@ -81,7 +81,7 @@ test("members open from their own entry in the organization group", async ({ pag
   await members.click();
   await expect(page).toHaveURL(/\/admin\/members$/);
   await expect(
-    page.getByRole("heading", { name: t("admin.members.title"), exact: true }),
+    page.getByRole("heading", { level: 1, name: t("admin.members.title"), exact: true }),
   ).toBeVisible();
   await expect(members).toHaveAttribute("aria-current", "page");
 });

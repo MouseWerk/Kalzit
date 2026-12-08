@@ -19,6 +19,12 @@ export const BUILTIN_AREAS: readonly AreaDef[] = [
     page: '[data-shortcuts~="time"]',
   },
   {
+    id: "dashboard",
+    title: "shortcuts.area.dashboard",
+    detail: "shortcuts.area.dashboardDetail",
+    page: "[data-panel-id]",
+  },
+  {
     id: "dashboardEdit",
     title: "shortcuts.area.dashboardEdit",
     page: '[data-shortcuts~="dashboardEdit"]',
@@ -94,6 +100,17 @@ export const BUILTIN_SHORTCUTS = [
   // "/" alone: search, never taken from a code editor or a list with its own search.
   { id: "palette.slash", area: "everywhere", keys: [combo("/")], partOf: "palette.open" },
   { id: "help.toggle", area: "everywhere", keys: [combo("?")], label: "shortcuts.help.toggle" },
+  // Kalzit's own context menu of the focused thing (board ContextMenus086, frame 8); Shift and
+  // a right click give the browser's menu, as the note says.
+  {
+    id: "context.menu",
+    area: "everywhere",
+    keys: [combo("Shift", "F10")],
+    label: "shortcuts.context.menu",
+    note: "shortcuts.context.browserMenu",
+  },
+  // The keyboard's menu key does the same.
+  { id: "context.menuKey", area: "everywhere", keys: [combo("Menu")], partOf: "context.menu" },
   {
     id: "layer.close",
     area: "everywhere",
@@ -179,6 +196,15 @@ export const BUILTIN_SHORTCUTS = [
   { id: "time.zoomOut", area: "time", keys: [sequence("T", "Z")], label: "shortcuts.time.zoomOut" },
   { id: "time.copy", area: "time", keys: [sequence("T", "C")], label: "shortcuts.time.copy" },
   { id: "time.paste", area: "time", keys: [sequence("T", "V")], label: "shortcuts.time.paste" },
+
+  // A panel on the dashboard, in the normal view and in edit mode (board Panels, decision 2).
+  { id: "panel.view", area: "dashboard", keys: [combo("V")], label: "shortcuts.panel.view" },
+  {
+    id: "panel.inspect",
+    area: "dashboard",
+    keys: [combo("I")],
+    label: "shortcuts.panel.inspect",
+  },
 
   // Edit dashboard
   { id: "panel.edit", area: "dashboardEdit", keys: [combo("E")], label: "shortcuts.panel.edit" },
@@ -478,9 +504,9 @@ export const BUILTIN_SHORTCUTS = [
     keys: [combo("Shift", "Enter")],
     partOf: "graph.search",
   },
-  { id: "graph.menu", area: "graph", keys: [combo("Shift", "F10")], label: "shortcuts.graph.menu" },
-  // The keyboard's menu key does the same.
-  { id: "graph.menuKey", area: "graph", keys: [combo("Menu")], partOf: "graph.menu" },
+  // The canvas's context menu is the general one (context.menu); these name its keys there.
+  { id: "graph.menu", area: "graph", keys: [combo("Shift", "F10")], partOf: "context.menu" },
+  { id: "graph.menuKey", area: "graph", keys: [combo("Menu")], partOf: "context.menu" },
   { id: "graph.card", area: "graph", keys: [combo("I")], label: "shortcuts.graph.card" },
   { id: "graph.minimap", area: "graph", keys: [combo("M")], label: "shortcuts.graph.minimap" },
   {

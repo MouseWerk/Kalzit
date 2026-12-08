@@ -42,23 +42,23 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-1 | major | Shell on phones | A | not fixed; target 0.8.6 |
 | UIP-2 | major | Datenquellen list, 1280 | E | fixed in #547 |
 | UIP-3 | major | Row menus on phones | K | fixed in #540 (aa19f3713); the 70 px squeeze itself did not reproduce on 176f0a75 |
-| UIP-4 | major | Mitglieder on phones | C (after #518) | not fixed; target 0.8.6 |
-| UIP-5 | minor | Start, Audit-Log | C | not fixed; target 0.8.6 |
-| UIP-6 | minor | Audit-Log | C | not fixed; target 0.8.6 |
-| UIP-7 | minor | Audit-Log filters | C | not fixed; target 0.8.6 |
+| UIP-4 | major | Mitglieder on phones | C (after #518) | fixed in #545 (713c4db8c, a54215839) |
+| UIP-5 | minor | Start, Audit-Log | C | fixed in #545 (713c4db8c); 15 more unnamed actions found and named |
+| UIP-6 | minor | Audit-Log | C | fixed in #545 (713c4db8c, a54215839) |
+| UIP-7 | minor | Audit-Log filters | C | fixed in #545 (713c4db8c); the token expiry date too |
 | UIP-8 | minor | Start figure tiles | K | fixed in #540 (aa19f3713) |
 | UIP-9 | - | Dashboard time range | - | dropped: placement as designed (#533) |
 | UIP-10 | minor | Nutzung chart | E | fixed in #547 |
-| UIP-11 | minor | Switches (light) | K | look and `Switch` fixed in #540 (aa19f3713); callers move in B and D |
+| UIP-11 | minor | Switches (light) | K | look and `Switch` fixed in #540 (aa19f3713); settings and plugins fixed in #543 (137b99304); share dialog open in D |
 | UIP-12 | polish | Share dialog | D | not fixed; target 0.8.6 |
-| UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | component fixed in #540 (aa19f3713, f1fac0bd0); E (`datasources.css`, alerting) fixed in #547; screens open in B, C, D, F |
+| UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | component fixed in #540 (aa19f3713, f1fac0bd0); settings, plugins, sign-in and graph patterns fixed in #543 (137b99304); C (`admin.css`, `sso.css`) fixed in #545 (713c4db8c); F fixed in #544 (5fc9974d4, 622295a3d); E (`datasources.css`, alerting) fixed in #547; screens open in D |
 | UIP-14 | minor | Select carets | K | fixed in #540 (aa19f3713) |
-| UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | component fixed in #540 (aa19f3713); lists open in C, D, F |
-| UIP-16 | minor | Teams, Benutzer rows | C | not fixed; target 0.8.6 |
-| UIP-17 | polish | Row title links | C | not fixed; target 0.8.6 |
+| UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | component fixed in #540 (aa19f3713); Benutzer fixed in #545 (713c4db8c); F fixed in #544 (622295a3d, 1d323f9ed); lists open in D |
+| UIP-16 | minor | Teams, Benutzer rows | C | fixed in #545 (713c4db8c); Rollen too |
+| UIP-17 | polish | Row title links | C | fixed in #545 (713c4db8c) |
 | UIP-18 | minor | Phone list toolbars | E | fixed in #547 |
-| UIP-19 | polish | Alerting | K (EmptyState), E | `EmptyState` action fixed in #540 (aa19f3713); Alerting fixed in #547; analyses open in F |
-| UIP-20 | polish | Gespeicherte Auswertungen | F | not fixed; target 0.8.6 |
+| UIP-19 | polish | Alerting | K (EmptyState), E | `EmptyState` action fixed in #540 (aa19f3713); F fixed in #544 (622295a3d); Alerting fixed in #547 |
+| UIP-20 | polish | Gespeicherte Auswertungen | F | fixed in #544 (622295a3d) |
 | UIP-21 | polish | Neuer Bericht | E | fixed in #547 |
 | UIP-22 | polish | Datenquelle detail | E | fixed in #547 |
 | UIP-23 | polish | Panel editor | D | not fixed; target 0.8.6 |
@@ -67,17 +67,17 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-26 | - | Dashboard right rail | - | dropped: rail removed in #533 (534a487f) |
 | UIP-27 | - | Gliederung | - | dropped: outline removed in #533 (534a487f) |
 | UIP-28 | polish | Fragen | E | fixed in #547 |
-| UIP-29 | polish | Darstellung und Marke | B | not fixed; target 0.8.6 |
-| UIP-30 | polish | Profil und Sprache | B | not fixed; target 0.8.6 |
+| UIP-29 | polish | Darstellung und Marke | B | fixed in #543 (137b99304) |
+| UIP-30 | polish | Profil und Sprache | B | fixed in #543 (137b99304, 0c7fad2c9); the screen lives in `ui/src/preferences/` |
 | UIP-31 | minor | Breadcrumbs on phones | A | not fixed; target 0.8.6 |
 | UIP-32 | polish | Account menu | A | not fixed; target 0.8.6 |
 | UIP-33 | polish | Dashboard "Mehr" menu | D | not fixed; target 0.8.6 |
-| UIP-34 | minor | Help pages | F | not fixed; target 0.8.6 |
-| UIP-35 | polish | Step picker | F | not fixed; target 0.8.6 |
-| UIP-36 | minor | Explore (CSP) | F | not fixed; target 0.8.6 |
+| UIP-34 | minor | Help pages | F | fixed in #544 (a1dbaebf5); the help route used the text-panel renderer, not the handbook's |
+| UIP-35 | polish | Step picker | F | fixed in #544 (5fc9974d4) |
+| UIP-36 | minor | Explore (CSP) | F | fixed in #544 (2a3ee53ff); CodeMirror's style element, see the finding |
 | UIP-37 | polish | Dashboards list | D | not fixed; target 0.8.6 |
 | UIP-38 | polish | Tabs on phones | K | fixed in #540 (aa19f3713, f1fac0bd0, d9cfa5fbe) |
-| UIP-39 | polish | Rights list ("Warum?") | C | not fixed; target 0.8.6 |
+| UIP-39 | polish | Rights list ("Warum?") | C | fixed in #545 (713c4db8c) |
 
 ## Findings
 
@@ -442,6 +442,9 @@ visible inconsistency or wrong text; polish = small detail.
 - Proposed fix: the handbook's Markdown renderer (`ui/src/handbook/markdown.ts`) keeps indented
   continuation lines and code inside the list item; add a case to `markdown.test.ts`. If the
   source text is not indented, indent it in the guide.
+- Fixed in a1dbaebf5: the handbook's parser and article already kept these items; the help
+  route (`/help/<page>`, `src/help/HelpPage.tsx`) drew the guide with the text-panel renderer,
+  which knows only flat lists. It now draws the handbook's tree (`src/help/GuideBlocks.tsx`).
 
 ### UIP-35 Step picker: "neu" on most steps, an unlabelled key chip (polish)
 
@@ -461,6 +464,20 @@ visible inconsistency or wrong text; polish = small detail.
 - Proposed fix: find the element (the hash is of the style text; `editor-csp.spec.ts` shows how
   the e2e test catches it) and set the value through CSSOM (`element.style.setProperty`) or a
   class, as the rest of the UI does; add the state to `editor-csp.spec.ts`.
+- Fixed in 2a3ee53ff: the full hash is `sha256-6YE/syxPQAN7SXseO8mo/49Y7EBTP+YCHBYjf+v6Wik=` and
+  belongs to CodeMirror's `<style>` element (Chrome words a refused element the same way as an
+  attribute), written by `style-mod` on every page with an editor, at every width; the UI only
+  mirrored it afterwards. `style-mod` now mounts into a constructed sheet for the document as
+  well (`editorStyles.ts`), so no element is written and nothing is reported; the policy is
+  unchanged. `editor-csp.spec.ts` checks it with the step picker open.
+- Second cause, found by the gate of #544 (`data.spec`, `documents.spec`): typing over a
+  selection (select all, then type) let the browser edit the highlighted text, and Chrome kept
+  the first token's look in a `<span style="font-weight: 600;">` (`sha256-PZ34nvhNd2GJWH0zTDBjQP3K/Kdp5AfPgEmhCOmjMgI=`,
+  the SQL keyword; `sha256-pidlgh2QR1kBfjsniUY/vU7yDoxuXtjA1xJEXXIYndA=` in the MongoDB stage).
+  It sat inside `.cm-content`, which the console guard exempts, and the notice budget that
+  CodeMirror's `<style>` element used to grant hid it. `editorInput.ts` now applies text typed
+  over a selection as CodeMirror's own transaction; `editor-csp.spec.ts` types over the
+  highlighted query and checks that nothing is reported.
 
 ### UIP-37 Dashboards list: "Zuletzt geöffnet" twice and a loose heading (polish)
 
@@ -525,9 +542,45 @@ Overlaps that remain, stated so builders expect them:
   `admin.css` and `i18n/*/dashboards.json`. UIP-4 waits for #518; the Mitglieder part of UIP-15
   is settled by #518 and dropped; C and D merge `origin/main` after #518 before they start.
 - UIP-31 (breadcrumbs on phones) lands with or after UIP-1, both in A.
+- #544 (F, UIP-36) changes `ui/src/features/datasources/editors/editorStyles.ts` and
+  `CodeMirrorEditor.tsx` in batch E's folder: E merges `origin/main` before touching the query
+  editor.
 
 Each batch adds a release note fragment under "## Fixed" and keeps the README screenshots
 current where a shown screen changes.
+
+Batch C landed in #545 (713c4db8c, a54215839, 0d4ad59aa, 2c0a3e68a), on top of #540:
+
+- UIP-4: below a 40rem list width each person is a stacked block (container query on the
+  card); the table roles stay spelled out (`STACK_ROLES`). The other admin tables with more
+  than three columns were checked at 360 by `e2e/layout.spec.ts` (service accounts, shares)
+  and needed nothing; Benutzer and a team's members are lists, not tables.
+- UIP-5: `ui/src/features/admin/auditTexts.test.ts` scans `server/src` for `action: "…"` and
+  fails for an action without `admin.auditAction.*` in both languages. It found 15 more
+  actions without a text besides `datasource.ai_access_changed` (password reset, recovery
+  code, backup target, mail server, map tiles, org purge, app roles, refused plugin package,
+  SCIM token creator, team space admin access, ACME, certificate request, confirmed address,
+  second factor set up). Start falls back to that text where it has no sentence of its own;
+  `shell.start.changeOf.datasource.ai_access_changed` is added. Actions built at run time
+  (`format!`) are outside the scan.
+- UIP-6: UI only. The server already sends `resourceName` (the current name, where the viewer
+  may see the resource, `server/src/routes/audit.rs`), so no server change was needed. Fields
+  that are ids, hashes or nested values go under "Details"; empty and null values are left out;
+  field names, built-in roles and changed-key lists are written in words.
+- UIP-7: `ui/src/features/admin/components/DateField.tsx`, a typed `yyyy-mm-dd` field with the
+  dashboard calendar (`features/dashboards/Calendar.tsx`); a day that does not exist
+  (2026-02-30) shows a field error and filters nothing. The person's own regional format is not
+  there yet (regional format PR), so the field takes ISO dates as the time range input does.
+- UIP-16: "Server-Admin" and "Gesperrt" moved into the row menu with a confirmation each
+  (making and removing a server admin is new; locking and giving up one's own role had one);
+  the row shows a "Server-Admin" badge. Rollen got the same "…" menu for Löschen….
+- Bundle budget: the first page load stays within its budget. The Audit-Log's texts (field
+  and resource names, the date field) live in the deferred `serverAdmin` catalog and load with
+  the Audit-Log, the service accounts and a server's org page; the date field, audit entry and
+  Mitglieder phone rules are their own CSS files that load with those screens.
+- Mitglieder: the card's title was "Mitglieder" like the page's (since #518), which failed
+  `a11y.spec.ts` (landmark-unique) and `editor-csp.spec.ts` (two headings "Members"); the card
+  is now titled "Personen".
 
 ## Known items seen again
 

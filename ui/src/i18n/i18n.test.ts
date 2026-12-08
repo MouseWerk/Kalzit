@@ -93,6 +93,10 @@ describe("catalogs", () => {
       "Name",
       "Dashboard",
       "Panel",
+      // A context menu's kind line: the panel type follows.
+      "Panel · {type}",
+      // The heading of a panel menu's alert entries (board ContextMenus086, frame 3).
+      "Alerts",
       "Team",
       "Person",
       "Kalzit",

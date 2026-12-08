@@ -510,13 +510,6 @@
     font-style: italic;
   }
 
-  .admin-permission-list {
-    display: grid;
-    gap: var(--space-2);
-    padding: 0;
-    list-style: none;
-  }
-
   /* "Rechte, die du nicht hast": folded below the held ones, each with "Warum nicht?". */
   .admin-permission-missing {
     display: grid;
@@ -527,19 +520,6 @@
 
   .admin-permission-missing > summary {
     cursor: pointer;
-  }
-
-  .admin-permission-list__item {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-1) var(--space-3);
-  }
-
-  .admin-permission-list__text {
-    flex: 1 1 16rem;
-    color: var(--text-muted);
-    font-size: var(--font-size-sm);
   }
 
   /* "Why?" popover */
@@ -917,6 +897,7 @@
     border: 0;
   }
 
+  /* Still used by the sharing and provisioning choices until their batches move to the kit. */
   .admin-segmented {
     display: inline-flex;
     flex-wrap: wrap;

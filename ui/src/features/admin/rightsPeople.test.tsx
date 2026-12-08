@@ -98,11 +98,18 @@ describe("server users", () => {
   it("searches on the server and offers no lock or password for oneself", async () => {
     const { user, server } = await openAdmin("/admin/server/users", { isServerAdmin: true });
     const list = await screen.findByRole("list", { name: "Users" });
-    expect(within(list).queryByRole("checkbox", { name: "Ada Lovelace is locked" })).toBeNull();
-    expect(within(list).getByRole("checkbox", { name: "Grace Hopper is locked" })).toBeTruthy();
-    expect(
-      within(list).queryByRole("button", { name: "Set password for Ada Lovelace…" }),
-    ).toBeNull();
+    // Oneself: the menu offers neither a lock nor a password; someone else's offers both.
+    await user.click(within(list).getByRole("button", { name: "More for Ada Lovelace" }));
+    const own = screen.getByRole("menu");
+    expect(within(own).getByRole("menuitem", { name: "Rename…" })).toBeTruthy();
+    expect(within(own).queryByRole("menuitem", { name: "Lock…" })).toBeNull();
+    expect(within(own).queryByRole("menuitem", { name: "Set password…" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(within(list).getByRole("button", { name: "More for Grace Hopper" }));
+    const other = screen.getByRole("menu");
+    expect(within(other).getByRole("menuitem", { name: "Lock…" })).toBeTruthy();
+    expect(within(other).getByRole("menuitem", { name: "Set password…" })).toBeTruthy();
+    await user.keyboard("{Escape}");
     await user.type(screen.getByLabelText("Search name or email"), "grace");
     await waitFor(() =>
       expect(sent(server, "GET").some((path) => path.includes("q=grace"))).toBe(true),

@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
 import type { Frame } from "../api/generated/shapes";
 import { Icon } from "../components/Icon";
+import { SegmentedControl } from "../components/SegmentedControl";
 import { Dialog } from "../features/dashboards/ui/Dialog";
 import { useI18n } from "../i18n/i18n";
 import { isComposingKey } from "../lib/ime";
@@ -60,8 +61,6 @@ export interface CatalogEntry {
   groupLabel?: string;
   /** Where the step computes with the chosen source, in one or two words next to its name. */
   whereShort?: string;
-  /** Marked "new". */
-  isNew?: boolean;
   /** Where the step runs, in words. */
   where?: string;
   /** Why the step cannot be added now; such an entry is shown but not added. */
@@ -198,6 +197,20 @@ export function StepCatalog({
   );
 }
 
+/** "Enter adds": the key chip inside the sentence of the language. */
+function EnterAdds() {
+  const { t } = useI18n();
+  const marker = "\u0000";
+  const [before = "", after = ""] = t("analysis.catalog.enterAdds", { key: marker }).split(marker);
+  return (
+    <span className="step-catalog__keys" aria-hidden="true">
+      {before}
+      <kbd className="kbd">{t("analysis.catalog.enterKey")}</kbd>
+      {after}
+    </span>
+  );
+}
+
 function CatalogDialog({
   entries,
   shapes,
@@ -267,25 +280,6 @@ function CatalogDialog({
     }
   }
 
-  /** Arrow keys move the choice of shape and the focus with it (one tab stop for the group). */
-  function onShapeKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    const by =
-      event.key === "ArrowRight" || event.key === "ArrowDown"
-        ? 1
-        : event.key === "ArrowLeft" || event.key === "ArrowUp"
-          ? -1
-          : 0;
-    if (by === 0) return;
-    event.preventDefault();
-    const next = shapes[(shapes.indexOf(shape) + by + shapes.length) % shapes.length] ?? shape;
-    setShape(next);
-    const group = event.currentTarget.parentElement;
-    const index = shapes.indexOf(next);
-    requestAnimationFrame(() =>
-      group?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[index]?.focus(),
-    );
-  }
-
   // Hits in the other shapes, for a search that finds nothing here.
   const elsewhere = searching
     ? shapes
@@ -327,9 +321,6 @@ function CatalogDialog({
         onClick={() => add(entry)}
       >
         <span className="step-catalog__name">{entry.label}</span>
-        {entry.isNew === true ? (
-          <span className="step-catalog__new">{t("analysis.catalog.new")}</span>
-        ) : null}
         {entry.whereShort === undefined ? null : (
           <span className="step-catalog__where">{entry.whereShort}</span>
         )}
@@ -427,9 +418,7 @@ function CatalogDialog({
       escapeKeepsInput={false}
       actions={
         <>
-          <span className="step-catalog__keys" aria-hidden="true">
-            <kbd className="kbd">{t("analysis.catalog.enterKey")}</kbd>
-          </span>
+          <EnterAdds />
           <button
             type="button"
             className="button button--primary"
@@ -459,30 +448,22 @@ function CatalogDialog({
         </label>
         <div className="step-catalog__bar">
           {shapes.length > 1 ? (
-            <div
-              className="step-catalog__shapes"
-              role="radiogroup"
-              aria-label={t("analysis.catalog.shapes")}
-            >
+            <div className="step-catalog__shapes">
               <span className="field__hint">{t("analysis.catalog.for")}</span>
-              {shapes.map((s) => (
-                // biome-ignore lint/a11y/useSemanticElements: a segmented choice of buttons, as the board draws it
-                <button
-                  key={s}
-                  type="button"
-                  role="radio"
-                  aria-checked={s === shape}
-                  tabIndex={s === shape ? 0 : -1}
-                  className="button button--ghost button--small"
-                  onClick={() => setShape(s)}
-                  onKeyDown={onShapeKeyDown}
-                >
-                  {t("analysis.catalog.shapeCount", {
-                    shape: shapeName(s),
-                    count: entries.filter((e) => e.from === s).length,
-                  })}
-                </button>
-              ))}
+              <div className="step-catalog__shape-choice">
+                <SegmentedControl
+                  label={t("analysis.catalog.shapes")}
+                  value={shape}
+                  options={shapes.map((s) => ({
+                    value: s,
+                    label: t("analysis.catalog.shapeCount", {
+                      shape: shapeName(s),
+                      count: entries.filter((e) => e.from === s).length,
+                    }),
+                  }))}
+                  onChange={setShape}
+                />
+              </div>
             </div>
           ) : null}
           <span className="field__hint step-catalog__before">

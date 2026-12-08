@@ -520,9 +520,8 @@
     color-scheme: dark;
   }
 
-  /* The tiles of the variants on the profile page: a tile's least width and its picture. */
+  /* The tiles of the variants on the profile page: a tile's picture. */
   :root {
-    --size-variant-tile: 10rem;
     --size-variant-tile-preview: 4.5rem;
     --size-variant-tile-rail: 1.25rem;
     --size-variant-tile-line: 0.375rem;
@@ -804,6 +803,9 @@
     /* Menus and the rail's flyout: wide enough for an email address, never a column. */
     --size-menu-min: 15rem;
     --size-menu-max: 20rem;
+    /* A context menu (board ContextMenus086): 220 to 320 px wide; 44 px rows opened by touch. */
+    --size-context-menu-min: 13.75rem;
+    --size-menu-row-touch: 2.75rem;
 
     /* Skeleton loaders shimmer slowly; components.css stops them for reduced motion. */
     --duration-pulse: 1.4s;

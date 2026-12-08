@@ -1,37 +1,36 @@
-import { type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  type Ref,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../components/Icon";
+import { MenuEntries, type MenuEntry } from "../../components/Menu";
 import { endAlignedLeft, tokenPx } from "../../components/menuPlacement";
 import { useI18n } from "../../i18n/i18n";
 import { useMenuButton } from "../../shell/useMenuButton";
 import "./dashboardTools.css";
 
-/** One entry of a panel's menu: an action, or a link (a data link of the panel). */
-export interface PanelMenuItem {
-  key: string;
-  /** Shown in the menu. */
-  label: string;
-  /** The accessible name, naming the panel ("Edit “Orders”"). */
-  name: string;
-  onSelect?: () => void;
-  href?: string;
-  newTab?: boolean;
-  disabled?: boolean;
-}
-
 /**
  * A panel's actions behind one icon button (docs/design/feel.md section 6), so narrow panels
  * keep a one-line title bar. The menu is drawn on top of the page, outside the card, which clips
  * its content; it follows the menu button pattern of the account menu (arrow keys, Home, End,
- * Escape and Tab close, focus returns to the button).
+ * first letters, Escape and Tab close, focus returns to the button).
  */
 export function PanelMenu({
   title,
-  items,
+  entries,
   onOpen,
+  buttonRef: outerButtonRef,
 }: {
   title: string;
-  items: readonly PanelMenuItem[];
+  /** The same list a right click on the panel shows (board ContextMenus086, D2). */
+  entries: readonly MenuEntry[];
+  /** The menu button, for the focus to come back to after the panel's context menu. */
+  buttonRef?: Ref<HTMLButtonElement> | undefined;
   /** Called as the menu opens (edit mode selects the panel whose menu it is). */
   onOpen?: (() => void) | undefined;
 }) {
@@ -127,7 +126,14 @@ export function PanelMenu({
   return (
     <div className="menu-anchor panel-menu__anchor" ref={anchorRef}>
       <button
-        ref={buttonRef}
+        ref={(element) => {
+          buttonRef.current = element;
+          if (typeof outerButtonRef === "function") {
+            outerButtonRef(element);
+          } else if (outerButtonRef !== undefined && outerButtonRef !== null) {
+            outerButtonRef.current = element;
+          }
+        }}
         type="button"
         className="button button--ghost button--small panel-menu__button"
         aria-haspopup="menu"
@@ -152,43 +158,7 @@ export function PanelMenu({
               onKeyDown={onMenuKeyDown}
               onPointerDown={keep}
             >
-              {items.map((item) =>
-                item.href === undefined ? (
-                  <button
-                    key={item.key}
-                    type="button"
-                    role="menuitem"
-                    className="menu__item"
-                    aria-label={item.name}
-                    // Not `disabled`: the item stays in the arrow-key order and is announced as
-                    // unavailable.
-                    aria-disabled={item.disabled === true ? true : undefined}
-                    onClick={() => {
-                      if (item.disabled === true) {
-                        return;
-                      }
-                      closeMenu(true);
-                      item.onSelect?.();
-                    }}
-                  >
-                    {item.label}
-                  </button>
-                ) : (
-                  <a
-                    key={item.key}
-                    role="menuitem"
-                    className="menu__item"
-                    href={item.href}
-                    aria-label={item.name}
-                    onClick={() => closeMenu(false)}
-                    {...(item.newTab === true
-                      ? { target: "_blank", rel: "noopener noreferrer" }
-                      : {})}
-                  >
-                    {item.label}
-                  </a>
-                ),
-              )}
+              <MenuEntries entries={entries} onChosen={closeMenu} />
             </div>,
             document.body,
           )

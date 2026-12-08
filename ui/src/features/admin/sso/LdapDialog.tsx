@@ -5,10 +5,10 @@ import { Button } from "../../../components/Button";
 import { Checkbox } from "../../../components/Checkbox";
 import { Hint } from "../../../components/Hint";
 import { Icon } from "../../../components/Icon";
+import { SegmentedControl } from "../../../components/SegmentedControl";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { reasonText } from "../../datasources/reasons";
 import { useConfirmedCalls } from "../../security/ConfirmFactorDialog";
-import { Segmented } from "../../settings/rows";
 import { Dialog } from "../components/Dialog";
 import { LoadState } from "../components/Section";
 import {
@@ -459,12 +459,12 @@ function LdapForm({
           className={error === undefined ? "sso-segment" : "sso-segment sso-segment--invalid"}
           aria-describedby={describedBy(id, hint !== undefined, error)}
         >
-          <Segmented
-            labelled={{ "aria-labelledby": `${id}-label` }}
+          <SegmentedControl<T>
+            labelledBy={`${id}-label`}
             value={value}
             options={options}
             onChange={(next) => {
-              onChange(next as T);
+              onChange(next);
               if (field !== null) {
                 clearError(field);
               }

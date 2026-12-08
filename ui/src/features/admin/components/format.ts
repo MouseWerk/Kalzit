@@ -50,15 +50,3 @@ export function startOfNextDay(date: string, zone: string | null): number | unde
     zone,
   );
 }
-
-/** An audit summary (ids and changed field names) as short readable text. */
-export function formatSummary(summary: Record<string, unknown>): string {
-  return Object.entries(summary)
-    .map(([key, value]) => {
-      const text = Array.isArray(value)
-        ? value.map((item) => (typeof item === "string" ? item : JSON.stringify(item))).join(", ")
-        : formatValue(value);
-      return `${key}: ${text}`;
-    })
-    .join(" · ");
-}
