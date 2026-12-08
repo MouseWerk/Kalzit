@@ -130,7 +130,7 @@ test.describe("editing a panel from the normal view", () => {
     await page.keyboard.press("e");
     await expect(page).toHaveURL(/\/panels\/p1\/edit\?.*origin=view/);
     await retitle(page, "Umsatz morgen");
-    await editorOf(page).getByRole("heading").click();
+    await editorOf(page).getByRole("heading", { level: 1 }).click();
     await page.keyboard.press("Escape");
     const ask = page.getByRole("dialog", {
       name: t("dashboards.editor.leaveTitle", { title: "Umsatz morgen" }),
@@ -149,10 +149,13 @@ test.describe("editing a panel from the normal view", () => {
       await signInOwner(page, "en");
       await page.goto(`/dashboards/${dashboardId}`);
       const panel = page.getByRole("article", { name: PANEL, exact: true });
-      await expect(panel).toBeVisible();
-      const box = await panel.boundingBox();
+      // On the panel's title: the chart's first drawing gives way to the real one once that has
+      // loaded, and a press on what goes away opens nothing.
+      const head = panel.getByRole("heading", { name: PANEL });
+      await expect(head).toBeVisible();
+      const box = await head.boundingBox();
       const cdp = await page.context().newCDPSession(page);
-      const at = { x: (box?.x ?? 0) + 120, y: (box?.y ?? 0) + 160 };
+      const at = { x: (box?.x ?? 0) + 10, y: (box?.y ?? 0) + (box?.height ?? 0) / 2 };
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
       await page.waitForTimeout(700);
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
