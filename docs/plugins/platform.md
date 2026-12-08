@@ -1,9 +1,9 @@
 # Kalzit plugin platform (concept, M9)
 
-Status: draft for the owner's approval, 2026-12-08. Nothing here is built yet; building starts in
-M9 (docs/PLAN.md, section 10). The board is `docs/design/blueprint/PluginPlatform.dc.html`; its
-last frame lists the decisions D1 to D22 with a recommended option each, the same list as
-"Decisions" at the end of this page.
+Status: approved by the owner on 2026-12-08 with every recommended option (D1 to D22). Nothing
+here is built yet; building starts in M9 (docs/PLAN.md, section 10). The board is
+`docs/design/blueprint/PluginPlatform.dc.html`; its last frame lists the decisions D1 to D22 as
+taken, the same list as "Decisions" at the end of this page.
 
 The owner decided on 2026-12-08 that M9 brings an own service in the style of Modrinth or
 CurseForge, not only a Git registry: sign-in with GitHub, plugin pages with versions, changelogs,
@@ -601,9 +601,10 @@ Each phase ends with something usable; the boards are approved before UI work.
 
 ## 15. Decisions
 
-Each with the recommended option first. The board's last frame shows the same list.
+Taken by the owner on 2026-12-08: every recommended option. The board's last frame shows the same
+list.
 
-| # | Question | Recommended | Other options |
+| # | Question | Decided | Not chosen |
 |---|---|---|---|
 | D1 | Architecture | Own Rust service in front; the Git registry stays as the public, append-only ledger and the place where signing runs. | Service as the only source of truth, registry archived · Adapt Modrinth's or Open VSX's code · Stay with Git and static pages |
 | D2 | Hosting | Rented VPS in the EU plus S3-compatible object storage and off-site backups (about 15 to 30 EUR a month). | The owner's own server · Platform as a service with managed PostgreSQL · Edge functions with edge storage |
