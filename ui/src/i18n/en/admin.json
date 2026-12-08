@@ -1163,7 +1163,6 @@
   "admin.invitations.copyNamed": "Copy the link for {email}",
   "admin.invitations.laterNote": "You can copy the link again later under Open invitations.",
   "admin.invitations.setUpMail": "Set up a mail server",
-  "admin.invitations.done": "Done",
   "admin.members.moreFor": "More for {name}",
   "admin.members.colPerson": "Person",
   "admin.members.colRole": "Role",

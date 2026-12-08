@@ -448,17 +448,23 @@ function UserPage({ userId }: { userId: string }) {
         title={t("admin.userPage.signOutTitle")}
         onClose={() => setSigningOut(false)}
         footer={
-          <Button
-            variant="danger"
-            loading={endAll.isPending}
-            onClick={() => {
-              if (!endAll.isPending) {
-                endAll.mutate();
-              }
-            }}
-          >
-            {t("admin.userPage.signOutAll")}
-          </Button>
+          <>
+            {/* Focus starts on Cancel, so Enter does not sign the person out everywhere. */}
+            <Button onClick={() => setSigningOut(false)} data-autofocus>
+              {t("admin.common.cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              loading={endAll.isPending}
+              onClick={() => {
+                if (!endAll.isPending) {
+                  endAll.mutate();
+                }
+              }}
+            >
+              {t("admin.userPage.signOutAll")}
+            </Button>
+          </>
         }
       >
         <p>{t("admin.userPage.signOutText", { name: data?.name ?? "" })}</p>

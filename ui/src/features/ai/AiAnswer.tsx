@@ -104,7 +104,8 @@ export interface AiAnswerProps {
   code?: boolean;
   /** Where a source closed to AI is opened: shown with that refusal for people who may. */
   sourceLink?: { datasourceId: string; name: string } | undefined;
-  onClose?: () => void;
+  /** A Close of its own; left out inside a dialog, whose X closes it. */
+  onClose?: (() => void) | undefined;
 }
 
 /**
