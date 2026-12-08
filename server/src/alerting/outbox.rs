@@ -601,8 +601,16 @@ async fn send_now(state: &AppState, out: &Outgoing) -> Attempt {
             };
             let body = out.message.webhook_body(max);
             let secrets: Vec<&str> = secrets.iter().map(|s| s.as_str()).collect();
-            let (ok, result) =
-                super::webhook::send(state, url, body, &secrets, out.message.delivery_id(), out.message.event()).await;
+            let (ok, result) = super::webhook::send(
+                state,
+                url,
+                body,
+                &secrets,
+                out.message.delivery_id(),
+                out.message.event(),
+                out.settings.tls_skip_verify,
+            )
+            .await;
             Attempt { ok, result, sent_to: Vec::new(), retry_after_secs: None, jira: None }
         }
         "slack" | "teams" => {
@@ -616,7 +624,8 @@ async fn send_now(state: &AppState, out: &Outgoing) -> Attempt {
             let zone = crate::mail::time_zone(state, Some(&out.org_id)).await.ok().flatten();
             let digest = out.message.digest(Lang::parse(&out.settings.language), zone.as_deref());
             let body = if out.kind == "slack" { super::chat::slack(&digest) } else { super::chat::teams(&digest) };
-            let posted = super::chat::send(state, &url, &body, out.message.delivery_id()).await;
+            let posted =
+                super::chat::send(state, &url, &body, out.message.delivery_id(), out.settings.tls_skip_verify).await;
             Attempt {
                 ok: posted.ok,
                 result: posted.result,

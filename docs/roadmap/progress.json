@@ -3,6 +3,7 @@
     "Status of each milestone for the progress bars in README.md (docs/roadmap/progress-dark.svg and progress-light.svg).",
     "status is done, in-progress or planned. A milestone with an item list shows 'x of y': x counts the items with done: true, y counts all items. A milestone in progress needs an item list. A done milestone shows a full bar, a planned one an empty bar.",
     "A milestone counts as done once its last release is published: M6 with 0.6.0, M7 with 0.7.5. Their item lists are in the history of this file.",
+    "M8 counts its stages (docs/PLAN.md, section 15): one 0.8.x version each, then the rest of M8 from 0.8.9 as one item. M10 counts the steps of the icon set's rollout (board Icons.dc.html). An item counts as done once the release that carries it is published.",
     "A milestone stays planned until it has an item list of its own; work merged into main but not yet released does not count as done.",
     "To update: edit this file, run 'node tools/roadmap/render-progress.mjs', commit the JSON, both SVGs and README.md. CI runs the script with --check and fails when the committed files differ from its output."
   ],
@@ -15,9 +16,36 @@
     { "id": "M5", "name": "Operations", "status": "done" },
     { "id": "M6", "name": "Polish", "status": "done" },
     { "id": "M7", "name": "Expansion", "status": "done" },
-    { "id": "M8", "name": "Analysis depth", "status": "planned" },
+    {
+      "id": "M8",
+      "name": "Analysis depth",
+      "status": "in-progress",
+      "unit": "stages",
+      "items": [
+        { "id": "0.8.1", "title": "Graph canvas, style rules, layouts", "done": true },
+        { "id": "0.8.2", "title": "Algorithms and paths, map tiles, sign-in", "done": true },
+        { "id": "0.8.3", "title": "Pattern search, TigerGraph parity", "done": true },
+        { "id": "0.8.4", "title": "Time, filters, explorations, interplay", "done": true },
+        { "id": "0.8.5", "title": "TigerGraph patch", "done": true },
+        { "id": "0.8.6", "title": "Fix and polish of the whole UI", "done": false },
+        { "id": "0.8.7", "title": "Scale and speed for graphs", "done": false },
+        { "id": "0.8.8", "title": "Graph alerts and AI", "done": false },
+        { "id": "0.8.9+", "title": "Explore and variables, dashboard tabs, forecast and outliers, MCP server, performance, M6 follow-ups", "done": false }
+      ]
+    },
     { "id": "M9", "name": "Plugin store", "status": "planned" },
-    { "id": "M10", "name": "Icon set", "status": "planned" },
+    {
+      "id": "M10",
+      "name": "Icon set",
+      "status": "in-progress",
+      "unit": "steps",
+      "items": [
+        { "id": "static", "title": "Every UI icon redrawn in the facet language (0.8.1)", "done": true },
+        { "id": "motion", "title": "Motion on hover, focus, state changes and loading (0.8.1)", "done": true },
+        { "id": "pictures", "title": "Start page pictures and empty states", "done": false },
+        { "id": "graph-icons", "title": "Own icons for graph nodes, replacing the free set", "done": false }
+      ]
+    },
     { "id": "M11", "name": "Multi-model and own data", "status": "planned" }
   ]
 }

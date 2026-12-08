@@ -68,6 +68,35 @@ bearbeitest, kannst du bei einem Geheimnis **Gespeicherten Wert behalten**, **Ä
 oder Pfad), musst du ihre Geheimnisse erneut eingeben: Kalzit schickt ein gespeichertes Geheimnis
 nie ungefragt an ein neues Ziel.
 
+### Zertifikate und http ohne TLS
+
+Kalzit prüft das Zertifikat jeder TLS-Verbindung gegen die vertrauenswürdigen Zertifikate des
+Computers. Für einen Server in deinem Netz mit einem Zertifikat deiner eigenen CA oder einem selbst
+signierten gibt es zwei Wege:
+
+- **CA-Zertifikat** (empfohlen): Füge unter **TLS** das Zertifikat deiner CA oder das selbst
+  signierte Zertifikat des Servers im PEM-Format ein. Die Prüfung bleibt an: Kalzit weiß, dass es
+  mit deinem Server spricht.
+- **Zertifikat nicht prüfen**: Kalzit nimmt jedes Zertifikat an. Die Verbindung ist weiter
+  verschlüsselt, aber Kalzit prüft nicht mehr, wer am anderen Ende ist; wer die Adresse des Servers
+  übernehmen kann (ein falscher DNS-Eintrag, ein Gerät im selben Netz), liest die Passwörter und
+  Tokens mit, die die Quelle sendet. Nutze es nur, wenn du das CA-Zertifikat nicht bekommst. Bei SQL
+  Server, Neo4j und Memgraph heißt es **Zertifikat nicht prüfen (dem Serverzertifikat vertrauen)**.
+  Es ist standardmäßig aus, und nur ein Admin der Datenquelle kann es einschalten.
+
+Solange die Prüfung aus ist, zeigt das Formular einen Hinweis und die Liste markiert die Quelle mit
+**Zertifikat nicht geprüft**. Die Prüfung aus- oder wieder einzuschalten zählt wie ein neuer Host:
+Du gibst die gespeicherten Geheimnisse erneut ein, und das Audit-Log hält es fest
+(**Zertifikatsprüfung einer Datenquelle ausgeschaltet**, **wieder eingeschaltet**). Bei PostgreSQL
+und MySQL verlangt der Schalter TLS, egal was der TLS-Modus sagt; bei den Arten mit **TLS
+verwenden** muss TLS eingeschaltet sein. Wo nichts verschlüsselt ist, lehnt Kalzit den Schalter
+ab: bei einer `http://`- oder `ws://`-Adresse und bei SQL Server, Neo4j und Memgraph mit
+ausgeschalteter Verschlüsselung.
+
+`http://` ohne TLS (und `ws://` bei Gremlin) geht für jede Quelle. Passwörter und Tokens gehen dann
+unverschlüsselt über das Netz; das Formular sagt es neben der URL. Nutze `https://`, wo der Server
+es anbietet.
+
 ### Grenzen für jede Quelle
 
 **Zeitlimit für Abfragen in Sekunden** (1 bis 3600) und **Zeilenlimit** für diese Quelle; die
@@ -84,11 +113,15 @@ die Graphdatenbanken, aus für Prometheus, MongoDB, Dateien, HTTP-APIs und Plugi
 
 ## Unterstützte Arten
 
+Jede Art mit **CA-Zertifikat** hat auch **Zertifikat nicht prüfen**, ebenso BigQuery, Snowflake
+und Databricks für eine API- oder Workspace-Adresse hinter einem Intranet-Gateway (siehe
+[Zertifikate und http ohne TLS](#zertifikate-und-http-ohne-tls)).
+
 | Art | Verbindungseinstellungen | Form |
 |---|---|---|
 | PostgreSQL (TimescaleDB eingeschlossen) | Host, Port (5432), Datenbank, Benutzername, Passwort, TLS-Modus (auto, disable, prefer, require, verify-ca, verify-full), CA-Zertifikat | frame |
 | MySQL, MariaDB | Host, Port (3306), Datenbank, Benutzername, Passwort, TLS-Modus (auto, disabled, preferred, required, verify_ca, verify_identity), CA-Zertifikat | frame |
-| Microsoft SQL Server | Host, Port (1433), Datenbank, Benutzername, Passwort, Verbindung verschlüsseln, Dem Serverzertifikat vertrauen (nur für Tests), CA-Zertifikat | frame |
+| Microsoft SQL Server | Host, Port (1433), Datenbank, Benutzername, Passwort, Verbindung verschlüsseln, Zertifikat nicht prüfen (dem Serverzertifikat vertrauen), CA-Zertifikat | frame |
 | SQLite | Absoluter Pfad der Datei; nur lesend geöffnet, nur aus Ordnern, die ein Admin erlaubt hat | frame |
 | ClickHouse (HTTP-Schnittstelle) | URL (Port 8123 oder 8443 mit TLS), Datenbank (`default`), Benutzername (`default`), Passwort, CA-Zertifikat | frame |
 | Google BigQuery | Projekt-ID, Standort, Standard-Dataset, Anmeldung (Schlüssel eines Dienstkontos oder Workload-Identität), Höchstens abgerechnete Bytes je Abfrage, API-URL | frame |

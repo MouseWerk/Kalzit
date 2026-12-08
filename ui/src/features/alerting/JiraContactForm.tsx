@@ -57,6 +57,10 @@ export interface JiraContactFormProps {
   onToken: (token: string) => void;
   /** A token is stored and no new one was typed. */
   tokenStored: boolean;
+  /** "Don't verify certificate" as the dialog has it (the lists and the check read with it). */
+  tlsSkipVerify: boolean;
+  /** The switch differs from the stored one: the stored token cannot be used, it goes again. */
+  tlsChanged: boolean;
 }
 
 export function JiraContactForm({
@@ -67,6 +71,8 @@ export function JiraContactForm({
   token,
   onToken,
   tokenStored,
+  tlsSkipVerify,
+  tlsChanged,
 }: JiraContactFormProps) {
   const { t } = useI18n();
   const [replacing, setReplacing] = useState(!tokenStored);
@@ -83,6 +89,7 @@ export function JiraContactForm({
     jira: cleanJiraSettings(value),
     ...(token.trim() === "" ? {} : { token: token.trim() }),
     ...(pointId === null ? {} : { contactPointId: pointId }),
+    ...(tlsSkipVerify ? { tlsSkipVerify } : {}),
   });
   const load = useMutation({
     gcTime: 0,
@@ -172,9 +179,9 @@ export function JiraContactForm({
         ) : null}
         <Field
           label={t(cloud ? "jira.contact.apiToken" : "jira.contact.pat")}
-          hint={t("jira.contact.tokenHint")}
+          hint={t(tlsChanged ? "jira.contact.tokenForTlsSkip" : "jira.contact.tokenHint")}
         >
-          {replacing ? (
+          {replacing || tlsChanged ? (
             <Input
               type="password"
               value={token}

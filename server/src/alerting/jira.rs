@@ -332,8 +332,14 @@ pub struct Issue {
 
 impl Jira {
     /// A client for `settings` with `token`; refuses an address that is Kalzit itself or that the
-    /// target rules refuse when it connects.
-    pub async fn connect(state: &AppState, settings: &JiraSettings, token: &str) -> Result<Self, Failure> {
+    /// target rules refuse when it connects. With `skip_verify` (the contact point's "Don't verify
+    /// certificate") any certificate is accepted.
+    pub async fn connect(
+        state: &AppState,
+        settings: &JiraSettings,
+        token: &str,
+        skip_verify: bool,
+    ) -> Result<Self, Failure> {
         let site = site_url(&settings.url)
             .ok_or_else(|| Failure::new("failed", "jira.url_invalid", "the address is invalid"))?;
         let deployment = Deployment::parse(&settings.deployment)
@@ -355,7 +361,12 @@ impl Jira {
             Failure::new("failed", "internal", "the outbound proxy setting cannot be read")
         })?;
         let http = crate::http::client_proxied(
-            HttpOptions { timeout: TIMEOUT, extra_root_pem: settings.ca_cert.clone(), policy },
+            HttpOptions {
+                timeout: TIMEOUT,
+                extra_root_pem: settings.ca_cert.clone(),
+                skip_tls_verify: skip_verify,
+                policy,
+            },
             super::webhook::local_guard(state, &site),
             proxy,
         )
@@ -1204,7 +1215,7 @@ pub async fn deliver(state: &AppState, out: &Outgoing) -> Attempt {
             return failed("failed");
         }
     };
-    let jira = match Jira::connect(state, settings, &token).await {
+    let jira = match Jira::connect(state, settings, &token, out.settings.tls_skip_verify).await {
         Ok(jira) => jira,
         Err(f) => return f.attempt(),
     };
@@ -1502,11 +1513,11 @@ pub struct Checked {
 
 /// Checks project, issue type, the account's permissions, the status of a transition and the
 /// required fields. Reads only.
-pub async fn check(state: &AppState, settings: &JiraSettings, token: &str) -> Checked {
+pub async fn check(state: &AppState, settings: &JiraSettings, token: &str, skip_verify: bool) -> Checked {
     let mut problems = Vec::new();
     let mut required_fields = Vec::new();
     let done = |problems: Vec<Problem>, required_fields| Checked { ok: problems.is_empty(), problems, required_fields };
-    let jira = match Jira::connect(state, settings, token).await {
+    let jira = match Jira::connect(state, settings, token, skip_verify).await {
         Ok(jira) => jira,
         Err(f) => return done(vec![f.into()], required_fields),
     };
@@ -1590,8 +1601,13 @@ pub struct Lookup {
 
 /// Projects and priorities, and with a project its issue types, with an issue type too its
 /// statuses and required fields. Reads only.
-pub async fn lookup(state: &AppState, settings: &JiraSettings, token: &str) -> Result<Lookup, Problem> {
-    let jira = Jira::connect(state, settings, token).await?;
+pub async fn lookup(
+    state: &AppState,
+    settings: &JiraSettings,
+    token: &str,
+    skip_verify: bool,
+) -> Result<Lookup, Problem> {
+    let jira = Jira::connect(state, settings, token, skip_verify).await?;
     let mut out =
         Lookup { projects: jira.projects().await?, priorities: jira.priorities().await?, ..Lookup::default() };
     if !settings.project.is_empty() {

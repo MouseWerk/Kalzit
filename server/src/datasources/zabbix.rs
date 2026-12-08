@@ -26,6 +26,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("url", "datasources.settings.zabbixUrl", SettingType::String).target().required(),
     SettingField::new("apiToken", "datasources.settings.token", SettingType::String).secret(),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
 ];
 /// Item lists and health answers are small; this keeps a misbehaving server from filling memory.
 const MAX_SMALL_RESPONSE: usize = 16 * 1024 * 1024;
@@ -47,6 +48,7 @@ pub fn kind() -> Kind {
 struct Settings {
     url: String,
     ca_cert: Option<String>,
+    tls_skip_verify: Option<bool>,
 }
 
 /// `{"itemid": "23296"}` or `{"key": "system.cpu.load[all,avg1]", "host": "web-01"}`, with an
@@ -87,7 +89,7 @@ pub struct Zabbix;
 async fn client(conn: &Connection) -> Result<Arc<rpc::Client>, SourceError> {
     conn.shared(|| async {
         let s: Settings = conn.settings_as()?;
-        rpc::Client::open(conn, &s.url, s.ca_cert)
+        rpc::Client::open(conn, &s.url, s.ca_cert, s.tls_skip_verify == Some(true))
     })
     .await
 }

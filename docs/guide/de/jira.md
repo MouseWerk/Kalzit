@@ -17,17 +17,20 @@ Leg unter **Datenquellen** > **Datenquelle hinzufügen** eine Quelle der Art **J
 | Einstellung | Bedeutung |
 |---|---|
 | Wo läuft euer Jira? | **Jira Cloud** (Adressen auf `.atlassian.net`) oder **Data Center / Server** |
-| Adresse | Die Adresse, unter der du Jira öffnest, nur `https`, mit Kontextpfad, falls es einen hat (`https://intern.example/jira`) |
+| Adresse | Die Adresse, unter der du Jira öffnest, mit Kontextpfad, falls es einen hat (`https://intern.example/jira`); einfaches `http` geht auch, mit dem Hinweis, dass das Token unverschlüsselt übertragen wird |
 | E-Mail des Jira-Kontos, API-Token | Cloud: die E-Mail des Kontos und ein API-Token aus deinem Atlassian-Konto (**Sicherheit** > **API-Token**); das Passwort funktioniert nicht |
 | API-Token mit Bereichen | Cloud: an für ein Token mit Bereichen. Es braucht `read:jira-work` und `read:jira-user`, für Sprints dazu `read:board-scope:jira-software` und `read:sprint:jira-software`. Solche Token gehen nur über die API-Adresse von Atlassian; Kalzit schickt seine Anfragen dann an `api.atlassian.com` mit der Cloud-Id eurer Seite |
 | Persönliches Zugriffstoken | Data Center: in Jira unter **Profil** > **Persönliche Zugriffstoken** (Jira 8.14 und neuer) |
 | CA-Zertifikat | Data Center mit interner Zertifizierungsstelle: ihr Zertifikat als PEM |
+| Zertifikat nicht prüfen | Data Center: nimmt jedes Zertifikat an (standardmäßig aus); siehe unten |
 | Vorgänge je Abfrage | Standard 1.000; eine Abfrage kann bis 10.000 anheben |
 | Personen in Arbeitsprotokollen ausblenden | Arbeitsprotokolle zeigen dann Zeiten je Vorgang und Tag, ohne Namen |
 
-Token werden verschlüsselt gespeichert und nie wieder angezeigt. Einen Schalter, der die Prüfung
-des Zertifikats abschaltet, gibt es nicht, auch nicht unter Erweitert und nicht in
-Provisioning-Dateien: Ein fehlendes oder falsches CA-Zertifikat ist ein Fehler an seinem Feld.
+Token werden verschlüsselt gespeichert und nie wieder angezeigt. Für ein Zertifikat deiner
+eigenen CA fügst du diese CA unter **CA-Zertifikat** ein: die Prüfung bleibt an. Wo du sie nicht
+bekommst, nimmt **Zertifikat nicht prüfen** das Zertifikat des Servers ungeprüft an; die
+Verbindung bleibt verschlüsselt, aber das Token geht an den, der unter der Adresse antwortet.
+Siehe [Zertifikate und http ohne TLS](data-sources.md#zertifikate-und-http-ohne-tls).
 
 **Verbindung testen** liest die Angaben des Servers, das Konto und seine Projekte. Der Test nennt
 Bereitstellung und Version, das Konto und wie viele Projekte es sieht, und warnt, wenn das Konto
@@ -120,7 +123,8 @@ Alert feuert. Er hat einen eigenen Zugang zum Schreiben: ein Konto, das im Zielp
 anlegen, kommentieren und weiterschalten darf, sonst nichts. Auf Jira Cloud sind das die E-Mail
 des Kontos und ein API-Token, auf Data Center ein persönliches Zugriffstoken. Vorerst braucht der
 Kontaktpunkt ein klassisches API-Token der Seite; API-Token mit Bereichen gehen für die
-Datenquelle, hier noch nicht. Die Adresse beginnt mit `https://`. Das Token wird
+Datenquelle, hier noch nicht. Die Adresse beginnt mit `https://`. **Zertifikat nicht prüfen**
+gilt wie bei Webhooks; zum Ändern gibst du das Token erneut ein. Das Token wird
 verschlüsselt gespeichert und nie wieder angezeigt. **Aus Datenquelle** übernimmt von einer
 Jira-Quelle nur Adresse, Bereitstellung und CA-Zertifikat, nie ihr Token.
 

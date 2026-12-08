@@ -4174,3 +4174,312 @@ async fn data_source_variables_and_ad_hoc_filters_keep_the_rights() {
     assert_eq!(lands(&r), json!(["Österreich", "Deutschland"]), "{}", r.text);
     t.finish().await;
 }
+
+// ---- the certificate check (`tlsSkipVerify`, `datasources::tls`) ----
+
+/// A fresh self-signed certificate for `localhost`: the certificate as PEM and DER, and the key.
+fn self_signed() -> (String, rustls::pki_types::CertificateDer<'static>, rustls::pki_types::PrivateKeyDer<'static>) {
+    let ck = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+    let key = rustls::pki_types::PrivateKeyDer::Pkcs8(ck.signing_key.serialize_der().into());
+    (ck.cert.pem(), ck.cert.der().clone(), key)
+}
+
+/// A Prometheus over HTTPS with a self-signed certificate for `localhost`: its port and the
+/// certificate to trust.
+#[expect(clippy::disallowed_methods, reason = "a fake Prometheus, not an API route")]
+async fn fake_tls_prometheus() -> (u16, String) {
+    crate::http::ensure_crypto_provider();
+    let ck = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+    let (cert, key) = (ck.cert.pem(), ck.signing_key.serialize_pem());
+    let app = Router::new().route(
+        "/api/v1/query_range",
+        axum::routing::get(|| async {
+            axum::Json(json!({ "status": "success", "data": { "resultType": "matrix", "result": [
+                { "metric": { "__name__": "up" }, "values": [[1_700_000_000, "1"]] }
+            ] } }))
+        }),
+    );
+    let tls =
+        axum_server::tls_rustls::RustlsConfig::from_pem(cert.clone().into_bytes(), key.into_bytes()).await.unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(
+        async move { axum_server::from_tcp_rustls(listener, tls).unwrap().serve(app.into_make_service()).await },
+    );
+    (port, cert)
+}
+
+/// A TLS listener for `localhost` with a self-signed certificate that counts the handshakes that
+/// completed and then closes the connection. Before the handshake it reads `preface` bytes and
+/// answers `reply` (PostgreSQL's SSLRequest and its `S`). Answers the port, the certificate (PEM)
+/// and the count.
+async fn fake_tls_listener(preface: usize, reply: &'static [u8]) -> (u16, String, Arc<std::sync::atomic::AtomicUsize>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let (pem, der, key) = self_signed();
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![der], key)
+        .unwrap();
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let done = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = done.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut tcp, _)) = listener.accept().await else { return };
+            let acceptor = acceptor.clone();
+            let count = count.clone();
+            tokio::spawn(async move {
+                let mut head = vec![0; preface];
+                if tcp.read_exact(&mut head).await.is_err() || tcp.write_all(reply).await.is_err() {
+                    return;
+                }
+                if let Ok(mut tls) = acceptor.accept(tcp).await {
+                    count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let _ = tls.shutdown().await;
+                }
+            });
+        }
+    });
+    (port, pem, done)
+}
+
+/// The audit actions of one source, in the order they were written.
+async fn source_actions(t: &T, id: &str) -> Vec<String> {
+    let rows: Vec<(String,)> = sqlx::query_as("SELECT action FROM audit_events WHERE resource_id = $1 ORDER BY rowid")
+        .bind(id)
+        .fetch_all(&t.state.db)
+        .await
+        .unwrap();
+    rows.into_iter().map(|r| r.0).collect()
+}
+
+/// The list item of one source.
+async fn list_item(t: &T, id: &str) -> Value {
+    let list = t.get("/datasources").await;
+    list.body["items"].as_array().unwrap().iter().find(|i| i["id"] == id).cloned().unwrap()
+}
+
+/// A self-signed certificate is refused, accepted with `tlsSkipVerify` and accepted with `caCert`;
+/// the switch is a target field (the stored token must be sent again) and audited both ways; the
+/// list marks the source while it skips the check.
+#[tokio::test]
+async fn an_http_source_skips_the_certificate_check_only_when_told() {
+    let t = T::new().await;
+    let (port, cert) = fake_tls_prometheus().await;
+    let url = format!("https://localhost:{port}");
+    let r = t
+        .post(
+            "/datasources",
+            json!({ "name": "Intranet", "kind": "prometheus", "settings": { "url": url },
+                    "secrets": { "bearerToken": "Intranet-Token-1" } }),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    let id = r.body["id"].as_str().unwrap().to_string();
+    let up = json!([{ "refId": "A", "datasourceId": id, "query": { "expr": "up" } }]);
+
+    // Checked by default: the self-signed certificate is refused.
+    let q = t.query(&t.owner, up.clone()).await;
+    assert!(q.body["results"]["A"].get("error").is_some(), "{}", q.text);
+    assert!(q.text.to_lowercase().contains("certificate"), "{}", q.text);
+
+    // Turning the check off changes who may receive the token: it must be sent again.
+    let off = json!({ "url": url, "tlsSkipVerify": true });
+    let r = t.patch_settings(&id, off.clone()).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.text);
+    assert_eq!(r.body["error"]["reason"], "secrets.resend_on_target_change", "{}", r.text);
+    assert_eq!(r.body["error"]["params"]["field"], "tlsSkipVerify", "{}", r.text);
+    let path = t.path(&format!("/datasources/{id}"));
+    let body = json!({ "settings": off, "secrets": { "bearerToken": "Intranet-Token-1" } });
+    let r = t.send(Method::PATCH, &path, Some(body), Some(&t.owner)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let q = t.query(&t.owner, up.clone()).await;
+    assert_eq!(q.body["results"]["A"]["result"]["frame"]["fields"][1]["values"], json!([1.0]), "{}", q.text);
+    assert_eq!(list_item(&t, &id).await["tlsSkipVerify"], true);
+
+    // A CA certificate keeps the check on and trusts the server.
+    let body = json!({ "settings": { "url": url, "caCert": cert }, "secrets": { "bearerToken": "Intranet-Token-1" } });
+    let r = t.send(Method::PATCH, &path, Some(body), Some(&t.owner)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let q = t.query(&t.owner, up).await;
+    assert_eq!(q.body["results"]["A"]["result"]["frame"]["fields"][1]["values"], json!([1.0]), "{}", q.text);
+    assert!(list_item(&t, &id).await.get("tlsSkipVerify").is_none());
+
+    assert_eq!(
+        source_actions(&t, &id).await,
+        [
+            "datasource.created",
+            "datasource.updated",
+            "datasource.tls_verify_off",
+            "datasource.updated",
+            "datasource.tls_verify_on"
+        ]
+    );
+    let summary: (String,) = sqlx::query_as(
+        "SELECT summary FROM audit_events WHERE resource_id = $1 AND action = 'datasource.tls_verify_off'",
+    )
+    .bind(&id)
+    .fetch_one(&t.state.db)
+    .await
+    .unwrap();
+    assert!(summary.0.contains("tlsSkipVerify") && !summary.0.contains("Intranet-Token-1"), "{}", summary.0);
+    t.finish().await;
+}
+
+/// A source created with the check off is audited as such from the start.
+#[tokio::test]
+async fn a_source_created_without_the_check_is_audited() {
+    let t = T::new().await;
+    let r = t
+        .post(
+            "/datasources",
+            json!({ "name": "Intranet", "kind": "prometheus",
+                    "settings": { "url": "https://prometheus.intranet.example", "tlsSkipVerify": true } }),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    let id = r.body["id"].as_str().unwrap().to_string();
+    assert_eq!(source_actions(&t, &id).await, ["datasource.created", "datasource.tls_verify_off"]);
+
+    // Off again is stored as no value; sending `false` to a source without it changes nothing.
+    let other = t
+        .post(
+            "/datasources",
+            json!({ "name": "Geprüft", "kind": "prometheus",
+                    "settings": { "url": "https://prometheus.intranet.example", "tlsSkipVerify": false },
+                    "secrets": { "bearerToken": "Token-2" } }),
+        )
+        .await;
+    assert_eq!(other.status, StatusCode::CREATED, "{}", other.text);
+    let other = other.body["id"].as_str().unwrap().to_string();
+    assert!(t.get(&format!("/datasources/{other}")).await.body["settings"].get("tlsSkipVerify").is_none());
+    let same = json!({ "url": "https://prometheus.intranet.example", "tlsSkipVerify": false });
+    let r = t.patch_settings(&other, same).await;
+    assert_eq!(r.status, StatusCode::OK, "no secret needed for no change: {}", r.text);
+    assert_eq!(source_actions(&t, &other).await, ["datasource.created"]);
+    t.finish().await;
+}
+
+/// The SQL kinds: a self-signed certificate fails the TLS handshake unless the check is off or
+/// the certificate's CA is given; the switch needs TLS.
+#[tokio::test]
+async fn sql_sources_skip_the_certificate_check_only_when_told() {
+    use std::sync::atomic::Ordering;
+    let t = T::new().await;
+    // PostgreSQL asks for TLS with an SSLRequest (8 bytes) and the server answers `S`.
+    let (pg_port, pg_cert, pg_done) = fake_tls_listener(8, b"S").await;
+    // ClickHouse's native protocol starts with TLS.
+    let (ch_port, ch_cert, ch_done) = fake_tls_listener(0, b"").await;
+    let cases = [
+        (
+            "postgres",
+            json!({ "host": "localhost", "port": pg_port, "database": "d", "user": "u", "sslMode": "verify-full" }),
+            pg_cert,
+            pg_done,
+        ),
+        ("clickhouse_native", json!({ "host": "localhost", "port": ch_port, "tls": true }), ch_cert, ch_done),
+    ];
+    for (kind, settings, cert, done) in cases {
+        let r = t
+            .post("/datasources", json!({ "name": format!("Intranet {kind}"), "kind": kind, "settings": settings }))
+            .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{kind}: {}", r.text);
+        let id = r.body["id"].as_str().unwrap().to_string();
+        let health = format!("/datasources/{id}/health");
+
+        // Checked: the handshake does not complete.
+        let h = t.post(&health, json!({})).await;
+        assert_eq!(h.body["ok"], false, "{kind}: {}", h.text);
+        assert_eq!(done.load(Ordering::SeqCst), 0, "{kind}: {}", h.text);
+
+        // Off: the handshake completes (the fake then hangs up).
+        let mut off = settings.clone();
+        off["tlsSkipVerify"] = json!(true);
+        let r = t.patch_settings(&id, off).await;
+        assert_eq!(r.status, StatusCode::OK, "{kind}: {}", r.text);
+        t.post(&health, json!({})).await;
+        let after_skip = done.load(Ordering::SeqCst);
+        assert!(after_skip > 0, "{kind}: the handshake completes without the check");
+
+        // With the CA: the handshake completes with the check on.
+        let mut with_ca = settings.clone();
+        with_ca["caCert"] = json!(cert);
+        let r = t.patch_settings(&id, with_ca).await;
+        assert_eq!(r.status, StatusCode::OK, "{kind}: {}", r.text);
+        t.post(&health, json!({})).await;
+        assert!(done.load(Ordering::SeqCst) > after_skip, "{kind}: the handshake completes with the CA");
+    }
+
+    // The switch needs TLS.
+    for (kind, settings) in [
+        (
+            "postgres",
+            json!({ "host": "localhost", "database": "d", "user": "u", "sslMode": "disable", "tlsSkipVerify": true }),
+        ),
+        (
+            "mysql",
+            json!({ "host": "localhost", "database": "d", "user": "u", "sslMode": "disabled", "tlsSkipVerify": true }),
+        ),
+        ("redis", json!({ "host": "localhost", "tlsSkipVerify": true })),
+        ("mongodb", json!({ "hosts": "localhost", "database": "d", "tlsSkipVerify": true })),
+    ] {
+        let body = json!({ "name": format!("Ohne TLS {kind}"), "kind": kind, "settings": settings });
+        let r = t.post("/datasources", body).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{kind}: {}", r.text);
+        assert_eq!(r.body["error"]["reason"], "settings.tls_skip_needs_tls", "{kind}: {}", r.text);
+    }
+    t.finish().await;
+}
+
+/// An edit grant changes names, limits and secrets, never where or how a source connects: turning
+/// the certificate check off is refused like a new host, and the switch is refused where nothing
+/// is encrypted (an http:// URL, SQL Server with `encrypt` off).
+#[tokio::test]
+async fn an_edit_grant_cannot_turn_the_certificate_check_off() {
+    let t = T::new().await;
+    let r = t
+        .post(
+            "/datasources",
+            json!({ "name": "Intranet", "kind": "prometheus", "settings": { "url": "https://prometheus.intern.test" },
+                    "secrets": { "bearerToken": "Intranet-Token-1" } }),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    let id = r.body["id"].as_str().unwrap().to_string();
+    let cookie = t.session_for_role("gerda", Some("editor")).await;
+    let gerda = user_id(&t, "gerda").await;
+    grant(&t, &gerda, &id, "edit").await;
+    let path = t.path(&format!("/datasources/{id}"));
+    let body = json!({ "settings": { "url": "https://prometheus.intern.test", "tlsSkipVerify": true },
+                       "secrets": { "bearerToken": "Intranet-Token-1" } });
+    let r = t.send(Method::PATCH, &path, Some(body), Some(&cookie)).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text);
+    assert_eq!(r.body["error"]["reason"], "datasource.target_change_forbidden", "{}", r.text);
+    assert!(list_item(&t, &id).await.get("tlsSkipVerify").is_none());
+
+    // Nothing encrypted, nothing to skip.
+    let plain = json!({ "settings": { "url": "http://prometheus.intern.test", "tlsSkipVerify": true },
+                        "secrets": { "bearerToken": "Intranet-Token-1" } });
+    let r = t.send(Method::PATCH, &path, Some(plain), Some(&t.owner)).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.text);
+    assert_eq!(r.body["error"]["reason"], "settings.tls_skip_needs_tls", "{}", r.text);
+    let r = t
+        .post(
+            "/datasources",
+            json!({ "name": "Lager-SQL", "kind": "mssql",
+                    "settings": { "host": "sql.intern.test", "database": "lager", "user": "kalzit",
+                                  "encrypt": false, "trustServerCertificate": true },
+                    "secrets": { "password": "geheim" } }),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.text);
+    assert_eq!(r.body["error"]["reason"], "settings.tls_skip_needs_tls", "{}", r.text);
+    assert_eq!(r.body["error"]["field"], "trustServerCertificate", "{}", r.text);
+    t.finish().await;
+}

@@ -43,7 +43,12 @@ impl Fetcher {
     fn client(&self, url: &Url) -> Result<(HttpClient, bool), HttpError> {
         let guarded = self.own_port(url);
         let guard = guarded.then(|| crate::http::LocalGuard { refused: Self::refused(), private: None });
-        let opts = HttpOptions { timeout: self.timeout, extra_root_pem: None, policy: self.policy.clone() };
+        let opts = HttpOptions {
+            timeout: self.timeout,
+            extra_root_pem: None,
+            skip_tls_verify: false,
+            policy: self.policy.clone(),
+        };
         Ok((crate::http::client_guarded(opts, guard)?, guarded))
     }
 

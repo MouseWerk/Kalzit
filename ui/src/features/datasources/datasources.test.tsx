@@ -75,6 +75,23 @@ describe("data source list", () => {
     expect(screen.getByRole("link", { name: "Add data source" })).toBeTruthy();
   });
 
+  it("marks a source whose certificate is not verified, calmly, in the list", async () => {
+    const { server } = open("/data-sources");
+    server.areas.datasources.datasources.push({
+      id: "ds-intranet",
+      name: "Intranet metrics",
+      kind: "prometheus",
+      settings: { url: "https://metrics.intranet", tlsSkipVerify: true },
+      secrets: {},
+      createdAt: Date.UTC(2026, 5, 1),
+      updatedAt: Date.UTC(2026, 5, 1),
+    });
+    const table = await screen.findByRole("table");
+    const row = within(table).getByRole("link", { name: "Intranet metrics" }).closest("tr");
+    expect(within(row as HTMLElement).getByText("Certificate not verified")).toBeTruthy();
+    expect(within(table).getAllByText("Certificate not verified")).toHaveLength(1);
+  });
+
   it("pages through a long list with the cursor", async () => {
     const { server, user } = open("/data-sources");
     for (let i = 0; i < 60; i++) {
@@ -589,6 +606,7 @@ describe("adding a data source", () => {
         database: "dwh",
         user: "kalzit_reader",
         sslMode: "auto",
+        tlsSkipVerify: false,
       },
       secrets: { password: "pw" },
     });
@@ -632,6 +650,124 @@ describe("adding a data source", () => {
       "password",
     );
     expect(screen.queryByText(/Access token|certificate check/)).toBeNull();
+  });
+
+  it("warns while the certificate check is off and names the CA certificate as the better way", async () => {
+    const { server, user } = open("/data-sources/new");
+    await pickKind(user, "Prometheus");
+    await fill(user, screen.getByRole("textbox", { name: "Name" }), "Intranet");
+    await fill(user, screen.getByRole("textbox", { name: "URL" }), "https://metrics.intranet");
+    await openSection(user, "TLS");
+    expect(screen.getByText(/Better: enter your server’s CA certificate/)).toBeTruthy();
+    expect(
+      screen.queryByText(
+        /does not check who answers: whoever takes over the address reads passwords/,
+      ),
+    ).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "Don’t verify certificate" }));
+    expect(
+      screen.getByText(
+        /does not check who answers: whoever takes over the address reads passwords/,
+      ),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Add data source" }));
+    await waitFor(() =>
+      expect(lastCall(server, "POST", "/datasources")?.body).toMatchObject({
+        settings: { url: "https://metrics.intranet", tlsSkipVerify: true },
+      }),
+    );
+  });
+
+  it("turns a switch off that the deployment hides, so a stored one is not kept unseen", async () => {
+    const { server, user } = open("/data-sources/ds-jira");
+    const shownOn = { field: "deployment", value: "datacenter" };
+    server.areas.datasources.pluginKinds.push({
+      kind: "jira",
+      name: "Jira",
+      shapes: ["frame"],
+      hintKey: "datasources.kinds.jira.hint",
+      settings: [
+        {
+          name: "deployment",
+          labelKey: "datasources.settings.jiraDeployment",
+          type: "select",
+          required: true,
+          secret: false,
+          target: true,
+          options: ["cloud", "datacenter"],
+          default: "cloud",
+        },
+        {
+          name: "url",
+          labelKey: "datasources.settings.url",
+          type: "string",
+          required: true,
+          secret: false,
+          target: true,
+        },
+        {
+          name: "caCert",
+          labelKey: "datasources.settings.caCert",
+          type: "text",
+          required: false,
+          secret: false,
+          target: true,
+          showWhen: shownOn,
+        },
+        {
+          name: "tlsSkipVerify",
+          labelKey: "datasources.settings.tlsSkipVerify",
+          type: "bool",
+          required: false,
+          secret: false,
+          target: true,
+          default: false,
+          showWhen: shownOn,
+        },
+      ],
+    });
+    server.areas.datasources.datasources.push({
+      id: "ds-jira",
+      name: "Jira intern",
+      kind: "jira",
+      settings: { deployment: "datacenter", url: "https://jira.intern", tlsSkipVerify: true },
+      secrets: {},
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const deployment = () => screen.getByRole("combobox", { name: /Where does your Jira run/ });
+    await screen.findByRole("combobox", { name: /Where does your Jira run/ });
+    await openSection(user, "TLS");
+    expect(screen.getByRole("checkbox", { name: "Don’t verify certificate" })).toHaveProperty(
+      "checked",
+      true,
+    );
+    await pickOption(user, deployment(), "Jira Cloud");
+    expect(screen.queryByRole("checkbox", { name: "Don’t verify certificate" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Saved.");
+    const body = lastCall(server, "PATCH", "ds-jira")?.body as {
+      settings: Record<string, unknown>;
+    };
+    expect(body.settings).toEqual({ deployment: "cloud", url: "https://jira.intern" });
+    // Back on Data Center the switch starts off.
+    await pickOption(user, deployment(), "Data Center / Server");
+    await openSection(user, "TLS");
+    expect(screen.getByRole("checkbox", { name: "Don’t verify certificate" })).toHaveProperty(
+      "checked",
+      false,
+    );
+  });
+
+  it("warns that credentials go unencrypted over plain http", async () => {
+    const { user } = open("/data-sources/new");
+    await pickKind(user, "Prometheus");
+    const url = screen.getByRole("textbox", { name: "URL" });
+    await fill(user, url, "https://metrics.intranet");
+    expect(screen.queryByText(/passwords and tokens are sent unencrypted/)).toBeNull();
+    await user.clear(url);
+    await fill(user, url, "http://metrics.intranet:9090");
+    expect(screen.getByText(/passwords and tokens are sent unencrypted/)).toBeTruthy();
   });
 
   it("groups the kinds, finds them by search and shows the steps", async () => {
@@ -689,6 +825,7 @@ describe("adding a data source", () => {
           database: "shop",
           user: "kalzit",
           sslMode: "require",
+          tlsSkipVerify: false,
         },
         secrets: { password: "se@cret" },
       }),

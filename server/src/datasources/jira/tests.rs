@@ -365,6 +365,38 @@ async fn serve(fake: Fake) -> String {
     url
 }
 
+/// `serve` over https with a self-signed certificate for `localhost`.
+async fn serve_tls(fake: Fake) -> String {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let ck = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+    let tls = axum_server::tls_rustls::RustlsConfig::from_pem(
+        ck.cert.pem().into_bytes(),
+        ck.signing_key.serialize_pem().into_bytes(),
+    )
+    .await
+    .unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let url = format!("https://localhost:{}", listener.local_addr().unwrap().port());
+    let app = app(fake);
+    tokio::spawn(
+        async move { axum_server::from_tcp_rustls(listener, tls).unwrap().serve(app.into_make_service()).await },
+    );
+    url
+}
+
+/// A Data Center server with a self-signed certificate is refused until "Don't verify
+/// certificate" is on.
+#[tokio::test]
+async fn a_self_signed_data_center_is_reached_only_with_the_switch() {
+    let url = serve_tls(Fake::new(Flavor::DataCenter, 1)).await;
+    let h = Jira.health(&dc(&url, PAT).await).await;
+    assert!(!h.ok, "refused without the switch: {h:?}");
+    let settings = json!({ "deployment": "datacenter", "url": url, "tlsSkipVerify": true });
+    let h = Jira.health(&test_connection(settings, &[("personalAccessToken", PAT)], policy()).await).await;
+    assert!(h.ok, "{h:?}");
+}
+
 async fn cloud(url: &str, token: &str, extra: Value) -> Connection {
     let mut settings = json!({ "deployment": "cloud", "url": url, "email": EMAIL });
     for (k, v) in extra.as_object().unwrap() {
@@ -575,7 +607,14 @@ async fn serve_gateway(cloud_id: &'static str) -> (String, Arc<Mutex<Vec<String>
 
 async fn scoped_client(url: &str) -> api::Client {
     let conn = cloud(url, TOKEN, json!({ "scopedToken": true })).await;
-    let target = api::Target { url, deployment: Deployment::Cloud, email: Some(EMAIL), scoped: true, ca_cert: None };
+    let target = api::Target {
+        url,
+        deployment: Deployment::Cloud,
+        email: Some(EMAIL),
+        scoped: true,
+        ca_cert: None,
+        skip_verify: false,
+    };
     api::Client::open(&conn, target).unwrap().with_gateway(reqwest::Url::parse(&format!("{url}/ex/jira/")).unwrap())
 }
 
@@ -735,14 +774,36 @@ fn settings_are_checked_per_field() {
     assert!(Jira.check_settings(&ok).is_ok());
     let field = |v: Value| Jira.check_settings(&v).unwrap_err().field;
     assert_eq!(field(json!({ "deployment": "cloud", "url": "https://sunstone.atlassian.net" })), "email");
-    assert_eq!(field(json!({ "deployment": "cloud", "url": "http://jira.example", "email": EMAIL })), "url");
+    // Plain http:// is allowed, as for every source (the form warns).
+    assert!(
+        Jira.check_settings(&json!({ "deployment": "cloud", "url": "http://jira.example", "email": EMAIL })).is_ok()
+    );
     assert_eq!(field(json!({ "deployment": "server", "url": "https://j" })), "deployment");
     assert_eq!(field(json!({ "deployment": "datacenter", "url": "https://j", "maxIssues": 10_001 })), "maxIssues");
     assert_eq!(field(json!({ "deployment": "datacenter", "url": "https://j", "caCert": "nope" })), "caCert");
-    // There is no switch to skip certificate checks.
-    assert_eq!(field(json!({ "deployment": "datacenter", "url": "https://j", "tlsSkipVerify": true })), "settings");
+    // "Don't verify certificate" is the shared switch: a target field, refused where nothing is
+    // encrypted.
+    assert!(
+        Jira.check_settings(&json!({ "deployment": "datacenter", "url": "https://j", "tlsSkipVerify": true })).is_ok()
+    );
     assert!(Jira.check_settings(&json!({ "deployment": "datacenter", "url": "https://jira.intern/jira" })).is_ok());
-    assert!(SETTINGS.iter().all(|s| !s.name.to_ascii_lowercase().contains("skip")));
+    // Hidden on Cloud, so refused there instead of taking effect unseen; off is fine.
+    let e = Jira
+        .check_settings(&json!({ "deployment": "cloud", "url": "https://sunstone.atlassian.net", "email": EMAIL,
+            "tlsSkipVerify": true }))
+        .unwrap_err();
+    assert_eq!((e.field, e.detail.reason), ("tlsSkipVerify", "jira.tls_skip_cloud"));
+    assert!(
+        Jira.check_settings(&json!({ "deployment": "cloud", "url": "https://sunstone.atlassian.net", "email": EMAIL,
+            "tlsSkipVerify": false }))
+            .is_ok()
+    );
+    let skip = SETTINGS.iter().find(|s| s.name == "tlsSkipVerify").unwrap();
+    assert!(skip.target);
+    let e = super::kind()
+        .validate_settings(&json!({ "deployment": "datacenter", "url": "http://jira.intern", "tlsSkipVerify": true }))
+        .unwrap_err();
+    assert_eq!((e.field, e.detail.reason), ("tlsSkipVerify", "settings.tls_skip_needs_tls"));
 }
 
 #[test]

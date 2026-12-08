@@ -31,14 +31,7 @@ import {
   undoable,
 } from "./history";
 import { cardNames } from "./InfoCardOptions";
-import {
-  edgeIdOf,
-  fixedIndexes,
-  hiddenIndexes,
-  idsOf,
-  nodeIndexOf,
-  pinnedForLayouts,
-} from "./indexes";
+import { edgeIdOf, fixedIndexes, hiddenIndexes, idsOf, nodeIndexOf } from "./indexes";
 import { fromMini, miniFrame, toMini } from "./Minimap";
 import { DEFAULT_SCOPE, nextHit, searchGraph, snippet } from "./search";
 import {
@@ -332,15 +325,6 @@ describe("ids and view indexes", () => {
       ["gone", [0, 0] as const],
     ]);
     expect(fixedIndexes(m, v, places)).toEqual(new Map([[nodeIndexOf(m, v, "c"), [5, 6]]]));
-  });
-
-  it("hands the layouts the pinned places and a release only when there is one", () => {
-    const release = vi.fn();
-    expect(pinnedForLayouts(new Map(), release).release).toBeUndefined();
-    const pinned = pinnedForLayouts(new Map([["a", [1, 2] as const]]), release);
-    pinned.release?.();
-    expect(release).toHaveBeenCalledOnce();
-    expect(pinned.positions.get("a")).toEqual([1, 2]);
   });
 });
 

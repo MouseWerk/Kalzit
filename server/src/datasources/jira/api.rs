@@ -223,6 +223,8 @@ pub struct Target<'a> {
     pub email: Option<&'a str>,
     pub scoped: bool,
     pub ca_cert: Option<String>,
+    /// "Don't verify certificate" (`datasources::tls`).
+    pub skip_verify: bool,
 }
 
 /// The site's base URL as stored: `https://host[/context]/`.
@@ -236,6 +238,7 @@ impl Client {
         let http = crate::http::client(HttpOptions {
             timeout: CLIENT_TIMEOUT,
             extra_root_pem: t.ca_cert,
+            skip_tls_verify: t.skip_verify,
             policy: Arc::new(conn.policy().clone()),
         })
         .map_err(|e| SourceError::Failed(e.detail()))?;

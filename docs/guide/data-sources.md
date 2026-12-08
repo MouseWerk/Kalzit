@@ -65,6 +65,33 @@ Passwords and tokens are stored encrypted and never shown again. When you edit a
 (host, port, user, TLS, URL or path), you have to enter its secrets again: Kalzit never sends a
 stored secret to a new target unasked.
 
+### Certificates and plain http
+
+Kalzit checks the certificate of every TLS connection against the computer's trusted
+certificates. For a server inside your network with a certificate of your own CA or a self-signed
+one, there are two ways:
+
+- **CA certificate** (recommended): paste the certificate of your CA, or the server's own
+  self-signed certificate, in PEM form under **TLS**. The check stays on: Kalzit knows it talks to
+  your server.
+- **Don’t verify certificate**: Kalzit accepts any certificate. The connection is still
+  encrypted, but Kalzit no longer checks who is at the other end; anyone who can take over the
+  server's address (a wrong DNS entry, a device in the same network) can read the passwords and
+  tokens the source sends. Use it only where you cannot get the CA certificate. SQL Server, Neo4j
+  and Memgraph call it **Don’t verify certificate (trust the server certificate)**. It is off by
+  default, and only a data source admin can turn it on.
+
+While the check is off, the form shows a warning and the list marks the source with **Certificate
+not verified**. Turning the check off or on again is like a new host: you enter the stored
+secrets again, and the audit log records it (**Certificate check of a data source turned off**,
+**turned back on**). For PostgreSQL and MySQL the switch requires TLS whatever the TLS mode says;
+for the kinds with **Use TLS** it needs TLS turned on. The switch is refused where nothing is
+encrypted: an `http://` or `ws://` address, or SQL Server, Neo4j and Memgraph with encryption off.
+
+Plain `http://` (and `ws://` for Gremlin) works for every source. Passwords and tokens then cross
+the network unencrypted; the form says so next to the URL. Use `https://` wherever the server
+offers it.
+
 ### Limits on every source
 
 **Query time limit in seconds** (1 to 3600) and **Row limit** for this source; the server-wide
@@ -79,11 +106,15 @@ files, HTTP APIs and plugins. See [Performance and caching](performance.md).
 
 ## Supported kinds
 
+Every kind with a **CA certificate** also has **Don’t verify certificate**, and so do BigQuery,
+Snowflake and Databricks for an API or workspace address behind an intranet gateway (see
+[Certificates and plain http](#certificates-and-plain-http)).
+
 | Kind | Connection settings | Shape |
 |---|---|---|
 | PostgreSQL (TimescaleDB included) | Host, Port (5432), Database, User name, Password, TLS mode (auto, disable, prefer, require, verify-ca, verify-full), CA certificate | frame |
 | MySQL, MariaDB | Host, Port (3306), Database, User name, Password, TLS mode (auto, disabled, preferred, required, verify_ca, verify_identity), CA certificate | frame |
-| Microsoft SQL Server | Host, Port (1433), Database, User name, Password, Encrypt the connection, Trust the server certificate (only for tests), CA certificate | frame |
+| Microsoft SQL Server | Host, Port (1433), Database, User name, Password, Encrypt the connection, Don’t verify certificate (trust the server certificate), CA certificate | frame |
 | SQLite | Absolute path of the file; opened read-only, only from folders an admin allowed | frame |
 | ClickHouse (HTTP interface) | URL (port 8123, or 8443 with TLS), Database (`default`), User name (`default`), Password, CA certificate | frame |
 | Google BigQuery | Project ID, Location, Default dataset, Sign-in (service account key or workload identity), Maximum bytes billed per query, API URL | frame |

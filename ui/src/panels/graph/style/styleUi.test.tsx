@@ -4,12 +4,14 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Frame } from "../../../api/generated/shapes";
 import { FAKE_GRAPH } from "../../../features/datasources/test/fakeGraph";
-import { setLanguage, translate } from "../../../i18n/i18n";
+import { loadAreas, setLanguage, translate } from "../../../i18n/i18n";
 import { pickOption } from "../../../test/select";
 import { type PanelHost, PanelHostContext } from "../../host";
 import { getPanel } from "../../registry";
 import { StyleSourcesContext } from "../../styleSources";
 import type { AnyPanelPlugin } from "../../types";
+import { NetworkPanel } from "../GraphPanels";
+import { parseGraphOptions } from "../options";
 import { ruleSentence } from "./describe";
 import { StyleEditor } from "./StyleEditor";
 import { type GraphStyle, MAX_STYLE_RULES, parseGraphStyle } from "./schema";
@@ -99,15 +101,16 @@ describe("style editor", () => {
     await user.click(screen.getByRole("button", { name: "Condition" }));
     const property = screen.getByLabelText("Property");
     await user.clear(property);
-    await user.type(property, "price");
+    await user.paste("price");
     await pickOption(user, screen.getByLabelText("Data type"), "number");
     await pickOption(user, screen.getByLabelText("Comparison"), "gt");
-    await user.type(screen.getByLabelText("Value"), "ten");
+    await user.click(screen.getByLabelText("Value"));
+    await user.paste("ten");
     expect(
       screen.getByText("“price” is a number. Enter a number, for example 10000."),
     ).toBeTruthy();
     await user.clear(screen.getByLabelText("Value"));
-    await user.type(screen.getByLabelText("Value"), "100");
+    await user.paste("100");
     await pickOption(user, screen.getByLabelText("Add target"), "shape");
     expect(screen.getByText("matches 1 of 4")).toBeTruthy();
     const rule = stored().nodes[0];
@@ -263,29 +266,30 @@ describe("tables made from a graph", () => {
 });
 
 describe("graph panel", () => {
+  // The panel itself, not the registry's lazy one: its code is imported with this file and its
+  // texts are loaded here, so the test waits on neither (a cold import of the graph panel's code
+  // took seconds under load).
+  beforeEach(async () => {
+    await loadAreas("graphStyle", "graphCanvas");
+  });
+
   it("opens the sheet Stil from the head and shows the rules in the legend", async () => {
     const user = userEvent.setup();
-    const plugin = getPanel("network") as AnyPanelPlugin;
-    const { Panel } = plugin;
     const host: PanelHost = {};
     render(
       <PanelHostContext value={host}>
         <StyleSourcesContext value={null}>
-          <Panel
+          <NetworkPanel
             frames={[]}
             graphs={[{ refId: "A", datasourceId: "ds", graph: FAKE_GRAPH }]}
-            options={plugin.options({ style: PRICEY })}
+            options={parseGraphOptions({ style: PRICEY })}
             timeRange={{ from: 0, to: 1 }}
             title="Shop"
           />
         </StyleSourcesContext>
       </PanelHostContext>,
     );
-    const button = await screen.findByRole(
-      "button",
-      { name: "Style (3 rules)" },
-      { timeout: 4_000 },
-    );
+    const button = screen.getByRole("button", { name: "Style (3 rules)" });
     const legend = screen.getByRole("list", { name: "Rules" });
     expect(within(legend).getByText("Customer")).toBeTruthy();
     await user.click(within(legend).getByRole("button", { name: /^Customer 2/ }));

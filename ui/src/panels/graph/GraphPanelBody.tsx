@@ -6,6 +6,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,7 +14,7 @@ import {
 import type { CameraState } from "sigma/types";
 import type { StepKind } from "../../analysis/steps";
 import { Button } from "../../components/Button";
-import { ContextMenu, type MenuOpening } from "../../components/ContextMenu";
+import type { MenuOpening } from "../../components/ContextMenu";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import type { MenuVia } from "../../components/pointPlacement";
 import { SEQUENCE_MS } from "../../features/dashboards/timeShortcuts";
@@ -44,7 +45,7 @@ import {
   Placeholders,
   SelectionBar,
 } from "./canvas/CanvasParts";
-import { type CanvasMenu, type CanvasMenuEntry, canvasMenuProps } from "./canvas/ContextMenu";
+import { CanvasContextMenu, type CanvasMenu, type CanvasMenuEntry } from "./canvas/ContextMenu";
 import { CARD_DELAY_MS } from "./canvas/cardContent";
 import { EdgeSheet } from "./canvas/EdgeSheet";
 import {
@@ -62,7 +63,6 @@ import {
   hiddenIndexes,
   idsOf,
   nodeIndexOf,
-  pinnedForLayouts,
 } from "./canvas/indexes";
 import { canvasKey, pressOf, timeSequence } from "./canvas/keys";
 import {
@@ -150,6 +150,7 @@ import {
   type GraphPanelOptions,
 } from "./options";
 import type { PropertyPaint } from "./paint";
+import type { PinnedPositions } from "./pinned";
 import { countText } from "./plural";
 import type { CanvasHandle, CanvasTarget, CanvasTool, NodeMove } from "./SigmaCanvas";
 import { useShortPanel } from "./shortPanel";
@@ -278,13 +279,12 @@ interface BodyProps extends GraphPanelProps {
 /**
  * The graph panel itself: drawing, selection, sheets, explorer, time bar, filters and exploration.
  *
- * Not compiled by the React Compiler (vite.config.ts, NOT_COMPILED): the compiler rejects this
- * function because the callback given to `useInterplay` calls `clearSelection`, which is
- * declared further down, and then leaves it as written. Finding that took it 7 to 10 s per cold
- * transform, so the file is skipped and its own `useMemo` and `useCallback` stay what keeps it
- * fast. The smaller pieces in GraphPanelParts.tsx and GraphPanel.tsx are compiled as usual.
- * Whoever makes this function compile drops the exclusion in the same change and measures the
- * transform.
+ * Compiled by the React Compiler in the dev server and the build; unit tests skip it
+ * (vite.config.ts, NOT_COMPILED_IN_TESTS), since compiling it takes about 7 s per cold transform.
+ * The compiler leaves a function as written when it finds one thing it cannot keep, so keep it
+ * compiling: declare a value before any function above it reads it, keep refs out of what render
+ * reads (no `ref.current = ...` in render, no `ref={size.measure}` on an object whose size render
+ * reads), and build menu entries as one array rather than pushing closures into it.
  */
 export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: BodyProps) {
   const { t, language } = useI18n();
@@ -340,6 +340,9 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
     record: (label, undo, redo) => history.record(label, undo, redo),
   });
   const pins = viewEdits.ids;
+  // The pinned nodes as the layouts read them (pinned.ts): a change of layout releases them
+  // (`releaseAll`).
+  const pinnedPlaces: PinnedPositions = viewEdits.places;
   // The filter bar (board Graph084, frames 8 to 10): the panel's filters in the panel editor, the
   // viewer's own while viewing a dashboard, the analysis's in Explore (decision 10).
   const filterLimits = useFilterLimits(host.orgId);
@@ -429,7 +432,13 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
   const [minimap, setMinimap] = useState<boolean | null>(null);
   const [showPins, setShowPins] = useState(false);
   const [edgeWalk, setEdgeWalk] = useState<{ node: number; at: number } | null>(null);
-  const stageSize = useBoxSize();
+  // Taken apart: an object whose `measure` is given as a ref counts as a ref for the React
+  // Compiler, and reading its size during render would then keep the panel uncompiled.
+  const { measure: measureStage, width: stageWidth, height: stageHeight } = useBoxSize();
+  // The minimap starts folded in small panels (frame 6); M and its button switch it.
+  const minimapSmall =
+    stageWidth > 0 && (stageWidth < MINIMAP_MIN_WIDTH || stageHeight < MINIMAP_MIN_HEIGHT);
+  const minimapOpen = minimap ?? !minimapSmall;
   // Whether the focus is inside the panel; Escape clears the selection only then.
   const rootRef = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
@@ -495,7 +504,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
     };
   }, [language]);
   const graph = useGraph(sets, options, layout, mode === "force", open, unclustered, texts, found);
-  const { model, parts, view, times, ranks } = graph;
+  const { model, parts, view, times, ranks, labelGroup, labelShape } = graph;
   // What the chosen layout reads from the result, and the layout drawn: the panel's own while
   // the chosen one cannot apply (no coordinates, no times, too many nodes for a hierarchy).
   const plans = useLayoutPlans(model, view, choice, mode, language);
@@ -744,6 +753,17 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
     }
     return set;
   }, [view, selected]);
+
+  // Declared before the interplay and the Escape layer, which both call it.
+  function clearSelection() {
+    setSelection([]);
+    setEdgeSelection([]);
+    setSheetEdge(null);
+    setEdgeWalk(null);
+    setCursor(null);
+    setOnly(false);
+    setAnnouncement(t("graph.announce.cleared"));
+  }
 
   // The dashboard's interplay (Graph084 board, frames 18 to 20). The selection goes to the
   // panels that take it, under the keys of the selected nodes' labels; another panel's
@@ -1034,16 +1054,6 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
       labels: data?.labels.join(", ") || t("graph.cluster.unlabelled"),
       count: number.format(data?.degree ?? 0),
     });
-  }
-
-  function clearSelection() {
-    setSelection([]);
-    setEdgeSelection([]);
-    setSheetEdge(null);
-    setEdgeWalk(null);
-    setCursor(null);
-    setOnly(false);
-    setAnnouncement(t("graph.announce.cleared"));
   }
 
   /** Selects one node (replacing the selection), or adds it to or takes it out of it. */
@@ -1733,6 +1743,16 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
     setSearch((current) => current ?? { query: "", scope: DEFAULT_SCOPE, current: -1 });
   }
 
+  // The search's hits.
+  const searchQuery = search?.query ?? "";
+  const searchScope = search?.scope ?? DEFAULT_SCOPE;
+  // Typing stays quick in large graphs: the hits follow the field when there is time.
+  const deferredQuery = useDeferredValue(searchQuery);
+  const hits = useMemo(
+    () => (deferredQuery === "" ? [] : searchGraph(model, deferredQuery, searchScope)),
+    [model, deferredQuery, searchScope],
+  );
+
   /** The search jumps to a hit: shown first when hidden, its group opened, then selected. */
   function jumpTo(at: number) {
     const hit = hits[at];
@@ -1838,8 +1858,8 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
     }
     choice.change(patch, selection);
     // A change of layout releases the pinned nodes and says so (Graph081 board, frame 14).
-    const released = pinnedNodes.positions.size;
-    if (released > 0) pinnedNodes.release?.();
+    const released = pinnedPlaces.size;
+    if (released > 0) releaseAll();
     const name = t(`graphCanvas.layout.${next}`);
     setAnnouncement(
       released > 0
@@ -2165,7 +2185,9 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
   // Explorer steps are steps of the view's history too: Ctrl+Z takes back the newest step,
   // explorer step or not. A step taken back in the step bar leaves the history (decision 5).
   const explorerRef = useRef(explorer);
-  explorerRef.current = explorer;
+  useLayoutEffect(() => {
+    explorerRef.current = explorer;
+  });
   const recordedSteps = useRef(new Set<number>());
   const explorerSteps = explorer?.steps;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the steps decide; history and texts follow
@@ -2192,16 +2214,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
     }
   }, [explorerSteps]);
 
-  // The search: its hits, and the node it jumps to once the view draws it (a group opened, a
-  // hidden node shown).
-  const searchQuery = search?.query ?? "";
-  const searchScope = search?.scope ?? DEFAULT_SCOPE;
-  // Typing stays quick in large graphs: the hits follow the field when there is time.
-  const deferredQuery = useDeferredValue(searchQuery);
-  const hits = useMemo(
-    () => (deferredQuery === "" ? [] : searchGraph(model, deferredQuery, searchScope)),
-    [model, deferredQuery, searchScope],
-  );
+  // The node the search jumps to once the view draws it (a group opened, a hidden node shown).
   const [jumpTarget, setJumpTarget] = useState<string | null>(null);
   useEffect(() => {
     if (jumpTarget === null) return;
@@ -2238,12 +2251,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
   // The panel's one toolbar row, which the canvas tools fold into as far as it needs (RowTools).
   const [row, setRow] = useState<HTMLElement | null>(null);
   const [rowWrap, setRowWrap] = useState(false);
-  // The minimap starts folded in small panels (frame 6); M and its button switch it.
-  const minimapSmall =
-    stageSize.width > 0 &&
-    (stageSize.width < MINIMAP_MIN_WIDTH || stageSize.height < MINIMAP_MIN_HEIGHT);
-  const minimapOpen = minimap ?? !minimapSmall;
-  const toolsSize = useBoxSize();
+  const { measure: measureTools, width: toolsWidth, height: toolsHeight } = useBoxSize();
   const minimapSize = useBoxSize();
   // The folded minimap's button, for the corner kept free: in a small panel it sits in the corner
   // itself, otherwise at the top of the minimap's place. The open minimap has its fixed size.
@@ -2257,21 +2265,14 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
   // button (bottom right).
   const keepOut = useMemo<KeepOut[]>(
     () => [
-      { corner: "topLeft", width: toolsSize.width, height: toolsSize.height },
+      { corner: "topLeft", width: toolsWidth, height: toolsHeight },
       ...(minimapOpen
         ? [{ corner: "bottomRight" as const, width: MINIMAP_WIDTH, height: MINIMAP_HEIGHT }]
         : foldedWidth > 0
           ? [{ corner: "bottomRight" as const, width: foldedWidth, height: foldedHeight }]
           : []),
     ],
-    [toolsSize.width, toolsSize.height, minimapOpen, foldedWidth, foldedHeight],
-  );
-  // The pinned nodes as the layouts read them (pinned.ts): a change of layout releases them.
-  const releaseRef = useRef(releaseAll);
-  releaseRef.current = releaseAll;
-  const pinnedNodes = useMemo(
-    () => pinnedForLayouts(viewEdits.places, () => releaseRef.current()),
-    [viewEdits.places],
+    [toolsWidth, toolsHeight, minimapOpen, foldedWidth, foldedHeight],
   );
 
   const notices: ReactNode[] = [];
@@ -2296,10 +2297,10 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
       labelCounts(model).map(({ label, index, count }) => ({
         label,
         count,
-        group: graph.labelGroup(index),
-        shape: graph.labelShape(index),
+        group: labelGroup(index),
+        shape: labelShape(index),
       })),
-    [model, graph.labelGroup, graph.labelShape],
+    [model, labelGroup, labelShape],
   );
 
   // Nodes the steps added beyond the query's own result.
@@ -2397,8 +2398,8 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
   // Kalzit's layers point down; another direction lays the hierarchy out with ELK.
   const elk = hierarchyElk(options, direction);
   const layoutExtras = useMemo<LayoutExtras>(
-    () => ({ input: plans.input, pinned: pinnedNodes.positions, seed: choice.seed }),
-    [plans.input, pinnedNodes.positions, choice.seed],
+    () => ({ input: plans.input, pinned: pinnedPlaces, seed: choice.seed }),
+    [plans.input, pinnedPlaces, choice.seed],
   );
   const captionOf = (key: string) => view.nodes[viewIndex.get(key) ?? -1]?.caption;
   const captions = (keys: readonly string[]) =>
@@ -2607,28 +2608,35 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
         data !== undefined && query && host.openInExplore !== undefined
           ? explorationQuery(explorer.kind, [data.id])
           : null;
-      const entries: CanvasMenuEntry[] = [];
-      if (data !== undefined && query) {
-        entries.push({
-          key: "expand",
-          label: t("graphCanvas.menu.expand"),
-          unavailable:
-            explorer.pending !== null
-              ? t("graph.explorer.loading")
-              : step !== undefined && !hasMore(step)
-                ? t("graphCanvas.menu.allLoaded")
-                : undefined,
-          onSelect: () => expand(open.index),
-        });
-      }
-      if (node !== undefined && node.node < 0) {
-        entries.push({
-          key: "open",
-          label: t("graphCanvas.menu.openGroup"),
-          onSelect: () => openGroup(node.cluster, node.caption),
-        });
-      }
-      entries.push(
+      const openInExplore = host.openInExplore;
+      const actions = actionsOf(m);
+      // One literal, not pushes: the React Compiler takes an array that closures are pushed into
+      // as one that reads their refs during render, and then leaves the whole panel uncompiled.
+      const entries: CanvasMenuEntry[] = [
+        ...(data !== undefined && query
+          ? [
+              {
+                key: "expand",
+                label: t("graphCanvas.menu.expand"),
+                unavailable:
+                  explorer.pending !== null
+                    ? t("graph.explorer.loading")
+                    : step !== undefined && !hasMore(step)
+                      ? t("graphCanvas.menu.allLoaded")
+                      : undefined,
+                onSelect: () => expand(open.index),
+              },
+            ]
+          : []),
+        ...(node !== undefined && node.node < 0
+          ? [
+              {
+                key: "open",
+                label: t("graphCanvas.menu.openGroup"),
+                onSelect: () => openGroup(node.cluster, node.caption),
+              },
+            ]
+          : []),
         {
           key: "neighbours",
           label: t("graphCanvas.menu.selectNeighbours"),
@@ -2637,25 +2645,27 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
             selectMany([open.index, ...neighboursOf(view, visibility, new Set([open.index]))]),
         },
         { kind: "separator", key: "s1" },
-      );
-      if (data !== undefined) {
-        entries.push({
-          key: "pin",
-          label: isPinned ? t("graph.pin.remove") : t("graph.pin.add"),
-          icon: "pin",
-          shortcut: "graph.pin",
-          onSelect: () => togglePins([open.index]),
-        });
-      }
-      if (data !== undefined && explorationHost !== undefined) {
-        entries.push({
-          key: "note",
-          label: t("graphCanvas.exploration.notes.menu"),
-          shortcut: "graph.note",
-          onSelect: () => writeNoteOn(open.index),
-        });
-      }
-      entries.push(
+        ...(data !== undefined
+          ? [
+              {
+                key: "pin",
+                label: isPinned ? t("graph.pin.remove") : t("graph.pin.add"),
+                icon: "pin" as const,
+                shortcut: "graph.pin" as const,
+                onSelect: () => togglePins([open.index]),
+              },
+            ]
+          : []),
+        ...(data !== undefined && explorationHost !== undefined
+          ? [
+              {
+                key: "note",
+                label: t("graphCanvas.exploration.notes.menu"),
+                shortcut: "graph.note" as const,
+                onSelect: () => writeNoteOn(open.index),
+              },
+            ]
+          : []),
         {
           key: "hide",
           label: t("graphCanvas.hide"),
@@ -2668,60 +2678,62 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
           label: t("graphCanvas.menu.onlyAround"),
           onSelect: () => onlyWithNeighbours(open.index),
         },
-      );
-      if (data !== undefined && variable !== null && !multi) {
-        entries.push({
-          key: "variable",
-          label: t("graphCanvas.menu.setVariable", { name: variable }),
-          onSelect: () => setVariableFrom(open.index),
-        });
-      }
-      if (openOne !== null && host.openInExplore !== undefined) {
-        const openInExplore = host.openInExplore;
-        entries.push({
-          key: "explore",
-          label: t("graphCanvas.menu.openInExplore"),
-          onSelect: () => openInExplore(explorer?.datasourceId ?? "", { cypher: openOne }),
-        });
-      }
-      const actions = actionsOf(m);
-      if (actions.length > 0) {
-        entries.push(
-          { kind: "separator", key: "sa" },
-          { kind: "group", key: "actions", label: t("graphCanvas.actions.group") },
-          ...actions.map((action, at): CanvasMenuEntry => {
-            if ("missing" in action) {
-              return {
-                key: `action-${at}`,
-                label: action.title,
-                unavailable: missingText(t, action.missing),
-                onSelect: () => {},
-              };
-            }
-            return {
-              key: `action-${at}`,
-              label: action.title,
-              icon: action.leaves === null ? "dashboards" : "external",
-              note:
-                action.leaves === null
-                  ? undefined
-                  : t("graphCanvas.actions.leaves", { host: action.leaves }),
-              onSelect: () => runAction(action),
-            };
-          }),
-        );
-      }
-      if (data !== undefined) {
-        entries.push(
-          { kind: "separator", key: "s2" },
-          {
-            key: "copy",
-            label: t("graphCanvas.menu.copy"),
-            icon: "copy",
-            onSelect: () => copyProperties(data.properties),
-          },
-        );
-      }
+        ...(data !== undefined && variable !== null && !multi
+          ? [
+              {
+                key: "variable",
+                label: t("graphCanvas.menu.setVariable", { name: variable }),
+                onSelect: () => setVariableFrom(open.index),
+              },
+            ]
+          : []),
+        ...(openOne !== null && openInExplore !== undefined
+          ? [
+              {
+                key: "explore",
+                label: t("graphCanvas.menu.openInExplore"),
+                onSelect: () => openInExplore(explorer?.datasourceId ?? "", { cypher: openOne }),
+              },
+            ]
+          : []),
+        ...(actions.length > 0
+          ? [
+              { kind: "separator", key: "sa" } as const,
+              { kind: "group", key: "actions", label: t("graphCanvas.actions.group") } as const,
+              ...actions.map((action, at): CanvasMenuEntry => {
+                if ("missing" in action) {
+                  return {
+                    key: `action-${at}`,
+                    label: action.title,
+                    unavailable: missingText(t, action.missing),
+                    onSelect: () => {},
+                  };
+                }
+                return {
+                  key: `action-${at}`,
+                  label: action.title,
+                  icon: action.leaves === null ? "dashboards" : "external",
+                  note:
+                    action.leaves === null
+                      ? undefined
+                      : t("graphCanvas.actions.leaves", { host: action.leaves }),
+                  onSelect: () => runAction(action),
+                };
+              }),
+            ]
+          : []),
+        ...(data !== undefined
+          ? [
+              { kind: "separator", key: "s2" } as const,
+              {
+                key: "copy",
+                label: t("graphCanvas.menu.copy"),
+                icon: "copy" as const,
+                onSelect: () => copyProperties(data.properties),
+              },
+            ]
+          : []),
+      ];
       return detail === undefined ? { title, entries } : { title, detail, entries };
     }
     const hiddenCount = hiddenEntries.length;
@@ -2761,7 +2773,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
           label: t("graphCanvas.menu.releaseAll"),
           unavailable: nothingPinned,
           // The layouts release the same way when the layout changes (pinned.ts).
-          onSelect: () => (pinnedNodes.positions.size > 0 ? pinnedNodes.release?.() : releaseAll()),
+          onSelect: () => releaseAll(),
         },
         {
           key: "showPins",
@@ -2832,10 +2844,10 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
                 labels: model.labels,
                 selection: captions(selection),
                 centers: captions(choice.centers),
-                pinned: pinnedNodes.positions.size,
+                pinned: pinnedPlaces.size,
                 onChange: changeLayout,
                 onRearrange: canRearrange(drawnLayout) ? rearrange : null,
-                onRelease: pinnedNodes.release ?? null,
+                onRelease: pinnedPlaces.size > 0 ? releaseAll : null,
               }
             : null
         }
@@ -3178,7 +3190,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
             })}
           </GraphState>
         ) : drawn ? (
-          <div className="graph-canvas" ref={stageSize.measure}>
+          <div className="graph-canvas" ref={measureStage}>
             <div
               className="graph__stage"
               ref={stageRef}
@@ -3266,7 +3278,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
                 </GraphState>
               </div>
             ) : null}
-            <div className="graph-canvas__tools" ref={toolsSize.measure}>
+            <div className="graph-canvas__tools" ref={measureTools}>
               {search === null ? null : (
                 <SearchBox
                   query={search.query}
@@ -3567,8 +3579,8 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
         />
       )}
       {menu === null ? null : (
-        <ContextMenu
-          {...canvasMenuProps(menuOf(menu))}
+        <CanvasContextMenu
+          menu={menuOf(menu)}
           opening={menu.opening}
           onClose={(refocus) => {
             setMenu(null);

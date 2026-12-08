@@ -50,6 +50,9 @@ pub struct Details {
     /// Where it connects, without login, query or fragment; absent for kinds without a target.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
+    /// The certificate check is turned off (`datasources::tls`): the list shows a warning.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tls_skip_verify: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_test: Option<LastTest>,
     /// The hours of the last 24 with queries, oldest first.
@@ -187,7 +190,13 @@ pub async fn details(
         .iter()
         .map(|s| {
             let settings = serde_json::from_str::<Value>(s.settings).unwrap_or(Value::Null);
-            (s.id.to_string(), Details { address: address(&settings), updated_at: s.updated_at, ..Details::default() })
+            let details = Details {
+                address: address(&settings),
+                tls_skip_verify: crate::datasources::tls::skips_verify(&settings),
+                updated_at: s.updated_at,
+                ..Details::default()
+            };
+            (s.id.to_string(), details)
         })
         .collect();
 

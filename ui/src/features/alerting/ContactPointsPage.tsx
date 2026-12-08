@@ -2,9 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { isApiError } from "../../api/client";
+import { Checkbox } from "../../components/Checkbox";
 import { ContextMenu, useRowContextMenu } from "../../components/ContextMenu";
 import { Icon } from "../../components/Icon";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
+import { Notice } from "../../components/Notice";
 import { PageActions } from "../../components/Page";
 import { Select } from "../../components/Select";
 import { STACK_ROLES } from "../../components/stackTable";
@@ -221,6 +223,14 @@ export function ContactPointsPage() {
                     </td>
                     <td {...STACK_ROLES.cell} data-label={t("alerting.contact.column.kind")}>
                       <span className="alert-chip">{t(`alerting.contact.kind.${point.kind}`)}</span>
+                      {point.tlsSkipVerify === true ? (
+                        <span
+                          className="alert-chip"
+                          title={t("alerting.contact.tlsSkipBadgeTitle")}
+                        >
+                          {t("alerting.contact.tlsSkipBadge")}
+                        </span>
+                      ) : null}
                     </td>
                     {/* The last delivery is answered with `alerts:contacts` only. */}
                     {canContacts ? (
@@ -360,6 +370,11 @@ function urlReason(error: unknown): boolean {
   );
 }
 
+/** A refusal of the certificate switch shows at the switch. */
+function tlsReason(error: unknown): boolean {
+  return errorReason(error)?.reason?.startsWith("alerts.tls_skip_") ?? false;
+}
+
 function testErrorText(t: ReturnType<typeof useI18n>["t"], error: unknown): string {
   if (isApiError(error, "rate_limited")) return t("alerting.contact.testLimited");
   if (isApiError(error) && (error.status === 404 || error.status === 405)) {
@@ -398,8 +413,12 @@ function ContactPointDialog({
   const [language, setLanguage] = useState<"de" | "en">(point?.language ?? "de");
   const [recipients, setRecipients] = useState((point?.recipients ?? []).join("\n"));
   const [url, setUrl] = useState(point?.url ?? "");
+  const [tlsSkipVerify, setTlsSkipVerify] = useState(point?.tlsSkipVerify === true);
   // Slack and Teams: the stored URL is never shown again; "Ersetzen" asks for a new one.
   const [replacing, setReplacing] = useState(point === null);
+  // The URL was asked for again only because the certificate switch changed.
+  const [replacingForTls, setReplacingForTls] = useState(false);
+  const [tlsProblem, setTlsProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // A problem with the URL shows at its field.
   const [urlProblem, setUrlProblem] = useState<string | null>(null);
@@ -431,11 +450,12 @@ function ContactPointDialog({
                 kind,
                 language,
                 jira: cleanJiraSettings(jira),
+                tlsSkipVerify,
                 ...(token.trim() === "" ? {} : { token: token.trim() }),
               }
             : chat && !replacing
-              ? { name: name.trim(), kind, language }
-              : { name: name.trim(), kind, language, url: url.trim() };
+              ? { name: name.trim(), kind, language, tlsSkipVerify }
+              : { name: name.trim(), kind, language, url: url.trim(), tlsSkipVerify };
       if (point === null) return createContactPoint(orgId, input);
       return {
         point: await updateContactPoint(orgId, point.id, { ...input, version: point.version }),
@@ -449,7 +469,8 @@ function ContactPointDialog({
       else onClose();
     },
     onError: (error) => {
-      if (urlReason(error)) setUrlProblem(alertingErrorText(t, error));
+      if (tlsReason(error)) setTlsProblem(alertingErrorText(t, error));
+      else if (urlReason(error)) setUrlProblem(alertingErrorText(t, error));
       else setProblem(alertingErrorText(t, error));
     },
   });
@@ -500,6 +521,7 @@ function ContactPointDialog({
     }
     setProblem(null);
     setUrlProblem(null);
+    setTlsProblem(null);
     save.mutate();
   }
 
@@ -619,6 +641,11 @@ function ContactPointDialog({
               token,
               onToken: setToken,
               tokenStored: point !== null && point.kind === "jira",
+              tlsSkipVerify,
+              tlsChanged:
+                point !== null &&
+                point.kind === "jira" &&
+                (point.tlsSkipVerify === true) !== tlsSkipVerify,
             }}
           />
         ) : chat ? (
@@ -717,6 +744,49 @@ function ContactPointDialog({
               </div>
             )}
           </>
+        )}
+        {kind === "mail" ? null : (
+          <div className="alert-tls">
+            <Checkbox
+              id={`${ids}-tls-skip`}
+              checked={tlsSkipVerify}
+              aria-invalid={tlsProblem === null ? undefined : true}
+              aria-describedby={tlsProblem === null ? undefined : `${ids}-tls-error`}
+              onChange={(event) => {
+                const next = event.currentTarget.checked;
+                setTlsSkipVerify(next);
+                setTlsProblem(null);
+                if (!chat || point === null) return;
+                const stored = point.tlsSkipVerify === true;
+                // Slack and Teams keep their URL as the secret: changing the check needs it again,
+                // and back at the stored value it does not.
+                if (!replacing && next !== stored) {
+                  setUrl("");
+                  setReplacing(true);
+                  setReplacingForTls(true);
+                } else if (replacingForTls && next === stored) {
+                  setUrl("");
+                  setReplacing(false);
+                  setReplacingForTls(false);
+                  setUrlProblem(null);
+                }
+              }}
+              label={t("alerting.contact.tlsSkip")}
+              description={t(
+                chat ? "alerting.contact.tlsSkipHintChat" : "alerting.contact.tlsSkipHint",
+              )}
+            />
+            {tlsProblem === null ? null : (
+              <Notice tone="danger" id={`${ids}-tls-error`} role="alert">
+                {tlsProblem}
+              </Notice>
+            )}
+            <div role="status">
+              {tlsSkipVerify ? (
+                <Notice icon="alert">{t("alerting.contact.tlsSkipWarning")}</Notice>
+              ) : null}
+            </div>
+          </div>
         )}
         <div className="field">
           <label className="field__label" htmlFor={`${ids}-language`}>

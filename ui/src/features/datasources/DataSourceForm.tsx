@@ -7,6 +7,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Hint } from "../../components/Hint";
 import { Icon } from "../../components/Icon";
+import { Notice } from "../../components/Notice";
 import { Page, PageActions } from "../../components/Page";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { TextField } from "../../components/TextField";
@@ -52,6 +53,7 @@ import {
   settingShown,
   summarize,
 } from "./settingSections";
+import { plainUrl, SKIP_VERIFY_FIELDS } from "./tlsTrust";
 import "./datasources.css";
 import { Checkbox } from "../../components/Checkbox";
 import { Select } from "../../components/Select";
@@ -956,7 +958,17 @@ export function SettingsForm({
   }
 
   const change = (field: string, value: string | boolean) => {
-    setValues((current) => ({ ...current, [field]: value }));
+    setValues((current) => {
+      const next = { ...current, [field]: value };
+      // A switch this choice hides is turned off, so a stored one is not kept unseen (Jira's
+      // "Don't verify certificate" when the deployment goes from Data Center to Cloud).
+      for (const spec of plain) {
+        if (spec.type === "bool" && spec.showWhen?.field === field && !settingShown(spec, next)) {
+          next[spec.name] = false;
+        }
+      }
+      return next;
+    });
     setDirty(true);
   };
 
@@ -1078,14 +1090,18 @@ export function SettingsForm({
               stringMode &&
               connectionFields(kind.kind).includes(spec.name) &&
               fieldError(spec.name) === undefined ? null : !spec.secret ? (
-                <SettingField
-                  key={spec.name}
-                  spec={spec}
-                  value={values[spec.name] ?? ""}
-                  error={fieldError(spec.name)}
-                  onChange={(value) => change(spec.name, value)}
-                  disabled={readOnly || (targetLocked && spec.target)}
-                />
+                <Fragment key={spec.name}>
+                  <SettingField
+                    spec={spec}
+                    value={values[spec.name] ?? ""}
+                    error={fieldError(spec.name)}
+                    onChange={(value) => change(spec.name, value)}
+                    disabled={readOnly || (targetLocked && spec.target)}
+                  />
+                  {SKIP_VERIFY_FIELDS.includes(spec.name) ? (
+                    <SkipVerifyNotes on={values[spec.name] === true} />
+                  ) : null}
+                </Fragment>
               ) : readOnly ? null : (
                 <SecretField
                   key={spec.name}
@@ -1100,6 +1116,13 @@ export function SettingsForm({
                 />
               ),
             )}
+            {section === "connection" ? (
+              <div role="status">
+                {plainUrl(values) ? (
+                  <Notice icon="alert">{t("datasources.tlsTrust.plainWarning")}</Notice>
+                ) : null}
+              </div>
+            ) : null}
             {section === "connection" &&
             supportsConnectionString(kind.kind) &&
             !readOnly &&
@@ -1143,6 +1166,22 @@ export function SettingsForm({
         </div>
       )}
     </form>
+  );
+}
+
+/**
+ * Below the switch that turns the certificate check off: that a CA certificate is the better way,
+ * and while it is on, a calm warning of what it means.
+ */
+function SkipVerifyNotes({ on }: { on: boolean }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <Hint>{t("datasources.tlsTrust.skipHint")}</Hint>
+      <div role="status">
+        {on ? <Notice icon="alert">{t("datasources.tlsTrust.skipWarning")}</Notice> : null}
+      </div>
+    </>
   );
 }
 

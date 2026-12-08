@@ -293,6 +293,7 @@ fn client_with(server: &str, token: String) -> Result<Client> {
     let http = crate::http::client(crate::http::HttpOptions {
         timeout: TIMEOUT,
         extra_root_pem: None,
+        skip_tls_verify: false,
         policy: Arc::new(policy),
     })
     .map_err(|e| anyhow::anyhow!("{e}"))?;

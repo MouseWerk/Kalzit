@@ -16,9 +16,13 @@ Lege unter **Datenquellen** > **Datenquelle hinzufügen** eine Datenquelle der A
 | Zabbix-URL | Das Frontend, etwa `https://zabbix.intern/zabbix`, oder seine `api_jsonrpc.php` |
 | API-Token | Ein Token aus Zabbix (**Benutzer** > **API-Token**); es wird verschlüsselt gespeichert |
 | CA-Zertifikat | Eine eigene CA in PEM, für HTTPS mit einem Zertifikat deiner CA |
+| Zertifikat nicht prüfen | Nimmt jedes Zertifikat an (standardmäßig aus); siehe unten |
 
-Die Zertifikatsprüfung lässt sich nicht abschalten: Für ein Zertifikat deiner eigenen CA fügst du
-diese CA unter **CA-Zertifikat** ein.
+Für ein Zertifikat deiner eigenen CA fügst du diese CA unter **CA-Zertifikat** ein: die Prüfung
+bleibt an. Wo du sie nicht bekommst, nimmt **Zertifikat nicht prüfen** das Zertifikat des Servers
+ungeprüft an; die Verbindung bleibt verschlüsselt, aber das Token geht an den, der unter der Adresse
+antwortet. Siehe [Zertifikate und http ohne TLS](data-sources.md#zertifikate-und-http-ohne-tls).
+Eine `http://`-URL geht auch, mit dem Hinweis, dass das Token unverschlüsselt übertragen wird.
 
 **Verbindung testen** liest die Version von Zabbix (ohne Token, wie Zabbix es verlangt) und danach
 ein Item mit dem Token, sodass ein falsches oder abgelaufenes Token den Test scheitern lässt.
@@ -72,5 +76,5 @@ Anfragen `item.get` und `history.get`, die Kalzit gesendet hat (nie das Token).
 | Die Datenquelle hat die Anmeldung abgelehnt | Das Token ist falsch, abgelaufen oder deaktiviert; leg in Zabbix ein neues an |
 | Der Server hat geantwortet, aber nicht wie die API von Zabbix | Prüf die URL: die Adresse des Frontends oder seine `api_jsonrpc.php` |
 | Zabbix hat ... umgeleitet. Kalzit folgt dem nicht | Trag die Adresse ein, auf die Zabbix umleitet, oft `https://` statt `http://` |
-| Ein Zertifikatsfehler bei HTTPS | Füg die CA, die das Zertifikat von Zabbix ausgestellt hat, unter **CA-Zertifikat** ein |
+| Ein Zertifikatsfehler bei HTTPS | Füg die CA, die das Zertifikat von Zabbix ausgestellt hat, unter **CA-Zertifikat** ein, oder schalte, wo du sie nicht bekommst, **Zertifikat nicht prüfen** ein |
 | Kein Item passt zur Abfrage | Prüf den Key (genau wie in Zabbix) und den Hostnamen und ob der Benutzer des Tokens den Host lesen darf |

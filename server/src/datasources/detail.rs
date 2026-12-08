@@ -270,6 +270,9 @@ mod tests {
         "datasource.install_access_stored",
         "datasource.install_switch_off",
         "datasource.install_switch_on",
+        // Audit actions of the certificate check (`datasources::tls`).
+        "datasource.tls_verify_off",
+        "datasource.tls_verify_on",
         "datasource.deleted",
         "datasource.purged",
         "datasource.restored",

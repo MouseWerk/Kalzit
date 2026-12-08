@@ -1727,6 +1727,7 @@ async fn search_cluster(env_name: &str, engine: &str) {
     let http = kalzit::http::client(kalzit::http::HttpOptions {
         timeout: std::time::Duration::from_secs(60),
         extra_root_pem: None,
+        skip_tls_verify: false,
         policy: Arc::new(policy),
     })
     .unwrap();
@@ -1833,6 +1834,7 @@ fn setup_client() -> kalzit::http::HttpClient {
     kalzit::http::client(kalzit::http::HttpOptions {
         timeout: std::time::Duration::from_secs(60),
         extra_root_pem: None,
+        skip_tls_verify: false,
         policy: Arc::new(policy),
     })
     .unwrap()

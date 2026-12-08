@@ -347,7 +347,12 @@ impl Catalog {
         };
         let build = |guard: Option<LocalGuard>| {
             http::client_proxied(
-                HttpOptions { timeout, extra_root_pem: extra_root_pem.clone(), policy: policy.clone() },
+                HttpOptions {
+                    timeout,
+                    extra_root_pem: extra_root_pem.clone(),
+                    skip_tls_verify: false,
+                    policy: policy.clone(),
+                },
                 guard,
                 proxy.clone(),
             )

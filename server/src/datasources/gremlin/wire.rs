@@ -46,35 +46,11 @@ pub struct Wire {
 pub struct Target<'a> {
     pub url: &'a Url,
     pub ca_pem: Option<&'a str>,
+    /// Accept any certificate (`tlsSkipVerify`, `datasources::tls`).
+    pub skip_verify: bool,
     pub timeout: Duration,
     /// The largest message accepted: the response budget left, within 64 KiB and 64 MiB.
     pub max_message: usize,
-}
-
-fn tls_config(ca_pem: Option<&str>) -> Result<rustls::ClientConfig, SourceError> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let builder = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|e| SourceError::failed("gremlin.tls", format!("TLS setup failed: {e}")).with("detail", e))?;
-    let mut roots = rustls::RootCertStore::empty();
-    let native = rustls_native_certs::load_native_certs();
-    for e in &native.errors {
-        tracing::warn!("reading the platform's certificates: {e}");
-    }
-    roots.add_parsable_certificates(native.certs);
-    if let Some(pem) = ca_pem.filter(|p| !p.trim().is_empty()) {
-        use rustls::pki_types::pem::PemObject;
-        for cert in rustls::pki_types::CertificateDer::pem_slice_iter(pem.as_bytes()) {
-            let cert = cert.map_err(|e| {
-                SourceError::failed("gremlin.tls", format!("the CA certificate is not valid PEM: {e}"))
-                    .with("detail", e)
-            })?;
-            roots.add(cert).map_err(|e| {
-                SourceError::failed("gremlin.tls", format!("the CA certificate cannot be used: {e}")).with("detail", e)
-            })?;
-        }
-    }
-    Ok(builder.with_root_certificates(roots).with_no_client_auth())
 }
 
 fn lost(e: impl std::fmt::Display) -> SourceError {
@@ -90,7 +66,7 @@ impl Wire {
         let (_, tcp) = policy.connect(host, port, target.timeout).await?;
         tcp.set_nodelay(true).map_err(lost)?;
         let stream: Box<dyn Io> = if tls {
-            let config = tls_config(target.ca_pem)?;
+            let config = super::super::tls::client_config(target.ca_pem, target.skip_verify, "gremlin.tls")?;
             let name = rustls::pki_types::ServerName::try_from(host.trim_matches(['[', ']']).to_string())
                 .map_err(|e| SourceError::failed("gremlin.tls", format!("{host} cannot be checked: {e}")))?;
             let connector = tokio_rustls::TlsConnector::from(Arc::new(config));

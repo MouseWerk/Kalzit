@@ -52,6 +52,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("user", "datasources.settings.user", SettingType::String).target(),
     SettingField::new("password", "datasources.settings.password", SettingType::String).secret(),
     SettingField::new("caCert", "datasources.settings.caCert", SettingType::Text).target(),
+    super::tls::SKIP_VERIFY_FIELD,
     SettingField::new("maxNodes", "datasources.settings.maxNodes", SettingType::Number),
     SettingField::new("maxEdges", "datasources.settings.maxEdges", SettingType::Number),
 ];
@@ -85,6 +86,7 @@ struct Settings {
     traversal_source: Option<String>,
     user: Option<String>,
     ca_cert: Option<String>,
+    tls_skip_verify: Option<bool>,
     max_nodes: Option<u64>,
     max_edges: Option<u64>,
 }
@@ -164,8 +166,13 @@ async fn run(
 ) -> Result<wire::Ended, SourceError> {
     let s: Settings = conn.settings_as()?;
     let url = parse_url(&s.url).map_err(SourceError::Failed)?;
-    let target =
-        wire::Target { url: &url, ca_pem: s.ca_cert.as_deref(), timeout: CONNECT_TIMEOUT.min(timeout), max_message };
+    let target = wire::Target {
+        url: &url,
+        ca_pem: s.ca_cert.as_deref(),
+        skip_verify: s.tls_skip_verify.unwrap_or(false),
+        timeout: CONNECT_TIMEOUT.min(timeout),
+        max_message,
+    };
     let work = async {
         let mut w = wire::Wire::connect(conn.policy(), target).await?;
         let args = json!({
