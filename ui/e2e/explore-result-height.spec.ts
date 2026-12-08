@@ -241,7 +241,7 @@ test.describe("Explore result height and the graph's floating parts", () => {
     await test.step("the schema as a list ends after its rows", async () => {
       const schema = result.getByRole("tabpanel", { name: t("explore.tab.schema") });
       await schema
-        .getByRole("button", { name: t("graphPatterns.schema.list"), exact: true })
+        .getByRole("radio", { name: t("graphPatterns.schema.list"), exact: true })
         .click();
       await expect(schema.getByRole("button", { name: /^Customer/ })).toBeVisible();
       await expect.poll(() => below(schema)).toBeGreaterThan(200);

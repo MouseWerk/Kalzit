@@ -160,7 +160,7 @@ sie nähmen. Eine Organisation darf bis zu 100 Richtlinien haben, fünf Ebenen t
 ## Stummschaltungen
 
 Eine Stummschaltung hält Meldungen zurück, nie die Auswertung: Passende Instanzen werden weiter
-ausgewertet und aufgezeichnet, nur nicht gemeldet. **Stummschaltung** legt eine an, aus
+ausgewertet und aufgezeichnet, nur nicht gemeldet. **Neue Stummschaltung** legt eine an, aus
 Bedingungen auf Labels (alle müssen passen; `=`, `≠`, `=~`; `alertname` ist der Name der Regel),
 einer Dauer (1 Stunde, 4 Stunden, 1 Tag oder bis zu einem Zeitpunkt, höchstens 90 Tage) und einem
 Pflichtkommentar. Der Dialog zeigt, welche Instanzen sie jetzt betrifft; eine Stummschaltung ohne

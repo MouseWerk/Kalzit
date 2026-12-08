@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
-import { type ReactNode, useContext, useId, useState } from "react";
+import { lazy, type ReactNode, Suspense, useContext, useId, useState } from "react";
 import { isApiError } from "../../../api/client";
 import { orgQuery } from "../../../api/orgs";
 import { Button } from "../../../components/Button";
@@ -8,7 +8,7 @@ import { Icon } from "../../../components/Icon";
 import { List, Row } from "../../../components/List";
 import { TabPanel, Tabs } from "../../../components/Tabs";
 import { ToolbarMenu } from "../../../components/ToolbarMenu";
-import { type MessageKey, useI18n } from "../../../i18n/i18n";
+import { loadArea, type MessageKey, useI18n } from "../../../i18n/i18n";
 import { isOrgGateCode, type OrgGateCode, OrgGatePageContext } from "../../../org/gateCodes";
 import { switchOrg } from "../../../org/useOrg";
 import { useConfirmedCalls } from "../../security/ConfirmFactorDialog";
@@ -22,7 +22,6 @@ import { Notice, useNotice } from "../components/Notice";
 import { DeleteOrgDialog, QuotasPanel, useQuotaText } from "../components/OrgLimits";
 import { LoadState, Section } from "../components/Section";
 import { errorText } from "../errors";
-import { AuditPage } from "../org/AuditPage";
 import { MembersPage } from "../org/MembersPage";
 import { RoleEditorPage } from "../org/RoleEditorPage";
 import { RolesPage } from "../org/RolesPage";
@@ -38,6 +37,13 @@ import {
   useAdminAccess,
 } from "../sections";
 import { TeamGroupProvidersDialog } from "./OrgsPage";
+
+// The audit tab names its entries with the server administration's texts, which load with it.
+const AuditPage = lazy(() =>
+  loadArea("serverAdmin").then(() =>
+    import("../org/AuditPage").then((m) => ({ default: m.AuditPage })),
+  ),
+);
 
 /** A tab of the organization detail (board Access084, frame 3; RG-2, D11): the route's list. */
 export type OrgTab = OrgTabKey;
@@ -273,7 +279,11 @@ function OrgPage({ orgId, tab }: { orgId: string; tab: OrgTab }) {
         {shown === "members" ? <MembersPage /> : null}
         {shown === "teams" ? <TeamsPage /> : null}
         {shown === "roles" ? <RolesPage /> : null}
-        {shown === "audit" ? <AuditPage /> : null}
+        {shown === "audit" ? (
+          <Suspense fallback={<p className="loading">{t("common.loading")}</p>}>
+            <AuditPage />
+          </Suspense>
+        ) : null}
       </AdminScopeContext.Provider>
     );
   }

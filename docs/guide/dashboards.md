@@ -428,8 +428,18 @@ Viewers run only the stored queries of a dashboard they may read; free queries n
 
 ## Kiosk, TV mode, full screen, playlists
 
-- **Kiosk mode** shows the dashboard alone, without the app around it.
-- **TV mode** is the same with controls that hide themselves and come back with the mouse or a key.
+- **Kiosk mode** shows the dashboard alone, without the app around it: no sidebar, toolbar,
+  filter bar or panel menus. Moving the pointer, a touch or a key brings up one button, **Leave
+  full screen**.
+- **TV mode** is the same with the dashboard's toolbar on top; it hides after 4 seconds without
+  input and comes back with the pointer, a touch or a key.
+- Start either from **View** > **Kiosk mode** or **TV mode** (in edit mode from **More**), or open
+  the dashboard's address with `?kiosk=kiosk` or `?kiosk=tv` added, for example
+  `https://kalzit.example.com/dashboards/<id>?kiosk=tv`, which a wall screen can keep as its start
+  page. The time range (`from`, `to`) can go in the same address.
+- In both modes the search and the command palette stay closed; `?` still shows the shortcuts.
+  The screen needs a person signed in who may read the dashboard, and it stays signed in only
+  within the server's session limits.
 - A single panel can be shown alone (**View** in its menu) or in **Full screen**. Esc leaves a
   panel shown alone first, then kiosk or TV mode.
 - **Playlists** (**Dashboards** > **Playlists**) show dashboards one after another: a name, the

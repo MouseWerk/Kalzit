@@ -19,6 +19,7 @@ import {
 } from "../api/auth";
 import { type ErrorCode, isApiError } from "../api/client";
 import { Icon } from "../components/Icon";
+import { SegmentedControl } from "../components/SegmentedControl";
 import { TextField } from "../components/TextField";
 import { isPrompt, type Prompt } from "../features/security/api";
 import { SecondFactorSetup } from "../features/security/SecondFactorStep";
@@ -735,24 +736,22 @@ function OrgForm({
           <h2 className="access__subhead">{t("access.setup.org.defaults")}</h2>
           <p className="field__hint">{t("access.setup.org.defaultsHint")}</p>
         </div>
-        <fieldset className="setup-choice">
-          <legend className="field__label">{t("access.setup.org.language")}</legend>
-          <div className="segmented">
-            {LANGUAGES.map((option) => (
-              <label key={option} className="segmented__option" lang={option}>
-                <input
-                  type="radio"
-                  className="visually-hidden"
-                  name={`${id}-language`}
-                  value={option}
-                  checked={choices.language === option}
-                  onChange={() => onChoices({ ...choices, language: option })}
-                />
-                {t(`language.${option}`)}
-              </label>
-            ))}
+        <div className="setup-choice">
+          <span className="field__label" id={`${id}-language`}>
+            {t("access.setup.org.language")}
+          </span>
+          <div className="setup-choice__segmented">
+            <SegmentedControl
+              labelledBy={`${id}-language`}
+              value={choices.language}
+              options={LANGUAGES.map((option) => ({
+                value: option,
+                label: <span lang={option}>{t(`language.${option}`)}</span>,
+              }))}
+              onChange={(language) => onChoices({ ...choices, language })}
+            />
           </div>
-        </fieldset>
+        </div>
         <fieldset className="setup-choice">
           <legend className="field__label">{t("access.setup.org.theme")}</legend>
           <div className="theme-tiles">

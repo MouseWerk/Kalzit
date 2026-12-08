@@ -169,9 +169,10 @@ export function RulesPage() {
             <li>{t("alerting.empty.step2")}</li>
             <li>{t("alerting.empty.step3")}</li>
           </ol>
+          {/* Secondary: the page header already holds the primary "Neue Regel" (UIP-19). */}
           {canWrite ? (
             <div className="alert-row-actions">
-              <Link to="/alerting/rules/new" search={{}} className="button button--primary">
+              <Link to="/alerting/rules/new" search={{}} className="button button--secondary">
                 <Icon name="plus" />
                 {t("alerting.rules.add")}
               </Link>

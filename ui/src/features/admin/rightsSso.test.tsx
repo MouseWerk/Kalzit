@@ -22,7 +22,7 @@ describe("where a membership comes from (RG-27, frame 13)", () => {
         }
       },
     });
-    const table = await screen.findByRole("table", { name: "Members" });
+    const table = await screen.findByRole("table", { name: "People" });
     const row = within(table).getByText("Grace Hopper").closest("tr");
     if (row === null) throw new Error("no row");
     expect(within(row).getByText("Invitation, also Group “sa-analysten” · Entra ID")).toBeTruthy();
@@ -42,7 +42,7 @@ describe("where a membership comes from (RG-27, frame 13)", () => {
         }
       },
     });
-    const table = await screen.findByRole("table", { name: "Members" });
+    const table = await screen.findByRole("table", { name: "People" });
     await user.click(within(table).getByRole("button", { name: "More for Grace Hopper" }));
     await user.click(await screen.findByRole("menuitem", { name: "Remove…" }));
     const dialog = await screen.findByRole("dialog", { name: "Remove member" });
@@ -67,10 +67,10 @@ describe("where a membership comes from (RG-27, frame 13)", () => {
         });
       },
     });
-    await screen.findByRole("table", { name: "Members" });
+    await screen.findByRole("table", { name: "People" });
     expect(screen.queryByText("Emil Brandt")).toBeNull();
     await pickOption(user, screen.getByLabelText("Show"), "With removed people");
-    const table = screen.getByRole("table", { name: "Members" });
+    const table = screen.getByRole("table", { name: "People" });
     expect(await within(table).findByText("Emil Brandt")).toBeTruthy();
     expect(within(table).getByText(/Still in Group “sa-analysten” · Entra ID/)).toBeTruthy();
     await user.click(within(table).getByRole("button", { name: "Readmit Emil Brandt" }));
@@ -94,9 +94,9 @@ describe("where a membership comes from (RG-27, frame 13)", () => {
         });
       },
     });
-    await screen.findByRole("table", { name: "Members" });
+    await screen.findByRole("table", { name: "People" });
     await pickOption(user, screen.getByLabelText("Show"), "With removed people");
-    const table = screen.getByRole("table", { name: "Members" });
+    const table = screen.getByRole("table", { name: "People" });
     await user.click(await within(table).findByRole("button", { name: "Readmit Emil Brandt" }));
     expect(
       await screen.findByText(

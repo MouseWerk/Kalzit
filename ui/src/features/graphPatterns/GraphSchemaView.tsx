@@ -5,6 +5,7 @@ import type { ElementSchema, GraphSourceSchema, SchemaLink } from "../../api/gen
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Field";
 import { Hint } from "../../components/Hint";
+import { SegmentedControl } from "../../components/SegmentedControl";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { errorMessage } from "../dashboards/ui/errors";
 import { countInSchema, fetchGraphSchema, graphSchemaQuery } from "./api";
@@ -147,19 +148,16 @@ export function GraphSchemaView({ orgId, datasource, onUseLabel }: GraphSchemaVi
     // A list is as tall as its content in Explore; the drawing fills the room (explore.css).
     <div className="pattern-schema" data-sizing={view === "list" ? "content" : undefined}>
       <div className="pattern-schema__bar">
-        {/* biome-ignore lint/a11y/useSemanticElements: two toggle buttons, not a field set */}
-        <div className="pattern-segmented" role="group" aria-label={t("graphPatterns.schema.view")}>
-          {(["graph", "list"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              className="pattern-segmented__item"
-              aria-pressed={view === v}
-              onClick={() => setView(v)}
-            >
-              {t(v === "graph" ? "graphPatterns.schema.graph" : "graphPatterns.schema.list")}
-            </button>
-          ))}
+        <div className="pattern-segmented">
+          <SegmentedControl
+            label={t("graphPatterns.schema.view")}
+            value={view}
+            options={[
+              { value: "graph", label: t("graphPatterns.schema.graph") },
+              { value: "list", label: t("graphPatterns.schema.list") },
+            ]}
+            onChange={setView}
+          />
         </div>
         <Input
           className="pattern-schema__search"

@@ -4,6 +4,7 @@ import { useId } from "react";
 import { buttonClass } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { Icon } from "../../components/Icon";
+import { Switch } from "../../components/Switch";
 import { useI18n } from "../../i18n/i18n";
 import { listOrgs } from "../admin/api";
 import { settingText } from "../admin/catalog";
@@ -77,12 +78,8 @@ export function RegistrationSection() {
               note={<span id={`${switchId}-why`}>{why}</span>}
               found={found === enabledSetting.key}
             >
-              <input
-                type="checkbox"
-                role="switch"
-                className="settings-switch"
+              <Switch
                 checked={false}
-                aria-checked={false}
                 aria-disabled="true"
                 aria-labelledby={switchId}
                 aria-describedby={`${switchId}-why`}

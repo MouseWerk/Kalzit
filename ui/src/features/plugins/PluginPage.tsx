@@ -7,6 +7,7 @@ import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { LazyPiece } from "../../components/LazyPiece";
+import { SegmentedControl } from "../../components/SegmentedControl";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { formatBytes } from "../../lib/bytes";
 import { showToast } from "../../lib/toasts";
@@ -787,24 +788,23 @@ function LogCard({ plugin }: { plugin: Plugin }) {
           <h3>{t("plugins.log.title")}</h3>
           <p className="plugins-hint">{t("plugins.log.lead")}</p>
         </div>
-        {/* biome-ignore lint/a11y/useSemanticElements: a row of toggle buttons, not a form group */}
-        <div className="plugins-filters__group" role="group" aria-label={t("plugins.log.show")}>
-          <button
-            type="button"
-            className="plugins-filter"
-            aria-pressed={only === "all"}
-            onClick={() => setOnly("all")}
-          >
-            {t("plugins.log.all")}
-          </button>
-          <button
-            type="button"
-            className="plugins-filter"
-            aria-pressed={only === "stderr"}
-            onClick={() => setOnly("stderr")}
-          >
-            {t("plugins.log.stderr")} <span className="plugins__count">{errors}</span>
-          </button>
+        <div className="plugins-filters__group">
+          <SegmentedControl
+            label={t("plugins.log.show")}
+            value={only}
+            options={[
+              { value: "all", label: t("plugins.log.all") },
+              {
+                value: "stderr",
+                label: (
+                  <>
+                    {t("plugins.log.stderr")} <span className="plugins__count">{errors}</span>
+                  </>
+                ),
+              },
+            ]}
+            onChange={setOnly}
+          />
         </div>
         <Button variant="ghost" size="small" onClick={() => void logs.refetch()}>
           <Icon name="refresh" />

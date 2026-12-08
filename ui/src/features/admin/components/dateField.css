@@ -1,0 +1,42 @@
+/*
+ * The day field of the Audit-Log filters and a token's expiry: loads with the field, not with
+ * the first page.
+ */
+@layer components {
+  /* A day typed or picked: the field and its calendar button, the calendar under them. */
+  .admin-date-field__box {
+    position: relative;
+  }
+
+  .admin-date-field__row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .admin-date-field__input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .admin-date-field__calendar {
+    position: absolute;
+    inset-block-start: calc(100% + var(--space-1));
+    inset-inline-start: 0;
+    z-index: var(--z-popover);
+    width: max-content;
+    padding: var(--space-3);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+    box-shadow: var(--shadow-menu);
+  }
+
+  /* In a dialog, which scrolls and would clip a popover, the calendar takes its place in the flow. */
+  .admin-date-field__calendar--inline {
+    position: static;
+    width: auto;
+    margin-block-start: var(--space-2);
+    box-shadow: none;
+  }
+}

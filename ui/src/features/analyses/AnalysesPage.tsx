@@ -251,7 +251,7 @@ function AnalysisBrowser({ orgId }: { orgId: string }) {
               {where}
             </h2>
           </div>
-          <ListToolbar className="analyses-toolbar">
+          <ListToolbar>
             <ListSearch
               id={searchId}
               label={t("analyses.list.search")}

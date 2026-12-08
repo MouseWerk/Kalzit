@@ -20,33 +20,10 @@
     margin-inline-start: auto;
   }
 
+  /* The view choice's own cell (kit SegmentedControl), which may shrink on a narrow bar. */
   .pattern-segmented {
-    display: inline-flex;
-    flex: none;
-    overflow: hidden;
-    border: var(--border-width) solid var(--border);
-    border-radius: var(--radius-sm);
-  }
-
-  .pattern-segmented__item {
-    min-height: var(--size-target-min);
-    padding: var(--space-half) var(--space-3);
-    border: 0;
-    background: none;
-    color: var(--text-muted);
-    font: inherit;
-    font-size: var(--font-size-sm);
-    cursor: pointer;
-  }
-
-  .pattern-segmented__item:hover {
-    background: var(--bg-hover);
-  }
-
-  .pattern-segmented__item[aria-pressed="true"] {
-    background: var(--bg-active);
-    color: var(--text);
-    font-weight: var(--font-weight-medium);
+    flex: 0 1 auto;
+    min-width: 0;
   }
 
   /* Drawing (or list) beside the fields of the chosen element; one column on a narrow screen. */

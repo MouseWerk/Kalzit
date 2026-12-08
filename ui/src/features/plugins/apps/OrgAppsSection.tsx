@@ -3,6 +3,7 @@ import { useId } from "react";
 import { Card } from "../../../components/Card";
 import { EmptyState } from "../../../components/EmptyState";
 import { Select } from "../../../components/Select";
+import { Switch } from "../../../components/Switch";
 import { useI18n } from "../../../i18n/i18n";
 import { formatBytes } from "../../../lib/bytes";
 import { showErrorToast, showToast } from "../../../lib/toasts";
@@ -111,12 +112,8 @@ function AppCard({ orgId, app }: { orgId: string; app: AppSetting }) {
         description={t("apps.blockHint")}
         found={false}
       >
-        <input
-          type="checkbox"
-          role="switch"
-          className="settings-switch"
+        <Switch
           checked={app.blocked}
-          aria-checked={app.blocked}
           aria-labelledby={blockId}
           aria-describedby={`${blockId}-description`}
           aria-disabled={change.isPending}
