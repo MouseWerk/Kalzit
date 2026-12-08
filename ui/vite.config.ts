@@ -40,7 +40,7 @@ export default defineConfig({
     babel({ presets: [compiler] }),
     // The built-in handbook: the guide's pages, pictures and search index (src/handbook).
     handbook(fileURLToPath(new URL(".", import.meta.url))),
-    // The release notes on the About page, offline, one chunk per version; the build fails without
+    // The release notes on the About page, offline, one JSON file per version; the build fails without
     // the notes of this version (src/features/settings/releaseNotes).
     releaseNotes(fileURLToPath(new URL(".", import.meta.url)), version),
   ],

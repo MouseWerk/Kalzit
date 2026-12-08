@@ -60,11 +60,12 @@ test("shows the build, the company, the license and the shipped packages", async
   ).toHaveAttribute("href", "/THIRD-PARTY-NOTICES.txt");
 });
 
-/** The version of this build, as server/Cargo.toml has it. */
-const VERSION =
+/** The release of this build, as server/Cargo.toml has it, without a pre-release suffix. */
+const VERSION = (
   /^version = "([^"]+)"$/m.exec(
     readFileSync(new URL("../../server/Cargo.toml", import.meta.url), "utf8"),
-  )?.[1] ?? "";
+  )?.[1] ?? ""
+).replace(/[-+].*$/, "");
 
 test("shows this version's release notes from the bundle, and the earlier ones closed", async ({
   page,

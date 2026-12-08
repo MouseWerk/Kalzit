@@ -15,6 +15,13 @@ import "../settings.css";
  * until it is opened. The notes are part of the bundle (./plugin.ts), so they show without the
  * internet; each version's notes are a file of their own, fetched when they are first shown.
  * The notes are written in English and shown as written; the frame around them is translated.
+ *
+ * The notes are drawn by the small renderer below, not by the handbook's `Blocks`
+ * (src/handbook/Article.tsx): that one resolves links through src/handbook/content.ts, which
+ * holds the handbook's whole page index (about 14.5 kB gzip), and it brings handbook.css (3.4 kB
+ * gzip), the copy button with clipboard and toasts, and the organization hooks of its app links.
+ * The notes need none of it: the build already made every link a handbook link or text, and they
+ * have no section anchors, callouts, pictures or code headers.
  */
 
 type Release = (typeof RELEASES)[number];

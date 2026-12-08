@@ -1,4 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { CURRENT, RELEASES } from "virtual:kalzit-release-notes";
@@ -10,9 +17,10 @@ import {
   handbookHref,
   parseReleaseNotes,
   type ReleaseNotes,
+  releaseOf,
   versionOfFile,
 } from "./parse";
-import { buildReleaseNotes } from "./plugin";
+import { buildReleaseNotes, writeIfChanged } from "./plugin";
 import { notesFile } from "./test/serveNotes";
 
 /**
@@ -148,6 +156,16 @@ describe("helpers", () => {
     expect(versionOfFile("README.md")).toBeNull();
   });
 
+  it("reads a pre-release as the release it leads to and refuses what is no version", () => {
+    expect(releaseOf("0.9.0-rc.1")).toBe("0.9.0");
+    expect(releaseOf("0.9.0+build.7")).toBe("0.9.0");
+    expect(releaseOf("0.8.5")).toBe("0.8.5");
+    expect(compareVersions("0.9.0-rc.1", "0.9.0")).toBe(0);
+    expect(compareVersions("0.9.0-rc.1", "0.8.5")).toBeGreaterThan(0);
+    expect(() => releaseOf("next")).toThrow(/"next" is not a version/);
+    expect(() => releaseOf("1.2")).toThrow(/not a version/);
+  });
+
   it("orders versions by number, not by text", () => {
     expect(compareVersions("0.10.0", "0.9.0")).toBeGreaterThan(0);
     expect(compareVersions("0.8.5", "0.8.5")).toBe(0);
@@ -201,6 +219,29 @@ describe("the build", () => {
     expect(built.releases.map((notes) => notes.version)).toEqual(["1.2.0", "1.0.0"]);
   });
 
+  it("builds a release candidate with the notes of the release it leads to", () => {
+    const docs = docsWith({
+      "v1.1.0.md": "# Kalzit 1.1.0\n\n## Fixed\n\n- One.\n",
+      "v1.2.0.md": "# Kalzit 1.2.0\n\n## Improved\n\n- Two.\n",
+    });
+    const built = buildReleaseNotes(docs, "1.2.0-rc.1");
+    expect(built.current).toBe("1.2.0");
+    expect(built.releases.map((notes) => notes.version)).toEqual(["1.2.0", "1.1.0"]);
+    expect(() => buildReleaseNotes(docs, "1.3.0-rc.1")).toThrow(/v1\.3\.0\.md is missing/);
+  });
+
+  it("writes a cache file whole, and not again when it is the same", () => {
+    const dir = mkdtempSync(join(tmpdir(), "kalzit-notes-cache-"));
+    const file = join(dir, "notes.json");
+    writeIfChanged(file, "{}");
+    const first = statSync(file).mtimeMs;
+    writeIfChanged(file, "{}");
+    expect(statSync(file).mtimeMs).toBe(first);
+    writeIfChanged(file, '{"a":1}');
+    expect(readFileSync(file, "utf8")).toBe('{"a":1}');
+    expect(readdirSync(dir)).toEqual(["notes.json"]);
+  });
+
   it("reads every file of docs/releases", () => {
     const built = buildReleaseNotes(DOCS, SERVER_VERSION ?? "");
     for (const notes of built.releases) {
@@ -214,12 +255,13 @@ describe("the bundle", () => {
     // A release bumps server/Cargo.toml and adds docs/releases/v<version>.md in one pull request;
     // without the notes the build and this test fail.
     expect(SERVER_VERSION).toBeDefined();
-    expect(CURRENT).toBe(SERVER_VERSION);
-    expect(RELEASES[0]?.version).toBe(SERVER_VERSION);
+    const release = releaseOf(SERVER_VERSION ?? "");
+    expect(CURRENT).toBe(release);
+    expect(RELEASES[0]?.version).toBe(release);
     const notes = JSON.parse(
       readFileSync(notesFile(RELEASES[0]?.url ?? ""), "utf8"),
     ) as ReleaseNotes;
-    expect(notes.version).toBe(SERVER_VERSION);
+    expect(notes.version).toBe(release);
     expect(notes.sections.length).toBeGreaterThan(0);
     expect(JSON.stringify(notes)).not.toContain("Checklist for Windows");
   });

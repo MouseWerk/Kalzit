@@ -42,9 +42,25 @@ export function versionOfFile(name: string): string | null {
   return /^v(\d+\.\d+\.\d+)\.md$/.exec(name)?.[1] ?? null;
 }
 
-/** Orders versions: negative when `a` is older than `b`. */
+/**
+ * The release a version belongs to: a pre-release or build suffix (`0.9.0-rc.1`, `0.9.0+abc`)
+ * is cut off, so a release candidate shows the notes of the release it leads to. Fails on
+ * anything that is not `major.minor.patch` with such a suffix.
+ */
+export function releaseOf(version: string): string {
+  const release = /^(\d+\.\d+\.\d+)(?:[-+][0-9A-Za-z.+-]*)?$/.exec(version.trim())?.[1];
+  if (release === undefined) {
+    throw new Error(`release notes: "${version}" is not a version (major.minor.patch)`);
+  }
+  return release;
+}
+
+/** Orders versions by their release: negative when `a` is older than `b`. */
 export function compareVersions(a: string, b: string): number {
-  const parts = (version: string) => version.split(".").map((part) => Number(part));
+  const parts = (version: string) =>
+    releaseOf(version)
+      .split(".")
+      .map((part) => Number(part));
   const left = parts(a);
   const right = parts(b);
   for (let i = 0; i < Math.max(left.length, right.length); i++) {
