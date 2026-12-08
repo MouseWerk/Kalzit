@@ -218,6 +218,7 @@ pub fn language_of(kind: &str) -> &'static str {
         "arangodb" => "ArangoDB AQL",
         "gremlin" => "a Gremlin traversal (Apache TinkerPop, steps only, no lambdas)",
         "couchbase" => "Couchbase SQL++ (N1QL)",
+        "jira" => "Jira JQL (an issue search; the result kind is set apart from the text)",
         "mongodb" => "a MongoDB aggregation pipeline",
         "elasticsearch" => "an Elasticsearch Lucene query string",
         _ => "the query form of this data source (JSON)",
@@ -227,8 +228,8 @@ pub fn language_of(kind: &str) -> &'static str {
 /// The query as the prompt shows it: the text of a text query, else its JSON.
 pub fn query_text(query: &Value) -> String {
     for key in [
-        "sql", "expr", "flux", "influxql", "logql", "cypher", "gsql", "lucene", "aql", "gremlin", "sqlpp", "target",
-        "command",
+        "sql", "expr", "flux", "influxql", "logql", "cypher", "gsql", "lucene", "aql", "gremlin", "sqlpp", "jql",
+        "target", "command",
     ] {
         if let Some(Value::String(text)) = query.get(key) {
             return text.clone();
@@ -341,6 +342,7 @@ pub fn draft_query(kind: &str, text: &str) -> Option<Value> {
         "arangodb" => json!({ "aql": text }),
         "gremlin" => json!({ "gremlin": text }),
         "couchbase" => json!({ "sqlpp": text }),
+        "jira" => json!({ "result": "issues", "jql": text }),
         "elasticsearch" => json!({ "lucene": text }),
         "mongodb" => {
             let parsed: Value = serde_json::from_str(text).ok()?;

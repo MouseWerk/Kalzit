@@ -117,6 +117,8 @@ describe("catalogs", () => {
       "JSON",
       "Format",
       "Text",
+      // The text history type of a Zabbix item, as Zabbix names it in German too.
+      "4 · Text",
       "Neutral",
       // A style rule target, used as is in German (docs/PLAN.md section 15, Graph081 board).
       "Icon",
@@ -138,6 +140,12 @@ describe("catalogs", () => {
       "Layout",
       "Links",
       "TLS",
+      // Jira's product and query terms, as Jira itself shows them in German.
+      "Jira Cloud",
+      "Jira",
+      "Data Center / Server",
+      "Sprints",
+      "JQL",
       "{label} (optional)",
       "Host",
       "Alerting",

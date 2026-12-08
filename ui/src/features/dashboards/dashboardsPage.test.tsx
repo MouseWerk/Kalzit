@@ -2,6 +2,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { installFakeServer, TEST_USER } from "../../test/fakeServer";
 import { renderApp } from "../../test/renderApp";
+import { optionLabels, pickOption, waitForOption } from "../../test/select";
 import { emptyModel } from "./model";
 import { addDashboard, addFolder, latest } from "./test/fakeDashboards";
 
@@ -152,14 +153,10 @@ describe("the dashboards page", () => {
     expect(listedTitles()).toEqual(["Server load", "Revenue by region", "Orders live", "Overview"]);
     expect(server.calls.some((c) => c.path.includes("sort=updated"))).toBe(true);
 
-    await user.click(screen.getByRole("button", { name: "Sort: Last changed" }));
-    const menu = await screen.findByRole("menu", { name: "Sort: Last changed" });
-    expect(
-      within(menu)
-        .getAllByRole("menuitemradio")
-        .map((item) => item.textContent),
-    ).toEqual(["Last changed", "Name", "Last opened"]);
-    await user.click(within(menu).getByRole("menuitemradio", { name: "Name" }));
+    const sort = screen.getByRole("combobox", { name: "Sort" });
+    expect(sort.textContent).toContain("Last changed");
+    expect(optionLabels(sort)).toEqual(["Last changed", "Name", "Last opened"]);
+    await pickOption(user, sort, "Name");
     await waitFor(() => expect(location().search).toEqual({ sort: "title" }));
     await waitFor(() =>
       expect(listedTitles()).toEqual([
@@ -174,8 +171,7 @@ describe("the dashboards page", () => {
       { dashboardId: "d-top", at: 2 },
       { dashboardId: "d-orders", at: 1 },
     );
-    await user.click(screen.getByRole("button", { name: "Sort: Name" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Last opened" }));
+    await pickOption(user, screen.getByRole("combobox", { name: "Sort" }), "Last opened");
     await waitFor(() =>
       expect(listedTitles()).toEqual([
         "Overview",
@@ -190,17 +186,13 @@ describe("the dashboards page", () => {
     setup();
     const { user, location } = renderApp("/dashboards");
     await screen.findByRole("link", { name: "Orders live" });
-    await user.click(screen.getByRole("button", { name: "Tags" }));
-    const menu = await screen.findByRole("menu", { name: "Tags" });
-    expect(
-      within(menu)
-        .getAllByRole("menuitemradio")
-        .map((item) => item.textContent),
-    ).toEqual(["All tags", "kpi", "live", "month"]);
-    await user.click(within(menu).getByRole("menuitemradio", { name: "kpi" }));
+    const tag = screen.getByRole("combobox", { name: "Tag" });
+    await waitForOption(tag, "month");
+    expect(optionLabels(tag)).toEqual(["All tags", "kpi", "live", "month"]);
+    await pickOption(user, tag, "kpi");
     await waitFor(() => expect(location().search).toEqual({ tag: "kpi" }));
     await waitFor(() => expect(listedTitles()).toEqual(["Server load", "Revenue by region"]));
-    expect(screen.getByRole("button", { name: "Tag “kpi”" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Tag" }).textContent).toContain("kpi");
 
     // A search that, with the tag, finds nothing says so and clears both.
     await user.type(screen.getByRole("searchbox", { name: "Search dashboards" }), "orders");
@@ -256,36 +248,20 @@ describe("the dashboards page", () => {
     );
   });
 
-  it("shows up to four recently opened dashboards above All dashboards only", async () => {
+  it("lists what was opened last under its own entry, not twice on All dashboards", async () => {
     const server = setup();
     server.areas.shell.views.push(
-      { dashboardId: "d-top", at: 5 },
-      { dashboardId: "d-load", at: 4 },
-      { dashboardId: "d-orders", at: 3 },
-      { dashboardId: "d-revenue", at: 2 },
+      { dashboardId: "d-top", at: 2 },
+      { dashboardId: "d-orders", at: 1 },
     );
-    addDashboard(server.areas.dashboards, "d-extra", emptyModel("Extra"));
-    server.areas.shell.views.push({ dashboardId: "d-extra", at: 1 });
-    const { user } = renderApp("/dashboards");
-    const recent = await screen.findByRole("region", { name: "Recently opened" });
-    await waitFor(() =>
-      expect(
-        within(recent)
-          .getAllByRole("link")
-          .map((link) => link.getAttribute("href")),
-      ).toEqual([
-        "/dashboards/d-top",
-        "/dashboards/d-load",
-        "/dashboards/d-orders",
-        "/dashboards/d-revenue",
-      ]),
-    );
-    // A folder shows its own dashboards alone.
-    const tree = screen.getByRole("navigation", { name: "Folders" });
-    await user.click(within(tree).getByRole("treeitem", { name: /^Operations/ }));
-    await waitFor(() =>
-      expect(screen.queryByRole("region", { name: "Recently opened" })).toBeNull(),
-    );
+    const { user, location } = renderApp("/dashboards");
+    await screen.findByRole("link", { name: "Orders live" });
+    expect(screen.queryByRole("region", { name: "Recently opened" })).toBeNull();
+
+    const views = screen.getByRole("navigation", { name: "Show dashboards" });
+    await user.click(within(views).getByRole("link", { name: "Recently opened" }));
+    await waitFor(() => expect(location().search).toEqual({ view: "recent" }));
+    expect(screen.getByRole("combobox", { name: "Sort" }).textContent).toContain("Last opened");
   });
 
   it("explains an empty favorites view", async () => {

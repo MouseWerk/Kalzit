@@ -185,6 +185,7 @@ export const KIND_GROUPS = [
   "graphs",
   "apis",
   "files",
+  "issues",
   "other",
 ] as const;
 export type KindGroup = (typeof KIND_GROUPS)[number];
@@ -205,6 +206,8 @@ export function kindGroup(kind: string): KindGroup {
       return "apis";
     case "file":
       return "files";
+    case "issues":
+      return "issues";
     default:
       return "other";
   }

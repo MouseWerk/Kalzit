@@ -40,7 +40,8 @@ translates those, and the English `message` is only the fallback. See [Reasons](
 `Page<Kind>` (all kinds in one page, `nextCursor` is `null`), in this order: `postgres`, `mysql`,
 `sqlite`, `mssql`, `clickhouse`, `bigquery`, `snowflake`, `databricks`, `prometheus`, `influxdb`,
 `loki`, `tempo`, `jaeger`, `elasticsearch`, `file`, `http_json`, `mongodb`, `neo4j`, `memgraph`,
-`tigergraph`, `graphite`, `redis`, `oracle`, `clickhouse_native`, `arangodb`, `gremlin`, `couchbase`.
+`tigergraph`, `graphite`, `redis`, `oracle`, `clickhouse_native`, `arangodb`, `gremlin`, `couchbase`,
+`zabbix`.
 
 ```json
 {
@@ -125,6 +126,8 @@ translates those, and the English `message` is only the fallback. See [Reasons](
   - `couchbase`: "Use a user with only the query_select and data_reader roles. Kalzit sends only
     SELECT statements as read-only requests and refuses a user that may do more, unless you allow
     it below (needed where the edition has no such roles)."
+  - `zabbix`: "Create an API token for a Zabbix user whose role may only read. Kalzit calls only
+    apiinfo.version, item.get and history.get."
 - Every kind ends with the common fields `queryTimeoutSecs` (1 to 3600) and `maxRows` (at least 1):
   limits for this source; the server-wide limits are the maximum. Then `cacheEnabled` (bool) and
   `cacheTtlSecs` (1 to 86,400, default 60): the [query cache](#query-cache) of this source. The
@@ -132,7 +135,7 @@ translates those, and the English `message` is only the fallback. See [Reasons](
   `mysql`, `sqlite`, `mssql`, `oracle`, `bigquery`, `snowflake`, `databricks` (each run costs money
   there), `elasticsearch`, `neo4j`, `memgraph`, `tigergraph`, `arangodb`, `gremlin` and `couchbase`;
   off for
-  `prometheus`, `mongodb`, `file`, `http_json` and plugin kinds, whose values are often live.
+  `prometheus`, `mongodb`, `file`, `http_json`, `zabbix` and plugin kinds, whose values are often live.
 
 Fields per kind (common fields omitted):
 
@@ -163,6 +166,7 @@ Fields per kind (common fields omitted):
 | `arangodb` | `url`* (`http(s)://host[:port][/path]`, usually port 8529), `database` (default `_system`), `user`, `password` S, `caCert`, `allowWriteCapableUser` (bool, default false, a target field), `maxNodes`, `maxEdges` |
 | `gremlin` | `url`* (`ws(s)://host[:port][/path]`, usually `ws://host:8182/gremlin`), `traversalSource` (default `g`; letters, digits, `_`), `user`, `password` S (SASL PLAIN), `caCert`, `maxNodes`, `maxEdges` |
 | `couchbase` | `url`* (the query service, `http(s)://host[:port]`, usually port 8093 or 18093), `user`, `password` S, `caCert`, `allowWriteCapableUser` (bool, default false, a target field), `bucket` (lists only this bucket's collections in the schema) |
+| `zabbix` | `url`* (the frontend, `http(s)://host[:port][/path]`, or its `api_jsonrpc.php`), `apiToken` S (sent as `Authorization: Bearer`, Zabbix 6.4 and later), `caCert` |
 
 `sslMode: auto` (PostgreSQL and MySQL) requires TLS when the address the source connects to is
 public and prefers it when the address is private, loopback or otherwise local (RFC 1918,
@@ -2066,6 +2070,96 @@ ones are refused. Each result row is a document (values that are not objects as 
 the source's `bucket` when it is set) with its indexes, and fields from a sample of the first 50
 collections that can be read.
 
+### Jira: `{"result": "issues", "jql": "..."}`
+
+Jira Cloud (REST v3) and Data Center or Server (REST v2), both with Agile 1.0 for boards and
+sprints. The settings are `deployment` (`cloud` or `datacenter`), `url` (the site, `https`;
+`http` only for `localhost`), on Cloud `email` with the secret `apiToken` and `scopedToken` for
+an API token with scopes (then requests go to `https://api.atlassian.com/ex/jira/{cloudId}`, the
+cloud ID read from the site's `/_edge/tenant_info`), on Data Center the secret
+`personalAccessToken` and `caCert`; `maxIssues` (default 1,000, at most 10,000) and
+`hideWorklogPeople`. There is no setting that skips certificate checks. Fields with `showWhen`
+in the kind list are shown only while that field (`deployment`) has that value.
+
+The query has one result kind (`result`) and so one shape: `frame`, except `links` (`graph`):
+
+- `issues`: one row per issue of the JQL (`jql`), the key first (label `link`: the address
+  issues open at), then the fields of `fields` by id (default `summary`, `status`, `priority`,
+  `assignee`, `created`), named as Jira names them, with the id as the label `field`. Times are
+  `time`, dates `date`, numbers `number`, list fields `json` lists, everything else text (a
+  person's display name, an option's value, rich text as plain text). At most `limit` issues
+  (default the source's `maxIssues`, at most 10,000), read in pages of 100.
+- `timeseries`: `time` and one number per series of `series` (`created`, `resolved`, `open`;
+  default the first two) per `interval` (`hour`, `day`, `week`) in the Jira account's time
+  zone. Kalzit reads only `created` and `resolutiondate` of the issues created or resolved in
+  the range and counts on the server; more than 10,000 matches stop the query
+  (`jira.series_too_many`). `open` goes on from the issues open at the range's start.
+- `sprints`: one row per sprint of `board` in `sprintState` (`all`, `active`, `closed`,
+  `future`), newest first, at most 100, with the number of issues and of done issues (of the
+  JQL's issues when it is set).
+- `worklogs`: one row per worklog entry started in the range of the JQL's issues (issue, person,
+  started, duration in seconds, comment), at most 5,000; with `hideWorklogPeople` the seconds per
+  issue and day without names.
+- `links` (`graph`): the JQL's issues (at most `limit`, default and largest 500) as nodes with
+  their issue type as label and `key`, the fields of `fields` by their Jira names and `outside`
+  (`false`) as properties; issue links as directed edges from the outward end, typed by the
+  link's outward name (`blocks`) with `kind` `link`, `name`, `outward` and `inward`; with
+  `hierarchy` (default on) parents and subtasks as edges `parent of` (`kind` `hierarchy`).
+  `linkEdges` (default on) leaves links out when off. Linked issues the JQL does not match come
+  with what Jira carries in the link (key, summary, status, priority, type) and `outside` `true`,
+  without a further request; `neighbours: false` leaves them out. At most 2,000 nodes.
+- `versions` and `events`: rows in the form annotation queries read (`time`, `timeEnd`, `text`,
+  `tags`), then `name` or `key` and `link` (the address in Jira). `versions` lists the versions
+  of `project` (a key) dated within the range, `versions` `released` (default) or `all`; `events`
+  the JQL's issues. `mapping` says how a row becomes an annotation and is filled from the
+  template where it names nothing: `time` (versions `releaseDate` or `startDate`, default
+  `releaseDate`; events a date or time field, default `created`), `end` (default none for
+  versions, `resolutiondate` for events; an empty string makes a point), `openUntilNow` (events,
+  default on: an open span runs until now), `text` (a template with `{field}`, default
+  `{name}: {description}` and `{key} {summary}`; `{project}` for versions) and `tags` (words or
+  `{field}`, a list field gives one tag per value; default `release`, `{project}` and
+  `{labels}`, `{priority}`). At most `limit` rows (default 200). A date without a time is a
+  `date` column: a point at midnight in the dashboard's time zone.
+
+`$__timeFilter(field)` puts in `(field >= "from" AND field < "to")`, `$__from` and `$__to` the
+range's ends, as JQL dates (`yyyy-MM-dd HH:mm`) in the account's time zone. `$name` and
+`${name}` put in a variable as a quoted, escaped JQL string, a list as strings separated by
+commas (for `in (...)`); inside a string a variable takes one value, escaped. Nothing is put in
+raw. Kalzit calls only a fixed list of reading endpoints (search and approximate count, fields,
+projects, versions, boards, sprints, worklogs, the account and the server's details); the
+search is a `POST` that reads. When Jira answers `429`, Kalzit waits `Retry-After` within the
+query's time and tries again. The schema is `jira`: the fields (`id`, `name`, `type`, `items`,
+`custom`), the boards (`id`, `name`, `type`) and the projects (`key`, `name`, at most 500).
+
+### Zabbix: `{"key": "...", "host": "..."}` or `{"itemid": "..."}`
+
+The history of items through Zabbix's JSON-RPC API (`POST <url>/api_jsonrpc.php`). Kalzit calls
+only the reading methods `apiinfo.version` (the connection test, sent without the token, followed
+by one `item.get` with it), `item.get` and `history.get`; any other method is refused in the
+server before a request is sent (`zabbix.method_refused`), and the query form has no method field.
+A redirect is never followed (`zabbix.redirect_refused`).
+
+The query names its items by `key` (the item key exactly as in Zabbix, with an optional `host`,
+the technical host name; without it every host with that key) or by `itemid`; one of the two.
+`history` (0 float, 1 character, 2 log, 3 unsigned, 4 text) overrides the item's own type;
+binary items (type 5) are skipped with a notice. `latest: true` reads only the newest value of
+each item, whatever the time range (`history.get` sorted by `clock`, newest first, limit 1);
+otherwise `history.get` reads the time range in Unix seconds, at most the row limit. At most 100
+items are read (`zabbix.items_capped`).
+
+The frame has a `time` field (`clock` plus `ns`, in milliseconds) and one field per item, named by
+the item, with `host`, `key`, `itemid` and the item's `unit` as `labels`. Numeric items are
+`number` fields (unsigned values beyond 2^53 make the field `int64` text); the other types are
+`string` fields. The row limit counts points: rows times items. The executed query lists the
+`item.get` and `history.get` requests (without the token).
+
+Variables: `$name` and `${name}` in `key`, `host` and `itemid`. A field that is one variable alone
+may take a list (several keys or item IDs); inside other text a variable takes one value
+(`zabbix.variable_list`), and `host` takes one name (`zabbix.host_list`). A `$` that starts no name
+(`$1` in a key) stays as written. The schema is `metrics`: the item keys the token may read, for
+completion. This is the light first step of the full Zabbix source (M11: problems, events, hosts
+and maps), which adds its read methods to the same client.
+
 ### The trace shape
 
 Trace kinds (Tempo, Jaeger) answer a trace in its own shape, `{"shape": "trace", "trace":
@@ -2894,6 +2988,9 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `secrets.unknown` | `name` | not a secret of this kind |
 | `secrets.too_long` | | the secret is too long |
 | `secrets.resend_on_target_change` | `field`, `secret` | a target changed; send `secret` again or remove it |
+| `jira.https_required` | | Jira: the address does not start with `https://` (`http` only for `localhost`) |
+| `jira.email_required` | | Jira Cloud: the email of the account is missing |
+| `jira.max_issues_range` | `max` | Jira: `maxIssues` outside 1 to `max` |
 
 ### Targets (`datasource_target_blocked`, or `datasource_error` where noted)
 
@@ -3001,6 +3098,16 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `graphite.variable_characters` | `name` | outside quotes, a variable value with other characters than letters, digits and `_ - : . # @` |
 | `graphite.unclosed_quote` | | an unclosed quote in the target |
 | `graphite.variable_quote` | `name` | inside quotes, a variable value with a quote or backslash |
+| `zabbix.no_item` | | neither an item key nor an item ID |
+| `zabbix.item_ambiguous` | | both an item key and an item ID |
+| `zabbix.itemid_invalid` | `value` | an item ID that is not a number |
+| `zabbix.history_invalid` | `value` | a history type other than 0 to 4 |
+| `zabbix.host_list` | | the host is a list |
+| `zabbix.variable_list` | `name` | a variable holding a list inside other text |
+| `zabbix.variable_missing` | `name` | a variable without a value |
+| `zabbix.variable_type` | `name` | a variable that is not text, a number or a list of them |
+| `zabbix.method_refused` | `method` | a Zabbix API method that is not one of the reading methods Kalzit calls |
+| `zabbix.redirect_refused` | `path` | Zabbix answered with a redirect, which Kalzit does not follow |
 | `redis.empty` | | the command is empty |
 | `redis.unclosed_quote` | | an unclosed quote in the command |
 | `redis.quote_inside_word` | | a quote inside a word or right after a closing quote |
@@ -3181,6 +3288,23 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `couchbase.macro_unknown` | `name` | a `$__name` that is no macro |
 | `couchbase.variable_missing` | `name` | `$name` names no variable with a value |
 | `couchbase.redirect_refused` | `path` | the query service answered with a redirect |
+| `jira.jql_too_long` | `max` | the JQL is longer than `max` characters |
+| `jira.macro_unknown` | `name` | a `$__name` that is no JQL macro |
+| `jira.macro_in_string` | | `$__timeFilter()` inside a JQL string |
+| `jira.macro_field` | | `$__timeFilter()` without one field name |
+| `jira.variable_missing` | `name` | `$name` names no variable with a value |
+| `jira.variable_type` | `name` | a variable whose value is not text, a number or a list of them |
+| `jira.variable_list` | `name` | a variable with a list inside a JQL string |
+| `jira.unclosed_string` | | the JQL has a string that is not closed |
+| `jira.limit_range` | `max` | `limit` outside 1 to `max` issues |
+| `jira.field_invalid` | `field` | a field in `fields` is no field id |
+| `jira.board_missing` | | sprints without `board` |
+| `jira.project_missing` | | versions without `project` |
+| `jira.mapping_field` | `field` | a mapping names something that is no field id, or a version time other than `releaseDate` or `startDate` |
+| `jira.mapping_time` | `field` | the time or end of an `events` mapping is no date or time field |
+| `jira.jql_invalid` | `detail` | Jira refused the JQL (`400`); `detail` is Jira's text |
+| `jira.series_too_many` | `max`, `total` | a time series matches more than `max` issues |
+| `jira.redirect_refused` | `path` | Jira answered with a redirect, which Kalzit does not follow |
 
 ### Graph patterns, schema and plans
 
@@ -3411,6 +3535,10 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `graphite.credentials_invalid` | | the credentials contain characters a header cannot carry |
 | `graphite.not_graphite` | | the server answered without a Graphite answer |
 | `graphite.error` | `status`, `detail` | Graphite answered an error (its page's text, cut short) |
+| `zabbix.credentials_invalid` | | the API token contains characters a header cannot carry |
+| `zabbix.not_zabbix` | | the server answered without a Zabbix API answer |
+| `zabbix.error` | `code`, `detail` | Zabbix answered a JSON-RPC error (a refused token is `source.auth_failed`) |
+| `zabbix.http_error` | `status`, `detail` | Zabbix answered an HTTP error |
 | `redis.tls` | `detail` | TLS failed (the certificate, the CA) |
 | `redis.login_timeout` | | the login did not finish in time |
 | `redis.error` | `detail` | Redis answered an error |
@@ -3503,6 +3631,16 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `settings.stored_invalid` | | the stored settings no longer fit the kind |
 | `server.shutting_down` | | the server is shutting down |
 | `internal` | | an unexpected failure; see the server log (the error carries `requestId`, which the log line names too) |
+| `jira.credentials_invalid` | | Jira: the credentials contain characters a header cannot carry |
+| `jira.credentials_missing` | `field` | Jira: the email and API token (Cloud) or the personal access token (Data Center) are missing |
+| `jira.cloud_id_unknown` | `field` | Jira Cloud: the site named no cloud ID, which an API token with scopes needs |
+| `jira.captcha` | | Jira asks the account to sign in in the browser first (`X-Seraph-LoginReason: AUTHENTICATION_DENIED`) |
+| `jira.not_visible` | `detail` | Jira does not show the project, board or issue to the source's account (`403` or `404`) |
+| `jira.rate_limited` | `seconds` (when known) | Jira kept answering `429`, or asked for a wait longer than the query may take |
+| `jira.http_error` | `status`, `detail` | Jira answered another error |
+| `jira.not_jira` | `field` | a server answered at the address, but not Jira |
+| `jira.no_software` | | no boards: sprints need Jira Software, or the account sees no board; also a warning of a passed test |
+| `jira.wrong_deployment` | `field`, `detected`, `version` | the test found the other deployment (Cloud or Data Center) |
 
 ### Health and notices
 
@@ -3530,6 +3668,9 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `bigquery.bytes_estimate` | `bytes` | notice: BigQuery's dry run estimated that the query reads `bytes` bytes |
 | `prometheus.infinite` | `count` | notice: values that were +Inf or -Inf, which have no JSON number, are shown empty |
 | `graphite.no_series` | | notice: no series matched the target |
+| `zabbix.no_items` | | notice: no item matched the query |
+| `zabbix.items_capped` | `items` | notice: more items matched; only the first `items` are read |
+| `zabbix.binary_skipped` | `items` | notice: items of the binary type are not read (their IDs) |
 | `redis.search_total` | `total` | notice: how many documents match an `FT.SEARCH` |
 | `redis.scan_more` | `cursor` | notice: a `SCAN` family command has more entries; run it again with this cursor |
 | `oracle.lob_skipped` | | notice: CLOB or BLOB values too large to come inline are shown empty |
@@ -3554,6 +3695,22 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `graph.columns_omitted` | `columns` | notice: these columns or printed values hold no graph elements and are not in the graph |
 | `graph.paths_cut` | `count` | notice: `count` paths are left out because the graph was cut (a plugin's result beyond the limits) |
 | `plugin.part_skipped` | `count` | notice: a plugin sent `count` result parts of a newer protocol version, which were skipped |
+| `jira.account_can_write` | | warning of a passed Jira test: the account may create issues; Kalzit never writes through the source |
+| `jira.version_untested` | `version` | warning of a passed Jira test: a Data Center release older than 10.3 |
+| `jira.waited` | `seconds` | notice: Jira slowed Kalzit down and it waited as asked |
+| `jira.requests` | `requests` | notice: how many requests the query sent to Jira |
+| `jira.issue_limit` | `limit`, `max`, `total` (when known) | notice: only the first `limit` of about `total` issues are read |
+| `jira.no_issues` | | notice: the JQL is valid but matches no issue |
+| `jira.field_unknown` | `field` | notice: Jira knows no field with this id |
+| `jira.counted` | `issues`, `interval`, `timeZone` | notice: how a time series was counted |
+| `jira.no_sprints` | | notice: the board has no sprint in these states |
+| `jira.link_issue_limit` | `limit`, `max`, `total` (when known) | notice: the graph holds only the first `limit` issues of the JQL |
+| `jira.no_links` | `issues` | notice: the issues match, none is linked to another |
+| `jira.outside_nodes` | `count` | notice: so many nodes lie outside the JQL (`outside` is `true`) |
+| `jira.mark_limit` | `limit`, `total` (when known) | notice: only the first `limit` annotations are shown |
+| `jira.sprint_limit` | `max` | notice: only the newest `max` sprints are listed |
+| `jira.people_hidden` | | notice: worklogs without names, per issue and day |
+| `jira.worklog_limit` | `max` | notice: only the first `max` worklog entries are read |
 
 ### Live updates (docs/api/live.md)
 

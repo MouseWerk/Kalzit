@@ -1037,3 +1037,49 @@ One row per flight of each route's schedule array.
 **Time range and variables:** `$name` takes the dashboard variable `name` as a named parameter;
 `$__timeFrom` and `$__timeTo` are the time range in Unix milliseconds (`STR_TO_MILLIS()` reads a
 date text).
+
+## Jira
+
+A Jira source is asked with JQL, Jira's own query language: conditions joined with `AND` and
+`OR`, and an optional `ORDER BY`. Above the JQL you choose the result: issues as a table, a time
+series, sprints or worklogs. See [Jira](jira.md) for the connection and the read-only rules.
+
+```
+project = SHOP AND resolution is EMPTY ORDER BY created DESC
+```
+
+The issues of the project `SHOP` that are not done, newest first.
+
+```
+project = SHOP AND issuetype = Bug AND $__timeFilter(created)
+```
+
+The bugs created in the time range; as **Time series** the same JQL counts created and resolved
+bugs per day.
+
+**Time range and variables:** `$__timeFilter(field)` keeps the issues whose date field lies in the
+time range; `$__from` and `$__to` are its ends. `$name` takes the dashboard variable `name` as
+quoted JQL text, a list as several values for `in (…)`.
+
+## Zabbix
+
+A Zabbix source reads the history of items, the values Zabbix collects on its hosts. Instead of a
+query language you fill in a form: the item's **key** (exactly as Zabbix shows it, with an
+optional **host**) or its **item ID**. Each item becomes one series. See [Zabbix](zabbix.md) for
+the connection and the read-only rules.
+
+```json
+{ "key": "agent.ping", "latest": true }
+```
+
+The newest value of `agent.ping` on every host that has it, whatever the time range.
+
+```json
+{ "key": "system.cpu.load[all,avg1]", "host": "web-01" }
+```
+
+The processor load of the host `web-01` over the time range.
+
+**Time range and variables:** the history is read over the time range picked at the top; **Only
+the latest value** ignores it. `$name` in the key, host or item ID takes the dashboard variable
+`name`; a key or item ID that is one variable alone may hold several values.

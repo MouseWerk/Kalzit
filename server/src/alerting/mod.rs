@@ -14,6 +14,7 @@ pub mod group_message;
 pub mod groups;
 pub mod history;
 pub mod instances;
+pub mod jira;
 pub mod limits;
 pub mod message;
 pub mod outbox;

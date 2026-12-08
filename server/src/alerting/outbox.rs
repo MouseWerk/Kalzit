@@ -199,10 +199,10 @@ async fn enqueue(
     // when the message is sent.
     sqlx::query(
         "INSERT INTO alert_deliveries (id, org_id, rule_id, contact_point_id, event, message, attempts, \
-         next_attempt_at, created_at, done_at, result, group_id, policy_id, stage, datasource_id) \
+         next_attempt_at, created_at, done_at, result, group_id, policy_id, stage, datasource_id, subject) \
          VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $7, $8, $9, $10, $11, $12, \
          COALESCE((SELECT datasource_id FROM alert_rules WHERE id = $3), \
-         (SELECT datasource_id FROM alert_groups WHERE id = $10)))",
+         (SELECT datasource_id FROM alert_groups WHERE id = $10)), $13)",
     )
     .bind(delivery_id)
     .bind(org_id)
@@ -216,6 +216,7 @@ async fn enqueue(
     .bind(group.map(|g| g.0))
     .bind(group.map(|g| g.1))
     .bind(group.map(|g| g.2))
+    .bind(super::jira::fingerprint(payload))
     .execute(&mut *conn)
     .await?;
     if full {
@@ -510,12 +511,14 @@ pub struct Outgoing {
     pub delivery_id: Option<String>,
     pub org_id: String,
     pub contact_point_id: String,
-    /// `mail`, `webhook`, `slack` or `teams`.
+    /// `mail`, `webhook`, `slack`, `teams` or `jira`.
     pub kind: String,
     pub settings: Settings,
     pub message: Payload,
     /// Mail recipients an earlier attempt reached already.
     pub sent_to: Vec<String>,
+    /// The attempt this is, from 1.
+    pub attempt: i64,
 }
 
 /// How one attempt ended.
@@ -526,8 +529,10 @@ pub struct Attempt {
     pub result: String,
     /// Mail recipients reached so far, this attempt included.
     pub sent_to: Vec<String>,
-    /// The receiver's `Retry-After` of a `429` (Slack, Teams), in seconds.
+    /// The receiver's `Retry-After` of a `429` (Slack, Teams, Jira), in seconds.
     pub retry_after_secs: Option<u64>,
+    /// Jira: the issue the attempt opened or commented on.
+    pub jira: Option<super::jira::Outcome>,
 }
 
 /// Sends a message: the real channels ([`Channels`]), or a fake in tests.
@@ -545,7 +550,7 @@ impl Transport for Channels {
 }
 
 fn failed(result: &str, sent_to: &[String]) -> Attempt {
-    Attempt { ok: false, result: result.to_string(), sent_to: sent_to.to_vec(), retry_after_secs: None }
+    Attempt { ok: false, result: result.to_string(), sent_to: sent_to.to_vec(), retry_after_secs: None, jira: None }
 }
 
 /// Sends `out` through its channel once, within `limit`; an attempt that takes longer ends as
@@ -598,7 +603,7 @@ async fn send_now(state: &AppState, out: &Outgoing) -> Attempt {
             let secrets: Vec<&str> = secrets.iter().map(|s| s.as_str()).collect();
             let (ok, result) =
                 super::webhook::send(state, url, body, &secrets, out.message.delivery_id(), out.message.event()).await;
-            Attempt { ok, result, sent_to: Vec::new(), retry_after_secs: None }
+            Attempt { ok, result, sent_to: Vec::new(), retry_after_secs: None, jira: None }
         }
         "slack" | "teams" => {
             let url = match contact_points::chat_url(&state.db, &state.secrets, &out.contact_point_id).await {
@@ -617,8 +622,10 @@ async fn send_now(state: &AppState, out: &Outgoing) -> Attempt {
                 result: posted.result,
                 sent_to: Vec::new(),
                 retry_after_secs: posted.retry_after_secs,
+                jira: None,
             }
         }
+        "jira" => super::jira::deliver(state, out).await,
         _ => failed("failed", &[]),
     }
 }
@@ -672,7 +679,7 @@ async fn send_mail(state: &AppState, out: &Outgoing) -> Attempt {
     }
     let all: BTreeSet<&String> = out.settings.recipients.iter().collect();
     let ok = all.iter().all(|r| sent_to.contains(r));
-    Attempt { ok, result: if ok { "ok".into() } else { result }, sent_to, retry_after_secs: None }
+    Attempt { ok, result: if ok { "ok".into() } else { result }, sent_to, retry_after_secs: None, jira: None }
 }
 
 /// Writes one attempt of `message` to the history (one entry per instance; a test send has one
@@ -711,11 +718,12 @@ pub async fn record_attempt(
         // (it may mix sources), so the organization-wide rights decide.
         sqlx::query(
             "INSERT INTO alert_history (id, org_id, rule_id, rule_name, fingerprint, labels, kind, contact_point_id, \
-             event, attempt, result, at, group_id, policy_id, stage, datasource_id) \
+             event, attempt, result, at, group_id, policy_id, stage, datasource_id, issue_key, issue_url, note) \
              VALUES ($1, $2, $3, $4, $5, $6, 'delivery', $7, $8, $9, $10, $11, $12, $13, $14, \
              COALESCE((SELECT datasource_id FROM alert_deliveries WHERE id = $15), \
              (SELECT r.datasource_id FROM alert_rules r WHERE r.id = $3 \
-              AND NOT EXISTS (SELECT 1 FROM alert_deliveries d WHERE d.id = $15 AND d.rule_id = ''))))",
+              AND NOT EXISTS (SELECT 1 FROM alert_deliveries d WHERE d.id = $15 AND d.rule_id = ''))), \
+             $16, $17, $18)",
         )
         .bind(uuid::Uuid::now_v7().to_string())
         .bind(org_id)
@@ -732,8 +740,17 @@ pub async fn record_attempt(
         .bind(group.map(|g| g.policy.id.as_str()))
         .bind(group.map(|g| g.stage.as_str()))
         .bind(message.delivery_id())
+        .bind(outcome.jira.as_ref().map(|j| j.issue_key.as_str()))
+        .bind(outcome.jira.as_ref().map(|j| j.issue_url.as_str()))
+        .bind(outcome.jira.as_ref().and_then(|j| j.note.as_deref()))
         .execute(&mut *conn)
         .await?;
+    }
+    // The issue a Jira delivery opened or found by its label is kept for the group or rule.
+    if let Some(jira) = &outcome.jira
+        && let Some(fingerprint) = &jira.remember
+    {
+        super::jira::remember(conn, contact_point_id, fingerprint, jira, now).await?;
     }
     // A message a limit held back says nothing about the receiver.
     if held_back(&outcome.result) {
@@ -1097,17 +1114,21 @@ async fn claim_fair(state: &AppState, run: &mut Run) -> ApiResult<Vec<Work>> {
 /// `limit` per hour (and not owing a resolve) is given up as [`RATE_LIMITED`] right in the claim,
 /// so it is never sent later, even when storing its history fails.
 async fn claim_one(state: &AppState, contact_point_id: &str, now: i64, limit: u64) -> ApiResult<Option<Work>> {
-    loop {
-        let due: Option<(String,)> = sqlx::query_as(
-            "SELECT id FROM alert_deliveries WHERE contact_point_id = $1 AND done_at IS NULL AND attempts < $2 \
-             AND next_attempt_at <= $3 AND (lease_until IS NULL OR lease_until < $3) ORDER BY next_attempt_at, id \
-             LIMIT 1",
-        )
+    // A Jira contact point keeps one issue per group or rule: its deliveries of one subject go one
+    // at a time and oldest first, so no two attempts create an issue and a resolve never runs
+    // before the firing it resolves (an older one waiting for its retry holds the newer back).
+    let one_by_one = sqlx::query_scalar::<_, String>("SELECT kind FROM alert_contact_points WHERE id = $1")
         .bind(contact_point_id)
-        .bind(MAX_ATTEMPTS)
-        .bind(now)
         .fetch_optional(&state.db)
-        .await?;
+        .await?
+        .is_some_and(|kind| kind == "jira");
+    loop {
+        let due: Option<(String,)> = sqlx::query_as(if one_by_one { DUE_IN_ORDER } else { DUE })
+            .bind(contact_point_id)
+            .bind(MAX_ATTEMPTS)
+            .bind(now)
+            .fetch_optional(&state.db)
+            .await?;
         let Some((id,)) = due else { return Ok(None) };
         // The attempt counts from here: a sender that dies in it has used it up.
         let claimed = sqlx::query(
@@ -1155,11 +1176,40 @@ async fn claim_one(state: &AppState, contact_point_id: &str, now: i64, limit: u6
                 .await?;
         }
         let sent_to: Vec<String> = sent_to.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        let out =
-            Outgoing { delivery_id: Some(id.clone()), org_id, contact_point_id, kind, settings, message, sent_to };
+        let out = Outgoing {
+            delivery_id: Some(id.clone()),
+            org_id,
+            contact_point_id,
+            kind,
+            settings,
+            message,
+            sent_to,
+            attempt,
+        };
         return Ok(Some(Work { id, attempt, out, rate_limited }));
     }
 }
+
+macro_rules! due_sql {
+    ($extra:literal) => {
+        concat!(
+            "SELECT d.id FROM alert_deliveries d WHERE d.contact_point_id = $1 AND d.done_at IS NULL AND ",
+            "d.attempts < $2 AND d.next_attempt_at <= $3 AND (d.lease_until IS NULL OR d.lease_until < $3)",
+            $extra,
+            " ORDER BY d.next_attempt_at, d.id LIMIT 1"
+        )
+    };
+}
+/// The next due delivery of a contact point.
+const DUE: &str = due_sql!("");
+/// The same, holding back a delivery while an older one of its subject is not done (or one of it
+/// is on its way): see `claim_one`.
+const DUE_IN_ORDER: &str = due_sql!(
+    " AND (d.subject IS NULL OR NOT EXISTS (SELECT 1 FROM alert_deliveries o WHERE o.contact_point_id = \
+     d.contact_point_id AND o.subject = d.subject AND o.done_at IS NULL AND o.id <> d.id AND (o.created_at < \
+     d.created_at OR (o.created_at = d.created_at AND o.id < d.id) OR (o.lease_until IS NOT NULL AND \
+     o.lease_until >= $3))))"
+);
 
 /// The pause before the attempt after `attempt`: the usual one, moved later by a `Retry-After`
 /// of at most [`MAX_RETRY_AFTER_SECS`].

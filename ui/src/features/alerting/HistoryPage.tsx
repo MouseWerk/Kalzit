@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { Select } from "../../components/Select";
-import { type MessageKey, useI18n } from "../../i18n/i18n";
+import { hasMessage, type MessageKey, useI18n } from "../../i18n/i18n";
 import { dateTimeFormat } from "../../lib/regionalFormat";
 import { zoneOption } from "../../lib/timeSettings";
 import {
@@ -244,6 +244,18 @@ export function HistoryPage() {
                   </td>
                   <td>
                     {detailText(t, entry, pointName)}
+                    {entry.issueKey == null ? null : (
+                      <span className="alert-sub">
+                        {entry.issueUrl == null ? (
+                          entry.issueKey
+                        ) : (
+                          <a href={entry.issueUrl} target="_blank" rel="noreferrer noopener">
+                            {t("alerting.jira.issueLink", { key: entry.issueKey })}
+                          </a>
+                        )}
+                        {entry.note == null ? null : ` · ${noteText(t, entry.note)}`}
+                      </span>
+                    )}
                     {entry.kind === "delivery" && entry.policyId != null ? (
                       <span className="alert-sub">
                         {t("alerting.history.viaPolicy", {
@@ -272,6 +284,12 @@ export function HistoryPage() {
       ) : null}
     </AlertingLayout>
   );
+}
+
+/** What a delivery noted besides its result (`jira.transition_failed`). */
+function noteText(t: ReturnType<typeof useI18n>["t"], note: string): string {
+  const key = `alerting.note.${note}`;
+  return hasMessage(key) ? t(key) : "";
 }
 
 /** The last column: why it changed (an error, a gone series, a silence) or how a send went. */

@@ -15,6 +15,12 @@ import { CutText } from "../../components/CutText";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon, type IconName } from "../../components/Icon";
+import {
+  LabelledSelect,
+  ListSearch,
+  ListToolbar,
+  ListToolbarEnd,
+} from "../../components/ListToolbar";
 import { Page, PageActions } from "../../components/Page";
 import { STACK_ROLES } from "../../components/stackTable";
 import { TextField } from "../../components/TextField";
@@ -26,7 +32,7 @@ import { showToast } from "../../lib/toasts";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { useChooseTeam, useTeamContext } from "../../org/teamContext";
 import { useCurrentOrg, useOrgPermissions } from "../../org/useOrg";
-import { HOME_KEY, recentsQuery, setStarred } from "../../shell/homeApi";
+import { HOME_KEY, setStarred } from "../../shell/homeApi";
 import { relativeTime } from "../../shell/startData";
 import { AccessButton } from "./accessIntegration";
 import {
@@ -64,9 +70,6 @@ const appRoute = getRouteApi("/_app");
 
 /** Pause in typing after which the dashboard search runs. */
 const SEARCH_DELAY_MS = 250;
-
-/** At most this many recently opened dashboards above the list. */
-const RECENT_LINKS = 4;
 
 /** At most this many tags in the tag filter, the most used ones (and the chosen one). */
 const TAG_CHOICES = 30;
@@ -189,49 +192,24 @@ function DashboardBrowser({ orgId }: { orgId: string }) {
       : name === "opened"
         ? t("dashboards.sort.opened")
         : t("dashboards.sort.updated");
-  const sortText = t("dashboards.sort.button", { order: sortLabel(sort) });
-  const sortEntries: ToolbarMenuEntry[] = (["updated", "title", "opened"] as const).map((name) => ({
-    kind: "radio",
-    key: name,
-    label: sortLabel(name),
-    checked: sort === name,
-    onSelect: () =>
-      void navigate({
-        search: (prev) => ({ ...prev, sort: name === defaultSort(view) ? undefined : name }),
-        replace: true,
-      }),
-  }));
+  const chooseSort = (name: DashboardSort) =>
+    void navigate({
+      search: (prev) => ({ ...prev, sort: name === defaultSort(view) ? undefined : name }),
+      replace: true,
+    });
   const tags = (counts.data?.tags ?? []).slice(0, TAG_CHOICES).map((entry) => entry.tag);
   const chosenTag = search.tag;
   if (chosenTag !== undefined && !tags.some((tag) => sameTag(tag, chosenTag))) {
     tags.unshift(chosenTag);
   }
-  const tagText =
-    search.tag === undefined
-      ? t("dashboards.tags.button")
-      : t("dashboards.tags.active", { tag: search.tag });
-  const tagEntries: ToolbarMenuEntry[] = [
-    {
-      kind: "radio",
-      key: "all",
-      label: t("dashboards.tags.all"),
-      checked: search.tag === undefined,
-      onSelect: () =>
-        void navigate({ search: (prev) => ({ ...prev, tag: undefined }), replace: true }),
-    },
-    ...(tags.length === 0
-      ? [{ kind: "heading" as const, key: "none", label: t("dashboards.tags.none") }]
-      : [{ kind: "separator" as const, key: "sep" }]),
-    ...tags.map(
-      (tag): ToolbarMenuEntry => ({
-        kind: "radio",
-        key: `tag-${tag}`,
-        label: tag,
-        checked: search.tag !== undefined && sameTag(tag, search.tag),
-        onSelect: () => void navigate({ search: (prev) => ({ ...prev, tag }), replace: true }),
-      }),
-    ),
-  ];
+  // The option that stands for the chosen tag, in the case the list shows it.
+  const tagValue =
+    chosenTag === undefined ? "" : (tags.find((tag) => sameTag(tag, chosenTag)) ?? chosenTag);
+  const chooseTag = (tag: string) =>
+    void navigate({
+      search: (prev) => ({ ...prev, tag: tag === "" ? undefined : tag }),
+      replace: true,
+    });
   const importEntries: ToolbarMenuEntry[] = [
     {
       key: "grafana",
@@ -247,12 +225,6 @@ function DashboardBrowser({ orgId }: { orgId: string }) {
       onSelect: () => setCreating("import"),
     },
   ];
-  // "All dashboards" alone shows what the caller opened last above the list.
-  const showRecents =
-    view === undefined &&
-    folderId === undefined &&
-    search.q === undefined &&
-    search.tag === undefined;
   const where =
     view !== undefined ? viewLabel(view) : (folder?.name ?? t("dashboards.folders.all"));
   const sideEntry = (
@@ -417,8 +389,9 @@ function DashboardBrowser({ orgId }: { orgId: string }) {
                 </span>
               ) : null}
             </h2>
+            {/* In the header, so its empty live region adds no second gap above the toolbar. */}
+            <FormAlert>{restore.isError ? errorMessage(t, restore.error) : null}</FormAlert>
           </div>
-          <FormAlert>{restore.isError ? errorMessage(t, restore.error) : null}</FormAlert>
           {folder === undefined ? null : (
             <FolderActions
               orgId={orgId}
@@ -433,57 +406,59 @@ function DashboardBrowser({ orgId }: { orgId: string }) {
               }}
             />
           )}
-          <div className="dashboards-toolbar">
-            <div className="field dashboards-toolbar__search">
-              <label className="visually-hidden" htmlFor={searchId}>
-                {t("dashboards.search")}
-              </label>
-              <input
-                id={searchId}
-                type="search"
-                className="input"
-                placeholder={t("dashboards.searchPlaceholder")}
-                value={query}
-                onChange={(event) => setQuery(event.currentTarget.value)}
-              />
-            </div>
-            <ToolbarMenu
-              appearance="button"
-              label={tagText}
-              text={tagText}
-              icon="filter"
-              entries={tagEntries}
+          <ListToolbar className="dashboards-toolbar">
+            <ListSearch
+              id={searchId}
+              label={t("dashboards.search")}
+              placeholder={t("dashboards.searchPlaceholder")}
+              value={query}
+              onChange={setQuery}
             />
-            <ToolbarMenu
-              appearance="button"
-              label={sortText}
-              text={sortText}
-              icon="arrowDown"
-              entries={sortEntries}
-            />
-            {/* biome-ignore lint/a11y/useSemanticElements: two toggle buttons, not a form fieldset */}
-            <div
-              className="dashboards-display"
-              role="group"
-              aria-label={t("dashboards.display.label")}
+            <LabelledSelect
+              label={t("dashboards.tags.label")}
+              value={tagValue}
+              onChange={chooseTag}
             >
-              {(["list", "tiles"] as const).map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  className="dashboards-display__option"
-                  aria-pressed={display === name}
-                  onClick={() => chooseDisplay(name)}
-                >
-                  <Icon name={name === "list" ? "rows" : "dashboards"} />
-                  {name === "list" ? t("dashboards.display.list") : t("dashboards.display.tiles")}
-                </button>
+              <option value="">{t("dashboards.tags.all")}</option>
+              {tags.map((tag) => (
+                <option key={tag} value={tag}>
+                  {tag}
+                </option>
               ))}
-            </div>
-          </div>
-          {showRecents ? (
-            <RecentRow orgId={orgId} team={teams.scope} enabled={teams.settled} />
-          ) : null}
+            </LabelledSelect>
+            <LabelledSelect
+              label={t("dashboards.sort.label")}
+              value={sort}
+              onChange={(value) => chooseSort(value as DashboardSort)}
+            >
+              {(["updated", "title", "opened"] as const).map((name) => (
+                <option key={name} value={name}>
+                  {sortLabel(name)}
+                </option>
+              ))}
+            </LabelledSelect>
+            <ListToolbarEnd>
+              {/* biome-ignore lint/a11y/useSemanticElements: two toggle buttons, not a form fieldset */}
+              <div
+                className="dashboards-display"
+                role="group"
+                aria-label={t("dashboards.display.label")}
+              >
+                {(["list", "tiles"] as const).map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className="dashboards-display__option"
+                    aria-pressed={display === name}
+                    onClick={() => chooseDisplay(name)}
+                  >
+                    <Icon name={name === "list" ? "rows" : "dashboards"} />
+                    {name === "list" ? t("dashboards.display.list") : t("dashboards.display.tiles")}
+                  </button>
+                ))}
+              </div>
+            </ListToolbarEnd>
+          </ListToolbar>
           <DashboardList
             orgId={orgId}
             meId={userId}
@@ -545,60 +520,6 @@ function folderPath(folders: readonly Folder[], id: string | null): string {
   return folderTrail(folders, id)
     .map((step) => step.name)
     .join(" / ");
-}
-
-/** The dashboards the caller opened last, as a row of compact links above "All dashboards". */
-function RecentRow({
-  orgId,
-  team,
-  enabled,
-}: {
-  orgId: string;
-  team: string | undefined;
-  enabled: boolean;
-}) {
-  const { t, language } = useI18n();
-  const headingId = useId();
-  const recents = useQuery({ ...recentsQuery(orgId, team), enabled });
-  const items = (recents.data?.items ?? []).slice(0, RECENT_LINKS);
-  if (items.length === 0) {
-    return null;
-  }
-  const relative = new Intl.RelativeTimeFormat(language, { numeric: "auto", style: "short" });
-  const now = Date.now();
-  return (
-    <section className="dashboards-recent" aria-labelledby={headingId}>
-      <h3 className="dashboards-recent__title" id={headingId}>
-        {t("dashboards.views.recent")}
-      </h3>
-      <ul className="dashboards-recent__list">
-        {items.map((entry) => (
-          <li key={entry.id}>
-            <Link
-              to="/dashboards/$dashboardId"
-              params={{ dashboardId: entry.id }}
-              search={{}}
-              className="dashboards-recent__link"
-            >
-              <span className="dashboard-row__mini" aria-hidden="true">
-                <Icon name="dashboards" />
-              </span>
-              <span className="dashboards-recent__text">
-                <CutText
-                  className="dashboards-recent__name truncate"
-                  text={entry.title === "" ? t("dashboards.untitled") : entry.title}
-                />
-                <CutText
-                  className="dashboards-recent__detail truncate"
-                  text={relativeTime(relative, entry.at, now, t("dashboards.justNow"))}
-                />
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
 }
 
 function DashboardList({

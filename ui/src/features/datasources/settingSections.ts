@@ -20,6 +20,7 @@ const SECTION_OF: Readonly<Record<string, Section>> = {
   serviceName: "connection",
   path: "connection",
   url: "connection",
+  deployment: "connection",
   restppUrl: "connection",
   graph: "connection",
   version: "connection",
@@ -45,6 +46,10 @@ const SECTION_OF: Readonly<Record<string, Section>> = {
   token: "auth",
   apiKeyHeader: "auth",
   apiKey: "auth",
+  email: "auth",
+  apiToken: "auth",
+  scopedToken: "auth",
+  personalAccessToken: "auth",
   secret: "auth",
   allowWriteCapableUser: "auth",
   authType: "auth",
@@ -63,10 +68,22 @@ const SECTION_OF: Readonly<Record<string, Section>> = {
   maxResponseBytes: "limits",
   maxNodes: "limits",
   maxEdges: "limits",
+  maxIssues: "limits",
   maximumBytesBilled: "limits",
   cacheEnabled: "cache",
   cacheTtlSecs: "cache",
 };
+
+/** Whether a field is shown with the form's values (`showWhen`). */
+export function settingShown(
+  spec: SettingSpec,
+  values: Readonly<Record<string, string | boolean>>,
+): boolean {
+  if (spec.showWhen === undefined) {
+    return true;
+  }
+  return String(values[spec.showWhen.field] ?? "") === spec.showWhen.value;
+}
 
 export function sectionOf(name: string): Section {
   return Object.hasOwn(SECTION_OF, name) ? (SECTION_OF[name] as Section) : "behavior";
@@ -176,13 +193,20 @@ export const KIND_PICKER_GROUPS = [
   "metricsSearch",
   "docsGraphs",
   "filesApis",
+  "issuesOps",
   "other",
   "plugins",
 ] as const;
 export type KindPickerGroup = (typeof KIND_PICKER_GROUPS)[number];
 
 export function pickerGroup(kind: string): KindPickerGroup {
+  // Issues and operations (board Jira, D2): Jira, and Zabbix's light source.
+  if (kind === "zabbix") {
+    return "issuesOps";
+  }
   switch (kindFamily(kind)) {
+    case "issues":
+      return "issuesOps";
     case "sql":
     case "sqlFile":
       return "tables";

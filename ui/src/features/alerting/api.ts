@@ -175,8 +175,87 @@ export interface AlertingStatus {
   policyLimits?: Partial<PolicyLimits>;
 }
 
-export type ContactKind = "mail" | "webhook" | "slack" | "teams";
-export const CONTACT_KINDS: readonly ContactKind[] = ["mail", "webhook", "slack", "teams"];
+export type ContactKind = "mail" | "webhook" | "slack" | "teams" | "jira";
+export const CONTACT_KINDS: readonly ContactKind[] = ["mail", "webhook", "slack", "teams", "jira"];
+
+export type JiraOnResolve = "comment" | "transition" | "nothing";
+export type JiraFieldKind = "text" | "textarea" | "number" | "option" | "labels" | "components";
+
+/** A label value and the Jira priority it picks; the first match in the list wins. */
+export interface JiraPriorityMap {
+  value: string;
+  id: string;
+  name: string;
+}
+
+/** A fixed value for a field the project requires (D20). */
+export interface JiraFixedField {
+  id: string;
+  name: string;
+  kind: JiraFieldKind;
+  value: string;
+}
+
+/** What a Jira contact point stores besides its token (docs/api/alerting.md). */
+export interface JiraContactSettings {
+  deployment: "cloud" | "datacenter";
+  url: string;
+  email?: string;
+  caCert?: string;
+  project: string;
+  issueType: string;
+  issueTypeName?: string;
+  summary: string;
+  intro?: string;
+  labels?: string[];
+  priorityLabel?: string;
+  priorities?: JiraPriorityMap[];
+  onResolve?: JiraOnResolve;
+  resolveStatus?: { id: string; name: string };
+  fields?: JiraFixedField[];
+}
+
+export interface JiraChoice {
+  id: string;
+  name: string;
+}
+
+export interface JiraRequiredField {
+  id: string;
+  name: string;
+  /** The kind of fixed value it takes; `null` when Kalzit cannot fill it. */
+  kind: JiraFieldKind | null;
+  options: string[];
+  filled: boolean;
+}
+
+export interface JiraProblem {
+  reason: string;
+  message: string;
+  params: Record<string, string>;
+}
+
+export interface JiraCheck {
+  ok: boolean;
+  problems: JiraProblem[];
+  requiredFields: JiraRequiredField[];
+  durationMs: number | null;
+}
+
+export interface JiraLookup {
+  projects: JiraChoice[];
+  issueTypes: JiraChoice[];
+  priorities: JiraChoice[];
+  statuses: JiraChoice[];
+  requiredFields: JiraRequiredField[];
+}
+
+/** What the check and the lists send: the settings, a typed token or the stored one's owner. */
+export interface JiraProbe {
+  jira: JiraContactSettings;
+  token?: string;
+  contactPointId?: string;
+}
 
 export interface ContactPoint {
   id: string;
@@ -192,6 +271,8 @@ export interface ContactPoint {
   urlEnd?: string;
   insecure?: boolean;
   previousSecretUntil?: number | null;
+  /** Jira: its settings, with `alerts:contacts` only. */
+  jira?: JiraContactSettings;
   lastDelivery: { at: number; ok: boolean; error?: string | null } | null;
   rules: number;
   /** Policies and escalation steps that use it (0.7.2). */
@@ -206,6 +287,9 @@ export interface ContactPointInput {
   language: "de" | "en";
   recipients?: string[];
   url?: string;
+  jira?: JiraContactSettings;
+  /** Jira: the token, write-only; left out it keeps the stored one. */
+  token?: string;
   version?: number;
 }
 
@@ -274,6 +358,11 @@ export interface HistoryEntry {
   event: string | null;
   attempt: number | null;
   result: string | null;
+  /** A Jira delivery: the issue and its address; never for hidden data (D22). */
+  issueKey?: string | null;
+  issueUrl?: string | null;
+  /** What a delivery noted besides its result (`jira.transition_failed`). */
+  note?: string | null;
   at: number;
 }
 
@@ -549,7 +638,66 @@ function parseContactPoint(value: unknown): ContactPoint | null {
   if (value.previousSecretUntil !== undefined) {
     point.previousSecretUntil = num(value.previousSecretUntil);
   }
+  if (isRecord(value.jira)) point.jira = value.jira as unknown as JiraContactSettings;
   return point;
+}
+
+function parseChoices(value: unknown): JiraChoice[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(isRecord)
+    .map((c) => ({ id: str(c.id), name: str(c.name) }))
+    .filter((c) => c.id !== "");
+}
+
+function parseRequiredFields(value: unknown): JiraRequiredField[] {
+  if (!Array.isArray(value)) return [];
+  const kinds: readonly string[] = ["text", "textarea", "number", "option", "labels", "components"];
+  return value.filter(isRecord).map((f) => ({
+    id: str(f.id),
+    name: str(f.name),
+    kind: typeof f.kind === "string" && kinds.includes(f.kind) ? (f.kind as JiraFieldKind) : null,
+    options: Array.isArray(f.options)
+      ? f.options.filter((o): o is string => typeof o === "string")
+      : [],
+    filled: f.filled === true,
+  }));
+}
+
+function paramsOf(value: unknown): Record<string, string> {
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, String(v)]));
+}
+
+/** "Check" (D19): reads Jira, writes nothing; at most 5 a minute per organization. */
+export async function checkJira(orgId: string, probe: JiraProbe): Promise<JiraCheck> {
+  const body = await send("POST", path(orgId, "contact-points", "jira", "check"), probe);
+  const value = isRecord(body) ? body : {};
+  return {
+    ok: value.ok === true,
+    problems: Array.isArray(value.problems)
+      ? value.problems.filter(isRecord).map((p) => ({
+          reason: str(p.reason),
+          message: str(p.message),
+          params: paramsOf(p.params),
+        }))
+      : [],
+    requiredFields: parseRequiredFields(value.requiredFields),
+    durationMs: num(value.durationMs),
+  };
+}
+
+/** The lists of the Jira form, read from Jira with the typed or stored access. */
+export async function lookupJira(orgId: string, probe: JiraProbe): Promise<JiraLookup> {
+  const body = await send("POST", path(orgId, "contact-points", "jira", "lookup"), probe);
+  const value = isRecord(body) ? body : {};
+  return {
+    projects: parseChoices(value.projects),
+    issueTypes: parseChoices(value.issueTypes),
+    priorities: parseChoices(value.priorities),
+    statuses: parseChoices(value.statuses),
+    requiredFields: parseRequiredFields(value.requiredFields),
+  };
 }
 
 function parseMatcher(value: unknown): Matcher | null {
@@ -618,6 +766,9 @@ function parseHistory(value: unknown): HistoryEntry | null {
     event: typeof value.event === "string" ? value.event : null,
     attempt: num(value.attempt),
     result: typeof value.result === "string" ? value.result : null,
+    issueKey: typeof value.issueKey === "string" ? value.issueKey : null,
+    issueUrl: typeof value.issueUrl === "string" ? value.issueUrl : null,
+    note: typeof value.note === "string" ? value.note : null,
     at: num(value.at) ?? 0,
   };
 }
@@ -837,8 +988,11 @@ export interface TestResult {
   /** `ok`, the receiver's HTTP status (`503`), or why there was none (`timeout`, `blocked`, ...). */
   result: string;
   durationMs: number | null;
-  /** The receiver's `Retry-After` of a 429 (Slack and Teams). */
+  /** The receiver's `Retry-After` of a 429 (Slack, Teams and Jira). */
   retryAfterSecs: number | null;
+  /** Jira: the test issue's key and address. */
+  issueKey: string | null;
+  issueUrl: string | null;
 }
 
 /** Sends the sample message ("Testsenden"); at most 5 a minute per contact point. */
@@ -850,6 +1004,8 @@ export async function testContactPoint(orgId: string, id: string): Promise<TestR
     result: typeof value.result === "string" ? value.result : value.ok === true ? "ok" : "failed",
     durationMs: num(value.durationMs),
     retryAfterSecs: num(value.retryAfterSecs),
+    issueKey: typeof value.issueKey === "string" ? value.issueKey : null,
+    issueUrl: typeof value.issueUrl === "string" ? value.issueUrl : null,
   };
 }
 

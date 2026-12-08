@@ -112,6 +112,8 @@ die Graphdatenbanken, aus für Prometheus, MongoDB, Dateien, HTTP-APIs und Plugi
 | [ArangoDB](arangodb.md) 3.11+ (AQL) | URL, Datenbank (`_system`), Benutzername, Passwort, CA-Zertifikat, Benutzer mit Schreibrechten erlauben, Knoten- und Kantenlimits | graph (Kanten, Pfade), documents |
 | [Gremlin](gremlin.md) (Apache TinkerPop Gremlin Server 3.7+) | WebSocket-URL, Traversal-Quelle (`g`), Benutzername, Passwort, CA-Zertifikat, Knoten- und Kantenlimits | graph (Knoten, Kanten, Pfade), documents |
 | [Couchbase](couchbase.md) 7.x (SQL++) | URL des Query-Dienstes, Benutzername, Passwort, CA-Zertifikat, Benutzer mit Schreibrechten erlauben, Bucket (für das Schema) | documents |
+| [Jira](jira.md) Cloud, Data Center 10.3+ (JQL) | Bereitstellung, Adresse, E-Mail und API-Token (Cloud) oder persönliches Zugriffstoken (Data Center), CA-Zertifikat (Data Center), Vorgänge je Abfrage, Personen in Arbeitsprotokollen ausblenden | frame, graph |
+| [Zabbix](zabbix.md) 6.4+ (Item-Verlauf) | Zabbix-URL, API-Token, CA-Zertifikat | frame |
 
 Jede Art endet mit dem Zeitlimit für Abfragen und dem Zeilenlimit. Dezimalkomma und Trennzeichen
 einer Datei lassen sich setzen oder auf automatisch lassen; eine `.csv`-, `.tsv`- oder `.txt`-Datei

@@ -241,7 +241,10 @@ for (const variant of [
 test.describe("a phone's width", () => {
   test.use({ viewport: { width: 390, height: 844 }, locale: "de-DE" });
 
-  test("a deep trail shows the parent and the page on one line", async ({ page, world }) => {
+  test("a deep trail is the bar's title: the page, its parent small above it", async ({
+    page,
+    world,
+  }) => {
     await signInOwner(page, "de");
     await openMainPage(page, mainPage("plugin page"), world, "de");
     const trail = page.getByRole("navigation", { name: t("shell.breadcrumbs", {}, "de") });
@@ -249,15 +252,28 @@ test.describe("a phone's width", () => {
     const items = await trail.locator(".breadcrumbs__item").evaluateAll((all) =>
       all.map((item) => {
         const box = item.getBoundingClientRect();
-        return { shown: box.width > 0, top: Math.round(box.top) };
+        return {
+          shown: box.width > 0,
+          top: Math.round(box.top),
+          bottom: Math.round(box.bottom),
+          size: Number.parseFloat(getComputedStyle(item).fontSize),
+        };
       }),
     );
-    // Settings / Plugins / the plugin: the first level goes, the other two share one line.
+    // Settings / Plugins / the plugin: the first level goes; the parent stands small above the
+    // page's name (board MobileNav, decision 8), each on one line of its own.
     expect(items.length).toBeGreaterThan(2);
     const shown = items.filter((item) => item.shown);
     expect(shown).toHaveLength(2);
-    expect(new Set(shown.map((item) => item.top)).size).toBe(1);
+    const [parent, current] = shown;
+    expect(parent?.bottom).toBeLessThanOrEqual(current?.top ?? 0);
+    expect(parent?.size).toBeLessThan(current?.size ?? 0);
     await expect(trail.getByRole("link", { name: t("settings.title", {}, "de") })).toBeHidden();
+    // The parent is a link back (the only link shown); the bar stays 48 px high with both lines.
+    await expect(trail.getByRole("link")).toHaveCount(1);
+    await expect(trail.getByRole("link")).toBeVisible();
+    const bar = await page.locator(".top-bar").boundingBox();
+    expect(Math.round(bar?.height ?? 0)).toBeLessThanOrEqual(49);
   });
 });
 

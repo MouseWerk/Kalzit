@@ -263,7 +263,9 @@ async fn kinds_describe_their_settings_forms() {
             "clickhouse_native",
             "arangodb",
             "gremlin",
-            "couchbase"
+            "couchbase",
+            "jira",
+            "zabbix"
         ]
     );
     for trace_kind in ["tempo", "jaeger"] {

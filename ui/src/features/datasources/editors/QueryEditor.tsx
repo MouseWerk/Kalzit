@@ -28,11 +28,13 @@ import { GraphModes } from "./GraphModes";
 import { GsqlQueryEditor } from "./GsqlQueryEditor";
 import { cypherSchemaCompletions } from "./graphCompletion";
 import { HttpJsonQueryEditor } from "./HttpJsonQueryEditor";
+import { JiraQueryEditor } from "./JiraQueryEditor";
 import { JsonField } from "./JsonField";
 import { MacroHelp } from "./MacroHelp";
 import { MongoQueryEditor, type PreviewRun } from "./MongoQueryEditor";
 import { SearchQueryEditor } from "./SearchQueryEditor";
 import { InfluxQueryEditor, LokiQueryEditor } from "./TimeSeriesQueryEditors";
+import { ZabbixQueryEditor } from "./ZabbixQueryEditor";
 import "./editors.css";
 import "../../dashboards/ui/shared.css";
 import { Checkbox } from "../../../components/Checkbox";
@@ -107,6 +109,10 @@ export function QueryEditor(props: QueryEditorProps) {
       return <GraphiteQueryEditor {...props} />;
     case "redis":
       return <RedisQueryEditor {...props} />;
+    case "jira":
+      return <JiraQueryEditor {...props} />;
+    case "zabbix":
+      return <ZabbixQueryEditor {...props} />;
     case "trace":
       return <LazyPiece source={TRACE_EDITOR} props={props} />;
     case "plugin":

@@ -1063,3 +1063,51 @@ Eine Zeile je Flug aus dem Flugplan-Array jeder Route.
 **Zeitraum und Variablen:** `$name` nimmt die Dashboard-Variable `name` als benannten Parameter;
 `$__timeFrom` und `$__timeTo` sind der Zeitraum in Unix-Millisekunden (`STR_TO_MILLIS()` liest
 einen Datumstext).
+
+## Jira
+
+Eine Jira-Quelle fragst du mit JQL, der Abfragesprache von Jira: Bedingungen mit `AND` und `OR`
+verbunden und ein `ORDER BY`, wenn du willst. Über der JQL wählst du das Ergebnis: Vorgänge als
+Tabelle, eine Zeitreihe, Sprints oder Arbeitsprotokolle. Zum Verbinden und zu den Regeln fürs
+Lesen siehe [Jira](jira.md).
+
+```
+project = SHOP AND resolution is EMPTY ORDER BY created DESC
+```
+
+Die nicht erledigten Vorgänge des Projekts `SHOP`, neueste zuerst.
+
+```
+project = SHOP AND issuetype = Bug AND $__timeFilter(created)
+```
+
+Die im Zeitraum erstellten Fehler; als **Zeitreihe** zählt dieselbe JQL erstellte und erledigte
+Fehler je Tag.
+
+**Zeitraum und Variablen:** `$__timeFilter(feld)` behält die Vorgänge, deren Datumsfeld im
+Zeitraum liegt; `$__from` und `$__to` sind seine Grenzen. `$name` nimmt die Dashboard-Variable
+`name` als JQL-Text in Anführungszeichen, eine Liste als mehrere Werte für `in (…)`.
+
+## Zabbix
+
+Eine Zabbix-Quelle liest den Verlauf von Items, den Werten, die Zabbix auf seinen Hosts sammelt.
+Statt einer Abfragesprache füllst du ein Formular aus: den **Key** des Items (genau wie Zabbix ihn
+zeigt, wahlweise mit einem **Host**) oder seine **Item-ID**. Jedes Item wird eine Reihe. Verbindung
+und Nur-Lesen-Regeln stehen unter [Zabbix](zabbix.md).
+
+```json
+{ "key": "agent.ping", "latest": true }
+```
+
+Der neueste Wert von `agent.ping` auf jedem Host, der ihn hat, unabhängig vom Zeitraum.
+
+```json
+{ "key": "system.cpu.load[all,avg1]", "host": "web-01" }
+```
+
+Die Prozessorlast des Hosts `web-01` im Zeitraum.
+
+**Zeitraum und Variablen:** Der Verlauf wird über den oben gewählten Zeitraum gelesen; **Nur der
+neueste Wert** übergeht ihn. `$name` im Key, im Host oder in der Item-ID übernimmt die
+Dashboard-Variable `name`; ein Key oder eine Item-ID, die nur aus einer Variablen besteht, darf
+mehrere Werte enthalten.

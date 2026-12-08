@@ -185,6 +185,7 @@ again at an interval.
 | ArangoDB 3.11+ (AQL) | graph (edges, paths), documents | Supported |
 | Gremlin (Apache TinkerPop Gremlin Server 3.7+) | graph, documents | Supported |
 | Couchbase 7.x (SQL++) | documents | Supported |
+| Zabbix 6.4+ (item history, read-only API) | frame | Supported |
 | Tempo (TraceQL), Jaeger | trace, frame (trace lists, services, tags) | Supported |
 
 Adding a data source shows each kind as a card with its logo; secrets are stored encrypted and

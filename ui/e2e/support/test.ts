@@ -114,10 +114,12 @@ function recordStyleWrites(): void {
   report();
   // A style attribute the policy refused keeps its text but applies no declaration. Writes
   // through the CSSOM (element.style, as React does) are allowed and always apply.
+  // CodeMirror writes that way too, so the editor needs no exemption: a refused attribute inside
+  // it is markup the browser's own editing inserted (editorInput.ts), dropped like any other.
   const checkAttribute = (element: Element) => {
     const text = element.getAttribute("style")?.trim() ?? "";
     const applied = (element as HTMLElement).style?.length ?? 0;
-    if (text !== "" && applied === 0 && element.closest('[class*="cm-"]') === null) {
+    if (text !== "" && applied === 0) {
       log.refusedAttributes.push(`<${element.tagName.toLowerCase()} style="${text.slice(0, 60)}">`);
     }
   };
@@ -673,7 +675,10 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 
 export { expect };
 
-/** Signs in through the sign-in page and waits for the app's navigation. */
+/**
+ * Signs in through the sign-in page and waits for the app: its account button, which shows in the
+ * sidebar and, on a narrow screen, in the top bar (the navigation is in the closed drawer there).
+ */
 export async function signIn(
   page: Page,
   email: string,
@@ -684,7 +689,7 @@ export async function signIn(
   await page.getByLabel(t("access.login.email", {}, language)).fill(email);
   await page.getByLabel(t("access.login.password", {}, language), { exact: true }).fill(password);
   await page.getByRole("button", { name: t("access.login.submit", {}, language) }).click();
-  await expect(page.getByRole("navigation", { name: t("nav.label", {}, language) })).toBeVisible();
+  await expect(page.getByRole("button", { name: t("userMenu.label", {}, language) })).toBeVisible();
 }
 
 /** Signs in as the owner, or as the owner's German twin for German runs. */

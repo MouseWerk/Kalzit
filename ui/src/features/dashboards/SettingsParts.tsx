@@ -3,6 +3,10 @@ import { useId, useState } from "react";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
 import { datasourcesQuery } from "../datasources/api";
+import {
+  JIRA_ANNOTATION_QUERY,
+  JiraAnnotationEditor,
+} from "../datasources/editors/JiraAnnotationEditor";
 import { QueryEditor } from "../datasources/editors/QueryEditor";
 import { emptyQuery } from "../datasources/queryKinds";
 import { isAllowedUrl } from "./links";
@@ -184,7 +188,11 @@ export function AnnotationQueriesEditor({
                   const next = datasources.data?.find((d) => d.id === choice);
                   update(index, {
                     datasourceId: choice,
-                    query: emptyQuery(next?.kind ?? ""),
+                    // Jira starts from its template for annotations (board Jira, frame 11).
+                    query:
+                      next?.kind === "jira"
+                        ? { ...JIRA_ANNOTATION_QUERY }
+                        : emptyQuery(next?.kind ?? ""),
                   });
                 }}
               >
@@ -196,7 +204,14 @@ export function AnnotationQueriesEditor({
                 ))}
               </Select>
             </div>
-            {source === undefined ? null : (
+            {source === undefined ? null : source.kind === "jira" ? (
+              <JiraAnnotationEditor
+                orgId={orgId}
+                datasource={source}
+                query={query.query}
+                onChange={(next) => update(index, { query: next })}
+              />
+            ) : (
               <QueryEditor
                 orgId={orgId}
                 datasource={source}

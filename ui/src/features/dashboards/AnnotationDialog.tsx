@@ -5,6 +5,7 @@ import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
 import { showErrorToast, showToast } from "../../lib/toasts";
 import { wallOf } from "../../lib/zonedTime";
+import { annotationEnd, annotationWhen } from "../../panels/annotations";
 import type { DashboardMark } from "./annotations";
 import {
   ANNOTATIONS_KEY,
@@ -19,7 +20,6 @@ import { Dialog } from "./ui/Dialog";
 import { errorMessage } from "./ui/errors";
 import "./dashboardTools.css";
 import { Checkbox } from "../../components/Checkbox";
-import { formatDateTime } from "../../lib/regionalFormat";
 
 type Props = {
   orgId: string;
@@ -169,8 +169,8 @@ export function AnnotationDialog(props: Props) {
         <dl className="ann-details">
           <dt>{t("annotations.time")}</dt>
           <dd>
-            {formatDateTime(dateLocale, mark.time)}
-            {mark.timeEnd === null ? "" : ` – ${formatDateTime(dateLocale, mark.timeEnd)}`}
+            {annotationWhen(mark, dateLocale, t("annotations.allDay"))}
+            {mark.timeEnd === null ? "" : ` – ${annotationEnd(mark, dateLocale)}`}
           </dd>
           <dt>{t("annotations.text")}</dt>
           <dd className="ann-details__text">{mark.text}</dd>
@@ -184,6 +184,11 @@ export function AnnotationDialog(props: Props) {
         {existing === undefined ? (
           <p className="field__hint">{t("annotations.fromQuery")}</p>
         ) : null}
+        {mark.link === undefined ? null : (
+          <a href={mark.link} target="_blank" rel="noopener noreferrer">
+            {t("annotations.openLink", { host: new URL(mark.link).host })}
+          </a>
+        )}
       </Dialog>
     );
   }

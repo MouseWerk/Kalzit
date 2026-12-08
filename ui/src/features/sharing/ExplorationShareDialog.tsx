@@ -6,6 +6,7 @@ import { Checkbox } from "../../components/Checkbox";
 import { Input } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { Notice } from "../../components/Notice";
+import { SegmentedControl } from "../../components/SegmentedControl";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { withBase } from "../../lib/basePath";
 import { showToast } from "../../lib/toasts";
@@ -485,31 +486,15 @@ function SnapshotTab({
             publicBlocked ? t(BLOCK_TEXT[limits.block ?? "off"]) : t("sharing.exploration.whoText")
           }
         >
-          <fieldset className="admin-segmented share-segmented">
-            <legend className="visually-hidden">{t("sharing.snapshot.who")}</legend>
-            <label className="admin-segmented__option">
-              <input
-                type="radio"
-                className="visually-hidden"
-                name={`${ids}-who`}
-                checked={!isPublic}
-                disabled={!mayShare}
-                onChange={() => setIsPublic(false)}
-              />
-              {t("sharing.scope.org")}
-            </label>
-            <label className="admin-segmented__option" aria-disabled={publicBlocked || undefined}>
-              <input
-                type="radio"
-                className="visually-hidden"
-                name={`${ids}-who`}
-                checked={isPublic}
-                disabled={publicBlocked}
-                onChange={() => setIsPublic(true)}
-              />
-              {t("sharing.scope.public")}
-            </label>
-          </fieldset>
+          <SegmentedControl
+            label={t("sharing.snapshot.who")}
+            value={isPublic ? "public" : "org"}
+            options={[
+              { value: "org", label: t("sharing.scope.org"), disabled: !mayShare },
+              { value: "public", label: t("sharing.scope.public"), disabled: publicBlocked },
+            ]}
+            onChange={(value) => setIsPublic(value === "public")}
+          />
         </Row>
         <ExpiryRow
           days={days}

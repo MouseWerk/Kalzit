@@ -37,6 +37,12 @@ in the text color in the high-contrast theme.
 | `arangodb.svg`       | ArangoDB                              | `#DDDF72`   | https://www.arangodb.com/resources/logos                                           | https://www.arangodb.com/resources/logos                                                |
 | `couchbase.svg`      | Couchbase                             | `#EA2328`   | https://www.couchbase.com                                                          | none named by Simple Icons                                                              |
 
+`jira.svg` (Jira, brand color `#0052CC`) is copied unchanged from Simple Icons **16.39.0**
+(the same CC0 collection); Simple Icons names https://atlassian.design/resources/logo-library as
+its source and https://atlassian.design/foundations/logos/ as the owner's guidelines. Atlassian
+and Jira are trademarks of Atlassian; Kalzit shows the mark only next to the name of the Jira data
+source.
+
 "Prepared" kinds arrive with later changes; their logos are mapped in
 `ui/src/features/datasources/kindMarks.tsx` already.
 
@@ -51,6 +57,7 @@ These keep Kalzit's neutral line glyph for their family of data:
 | TigerGraph           | Not in Simple Icons; the brand center (https://www.tigergraph.com/tigergraph-brand-center/) offers no file for third-party use                                                                                                                                                                                                                      |
 | Graphite             | Simple Icons has no logo for the Graphite metrics store (its "Graphite" is graphite.dev, another product)                                                                                                                                                                                                                                           |
 | Loki                 | Not in Simple Icons; its mark belongs to Grafana Labs, whose logos Kalzit does not use                                                                                                                                                                                                                                                              |
+| Zabbix               | Not in Simple Icons (16.35.0)                                                                                                                                                                                                                                                                                                                       |
 | File, HTTP JSON      | Not products: Kalzit's own glyphs                                                                                                                                                                                                                                                                                                                   |
 
 ## Adding a logo

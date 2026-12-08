@@ -53,6 +53,8 @@ export type EditorFamily =
   | "http"
   | "graphite"
   | "redis"
+  | "jira"
+  | "zabbix"
   | "plugin";
 
 export interface SqlQuery {
@@ -90,6 +92,21 @@ export interface GraphiteQuery {
 export interface RedisQuery {
   command: string;
 }
+
+/**
+ * Zabbix: the history of items, found by item key (with an optional host) or by item ID. The
+ * history type is the item's own unless set (0 float, 1 character, 2 log, 3 unsigned, 4 text);
+ * `latest` reads only the newest value of each item.
+ */
+export interface ZabbixQuery {
+  key?: string;
+  itemid?: string;
+  host?: string;
+  history?: number;
+  latest?: boolean;
+}
+
+export const ZABBIX_HISTORY_TYPES = [0, 1, 2, 3, 4] as const;
 
 export interface CypherQuery {
   cypher: string;
@@ -159,7 +176,137 @@ export function familyOf(kind: string): EditorFamily | undefined {
   if (kind === "redis") {
     return "redis";
   }
+  if (kind === "jira") {
+    return "jira";
+  }
+  if (kind === "zabbix") {
+    return "zabbix";
+  }
   return kind === "prometheus" ? "promql" : undefined;
+}
+
+/** Jira's result kinds: each has one shape (issues, time series, sprints, worklogs: frame). */
+/** The result kinds the query editor offers; `links` answers a graph, the others a table. */
+export const JIRA_RESULTS = ["issues", "timeseries", "sprints", "worklogs", "links"] as const;
+/** The result kinds of the annotation templates (board Jira, frame 11). */
+export const JIRA_MARK_RESULTS = ["versions", "events"] as const;
+export type JiraResult = (typeof JIRA_RESULTS)[number] | (typeof JIRA_MARK_RESULTS)[number];
+export const JIRA_VERSION_CHOICES = ["released", "all"] as const;
+export type JiraVersionChoice = (typeof JIRA_VERSION_CHOICES)[number];
+export const JIRA_SERIES = ["created", "resolved", "open"] as const;
+export type JiraSeries = (typeof JIRA_SERIES)[number];
+export const JIRA_INTERVALS = ["hour", "day", "week"] as const;
+export type JiraInterval = (typeof JIRA_INTERVALS)[number];
+export const JIRA_SPRINT_STATES = ["all", "active", "closed", "future"] as const;
+export type JiraSprintState = (typeof JIRA_SPRINT_STATES)[number];
+/** The server's highest issue limit for one query. */
+export const JIRA_MAX_ISSUES = 10_000;
+/** The most issues a graph of links reads from the JQL. */
+export const JIRA_MAX_LINK_ISSUES = 500;
+
+/** How a row becomes an annotation; each part has the template's default when absent. */
+export interface JiraMapping {
+  time?: string;
+  /** "" makes a point. */
+  end?: string;
+  openUntilNow?: boolean;
+  text?: string;
+  tags?: string[];
+}
+
+/**
+ * Jira (docs/api/datasources.md, "Jira"): one result kind, JQL, and the options of that kind.
+ * Fields are ids (`summary`, `customfield_10016`); empty means Kalzit's default columns.
+ */
+export interface JiraQuery {
+  result: JiraResult;
+  jql: string;
+  fields?: string[];
+  limit?: number;
+  series?: JiraSeries[];
+  interval?: JiraInterval;
+  board?: number;
+  sprintState?: JiraSprintState;
+  linkEdges?: boolean;
+  hierarchy?: boolean;
+  neighbours?: boolean;
+  project?: string;
+  versions?: JiraVersionChoice;
+  mapping?: JiraMapping;
+}
+
+function oneOf<T extends string>(list: readonly T[], value: unknown): T | undefined {
+  return typeof value === "string" && (list as readonly string[]).includes(value)
+    ? (value as T)
+    : undefined;
+}
+
+export function parseJiraQuery(query: unknown): JiraQuery {
+  const value = isRecord(query) ? query : {};
+  const parsed: JiraQuery = {
+    result: oneOf([...JIRA_RESULTS, ...JIRA_MARK_RESULTS], value.result) ?? "issues",
+    jql: typeof value.jql === "string" ? value.jql : "",
+  };
+  if (Array.isArray(value.fields)) {
+    const fields = value.fields.filter((f): f is string => typeof f === "string");
+    if (fields.length > 0) {
+      parsed.fields = fields;
+    }
+  }
+  if (
+    typeof value.limit === "number" &&
+    Number.isInteger(value.limit) &&
+    value.limit >= 1 &&
+    value.limit <= JIRA_MAX_ISSUES
+  ) {
+    parsed.limit = value.limit;
+  }
+  if (Array.isArray(value.series)) {
+    const series = value.series.flatMap((s) => oneOf(JIRA_SERIES, s) ?? []);
+    if (series.length > 0) {
+      parsed.series = series;
+    }
+  }
+  const interval = oneOf(JIRA_INTERVALS, value.interval);
+  if (interval !== undefined) {
+    parsed.interval = interval;
+  }
+  if (typeof value.board === "number" && Number.isInteger(value.board) && value.board > 0) {
+    parsed.board = value.board;
+  }
+  const state = oneOf(JIRA_SPRINT_STATES, value.sprintState);
+  if (state !== undefined) {
+    parsed.sprintState = state;
+  }
+  for (const key of ["linkEdges", "hierarchy", "neighbours"] as const) {
+    if (typeof value[key] === "boolean") {
+      parsed[key] = value[key];
+    }
+  }
+  if (typeof value.project === "string" && value.project !== "") {
+    parsed.project = value.project;
+  }
+  const versions = oneOf(JIRA_VERSION_CHOICES, value.versions);
+  if (versions !== undefined) {
+    parsed.versions = versions;
+  }
+  if (isRecord(value.mapping)) {
+    const m = value.mapping;
+    const mapping: JiraMapping = {};
+    for (const key of ["time", "end", "text"] as const) {
+      if (typeof m[key] === "string") {
+        mapping[key] = m[key];
+      }
+    }
+    if (typeof m.openUntilNow === "boolean") {
+      mapping.openUntilNow = m.openUntilNow;
+    }
+    if (Array.isArray(m.tags)) {
+      mapping.tags = m.tags.filter((tag): tag is string => typeof tag === "string");
+    }
+    parsed.mapping = mapping;
+  }
+  return parsed;
 }
 
 export function parseSqlQuery(query: unknown): SqlQuery {
@@ -238,6 +385,27 @@ export function parseRedisQuery(query: unknown): RedisQuery {
   return { command: typeof value.command === "string" ? value.command : "" };
 }
 
+export function parseZabbixQuery(query: unknown): ZabbixQuery {
+  const value = isRecord(query) ? query : {};
+  const parsed: ZabbixQuery = {};
+  for (const name of ["key", "itemid", "host"] as const) {
+    const text = value[name];
+    if (typeof text === "string") {
+      parsed[name] = text;
+    }
+  }
+  if (
+    typeof value.history === "number" &&
+    (ZABBIX_HISTORY_TYPES as readonly number[]).includes(value.history)
+  ) {
+    parsed.history = value.history;
+  }
+  if (value.latest === true) {
+    parsed.latest = true;
+  }
+  return parsed;
+}
+
 export function parseCypherQuery(query: unknown): CypherQuery {
   const value = isRecord(query) ? query : {};
   return { cypher: typeof value.cypher === "string" ? value.cypher : "" };
@@ -277,6 +445,8 @@ export function emptyQuery(kind: string): unknown {
       return { target: "" };
     case "redis":
       return { command: "" };
+    case "zabbix":
+      return { key: "" };
     case "aql":
       return { aql: "" };
     case "gremlin":
@@ -287,6 +457,8 @@ export function emptyQuery(kind: string): unknown {
       return { lucene: "" };
     case "trace":
       return { service: "" };
+    case "jira":
+      return { result: "issues", jql: "" };
     case "file":
     case "http":
     case "plugin":
@@ -333,6 +505,16 @@ export function queryText(query: unknown): string {
     if (typeof query.command === "string") {
       return query.command;
     }
+    if (typeof query.jql === "string") {
+      return query.jql;
+    }
+    // Zabbix: the item ID, else the item key.
+    if (typeof query.itemid === "string" && query.itemid.trim() !== "") {
+      return query.itemid;
+    }
+    if (typeof query.key === "string") {
+      return query.key;
+    }
     for (const language of Object.values(TEXT_LANGUAGE_KINDS)) {
       const text = query[language];
       if (typeof text === "string") {
@@ -374,6 +556,7 @@ const TEXT_FAMILIES: readonly (EditorFamily | undefined)[] = [
   "gsql",
   "graphite",
   "redis",
+  "zabbix",
   "aql",
   "gremlin",
   "sqlpp",
@@ -389,6 +572,9 @@ const TEXT_KEYS = [
   "installed",
   "target",
   "command",
+  "jql",
+  "itemid",
+  "key",
   "aql",
   "gremlin",
   "sqlpp",
@@ -433,6 +619,17 @@ export function hasQuery(query: unknown, kind?: string): boolean {
   }
   if (family === "http") {
     return isHttpQuery(query);
+  }
+  if (family === "jira") {
+    // Sprints need their board; the other kinds need JQL, so nothing reads every issue unasked.
+    const jira = parseJiraQuery(query);
+    if (jira.result === "sprints") {
+      return jira.board !== undefined;
+    }
+    if (jira.result === "versions") {
+      return jira.project !== undefined;
+    }
+    return jira.jql.trim() !== "";
   }
   if (family === "trace") {
     // A text form needs its text; a search without a query language needs one field.

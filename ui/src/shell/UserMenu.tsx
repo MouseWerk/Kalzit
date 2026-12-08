@@ -21,6 +21,7 @@ import { usePreferenceChange } from "../preferences/preferences";
 import { THEMES, useTheme } from "../theme/theme";
 import { mayLeave } from "./mayLeave";
 import { apiErrorText } from "./shellErrors";
+import { useHelpEntries } from "./TopBar";
 import { useMenuButton } from "./useMenuButton";
 
 /** Up to two initials for the avatar: of the first and the last word, as on the blueprint. */
@@ -51,10 +52,13 @@ export function initialsOf(name: string): string {
 export function UserMenu({
   me,
   rail = false,
+  narrow = false,
   onLeaving,
 }: {
   me: Me;
   rail?: boolean;
+  /** In the narrow top bar: the menu also holds Help, which has no room in the bar there. */
+  narrow?: boolean;
   onLeaving: (leaving: boolean) => void;
 }) {
   const { t, language } = useI18n();
@@ -64,6 +68,8 @@ export function UserMenu({
   const router = useRouter();
   const themeLabelId = useId();
   const languageLabelId = useId();
+  const helpLabelId = useId();
+  const help = useHelpEntries();
 
   // Theme and language are preferences of the account, so they follow the user to other browsers.
   const change = usePreferenceChange(me.id, {
@@ -180,6 +186,21 @@ export function UserMenu({
               ))}
             </MenuGroup>
             <MenuSeparator />
+            {narrow ? (
+              <>
+                <MenuGroup labelId={helpLabelId} label={t("shell.top.help")}>
+                  {help.map((entry) => (
+                    <MenuItem
+                      key={entry.key}
+                      icon={entry.icon}
+                      label={entry.label}
+                      onSelect={() => choose(entry.onSelect)}
+                    />
+                  ))}
+                </MenuGroup>
+                <MenuSeparator />
+              </>
+            ) : null}
             {/* The own account: name, password, sessions (settings, "Profile and language"). */}
             <Link
               to="/settings/$section"
@@ -189,7 +210,7 @@ export function UserMenu({
               className={menuItemClass()}
               onClick={() => closeMenu(true)}
             >
-              <MenuItemContent label={t("admin.account.title")} />
+              <MenuItemContent icon="user" label={t("admin.account.title")} />
             </Link>
             <MenuItem
               icon="signOut"
@@ -198,6 +219,7 @@ export function UserMenu({
             />
             {/* A shared browser: it is no longer a known device of the account either. */}
             <MenuItem
+              icon="screen"
               label={t("userMenu.signOutForget")}
               onSelect={() => void startSignOut(true)}
             />

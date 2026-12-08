@@ -37,6 +37,7 @@ import { VariableMultiSelect } from "./VariableMultiSelect";
 import "./dashboards.css";
 import "./dashboardTools.css";
 import { Select } from "../../components/Select";
+import { Switch } from "../../components/Switch";
 
 /**
  * The value each variable starts with: its stored current value, else "All" where it offers it,
@@ -334,13 +335,9 @@ function SwitchControl({
       <label className={labelClass(variable)} htmlFor={id}>
         {variable.label ?? variable.name}
       </label>
-      <input
+      <Switch
         id={id}
-        type="checkbox"
-        role="switch"
-        className="settings-switch"
         checked={on}
-        aria-checked={on}
         onChange={(event) =>
           onChange((event.currentTarget.checked ? variable.onValue : variable.offValue) ?? "")
         }
