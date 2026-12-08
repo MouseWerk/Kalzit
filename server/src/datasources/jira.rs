@@ -1,6 +1,8 @@
 //! Jira (Cloud, and Data Center or Server), read through its REST API: issues found by JQL in
-//! their native shapes. Four result kinds, each with one fixed shape: issues, a time series of
-//! created and resolved issues, sprints and worklogs, all `frame` (board `Jira.dc.html`).
+//! their native shapes. Each result kind has one fixed shape: issues, a time series of created
+//! and resolved issues, sprints and worklogs are `frame`, issue links are `graph` (`links`), and
+//! versions and issues as annotations are `frame` in the annotation form (`marks`); see board
+//! `Jira.dc.html`.
 //!
 //! Read-only by construction: the client (`api`) can only call a fixed list of reading endpoints
 //! and the query form has no path, method or body of its own. Variables go into JQL only as
@@ -9,6 +11,8 @@
 
 pub mod api;
 pub mod jql;
+pub mod links;
+pub mod marks;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -67,6 +71,8 @@ pub const MAX_WORKLOGS: usize = 5_000;
 pub const MAX_SPRINTS: usize = 100;
 /// Boards the schema lists.
 const MAX_BOARDS: usize = 500;
+/// Projects in the version picker.
+const MAX_PROJECTS: usize = 500;
 /// Issues per search page (D11).
 const PAGE: usize = 100;
 /// Fields and boards are kept this long per source (board frame 5).
@@ -128,6 +134,24 @@ pub struct JiraQuery {
     /// Sprints: which states.
     #[serde(default)]
     pub sprint_state: SprintState,
+    /// Links: draw the issue links (default on).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_edges: Option<bool>,
+    /// Links: draw parents and subtasks (default on).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hierarchy: Option<bool>,
+    /// Links: show linked issues the JQL does not match (default on).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub neighbours: Option<bool>,
+    /// Versions: the project, by key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    /// Versions: released ones or all with a date.
+    #[serde(default)]
+    pub versions: marks::VersionChoice,
+    /// Versions and events: how a row becomes an annotation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mapping: Option<marks::Mapping>,
 }
 
 #[derive(Deserialize, Serialize, Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,6 +162,12 @@ pub enum ResultKind {
     Timeseries,
     Sprints,
     Worklogs,
+    /// Issue links as a graph.
+    Links,
+    /// A project's versions as annotations.
+    Versions,
+    /// Issues of a JQL as annotations.
+    Events,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -191,6 +221,13 @@ pub struct JiraField {
     pub items: String,
     #[serde(default)]
     pub custom: bool,
+}
+
+/// A project as the version picker lists it.
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
+pub struct JiraProject {
+    pub key: String,
+    pub name: String,
 }
 
 /// A board as Agile lists it.
@@ -299,7 +336,7 @@ impl DataSourcePlugin for Jira {
     }
 
     fn shapes(&self) -> &'static [Shape] {
-        &[Shape::Frame]
+        &[Shape::Frame, Shape::Graph]
     }
 
     fn check_settings(&self, settings: &Value) -> Result<(), FieldError> {
@@ -349,7 +386,8 @@ impl DataSourcePlugin for Jira {
             Err(SourceError::Failed(d)) if d.reason == "jira.no_software" => Vec::new(),
             Err(e) => return Err(e),
         };
-        Ok(SourceSchema::Jira { fields: fields.as_ref().clone(), boards })
+        let projects = projects(&s, &mut run).await.unwrap_or_default();
+        Ok(SourceSchema::Jira { fields: fields.as_ref().clone(), boards, projects })
     }
 
     async fn query(&self, conn: &Connection, req: SourceQuery) -> Result<QueryResult, SourceError> {
@@ -490,11 +528,34 @@ async fn run_query(s: &Shared, q: &JiraQuery, req: &SourceQuery) -> Result<Query
         ResultKind::Timeseries => timeseries(s, q, req, &text, &range, tz, &mut run).await?,
         ResultKind::Sprints => sprints(s, q, &text, &mut run).await?,
         ResultKind::Worklogs => worklogs(s, q, req, &text, tz, &mut run).await?,
+        ResultKind::Versions => marks::versions(s, q, req, &mut run).await?,
+        ResultKind::Events => marks::events(s, q, req, &text, &mut run).await?,
+        ResultKind::Links => {
+            let graph = links::links(s, q, req, &text, &mut run).await?;
+            let mut result = QueryResult::Graph { graph };
+            for d in run_notices(&run) {
+                result.add_notice(crate::shapes::Notice {
+                    severity: NoticeSeverity::Info,
+                    code: d.reason.to_string(),
+                    params: (!d.params.is_empty()).then_some(d.params),
+                    text: d.message,
+                });
+            }
+            return Ok(result);
+        }
     };
     frame.executed_query(run.executed.join("\n\n"));
+    for d in run_notices(&run) {
+        frame.notice(NoticeSeverity::Info, d);
+    }
+    Ok(QueryResult::Frame { frame: frame.finish() })
+}
+
+/// What every answer says about its run: how long Jira made it wait, and how many requests.
+fn run_notices(run: &Run<'_>) -> Vec<Detail> {
+    let mut out = Vec::new();
     if !run.waited.is_zero() {
-        frame.notice(
-            NoticeSeverity::Info,
+        out.push(
             Detail::new(
                 "jira.waited",
                 format!("Jira slowed Kalzit down; it waited {} s as Jira asked", run.waited.as_secs()),
@@ -502,11 +563,35 @@ async fn run_query(s: &Shared, q: &JiraQuery, req: &SourceQuery) -> Result<Query
             .with("seconds", run.waited.as_secs()),
         );
     }
-    frame.notice(
-        NoticeSeverity::Info,
-        Detail::new("jira.requests", format!("{} requests to Jira", run.requests)).with("requests", run.requests),
-    );
-    Ok(QueryResult::Frame { frame: frame.finish() })
+    out.push(Detail::new("jira.requests", format!("{} requests to Jira", run.requests)).with("requests", run.requests));
+    out
+}
+
+/// The projects the account sees, by key and name, for the version picker (at most 500).
+async fn projects(s: &Shared, run: &mut Run<'_>) -> Result<Vec<JiraProject>, SourceError> {
+    let mut out = Vec::new();
+    let mut start_at = 0;
+    loop {
+        let page = s.api.get(&Endpoint::ProjectPage { start_at }, None, MAX_SMALL_RESPONSE, run).await?;
+        let (values, last) = match &page {
+            Value::Array(all) => (all.clone(), true),
+            other => {
+                (other["values"].as_array().cloned().unwrap_or_default(), other["isLast"].as_bool().unwrap_or(true))
+            }
+        };
+        let got = values.len();
+        out.extend(values.iter().filter_map(|p| {
+            Some(JiraProject {
+                key: p["key"].as_str()?.to_string(),
+                name: p["name"].as_str().unwrap_or_default().to_string(),
+            })
+        }));
+        start_at += got;
+        if last || got == 0 || out.len() >= MAX_PROJECTS {
+            out.truncate(MAX_PROJECTS);
+            return Ok(out);
+        }
+    }
 }
 
 /// The issues of a search, page by page, until `max` or the end. Answers them, whether more

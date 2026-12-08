@@ -168,7 +168,9 @@ export function AnnotationDialog(props: Props) {
         <dl className="ann-details">
           <dt>{t("annotations.time")}</dt>
           <dd>
-            {new Date(mark.time).toLocaleString(language)}
+            {mark.allDay === true
+              ? `${new Date(mark.time).toLocaleDateString(language)}, ${t("annotations.allDay")}`
+              : new Date(mark.time).toLocaleString(language)}
             {mark.timeEnd === null ? "" : ` – ${new Date(mark.timeEnd).toLocaleString(language)}`}
           </dd>
           <dt>{t("annotations.text")}</dt>
@@ -183,6 +185,11 @@ export function AnnotationDialog(props: Props) {
         {existing === undefined ? (
           <p className="field__hint">{t("annotations.fromQuery")}</p>
         ) : null}
+        {mark.link === undefined ? null : (
+          <a href={mark.link} target="_blank" rel="noopener noreferrer">
+            {t("annotations.openLink", { host: new URL(mark.link).host })}
+          </a>
+        )}
       </Dialog>
     );
   }

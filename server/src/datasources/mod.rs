@@ -354,6 +354,8 @@ pub enum SourceSchema {
     Jira {
         fields: Vec<jira::JiraField>,
         boards: Vec<jira::JiraBoard>,
+        #[serde(default)]
+        projects: Vec<jira::JiraProject>,
     },
     /// Keys found with SCAN and their types (Redis); `complete` when the scan reached the end.
     Keys {

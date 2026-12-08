@@ -395,6 +395,7 @@ export interface JiraSchema {
   kind: "jira";
   fields: { id: string; name: string; type: string; items?: string; custom: boolean }[];
   boards: { id: number; name: string; type: string }[];
+  projects: { key: string; name: string }[];
 }
 
 export type SourceSchema =
@@ -1153,6 +1154,11 @@ export function parseJiraSchema(value: Record<string, unknown>): JiraSchema {
     boards: list(value.boards).flatMap((b) =>
       typeof b.id === "number" && typeof b.name === "string"
         ? [{ id: b.id, name: b.name, type: typeof b.type === "string" ? b.type : "" }]
+        : [],
+    ),
+    projects: list(value.projects).flatMap((p) =>
+      typeof p.key === "string"
+        ? [{ key: p.key, name: typeof p.name === "string" ? p.name : p.key }]
         : [],
     ),
   };

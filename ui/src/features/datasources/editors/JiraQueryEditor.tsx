@@ -11,6 +11,7 @@ import { type JiraSchema, schemaQuery } from "../api";
 import {
   JIRA_INTERVALS,
   JIRA_MAX_ISSUES,
+  JIRA_MAX_LINK_ISSUES,
   JIRA_RESULTS,
   JIRA_SERIES,
   JIRA_SPRINT_STATES,
@@ -109,6 +110,42 @@ export function cleanJiraQuery(next: JiraQuery): JiraQuery {
         clean.sprintState = next.sprintState;
       }
       break;
+    case "links":
+      if (next.fields !== undefined && next.fields.length > 0) {
+        clean.fields = next.fields;
+      }
+      if (next.limit !== undefined && next.limit <= JIRA_MAX_LINK_ISSUES) {
+        clean.limit = next.limit;
+      }
+      // Each kind of edge is on unless turned off.
+      for (const key of ["linkEdges", "hierarchy", "neighbours"] as const) {
+        if (next[key] === false) {
+          clean[key] = false;
+        }
+      }
+      break;
+    case "versions":
+      if (next.project !== undefined) {
+        clean.project = next.project;
+      }
+      if (next.versions === "all") {
+        clean.versions = "all";
+      }
+      if (next.mapping !== undefined) {
+        clean.mapping = next.mapping;
+      }
+      if (next.limit !== undefined) {
+        clean.limit = next.limit;
+      }
+      break;
+    case "events":
+      if (next.mapping !== undefined) {
+        clean.mapping = next.mapping;
+      }
+      if (next.limit !== undefined) {
+        clean.limit = next.limit;
+      }
+      break;
   }
   return clean;
 }
@@ -144,11 +181,13 @@ export function JiraQueryEditor({
     update({ ...value, series: JIRA_SERIES.filter((s) => next.includes(s)) });
   };
   const limitText = value.limit === undefined ? "" : String(value.limit);
+  const isGraph = value.result === "links";
+  const maxLimit = isGraph ? JIRA_MAX_LINK_ISSUES : JIRA_MAX_ISSUES;
   const setLimit = (text: string) => {
     const n = Number(text.trim());
     const { limit: _, ...rest } = value;
     update(
-      text.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= JIRA_MAX_ISSUES
+      text.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= maxLimit
         ? { ...rest, limit: n }
         : rest,
     );
@@ -169,7 +208,9 @@ export function JiraQueryEditor({
             onChange={(result) => update({ ...value, result })}
           />
         </Field>
-        <p className="source-query__shape">{t("datasources.editor.jira.shape")}</p>
+        <p className="source-query__shape">
+          {t("datasources.editor.jira.shape", { shape: isGraph ? "graph" : "frame" })}
+        </p>
       </div>
       {value.result === "sprints" ? (
         <div className="source-query__head">
@@ -230,7 +271,21 @@ export function JiraQueryEditor({
         {t("datasources.editor.shortcuts", editorHintKeys())} {t("datasources.editor.jira.hint")}
         {schemaResult.isError ? ` ${t("datasources.editor.schemaFailed")}` : ""}
       </p>
-      {value.result === "issues" ? (
+      {value.result === "links" ? (
+        <fieldset className="source-query__choice">
+          <legend className="field__label">{t("datasources.editor.jira.edges")}</legend>
+          {(["linkEdges", "hierarchy", "neighbours"] as const).map((key) => (
+            <Checkbox
+              key={key}
+              checked={value[key] !== false}
+              onChange={(event) => update({ ...value, [key]: event.currentTarget.checked })}
+              label={t(`datasources.editor.jira.edges.${key}`)}
+            />
+          ))}
+          <p className="field__hint">{t("datasources.editor.jira.edgesHint")}</p>
+        </fieldset>
+      ) : null}
+      {value.result === "issues" || value.result === "links" ? (
         <fieldset className="source-query__choice">
           <legend className="field__label">{t("datasources.editor.jira.fields")}</legend>
           <ul className="source-query__param-list" aria-label={t("datasources.editor.jira.fields")}>
@@ -295,14 +350,18 @@ export function JiraQueryEditor({
           <p className="source-query__shape">{t("datasources.editor.jira.seriesHint")}</p>
         </div>
       ) : null}
-      {value.result === "issues" || value.result === "worklogs" ? (
+      {value.result === "issues" || value.result === "worklogs" || isGraph ? (
         <TextField
           label={t("datasources.editor.jira.limit")}
           value={limitText}
           inputMode="numeric"
-          placeholder="1000"
+          placeholder={isGraph ? String(JIRA_MAX_LINK_ISSUES) : "1000"}
           onValueChange={setLimit}
-          hint={t("datasources.editor.jira.limitHint", { max: JIRA_MAX_ISSUES })}
+          hint={
+            isGraph
+              ? t("datasources.editor.jira.linkLimitHint", { max: JIRA_MAX_LINK_ISSUES })
+              : t("datasources.editor.jira.limitHint", { max: JIRA_MAX_ISSUES })
+          }
         />
       ) : null}
     </fieldset>

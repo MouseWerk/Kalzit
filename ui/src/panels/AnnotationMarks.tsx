@@ -76,7 +76,10 @@ function Mark({
   const { t, language } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   useStyleVars(ref, { "--ann-x": `${x}px`, "--ann-w": `${width}px` });
-  const when = new Date(mark.time).toLocaleString(language);
+  const when =
+    mark.allDay === true
+      ? `${new Date(mark.time).toLocaleDateString(language)}, ${t("annotations.allDay")}`
+      : new Date(mark.time).toLocaleString(language);
   const color = mark.color === undefined ? "" : ` series-${mark.color}`;
   return (
     <div ref={ref} className={`ann${mark.timeEnd === null ? "" : " ann--span"}${color}`}>

@@ -167,8 +167,13 @@ export function familyOf(kind: string): EditorFamily | undefined {
 }
 
 /** Jira's result kinds: each has one shape (issues, time series, sprints, worklogs: frame). */
-export const JIRA_RESULTS = ["issues", "timeseries", "sprints", "worklogs"] as const;
-export type JiraResult = (typeof JIRA_RESULTS)[number];
+/** The result kinds the query editor offers; `links` answers a graph, the others a table. */
+export const JIRA_RESULTS = ["issues", "timeseries", "sprints", "worklogs", "links"] as const;
+/** The result kinds of the annotation templates (board Jira, frame 11). */
+export const JIRA_MARK_RESULTS = ["versions", "events"] as const;
+export type JiraResult = (typeof JIRA_RESULTS)[number] | (typeof JIRA_MARK_RESULTS)[number];
+export const JIRA_VERSION_CHOICES = ["released", "all"] as const;
+export type JiraVersionChoice = (typeof JIRA_VERSION_CHOICES)[number];
 export const JIRA_SERIES = ["created", "resolved", "open"] as const;
 export type JiraSeries = (typeof JIRA_SERIES)[number];
 export const JIRA_INTERVALS = ["hour", "day", "week"] as const;
@@ -177,6 +182,18 @@ export const JIRA_SPRINT_STATES = ["all", "active", "closed", "future"] as const
 export type JiraSprintState = (typeof JIRA_SPRINT_STATES)[number];
 /** The server's highest issue limit for one query. */
 export const JIRA_MAX_ISSUES = 10_000;
+/** The most issues a graph of links reads from the JQL. */
+export const JIRA_MAX_LINK_ISSUES = 500;
+
+/** How a row becomes an annotation; each part has the template's default when absent. */
+export interface JiraMapping {
+  time?: string;
+  /** "" makes a point. */
+  end?: string;
+  openUntilNow?: boolean;
+  text?: string;
+  tags?: string[];
+}
 
 /**
  * Jira (docs/api/datasources.md, "Jira"): one result kind, JQL, and the options of that kind.
@@ -191,6 +208,12 @@ export interface JiraQuery {
   interval?: JiraInterval;
   board?: number;
   sprintState?: JiraSprintState;
+  linkEdges?: boolean;
+  hierarchy?: boolean;
+  neighbours?: boolean;
+  project?: string;
+  versions?: JiraVersionChoice;
+  mapping?: JiraMapping;
 }
 
 function oneOf<T extends string>(list: readonly T[], value: unknown): T | undefined {
@@ -202,7 +225,7 @@ function oneOf<T extends string>(list: readonly T[], value: unknown): T | undefi
 export function parseJiraQuery(query: unknown): JiraQuery {
   const value = isRecord(query) ? query : {};
   const parsed: JiraQuery = {
-    result: oneOf(JIRA_RESULTS, value.result) ?? "issues",
+    result: oneOf([...JIRA_RESULTS, ...JIRA_MARK_RESULTS], value.result) ?? "issues",
     jql: typeof value.jql === "string" ? value.jql : "",
   };
   if (Array.isArray(value.fields)) {
@@ -235,6 +258,34 @@ export function parseJiraQuery(query: unknown): JiraQuery {
   const state = oneOf(JIRA_SPRINT_STATES, value.sprintState);
   if (state !== undefined) {
     parsed.sprintState = state;
+  }
+  for (const key of ["linkEdges", "hierarchy", "neighbours"] as const) {
+    if (typeof value[key] === "boolean") {
+      parsed[key] = value[key];
+    }
+  }
+  if (typeof value.project === "string" && value.project !== "") {
+    parsed.project = value.project;
+  }
+  const versions = oneOf(JIRA_VERSION_CHOICES, value.versions);
+  if (versions !== undefined) {
+    parsed.versions = versions;
+  }
+  if (isRecord(value.mapping)) {
+    const m = value.mapping;
+    const mapping: JiraMapping = {};
+    for (const key of ["time", "end", "text"] as const) {
+      if (typeof m[key] === "string") {
+        mapping[key] = m[key];
+      }
+    }
+    if (typeof m.openUntilNow === "boolean") {
+      mapping.openUntilNow = m.openUntilNow;
+    }
+    if (Array.isArray(m.tags)) {
+      mapping.tags = m.tags.filter((tag): tag is string => typeof tag === "string");
+    }
+    parsed.mapping = mapping;
   }
   return parsed;
 }
@@ -520,7 +571,13 @@ export function hasQuery(query: unknown, kind?: string): boolean {
   if (family === "jira") {
     // Sprints need their board; the other kinds need JQL, so nothing reads every issue unasked.
     const jira = parseJiraQuery(query);
-    return jira.result === "sprints" ? jira.board !== undefined : jira.jql.trim() !== "";
+    if (jira.result === "sprints") {
+      return jira.board !== undefined;
+    }
+    if (jira.result === "versions") {
+      return jira.project !== undefined;
+    }
+    return jira.jql.trim() !== "";
   }
   if (family === "trace") {
     // A text form needs its text; a search without a query language needs one field.

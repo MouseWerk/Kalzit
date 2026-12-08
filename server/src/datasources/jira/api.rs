@@ -83,6 +83,8 @@ pub enum Endpoint {
     Myself,
     /// Projects the account sees (Cloud: one page with the total; Data Center: all).
     Projects,
+    /// One page of the projects the account sees, by name (Data Center answers all at once).
+    ProjectPage { start_at: usize },
     /// All fields with their ids, names and types.
     Fields,
     /// Whether the account may create issues anywhere (for the warning of the test).
@@ -125,6 +127,14 @@ impl Endpoint {
             Endpoint::Myself => (Method::GET, rest(&["myself"]), vec![]),
             Endpoint::Projects => match d {
                 Deployment::Cloud => (Method::GET, rest(&["project", "search"]), vec![("maxResults", "1".into())]),
+                Deployment::DataCenter => (Method::GET, rest(&["project"]), vec![]),
+            },
+            Endpoint::ProjectPage { start_at } => match d {
+                Deployment::Cloud => (
+                    Method::GET,
+                    rest(&["project", "search"]),
+                    vec![("startAt", start_at.to_string()), ("maxResults", "100".into()), ("orderBy", "name".into())],
+                ),
                 Deployment::DataCenter => (Method::GET, rest(&["project"]), vec![]),
             },
             Endpoint::Fields => (Method::GET, rest(&["field"]), vec![]),
@@ -572,6 +582,7 @@ mod tests {
                 Endpoint::ServerInfo,
                 Endpoint::Myself,
                 Endpoint::Projects,
+                Endpoint::ProjectPage { start_at: 0 },
                 Endpoint::Fields,
                 Endpoint::CanCreate,
                 Endpoint::Search,

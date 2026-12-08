@@ -2077,7 +2077,7 @@ cloud ID read from the site's `/_edge/tenant_info`), on Data Center the secret
 `hideWorklogPeople`. There is no setting that skips certificate checks. Fields with `showWhen`
 in the kind list are shown only while that field (`deployment`) has that value.
 
-The query has one result kind (`result`) and so one shape, always `frame`:
+The query has one result kind (`result`) and so one shape: `frame`, except `links` (`graph`):
 
 - `issues`: one row per issue of the JQL (`jql`), the key first (label `link`: the address
   issues open at), then the fields of `fields` by id (default `summary`, `status`, `priority`,
@@ -2096,6 +2096,26 @@ The query has one result kind (`result`) and so one shape, always `frame`:
 - `worklogs`: one row per worklog entry started in the range of the JQL's issues (issue, person,
   started, duration in seconds, comment), at most 5,000; with `hideWorklogPeople` the seconds per
   issue and day without names.
+- `links` (`graph`): the JQL's issues (at most `limit`, default and largest 500) as nodes with
+  their issue type as label and `key`, the fields of `fields` by their Jira names and `outside`
+  (`false`) as properties; issue links as directed edges from the outward end, typed by the
+  link's outward name (`blocks`) with `kind` `link`, `name`, `outward` and `inward`; with
+  `hierarchy` (default on) parents and subtasks as edges `parent of` (`kind` `hierarchy`).
+  `linkEdges` (default on) leaves links out when off. Linked issues the JQL does not match come
+  with what Jira carries in the link (key, summary, status, priority, type) and `outside` `true`,
+  without a further request; `neighbours: false` leaves them out. At most 2,000 nodes.
+- `versions` and `events`: rows in the form annotation queries read (`time`, `timeEnd`, `text`,
+  `tags`), then `name` or `key` and `link` (the address in Jira). `versions` lists the versions
+  of `project` (a key) dated within the range, `versions` `released` (default) or `all`; `events`
+  the JQL's issues. `mapping` says how a row becomes an annotation and is filled from the
+  template where it names nothing: `time` (versions `releaseDate` or `startDate`, default
+  `releaseDate`; events a date or time field, default `created`), `end` (default none for
+  versions, `resolutiondate` for events; an empty string makes a point), `openUntilNow` (events,
+  default on: an open span runs until now), `text` (a template with `{field}`, default
+  `{name}: {description}` and `{key} {summary}`; `{project}` for versions) and `tags` (words or
+  `{field}`, a list field gives one tag per value; default `release`, `{project}` and
+  `{labels}`, `{priority}`). At most `limit` rows (default 200). A date without a time is a
+  `date` column: a point at midnight in the dashboard's time zone.
 
 `$__timeFilter(field)` puts in `(field >= "from" AND field < "to")`, `$__from` and `$__to` the
 range's ends, as JQL dates (`yyyy-MM-dd HH:mm`) in the account's time zone. `$name` and
@@ -2105,7 +2125,7 @@ raw. Kalzit calls only a fixed list of reading endpoints (search and approximate
 projects, versions, boards, sprints, worklogs, the account and the server's details); the
 search is a `POST` that reads. When Jira answers `429`, Kalzit waits `Retry-After` within the
 query's time and tries again. The schema is `jira`: the fields (`id`, `name`, `type`, `items`,
-`custom`) and the boards (`id`, `name`, `type`).
+`custom`), the boards (`id`, `name`, `type`) and the projects (`key`, `name`, at most 500).
 
 ### The trace shape
 
@@ -3236,6 +3256,9 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `jira.limit_range` | `max` | `limit` outside 1 to `max` issues |
 | `jira.field_invalid` | `field` | a field in `fields` is no field id |
 | `jira.board_missing` | | sprints without `board` |
+| `jira.project_missing` | | versions without `project` |
+| `jira.mapping_field` | `field` | a mapping names something that is no field id, or a version time other than `releaseDate` or `startDate` |
+| `jira.mapping_time` | `field` | the time or end of an `events` mapping is no date or time field |
 | `jira.jql_invalid` | `detail` | Jira refused the JQL (`400`); `detail` is Jira's text |
 | `jira.series_too_many` | `max`, `total` | a time series matches more than `max` issues |
 | `jira.redirect_refused` | `path` | Jira answered with a redirect, which Kalzit does not follow |
@@ -3631,6 +3654,10 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `jira.field_unknown` | `field` | notice: Jira knows no field with this id |
 | `jira.counted` | `issues`, `interval`, `timeZone` | notice: how a time series was counted |
 | `jira.no_sprints` | | notice: the board has no sprint in these states |
+| `jira.link_issue_limit` | `limit`, `max`, `total` (when known) | notice: the graph holds only the first `limit` issues of the JQL |
+| `jira.no_links` | `issues` | notice: the issues match, none is linked to another |
+| `jira.outside_nodes` | `count` | notice: so many nodes lie outside the JQL (`outside` is `true`) |
+| `jira.mark_limit` | `limit`, `total` (when known) | notice: only the first `limit` annotations are shown |
 | `jira.sprint_limit` | `max` | notice: only the newest `max` sprints are listed |
 | `jira.people_hidden` | | notice: worklogs without names, per issue and day |
 | `jira.worklog_limit` | `max` | notice: only the first `max` worklog entries are read |

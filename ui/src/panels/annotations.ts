@@ -15,6 +15,10 @@ export interface PanelAnnotation {
   tags: readonly string[];
   /** 1 to 8: an entry of the chart palette; none draws the neutral annotation color. */
   color?: number | undefined;
+  /** A day without a time of day: drawn at its midnight and read as "all day". */
+  allDay?: boolean | undefined;
+  /** Where the annotation comes from (an http or https address of its source, a query's `link`). */
+  link?: string | undefined;
 }
 
 export interface PanelAnnotations {

@@ -10,6 +10,7 @@ const SCHEMA: JiraSchema = {
     { id: "customfield_10016", name: "Story points", type: "number", custom: true },
   ],
   boards: [{ id: 7, name: "Shop", type: "scrum" }],
+  projects: [{ key: "SHOP", name: "Shop" }],
 };
 
 describe("jqlCompletions", () => {
@@ -55,7 +56,55 @@ describe("cleanJiraQuery", () => {
   });
 });
 
+describe("cleanJiraQuery for links and annotations", () => {
+  it("keeps only the edge kinds that are turned off", () => {
+    expect(
+      cleanJiraQuery({
+        result: "links",
+        jql: "project = SHOP",
+        linkEdges: true,
+        hierarchy: false,
+        neighbours: true,
+        limit: 600,
+        interval: "week",
+      }),
+    ).toEqual({ result: "links", jql: "project = SHOP", hierarchy: false });
+  });
+
+  it("keeps the project, the choice and the mapping of versions", () => {
+    expect(
+      cleanJiraQuery({
+        result: "versions",
+        jql: "",
+        project: "SHOP",
+        versions: "released",
+        mapping: { time: "startDate", end: "releaseDate" },
+        board: 7,
+      }),
+    ).toEqual({
+      result: "versions",
+      jql: "",
+      project: "SHOP",
+      mapping: { time: "startDate", end: "releaseDate" },
+    });
+  });
+});
+
 describe("parseJiraQuery", () => {
+  it("reads the annotation mapping and drops what is no text", () => {
+    expect(
+      parseJiraQuery({
+        result: "events",
+        jql: "x",
+        mapping: { time: "created", end: "", tags: ["{labels}", 3], openUntilNow: "yes" },
+      }),
+    ).toEqual({
+      result: "events",
+      jql: "x",
+      mapping: { time: "created", end: "", tags: ["{labels}"] },
+    });
+  });
+
   it("falls back to issues and ignores values out of range", () => {
     expect(parseJiraQuery({ result: "write", jql: "x", limit: 20_000, board: -1 })).toEqual({
       result: "issues",
@@ -67,5 +116,7 @@ describe("parseJiraQuery", () => {
     expect(hasQuery({ result: "issues", jql: " " }, "jira")).toBe(false);
     expect(hasQuery({ result: "sprints", jql: "" }, "jira")).toBe(false);
     expect(hasQuery({ result: "sprints", jql: "", board: 7 }, "jira")).toBe(true);
+    expect(hasQuery({ result: "versions", jql: "" }, "jira")).toBe(false);
+    expect(hasQuery({ result: "versions", jql: "", project: "SHOP" }, "jira")).toBe(true);
   });
 });

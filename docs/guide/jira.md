@@ -4,8 +4,9 @@ English | [Deutsch](de/jira.md)
 
 Kalzit reads issues from Jira Cloud and from Jira Data Center or Server with JQL, Jira's query
 language. Each query has one **result**, and each result has one fixed shape: **Issues**, **Time
-series**, **Sprints** and **Worklogs** are tables (`frame`). The source only reads; Kalzit never
-creates or changes anything in Jira through it.
+series**, **Sprints** and **Worklogs** are tables (`frame`), **Issue links** a graph (`graph`).
+Versions and issues can also appear as annotations on dashboards. The source only reads; Kalzit
+never creates or changes anything in Jira through it.
 
 ## Connecting
 
@@ -60,6 +61,14 @@ project = SHOP AND issuetype = Bug AND $__timeFilter(created) ORDER BY created D
 - **Worklogs**: one row per entry started in the time range: issue, person, start, duration in
   seconds and comment.
 
+- **Issue links**: a graph. Issues are nodes with their issue type as label and the chosen fields
+  as properties; links are directed edges named as Jira names them (`blocks`), parents and
+  subtasks edges of their own (`parent of`). Linked issues the JQL does not match show what Jira
+  tells in the link (key, summary, status, priority, type) at no further request; their property
+  `outside` is `true`, so a style rule can draw them dashed. Each kind of edge, and the neighbours,
+  can be turned off. At most 500 issues from the JQL and 2,000 nodes. The graph gets everything
+  the canvas can do: layouts, style rules, algorithms and paths, filters.
+
 **Time range and variables.** `$__timeFilter(created)` puts in the time range for a date field,
 `$__from` and `$__to` its ends, as JQL dates in the time zone of the Jira account. Variables are
 always put in as escaped JQL text, never raw: `labels in ($team)` becomes
@@ -73,10 +82,28 @@ how many issues there are about.
 **Show request** in the inspector shows the requests Kalzit sent to Jira, with the time range and
 variables put in; the token never appears there, in errors or in the audit log.
 
+## Annotations from Jira
+
+In the dashboard settings under **Annotations**, an annotation query on a Jira source starts from
+one of two templates:
+
+- **Versions (releases)**: the versions of a project, released ones or all with a date, as points
+  on their release date. Text `{name}: {description}`, tags `release` and the project key.
+- **Issues by JQL**: for example `project = OPS AND issuetype = Incident AND $__timeFilter(created)`,
+  as spans from created to resolved; open issues run until now. Text `{key} {summary}`, tags the
+  issue's labels and priority.
+
+The **mapping** below says which field is the time and the end, the text (a field in curly
+brackets puts in its value) and the tags; the template fills it in, and you can change it. A date
+without a time of day is a point at 00:00 in the dashboard's time zone, marked "all day". At most
+200 annotations in the time range unless the query says otherwise. Opening an annotation shows
+its text, tags and a link into Jira; it is changed only in Jira. Viewers see the annotations
+because the query belongs to the saved dashboard.
+
 ## Read-only
 
-The source calls only a fixed list of reading endpoints: search, fields, projects, boards,
-sprints, worklogs and the account's own details. The query form has no path or method of its own.
+The source calls only a fixed list of reading endpoints: search, fields, projects, versions,
+boards, sprints, worklogs and the account's own details. The query form has no path or method of its own.
 Alerts to Jira go through a contact point in Alerting with an access of its own, never through
 this source's token.
 

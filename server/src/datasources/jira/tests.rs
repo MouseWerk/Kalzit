@@ -101,6 +101,10 @@ fn issue(n: usize) -> Value {
             "description": { "type": "doc", "version": 1, "content": [
                 { "type": "paragraph", "content": [ { "type": "text", "text": "Hallo" }, { "type": "text", "text": " Welt" } ] }
             ] },
+            "issuetype": { "name": if n == 3 { "Epic" } else { "Bug" } },
+            "issuelinks": links_of(n),
+            "parent": if n == 2 { json!({ "key": "SHOP-1", "fields": { "summary": "Issue 1", "issuetype": { "name": "Bug" } } }) } else { Value::Null },
+            "subtasks": if n == 1 { json!([{ "key": "SHOP-2", "fields": { "summary": "Issue 2", "issuetype": { "name": "Bug" } } }]) } else { json!([]) },
             "worklog": {
                 "startAt": 0, "maxResults": 20, "total": if n == 1 { 2 } else { 1 },
                 "worklogs": [ { "author": { "displayName": "Selin Aydin" }, "started": "2026-12-03T10:00:00.000+0000",
@@ -108,6 +112,23 @@ fn issue(n: usize) -> Value {
             }
         }
     })
+}
+
+/// SHOP-1 blocks SHOP-2 (seen from both ends) and is blocked by OPS-7, which no JQL matches.
+fn links_of(n: usize) -> Value {
+    let blocks = json!({ "id": "10000", "name": "Blocks", "inward": "is blocked by", "outward": "blocks" });
+    let brief = |key: &str, summary: &str, ty: &str| {
+        json!({ "key": key, "fields": { "summary": summary, "status": { "name": "In Arbeit" },
+            "priority": { "name": "Hoch" }, "issuetype": { "name": ty } } })
+    };
+    match n {
+        1 => json!([
+            { "id": "9001", "type": blocks, "outwardIssue": brief("SHOP-2", "Issue 2", "Bug") },
+            { "id": "9002", "type": blocks, "inwardIssue": brief("OPS-7", "Datenbank voll", "Störung") }
+        ]),
+        2 => json!([{ "id": "9001", "type": blocks, "inwardIssue": brief("SHOP-1", "Issue 1", "Bug") }]),
+        _ => json!([]),
+    }
 }
 
 fn fields() -> Value {
@@ -200,9 +221,25 @@ impl Fake {
                 StatusCode::OK,
                 json!({ "displayName": "Kalzit Lesezugang", "timeZone": "Europe/Berlin" }),
             ),
+            ("GET", p) if p == format!("{rest}/project/search") && query.contains_key("orderBy") => json_response(
+                StatusCode::OK,
+                json!({ "total": 2, "isLast": true,
+                    "values": [{ "key": "OPS", "name": "Betrieb" }, { "key": "SHOP", "name": "Shop" }] }),
+            ),
             ("GET", p) if p == format!("{rest}/project/search") => {
                 json_response(StatusCode::OK, json!({ "total": 14, "values": [{ "key": "SHOP" }], "isLast": false }))
             }
+            ("GET", p) if p == format!("{rest}/project/SHOP/versions") => json_response(
+                StatusCode::OK,
+                json!([
+                    { "id": "100", "name": "2026.48", "description": "Checkout", "released": true, "releaseDate": "2026-11-30" },
+                    { "id": "101", "name": "2026.49", "description": "", "released": true, "releaseDate": "2026-12-02",
+                      "startDate": "2026-12-01" },
+                    { "id": "102", "name": "2026.50", "released": false, "releaseDate": "2026-12-07" },
+                    { "id": "103", "name": "2026.40", "released": true, "releaseDate": "2026-10-01" },
+                    { "id": "104", "name": "Ohne Datum", "released": true }
+                ]),
+            ),
             ("GET", p) if p == format!("{rest}/project") => {
                 json_response(StatusCode::OK, json!([{ "key": "SHOP" }, { "key": "OPS" }]))
             }
@@ -620,9 +657,16 @@ async fn the_schema_lists_fields_and_boards() {
     let url = serve(Fake::new(Flavor::Cloud, 1)).await;
     let c = cloud(&url, TOKEN, json!({})).await;
     match Jira.schema(&c).await.unwrap() {
-        SourceSchema::Jira { fields, boards } => {
+        SourceSchema::Jira { fields, boards, projects } => {
             assert!(fields.iter().any(|f| f.id == "customfield_10016" && f.ty == "number" && f.custom));
             assert_eq!(boards, [JiraBoard { id: 7, name: "Shop Scrum".into(), ty: "scrum".into() }]);
+            assert_eq!(
+                projects,
+                [
+                    JiraProject { key: "OPS".into(), name: "Betrieb".into() },
+                    JiraProject { key: "SHOP".into(), name: "Shop".into() }
+                ]
+            );
         }
         other => panic!("{other:?}"),
     }
@@ -654,4 +698,136 @@ fn values_read_as_their_column_type() {
     assert_eq!(cell(FieldType::Date, &json!("2026-12-24")), json!(1_798_070_400_000_i64));
     assert_eq!(parse_time("2026-12-05T08:12:00.000+0100"), Some(1_796_454_720_000));
     assert_eq!(parse_time("2026-11-30T08:00:00.000Z"), Some(1_796_025_600_000));
+}
+
+fn graph_of(r: QueryResult) -> crate::shapes::GraphSet {
+    match r {
+        QueryResult::Graph { graph } => graph,
+        _ => panic!("graph"),
+    }
+}
+
+fn graph_codes(g: &crate::shapes::GraphSet) -> Vec<String> {
+    g.notices.iter().flatten().map(|n| n.code.clone()).collect()
+}
+
+#[tokio::test]
+async fn links_come_as_a_graph_with_neighbours_and_parents() {
+    let fake = Fake::new(Flavor::Cloud, 3);
+    let url = serve(fake.clone()).await;
+    let c = cloud(&url, TOKEN, json!({})).await;
+    let g =
+        graph_of(Jira.query(&c, req(json!({ "result": "links", "jql": "project = SHOP" }), json!({}))).await.unwrap());
+    let ids: Vec<&str> = g.nodes.iter().map(|n| n.id.as_str()).collect();
+    assert_eq!(ids, ["SHOP-1", "SHOP-2", "SHOP-3", "OPS-7"]);
+    assert_eq!(g.nodes[2].labels, ["Epic"]);
+    assert_eq!(g.nodes[0].properties["Zusammenfassung"], json!("Issue 1"));
+    assert_eq!(g.nodes[0].properties["outside"], json!(false));
+    // The neighbour carries what the link told, and is marked.
+    let ops = &g.nodes[3];
+    assert_eq!((ops.labels.as_slice(), &ops.properties["outside"]), (&["Störung".to_string()][..], &json!(true)));
+    assert_eq!(ops.properties["Status"], json!("In Arbeit"));
+    let edges: Vec<(&str, &str, &str)> =
+        g.edges.iter().map(|e| (e.from.as_str(), e.edge_type.as_str(), e.to.as_str())).collect();
+    // The link seen from both ends is one edge; the parent relation from both ends too.
+    assert_eq!(
+        edges,
+        [("SHOP-1", "blocks", "SHOP-2"), ("OPS-7", "blocks", "SHOP-1"), ("SHOP-1", "parent of", "SHOP-2")]
+    );
+    assert_eq!(g.edges[0].properties["inward"], json!("is blocked by"));
+    assert_eq!(g.edges[2].properties["kind"], json!("hierarchy"));
+    assert!(graph_codes(&g).contains(&"jira.outside_nodes".to_string()));
+    let search = fake.seen.lock().unwrap().iter().find(|s| s.path.ends_with("/search/jql")).unwrap().clone();
+    let asked: Vec<&str> = search.body["fields"].as_array().unwrap().iter().map(|f| f.as_str().unwrap()).collect();
+    assert!(asked.contains(&"issuelinks") && asked.contains(&"parent") && asked.contains(&"subtasks"), "{asked:?}");
+
+    // Without neighbours and without the hierarchy only the link between matches is left.
+    let q = json!({ "result": "links", "jql": "project = SHOP", "neighbours": false, "hierarchy": false });
+    let g = graph_of(Jira.query(&c, req(q, json!({}))).await.unwrap());
+    assert_eq!(g.nodes.len(), 3);
+    assert_eq!(g.edges.len(), 1);
+    // Without links and hierarchy nothing connects: the empty state says so.
+    let q = json!({ "result": "links", "jql": "project = SHOP", "linkEdges": false, "hierarchy": false });
+    let g = graph_of(Jira.query(&c, req(q, json!({}))).await.unwrap());
+    assert!(g.edges.is_empty());
+    assert!(!graph_codes(&g).contains(&"jira.no_links".to_string()), "nothing was asked for");
+}
+
+#[tokio::test]
+async fn a_graph_reads_at_most_500_issues() {
+    let fake = Fake::new(Flavor::Cloud, 520);
+    let url = serve(fake.clone()).await;
+    let c = cloud(&url, TOKEN, json!({})).await;
+    let g = graph_of(Jira.query(&c, req(json!({ "result": "links", "jql": "" }), json!({}))).await.unwrap());
+    assert_eq!(g.nodes.iter().filter(|n| n.properties["outside"] == json!(false)).count(), 500);
+    assert!(graph_codes(&g).contains(&"jira.link_issue_limit".to_string()));
+    let e = Jira.query(&c, req(json!({ "result": "links", "jql": "", "limit": 501 }), json!({}))).await.unwrap_err();
+    assert_eq!(e.detail().reason, "jira.limit_range");
+}
+
+#[tokio::test]
+async fn versions_become_annotations_with_the_template_mapping() {
+    let fake = Fake::new(Flavor::Cloud, 1);
+    let url = serve(fake.clone()).await;
+    let c = cloud(&url, TOKEN, json!({})).await;
+    let frame =
+        frame_of(Jira.query(&c, req(json!({ "result": "versions", "project": "SHOP" }), json!({}))).await.unwrap());
+    let f = frame.fields();
+    let names: Vec<&str> = f.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["time", "timeEnd", "text", "tags", "name", "link"]);
+    assert_eq!(f[0].field_type, FieldType::Date);
+    // Released ones in the range (a day of slack on either side): 2026.48 and 2026.49.
+    assert_eq!(f[4].values, [json!("2026.48"), json!("2026.49")]);
+    assert_eq!(f[0].values[1], json!(parse_date("2026-12-02").unwrap()));
+    assert_eq!(f[2].values, [json!("2026.48: Checkout"), json!("2026.49")]);
+    assert_eq!(f[3].values[0], json!(["release", "SHOP"]));
+    assert_eq!(f[5].values[0], json!(format!("{url}/projects/SHOP/versions/100")));
+
+    // All versions, as spans from the start to the release, with an own text.
+    let q = json!({ "result": "versions", "project": "SHOP", "versions": "all",
+        "mapping": { "time": "startDate", "end": "releaseDate", "text": "Release {name}", "tags": ["{project}"] } });
+    let frame = frame_of(Jira.query(&c, req(q, json!({}))).await.unwrap());
+    let f = frame.fields();
+    assert_eq!(f[4].values, [json!("2026.49")], "only one has a start date in range");
+    assert_eq!(f[1].values[0], json!(parse_date("2026-12-02").unwrap()));
+    assert_eq!(f[2].values[0], json!("Release 2026.49"));
+
+    let e = Jira.query(&c, req(json!({ "result": "versions" }), json!({}))).await.unwrap_err();
+    assert_eq!(e.detail().reason, "jira.project_missing");
+    let q = json!({ "result": "versions", "project": "SHOP", "mapping": { "time": "created" } });
+    assert_eq!(Jira.query(&c, req(q, json!({}))).await.unwrap_err().detail().reason, "jira.mapping_field");
+}
+
+#[tokio::test]
+async fn issues_become_annotations_as_spans_until_resolved() {
+    let fake = Fake::new(Flavor::Cloud, 2);
+    let url = serve(fake.clone()).await;
+    let c = cloud(&url, TOKEN, json!({})).await;
+    let q = json!({ "result": "events", "jql": "project = OPS AND $__timeFilter(created)" });
+    let frame = frame_of(Jira.query(&c, req(q, json!({}))).await.unwrap());
+    let f = frame.fields();
+    assert_eq!(
+        f.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+        ["time", "timeEnd", "text", "tags", "key", "link"]
+    );
+    assert_eq!(f[0].field_type, FieldType::Time);
+    assert_eq!(f[0].values[0], json!(parse_time("2026-12-02T08:12:00.000+0000").unwrap()));
+    // SHOP-1 is resolved; SHOP-2 is open and runs until now.
+    assert_eq!(f[1].values[0], json!(parse_time("2026-12-03T10:00:00.000+0000").unwrap()));
+    assert!(f[1].values[1].as_i64().unwrap() > TO);
+    assert_eq!(f[2].values, [json!("SHOP-1 Issue 1"), json!("SHOP-2 Issue 2")]);
+    assert_eq!(f[3].values[0], json!(["shop", "web", "Hoch"]));
+    assert_eq!(f[5].values[1], json!(format!("{url}/browse/SHOP-2")));
+    let search = fake.seen.lock().unwrap().iter().find(|s| s.path.ends_with("/search/jql")).unwrap().clone();
+    assert_eq!(search.body["fields"], json!(["created", "resolutiondate", "summary", "labels", "priority"]));
+
+    // A point on the updated date; a field that is no date is refused.
+    let q = json!({ "result": "events", "jql": "", "mapping": { "time": "duedate", "text": "{summary}", "tags": [] } });
+    let frame = frame_of(Jira.query(&c, req(q, json!({}))).await.unwrap());
+    assert_eq!(frame.fields()[0].field_type, FieldType::Date);
+    assert_eq!(frame.fields()[1].values, [Value::Null, Value::Null]);
+    let q = json!({ "result": "events", "jql": "", "mapping": { "time": "summary" } });
+    assert_eq!(Jira.query(&c, req(q, json!({}))).await.unwrap_err().detail().reason, "jira.mapping_time");
+    let q = json!({ "result": "events", "jql": "", "mapping": { "text": "{bad field}", "tags": ["{x/y}"] } });
+    assert!(Jira.query(&c, req(q, json!({}))).await.is_ok(), "no placeholder is no field");
 }

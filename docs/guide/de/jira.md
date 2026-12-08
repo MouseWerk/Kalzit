@@ -5,7 +5,9 @@
 Kalzit liest Vorgänge aus Jira Cloud und aus Jira Data Center oder Server mit JQL, der
 Abfragesprache von Jira. Jede Abfrage hat ein **Ergebnis**, und jedes Ergebnis hat eine feste
 Form: **Vorgänge**, **Zeitreihe**, **Sprints** und **Arbeitsprotokolle** sind Tabellen
-(`frame`). Die Quelle liest nur; Kalzit legt über sie in Jira nie etwas an und ändert nichts.
+(`frame`), **Verknüpfungen** ein Graph (`graph`). Versionen und Vorgänge können außerdem als
+Anmerkungen auf Dashboards erscheinen. Die Quelle liest nur; Kalzit legt über sie in Jira nie
+etwas an und ändert nichts.
 
 ## Verbinden
 
@@ -59,6 +61,16 @@ project = SHOP AND issuetype = Bug AND $__timeFilter(created) ORDER BY created D
 - **Arbeitsprotokolle**: eine Zeile je Eintrag, der im Zeitraum beginnt: Vorgang, Person, Beginn,
   Dauer in Sekunden und Kommentar.
 
+- **Verknüpfungen**: ein Graph. Vorgänge sind Knoten mit dem Vorgangstyp als Label und den
+  gewählten Feldern als Eigenschaften; Verknüpfungen sind gerichtete Kanten mit ihrem Namen aus
+  Jira (`blocks`), Eltern und Unteraufgaben eigene Kanten (`parent of`). Verknüpfte Vorgänge, die
+  die JQL nicht trifft, zeigen, was Jira in der Verknüpfung mitliefert (Schlüssel,
+  Zusammenfassung, Status, Priorität, Typ), ohne weitere Anfrage; bei ihnen ist die Eigenschaft
+  `outside` gleich `true`, so kann eine Stilregel sie gestrichelt zeichnen. Jede Art von Kante und
+  die Nachbarn lassen sich abschalten. Höchstens 500 Vorgänge aus der JQL und 2.000 Knoten. Der
+  Graph bekommt alles, was die Zeichenfläche kann: Layouts, Stilregeln, Algorithmen und Pfade,
+  Filter.
+
 **Zeitraum und Variablen.** `$__timeFilter(created)` setzt den Zeitraum für ein Datumsfeld ein,
 `$__from` und `$__to` seine Grenzen, als JQL-Daten in der Zeitzone des Jira-Kontos. Variablen
 werden immer als maskierter JQL-Text eingesetzt, nie roh: `labels in ($team)` wird für eine
@@ -74,10 +86,30 @@ darüber ein Hinweis, wie viele Vorgänge es etwa sind.
 eingesetztem Zeitraum und eingesetzten Variablen; das Token steht nie dort, nicht in Fehlern und
 nicht im Audit-Log.
 
+## Anmerkungen aus Jira
+
+In den Dashboard-Einstellungen unter **Anmerkungen** beginnt eine Anmerkungsabfrage auf einer
+Jira-Quelle mit einer von zwei Vorlagen:
+
+- **Versionen (Releases)**: die Versionen eines Projekts, veröffentlichte oder alle mit Datum, als
+  Punkte am Veröffentlichungsdatum. Text `{name}: {description}`, Schlagwörter `release` und der
+  Projektschlüssel.
+- **Vorgänge per JQL**: etwa `project = OPS AND issuetype = Störung AND $__timeFilter(created)`,
+  als Spannen von Erstellt bis Erledigt; offene laufen bis jetzt. Text `{key} {summary}`,
+  Schlagwörter die Labels und die Priorität des Vorgangs.
+
+Die **Zuordnung** darunter sagt, welches Feld Zeit und Ende ist, den Text (ein Feld in
+geschweiften Klammern setzt seinen Wert ein) und die Schlagwörter; die Vorlage füllt sie vor, und
+du kannst sie ändern. Ein Datum ohne Uhrzeit ist ein Punkt um 00:00 in der Zeitzone des
+Dashboards, mit „ganztägig“. Höchstens 200 Anmerkungen im Zeitraum, wenn die Abfrage nichts
+anderes sagt. Eine geöffnete Anmerkung zeigt Text, Schlagwörter und einen Link nach Jira; ändern
+lässt sie sich nur in Jira. Betrachter sehen die Anmerkungen, weil die Abfrage zum gespeicherten
+Dashboard gehört.
+
 ## Nur lesend
 
-Die Quelle ruft nur eine feste Liste lesender Endpunkte auf: Suche, Felder, Projekte, Boards,
-Sprints, Arbeitsprotokolle und die Angaben des eigenen Kontos. Die Abfrage hat keinen eigenen Pfad
+Die Quelle ruft nur eine feste Liste lesender Endpunkte auf: Suche, Felder, Projekte, Versionen,
+Boards, Sprints, Arbeitsprotokolle und die Angaben des eigenen Kontos. Die Abfrage hat keinen eigenen Pfad
 und keine eigene Methode. Meldungen nach Jira gehen über einen Kontaktpunkt in Alerting mit
 eigenem Zugang, nie über das Token dieser Quelle.
 
