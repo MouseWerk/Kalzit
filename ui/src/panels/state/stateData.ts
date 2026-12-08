@@ -1,4 +1,5 @@
 import type { Frame } from "../../api/generated/shapes";
+import type { DateLocale } from "../../lib/regionalFormat";
 import {
   displayNameOf,
   displayText,
@@ -92,7 +93,8 @@ function timeOrder(frame: Frame): { time: number; index: number }[] {
 export function stateData(
   frames: readonly Frame[],
   config: FieldConfig,
-  language: string,
+  /** `dateLocale` from `useI18n()`: numbers in its language, times in its regional format. */
+  dateLocale: DateLocale,
   stateWords = true,
   /**
    * A row holds its last state between its own points (state timeline). Without it (status
@@ -141,7 +143,7 @@ export function stateData(
           if (raw === null || raw === undefined) {
             return null;
           }
-          const display = displayValue(raw, field.type, options, language);
+          const display = displayValue(raw, field.type, options, dateLocale);
           const text = displayText(display);
           let colorClass: string;
           const known = stateWords && options.color === undefined ? stateTone(text) : undefined;

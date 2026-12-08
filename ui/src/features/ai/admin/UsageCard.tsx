@@ -6,6 +6,7 @@ import { LoadState } from "../../admin/components/Section";
 import { Segmented } from "../../settings/rows";
 import { type AiScope, type AiUsageRow, aiAdminKeys, fetchAiUsage } from "../adminApi";
 import "./ai-admin.css";
+import { dateTimeFormat } from "../../../lib/regionalFormat";
 
 export const USAGE_PERIODS = [7, 30] as const;
 
@@ -55,13 +56,13 @@ export function UsageCard({
   /** The readable name of an organization or member id. */
   nameOf: (id: string) => string;
 }) {
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const titleId = useId();
   const periodId = useId();
   const [days, setDays] = useState<number>(7);
   const usage = useAiUsage(scope, days);
   const number = new Intl.NumberFormat(language);
-  const dayFormat = new Intl.DateTimeFormat(language, {
+  const dayFormat = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeZone: "UTC",
   });

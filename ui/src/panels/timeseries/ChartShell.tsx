@@ -34,6 +34,7 @@ import { nearestIndex, type Series } from "./series";
 import type { SeriesStyle } from "./styles";
 import "../panels.css";
 import "../viz.css";
+import { formatDateTime } from "../../lib/regionalFormat";
 import { zoneOption } from "../../lib/timeSettings";
 
 export interface TimeSeriesChartProps {
@@ -164,7 +165,7 @@ export function ChartShell({
   xFormat,
   children,
 }: ChartShellProps) {
-  const { t, language, timeZone } = useI18n();
+  const { t, language, dateLocale, timeZone } = useI18n();
   const tip = tooltipOf(tooltipOptions);
   const tooltip = tip.mode;
   const hintId = useId();
@@ -194,7 +195,7 @@ export function ChartShell({
   const dashboardCursor = useSharedCursor();
   const sharedCursor = xFormat === undefined ? dashboardCursor : NO_SHARED_CURSOR;
   const xLabel = (x: number) =>
-    xFormat === undefined ? new Date(x).toLocaleString(language, zoneOption(timeZone)) : xFormat(x);
+    xFormat === undefined ? formatDateTime(dateLocale, x, zoneOption(timeZone)) : xFormat(x);
   const plotFrom = timeAt(plot.left);
   const plotTo = timeAt(plot.left + plot.width);
   const otherX =
@@ -328,7 +329,7 @@ export function ChartShell({
       s.values,
       s.times,
       (value) => format(index, value),
-      language,
+      dateLocale,
       timeZone,
     );
     return {

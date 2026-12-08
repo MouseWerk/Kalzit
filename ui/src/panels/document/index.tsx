@@ -56,11 +56,11 @@ const MAX_DEPTH = 6;
 export const CARD_PAGE = 50;
 
 function Value({ value, depth, pick }: { value: unknown; depth: number; pick: Pick }) {
-  const { t, language } = useI18n();
+  const { dateLocale, t } = useI18n();
   const [shown, setShown] = useState(CARD_PAGE);
   const entries = entriesOf(value);
   if (!isContainer(value) || depth >= MAX_DEPTH || entries.length === 0) {
-    const summary = valueSummary(t, value, language);
+    const summary = valueSummary(t, value, dateLocale);
     return (
       <span className="doc-card__value">
         {pick === undefined || isContainer(value) ? (
@@ -126,7 +126,7 @@ function Fields({
  * query, the card shows the match). With several documents it pages through them.
  */
 function CardPanel({ documents = [], options }: PanelProps<CardOptions>) {
-  const { t, language } = useI18n();
+  const { dateLocale, t } = useI18n();
   const clicked = useClickVariable(options.variable);
   const linkValues = useLinkValues();
   const headingId = useId();
@@ -144,7 +144,7 @@ function CardPanel({ documents = [], options }: PanelProps<CardOptions>) {
   const heading =
     titleValue === undefined || isContainer(titleValue)
       ? t("documents.tree.document", { number: current + 1 })
-      : valueSummary(t, titleValue, language);
+      : valueSummary(t, titleValue, dateLocale);
   // A click on any value sets the variable: to the value at the option's path in this document,
   // or to the clicked value itself.
   const pick: Pick =

@@ -1,4 +1,5 @@
 import { hasMessage, type MessageKey, type MessageParams, type Translate } from "../i18n/i18n";
+import type { DateLocale } from "../lib/regionalFormat";
 import { entriesOf, formatLeaf, isTyped } from "./values";
 
 /** The name of a value type: BSON's names where Kalzit knows them, the server's own otherwise. */
@@ -22,7 +23,12 @@ export function plural(
 }
 
 /** A value in one line: leaves as text, objects and arrays by their size. */
-export function valueSummary(t: Translate, value: unknown, language: string): string {
+export function valueSummary(
+  t: Translate,
+  value: unknown,
+  /** `dateLocale` from `useI18n()`: numbers in its language, dates in its regional format. */
+  dateLocale: DateLocale,
+): string {
   if (Array.isArray(value)) {
     return plural(t, "documents.tree.items", value.length);
   }
@@ -33,5 +39,5 @@ export function valueSummary(t: Translate, value: unknown, language: string): st
     // The server leaves binary data out of the answer and says so in a notice.
     return t("documents.tree.hidden");
   }
-  return formatLeaf(value, language);
+  return formatLeaf(value, dateLocale);
 }

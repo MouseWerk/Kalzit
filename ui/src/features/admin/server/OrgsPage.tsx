@@ -50,7 +50,7 @@ import { nameMessage } from "../validation";
  * owner, rename, set its quotas, delete it into the trash and restore it.
  */
 export function OrgsPage() {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const access = useAdminAccess();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
@@ -163,8 +163,8 @@ export function OrgsPage() {
                     ? t("admin.orgs.viaReach")
                     : t("admin.orgs.yourRole", { role: roleLabel(t, org.yourRole, undefined) })
                   : t("admin.orgs.inTrash", {
-                      deleted: formatDateTime(org.deletedAt, language, timeZone),
-                      purged: formatDateTime(org.purgeAt ?? org.deletedAt, language, timeZone),
+                      deleted: formatDateTime(org.deletedAt, dateLocale, timeZone),
+                      purged: formatDateTime(org.purgeAt ?? org.deletedAt, dateLocale, timeZone),
                     }),
                 t("admin.orgs.membersQuota", {
                   usage: quotaText(org.memberCount, org.memberLimit),
@@ -176,7 +176,7 @@ export function OrgsPage() {
                 org.lastActiveAt === null
                   ? t("admin.orgs.neverActive")
                   : t("admin.orgs.lastActive", {
-                      date: formatDateTime(org.lastActiveAt, language, timeZone),
+                      date: formatDateTime(org.lastActiveAt, dateLocale, timeZone),
                     }),
               ].join(" · ")}
               actions={

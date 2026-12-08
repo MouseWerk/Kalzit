@@ -161,7 +161,7 @@ function ReportEditor({
   /** Starts the editor over from the stored report. */
   onReload?: () => void;
 }) {
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const ids = useId();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -295,7 +295,7 @@ function ReportEditor({
     const [from = "", to = ""] = draft.range.split("|");
     rangeOptions.unshift({
       value: draft.range,
-      label: rangeLabel(t, language, { from, to }, draft.timeZone),
+      label: rangeLabel(t, dateLocale, { from, to }, draft.timeZone),
     });
   }
   // Before a dashboard is chosen its range is not known: the words alone then.
@@ -303,7 +303,7 @@ function ReportEditor({
     model === undefined
       ? t("reports.variables.saved")
       : t("reports.range.dashboard", {
-          range: rangeLabel(t, language, model.timeRange, null),
+          range: rangeLabel(t, dateLocale, model.timeRange, null),
         });
   const rangeText =
     draft.range === ""
@@ -562,7 +562,7 @@ function ReportEditor({
                     type="button"
                     className="alert-filter"
                     aria-pressed={draft.weekdays.includes(day)}
-                    title={weekdayName(language, day, "long")}
+                    title={weekdayName(dateLocale, day, "long")}
                     onClick={() =>
                       update({
                         weekdays: draft.weekdays.includes(day)
@@ -571,7 +571,7 @@ function ReportEditor({
                       })
                     }
                   >
-                    {weekdayName(language, day, "short")}
+                    {weekdayName(dateLocale, day, "short")}
                   </button>
                 ))}
               </div>
@@ -752,7 +752,7 @@ function ReportEditor({
               <dd>{rangeText}</dd>
               <dt>{t("reports.summary.when")}</dt>
               <dd>
-                {scheduleText(t, language, schedule)}, {draft.timeZone}
+                {scheduleText(t, dateLocale, schedule)}, {draft.timeZone}
               </dd>
               <dt>{t("reports.summary.to")}</dt>
               <dd>{draft.recipients.length === 0 ? "–" : recipientsText(t, draft.recipients)}</dd>

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Field, Frame } from "../api/generated/shapes";
 import { Dialog } from "../features/dashboards/ui/Dialog";
+import { dateLocaleFor } from "../lib/regionalFormat";
 import { setTimeZone } from "../lib/timeSettings";
 import { formatValue, timeField, valueFields } from "./frame";
 import { getPanel, panelsForShapes, suggestPanel } from "./registry";
@@ -221,7 +222,14 @@ describe("decimal and date fields", () => {
     // Midnight UTC of 2026-10-25 is the evening before in New York; the day stays the 25th.
     const day = Date.UTC(2026, 9, 25);
     expect(formatValue("date", day, "en", "America/New_York")).toBe("10/25/26");
-    expect(formatValue("date", day, "de", "Pacific/Honolulu")).toBe("25.10.26");
+    expect(formatValue("date", day, dateLocaleFor("de", "de"), "Pacific/Honolulu")).toBe(
+      "25.10.26",
+    );
+    // The regional format, not the language, decides how a day is written (a plain language
+    // follows the one in effect, here the browser's English).
+    expect(formatValue("date", day, dateLocaleFor("en", "iso"), "UTC")).toBe("2026-10-25");
+    expect(formatValue("date", day, dateLocaleFor("en", "de"), "UTC")).toBe("25.10.26");
+    expect(formatValue("decimal", "-1234.50", dateLocaleFor("de", "iso"))).toBe("-1.234,50");
   });
 
   it("draws days at their midnight on the wall clock and sorts and reduces decimals by value", () => {

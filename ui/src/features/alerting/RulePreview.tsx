@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 import { useCurrentOrg } from "../../org/useOrg";
 import { errorBodyMessage } from "../dashboards/ui/errors";
 import {
@@ -49,7 +50,7 @@ export function RulePreview({
   routing?: RuleRouting;
   onPreview?: (preview: Preview) => void;
 }) {
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const run = useMutation({
     mutationFn: () => previewRule(orgId, inputOf(draft), language),
     onSuccess: (preview) => onPreview?.(preview),
@@ -57,7 +58,7 @@ export function RulePreview({
   const preview = run.data;
   const chosen = contactPoints.filter((point) => draft.contactPointIds.includes(point.id));
   const condition = conditionOf(draft);
-  const timeFormat = new Intl.DateTimeFormat(language, { timeStyle: "medium" });
+  const timeFormat = dateTimeFormat(dateLocale, { timeStyle: "medium" });
 
   return (
     <aside className="alert-editor__side" aria-label={t("alerting.preview.title")}>

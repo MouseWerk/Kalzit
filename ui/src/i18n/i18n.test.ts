@@ -326,6 +326,8 @@ describe("catalogs", () => {
       "optional",
       "Plan",
       "Operator",
+      // The standard's name for the regional format (account preferences).
+      "ISO 8601 ({example})",
     ]);
     for (const [key, message] of entries("de")) {
       const words = message.replace(/\{\w+\}/g, "").replace(/[^\p{L}]+/gu, "");

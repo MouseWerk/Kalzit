@@ -1,7 +1,8 @@
 //! The signed-in user's personal preferences: language, theme (mode and its light and dark
-//! variant), time zone, week start, start dashboard and tips (docs/api/shell.md). A preference
-//! that is not set follows the server default (`appearance.*`), the browser's time zone, or
-//! Monday as the first day of the week.
+//! variant), time zone, week start, regional format, start dashboard and tips
+//! (docs/api/shell.md). A preference that is not set follows the server default (`appearance.*`),
+//! the browser's time zone, Monday as the first day of the week, or the organization's regional
+//! format.
 
 use axum::extract::State;
 use axum::http::{HeaderMap, Method};
@@ -33,6 +34,11 @@ pub const THEMES: &[&str] = &["system", "light", "dark", "contrast"];
 pub const LIGHT_VARIANTS: &[&str] = &["light", "paper", "calcite"];
 pub const DARK_VARIANTS: &[&str] = &["dark", "graphite", "night"];
 pub const WEEK_STARTS: &[&str] = &["monday", "sunday", "saturday"];
+/// How dates and times are written, apart from the UI language: ISO 8601 (2026-12-05 14:30),
+/// German (05.12.2026), British (05/12/2026) or American (12/5/2026).
+pub const REGIONAL_FORMATS: &[&str] = &["iso", "de", "en-GB", "en-US"];
+/// What a server or organization may set as the default: a format, or the browser's.
+pub const REGIONAL_DEFAULTS: &[&str] = &["browser", "iso", "de", "en-GB", "en-US"];
 const MAX_TIME_ZONE_CHARS: usize = 64;
 /// How many seen tips are kept; the oldest go first, so a tip seen long ago may show once more.
 pub const MAX_SEEN_TIPS: usize = 200;
@@ -46,6 +52,7 @@ struct Stored {
     theme_dark: Option<String>,
     time_zone: Option<String>,
     week_start: Option<String>,
+    regional_format: Option<String>,
     start_org_id: Option<String>,
     start_dashboard_id: Option<String>,
     show_tips: Option<i64>,
@@ -84,6 +91,9 @@ pub struct Preferences {
     time_zone: Option<String>,
     /// `monday`, `sunday` or `saturday`; `null`: Monday (ISO 8601).
     week_start: Option<String>,
+    /// `iso`, `de`, `en-GB` or `en-US`; `null`: the organization's default
+    /// (`appearance.regional_format` in `GET /orgs/{orgId}/appearance`).
+    regional_format: Option<String>,
     /// Opens when the user enters Kalzit; `null` when unset, or when the dashboard is gone or no
     /// longer readable for them.
     start_dashboard: Option<StartDashboard>,
@@ -97,8 +107,8 @@ pub struct Preferences {
 
 async fn load(conn: &mut sqlx::AnyConnection, user_id: &str) -> ApiResult<Stored> {
     let row: Option<Stored> = sqlx::query_as(
-        "SELECT language, theme, theme_light, theme_dark, time_zone, week_start, start_org_id, \
-         start_dashboard_id, show_tips, seen_tips FROM user_preferences WHERE user_id = $1",
+        "SELECT language, theme, theme_light, theme_dark, time_zone, week_start, regional_format, \
+         start_org_id, start_dashboard_id, show_tips, seen_tips FROM user_preferences WHERE user_id = $1",
     )
     .bind(user_id)
     .fetch_optional(&mut *conn)
@@ -212,6 +222,7 @@ fn answer(stored: Stored, start_dashboard: Option<StartDashboard>, defaults: Def
         theme_dark: stored.theme_dark,
         time_zone: stored.time_zone,
         week_start: stored.week_start,
+        regional_format: stored.regional_format,
         start_dashboard,
         show_tips: stored.show_tips != Some(0),
         seen_tips,
@@ -254,6 +265,8 @@ struct PreferencesPatch {
     time_zone: Option<Option<String>>,
     #[serde(default, deserialize_with = "double_option")]
     week_start: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    regional_format: Option<Option<String>>,
     #[serde(default, deserialize_with = "double_option")]
     start_dashboard: Option<Option<StartDashboardRef>>,
     #[serde(default, deserialize_with = "double_option")]
@@ -313,6 +326,9 @@ async fn update_preferences(
     }
     if let Some(week_start) = &patch.week_start {
         one_of(week_start, WEEK_STARTS, "weekStart")?;
+    }
+    if let Some(format) = &patch.regional_format {
+        one_of(format, REGIONAL_FORMATS, "regionalFormat")?;
     }
     if let Some(Some(zone)) = &patch.time_zone
         && !is_time_zone_name(zone)
@@ -376,6 +392,10 @@ async fn update_preferences(
         stored.week_start = week_start;
         fields.push("weekStart");
     }
+    if let Some(format) = patch.regional_format {
+        stored.regional_format = format;
+        fields.push("regionalFormat");
+    }
     if let Some(start) = patch.start_dashboard {
         (stored.start_org_id, stored.start_dashboard_id) = match start {
             Some(s) => (Some(s.org_id), Some(s.dashboard_id)),
@@ -407,10 +427,11 @@ async fn update_preferences(
     let now = state.clock.now_ms();
     sqlx::query(
         "INSERT INTO user_preferences (user_id, language, theme, theme_light, theme_dark, time_zone, \
-         week_start, start_org_id, start_dashboard_id, show_tips, seen_tips, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) \
+         week_start, regional_format, start_org_id, start_dashboard_id, show_tips, seen_tips, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) \
          ON CONFLICT (user_id) DO UPDATE SET language = excluded.language, theme = excluded.theme, \
-         theme_light = excluded.theme_light, theme_dark = excluded.theme_dark, time_zone = excluded.time_zone, week_start = excluded.week_start, start_org_id = excluded.start_org_id, \
+         theme_light = excluded.theme_light, theme_dark = excluded.theme_dark, time_zone = excluded.time_zone, week_start = excluded.week_start, \
+         regional_format = excluded.regional_format, start_org_id = excluded.start_org_id, \
          start_dashboard_id = excluded.start_dashboard_id, show_tips = excluded.show_tips, \
          seen_tips = excluded.seen_tips, updated_at = excluded.updated_at",
     )
@@ -421,6 +442,7 @@ async fn update_preferences(
     .bind(&stored.theme_dark)
     .bind(&stored.time_zone)
     .bind(&stored.week_start)
+    .bind(&stored.regional_format)
     .bind(&stored.start_org_id)
     .bind(&stored.start_dashboard_id)
     .bind(stored.show_tips)

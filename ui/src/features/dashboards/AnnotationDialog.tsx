@@ -49,7 +49,7 @@ export function toLocalInputSeconds(ms: number): string {
  * shown read-only, since they live in the data source.
  */
 export function AnnotationDialog(props: Props) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const formId = useId();
   const queryClient = useQueryClient();
   // The stored annotation this dialog changes; a version conflict replaces it with the newer one.
@@ -169,8 +169,8 @@ export function AnnotationDialog(props: Props) {
         <dl className="ann-details">
           <dt>{t("annotations.time")}</dt>
           <dd>
-            {annotationWhen(mark, language, t("annotations.allDay"))}
-            {mark.timeEnd === null ? "" : ` – ${annotationEnd(mark, language)}`}
+            {annotationWhen(mark, dateLocale, t("annotations.allDay"))}
+            {mark.timeEnd === null ? "" : ` – ${annotationEnd(mark, dateLocale)}`}
           </dd>
           <dt>{t("annotations.text")}</dt>
           <dd className="ann-details__text">{mark.text}</dd>

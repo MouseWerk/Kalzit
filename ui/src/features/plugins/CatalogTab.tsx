@@ -25,6 +25,7 @@ import { groupedKeyId, pluginReasonText } from "./status";
 import "./catalog.css";
 import "./plugins.css";
 import { Select } from "../../components/Select";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 type Kind = "datasource" | "panel";
 
@@ -519,10 +520,10 @@ function Browse({
   onInstall: (item: CatalogItem) => void;
   onCheckKey: (keyId: string) => void;
 }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const [trustedOnly, setTrustedOnly] = useState(false);
   const [details, setDetails] = useState<CatalogItem | null>(null);
-  const time = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
+  const time = dateTimeFormat(dateLocale, { dateStyle: "medium", timeStyle: "short" });
   // Past its expiry or signed by a key trusted no more: nothing can be installed from it.
   const expired = view.state === "expired" || view.state === "untrusted";
   const items = trustedOnly ? view.items.filter((item) => item.keyName !== undefined) : view.items;

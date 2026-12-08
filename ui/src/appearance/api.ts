@@ -1,6 +1,11 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { expectShape, isRecord, request } from "../api/client";
+import {
+  type RegionalFormat,
+  regionalFormatOf,
+  setDefaultRegionalFormat,
+} from "../lib/regionalFormat";
 import { writePreference } from "../lib/storage";
 import { setDefaultTimeSettings, WEEK_STARTS, type WeekStart } from "../lib/timeSettings";
 import { applyDefaultTheme } from "../theme/theme";
@@ -52,6 +57,8 @@ export interface OrgAppearance {
   /** An IANA zone, or null for the browser's. */
   timeZone: string | null;
   weekStart: WeekStart;
+  /** How dates and times are written for members without their own choice; null: the browser's. */
+  regionalFormat: RegionalFormat | null;
   /** The start dashboard of the member's team (RG-42), for members without their own. */
   teamStartDashboardId?: string | null | undefined;
 }
@@ -119,6 +126,7 @@ export async function fetchOrgAppearance(
     startPage: START_PAGES.find((page) => page === value.startPage) ?? "home",
     timeZone: zone === "browser" ? null : zone,
     weekStart: WEEK_STARTS.find((start) => start === value.weekStart) ?? "monday",
+    regionalFormat: regionalFormatOf(value.regionalFormat),
     teamStartDashboardId:
       typeof value.teamStartDashboardId === "string" ? value.teamStartDashboardId : null,
   };
@@ -193,6 +201,7 @@ export function useAppearanceSync(orgId: string | undefined): void {
     }
     if (org.data !== undefined) {
       setDefaultTimeSettings({ timeZone: org.data.timeZone, weekStart: org.data.weekStart });
+      setDefaultRegionalFormat(org.data.regionalFormat);
     }
   }, [branding.data, org.data]);
 }

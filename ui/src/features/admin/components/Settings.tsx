@@ -52,10 +52,10 @@ function isTextRange(value: unknown): value is TextRange {
 
 /** A value as the settings list shows it: a time range by its name, anything else as JSON. */
 function useShownValue(): (key: string, value: unknown) => string {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   return (key, value) =>
     TIME_RANGE_SETTINGS.has(key) && isTextRange(value)
-      ? rangeLabel(t, language, value, timeZone)
+      ? rangeLabel(t, dateLocale, value, timeZone)
       : formatValue(value);
 }
 

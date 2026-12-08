@@ -5,6 +5,7 @@ import { Button } from "../components/Button";
 import { Field } from "../components/Field";
 import { FormAlert } from "../components/FormAlert";
 import { LANGUAGES, type Translate, useI18n } from "../i18n/i18n";
+import { regionalFormatOf, useDefaultRegionalFormat } from "../lib/regionalFormat";
 import { browserZone, timeZones } from "../lib/timeSettings";
 import { showErrorToast, showToast } from "../lib/toasts";
 import { useCurrentOrg } from "../org/useOrg";
@@ -14,9 +15,11 @@ import {
   type Preferences,
   type PreferencesPatch,
   preferencesQuery,
+  REGIONAL_FORMATS,
   usePreferenceChange,
   WEEK_STARTS,
 } from "./preferences";
+import { regionalLabel } from "./regionalLabel";
 import { ThemeChoice } from "./ThemeChoice";
 import "../features/admin/admin.css";
 import "../shell/shellUx.css";
@@ -36,6 +39,7 @@ function undoPatch(patch: PreferencesPatch, previous: Preferences): PreferencesP
   if (patch.themeDark !== undefined) undo.themeDark = previous.themeDark;
   if (patch.timeZone !== undefined) undo.timeZone = previous.timeZone;
   if (patch.weekStart !== undefined) undo.weekStart = previous.weekStart;
+  if (patch.regionalFormat !== undefined) undo.regionalFormat = previous.regionalFormat;
   if (patch.showTips !== undefined) undo.showTips = previous.showTips ? null : false;
   // Seen tips are added, so undoing "show all again" adds the ones seen before.
   if (patch.seenTips !== undefined) undo.seenTips = previous.seenTips;
@@ -61,6 +65,7 @@ function savedText(t: Translate, patch: PreferencesPatch): string {
   if (patch.themeDark !== undefined) return t("shell.preferences.saved.themeDark");
   if (patch.timeZone !== undefined) return t("shell.preferences.saved.timeZone");
   if (patch.weekStart !== undefined) return t("shell.preferences.saved.weekStart");
+  if (patch.regionalFormat !== undefined) return t("shell.preferences.saved.regionalFormat");
   if (patch.showTips !== undefined) return t("shell.preferences.saved.showTips");
   if (patch.seenTips !== undefined) return t("shell.preferences.saved.seenTips");
   return t("shell.preferences.saved.startDashboard");
@@ -116,7 +121,8 @@ function PreferenceFields({
   busy: boolean;
   onChange: (patch: PreferencesPatch) => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const regionalDefault = useDefaultRegionalFormat();
   const org = useCurrentOrg();
   const dashboards = useQuery({
     queryKey: ["preferences", "dashboards", org?.id],
@@ -200,6 +206,25 @@ function PreferenceFields({
         onChange={(value) =>
           onChange({ weekStart: WEEK_STARTS.find((day) => day === value) ?? null })
         }
+      />
+      <Choice
+        label={t("shell.preferences.regionalFormat")}
+        hint={t("shell.preferences.regionalFormatHint")}
+        value={preferences.regionalFormat ?? ""}
+        disabled={busy}
+        options={[
+          {
+            value: "",
+            label: t("shell.preferences.default", {
+              value: regionalLabel(t, language, regionalDefault),
+            }),
+          },
+          ...REGIONAL_FORMATS.map((format) => ({
+            value: format,
+            label: regionalLabel(t, language, format),
+          })),
+        ]}
+        onChange={(value) => onChange({ regionalFormat: regionalFormatOf(value) })}
       />
       <Choice
         label={t("shell.preferences.showTips")}

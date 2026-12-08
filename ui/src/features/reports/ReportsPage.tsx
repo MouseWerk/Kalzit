@@ -38,7 +38,7 @@ const FILTERS: readonly Filter[] = ["all", ...REPORT_FILTERS];
  * words. The row menu holds the actions; a suspended report explains itself under the list.
  */
 export function ReportsPage() {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   useDocumentTitle("reports.title");
   const search = useSearch({ from: "/_app/reports" }) as ReportsSearch;
   const navigate = useNavigate();
@@ -264,7 +264,7 @@ export function ReportsPage() {
                       data-label={t("reports.col.schedule")}
                       {...STACK_ROLES.cell}
                     >
-                      {scheduleText(t, language, report.schedule)}
+                      {scheduleText(t, dateLocale, report.schedule)}
                     </td>
                     <td
                       className="report-table__fold"

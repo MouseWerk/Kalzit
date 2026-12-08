@@ -107,7 +107,7 @@ const CONFIRM_TEXT: Record<
 
 /** Every account on the server: create, rename, lock, make server admin, set a password. */
 export function UsersPage() {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const access = useAdminAccess();
   const { me } = appRoute.useRouteContext();
   const queryClient = useQueryClient();
@@ -369,7 +369,7 @@ export function UsersPage() {
                     user.lastActiveAt == null
                       ? t("admin.users.neverActive")
                       : t("admin.users.lastActive", {
-                          date: formatDateTime(user.lastActiveAt, language, timeZone),
+                          date: formatDateTime(user.lastActiveAt, dateLocale, timeZone),
                         }),
                     user.signInProvider == null
                       ? t("admin.users.viaPassword")

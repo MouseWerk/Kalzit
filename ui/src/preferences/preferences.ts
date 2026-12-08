@@ -9,6 +9,12 @@ import { useEffect } from "react";
 import { expectShape, isRecord, request } from "../api/client";
 import { getTargetLanguage, LANGUAGES, type Language, setLanguage } from "../i18n/i18n";
 import { choiceFor, claimChoice, clearChoice, type LocalChoice } from "../lib/localChoice";
+import {
+  REGIONAL_FORMATS,
+  type RegionalFormat,
+  regionalFormatOf,
+  setRegionalFormat,
+} from "../lib/regionalFormat";
 import { setTimeZone, setWeekStart, WEEK_STARTS, type WeekStart } from "../lib/timeSettings";
 import {
   DARK_VARIANTS,
@@ -29,11 +35,11 @@ import {
  * The signed-in user's preferences, stored on the server per user (`/api/me/preferences`,
  * docs/api/shell.md). Language, theme and the theme's light and dark variant left unset follow an
  * explicit choice made on the sign-in page, else the server's default; time zone left unset is
- * the browser's, week start Monday. Language and theme also stay in the browser, so the next visit
- * paints in them before the server answers.
+ * the browser's, week start Monday, regional format the organization's. Language and theme also
+ * stay in the browser, so the next visit paints in them before the server answers.
  */
 
-export { WEEK_STARTS, type WeekStart };
+export { REGIONAL_FORMATS, type RegionalFormat, WEEK_STARTS, type WeekStart };
 
 export interface StartDashboard {
   orgId: string;
@@ -50,6 +56,8 @@ export interface Preferences {
   themeDark: DarkVariant | null;
   timeZone: string | null;
   weekStart: WeekStart | null;
+  /** How dates and times are written; null follows the organization's default. */
+  regionalFormat: RegionalFormat | null;
   startDashboard: StartDashboard | null;
   /** Whether tips show (help/tips.ts); on until the user turns them off. */
   showTips: boolean;
@@ -65,6 +73,7 @@ export interface PreferencesPatch {
   themeDark?: DarkVariant | null;
   timeZone?: string | null;
   weekStart?: WeekStart | null;
+  regionalFormat?: RegionalFormat | null;
   startDashboard?: { orgId: string; dashboardId: string } | null;
   /** `null` turns tips on again (the default). */
   showTips?: boolean | null;
@@ -88,6 +97,7 @@ function normalize(value: Preferences): Preferences {
     themeDark: oneOf(DARK_VARIANTS, value.themeDark),
     timeZone: typeof value.timeZone === "string" ? value.timeZone : null,
     weekStart: oneOf(WEEK_STARTS, value.weekStart),
+    regionalFormat: regionalFormatOf(value.regionalFormat),
     startDashboard:
       isRecord(start) &&
       typeof start.orgId === "string" &&
@@ -166,6 +176,7 @@ export function applyPreferences(preferences: Preferences, choice: LocalChoice =
   }
   setTimeZone(preferences.timeZone);
   setWeekStart(preferences.weekStart);
+  setRegionalFormat(preferences.regionalFormat);
 }
 
 /** The explicit choice the server does not keep yet, as the patch that adopts it. */
@@ -249,6 +260,10 @@ export function usePreferenceChange(
       }
       if (patch.themeDark !== undefined && patch.themeDark !== null) {
         setDarkVariant(patch.themeDark);
+      }
+      // Every date on screen follows at once; a refused change is taken back below.
+      if (patch.regionalFormat !== undefined) {
+        setRegionalFormat(patch.regionalFormat);
       }
       // A fetch on its way would answer with the value before this change.
       await queryClient.cancelQueries({ queryKey: key });

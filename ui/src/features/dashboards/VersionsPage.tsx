@@ -21,6 +21,7 @@ import {
   restoreVersion,
 } from "./api";
 import "./dashboards.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 import { zoneOption } from "../../lib/timeSettings";
 import { type Change, diffModels } from "./diff";
 import type { DashboardModel } from "./model";
@@ -62,7 +63,7 @@ export function VersionHistory({
   /** The dashboard has unsaved changes here; restoring drops them, so the question says so. */
   unsaved?: boolean;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { t, dateLocale, timeZone } = useI18n();
   const permissions = useOrgPermissions();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -92,7 +93,7 @@ export function VersionHistory({
     // Saved by someone else meanwhile: the dialog says so, and the list shows the new version.
     onError: () => void queryClient.invalidateQueries({ queryKey: [DASHBOARDS_KEY, orgId] }),
   });
-  const format = new Intl.DateTimeFormat(language, {
+  const format = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
     ...zoneOption(timeZone),

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type uPlot from "uplot";
 import { describe, expect, it, vi } from "vitest";
 import { setLanguage } from "../../i18n/i18n";
+import { setRegionalFormat } from "../../lib/regionalFormat";
 import type { FieldOptions } from "../fieldConfig/fieldConfig";
 import { DEFAULT_LEGEND } from "../fieldConfig/legendOptions";
 import { alignSeries } from "./align";
@@ -180,6 +181,35 @@ describe("uPlot chart sizing and labels", () => {
     const at = new Date(2026, 9, 21, 4, 0).getTime();
     expect(axes[0]?.values(null, [at], 0, 0, 3_600_000)).toEqual(["04:00"]);
     expect(axes[0]?.values(null, [at], 0, 0, 86_400_000)).toEqual(["21.10."]);
+  });
+
+  it("writes time labels anew when the regional format changes", () => {
+    setLanguage("en");
+    created.length = 0;
+    const times = Float64Array.from([0, 100_000]);
+    render(
+      <Uplot
+        series={[series("load", times, [1, 2])]}
+        timeRange={{ from: 0, to: 100_000 }}
+        title="CPU"
+        {...display("", false)}
+      />,
+    );
+    type Axes = {
+      axes: {
+        values: (u: unknown, splits: number[], a: number, s: number, step: number) => string[];
+      }[];
+    };
+    const dayLabel = () => {
+      const axes = (created.at(-1)?.options as Axes | undefined)?.axes ?? [];
+      return axes[0]?.values(null, [new Date(2026, 9, 21, 4, 0).getTime()], 0, 0, 86_400_000);
+    };
+    // Like the browser, which is English (US) here.
+    expect(dayLabel()).toEqual(["10/21"]);
+    act(() => setRegionalFormat("de"));
+    expect(dayLabel()).toEqual(["21.10."]);
+    act(() => setRegionalFormat("en-GB"));
+    expect(dayLabel()).toEqual(["21/10"]);
   });
 
   it("leaves room for the time labels: right of the plot and between them", () => {

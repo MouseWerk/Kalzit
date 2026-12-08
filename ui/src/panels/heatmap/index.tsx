@@ -22,6 +22,7 @@ import { timeTicks } from "../timeseries/series";
 import type { PanelEditorProps, PanelPlugin, PanelProps } from "../types";
 import { useElementSize } from "../useElementSize";
 import "../viz.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 export const HEATMAP_MODES = ["calculate", "buckets"] as const;
 export const HEATMAP_SCALES = ["linear", "sqrt"] as const;
@@ -266,7 +267,7 @@ function HeatmapPanel({
   title,
   fieldConfig = EMPTY_FIELD_CONFIG,
 }: PanelProps<HeatmapOptions>) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const boxRef = useRef<HTMLDivElement>(null);
   const { width, height } = useElementSize(boxRef);
   const data = heatmapData(frames, options, timeRange, fieldConfig, language);
@@ -286,13 +287,13 @@ function HeatmapPanel({
     Math.max(2, Math.floor(plotWidth / 110)),
     timeZone,
   );
-  const timeLabel = new Intl.DateTimeFormat(
-    language,
+  const timeLabel = dateTimeFormat(
+    dateLocale,
     step >= DAY
       ? { day: "2-digit", month: "2-digit", ...zoneOption(timeZone) }
       : { hour: "2-digit", minute: "2-digit", ...zoneOption(timeZone) },
   );
-  const dateTime = new Intl.DateTimeFormat(language, {
+  const dateTime = dateTimeFormat(dateLocale, {
     dateStyle: "short",
     timeStyle: "short",
     ...zoneOption(timeZone),

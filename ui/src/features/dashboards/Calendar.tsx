@@ -4,6 +4,7 @@ import { useI18n } from "../../i18n/i18n";
 import { normalizeWall, weekdayOf } from "../../lib/zonedTime";
 import "../../components/iconButton.css";
 import "./toolbar.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 /** A calendar day, without a time or a zone. */
 export interface Day {
@@ -53,7 +54,7 @@ interface CalendarProps {
  * the tab order. The chosen days are a quiet tint and bold, the days between a lighter tint.
  */
 export function Calendar({ start, end, today, firstDay, onPick, label }: CalendarProps) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const [focus, setFocus] = useState<Day>(() => start ?? today);
   const [shown, setShown] = useState<{ year: number; month: number }>(() => ({
     year: (start ?? today).year,
@@ -86,16 +87,16 @@ export function Calendar({ start, end, today, firstDay, onPick, label }: Calenda
     // 2023-01-01 was a Sunday.
     const date = new Date(Date.UTC(2023, 0, 1 + ((firstDay + i) % 7), 12));
     return {
-      short: new Intl.DateTimeFormat(language, { weekday: "narrow", timeZone: "UTC" }).format(date),
-      long: new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" }).format(date),
+      short: dateTimeFormat(dateLocale, { weekday: "narrow", timeZone: "UTC" }).format(date),
+      long: dateTimeFormat(dateLocale, { weekday: "long", timeZone: "UTC" }).format(date),
     };
   });
-  const monthName = new Intl.DateTimeFormat(language, {
+  const monthName = dateTimeFormat(dateLocale, {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
   }).format(utc(first));
-  const dayName = new Intl.DateTimeFormat(language, { dateStyle: "full", timeZone: "UTC" });
+  const dayName = dateTimeFormat(dateLocale, { dateStyle: "full", timeZone: "UTC" });
   const low = start !== null && end !== null && order(end) < order(start) ? end : start;
   const high = start !== null && end !== null && order(end) < order(start) ? start : end;
 

@@ -1,3 +1,9 @@
+import {
+  currentDateLocale,
+  type DateLocale,
+  dateTimeFormat,
+  languageOf,
+} from "../../lib/regionalFormat";
 import { getTimeZone, zoneOption } from "../../lib/timeSettings";
 
 /**
@@ -45,7 +51,7 @@ function numberFormat(language: string, options: Intl.NumberFormatOptions): Intl
   const key = `${language}|${JSON.stringify(options)}`;
   let format = formats.get(key);
   if (format === undefined) {
-    format = new Intl.NumberFormat(language, options);
+    format = new Intl.NumberFormat(languageOf(language), options);
     formats.set(key, format);
   }
   return format;
@@ -208,7 +214,7 @@ export function fromNow(time: number, language: string, now = Date.now()): strin
   }
   let format = relativeFormats.get(language);
   if (format === undefined) {
-    format = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
+    format = new Intl.RelativeTimeFormat(languageOf(language), { numeric: "auto" });
     relativeFormats.set(language, format);
   }
   const seconds = (time - now) / 1000;
@@ -231,13 +237,18 @@ export function fromNow(time: number, language: string, now = Date.now()): strin
 
 const dateTimes = new Map<string, Intl.DateTimeFormat>();
 
-/** Dates on the wall clock of the user's time zone, as every time in the panels. */
-function dateTime(language: string): Intl.DateTimeFormat {
+/**
+ * Dates on the wall clock of the user's time zone in the regional format, as every time in the
+ * panels. The `language` the units take is a plain language or `dateLocale` from `useI18n()`;
+ * numbers use its UI language.
+ */
+function dateTime(given: DateLocale): Intl.DateTimeFormat {
+  const locale = currentDateLocale(given);
   const zone = getTimeZone();
-  const key = `${language}|${zone ?? ""}`;
+  const key = `${locale}|${zone ?? ""}`;
   let format = dateTimes.get(key);
   if (format === undefined) {
-    format = new Intl.DateTimeFormat(language, {
+    format = dateTimeFormat(locale, {
       dateStyle: "short",
       timeStyle: "medium",
       ...zoneOption(zone),

@@ -21,7 +21,7 @@ import "./sharing.css";
  * way back to the live dashboard is one button.
  */
 export function SnapshotPage() {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const { dashboardId, snapshotId } = useParams({ strict: false }) as {
     dashboardId: string;
     snapshotId: string;
@@ -70,7 +70,7 @@ export function SnapshotPage() {
   const { snapshot, dashboard, results } = view.data;
   // The snapshot's own dashboard: the id in the address is only how the page was reached.
   const liveId = snapshot.dashboardId;
-  const made = dateTimeText(snapshot.createdAt, language, timeZone);
+  const made = dateTimeText(snapshot.createdAt, dateLocale, timeZone);
   const source = snapshot.dashboardTitle ?? dashboard.title;
   return (
     <div className="share-snapshot">
@@ -94,7 +94,7 @@ export function SnapshotPage() {
           {snapshot.title}
         </h1>
         <span className="share-page__range">
-          {fixedRangeText(snapshot.timeRange, language, timeZone)}
+          {fixedRangeText(snapshot.timeRange, dateLocale, timeZone)}
         </span>
         <FixedValues dashboard={dashboard} />
         <Link
@@ -117,7 +117,7 @@ export function SnapshotPage() {
               date: made,
               name: snapshot.createdByName ?? "",
               scope: t(snapshot.public ? "sharing.scope.publicLower" : "sharing.scope.orgLower"),
-              expires: dateText(snapshot.expiresAt, language, timeZone),
+              expires: dateText(snapshot.expiresAt, dateLocale, timeZone),
               dashboard: source,
             },
           )}

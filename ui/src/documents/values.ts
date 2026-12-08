@@ -1,4 +1,5 @@
 import { isRecord } from "../api/client";
+import type { DateLocale } from "../lib/regionalFormat";
 import { getTimeZone } from "../lib/timeSettings";
 import { dateTimeFormat, formatValue } from "../panels/frame";
 
@@ -146,7 +147,8 @@ export function numericValue(value: unknown): number | null {
  */
 export function formatLeaf(
   value: unknown,
-  language: string,
+  /** A plain language or `dateLocale` from `useI18n()`: numbers in its language, dates in its regional format. */
+  language: DateLocale,
   zone: string | null = getTimeZone(),
 ): string {
   if (value === null || value === undefined) {

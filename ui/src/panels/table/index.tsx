@@ -13,6 +13,7 @@ import { isRecord } from "../../api/client";
 import type { Field, Frame } from "../../api/generated/shapes";
 import { Checkbox } from "../../components/Checkbox";
 import { loadArea, type Translate, useI18n } from "../../i18n/i18n";
+import { type DateLocale, languageOf } from "../../lib/regionalFormat";
 import {
   cellLink,
   type DisplayValue,
@@ -442,7 +443,7 @@ function columnsOf(frame: Frame, config: FieldConfig): Column[] {
 function Cell({
   column,
   raw,
-  language,
+  dateLocale,
   timeZone,
   colIndex,
   look,
@@ -450,7 +451,8 @@ function Cell({
 }: {
   column: Column;
   raw: unknown;
-  language: string;
+  /** The cells render again when it changes. */
+  dateLocale: DateLocale;
   timeZone: string | null;
   /** The column's place (from 1) when only the columns in view are rendered. */
   colIndex: number | undefined;
@@ -464,9 +466,9 @@ function Cell({
   // Without options a cell is its value as it came; this is the fast path for big tables.
   const display: DisplayValue | null = plain
     ? null
-    : displayValue(raw, field.type, options, language, column.range, timeZone);
+    : displayValue(raw, field.type, options, dateLocale, column.range, timeZone);
   const text =
-    display === null ? formatValue(field.type, raw, language, timeZone) : displayText(display);
+    display === null ? formatValue(field.type, raw, dateLocale, timeZone) : displayText(display);
   const mode = options.cellDisplay ?? "auto";
   const tone = display?.tone;
   const state = toneName(tone);
@@ -551,14 +553,14 @@ function PickCell({
   column,
   raw,
   label,
-  language,
+  dateLocale,
   timeZone,
   colIndex,
 }: {
   column: Column;
   raw: unknown;
   label: string;
-  language: string;
+  dateLocale: DateLocale;
   timeZone: string | null;
   colIndex: number | undefined;
 }) {
@@ -566,9 +568,9 @@ function PickCell({
   const display =
     Object.keys(options).length === 0
       ? null
-      : displayValue(raw, field.type, options, language, column.range, timeZone);
+      : displayValue(raw, field.type, options, dateLocale, column.range, timeZone);
   const text =
-    display === null ? formatValue(field.type, raw, language, timeZone) : displayText(display);
+    display === null ? formatValue(field.type, raw, dateLocale, timeZone) : displayText(display);
   return (
     <td className={`vt__cell vt__cell--${field.type}`} aria-colindex={colIndex}>
       {/* The click reaches the row, which sets the variable. */}
@@ -598,13 +600,15 @@ export function footerText(
   result: CalcResult,
   column: { field: Field; options: FieldOptions; range: { min: number; max: number } | undefined },
   total: number,
-  language: string,
+  /** `dateLocale` from `useI18n()`: numbers in its language, times in its regional format. */
+  dateLocale: DateLocale,
   timeZone: string | null,
 ): string {
+  const language = languageOf(dateLocale);
   if (result.kind === "cell") {
     if (result.raw === null || result.raw === undefined) return "–";
     return Object.keys(column.options).length === 0
-      ? formatValue(column.field.type, result.raw, language, timeZone)
+      ? formatValue(column.field.type, result.raw, dateLocale, timeZone)
       : displayText(
           displayValue(
             result.raw,
@@ -654,7 +658,7 @@ function FrameTable({
   config: FieldConfig;
   options: TableOptions;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const clicked = useClickVariable(options.variable);
   const filterId = useId();
   const scrollRef = useRef<HTMLElement>(null);
@@ -728,7 +732,7 @@ function FrameTable({
           const calc = calcFor(footer, column.field, column.name);
           if (calc === undefined) return null;
           const result = calculate(calc, column.field, footerRows);
-          const text = footerText(t, calc, result, column, footerRows.length, language, timeZone);
+          const text = footerText(t, calc, result, column, footerRows.length, dateLocale, timeZone);
           return { label: calcLabel(t, calc), text };
         });
   const footerScope =
@@ -822,7 +826,7 @@ function FrameTable({
             name: clicked.variable ?? "",
             value: variableText(column.field.values[row]) ?? "",
           })}
-          language={language}
+          dateLocale={dateLocale}
           timeZone={timeZone}
           colIndex={colIndex(index)}
         />
@@ -831,7 +835,7 @@ function FrameTable({
           key={index}
           column={column}
           raw={column.field.values[row]}
-          language={language}
+          dateLocale={dateLocale}
           timeZone={timeZone}
           colIndex={colIndex(index)}
           look={looks?.cells[row]?.get(index)}

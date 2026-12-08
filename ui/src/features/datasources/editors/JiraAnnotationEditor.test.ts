@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { dateLocaleFor } from "../../../lib/regionalFormat";
 import { setTimeZone } from "../../../lib/timeSettings";
 import { annotationEnd, annotationWhen } from "../../../panels/annotations";
 import { marksFromFrames } from "../../dashboards/annotations";
@@ -113,11 +114,17 @@ describe("days and links of annotation marks", () => {
       timeEnd: Date.UTC(2026, 11, 9, 8),
       allDay: true,
     };
-    expect(annotationWhen(mark, "en-GB", "all day")).toBe("02/12/2026, all day");
-    expect(annotationEnd(mark, "en-GB")).toBe("09/12/2026");
+    const british = dateLocaleFor("en", "en-GB");
+    expect(annotationWhen(mark, british, "all day")).toBe("02/12/2026, all day");
+    expect(annotationEnd(mark, british)).toBe("09/12/2026");
     // The browser's zone is not asked: in Honolulu the same instant is still the day before.
-    expect(annotationWhen(mark, "en-GB", "all day", "Pacific/Honolulu")).toBe(
+    expect(annotationWhen(mark, british, "all day", "Pacific/Honolulu")).toBe(
       "01/12/2026, all day",
+    );
+    // The regional format decides the order, apart from the language.
+    expect(annotationWhen(mark, dateLocaleFor("en", "iso"), "all day")).toBe("2026-12-02, all day");
+    expect(annotationEnd({ ...mark, allDay: false }, dateLocaleFor("en", "de"))).toBe(
+      "9.12.2026, 00:00:00",
     );
   });
 
