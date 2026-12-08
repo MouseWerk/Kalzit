@@ -156,7 +156,7 @@ test.describe("Neo4j patterns", () => {
         value: "PLACED",
       });
       // The list is the same pattern for the keyboard: the new node is its last row.
-      await page.getByRole("button", { name: t("graphPatterns.bar.list"), exact: true }).click();
+      await page.getByRole("radio", { name: t("graphPatterns.bar.list"), exact: true }).click();
       await page.getByRole("button", { name: /^Node any node n/ }).click();
       await selectOption(page.getByRole("combobox", { name: t("graphPatterns.panel.type") }), {
         value: "Order",
@@ -183,7 +183,7 @@ test.describe("Neo4j patterns", () => {
       await page.getByRole("tab", { name: t("explore.tab.schema") }).click();
       const schema = page.getByRole("tabpanel", { name: t("explore.tab.schema") });
       await schema
-        .getByRole("button", { name: t("graphPatterns.schema.list"), exact: true })
+        .getByRole("radio", { name: t("graphPatterns.schema.list"), exact: true })
         .click({ timeout: STEP_MS });
       await schema.getByRole("button", { name: /^Customer/ }).click();
       await expect(
