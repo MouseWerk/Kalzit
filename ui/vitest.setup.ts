@@ -39,11 +39,23 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Every guard runs, whatever an earlier one found; their findings fail the test together.
+  const errors: unknown[] = [];
+  const run = (step: () => void) => {
+    try {
+      step();
+    } catch (error) {
+      errors.push(error);
+    }
+  };
   // Before cleanup: the dialogs still open at the end of the test are checked too.
-  try {
-    finishDialogCloseGuard();
-  } finally {
-    cleanup();
+  run(finishDialogCloseGuard);
+  cleanup();
+  run(finishConsoleGuard);
+  if (errors.length === 1) {
+    throw errors[0];
   }
-  finishConsoleGuard();
+  if (errors.length > 1) {
+    throw new AggregateError(errors, errors.map(String).join("\n"));
+  }
 });

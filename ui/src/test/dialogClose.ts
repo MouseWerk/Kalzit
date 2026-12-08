@@ -2,11 +2,14 @@ import deCore from "../i18n/de/core.json";
 import enCore from "../i18n/en/core.json";
 
 /**
- * Dialog-close guard for tests (owner rule of 2026-12-04): every dialog has exactly one Close,
- * the X in its title line; the footer holds only real actions. Two controls named Close in one
- * dialog confuse screen readers and break strict locators. While a test runs, a watcher looks at
- * every open dialog after each change of the page and remembers the first one with more than one
- * Close; the test fails at its end (vitest.setup.ts), like the console guard.
+ * Dialog-close guard for tests (owner rule of 2026-12-04: every dialog has exactly one Close,
+ * the X in its title line; the footer holds only real actions). Two controls named Close in one
+ * dialog confuse screen readers and break strict locators. What it checks is that part only: no
+ * open dialog holds more than one control whose name is exactly the kit's close label ("Close",
+ * "Schließen"). It does not check that an info-only dialog has no footer button, nor a footer
+ * button with another name that only closes ("Done"); review covers those. While a test runs, a
+ * watcher looks at every open dialog after each change of the page and remembers the first one
+ * with more than one Close; the test fails at its end (vitest.setup.ts), like the console guard.
  */
 
 const CONTROLS = 'button, [role="button"], a[href], [role="link"], [role="menuitem"]';
@@ -23,22 +26,26 @@ function byId(from: Element, id: string): Element | null {
   );
 }
 
-/** The name a control is read by: its label, else the text of what labels it, else its text. */
+/**
+ * The name a control is read by, in the order of the accessible-name rules: the text of what
+ * labels it (`aria-labelledby`), else its label (`aria-label`), else its text.
+ */
 function nameOf(control: Element): string {
-  const label = control.getAttribute("aria-label");
-  if (label !== null && label.trim() !== "") {
-    return label.trim();
-  }
   const labelledBy = control.getAttribute("aria-labelledby");
   if (labelledBy !== null) {
     const text = labelledBy
       .split(/\s+/)
       .map((id) => byId(control, id)?.textContent ?? "")
       .join(" ")
+      .replace(/\s+/g, " ")
       .trim();
     if (text !== "") {
       return text;
     }
+  }
+  const label = control.getAttribute("aria-label");
+  if (label !== null && label.trim() !== "") {
+    return label.trim();
   }
   return (control.textContent ?? "").replace(/\s+/g, " ").trim();
 }
