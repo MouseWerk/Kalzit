@@ -958,7 +958,17 @@ export function SettingsForm({
   }
 
   const change = (field: string, value: string | boolean) => {
-    setValues((current) => ({ ...current, [field]: value }));
+    setValues((current) => {
+      const next = { ...current, [field]: value };
+      // A switch this choice hides is turned off, so a stored one is not kept unseen (Jira's
+      // "Don't verify certificate" when the deployment goes from Data Center to Cloud).
+      for (const spec of plain) {
+        if (spec.type === "bool" && spec.showWhen?.field === field && !settingShown(spec, next)) {
+          next[spec.name] = false;
+        }
+      }
+      return next;
+    });
     setDirty(true);
   };
 

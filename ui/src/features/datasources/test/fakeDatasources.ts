@@ -29,6 +29,7 @@ interface WireSetting {
   target: boolean;
   options?: string[];
   default?: unknown;
+  showWhen?: { field: string; value: string };
 }
 
 /** The fields marked `target` by the server's kinds (datasources/*.rs on m1/data). */

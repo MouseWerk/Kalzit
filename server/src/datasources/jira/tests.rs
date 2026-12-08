@@ -787,6 +787,17 @@ fn settings_are_checked_per_field() {
         Jira.check_settings(&json!({ "deployment": "datacenter", "url": "https://j", "tlsSkipVerify": true })).is_ok()
     );
     assert!(Jira.check_settings(&json!({ "deployment": "datacenter", "url": "https://jira.intern/jira" })).is_ok());
+    // Hidden on Cloud, so refused there instead of taking effect unseen; off is fine.
+    let e = Jira
+        .check_settings(&json!({ "deployment": "cloud", "url": "https://sunstone.atlassian.net", "email": EMAIL,
+            "tlsSkipVerify": true }))
+        .unwrap_err();
+    assert_eq!((e.field, e.detail.reason), ("tlsSkipVerify", "jira.tls_skip_cloud"));
+    assert!(
+        Jira.check_settings(&json!({ "deployment": "cloud", "url": "https://sunstone.atlassian.net", "email": EMAIL,
+            "tlsSkipVerify": false }))
+            .is_ok()
+    );
     let skip = SETTINGS.iter().find(|s| s.name == "tlsSkipVerify").unwrap();
     assert!(skip.target);
     let e = super::kind()

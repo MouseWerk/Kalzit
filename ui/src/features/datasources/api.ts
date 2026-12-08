@@ -458,6 +458,13 @@ function parseSetting(value: unknown): SettingSpec | null {
   if (value.default !== undefined) {
     spec.default = value.default;
   }
+  if (
+    isRecord(value.showWhen) &&
+    typeof value.showWhen.field === "string" &&
+    typeof value.showWhen.value === "string"
+  ) {
+    spec.showWhen = { field: value.showWhen.field, value: value.showWhen.value };
+  }
   return spec;
 }
 

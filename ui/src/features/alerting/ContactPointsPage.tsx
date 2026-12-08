@@ -437,6 +437,7 @@ function ContactPointDialog({
                 kind,
                 language,
                 jira: cleanJiraSettings(jira),
+                tlsSkipVerify,
                 ...(token.trim() === "" ? {} : { token: token.trim() }),
               }
             : chat && !replacing

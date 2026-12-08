@@ -3008,6 +3008,7 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `secrets.too_long` | | the secret is too long |
 | `secrets.resend_on_target_change` | `field`, `secret` | a target changed; send `secret` again or remove it |
 | `jira.email_required` | | Jira Cloud: the email of the account is missing |
+| `jira.tls_skip_cloud` | | Jira Cloud: `tlsSkipVerify` is on (the switch is for Data Center only) |
 | `jira.max_issues_range` | `max` | Jira: `maxIssues` outside 1 to `max` |
 
 ### Targets (`datasource_target_blocked`, or `datasource_error` where noted)

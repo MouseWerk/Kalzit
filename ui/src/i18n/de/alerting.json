@@ -732,7 +732,7 @@
   "alerting.reason.alerts.chat_url_resend": "Gib zum Ändern die Webhook-URL erneut ein.",
   "alerting.reason.alerts.tls_skip_unsupported": "Mail geht über die Mail-Einstellungen des Servers.",
   "alerting.reason.alerts.tls_skip_needs_https": "Nur für https://-Adressen; über http:// ist nichts verschlüsselt.",
-  "alerting.reason.alerts.tls_skip_https_proxy": "Über einen https://-Proxy geht das nicht. Lass die Prüfung an oder nimm den Empfänger in die Proxy-Ausnahmen auf.",
+  "alerting.reason.alerts.tls_skip_https_proxy": "Nicht über einen https://-Proxy. Lass die Prüfung an oder nimm den Empfänger in die Proxy-Ausnahmen auf.",
   "alerting.reason.alerts.routing_invalid": "Wähle „Über Richtlinien“ oder „Direkt an Kontaktpunkte“; nur direkte Regeln nennen Kontaktpunkte.",
   "alerting.reason.alerts.policy_name_invalid": "Gib der Richtlinie einen Namen; „Standard“ behält seinen Namen.",
   "alerting.reason.alerts.policy_matchers_invalid": "Höchstens {max} Bedingungen, jede mit Label-Name und Wert; „Standard“ hat keine.",

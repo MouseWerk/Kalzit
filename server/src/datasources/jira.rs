@@ -355,6 +355,14 @@ impl DataSourcePlugin for Jira {
         if deployment == Deployment::Cloud && s.email.as_deref().is_none_or(|e| e.trim().is_empty()) {
             return Err(FieldError::new("email", "jira.email_required", "Jira Cloud needs the email of the account"));
         }
+        // The switch is a Data Center field; Jira Cloud has a public certificate and keeps the check.
+        if deployment == Deployment::Cloud && super::tls::skips_verify(settings) {
+            return Err(FieldError::new(
+                "tlsSkipVerify",
+                "jira.tls_skip_cloud",
+                "Jira Cloud always checks the certificate",
+            ));
+        }
         if let Some(max) = s.max_issues
             && !(1..=MAX_ISSUES as u64).contains(&max)
         {

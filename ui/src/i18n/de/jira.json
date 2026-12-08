@@ -77,7 +77,7 @@
   "jira.contact.tokenStored": "•••••••• gespeichert",
   "jira.contact.tokenForTlsSkip": "Die Zertifikatsprüfung hat sich geändert: Gib das Token erneut ein.",
   "jira.contact.caCert": "CA-Zertifikat (freiwillig)",
-  "jira.contact.caCertHint": "Für ein Jira hinter eurer eigenen Zertifizierungsstelle, im PEM-Format. Die Zertifikatsprüfung hat keinen Schalter.",
+  "jira.contact.caCertHint": "Für ein Jira hinter eurer eigenen Zertifizierungsstelle, im PEM-Format; besser als „Zertifikat nicht prüfen“.",
   "jira.contact.load": "Aus Jira laden",
   "jira.contact.loadHint": "Projekte, Vorgangstypen, Prioritäten und Status. Ohne Verbindung bleiben gespeicherte Werte stehen und sind als Text änderbar.",
   "jira.contact.issue": "Vorgang",
