@@ -1,10 +1,17 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { openOptions, optionLabels, pickOption } from "../../test/select";
 import { openAdmin, sent } from "./test/openAdmin";
 
 async function usersList() {
   return screen.findByRole("list", { name: "Users" });
+}
+
+/** Opens a user's row menu, the one place for the row's actions (UIP-16), and picks an item. */
+async function choose(user: UserEvent, name: string, item: string) {
+  await user.click(screen.getByRole("button", { name: `More for ${name}` }));
+  await user.click(screen.getByRole("menuitem", { name: item }));
 }
 
 describe("server users", () => {
@@ -14,16 +21,25 @@ describe("server users", () => {
     const rows = within(list).getAllByRole("listitem");
     expect(rows).toHaveLength(3);
     expect(within(rows[0] as HTMLElement).getByText("(you)")).toBeTruthy();
-    const admin = within(list).getByRole("checkbox", { name: "Ada Lovelace is a server admin" });
-    expect((admin as HTMLInputElement).checked).toBe(true);
+    // Rights show as a badge; no checkbox beside the name changes them with one click.
+    expect(
+      within(rows[0] as HTMLElement).getByText("Server admin", { selector: ".badge" }),
+    ).toBeTruthy();
+    expect(within(rows[1] as HTMLElement).queryByText("Server admin")).toBeNull();
+    expect(within(list).queryByRole("checkbox")).toBeNull();
   });
 
-  it("makes someone a server admin at once, with undo", async () => {
-    const { user, admin } = await openAdmin("/admin/server/users", { isServerAdmin: true });
-    const list = await usersList();
-    await user.click(
-      within(list).getByRole("checkbox", { name: "Grace Hopper is a server admin" }),
-    );
+  it("makes someone a server admin after confirming, with undo", async () => {
+    const { user, admin, server } = await openAdmin("/admin/server/users", {
+      isServerAdmin: true,
+    });
+    await usersList();
+    await choose(user, "Grace Hopper", "Make server admin…");
+    const dialog = screen.getByRole("dialog", { name: "Make server admin" });
+    expect(within(dialog).getByText(/manage every organization/)).toBeTruthy();
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(sent(server, "PATCH")).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Make server admin" }));
     expect(await screen.findByText("Grace Hopper is now a server admin.")).toBeTruthy();
     expect(admin.users[1]?.isServerAdmin).toBe(true);
     await user.click(screen.getByRole("button", { name: "Undo" }));
@@ -38,10 +54,8 @@ describe("server users", () => {
         Object.assign(state.users[1] ?? {}, { isServerAdmin: true });
       },
     });
-    const list = await usersList();
-    await user.click(
-      within(list).getByRole("checkbox", { name: "Ada Lovelace is a server admin" }),
-    );
+    await usersList();
+    await choose(user, "Ada Lovelace", "Stop being a server admin…");
     const dialog = screen.getByRole("dialog", { name: "Stop being a server admin" });
     expect(within(dialog).getByText(/cannot undo this yourself/)).toBeTruthy();
     expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -49,9 +63,7 @@ describe("server users", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(sent(server, "PATCH")).toEqual([]);
 
-    await user.click(
-      within(list).getByRole("checkbox", { name: "Ada Lovelace is a server admin" }),
-    );
+    await choose(user, "Ada Lovelace", "Stop being a server admin…");
     const sessionReads = sent(server, "GET").filter((path) => path === "/api/me").length;
     await user.click(screen.getByRole("button", { name: "Stop being a server admin" }));
     await waitFor(() => expect(location().pathname).toBe("/admin"));
@@ -78,10 +90,8 @@ describe("server users", () => {
 
   it("explains that the last server admin stays", async () => {
     const { user, admin } = await openAdmin("/admin/server/users", { isServerAdmin: true });
-    const list = await usersList();
-    await user.click(
-      within(list).getByRole("checkbox", { name: "Ada Lovelace is a server admin" }),
-    );
+    await usersList();
+    await choose(user, "Ada Lovelace", "Stop being a server admin…");
     await user.click(screen.getByRole("button", { name: "Stop being a server admin" }));
     const dialog = screen.getByRole("dialog");
     expect(
@@ -95,7 +105,7 @@ describe("server users", () => {
   it("asks before locking, saying that it signs the user out", async () => {
     const { user, admin } = await openAdmin("/admin/server/users", { isServerAdmin: true });
     const list = await usersList();
-    await user.click(within(list).getByRole("checkbox", { name: "Grace Hopper is locked" }));
+    await choose(user, "Grace Hopper", "Lock…");
     const dialog = screen.getByRole("dialog", { name: "Lock user" });
     expect(within(dialog).getByText(/signed out everywhere at once/)).toBeTruthy();
     expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -104,14 +114,14 @@ describe("server users", () => {
       await screen.findByText("Grace Hopper is locked and can no longer sign in."),
     ).toBeTruthy();
     expect(admin.users[1]?.disabled).toBe(true);
-    // The row says so with a neutral badge, not only with the ticked box (RG-16).
+    // The row says so with a neutral badge (RG-16).
     const row = within(list)
       .getByRole("link", { name: "Grace Hopper" })
       .closest("li") as HTMLElement;
     expect(within(row).getByText("Locked", { selector: ".badge" })).toBeTruthy();
 
     // Unlocking needs no confirmation, and has an undo like every other instant change.
-    await user.click(within(list).getByRole("checkbox", { name: "Grace Hopper is locked" }));
+    await choose(user, "Grace Hopper", "Unlock");
     expect(await screen.findByText("Grace Hopper can sign in again.")).toBeTruthy();
     expect(admin.users[1]?.disabled).toBe(false);
     await user.click(screen.getByRole("button", { name: "Undo" }));
@@ -131,8 +141,8 @@ describe("server users", () => {
         }
       },
     });
-    const list = await usersList();
-    await user.click(within(list).getByRole("checkbox", { name: "Grace Hopper is locked" }));
+    await usersList();
+    await choose(user, "Grace Hopper", "Lock…");
     await user.click(screen.getByRole("button", { name: "Lock" }));
     expect(
       await within(screen.getByRole("dialog")).findByText(
@@ -230,7 +240,7 @@ describe("server users", () => {
   it("sets a password for a user and says that it signs them out", async () => {
     const { user, server } = await openAdmin("/admin/server/users", { isServerAdmin: true });
     await usersList();
-    await user.click(screen.getByRole("button", { name: "Set password of Grace Hopper…" }));
+    await choose(user, "Grace Hopper", "Set password…");
     const dialog = screen.getByRole("dialog", { name: "New password for Grace Hopper" });
     expect(within(dialog).getByText(/signed out everywhere/)).toBeTruthy();
     await user.click(within(dialog).getByLabelText("New password"));

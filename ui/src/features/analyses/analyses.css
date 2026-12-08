@@ -175,19 +175,6 @@
     }
   }
 
-  /*
-   * Search, data source, owner, kind and sort in one row on a desktop in both languages (UIP-15):
-   * the search gives way first, but never below the width of its short placeholder ("Suchen",
-   * "Search", with the room the field keeps for its icon and clear button), before the row wraps
-   * as a whole. On a phone the kit's full-width search stays (listToolbar.css).
-   */
-  @media not (max-width: 30rem) {
-    .analyses-toolbar .list-toolbar__search {
-      flex-basis: calc(var(--size-label) + var(--space-4));
-      min-width: calc(var(--size-label) + var(--space-4));
-    }
-  }
-
   .analysis-row__title {
     display: grid;
     gap: var(--space-half);

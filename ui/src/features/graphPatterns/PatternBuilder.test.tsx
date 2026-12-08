@@ -196,7 +196,7 @@ describe("pattern builder", () => {
 
   it("offers the edge types between the two labels first", async () => {
     renderBuilder({ initial: SUPPLIERS });
-    fireEvent.click(screen.getByRole("button", { name: t("graphPatterns.bar.list") }));
+    fireEvent.click(screen.getByRole("radio", { name: t("graphPatterns.bar.list") }));
     fireEvent.click(await screen.findByRole("button", { name: /^Edge e1 KAUFT/ }));
     const type = await screen.findByRole("combobox", { name: t("graphPatterns.panel.type") });
     fireEvent.click(type);
@@ -221,7 +221,7 @@ describe("pattern builder", () => {
   it("works with the keys of the board in the list", async () => {
     const onPattern = vi.fn();
     renderBuilder({ initial: SUPPLIERS, onPattern });
-    fireEvent.click(screen.getByRole("button", { name: t("graphPatterns.bar.list") }));
+    fireEvent.click(screen.getByRole("radio", { name: t("graphPatterns.bar.list") }));
     const node = await screen.findByRole("button", { name: /^Node Lieferant l/ });
     fireEvent.keyDown(node, { key: "Enter" });
     expect(
@@ -270,7 +270,7 @@ describe("pattern builder", () => {
     );
     expect(screen.getByText(t("graphPatterns.query.gsqlOptional"))).toBeTruthy();
     expect(api.compile).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: t("graphPatterns.bar.list") }));
+    fireEvent.click(screen.getByRole("radio", { name: t("graphPatterns.bar.list") }));
     fireEvent.click(screen.getByRole("button", { name: /^Edge e2 LIEFERT/ }));
     fireEvent.click(screen.getByRole("button", { name: t("graphPatterns.panel.makeRequired") }));
     const last = onChange.mock.lastCall?.[0] as Pattern | undefined;

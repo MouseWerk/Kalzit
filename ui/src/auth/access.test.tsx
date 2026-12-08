@@ -581,7 +581,9 @@ describe("setup, step 3 and the finish", () => {
       "organization",
     );
     // Defaults: the language and theme of this page, the browser's time zone.
-    expect((screen.getByRole("radio", { name: "English" }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole("radio", { name: "English" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
     expect((screen.getByRole("radio", { name: /System/ }) as HTMLInputElement).checked).toBe(true);
     await user.click(screen.getByRole("radio", { name: "Deutsch" }));
     // The page previews the choice: from here on it speaks German.
@@ -716,8 +718,8 @@ describe("setup, step 3 and the finish", () => {
     ).toBeTruthy();
     expect(document.documentElement.lang).toBe("en");
     await waitFor(() =>
-      expect((screen.getByRole("radio", { name: "English" }) as HTMLInputElement).checked).toBe(
-        true,
+      expect(screen.getByRole("radio", { name: "English" }).getAttribute("aria-checked")).toBe(
+        "true",
       ),
     );
     await user.click(screen.getByRole("button", { name: "Finish setup" }));

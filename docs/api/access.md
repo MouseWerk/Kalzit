@@ -1409,9 +1409,33 @@ code gives its attempt back; a check after setup is done does not count.
 
 ## Self service
 
-For any signed-in user (`Authenticated`).
+For any signed-in user (`Authenticated`). These routes are outside organizations, so a service
+account token is refused here with `403` (`token.org_routes_only`, "Service accounts").
 
 ```ts
+interface Me {
+  id: string;
+  email: string;
+  name: string;
+  isServerAdmin: boolean;
+  emailConfirmed: boolean;      // false for an account from a passed-on invitation link until confirmed
+  orgs: OrgMembership[];        // the caller's memberships, by name (then id); trashed organizations left out
+  serverAdminOrgs: RecentOrg[]; // server admins only: up to three organizations opened without membership
+}
+
+interface OrgMembership {
+  id: string;        // the organization id: `orgId` in every `/orgs/{orgId}/...` route
+  name: string;
+  role: string;      // a built-in role key or a custom role id
+  roleName: string;  // a custom role's name, or the built-in role's key
+}
+
+interface RecentOrg {
+  id: string;
+  name: string;
+  openedAt: number;  // Unix ms, newest first
+}
+
 interface SessionView {
   id: string;          // opaque; not the token or its hash
   createdAt: number;
@@ -1423,11 +1447,21 @@ interface SessionView {
 
 | Method and path | Answer |
 |---|---|
+| `GET /me` | `200 Me` |
 | `PATCH /me` | `200 Me` (as `GET /me`) |
 | `POST /me/password` | `204` |
 | `GET /me/sessions` | `200 Page<SessionView>`, newest first; sessions past their lifetime or idle limit are left out |
 | `DELETE /me/sessions/{sessionId}` | `204` |
 | `POST /me/sessions/revoke-others` | `200 { "revoked": number }` |
+
+**`GET /me`** (`server/src/routes/auth.rs`, `routes::me`) answers the account of the session and
+its organizations: every organization it is a member of, outside the trash, each with its id,
+name and role. It is how a person finds an organization's id for the API, the SDKs and
+provisioning (`orgs[].id`): open `/api/me` in the browser while signed in, or sign in with
+`POST /auth/login` and send the session cookie. A service account token cannot read it; such a
+token works only on the routes of its own organization, so the person who sets it up reads the id
+here and hands it on with the token; `GET /orgs/{orgId}` with the token then confirms it (`200`
+with the organization's name and the account's role).
 
 **`PATCH /me`** `{ "name" }`. Errors: `validation` `name`. Audit `user.updated`.
 

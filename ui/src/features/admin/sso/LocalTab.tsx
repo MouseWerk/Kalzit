@@ -3,8 +3,8 @@ import { useId } from "react";
 import { isApiError } from "../../../api/client";
 import { Card } from "../../../components/Card";
 import { Icon } from "../../../components/Icon";
+import { SegmentedControl } from "../../../components/SegmentedControl";
 import { type MessageKey, useI18n } from "../../../i18n/i18n";
-import { Segmented } from "../../settings/rows";
 import { adminKeys, listUsers, MAX_PAGE_SIZE } from "../api";
 import { usePagedList } from "../components/lists";
 import { useNotice } from "../components/Notice";
@@ -219,14 +219,14 @@ export function LocalTab({ local }: { local: UseQueryResult<LocalSignIn> }) {
               <p className="settings-row__description">{t("sso.local.formHint")}</p>
             </div>
             <div className="settings-row__control">
-              <Segmented
-                labelled={{ "aria-labelledby": `${ids}-form` }}
+              <SegmentedControl<PasswordFormMode>
+                labelledBy={`${ids}-form`}
                 value={data.passwordForm}
                 options={(["expanded", "collapsed", "hidden"] as const).map((value) => ({
                   value,
                   label: t(FORM_LABEL[value]),
                 }))}
-                onChange={(value) => apply({ passwordForm: value as PasswordFormMode })}
+                onChange={(value) => apply({ passwordForm: value })}
               />
             </div>
           </div>

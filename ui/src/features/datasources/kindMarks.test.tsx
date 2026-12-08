@@ -59,6 +59,18 @@ describe("kind marks", () => {
     expect(kindLogos("mysql")).toEqual(["mysql", "mariadb"]);
   });
 
+  it("shows the logos of the warehouse, trace, key-value and multi-model kinds", () => {
+    expect(kindLogos("bigquery")).toEqual(["googlebigquery"]);
+    for (const kind of ["snowflake", "databricks", "jaeger", "redis", "arangodb", "couchbase"]) {
+      expect(kindLogos(kind), kind).toEqual([kind]);
+      const { container, unmount } = render(<KindMark kind={kind} />);
+      expect(container.querySelector(".kind-logo")?.getAttribute("data-logo"), kind).toBe(kind);
+      unmount();
+    }
+    // Simple Icons' "Graphite" is another product, so the metrics store keeps its glyph.
+    expect(kindLogos("graphite")).toEqual([]);
+  });
+
   it("fills logos with the current color, which the stylesheet sets per brand", () => {
     const { container } = render(<KindMark kind="postgres" />);
     const svg = container.querySelector("svg");

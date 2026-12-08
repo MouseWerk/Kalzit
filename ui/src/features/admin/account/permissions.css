@@ -1,0 +1,20 @@
+/* The rights list in "Deine Rechte": loads with the account page, not with the first page. */
+@layer components {
+  /*
+   * A right in the rights list: "Warum?" stays at the row's end on every width, so the buttons
+   * form one column instead of wrapping under the text (UIP-39).
+   */
+  .admin-permission-row {
+    flex-wrap: nowrap;
+  }
+
+  .admin-permission-row > .list__main {
+    flex: 1 1 0;
+  }
+
+  /* A right's key under its name in the rights list: quiet, in the code font. */
+  .admin-permission-key {
+    font-size: var(--font-size-xs);
+    overflow-wrap: anywhere;
+  }
+}

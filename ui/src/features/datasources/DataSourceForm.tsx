@@ -8,7 +8,9 @@ import { FormAlert } from "../../components/FormAlert";
 import { Hint } from "../../components/Hint";
 import { Icon } from "../../components/Icon";
 import { Page, PageActions } from "../../components/Page";
+import { SegmentedControl } from "../../components/SegmentedControl";
 import { TextField } from "../../components/TextField";
+import { useEllipsisTitle } from "../../components/useEllipsisTitle";
 import { hasMessage, type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { showErrorToast } from "../../lib/toasts";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
@@ -94,6 +96,49 @@ export function kindLine(t: Translate, kind: DatasourceKind): string | null {
     });
   }
   return kindSummary(t, kind.kind);
+}
+
+/**
+ * One kind in the picker: the link names the product, the summary below describes it in up to
+ * two lines (UI-7). While the summary is cut, the link's title holds it whole: the summary lets
+ * clicks pass through to the link, so it shows no tooltip of its own.
+ */
+function KindOption({
+  kind,
+  chosen,
+  summaryId,
+}: {
+  kind: DatasourceKind;
+  chosen: boolean;
+  summaryId: string;
+}) {
+  const { t } = useI18n();
+  const line = kindLine(t, kind);
+  const cut = useEllipsisTitle<HTMLSpanElement>(line ?? "", { lines: true });
+  return (
+    <li className="ds-kinds__item">
+      {/* Named by the product alone; the summary next to it describes the link. */}
+      <Link
+        to="/data-sources/new"
+        search={{ kind: kind.kind }}
+        className="ds-kinds__link"
+        aria-describedby={summaryId}
+        title={cut.title}
+      >
+        <KindMark kind={kind.kind} small name={kind.name} />
+        <span className="ds-kinds__name">{kind.name}</span>
+        {chosen ? (
+          <span className="ds-kinds__check" aria-hidden="true">
+            <Icon name="check" />
+          </span>
+        ) : null}
+      </Link>
+      <span ref={cut.ref} className="ds-kinds__summary" id={summaryId}>
+        {/* A plugin kind names its publisher here, as plain text like a summary. */}
+        {line}
+      </span>
+    </li>
+  );
 }
 
 /** The read-only login advice of the kind (`hintKey`), or the general one for unknown keys. */
@@ -310,27 +355,12 @@ function NewDataSource({ orgId }: { orgId: string }) {
               </h3>
               <ul className="ds-kinds__list" aria-labelledby={`${pickerId}-${group}`}>
                 {options.map((option) => (
-                  <li key={option.kind} className="ds-kinds__item">
-                    {/* Named by the product alone; the summary next to it describes the link. */}
-                    <Link
-                      to="/data-sources/new"
-                      search={{ kind: option.kind }}
-                      className="ds-kinds__link"
-                      aria-describedby={`${pickerId}-${option.kind}`}
-                    >
-                      <KindMark kind={option.kind} small name={option.name} />
-                      <span className="ds-kinds__name">{option.name}</span>
-                      {option.kind === chosen ? (
-                        <span className="ds-kinds__check" aria-hidden="true">
-                          <Icon name="check" />
-                        </span>
-                      ) : null}
-                    </Link>
-                    <span className="ds-kinds__summary" id={`${pickerId}-${option.kind}`}>
-                      {/* A plugin kind names its publisher here, as plain text like a summary. */}
-                      {kindLine(t, option)}
-                    </span>
-                  </li>
+                  <KindOption
+                    key={option.kind}
+                    kind={option}
+                    chosen={option.kind === chosen}
+                    summaryId={`${pickerId}-${option.kind}`}
+                  />
                 ))}
               </ul>
             </div>
@@ -1274,35 +1304,31 @@ function ConnectionStringBlock({
   }
   return (
     <div className="ds-connstring">
-      <fieldset className="ds-segmented" disabled={disabled}>
-        <legend className="visually-hidden">{t("datasources.connString.mode")}</legend>
-        <button
-          type="button"
-          className="ds-segmented__button"
-          aria-pressed={!stringMode}
-          onClick={() => {
-            // The fields hold the last string that could be read; the box is emptied.
-            setText("");
-            onError(undefined);
-            onMode(false);
+      {/* Its own cell: the control measures this cell to know when to stack. */}
+      <div className="ds-connstring__mode">
+        <SegmentedControl<"fields" | "string">
+          label={t("datasources.connString.mode")}
+          value={stringMode ? "string" : "fields"}
+          disabled={disabled}
+          options={[
+            { value: "fields", label: t("datasources.connString.fields") },
+            { value: "string", label: t("datasources.connString.string") },
+          ]}
+          onChange={(mode) => {
+            if (mode === "fields") {
+              // The fields hold the last string that could be read; the box is emptied.
+              setText("");
+              onError(undefined);
+              onMode(false);
+            } else {
+              // Starts from the fields, without the password: it is never read back.
+              setText(toConnectionString(kind.kind, values, kind.settings, undefined));
+              onError(undefined);
+              onMode(true);
+            }
           }}
-        >
-          {t("datasources.connString.fields")}
-        </button>
-        <button
-          type="button"
-          className="ds-segmented__button"
-          aria-pressed={stringMode}
-          onClick={() => {
-            // Starts from the fields, without the password: it is never read back.
-            setText(toConnectionString(kind.kind, values, kind.settings, undefined));
-            onError(undefined);
-            onMode(true);
-          }}
-        >
-          {t("datasources.connString.string")}
-        </button>
-      </fieldset>
+        />
+      </div>
       {stringMode ? (
         <TextField
           label={t("datasources.connString.label")}

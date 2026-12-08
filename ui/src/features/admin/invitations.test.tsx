@@ -169,14 +169,14 @@ describe("invitations", () => {
       permissions: ALL_PERMISSIONS.filter((permission) => permission !== "users:invite"),
       setupServer: seed(invitation()),
     });
-    await screen.findByRole("table", { name: "Members" });
+    await screen.findByRole("table", { name: "People" });
     expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
     expect(screen.queryByRole("table", { name: "Open invitations" })).toBeNull();
   });
 
   it("sends a member the password link from the row menu", async () => {
     const { user, server } = await openAdmin("/admin/members");
-    const list = await screen.findByRole("table", { name: "Members" });
+    const list = await screen.findByRole("table", { name: "People" });
     await user.click(within(list).getByRole("button", { name: "More for Grace Hopper" }));
     await user.click(await screen.findByRole("menuitem", { name: "Send password link" }));
     expect(await screen.findByText("Password link sent to grace@example.com.")).toBeTruthy();
@@ -193,7 +193,7 @@ describe("invitations", () => {
         };
       },
     });
-    const list = await screen.findByRole("table", { name: "Members" });
+    const list = await screen.findByRole("table", { name: "People" });
     await user.click(within(list).getByRole("button", { name: "More for Grace Hopper" }));
     await user.click(await screen.findByRole("menuitem", { name: "Send password link" }));
     expect(
