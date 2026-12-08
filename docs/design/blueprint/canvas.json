@@ -369,6 +369,14 @@
       "w": 1440,
       "x": 53200,
       "y": 0
+    },
+    "Network086.dc.html": {
+      "expand": "fill",
+      "h": 15800,
+      "title": "Network: proxy profiles and outbound connections (0.8.6)",
+      "w": 1440,
+      "x": 54720,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -435,7 +443,8 @@
     "Access084.dc.html",
     "Jira.dc.html",
     "DashboardTopbar.dc.html",
-    "Toast.dc.html"
+    "Toast.dc.html",
+    "Network086.dc.html"
   ],
   "pages": [],
   "title": "Kalzit Design Blueprint"

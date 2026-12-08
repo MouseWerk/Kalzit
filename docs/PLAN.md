@@ -1481,3 +1481,17 @@ freiwillig: Nichts in Kalzit hängt davon ab, dass Jira erreichbar ist. KI ist n
 - Anmerkungen: Jira als Quelle einer Anmerkungsabfrage, mit Vorlagen für Versionen eines Projekts
   und für Vorgänge zu einer JQL.
 - Die Quelle kommt beim Bau in die Tabelle in Abschnitt 3.
+
+### Netzwerkprofile für ausgehende Verbindungen (Board zur Freigabe)
+
+Wunsch des Inhabers vom 08.12.2026: Proxys und verwandte Netzwerk-Einstellungen so einstellen wie
+in Arcalo. Heute hat Kalzit einen ausgehenden Proxy für seine eigenen Anfragen; Datenquellen nutzen
+nie einen. Das Board `docs/design/blueprint/Network086.dc.html` zeichnet benannte Profile (Direkt,
+System, Manuell mit HTTP, HTTPS oder SOCKS5) mit Ausnahmen, Stammzertifikaten und Zeit für den
+Verbindungsaufbau, die Zuordnung je Dienst von Kalzit und je Datenquelle und Kontaktpunkt, die
+Zielregeln mit CONNECT und SOCKS5 zur geprüften Adresse, das Zusammenspiel mit „Zertifikat nicht
+prüfen“ und der CA einer Quelle, mehrere Organisationen, Geheimnisse, Audit-Log, `kalzit.toml` und
+Provisioning, mit 19 offenen Entscheidungen (D1 bis D19). Gebaut wird nach der Freigabe und nach dem
+Merge von `feat/tls-skip-intranet`: eine gemeinsame Stelle für die HTTP-Clients je Profil, die
+Umstellung des heutigen Proxys in das Profil „Standard“ ohne geänderten Weg, Tests mit Mock-Proxys
+für HTTP CONNECT und SOCKS5 und für die Zielregeln, Handbuch auf Deutsch und Englisch.
