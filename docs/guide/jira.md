@@ -112,7 +112,9 @@ this source's token.
 A contact point of the kind **Jira** (Alerting > Contact points) opens an issue when an alert
 fires. It has its own access to write: an account that may create, comment on and transition
 issues in the target project, nothing else. On Jira Cloud that is the account's email and an API
-token, on Data Center a personal access token. The token is stored encrypted and never shown
+token, on Data Center a personal access token. For now the contact point needs a classic API
+token of the site; API tokens with scopes work for the data source, not here yet. The address
+starts with `https://`. The token is stored encrypted and never shown
 again. **From data source** takes only the address, the deployment and the CA certificate of a
 Jira source, never its token.
 

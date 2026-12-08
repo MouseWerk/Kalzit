@@ -199,10 +199,10 @@ async fn enqueue(
     // when the message is sent.
     sqlx::query(
         "INSERT INTO alert_deliveries (id, org_id, rule_id, contact_point_id, event, message, attempts, \
-         next_attempt_at, created_at, done_at, result, group_id, policy_id, stage, datasource_id) \
+         next_attempt_at, created_at, done_at, result, group_id, policy_id, stage, datasource_id, subject) \
          VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $7, $8, $9, $10, $11, $12, \
          COALESCE((SELECT datasource_id FROM alert_rules WHERE id = $3), \
-         (SELECT datasource_id FROM alert_groups WHERE id = $10)))",
+         (SELECT datasource_id FROM alert_groups WHERE id = $10)), $13)",
     )
     .bind(delivery_id)
     .bind(org_id)
@@ -216,6 +216,7 @@ async fn enqueue(
     .bind(group.map(|g| g.0))
     .bind(group.map(|g| g.1))
     .bind(group.map(|g| g.2))
+    .bind(super::jira::fingerprint(payload))
     .execute(&mut *conn)
     .await?;
     if full {
@@ -516,6 +517,8 @@ pub struct Outgoing {
     pub message: Payload,
     /// Mail recipients an earlier attempt reached already.
     pub sent_to: Vec<String>,
+    /// The attempt this is, from 1.
+    pub attempt: i64,
 }
 
 /// How one attempt ended.
@@ -1111,17 +1114,21 @@ async fn claim_fair(state: &AppState, run: &mut Run) -> ApiResult<Vec<Work>> {
 /// `limit` per hour (and not owing a resolve) is given up as [`RATE_LIMITED`] right in the claim,
 /// so it is never sent later, even when storing its history fails.
 async fn claim_one(state: &AppState, contact_point_id: &str, now: i64, limit: u64) -> ApiResult<Option<Work>> {
-    loop {
-        let due: Option<(String,)> = sqlx::query_as(
-            "SELECT id FROM alert_deliveries WHERE contact_point_id = $1 AND done_at IS NULL AND attempts < $2 \
-             AND next_attempt_at <= $3 AND (lease_until IS NULL OR lease_until < $3) ORDER BY next_attempt_at, id \
-             LIMIT 1",
-        )
+    // A Jira contact point keeps one issue per group or rule: its deliveries of one subject go one
+    // at a time and oldest first, so no two attempts create an issue and a resolve never runs
+    // before the firing it resolves (an older one waiting for its retry holds the newer back).
+    let one_by_one = sqlx::query_scalar::<_, String>("SELECT kind FROM alert_contact_points WHERE id = $1")
         .bind(contact_point_id)
-        .bind(MAX_ATTEMPTS)
-        .bind(now)
         .fetch_optional(&state.db)
-        .await?;
+        .await?
+        .is_some_and(|kind| kind == "jira");
+    loop {
+        let due: Option<(String,)> = sqlx::query_as(if one_by_one { DUE_IN_ORDER } else { DUE })
+            .bind(contact_point_id)
+            .bind(MAX_ATTEMPTS)
+            .bind(now)
+            .fetch_optional(&state.db)
+            .await?;
         let Some((id,)) = due else { return Ok(None) };
         // The attempt counts from here: a sender that dies in it has used it up.
         let claimed = sqlx::query(
@@ -1169,11 +1176,40 @@ async fn claim_one(state: &AppState, contact_point_id: &str, now: i64, limit: u6
                 .await?;
         }
         let sent_to: Vec<String> = sent_to.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        let out =
-            Outgoing { delivery_id: Some(id.clone()), org_id, contact_point_id, kind, settings, message, sent_to };
+        let out = Outgoing {
+            delivery_id: Some(id.clone()),
+            org_id,
+            contact_point_id,
+            kind,
+            settings,
+            message,
+            sent_to,
+            attempt,
+        };
         return Ok(Some(Work { id, attempt, out, rate_limited }));
     }
 }
+
+macro_rules! due_sql {
+    ($extra:literal) => {
+        concat!(
+            "SELECT d.id FROM alert_deliveries d WHERE d.contact_point_id = $1 AND d.done_at IS NULL AND ",
+            "d.attempts < $2 AND d.next_attempt_at <= $3 AND (d.lease_until IS NULL OR d.lease_until < $3)",
+            $extra,
+            " ORDER BY d.next_attempt_at, d.id LIMIT 1"
+        )
+    };
+}
+/// The next due delivery of a contact point.
+const DUE: &str = due_sql!("");
+/// The same, holding back a delivery while an older one of its subject is not done (or one of it
+/// is on its way): see `claim_one`.
+const DUE_IN_ORDER: &str = due_sql!(
+    " AND (d.subject IS NULL OR NOT EXISTS (SELECT 1 FROM alert_deliveries o WHERE o.contact_point_id = \
+     d.contact_point_id AND o.subject = d.subject AND o.done_at IS NULL AND o.id <> d.id AND (o.created_at < \
+     d.created_at OR (o.created_at = d.created_at AND o.id < d.id) OR (o.lease_until IS NOT NULL AND \
+     o.lease_until >= $3))))"
+);
 
 /// The pause before the attempt after `attempt`: the usual one, moved later by a `Retry-After`
 /// of at most [`MAX_RETRY_AFTER_SECS`].

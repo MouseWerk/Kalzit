@@ -18,3 +18,10 @@ CREATE TABLE alert_jira_issues (
 ALTER TABLE alert_history ADD COLUMN issue_key TEXT;
 ALTER TABLE alert_history ADD COLUMN issue_url TEXT;
 ALTER TABLE alert_history ADD COLUMN note TEXT;
+
+-- What a delivery is about, for contact points that keep one thing per group or direct rule (Jira):
+-- the fingerprint of its message. A Jira contact point sends one delivery per fingerprint at a
+-- time, oldest first, so two attempts never both create an issue and a resolve never overtakes
+-- the firing it resolves.
+ALTER TABLE alert_deliveries ADD COLUMN subject TEXT;
+CREATE INDEX alert_deliveries_subject ON alert_deliveries (contact_point_id, subject, done_at);

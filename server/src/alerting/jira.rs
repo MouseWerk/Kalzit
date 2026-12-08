@@ -60,6 +60,19 @@ pub const LABEL_PREFIX: &str = "kalzit-";
 pub const TIMEOUT: Duration = Duration::from_secs(10);
 /// The most of one answer Kalzit reads.
 pub const MAX_RESPONSE: usize = 4 * 1024 * 1024;
+/// One line of an issue or comment (an instance, a link text) is cut to this many characters.
+pub const MAX_LINE_CHARS: usize = 500;
+/// A whole description or comment is cut to this many characters: Jira refuses more than 32,767
+/// with a `400`, on every retry.
+pub const MAX_TEXT_CHARS: usize = 30_000;
+/// Hex digits of the fingerprint in the label `kalzit-<fingerprint>`.
+pub const FINGERPRINT_HEX: usize = 12;
+/// After a create whose answer was lost (a timeout, a `5xx`), the next attempt waits at least
+/// this long, so Jira's search can find the issue that may have been made.
+pub const CREATE_SETTLE_SECS: u64 = 30;
+/// A retry that finds no issue by its label searches once more after this pause before it
+/// creates one: Jira Cloud's search is eventually consistent.
+pub const SEARCH_AGAIN_AFTER: Duration = Duration::from_secs(5);
 /// Projects the form lists at most.
 const MAX_PROJECTS: usize = 500;
 /// The placeholders of the summary and the introduction (D18): a fixed list, no logic.
@@ -238,7 +251,12 @@ impl Failure {
     }
 }
 
-/// The 8 hex digits that name a group (by its key) or a direct rule (by its id) in the label
+/// Whether a failed request may still have been carried out: no answer in time, or a `5xx`.
+fn lost_answer(f: &Failure) -> bool {
+    f.result == "timeout" || f.status.is_some_and(|s| s >= 500)
+}
+
+/// The [`FINGERPRINT_HEX`] hex digits that name a group (by its key) or a direct rule (by its id) in the label
 /// `kalzit-<fingerprint>`. `None` for a test message.
 pub fn fingerprint(message: &Payload) -> Option<String> {
     let source = match message {
@@ -247,7 +265,7 @@ pub fn fingerprint(message: &Payload) -> Option<String> {
         Payload::Rule(_) => return None,
     };
     let hash = Sha256::digest(source.as_bytes());
-    Some(hex::encode(&hash[..4]))
+    Some(hex::encode(&hash[..FINGERPRINT_HEX / 2]))
 }
 
 /// The label that marks an issue as the one of a fingerprint.
@@ -522,22 +540,32 @@ impl Jira {
     }
 
     /// The newest issue of the project with the label.
+    /// The issue with the label: the newest open one, else the newest of all.
     pub async fn find_by_label(&self, project: &str, label: &str) -> Result<Option<Issue>, Failure> {
         let jql =
             format!("project = \"{}\" AND labels = \"{}\" ORDER BY created DESC", jql_text(project), jql_text(label));
-        let body = json!({ "jql": jql, "fields": ["status"], "maxResults": 1 });
+        let body = json!({ "jql": jql, "fields": ["status"], "maxResults": 20 });
         // Cloud's search with tokens; Data Center's classic search.
         let path: &[&str] = match self.deployment {
             Deployment::Cloud => &["search", "jql"],
             Deployment::DataCenter => &["search"],
         };
         let v = self.call(Method::POST, path, &[], Some(&body)).await?;
-        Ok(v["issues"].as_array().and_then(|a| a.first()).and_then(issue_of))
+        let issues: Vec<Issue> = v["issues"].as_array().into_iter().flatten().filter_map(issue_of).collect();
+        Ok(issues.iter().find(|i| i.open).or(issues.first()).cloned())
     }
 
     /// Creates an issue; answers its id and key.
     pub async fn create(&self, fields: Value) -> Result<(String, String), Failure> {
-        let v = self.call(Method::POST, &["issue"], &[], Some(&json!({ "fields": fields }))).await?;
+        let v =
+            self.call(Method::POST, &["issue"], &[], Some(&json!({ "fields": fields }))).await.map_err(|mut f| {
+                // The issue may exist although the answer was lost: the next attempt waits until
+                // Jira's search can find it by its label before it creates one.
+                if lost_answer(&f) {
+                    f.retry_after_secs = Some(f.retry_after_secs.unwrap_or(0).max(CREATE_SETTLE_SECS));
+                }
+                f
+            })?;
         match (v["id"].as_str(), v["key"].as_str()) {
             (Some(id), Some(key)) => Ok((id.to_string(), key.to_string())),
             _ => Err(Failure::new("failed", "jira.not_jira", "Jira did not name the new issue")),
@@ -700,10 +728,50 @@ pub enum Block {
 }
 
 impl Text {
+    /// The blocks within Jira's limits: each line at most [`MAX_LINE_CHARS`] (a paragraph, such as
+    /// the introduction, [`MAX_INTRO_CHARS`]), and all of it at most [`MAX_TEXT_CHARS`]; what
+    /// does not fit is left out.
+    pub fn capped(&self) -> Text {
+        fn take(left: &mut usize, text: &str, max: usize) -> Option<String> {
+            if *left == 0 {
+                return None;
+            }
+            let cut = cut_chars(text, max.min(*left));
+            *left = left.saturating_sub(cut.chars().count());
+            Some(cut)
+        }
+        let mut left = MAX_TEXT_CHARS;
+        let mut blocks = Vec::new();
+        for b in &self.blocks {
+            let block = match b {
+                Block::Paragraph(t) => take(&mut left, t, MAX_INTRO_CHARS).map(Block::Paragraph),
+                Block::List(items) => {
+                    let items: Vec<String> = items.iter().filter_map(|i| take(&mut left, i, MAX_LINE_CHARS)).collect();
+                    (!items.is_empty()).then_some(Block::List(items))
+                }
+                Block::Links(links) => {
+                    let links: Vec<(String, String)> = links
+                        .iter()
+                        .filter_map(|(l, h)| take(&mut left, l, MAX_LINE_CHARS).map(|l| (l, h.clone())))
+                        .collect();
+                    (!links.is_empty()).then_some(Block::Links(links))
+                }
+            };
+            match block {
+                Some(block) => blocks.push(block),
+                None if left == 0 => break,
+                None => {}
+            }
+        }
+        Text { blocks }
+    }
+
     pub fn adf(&self) -> Value {
+        let capped = self.capped();
+        let this = &capped;
         let text = |t: &str| json!({ "type": "text", "text": t });
         let paragraph = |t: &str| json!({ "type": "paragraph", "content": [text(t)] });
-        let content: Vec<Value> = self
+        let content: Vec<Value> = this
             .blocks
             .iter()
             .filter_map(|b| match b {
@@ -735,8 +803,9 @@ impl Text {
     }
 
     pub fn wiki(&self) -> String {
+        let capped = self.capped();
         let mut out: Vec<String> = Vec::new();
-        for b in &self.blocks {
+        for b in &capped.blocks {
             match b {
                 Block::Paragraph(t) if t.is_empty() => {}
                 Block::Paragraph(t) => out.push(wiki_escape(t)),
@@ -758,10 +827,25 @@ impl Text {
     }
 }
 
-/// Wiki text that stays text: markup characters escaped.
+/// At most `max` characters of `text`, the last one an ellipsis when it was cut.
+fn cut_chars(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let mut out: String = text.chars().take(max.saturating_sub(1)).collect();
+    out.push('…');
+    out
+}
+
+/// Wiki text that stays text: markup characters escaped, control characters as spaces.
 fn wiki_escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
+        // A line break would start a list, a heading or a table in wiki markup.
+        if c.is_control() {
+            out.push(' ');
+            continue;
+        }
         if matches!(c, '\\' | '[' | ']' | '{' | '}' | '|' | '*' | '_' | '+' | '^' | '~' | '?' | '!' | '#' | '-') {
             out.push('\\');
         }
@@ -1131,14 +1215,33 @@ async fn run(
     let label = fingerprint_label(&fingerprint);
     // The issue known for the fingerprint, or the newest one with its label.
     let kept = remembered(state, &out.contact_point_id, &fingerprint).await;
-    let (known, found) = match &kept {
-        Some((id, _)) => match jira.issue(id).await? {
-            Some(issue) => (Some(issue), false),
-            None => (jira.find_by_label(&settings.project, &label).await?, true),
-        },
-        None => (jira.find_by_label(&settings.project, &label).await?, true),
+    // The kept issue while it is open (D14). Closed or gone: the newest open issue with the
+    // label, else a new one that names the kept or the newest closed one as the previous.
+    let kept_issue = match &kept {
+        Some((id, _)) => jira.issue(id).await?,
+        None => None,
+    };
+    let (known, found) = match kept_issue {
+        Some(issue) if issue.open => (Some(issue), false),
+        closed => {
+            let mut by_label = jira.find_by_label(&settings.project, &label).await?;
+            // A retry may follow a create whose answer was lost: search once more before a
+            // second issue is made, as Jira Cloud's search finds new issues only after a while.
+            if by_label.as_ref().is_none_or(|i| !i.open) && out.attempt > 1 && creates(step) {
+                tokio::time::sleep(SEARCH_AGAIN_AFTER).await;
+                by_label = jira.find_by_label(&settings.project, &label).await?.or(by_label);
+            }
+            match by_label {
+                Some(issue) if issue.open => (Some(issue), true),
+                other => (closed.or(other), true),
+            }
+        }
     };
     let open = known.clone().filter(|i| i.open);
+    let firing_since = match &out.message {
+        Payload::Group(m) => m.group.firing_since,
+        Payload::Rule(_) => None,
+    };
     let remember =
         |issue: &Issue| (found || kept.is_none()).then(|| fingerprint.clone()).filter(|_| !issue.id.is_empty());
     match step {
@@ -1149,7 +1252,7 @@ async fn run(
             }
             let head = if whole {
                 let since = moment(now, zone, lang);
-                let duration = kept.as_ref().map(|(_, at)| duration_text(now - at));
+                let duration = firing_since.or(kept.as_ref().map(|(_, at)| *at)).map(|at| duration_text(now - at));
                 match (de, duration) {
                     (true, Some(d)) => format!("Behoben seit {since}, Dauer {d}."),
                     (true, None) => format!("Behoben seit {since}."),
@@ -1214,6 +1317,11 @@ async fn run(
         }
         Step::Test | Step::Nothing => Ok(None),
     }
+}
+
+/// Whether a step may create an issue.
+fn creates(step: Step) -> bool {
+    matches!(step, Step::Change | Step::Escalation(_))
 }
 
 /// Keeps the issue of a fingerprint, in the transaction that records the delivery.

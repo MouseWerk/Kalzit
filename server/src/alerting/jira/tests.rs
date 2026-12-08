@@ -69,10 +69,11 @@ fn rule_message(event: Event) -> Message {
 }
 
 #[test]
-fn fingerprints_name_a_group_or_a_rule_in_eight_hex_digits() {
+fn fingerprints_name_a_group_or_a_rule_in_twelve_hex_digits() {
     let g = Payload::Group(group());
     let fp = fingerprint(&g).unwrap();
-    assert_eq!(fp.len(), 8);
+    assert_eq!(fp.len(), FINGERPRINT_HEX);
+    assert_eq!(FINGERPRINT_HEX, 12);
     assert!(fp.chars().all(|c| c.is_ascii_hexdigit()));
     // Stable: the same group key gives the same fingerprint, another key another one.
     assert_eq!(fingerprint(&g), Some(fp.clone()));
@@ -140,6 +141,52 @@ fn steps_follow_the_board() {
     assert_eq!(step(&resolved, false), Step::Resolve { whole: true });
     assert_eq!(step(&Payload::Rule(rule_message(Event::Reminder)), false), Step::Nothing);
     assert_eq!(step(&Payload::Rule(rule_message(Event::NoData)), false), Step::Change);
+}
+
+#[test]
+fn wiki_text_turns_line_breaks_and_control_characters_into_spaces() {
+    // A line break would start a heading, a list or a table on Data Center.
+    let text = Text { blocks: vec![Block::Paragraph("Lager\nh1. Gross\r\n||a||b||\t\u{7}Ende".into())] };
+    let wiki = text.wiki();
+    assert!(!wiki.chars().any(char::is_control), "{wiki:?}");
+    assert_eq!(wiki, "Lager h1. Gross  \\|\\|a\\|\\|b\\|\\|  Ende");
+    let items = Text { blocks: vec![Block::List(vec!["eins\n# zwei".into()])] };
+    assert_eq!(items.wiki(), "# eins \\# zwei");
+}
+
+#[test]
+fn long_lines_and_long_texts_are_cut_below_jiras_limit() {
+    let long = "x".repeat(2 * MAX_LINE_CHARS);
+    let text = Text {
+        blocks: vec![
+            Block::Paragraph("y".repeat(3 * MAX_INTRO_CHARS)),
+            Block::List(vec![long.clone(); 200]),
+            Block::Links(vec![(long.clone(), "https://kalzit.example/r".into())]),
+        ],
+    };
+    let capped = text.capped();
+    let Block::Paragraph(intro) = &capped.blocks[0] else { panic!("{capped:?}") };
+    assert_eq!(intro.chars().count(), MAX_INTRO_CHARS);
+    assert!(intro.ends_with('…'));
+    let Block::List(items) = &capped.blocks[1] else { panic!("{capped:?}") };
+    assert!(items.iter().all(|i| i.chars().count() <= MAX_LINE_CHARS));
+    let total: usize = capped
+        .blocks
+        .iter()
+        .map(|b| match b {
+            Block::Paragraph(t) => t.chars().count(),
+            Block::List(items) => items.iter().map(|i| i.chars().count()).sum(),
+            Block::Links(links) => links.iter().map(|(l, _)| l.chars().count()).sum(),
+        })
+        .sum();
+    assert!(total <= MAX_TEXT_CHARS, "{total}");
+    assert!(items.len() < 200, "what does not fit is left out");
+    // Both forms stay below the 32,767 characters Jira takes.
+    assert!(text.wiki().chars().count() < 32_767);
+    assert!(text.adf().to_string().chars().count() < 2 * 32_767);
+    // Short text stays as it is.
+    let short = Text { blocks: vec![Block::Paragraph("kurz".into())] };
+    assert_eq!(short.capped(), short);
 }
 
 #[test]

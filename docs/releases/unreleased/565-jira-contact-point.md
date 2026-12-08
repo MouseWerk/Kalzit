@@ -10,3 +10,7 @@
 
 - Create a Jira contact point against a Jira test project, run **Check** and **Create test
   issue**, then let a test rule fire and resolve: one issue, a comment on resolve.
+- Check against a real Jira Cloud and a Data Center 10.3 or 11.3 what the tests take from the
+  documentation only: the key of the field list in `createmeta` for an issue type (`fields`,
+  `values` or `results`), `to.id` and `to.name` of each transition, and the permission keys in
+  `mypermissions` (`CREATE_ISSUES`, `ADD_COMMENTS`, `TRANSITION_ISSUES`).

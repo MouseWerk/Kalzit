@@ -858,8 +858,9 @@ Body of `POST` and `PUT`: `{ name, kind, language?, recipients?, url?, jira?, to
 }
 ```
 
-- `deployment` is `cloud` or `datacenter`; `url` the site's address (`https://`, or `http://`
-  for a private Jira, without query or credentials), passing the same target check as webhooks;
+- `deployment` is `cloud` or `datacenter`; `url` the site's address, `https://` only (`http://`
+  only for `localhost`, `127.0.0.1` and `[::1]`), without query or credentials
+  (`alerts.jira.url_invalid`), passing the same target check as webhooks;
   `email` is required on Jira Cloud; `caCert` (PEM, Data Center) adds a certificate authority,
   the certificate check itself has no switch.
 - `summary` (1 to 255 characters, cut at sending) and `intro` (at most 2,000) take the
@@ -869,7 +870,7 @@ Body of `POST` and `PUT`: `{ name, kind, language?, recipients?, url?, jira?, to
   the rule and to silence; at most 10 instances, then "and N more". Never rows, documents or
   nodes. Jira Cloud gets it as a formatted document (REST v3), Data Center as wiki text (REST v2).
 - `labels`: at most 10, without spaces; labels starting with `kalzit-` are Kalzit's own. Kalzit
-  adds `kalzit-<fingerprint>` (8 hex digits of the group or the direct rule) and finds the issue
+  adds `kalzit-<fingerprint>` (12 hex digits of the group or the direct rule) and finds the issue
   again by it.
 - `priorities`: up to 10 values of the label `priorityLabel`, highest first; the highest value a
   group carries picks the priority, no match leaves the project's default.
@@ -884,7 +885,15 @@ open, new or resolved instances and escalations add a comment, a repetition with
 nothing; the resolve of the whole group comments, or transitions when set. When no transition
 leads to the status from the issue's current one, it stays a comment and the history entry
 notes `jira.transition_failed`. The mapping from fingerprint to issue is stored in Kalzit's
-database; when the issue was deleted or moved, Kalzit searches the label. A `429` waits for
+database; when that issue is closed, deleted or moved, Kalzit searches the label (newest first)
+and takes an open issue with it, else it creates a new one that names the old one. A Jira
+contact point sends one message per group or direct rule at a time, oldest first: a resolve
+waits for the firing before it, also while that one waits for its retry. Each line of a
+description or comment is cut at 500 characters (the introduction at 2,000), the whole text at
+30,000. When the answer to creating an issue is lost (a timeout or a `5xx`), the next attempt
+comes after at least 30 seconds and searches the label, twice with 5 seconds between, before it
+creates one; if Jira's search still has not caught up by then, a second issue is possible. A
+`429` waits for
 Jira's `Retry-After` (at most 60 seconds) before the next attempt. Every request uses the
 outbound proxy when one is configured, 10 seconds per call, answers up to 4 MiB, and follows no
 redirect.
@@ -895,8 +904,8 @@ redirect.
 | `POST /orgs/{orgId}/alerting/contact-points/jira/lookup` | `alerts:contacts` | `200 { projects, issueTypes, priorities, statuses, requiredFields }` (`{ id, name }` each); `502 jira_unavailable` with the reason when Jira cannot be read |
 
 Both take `{ jira, token?, contactPointId? }`: a typed token, or the stored one of
-`contactPointId` (same rules as `PUT`). The check runs at most 5 times per minute and
-organization (`429 rate_limited`). It finds the project, the issue type, the account's permissions
+`contactPointId` (same rules as `PUT`). The check runs at most 5 times and the lists 30 times
+per minute and organization (`429 rate_limited`). It finds the project, the issue type, the account's permissions
 (`CREATE_ISSUES`, `ADD_COMMENTS`, and `TRANSITION_ISSUES` for `transition`), the status and the
 required fields; its `problems` have the reasons `alerts.jira.project_missing`,
 `issue_type_missing`, `permission_missing` (`permission`), `status_missing` (`status`),

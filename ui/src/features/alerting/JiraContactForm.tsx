@@ -574,7 +574,14 @@ export function JiraContactForm({
       <div role="status" aria-live="polite">
         {run.isError ? <Notice tone="danger">{alertingErrorText(t, run.error)}</Notice> : null}
         {check === null || run.isPending ? null : check.ok ? (
-          <Notice>{t("alerting.jira.checkOk", { ms: check.durationMs ?? 0 })}</Notice>
+          <Notice>
+            {t(
+              value.onResolve === "transition"
+                ? "alerting.jira.checkOkTransition"
+                : "alerting.jira.checkOk",
+              { ms: check.durationMs ?? 0 },
+            )}
+          </Notice>
         ) : (
           <Notice tone="danger">
             <span>{t("alerting.jira.checkFailed")}</span>

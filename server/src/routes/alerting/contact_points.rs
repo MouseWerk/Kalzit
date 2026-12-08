@@ -436,6 +436,22 @@ async fn check_jira(state: &AppState, raw: &JiraSettings, full: bool) -> ApiResu
     if jira::Deployment::parse(&j.deployment).is_none() {
         return Err(invalid("jira.deployment", "deployment is cloud or datacenter", "alerts.jira.deployment_invalid"));
     }
+    // The token goes with every request: https only, except to this machine.
+    let parsed = url::Url::parse(j.url.trim()).ok().filter(|u| {
+        let local = matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+        (u.scheme() == "https" || (u.scheme() == "http" && local))
+            && u.username().is_empty()
+            && u.password().is_none()
+            && u.fragment().is_none()
+            && j.url.trim().chars().count() <= MAX_URL_CHARS
+    });
+    if parsed.is_none() {
+        return Err(invalid(
+            "jira.url",
+            "url is the site's https:// address without credentials (http only for localhost)",
+            "alerts.jira.url_invalid",
+        ));
+    }
     let url = check_url(state, &j.url, false).await.map_err(|e| e.with_field("jira.url"))?;
     let Some(site) = jira::site_url(&url) else {
         return Err(invalid("jira.url", "url is the site's address without query", "alerts.jira.url_invalid"));
@@ -905,6 +921,7 @@ pub async fn test(
         message: Payload::Rule(test_message(&ctx.org_id, &org_name, &settings.language, now)),
         settings: settings.clone(),
         sent_to: Vec::new(),
+        attempt: 1,
     };
     let started = std::time::Instant::now();
     let attempt = outbox::send_within(&state, &out, TEST_LIMIT).await;
@@ -1004,6 +1021,12 @@ pub async fn jira_lookup(
     Extension(ctx): Extension<OrgCtx>,
     JsonBody(probe): JsonBody<JiraProbe>,
 ) -> ApiResult<Json<jira::Lookup>> {
+    let key = format!("alert-jira-lookup:{}", ctx.org_id);
+    state
+        .alerting
+        .jira_lookups
+        .try_acquire(&key, &key, state.clock.monotonic_ms())
+        .map_err(|wait| ApiError::rate_limited("at most 30 Jira list loads per minute and organization", wait))?;
     let (settings, token) = probe_access(&state, &ctx, &probe, false).await?;
     jira::lookup(&state, &settings, &token).await.map(Json).map_err(|p| {
         let params =
