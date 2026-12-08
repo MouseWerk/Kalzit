@@ -37,6 +37,7 @@ import {
   type Visibility,
 } from "./view";
 import "./graph.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 // The graph panel's smaller pieces, compiled by the React Compiler like the rest of the UI;
 // the panel's body is in GraphPanelBody.tsx, which the compiler skips (vite.config.ts).
@@ -338,7 +339,7 @@ export function TimeSlider({
   index: number | null;
   onChange: (index: number | null) => void;
 }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const id = useId();
   const last = steps.length - 1;
   // The slider and its text follow at once; the graph after SLIDER_DEBOUNCE_MS.
@@ -352,7 +353,7 @@ export function TimeSlider({
     return () => clearTimeout(timer);
   }, [moving, last, onChange]);
   const at = moving ?? index ?? last;
-  const format = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
+  const format = dateTimeFormat(dateLocale, { dateStyle: "medium", timeStyle: "short" });
   const text = format.format(steps[at] ?? 0);
   return (
     <div className="graph__time">

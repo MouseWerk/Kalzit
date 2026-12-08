@@ -106,7 +106,7 @@ function UsageView({
   /** Server administrators may turn recording on; only they get the link to its setting. */
   canChangeSettings: boolean;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const periodId = useId();
   const [days, setDays] = useState<number>(7);
   const report = useQuery({
@@ -155,7 +155,7 @@ function UsageView({
           )}
           {data.since !== null && data.since > data.from ? (
             <p className="usage-muted">
-              {t("usage.since", { date: formatDateTime(data.since, language, timeZone) })}
+              {t("usage.since", { date: formatDateTime(data.since, dateLocale, timeZone) })}
             </p>
           ) : null}
           <Tiles report={data} />
@@ -212,7 +212,7 @@ interface Formats {
 }
 
 function useFormats(): Formats {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const number = new Intl.NumberFormat(language);
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   const seconds = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
@@ -225,7 +225,7 @@ function useFormats(): Formats {
         : ms < 1000
           ? t("usage.ms", { value: number.format(ms) })
           : t("usage.s", { value: seconds.format(ms / 1000) }),
-    date: (ms) => formatDateTime(ms, language, timeZone),
+    date: (ms) => formatDateTime(ms, dateLocale, timeZone),
   };
 }
 

@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { type AuditEvent, listAudit, listMembers, MAX_PAGE_SIZE } from "../features/admin/api";
 import { DASHBOARDS_KEY } from "../features/dashboards/api";
 import { DATASOURCES_KEY } from "../features/datasources/api";
+import { type DateLocale, dateTimeFormat } from "../lib/regionalFormat";
 import { zoneOption } from "../lib/timeSettings";
 import { fromWall, wallOf } from "../lib/zonedTime";
 import { type SearchKind, search } from "./homeApi";
@@ -232,12 +233,17 @@ export function recentChangesQuery(orgId: string) {
  * When a change happened, as the start page lists it: the time of day for today, else the day
  * and month, both on the wall clock of the time zone (the whole date decides "today").
  */
-export function changeTime(at: number, now: number, language: string, zone: string | null): string {
+export function changeTime(
+  at: number,
+  now: number,
+  dateLocale: DateLocale,
+  zone: string | null,
+): string {
   const day = wallOf(at, zone);
   const today = wallOf(now, zone);
   const sameDay = day.year === today.year && day.month === today.month && day.day === today.day;
-  return new Intl.DateTimeFormat(
-    language,
+  return dateTimeFormat(
+    dateLocale,
     sameDay
       ? { hour: "2-digit", minute: "2-digit", ...zoneOption(zone) }
       : { day: "2-digit", month: "2-digit", ...zoneOption(zone) },

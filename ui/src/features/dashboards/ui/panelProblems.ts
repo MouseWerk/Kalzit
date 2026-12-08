@@ -1,5 +1,6 @@
 import { isApiError, isRecord } from "../../../api/client";
 import type { MessageKey, Translate } from "../../../i18n/i18n";
+import { type DateLocale, dateTimeFormat } from "../../../lib/regionalFormat";
 import { reasonKey } from "../../datasources/reasons";
 import { errorBodyMessage, errorMessage, requestIdOf } from "./errors";
 
@@ -342,10 +343,10 @@ function reasonOf(body: unknown): string | undefined {
  * The time of a panel's last result as its header says it ("As of 09:41"): hours and minutes, with
  * the day when it is not today.
  */
-export function resultTime(language: string, at: number, now: number = Date.now()): string {
+export function resultTime(dateLocale: DateLocale, at: number, now: number = Date.now()): string {
   const time = new Date(at);
   const today = new Date(now).toDateString() === time.toDateString();
-  return new Intl.DateTimeFormat(language, {
+  return dateTimeFormat(dateLocale, {
     ...(today ? {} : { day: "numeric", month: "short" }),
     hour: "2-digit",
     minute: "2-digit",

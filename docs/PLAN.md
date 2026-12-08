@@ -758,6 +758,18 @@ Jeder Fix mit Test, der ohne den Fix fehlschlägt; keine übersprungenen Tests; 
     und weitere, mit den Design-Tokens und Themen), damit App-Plugins in ihrem abgeschirmten
     iframe wie Kalzit selbst aussehen; die Oberfläche entsteht von jetzt an nur noch aus
     Baukasten-Komponenten (Entscheidung des Inhabers vom 05.12.2026).
+    Seit dem 08.12.2026 (Entscheidung des Inhabers) wird daraus ein eigener Dienst unter
+    `plugins.kalzit.dev` im Stil von Modrinth oder CurseForge: Anmeldung mit GitHub, Plugin-Seiten
+    mit Versionen, Änderungen, Bildern und Verträglichkeit, Hochladen, Suche, Downloads mit
+    Zählern, Herausgeber-Seiten, Prüfwarteschlange, Meldungen und eine API für Kalzit. Der
+    signierte Katalog bleibt der Vertrauensanker, Kalzit bleibt ohne den Dienst voll benutzbar.
+    Konzept mit Recherche, Sicherheitsmodell, Architektur und Phasen: `docs/plugins/platform.md`;
+    Board `docs/design/blueprint/PluginPlatform.dc.html`. Vom Inhaber am 08.12.2026 mit allen
+    Empfehlungen freigegeben (D1 bis D22): eigener Rust-Dienst vor dem Git-Register als
+    öffentlichem Protokoll, Kalzits eingebaute Schlüssel als Offline-Wurzel für Katalog- und
+    Prüf-Schlüssel, Gegenzeichnung jeder von Menschen geprüften Version, Build-Nachweis und
+    OSI-Lizenz Pflicht, SDKs und `@kalzit/ui` unter Apache-2.0, keine bezahlten Plugins,
+    anonyme Download-Zähler, Katalog in Kalzit weiter standardmäßig aus.
 11. **M10 Icon-Satz**: Kalzits eigener, animierter Icon-Satz in der Sprache „Facette“ (Board in
     PR #361, vom Inhaber am 21.11.2026 freigegeben). Vorgezogen: die
     statischen Zeichnungen und danach die Bewegung je Bereich laufen schon neben M8.
@@ -1528,3 +1540,36 @@ Prüfung“.
   wie jede Quelle auch `http://` mit Hinweis.
 - Unverändert: die Zielregeln (private Netze erlaubt, Kalzits eigene Daten und Metadaten-Adressen
   abgelehnt), Umleitungen, keine Geheimnisse in Logs, die Regeln für KI und Schwärzung.
+
+### Netzwerkprofile für ausgehende Verbindungen (0.8.6)
+
+Wunsch des Inhabers vom 08.12.2026: Proxys und verwandte Netzwerk-Einstellungen so einstellen wie
+in Arcalo. Heute hat Kalzit einen ausgehenden Proxy für seine eigenen Anfragen; Datenquellen nutzen
+nie einen. Die Oberfläche folgt dem Board `docs/design/blueprint/Network086.dc.html`, das der
+Inhaber am 08.12.2026 mit allen Empfehlungen (D1 bis D19) freigegeben hat. Gebaut wird für 0.8.6
+nach dem Merge von #569 (`feat/tls-skip-intranet`), auf dem Branch `feat/network-profiles`.
+
+- Eigener Bereich Verwaltung > Server > Ausgehende Verbindungen. Profile mit den Arten Direkt,
+  System (Umgebung des Dienstes, unter Windows ersatzweise WinHTTP) und Manuell mit einer
+  Proxy-Adresse (`http://`, `https://`, `socks5://`); kein PAC. Je Profil Ausnahmen, zusätzliche
+  Stammzertifikate, Zeit für den Verbindungsaufbau (Vorgabe 10 s), Anmeldung am Proxy.
+- Eingebaut „Direkt“ (fest) und „Standard“ aus der heutigen Einstellung; was heute den Proxy nutzt,
+  folgt Standard, Datenquellen und OpenID Connect stehen auf Direkt: kein Weg ändert sich.
+- Zuordnung je Dienst (Plugin-Katalog, Updates, ACME, KI je Anbieter, Alerting, Karten-Bilder,
+  Sicherungen, OpenID Connect) sofort mit Undo; E-Mail und LDAP bleiben direkt. Datenquellen über
+  HTTP und mit Kalzits eigenem Socket (Redis, ClickHouse nativ) wählen ihr Profil, Vorgabe Direkt;
+  Arten mit eigenem Treiber zeigen den Grund. Kontaktpunkte folgen Alerting, außer sie wählen selbst.
+- Kalzit löst Ziele auf, prüft sie und schickt CONNECT und SOCKS5 zur geprüften Adresse, TLS gegen
+  den Namen; je Profil „Namen auflösen: Proxy“ für Netze ohne eigenes DNS, mit Warnung und Audit.
+- Stammzertifikate des Profils gelten für den Proxy und jedes Ziel darüber, zusätzlich zur CA der
+  Quelle; kein Abschalten der Prüfung am Profil. Fingerabdruck je Quelle, Kontaktpunkt und Profil.
+- Profile nur auf dem Server, für alle oder ausgewählte Organisationen freigegeben; wählen darf,
+  wer die Quelle bearbeiten darf (Kontaktpunkte: `alerts:contacts`). Ein Profil speichert einmal
+  nach bestandenem Test des Proxys; ein benutztes Profil lässt sich nicht löschen.
+- Passwörter im Geheimnisspeicher, nie wieder angezeigt; Audit-Log für Profile, Freigaben und
+  Zuordnungen; eine Debug-Zeile `kalzit::net` je Anfrage ohne Pfad und Zugangsdaten.
+- `[[network.profile]]`, `[network.routes]` und `KALZIT_NETWORK_ROUTE_*` sperren in der Oberfläche;
+  Provisioning-Dateien von Quellen nennen `network.profile`.
+- Bau: eine gemeinsame Stelle für die HTTP-Clients je Profil, Umstellung ohne geänderten Weg, Tests
+  mit Mock-Proxys für HTTP CONNECT und SOCKS5 und für die Zielregeln, Handbuch auf Deutsch und
+  Englisch, Release-Fragment.

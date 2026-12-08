@@ -117,6 +117,7 @@ interface Preferences {
   themeDark: "dark" | "graphite" | "night" | null;        // dark variant; null: see below
   timeZone: string | null;                                // IANA name; null: the browser's
   weekStart: "monday" | "sunday" | "saturday" | null;     // null: Monday (ISO 8601)
+  regionalFormat: "iso" | "de" | "en-GB" | "en-US" | null; // null: the organization's default
   startDashboard: { orgId: string; dashboardId: string; title: string } | null;
   showTips: boolean;                                      // false once the user turns tips off
   seenTips: string[];                                     // tip ids already shown, oldest first
@@ -136,8 +137,8 @@ open, not in the trash; another organization's, a hidden or an unknown dashboard
 alike. `timeZone` is checked for the shape of an IANA name only (`Europe/Berlin`, `UTC`); the
 browser knows the zones. A variant belongs to its side only (`themeLight` never takes a dark
 variant). Errors: `validation` with `field` `language`, `theme`, `themeLight`, `themeDark`,
-`timeZone`, `weekStart`, `startDashboard`, `showTips` or `seenTips`. Audit `user.preferences_updated` with
-the changed field names.
+`timeZone`, `weekStart`, `regionalFormat`, `startDashboard`, `showTips` or `seenTips`. Audit
+`user.preferences_updated` with the changed field names.
 
 **Tips.** The UI shows small, dismissible tips (`ui/src/help/tips.ts`), each once. `showTips:
 false` turns them all off, `null` turns them on again. `seenTips` in a `PATCH` lists the tips seen
@@ -176,6 +177,12 @@ account (its preferences are also kept per account id), so nothing of it applies
 tooltips, chart axes, the time range of dashboards and Explore (`now/d`, `now/w` and typed times
 are resolved on the wall clock of the chosen zone, also across a daylight saving change), and the
 day filter of the audit log.
+**Regional format** decides how those times are written, apart from the UI language: `iso`
+(2026-12-05 14:30), `de` (05.12.2026), `en-GB` (05/12/2026) or `en-US` (12/5/2026). Left `null`,
+the organization's `appearance.regional_format` applies (`GET /orgs/{orgId}/appearance`, where
+`browser` is the browser's own format). The order of day, month and year, the separators and the
+clock come from the format; month and weekday names stay in the UI language. Numbers keep the UI
+language.
 A start dashboard that was trashed, purged or is no longer readable answers `null` without being
 removed. The UI opens it when the user enters Kalzit at `/`; the start page stays reachable from
 the navigation.

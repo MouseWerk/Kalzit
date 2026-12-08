@@ -21,6 +21,7 @@ import { currentOrgOf, switchOrg, useOrgPermissions } from "../org/useOrg";
 import type { AllOrgsDialogProps } from "./AllOrgsDialog";
 import { useMenuButton } from "./useMenuButton";
 import "./shellUx.css";
+import { type DateLocale, dateTimeFormat } from "../lib/regionalFormat";
 
 const BUILT_IN_ROLES = ["owner", "admin", "editor", "viewer"] as const;
 
@@ -35,8 +36,8 @@ const ALL_ORGS = pieceSource<AllOrgsDialogProps>(() =>
 );
 
 /** A day as the user reads it, in their time zone. */
-function formatDay(ms: number, language: string, zone: string | null): string {
-  return new Intl.DateTimeFormat(language, {
+function formatDay(ms: number, dateLocale: DateLocale, zone: string | null): string {
+  return dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     ...(zone === null ? {} : { timeZone: zone }),
   }).format(new Date(ms));
@@ -50,7 +51,7 @@ function formatDay(ms: number, language: string, zone: string | null): string {
  * plain card.
  */
 export function OrgSwitcher({ me, rail }: { me: Me; rail: boolean }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const org = currentOrgOf(me);
   const permissions = useOrgPermissions();
   const menu = useMenuButton();
@@ -205,7 +206,7 @@ export function OrgSwitcher({ me, rail }: { me: Me; rail: boolean }) {
                   key={option.id}
                   label={option.name}
                   description={t("shell.org.openedAt", {
-                    date: formatDay(option.openedAt, language, timeZone),
+                    date: formatDay(option.openedAt, dateLocale, timeZone),
                   })}
                   truncate
                   onSelect={() => {

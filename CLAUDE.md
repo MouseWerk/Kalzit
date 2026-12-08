@@ -47,6 +47,10 @@ where it is more specific.
   the form and the list; caCert stays the recommended way. Plain http is allowed for every source,
   with a warning. Webhook, Slack and Teams contact points have the same switch (`alerts:contacts`
   only, URL again for Slack and Teams, audited, warning); their http rule stays as it was.
+- Outbound network profiles (owner decision 2026-12-08, board `Network086.dc.html`, D1-D19 as
+  recommended): server-wide proxy profiles (Direkt, System, Manuell with HTTP, HTTPS or SOCKS5; no
+  PAC), routed per Kalzit service and per data source and contact point, shared with organizations
+  by server admins; sources default to Direkt; CONNECT and SOCKS5 go to the address Kalzit checked.
 - The secrets key comes from `KALZIT_SECRETS_KEY`, systemd credentials (Linux) or DPAPI (Windows);
   a 0600 key file in the data directory with a log warning is the last resort.
 - Default data directory: `%ProgramData%\Kalzit\data` on Windows, `/var/lib/kalzit` on Linux; configured relative paths resolve against the config file.
@@ -54,6 +58,10 @@ where it is more specific.
 - Server in Rust. License AGPL-3.0. Self-hosted only, no cloud offering. Public GitHub repository.
 - Multiple organizations per installation. M6 is a pure fix-and-polish milestone (no new features);
   alerting comes in M7, after it.
+- Plugin platform (owner decision 2026-12-08, all recommendations D1-D22): own service at
+  plugins.kalzit.dev in the style of Modrinth/CurseForge; the signed catalog stays the trust anchor
+  and Kalzit stays offline-capable; concept `docs/plugins/platform.md`, board
+  `PluginPlatform.dc.html`; built in M9.
 - M8 is graph-first (2026-11-20): Kalzit does everything TigerGraph Insights does, and more, and
   becomes the best tool to analyze and visualize graph databases (docs/PLAN.md section 15, stages
   0.8.1-0.8.4: canvas first, then algorithms, pattern builder and TigerGraph parity, time and

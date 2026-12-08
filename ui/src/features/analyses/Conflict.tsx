@@ -8,6 +8,7 @@ import type { Analysis, AnalysisModel } from "./api";
 import { type AnalysisChange, analysisChanges } from "./changes";
 import "../dashboards/dashboards.css";
 import "./analyses.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 /** The newer version someone else saved, with who and when as far as the caller may know. */
 export interface NewerVersion {
@@ -17,8 +18,8 @@ export interface NewerVersion {
 }
 
 function useTimeFormat() {
-  const { language, timeZone } = useI18n();
-  return new Intl.DateTimeFormat(language, { timeStyle: "short", ...zoneOption(timeZone) });
+  const { dateLocale, timeZone } = useI18n();
+  return dateTimeFormat(dateLocale, { timeStyle: "short", ...zoneOption(timeZone) });
 }
 
 /**

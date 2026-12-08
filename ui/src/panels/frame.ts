@@ -1,4 +1,10 @@
 import type { Field, FieldType, Frame } from "../api/generated/shapes";
+import {
+  currentDateLocale,
+  type DateLocale,
+  languageOf,
+  dateTimeFormat as regionalFormat,
+} from "../lib/regionalFormat";
 import { getTimeZone, zoneOption } from "../lib/timeSettings";
 import { fromWall, wallOf } from "../lib/zonedTime";
 
@@ -174,7 +180,8 @@ export function seriesName(field: Field, legend = ""): string {
 const numberFormats = new Map<string, Intl.NumberFormat>();
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
 
-function numberFormat(language: string): Intl.NumberFormat {
+function numberFormat(locale: DateLocale): Intl.NumberFormat {
+  const language = languageOf(locale);
   let format = numberFormats.get(language);
   if (format === undefined) {
     format = new Intl.NumberFormat(language, { maximumFractionDigits: 6 });
@@ -183,11 +190,16 @@ function numberFormat(language: string): Intl.NumberFormat {
   return format;
 }
 
-export function dateTimeFormat(language: string, zone: string | null): Intl.DateTimeFormat {
-  const key = `${language}|${zone ?? ""}`;
+/**
+ * Date and time in the regional format: `locale` is `dateLocale` from `useI18n()`, or a plain
+ * language in the format in effect (`currentDateLocale`).
+ */
+export function dateTimeFormat(given: DateLocale, zone: string | null): Intl.DateTimeFormat {
+  const locale = currentDateLocale(given);
+  const key = `${locale}|${zone ?? ""}`;
   let format = dateFormats.get(key);
   if (format === undefined) {
-    format = new Intl.DateTimeFormat(language, {
+    format = regionalFormat(locale, {
       dateStyle: "short",
       timeStyle: "medium",
       ...zoneOption(zone),
@@ -199,12 +211,13 @@ export function dateTimeFormat(language: string, zone: string | null): Intl.Date
 
 const dayFormats = new Map<string, Intl.DateTimeFormat>();
 
-/** A day as the language writes dates, read in UTC so it never moves to the day before. */
-function dayFormat(language: string): Intl.DateTimeFormat {
-  let format = dayFormats.get(language);
+/** A day in the regional format, read in UTC so it never moves to the day before. */
+function dayFormat(given: DateLocale): Intl.DateTimeFormat {
+  const locale = currentDateLocale(given);
+  let format = dayFormats.get(locale);
   if (format === undefined) {
-    format = new Intl.DateTimeFormat(language, { dateStyle: "short", timeZone: "UTC" });
-    dayFormats.set(language, format);
+    format = regionalFormat(locale, { dateStyle: "short", timeZone: "UTC" });
+    dayFormats.set(locale, format);
   }
   return format;
 }
@@ -238,19 +251,23 @@ function formatDecimal(value: unknown, language: string): string {
 }
 
 /** int64 digits grouped as the language groups numbers, every digit kept. */
-function formatInt64(value: unknown, language: string): string {
+function formatInt64(value: unknown, locale: DateLocale): string {
   try {
-    return BigInt(String(value)).toLocaleString(language);
+    return BigInt(String(value)).toLocaleString(languageOf(locale));
   } catch {
     return String(value);
   }
 }
 
-/** A value as text: null is empty, int64 keeps every digit, numbers follow the language. */
+/**
+ * A value as text: null is empty, int64 keeps every digit, numbers follow the language and dates
+ * the regional format (`language` is `dateLocale` from `useI18n()`, or a plain language in the
+ * format in effect).
+ */
 export function formatValue(
   type: FieldType,
   value: unknown,
-  language: string,
+  language: DateLocale,
   zone: string | null = getTimeZone(),
 ): string {
   if (value === null || value === undefined) {

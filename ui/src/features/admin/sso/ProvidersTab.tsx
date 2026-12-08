@@ -81,7 +81,7 @@ export function ProvidersTab({
   adding: boolean;
   onAdded: () => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const queryClient = useQueryClient();
   const notice = useNotice();
   // Resuming a provider that trusts addresses or second factors needs a fresh second factor.
@@ -347,7 +347,7 @@ export function ProvidersTab({
                             {provider.lastSignInAt === null
                               ? t("sso.providers.noSignIn")
                               : t("sso.providers.lastSignIn", {
-                                  time: formatDateTime(provider.lastSignInAt, language, timeZone),
+                                  time: formatDateTime(provider.lastSignInAt, dateLocale, timeZone),
                                 })}
                           </span>
                         </span>

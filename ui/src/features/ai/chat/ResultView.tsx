@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { useI18n } from "../../../i18n/i18n";
 import type { ResultRecord } from "./api";
 import "./chat.css";
+import { dateTimeFormat } from "../../../lib/regionalFormat";
 
 /** Rows, documents or nodes shown of one result; the rest is counted. */
 const SHOWN = 50;
@@ -68,7 +69,7 @@ const W = 600;
 const H = 160;
 
 function TimeSeries({ time, series }: { time: Field; series: Field[] }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const points = time.values.map(millis);
   const xs = points.filter((x): x is number => x !== undefined);
   const ys = series.flatMap((field) => field.values.map(number).filter((y) => y !== undefined));
@@ -79,7 +80,7 @@ function TimeSeries({ time, series }: { time: Field; series: Field[] }) {
   const [y0, y1] = [Math.min(0, ...ys), Math.max(...ys)];
   const sx = (x: number) => ((x - x0) / Math.max(1, x1 - x0)) * W;
   const sy = (y: number) => H - ((y - y0) / Math.max(Number.EPSILON, y1 - y0)) * H;
-  const date = new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "short" });
+  const date = dateTimeFormat(dateLocale, { dateStyle: "short", timeStyle: "short" });
   const label = t("ai.chat.result.seriesLabel", {
     names: series.map((field) => field.name).join(", "),
     from: date.format(x0),

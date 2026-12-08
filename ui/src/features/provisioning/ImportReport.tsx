@@ -23,6 +23,7 @@ import { importReportQuery } from "./api";
 import { noticeKey, parseNotice } from "./importNotice";
 import "../admin/admin.css";
 import "./provisioning.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 const STATUSES: readonly ItemStatus[] = ["converted", "approximated", "skipped"];
 
@@ -186,7 +187,7 @@ export function ReportView({ report }: { report: ImportReport }) {
 
 /** The report of the import that made a dashboard; it stays with the dashboard. */
 export function ImportReportPage() {
-  const { t, language, timeZone } = useI18n();
+  const { t, dateLocale, timeZone } = useI18n();
   const { dashboardId } = useParams({ strict: false }) as { dashboardId: string };
   const org = useCurrentOrg();
   const orgId = org?.id ?? "";
@@ -230,7 +231,7 @@ export function ImportReportPage() {
             <p className="page__lead">
               {t("provisioning.import.reportLead", {
                 source: stored.data.report.title,
-                date: new Intl.DateTimeFormat(language, {
+                date: dateTimeFormat(dateLocale, {
                   dateStyle: "medium",
                   timeStyle: "short",
                   ...zoneOption(timeZone),
@@ -259,7 +260,7 @@ export function ImportReportPage() {
  * the way to the report, and a way to put the line away.
  */
 export function ImportNoticeBar({ dashboardId }: { dashboardId: string }) {
-  const { t, language, timeZone } = useI18n();
+  const { t, dateLocale, timeZone } = useI18n();
   const [notice, setNotice] = useState(() => parseNotice(readPreference(noticeKey(dashboardId))));
   if (notice === null) {
     return null;
@@ -268,7 +269,7 @@ export function ImportNoticeBar({ dashboardId }: { dashboardId: string }) {
     <output className="prov-notice">
       <span className="prov-notice__text">
         {t("provisioning.notice.text", {
-          date: new Intl.DateTimeFormat(language, {
+          date: dateTimeFormat(dateLocale, {
             dateStyle: "medium",
             ...zoneOption(timeZone),
           }).format(notice.at),

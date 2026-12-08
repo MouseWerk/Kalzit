@@ -35,9 +35,16 @@ außerdem einen eigenen Eintrag in der Seitenleiste.
 - **Einstellungen für dich**: **Sprache**, **Darstellung** (Modus System, Hell, Dunkel oder Hoher
   Kontrast, mit einer hellen Variante Hell, Papier oder Kalzit und einer dunklen Variante Dunkel,
   Graphit oder Nacht), **Zeitzone** (alle Zeiten in Kalzit richten sich danach),
-  **Start-Dashboard**, **Erster Tag der Woche** und **Tipps** (mit **Alle Tipps wieder
-  anzeigen**). Sie gelten sofort, lassen sich rückgängig machen und begleiten dich in jeden
-  Browser.
+  **Start-Dashboard**, **Erster Tag der Woche**, **Regionales Format** und **Tipps** (mit **Alle
+  Tipps wieder anzeigen**). Sie gelten sofort, lassen sich rückgängig machen und begleiten dich
+  in jeden Browser.
+- **Regionales Format** bestimmt, wie Datum und Uhrzeit geschrieben werden, unabhängig von der
+  Sprache: **Wie der Browser** (Standard), **ISO 8601** (2026-12-05 14:30), **Deutsch**
+  (05.12.2026), **Englisch, UK** (05/12/2026) oder **Englisch, USA** (12/05/2026). Alle Daten und
+  Zeiten folgen ihm: Hover und Achsen in Diagrammen, Tabellen, die Zeitleiste im Graphen, Listen,
+  Annotationen und Audit-Logs. Monats- und Wochentagsnamen bleiben in deiner Sprache, so kann die
+  englische Oberfläche 05.12.2026 oder 2026-12-05 schreiben. Bleibt es bei **Standard**, gilt das
+  Format deiner Organisation.
 
 ![Sitzungen des angemeldeten Kontos](../../screenshots/account.png)
 
@@ -301,9 +308,11 @@ Farben oder **Eigene…** als `#rrggbb`, wenn ihr Kontrast hoch genug ist: 3:1 g
 die dunkle Seite und 4,5:1 für die Beschriftung), **Produktname**, **Logo** (PNG, JPEG oder WebP,
 höchstens 256 KiB; in der Seitenleiste, auf der Anmeldeseite und als Symbol im Browser-Tab;
 Hochladen, Ersetzen und Entfernen lassen sich rückgängig machen), Dichte (Kompakt, Ausgewogen,
-Großzügig), Schriftgröße, Startseite, Zeitzone und erster Wochentag, mit einer Live-Vorschau. Eine
-Organisation kann eigene Akzentfarbe, Dichte, Schriftgröße, Startseite, Zeitzone und Wochenbeginn
-setzen oder dem Server folgen (**Wie der Server**).
+Großzügig), Schriftgröße, Startseite, Zeitzone, erster Wochentag und regionales Format, mit einer
+Live-Vorschau. Eine Organisation kann eigene Akzentfarbe, Dichte, Schriftgröße, Startseite,
+Zeitzone, Wochenbeginn und regionales Format setzen oder dem Server folgen (**Wie der Server**);
+das ändern nur Organisations-Admins, und jede Person kann auf der Kontoseite trotzdem ihr eigenes
+Format wählen.
 
 Die **Anmeldeseite** kann einen eigenen **Begrüßungstext** (bis zu 280 Zeichen) und einen
 **Hinweis** (bis zu 2000) zeigen, mit fett, kursiv und Links.

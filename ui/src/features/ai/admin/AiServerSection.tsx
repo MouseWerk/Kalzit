@@ -32,6 +32,7 @@ import { PrivacyNotice } from "./PrivacyNotice";
 import { isReady, ProvidersCard, useAiProviders } from "./ProvidersCard";
 import { todayOf, UsageCard, useAiUsage } from "./UsageCard";
 import "./ai-admin.css";
+import { dateTimeFormat } from "../../../lib/regionalFormat";
 
 const LIMIT_KEYS = [
   "ai.user_requests_per_day",
@@ -166,12 +167,12 @@ function StripSwitch({
   changes: Changes;
   overview: AiOverview | undefined;
 }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const labelId = useId();
   const locked = isLockedSetting(setting);
   const enabled = setting.value === true;
   const error = changes.rejected?.key === setting.key ? changes.rejected.message : undefined;
-  const date = new Intl.DateTimeFormat(language, { day: "2-digit", month: "2-digit" });
+  const date = dateTimeFormat(dateLocale, { day: "2-digit", month: "2-digit" });
   const since =
     overview?.switchedAt === undefined
       ? undefined

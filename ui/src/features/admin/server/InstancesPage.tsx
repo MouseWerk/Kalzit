@@ -51,7 +51,7 @@ export function InstancesPage() {
 }
 
 function Strip({ data }: { data: ClusterView }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const leader = data.instances.find((i) => i.leader);
   const alive = data.instances.filter((i) => i.alive).length;
   return (
@@ -95,7 +95,7 @@ function Strip({ data }: { data: ClusterView }) {
           {data.leaderSince === null
             ? t("admin.instances.leader.lease", { secs: data.leaseSecs })
             : t("admin.instances.leader.since", {
-                date: formatDateTime(data.leaderSince, language, timeZone),
+                date: formatDateTime(data.leaderSince, dateLocale, timeZone),
               })}
         </div>
       </div>
@@ -120,7 +120,7 @@ function state(instance: Instance): MessageKey {
 }
 
 function Table({ data }: { data: ClusterView }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   return (
     <section className="updates-card" aria-label={t("admin.instances.list")}>
       <div className="instances__head">
@@ -156,15 +156,15 @@ function Table({ data }: { data: ClusterView }) {
                 </td>
                 <td className="updates-mono">{instance.version}</td>
                 <td className="updates-mono">{instance.address}</td>
-                <td>{formatDateTime(instance.startedAt, language, timeZone)}</td>
-                <td>{formatDateTime(instance.heartbeatAt, language, timeZone)}</td>
+                <td>{formatDateTime(instance.startedAt, dateLocale, timeZone)}</td>
+                <td>{formatDateTime(instance.heartbeatAt, dateLocale, timeZone)}</td>
                 <td>
                   <span className={instance.alive ? "updates-ok" : "updates-muted"}>
                     {t(state(instance))}
                   </span>
                   {instance.stoppedAt === null ? null : (
                     <div className="updates-muted">
-                      {formatDateTime(instance.stoppedAt, language, timeZone)}
+                      {formatDateTime(instance.stoppedAt, dateLocale, timeZone)}
                     </div>
                   )}
                 </td>

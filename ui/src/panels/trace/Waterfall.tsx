@@ -60,7 +60,7 @@ export function Waterfall({
   /** A click on a span, beyond selecting it (a panel setting a variable). */
   onSpanClick?: ((span: Span) => void) | undefined;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const rows = useMemo(() => spanRows(trace.spans), [trace]);
   const critical = useMemo(() => criticalPath(trace.spans), [trace]);
   const [closed, setClosed] = useState<ReadonlySet<string>>(
@@ -227,7 +227,7 @@ export function Waterfall({
           </div>
           <div>
             <dt>{t("traces.start")}</dt>
-            <dd>{clockTime(trace.start / 1000, language, timeZone)}</dd>
+            <dd>{clockTime(trace.start / 1000, dateLocale, timeZone)}</dd>
           </div>
           <div>
             <dt>{t("traces.duration")}</dt>

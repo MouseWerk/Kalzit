@@ -1,5 +1,6 @@
 import type { Field, FieldType, Frame } from "../api/generated/shapes";
 import type { MessageKey } from "../i18n/i18n";
+import type { DateLocale } from "../lib/regionalFormat";
 import { getTimeZone } from "../lib/timeSettings";
 import {
   type DisplayValue,
@@ -50,7 +51,8 @@ export function reduceFrames(
   frames: readonly Frame[],
   config: FieldConfig,
   reducer: Reducer,
-  language: string,
+  /** `dateLocale` from `useI18n()`: numbers in its language, times in its regional format. */
+  dateLocale: DateLocale,
   zone: string | null = getTimeZone(),
 ): ReducedItem[] {
   const items: ReducedItem[] = [];
@@ -65,7 +67,7 @@ export function reduceFrames(
         options,
         name: displayNameOf(field, options),
         type,
-        display: displayValue(value, type, options, language, range, zone),
+        display: displayValue(value, type, options, dateLocale, range, zone),
         range,
         index: items.length,
       });

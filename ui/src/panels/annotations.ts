@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { type DateLocale, formatDateTime } from "../lib/regionalFormat";
 import { getTimeZone, zoneOption } from "../lib/timeSettings";
 
 /**
@@ -29,27 +30,32 @@ export interface PanelAnnotation {
  */
 export function annotationWhen(
   mark: Pick<PanelAnnotation, "time" | "allDay">,
-  language: string,
+  /** `dateLocale` from `useI18n()`: the regional format. */
+  dateLocale: DateLocale,
   allDay: string,
   zone: string | null = getTimeZone(),
 ): string {
-  const options = zoneOption(zone);
   return mark.allDay === true
-    ? `${new Date(mark.time).toLocaleDateString(language, options)}, ${allDay}`
-    : new Date(mark.time).toLocaleString(language, options);
+    ? `${formatDateTime(dateLocale, mark.time, dayOnly(zone))}, ${allDay}`
+    : formatDateTime(dateLocale, mark.time, zoneOption(zone));
+}
+
+/** A date without a time of day, as `toLocaleDateString` writes it. */
+function dayOnly(zone: string | null): Intl.DateTimeFormatOptions {
+  return { year: "numeric", month: "numeric", day: "numeric", ...zoneOption(zone) };
 }
 
 /** The end of a span as text, a day or a time like its start (`annotationWhen`). */
 export function annotationEnd(
   mark: Pick<PanelAnnotation, "timeEnd" | "allDay">,
-  language: string,
+  /** `dateLocale` from `useI18n()`: the regional format. */
+  dateLocale: DateLocale,
   zone: string | null = getTimeZone(),
 ): string {
   if (mark.timeEnd === null) return "";
-  const options = zoneOption(zone);
   return mark.allDay === true
-    ? new Date(mark.timeEnd).toLocaleDateString(language, options)
-    : new Date(mark.timeEnd).toLocaleString(language, options);
+    ? formatDateTime(dateLocale, mark.timeEnd, dayOnly(zone))
+    : formatDateTime(dateLocale, mark.timeEnd, zoneOption(zone));
 }
 
 export interface PanelAnnotations {

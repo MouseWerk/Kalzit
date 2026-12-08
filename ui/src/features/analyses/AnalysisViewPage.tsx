@@ -44,6 +44,7 @@ import {
 import { placeLabel } from "./places";
 import "../explore/explore.css";
 import "./analyses.css";
+import { formatDateTime } from "../../lib/regionalFormat";
 
 const viewRoute = getRouteApi("/_app/explore/saved/$analysisId");
 const appRoute = getRouteApi("/_app");
@@ -131,7 +132,7 @@ function AnalysisView({
   analysis: Analysis;
   model: AnalysisModel;
 }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const permissions = useOrgPermissions();
   const meId = appRoute.useRouteContext().me.id;
   const folders = useQuery({ ...foldersQuery(orgId), enabled: permissions.has("folders:read") });
@@ -377,10 +378,7 @@ function AnalysisView({
               source: about.source?.name,
               place,
               // When, and who saved last while that account exists.
-              changed: [
-                new Date(analysis.updatedAt).toLocaleString(language),
-                analysis.updatedByName,
-              ]
+              changed: [formatDateTime(dateLocale, analysis.updatedAt), analysis.updatedByName]
                 .filter((part) => part !== null)
                 .join(" · "),
             }}

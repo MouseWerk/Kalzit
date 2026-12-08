@@ -153,6 +153,7 @@ Server settings:
 | `appearance.start_page` | `"home"` | `"home"`, `"dashboards"`, `"explore"` |
 | `appearance.time_zone` | `"browser"` | `"browser"` or an IANA name |
 | `appearance.week_start` | `"monday"` | `"monday"`, `"sunday"`, `"saturday"` |
+| `appearance.regional_format` | `"browser"` | `"browser"`, `"iso"`, `"de"`, `"en-GB"`, `"en-US"`; how dates and times are written for people who chose no format themselves (`regionalFormat` in `/me/preferences`) |
 | `appearance.handbook` | `true` | boolean: whether the app shows the built-in handbook (Help > Handbook and the links into it); off, the Help menu keeps only the keyboard shortcuts |
 | `signin.welcome` | `""` | text up to 280 characters, line breaks allowed, no other control characters |
 | `signin.notice` | `""` | text up to 2000 characters, line breaks allowed, no other control characters |
@@ -177,7 +178,7 @@ Organization settings:
 |---|---|---|
 | `dashboards.default_time_range` | `{"from": "now-6h", "to": "now"}` | a time range as in the dashboard model; new dashboards without `timeRange` get it |
 | `dashboards.new_in_team_space` | `false` | `true` or `false`; new dashboards go into the team space of the member's team context (`docs/api/access.md`, "Team context") |
-| `appearance.accent`, `appearance.density`, `appearance.font_size`, `appearance.start_page`, `appearance.time_zone`, `appearance.week_start` | `"inherit"` | `"inherit"` (the server's value) or what the server setting of the same key accepts |
+| `appearance.accent`, `appearance.density`, `appearance.font_size`, `appearance.start_page`, `appearance.time_zone`, `appearance.week_start`, `appearance.regional_format` | `"inherit"` | `"inherit"` (the server's value) or what the server setting of the same key accepts |
 
 ### `GET /admin/settings`
 
@@ -493,7 +494,8 @@ version), `branding.logo_removed` and `branding.logo_restored`.
 
 ### `GET /orgs/{orgId}/appearance`
 
-Any member. The organization's look: `{accent, density, fontSize, startPage, timeZone, weekStart}`,
+Any member. The organization's look:
+`{accent, density, fontSize, startPage, timeZone, weekStart, regionalFormat}`,
 each the organization's own value or, where it is `inherit`, the server's. For a member of a team
 that sets a time zone, `timeZone` is the team's (their first such team by name). Plus
 `teamStartDashboardId`: the start dashboard of the caller's first team by name that sets one the

@@ -75,7 +75,7 @@ export function LdapSyncDialog({
   name: string;
   onClose: () => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const queryClient = useQueryClient();
   const notice = useNotice();
   const sync = useQuery({
@@ -83,7 +83,7 @@ export function LdapSyncDialog({
     queryFn: () => fetchSync(providerId),
   });
   const [reviewing, setReviewing] = useState<string | null>(null);
-  const time = (ms: number) => formatDateTime(ms, language, timeZone);
+  const time = (ms: number) => formatDateTime(ms, dateLocale, timeZone);
 
   const now = useMutation({
     mutationFn: () => runSync(providerId),

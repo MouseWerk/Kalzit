@@ -5,12 +5,13 @@ import { formatDuration, type TraceSummary } from "./model";
 import type { TraceColumn } from "./options";
 import { cssVars } from "./vars";
 import "./trace.css";
+import { type DateLocale, dateTimeFormat } from "../../lib/regionalFormat";
 
 type SortKey = "duration" | "start";
 
 /** A clock time with milliseconds, in the time zone in effect. */
-export function clockTime(ms: number, language: string, timeZone: string | null): string {
-  return new Intl.DateTimeFormat(language, {
+export function clockTime(ms: number, dateLocale: DateLocale, timeZone: string | null): string {
+  return dateTimeFormat(dateLocale, {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
@@ -19,8 +20,13 @@ export function clockTime(ms: number, language: string, timeZone: string | null)
   }).format(ms);
 }
 
-function dayTime(ms: number, language: string, timeZone: string | null, timeOnly = false): string {
-  return new Intl.DateTimeFormat(language, {
+function dayTime(
+  ms: number,
+  dateLocale: DateLocale,
+  timeZone: string | null,
+  timeOnly = false,
+): string {
+  return dateTimeFormat(dateLocale, {
     ...(timeOnly ? {} : { dateStyle: "short" as const }),
     timeStyle: "medium",
     ...(timeZone === null ? {} : { timeZone }),
@@ -48,7 +54,7 @@ export function TraceList({
   selected?: string | undefined;
   onPick?: ((row: TraceSummary) => void) | undefined;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const [sort, setSort] = useState<{ key: SortKey; down: boolean }>({
     key: "duration",
     down: true,
@@ -176,9 +182,9 @@ export function TraceList({
                   {has("start") ? (
                     <td
                       className="trace-list__num trace-list__extra"
-                      title={dayTime(row.start, language, timeZone)}
+                      title={dayTime(row.start, dateLocale, timeZone)}
                     >
-                      {dayTime(row.start, language, timeZone, true)}
+                      {dayTime(row.start, dateLocale, timeZone, true)}
                     </td>
                   ) : null}
                   {has("status") && known.status ? (

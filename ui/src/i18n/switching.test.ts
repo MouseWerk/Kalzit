@@ -22,6 +22,7 @@ const PREFERENCES: Preferences = {
   themeDark: null,
   timeZone: null,
   weekStart: null,
+  regionalFormat: null,
   startDashboard: null,
   showTips: true,
   seenTips: [],

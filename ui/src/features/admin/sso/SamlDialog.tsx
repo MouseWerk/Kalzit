@@ -159,7 +159,7 @@ function SamlForm({
   onClose: () => void;
   onSaved: (name: string, created: boolean) => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   // A provider that trusts addresses or second factors needs a fresh second factor to change.
   const confirmed = useConfirmedCalls();
   const ids = useId();
@@ -787,7 +787,7 @@ function SamlForm({
                   <span className="sso-muted sso-small">
                     {t(cert.expired ? "sso.saml.certExpired" : "sso.saml.certValid", {
                       subject: cert.subject,
-                      date: formatDateTime(cert.notAfter, language, timeZone),
+                      date: formatDateTime(cert.notAfter, dateLocale, timeZone),
                     })}
                   </span>
                 </li>

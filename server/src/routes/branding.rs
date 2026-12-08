@@ -342,6 +342,8 @@ pub struct OrgAppearance {
     start_page: Value,
     time_zone: Value,
     week_start: Value,
+    /// How dates and times are written: `browser`, `iso`, `de`, `en-GB` or `en-US`.
+    regional_format: Value,
     /// The start dashboard of the caller's first team that sets one they may open (RG-42), for
     /// members without their own; `null` otherwise.
     team_start_dashboard_id: Option<String>,
@@ -370,6 +372,7 @@ async fn get_org_appearance(
         start_page: effective(&state, org, "appearance.start_page").await?,
         time_zone,
         week_start: effective(&state, org, "appearance.week_start").await?,
+        regional_format: effective(&state, org, "appearance.regional_format").await?,
         team_start_dashboard_id: team_start.map(|start| start.id),
     }))
 }
