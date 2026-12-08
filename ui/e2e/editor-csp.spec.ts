@@ -218,7 +218,12 @@ for (const [name, { inject, problem }] of Object.entries(REFUSED_STYLES)) {
 test("the console guard catches a style attribute inside the editor", async ({
   page,
   consoleGuard,
+  browserName,
 }) => {
+  // Firefox keeps the declarations of a refused attribute, so the attribute check (the only
+  // place the editor's exemption ever applied) cannot see it there; the notice budget, which
+  // never had an exemption, is what catches it in Firefox.
+  test.skip(browserName === "firefox", "the attribute check sees no refused attribute in Firefox");
   const owner = await Api.owner();
   const name = unique("CSP probe");
   await owner.createSqliteSource(name, join(fixturesDir(), "sales.db"));
@@ -245,10 +250,7 @@ test("the console guard catches a style attribute inside the editor", async ({
   const found = await consoleGuard.drain();
   expect(found.length).toBeGreaterThan(0);
   for (const line of found) {
-    // Firefox keeps the declarations of a refused attribute; there the notice budget catches it.
-    expect(line).toMatch(
-      /\[refused style attribute: <span style="color: red">\]|\[style notice \d+, expected at most \d+\]/,
-    );
+    expect(line).toContain('[refused style attribute: <span style="color: red">]');
   }
 });
 
