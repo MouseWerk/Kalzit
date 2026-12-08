@@ -32,26 +32,24 @@ interface NavEntryProps {
   item: NavItem;
   /** True while the sidebar is the icon rail: children open in a flyout instead of a list. */
   rail: boolean;
-  /** True while the sidebar is a column; below, it is a bar on top that may show only icons. */
-  wide: boolean;
   permissions: OrgPermissions;
   /** Tells the shell when a flyout layer opens or closes, so its shortcuts can tell it apart. */
   onFlyoutLayerChange: (open: boolean) => void;
 }
 
 /** One entry of the main navigation: a link, or a link with expandable sub-pages. */
-export function NavEntry({ item, rail, wide, permissions, onFlyoutLayerChange }: NavEntryProps) {
+export function NavEntry({ item, rail, permissions, onFlyoutLayerChange }: NavEntryProps) {
   const { t } = useI18n();
   const children = visibleChildren(item, permissions);
   if (children.length === 0) {
     const label = item.badge === undefined ? t(item.label) : `${t(item.label)} ${t(item.badge)}`;
     return (
       <li>
-        {/* A tooltip only where the label is hidden: the rail, and phones (narrow layout). */}
+        {/* A tooltip only where the label is hidden: the rail. */}
         <Link
           to={item.to}
           className="nav-link"
-          title={rail || !wide ? label : undefined}
+          title={rail ? label : undefined}
           activeOptions={{ exact: item.exact === true }}
         >
           {item.useAttention === undefined ? (
@@ -77,7 +75,6 @@ export function NavEntry({ item, rail, wide, permissions, onFlyoutLayerChange }:
     <NavGroup
       item={item}
       rail={rail}
-      wide={wide}
       childItems={children}
       permissions={permissions}
       onFlyoutLayerChange={onFlyoutLayerChange}
@@ -114,7 +111,6 @@ function NavCountMark({ useCount }: { useCount: () => NavCount | null }) {
 function NavGroup({
   item,
   rail,
-  wide,
   childItems,
   onFlyoutLayerChange,
 }: NavEntryProps & { childItems: readonly NavChild[] }) {
@@ -144,8 +140,7 @@ function NavGroup({
   }
 
   const flyout = useFlyout(rail, onFlyoutLayerChange);
-  // The bar on top has no chevrons, so the current group's sub-pages always show there.
-  const listShown = !rail && (expanded || (within && !wide));
+  const listShown = !rail && expanded;
   // The entry is the page only on its own path; inside, it is marked while its child is hidden.
   const current = within && pathname !== item.to && !listShown ? "true" : undefined;
 
@@ -164,7 +159,7 @@ function NavGroup({
           ref={flyout.linkRef}
           to={item.to}
           className={within && listShown ? "nav-link nav-link--within" : "nav-link"}
-          title={rail || !wide ? label : undefined}
+          title={rail ? label : undefined}
           activeOptions={{ exact: true }}
           aria-current={current}
           aria-expanded={rail ? flyout.open : undefined}

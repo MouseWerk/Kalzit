@@ -39,7 +39,7 @@ visible inconsistency or wrong text; polish = small detail.
 
 | Id | Severity | Screen | Batch | Status |
 | --- | --- | --- | --- | --- |
-| UIP-1 | major | Shell on phones | A | not fixed; target 0.8.6 |
+| UIP-1 | major | Shell on phones | A | fixed in #552 (7e43257be, 460b9362f, 7e7621d92, f78427708) |
 | UIP-2 | major | Datenquellen list, 1280 | E | fixed in #547 |
 | UIP-3 | major | Row menus on phones | K | fixed in #540 (aa19f3713); the 70 px squeeze itself did not reproduce on 176f0a75 |
 | UIP-4 | major | Mitglieder on phones | C (after #518) | fixed in #545 (713c4db8c, a54215839) |
@@ -69,8 +69,8 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-28 | polish | Fragen | E | fixed in #547 |
 | UIP-29 | polish | Darstellung und Marke | B | fixed in #543 (137b99304) |
 | UIP-30 | polish | Profil und Sprache | B | fixed in #543 (137b99304, 0c7fad2c9); the screen lives in `ui/src/preferences/` |
-| UIP-31 | minor | Breadcrumbs on phones | A | not fixed; target 0.8.6 |
-| UIP-32 | polish | Account menu | A | not fixed; target 0.8.6 |
+| UIP-31 | minor | Breadcrumbs on phones | A | fixed in #552 (7e43257be, 460b9362f, 7e7621d92, f78427708) |
+| UIP-32 | polish | Account menu | A | fixed in #552 (7e43257be, 460b9362f, 7e7621d92, f78427708) |
 | UIP-33 | polish | Dashboard "Mehr" menu | D | fixed in #553 (8a5aac138) |
 | UIP-34 | minor | Help pages | F | fixed in #544 (a1dbaebf5); the help route used the text-panel renderer, not the handbook's |
 | UIP-35 | polish | Step picker | F | fixed in #544 (5fc9974d4) |
@@ -99,6 +99,10 @@ visible inconsistency or wrong text; polish = small detail.
   `.shell` rules for `width <= 48rem` in `ui/src/styles/components.css`. This is the one item of
   the pass that is larger than a fix: the orchestrator decides whether it stays in 0.8.6 (the
   board is approved, so it is not a new feature) or moves.
+- Fixed in #552, built as drawn with one deviation from the board: after a link in the drawer,
+  the focus goes to the new page's main area (`#main`), not to its heading. While the new page
+  loads, the old page's heading may still stand there and be replaced, and the focus would be
+  lost with it; `#main` stays, and a screen reader reads the new page's heading first in it.
 
 ### UIP-2 Datenquellen: the table is wider than its card at 1280 (major)
 
