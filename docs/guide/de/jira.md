@@ -66,8 +66,8 @@ project = SHOP AND issuetype = Bug AND $__timeFilter(created) ORDER BY created D
   Jira (`blocks`), Eltern und Unteraufgaben eigene Kanten (`parent of`). Verknüpfte Vorgänge, die
   die JQL nicht trifft, zeigen, was Jira in der Verknüpfung mitliefert (Schlüssel,
   Zusammenfassung, Status, Priorität, Typ), ohne weitere Anfrage; bei ihnen ist die Eigenschaft
-  `outside` gleich `true`, so kann eine Stilregel sie gestrichelt zeichnen. Jede Art von Kante und
-  die Nachbarn lassen sich abschalten. Höchstens 500 Vorgänge aus der JQL und 2.000 Knoten. Der
+  `outside` gleich `true`, und sie erscheinen mit gestricheltem Rand, solange keine Stilregel einen
+  Rand setzt. Jede Art von Kante und die Nachbarn lassen sich abschalten. Höchstens 500 Vorgänge aus der JQL und 2.000 Knoten. Der
   Graph bekommt alles, was die Zeichenfläche kann: Layouts, Stilregeln, Algorithmen und Pfade,
   Filter.
 

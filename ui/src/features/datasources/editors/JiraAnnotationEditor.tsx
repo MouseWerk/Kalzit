@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { Checkbox } from "../../../components/Checkbox";
 import { Field } from "../../../components/Field";
 import { Hint } from "../../../components/Hint";
+import { Notice } from "../../../components/Notice";
 import { SegmentedControl } from "../../../components/SegmentedControl";
 import { Select } from "../../../components/Select";
 import { TextField } from "../../../components/TextField";
@@ -23,6 +24,14 @@ import "./editors.css";
 import "./sourceEditors.css";
 
 type MarkKind = "versions" | "events";
+
+/**
+ * Whether a JQL limits itself to the time range. Without `$__timeFilter` it reads issues of any
+ * time, so the limit may be used up by issues outside the range the panels show.
+ */
+export function hasTimeFilter(jql: string): boolean {
+  return /\$\{?__timeFilter\b/.test(jql);
+}
 const MARK_KINDS: readonly MarkKind[] = ["versions", "events"];
 
 /** The mappings of the two templates, as the server fills them in (docs/api/datasources.md). */
@@ -202,6 +211,9 @@ export function JiraAnnotationEditor({
             {t("datasources.editor.shortcuts", editorHintKeys())}{" "}
             {t("datasources.editor.jira.hint")}
           </Hint>
+          {hasTimeFilter(value.jql) ? null : (
+            <Notice>{t("datasources.editor.jira.mark.noTimeFilter")}</Notice>
+          )}
         </>
       )}
       <fieldset className="source-query__choice">
