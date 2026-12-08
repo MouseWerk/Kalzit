@@ -401,14 +401,16 @@ fn time_of(row: &Value) -> Option<i64> {
 
 /// The history as one wide frame: a time field and one value field per item, named by the item,
 /// with host, key and item ID as labels and the unit when the item has one. Numbers (`0`, `3`) are
-/// numbers, unsigned integers beyond 2^53 make the field `int64` text; the other types are text.
+/// numbers, unsigned integers beyond 2^53 make the field `int64` text and beyond 2^63 - 1 plain
+/// `string` text (an int64 field cannot hold them); the other types are text.
 /// The row limit counts points: rows times items.
 fn to_frame(items: &[Item], by_type: &BTreeMap<u8, Vec<&str>>, rows: Vec<Value>, req: &SourceQuery) -> FrameBuilder {
     let type_of: BTreeMap<&str, u8> = by_type.iter().flat_map(|(t, ids)| ids.iter().map(move |id| (*id, *t))).collect();
     let read: Vec<&Item> = items.iter().filter(|i| type_of.contains_key(i.itemid.as_str())).collect();
     let mut points: Vec<BTreeMap<i64, Value>> = vec![BTreeMap::new(); read.len()];
     let at: BTreeMap<&str, usize> = read.iter().enumerate().map(|(n, i)| (i.itemid.as_str(), n)).collect();
-    let mut wide = vec![false; read.len()];
+    // 0: numbers, 1: int64 text, 2: string text; the largest value of the field decides.
+    let mut wide = vec![0u8; read.len()];
     let mut times = BTreeSet::new();
     for row in rows {
         let Some(id) = row["itemid"].as_str() else { continue };
@@ -418,7 +420,8 @@ fn to_frame(items: &[Item], by_type: &BTreeMap<u8, Vec<&str>>, rows: Vec<Value>,
             0 => raw.trim().parse::<f64>().map_or(Value::Null, super::graph::float_value),
             3 => match raw.trim().parse::<u64>() {
                 Ok(u) => {
-                    wide[n] |= u > MAX_SAFE_INT;
+                    let need = if i64::try_from(u).is_err() { 2 } else { u8::from(u > MAX_SAFE_INT) };
+                    wide[n] = wide[n].max(need);
                     json!(u)
                 }
                 Err(_) => Value::Null,
@@ -432,7 +435,8 @@ fn to_frame(items: &[Item], by_type: &BTreeMap<u8, Vec<&str>>, rows: Vec<Value>,
     for (n, item) in read.iter().enumerate() {
         let field_type = match type_of[item.itemid.as_str()] {
             0 => FieldType::Number,
-            3 if wide[n] => FieldType::Int64,
+            3 if wide[n] == 2 => FieldType::String,
+            3 if wide[n] == 1 => FieldType::Int64,
             3 => FieldType::Number,
             _ => FieldType::String,
         };
@@ -449,7 +453,7 @@ fn to_frame(items: &[Item], by_type: &BTreeMap<u8, Vec<&str>>, rows: Vec<Value>,
         }
         column.labels = Some(labels);
         columns.push(column);
-        if wide[n] {
+        if wide[n] > 0 {
             for v in points[n].values_mut() {
                 if let Value::Number(num) = v {
                     *v = Value::String(num.to_string());

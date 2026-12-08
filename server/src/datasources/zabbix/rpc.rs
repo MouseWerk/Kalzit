@@ -173,7 +173,8 @@ fn rpc_error(error: &Value, scrubber: &Scrubber) -> SourceError {
     let data = error["data"].as_str().unwrap_or_default();
     let text = cut(&scrubber.scrub(&format!("{message} {data}")));
     let lower = data.to_ascii_lowercase();
-    if lower.contains("not authorized") || lower.contains("session terminated") || lower.contains("re-login") {
+    let refused = ["not authorized", "session terminated", "re-login", "token expired", "api token"];
+    if refused.iter().any(|r| lower.contains(r)) {
         return super::super::connect::auth_failed(text);
     }
     let code = error["code"].as_i64().unwrap_or_default();
@@ -215,6 +216,10 @@ mod tests {
         s.add("TOKEN-1");
         let e = rpc_error(&json!({ "code": -32602, "message": "Invalid params.", "data": "Not authorized." }), &s);
         assert_eq!(e.detail().reason, "source.auth_failed");
+        for data in ["API token expired.", "API token is disabled.", "Session terminated, re-login, please."] {
+            let e = rpc_error(&json!({ "code": -32500, "message": "Application error.", "data": data }), &s);
+            assert_eq!(e.detail().reason, "source.auth_failed", "{data}");
+        }
         let e = rpc_error(
             &json!({ "code": -32500, "message": "Application error.", "data": "No permissions TOKEN-1" }),
             &s,

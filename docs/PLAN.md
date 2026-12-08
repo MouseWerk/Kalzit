@@ -1468,7 +1468,9 @@ Gebaut für 0.8.6 als Art `zabbix`: nur `apiinfo.version`, `item.get` und `histo
 Methode lehnt der Server ab, bevor eine Anfrage hinausgeht; Items über Key (mit Host) oder Item-ID,
 Verlaufstyp automatisch oder fest, wahlweise nur der neueste Wert; das allgemeine Formular für
 Datenquellen, kein eigener Bildschirm. Sie ist der leichte erste Schritt der vollen Unterstützung
-in M11, die dieselbe Art erweitert (docs/guide/zabbix.md).
+in M11, die dieselbe Art erweitert (docs/guide/zabbix.md). Für M11 vorgemerkt: der neueste Wert
+kostet heute einen `history.get`-Aufruf pro Item; M11 liest ihn für viele Items gebündelt (etwa
+über `lastvalue` aus `item.get`).
 
 ### Jira-Integration (nach 0.8.4)
 

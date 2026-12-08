@@ -46,7 +46,7 @@ Der Abfrage-Editor hat diese Felder:
 | Nur der neueste Wert | Liest den neuesten Wert jedes Items, unabhängig vom Zeitraum |
 
 Ohne **Nur der neueste Wert** liest Kalzit den Verlauf im Zeitraum des Dashboards oder von Explore,
-bis zum Zeilenlimit. Damit zeigt ein Kennzahl-Panel den aktuellen Wert des Items, auch wenn das Item
+bis zum Zeilenlimit. Mit **Nur der neueste Wert** zeigt ein Kennzahl-Panel den aktuellen Wert des Items, auch wenn das Item
 selten aktualisiert wird.
 
 Jedes Item wird ein Feld mit dem Namen des Items, mit `host`, `key`, `itemid` und der Einheit des

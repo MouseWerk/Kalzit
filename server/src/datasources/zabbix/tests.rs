@@ -42,7 +42,8 @@ fn req(query: Value, vars: Value) -> SourceQuery {
 
 type Seen = Arc<Mutex<Vec<(String, Option<String>, Value)>>>;
 
-/// The items of the fake: a float, an unsigned counter beyond 2^53 and a text item.
+/// The items of the fake: a float, an unsigned counter beyond 2^53, a text item, a binary item,
+/// an unsigned counter beyond 2^63 and a float without history.
 fn items() -> Value {
     json!([
         { "itemid": "23296", "name": "CPU load", "key_": "system.cpu.load[all,avg1]", "value_type": "0",
@@ -52,7 +53,11 @@ fn items() -> Value {
         { "itemid": "23310", "name": "OS", "key_": "system.sw.os", "value_type": "4",
           "units": "", "hosts": [{ "host": "web-01" }] },
         { "itemid": "23320", "name": "Image", "key_": "web.image", "value_type": "5",
-          "units": "", "hosts": [{ "host": "web-01" }] }
+          "units": "", "hosts": [{ "host": "web-01" }] },
+        { "itemid": "23330", "name": "Bytes total", "key_": "net.if.total[eth0]", "value_type": "3",
+          "units": "B", "hosts": [{ "host": "web-01" }] },
+        { "itemid": "23340", "name": "Idle", "key_": "system.cpu.idle", "value_type": "0",
+          "units": "%", "hosts": [{ "host": "db-01" }] }
     ])
 }
 
@@ -62,7 +67,11 @@ fn history(t: u64, ids: &[String], latest: bool) -> Vec<Value> {
             json!({ "itemid": "23296", "clock": "1800000060", "value": "0.5", "ns": "250000000" }),
             json!({ "itemid": "23296", "clock": "1800000120", "value": "1.25", "ns": "0" }),
         ],
-        3 => vec![json!({ "itemid": "23300", "clock": "1800000120", "value": "9007199254740993", "ns": "0" })],
+        3 => vec![
+            json!({ "itemid": "23300", "clock": "1800000120", "value": "9007199254740993", "ns": "0" }),
+            json!({ "itemid": "23330", "clock": "1800000060", "value": "12", "ns": "0" }),
+            json!({ "itemid": "23330", "clock": "1800000120", "value": "18446744073709551615", "ns": "0" }),
+        ],
         4 => vec![json!({ "itemid": "23310", "clock": "1800000060", "value": "Linux 6.1", "ns": "0" })],
         _ => vec![],
     };
@@ -153,6 +162,18 @@ fn app(seen: Seen) -> Router {
             }),
         )
         .route("/html/api_jsonrpc.php", axum::routing::post(|| async { "<html>login</html>" }))
+        .route(
+            "/broken/api_jsonrpc.php",
+            axum::routing::post(|body: Bytes| async move {
+                let body: Value = serde_json::from_slice(&body).unwrap();
+                axum::Json(json!({ "jsonrpc": "2.0", "error": { "code": -32500, "message": "Application error.",
+                    "data": "Database error." }, "id": body["id"] }))
+            }),
+        )
+        .route(
+            "/down/api_jsonrpc.php",
+            axum::routing::post(|| async { (axum::http::StatusCode::SERVICE_UNAVAILABLE, "maintenance") }),
+        )
 }
 
 /// A fake Zabbix over HTTP: its base URL and the requests it saw (method, Authorization, body).
@@ -349,6 +370,55 @@ async fn redirects_and_other_answers_are_refused() {
     assert_eq!(e.detail().reason, "zabbix.redirect_refused");
     let h = Zabbix.health(&conn(&format!("{url}/html"), TOKEN, None).await).await;
     assert_eq!(h.detail.reason, "zabbix.not_zabbix");
+}
+
+#[tokio::test]
+async fn an_unsigned_value_beyond_int64_is_string_text() {
+    let (url, _) = fake().await;
+    let c = conn(&format!("{url}/zabbix"), TOKEN, None).await;
+    let frame = frame_of(Zabbix.query(&c, req(json!({ "itemid": "23330" }), json!({}))).await.unwrap());
+    let json = serde_json::to_value(&frame).unwrap();
+    assert_eq!(json["fields"][1]["type"], "string", "{json}");
+    assert_eq!(frame.fields()[1].values, [json!("12"), json!("18446744073709551615")]);
+}
+
+#[tokio::test]
+async fn an_item_without_history_gives_an_empty_field() {
+    let (url, _) = fake().await;
+    let c = conn(&format!("{url}/zabbix"), TOKEN, None).await;
+    let frame = frame_of(Zabbix.query(&c, req(json!({ "key": "system.cpu.idle" }), json!({}))).await.unwrap());
+    let f = frame.fields();
+    let names: Vec<&str> = f.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["time", "Idle"]);
+    assert!(f.iter().all(|f| f.values.is_empty()), "{f:?}");
+    let notices = serde_json::to_value(&frame).unwrap()["meta"]["notices"].to_string();
+    assert!(!notices.contains("zabbix.no_items"), "the item exists: {notices}");
+}
+
+#[tokio::test]
+async fn a_refused_target_is_never_asked() {
+    let meta = conn("http://169.254.169.254/zabbix", TOKEN, None).await;
+    let e = Zabbix.query(&meta, req(json!({ "itemid": "23296" }), json!({}))).await.unwrap_err();
+    assert!(matches!(e, SourceError::Blocked(_)), "{e:?}");
+    assert_eq!(e.detail().reason, "target.metadata_address");
+    let h = Zabbix.health(&meta).await;
+    assert!(!h.ok);
+    assert_eq!(h.detail.reason, "target.metadata_address");
+}
+
+#[tokio::test]
+async fn errors_of_zabbix_and_of_the_web_server_keep_their_reasons() {
+    let (url, _) = fake().await;
+    let broken = conn(&format!("{url}/broken"), TOKEN, None).await;
+    let e = Zabbix.query(&broken, req(json!({ "itemid": "23296" }), json!({}))).await.unwrap_err();
+    let d = e.detail();
+    assert_eq!((d.reason, d.params["code"].as_str()), ("zabbix.error", "-32500"));
+    assert!(d.params["detail"].contains("Database error."), "{d:?}");
+    let down = conn(&format!("{url}/down"), TOKEN, None).await;
+    let e = Zabbix.query(&down, req(json!({ "itemid": "23296" }), json!({}))).await.unwrap_err();
+    let d = e.detail();
+    assert_eq!((d.reason, d.params["status"].as_str()), ("zabbix.http_error", "503"));
+    assert_eq!(Zabbix.health(&down).await.detail.reason, "zabbix.http_error");
 }
 
 #[test]
