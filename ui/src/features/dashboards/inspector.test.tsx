@@ -89,15 +89,15 @@ describe("selecting a panel while editing", () => {
     const renamed = screen.getByRole("article", { name: "Orders today" });
     expect(within(renamed).getByRole("button", { name: "About Orders today" })).toBeTruthy();
 
-    await user.click(within(inspector).getByRole("button", { name: "6 of 24 columns" }));
+    await user.click(within(inspector).getByRole("radio", { name: "6 of 24 columns" }));
     await user.click(within(inspector).getByRole("button", { name: "Height larger" }));
     await waitFor(() =>
       expect(renamed.querySelector(".panel-card__size")?.textContent).toBe("6 × 9"),
     );
     expect(
       within(inspector)
-        .getByRole("button", { name: "6 of 24 columns" })
-        .getAttribute("aria-pressed"),
+        .getByRole("radio", { name: "6 of 24 columns" })
+        .getAttribute("aria-checked"),
     ).toBe("true");
 
     await user.click(within(inspector).getByRole("switch", { name: "Transparent background" }));

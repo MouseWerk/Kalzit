@@ -10,7 +10,7 @@ import "./shellUx.css";
  * A card with the organization's first steps: add a data source, create a dashboard, invite a
  * colleague. Each step is checked from real data; the card leaves once all are done or when the
  * user hides it. It sits at the bottom of the sidebar, or on the start page where the sidebar is
- * a bar on top.
+ * the icon rail or a drawer.
  */
 export function SetupChecklist({
   userId,

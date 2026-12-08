@@ -12,7 +12,7 @@ export function useCrumbSlot(): HTMLElement | null {
 
 /**
  * Whether the sidebar shows its full column (true) or not: collapsed to the rail or, on narrow
- * screens, a bar on top. Pages put what the column would hold (the setup card) on the page then.
+ * screens, a drawer. Pages put what the column would hold (the setup card) on the page then.
  */
 export const SidebarColumnContext = createContext<boolean>(true);
 

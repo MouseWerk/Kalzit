@@ -19,7 +19,9 @@ import {
 import type { TimeRange } from "../../api/generated/shapes";
 import { Button, buttonClass } from "../../components/Button";
 import { Icon } from "../../components/Icon";
+import { SegmentedControl } from "../../components/SegmentedControl";
 import { Select } from "../../components/Select";
+import { Switch } from "../../components/Switch";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { withBase } from "../../lib/basePath";
 import { showErrorToast, showToast } from "../../lib/toasts";
@@ -358,9 +360,13 @@ export function useFocusAfterRevoke(revoked: boolean) {
 
 /**
  * The line under a tab: a quiet note on the left, real actions on the right. Closing is the X in
- * the dialog's title, never a second button here.
+ * the dialog's title, never a second button here. With neither, there is no line at all: a rule
+ * with nothing under it reads as a dialog cut off.
  */
 export function Footer({ note, children }: { note?: ReactNode; children?: ReactNode }) {
+  if ((note === undefined || note === null || note === "") && children === undefined) {
+    return null;
+  }
   return (
     <div className="share__footer">
       <span className="share__footer-note">{note}</span>
@@ -508,37 +514,21 @@ function OrgLinkTab({
           }
         >
           {relative && withRange ? (
-            <fieldset className="admin-segmented share-segmented">
-              <legend className="visually-hidden">{t("sharing.org.rangeKind")}</legend>
-              <label className="admin-segmented__option">
-                <input
-                  type="radio"
-                  className="visually-hidden"
-                  name={`${ids}-kind`}
-                  checked={!fixed}
-                  onChange={() => setFixed(false)}
-                />
-                {t("sharing.org.relative")}
-              </label>
-              <label className="admin-segmented__option">
-                <input
-                  type="radio"
-                  className="visually-hidden"
-                  name={`${ids}-kind`}
-                  checked={fixed}
-                  onChange={() => setFixed(true)}
-                />
-                {t("sharing.org.fixed")}
-              </label>
-            </fieldset>
+            <div className="share-row__choice">
+              <SegmentedControl
+                label={t("sharing.org.rangeKind")}
+                value={fixed ? "fixed" : "relative"}
+                options={[
+                  { value: "relative", label: t("sharing.org.relative") },
+                  { value: "fixed", label: t("sharing.org.fixed") },
+                ]}
+                onChange={(value) => setFixed(value === "fixed")}
+              />
+            </div>
           ) : null}
-          <input
-            type="checkbox"
-            className="settings-switch"
-            role="switch"
+          <Switch
             aria-labelledby={`${ids}-range`}
             checked={withRange}
-            aria-checked={withRange}
             onChange={(event) => setWithRange(event.currentTarget.checked)}
           />
         </Row>
@@ -555,13 +545,9 @@ function OrgLinkTab({
                 .join(", "),
             })}
           >
-            <input
-              type="checkbox"
-              className="settings-switch"
-              role="switch"
+            <Switch
               aria-labelledby={`${ids}-values`}
               checked={withValues}
-              aria-checked={withValues}
               onChange={(event) => setWithValues(event.currentTarget.checked)}
             />
           </Row>
@@ -581,13 +567,9 @@ function OrgLinkTab({
                 ))}
               </Select>
             ) : null}
-            <input
-              type="checkbox"
-              className="settings-switch"
-              role="switch"
+            <Switch
               aria-labelledby={`${ids}-panel`}
               checked={onlyPanel}
-              aria-checked={onlyPanel}
               onChange={(event) => setOnlyPanel(event.currentTarget.checked)}
             />
           </Row>
@@ -1120,31 +1102,15 @@ function SnapshotTab({
               : t("sharing.snapshot.whoText", { name: dashboard.title })
           }
         >
-          <fieldset className="admin-segmented share-segmented">
-            <legend className="visually-hidden">{t("sharing.snapshot.who")}</legend>
-            <label className="admin-segmented__option">
-              <input
-                type="radio"
-                className="visually-hidden"
-                name={`${ids}-who`}
-                checked={!isPublic}
-                disabled={!canInternal}
-                onChange={() => setIsPublic(false)}
-              />
-              {t("sharing.scope.org")}
-            </label>
-            <label className="admin-segmented__option" aria-disabled={publicBlocked || undefined}>
-              <input
-                type="radio"
-                className="visually-hidden"
-                name={`${ids}-who`}
-                checked={isPublic}
-                disabled={publicBlocked}
-                onChange={() => setIsPublic(true)}
-              />
-              {t("sharing.scope.public")}
-            </label>
-          </fieldset>
+          <SegmentedControl
+            label={t("sharing.snapshot.who")}
+            value={isPublic ? "public" : "org"}
+            options={[
+              { value: "org", label: t("sharing.scope.org"), disabled: !canInternal },
+              { value: "public", label: t("sharing.scope.public"), disabled: publicBlocked },
+            ]}
+            onChange={(value) => setIsPublic(value === "public")}
+          />
         </Row>
         <Row
           title={t("sharing.snapshot.range")}

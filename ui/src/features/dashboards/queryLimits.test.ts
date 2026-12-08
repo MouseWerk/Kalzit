@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PanelModel } from "./model";
 import { parseModel } from "./model";
-import { fixedDurationMs, queryLimits, queryOptionsProblem } from "./queryLimits";
+import { fixedDurationMs, intervalText, queryLimits, queryOptionsProblem } from "./queryLimits";
 
 const panel = (extra: Partial<PanelModel> = {}): PanelModel => ({
   id: "p",
@@ -17,6 +17,15 @@ const panel = (extra: Partial<PanelModel> = {}): PanelModel => ({
 const SIX_HOURS = { from: 0, to: 6 * 3_600_000 };
 
 describe("query options", () => {
+  it("reads an interval in the largest unit it fills, as people write it", () => {
+    expect(intervalText(21_600, "de")).toBe("21,6 s");
+    expect(intervalText(21_600, "en")).toBe("21.6 s");
+    expect(intervalText(60_000, "de")).toBe("1 min");
+    expect(intervalText(5_400_000, "en")).toBe("1.5 h");
+    expect(intervalText(86_400_000, "en")).toBe("1 d");
+    expect(intervalText(500, "en")).toBe("500 ms");
+  });
+
   it("read fixed lengths up to days", () => {
     expect(fixedDurationMs("30s")).toBe(30_000);
     expect(fixedDurationMs("5m")).toBe(300_000);

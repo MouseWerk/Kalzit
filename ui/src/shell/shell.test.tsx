@@ -39,13 +39,15 @@ describe("app shell", () => {
     expect(within(nav).getByRole("link", { name: "Home" }).getAttribute("aria-current")).toBeNull();
   });
 
-  it("gives every navigation link a name and a tooltip for the icon-only phone layout", async () => {
+  it("shows the labels in the drawer on a narrow screen, so no link needs a tooltip", async () => {
     stubMatchMedia(false);
     await openShell();
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
     for (const link of within(nav).getAllByRole("link")) {
-      expect(link.getAttribute("title")).toBe(link.textContent);
-      expect(link.querySelector(".nav-link__label")?.textContent).toBe(link.textContent);
+      expect(link.getAttribute("title"), link.textContent ?? "").toBeNull();
+      if (link.classList.contains("nav-link") && !link.closest(".shell__pins")) {
+        expect(link.querySelector(".nav-link__label")?.textContent).toBe(link.textContent);
+      }
     }
   });
 
