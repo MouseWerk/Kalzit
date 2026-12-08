@@ -4,6 +4,7 @@ import { isApiError } from "../../api/client";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { Icon } from "../../components/Icon";
+import { Switch } from "../../components/Switch";
 import { type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { formatDateTime } from "../admin/components/format";
 import { useNotice } from "../admin/components/Notice";
@@ -199,12 +200,8 @@ function AcmeCards({ view }: { view: AcmeView }) {
           error={errorFor("enabled")}
         >
           {(labelled) => (
-            <input
-              type="checkbox"
-              role="switch"
-              className="settings-switch"
+            <Switch
               checked={draft.enabled}
-              aria-checked={draft.enabled}
               {...labelled}
               onChange={(event) => change({ enabled: event.currentTarget.checked })}
             />
@@ -343,9 +340,7 @@ function AcmeCards({ view }: { view: AcmeView }) {
           error={errorFor("acceptTerms")}
         >
           {(labelled) => (
-            <input
-              type="checkbox"
-              className="settings-switch"
+            <Switch
               checked={draft.acceptTerms}
               {...labelled}
               onChange={(event) => change({ acceptTerms: event.currentTarget.checked })}

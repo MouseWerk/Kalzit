@@ -100,7 +100,7 @@ test.describe("a laptop's width in German", () => {
   }) => {
     await signInOwner(page, "de");
     await openMainPage(page, mainPage("members"), world, "de");
-    const table = page.getByRole("table", { name: t("admin.members.title", {}, "de") });
+    const table = page.getByRole("table", { name: t("admin.members.cardTitle", {}, "de") });
     const roles = table.getByRole("combobox");
     await expect(roles.first()).toBeVisible();
     // The closed select shows its whole value ("Eigentümer"), not an initial and an ellipsis.

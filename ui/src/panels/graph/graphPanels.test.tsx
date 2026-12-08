@@ -12,7 +12,7 @@ import { createInterplayStore, InterplayContext, PanelPartContext } from "../int
 import { pathSteps } from "../path/PathPanel";
 import { getPanel, suggestPanel } from "../registry";
 import type { AnyPanelPlugin } from "../types";
-import { HIERARCHY_LIMIT } from "./GraphPanel";
+import { HIERARCHY_LIMIT } from "./GraphPanelBody";
 import { buildGraphModel } from "./model";
 
 const RANGE = { from: 0, to: 1 };

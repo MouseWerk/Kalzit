@@ -9,6 +9,8 @@ import {
 import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
+import { SegmentedControl } from "../../components/SegmentedControl";
+import { Switch } from "../../components/Switch";
 import { LANGUAGES, type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { WEEK_STARTS } from "../../lib/timeSettings";
 import { DARK_VARIANTS, LIGHT_VARIANTS, THEMES } from "../../theme/theme";
@@ -611,12 +613,8 @@ function Control(props: ControlProps) {
   }
   if (typeof value === "boolean") {
     return (
-      <input
-        type="checkbox"
-        role="switch"
-        className="settings-switch"
+      <Switch
         checked={value}
-        aria-checked={value}
         aria-disabled={pending}
         {...labelled}
         onChange={(event) => guard(event.currentTarget.checked)}
@@ -754,6 +752,11 @@ function ListField({ setting, pending, labelled, invalid, onCommit }: ControlPro
   );
 }
 
+/**
+ * A settings choice of a few values, the kit's `SegmentedControl` in a cell of its own: the
+ * control measures the room of its parent to turn into a list when its row does not fit, and the
+ * cell keeps a label or a hint beside it out of that room.
+ */
 export function Segmented({
   labelled,
   value,
@@ -768,56 +771,15 @@ export function Segmented({
   /** A value that cannot be changed here (set in kalzit.toml): shown, but not chosen. */
   disabled?: boolean;
 }) {
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const index = Math.max(
-    0,
-    options.findIndex((option) => option.value === value),
-  );
-  function move(to: number) {
-    const next = (to + options.length) % options.length;
-    refs.current[next]?.focus();
-    const option = options[next];
-    if (option !== undefined) {
-      onChange(option.value);
-    }
-  }
   return (
-    <div
-      className="settings-segmented"
-      role="radiogroup"
-      aria-labelledby={labelled["aria-labelledby"]}
-    >
-      {options.map((option, i) => (
-        // biome-ignore lint/a11y/useSemanticElements: radio buttons as buttons, so a choice applies at once
-        <button
-          key={option.value}
-          ref={(element) => {
-            refs.current[i] = element;
-          }}
-          type="button"
-          role="radio"
-          aria-checked={option.value === value}
-          tabIndex={i === index ? 0 : -1}
-          disabled={disabled}
-          className="settings-segmented__option"
-          onClick={() => {
-            if (option.value !== value) {
-              onChange(option.value);
-            }
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-              event.preventDefault();
-              move(i + 1);
-            } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-              event.preventDefault();
-              move(i - 1);
-            }
-          }}
-        >
-          {option.label}
-        </button>
-      ))}
+    <div className="settings-segmented">
+      <SegmentedControl
+        labelledBy={labelled["aria-labelledby"]}
+        value={value}
+        options={options}
+        onChange={onChange}
+        disabled={disabled}
+      />
     </div>
   );
 }
@@ -895,6 +857,7 @@ function AccentPicker({
           );
         })}
         <Button
+          size="small"
           className="settings-custom-color"
           role="radio"
           aria-checked={custom}

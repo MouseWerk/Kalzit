@@ -104,9 +104,10 @@
     font-size: var(--font-size-sm);
   }
 
+  /* A filter choice's own cell (kit SegmentedControl), which may shrink on a narrow row. */
   .plugins-filters__group {
-    display: inline-flex;
-    gap: var(--space-1);
+    min-width: 0;
+    max-width: 100%;
   }
 
   .plugins-filter {
@@ -125,7 +126,7 @@
     color: var(--text);
   }
 
-  /* The chosen filter a shade above the hover tint, as tabs and segmented choices do. */
+  /* The chosen category a shade above the hover tint, as tabs and segmented choices do. */
   .plugins-filter[aria-pressed="true"] {
     background: var(--bg-active);
     color: var(--text);

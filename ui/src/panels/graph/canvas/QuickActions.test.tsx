@@ -296,7 +296,7 @@ describe("quick actions on the canvas", () => {
   });
 });
 
-/** The canvas with a selection that Escape clears, as the graph panel has it (GraphPanel.tsx). */
+/** The canvas with a selection that Escape clears, as the graph panel has it (GraphPanelBody.tsx). */
 function SelectingCanvas() {
   const model = buildGraphModel([GRAPH], { nodeLimit: 100, caption: "name" });
   const view = buildView(model, {

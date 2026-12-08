@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { Badge } from "../../components/Badge";
 import { IconButton } from "../../components/IconButton";
 import { Select } from "../../components/Select";
 import { useI18n } from "../../i18n/i18n";
@@ -139,9 +140,8 @@ export function TeamAccess({
   return (
     <section className="ds-team-access" aria-labelledby={headingId}>
       <h3 id={headingId} className="ds-drawer__section">
-        {grants.length === 1
-          ? t("datasources.access.teamsOne")
-          : t("datasources.access.teams", { count: grants.length })}
+        {t("datasources.access.teamsTitle")}{" "}
+        {grants.length === 0 ? null : <Badge tone="quiet">{grants.length}</Badge>}
       </h3>
       {grants.length === 0 ? (
         <p className="ds-drawer__empty">{t("datasources.access.noTeams")}</p>

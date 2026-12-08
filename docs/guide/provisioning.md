@@ -164,6 +164,36 @@ The rule's data source must be opted in to alerting.
 
 YAML aliases (`*name`) are not read, so a file cannot grow when it is read.
 
+## Where to find the organization id
+
+`org.yaml` (`id`) and `--org` take the organization's id, a UUID such as `0199a0b1-...`; so does
+every API route of an organization (`/api/orgs/{orgId}/...`). The interface does not show it;
+`/api/me` lists it for the person signed in. In the browser where you are signed in to Kalzit,
+open `https://kalzit.example.com/api/me`. The answer lists your organizations under `orgs`, each
+with its `id`, its `name` and your `role`:
+
+```json
+{
+  "id": "0199a0aa-...",
+  "name": "Ada",
+  "orgs": [
+    { "id": "0199a0b1-...", "name": "MouseWerk", "role": "admin", "roleName": "admin" }
+  ],
+  ...
+}
+```
+
+A service account token cannot read `/api/me`: it works only on the routes of its own
+organization, and `/api/me` answers it with `403` (`token.org_routes_only`). Hand the id on
+together with the token, and check both with the token:
+
+```sh
+curl -s -H "Authorization: Bearer $KALZIT_API_TOKEN" https://kalzit.example.com/api/orgs/0199a0b1-...
+```
+
+The answer (`200`) names the organization and the service account's role; another organization's
+id answers `404`. The fields of `/api/me` are in [the access API](../api/access.md).
+
 ## The command line
 
 ```text

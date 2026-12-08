@@ -11,12 +11,18 @@
     gap: var(--space-2);
   }
 
+  /*
+   * The search gives way first: it starts from the width of a short placeholder ("Suchen",
+   * "Search", with the room the field keeps for its icon and clear button) and grows into what
+   * the row leaves, so a search and four labelled selects stay in one row at 1280 px in both
+   * languages. It never gets narrower than that placeholder; below it the row wraps as a whole.
+   */
   .list-toolbar__search {
     position: relative;
     display: flex;
-    flex: 1 1 var(--size-field);
+    flex: 1 1 calc(var(--size-label) + var(--space-4));
     align-items: center;
-    min-width: 0;
+    min-width: calc(var(--size-label) + var(--space-4));
     max-width: var(--size-text-max);
     color: var(--text-muted);
   }

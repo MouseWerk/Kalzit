@@ -149,7 +149,7 @@ policies, five levels deep.
 ## Silences
 
 A silence holds back messages, never the evaluation: matching instances are still evaluated and
-recorded, they are only not reported. **Silence** creates one from conditions on labels (all must
+recorded, they are only not reported. **New silence** creates one from conditions on labels (all must
 match; `=`, `≠`, `=~`; `alertname` is the rule's name), a duration (1 hour, 4 hours, 1 day or until
 a time, at most 90 days) and a required comment. The dialog shows which instances it affects now;
 a silence that affects none can still be saved, for planned work. You can also start one from a
