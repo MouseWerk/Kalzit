@@ -13,6 +13,11 @@ export interface KeptDraft {
   model: DashboardModel;
   /** The open editor: the panel's id, or `new` for one being added, and the panel as edited. */
   editor?: { key: string; panel: PanelModel } | undefined;
+  /**
+   * The editor was opened from the normal view: only `editor` is unsaved work, `model` is the
+   * saved dashboard and no draft (board ContextMenus086, frame 11).
+   */
+  fromView?: boolean | undefined;
 }
 
 /** Whose draft it is: the account and organization it was made in. */
@@ -86,7 +91,9 @@ export function readDraft(
       kept.editor.panel !== null
         ? kept.editor
         : undefined;
-    return { version, model: kept.model, editor };
+    return kept.fromView === true && editor !== undefined
+      ? { version, model: kept.model, editor, fromView: true }
+      : { version, model: kept.model, editor };
   } catch {
     return null;
   }

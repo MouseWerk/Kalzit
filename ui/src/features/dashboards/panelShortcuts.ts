@@ -83,10 +83,14 @@ export function usePanelShortcuts(
   }, [enabled]);
 }
 
-/** What V and I do for one panel card (board Panels, decision 2): view it, inspect it. */
+/**
+ * What V and I do for one panel card (board Panels, decision 2): view it, inspect it; and E in
+ * the normal view, which opens it in the editor (board ContextMenus086, D11).
+ */
 export interface PanelKeyActions {
   view?: (() => void) | undefined;
   inspect?: (() => void) | undefined;
+  edit?: (() => void) | undefined;
 }
 
 // The actions of each panel card on the page, by its element.
@@ -102,8 +106,10 @@ export function usePanelKeyActions(
 ): void {
   const view = useEffectEvent(() => actions.view?.());
   const inspect = useEffectEvent(() => actions.inspect?.());
+  const edit = useEffectEvent(() => actions.edit?.());
   const hasView = actions.view !== undefined;
   const hasInspect = actions.inspect !== undefined;
+  const hasEdit = actions.edit !== undefined;
   useEffect(() => {
     const element = card.current;
     if (element === null) {
@@ -112,15 +118,16 @@ export function usePanelKeyActions(
     cardActions.set(element, {
       view: hasView ? () => view() : undefined,
       inspect: hasInspect ? () => inspect() : undefined,
+      edit: hasEdit ? () => edit() : undefined,
     });
     return () => {
       cardActions.delete(element);
     };
-  }, [card, hasView, hasInspect]);
+  }, [card, hasView, hasInspect, hasEdit]);
 }
 
-/** V or I, with the same limits as the other panel keys (`panelShortcutOf`), or null. */
-export function panelViewKeyOf(event: KeyboardEvent): "view" | "inspect" | null {
+/** V, I or E, with the same limits as the other panel keys (`panelShortcutOf`), or null. */
+export function panelViewKeyOf(event: KeyboardEvent): "view" | "inspect" | "edit" | null {
   if (event.defaultPrevented || event.altKey || event.isComposing || openLayerCount() > 0) {
     return null;
   }
@@ -132,13 +139,17 @@ export function panelViewKeyOf(event: KeyboardEvent): "view" | "inspect" | null 
     ? "view"
     : matchesShortcut("panel.inspect", event)
       ? "inspect"
-      : null;
+      : matchesShortcut("panel.edit", event)
+        ? "edit"
+        : null;
 }
 
 /**
  * Runs V and I for the panel with the focus, else the one under the pointer, in the normal view
- * and in edit mode (board Panels, decision 2): V shows it alone, I inspects it. Without such a
- * panel they do nothing. While a panel is shown alone, V leaves that view (`onLeaveView`).
+ * and in edit mode (board Panels, decision 2): V shows it alone, I inspects it. E opens it in
+ * the editor in the normal view; in edit mode the card has no E action and edit mode's own panel
+ * keys take it. Without such a panel they do nothing. While a panel is shown alone, V leaves that
+ * view (`onLeaveView`).
  */
 export function usePanelViewKeys(enabled: boolean, onLeaveView: (() => void) | undefined): void {
   // Read when the key comes, not when the listener was added: V right after V must leave.

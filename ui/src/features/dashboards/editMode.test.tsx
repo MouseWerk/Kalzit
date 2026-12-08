@@ -285,14 +285,10 @@ describe("panel shortcuts while editing", () => {
   });
 
   it("are listed in the shortcut help", () => {
+    // E opens the editor in the normal view too (board ContextMenus086, D11).
+    expect(shortcutsOf("dashboard").map((s) => s.id)).toContain("panel.edit");
     expect(shortcutsOf("dashboardEdit").map((s) => s.id)).toEqual(
-      expect.arrayContaining([
-        "panel.edit",
-        "panel.duplicate",
-        "panel.copy",
-        "panel.paste",
-        "panel.remove",
-      ]),
+      expect.arrayContaining(["panel.duplicate", "panel.copy", "panel.paste", "panel.remove"]),
     );
   });
 });

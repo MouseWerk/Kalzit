@@ -131,6 +131,12 @@ export interface PanelViewActions {
   onAnnotate?: ((panelId: string, time: number) => void) | undefined;
   /** Opens a panel in the panel editor; present for those who may edit the dashboard. */
   onEditPanel?: ((panelId: string) => void) | undefined;
+  /**
+   * Why the panel cannot be edited right now although the person may (the dashboard is managed
+   * in files, or shared publicly and they may not change that): "Bearbeiten" stays, greyed,
+   * with this word (board ContextMenus086, D10).
+   */
+  editBlocked?: string | undefined;
 }
 
 export interface PanelEditActions {
@@ -688,6 +694,19 @@ export function PanelCard({
       shortcut: "panel.edit",
       onSelect: edit.onEdit,
     });
+  } else if (view?.onEditPanel !== undefined) {
+    // From the normal view: the editor opens without edit mode, and Save stores the panel
+    // (board ContextMenus086, D11). A repeat copy opens its original.
+    const onEditPanel = view.onEditPanel;
+    openGroup.push({
+      key: "edit",
+      label: t("dashboards.panel.edit"),
+      name: t("dashboards.panel.editNamed", { title }),
+      shortcut: "panel.edit",
+      onSelect: () => onEditPanel(panel.id),
+      reason: view.editBlocked,
+      note: view.editBlocked,
+    });
   }
   // A failure is worth inspecting even without a result.
   const nothingToInspect = noData && problems.length === 0;
@@ -833,6 +852,11 @@ export function PanelCard({
   usePanelKeyActions(ref, {
     view: view?.onView === undefined || alone ? undefined : () => view.onView?.(panel.id),
     inspect: nothingToInspect ? undefined : () => setInspecting(true),
+    // E in the normal view; edit mode has its own panel keys.
+    edit:
+      edit !== undefined || view?.onEditPanel === undefined || view.editBlocked !== undefined
+        ? undefined
+        : () => view.onEditPanel?.(panel.id),
   });
   const panelType = getPanel(panel.type);
   const contextMenu = useContextMenu({
@@ -991,7 +1015,9 @@ export function PanelCard({
                 values={query.variables}
                 onEditQuery={
                   edit?.onEdit ??
-                  (view?.onEditPanel === undefined ? undefined : () => view.onEditPanel?.(panel.id))
+                  (view?.onEditPanel === undefined || view.editBlocked !== undefined
+                    ? undefined
+                    : () => view.onEditPanel?.(panel.id))
                 }
                 exportData={{
                   allowed: mayExport,
