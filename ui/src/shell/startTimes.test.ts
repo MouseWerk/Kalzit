@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AuditEvent } from "../features/admin/api";
+import { dateLocaleFor } from "../lib/regionalFormat";
 import { changeTime, fetchRecentChanges, relativeTime } from "./startData";
 
 const listAudit = vi.hoisted(() => vi.fn());
@@ -36,10 +37,14 @@ describe("relative times on the start page", () => {
 
 describe("change times on the start page", () => {
   it("shows the time of day for today and the day and month before, by the whole date", () => {
-    expect(changeTime(NOW - HOUR, NOW, "de", "Europe/Berlin")).toBe("13:00");
-    expect(changeTime(NOW - 30 * HOUR, NOW, "de", "Europe/Berlin")).toBe("19.10.");
+    expect(changeTime(NOW - HOUR, NOW, dateLocaleFor("de", "de"), "Europe/Berlin")).toBe("13:00");
+    expect(changeTime(NOW - 30 * HOUR, NOW, dateLocaleFor("de", "de"), "Europe/Berlin")).toBe(
+      "19.10.",
+    );
     // The same day and month a year earlier is not today.
-    expect(changeTime(Date.UTC(2025, 9, 20, 11), NOW, "de", "Europe/Berlin")).toBe("20.10.");
+    expect(
+      changeTime(Date.UTC(2025, 9, 20, 11), NOW, dateLocaleFor("de", "de"), "Europe/Berlin"),
+    ).toBe("20.10.");
   });
 });
 

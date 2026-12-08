@@ -14,6 +14,7 @@ import {
   MAX_UNIT_CHARS,
 } from "./units";
 import "../viz.css";
+import type { DateLocale } from "../../lib/regionalFormat";
 import { AXIS_KEYS, type AxisOptions, parseAxisOptions } from "./axisOptions";
 import { GRAPH_STYLE_KEYS, type GraphStyleOptions, parseGraphStyle } from "./graphStyle";
 import { compilePattern } from "./pattern";
@@ -514,7 +515,8 @@ export function displayValue(
   raw: unknown,
   type: FieldType,
   options: FieldOptions,
-  language: string,
+  /** A plain language or `dateLocale` from `useI18n()`: numbers in its language, times in its regional format. */
+  language: DateLocale,
   range?: { min: number; max: number },
   /** The user's time zone for time values (`useI18n().timeZone`), null for the browser's. */
   zone: string | null = getTimeZone(),

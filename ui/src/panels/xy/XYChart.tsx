@@ -118,7 +118,7 @@ export function XYChart({
   legend,
   tooltip,
 }: XYChartProps) {
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const boxRef = useRef<HTMLDivElement>(null);
   const clipId = `${useId()}-clip`;
   const { width, height } = useElementSize(boxRef);
@@ -149,8 +149,18 @@ export function XYChart({
   const dataX = (p: number) => xAxis.min + ((p - AXIS_LEFT) / plotWidth) * xSpan;
   const dataY = (p: number) => yAxis.min + ((PAD_TOP + plotHeight - p) / plotHeight) * ySpan;
   const unit = (o: FieldOptions) => (o.unit === "none" ? undefined : o.unit);
-  const xTick = axisTickFormat(xAxis.ticks, unit(data.xOptions), data.xOptions.decimals, language);
-  const yTick = axisTickFormat(yAxis.ticks, unit(data.yOptions), data.yOptions.decimals, language);
+  const xTick = axisTickFormat(
+    xAxis.ticks,
+    unit(data.xOptions),
+    data.xOptions.decimals,
+    dateLocale,
+  );
+  const yTick = axisTickFormat(
+    yAxis.ticks,
+    unit(data.yOptions),
+    data.yOptions.decimals,
+    dateLocale,
+  );
 
   const { drawn, sampled } = drawnPoints(data);
   const inView = (x: number, y: number) =>
@@ -171,7 +181,7 @@ export function XYChart({
     return toNumber(f?.values[row]);
   };
   const fmt = (v: number | null, o: FieldOptions) =>
-    v === null ? "" : displayText(displayValue(v, "number", o, language));
+    v === null ? "" : displayText(displayValue(v, "number", o, dateLocale));
   // The readout of a point: a text field of its row and its series as the heading, then the
   // values of X, Y, size and colour.
   const items: ReadoutItem[] = density

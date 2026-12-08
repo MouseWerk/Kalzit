@@ -6,6 +6,7 @@ import type {
 } from "../../api/generated/shapes";
 import type { MessageKey, Translate } from "../../i18n/i18n";
 import { withBase } from "../../lib/basePath";
+import { type DateLocale, dateTimeFormat } from "../../lib/regionalFormat";
 import { zoneOption } from "../../lib/timeSettings";
 import { type Share, shareOf } from "./api";
 
@@ -87,13 +88,13 @@ export function afterText(t: Translate, days: number): string {
 }
 
 /** A day as people read it: "14.12.2026". */
-export function dateText(ms: number, language: string, zone: string | null): string {
-  return new Intl.DateTimeFormat(language, { dateStyle: "medium", ...zoneOption(zone) }).format(ms);
+export function dateText(ms: number, dateLocale: DateLocale, zone: string | null): string {
+  return dateTimeFormat(dateLocale, { dateStyle: "medium", ...zoneOption(zone) }).format(ms);
 }
 
 /** A point in time: "14.11.2026, 10:42". */
-export function dateTimeText(ms: number, language: string, zone: string | null): string {
-  return new Intl.DateTimeFormat(language, {
+export function dateTimeText(ms: number, dateLocale: DateLocale, zone: string | null): string {
+  return dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
     ...zoneOption(zone),
@@ -101,8 +102,12 @@ export function dateTimeText(ms: number, language: string, zone: string | null):
 }
 
 /** A fixed range as text: "13.11.2026, 10:42 – 14.11.2026, 10:42". */
-export function fixedRangeText(range: TimeRange, language: string, zone: string | null): string {
-  return `${dateTimeText(range.from, language, zone)} – ${dateTimeText(range.to, language, zone)}`;
+export function fixedRangeText(
+  range: TimeRange,
+  dateLocale: DateLocale,
+  zone: string | null,
+): string {
+  return `${dateTimeText(range.from, dateLocale, zone)} – ${dateTimeText(range.to, dateLocale, zone)}`;
 }
 
 /** A size in the unit people expect: "412 KB", "1.6 MB". */

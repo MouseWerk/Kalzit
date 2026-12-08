@@ -51,6 +51,7 @@ import { StatusLabel } from "./StatusLabel";
 import { forgetHealth, type HealthEntry, healthQuery, statusOf } from "./sourceStatus";
 import "./datasources.css";
 import { Checkbox } from "../../components/Checkbox";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 const editRoute = getRouteApi("/_app/data-sources/$datasourceId");
 
@@ -89,7 +90,7 @@ export function EditDataSourcePage() {
 }
 
 function EditDataSource({ orgId }: { orgId: string }) {
-  const { t, language, timeZone } = useI18n();
+  const { t, dateLocale, timeZone } = useI18n();
   const { datasourceId } = editRoute.useParams();
   const permissions = useOrgPermissions();
   // A source a provisioning set manages is changed through its file, unless unlocked.
@@ -290,11 +291,11 @@ function EditDataSource({ orgId }: { orgId: string }) {
   // Where the source connects needs `changeTarget`: the org-wide write or an admin grant.
   const targetLocked = !access.changeTarget;
   const canManage = mayManageAccess("datasource", access.permissions, permissions);
-  const timeFormat = new Intl.DateTimeFormat(language, {
+  const timeFormat = dateTimeFormat(dateLocale, {
     timeStyle: "short",
     ...zoneOption(timeZone),
   });
-  const dateFormat = new Intl.DateTimeFormat(language, {
+  const dateFormat = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     ...zoneOption(timeZone),
   });

@@ -49,6 +49,7 @@ import { Button, buttonClass } from "../../components/Button";
 import { Input } from "../../components/Field";
 import { withBase, withoutBase } from "../../lib/basePath";
 import { leavePage } from "../../lib/leavePage";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 const KIND_LABEL: Record<"oidc" | "saml" | "ldap", MessageKey> = {
   oidc: "sso.kind.oidc",
@@ -79,7 +80,7 @@ type Open =
  * frames 4B to 4F.
  */
 export function SecuritySection({ email }: { email: string }) {
-  const { t, language, timeZone } = useI18n();
+  const { t, dateLocale, timeZone } = useI18n();
   const queryClient = useQueryClient();
   const status = useQuery({
     queryKey: securityKeys.status,
@@ -91,12 +92,12 @@ export function SecuritySection({ email }: { email: string }) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: securityKeys.status });
   useReauthOutcome(notice);
   const date = (ms: number) =>
-    new Intl.DateTimeFormat(language, {
+    dateTimeFormat(dateLocale, {
       dateStyle: "medium",
       ...(timeZone === null ? {} : { timeZone }),
     }).format(ms);
   const dateTime = (ms: number) =>
-    new Intl.DateTimeFormat(language, {
+    dateTimeFormat(dateLocale, {
       dateStyle: "medium",
       timeStyle: "short",
       ...(timeZone === null ? {} : { timeZone }),

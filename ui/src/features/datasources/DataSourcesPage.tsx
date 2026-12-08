@@ -81,6 +81,7 @@ import {
   testableIds,
 } from "./sourceStatus";
 import "./datasources.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 const listRoute = getRouteApi("/_app/data-sources");
 
@@ -139,7 +140,7 @@ function DataSourceList({
   /** Adding a source needs the org-wide `datasources:write`; a grant is always on one source. */
   canCreate: boolean;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const permissions = useOrgPermissions();
   const queryClient = useQueryClient();
   const list = useInfiniteQuery({
@@ -174,7 +175,7 @@ function DataSourceList({
   const accessOf = (source: DatasourceSummary) => sourceAccess(source.access, permissions);
   // The trash lists what the caller may restore: offer it to those who may change a source.
   const canSeeTrash = canCreate || items.some((source) => accessOf(source).write);
-  const dateFormat = new Intl.DateTimeFormat(language, {
+  const dateFormat = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     ...zoneOption(timeZone),
   });
@@ -421,10 +422,10 @@ function SourceOverview({
   /** Loads the next page; called while a filter or sort needs every source. */
   onNeedAll: () => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const permissions = useOrgPermissions();
   const queryClient = useQueryClient();
-  const changedFormat = new Intl.DateTimeFormat(language, {
+  const changedFormat = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
     ...zoneOption(timeZone),

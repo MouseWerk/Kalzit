@@ -44,7 +44,7 @@ export function TeamGroupsCard({
   canWrite: boolean;
   notice: ReturnType<typeof useNotice>;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const queryClient = useQueryClient();
   const key = [...adminKeys.team(orgId, teamId), "groups"];
   const groups = useQuery({ queryKey: key, queryFn: () => fetchTeamGroups(orgId, teamId) });
@@ -105,7 +105,7 @@ export function TeamGroupsCard({
                 provider: link.provider,
                 count: link.people,
                 by: link.createdByName ?? "–",
-                date: formatDateTime(link.createdAt, language, timeZone),
+                date: formatDateTime(link.createdAt, dateLocale, timeZone),
               })}
               actions={
                 canWrite ? (

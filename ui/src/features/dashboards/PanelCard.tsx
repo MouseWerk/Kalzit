@@ -241,7 +241,7 @@ export function PanelCard({
   edit,
   alone = false,
 }: PanelCardProps) {
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const navigate = useNavigate();
   const calendar = useAnalysisCalendar();
   const ref = useRef<HTMLElement>(null);
@@ -646,7 +646,7 @@ export function PanelCard({
         title={title}
         label={
           stale !== null
-            ? t("dashboards.panelError.since", { time: resultTime(language, stale.at) })
+            ? t("dashboards.panelError.since", { time: resultTime(dateLocale, stale.at) })
             : failedAll
               ? null
               : failures.length === 1
@@ -655,7 +655,7 @@ export function PanelCard({
         }
         summary={
           stale !== null
-            ? t("dashboards.panelError.refreshFailed", { time: resultTime(language, stale.at) })
+            ? t("dashboards.panelError.refreshFailed", { time: resultTime(dateLocale, stale.at) })
             : failedAll
               ? t("dashboards.panelError.title")
               : t("dashboards.panelError.someFailed", {

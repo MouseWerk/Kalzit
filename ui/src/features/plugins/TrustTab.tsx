@@ -18,6 +18,7 @@ import { useHostSwitch } from "./hooks";
 import { TableScroll } from "./parts";
 import { groupedKeyId } from "./status";
 import "./plugins.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 /** The name typed to confirm a risky switch: the host this page was opened on. */
 export function serverName(): string {
@@ -40,14 +41,14 @@ export function TrustTab({
   compareKeyId: string | null;
   onCompared: () => void;
 }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const keys = useQuery({ queryKey: pluginKeys.keys, queryFn: ({ signal }) => listKeys(signal) });
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<TrustedKey | null>(null);
   const titleId = useId();
   const hostSwitch = useHostSwitch();
   const [asking, setAsking] = useState<"unsigned" | "landlock" | null>(null);
-  const dateFormat = new Intl.DateTimeFormat(language, { dateStyle: "medium" });
+  const dateFormat = dateTimeFormat(dateLocale, { dateStyle: "medium" });
   const kalzitPlugins = list.items.filter((plugin) => plugin.signer === "kalzit").length;
   const linux = list.platform?.startsWith("linux") === true;
 

@@ -1,4 +1,5 @@
 import type { Translate } from "../../../i18n/i18n";
+import { type DateLocale, dateTimeFormat, languageOf } from "../../../lib/regionalFormat";
 import { getTimeZone } from "../../../lib/timeSettings";
 import {
   DEGREE_PROPERTY,
@@ -21,10 +22,10 @@ export interface FilterFormat {
   time: (value: number) => string;
 }
 
-export function filterFormat(language: string): FilterFormat {
-  const number = new Intl.NumberFormat(language, { maximumFractionDigits: 3 });
+export function filterFormat(dateLocale: DateLocale): FilterFormat {
+  const number = new Intl.NumberFormat(languageOf(dateLocale), { maximumFractionDigits: 3 });
   const zone = getTimeZone();
-  const day = new Intl.DateTimeFormat(language, {
+  const day = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     ...(zone === null ? {} : { timeZone: zone }),
   });

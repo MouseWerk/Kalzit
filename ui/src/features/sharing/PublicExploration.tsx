@@ -60,7 +60,7 @@ export function PublicExplorationSnapshotPage() {
 const RANGE_MS = 6 * 3_600_000;
 
 export function ExplorationView({ kind, page }: { kind: Kind; page: PublicExplorationPage }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, language, timeZone } = useI18n();
   const model = useMemo(() => panelModel(page.panel as PublicPanel), [page.panel]);
   // The view as the server resolved it, by the ids of this answer; the graph panel reads it.
   const host = useMemo(
@@ -82,9 +82,9 @@ export function ExplorationView({ kind, page }: { kind: Kind; page: PublicExplor
       strip={
         <span className="share-page__note">
           {t(kind === "link" ? "sharing.viewer.explorationAsOf" : "sharing.viewer.snapshotOf", {
-            time: dateTimeText(page.loadedAt, language, timeZone),
-            date: dateTimeText(page.loadedAt, language, timeZone),
-            expires: dateText(page.expiresAt, language, timeZone),
+            time: dateTimeText(page.loadedAt, dateLocale, timeZone),
+            date: dateTimeText(page.loadedAt, dateLocale, timeZone),
+            expires: dateText(page.expiresAt, dateLocale, timeZone),
           })}
         </span>
       }

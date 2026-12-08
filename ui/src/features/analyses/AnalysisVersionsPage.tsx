@@ -26,6 +26,7 @@ import {
 import { analysisChanges } from "./changes";
 import "../dashboards/dashboards.css";
 import "./analyses.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 const versionsRoute = getRouteApi("/_app/explore/saved/$analysisId/versions");
 
@@ -42,7 +43,7 @@ export function AnalysisVersionsPage() {
 
 /** Every save of an analysis, newest first: compare one with the current version, or restore it. */
 function VersionList({ orgId }: { orgId: string }) {
-  const { t, language, timeZone } = useI18n();
+  const { t, dateLocale, timeZone } = useI18n();
   const { analysisId } = versionsRoute.useParams();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -67,7 +68,7 @@ function VersionList({ orgId }: { orgId: string }) {
     },
     onError: () => void queryClient.invalidateQueries({ queryKey: [ANALYSES_KEY, orgId] }),
   });
-  const format = new Intl.DateTimeFormat(language, {
+  const format = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
     ...zoneOption(timeZone),

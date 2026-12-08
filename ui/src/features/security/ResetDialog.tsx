@@ -9,10 +9,11 @@ import { Dialog, DialogText } from "../admin/components/Dialog";
 import { fetchSecurity, reasonOf, type SecondFactorSummary, securityKeys } from "./api";
 import { ConfirmFactorDialog, methodsOf } from "./ConfirmFactorDialog";
 import "./security.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 /** A person's second factor in a list of people (frame 7): methods, missing, or locked. */
 export function SecondFactorBadge({ summary }: { summary: SecondFactorSummary | undefined }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   if (summary === undefined) {
     return null;
   }
@@ -43,7 +44,7 @@ export function SecondFactorBadge({ summary }: { summary: SecondFactorSummary | 
         <>
           {" · "}
           {t("security.admin.lockedUntil", {
-            time: new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit" }).format(
+            time: dateTimeFormat(dateLocale, { hour: "2-digit", minute: "2-digit" }).format(
               summary.lockedUntil,
             ),
           })}

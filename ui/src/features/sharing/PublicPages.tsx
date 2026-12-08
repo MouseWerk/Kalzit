@@ -191,7 +191,7 @@ export function PublicDashboardPage() {
 }
 
 function PublicDashboardView({ token, view }: { token: string; view: PublicLinkPage }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const dashboard = view.dashboard;
   useTitle(dashboard.title);
   // The server counts the window from its own clock, so the page does too.
@@ -292,7 +292,7 @@ function PublicDashboardView({ token, view }: { token: string; view: PublicLinkP
           )}
           <span className="share-page__note">
             {t("sharing.viewer.publicUntil", {
-              date: dateText(view.expiresAt, language, timeZone),
+              date: dateText(view.expiresAt, dateLocale, timeZone),
             })}
           </span>
         </>
@@ -498,7 +498,7 @@ function RangeMenu({
   serverNow: () => number;
   onChoice: (choice: Choice) => void;
 }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const menuId = useId();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -532,7 +532,7 @@ function RangeMenu({
       ? t(preset.label)
       : choice.kind === "last"
         ? t("sharing.viewer.last", { duration: durationText(t, choice.ms, true) })
-        : fixedRangeText(range, language, timeZone);
+        : fixedRangeText(range, dateLocale, timeZone);
   // Not what was asked for: never under the name of the full range.
   const label = shortened ? t("sharing.viewer.shortened", { range: chosen }) : chosen;
 
@@ -643,7 +643,7 @@ function RangeMenu({
             )}
             <p className="share-range__hint">
               {t("sharing.viewer.earliest", {
-                date: dateTimeText(earliest, language, timeZone),
+                date: dateTimeText(earliest, dateLocale, timeZone),
                 window: windowText,
               })}
             </p>
@@ -656,7 +656,7 @@ function RangeMenu({
 
 export function PublicSnapshotPage() {
   const { token } = useParams({ strict: false }) as { token: string };
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const view = useQuery({
     queryKey: [SHARING_KEY, "public-snapshot", token],
     queryFn: ({ signal }) => fetchPublicSnapshot(token, signal),
@@ -687,13 +687,13 @@ export function PublicSnapshotPage() {
       strip={
         <>
           <span className="share-page__range">
-            {fixedRangeText(snapshot.timeRange, language, timeZone)}
+            {fixedRangeText(snapshot.timeRange, dateLocale, timeZone)}
           </span>
           <FixedValues dashboard={snapshot.dashboard} />
           <span className="share-page__note">
             {t("sharing.viewer.snapshotOf", {
-              date: dateTimeText(snapshot.createdAt, language, timeZone),
-              expires: dateText(snapshot.expiresAt, language, timeZone),
+              date: dateTimeText(snapshot.createdAt, dateLocale, timeZone),
+              expires: dateText(snapshot.expiresAt, dateLocale, timeZone),
             })}
           </span>
         </>

@@ -2,6 +2,7 @@ import { lazy, memo, Suspense, useEffect, useState } from "react";
 import { loadArea, useI18n } from "../../../i18n/i18n";
 import type { LayoutGuide } from "../layoutProtocol";
 import "./layouts.css";
+import { type DateLocale, dateTimeFormat, languageOf } from "../../../lib/regionalFormat";
 
 /** The map under the layout "Karte": loads with the map panel's texts, on the first map only. */
 const MapBackdrop = lazy(() =>
@@ -46,12 +47,12 @@ export function createFrameSource(): FrameSource {
   };
 }
 
-function formatValue(value: number, locale: string, time: boolean): string {
+function formatValue(value: number, dateLocale: DateLocale, time: boolean): string {
   if (time) {
     // Times are Unix ms; a date-only value was read as UTC, so the axis reads in UTC, too.
-    return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(value);
+    return dateTimeFormat(dateLocale, { dateStyle: "medium", timeZone: "UTC" }).format(value);
   }
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
+  return new Intl.NumberFormat(languageOf(dateLocale), { maximumFractionDigits: 2 }).format(value);
 }
 
 /**
@@ -98,7 +99,7 @@ export const GuideLayer = memo(function GuideLayer({
     };
   }, [drawing, frames]);
   const project = shown?.to ?? null;
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const number = new Intl.NumberFormat(language);
   if (project === null || guides.length === 0) return null;
   const map = guides.find((guide) => guide.kind === "map");
@@ -126,7 +127,7 @@ export const GuideLayer = memo(function GuideLayer({
             textAnchor={horizontal ? (end ? "end" : "start") : "end"}
             dominantBaseline={horizontal ? "auto" : "middle"}
           >
-            {formatValue(value, language, time)}
+            {formatValue(value, dateLocale, time)}
           </text>
         );
         return (

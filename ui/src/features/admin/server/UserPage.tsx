@@ -55,7 +55,7 @@ export function UserRoutePage() {
  * belongs to with a way to add it to another one directly (D4), and its sessions with a sign-out.
  */
 function UserPage({ userId }: { userId: string }) {
-  const { t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const access = useAdminAccess();
   const queryClient = useQueryClient();
   const notice = useNotice();
@@ -104,7 +104,7 @@ function UserPage({ userId }: { userId: string }) {
     },
     onError: (error) => notice.showError(errorText(t, error)),
   });
-  const when = (ms: number) => formatDateTime(ms, language, timeZone);
+  const when = (ms: number) => formatDateTime(ms, dateLocale, timeZone);
 
   const endAll = useMutation({
     mutationFn: () => confirmed.run(() => endUserSessions(userId)),

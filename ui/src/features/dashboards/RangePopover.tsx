@@ -35,6 +35,7 @@ import {
 } from "./timeRange";
 import "./dashboards.css";
 import "./toolbar.css";
+import { type DateLocale, dateTimeFormat } from "../../lib/regionalFormat";
 
 /** "2026-10-20 08:00" is accepted like the ISO form with a T. */
 function normalize(text: string): string {
@@ -52,9 +53,9 @@ function toStored(text: string, settings: TimeSettings): string {
 }
 
 /** The zone's name and offset, as the picker's footer shows it: "Europe/Berlin, GMT+2". */
-function zoneText(language: string, zone: string | null): string {
+function zoneText(dateLocale: DateLocale, zone: string | null): string {
   const name = zone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const offset = zoneOffset(language, zone);
+  const offset = zoneOffset(dateLocale, zone);
   return offset === "" ? name : `${name}, ${offset}`;
 }
 
@@ -77,7 +78,7 @@ export function RangePopover({
   onClose: (returnFocus: boolean) => void;
   onApply: (range: TextRange) => void;
 }) {
-  const { t, language } = useI18n();
+  const { dateLocale, t } = useI18n();
   const settings = useTimeSettings();
   const ref = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -98,7 +99,7 @@ export function RangePopover({
   // "Now" as the dashboard reads it, so the preview shows the range its queries will get.
   const now = delayedNow(Date.now(), nowDelay, settings);
   const resolved = resolveRange({ from: normalize(from), to: normalize(to) }, now, settings);
-  const format = new Intl.DateTimeFormat(language, {
+  const format = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "medium",
     ...zoneOption(settings.timeZone),
@@ -419,7 +420,7 @@ export function RangePopover({
                       className="time-picker__preset"
                       onClick={() => onApply(range)}
                     >
-                      {rangeLabel(t, language, range, settings.timeZone)}
+                      {rangeLabel(t, dateLocale, range, settings.timeZone)}
                     </button>
                   </li>
                 ))}
@@ -430,7 +431,7 @@ export function RangePopover({
       </div>
       <p className="time-picker__zone">
         {t(dashboardZone ? "toolbar.time.zoneDashboard" : "toolbar.time.zone", {
-          zone: zoneText(language, settings.timeZone),
+          zone: zoneText(dateLocale, settings.timeZone),
         })}
       </p>
     </div>,

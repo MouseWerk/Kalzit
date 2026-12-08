@@ -21,6 +21,7 @@ import { linePath, niceTicks, type Scale, timeTicks } from "./series";
 import { FREE_CLASS, type SeriesStyle } from "./styles";
 import { shownThresholds, thresholdBands, thresholdLines } from "./thresholdBands";
 import "../panels.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 /** Width of a value axis without a fixed width (the SVG chart does not measure its labels). */
 const AXIS_SIZE = 56;
@@ -312,7 +313,7 @@ export function SvgTimeSeriesChart({
   note,
   numberAxis,
 }: TimeSeriesChartProps) {
-  const { language, timeZone } = useI18n();
+  const { dateLocale, timeZone } = useI18n();
   const { axes, axisOf } = chartAxes({ series, styles, axes: givenAxes, axisOf: givenAxisOf });
   const boxRef = useRef<HTMLDivElement>(null);
   const { width, height } = useElementSize(boxRef);
@@ -361,8 +362,8 @@ export function SvgTimeSeriesChart({
     numberAxis === undefined
       ? timeTicks(from, to, xTickCount, timeZone)
       : { ticks: niceTicks(from, to, xTickCount).filter((x) => x >= from && x <= to), step: 0 };
-  const timeLabel = new Intl.DateTimeFormat(
-    language,
+  const timeLabel = dateTimeFormat(
+    dateLocale,
     step >= DAY
       ? { day: "2-digit", month: "2-digit", ...zoneOption(timeZone) }
       : { hour: "2-digit", minute: "2-digit", ...zoneOption(timeZone) },

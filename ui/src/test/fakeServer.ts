@@ -177,6 +177,8 @@ export interface FakePreferences {
   themeDark?: string | null;
   timeZone: string | null;
   weekStart: string | null;
+  /** `iso`, `de`, `en-GB` or `en-US`; absent or `null` follows the organization's default. */
+  regionalFormat?: string | null;
   startDashboard: { orgId: string; dashboardId: string } | null;
   /** `false` once tips are turned off; `null` or `true` shows them. */
   showTips?: boolean | null;
@@ -307,6 +309,7 @@ export function installFakeServer(options: FakeServerOptions = {}): FakeServer {
         startPage: "home",
         timeZone: "browser",
         weekStart: "monday",
+        regionalFormat: "browser",
       },
       gates: {},
     },
@@ -359,6 +362,7 @@ export function installFakeServer(options: FakeServerOptions = {}): FakeServer {
         themeLight: ["light", "paper", "calcite"],
         themeDark: ["dark", "graphite", "night"],
         weekStart: ["monday", "sunday", "saturday"],
+        regionalFormat: ["iso", "de", "en-GB", "en-US"],
         timeZone: null,
         startDashboard: null,
         showTips: null,
@@ -430,6 +434,7 @@ export function installFakeServer(options: FakeServerOptions = {}): FakeServer {
       ...stored,
       themeLight: stored.themeLight ?? null,
       themeDark: stored.themeDark ?? null,
+      regionalFormat: stored.regionalFormat ?? null,
       showTips: stored.showTips !== false,
       seenTips: [...(stored.seenTips ?? [])],
       startDashboard:

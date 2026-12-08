@@ -15,6 +15,7 @@ import {
 import { kindLabel, ProviderDialog } from "./ProviderDialog";
 import "../../datasources/datasources.css";
 import "./ai-admin.css";
+import { dateTimeFormat } from "../../../lib/regionalFormat";
 
 /** The status of a provider from its last test, as the data source list shows a source's. */
 function providerStatus(
@@ -82,11 +83,11 @@ export function ProvidersCard({
   notAllowedText?: string;
   onNotAllowed?: () => void;
 }) {
-  const { t, language } = useI18n();
+  const { t, dateLocale } = useI18n();
   const titleId = useId();
   const providers = useAiProviders(scope);
   const [editing, setEditing] = useState<Editing>(null);
-  const timeFormat = new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "short" });
+  const timeFormat = dateTimeFormat(dateLocale, { dateStyle: "short", timeStyle: "short" });
   const mayAdd = canWrite && addAllowed;
   const addButton = mayAdd ? (
     <Button onClick={() => setEditing({ mode: "add" })}>

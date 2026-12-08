@@ -44,6 +44,7 @@ import {
 import { ExpiryDialog, RevokeDialog } from "./ShareDialogs";
 import "../admin/admin.css";
 import "./sharing.css";
+import { dateTimeFormat } from "../../lib/regionalFormat";
 
 /*
  * "Teilen" on an exploration (board Graph084, frame 14): the three ways from M7, with their rules
@@ -381,13 +382,13 @@ function SnapshotTab({
   now,
   onClose,
 }: TabProps) {
-  const { t, language } = useI18n();
+  const { dateLocale, t, language } = useI18n();
   const ids = useId();
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(() =>
     t("graphCanvas.exploration.snapshot.defaultName", {
       title: explorationTitle,
-      date: new Intl.DateTimeFormat(language, { dateStyle: "medium" }).format(now),
+      date: dateTimeFormat(dateLocale, { dateStyle: "medium" }).format(now),
     }),
   );
   const { days, choices, setDays } = useExpiryChoice(limits);
