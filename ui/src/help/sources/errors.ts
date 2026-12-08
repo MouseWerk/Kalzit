@@ -188,6 +188,7 @@ export type RuleSet =
   | "graphite"
   | "redis"
   | "jira"
+  | "zabbix"
   | "plugin";
 
 export const ERROR_RULES: Record<RuleSet, readonly ErrorRule[]> = {
@@ -397,6 +398,15 @@ export const ERROR_RULES: Record<RuleSet, readonly ErrorRule[]> = {
       hint: "help.hint.jiraJql",
       topic: "basics",
       match: reasons("jira.jql_invalid", "jira.no_issues"),
+    },
+  ],
+  zabbix: [
+    ...COMMON,
+    {
+      id: "zabbixItem",
+      hint: "help.hint.zabbixItem",
+      topic: "basics",
+      match: reasons("zabbix.no_items", "zabbix.no_item"),
     },
   ],
   redis: [

@@ -48,6 +48,7 @@ export const KIND_FAMILIES: Readonly<Record<string, KindFamily>> = {
   gremlin: "graph",
   couchbase: "documents",
   jira: "issues",
+  zabbix: "metrics",
 };
 
 /**

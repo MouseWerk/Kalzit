@@ -49,6 +49,25 @@ function allRules(options: { exceptTokens?: boolean } = {}): (StyleRule & { file
     .flatMap(({ name, rules }) => rules.map((rule) => ({ ...rule, file: name })));
 }
 
+/** A value's space-separated parts, not split inside parentheses (nested ones included). */
+function topLevelParts(value: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const char of value) {
+    if (char === "(") depth += 1;
+    if (char === ")") depth -= 1;
+    if (char === " " && depth === 0) {
+      if (current !== "") parts.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  if (current !== "") parts.push(current);
+  return parts;
+}
+
 function where(rule: { file: string; selector: string }, property: string): string {
   return `${rule.file}: ${rule.selector} { ${property} }`;
 }
@@ -178,7 +197,7 @@ describe("tokens only", () => {
     for (const rule of allRules({ exceptTokens: true })) {
       for (const { property, value } of rule.declarations) {
         if (SPACING.test(property)) {
-          for (const piece of value.split(/ (?![^(]*\))/)) {
+          for (const piece of topLevelParts(value)) {
             expect(part.test(piece), where(rule, `${property}: ${value}`)).toBe(true);
           }
         }
@@ -559,23 +578,36 @@ describe("small screens", () => {
     rules.find((rule) => rule.selector === selector && rule.context.includes(media))
       ?.declarations ?? [];
 
-  it("wraps the navigation instead of scrolling it, so no label is cut", () => {
-    // The groups' entries join the bar's own wrapping row, so an open group cannot take a line.
-    const list = inMedia("@media (max-width: 48rem)", ".shell__nav-list");
-    expect(list).toContainEqual({ property: "display", value: "contents" });
+  it("turns the sidebar into a drawer from the left, hidden while closed (board MobileNav)", () => {
+    const drawer = inMedia("@media (max-width: 48rem)", ".shell__sidebar");
+    expect(drawer).toContainEqual({ property: "position", value: "fixed" });
+    expect(drawer).toContainEqual({ property: "translate", value: "-100% 0" });
+    expect(drawer).toContainEqual({ property: "visibility", value: "hidden" });
+    expect(drawer).toContainEqual({
+      property: "width",
+      value: "min(20rem, 100% - var(--sidebar-rail-width))",
+    });
+    const open = inMedia(
+      "@media (max-width: 48rem)",
+      '.shell[data-drawer="open"] > .shell__sidebar',
+    );
+    expect(open).toContainEqual({ property: "translate", value: "0 0" });
+    expect(open).toContainEqual({ property: "visibility", value: "visible" });
+    // The navigation keeps the column's own layout in the drawer and scrolls in itself.
     const nav = inMedia("@media (max-width: 48rem)", ".shell__nav");
-    expect(nav).toContainEqual({ property: "flex-wrap", value: "wrap" });
-    expect(nav.find((d) => d.property.startsWith("overflow"))?.value).toBe("visible");
+    expect(nav.some((d) => d.property.startsWith("overflow") || d.property === "display")).toBe(
+      false,
+    );
   });
 
   it("uses the compact page padding for the whole single-column layout", () => {
     const main = inMedia("@media (max-width: 48rem)", ".shell__main");
     expect(main.some((d) => d.property === "padding")).toBe(true);
-    // The phone query only turns navigation labels into icons; layout belongs to 48rem.
+    // Layout belongs to 48rem: no narrower query hides navigation labels any more.
     const phone = rules
       .filter((rule) => rule.context.includes("@media (max-width: 25rem)"))
       .map((rule) => rule.selector);
-    expect(phone.sort()).toEqual([".nav-link__label", ".shell__nav"]);
+    expect(phone).toEqual([]);
   });
 
   it("lets long navigation labels shrink with the sidebar: entries truncate, sub-pages wrap", () => {
@@ -602,16 +634,25 @@ describe("small screens", () => {
     expect(label).toContainEqual({ property: "min-width", value: "0" });
   });
 
-  it("breaks only the sub-pages onto a line of their own, not their entry", () => {
-    const group = rules.find(
+  it("keeps groups and their chevrons in the drawer as in the column", () => {
+    const narrow = rules.filter(
       (rule) =>
         rule.context.includes("@media (max-width: 48rem)") &&
-        rule.selector.split(",").some((part) => part.trim() === ".nav-group"),
+        rule.selector
+          .split(",")
+          .some((part) =>
+            [".nav-group", ".nav-sub", ".shell__nav-list", ".nav-group__toggle"].includes(
+              part.trim(),
+            ),
+          ),
     );
-    expect(group?.declarations).toContainEqual({ property: "display", value: "contents" });
-    expect(inMedia("@media (max-width: 48rem)", ".nav-sub")).toContainEqual({
-      property: "flex",
-      value: "1 0 100%",
+    expect(narrow.flatMap((rule) => rule.declarations)).not.toContainEqual({
+      property: "display",
+      value: "none",
+    });
+    expect(narrow.flatMap((rule) => rule.declarations)).not.toContainEqual({
+      property: "display",
+      value: "contents",
     });
   });
 
@@ -652,10 +693,9 @@ describe("small screens", () => {
     }
   });
 
-  it("shows only icons on phones, keeping the label for screen readers", () => {
-    const label = inMedia("@media (max-width: 25rem)", ".nav-link__label");
-    expect(label).toContainEqual({ property: "clip-path", value: "inset(50%)" });
-    expect(label.some((d) => d.property === "display" && d.value === "none")).toBe(false);
+  it("shows the navigation's labels on phones, where the drawer has room for them", () => {
+    expect(inMedia("@media (max-width: 25rem)", ".nav-link__label")).toEqual([]);
+    expect(inMedia("@media (max-width: 48rem)", ".nav-link__label")).toEqual([]);
   });
 });
 

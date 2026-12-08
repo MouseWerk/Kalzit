@@ -210,6 +210,51 @@ for (const [name, { inject, problem }] of Object.entries(REFUSED_STYLES)) {
 }
 
 /**
+ * Probes that the editor gets no exemption: a refused style attribute inside CodeMirror's content
+ * (what Chrome wrote when text was typed over a selection, before editorInput.ts) fails the test
+ * like one anywhere else. CodeMirror redraws the line and drops the span, so only the guard's
+ * record of it is left to show it was there.
+ */
+test("the console guard catches a style attribute inside the editor", async ({
+  page,
+  consoleGuard,
+  browserName,
+}) => {
+  // Firefox keeps the declarations of a refused attribute, so the attribute check (the only
+  // place the editor's exemption ever applied) cannot see it there; the notice budget, which
+  // never had an exemption, is what catches it in Firefox.
+  test.skip(browserName === "firefox", "the attribute check sees no refused attribute in Firefox");
+  const owner = await Api.owner();
+  const name = unique("CSP probe");
+  await owner.createSqliteSource(name, join(fixturesDir(), "sales.db"));
+  await owner.dispose();
+
+  await signInOwner(page);
+  // Within the app, as above: a full page load would cancel the start page's requests.
+  await page
+    .getByRole("navigation", { name: t("nav.label") })
+    .getByRole("link", { name: t("explore.nav"), exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/explore(\?|$)/);
+  await selectOption(page.getByLabel(t("explore.datasource")), { label: name });
+  await expect(page.locator(".cm-content .cm-line").first()).toBeVisible();
+  // Nothing so far: what the guard finds below comes from the probe's style.
+  expect(await consoleGuard.drain()).toEqual([]);
+  await page.evaluate(() => {
+    const span = document.createElement("span");
+    span.setAttribute("style", "color: red");
+    document.querySelector(".cm-content .cm-line")?.append(span);
+  });
+  // The browser reports the refusal in its own time; the guard checks each notice it gets.
+  await expect.poll(() => consoleGuard.styleNotices()).toBeGreaterThan(0);
+  const found = await consoleGuard.drain();
+  expect(found.length).toBeGreaterThan(0);
+  for (const line of found) {
+    expect(line).toContain('[refused style attribute: <span style="color: red">]');
+  }
+});
+
+/**
  * A notice is checked a moment after it was reported; a page that goes on to another document
  * right after a style write (the panel editor, then a `page.goto`) is still checked against the
  * document that wrote it: CodeMirror's styles pass, any other inline style fails.
