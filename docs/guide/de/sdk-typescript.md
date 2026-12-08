@@ -17,6 +17,37 @@ auszuführen (`datasources:query`), und erzeuge dafür ein Token (`kz_sa_...`). 
 einmal angezeigt. Bewahre es in deinem Geheimnisspeicher auf, nicht im Code; die Doku der
 Dienstkonten steht in docs/api/access.md.
 
+## Wo du die ID der Organisation findest
+
+`orgId` des Clients ist die ID der Organisation, eine UUID wie `0199a0b1-...`; jede API-Route
+einer Organisation trägt sie (`/api/orgs/{orgId}/...`). Die Oberfläche zeigt sie nicht;
+`/api/me` nennt sie der angemeldeten Person. Öffne in dem Browser, in dem du bei Kalzit
+angemeldet bist, `https://kalzit.example.com/api/me`. Die Antwort nennt deine Organisationen
+unter `orgs`, jede mit ihrer `id`, ihrem `name` und deiner `role`:
+
+```json
+{
+  "id": "0199a0aa-...",
+  "name": "Ada",
+  "orgs": [
+    { "id": "0199a0b1-...", "name": "MouseWerk", "role": "admin", "roleName": "admin" }
+  ],
+  ...
+}
+```
+
+Das Token eines Dienstkontos kann `/api/me` nicht lesen: Es gilt nur für die Routen seiner eigenen
+Organisation, und `/api/me` antwortet ihm mit `403` (`token.org_routes_only`). Gib die ID
+zusammen mit dem Token weiter und prüfe beides mit dem Token:
+
+```sh
+curl -s -H "Authorization: Bearer $KALZIT_API_TOKEN" https://kalzit.example.com/api/orgs/0199a0b1-...
+```
+
+Die Antwort (`200`) nennt die Organisation und die Rolle des Dienstkontos; die ID einer anderen
+Organisation bekommt `404`. Die Felder von `/api/me` stehen in
+[der Zugriffs-API](../../api/access.md).
+
 ## Verwendung
 
 ```ts
