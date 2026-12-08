@@ -141,7 +141,9 @@ describe("collapsible sidebar", () => {
       name: "Breadcrumbs",
     });
     expect(toggle.compareDocumentPosition(crumbs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(toggle.getAttribute("aria-controls")).toBe(document.querySelector("header")?.id);
+    expect(toggle.getAttribute("aria-controls")).toBe(
+      document.querySelector(".shell__sidebar")?.id,
+    );
     expect(toggle.getAttribute("aria-keyshortcuts")).toBe("Control+B");
     expect(toggle.getAttribute("title")).toContain("Ctrl+B");
     // It stays in the header with the rail, and brings the column back.
@@ -264,24 +266,25 @@ describe("sub-pages in the navigation", () => {
     expect(within(server).getAllByRole("link")).toHaveLength(7);
   });
 
-  it("keeps the chevrons in the drawer when the layout narrows", async () => {
+  it("keeps the group as it was left and its chevron when the layout narrows", async () => {
     const layout = stubMatchMedia(true);
     const { user, nav } = await openShell("/admin/roles");
     await within(nav).findByRole("list", { name: "Administration sections" });
     await user.click(within(nav).getByRole("button", { name: "Administration sections" }));
     expect(within(nav).queryByRole("list", { name: "Administration sections" })).toBeNull();
-    // The drawer shows the navigation as the column does: the current page's group open, with
-    // the chevron that closes and opens it.
+    // The drawer is the same element as the column, so the group stays as it was left (closed),
+    // with the chevron that opens and closes it.
     layout.set(false);
     const drawerNav = screen.getByRole("navigation", { name: "Main navigation" });
-    const list = within(drawerNav).getByRole("list", { name: "Administration sections" });
-    expect(within(list).getByRole("link", { name: "Roles" })).toBeTruthy();
+    expect(drawerNav).toBe(nav);
+    expect(within(drawerNav).queryByRole("list", { name: "Administration sections" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Open navigation" }));
     const chevron = within(drawerNav).getByRole("button", { name: "Administration sections" });
     await user.click(chevron);
-    expect(within(drawerNav).queryByRole("list", { name: "Administration sections" })).toBeNull();
+    const list = within(drawerNav).getByRole("list", { name: "Administration sections" });
+    expect(within(list).getByRole("link", { name: "Roles" })).toBeTruthy();
     await user.click(chevron);
-    expect(within(drawerNav).getByRole("list", { name: "Administration sections" })).toBeTruthy();
+    expect(within(drawerNav).queryByRole("list", { name: "Administration sections" })).toBeNull();
   });
 
   it("keeps entries without sub-pages plain links", async () => {

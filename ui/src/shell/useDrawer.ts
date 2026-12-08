@@ -96,8 +96,17 @@ export function useDrawer({
     const from = currentPath();
     return () => {
       if (currentPath() === from) {
-        openerRef.current?.focus();
-        return;
+        const opener = openerRef.current;
+        if (opener?.isConnected) {
+          opener.focus();
+          return;
+        }
+        // The menu button is gone (the window grew past 48rem): the focus stays where it is in
+        // the column, and only a focus lost with the drawer goes to the page.
+        const active = document.activeElement;
+        if (active !== null && active !== document.body && active.isConnected) {
+          return;
+        }
       }
       // After a navigation, on the new page: its main area, whose heading is read first. Not the
       // heading itself: the old page's may still stand there while the new one loads, and the

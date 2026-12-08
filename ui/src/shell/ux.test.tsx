@@ -532,7 +532,7 @@ describe("start page", () => {
     const { user } = renderApp("/");
     const steps = await screen.findByRole("region", { name: "First steps" });
     // In the sidebar, from real data: nothing yet but other members.
-    expect(steps.closest("header")).not.toBeNull();
+    expect(steps.closest(".shell__sidebar")).not.toBeNull();
     const items = within(steps)
       .getAllByRole("listitem")
       .map((item) => item.textContent);

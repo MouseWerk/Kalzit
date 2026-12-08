@@ -99,6 +99,10 @@ visible inconsistency or wrong text; polish = small detail.
   `.shell` rules for `width <= 48rem` in `ui/src/styles/components.css`. This is the one item of
   the pass that is larger than a fix: the orchestrator decides whether it stays in 0.8.6 (the
   board is approved, so it is not a new feature) or moves.
+- Fixed in #552, built as drawn with one deviation from the board: after a link in the drawer,
+  the focus goes to the new page's main area (`#main`), not to its heading. While the new page
+  loads, the old page's heading may still stand there and be replaced, and the focus would be
+  lost with it; `#main` stays, and a screen reader reads the new page's heading first in it.
 
 ### UIP-2 Datenquellen: the table is wider than its card at 1280 (major)
 

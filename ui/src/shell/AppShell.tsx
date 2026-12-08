@@ -353,8 +353,6 @@ export function AppShell() {
 
   // Set from a ref callback, so breadcrumbs move into the header before the first paint.
   const [crumbSlot, setCrumbSlot] = useState<HTMLElement | null>(null);
-  // In the column a header landmark; on a narrow screen a modal dialog, the drawer.
-  const Sidebar = wide ? "header" : "div";
   const account = <UserMenu me={me} rail={rail} onLeaving={setLeaving} narrow={!wide} />;
   return (
     <div
@@ -384,11 +382,15 @@ export function AppShell() {
         // The page behind is dimmed; a tap on it closes the drawer (Escape does from the keyboard).
         <div className="shell__scrim" aria-hidden="true" onClick={drawer.close} />
       )}
-      <Sidebar
+      {/* One element at every width, so crossing 48rem keeps it, its state and the focus in it:
+          in the column the page's banner landmark, on a narrow screen a modal dialog, the drawer. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the role is banner or dialog, never none; the handlers are the column's peek and the drawer's swipe and focus trap */}
+      {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-modal is set only with role="dialog", on a narrow screen */}
+      <div
         ref={sidebarRef as RefObject<HTMLDivElement>}
         id={sidebarId}
         className="shell__sidebar"
-        role={wide ? undefined : "dialog"}
+        role={wide ? "banner" : "dialog"}
         aria-modal={wide ? undefined : true}
         aria-label={wide ? undefined : t("shell.drawer.label")}
         inert={!wide && !drawer.open}
@@ -493,7 +495,7 @@ export function AppShell() {
           />
         ) : null}
         <RailTooltip rail={rail} sidebarRef={sidebarRef} />
-      </Sidebar>
+      </div>
       {/* The page's scroll container next to the sidebar; the router restores its position by
           this name. */}
       <main

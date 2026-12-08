@@ -116,10 +116,14 @@ describe("navigation drawer on a narrow screen", () => {
   });
 
   it("is closed and the column is back when the window grows past the breakpoint", async () => {
-    const { user, layout, menuButton } = await openNarrow();
+    const { user, layout, menuButton, drawer } = await openNarrow();
     await user.click(menuButton);
+    const focused = document.activeElement;
+    expect(drawer.contains(focused)).toBe(true);
     layout.set(true);
-    expect(screen.getByRole("banner").classList.contains("shell__sidebar")).toBe(true);
+    // The same element becomes the column, and the focus stays on the link it was on.
+    expect(screen.getByRole("banner")).toBe(drawer);
+    await waitFor(() => expect(document.activeElement).toBe(focused));
     expect(screen.getByRole("main").hasAttribute("inert")).toBe(false);
     expect(document.documentElement.hasAttribute("data-drawer-open")).toBe(false);
     expect(screen.queryByRole("button", { name: "Open navigation" })).toBeNull();
