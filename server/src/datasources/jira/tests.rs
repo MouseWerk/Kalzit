@@ -519,7 +519,10 @@ async fn serve_gateway(cloud_id: &'static str) -> (String, Arc<Mutex<Vec<String>
     let seen: Arc<Mutex<Vec<String>>> = Arc::default();
     let log = Arc::clone(&seen);
     let app = Router::new()
-        .route("/_edge/tenant_info", axum::routing::get(move || async move { axum::Json(json!({ "cloudId": cloud_id })) }))
+        .route(
+            "/_edge/tenant_info",
+            axum::routing::get(move || async move { axum::Json(json!({ "cloudId": cloud_id })) }),
+        )
         .fallback(move |uri: Uri| {
             let log = Arc::clone(&log);
             async move {

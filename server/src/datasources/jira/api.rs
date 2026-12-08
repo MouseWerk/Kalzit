@@ -299,8 +299,7 @@ impl Client {
                 )
                 .with("field", "url")
             })?;
-        let base =
-            self.gateway.join(&format!("{id}/")).map_err(|e| SourceError::failed("internal", e.to_string()))?;
+        let base = self.gateway.join(&format!("{id}/")).map_err(|e| SourceError::failed("internal", e.to_string()))?;
         let _ = self.base.set(base.clone());
         Ok(base)
     }
@@ -620,7 +619,10 @@ mod tests {
         assert_eq!(first.next(&json!({ "issues": [], "nextPageToken": "t2" }), 0), None);
         // The same token again: the end.
         assert_eq!(second.next(&json!({ "issues": [{}], "nextPageToken": "t2" }), 1), None);
-        assert_eq!(second.next(&json!({ "issues": [{}], "nextPageToken": "t3" }), 1), Some(Cursor::Token(Some("t3".into()))));
+        assert_eq!(
+            second.next(&json!({ "issues": [{}], "nextPageToken": "t3" }), 1),
+            Some(Cursor::Token(Some("t3".into())))
+        );
         assert_eq!(second.next(&json!({ "issues": [{}], "isLast": true, "nextPageToken": "t3" }), 1), None);
     }
 
