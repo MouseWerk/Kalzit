@@ -54,7 +54,7 @@ pub struct Client {
 
 impl Client {
     /// The client of one source: its URL, the API token from the secret store and the private CA.
-    pub fn new(conn: &Connection, url: &str, ca_cert: Option<String>) -> Result<Self, SourceError> {
+    pub fn open(conn: &Connection, url: &str, ca_cert: Option<String>) -> Result<Self, SourceError> {
         let endpoint = endpoint(url).map_err(SourceError::Failed)?;
         let http = crate::http::client(HttpOptions {
             timeout: CLIENT_TIMEOUT,

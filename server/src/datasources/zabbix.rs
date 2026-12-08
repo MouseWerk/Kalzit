@@ -87,7 +87,7 @@ pub struct Zabbix;
 async fn client(conn: &Connection) -> Result<Arc<rpc::Client>, SourceError> {
     conn.shared(|| async {
         let s: Settings = conn.settings_as()?;
-        rpc::Client::new(conn, &s.url, s.ca_cert)
+        rpc::Client::open(conn, &s.url, s.ca_cert)
     })
     .await
 }
