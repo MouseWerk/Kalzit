@@ -166,7 +166,7 @@ Fields per kind (common fields omitted):
 | `arangodb` | `url`* (`http(s)://host[:port][/path]`, usually port 8529), `database` (default `_system`), `user`, `password` S, `caCert`, `allowWriteCapableUser` (bool, default false, a target field), `maxNodes`, `maxEdges` |
 | `gremlin` | `url`* (`ws(s)://host[:port][/path]`, usually `ws://host:8182/gremlin`), `traversalSource` (default `g`; letters, digits, `_`), `user`, `password` S (SASL PLAIN), `caCert`, `maxNodes`, `maxEdges` |
 | `couchbase` | `url`* (the query service, `http(s)://host[:port]`, usually port 8093 or 18093), `user`, `password` S, `caCert`, `allowWriteCapableUser` (bool, default false, a target field), `bucket` (lists only this bucket's collections in the schema) |
-| `zabbix` | `url`* (the frontend, `http(s)://host[:port][/path]`, or its `api_jsonrpc.php`), `apiToken` S (sent as `Authorization: Bearer`, Zabbix 6.4 and later), `caCert` |
+| `zabbix` | `url`* (the frontend, `http(s)://host[:port][/path]`, or its `api_jsonrpc.php`), `apiToken` S (sent as `Authorization: Bearer`, Zabbix 6.4 and later), `caCert`, `tlsSkipVerify` |
 
 `sslMode: auto` (PostgreSQL and MySQL) requires TLS when the address the source connects to is
 public and prefers it when the address is private, loopback or otherwise local (RFC 1918,
