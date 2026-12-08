@@ -10,8 +10,10 @@ CurseForge, not only a Git registry: sign-in with GitHub, plugin pages with vers
 screenshots and compatibility, uploads, search and filters, downloads with counts, author and
 organization pages, a review queue with moderation, reports, and an API that Kalzit uses. The
 signed catalog stays the trust anchor: Kalzit installs only plugins that were reviewed and signed.
-The service runs under `kalzit.dev` (`plugins.kalzit.dev`). Kalzit itself stays fully usable
-offline: the platform is optional, and installing from a file always works.
+The address is settled (owner decision): the service runs at `plugins.kalzit.dev`; Kalzit's
+catalog address is `https://plugins.kalzit.dev/v1/catalog.json` and the API lives under
+`https://plugins.kalzit.dev/v1/`. Kalzit itself stays fully usable offline: the platform is
+optional, and installing from a file always works.
 
 ## Contents
 
@@ -45,7 +47,11 @@ What exists today and stays valid (details in docs/api/plugins.md and docs/plugi
   publisher keys an administrator adds. An id is bound to its key; a new key needs a signed
   hand-over. Unsigned packages only behind an admin switch that is off by default; an invalid
   signature is always refused.
-- **Catalog in Kalzit.** Off by default, without a preset address. A signed index (format 1) with
+- **Catalog in Kalzit.** Off by default, without a preset address (`plugins.catalog_url` is empty;
+  docs/api/plugins.md says the project's address is set once hosting is decided, which it now is).
+  The tests already use `plugins.kalzit.dev` as their sample host
+  (`server/src/outbound.rs`, `ui/src/features/plugins/catalog.test.tsx`, `test/fakeCatalog.ts`),
+  so nothing there has to change; M9 adds the address as the suggestion of D19. A signed index (format 1) with
   a sequence number and an expiry (rollback and freeze protection), revocations, and per entry the
   package URL, SHA-256, size, signing key id, network targets and categories. A catalog install
   downloads the package, checks it against the entry and then takes the same path as a file
