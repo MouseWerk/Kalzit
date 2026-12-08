@@ -282,9 +282,9 @@ describe("the dashboards page", () => {
     ).toEqual(
       expect.arrayContaining([
         expect.stringContaining("Open"),
-        expect.stringContaining("Open in new tab"),
+        expect.stringContaining("Open in a new tab"),
         expect.stringContaining("Copy link"),
-        expect.stringContaining("Add to favorites"),
+        expect.stringContaining("Favorite"),
         expect.stringContaining("Edit"),
         expect.stringContaining("Move…"),
         expect.stringContaining("Save as…"),
@@ -293,12 +293,12 @@ describe("the dashboards page", () => {
     );
     await user.click(within(menu).getByRole("menuitem", { name: /Move to trash/ }));
     await waitFor(() => expect(screen.queryByRole("link", { name: "Orders live" })).toBeNull());
-    expect(await screen.findByText("“Orders live” is in the trash now.")).toBeTruthy();
+    expect(await screen.findByText("“Orders live” moved to the trash")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Undo" }));
     expect(await screen.findByRole("link", { name: "Orders live" })).toBeTruthy();
 
     // The "…" holds the same; Move… takes the dashboard to another folder.
-    await user.click(screen.getByRole("button", { name: "Actions for “Server load”" }));
+    await user.click(screen.getByRole("button", { name: "Actions for Server load" }));
     await user.click(await screen.findByRole("menuitem", { name: /Move…/ }));
     const dialog = await screen.findByRole("dialog", { name: "Move “Server load”" });
     await pickOption(user, within(dialog).getByRole("combobox", { name: "Folder" }), "Sales");

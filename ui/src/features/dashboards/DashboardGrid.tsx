@@ -492,7 +492,8 @@ function RowHeader({
   }
 
   // The header's context menu (board ContextMenus086, frame 4, D6): its buttons plus opening and
-  // closing. A repeated copy of a row (one per variable value) only opens and closes; only the
+  // closing. Moving takes the words of the other menus that move things (notification policies,
+  // saved analyses), which the language catalog holds once. A repeated copy of a row (one per variable value) only opens and closes; only the
   // first one changes, and only in edit mode.
   const entries: MenuEntry[] = [
     {
@@ -536,11 +537,11 @@ function RowHeader({
       {
         kind: "group",
         key: "move",
-        label: t("dashboardTools.rows.moveGroup"),
+        label: t("analyses.move.submit"),
         entries: [
           {
             key: "up",
-            label: t("dashboardTools.rows.moveUp"),
+            label: t("alerting.policies.menu.up"),
             icon: "arrowUp",
             shortcut: index > 0 ? "row.moveUp" : undefined,
             disabled: index <= 0,
@@ -549,7 +550,7 @@ function RowHeader({
           },
           {
             key: "down",
-            label: t("dashboardTools.rows.moveDown"),
+            label: t("alerting.policies.menu.down"),
             icon: "arrowDown",
             shortcut: index < count - 1 ? "row.moveDown" : undefined,
             disabled: index >= count - 1,
@@ -563,7 +564,7 @@ function RowHeader({
       { kind: "separator", key: "remove-sep" },
       {
         key: "remove",
-        label: t("dashboardTools.rows.removeMenu"),
+        label: t("dashboards.delete"),
         icon: "close",
         danger: true,
         onSelect: () => edit.onRowRemove(row.id),

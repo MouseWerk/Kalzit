@@ -746,7 +746,7 @@ function DashboardList({
   );
   const moreButton = (item: DashboardSummary) => (
     <ToolbarMenu
-      label={t("dashboards.row.menu", { title: titleOf(item) })}
+      label={t("dashboards.panel.actionsFor", { title: titleOf(item) })}
       icon="more"
       className="dashboard-more"
       entries={menuOf(item).entries}
@@ -832,7 +832,7 @@ function DashboardList({
                   {t("dashboards.column.changed")}
                 </th>
                 <th scope="col" {...STACK_ROLES.columnheader} className="dashboard-table__actions">
-                  <span className="visually-hidden">{t("dashboards.column.actions")}</span>
+                  <span className="visually-hidden">{t("dashboards.history.actions")}</span>
                 </th>
               </tr>
             </thead>

@@ -150,11 +150,7 @@
   "dashboardTools.rows.expand": "Aufklappen",
   "dashboardTools.rows.collapseAll": "Alle Zeilen zuklappen",
   "dashboardTools.rows.expandAll": "Alle Zeilen aufklappen",
-  "dashboardTools.rows.moveGroup": "Verschieben",
-  "dashboardTools.rows.moveUp": "Nach oben",
-  "dashboardTools.rows.moveDown": "Nach unten",
   "dashboardTools.rows.atTop": "schon oben",
   "dashboardTools.rows.atBottom": "schon unten",
-  "dashboardTools.rows.editMenu": "Bearbeiten…",
-  "dashboardTools.rows.removeMenu": "Löschen…"
+  "dashboardTools.rows.editMenu": "Bearbeiten…"
 }

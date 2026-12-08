@@ -35,7 +35,9 @@ type RowDialog =
  * The menu of a dashboard in the list (board ContextMenus086, frame 6, D5): its "…" and its
  * context menu. Every action exists elsewhere already (the star, the dashboard's More, the trash);
  * the menu only gathers them: open, new tab, copy link · favorite, pin · edit, move, save as ·
- * trash. What the person may not do is left out (frame 9).
+ * trash. What the person may not do is left out (frame 9). Its words are the ones the saved
+ * analyses' rows and the dashboard's tools use for the same actions, so the language catalog
+ * holds them once.
  */
 export function useDashboardRowMenu({
   orgId,
@@ -70,7 +72,7 @@ export function useDashboardRowMenu({
     onSuccess: async (_, item) => {
       await refresh();
       showToast({
-        message: t("dashboards.row.trashed", { title: titleOf(item) }),
+        message: t("analyses.list.trashed", { title: titleOf(item) }),
         undo: () => {
           restoreDashboard(orgId, item.id)
             .then(refresh)
@@ -86,7 +88,7 @@ export function useDashboardRowMenu({
     const out: MenuEntry[] = [
       {
         key: "open",
-        label: t("dashboards.row.open"),
+        label: t("dashboards.panel.group.open"),
         icon: "arrowRight",
         onSelect: () =>
           void navigate({
@@ -98,19 +100,19 @@ export function useDashboardRowMenu({
       {
         kind: "link",
         key: "newTab",
-        label: t("dashboards.row.openNewTab"),
+        label: t("dashboardTools.links.newTab"),
         href: path,
         newTab: true,
       },
       {
         key: "copyLink",
-        label: t("dashboards.row.copyLink"),
+        label: t("analyses.row.copyLink"),
         icon: "link",
         onSelect: () => {
           const url = new URL(path, window.location.origin);
           void writeClipboard(url.toString()).then((done) =>
             showToast({
-              message: done ? t("dashboards.row.linkCopied") : t("dashboards.row.linkFailed"),
+              message: done ? t("analyses.row.linkCopied") : t("analyses.row.linkFailed"),
             }),
           );
         },
@@ -118,8 +120,9 @@ export function useDashboardRowMenu({
       { kind: "separator", key: "personal-sep" },
       {
         key: "star",
-        label: item.starred === true ? t("dashboards.row.unstar") : t("dashboards.row.star"),
-        icon: item.starred === true ? "starFilled" : "star",
+        kind: "checkbox",
+        label: t("dashboards.column.star"),
+        checked: item.starred === true,
         onSelect: () => onStar(item),
       },
     ];
@@ -154,7 +157,7 @@ export function useDashboardRowMenu({
         },
         {
           key: "move",
-          label: t("dashboards.row.move"),
+          label: t("analyses.row.move"),
           icon: "folder",
           onSelect: () => setDialog({ kind: "move", item }),
         },
@@ -163,7 +166,7 @@ export function useDashboardRowMenu({
     if (canCopy) {
       change.push({
         key: "saveAs",
-        label: t("dashboards.row.saveAs"),
+        label: t("dashboardTools.saveAs.button"),
         icon: "copy",
         disabled: saveAs.isPending,
         onSelect: () => saveAs.mutate(item),
@@ -177,7 +180,7 @@ export function useDashboardRowMenu({
         { kind: "separator", key: "trash-sep" },
         {
           key: "trash",
-          label: t("dashboards.row.trash"),
+          label: t("analyses.row.trash"),
           icon: "trash",
           danger: true,
           onSelect: () => trash.mutate(item),
@@ -265,7 +268,7 @@ function MoveDialog({
           disabled={folder === item.folderId}
           onClick={() => move.mutate()}
         >
-          {t("dashboards.row.moveConfirm")}
+          {t("analyses.move.submit")}
         </Button>
       }
     >

@@ -189,7 +189,9 @@ describe("rows", () => {
     );
     expect(within(menu).getByRole("group", { name: "Move" })).toBeTruthy();
     expect(
-      within(menu).getByRole("menuitem", { name: /Move up/ }).getAttribute("aria-disabled"),
+      within(menu)
+        .getByRole("menuitem", { name: /Move up/ })
+        .getAttribute("aria-disabled"),
     ).toBe("true");
     await user.click(within(menu).getByRole("menuitem", { name: /Move down/ }));
     expect(await screen.findByText("Row “Details” is now at position 2 of 2.")).toBeTruthy();

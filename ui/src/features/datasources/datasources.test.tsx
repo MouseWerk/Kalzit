@@ -256,7 +256,9 @@ describe("data source list", () => {
     await user.click(within(table).getByRole("button", { name: "Actions for “Metrics”" }));
     const more = await screen.findByRole("menu", { name: /Metrics/ });
     expect(
-      Array.from(more.querySelectorAll('[role="menuitem"]'), (item) => (item.textContent ?? "").trim()),
+      Array.from(more.querySelectorAll('[role="menuitem"]'), (item) =>
+        (item.textContent ?? "").trim(),
+      ),
     ).toEqual(labels);
     await user.keyboard("{Escape}");
     fireEvent.contextMenu(within(table).getByRole("link", { name: "Metrics" }));
