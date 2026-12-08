@@ -436,7 +436,8 @@ connections to this address". Only a data source admin can change where a source
 
 **Test connection** in the form checks the settings you entered, saved or not, so you can try a
 change before keeping it; on an edited source, a password you leave empty is taken from the saved
-source. **Test** in the header and in the list checks the saved source. Either way the source is
+source. **Test connection** in the page's header and **Test** in the list's side panel check the
+saved source. Either way the source is
 reachable, the login works and the login is read-only. A test of unsaved settings follows the same
 rules as saving (private networks, Kalzit's own database, folders), and needs the right to change
 data sources. It shows the engine and version and the response time

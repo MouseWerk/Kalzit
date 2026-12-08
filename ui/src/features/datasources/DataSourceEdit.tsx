@@ -377,7 +377,7 @@ function EditDataSource({ orgId }: { orgId: string }) {
               onClick={() => test.mutate()}
             >
               <Icon name="refresh" />
-              {test.isPending ? t("datasources.health.testing") : t("datasources.drawer.test")}
+              {test.isPending ? t("datasources.health.testing") : t("datasources.health.test")}
             </button>
           ) : null}
           {access.query ? (

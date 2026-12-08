@@ -6,6 +6,16 @@ import { optionLabels, pickOption } from "../../test/select";
 import { fakeAdmin } from "../admin/test/fakeAdmin";
 import { FAKE_KINDS, PG_ID, PROM_ID } from "./test/fakeDatasources";
 
+/** The source page's header test; the form's footer offers the same action under the same name. */
+function headerTest(): HTMLElement {
+  return screen.getAllByRole("button", { name: "Test connection" })[0] as HTMLElement;
+}
+
+/** The form's own test: the last button of that name, the only one on the add page. */
+function formTest(): HTMLElement {
+  return screen.getAllByRole("button", { name: "Test connection" }).at(-1) as HTMLElement;
+}
+
 /** Fills a field at once: typing key by key is slow, and these tests check what is sent. */
 async function fill(user: ReturnType<typeof renderApp>["user"], field: HTMLElement, text: string) {
   await user.click(field);
@@ -141,9 +151,9 @@ describe("data source list", () => {
     expect(source("Sales DB")).toBeTruthy();
 
     // Kind groups and search.
-    await user.click(screen.getByRole("button", { name: /^Tables/ }));
+    await user.click(screen.getByRole("radio", { name: /^Tables/ }));
     expect(source("Metrics")).toBeNull();
-    await user.click(screen.getByRole("button", { name: /^All/ }));
+    await user.click(screen.getByRole("radio", { name: /^All/ }));
     await user.type(screen.getByRole("searchbox", { name: "Search name or kind" }), "prom");
     expect(source("Sales DB")).toBeNull();
     expect(within(table).getByRole("link", { name: "Metrics" })).toBeTruthy();
@@ -171,7 +181,7 @@ describe("data source list", () => {
     await user.click(within(panel).getByRole("tab", { name: "Access" }));
     const level = await within(panel).findByRole("combobox", { name: "Access for Analysts" });
     expect(level.textContent).toContain("Can query");
-    expect(within(panel).getByText("Shared with 1 team")).toBeTruthy();
+    expect(within(panel).getByRole("heading", { name: "Teams 1" })).toBeTruthy();
     await user.click(within(panel).getByRole("button", { name: "Manage access…" }));
     expect(await screen.findByRole("dialog", { name: "Access to “Sales DB”" })).toBeTruthy();
   });
@@ -611,7 +621,7 @@ describe("adding a data source", () => {
     );
     expect(within(steps).getByText("(done)")).toBeTruthy();
     // Neo4j has no connection string here: only the fields.
-    expect(screen.queryByRole("button", { name: "Connection string" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Connection string" })).toBeNull();
     expect(screen.getByText("Not tested yet")).toBeTruthy();
   });
 
@@ -620,7 +630,7 @@ describe("adding a data source", () => {
     await fill(user, await screen.findByRole("textbox", { name: "Name" }), "Shop");
     // Without a host there is no string to show yet.
     expect(screen.getByText("Enter a host to see the connection as a string.")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Connection string" }));
+    await user.click(screen.getByRole("radio", { name: "Connection string" }));
     const text = screen.getByRole("textbox", { name: "Connection string" });
     await user.clear(text);
     await user.click(text);
@@ -630,7 +640,7 @@ describe("adding a data source", () => {
     expect((text as HTMLInputElement).value).toBe(
       "postgres://kalzit:••••••••@db.intern:6543/shop?sslmode=require",
     );
-    await user.click(screen.getByRole("button", { name: "Fields" }));
+    await user.click(screen.getByRole("radio", { name: "Fields" }));
     expect(screen.getByRole("textbox", { name: "Host" })).toHaveProperty("value", "db.intern");
     expect(
       screen.getByText(/postgres:\/\/kalzit:•+@db\.intern:6543\/shop\?sslmode=require/),
@@ -655,7 +665,7 @@ describe("adding a data source", () => {
   it("takes back a pasted password when the string no longer has one", async () => {
     const { server, user } = open("/data-sources/new?kind=postgres");
     await fill(user, await screen.findByRole("textbox", { name: "Name" }), "Shop");
-    await user.click(screen.getByRole("button", { name: "Connection string" }));
+    await user.click(screen.getByRole("radio", { name: "Connection string" }));
     const text = screen.getByRole("textbox", { name: "Connection string" });
     await user.clear(text);
     await user.click(text);
@@ -675,7 +685,7 @@ describe("adding a data source", () => {
     await screen.findByRole("textbox", { name: "Name" });
     await openSection(user, "TLS");
     await pickOption(user, screen.getByRole("combobox", { name: "TLS mode" }), "verify-full");
-    await user.click(screen.getByRole("button", { name: "Connection string" }));
+    await user.click(screen.getByRole("radio", { name: "Connection string" }));
     const text = screen.getByRole("textbox", { name: "Connection string" });
     await user.clear(text);
     await user.click(text);
@@ -689,7 +699,7 @@ describe("adding a data source", () => {
   it("does not save while the connection string cannot be read", async () => {
     const { server, user } = open("/data-sources/new?kind=postgres");
     await fill(user, await screen.findByRole("textbox", { name: "Name" }), "Shop");
-    await user.click(screen.getByRole("button", { name: "Connection string" }));
+    await user.click(screen.getByRole("radio", { name: "Connection string" }));
     const text = screen.getByRole("textbox", { name: "Connection string" });
     await user.clear(text);
     await user.click(text);
@@ -709,7 +719,7 @@ describe("adding a data source", () => {
       screen.getByRole("textbox", { name: "Absolute path of the file" }),
       "/data/a.db",
     );
-    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    await user.click(formTest());
     expect(await screen.findByText(/Connected in \d+ ms/)).toBeTruthy();
     expect(server.areas.datasources.tests).toEqual([
       { kind: "sqlite", settings: { path: "/data/a.db" }, secrets: {} },
@@ -740,7 +750,7 @@ describe("adding a data source", () => {
     await fill(user, screen.getByRole("textbox", { name: "Database" }), "shop");
     await fill(user, screen.getByRole("textbox", { name: "User name" }), "leser");
     await fill(user, screen.getByLabelText("Password (optional)"), "Geheim-1");
-    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    await user.click(formTest());
     expect(await screen.findByText("The connection failed")).toBeTruthy();
     expect(server.areas.datasources.tests[0]).toMatchObject({
       kind: "postgres",
@@ -758,7 +768,7 @@ describe("adding a data source", () => {
       screen.getByRole("textbox", { name: "Absolute path of the file" }),
       "/data/a.db",
     );
-    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    await user.click(formTest());
     expect((await screen.findAllByRole("status")).some((el) => el.textContent !== "")).toBe(true);
     expect(location().pathname).toBe("/data-sources/new");
     expect(adds(server)).toEqual([]);
@@ -905,7 +915,7 @@ describe("editing a data source", () => {
     server.areas.datasources.health[PG_ID] = passed;
     server.areas.datasources.testHealth = passed;
     await screen.findByRole("textbox", { name: "Name" });
-    await user.click(screen.getAllByRole("button", { name: "Test connection" })[0] as HTMLElement);
+    await user.click(headerTest());
     const text = await screen.findByText(/REST\+\+ answers without a token, so anyone/);
     expect(screen.getByText("Needs attention")).toBeTruthy();
     // Once on the page, not again inside the test's result.
@@ -1139,7 +1149,9 @@ describe("editing a data source", () => {
 
   it("tests the connection of the saved source and, from the form, unsaved changes", async () => {
     const { server, user } = open(`/data-sources/${PG_ID}`);
-    await user.click(await screen.findByRole("button", { name: "Test" }));
+    await user.click(
+      (await screen.findAllByRole("button", { name: "Test connection" }))[0] as HTMLElement,
+    );
     expect(await screen.findByText("Connected in 12 ms")).toBeTruthy();
     // The health reason with its params, in the UI's language.
     expect(screen.getByText("Connected to PostgreSQL 17.2.")).toBeTruthy();
@@ -1154,7 +1166,7 @@ describe("editing a data source", () => {
     await openSection(user, "Limits");
     await user.type(screen.getByRole("textbox", { name: "Row limit (optional)" }), "1000");
     server.areas.datasources.testHealth = server.areas.datasources.health[PG_ID] as never;
-    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    await user.click(formTest());
     expect(await screen.findByText("The connection failed")).toBeTruthy();
     expect(screen.getByText(/does not allow connections to this address/)).toBeTruthy();
     expect(screen.getByText(/Tested with the settings you entered/)).toBeTruthy();
@@ -1176,7 +1188,7 @@ describe("editing a data source", () => {
     await screen.findByRole("textbox", { name: "Name" });
     await openSection(user, "Limits");
     await user.type(await screen.findByRole("textbox", { name: "Row limit (optional)" }), "1000");
-    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    await user.click(formTest());
     expect(await screen.findByText(/Tested with the settings you entered/)).toBeTruthy();
     expect(server.areas.datasources.tests).toHaveLength(1);
     await user.type(screen.getByRole("textbox", { name: "Row limit (optional)" }), "0");
@@ -1194,7 +1206,7 @@ describe("editing a data source", () => {
       screen.getByRole("textbox", { name: "Absolute path of the file" }),
       "/data/a.db",
     );
-    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    await user.click(formTest());
     expect(await screen.findByText(/Connected in \d+ ms/)).toBeTruthy();
     await user.type(screen.getByRole("textbox", { name: "Absolute path of the file" }), "x");
     await waitFor(() => expect(screen.queryByText(/Connected in \d+ ms/)).toBeNull());
@@ -1203,7 +1215,9 @@ describe("editing a data source", () => {
 
   it("tests the stored settings from the form when nothing was changed", async () => {
     const { server, user } = open(`/data-sources/${PG_ID}`);
-    await user.click(await screen.findByRole("button", { name: "Test connection" }));
+    await user.click(
+      (await screen.findAllByRole("button", { name: "Test connection" })).at(-1) as HTMLElement,
+    );
     expect(await screen.findByText("Connected in 7 ms")).toBeTruthy();
     expect(server.areas.datasources.tests.at(-1)).toEqual({
       kind: "postgres",
@@ -1280,7 +1294,7 @@ describe("the data source page", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Sales DB" })).toBeTruthy();
     expect(screen.getByText("Not tested")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open in Explore" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Test" }));
+    await user.click(headerTest());
     expect(await screen.findByText(/^Tested at /)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "More actions" }));
     const menu = screen.getByRole("menu", { name: "More actions" });
@@ -1307,7 +1321,7 @@ describe("the data source page", () => {
     const name = await screen.findByRole("textbox", { name: "Name" });
     await user.type(name, " 2");
     // Testing checks what is stored, so it waits for the change to be saved.
-    expect(screen.getByRole("button", { name: "Test" })).toHaveProperty("disabled", true);
+    expect(headerTest()).toHaveProperty("disabled", true);
     await user.click(screen.getByRole("link", { name: "Cancel" }));
     const dialog = await screen.findByRole("dialog", { name: "Leave without saving?" });
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));

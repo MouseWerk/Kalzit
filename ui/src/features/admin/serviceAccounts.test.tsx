@@ -62,6 +62,25 @@ describe("service accounts", () => {
     ).toBeTruthy();
   });
 
+  it("calls a token's expiry day outside the next year wrong, once the day is whole", async () => {
+    const { user, server } = await openAdmin("/admin/service-accounts");
+    const table = await accountsTable();
+    await user.click(within(table).getByRole("button", { name: "export-nightly" }));
+    const detail = await screen.findByRole("region", { name: "export-nightly" });
+    await user.click(await within(detail).findByRole("button", { name: "Create token" }));
+    const dialog = screen.getByRole("dialog", { name: "Token for export-nightly" });
+    await user.type(within(dialog).getByRole("textbox", { name: "Token name" }), "old");
+    await user.click(within(dialog).getByRole("radio", { name: "Date…" }));
+    const day = within(dialog).getByRole("textbox", { name: "Expiry date" });
+    await user.type(day, "2001-01-01");
+    expect(day.getAttribute("aria-invalid")).toBe("true");
+    expect(day.getAttribute("aria-describedby")).toBeTruthy();
+    const described = document.getElementById(day.getAttribute("aria-describedby") ?? "");
+    expect(described?.textContent).toContain("Pick a day within the next year.");
+    await user.click(within(dialog).getByRole("button", { name: "Create token" }));
+    expect(sent(server, "POST").some((path) => path.endsWith("/tokens"))).toBe(false);
+  });
+
   it("makes a token, names a wrong IP line, and shows the token once", async () => {
     const { user, server } = await openAdmin("/admin/service-accounts");
     const table = await accountsTable();
@@ -70,7 +89,9 @@ describe("service accounts", () => {
     await user.click(await within(detail).findByRole("button", { name: "Create token" }));
     const dialog = screen.getByRole("dialog", { name: "Token for export-nightly" });
     await user.type(within(dialog).getByRole("textbox", { name: "Token name" }), "backup02");
-    expect(within(dialog).getByRole("radio", { name: "90 days" })).toHaveProperty("checked", true);
+    expect(
+      within(dialog).getByRole("radio", { name: "90 days" }).getAttribute("aria-checked"),
+    ).toBe("true");
     const ips = within(dialog).getByRole("textbox", { name: "Allowed IP addresses (optional)" });
     await user.type(ips, "10.20.8.0/24{Enter}10.20.0.0/33");
     expect(within(dialog).getByRole("alert").textContent).toBe(

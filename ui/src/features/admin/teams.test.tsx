@@ -47,7 +47,9 @@ describe("teams", () => {
   it("deletes a team after confirming", async () => {
     const { user, admin } = await openAdmin("/admin/teams");
     await screen.findByRole("list", { name: "Teams" });
-    await user.click(screen.getByRole("button", { name: "Delete Analysts…" }));
+    // The row's actions sit in its one menu (UIP-16).
+    await user.click(screen.getByRole("button", { name: "More for Analysts" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
     const dialog = screen.getByRole("dialog", { name: "Delete team" });
     expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
     // Who takes over what the team owns is a choice of its own, never a default.
@@ -265,7 +267,7 @@ describe("teams", () => {
     });
     const list = await screen.findByRole("list", { name: "Teams" });
     expect(within(list).getByRole("link", { name: "Analysts" })).toBeTruthy();
-    expect(within(list).queryByRole("button", { name: "Delete Analysts…" })).toBeNull();
+    expect(within(list).queryByRole("button", { name: "More for Analysts" })).toBeNull();
   });
 
   it("never offers the owner role, and stops at 20 roles", async () => {

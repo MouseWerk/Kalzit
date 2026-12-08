@@ -200,7 +200,7 @@ describe("Plugins, installed", () => {
       ),
     );
     await screen.findByRole("table");
-    await user.click(screen.getByRole("button", { name: /^Problems/ }));
+    await user.click(screen.getByRole("radio", { name: /^Problems/ }));
     const table = screen.getByRole("table");
     expect(within(table).queryByRole("link", { name: "Snowflake" })).toBeNull();
     const row = within(table)
@@ -227,7 +227,7 @@ describe("Plugins, installed", () => {
     const row = within(table).getByRole("link", { name: "KPI tile" }).closest("tr") as HTMLElement;
     expect(within(row).getByText("Active, draws in the browser")).toBeTruthy();
     expect(within(row).queryByText("Not loaded")).toBeNull();
-    expect(screen.getByRole("button", { name: /^Problems/ }).textContent?.replace(/\s+/g, "")).toBe(
+    expect(screen.getByRole("radio", { name: /^Problems/ }).textContent?.replace(/\s+/g, "")).toBe(
       "Problems0",
     );
   });
@@ -267,17 +267,17 @@ describe("Plugins, installed", () => {
     expect(within(strip).getByText("of 2 data sources")).toBeTruthy();
     expect(within(strip).getByText("1 not loaded")).toBeTruthy();
 
-    const kinds = screen.getByRole("group", { name: "Filter by kind" });
+    const kinds = screen.getByRole("radiogroup", { name: "Filter by kind" });
     const flat = (name: RegExp) =>
-      within(kinds).getByRole("button", { name }).textContent?.replace(/\s+/g, "");
+      within(kinds).getByRole("radio", { name }).textContent?.replace(/\s+/g, "");
     expect([flat(/^All/), flat(/^Data sources/), flat(/^Panels/)]).toEqual([
       "All3",
       "Datasources2",
       "Panels1",
     ]);
-    await user.click(within(kinds).getByRole("button", { name: /^Panels/ }));
+    await user.click(within(kinds).getByRole("radio", { name: /^Panels/ }));
     expect(names()).toEqual(["Sankey"]);
-    await user.click(within(kinds).getByRole("button", { name: /^Data sources/ }));
+    await user.click(within(kinds).getByRole("radio", { name: /^Data sources/ }));
     expect(names()).toEqual(["Snowflake", "SAP HANA"]);
 
     const search = screen.getByRole("searchbox", { name: "Search the plugins" });
@@ -737,7 +737,7 @@ describe("Plugins, details", () => {
     expect(screen.getByText(/id = "nordlicht\.snowflake"/)).toBeTruthy();
     await user.click(screen.getByRole("tab", { name: "Log" }));
     expect(await screen.findByText("query done")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: /^stderr/ }));
+    await user.click(screen.getByRole("radio", { name: /^stderr/ }));
     expect(screen.queryByText("query done")).toBeNull();
     expect(screen.getByText("warning: slow")).toBeTruthy();
     await user.click(screen.getByRole("tab", { name: /Used in/ }));

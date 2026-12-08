@@ -1072,7 +1072,7 @@ describe("performance budget", () => {
   const traces = [{ refId: "A", datasourceId: "ds", trace: checkoutTrace() }];
 
   // The graph panels load their code with the first use (lazy.tsx), and a drawn graph panel then
-  // loads the time bar's pieces (GraphPanel.tsx). All of it is loaded here, as renderApp.tsx
+  // loads the time bar's pieces (GraphPanelBody.tsx). All of it is loaded here, as renderApp.tsx
   // does for the app's pages and pieces, so the timed dashboard below measures drawing, not
   // loading modules. Each step writes its time, also in CI: a cold import there took over 10 s
   // once (run 47404159018, Windows) where it takes about 0.35 s on a developer's machine.

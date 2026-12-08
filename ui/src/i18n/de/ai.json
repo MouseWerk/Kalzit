@@ -314,6 +314,7 @@
   "ai.chat.orgModelByOrgAdmins": "Den Anbieter dieser Organisation legen ihre Admins fest.",
   "ai.chat.allowed": "Erlaubte Quellen",
   "ai.chat.allowedCount": "{chosen} von {total}",
+  "ai.chat.onlySource": "Wird immer gefragt: die einzige für KI offene Quelle",
   "ai.chat.allowSource": "{name} erlauben",
   "ai.chat.notOpen": "KI darf nicht lesen",
   "ai.chat.noSources": "Du darfst keine Datenquelle lesen. Frag nach den Panels deiner Dashboards.",

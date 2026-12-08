@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useRef } from "react";
+import type { ReactNode } from "react";
 import { Breadcrumbs, type Crumb } from "../../components/Breadcrumbs";
 import { EmptyState } from "../../components/EmptyState";
 import { Page } from "../../components/Page";
+import { SegmentedControl } from "../../components/SegmentedControl";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { zoneOption } from "../../lib/timeSettings";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
@@ -260,8 +261,8 @@ export function AlertingLayout({
 }
 
 /**
- * A small set of buttons for one choice, as a radio group: the choice applies at once, arrow
- * keys move between the options, Tab reaches only the chosen one.
+ * One choice of a few values that applies at once: the kit's segmented control in a cell of its
+ * own, so it becomes a full-width list where its row does not fit instead of wrapping (UIP-13).
  */
 export function Segmented({
   label,
@@ -276,48 +277,23 @@ export function Segmented({
   disabled?: boolean;
   onChange: (value: string) => void;
 }) {
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const index = Math.max(
-    0,
-    options.findIndex((option) => option.value === value),
-  );
-  function move(to: number) {
-    const next = (to + options.length) % options.length;
-    refs.current[next]?.focus();
-    const option = options[next];
-    if (option !== undefined) onChange(option.value);
-  }
   return (
-    <div className="alert-seg" role="radiogroup" aria-label={label}>
-      {options.map((option, i) => (
-        // biome-ignore lint/a11y/useSemanticElements: radio buttons as buttons, so a choice applies at once
-        <button
-          key={option.value}
-          ref={(element) => {
-            refs.current[i] = element;
-          }}
-          type="button"
-          role="radio"
-          aria-checked={value === option.value}
-          tabIndex={i === index ? 0 : -1}
-          disabled={disabled}
-          className={
-            option.mono === true ? "alert-seg__item alert-seg__item--mono" : "alert-seg__item"
-          }
-          onClick={() => onChange(option.value)}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-              event.preventDefault();
-              move(i + 1);
-            } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-              event.preventDefault();
-              move(i - 1);
-            }
-          }}
-        >
-          {option.label}
-        </button>
-      ))}
+    <div className="alert-seg-cell">
+      <SegmentedControl
+        label={label}
+        value={value}
+        disabled={disabled}
+        options={options.map((option) => ({
+          value: option.value,
+          label:
+            option.mono === true ? (
+              <span className="alert-seg__mono">{option.label}</span>
+            ) : (
+              option.label
+            ),
+        }))}
+        onChange={onChange}
+      />
     </div>
   );
 }

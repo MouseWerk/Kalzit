@@ -314,6 +314,7 @@
   "ai.chat.orgModelByOrgAdmins": "This organization’s administrators choose its provider.",
   "ai.chat.allowed": "Allowed sources",
   "ai.chat.allowedCount": "{chosen} of {total}",
+  "ai.chat.onlySource": "Always asked: the only source open to AI",
   "ai.chat.allowSource": "Allow {name}",
   "ai.chat.notOpen": "AI may not read",
   "ai.chat.noSources": "You may not read any data source. Ask about the panels of your dashboards.",
