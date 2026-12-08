@@ -30,4 +30,9 @@ Every pull request with a user-facing change adds one fragment here instead of e
 ## Release
 
 The release pull request assembles all fragments into `docs/releases/v<version>.md` with the three
-sections above and deletes the fragments it used.
+sections above and deletes the fragments it used, in the same pull request that bumps the version.
+Settings > About shows the lead and the "Improved" and "Fixed" sections of every release inside
+Kalzit, offline; the checklist for Windows stays out. Links into the guide open the built-in
+handbook there, and any other link shows as its text, so write lines that read well without
+their links. The UI build fails when `v<version>.md` for the version in `server/Cargo.toml` is
+missing or has neither "Improved" nor "Fixed".

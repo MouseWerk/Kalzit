@@ -72,7 +72,12 @@ flowchart TD
    pull request that reverts the merge that broke it; that revert goes through review and the
    gate like any other pull request, and the change comes back with its fix.
 9. **Release.** The release pull request assembles the fragments into
-   `docs/releases/v<version>.md` and bumps the version. The tag follows one full local CI run
+   `docs/releases/v<version>.md` and bumps the version in the same pull request. Settings >
+   About shows these notes inside Kalzit, offline, from the bundle: "Improved" and "Fixed" with
+   the lead above them, never the checklist for Windows; links into the guide open the built-in
+   handbook, other links become plain text. The UI build and its tests fail when the notes of
+   the version in `server/Cargo.toml` are missing, so a release cannot ship without them
+   (`ui/src/features/settings/releaseNotes`). The tag follows one full local CI run
    on the release commit (`tools/local-ci/run.sh --ref origin/main --full`). Releases
    are published on GitHub only.
 10. **Security.** After each milestone release, two independent security reviews take place.
