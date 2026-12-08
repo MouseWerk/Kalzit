@@ -1,0 +1,86 @@
+/* Mitglieder on phones: loads with the members list, not with the first page. */
+@layer components {
+  /*
+   * Phones (the list narrower than 40rem): each person becomes a stacked block instead of a table
+   * that runs off the screen (UIP-4). Name and address with the "…" menu in the head, the role
+   * select at full width, then team, sign-in and last active as labelled lines, as the data
+   * source list does. The table roles stay spelled out (STACK_ROLES), so screen readers still
+   * hear rows and columns.
+   */
+  @container admin-members (max-width: 40rem) {
+    .admin-members,
+    .admin-members tbody {
+      display: block;
+    }
+
+    .admin-members thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .admin-members tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: var(--space-2);
+      padding: var(--space-3);
+      border-block-end: var(--border-width) solid var(--border);
+    }
+
+    .admin-members tbody tr:last-child {
+      border-block-end: 0;
+    }
+
+    .admin-members td {
+      grid-column: 1 / -1;
+      min-width: 0;
+      padding: 0;
+      border-block-end: 0;
+      white-space: normal;
+    }
+
+    .admin-members td:first-child {
+      grid-column: 1;
+    }
+
+    /* The "…" menu stays in the row's head, beside the name. */
+    .admin-members td.admin-table__actions {
+      grid-row: 1;
+      grid-column: 2;
+      width: auto;
+    }
+
+    .admin-members .admin-person {
+      width: auto;
+    }
+
+    .admin-members__role,
+    .admin-members__role .select {
+      width: 100%;
+      min-width: 0;
+    }
+
+    .admin-members td[data-label] {
+      padding-inline-start: var(--space-stack-label);
+      text-indent: calc(-1 * var(--space-stack-label));
+    }
+
+    .admin-members td[data-label] > * {
+      text-indent: 0;
+    }
+
+    /* The label is the column header's text, which the cell already has: not read twice. */
+    .admin-members td[data-label]::before {
+      content: attr(data-label) / "";
+      display: inline-block;
+      min-width: var(--size-label);
+      margin-inline-end: var(--space-2);
+      color: var(--text-muted);
+      font-size: var(--font-size-xs);
+      text-indent: 0;
+    }
+  }
+}

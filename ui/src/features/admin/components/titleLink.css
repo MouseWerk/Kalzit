@@ -1,0 +1,16 @@
+/* Row titles that open a record: loads with Rollen, Teams and Benutzer, not with the first page. */
+@layer components {
+  /*
+   * A record's name that opens it (Rollen, Teams, Benutzer): text colour and weight, underlined
+   * only on hover and keyboard focus, as on every other list (UIP-17).
+   */
+  .admin-title-link {
+    color: var(--text);
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+  }
+
+  .admin-title-link:is(:hover, :focus-visible) {
+    text-decoration: underline;
+  }
+}

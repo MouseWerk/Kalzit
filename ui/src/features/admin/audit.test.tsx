@@ -19,14 +19,21 @@ describe("audit log", () => {
     const row = (index: number) => within(rows[index] as HTMLElement);
     expect(row(0).getByText("Team created")).toBeTruthy();
     expect(row(0).getByText("Ada Lovelace from 192.0.2.10")).toBeTruthy();
-    expect(row(0).getByText("team t1")).toBeTruthy();
-    expect(row(0).getByText("teamId: t1")).toBeTruthy();
+    // The resource by its kind and current name; its ids only under "Details" (UIP-6).
+    expect(row(0).getByText("Team “Analysts”")).toBeTruthy();
+    const raw = (rows[0] as HTMLElement).querySelector("details");
+    expect(raw?.querySelector("summary")?.textContent).toBe("Details");
+    expect(raw?.textContent).toContain("team t1");
+    expect(raw?.textContent).toContain("teamId: t1");
+    expect(row(0).queryByText(/teamId/, { ignore: "details *" })).toBeNull();
     expect(row(1).getByText("Setting changed")).toBeTruthy();
-    expect(row(1).getByText("key: dashboards.default_time_range · version: 2")).toBeTruthy();
+    expect(row(1).getByText("Key: dashboards.default_time_range · Version: 2")).toBeTruthy();
     expect(row(1).getByText("Kalzit")).toBeTruthy();
     // An action this UI has no text for is shown as it is, never hidden.
     expect(row(2).getByText("plugin.future_action")).toBeTruthy();
-    expect(row(2).getByText("fields: name, role")).toBeTruthy();
+    // Changed fields are named in words, and an entry without ids has no "Details".
+    expect(row(2).getByText("Fields: Name, Role")).toBeTruthy();
+    expect((rows[2] as HTMLElement).querySelector("details")).toBeNull();
   });
 
   it("filters by area, action and person", async () => {
@@ -93,6 +100,36 @@ describe("audit log", () => {
     expect(within(filters).getByLabelText("To").getAttribute("aria-invalid")).toBe("true");
     // Nothing is sent while the range is backwards (the server would refuse it).
     expect(auditCalls(server, "/api/orgs/o1/audit")).toHaveLength(before);
+  });
+
+  it("takes a day typed or picked in the app's own date field, not the browser's", async () => {
+    const { user, server } = await openAdmin("/admin/audit");
+    await screen.findByRole("list", { name: "Events" });
+    const filters = screen.getByRole("search", { name: "Filter the audit log" });
+    const from = within(filters).getByLabelText("From");
+    expect(from.getAttribute("type")).not.toBe("date");
+    // A day still being typed sends nothing and is not called wrong yet (L1).
+    const before = auditCalls(server, "/api/orgs/o1/audit").length;
+    await user.type(from, "2026-0");
+    expect(within(filters).queryByText(/Enter a date as YYYY-MM-DD/)).toBeNull();
+    expect(auditCalls(server, "/api/orgs/o1/audit")).toHaveLength(before);
+    // A whole text that is no day says how to write it, and still sends nothing.
+    await user.type(from, "2-30");
+    expect(await within(filters).findByText(/Enter a date as YYYY-MM-DD/)).toBeTruthy();
+    expect(from.getAttribute("aria-invalid")).toBe("true");
+    expect(auditCalls(server, "/api/orgs/o1/audit")).toHaveLength(before);
+    // The calendar fills the field with the picked day.
+    await user.clear(from);
+    await user.click(
+      within(filters).getByRole("button", { name: "Pick the start date on a calendar" }),
+    );
+    const grid = within(filters).getByRole("table", { name: /^Pick the start date on a calendar/ });
+    await user.click(within(grid).getByRole("button", { name: / 15,/ }));
+    expect((from as HTMLInputElement).value).toMatch(/^\d{4}-\d{2}-15$/);
+    expect(within(filters).queryByRole("table")).toBeNull();
+    await waitFor(() =>
+      expect(auditCalls(server, "/api/orgs/o1/audit").at(-1)).toMatch(/\?from=\d+$/),
+    );
   });
 
   it("pages through older and newer events", async () => {

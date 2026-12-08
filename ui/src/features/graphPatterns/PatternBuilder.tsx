@@ -7,6 +7,7 @@ import type {
   PatternParameter,
 } from "../../api/generated/shapes";
 import { Checkbox } from "../../components/Checkbox";
+import { SegmentedControl } from "../../components/SegmentedControl";
 import { Select } from "../../components/Select";
 import { useI18n } from "../../i18n/i18n";
 import { writeClipboard } from "../../lib/clipboard";
@@ -350,19 +351,16 @@ export function PatternBuilder({
         <Button size="small" onClick={() => addFirstNode()}>
           {t("graphPatterns.bar.addNode")}
         </Button>
-        {/* biome-ignore lint/a11y/useSemanticElements: two toggle buttons, not a field set */}
-        <div className="pattern-segmented" role="group" aria-label={t("graphPatterns.bar.view")}>
-          {(["drawing", "list"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              className="pattern-segmented__item"
-              aria-pressed={view === v}
-              onClick={() => setView(v)}
-            >
-              {t(v === "drawing" ? "graphPatterns.bar.drawing" : "graphPatterns.bar.list")}
-            </button>
-          ))}
+        <div className="pattern-segmented">
+          <SegmentedControl
+            label={t("graphPatterns.bar.view")}
+            value={view}
+            options={[
+              { value: "drawing", label: t("graphPatterns.bar.drawing") },
+              { value: "list", label: t("graphPatterns.bar.list") },
+            ]}
+            onChange={setView}
+          />
         </div>
         <Button
           variant="ghost"

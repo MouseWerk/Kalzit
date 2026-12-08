@@ -720,8 +720,10 @@ describe("preferences", () => {
     expect(document.documentElement.dataset.light).toBe("paper");
     await waitFor(() => expect(server.state.preferences.themeLight).toBe("paper"));
     expect(await screen.findByText("Light variant saved.")).toBeTruthy();
-    // System, so the line beside each row says when it applies.
-    expect(within(light).getByText("applies when your device is light")).toBeTruthy();
+    // Each side says when it applies.
+    expect(
+      within(light).getByText("Applies with “Light” and with “System” on light devices."),
+    ).toBeTruthy();
     const dark = within(section).getByRole("group", { name: /^Dark variant/ });
     await user.click(within(dark).getByRole("radio", { name: /^Night/ }));
     await waitFor(() => expect(server.state.preferences.themeDark).toBe("night"));
