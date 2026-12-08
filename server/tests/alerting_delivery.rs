@@ -1414,7 +1414,6 @@ fn mock_answer(state: &Arc<Mutex<MockJiraState>>, method: &Method, path: &str, b
     }
 }
 
-#[expect(clippy::disallowed_methods, reason = "a Jira stand-in, not an API route")]
 async fn mock_jira() -> MockJira {
     let state = Arc::new(Mutex::new(MockJiraState::default()));
     let shared = state.clone();
