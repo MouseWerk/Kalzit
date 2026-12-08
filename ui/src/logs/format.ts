@@ -18,7 +18,6 @@ function format(locale: DateLocale, zone: string | null, kind: TimeFormat): Intl
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
-      hourCycle: "h23",
     };
     const day: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit" };
     found = dateTimeFormat(locale, {
@@ -79,7 +78,6 @@ export function fullTime(ms: number, locale: DateLocale, zone: string | null): s
       minute: "2-digit",
       second: "2-digit",
       fractionalSecondDigits: 3,
-      hourCycle: "h23",
       timeZoneName: "short",
       ...zoneOption(zone),
     });

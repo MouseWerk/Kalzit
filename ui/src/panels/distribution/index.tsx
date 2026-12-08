@@ -158,7 +158,7 @@ function DistributionPanel({
       ? dateTimeFormat(dateLocale, timeZone).format(value)
       : number.format(value);
   const show = (value: unknown) =>
-    typeof value === "number" ? format(value) : valueSummary(t, value, language);
+    typeof value === "number" ? format(value) : valueSummary(t, value, dateLocale);
   // A filter path names the keys without array steps; a key with a dot or an operator-like key
   // ($...) cannot be named in one.
   const keys = steps.filter((step): step is string => step !== null);
@@ -167,7 +167,7 @@ function DistributionPanel({
   const share = (n: number) => (result.values === 0 ? 0 : n / result.values);
   // A long text counted by its beginning shows that it goes on.
   const label = (entry: TopValue) =>
-    `${valueSummary(t, entry.value, language)}${entry.truncated === true ? "…" : ""}`;
+    `${valueSummary(t, entry.value, dateLocale)}${entry.truncated === true ? "…" : ""}`;
 
   return (
     <div className="doc-panel">
@@ -287,7 +287,7 @@ function DistributionPanel({
                   variant="ghost"
                   size="small"
                   aria-label={t("documents.distribution.filterValue", {
-                    value: valueSummary(t, entry.value, language),
+                    value: valueSummary(t, entry.value, dateLocale),
                   })}
                   onClick={() =>
                     onFilter({ index: position, path: filterPathOf, value: entry.value })

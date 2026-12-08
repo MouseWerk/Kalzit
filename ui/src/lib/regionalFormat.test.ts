@@ -58,8 +58,13 @@ describe("dateTimeFormat", () => {
     ).toBe("Sa");
   });
 
-  it("formats a plain language as that language", () => {
-    expect(formatDateTime("de", MS, BERLIN)).toBe(new Date(MS).toLocaleString("de", BERLIN));
+  it("formats a plain language in the regional format in effect", () => {
+    setRegionalFormat("de");
+    expect(formatDateTime("en", MS, { dateStyle: "short", ...BERLIN })).toBe("05.12.26");
+    setRegionalFormat("iso");
+    expect(formatDateTime("de", MS, { dateStyle: "short", ...BERLIN })).toBe("2026-12-05");
+    setRegionalFormat(null);
+    // Like the browser, which is the UI language in the tests.
     expect(formatDateTime("en", MS, BERLIN)).toBe(new Date(MS).toLocaleString("en", BERLIN));
   });
 

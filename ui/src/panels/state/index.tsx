@@ -89,10 +89,10 @@ function StateTimelinePanel({
   title,
   fieldConfig = EMPTY_FIELD_CONFIG,
 }: PanelProps<StateOptions>) {
-  const { dateLocale, language, timeZone } = useI18n();
+  const { dateLocale, timeZone } = useI18n();
   const gridRef = useRef<HTMLDivElement>(null);
   const { width } = useElementSize(gridRef);
-  const data = stateData(frames, fieldConfig, language, options.colorStateWords);
+  const data = stateData(frames, fieldConfig, dateLocale, options.colorStateWords);
   if (data === null || data.times.length === 0) {
     return <EmptyPanel reason={emptyReason(frames, "noTimeSeries")} />;
   }
@@ -167,8 +167,8 @@ function StatusHistoryPanel({
   title,
   fieldConfig = EMPTY_FIELD_CONFIG,
 }: PanelProps<StateOptions>) {
-  const { dateLocale, language, timeZone } = useI18n();
-  const data = stateData(frames, fieldConfig, language, options.colorStateWords, false);
+  const { dateLocale, timeZone } = useI18n();
+  const data = stateData(frames, fieldConfig, dateLocale, options.colorStateWords, false);
   if (data === null || data.times.length === 0) {
     return <EmptyPanel reason={emptyReason(frames, "noTimeSeries")} />;
   }

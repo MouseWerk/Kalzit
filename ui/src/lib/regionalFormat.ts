@@ -16,7 +16,8 @@ export type RegionalFormat = (typeof REGIONAL_FORMATS)[number];
 
 /**
  * A UI language with a regional format, as `useI18n()` hands it out (`en|de-DE`, `de|iso`). A
- * plain language (`de`) formats as that language did before regional formats existed.
+ * plain language (`de`) gets the regional format in effect now (`currentDateLocale`); only
+ * components that read `dateLocale` from `useI18n()` are drawn anew when the format changes.
  */
 export type DateLocale = string;
 
@@ -304,14 +305,14 @@ class IsoFormat extends Intl.DateTimeFormat {
 }
 
 /**
- * The formatter for dates and times on screen: `locale` is `dateLocale` from `useI18n()`, the
- * options those of `Intl.DateTimeFormat`.
+ * The formatter for dates and times on screen: `locale` is `dateLocale` from `useI18n()` (a plain
+ * language gets the format in effect now), the options those of `Intl.DateTimeFormat`.
  */
 export function dateTimeFormat(
   locale: DateLocale,
   options: Intl.DateTimeFormatOptions = {},
 ): Intl.DateTimeFormat {
-  const { names, layout } = split(locale);
+  const { names, layout } = split(currentDateLocale(locale));
   if (layout === "iso") {
     return new IsoFormat(names, options);
   }

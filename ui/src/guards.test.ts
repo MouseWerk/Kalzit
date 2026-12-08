@@ -130,24 +130,32 @@ describe("network access", () => {
 /**
  * Ways of writing a date that take a locale directly. Only `lib/regionalFormat.ts` may: everything
  * else formats dates through it, with `dateLocale` from `useI18n()`, so they follow the regional
- * format (account preferences) instead of the UI language. A literal locale ("en-CA" for day keys,
- * "en-US" for wall-clock parts) is not shown and stays allowed, as does `Intl.DateTimeFormat()`
- * for the browser's own time zone.
+ * format (account preferences) instead of the UI language. Only the literal locales of machine
+ * keys and zone arithmetic stay allowed ("en-CA" for ISO day keys, "en" and "en-US" for the parts
+ * of a zoned time), as does `Intl.DateTimeFormat()` for the browser's own time zone; any other
+ * literal ("de-DE") is a display locale.
  */
+const MACHINE_LOCALES = new Set(["en-CA", "en-US", "en"]);
+
 function dateFormattingByLanguage(text: string): string[] {
   const found: string[] = [];
   const lines = text.split("\n");
   const lineOf = (index: number) => text.slice(0, index).split("\n").length;
-  for (const match of text.matchAll(/\bIntl\.DateTimeFormat\(\s*([^)\s,]?)/g)) {
+  for (const match of text.matchAll(/\bIntl\.DateTimeFormat\(\s*(["']([^"']*)["']|[^)\s,]?)/g)) {
     const first = match[1] ?? "";
-    if (first !== "" && first !== '"' && first !== "'" && first !== ")") {
+    const literal = match[2];
+    const display =
+      literal === undefined ? first !== "" && first !== ")" : !MACHINE_LOCALES.has(literal);
+    if (display) {
       found.push(`${lineOf(match.index)}: ${lines[lineOf(match.index) - 1]?.trim()}`);
     }
   }
   lines.forEach((line, i) => {
     if (
       /\.toLocale(Date|Time)String\(/.test(line) ||
-      /\bDate\b[^;]*\.toLocaleString\(/.test(line)
+      /\bDate\b[^;]*\.toLocaleString\(/.test(line) ||
+      // A date by its name: `startedAt.toLocaleString(locale)`, `when.toLocaleString()`.
+      /\b(date|when|time|day|[a-z]\w*(?:At|Date|Time))\)?\.toLocaleString\(/.test(line)
     ) {
       found.push(`${i + 1}: ${line.trim()}`);
     }
@@ -172,6 +180,9 @@ describe("dates and times", () => {
     ).toHaveLength(1);
     expect(dateFormattingByLanguage("new Date(ms).toLocaleString(language)")).toHaveLength(1);
     expect(dateFormattingByLanguage("when.toLocaleDateString()")).toHaveLength(1);
+    expect(dateFormattingByLanguage('new Intl.DateTimeFormat("de-DE", {})')).toHaveLength(1);
+    expect(dateFormattingByLanguage("row.startedAt.toLocaleString(locale)")).toHaveLength(1);
+    expect(dateFormattingByLanguage("(lastSeenDate).toLocaleString()")).toHaveLength(1);
     expect(
       dateFormattingByLanguage(
         'new Intl.DateTimeFormat("en-CA", {}); Intl.DateTimeFormat().resolvedOptions(); n.toLocaleString(language)',

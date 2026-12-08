@@ -40,7 +40,6 @@ export function LogsVolume({
   const clock = dateTimeFormat(dateLocale, {
     hour: "2-digit",
     minute: "2-digit",
-    hourCycle: "h23",
     ...(span > 2 * 86_400_000 ? { day: "2-digit", month: "2-digit" } : {}),
     ...(timeZone === null ? {} : { timeZone }),
   });

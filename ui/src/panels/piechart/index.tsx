@@ -2,6 +2,7 @@ import { useId, useRef } from "react";
 import { isRecord } from "../../api/client";
 import type { Frame } from "../../api/generated/shapes";
 import { useI18n } from "../../i18n/i18n";
+import type { DateLocale } from "../../lib/regionalFormat";
 import {
   displayText,
   displayValue,
@@ -95,7 +96,8 @@ export function pieSlices(
   frames: readonly Frame[],
   config: FieldConfig,
   reducer: Reducer,
-  language: string,
+  /** `dateLocale` from `useI18n()`: numbers in its language, times in its regional format. */
+  dateLocale: DateLocale,
 ): Slice[] {
   const byRow = frames.find(
     (f) => f.fields.some((field) => field.type === "string") && valueFields(f).length > 0,
@@ -109,9 +111,9 @@ export function pieSlices(
       for (let row = 0; row < rowCount(byRow); row++) {
         const value = toNumber(field.values[row]);
         if (value === null || value <= 0) continue;
-        const display = displayValue(field.values[row], field.type, options, language);
+        const display = displayValue(field.values[row], field.type, options, dateLocale);
         slices.push({
-          name: formatValue(label.type, label.values[row], language),
+          name: formatValue(label.type, label.values[row], dateLocale),
           value,
           options,
           tone: display.tone,
@@ -119,7 +121,7 @@ export function pieSlices(
       }
     }
   } else {
-    for (const item of reduceFrames(frames, config, reducer, language)) {
+    for (const item of reduceFrames(frames, config, reducer, dateLocale)) {
       const value = item.display.numeric;
       if (value === null || value <= 0) continue;
       slices.push({
@@ -271,7 +273,7 @@ function PiePanel({
   const { width, height } = useElementSize(boxRef);
   const probeRef = useRef<HTMLSpanElement>(null);
   const labelFont = useProbeFont(probeRef);
-  const slices = pieSlices(frames, fieldConfig, options.reducer, language);
+  const slices = pieSlices(frames, fieldConfig, options.reducer, dateLocale);
   if (slices.length === 0) {
     return <EmptyPanel reason={emptyReason(frames, "noValues")} />;
   }

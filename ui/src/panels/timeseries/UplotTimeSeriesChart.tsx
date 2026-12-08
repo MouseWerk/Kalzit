@@ -182,7 +182,7 @@ export function UplotTimeSeriesChart({
   axisFormat,
   note,
 }: TimeSeriesChartProps) {
-  const { dateLocale, language, timeZone } = useI18n();
+  const { dateLocale, timeZone } = useI18n();
   const { axes, axisOf } = chartAxes({ series, styles, axes: givenAxes, axisOf: givenAxisOf });
   const boxRef = useRef<HTMLDivElement>(null);
   const targetRef = useRef<HTMLDivElement>(null);
@@ -202,7 +202,8 @@ export function UplotTimeSeriesChart({
     live.current = { timeRange, axes, axisFormat };
   });
   // A new chart only when what it is built from changes: the series' names and styles (colors,
-  // draw style, fills, stacking), language, time zone and theme. Data alone goes through setData.
+  // draw style, fills, stacking), language and regional format, time zone and theme. Data alone
+  // goes through setData.
   const structure = `${series.map((s) => s.name).join("\u0000")}\n${styleKey(styles)}\n${axesKey(axes, axisOf)}`;
   const scales = `${timeRange.from},${timeRange.to},${JSON.stringify(axes.map((a) => a.spec))}`;
   const builtFor = useRef<{
@@ -369,7 +370,7 @@ export function UplotTimeSeriesChart({
       chartRef.current = null;
       builtFor.current = null;
     };
-  }, [structure, language, timeZone, themeVersion]);
+  }, [structure, dateLocale, timeZone, themeVersion]);
 
   // New data, range, value bounds or axis labels for the chart that stands: setData redraws it
   // in place (the scales read the range and bounds through `live`).

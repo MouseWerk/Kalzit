@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { isRecord } from "../../api/client";
 import type { Field, Frame } from "../../api/generated/shapes";
 import { useI18n } from "../../i18n/i18n";
+import type { DateLocale } from "../../lib/regionalFormat";
 import { fitAxisLabels, MAX_AXIS_SHARE } from "../axis";
 import { categoryLabels, clampLabel, LABEL_LINE, TURNED_OFFSET } from "../categoryAxis";
 import {
@@ -111,7 +112,8 @@ interface BarData {
  */
 export function barData(
   frames: readonly Frame[],
-  language: string,
+  /** `dateLocale` from `useI18n()`: times as category names in the regional format. */
+  dateLocale: DateLocale,
   config: FieldConfig = EMPTY_FIELD_CONFIG,
   timeZone: string | null = null,
 ): BarData | null {
@@ -126,7 +128,7 @@ export function barData(
   const categories = Array.from({ length: count }, (_, row) =>
     label === undefined
       ? String(row + 1)
-      : formatValue(label.type, label.values[row], language, timeZone),
+      : formatValue(label.type, label.values[row], dateLocale, timeZone),
   );
   const series = valueFields(frame).map((field) => {
     const options = fieldOptionsFor(field, config);
@@ -146,13 +148,13 @@ function BarPanel({
   title,
   fieldConfig = EMPTY_FIELD_CONFIG,
 }: PanelProps<BarOptions>) {
-  const { dateLocale, t, language, timeZone } = useI18n();
+  const { dateLocale, t, timeZone } = useI18n();
   const boxRef = useRef<HTMLDivElement>(null);
   const { width, height } = useElementSize(boxRef);
   const probeRef = useRef<HTMLSpanElement>(null);
   const labelFont = useProbeFont(probeRef);
   const config = legacyUnit(fieldConfig, options.unit);
-  const data = barData(frames, language, config, timeZone);
+  const data = barData(frames, dateLocale, config, timeZone);
   // Bars chosen to give to other panels (the interplay): each bar is a row of the frame.
   const [chosen, setChosen] = useState<ReadonlySet<number>>(NO_BARS);
   const interplay = useInterplay(() => setChosen(NO_BARS));
