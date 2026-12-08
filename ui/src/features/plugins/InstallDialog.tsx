@@ -520,7 +520,7 @@ export function InstallDialog({
         {choose}
       </div>
     );
-    footer = <Button onClick={onClose}>{t("admin.common.cancel")}</Button>;
+    // Nothing chosen yet, nothing to discard: the X in the title line is the one way out.
   } else if (stage.kind === "checking") {
     body = (
       <div className="plugin-dialog">

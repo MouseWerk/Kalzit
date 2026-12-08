@@ -73,15 +73,11 @@ export function OpenDialog({
     <Dialog
       title={t("analyses.open.title")}
       onClose={onClose}
+      // A picker discards nothing: the X in the title line closes it, no Cancel at the bottom.
       actions={
-        <>
-          <Link to="/explore/saved" search={{}} className="button button--ghost" onClick={onClose}>
-            {t("analyses.open.all")}
-          </Link>
-          <button type="button" className="button button--secondary" onClick={onClose}>
-            {t("analyses.dialog.cancel")}
-          </button>
-        </>
+        <Link to="/explore/saved" search={{}} className="button button--ghost" onClick={onClose}>
+          {t("analyses.open.all")}
+        </Link>
       }
     >
       <div className="analysis-open">

@@ -517,20 +517,10 @@ export function LinksDialog({
   const { t, language, timeZone } = useI18n();
   const access = useAdminAccess();
   const notice = useNotice();
-  const doneRef = useRef<HTMLButtonElement>(null);
   const first = items[0]?.invitation;
+  // Information only: the X in the title line is its one way out, no button at the bottom.
   return (
-    <Dialog
-      open
-      title={t("admin.invitations.createdTitle")}
-      onClose={onClose}
-      initialFocus={doneRef}
-      footer={
-        <Button variant="primary" ref={doneRef} onClick={onClose}>
-          {t("admin.invitations.done")}
-        </Button>
-      }
-    >
+    <Dialog open title={t("admin.invitations.createdTitle")} onClose={onClose}>
       <DialogText>
         {t("admin.invitations.createdText", {
           date: first === undefined ? "" : formatDateTime(first.expiresAt, language, timeZone),

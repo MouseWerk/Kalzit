@@ -75,7 +75,7 @@
   "features/analyses/Conflict.tsx": 8,
   "features/analyses/ExploreSaved.tsx": 1,
   "features/analyses/LinkedQueries.tsx": 3,
-  "features/analyses/OpenDialog.tsx": 4,
+  "features/analyses/OpenDialog.tsx": 3,
   "features/analyses/PanelSources.tsx": 1,
   "features/analyses/SaveAnalysisDialog.tsx": 9,
   "features/dashboards/accessIntegration.tsx": 1,

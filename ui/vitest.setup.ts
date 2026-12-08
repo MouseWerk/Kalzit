@@ -7,6 +7,7 @@ import { dismissToast } from "./src/lib/toasts";
 import { resetInputModality } from "./src/shell/inputModality";
 import { forgetPrimed } from "./src/shell/primedOrgs";
 import { finishConsoleGuard, startConsoleGuard } from "./src/test/console";
+import { finishDialogCloseGuard, startDialogCloseGuard } from "./src/test/dialogClose";
 import { setTheme } from "./src/theme/theme";
 
 // jsdom has no layout and reports scrollTo as "not implemented"; the router's scroll restoration
@@ -23,6 +24,7 @@ await Promise.all(DEFERRED_AREAS.map(loadArea));
 
 beforeEach(() => {
   startConsoleGuard();
+  startDialogCloseGuard();
   setLanguage("en");
   setTheme("system");
   setTimeZone(null);
@@ -37,6 +39,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  cleanup();
+  // Before cleanup: the dialogs still open at the end of the test are checked too.
+  try {
+    finishDialogCloseGuard();
+  } finally {
+    cleanup();
+  }
   finishConsoleGuard();
 });
