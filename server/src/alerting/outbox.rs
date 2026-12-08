@@ -510,7 +510,7 @@ pub struct Outgoing {
     pub delivery_id: Option<String>,
     pub org_id: String,
     pub contact_point_id: String,
-    /// `mail`, `webhook`, `slack` or `teams`.
+    /// `mail`, `webhook`, `slack`, `teams` or `jira`.
     pub kind: String,
     pub settings: Settings,
     pub message: Payload,
@@ -526,8 +526,10 @@ pub struct Attempt {
     pub result: String,
     /// Mail recipients reached so far, this attempt included.
     pub sent_to: Vec<String>,
-    /// The receiver's `Retry-After` of a `429` (Slack, Teams), in seconds.
+    /// The receiver's `Retry-After` of a `429` (Slack, Teams, Jira), in seconds.
     pub retry_after_secs: Option<u64>,
+    /// Jira: the issue the attempt opened or commented on.
+    pub jira: Option<super::jira::Outcome>,
 }
 
 /// Sends a message: the real channels ([`Channels`]), or a fake in tests.
@@ -545,7 +547,7 @@ impl Transport for Channels {
 }
 
 fn failed(result: &str, sent_to: &[String]) -> Attempt {
-    Attempt { ok: false, result: result.to_string(), sent_to: sent_to.to_vec(), retry_after_secs: None }
+    Attempt { ok: false, result: result.to_string(), sent_to: sent_to.to_vec(), retry_after_secs: None, jira: None }
 }
 
 /// Sends `out` through its channel once, within `limit`; an attempt that takes longer ends as
@@ -598,7 +600,7 @@ async fn send_now(state: &AppState, out: &Outgoing) -> Attempt {
             let secrets: Vec<&str> = secrets.iter().map(|s| s.as_str()).collect();
             let (ok, result) =
                 super::webhook::send(state, url, body, &secrets, out.message.delivery_id(), out.message.event()).await;
-            Attempt { ok, result, sent_to: Vec::new(), retry_after_secs: None }
+            Attempt { ok, result, sent_to: Vec::new(), retry_after_secs: None, jira: None }
         }
         "slack" | "teams" => {
             let url = match contact_points::chat_url(&state.db, &state.secrets, &out.contact_point_id).await {
@@ -617,8 +619,10 @@ async fn send_now(state: &AppState, out: &Outgoing) -> Attempt {
                 result: posted.result,
                 sent_to: Vec::new(),
                 retry_after_secs: posted.retry_after_secs,
+                jira: None,
             }
         }
+        "jira" => super::jira::deliver(state, out).await,
         _ => failed("failed", &[]),
     }
 }
@@ -672,7 +676,7 @@ async fn send_mail(state: &AppState, out: &Outgoing) -> Attempt {
     }
     let all: BTreeSet<&String> = out.settings.recipients.iter().collect();
     let ok = all.iter().all(|r| sent_to.contains(r));
-    Attempt { ok, result: if ok { "ok".into() } else { result }, sent_to, retry_after_secs: None }
+    Attempt { ok, result: if ok { "ok".into() } else { result }, sent_to, retry_after_secs: None, jira: None }
 }
 
 /// Writes one attempt of `message` to the history (one entry per instance; a test send has one
@@ -711,11 +715,12 @@ pub async fn record_attempt(
         // (it may mix sources), so the organization-wide rights decide.
         sqlx::query(
             "INSERT INTO alert_history (id, org_id, rule_id, rule_name, fingerprint, labels, kind, contact_point_id, \
-             event, attempt, result, at, group_id, policy_id, stage, datasource_id) \
+             event, attempt, result, at, group_id, policy_id, stage, datasource_id, issue_key, issue_url, note) \
              VALUES ($1, $2, $3, $4, $5, $6, 'delivery', $7, $8, $9, $10, $11, $12, $13, $14, \
              COALESCE((SELECT datasource_id FROM alert_deliveries WHERE id = $15), \
              (SELECT r.datasource_id FROM alert_rules r WHERE r.id = $3 \
-              AND NOT EXISTS (SELECT 1 FROM alert_deliveries d WHERE d.id = $15 AND d.rule_id = ''))))",
+              AND NOT EXISTS (SELECT 1 FROM alert_deliveries d WHERE d.id = $15 AND d.rule_id = ''))), \
+             $16, $17, $18)",
         )
         .bind(uuid::Uuid::now_v7().to_string())
         .bind(org_id)
@@ -732,8 +737,17 @@ pub async fn record_attempt(
         .bind(group.map(|g| g.policy.id.as_str()))
         .bind(group.map(|g| g.stage.as_str()))
         .bind(message.delivery_id())
+        .bind(outcome.jira.as_ref().map(|j| j.issue_key.as_str()))
+        .bind(outcome.jira.as_ref().map(|j| j.issue_url.as_str()))
+        .bind(outcome.jira.as_ref().and_then(|j| j.note.as_deref()))
         .execute(&mut *conn)
         .await?;
+    }
+    // The issue a Jira delivery opened or found by its label is kept for the group or rule.
+    if let Some(jira) = &outcome.jira
+        && let Some(fingerprint) = &jira.remember
+    {
+        super::jira::remember(conn, contact_point_id, fingerprint, jira, now).await?;
     }
     // A message a limit held back says nothing about the receiver.
     if held_back(&outcome.result) {

@@ -43,6 +43,10 @@ pub fn routes() -> Vec<RouteDef> {
         route(Method::POST, "/orgs/{orgId}/alerting/rules/{ruleId}/pause", write, rules::pause),
         route(Method::POST, "/orgs/{orgId}/alerting/rules/{ruleId}/resume", write, rules::resume),
         // Contact points: everyone with `alerts:read` sees the short form.
+        route(Method::POST, "/orgs/{orgId}/alerting/contact-points/jira/check", contacts, contact_points::jira_check)
+            .long_running(),
+        route(Method::POST, "/orgs/{orgId}/alerting/contact-points/jira/lookup", contacts, contact_points::jira_lookup)
+            .long_running(),
         route(Method::GET, "/orgs/{orgId}/alerting/contact-points", read, contact_points::list),
         route(Method::POST, "/orgs/{orgId}/alerting/contact-points", contacts, contact_points::create),
         route(Method::GET, "/orgs/{orgId}/alerting/contact-points/{contactPointId}", read, contact_points::detail),

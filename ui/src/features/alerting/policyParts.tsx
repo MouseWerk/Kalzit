@@ -35,6 +35,7 @@ const KIND_LETTER: Record<ContactKind, string> = {
   webhook: "W",
   slack: "S",
   teams: "T",
+  jira: "J",
 };
 
 /** A contact point with its kind as a letter; never recipients or URLs. */
