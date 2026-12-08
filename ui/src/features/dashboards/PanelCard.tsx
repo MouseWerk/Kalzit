@@ -137,6 +137,8 @@ export interface PanelViewActions {
    * with this word (board ContextMenus086, D10).
    */
   editBlocked?: string | undefined;
+  /** False in kiosk and TV: a right click there keeps the browser's menu (D9). */
+  menus?: boolean | undefined;
 }
 
 export interface PanelEditActions {
@@ -866,6 +868,7 @@ export function PanelCard({
         ? undefined
         : t("contextMenu.kind.panel", { type: panelName(t, panelType) }),
     entries: menuEntries,
+    enabled: view?.menus !== false,
     // Opening it while editing makes it the selected panel, as opening "…" does.
     onOpen: edit?.selected === true ? undefined : edit?.onSelect,
     // After a right click the focus comes back to the panel's "…".

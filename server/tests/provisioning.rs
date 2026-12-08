@@ -358,6 +358,18 @@ async fn managed_resources_are_read_only_until_unlocked() {
     assert_eq!(r.body["error"]["params"]["path"], "dashboards/lager.yaml", "{}", r.body);
     let r = t.call(&Who::Owner, Method::DELETE, &format!("/dashboards/{dashboard}"), None).await;
     assert_eq!(r.reason(), "provisioning.read_only");
+    // Saving one panel from the view is a change to the managed dashboard as well.
+    let panel = board["model"]["panels"][0].clone();
+    let panel_id = panel["id"].as_str().unwrap().to_string();
+    let r = t
+        .call(
+            &Who::Owner,
+            Method::PUT,
+            &format!("/dashboards/{dashboard}/panels/{panel_id}"),
+            Some(json!({ "panel": panel, "version": board["version"] })),
+        )
+        .await;
+    assert_eq!((r.status, r.reason()), (StatusCode::CONFLICT, "provisioning.read_only"), "{}", r.body);
     let r =
         t.call(&Who::Owner, Method::PATCH, &format!("/datasources/{source}"), Some(json!({ "name": "Anders" }))).await;
     assert_eq!(r.reason(), "provisioning.read_only", "{}", r.body);

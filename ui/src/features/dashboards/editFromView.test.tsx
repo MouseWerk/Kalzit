@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { installFakeServer, TEST_USER } from "../../test/fakeServer";
+import { BUILT_IN_ROLE_PERMISSIONS, installFakeServer, TEST_USER } from "../../test/fakeServer";
 import { renderApp } from "../../test/renderApp";
 import { PG_ID } from "../datasources/test/fakeDatasources";
+import { fakeProvisioned } from "../provisioning/test/fakeProvisioning";
 import { readDraft, writeDraft } from "./draftStore";
 import { emptyModel, type PanelModel } from "./model";
 import { panelViewKeyOf } from "./panelShortcuts";
@@ -39,9 +40,10 @@ function panel(id: string, title: string, extra: Partial<PanelModel> = {}): Pane
   };
 }
 
-function setup(role = "editor") {
+function setup(role = "editor", rolePermissions?: Record<string, string[]>) {
   const server = installFakeServer({
     signedIn: true,
+    ...(rolePermissions === undefined ? {} : { rolePermissions }),
     user: { ...TEST_USER, isServerAdmin: false, orgs: [{ id: "o1", name: "Org", role }] },
   });
   const stored = addDashboard(server.areas.dashboards, "d-main", {
@@ -221,6 +223,91 @@ describe("editing a panel from the normal view", () => {
     expect(server.areas.dashboards.panelSaves.at(-1)?.body).toMatchObject({ version: 2 });
   });
 
+  it("forgets the newer version it went on with once the editor closes", async () => {
+    const { server, stored } = setup();
+    const { user, location } = renderApp("/dashboards/d-main");
+    const editor = await editFromView(user, "Orders");
+    saveByAnna(stored, (panels) =>
+      panels.map((p) => (p.id === "p1" ? { ...p, title: "Orders by Anna" } : p)),
+    );
+    await retitle(user, editor, "Orders today");
+    await user.click(within(editor).getByRole("button", { name: "Save" }));
+    const conflict = await screen.findByRole("dialog", {
+      name: "Anna Weber changed this panel in the meantime",
+    });
+    // Back in the editor on top of Anna's version, then leaving it without saving.
+    await user.click(within(conflict).getByRole("button", { name: "Close" }));
+    await user.click(within(editor).getByRole("button", { name: /Main/ }));
+    const ask = await screen.findByRole("dialog", { name: "Save the change to “Orders today”?" });
+    await user.click(within(ask).getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(location().pathname).toBe("/dashboards/d-main"));
+
+    // A new opening sends the version it opened on, here the one still in the page: the server
+    // then compares, and Anna's panel is never overwritten unseen.
+    const again = await editFromView(user, "Orders");
+    await retitle(user, again, "Orders tomorrow");
+    await user.click(within(again).getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Anna Weber changed this panel in the meantime" }),
+    ).toBeTruthy();
+    expect(server.areas.dashboards.panelSaves.at(-1)?.body).toMatchObject({ version: 1 });
+    expect(latest(stored).model.panels[0]?.title).toBe("Orders by Anna");
+  });
+
+  it("undoes a save on top of a newer version back to that version's panel", async () => {
+    const { stored } = setup();
+    const { user } = renderApp("/dashboards/d-main");
+    const editor = await editFromView(user, "Orders");
+    saveByAnna(stored, (panels) =>
+      panels.map((p) => (p.id === "p1" ? { ...p, title: "Orders by Anna" } : p)),
+    );
+    await retitle(user, editor, "Orders today");
+    await user.click(within(editor).getByRole("button", { name: "Save" }));
+    const conflict = await screen.findByRole("dialog", {
+      name: "Anna Weber changed this panel in the meantime",
+    });
+    await user.click(within(conflict).getByRole("button", { name: "Close" }));
+    await user.click(within(editor).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(latest(stored).version).toBe(3));
+    const toast = await screen.findByText("Panel “Orders today” saved · version 3");
+    await user.click(
+      within(toast.closest(".toast") as HTMLElement).getByRole("button", { name: "Undo" }),
+    );
+    await waitFor(() => expect(latest(stored).version).toBe(4));
+    expect(latest(stored).model.panels[0]?.title).toBe("Orders by Anna");
+  });
+
+  it("adds a panel removed in a newer version back with Add back and save", async () => {
+    const { server, stored } = setup();
+    const { user } = renderApp("/dashboards/d-main");
+    const editor = await editFromView(user, "Orders");
+    saveByAnna(stored, (panels) => panels.filter((p) => p.id !== "p1"));
+    await retitle(user, editor, "Orders today");
+    await user.click(within(editor).getByRole("button", { name: "Save" }));
+    const conflict = await screen.findByRole("dialog", { name: "Anna Weber removed this panel" });
+    await user.click(within(conflict).getByRole("button", { name: "Add back and save" }));
+    await waitFor(() => expect(latest(stored).version).toBe(3));
+    expect(server.areas.dashboards.panelSaves.at(-1)?.body).toMatchObject({ onTop: true });
+    expect(latest(stored).model.panels.map((p) => p.title)).toEqual(["Stock", "Orders today"]);
+  });
+
+  it("keeps only Save beside More on a phone, with Discard in More", async () => {
+    // A phone-width window: the editor's narrow query matches (and the shell's wide one not).
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 48rem)",
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    setup();
+    const { user, location } = renderApp("/dashboards/d-main");
+    const editor = await editFromView(user, "Orders");
+    expect(within(editor).queryByRole("button", { name: "Discard" })).toBeNull();
+    await user.click(within(editor).getByRole("button", { name: "More" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Discard/ }));
+    await waitFor(() => expect(location().pathname).toBe("/dashboards/d-main"));
+  });
+
   it("moves the change into edit mode with Continue in edit mode", async () => {
     const { server } = setup();
     const { user, location } = renderApp("/dashboards/d-main");
@@ -262,6 +349,38 @@ describe("editing a panel from the normal view", () => {
     const edit = within(menu).getByRole("menuitem", { name: /Edit “Orders”/ });
     expect(edit.getAttribute("aria-disabled")).toBe("true");
     expect(edit.textContent).toContain("shared publicly");
+  });
+
+  it("greys Edit with the reason when the dashboard is managed in files", async () => {
+    // Those who read the provisioning records see it; others learn it from the server's refusal.
+    const { server } = setup("editor", {
+      editor: [...(BUILT_IN_ROLE_PERMISSIONS.editor ?? []), "provisioning:read"],
+    });
+    server.areas.provisioning.resources.push(fakeProvisioned());
+    const { user } = renderApp("/dashboards/d-main");
+    const menu = await openMenu(user, "Orders");
+    await waitFor(() =>
+      expect(
+        within(menu)
+          .getByRole("menuitem", { name: /Edit “Orders”/ })
+          .getAttribute("aria-disabled"),
+      ).toBe("true"),
+    );
+    expect(within(menu).getByRole("menuitem", { name: /Edit “Orders”/ }).textContent).toContain(
+      "managed in files",
+    );
+  });
+
+  it("leaves the browser's menu and offers no editing in kiosk mode", async () => {
+    setup();
+    const { user, location } = renderApp("/dashboards/d-main?kiosk=kiosk");
+    const card = await screen.findByRole("article", { name: "Orders" });
+    // Not prevented: the browser shows its own menu.
+    expect(fireEvent.contextMenu(card, { clientX: 20, clientY: 20 })).toBe(true);
+    expect(screen.queryByRole("menu")).toBeNull();
+    card.focus();
+    await user.keyboard("e");
+    expect(location().pathname).toBe("/dashboards/d-main");
   });
 
   it("shows no Edit to viewers", async () => {
