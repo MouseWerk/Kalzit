@@ -147,7 +147,7 @@ export function HistogramPreview() {
         <rect
           // biome-ignore lint/suspicious/noArrayIndexKey: a fixed drawing
           key={i}
-          className="preview__soft"
+          className="preview__mid"
           x={2 + i * 7.6}
           y={38 - h}
           width="7"
