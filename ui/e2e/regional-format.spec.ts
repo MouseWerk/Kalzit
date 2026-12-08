@@ -6,8 +6,10 @@ import { expect, signInOwner, test } from "./support/test";
 /**
  * The regional format (owner decision 2026-12-05): dates and times are written in it, apart from
  * the UI language. The English UI here writes the sessions on the account page in the chosen
- * format; the organization's default applies to everyone without a choice of their own.
+ * format; the organization's default applies to everyone without a choice of their own. Both
+ * tests read the organization's default, so they run one after the other.
  */
+test.describe.configure({ mode: "serial" });
 
 const ISO = /\b20\d\d-\d\d-\d\d \d\d:\d\d\b/;
 const GERMAN = /\b\d\d\.\d\d\.20\d\d, \d\d:\d\d\b/;
