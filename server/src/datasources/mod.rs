@@ -62,6 +62,7 @@ pub mod tempo;
 pub mod tigergraph;
 pub mod traces;
 pub mod warehouse;
+pub mod zabbix;
 
 use std::any::Any;
 use std::collections::{BTreeMap, HashMap};

@@ -83,6 +83,7 @@ describe("the handbook's content", () => {
       gremlin: true,
       couchbase: true,
       jira: true,
+      zabbix: true,
       warehouses: true,
       sharing: true,
       reports: true,

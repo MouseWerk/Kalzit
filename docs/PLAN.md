@@ -144,6 +144,7 @@ liefert die Form, die ihr Datenmodell hat; relationale und Zeitreihen-Quellen si
 | Oracle | frame | `oracle-rs` (reines Rust, kein Oracle Client nötig, daher eingebaut) | M7 |
 | Tempo, Jaeger (Traces) | trace (Spans; Tabelle und Graph als sichtbare Schritte) | HTTP | M7 |
 | CSV/JSON-Datei, HTTP-JSON | frame bzw. documents | eingebaut | M2 |
+| Zabbix (leicht: Item-Verlauf) | frame | JSON-RPC über die HTTP-Client-Factory, Positivliste lesender Methoden (`apiinfo.version`, `item.get`, `history.get`) | 0.8.6, voll in M11 |
 
 - Gemeinsame Basis für SQL-Quellen: ein Editor mit Schema-Browser (Datenbanken, Tabellen, Spalten),
   Makros für Zeitbereich und Intervall (`$__timeFilter`, `$__interval`), Variablen, Nur-Lesen-Prüfung
@@ -787,7 +788,10 @@ Jeder Fix mit Test, der ohne den Fix fehlschlägt; keine übersprungenen Tests; 
       Anwendungsfilter älterer Panels werden als Tag-Filter übernommen oder mit Hinweis
       ausgelassen. Unterstützt werden die aktuellen LTS-Versionen von Zabbix; getestet gegen
       aufgezeichnete Antworten und einen Zabbix-Container in der CI. Die Quelle kommt beim Bau in
-      die Tabelle in Abschnitt 3.
+      die Tabelle in Abschnitt 3. Die kleine Zabbix-Quelle (Art `zabbix`, 0.8.6, siehe "Kleine
+      Zabbix-Quelle") ist der leichte erste Schritt dazu: M11 erweitert dieselbe Art und denselben
+      Client (`datasources::zabbix::rpc`) um weitere lesende Methoden, statt eine zweite Quelle
+      anzulegen.
     - Board vor dem Bau; die Reihenfolge der drei Teile entscheidet der Inhaber zu Beginn von M11.
 
 Jeder Meilenstein endet mit grüner CI auf beiden Plattformen, Doku-Seiten zu jeder neuen Funktion
@@ -1459,6 +1463,14 @@ nach der Freigabe von 0.8.4. Sie liest Items und ihren Verlauf über die Zabbix-
 `history.get`) als `frame`, mit API-Token und einem CA-Zertifikat für interne
 Zertifizierungsstellen; die Zertifikatsprüfung lässt sich nicht abschalten. Die vollständige
 Zabbix-Unterstützung (Probleme, Ereignisse, Hosts, Karten) bleibt in M11 (Abschnitt 12).
+
+Gebaut für 0.8.6 als Art `zabbix`: nur `apiinfo.version`, `item.get` und `history.get`, jede andere
+Methode lehnt der Server ab, bevor eine Anfrage hinausgeht; Items über Key (mit Host) oder Item-ID,
+Verlaufstyp automatisch oder fest, wahlweise nur der neueste Wert; das allgemeine Formular für
+Datenquellen, kein eigener Bildschirm. Sie ist der leichte erste Schritt der vollen Unterstützung
+in M11, die dieselbe Art erweitert (docs/guide/zabbix.md). Für M11 vorgemerkt: der neueste Wert
+kostet heute einen `history.get`-Aufruf pro Item; M11 liest ihn für viele Items gebündelt (etwa
+über `lastvalue` aus `item.get`).
 
 ### Jira-Integration (nach 0.8.4)
 

@@ -109,6 +109,10 @@ fn check(kind: &str, query: &Value) -> Result<(), String> {
             req.variables.insert("team".into(), serde_json::json!(["web", "shop"]));
             super::jira::jql::expand(&q.jql, &req, &range).map(|_| ()).map_err(|e| e.to_string())
         }
+        "zabbix" => {
+            let q: super::zabbix::ZabbixQuery = serde_json::from_value(query.clone()).map_err(|e| e.to_string())?;
+            super::zabbix::prepare(&q, &req).map(|_| ()).map_err(|e| e.to_string())
+        }
         // Files and HTTP JSON take `{}`: there is no language to check.
         "file" | "http_json" => {
             if query == &json!({}) {

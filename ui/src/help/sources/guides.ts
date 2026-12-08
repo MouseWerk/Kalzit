@@ -1983,6 +1983,32 @@ const jiraGuide: SourceGuide = (() => {
     steps: true,
   };
 })();
+/**
+ * Zabbix: no language, a form with the item's key or ID. Its starters read `agent.ping`, the key
+ * Zabbix's agent answers on every host it watches; a key from the schema list reads that item.
+ */
+const zabbixGuide: SourceGuide = {
+  id: "zabbix",
+  family: "zabbix",
+  language: "Zabbix",
+  holds: "help.source.zabbix.holds",
+  pick: null,
+  starters: [
+    {
+      id: "latest",
+      title: "help.starter.zabbix.latest",
+      build: () => ({ key: "agent.ping", latest: true }),
+    },
+    { id: "history", title: "help.starter.zabbix.history", build: () => ({ key: "agent.ping" }) },
+  ],
+  actions: { rows: (o) => ({ key: o.name }) },
+  cheats: () => [],
+  errors: ERROR_RULES.zabbix,
+  notes: { time: "help.source.zabbix.time", variables: "help.source.zabbix.variables" },
+  tip: "help.source.zabbix.tip",
+  docs: "zabbix",
+  steps: true,
+};
 /** Kinds a plugin adds: the plugin defines its query form, so the guide explains only that. */
 export const PLUGIN_GUIDE = noLanguage("plugin", "plugin", "JSON", "plugin", "", []);
 
@@ -2016,6 +2042,7 @@ export const SOURCE_GUIDES = defineRegistry<SourceGuide>("source guides", [
   gremlinGuide,
   sqlppGuide,
   jiraGuide,
+  zabbixGuide,
 ]);
 
 /** The guide of a kind: its own, the plugin guide for a plugin's kind, else none. */

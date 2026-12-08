@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { Select } from "../../components/Select";
+import { Switch } from "../../components/Switch";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/i18n";
 import { datasourcesQuery, kindsQuery } from "../datasources/api";
@@ -196,6 +197,7 @@ export function SwitchVariableForm({
   const offValue = variable.offValue ?? "";
   const opensOn = currentValue(variable) === onValue && onValue !== "";
   const same = onValue === offValue;
+  const opensOnId = useId();
   return (
     <>
       <div className="variable-editor__row">
@@ -217,14 +219,11 @@ export function SwitchVariableForm({
           autoComplete="off"
         />
       </div>
-      <label className="variable-editor__switch">
+      <label className="variable-editor__switch" htmlFor={opensOnId}>
         {t("dashboards.variables.opensOn")}
-        <input
-          type="checkbox"
-          role="switch"
-          className="settings-switch"
+        <Switch
+          id={opensOnId}
           checked={opensOn}
-          aria-checked={opensOn}
           onChange={(event) =>
             onChange({ current: event.currentTarget.checked ? onValue : offValue })
           }

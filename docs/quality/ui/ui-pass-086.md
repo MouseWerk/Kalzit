@@ -39,7 +39,7 @@ visible inconsistency or wrong text; polish = small detail.
 
 | Id | Severity | Screen | Batch | Status |
 | --- | --- | --- | --- | --- |
-| UIP-1 | major | Shell on phones | A | not fixed; target 0.8.6 |
+| UIP-1 | major | Shell on phones | A | fixed in #552 (7e43257be, 460b9362f, 7e7621d92, f78427708) |
 | UIP-2 | major | Datenquellen list, 1280 | E | fixed in #547 |
 | UIP-3 | major | Row menus on phones | K | fixed in #540 (aa19f3713); the 70 px squeeze itself did not reproduce on 176f0a75 |
 | UIP-4 | major | Mitglieder on phones | C (after #518) | fixed in #545 (713c4db8c, a54215839) |
@@ -49,11 +49,11 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-8 | minor | Start figure tiles | K | fixed in #540 (aa19f3713) |
 | UIP-9 | - | Dashboard time range | - | dropped: placement as designed (#533) |
 | UIP-10 | minor | Nutzung chart | E | fixed in #547 |
-| UIP-11 | minor | Switches (light) | K | look and `Switch` fixed in #540 (aa19f3713); settings and plugins fixed in #543 (137b99304); share dialog open in D |
-| UIP-12 | polish | Share dialog | D | not fixed; target 0.8.6 |
-| UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | component fixed in #540 (aa19f3713, f1fac0bd0); settings, plugins, sign-in and graph patterns fixed in #543 (137b99304); C (`admin.css`, `sso.css`) fixed in #545 (713c4db8c); F fixed in #544 (5fc9974d4, 622295a3d); E (`datasources.css`, alerting) fixed in #547; screens open in D |
+| UIP-11 | minor | Switches (light) | K | look and `Switch` fixed in #540 (aa19f3713); settings and plugins fixed in #543 (137b99304); D's callers fixed in #553 (8a5aac138, 8153b330b) |
+| UIP-12 | polish | Share dialog | D | fixed in #553 (8a5aac138) |
+| UIP-13 | minor | Segmented controls | K (component), B, C, D, E, F (their screens) | component fixed in #540 (aa19f3713, f1fac0bd0); settings, plugins, sign-in and graph patterns fixed in #543 (137b99304); C (`admin.css`, `sso.css`) fixed in #545 (713c4db8c); F fixed in #544 (5fc9974d4, 622295a3d); E (`datasources.css`, alerting) fixed in #547; D fixed in #553 (8a5aac138) |
 | UIP-14 | minor | Select carets | K | fixed in #540 (aa19f3713) |
-| UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | component fixed in #540 (aa19f3713); Benutzer fixed in #545 (713c4db8c); F fixed in #544 (622295a3d, 1d323f9ed); lists open in D |
+| UIP-15 | minor | List toolbars | K (component), C, D, F (their lists) | component fixed in #540 (aa19f3713); Benutzer fixed in #545 (713c4db8c); F fixed in #544 (622295a3d, 1d323f9ed); D fixed in #553 (8a5aac138, dbcaebbfa) |
 | UIP-16 | minor | Teams, Benutzer rows | C | fixed in #545 (713c4db8c); Rollen too |
 | UIP-17 | polish | Row title links | C | fixed in #545 (713c4db8c) |
 | UIP-18 | minor | Phone list toolbars | E | fixed in #547 |
@@ -61,21 +61,21 @@ visible inconsistency or wrong text; polish = small detail.
 | UIP-20 | polish | Gespeicherte Auswertungen | F | fixed in #544 (622295a3d) |
 | UIP-21 | polish | Neuer Bericht | E | fixed in #547 |
 | UIP-22 | polish | Datenquelle detail | E | fixed in #547 |
-| UIP-23 | polish | Panel editor | D | not fixed; target 0.8.6 |
-| UIP-24 | minor | Panel editor header | D | not fixed; target 0.8.6 |
-| UIP-25 | polish | Visualization picker | D | not fixed; target 0.8.6 |
+| UIP-23 | polish | Panel editor | D | fixed in #553 (8a5aac138) |
+| UIP-24 | minor | Panel editor header | D | fixed in #553 (8a5aac138, dbcaebbfa) |
+| UIP-25 | polish | Visualization picker | D | fixed in #553 (8a5aac138, 8153b330b): whole descriptions, a row per type in a narrow options pane |
 | UIP-26 | - | Dashboard right rail | - | dropped: rail removed in #533 (534a487f) |
 | UIP-27 | - | Gliederung | - | dropped: outline removed in #533 (534a487f) |
 | UIP-28 | polish | Fragen | E | fixed in #547 |
 | UIP-29 | polish | Darstellung und Marke | B | fixed in #543 (137b99304) |
 | UIP-30 | polish | Profil und Sprache | B | fixed in #543 (137b99304, 0c7fad2c9); the screen lives in `ui/src/preferences/` |
-| UIP-31 | minor | Breadcrumbs on phones | A | not fixed; target 0.8.6 |
-| UIP-32 | polish | Account menu | A | not fixed; target 0.8.6 |
-| UIP-33 | polish | Dashboard "Mehr" menu | D | not fixed; target 0.8.6 |
+| UIP-31 | minor | Breadcrumbs on phones | A | fixed in #552 (7e43257be, 460b9362f, 7e7621d92, f78427708) |
+| UIP-32 | polish | Account menu | A | fixed in #552 (7e43257be, 460b9362f, 7e7621d92, f78427708) |
+| UIP-33 | polish | Dashboard "Mehr" menu | D | fixed in #553 (8a5aac138) |
 | UIP-34 | minor | Help pages | F | fixed in #544 (a1dbaebf5); the help route used the text-panel renderer, not the handbook's |
 | UIP-35 | polish | Step picker | F | fixed in #544 (5fc9974d4) |
 | UIP-36 | minor | Explore (CSP) | F | fixed in #544 (2a3ee53ff); CodeMirror's style element, see the finding |
-| UIP-37 | polish | Dashboards list | D | not fixed; target 0.8.6 |
+| UIP-37 | polish | Dashboards list | D | fixed in #553 (8a5aac138, dbcaebbfa, 963a31834): strip dropped, nav entry kept |
 | UIP-38 | polish | Tabs on phones | K | fixed in #540 (aa19f3713, f1fac0bd0, d9cfa5fbe) |
 | UIP-39 | polish | Rights list ("Warum?") | C | fixed in #545 (713c4db8c) |
 
@@ -99,6 +99,10 @@ visible inconsistency or wrong text; polish = small detail.
   `.shell` rules for `width <= 48rem` in `ui/src/styles/components.css`. This is the one item of
   the pass that is larger than a fix: the orchestrator decides whether it stays in 0.8.6 (the
   board is approved, so it is not a new feature) or moves.
+- Fixed in #552, built as drawn with one deviation from the board: after a link in the drawer,
+  the focus goes to the new page's main area (`#main`), not to its heading. While the new page
+  loads, the old page's heading may still stand there and be replaced, and the focus would be
+  lost with it; `#main` stays, and a screen reader reads the new page's heading first in it.
 
 ### UIP-2 Datenquellen: the table is wider than its card at 1280 (major)
 

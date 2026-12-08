@@ -8573,5 +8573,20 @@
       "result": "issues",
       "jql": "ORDER BY created DESC"
     }
+  },
+  {
+    "kind": "zabbix",
+    "id": "starter.latest",
+    "query": {
+      "key": "agent.ping",
+      "latest": true
+    }
+  },
+  {
+    "kind": "zabbix",
+    "id": "starter.history",
+    "query": {
+      "key": "agent.ping"
+    }
   }
 ]

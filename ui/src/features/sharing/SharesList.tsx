@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { Hint } from "../../components/Hint";
+import { SegmentedControl } from "../../components/SegmentedControl";
 import { Select } from "../../components/Select";
 import { ToolbarMenu } from "../../components/ToolbarMenu";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
@@ -111,21 +112,14 @@ export function SharesList({
             onChange={(event) => setText(event.currentTarget.value)}
           />
         </div>
-        <fieldset className="admin-segmented">
-          <legend className="visually-hidden">{t("sharing.list.kind")}</legend>
-          {KINDS.map((choice) => (
-            <label key={choice.value} className="admin-segmented__option">
-              <input
-                type="radio"
-                className="visually-hidden"
-                name={`${searchId}-kind`}
-                checked={kind === choice.value}
-                onChange={() => setKind(choice.value)}
-              />
-              {t(choice.label)}
-            </label>
-          ))}
-        </fieldset>
+        <div className="share-filters__kind">
+          <SegmentedControl
+            label={t("sharing.list.kind")}
+            value={kind}
+            options={KINDS.map((choice) => ({ value: choice.value, label: t(choice.label) }))}
+            onChange={setKind}
+          />
+        </div>
         <Select
           value={status}
           aria-label={t("sharing.list.status")}

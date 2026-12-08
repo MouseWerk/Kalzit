@@ -109,6 +109,7 @@ mod tests {
         "gremlin",
         "couchbase",
         "jira",
+        "zabbix",
         "mongodb",
         "documents",
         "distribution",

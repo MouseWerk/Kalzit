@@ -1060,3 +1060,26 @@ bugs per day.
 **Time range and variables:** `$__timeFilter(field)` keeps the issues whose date field lies in the
 time range; `$__from` and `$__to` are its ends. `$name` takes the dashboard variable `name` as
 quoted JQL text, a list as several values for `in (…)`.
+
+## Zabbix
+
+A Zabbix source reads the history of items, the values Zabbix collects on its hosts. Instead of a
+query language you fill in a form: the item's **key** (exactly as Zabbix shows it, with an
+optional **host**) or its **item ID**. Each item becomes one series. See [Zabbix](zabbix.md) for
+the connection and the read-only rules.
+
+```json
+{ "key": "agent.ping", "latest": true }
+```
+
+The newest value of `agent.ping` on every host that has it, whatever the time range.
+
+```json
+{ "key": "system.cpu.load[all,avg1]", "host": "web-01" }
+```
+
+The processor load of the host `web-01` over the time range.
+
+**Time range and variables:** the history is read over the time range picked at the top; **Only
+the latest value** ignores it. `$name` in the key, host or item ID takes the dashboard variable
+`name`; a key or item ID that is one variable alone may hold several values.

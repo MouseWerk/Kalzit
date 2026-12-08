@@ -38,6 +38,7 @@ Bezeichnungen sind so geschrieben, wie die deutsche Oberfläche sie zeigt.
 | [Datenquellen](data-sources.md) | Jeder unterstützte Typ, Verbindungseinstellungen und -zeichenfolgen, nur lesender Zugriff (inklusive der REST++-Authentifizierung von TigerGraph), Testen, Zugriff, Papierkorb |
 | [ArangoDB](arangodb.md), [Gremlin](gremlin.md), [Couchbase](couchbase.md) | Verbinden, der Benutzer nur mit Leserechten und die Prüfungen, Abfragen mit Variablen, Ergebnisse als Graphen oder Dokumente, Schema und Explore |
 | [Jira](jira.md) | Jira Cloud und Data Center: Anmeldung mit API-Token oder persönlichem Zugriffstoken, JQL mit maskierten Variablen, Vorgänge, Zeitreihe, Sprints und Arbeitsprotokolle, Grenzen |
+| [Zabbix](zabbix.md) | Verbinden mit einem API-Token, die lesenden Methoden, Item-Verlauf über Key oder Item-ID, der neueste Wert, Variablen |
 | [Traces](traces.md) | Die Form `trace` von Tempo und Jaeger, Span-Tabelle und Service-Karte als Schritte, Suchergebnisse, Alerts und Exporte von Traces |
 | [Data-Warehouses](warehouses.md) | BigQuery, Snowflake und Databricks SQL: Rollen nur zum Lesen, Anmeldung (Schlüssel eines Dienstkontos, Workload-Identität, Schlüsselpaar, Zugriffstoken, OAuth), Kosten und Probelauf, Abfragen und Makros, Fehlersuche |
 | [Plugins](plugins.md) | Datenquellen- und Panel-Plugins aus einer Datei oder dem signierten Katalog installieren, die Prüfungen und Rechte, Status, Log, Sandbox und Netzwerk eines Plugins, vertrauenswürdige Schlüssel, unsignierte Plugins, Sperren je Organisation, Panels aus Plugins |
