@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useDeferredValue, useId, useState } from "react";
-import { DOCS_REF } from "../../help/docs";
-import { type Language, type MessageKey, useI18n } from "../../i18n/i18n";
+import { Button } from "../../components/Button";
+import { LazyPiece, pieceSource } from "../../components/LazyPiece";
+import { type Language, loadArea, type MessageKey, useI18n } from "../../i18n/i18n";
 import { withBase } from "../../lib/basePath";
 import { getAbout, getLicenses, type LicenseEntry } from "./api";
 import { CalciteCrystal } from "./CalciteCrystal";
@@ -12,8 +13,14 @@ export const REPOSITORY_URL = "https://github.com/MouseWerk/Kalzit";
 export const WEBSITE_URL = "https://kalzit.dev";
 export const SECURITY_URL = `${REPOSITORY_URL}/blob/main/SECURITY.md`;
 export const ISSUES_URL = `${REPOSITORY_URL}/issues`;
-/** The release notes of the release this build belongs to. */
-export const RELEASE_URL = `${REPOSITORY_URL}/releases/tag/${DOCS_REF}`;
+
+/**
+ * The release notes of this version and the earlier ones, part of the bundle and shown offline
+ * (src/features/settings/releaseNotes). Their texts are the handbook's: they load together.
+ */
+const RELEASE_NOTES = pieceSource<object>(() =>
+  loadArea("handbook").then(() => import("./releaseNotes/ReleaseNotes")),
+);
 
 /** The website in the shown language: English at the root, German under /de/. */
 export function websiteUrl(language: Language, path = ""): string {
@@ -67,6 +74,22 @@ export function AboutSection() {
         </div>
       </div>
       <ProductCard />
+      <Card title={t("settings.about.releaseNotes")}>
+        <LazyPiece
+          source={RELEASE_NOTES}
+          props={{}}
+          failed={(retry) => (
+            <div className="about-notes__failed">
+              <p className="about-text" role="alert">
+                {t("settings.about.releaseNotesFailed")}
+              </p>
+              <Button size="small" onClick={retry}>
+                {t("common.retry")}
+              </Button>
+            </div>
+          )}
+        />
+      </Card>
       <Card title={t("settings.about.company")}>
         <p className="about-text">{t("settings.about.companyText")}</p>
         <ul className="about-links">
@@ -77,9 +100,6 @@ export function AboutSection() {
             <ExternalLink href={websiteUrl(language, "docs/")}>
               {t("settings.about.docs")}
             </ExternalLink>
-          </li>
-          <li>
-            <ExternalLink href={RELEASE_URL}>{t("settings.about.releaseNotes")}</ExternalLink>
           </li>
           <li>
             <ExternalLink href={REPOSITORY_URL}>{t("settings.about.repository")}</ExternalLink>

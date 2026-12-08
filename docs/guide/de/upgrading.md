@@ -12,7 +12,9 @@ Server auf einer Datenbank werden nacheinander aktualisiert
 
 1. **Lies die Release Notes** jeder Version zwischen deiner und der neuen
    ([docs/releases](../../releases)). Ein Release, dessen Notes „stop every server“ sagen, darf
-   nicht neben einer älteren Version auf derselben Datenbank laufen.
+   nicht neben einer älteren Version auf derselben Datenbank laufen. **Einstellungen** > **Über
+   Kalzit** zeigt die Release Notes der laufenden Version und der früheren auch ohne Internet; die
+   einer neueren Version stehen auf GitHub.
 2. **Sichere** die Datenbank, den Secrets-Schlüssel und den Datenordner
    ([Sichern und wiederherstellen](backup.md)). Der eingebaute Updater sichert eine
    SQLite-Datenbank selbst; die Pakete, das MSI und ein neues Container-Image tun das nicht, und

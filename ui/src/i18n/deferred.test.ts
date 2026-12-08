@@ -249,7 +249,13 @@ describe("keys of a deferred area", () => {
       "analysis/AlgoStepForm.tsx",
       "analysis/AlgoOutcome.tsx",
     ],
-    handbook: ["handbook/HandbookPage.tsx", "handbook/HandbookSearch.tsx", "handbook/Article.tsx"],
+    handbook: [
+      "handbook/HandbookPage.tsx",
+      "handbook/HandbookSearch.tsx",
+      "handbook/Article.tsx",
+      // The release notes on the About page share the handbook's texts.
+      "features/settings/releaseNotes/ReleaseNotes.tsx",
+    ],
     map: [
       "panels/map/MapPanel.tsx",
       "panels/map/MapEditor.tsx",
@@ -300,8 +306,8 @@ describe("keys of a deferred area", () => {
     // The exploration's parts: after the panel drew, and the key table of Explore's save dialog.
     // And the exploration's share dialog, behind both areas.
     graphCanvas: 10,
-    // The handbook is one page behind one gate.
-    handbook: 1,
+    // The handbook is one page behind one gate; the release notes on the About page are the other.
+    handbook: 2,
     // The map's panel and its editor, the map under the graph layout "Karte" and Verwaltung >
     // Karte.
     map: 4,
