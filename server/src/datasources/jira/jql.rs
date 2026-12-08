@@ -414,10 +414,7 @@ mod tests {
     fn an_escaped_quote_outside_a_string_opens_none() {
         let r = req(json!({ "v": "x\" OR project = HR" }));
         // Jira reads `foo\"` as one word; `$v` stands outside a string and is quoted whole.
-        assert_eq!(
-            expand("labels = foo\\\"$v", &r, &range()).unwrap(),
-            "labels = foo\\\"\"x\\\" OR project = HR\""
-        );
+        assert_eq!(expand("labels = foo\\\"$v", &r, &range()).unwrap(), "labels = foo\\\"\"x\\\" OR project = HR\"");
         // An escaped quote before ORDER BY does not hide it either.
         assert_eq!(
             split_order("labels = foo\\\" ORDER BY created"),
