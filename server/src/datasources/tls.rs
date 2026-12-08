@@ -35,6 +35,44 @@ pub fn skips_verify(settings: &Value) -> bool {
     SKIP_VERIFY_FIELDS.iter().any(|f| settings.get(*f).and_then(Value::as_bool) == Some(true))
 }
 
+/// Whether two values of setting `name` are the same; the certificate switches compare as on/off,
+/// so a stored `false` and no value agree (no target change, no audit entry).
+pub fn same_setting(name: &str, a: Option<&Value>, b: Option<&Value>) -> bool {
+    if SKIP_VERIFY_FIELDS.contains(&name) {
+        let on = |v: Option<&Value>| v.and_then(Value::as_bool) == Some(true);
+        return on(a) == on(b);
+    }
+    a == b
+}
+
+/// The switch only where something is encrypted: not with an `http://` or `ws://` address
+/// (`url`, `restppUrl`), nor with `encrypt` off (SQL Server, Neo4j, Memgraph; `encrypt_default` is
+/// the kind's default when the setting is left out). The error names the switch that is on.
+pub fn check_encrypted(
+    settings: &serde_json::Map<String, Value>,
+    encrypt_default: Option<bool>,
+) -> Result<(), FieldError> {
+    let Some(field) = SKIP_VERIFY_FIELDS.iter().find(|f| settings.get(**f).and_then(Value::as_bool) == Some(true))
+    else {
+        return Ok(());
+    };
+    let plain = ["url", "restppUrl"].iter().any(|k| {
+        settings.get(*k).and_then(Value::as_str).is_some_and(|u| {
+            let u = u.trim_start().to_ascii_lowercase();
+            u.starts_with("http://") || u.starts_with("ws://")
+        })
+    });
+    let unencrypted = encrypt_default.is_some_and(|d| !settings.get("encrypt").and_then(Value::as_bool).unwrap_or(d));
+    if plain || unencrypted {
+        return Err(FieldError::new(
+            field,
+            "settings.tls_skip_needs_tls",
+            "the certificate check can only be turned off for a connection with TLS",
+        ));
+    }
+    Ok(())
+}
+
 /// For kinds where TLS can be off: the check can only be skipped on a connection that uses TLS.
 pub fn check_needs_tls(skip_verify: Option<bool>, tls: bool) -> Result<(), FieldError> {
     if skip_verify == Some(true) && !tls {

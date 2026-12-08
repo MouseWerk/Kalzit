@@ -830,7 +830,10 @@ false, … }` (no `url`, for anyone).
   `PUT` that changes it must send `url` again (`alerts.chat_url_resend`). Turning it on or off
   writes `alert_contact_point.tls_verify_off` / `alert_contact_point.tls_verify_on` (id and name,
   never the URL). A mail contact point refuses it (`alerts.tls_skip_unsupported`): mail goes
-  through the server's mail settings.
+  through the server's mail settings. It needs an `https://` URL (`alerts.tls_skip_needs_https`),
+  and no `https://` outbound proxy on the way to the receiver (`alerts.tls_skip_https_proxy`): the
+  switch would leave the proxy's certificate and its sign-in unverified too. Sending refuses such a
+  request as well (`target.tls_skip_https_proxy`) when the proxy is set later.
 
 | Route | Permission | Answer |
 |---|---|---|
@@ -1007,6 +1010,8 @@ sources' own.
 | `alerts.chat_url_invalid` | | a Slack or Teams URL that is not `https://`, has credentials or a fragment, or is missing on `POST` |
 | `alerts.chat_url_resend` | | a Slack or Teams `PUT` changes `tlsSkipVerify` without sending `url` again |
 | `alerts.tls_skip_unsupported` | | `tlsSkipVerify` on a mail contact point |
+| `alerts.tls_skip_needs_https` | | `tlsSkipVerify` on a webhook with an `http://` URL |
+| `alerts.tls_skip_https_proxy` | | `tlsSkipVerify` while the outbound proxy is `https://` and does not bypass the receiver |
 | `alerts.routing_invalid` | | `routing` is not `policies` or `direct`, or `contactPointIds` with `policies` |
 | `alerts.policy_name_invalid` | | a policy without a name, or the root renamed |
 | `alerts.policy_matchers_invalid` | `max` | more than 10 matchers, a bad label name or value, or matchers on the root |

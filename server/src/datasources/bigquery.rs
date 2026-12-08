@@ -63,6 +63,7 @@ const SETTINGS: &[SettingField] = &[
     SettingField::new("url", "datasources.settings.apiUrl", SettingType::String)
         .target()
         .default(DefaultValue::Text(DEFAULT_URL)),
+    super::tls::SKIP_VERIFY_FIELD,
 ];
 
 pub fn kind() -> Kind {
@@ -84,6 +85,7 @@ struct Settings {
     credential_config: Option<String>,
     maximum_bytes_billed: Option<u64>,
     url: Option<String>,
+    tls_skip_verify: Option<bool>,
 }
 
 /// A service account key file (the fields Kalzit reads).
@@ -208,7 +210,7 @@ async fn client(conn: &Connection) -> Result<Arc<Client>, SourceError> {
         let http = crate::http::client(HttpOptions {
             timeout: warehouse::CLIENT_TIMEOUT,
             extra_root_pem: None,
-            skip_tls_verify: false,
+            skip_tls_verify: s.tls_skip_verify == Some(true),
             policy: Arc::new(conn.policy().clone()),
         })
         .map_err(|e| SourceError::failed("source.error", e.to_string()))?;

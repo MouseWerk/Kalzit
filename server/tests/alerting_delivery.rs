@@ -1348,5 +1348,18 @@ async fn a_webhook_skips_the_certificate_check_only_when_told() {
     let r = t.call(&Who::Owner, Method::PUT, &slack_path, Some(with_url)).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert!(r.body.get("url").is_none_or(Value::is_null), "the URL is never answered: {}", r.body);
+
+    // Mail goes through the server's mail settings, and over http:// nothing is encrypted.
+    let mail = json!({ "name": "Bereitschaft", "kind": "mail", "language": "de",
+                       "recipients": ["bereitschaft@mousewerk.test"], "tlsSkipVerify": true });
+    let r = t.call(&Who::Owner, Method::POST, "/alerting/contact-points", Some(mail)).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "alerts.tls_skip_unsupported", "{}", r.body);
+    assert_eq!(r.body["error"]["field"], "tlsSkipVerify", "{}", r.body);
+    let plain = json!({ "name": "Klartext", "kind": "webhook", "language": "de",
+                        "url": url.replace("https://", "http://"), "tlsSkipVerify": true });
+    let r = t.call(&Who::Owner, Method::POST, "/alerting/contact-points", Some(plain)).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert_eq!(r.body["error"]["reason"], "alerts.tls_skip_needs_https", "{}", r.body);
     t.finish().await;
 }

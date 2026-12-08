@@ -89,7 +89,9 @@ Solange die Prüfung aus ist, zeigt das Formular einen Hinweis und die Liste mar
 Du gibst die gespeicherten Geheimnisse erneut ein, und das Audit-Log hält es fest
 (**Zertifikatsprüfung einer Datenquelle ausgeschaltet**, **wieder eingeschaltet**). Bei PostgreSQL
 und MySQL verlangt der Schalter TLS, egal was der TLS-Modus sagt; bei den Arten mit **TLS
-verwenden** muss TLS eingeschaltet sein.
+verwenden** muss TLS eingeschaltet sein. Wo nichts verschlüsselt ist, lehnt Kalzit den Schalter
+ab: bei einer `http://`- oder `ws://`-Adresse und bei SQL Server, Neo4j und Memgraph mit
+ausgeschalteter Verschlüsselung.
 
 `http://` ohne TLS (und `ws://` bei Gremlin) geht für jede Quelle. Passwörter und Tokens gehen dann
 unverschlüsselt über das Netz; das Formular sagt es neben der URL. Nutze `https://`, wo der Server
@@ -111,7 +113,8 @@ die Graphdatenbanken, aus für Prometheus, MongoDB, Dateien, HTTP-APIs und Plugi
 
 ## Unterstützte Arten
 
-Jede Art mit **CA-Zertifikat** hat auch **Zertifikat nicht prüfen** (siehe
+Jede Art mit **CA-Zertifikat** hat auch **Zertifikat nicht prüfen**, ebenso BigQuery, Snowflake
+und Databricks für eine API- oder Workspace-Adresse hinter einem Intranet-Gateway (siehe
 [Zertifikate und http ohne TLS](#zertifikate-und-http-ohne-tls)).
 
 | Art | Verbindungseinstellungen | Form |

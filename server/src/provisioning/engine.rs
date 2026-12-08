@@ -888,6 +888,8 @@ enum Desired {
         alerting: bool,
         max_concurrent: Option<i64>,
         settings_changed: bool,
+        /// The stored source skipped the certificate check (for the audit of the switch).
+        skipped_before: bool,
         stored_updated_at: Option<i64>,
     },
     Role {
@@ -1091,6 +1093,7 @@ impl Planner<'_> {
         let fields: BTreeSet<String> = spec.secrets.keys().cloned().collect();
         let hash = ds_hash(&canonical, &fields);
         let settings_changed = stored_settings != Some(&settings);
+        let skipped_before = stored_settings.is_some_and(datasources::tls::skips_verify);
         Ok(Normalized {
             name: name.clone(),
             spec: canonical,
@@ -1105,6 +1108,7 @@ impl Planner<'_> {
                 alerting,
                 max_concurrent,
                 settings_changed,
+                skipped_before,
                 stored_updated_at,
             },
         })
@@ -2068,6 +2072,7 @@ pub async fn apply(state: &AppState, ctx: &OrgCtx, info: &RequestInfo, prepared:
                     alerting,
                     max_concurrent,
                     settings_changed,
+                    skipped_before,
                     stored_updated_at,
                 } => {
                     if *alerting {
@@ -2128,7 +2133,9 @@ pub async fn apply(state: &AppState, ctx: &OrgCtx, info: &RequestInfo, prepared:
                         s.fields.clone()
                     };
                     let password = patch.contains_key("installPassword");
-                    for (action, summary) in crate::routes::datasources::setting_audit(&changed, settings, password) {
+                    for (action, summary) in
+                        crate::routes::datasources::setting_audit(&changed, *skipped_before, settings, password)
+                    {
                         record(&mut tx, &event(ctx, info, action, ("datasource", &s.id), summary, now)).await?;
                     }
                     touched_sources.push(s.id.clone());

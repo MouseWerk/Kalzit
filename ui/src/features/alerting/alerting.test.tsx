@@ -690,7 +690,13 @@ describe("Alerting pages", () => {
     await user.click(await screen.findByRole("button", { name: /Actions for/ }));
     await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
     const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByLabelText(t("alerting.contact.tlsSkip")));
+    const tls = within(dialog).getByLabelText(t("alerting.contact.tlsSkip"));
+    await user.click(tls);
+    expect(within(dialog).getByLabelText(/URL/)).toBeTruthy();
+    // Back at the stored value, the URL is not needed again.
+    await user.click(tls);
+    expect(within(dialog).queryByLabelText(/URL/)).toBeNull();
+    await user.click(tls);
     const url = within(dialog).getByLabelText(/URL/);
     await user.type(url, "https://hooks.slack.com/services/T0/B0/x9Z1");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
@@ -698,6 +704,23 @@ describe("Alerting pages", () => {
     expect(server.areas.alerting.contactPoints[0]?.url).toBe(
       "https://hooks.slack.com/services/T0/B0/x9Z1",
     );
+  });
+
+  it("shows a refused certificate switch at the switch", async () => {
+    const { user, server } = open("/alerting/contact-points", "admin");
+    await user.click(await screen.findByRole("button", { name: "Contact point" }));
+    const dialog = await screen.findByRole("dialog", { name: "New contact point" });
+    await user.click(within(dialog).getByRole("radio", { name: "Webhook" }));
+    await user.type(within(dialog).getByLabelText("Name"), "Klartext");
+    await user.type(within(dialog).getByLabelText("URL"), "http://hooks.lager.test/kalzit");
+    const tls = within(dialog).getByLabelText(t("alerting.contact.tlsSkip"));
+    await user.click(tls);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(
+      await within(dialog).findByText(t("alerting.reason.alerts.tls_skip_needs_https")),
+    ).toBeTruthy();
+    expect(tls.getAttribute("aria-invalid")).toBe("true");
+    expect(server.areas.alerting.contactPoints).toHaveLength(0);
   });
 
   it("shows contact points read-only to editors", async () => {

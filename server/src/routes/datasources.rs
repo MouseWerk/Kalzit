@@ -215,14 +215,22 @@ fn access(ctx: &OrgCtx, held: Option<BTreeSet<Permission>>) -> DatasourceAccess 
 
 /// The audit entries of their own for a change whose changed fields are `changed`
 /// (`settings.<name>`, `secrets.<name>`), with the settings after it: the certificate check turned
-/// off or on again (`tlsSkipVerify`, `datasources::tls`), and a TigerGraph install access (D16):
-/// storing the access (user, and whether a password was stored, never the password) and the switch.
-pub(crate) fn setting_audit(changed: &[String], settings: &Value, password: bool) -> Vec<(&'static str, Value)> {
+/// off or on again (`tlsSkipVerify`, `datasources::tls`; only when it really went from on to off or
+/// back, `skipped_before` being the state before), and a TigerGraph install access (D16): storing
+/// the access (user, and whether a password was stored, never the password) and the switch.
+pub(crate) fn setting_audit(
+    changed: &[String],
+    skipped_before: bool,
+    settings: &Value,
+    password: bool,
+) -> Vec<(&'static str, Value)> {
     let mut out = Vec::new();
-    if let Some(field) =
-        datasources::tls::SKIP_VERIFY_FIELDS.iter().find(|f| changed.iter().any(|c| *c == format!("settings.{f}")))
+    let off = datasources::tls::skips_verify(settings);
+    if let Some(field) = datasources::tls::SKIP_VERIFY_FIELDS
+        .iter()
+        .find(|f| changed.iter().any(|c| *c == format!("settings.{f}")))
+        .filter(|_| off != skipped_before)
     {
-        let off = datasources::tls::skips_verify(settings);
         out.push((
             if off { "datasource.tls_verify_off" } else { "datasource.tls_verify_on" },
             json!({ "field": field }),
@@ -640,7 +648,7 @@ async fn create(
         })
         .unwrap_or_default();
     created.extend(secrets.keys().map(|k| format!("secrets.{k}")));
-    for (action, summary) in setting_audit(&created, &settings, secrets.contains_key("installPassword")) {
+    for (action, summary) in setting_audit(&created, false, &settings, secrets.contains_key("installPassword")) {
         record(&mut tx, &event(&ctx, &info, action, &id, summary, now)).await?;
     }
     let ds = datasources::resolve_in_org(&mut *tx, &ctx.org_id, &id).await?;
@@ -929,7 +937,10 @@ async fn update(
     }
     record(&mut tx, &event(&ctx, &info, "datasource.updated", &ds.id, json!({ "changed": changed }), now)).await?;
     // The certificate check, a TigerGraph install access and its switch get entries of their own.
-    for (action, summary) in setting_audit(&changed, &settings, body.secrets.contains_key("installPassword")) {
+    let skipped_before = datasources::tls::skips_verify(&ds.settings);
+    for (action, summary) in
+        setting_audit(&changed, skipped_before, &settings, body.secrets.contains_key("installPassword"))
+    {
         record(&mut tx, &event(&ctx, &info, action, &ds.id, summary, now)).await?;
     }
     let saved = datasources::resolve_in_org(&mut *tx, &ctx.org_id, &ds.id).await?;

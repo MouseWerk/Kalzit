@@ -731,6 +731,8 @@
   "alerting.reason.alerts.chat_url_invalid": "Enter the channel’s https:// webhook URL, without a user name, password or fragment.",
   "alerting.reason.alerts.chat_url_resend": "Enter the channel’s webhook URL again to change the certificate check.",
   "alerting.reason.alerts.tls_skip_unsupported": "Mail goes through the server’s mail settings; there is no certificate check to turn off here.",
+  "alerting.reason.alerts.tls_skip_needs_https": "The certificate check can only be turned off for an https:// address. Nothing is encrypted over http://.",
+  "alerting.reason.alerts.tls_skip_https_proxy": "The outbound proxy is https://. With the check off, the proxy and its sign-in would not be verified either; keep the check or add the receiver to the proxy exceptions.",
   "alerting.reason.alerts.routing_invalid": "Choose “Through policies” or “Directly to contact points”; only direct rules name contact points.",
   "alerting.reason.alerts.policy_name_invalid": "Give the policy a name; “Standard” keeps its name.",
   "alerting.reason.alerts.policy_matchers_invalid": "At most {max} conditions, each with a label name and a value; “Standard” has none.",

@@ -105,7 +105,10 @@ Ein Empfänger im Intranet mit selbst signiertem Zertifikat: Webhook, Slack und 
 prüft nicht, wer sie empfängt; das Formular warnt, solange der Schalter an ist, die Liste markiert
 den Kontaktpunkt mit **Zertifikat nicht geprüft**, und das Audit-Log hält Ein- und Ausschalten fest.
 Bei Slack und Teams gibst du zum Ändern die URL des Kanals erneut ein. Mail hat keinen solchen
-Schalter: sie geht über die Mail-Einstellungen des Servers.
+Schalter: sie geht über die Mail-Einstellungen des Servers. Der Schalter braucht eine
+`https://`-Adresse, und Kalzit lehnt ihn ab, solange der Ausgangs-Proxy `https://` ist und der
+Empfänger nicht zu seinen Ausnahmen gehört: auch der Proxy und seine Anmeldung blieben sonst
+ungeprüft.
 
 Nachrichten an Slack und Teams zeigen Zustand, Gruppe und je Instanz Regel, Labels, reduzierten
 Wert und Bedingung, mit Schaltflächen, um die Regel oder das Panel zu öffnen und stummzuschalten;

@@ -327,6 +327,11 @@ function urlReason(error: unknown): boolean {
   );
 }
 
+/** A refusal of the certificate switch shows at the switch. */
+function tlsReason(error: unknown): boolean {
+  return errorReason(error)?.reason?.startsWith("alerts.tls_skip_") ?? false;
+}
+
 function testErrorText(t: ReturnType<typeof useI18n>["t"], error: unknown): string {
   if (isApiError(error, "rate_limited")) return t("alerting.contact.testLimited");
   if (isApiError(error) && (error.status === 404 || error.status === 405)) {
@@ -368,6 +373,9 @@ function ContactPointDialog({
   const [tlsSkipVerify, setTlsSkipVerify] = useState(point?.tlsSkipVerify === true);
   // Slack and Teams: the stored URL is never shown again; "Ersetzen" asks for a new one.
   const [replacing, setReplacing] = useState(point === null);
+  // The URL was asked for again only because the certificate switch changed.
+  const [replacingForTls, setReplacingForTls] = useState(false);
+  const [tlsProblem, setTlsProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // A problem with the URL shows at its field.
   const [urlProblem, setUrlProblem] = useState<string | null>(null);
@@ -403,7 +411,8 @@ function ContactPointDialog({
       else onClose();
     },
     onError: (error) => {
-      if (urlReason(error)) setUrlProblem(alertingErrorText(t, error));
+      if (tlsReason(error)) setTlsProblem(alertingErrorText(t, error));
+      else if (urlReason(error)) setUrlProblem(alertingErrorText(t, error));
       else setProblem(alertingErrorText(t, error));
     },
   });
@@ -434,6 +443,7 @@ function ContactPointDialog({
     }
     setProblem(null);
     setUrlProblem(null);
+    setTlsProblem(null);
     save.mutate();
   }
 
@@ -624,22 +634,34 @@ function ContactPointDialog({
             <Checkbox
               id={`${ids}-tls-skip`}
               checked={tlsSkipVerify}
+              aria-invalid={tlsProblem === null ? undefined : true}
+              aria-describedby={tlsProblem === null ? undefined : `${ids}-tls-error`}
               onChange={(event) => {
                 const next = event.currentTarget.checked;
                 setTlsSkipVerify(next);
-                // Slack and Teams keep their URL as the secret: changing the check needs it again.
-                if (
-                  chat &&
-                  point !== null &&
-                  !replacing &&
-                  next !== (point.tlsSkipVerify === true)
-                ) {
+                setTlsProblem(null);
+                if (!chat || point === null) return;
+                const stored = point.tlsSkipVerify === true;
+                // Slack and Teams keep their URL as the secret: changing the check needs it again,
+                // and back at the stored value it does not.
+                if (!replacing && next !== stored) {
                   setUrl("");
                   setReplacing(true);
+                  setReplacingForTls(true);
+                } else if (replacingForTls && next === stored) {
+                  setUrl("");
+                  setReplacing(false);
+                  setReplacingForTls(false);
+                  setUrlProblem(null);
                 }
               }}
               label={t("alerting.contact.tlsSkip")}
             />
+            {tlsProblem === null ? null : (
+              <p className="field__error" id={`${ids}-tls-error`} role="alert">
+                {tlsProblem}
+              </p>
+            )}
             <p className="field__hint">
               {t(chat ? "alerting.contact.tlsSkipHintChat" : "alerting.contact.tlsSkipHint")}
             </p>

@@ -296,17 +296,17 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
             if body.url.is_some() {
                 return Err(invalid("url", "a mail contact point has no url", "alerts.webhook_url_invalid"));
             }
-            if !crate::mail::settings::effective(state).await?.configured() {
-                return Err(conflict("no mail server is set up (Administration > Mail)")
-                    .with_field("kind")
-                    .because("alerts.mail_not_configured"));
-            }
             if body.tls_skip_verify {
                 return Err(invalid(
                     "tlsSkipVerify",
                     "a mail contact point uses the server's mail settings",
                     "alerts.tls_skip_unsupported",
                 ));
+            }
+            if !crate::mail::settings::effective(state).await?.configured() {
+                return Err(conflict("no mail server is set up (Administration > Mail)")
+                    .with_field("kind")
+                    .because("alerts.mail_not_configured"));
             }
             Settings {
                 recipients: check_recipients(&body.recipients)?,
@@ -371,7 +371,36 @@ async fn check_body(state: &AppState, body: &Body, stored: Option<&Settings>) ->
                 .because("alerts.kind_invalid"));
         }
     };
+    if settings.tls_skip_verify
+        && let Some(url) = chat_url.as_ref().map(|u| u.as_str()).or(settings.url.as_deref())
+    {
+        check_tls_skip(state, url).await?;
+    }
     Ok(Checked { name, settings, chat_url })
+}
+
+/// "Don't verify certificate" needs something encrypted to apply to: an `https://` receiver, and
+/// no `https://` outbound proxy in between, whose own certificate and sign-in the switch would
+/// leave unverified too (`http::tls_skip_through_https_proxy`).
+async fn check_tls_skip(state: &AppState, url: &str) -> ApiResult<()> {
+    let Ok(url) = url::Url::parse(url) else { return Ok(()) };
+    if url.scheme() != "https" {
+        return Err(invalid(
+            "tlsSkipVerify",
+            "the certificate check can only be turned off for an https:// url",
+            "alerts.tls_skip_needs_https",
+        ));
+    }
+    if let Some(proxy) = crate::outbound::current(state).await?
+        && crate::http::tls_skip_through_https_proxy(&proxy, &url)
+    {
+        return Err(invalid(
+            "tlsSkipVerify",
+            "the certificate check cannot be turned off while the outbound proxy is https://",
+            "alerts.tls_skip_https_proxy",
+        ));
+    }
+    Ok(())
 }
 
 /// What the audit log keeps of a contact point: no URL path or query, recipients shortened.

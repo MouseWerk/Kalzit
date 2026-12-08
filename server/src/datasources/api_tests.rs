@@ -4434,3 +4434,50 @@ async fn sql_sources_skip_the_certificate_check_only_when_told() {
     }
     t.finish().await;
 }
+
+/// An edit grant changes names, limits and secrets, never where or how a source connects: turning
+/// the certificate check off is refused like a new host, and the switch is refused where nothing
+/// is encrypted (an http:// URL, SQL Server with `encrypt` off).
+#[tokio::test]
+async fn an_edit_grant_cannot_turn_the_certificate_check_off() {
+    let t = T::new().await;
+    let r = t
+        .post(
+            "/datasources",
+            json!({ "name": "Intranet", "kind": "prometheus", "settings": { "url": "https://prometheus.intern.test" },
+                    "secrets": { "bearerToken": "Intranet-Token-1" } }),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    let id = r.body["id"].as_str().unwrap().to_string();
+    let cookie = t.session_for_role("gerda", Some("editor")).await;
+    let gerda = user_id(&t, "gerda").await;
+    grant(&t, &gerda, &id, "edit").await;
+    let path = t.path(&format!("/datasources/{id}"));
+    let body = json!({ "settings": { "url": "https://prometheus.intern.test", "tlsSkipVerify": true },
+                       "secrets": { "bearerToken": "Intranet-Token-1" } });
+    let r = t.send(Method::PATCH, &path, Some(body), Some(&cookie)).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text);
+    assert_eq!(r.body["error"]["reason"], "datasource.target_change_forbidden", "{}", r.text);
+    assert!(list_item(&t, &id).await.get("tlsSkipVerify").is_none());
+
+    // Nothing encrypted, nothing to skip.
+    let plain = json!({ "settings": { "url": "http://prometheus.intern.test", "tlsSkipVerify": true },
+                        "secrets": { "bearerToken": "Intranet-Token-1" } });
+    let r = t.send(Method::PATCH, &path, Some(plain), Some(&t.owner)).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.text);
+    assert_eq!(r.body["error"]["reason"], "settings.tls_skip_needs_tls", "{}", r.text);
+    let r = t
+        .post(
+            "/datasources",
+            json!({ "name": "Lager-SQL", "kind": "mssql",
+                    "settings": { "host": "sql.intern.test", "database": "lager", "user": "kalzit",
+                                  "encrypt": false, "trustServerCertificate": true },
+                    "secrets": { "password": "geheim" } }),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.text);
+    assert_eq!(r.body["error"]["reason"], "settings.tls_skip_needs_tls", "{}", r.text);
+    assert_eq!(r.body["error"]["field"], "trustServerCertificate", "{}", r.text);
+    t.finish().await;
+}

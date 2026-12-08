@@ -828,6 +828,7 @@
   "datasources.kinds.http_json.summary": "Read JSON documents from an HTTP API with GET requests.",
   "datasources.reason.documents.schema_cut": "The field list shows only the paths that fit the response size limit.",
   "datasources.reason.target.url_credentials": "The address contains a user name or password. Kalzit does not send credentials that way.",
+  "datasources.reason.target.tls_skip_https_proxy": "With the certificate check off, no request goes through an https:// proxy: it and its sign-in would not be verified either.",
   "datasources.editor.kind.nodeLabel": "label",
   "datasources.editor.kind.edgeType": "edge type",
   "datasources.editor.kind.property": "property",

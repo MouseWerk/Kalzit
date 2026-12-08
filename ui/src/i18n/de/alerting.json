@@ -731,6 +731,8 @@
   "alerting.reason.alerts.chat_url_invalid": "Gib die https://-Webhook-URL des Kanals ein, ohne Benutzername, Passwort oder Fragment.",
   "alerting.reason.alerts.chat_url_resend": "Gib die Webhook-URL des Kanals erneut ein, um die Zertifikatsprüfung zu ändern.",
   "alerting.reason.alerts.tls_skip_unsupported": "Mail geht über die Mail-Einstellungen des Servers; hier gibt es keine Zertifikatsprüfung zum Ausschalten.",
+  "alerting.reason.alerts.tls_skip_needs_https": "Die Zertifikatsprüfung lässt sich nur für eine https://-Adresse ausschalten. Über http:// ist nichts verschlüsselt.",
+  "alerting.reason.alerts.tls_skip_https_proxy": "Der Ausgangs-Proxy ist https://. Mit ausgeschalteter Prüfung bliebe auch er samt Anmeldung ungeprüft; lass die Prüfung an oder nimm den Empfänger in die Proxy-Ausnahmen auf.",
   "alerting.reason.alerts.routing_invalid": "Wähle „Über Richtlinien“ oder „Direkt an Kontaktpunkte“; nur direkte Regeln nennen Kontaktpunkte.",
   "alerting.reason.alerts.policy_name_invalid": "Gib der Richtlinie einen Namen; „Standard“ behält seinen Namen.",
   "alerting.reason.alerts.policy_matchers_invalid": "Höchstens {max} Bedingungen, jede mit Label-Name und Wert; „Standard“ hat keine.",

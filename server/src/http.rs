@@ -138,6 +138,15 @@ pub struct HttpClient {
     guard: Option<LocalGuard>,
     /// The outbound proxy, for the requests it does not bypass.
     proxy: Option<Arc<crate::outbound::OutboundProxy>>,
+    /// Any certificate is accepted (`HttpOptions::skip_tls_verify`).
+    skip_tls_verify: bool,
+}
+
+/// Whether a request to `url` with the certificate check off would go through an `https://` proxy.
+/// The client's switch covers every TLS connection it opens, the proxy's own included, so the
+/// proxy and its sign-in would not be verified either: such a request is refused.
+pub fn tls_skip_through_https_proxy(proxy: &crate::outbound::OutboundProxy, url: &Url) -> bool {
+    proxy.url().scheme() == "https" && !proxy.bypasses(url)
 }
 
 /// Refuses every address of this computer: loopback, unspecified, and any address one of its
@@ -318,7 +327,7 @@ pub fn client_proxied(
         builder = builder.tls_danger_accept_invalid_certs(true);
     }
     let client = builder.build().map_err(|e| HttpError::Other(format!("building the HTTP client: {e}")))?;
-    Ok(HttpClient { client, policy: opts.policy, guard, proxy })
+    Ok(HttpClient { client, policy: opts.policy, guard, proxy, skip_tls_verify: opts.skip_tls_verify })
 }
 
 impl HttpClient {
@@ -447,6 +456,12 @@ impl HttpClient {
             )
             .with("scheme", url.scheme());
             return Err(Blocked(detail).into());
+        }
+        if self.skip_tls_verify && self.proxy.as_deref().is_some_and(|p| tls_skip_through_https_proxy(p, url)) {
+            return Err(HttpError::Refused(crate::datasources::Detail::new(
+                "target.tls_skip_https_proxy",
+                "the certificate check cannot be turned off for a request through an https:// proxy",
+            )));
         }
         // Credentials in a URL (a redirect's above all) would be sent as basic auth to wherever
         // it points; sources carry theirs in their own fields.
@@ -887,6 +902,17 @@ mod tests {
         no_proxy: &[&str],
         user: Option<(&str, &str)>,
     ) -> HttpClient {
+        proxied_skipping(allowed, guard, proxy, no_proxy, user, false)
+    }
+
+    fn proxied_skipping(
+        allowed: &[&str],
+        guard: Option<LocalGuard>,
+        proxy: &str,
+        no_proxy: &[&str],
+        user: Option<(&str, &str)>,
+        skip_tls_verify: bool,
+    ) -> HttpClient {
         let allowed: Vec<String> = allowed.iter().map(|s| s.to_string()).collect();
         let no_proxy: Vec<String> = no_proxy.iter().map(|s| s.to_string()).collect();
         let policy = TargetPolicy::new(&std::env::temp_dir().join("kalzit-none"), "sqlite::memory:", &[], &allowed);
@@ -901,10 +927,40 @@ mod tests {
         let opts = HttpOptions {
             timeout: Duration::from_secs(5),
             extra_root_pem: None,
-            skip_tls_verify: false,
+            skip_tls_verify,
             policy: Arc::new(policy),
         };
         client_proxied(opts, guard, proxy).unwrap()
+    }
+
+    /// With the certificate check off, nothing goes through an https:// proxy (the switch would
+    /// leave the proxy and its sign-in unverified too); a target the proxy bypasses goes direct,
+    /// and an http:// proxy is no concern of the switch.
+    #[tokio::test]
+    async fn a_skipped_certificate_check_never_goes_through_an_https_proxy() {
+        let (addr, seen) = test_proxy().await;
+        let direct = upstream().await;
+        let url = |s: &str| Url::parse(s).unwrap();
+        let target = format!("http://{direct}/ok");
+        let https = format!("https://127.0.0.1:{}", addr.port());
+        let c = proxied_skipping(&[], None, &https, &[], Some(("kalzit", "geheim")), true);
+        let e = c.send(Method::GET, url(&target), HeaderMap::new()).await.unwrap_err();
+        assert_eq!(e.detail().reason, "target.tls_skip_https_proxy", "{e}");
+        let e = c.send_once(Method::POST, url(&target), HeaderMap::new(), None).await.unwrap_err();
+        assert_eq!(e.detail().reason, "target.tls_skip_https_proxy", "{e}");
+        assert!(seen.lock().unwrap().is_empty(), "nothing reached the proxy");
+        // Bypassed: direct, so the switch concerns only the target.
+        let past = proxied_skipping(&[], None, &https, &["127.0.0.1"], None, true);
+        let r = past.send(Method::GET, url(&target), HeaderMap::new()).await.unwrap();
+        assert_eq!(r.text().await.unwrap(), "fertig");
+        // The check on: the https proxy is used as before (refused here only by the test proxy).
+        let checked = proxied_skipping(&[], None, &https, &[], None, false);
+        let e = checked.send(Method::GET, url(&target), HeaderMap::new()).await.unwrap_err();
+        assert_ne!(e.detail().reason, "target.tls_skip_https_proxy", "{e}");
+        // An http:// proxy carries the request.
+        let plain = proxied_skipping(&[], None, &format!("http://127.0.0.1:{}", addr.port()), &[], None, true);
+        let r = plain.send(Method::GET, url(&target), HeaderMap::new()).await.unwrap();
+        assert_eq!(r.text().await.unwrap(), "via proxy");
     }
 
     /// Requests go through the outbound proxy with its credentials, past it for `no_proxy`, and

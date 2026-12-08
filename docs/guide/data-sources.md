@@ -85,7 +85,8 @@ While the check is off, the form shows a warning and the list marks the source w
 not verified**. Turning the check off or on again is like a new host: you enter the stored
 secrets again, and the audit log records it (**Certificate check of a data source turned off**,
 **turned back on**). For PostgreSQL and MySQL the switch requires TLS whatever the TLS mode says;
-for the kinds with **Use TLS** it needs TLS turned on.
+for the kinds with **Use TLS** it needs TLS turned on. The switch is refused where nothing is
+encrypted: an `http://` or `ws://` address, or SQL Server, Neo4j and Memgraph with encryption off.
 
 Plain `http://` (and `ws://` for Gremlin) works for every source. Passwords and tokens then cross
 the network unencrypted; the form says so next to the URL. Use `https://` wherever the server
@@ -105,7 +106,8 @@ files, HTTP APIs and plugins. See [Performance and caching](performance.md).
 
 ## Supported kinds
 
-Every kind with a **CA certificate** also has **Don’t verify certificate** (see
+Every kind with a **CA certificate** also has **Don’t verify certificate**, and so do BigQuery,
+Snowflake and Databricks for an API or workspace address behind an intranet gateway (see
 [Certificates and plain http](#certificates-and-plain-http)).
 
 | Kind | Connection settings | Shape |
