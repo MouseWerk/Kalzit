@@ -1,8 +1,8 @@
 //! SAML 2.0 sign-in through the real router against a provider simulated in the test: its
 //! metadata, the AuthnRequest, answers signed with keys made here, and the ACS and finish steps
-//! (docs/api/sso.md, "SAML 2.0"). Covers a valid answer, signature wrapping, unsigned and forged
-//! answers, audience, expiry, replay, InResponseTo, comments and DTDs, group mapping and the
-//! refusal of service accounts.
+//! (docs/api/sso.md, "SAML 2.0"). Covers a valid answer (ECDSA and RSA), signature wrapping,
+//! unsigned and forged answers, audience, expiry, replay, InResponseTo, comments and DTDs, group
+//! mapping and the refusal of service accounts.
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -33,6 +33,7 @@ const PUBLIC: &str = "https://kalzit.example";
 const IDP: &str = "https://idp.partnerportal.example/saml";
 const SLUG: &str = "partnerportal";
 const ECDSA_SHA256: &str = "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256";
+const RSA_SHA256: &str = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256";
 
 fn acs() -> String {
     format!("{PUBLIC}/auth/saml/{SLUG}/acs")
@@ -49,22 +50,39 @@ fn sp() -> String {
 struct IdpKey {
     signer: SamlSigner,
     cert_b64: String,
+    /// The signature method the provider signs with.
+    method: &'static str,
 }
 
 impl IdpKey {
+    /// An ECDSA P-256 key, signing with ECDSA-SHA256.
     fn new(name: &str) -> Self {
         let made = rcgen::generate_simple_self_signed(vec![name.to_string()]).unwrap();
-        let mut key = loader::load_pem_auto(made.signing_key.serialize_pem().as_bytes(), None).unwrap();
+        Self::with(&made.signing_key.serialize_pem(), made.cert.der(), ECDSA_SHA256)
+    }
+
+    /// An RSA-2048 key with its self-signed certificate, signing with RSA-SHA256. Both are fixed
+    /// test files (tests/fixtures/saml): rcgen's ring backend makes no RSA keys.
+    fn rsa() -> Self {
+        let b64 = include_str!("fixtures/saml/idp-rsa-2048.pk8.b64");
+        let pem = format!("-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n", b64.trim());
+        let cert =
+            STANDARD.decode(include_str!("fixtures/saml/idp-rsa-2048.cert.b64").replace(['\r', '\n'], "")).unwrap();
+        Self::with(&pem, &cert, RSA_SHA256)
+    }
+
+    fn with(key_pem: &str, cert_der: &[u8], method: &'static str) -> Self {
+        let mut key = loader::load_pem_auto(key_pem.as_bytes(), None).unwrap();
         key.usage = KeyUsage::Sign;
         let mut keys = KeysManager::new();
         keys.add_key(key);
-        Self { signer: SamlSigner::new(keys), cert_b64: STANDARD.encode(made.cert.der()) }
+        Self { signer: SamlSigner::new(keys), cert_b64: STANDARD.encode(cert_der), method }
     }
 
     /// Signs the element with `id` (an `Assertion` or the `Response`): the signature goes right
     /// after that element's `Issuer`, as SAML wants it.
     fn sign(&self, xml: &str, id: &str) -> String {
-        let template = gamlastan::profiles::sso::idp::signature_template(id, &self.cert_b64, ECDSA_SHA256);
+        let template = gamlastan::profiles::sso::idp::signature_template(id, &self.cert_b64, self.method);
         let at = xml.find(&format!("ID=\"{id}\"")).expect("the element to sign");
         let issuer_end = at + xml[at..].find("</saml:Issuer>").expect("its issuer") + "</saml:Issuer>".len();
         let with_template = format!("{}{template}{}", &xml[..issuer_end], &xml[issuer_end..]);
@@ -798,6 +816,50 @@ async fn saml_refuses_forged_wrapped_and_misaddressed_answers() {
     let answer = Answer { issued_offset_ms: 60 * 1000, ..Answer::new(&started.request_id, lea, &[]) };
     let r = deliver(&app, &started, &answer.signed(&next, app.clock.now_ms())).await;
     assert_eq!(r.location(), "/dashboards", "{:?}", app.failures().await);
+    app.finish().await;
+}
+
+#[tokio::test]
+async fn saml_sign_in_with_an_rsa_key() {
+    // Many providers (ADFS, Entra ID, Keycloak by default) sign with RSA: the RSA path of the
+    // signature check, end to end.
+    let app = test_app(Some(PUBLIC)).await;
+    let (admin, _) = app.setup().await;
+    let key = IdpKey::rsa();
+    add_provider(&app, &admin, &[&key.cert_b64]).await;
+    let lea = "lea.hoffmann@partnerportal.example";
+
+    // A valid answer signed with RSA-SHA256 signs in.
+    let started = start(&app).await;
+    let xml = Answer::new(&started.request_id, lea, &[]).signed(&key, app.clock.now_ms());
+    assert!(xml.contains(&format!("Algorithm=\"{RSA_SHA256}\"")), "{xml}");
+    let r = deliver(&app, &started, &xml).await;
+    assert_eq!(r.location(), "/dashboards", "{:?}", app.failures().await);
+    let me = app.get("/api/me", &session_of(&r)).await;
+    assert_eq!(me.body["email"], lea, "{}", me.body);
+
+    // The same answer with the NameID changed after signing is refused.
+    let started = start(&app).await;
+    let answer = Answer::new(&started.request_id, lea, &[]);
+    let now = app.clock.now_ms();
+    let signed = key.sign(&answer.assertion(now), &answer.assertion_id);
+    let tampered = answer.response(now, &signed.replace(lea, "admin@partnerportal.example"));
+    let r = deliver(&app, &started, &tampered).await;
+    assert!(r.cookie("kalzit_session").is_none());
+    assert!(r.location().starts_with("/anmelden?sso="), "{}", r.location());
+    assert_eq!(app.last_failure().await, "saml.signature_invalid");
+
+    // A signature value with one byte changed is refused too.
+    let started = start(&app).await;
+    let answer = Answer::new(&started.request_id, lea, &[]);
+    let signed = key.sign(&answer.assertion(now), &answer.assertion_id);
+    let value_at = signed.find("<ds:SignatureValue>").unwrap() + "<ds:SignatureValue>".len();
+    let first = &signed[value_at..value_at + 1];
+    let flipped = if first == "A" { "B" } else { "A" };
+    let forged = format!("{}{flipped}{}", &signed[..value_at], &signed[value_at + 1..]);
+    let r = deliver(&app, &started, &answer.response(now, &forged)).await;
+    assert!(r.cookie("kalzit_session").is_none());
+    assert_eq!(app.last_failure().await, "saml.signature_invalid");
     app.finish().await;
 }
 
