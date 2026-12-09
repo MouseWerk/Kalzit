@@ -1458,12 +1458,15 @@ bereitet zugleich den vollständigen Umzug der Oberfläche auf den eigenen Bauka
 `@kalzit/ui` folgt in M9). Vite bleibt bis dahin auf 8.3.8 (#572): 8.4.1 lädt die Sheets der
 Startseite in anderer Reihenfolge, und `.top-bar__new` gewinnt den Gleichstand gegen `.button`,
 sodass der Knopf „Neu“ einen Rahmen bekommt. Board zur Freigabe:
-`docs/design/blueprint/KitCss087.dc.html` (13 Entscheidungen, D1 bis D13). Vorgeschlagen: eine
+`docs/design/blueprint/KitCss087.dc.html` (21 Entscheidungen, D1 bis D21). Vorgeschlagen: eine
 feste Ebenenfolge (`reset, tokens, base, vendor, kit, shell, features, utilities, overrides`),
 ein Besitzer je Klasse mit Varianten statt Umstylen, eine Prüfung gegen Gleichstände und CSS ohne
 Ebene, Vite 8.4.1 als eigener PR mit Bildvergleich ohne Abweichung, die fehlenden Bausteine und
 danach der Umzug Bereich für Bereich (1.495 rohe Baukasten-Klassen in 218 Dateien), bis der
-Wächter überall auf null steht. Gebaut erst nach der Freigabe und nach dem Tag von 0.8.6.
+Wächter überall auf null steht. Dazu (Wunsch des Inhabers vom 09.12.2026) der eigene Icon-Satz als
+Teil des Baukastens: die heutigen 113 Icons auf das 16-px-Pixelraster und die Facetten-Regel
+korrigiert, je Bedeutung ein Icon, 84 neue Icons je Bereich, Graph-Knoten-Icons aus Lucide mit
+Strich 1,5, eingeführt in eigenen Icon-PRs vor dem Umzug des jeweiligen Bereichs. Gebaut erst nach der Freigabe und nach dem Tag von 0.8.6.
 
 ### 0.8.8 Graph-Alerts und KI
 
