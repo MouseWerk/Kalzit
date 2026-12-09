@@ -33,6 +33,21 @@ import baseline from "./cascadeBaseline.json";
 
 const SRC = resolve(import.meta.dirname, "..");
 
+/**
+ * The sheets a module imports that are not ours (no `./` or `../`), in source order: static
+ * imports, re-exports and dynamic `import()`.
+ */
+function foreignSheets(source: string): string[] {
+  const statics = [
+    ...source.matchAll(/^(?:import|export)\s+(?:[^"';]*?\sfrom\s+)?["']([^"']+\.css)["'];?/gm),
+  ];
+  const dynamics = [...source.matchAll(/\bimport\(\s*["']([^"']+\.css)["']\s*\)/g)];
+  return [...statics, ...dynamics]
+    .sort((x, y) => (x.index ?? 0) - (y.index ?? 0))
+    .map(([, spec]) => spec ?? "")
+    .filter((spec) => !spec.startsWith("./") && !spec.startsWith("../"));
+}
+
 const describeTie = ({ layer, a, b }: Tie) =>
   `@layer ${layer}: ${a.file}:${a.line} ${a.selector} { ${a.property} } and ${b.file}:${b.line} ${b.selector} { ${b.property} }`;
 const describeRestyle = (found: Located) =>
@@ -77,19 +92,13 @@ describe("the cascade layers", () => {
 
   it("loads only its own sheets from code, so third-party CSS comes through the layer vendor", () => {
     // A package's sheet imported from code would stand outside every layer and above all of
-    // them; it goes through a sheet of ours with `@import ... layer(vendor)` (uplot.css).
+    // them; it goes through a sheet of ours with `@import ... layer(vendor)` (uplot.css). Tests
+    // are left out: they never reach the page, and this file holds examples of what is refused.
     const outside = readdirSync(SRC, { recursive: true, encoding: "utf8" })
       .map((path) => path.replaceAll("\\", "/"))
-      .filter((path) => /\.tsx?$/.test(path))
+      .filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path))
       .flatMap((path) =>
-        [
-          ...readFileSync(join(SRC, path), "utf8").matchAll(
-            /^(?:import|export)\s+(?:[^"';]*?\sfrom\s+)?"([^"]+\.css)";/gm,
-          ),
-        ]
-          .map(([, spec]) => spec ?? "")
-          .filter((spec) => !spec.startsWith("./") && !spec.startsWith("../"))
-          .map((spec) => `${path}: ${spec}`),
+        foreignSheets(readFileSync(join(SRC, path), "utf8")).map((spec) => `${path}: ${spec}`),
       );
     expect(outside).toEqual([]);
     // The entry sheet brings only sheets of ours; the order of the layers is its own first line.
@@ -97,6 +106,27 @@ describe("the cascade layers", () => {
     const imports = [...entry.matchAll(/@import\s+"([^"]+)"/g)].map(([, spec]) => spec ?? "");
     expect(imports.length).toBeGreaterThan(0);
     expect(imports.filter((spec) => !/^\.\.?\/[\w/]+\.css$/.test(spec))).toEqual([]);
+  });
+
+  it("finds a package's sheet in static, re-exported and dynamic imports", () => {
+    const source = [
+      'import "./own.css";',
+      'import "../components/kit.css";',
+      'import "uplot/dist/uPlot.min.css";',
+      'import styles from "pkg/a.css";',
+      'export * from "pkg/b.css";',
+      "const later = () => import('pkg/c.css');",
+      'await import(\n  "pkg/d.css"\n);',
+      'void import("./lazy.css");',
+      'const notCss = import("pkg/module");',
+    ].join("\n");
+    expect(foreignSheets(source)).toEqual([
+      "uplot/dist/uPlot.min.css",
+      "pkg/a.css",
+      "pkg/b.css",
+      "pkg/c.css",
+      "pkg/d.css",
+    ]);
   });
 
   it("knows where every kit component puts its className", () => {
