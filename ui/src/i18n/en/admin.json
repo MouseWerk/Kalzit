@@ -1747,7 +1747,7 @@
   "admin.settings.graph.hold_max_per_person.label": "Held results per person",
   "admin.settings.graph.hold_max_per_person.description": "How many large results the server holds per person. Another one replaces the oldest.",
   "admin.settings.graph.hold_idle_minutes.label": "Release after minutes without access",
-  "admin.settings.graph.hold_idle_minutes.description": "Then the server releases a result. It is kept in memory only, never on disk.",
+  "admin.settings.graph.hold_idle_minutes.description": "Without access, the server releases a result after this time. It is kept in memory only, never on disk.",
   "admin.auditAction.datasource.ai_access_changed": "Changed AI access of a data source",
   "admin.auditAction.auth.password_reset_requested": "Password reset link requested",
   "admin.auditAction.auth.password_reset_completed": "Password reset through a link",
