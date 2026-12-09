@@ -178,7 +178,14 @@ import { MAX_VIEW_IDS, usePanelViewState } from "./viewState";
 import "./graph.css";
 import "../panels.css";
 import { isInsideSelectPopup } from "../../components/Select";
-import { DrawnGraph, Probes, TimeSlider, useGraph, useSameList } from "./GraphPanelParts";
+import {
+  DrawnGraph,
+  loadCanvas,
+  Probes,
+  TimeSlider,
+  useGraph,
+  useSameList,
+} from "./GraphPanelParts";
 
 /**
  * The time bar's code (the bar, its menus, "Als Zeit lesen…", playback) loads after the panel
@@ -241,6 +248,9 @@ function canDraw(): boolean {
 }
 
 const DRAWABLE = canDraw();
+// The renderer's code loads alongside the result, not once the first graph is ready to draw; a
+// failed load shows where the canvas is drawn (its lazy component asks again for the same load).
+if (DRAWABLE) loadCanvas().catch(() => {});
 
 /**
  * The first time the time bar opens, how to use it (board Graph084, frame 25); the account's
@@ -488,7 +498,8 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
       const pin = pinned.get(id);
       if (pin !== undefined) kept.set(id, pin);
     }
-    return pinnedGraph(kept, nodeIds(fromResults));
+    // The ids of every result (up to 100,000) only where there are pins to place among them.
+    return kept.size === 0 ? null : pinnedGraph(kept, nodeIds(fromResults));
   }, [pins, pinned, fromResults]);
   const sets = useMemo(
     () => (pinSet === null ? fromResults : [...fromResults, pinSet]),

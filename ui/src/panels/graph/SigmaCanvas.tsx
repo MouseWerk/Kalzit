@@ -416,6 +416,25 @@ function draggedWith(node: string, p: SigmaCanvasProps): string[] {
     .map(String);
 }
 
+/** The box the renderer being constructed frames its first drawing in (FramedSigma). */
+let firstBox: Spread["bbox"] | null = null;
+
+/**
+ * Sigma processes and draws the whole graph once while it is constructed, before a box can be set
+ * on it; setting the box afterwards meant processing and drawing everything a second time, and
+ * the first frame waited for both drawings. This renderer takes the box at that first refresh.
+ */
+class FramedSigma extends Sigma {
+  override refresh(...args: Parameters<Sigma["refresh"]>): this {
+    const box = firstBox;
+    if (box !== null) {
+      firstBox = null;
+      this.setCustomBBox(box);
+    }
+    return super.refresh(...args);
+  }
+}
+
 /**
  * The renderer for one graph, with the panel's styles, reducers and events. `allowInvalidContainer`
  * lets it start in a stage that has no size yet (a panel still opening); it draws once it has one.
@@ -431,7 +450,11 @@ export function createRenderer(
   // The first drawing already keeps to the panel's label budget, not only the one after the
   // first settle.
   live.current.budget = labelBudgetFor(host.offsetWidth, host.offsetHeight);
-  const renderer: Sigma = new Sigma(graph, host, {
+  // The box placed for this graph before the renderer existed: the first drawing fits it.
+  const placed = live.current.placed;
+  firstBox =
+    placed !== undefined && placed.positions.length === graph.order * 2 ? placed.bbox : null;
+  const renderer: Sigma = new FramedSigma(graph, host, {
     primitives: {
       // A shape per label, as a second cue next to color (shapes.ts); style rules may set a
       // triangle or a hexagon too, a frame and an icon (style/sigmaLayers.ts).
@@ -502,13 +525,8 @@ export function createRenderer(
       ),
     edgeReducer: (key, data) => edgeDisplay(Number(key.slice(1)), data, live.current.props),
   });
+  firstBox = null;
   built = renderer;
-  // The box placed for this graph before the renderer existed (the first drawing fits it).
-  const placed = live.current.placed;
-  if (placed !== undefined && placed.positions.length === graph.order * 2) {
-    renderer.setCustomBBox(placed.bbox);
-    renderer.refresh();
-  }
   // No label covers a node or another label, checked on every frame (labelRoom.ts).
   installLabelRoom(renderer, {
     rank: (i) => live.current.props.ranks[i] ?? 0,

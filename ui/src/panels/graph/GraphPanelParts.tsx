@@ -42,10 +42,29 @@ import { dateTimeFormat } from "../../lib/regionalFormat";
 // The graph panel's smaller pieces, compiled by the React Compiler like the rest of the UI;
 // the panel's body is in GraphPanelBody.tsx, which the compiler skips (vite.config.ts).
 
-/** Sigma loads with the first drawn graph, so the start bundle does not carry WebGL code. */
+type CanvasModule = typeof import("./SigmaCanvas");
+
+let canvasCode: Promise<CanvasModule> | null = null;
+let canvasLoaded: CanvasModule | null = null;
+
+/**
+ * Sigma loads with the graph panels, not in the start bundle: it is asked for as soon as their code
+ * is there (GraphPanelBody.tsx), so it arrives while the result is read and the nodes are placed,
+ * not after them. Each call returns the same load.
+ */
+export function loadCanvas(): Promise<CanvasModule> {
+  canvasCode ??= import("./SigmaCanvas").then((module) => {
+    canvasLoaded = module;
+    return module;
+  });
+  return canvasCode;
+}
+
 const LazySigmaCanvas = lazy(() =>
-  import("./SigmaCanvas").then((module) => ({ default: module.SigmaCanvas })),
+  loadCanvas().then((module) => ({ default: module.SigmaCanvas })),
 );
+
+type Canvas = typeof LazySigmaCanvas | CanvasModule["SigmaCanvas"];
 /** The smallest node of a hierarchy, in px: a leaf stays a node, not a dot. */
 export const HIERARCHY_MIN_NODE_SIZE = 7;
 
@@ -248,6 +267,28 @@ export function DrawnGraph({
   // The layout settles visibly for small graphs. With reduced motion, and for large graphs (where
   // each redraw of every node is a noticeable pause), only the start and the end are drawn.
   const progressive = !reduced && view.nodes.length <= PROGRESSIVE_NODES;
+  // The canvas component, chosen once (another one would build the renderer anew): the renderer's
+  // code itself, taken when it is there instead of suspending for it. A suspended canvas would
+  // show only after React's pause for revealing suspended content, about 300 ms after the code
+  // arrived. Should the code fail to load, the lazy canvas reports it where it is drawn.
+  const [canvas, setCanvas] = useState<{ Canvas: Canvas } | null>(() =>
+    canvasLoaded === null ? null : { Canvas: canvasLoaded.SigmaCanvas },
+  );
+  useEffect(() => {
+    if (canvas !== null) return;
+    let current = true;
+    loadCanvas().then(
+      (module) => {
+        if (current) setCanvas({ Canvas: module.SigmaCanvas });
+      },
+      () => {
+        if (current) setCanvas({ Canvas: LazySigmaCanvas });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [canvas]);
   useEffect(() => {
     if (positions !== null && (progressive || !layout.running)) {
       setShown(positions);
@@ -255,13 +296,14 @@ export function DrawnGraph({
       setShown((current) => current ?? positions);
     }
   }, [positions, layout.running, progressive]);
-  if (shown === null || shown.length !== view.nodes.length * 2) {
+  if (shown === null || shown.length !== view.nodes.length * 2 || canvas === null) {
     return null;
   }
+  const { Canvas } = canvas;
   return (
     <>
       <GuideLayer guides={layout.guides} axes={guideAxes} frames={frames} />
-      <LazySigmaCanvas
+      <Canvas
         ref={ref}
         onFrame={frames.emit}
         view={view}
