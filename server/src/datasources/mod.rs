@@ -1617,8 +1617,12 @@ impl DataSources {
         let server_rows = self.setting_u64(state, "datasources.max_rows").await?.max(1);
         // A streamed graph query reads up to the hold limits (board Graph087, D20), also where
         // they lie above the row limit: its records are nodes and edges.
+        // Its memory comes from the memory for held results, not from the pool of other answers.
+        // Only the server's default is lifted; a source's own `maxRows` still lowers it.
+        let mut budget = budget;
         let server_rows = match crate::graph_hold::tap::active() {
             Some(caps) if self.kind(&ds.kind).is_some_and(|k| k.plugin.shapes().contains(&Shape::Graph)) => {
+                budget = state.graph_results.reading_budget(&caps);
                 server_rows.max(caps.max_nodes.saturating_add(caps.max_edges) as u64)
             }
             _ => server_rows,
@@ -1637,8 +1641,6 @@ impl DataSources {
 
     async fn response_budget(&self, state: &AppState) -> ApiResult<ResponseBudget> {
         let max = self.setting_u64(state, "datasources.max_response_bytes").await? as usize;
-        // A streamed graph query may read a result of up to the hold limit's size.
-        let max = crate::graph_hold::tap::active().map_or(max, |caps| max.max(caps.max_bytes));
         let limit = self.setting_u64(state, "datasources.max_inflight_bytes").await? as usize;
         let pool = {
             let mut inflight = self.inflight_bytes.lock_or_recover();
@@ -2176,6 +2178,9 @@ async fn run_cached(
     let registry = &state.datasources;
     // The cache, when the request, the server and the source all use it: the answer kept for
     // this caller, or the key to keep the new one under, with the range it runs with.
+    // A streamed graph query reads with other limits than `POST /query` (the hold limits), so it
+    // neither serves nor keeps answers of the cache (board Graph087, D20).
+    let cache = if crate::graph_hold::tap::active().is_some() { None } else { cache };
     let ttl_ms = cache.and_then(|(use_, _)| cache::source_ttl_ms(&ds.kind, &ds.settings).map(|t| use_.ttl_ms(t)));
     let (Some((use_, limit)), Some(ttl_ms)) = (cache, ttl_ms) else {
         return (execute(state, ctx, ds, kind, item, run, limits).await, run.range);

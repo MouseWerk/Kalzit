@@ -64,8 +64,12 @@ fn a_person_keeps_their_newest_results_and_the_oldest_makes_room() {
     store.insert(held(&b, person("u"), shop().graph.clone()), &limits(), 1, 0).unwrap();
     store.insert(held("other", person("v"), shop().graph.clone()), &limits(), 1, 0).unwrap();
     store.insert(held(&c, person("u"), shop().graph.clone()), &limits(), 2, 0).unwrap();
-    assert_eq!(store.get(&a, 3).err(), Some(Gone::Gone), "the oldest made room");
-    assert!(store.get(&b, 3).is_ok() && store.get(&c, 3).is_ok() && store.get("other", 3).is_ok());
+    assert_eq!(store.get(&a, 3, |_| true).err(), Some(Gone::Gone), "the oldest made room");
+    assert!(
+        store.get(&b, 3, |_| true).is_ok()
+            && store.get(&c, 3, |_| true).is_ok()
+            && store.get("other", 3, |_| true).is_ok()
+    );
     assert_eq!(store.usage().1, 3);
 }
 
@@ -76,13 +80,13 @@ fn results_expire_after_the_idle_time_and_access_keeps_them() {
     let h = store.insert(held(&id, person("u"), shop().graph.clone()), &limits(), 0, 42).unwrap();
     assert_eq!(h.read_at_ms, 42);
     assert_eq!(h.expires_in_ms(400), 600);
-    assert!(store.get(&id, 900).is_ok(), "an access moves the expiry");
-    assert!(store.get(&id, 1_800).is_ok());
+    assert!(store.get(&id, 900, |_| true).is_ok(), "an access moves the expiry");
+    assert!(store.get(&id, 1_800, |_| true).is_ok());
     store.sweep(2_799);
     assert_eq!(store.usage().1, 1);
     store.sweep(2_800);
     assert_eq!(store.usage(), (0, 0), "its memory comes back");
-    assert_eq!(store.get(&id, 2_801).err(), Some(Gone::Gone));
+    assert_eq!(store.get(&id, 2_801, |_| true).err(), Some(Gone::Gone));
 }
 
 #[test]
@@ -110,7 +114,7 @@ fn a_public_link_holds_one_result_per_panel_for_all_visitors() {
     store.insert(with_key("a", "p1", "k1"), &limits(), 0, 0).unwrap();
     store.insert(with_key("b", "p2", "k1"), &limits(), 0, 0).unwrap();
     store.insert(with_key("c", "p1", "k2"), &limits(), 0, 0).unwrap();
-    assert!(store.get("a", 0).is_err(), "the panel's newer result replaced it");
+    assert!(store.get("a", 0, |_| true).is_err(), "the panel's newer result replaced it");
     assert!(store.for_link("l", "p1", "k1", 0).is_none());
     assert_eq!(store.for_link("l", "p1", "k2", 0).unwrap().id, "c");
     assert_eq!(store.for_link("l", "p2", "k1", 0).unwrap().id, "b");
@@ -123,9 +127,9 @@ fn ids_of_another_server_say_so() {
     let id = there.new_id();
     assert!(id.starts_with("r_") && id.len() > 30);
     assert_ne!(here.new_id()[..11], id[..11], "each server tags its ids");
-    assert_eq!(here.get(&id, 0).err(), Some(Gone::Elsewhere));
-    assert_eq!(here.get(&here.new_id(), 0).err(), Some(Gone::Gone));
-    assert_eq!(here.get("whatever", 0).err(), Some(Gone::Gone));
+    assert_eq!(here.get(&id, 0, |_| true).err(), Some(Gone::Elsewhere));
+    assert_eq!(here.get(&here.new_id(), 0, |_| true).err(), Some(Gone::Gone));
+    assert_eq!(here.get("whatever", 0, |_| true).err(), Some(Gone::Gone));
     let e = Gone::Elsewhere.error();
     assert_eq!(e.status.as_u16(), 404);
     let reason = e.reason.unwrap();
@@ -316,4 +320,75 @@ fn the_groups_of_a_result_being_read_grow_by_label() {
     assert_eq!(s.groups[1].kind, GroupKind::None);
     assert_eq!(s.totals.nodes, 32);
     assert!(!s.complete);
+}
+
+#[test]
+fn a_busy_server_keeps_the_older_results_and_people_of_other_organizations_keep_theirs() {
+    let store = HeldResults::new("instance-1");
+    let size = shop().bytes;
+    let limits = HoldLimits { max_per_person: 1, max_server_bytes: size * 2 + size / 2, ..limits() };
+    let other_org = Owner::Person { org_id: "o2".into(), user_id: "u".into() };
+    store.insert(held("a", person("u"), shop().graph.clone()), &limits, 0, 0).unwrap();
+    store.insert(held("b", other_org, shop().graph.clone()), &limits, 1, 0).unwrap();
+    assert!(store.get("a", 2, |_| true).is_ok(), "the same user in another organization is another person");
+    // A result larger than what is free and what it would replace is refused, and the person's
+    // older one stays.
+    let mut big = shop().graph.clone();
+    big.nodes.extend((0..200).map(|i| node(&format!("x{i}"), "Kunde", json!({ "name": "x".repeat(50) }))));
+    let e = store.insert(held("c", person("u"), big), &limits, 3, 0).err().unwrap();
+    assert_eq!(e.reason.unwrap().code, "graph.hold_busy");
+    assert!(store.get("a", 4, |_| true).is_ok());
+    assert_eq!(store.usage().1, 2);
+}
+
+#[test]
+fn someone_elses_id_neither_answers_nor_keeps_the_result_alive() {
+    let store = HeldResults::new("instance-1");
+    store.insert(held("a", person("u"), shop().graph.clone()), &limits(), 0, 0).unwrap();
+    let mine = |o: &Owner| *o == person("u");
+    let theirs = |o: &Owner| *o == person("v");
+    assert_eq!(store.get("a", 900, theirs).err(), Some(Gone::Gone));
+    // The other person's request did not move the expiry: it ends 1,000 ms after the insert.
+    assert_eq!(store.get("a", 1_000, mine).err(), Some(Gone::Gone));
+}
+
+#[test]
+fn reads_draw_from_the_memory_for_held_results() {
+    let store = HeldResults::new("instance-1");
+    let caps = tap::Caps { max_nodes: 10, max_edges: 10, max_bytes: 600, server_bytes: 1_000 };
+    let limits = HoldLimits { max_server_bytes: 1_000, ..limits() };
+    let reading = store.reading_budget(&caps);
+    assert!(reading.take(600));
+    assert!(!reading.take(1), "one read stays within its result limit");
+    let other = store.reading_budget(&caps);
+    assert!(!other.take(500), "reads together stay within the server's memory for held results");
+    assert!(other.take(400));
+    assert!(!store.has_room(&limits, 0));
+    drop(reading);
+    assert!(store.has_room(&limits, 0), "a finished read gives its memory back");
+}
+
+#[test]
+fn ids_of_real_values_never_collide_with_the_marks() {
+    let nodes =
+        vec![node("a", "A", json!({ "x": "~none" })), node("b", "A", json!({})), node("c", "~other", json!({}))];
+    let h = held("r", person("u"), graph(nodes, vec![]));
+    let levels = vec![Level::Label, Level::Property { key: "x".into(), label: None, unit: None }];
+    let s = groups::summary(&h, &SummaryRequest { levels, expand: vec!["g:A".into()], ..Default::default() }).unwrap();
+    let ids: Vec<&str> = s.groups.iter().map(|g| g.id.as_str()).collect();
+    assert!(ids.contains(&"g:A/x=%7Enone") && ids.contains(&"g:A/x=~none") && ids.contains(&"g:%7Eother"), "{ids:?}");
+}
+
+#[test]
+fn pulled_out_nodes_count_and_stay_within_the_free_places() {
+    let h = shop();
+    let with_ids =
+        OpenRequest { group: Some("g:Produkt".into()), ids: vec!["k0".into(), "p0".into()], ..Default::default() };
+    let opened = groups::open(&h, &with_ids).unwrap();
+    assert_eq!((opened.nodes.len(), opened.nodes_of), (4, 4), "k0 and the three products");
+    let ids: Vec<String> = vec!["k0".into(), "k1".into(), "k2".into()];
+    let e = groups::open(&h, &OpenRequest { ids: ids.clone(), max_nodes: Some(2), ..Default::default() }).unwrap_err();
+    assert_eq!(e.reason.unwrap().code, "graph.draw_budget");
+    let cut = groups::open(&h, &OpenRequest { ids, max_nodes: Some(2), partial: true, ..Default::default() }).unwrap();
+    assert_eq!((cut.nodes.len(), cut.nodes_of), (2, 3));
 }

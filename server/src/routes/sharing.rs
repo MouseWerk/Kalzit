@@ -122,8 +122,7 @@ async fn panel_stream(
     sharing::check_window(body.time_range, row.max_window_ms, state.clock.now_ms())?;
     let range = sharing::round_range(body.time_range);
     let variables = current_variables(&link.model, &row.variables()?);
-    let content = serde_json::to_vec(&(&link.model, &link.panels[at].panel, &variables)).map_err(internal)?;
-    let key = format!("{}:{}:{}", hex::encode(sha2::Sha256::digest(&content)), range.from, range.to);
+    let key = format!("{}:{}:{}", content_hash(&link, at, &variables)?, range.from, range.to);
     if let Some(held) = state.graph_results.for_link(&row.id, panel_id, &key, state.clock.monotonic_ms()) {
         return Ok(graph_stream::replay(state, held).await);
     }
@@ -162,7 +161,7 @@ async fn panel_stream(
             Ok(public_response(answer))
         })
     };
-    let hold = Hold { owner, origins: Origins::Link { key }, limits, keep_partial: false };
+    let hold = Hold { owner, origins: Origins::Link { key }, limits, keep_partial: false, quiet: true };
     Ok(graph_stream::respond(state.clone(), hold, job))
 }
 
@@ -173,17 +172,36 @@ async fn link_result(
     token: &str,
     id: &str,
 ) -> ApiResult<std::sync::Arc<crate::graph_hold::Held>> {
-    use crate::graph_hold::{Gone, Owner};
+    use crate::graph_hold::{Gone, Origin, Owner};
     let (row, link) = open_link(state, info, token).await?;
-    let held = state.graph_results.get(id, state.clock.monotonic_ms()).map_err(Gone::error)?;
-    match &held.owner {
-        Owner::Link { link_id, panel_id, .. }
-            if *link_id == row.id && link.panels.iter().any(|p| p.panel.id == *panel_id) =>
-        {
-            Ok(held)
-        }
-        _ => Err(Gone::Gone.error()),
+    let now = state.clock.monotonic_ms();
+    let held = state
+        .graph_results
+        .get(id, now, |o| matches!(o, Owner::Link { link_id, .. } if *link_id == row.id))
+        .map_err(Gone::error)?;
+    // It must still be what the panel shows: the same stored content and values (M7). A changed
+    // dashboard, panel or variable releases it; the next visitor reads again.
+    let current = match &held.owner {
+        Owner::Link { panel_id, .. } => match link.panels.iter().position(|p| p.panel.id == *panel_id) {
+            Some(at) => Some(content_hash(&link, at, &current_variables(&link.model, &row.variables()?))?),
+            None => None,
+        },
+        Owner::Person { .. } => None,
+    };
+    let same =
+        matches!((&held.origin, current), (Origin::Link { key }, Some(hash)) if key.starts_with(&format!("{hash}:")));
+    if !same {
+        state.graph_results.remove(id);
+        return Err(Gone::Gone.error());
     }
+    Ok(held)
+}
+
+/// A hash of what a public link's panel `at` shows: the stored dashboard, the panel and the
+/// values of its variables. Part of the key its held result is kept under.
+fn content_hash(link: &OpenLink, at: usize, variables: &BTreeMap<String, Value>) -> ApiResult<String> {
+    let content = serde_json::to_vec(&(&link.model, &link.panels[at].panel, variables)).map_err(internal)?;
+    Ok(hex::encode(sha2::Sha256::digest(&content)))
 }
 
 /// Visitors see the groups as the panel shows them: by label (D18, "Gruppieren ändern: nein").

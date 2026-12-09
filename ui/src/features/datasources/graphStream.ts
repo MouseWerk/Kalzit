@@ -1,4 +1,4 @@
-import { errorFromResponse, isRecord, requestLines } from "../../api/client";
+import { ApiError, errorFromResponse, isRecord, requestLines } from "../../api/client";
 import type {
   Edge,
   ErrorBody,
@@ -12,28 +12,21 @@ import type {
   QueryResponse,
 } from "../../api/generated/shapes";
 import { orgPath } from "./api";
-import { familyOf } from "./queryKinds";
-
-/**
- * Whether queries of these kinds go through the stream: every one reads a graph database
- * (Neo4j, Memgraph, TigerGraph). Others, and unknown kinds, keep `POST /query`.
- */
-export function streamsGraphs(kinds: readonly (string | undefined)[]): boolean {
-  return (
-    kinds.length > 0 &&
-    kinds.every((kind) => {
-      const family = kind === undefined ? undefined : familyOf(kind);
-      return family === "cypher" || family === "gsql";
-    })
-  );
-}
 
 /**
  * Graph queries as a stream (docs/api/datasources.md, "Streamed graph queries"): the server
  * writes one JSON line after another while it reads. A small graph comes whole; a large one stays
  * held on the server, and the canvas draws as many of its best connected nodes as it draws today
  * (`DRAW_NODES`), with a notice that the rest is not drawn.
+ *
+ * Not used by Explore and the panels yet: they keep `POST /query` until the canvas works with
+ * held results (the next 0.8.7 slice).
  */
+
+/** An answer that broke off before its last line: never taken for a whole one. */
+function cutShort(): ApiError {
+  return new ApiError("network", 200, "the answer ended before its last line");
+}
 
 /** As many nodes and edges of a held result as the canvas drew before results were held. */
 export const DRAW_NODES = 10_000;
@@ -74,6 +67,8 @@ function failure(error: unknown) {
 export class GraphStream {
   private readonly parts = new Map<string, Building>();
   readonly held: HeldGraph[] = [];
+  /** Whether the `done` line came: without it the answer broke off. */
+  done = false;
 
   private part(refId: string): Building {
     let part = this.parts.get(refId);
@@ -93,6 +88,9 @@ export class GraphStream {
     if (refId === undefined) {
       if (line.type === "error") {
         throw failure(line.error);
+      }
+      if (line.type === "done") {
+        this.done = true;
       }
       return;
     }
@@ -195,6 +193,7 @@ async function openHeld(
     const nodes: Node[] = [];
     const edges: Edge[] = [];
     let of = held.nodes;
+    let ended = false;
     await requestLines(
       orgPath(orgId, "graph", "results", held.resultId, "open"),
       { maxNodes: DRAW_NODES, maxEdges: DRAW_EDGES, partial: true },
@@ -202,10 +201,16 @@ async function openHeld(
         if (!isRecord(line)) return;
         if (line.type === "nodes") nodes.push(...(line.items as Node[]));
         if (line.type === "edges") edges.push(...(line.items as Edge[]));
-        if (line.type === "end" && typeof line.nodesOf === "number") of = line.nodesOf;
+        if (line.type === "end") {
+          ended = true;
+          if (typeof line.nodesOf === "number") of = line.nodesOf;
+        }
       },
       { signal },
     );
+    if (!ended) {
+      throw cutShort();
+    }
     stream.fill(held.refId, nodes, edges);
     if (nodes.length < of) {
       stream.cut(held.refId, nodes.length);
@@ -227,6 +232,9 @@ async function streamed(
 ): Promise<QueryResponse> {
   const stream = new GraphStream();
   await requestLines(path, body, (line) => stream.add(line), { signal });
+  if (!stream.done) {
+    throw cutShort();
+  }
   await openHeld(orgId, stream, signal);
   return stream.response();
 }

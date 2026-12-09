@@ -13,8 +13,12 @@
 //!   and whether it is complete; an error comes as `error` instead. Other shapes come whole in one
 //!   `result` line (they do not stream yet). `done` ends the answer.
 //! - Closing the request cancels the run: the queries in the data sources end, and what a graph
-//!   query read so far is held under the id its `start` line named, marked incomplete (D6). A
-//!   source's timeout keeps what was read the same way. Errors discard it.
+//!   query read so far is held under the id its `start` line named, marked incomplete (D6), for
+//!   free queries without steps. A source's timeout keeps what was read the same way. Errors
+//!   discard it. A client that stops reading loses progress lines and, after `SEND_WAIT` on any
+//!   other line, the run, as if it had closed the request.
+//! - A public link's stream (`Hold::quiet`) says nothing while it reads: its lines come only from
+//!   the answer as visitors see it.
 //!
 //! The rights are the same as for the routes they stream; they are checked before the first line.
 
@@ -33,6 +37,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
+use super::graph_results::blocking;
 use super::support::QueryParams;
 use super::table::{RouteDef, route};
 use crate::app::AppState;
@@ -50,8 +55,16 @@ pub const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 const KEEP_ALIVE: Duration = Duration::from_secs(5);
 const NODES_PER_LINE: usize = 2_000;
 const EDGES_PER_LINE: usize = 5_000;
-/// Lines waiting for a slow client before the run waits for it.
+/// Lines waiting for a slow client. Progress lines beyond them are dropped; the others wait at
+/// most `SEND_WAIT`, then the run ends as if the client had closed the request.
+#[cfg(not(test))]
 const QUEUED_LINES: usize = 64;
+#[cfg(test)]
+const QUEUED_LINES: usize = 4;
+#[cfg(not(test))]
+const SEND_WAIT: Duration = Duration::from_secs(30);
+#[cfg(test)]
+const SEND_WAIT: Duration = Duration::from_millis(300);
 pub const NDJSON: &str = "application/x-ndjson";
 
 pub fn routes() -> Vec<RouteDef> {
@@ -114,9 +127,13 @@ pub(crate) struct Hold {
     pub owner: Owner,
     pub origins: Origins,
     pub limits: HoldLimits,
-    /// Whether what was read before a cancel or a timeout is kept (not for public links, whose
-    /// answers are trimmed for visitors only once they are complete).
+    /// Whether what was read before a cancel or a timeout is kept: only for free queries without
+    /// steps. A panel's steps and a public link's trimming run on complete answers only.
     pub keep_partial: bool,
+    /// Whether the run says nothing while it reads (public links, D18): no `start`, `progress` or
+    /// partial `summary` from the raw reads, which may belong to queries visitors do not see;
+    /// only a neutral keep-alive. Every other line comes from the trimmed answer.
+    pub quiet: bool,
 }
 
 /// The run behind a stream: it answers like the route it streams.
@@ -125,9 +142,7 @@ pub(crate) type Job = Pin<Box<dyn Future<Output = ApiResult<QueryResponse>> + Se
 /// Releases the result `replaces` names when `owner` holds it.
 pub(crate) fn release_replaced(state: &AppState, owner: &Owner, replaces: Option<&str>) {
     let Some(id) = replaces else { return };
-    if let Ok(held) = state.graph_results.get(id, state.clock.monotonic_ms())
-        && held.owner == *owner
-    {
+    if state.graph_results.get(id, state.clock.monotonic_ms(), |o| o == owner).is_ok() {
         state.graph_results.remove(id);
     }
 }
@@ -151,11 +166,13 @@ async fn free(
     check_room(&state, &limits)?;
     let refresh = wants_refresh(&headers, req.refresh);
     let sources = req.queries.iter().map(|i| (i.ref_id.clone(), i.datasource_id.clone())).collect();
+    // A query with steps is answered only after its steps ran over the complete graph.
+    let keep_partial = req.queries.iter().all(|i| i.steps.is_empty());
     let job: Job = {
         let state = state.clone();
         Box::pin(async move { query::run_free(&state, &ctx, refresh, req).await })
     };
-    let hold = Hold { owner, origins: Origins::Free(sources), limits, keep_partial: true };
+    let hold = Hold { owner, origins: Origins::Free(sources), limits, keep_partial, quiet: false };
     Ok(respond(state, hold, job))
 }
 
@@ -191,7 +208,8 @@ async fn panel(
             query::for_reader(&state, &ctx, &model, ran).await
         })
     };
-    let hold = Hold { owner, origins, limits, keep_partial: true };
+    // The panel's steps and its trimming for readers run on complete answers only (M4).
+    let hold = Hold { owner, origins, limits, keep_partial: false, quiet: false };
     Ok(respond(state, hold, job))
 }
 
@@ -241,6 +259,10 @@ struct Driver {
     tx: mpsc::Sender<Bytes>,
     started: Instant,
     announced: HashMap<String, Announced>,
+    /// Since the last keep-alive of a quiet run.
+    alive: Instant,
+    /// The client closed the request or stopped reading for `SEND_WAIT`.
+    gone: bool,
 }
 
 impl Driver {
@@ -248,34 +270,59 @@ impl Driver {
         u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
 
-    /// Sends a line; false once the client is gone.
-    async fn send(&self, value: &impl Serialize) -> bool {
-        self.tx.send(line(value)).await.is_ok()
+    /// Sends a line, waiting at most `SEND_WAIT` for a client that does not read; false once the
+    /// client is gone or stopped reading, which ends the run.
+    async fn send(&mut self, value: &impl Serialize) -> bool {
+        if self.gone {
+            return false;
+        }
+        let sent = matches!(tokio::time::timeout(SEND_WAIT, self.tx.send(line(value))).await, Ok(Ok(())));
+        self.gone = !sent;
+        sent
+    }
+
+    /// Sends a line that may be left out (progress, a partial summary, a keep-alive): dropped
+    /// when the client's queue is full, so a slow client never holds up the run.
+    fn offer(&mut self, value: &impl Serialize) {
+        if let Err(mpsc::error::TrySendError::Closed(_)) = self.tx.try_send(line(value)) {
+            self.gone = true;
+        }
     }
 
     /// The id a query's result would be held under; its `start` line on first sight.
-    async fn announce(&mut self, ref_id: &str) -> String {
+    async fn announce(&mut self, ref_id: &str, reading: bool) -> String {
         if let Some(a) = self.announced.get(ref_id) {
             return a.result_id.clone();
         }
         let result_id = self.state.graph_results.new_id();
         let limits = self.hold.limits;
-        self.send(&json!({
+        let start = json!({
             "type": "start",
             "refId": ref_id,
             "resultId": result_id,
             "limits": { "nodes": limits.max_nodes, "edges": limits.max_edges },
-        }))
-        .await;
+        });
+        if reading {
+            self.offer(&start);
+        } else {
+            self.send(&start).await;
+        }
         self.announced
             .insert(ref_id.to_string(), Announced { result_id: result_id.clone(), counts: (0, 0), at: Instant::now() });
         result_id
     }
 
-    /// Progress lines for the queries that are reading.
+    /// Progress lines for the queries that are reading; a quiet run only says it is alive.
     async fn progress(&mut self, tap: &StreamTap) {
+        if self.hold.quiet {
+            if self.alive.elapsed() >= KEEP_ALIVE {
+                self.alive = Instant::now();
+                self.offer(&json!({ "type": "progress" }));
+            }
+            return;
+        }
         for (ref_id, rt) in tap.refs() {
-            self.announce(&ref_id).await;
+            self.announce(&ref_id, true).await;
             let counts = rt.counts();
             let Some(a) = self.announced.get_mut(&ref_id) else { continue };
             if counts == a.counts && a.at.elapsed() < KEEP_ALIVE {
@@ -284,11 +331,10 @@ impl Driver {
             a.counts = counts;
             a.at = Instant::now();
             let ms = self.ms();
-            self.send(&json!({ "type": "progress", "refId": ref_id, "nodes": counts.0, "edges": counts.1, "ms": ms }))
-                .await;
+            self.offer(&json!({ "type": "progress", "refId": ref_id, "nodes": counts.0, "edges": counts.1, "ms": ms }));
             if counts.0 > HOLD_FROM_NODES || counts.1 > HOLD_FROM_EDGES {
                 let summary = groups::reading_summary(&rt.labels());
-                self.send(&summary_line(&ref_id, true, &summary)).await;
+                self.offer(&summary_line(&ref_id, true, &summary));
             }
         }
     }
@@ -308,7 +354,7 @@ impl Driver {
 
     /// The lines of one query's answer.
     async fn emit(&mut self, ref_id: &str, outcome: QueryOutcome, rt: Option<Arc<RefTap>>) {
-        let result_id = self.announce(ref_id).await;
+        let result_id = self.announce(ref_id, false).await;
         // A source whose time ran out keeps what it read (D6).
         let outcome = match outcome {
             QueryOutcome::Err { error } if error.code == "query_timeout" && self.hold.keep_partial => {
@@ -385,14 +431,13 @@ impl Driver {
         };
         let expires = held.expires_in_ms(self.state.clock.monotonic_ms()) / 1000;
         self.send(&json!({ "type": "held", "refId": ref_id, "resultId": held.id, "expiresInS": expires })).await;
-        let summing = held.clone();
-        let summary = tokio::task::spawn_blocking(move || groups::summary(&summing, &Default::default())).await;
+        self.extras(ref_id, &held).await;
+        let summary = blocking(held.clone(), |h| groups::summary(h, &Default::default())).await;
         match summary {
-            Ok(Ok(summary)) => {
+            Ok(summary) => {
                 self.send(&summary_line(ref_id, false, &summary)).await;
             }
-            Ok(Err(e)) => tracing::warn!("the summary of a held graph result: {}", e.message),
-            Err(e) => tracing::warn!("the summary of a held graph result: {e}"),
+            Err(e) => tracing::warn!("the summary of a held graph result: {}", e.message),
         }
         self.notices(ref_id, &notices).await;
         end["held"] = Value::Bool(true);
@@ -400,7 +445,14 @@ impl Driver {
         self.send(&end).await;
     }
 
-    async fn notices(&self, ref_id: &str, notices: &[crate::shapes::Notice]) {
+    /// The paths and suggested edges of a held result: they come with it, as for a small one.
+    async fn extras(&mut self, ref_id: &str, held: &Held) {
+        for line in extra_lines(ref_id, held) {
+            self.send(&line).await;
+        }
+    }
+
+    async fn notices(&mut self, ref_id: &str, notices: &[crate::shapes::Notice]) {
         for notice in notices {
             let mut v = serde_json::to_value(notice).unwrap_or(Value::Null);
             if let Some(o) = v.as_object_mut() {
@@ -410,6 +462,18 @@ impl Driver {
             self.send(&v).await;
         }
     }
+}
+
+/// The `paths` and `suggested` lines of a held result.
+fn extra_lines(ref_id: &str, held: &Held) -> Vec<Value> {
+    let mut lines = Vec::new();
+    if let Some(paths) = &held.graph.paths {
+        lines.push(json!({ "type": "paths", "refId": ref_id, "items": paths }));
+    }
+    if let Some(suggested) = &held.graph.suggested {
+        lines.push(json!({ "type": "suggested", "refId": ref_id, "items": suggested }));
+    }
+    lines
 }
 
 /// A `summary` line: the groups of a query's result, `partial` while it is still being read.
@@ -431,6 +495,7 @@ pub(crate) async fn replay(state: &AppState, held: Arc<Held>) -> Response {
         line(&json!({ "type": "start", "refId": ref_id, "resultId": held.id })),
         line(&json!({ "type": "held", "refId": ref_id, "resultId": held.id, "expiresInS": expires })),
     ];
+    lines.extend(extra_lines(&ref_id, &held).iter().map(line));
     let mut end = json!({
         "type": "end",
         "refId": ref_id,
@@ -445,8 +510,7 @@ pub(crate) async fn replay(state: &AppState, held: Arc<Held>) -> Response {
     if let Some(t) = held.graph.truncated.as_ref().and_then(|t| serde_json::to_value(t).ok()) {
         end["truncated"] = t;
     }
-    let summing = held.clone();
-    if let Ok(Ok(summary)) = tokio::task::spawn_blocking(move || groups::summary(&summing, &Default::default())).await {
+    if let Ok(summary) = blocking(held.clone(), |h| groups::summary(h, &Default::default())).await {
         lines.push(line(&summary_line(&ref_id, false, &summary)));
     }
     lines.push(line(&end));
@@ -457,7 +521,15 @@ pub(crate) async fn replay(state: &AppState, held: Arc<Held>) -> Response {
 
 async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
     let tap = StreamTap::new(hold.limits.caps());
-    let mut driver = Driver { state, hold, tx: tx.clone(), started: Instant::now(), announced: HashMap::new() };
+    let mut driver = Driver {
+        state,
+        hold,
+        tx: tx.clone(),
+        started: Instant::now(),
+        announced: HashMap::new(),
+        alive: Instant::now(),
+        gone: false,
+    };
     let mut job = Box::pin(crate::graph_hold::tap::run(tap.clone(), job));
     let mut tick = tokio::time::interval(PROGRESS_EVERY);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -465,7 +537,12 @@ async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
         tokio::select! {
             out = &mut job => break Some(out),
             () = tx.closed() => break None,
-            _ = tick.tick() => driver.progress(&tap).await,
+            _ = tick.tick() => {
+                driver.progress(&tap).await;
+                if driver.gone {
+                    break None;
+                }
+            }
         }
     };
     let Some(out) = out else {
@@ -486,6 +563,10 @@ async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
         Ok(response) => {
             let taps: HashMap<String, Arc<RefTap>> = tap.refs().into_iter().collect();
             for (ref_id, outcome) in response.results {
+                if driver.gone {
+                    // The client stopped reading: nothing more is sent or held.
+                    return;
+                }
                 let rt = taps.get(&ref_id).cloned();
                 driver.emit(&ref_id, outcome, rt).await;
             }

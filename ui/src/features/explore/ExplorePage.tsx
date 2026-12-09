@@ -123,7 +123,6 @@ import {
 } from "../datasources/api";
 import { preloadCodeEditor } from "../datasources/editors/CodeEditor";
 import { QueryEditor } from "../datasources/editors/QueryEditor";
-import { runQueryStreamed, streamsGraphs } from "../datasources/graphStream";
 import { addMatch, isMongoQuery, parseMongoQuery } from "../datasources/mongoQuery";
 import {
   emptyQuery,
@@ -497,9 +496,7 @@ function Explore({
       const run = submitted as Submitted;
       const timeRange = { from: run.from, to: run.to };
       const started = performance.now();
-      // Graph databases answer as a stream, read to its end (docs/api/datasources.md).
-      const kind = list.find((d) => d.id === run.datasourceId)?.kind;
-      const response = await (streamsGraphs([kind]) ? runQueryStreamed : runQuery)(
+      const response = await runQuery(
         orgId,
         {
           queries: [{ refId: REF_ID, datasourceId: run.datasourceId, query: run.query }],

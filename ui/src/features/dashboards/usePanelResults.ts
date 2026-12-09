@@ -8,7 +8,6 @@ import { BUSY_RETRY } from "../../api/retry";
 import { DISTRIBUTION_FRESH_MS } from "../../documents/distributionCache";
 import type { DistributionAsk, DistributionSource } from "../../panels/types";
 import { fetchDistribution, runQuery } from "../datasources/api";
-import { runPanelQueryStreamed, runQueryStreamed, streamsGraphs } from "../datasources/graphStream";
 import { hasQuery, normalizeQuery } from "../datasources/queryKinds";
 import { useSourceKinds } from "../datasources/useSourceKinds";
 import type { AdhocFilter } from "./adhoc";
@@ -115,14 +114,10 @@ export function usePanelResults(input: PanelQueryInput) {
           intervalMs,
           ...(refresh ? { refresh: true } : {}),
         };
-        // Graph databases answer as a stream, read to its end (docs/api/datasources.md).
-        const streams = streamsGraphs(targets.map((t) => kindOf(t.datasourceId)));
-        const runStored = streams ? runPanelQueryStreamed : runPanelQuery;
-        const runFree = streams ? runQueryStreamed : runQuery;
         const response =
           source === "stored"
-            ? await runStored(orgId, dashboardId, panel.id, { ...common, cursors: {} }, signal)
-            : await runFree(
+            ? await runPanelQuery(orgId, dashboardId, panel.id, { ...common, cursors: {} }, signal)
+            : await runQuery(
                 orgId,
                 {
                   ...common,

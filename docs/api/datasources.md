@@ -2433,10 +2433,10 @@ Lines, each with `type` and the `refId` of its query:
 | `type` | fields | meaning |
 |---|---|---|
 | `start` | `resultId`, `limits` (`nodes`, `edges`) | a graph query begins; a large answer is held under this id |
-| `progress` | `nodes`, `edges`, `ms` | read so far, at most four times a second |
+| `progress` | `nodes`, `edges`, `ms` | read so far, at most four times a second; left out when the client reads too slowly |
 | `summary` | `partial`, `levels`, `groups`, `bundles`, `totals`, `complete` | the groups of the result (as from `/summary`); `partial` while it is still read (by label only) |
 | `nodes`, `edges` | `items` | the graph of a small answer, in pieces of 2,000 nodes and 5,000 edges |
-| `paths`, `suggested` | `items` | as in the graph shape |
+| `paths`, `suggested` | `items` | as in the graph shape, also for a held answer |
 | `notice` | the notice | as in the graph shape |
 | `held` | `resultId`, `expiresInS` | the answer is held on the server instead of sent |
 | `end` | `nodes`, `edges`, `ms`, `complete`, `schema`, `held`, `truncated`, `steps`, `cache`, `elapsedMs`, `resultId` (held) | the query is done |
@@ -2445,14 +2445,19 @@ Lines, each with `type` and the `refId` of its query:
 | `done` | | the last line |
 
 An answer with more than 5,000 nodes or 20,000 edges is held: its nodes and edges stay on the
-server, the stream ends with its groups. A read that ends early (the request closed, the time
-limit) keeps what was read: `complete` is false and a `graph.incomplete` notice says so. Held
+server, the stream ends with its groups. A free query without steps that ends early (the request
+closed, the time limit) keeps what was read: `complete` is false and a `graph.incomplete` notice
+says so; a panel's queries and queries with steps keep nothing, since their steps run on complete
+answers only. A client that stops reading does not hold up the read: progress lines are left out,
+and a line that waits 30 seconds ends the run like a closed request. Held
 results live only in the memory of the server that read them, never on disk, and are released
 15 minutes after the last access (`graph.hold_idle_minutes`). A person holds at most 3
 (`graph.hold_max_per_person`; another one releases the oldest), one result at most 512 MB
 (`graph.hold_max_result_bytes`, reading stops like at the node limit) and all of a server at
-most 2 GB (`graph.hold_max_server_bytes`; when full, the request answers `503 busy` with
-`graph.hold_busy`). Organizations may only lower these values.
+most 2 GB (`graph.hold_max_server_bytes`, held results and the reads of streams together; when
+full, the request answers `503 busy` with `graph.hold_busy`, and nothing older is released for
+it). Organizations may only lower these values; a source's own `maxNodes`, `maxEdges` and
+`maxRows` still lower them. Streams neither use nor fill the query cache.
 
 ## Held graph results: `/orgs/{orgId}/graph/results/{resultId}`
 
@@ -2476,7 +2481,8 @@ asks a data source.
   `value`, `range`, `period`, `other` or `none`, `caption`, `key`, `min`, `max`, `values`,
   `nodes`, `innerEdges`, `hasNext`), `bundles` (`from`, `to`, `edges`, `types`: the edges between
   two shown groups per direction), `totals`, `complete`. Group ids are paths such as
-  `g:Kunde/land=DE` with `%`, `/` and `=` percent-encoded.
+  `g:Kunde/land=DE` with `%`, `/`, `=` and `~` percent-encoded (`~none` and `~other` name the
+  groups without a value and of the rest).
 - `POST …/open` `{"levels", "filters", "group", "ids", "maxNodes", "maxEdges", "partial"}`: the
   nodes of a group (or the whole result without `group`) or of up to 1,000 `ids`, with the edges
   among them, as NDJSON lines `nodes`, `edges` and `end` (`nodes`, `nodesOf`, `edges`,
@@ -2493,8 +2499,11 @@ filters with a format are not supported here yet (`graph.filter_unsupported`).
 Public links: `POST /public/dashboards/{token}/panels/{panelId}/query/stream` streams a graph
 panel; a large answer is held once per link and panel for every visitor until the dashboard, the
 variables or the range change, and `GET /public/dashboards/{token}/graph/results/{resultId}` with
-`/summary`, `/open` and `/search` work on it under the link's checks. Visitors keep the panel's
-grouping by label (other `levels` answer `403`).
+`/summary`, `/open` and `/search` work on it under the link's checks; once the dashboard, the
+panel or the variables changed it is released (`404`). Visitors keep the panel's grouping by label
+(other `levels` answer `403`). While a public stream reads it sends no `start`, `progress` or
+`summary` lines, only a keep-alive `{"type": "progress"}` every 5 seconds: every other line comes
+from the answer as visitors see it, without hidden queries.
 
 ## Field distribution: `POST /orgs/{orgId}/query/distribution`
 

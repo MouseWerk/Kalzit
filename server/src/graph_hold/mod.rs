@@ -24,14 +24,14 @@ pub mod groups;
 pub mod tap;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use sha2::{Digest, Sha256};
 
 use crate::app::AppState;
-use crate::datasources::frame::string_size;
+use crate::datasources::frame::{ResponseBudget, string_size};
 use crate::datasources::graph::{edge_size, node_size};
 use crate::error::{ApiError, ApiResult};
 use crate::locks::MutexExt;
@@ -111,7 +111,12 @@ impl HoldLimits {
 
     /// What a streamed query may read under these limits.
     pub fn caps(&self) -> tap::Caps {
-        tap::Caps { max_nodes: self.max_nodes, max_edges: self.max_edges, max_bytes: self.max_result_bytes }
+        tap::Caps {
+            max_nodes: self.max_nodes,
+            max_edges: self.max_edges,
+            max_bytes: self.max_result_bytes,
+            server_bytes: self.max_server_bytes,
+        }
     }
 }
 
@@ -185,7 +190,8 @@ pub struct Held {
     pub index: Index,
     /// The memory it takes, counted like a query's answer (`datasources::graph`).
     pub bytes: usize,
-    /// False when the read ended early (closed, timed out) or was cut at a limit.
+    /// False when the read ended early (the request closed or the source's time ran out). A
+    /// result cut at a limit is complete as read; its `graph.truncated` says where it was cut.
     pub complete: bool,
     /// When it was read (the wall clock) and how long that took.
     pub read_at_ms: i64,
@@ -288,6 +294,34 @@ struct Inner {
     entries: HashMap<String, Arc<Held>>,
     used: usize,
     next_seq: u64,
+    /// `graph.hold_max_server_bytes` as last seen, and the bytes of it still free: held results
+    /// and the reads of streamed graph queries (`reading_budget`) both draw from it.
+    limit: usize,
+    free: Arc<AtomicUsize>,
+}
+
+impl Inner {
+    /// Follows a changed server limit: what is free is the new limit less what is held.
+    fn sync(&mut self, limit: usize) {
+        if self.limit != limit {
+            self.limit = limit;
+            self.free = Arc::new(AtomicUsize::new(limit.saturating_sub(self.used)));
+        }
+    }
+}
+
+/// Takes `bytes` from `free`; false (and nothing taken) when not enough is left.
+fn take(free: &AtomicUsize, bytes: usize) -> bool {
+    // A compare-exchange loop, as `datasources::frame` reserves: `fetch_update` is deprecated
+    // under another name on newer toolchains.
+    let mut left = free.load(Ordering::SeqCst);
+    loop {
+        let Some(rest) = left.checked_sub(bytes) else { return false };
+        match free.compare_exchange_weak(left, rest, Ordering::SeqCst, Ordering::SeqCst) {
+            Ok(_) => return true,
+            Err(now) => left = now,
+        }
+    }
 }
 
 /// The held results of this server process.
@@ -313,11 +347,23 @@ impl HeldResults {
         id.strip_prefix("r_").and_then(|rest| rest.split_once('_')).is_some_and(|(tag, _)| tag == self.tag)
     }
 
-    /// Whether another result may be read now: the server's memory for held results is not full.
+    /// Whether another result may be read now: the server's memory for held and reading results
+    /// is not full.
     pub fn has_room(&self, limits: &HoldLimits, now: i64) -> bool {
         let mut inner = self.inner.lock_or_recover();
+        inner.sync(limits.max_server_bytes);
         sweep(&mut inner, now);
-        inner.used < limits.max_server_bytes
+        inner.free.load(Ordering::SeqCst) > 0
+    }
+
+    /// The budget of one graph query of a stream: up to `caps.max_bytes`, drawn from the memory
+    /// for held results while it reads (not from the in-flight pool of other answers), so reads
+    /// and held results together stay within `graph.hold_max_server_bytes`. What a read drew goes
+    /// back when its answer is dropped; holding it then takes its bytes again (`insert`).
+    pub fn reading_budget(&self, caps: &tap::Caps) -> ResponseBudget {
+        let mut inner = self.inner.lock_or_recover();
+        inner.sync(caps.server_bytes);
+        ResponseBudget::within(caps.max_bytes, inner.free.clone())
     }
 
     /// Holds `held` from `now` (the monotonic clock; `read_at_ms` the wall clock). A person's
@@ -329,37 +375,41 @@ impl HeldResults {
         held.read_at_ms = read_at_ms;
         held.last_access.store(now, Ordering::Relaxed);
         let mut inner = self.inner.lock_or_recover();
+        inner.sync(limits.max_server_bytes);
         inner.next_seq += 1;
         held.seq = inner.next_seq;
         sweep(&mut inner, now);
         remove_locked(&mut inner, &held.id);
-        match &held.owner {
-            Owner::Person { user_id, .. } => {
+        // What the new result replaces: a person's oldest beyond their limit (in the same
+        // organization), or what a public link's panel held before.
+        let replaced: Vec<String> = match &held.owner {
+            Owner::Person { org_id, user_id } => {
                 let mut own: Vec<((i64, u64), String)> = inner
                     .entries
                     .values()
-                    .filter(|h| matches!(&h.owner, Owner::Person { user_id: u, .. } if u == user_id))
+                    .filter(|h| matches!(&h.owner, Owner::Person { org_id: o, user_id: u } if o == org_id && u == user_id))
                     .map(|h| ((h.created, h.seq), h.id.clone()))
                     .collect();
                 own.sort();
                 let over = (own.len() + 1).saturating_sub(limits.max_per_person.max(1));
-                for (_, id) in own.into_iter().take(over) {
-                    remove_locked(&mut inner, &id);
-                }
+                own.into_iter().take(over).map(|(_, id)| id).collect()
             }
-            Owner::Link { link_id, panel_id, .. } => {
-                let same: Vec<String> = inner
-                    .entries
-                    .values()
-                    .filter(|h| matches!(&h.owner, Owner::Link { link_id: l, panel_id: p, .. } if l == link_id && p == panel_id))
-                    .map(|h| h.id.clone())
-                    .collect();
-                for id in same {
-                    remove_locked(&mut inner, &id);
-                }
-            }
+            Owner::Link { link_id, panel_id, .. } => inner
+                .entries
+                .values()
+                .filter(|h| matches!(&h.owner, Owner::Link { link_id: l, panel_id: p, .. } if l == link_id && p == panel_id))
+                .map(|h| h.id.clone())
+                .collect(),
+        };
+        // Refused before anything is released: a busy server keeps the person's older results.
+        let freed: usize = replaced.iter().filter_map(|id| inner.entries.get(id)).map(|h| h.bytes).sum();
+        if inner.free.load(Ordering::SeqCst).saturating_add(freed) < held.bytes {
+            return Err(busy());
         }
-        if inner.used.saturating_add(held.bytes) > limits.max_server_bytes {
+        for id in &replaced {
+            remove_locked(&mut inner, id);
+        }
+        if !take(&inner.free, held.bytes) {
             return Err(busy());
         }
         inner.used += held.bytes;
@@ -368,9 +418,10 @@ impl HeldResults {
         Ok(held)
     }
 
-    /// The result `id` at `now`, which counts as an access. Ownership and rights are the caller's
-    /// to check (`routes::graph_results`).
-    pub fn get(&self, id: &str, now: i64) -> Result<Arc<Held>, Gone> {
+    /// The result `id` at `now` when `mine` says it belongs to the caller; only then does the
+    /// request count as an access. Someone else's answers like an unknown id. The rights behind it
+    /// are the caller's to check (`routes::graph_results`).
+    pub fn get(&self, id: &str, now: i64, mine: impl FnOnce(&Owner) -> bool) -> Result<Arc<Held>, Gone> {
         let mut inner = self.inner.lock_or_recover();
         let found = inner.entries.get(id).cloned();
         match found {
@@ -378,6 +429,7 @@ impl HeldResults {
                 remove_locked(&mut inner, id);
                 Err(Gone::Gone)
             }
+            Some(h) if !mine(&h.owner) => Err(Gone::Gone),
             Some(h) => {
                 h.last_access.store(now, Ordering::Relaxed);
                 Ok(h)
@@ -426,6 +478,7 @@ fn remove_locked(inner: &mut Inner, id: &str) -> bool {
     match inner.entries.remove(id) {
         Some(h) => {
             inner.used = inner.used.saturating_sub(h.bytes);
+            inner.free.fetch_add(h.bytes, Ordering::SeqCst);
             true
         }
         None => false,

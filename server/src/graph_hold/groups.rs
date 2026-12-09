@@ -25,8 +25,11 @@ use crate::dashboards::graph_filters::{FilterCondition, FilterTarget, GraphFilte
 use crate::error::{ApiError, ApiResult};
 use crate::shapes::{Edge, Node};
 
-/// The group key of nodes without a label or without the property.
-pub const NO_LABEL: &str = "~none";
+/// The key nodes without a label are counted under while grouping; no real label is it (a
+/// control character, which ids always encode).
+pub const NO_LABEL: &str = "\u{1}none";
+/// The id segments of the groups without a label or value and of the rest. Real labels and
+/// values never collide with them: `encode` escapes `~` (`%7E`).
 const NONE: &str = "~none";
 const OTHER: &str = "~other";
 /// Levels of nesting (D8).
@@ -405,7 +408,7 @@ fn encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
-            '%' | '/' | '=' => out.push_str(&format!("%{:02X}", c as u32)),
+            '%' | '/' | '=' | '~' => out.push_str(&format!("%{:02X}", c as u32)),
             c if c.is_control() => {
                 let mut buf = [0u8; 4];
                 for b in c.encode_utf8(&mut buf).bytes() {
@@ -793,7 +796,6 @@ pub fn open<'a>(held: &'a Held, req: &OpenRequest) -> ApiResult<Opened<'a>> {
     } else if req.ids.is_empty() {
         members.extend((0..g.paths.len()).filter(|i| g.keep[*i]).map(|i| i as u32));
     }
-    let members_of = members.len();
     let mut chosen: HashSet<u32> = HashSet::new();
     let mut missing = 0;
     let mut pulled: Vec<u32> = Vec::new();
@@ -807,20 +809,20 @@ pub fn open<'a>(held: &'a Held, req: &OpenRequest) -> ApiResult<Opened<'a>> {
             _ => missing += 1,
         }
     }
-    let room = max_nodes.saturating_sub(pulled.len());
     let extra: Vec<u32> = members.iter().copied().filter(|i| !chosen.contains(i)).collect();
+    // All that was asked for: the pulled-out nodes and the group's others.
+    let nodes_of = pulled.len() + extra.len();
+    if pulled.len() > max_nodes {
+        if !req.partial {
+            return Err(too_many(pulled.len() + extra.len(), max_nodes, false));
+        }
+        pulled.truncate(max_nodes);
+    }
+    let room = max_nodes - pulled.len();
     if extra.len() > room && !req.partial {
         let depth = req.group.as_ref().and_then(|id| g.steps.get(id)).map_or(0, |(d, _)| *d);
         let next = req.group.is_some() && depth + 1 < g.dividers.len();
-        return Err(ApiError::new(
-            axum::http::StatusCode::CONFLICT,
-            "conflict",
-            "the group does not fit into the free places on the canvas",
-        )
-        .because("graph.draw_budget")
-        .param("nodes", extra.len())
-        .param("max", room)
-        .param("next", next));
+        return Err(too_many(extra.len(), room, next));
     }
     let mut ranked = extra;
     ranked.sort_by(|a, b| held.index.degree[*b as usize].cmp(&held.index.degree[*a as usize]).then(a.cmp(b)));
@@ -841,10 +843,24 @@ pub fn open<'a>(held: &'a Held, req: &OpenRequest) -> ApiResult<Opened<'a>> {
     Ok(Opened {
         nodes: order.iter().map(|i| &held.graph.nodes[*i as usize]).collect(),
         edges,
-        nodes_of: members_of.max(order.len()),
+        nodes_of,
         edges_of,
         missing,
     })
+}
+
+/// `graph.draw_budget`: `nodes` do not fit into `max` free places; `next` whether the group divides
+/// further.
+fn too_many(nodes: usize, max: usize, next: bool) -> ApiError {
+    ApiError::new(
+        axum::http::StatusCode::CONFLICT,
+        "conflict",
+        "the group does not fit into the free places on the canvas",
+    )
+    .because("graph.draw_budget")
+    .param("nodes", nodes)
+    .param("max", max)
+    .param("next", next)
 }
 
 /// Nodes whose labels or property values hold `text` (case does not matter), over the whole

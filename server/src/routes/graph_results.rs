@@ -76,14 +76,14 @@ pub(crate) fn status_of(state: &AppState, held: &Held) -> ResultStatus {
     }
 }
 
+/// Whether a result held for `owner` is the caller's: the person who read it, in that organization.
+pub(crate) fn is_mine(owner: &Owner, ctx: &OrgCtx) -> bool {
+    matches!(owner, Owner::Person { org_id, user_id } if *org_id == ctx.org_id && *user_id == ctx.user.id)
+}
+
 /// The result `id` when `ctx` owns it and may still read what it came from; released otherwise.
 pub(crate) async fn owned(state: &AppState, ctx: &OrgCtx, id: &str) -> ApiResult<Arc<Held>> {
-    let held = state.graph_results.get(id, state.clock.monotonic_ms()).map_err(Gone::error)?;
-    let mine =
-        matches!(&held.owner, Owner::Person { org_id, user_id } if *org_id == ctx.org_id && *user_id == ctx.user.id);
-    if !mine {
-        return Err(Gone::Gone.error());
-    }
+    let held = state.graph_results.get(id, state.clock.monotonic_ms(), |o| is_mine(o, ctx)).map_err(Gone::error)?;
     let allowed = match &held.origin {
         Origin::Free { sources } => {
             let access = DatasourceAccess::load(&state.db, ctx).await?;
@@ -104,11 +104,17 @@ pub(crate) async fn owned(state: &AppState, ctx: &OrgCtx, id: &str) -> ApiResult
     Ok(held)
 }
 
-/// Runs `work` on a held result off the request threads.
+/// Runs `work` on a held result off the request threads, a few at a time: grouping and search
+/// over a large result take a while, and many at once would fill the blocking pool (L5).
 pub(crate) async fn blocking<T: Send + 'static>(
     held: Arc<Held>,
     work: impl FnOnce(&Held) -> ApiResult<T> + Send + 'static,
 ) -> ApiResult<T> {
+    static RUNNING: std::sync::LazyLock<tokio::sync::Semaphore> = std::sync::LazyLock::new(|| {
+        let cpus = std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get);
+        tokio::sync::Semaphore::new(cpus.clamp(2, 8))
+    });
+    let _turn = RUNNING.acquire().await.map_err(|e| ApiError::internal("graph results", e))?;
     tokio::task::spawn_blocking(move || work(&held)).await.map_err(|e| ApiError::internal("graph results", e))?
 }
 
@@ -153,14 +159,9 @@ async fn release(
     Path((_, id)): Path<(String, String)>,
 ) -> ApiResult<StatusCode> {
     // Releasing needs no right on the source: only the owner's id matters.
-    let held = state.graph_results.get(&id, state.clock.monotonic_ms()).map_err(Gone::error)?;
-    match &held.owner {
-        Owner::Person { org_id, user_id } if *org_id == ctx.org_id && *user_id == ctx.user.id => {
-            state.graph_results.remove(&id);
-            Ok(StatusCode::NO_CONTENT)
-        }
-        _ => Err(Gone::Gone.error()),
-    }
+    state.graph_results.get(&id, state.clock.monotonic_ms(), |o| is_mine(o, &ctx)).map_err(Gone::error)?;
+    state.graph_results.remove(&id);
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn summary(

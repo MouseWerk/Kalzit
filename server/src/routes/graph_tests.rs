@@ -112,7 +112,11 @@ impl crate::datasources::DataSourcePlugin for BigGraph {
             }
         };
         for i in 0..n {
-            let label = if i % 2 == 0 { "Kunde" } else { "Produkt" };
+            let label = match req.query["label"].as_str() {
+                Some(label) => label,
+                None if i % 2 == 0 => "Kunde",
+                None => "Produkt",
+            };
             let properties = BTreeMap::from([
                 ("name".to_string(), json!(format!("{label} {i}"))),
                 ("land".to_string(), json!(["DE", "AT", "CH"][i % 3])),
@@ -242,13 +246,18 @@ impl T {
     }
 
     async fn source(&self) -> String {
+        self.source_with(json!({})).await
+    }
+
+    async fn source_with(&self, settings: Value) -> String {
         let id = uuid::Uuid::now_v7().to_string();
         sqlx::query(
             "INSERT INTO datasources (id, org_id, name, kind, settings, created_at, updated_at) \
-             VALUES ($1, $2, 'Handelsnetz', 'biggraph', '{}', 0, 0)",
+             VALUES ($1, $2, 'Handelsnetz', 'biggraph', $3, 0, 0)",
         )
         .bind(&id)
         .bind(&self.org)
+        .bind(settings.to_string())
         .execute(&self.state.db)
         .await
         .unwrap();
@@ -608,5 +617,170 @@ async fn a_public_link_holds_one_result_for_all_visitors() {
     t.setting("server", "sharing.public_enabled", json!(false)).await;
     let r = visit(format!("/graph/results/{id}"), None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.text());
+    t.finish().await;
+}
+
+/// The body of `res` read to its end, giving up after `wait`.
+async fn read_all(res: axum::response::Response, wait: Duration) -> Vec<u8> {
+    tokio::time::timeout(wait, res.into_body().collect()).await.expect("the answer ends").unwrap().to_bytes().to_vec()
+}
+
+#[tokio::test]
+async fn a_public_stream_says_nothing_of_hidden_queries_while_it_reads() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let model = json!({
+        "schemaVersion": crate::dashboards::model::SCHEMA_VERSION, "title": "Handel",
+        "timeRange": { "from": "now-6h", "to": "now" }, "variables": [],
+        "panels": [{ "id": "g1", "type": "graph", "title": "Wer kauft was", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                     "targets": [
+                        { "refId": "A", "datasourceId": source, "query": { "nodes": 10, "edges": 5 } },
+                        { "refId": "Geheimziel", "datasourceId": source, "hide": true,
+                          "query": { "nodes": 6_000, "edges": 0, "label": "Geheimlabel", "pauseMs": 150, "every": 1_000 } }
+                     ] }]
+    });
+    let created = t.post("~/dashboards", json!({ "model": model }), &t.owner).await;
+    let dashboard = created.json()["id"].as_str().unwrap().to_string();
+    let link = t.post(&format!("~/dashboards/{dashboard}/public-links"), json!({}), &t.owner).await;
+    let token = link.json()["token"].as_str().unwrap().to_string();
+    let range = json!({ "timeRange": { "from": NOW - 3_600_000, "to": NOW } });
+    let r = t
+        .send(Method::POST, &format!("/api/public/dashboards/{token}/panels/g1/query/stream"), Some(range), None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let text = r.text();
+    assert!(!text.contains("Geheimziel") && !text.contains("Geheimlabel"), "{text}");
+    let lines = r.lines();
+    assert!(of_type(&lines, "progress").iter().all(|p| p.as_object().unwrap().len() == 1), "only keep-alives");
+    assert!(of_type(&lines, "summary").iter().all(|s| s["partial"] == false));
+    assert_eq!(of_type(&lines, "end").len(), 1, "only the shown query: {text}");
+    assert_eq!(of_type(&lines, "end")[0]["refId"], "A");
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_client_that_stops_reading_holds_up_nothing() {
+    let t = T::new().await;
+    let source = t.source().await;
+    // Progress lines would fill the client's queue long before the read ends.
+    let query = json!({ "nodes": 6_000, "edges": 0, "pauseMs": 100, "every": 500 });
+    let req = t.request(Method::POST, "~/query/stream", Some(free(&source, query)), Some(&t.owner));
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    // Not reading: the run goes on and holds its result all the same.
+    let mut held = false;
+    for _ in 0..100 {
+        if t.state.graph_results.usage().1 == 1 {
+            held = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(held, "the run was not held up by the client");
+    // Its last lines waited only so long; then the run ended as if the client had closed.
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    let lines = lines_of(&read_all(res, Duration::from_secs(5)).await);
+    assert!(of_type(&lines, "done").is_empty(), "the run gave up on the client");
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn streams_neither_use_nor_fill_the_query_cache() {
+    let t = T::new().await;
+    t.state.datasources.test_settings.lock().unwrap().insert("datasources.cache_enabled".into(), json!(true));
+    let source = t.source_with(json!({ "cacheEnabled": true, "cacheTtlSecs": 600 })).await;
+    let query = json!({ "nodes": 12_000, "edges": 0 });
+    let old = t.post("~/query", free(&source, query.clone()), &t.owner).await;
+    assert_eq!(old.json()["results"]["A"]["result"]["graph"]["nodes"].as_array().unwrap().len(), 10_000);
+    let r = t.stream(&source, query.clone(), &t.owner).await;
+    assert_eq!(of_type(&r.lines(), "end")[0]["nodes"], 12_000, "not the cached answer of POST /query");
+    let again = t.post("~/query", free(&source, query), &t.owner).await;
+    assert_eq!(again.json()["results"]["A"]["result"]["graph"]["nodes"].as_array().unwrap().len(), 10_000);
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_sources_own_row_limit_still_lowers_a_stream() {
+    let t = T::new().await;
+    let source = t.source_with(json!({ "maxRows": 7_000 })).await;
+    let r = t.stream(&source, json!({ "nodes": 9_000, "edges": 0 }), &t.owner).await;
+    assert_eq!(of_type(&r.lines(), "end")[0]["nodes"], 7_000, "{}", r.text());
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_cancelled_panel_keeps_nothing_its_steps_did_not_see() {
+    let t = T::new().await;
+    let source = t.source().await;
+    let model = json!({
+        "schemaVersion": crate::dashboards::model::SCHEMA_VERSION, "title": "Handel",
+        "timeRange": { "from": "now-6h", "to": "now" }, "variables": [],
+        "panels": [{ "id": "g1", "type": "graph", "title": "Wer kauft was", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                     "targets": [{ "refId": "A", "datasourceId": source,
+                                   "query": { "nodes": 100_000, "edges": 0, "pauseMs": 20, "every": 500 } }] }]
+    });
+    let created = t.post("~/dashboards", json!({ "model": model }), &t.owner).await;
+    let dashboard = created.json()["id"].as_str().unwrap().to_string();
+    let body = json!({ "timeRange": { "from": NOW - 3_600_000, "to": NOW }, "cursors": {} });
+    let req = t.request(
+        Method::POST,
+        &format!("~/dashboards/{dashboard}/panels/g1/query/stream"),
+        Some(body),
+        Some(&t.owner),
+    );
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    let mut body = res.into_body();
+    let mut seen = Vec::new();
+    while let Some(frame) = body.frame().await {
+        seen.extend_from_slice(&frame.unwrap().into_data().unwrap_or_default());
+        if of_type(&lines_of(&seen[..seen.iter().rposition(|b| *b == b'\n').map_or(0, |p| p + 1)]), "progress")
+            .iter()
+            .any(|p| p["nodes"].as_u64().unwrap_or(0) > 5_000)
+        {
+            break;
+        }
+    }
+    drop(body);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(t.state.graph_results.usage().1, 0, "a panel's raw read is not held");
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_public_result_goes_with_a_changed_dashboard() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let mut model = json!({
+        "schemaVersion": crate::dashboards::model::SCHEMA_VERSION, "title": "Handel",
+        "timeRange": { "from": "now-6h", "to": "now" }, "variables": [],
+        "panels": [{ "id": "g1", "type": "graph", "title": "Wer kauft was", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                     "targets": [{ "refId": "A", "datasourceId": source, "query": { "nodes": 6_000, "edges": 10 } }] }]
+    });
+    let created = t.post("~/dashboards", json!({ "model": model }), &t.owner).await;
+    let dashboard = created.json()["id"].as_str().unwrap().to_string();
+    let link = t.post(&format!("~/dashboards/{dashboard}/public-links"), json!({}), &t.owner).await;
+    let token = link.json()["token"].as_str().unwrap().to_string();
+    let range = json!({ "timeRange": { "from": NOW - 3_600_000, "to": NOW } });
+    let path = format!("/api/public/dashboards/{token}/panels/g1/query/stream");
+    let id = result_id(&t.send(Method::POST, &path, Some(range), None).await.lines());
+    let status = format!("/api/public/dashboards/{token}/graph/results/{id}");
+    assert_eq!(t.send(Method::GET, &status, None, None).await.status, StatusCode::OK);
+
+    // The panel now shows other nodes: its old result is no answer for it.
+    let version = t.get(&format!("~/dashboards/{dashboard}"), &t.owner).await.json()["version"].as_i64().unwrap();
+    model["panels"][0]["targets"][0]["query"]["nodes"] = json!(7_000);
+    let saved = t
+        .send(
+            Method::PUT,
+            &format!("~/dashboards/{dashboard}"),
+            Some(json!({ "model": model, "version": version })),
+            Some(&t.owner),
+        )
+        .await;
+    assert!(saved.status.is_success(), "{}", saved.text());
+    assert_eq!(t.send(Method::GET, &status, None, None).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.state.graph_results.usage().1, 0, "released");
     t.finish().await;
 }

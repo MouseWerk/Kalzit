@@ -29,6 +29,8 @@ pub struct Caps {
     pub max_nodes: usize,
     pub max_edges: usize,
     pub max_bytes: usize,
+    /// The memory all held and reading results of the server may take (`HoldLimits`).
+    pub server_bytes: usize,
 }
 
 /// The tap of one streamed request: its caps and one `RefTap` per query (`refId`).
@@ -61,7 +63,14 @@ pub struct RefTap {
     nodes: AtomicUsize,
     edges: AtomicUsize,
     labels: Mutex<BTreeMap<String, usize>>,
-    salvage: Mutex<Option<GraphSet>>,
+    /// What unfinished builders read, one entry per builder (`builder_id`).
+    salvage: Mutex<Vec<(u64, GraphSet)>>,
+}
+
+/// A new id for a graph builder, so its salvage replaces only its own.
+pub fn builder_id() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 impl RefTap {
@@ -86,14 +95,29 @@ impl RefTap {
         self.labels.lock_or_recover().clone()
     }
 
-    /// Keeps what an unfinished builder read; the last one wins.
-    pub fn put_salvage(&self, graph: GraphSet) {
-        *self.salvage.lock_or_recover() = Some(graph);
+    /// Keeps what the unfinished builder `builder` read, in place of what it left before.
+    pub fn put_salvage(&self, builder: u64, graph: GraphSet) {
+        let mut salvage = self.salvage.lock_or_recover();
+        salvage.retain(|(b, _)| *b != builder);
+        salvage.push((builder, graph));
     }
 
-    /// What was read before the read ended early, once.
+    /// What was read before the read ended early, once: of several builders (a reader that
+    /// builds more than one graph) the one that read the most, the first on a tie.
     pub fn take_salvage(&self) -> Option<GraphSet> {
-        self.salvage.lock_or_recover().take()
+        let all = std::mem::take(&mut *self.salvage.lock_or_recover());
+        let mut best: Option<(u64, GraphSet)> = None;
+        for (builder, graph) in all {
+            let size = |g: &GraphSet| g.nodes.len() + g.edges.len();
+            let better = match &best {
+                None => true,
+                Some((b, g)) => size(&graph) > size(g) || (size(&graph) == size(g) && builder < *b),
+            };
+            if better {
+                best = Some((builder, graph));
+            }
+        }
+        best.map(|(_, g)| g)
     }
 }
 
@@ -128,7 +152,7 @@ mod tests {
     async fn only_a_stream_has_a_tap_and_each_query_counts_apart() {
         assert!(active().is_none() && current().is_none());
         for_ref("A", async { assert!(current().is_none()) }).await;
-        let caps = Caps { max_nodes: 10, max_edges: 20, max_bytes: 30 };
+        let caps = Caps { max_nodes: 10, max_edges: 20, max_bytes: 30, server_bytes: 40 };
         let tap = StreamTap::new(caps);
         run(tap.clone(), async {
             assert_eq!(active(), Some(caps));
@@ -145,5 +169,21 @@ mod tests {
         assert_eq!(refs[0].1.counts(), (1, 1));
         assert_eq!(refs[0].1.labels()["Kunde"], 1);
         assert_eq!(refs[1].1.labels()[super::super::groups::NO_LABEL], 1);
+    }
+
+    #[test]
+    fn each_builder_keeps_its_own_salvage_and_the_largest_is_taken() {
+        let graph = |n: usize| GraphSet {
+            nodes: (0..n)
+                .map(|i| crate::shapes::Node { id: i.to_string(), labels: vec![], properties: Default::default() })
+                .collect(),
+            ..GraphSet::default()
+        };
+        let rt = RefTap::default();
+        rt.put_salvage(1, graph(5));
+        rt.put_salvage(2, graph(3));
+        rt.put_salvage(1, graph(2));
+        assert_eq!(rt.take_salvage().unwrap().nodes.len(), 3, "builder 1 replaced its own, builder 2 read more");
+        assert!(rt.take_salvage().is_none());
     }
 }

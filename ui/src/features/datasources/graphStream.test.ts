@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, parseJsonLines } from "../../api/client";
-import { GraphStream, runQueryStreamed, streamsGraphs } from "./graphStream";
+import { GraphStream, runQueryStreamed } from "./graphStream";
 
 const schema = { labels: ["Kunde"], edgeTypes: ["KAUFT"], propertyKeys: {} };
 const node = (id: string) => ({ id, labels: ["Kunde"], properties: {} });
@@ -125,10 +125,22 @@ describe("streamed graph queries", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it("streams only graph databases", () => {
-    expect(streamsGraphs(["neo4j", "tigergraph", "memgraph"])).toBe(true);
-    expect(streamsGraphs(["neo4j", "postgres"])).toBe(false);
-    expect(streamsGraphs([undefined])).toBe(false);
-    expect(streamsGraphs([])).toBe(false);
+  it("refuses an answer that broke off before its last line", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        lines([
+          { type: "start", refId: "A", resultId: "r_x_1" },
+          { type: "nodes", refId: "A", items: [node("a")] },
+        ]),
+      ),
+    );
+    await expect(
+      runQueryStreamed("o1", {
+        queries: [{ refId: "A", datasourceId: "s", query: { cypher: "MATCH (n) RETURN n" } }],
+        timeRange: { from: 0, to: 1 },
+        variables: {},
+      }),
+    ).rejects.toThrow(ApiError);
   });
 });

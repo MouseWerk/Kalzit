@@ -58,8 +58,9 @@ pub struct GraphLimits {
 impl GraphLimits {
     /// The source's `maxNodes` and `maxEdges` (defaults above), never above `max_rows`, the
     /// server-wide and per-source row limit. In a streamed query the hold limits take the place of
-    /// the defaults and the row limit (board Graph087, D20): a source's own `maxNodes` and
-    /// `maxEdges` still lower them.
+    /// the defaults and of the server's row limit (board Graph087, D20): a source's own
+    /// `maxNodes`, `maxEdges` and `maxRows` and a request's `limit` (all in `max_rows`) still
+    /// lower them.
     pub fn from_settings(settings: &Value, max_rows: usize, budget: ResponseBudget) -> Self {
         if let Some(caps) = crate::graph_hold::tap::active() {
             let own = |key: &str, cap: usize| {
@@ -67,6 +68,7 @@ impl GraphLimits {
                     .get(key)
                     .and_then(Value::as_u64)
                     .map_or(cap, |v| usize::try_from(v.max(1)).unwrap_or(cap).min(cap))
+                    .min(max_rows.max(1))
             };
             return Self {
                 max_nodes: own("maxNodes", caps.max_nodes),
@@ -97,6 +99,8 @@ pub struct GraphBuilder {
     taken: usize,
     /// The tap of the streamed query this builder reads for (`graph_hold::tap`).
     tap: Option<std::sync::Arc<crate::graph_hold::tap::RefTap>>,
+    /// This builder among the builders of one query, for its salvage.
+    id: u64,
     finished: bool,
 }
 
@@ -111,7 +115,7 @@ impl Drop for GraphBuilder {
             let mut graph = self.assemble();
             let incomplete = Detail::new("graph.incomplete", "the read ended early; the graph is incomplete");
             graph.notices.get_or_insert_with(Vec::new).push(incomplete.notice(NoticeSeverity::Warning));
-            tap.put_salvage(graph);
+            tap.put_salvage(self.id, graph);
         }
     }
 }
@@ -155,6 +159,7 @@ impl GraphBuilder {
             notices: Vec::new(),
             taken: 0,
             tap: crate::graph_hold::tap::current(),
+            id: crate::graph_hold::tap::builder_id(),
             finished: false,
         }
     }
