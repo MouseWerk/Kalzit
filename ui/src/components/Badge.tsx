@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactNode } from "react";
-import { Icon, type IconName } from "./Icon";
+import { Icon, type SmallIconName } from "./Icon";
 
 export type BadgeTone = "neutral" | "quiet" | "outlined";
 
@@ -9,7 +9,8 @@ interface BadgeProps extends Omit<HTMLAttributes<HTMLSpanElement>, "className"> 
    * state that is not the point of the row; `outlined` for a state on a card's title line.
    */
   tone?: BadgeTone;
-  icon?: IconName | undefined;
+  /** A 12 px icon before the text: only icons with a drawing of their own for 12 px. */
+  icon?: SmallIconName | undefined;
   className?: string | undefined;
   children: ReactNode;
 }
