@@ -49,15 +49,15 @@ rand = "0.10.3"
 # algorithm outside its own list before a signature is checked (`sso::saml`). bergshamra 0.10 and
 # later parse with uppsala 0.12, the same XML library gamlastan 0.10 hands its document out of, so
 # the two move together, never one on its own (two uppsala versions in the build fail to compile).
-gamlastan = "=0.10.0"
-bergshamra-dsig = { version = "=0.11.1", default-features = false, features = ["rustcrypto"] }
+gamlastan = "=0.11.0"
+bergshamra-dsig = { version = "=0.12.2", default-features = false, features = ["rustcrypto"] }
 # Signature checks of ID tokens from identity providers (`sso::jwt`): RSA, ECDSA and Ed25519, the
 # same library rustls uses.
 ring = "0.17.14"
 regex = { version = "1.12.2", default-features = false, features = ["std", "unicode"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
 rust-embed = "8.13.0"
-rust_xlsxwriter = { version = "0.102.0", default-features = false, features = ["constant_memory"] }
+rust_xlsxwriter = { version = "0.104.0", default-features = false, features = ["constant_memory"] }
 # Spool files of Excel exports (constant memory mode) in a private folder.
 tempfile = "3.27.0"
 # Snowflake sends result parts after the first compressed with gzip (`snowflake`); the pure Rust
@@ -77,7 +77,7 @@ sqlx = { version = "0.9.0", default-features = false, features = [
     "runtime-tokio", "any", "sqlite", "postgres", "mysql", "migrate", "macros", "chrono", "json",
     "tls-rustls-ring-native-roots",
 ] }
-sqlparser = { version = "0.63.0", features = ["visitor"] }
+sqlparser = { version = "0.64.0", features = ["visitor"] }
 subtle = "2.6.1"
 thiserror = "2.0.21"
 tiberius = { version = "0.13.0", default-features = false, features = ["tds80", "rustls", "chrono"] }
@@ -108,7 +108,7 @@ toml = "1.1.8"
 hmac = "0.13.0"
 sha1 = "0.11.0"
 data-encoding = "2.11.1"
-qrcode = { version = "=0.14.1", default-features = false }
+qrcode = { version = "=0.15.0", default-features = false }
 webauthn-rs = { version = "=0.6.2", default-features = false, features = ["danger-allow-state-serialisation", "conditional-ui"] }
 tower = { version = "0.5.3", features = ["util"] }
 unicode-normalization = "0.1.26"
