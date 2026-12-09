@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useDeferredValue, useId, useState } from "react";
 import { Button } from "../../../components/Button";
+import { ContextMenu, useRowContextMenu } from "../../../components/ContextMenu";
 import { Field, Input } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
 import { List, Row } from "../../../components/List";
@@ -157,6 +158,22 @@ function UserPage({ userId }: { userId: string }) {
     </Link>
   );
   const rows = sessions.items ?? [];
+  // What an organization's "…" holds, also on a right click, a long press or the menu key in its
+  // row (board ContextMenus086, D5).
+  const orgEntries = (org: UserOrg) => [
+    {
+      key: "remove",
+      label: t("admin.userPage.removeFromOrg"),
+      onSelect: () => {
+        remove.reset();
+        setRemoving(org);
+      },
+    },
+  ];
+  const orgMenu = useRowContextMenu((id) => {
+    const org = (user.data?.orgs ?? []).find((each) => each.id === id);
+    return org === undefined ? null : { title: org.name, entries: orgEntries(org) };
+  });
   return (
     <Section
       title="admin.users.title"
@@ -258,6 +275,7 @@ function UserPage({ userId }: { userId: string }) {
           </div>
 
           <div className="admin-subsection">
+            <ContextMenu {...orgMenu.props} />
             <div className="admin-subsection__header">
               <h3>{t("admin.userPage.orgs")}</h3>
               {data.disabled ? null : (
@@ -267,10 +285,11 @@ function UserPage({ userId }: { userId: string }) {
             {(data.orgs ?? []).length === 0 ? (
               <p className="admin-empty">{t("admin.users.noOrg")}</p>
             ) : (
-              <List label={t("admin.userPage.orgs")}>
+              <List label={t("admin.userPage.orgs")} {...orgMenu.trigger}>
                 {(data.orgs ?? []).map((org) => (
                   <Row
                     key={org.id}
+                    {...orgMenu.row(org.id)}
                     title={org.name}
                     meta={t("admin.userPage.joined", { date: when(org.joinedAt) })}
                     actions={
@@ -298,16 +317,7 @@ function UserPage({ userId }: { userId: string }) {
                         <ToolbarMenu
                           label={t("admin.userPage.orgActions", { org: org.name })}
                           icon="more"
-                          entries={[
-                            {
-                              key: "remove",
-                              label: t("admin.userPage.removeFromOrg"),
-                              onSelect: () => {
-                                remove.reset();
-                                setRemoving(org);
-                              },
-                            },
-                          ]}
+                          entries={orgEntries(org)}
                         />
                       </>
                     }

@@ -425,6 +425,44 @@ describe("Policies page", () => {
     expect(deletes.map((r) => r.route.split("/").at(-1))).toEqual(["p-lager"]);
   });
 
+  it("opens a policy's menu on a right click and from the keyboard, for that row (D5)", async () => {
+    const { server, user } = open("/alerting/policies", "admin");
+    const lager = await screen.findByRole("treeitem", { name: /^Lager, / });
+    expect(fireEvent.contextMenu(lager, { clientX: 20, clientY: 20 })).toBe(false);
+    const menu = await screen.findByRole("menu", { name: /^Lager/ });
+    expect(lager.hasAttribute("data-menu-open")).toBe(true);
+    const labels = Array.from(menu.querySelectorAll('[role^="menuitem"]'), (item) =>
+      (item.textContent ?? "").trim(),
+    );
+    expect(labels[0]).toMatch(new RegExp(`^${t("alerting.policies.menu.edit")}`));
+    expect(labels.some((label) => label.startsWith(t("alerting.policies.menu.delete")))).toBe(true);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    // Shift+F10 on Vertrieb: Move up runs for Vertrieb, not for the row clicked before.
+    const vertrieb = screen.getByRole("treeitem", { name: /^Vertrieb, / });
+    act(() => vertrieb.focus());
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    const keyMenu = await screen.findByRole("menu", { name: /^Vertrieb/ });
+    expect(keyMenu.getAttribute("data-via")).toBe("keyboard");
+    await user.click(
+      within(keyMenu).getByRole("menuitem", { name: new RegExp(t("alerting.policies.menu.up")) }),
+    );
+    await waitFor(() =>
+      expect(server.areas.alerting.policyRequests.at(-1)).toMatchObject({
+        method: "POST",
+        body: { parentId: "org-root", position: 0 },
+      }),
+    );
+  });
+
+  it("leaves the browser's menu on the tree to those who only read it", async () => {
+    open("/alerting/policies", "editor");
+    const lager = await screen.findByRole("treeitem", { name: /^Lager, / });
+    expect(fireEvent.contextMenu(lager, { clientX: 20, clientY: 20 })).toBe(true);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("shows editors the tree read-only, with the checker", async () => {
     const { user } = open("/alerting/policies", "editor");
     const tree = await screen.findByRole("tree");
