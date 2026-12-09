@@ -258,6 +258,7 @@ export function DrawnGraph({
   drawStyle,
   ...rest
 }: DrawnGraphProps) {
+  const { t } = useI18n();
   const layout = useGraphLayout(view, mode, elk, extras);
   // The way from the layout to the stage, for the guides behind the canvas (layouts/GuideLayer).
   const [frames] = useState(createFrameSource);
@@ -296,8 +297,13 @@ export function DrawnGraph({
       setShown((current) => current ?? positions);
     }
   }, [positions, layout.running, progressive]);
-  if (shown === null || shown.length !== view.nodes.length * 2 || canvas === null) {
+  if (shown === null || shown.length !== view.nodes.length * 2) {
     return null;
+  }
+  // The nodes are placed and the renderer's code is still on its way: the same note as while a
+  // suspended canvas waited for it.
+  if (canvas === null) {
+    return <p className="panel-empty">{t("common.loading")}</p>;
   }
   const { Canvas } = canvas;
   return (
