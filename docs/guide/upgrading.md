@@ -11,7 +11,9 @@ one after the other ([operator guide](../operations/high-availability.md#rolling
 
 1. **Read the release notes** of every version between yours and the new one
    ([docs/releases](../releases)). A release whose notes say "stop every server" must not run next
-   to an older version on the same database.
+   to an older version on the same database. **Settings** > **About Kalzit** shows the notes of the
+   running version and the earlier ones without internet access; the notes of a newer version are
+   on GitHub.
 2. **Back up** the database, the secrets key and the data folder
    ([Backup and restore](backup.md)). The built-in updater backs up a SQLite database by itself;
    the packages, the MSI and a new container image do not, and Kalzit never backs up PostgreSQL.

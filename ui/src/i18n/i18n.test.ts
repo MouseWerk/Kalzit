@@ -299,6 +299,8 @@ describe("catalogs", () => {
       "Snapshots",
       "Provisioning",
       "In Kalzit",
+      // The product and a version number, as a release's notes name it (the About page).
+      "Kalzit {version}",
       "Variable",
       // Graph layouts (Graph081 board, frame 12): Radial is the German word, too.
       "Radial",

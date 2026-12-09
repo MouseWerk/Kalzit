@@ -76,5 +76,13 @@
   "handbook.search.keys.select": "select",
   "handbook.search.keys.open": "open",
   "handbook.search.keys.close": "close",
-  "handbook.pageStart": "Start of the page"
+  "handbook.pageStart": "Start of the page",
+  "handbook.releaseNotes.current": "This version: Kalzit {version}",
+  "handbook.releaseNotes.version": "Kalzit {version}",
+  "handbook.releaseNotes.earlier": "Earlier versions",
+  "handbook.releaseNotes.improved": "Improved",
+  "handbook.releaseNotes.fixed": "Fixed",
+  "handbook.releaseNotes.english": "The release notes are written in English.",
+  "handbook.releaseNotes.loading": "Loading the release notes…",
+  "handbook.releaseNotes.failed": "The release notes of {version} could not be loaded."
 }
