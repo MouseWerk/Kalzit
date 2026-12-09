@@ -673,7 +673,7 @@ same checks on GitHub's runners by hand.
 
 The full plan, milestone by milestone, is in [docs/PLAN.md](docs/PLAN.md) (German).
 
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/roadmap/progress-light.svg"><img src="docs/roadmap/progress-dark.svg" alt="Milestone progress. M0 Foundation: done. M1 Core: done. M2 Documents: done. M3 Graphs: done. M4 Plugins and AI: done. M5 Operations: done. M6 Polish: done. M7 Expansion: done. M8 Analysis depth: in progress, 5 of 9 stages done. M9 Plugin store: planned. M10 Icon set: in progress, 2 of 4 steps done. M11 Multi-model and own data: planned."></picture>
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/roadmap/progress-light.svg"><img src="docs/roadmap/progress-dark.svg" alt="Milestone progress. M0 Foundation: done. M1 Core: done. M2 Documents: done. M3 Graphs: done. M4 Plugins and AI: done. M5 Operations: done. M6 Polish: done. M7 Expansion: done. M8 Analysis depth: in progress, 6 of 9 stages done. M9 Plugin store: planned. M10 Icon set: in progress, 2 of 4 steps done. M11 Multi-model and own data: planned."></picture>
 
 The bars come from [docs/roadmap/progress.json](docs/roadmap/progress.json). A milestone counts as
 done once its last release is published; work merged into `main` but not yet released is not

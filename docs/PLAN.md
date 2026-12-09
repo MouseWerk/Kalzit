@@ -1433,8 +1433,9 @@ Gefühl bei jeder Bedienung.
 Veröffentlicht: neben dem Feinschliff kamen auf Wunsch des Inhabers Jira (Quelle, Anmerkungen,
 Kontaktpunkt), die kleine Zabbix-Quelle, Zertifikatsprüfung abschaltbar und `http://` für
 Datenquellen, Kontextmenüs überall, Bearbeiten eines Panels aus der Ansicht, regionale
-Datumsformate und die Release Notes auf der Seite „Über Kalzit“ hinzu, dazu der Graph-Explorer und
-die Algorithmus-Schritte auf TigerGraph. Die Netzwerkprofile kommen mit 0.8.7.
+Datumsformate und die Release Notes auf der Seite „Über Kalzit“ hinzu, dazu der Graph-Explorer auf
+TigerGraph, wobei der Schritt-Katalog vorher sagt, welche Algorithmen in der Datenbank rechnen. Die
+Netzwerkprofile kommen mit 0.8.7.
 
 - Jeder Bildschirm wird durchgegangen, auch die Graph-Zeichenfläche: jeder Hover, jede
   Schaltfläche, jeder Fokus, leere, ladende, fehlerhafte und rechtelose Zustände, Menüs, Dialoge,
@@ -1559,7 +1560,8 @@ Wunsch des Inhabers vom 08.12.2026: Proxys und verwandte Netzwerk-Einstellungen 
 in Arcalo. Heute hat Kalzit einen ausgehenden Proxy für seine eigenen Anfragen; Datenquellen nutzen
 nie einen. Die Oberfläche folgt dem Board `docs/design/blueprint/Network086.dc.html`, das der
 Inhaber am 08.12.2026 mit allen Empfehlungen (D1 bis D19) freigegeben hat. Gebaut wird für 0.8.7
-(0.8.6 erschien ohne sie, Entscheidung des Inhabers vom 08.12.2026) nach dem Merge von #569 (`feat/tls-skip-intranet`), auf dem Branch `feat/network-profiles`.
+(0.8.6 erschien ohne sie, Entscheidung des Inhabers vom 08.12.2026), auf dem Branch
+`feat/network-profiles`.
 
 - Eigener Bereich Verwaltung > Server > Ausgehende Verbindungen. Profile mit den Arten Direkt,
   System (Umgebung des Dienstes, unter Windows ersatzweise WinHTTP) und Manuell mit einer

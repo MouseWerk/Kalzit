@@ -27,8 +27,8 @@
         { "id": "0.8.3", "title": "Pattern search, TigerGraph parity", "done": true },
         { "id": "0.8.4", "title": "Time, filters, explorations, interplay", "done": true },
         { "id": "0.8.5", "title": "TigerGraph patch", "done": true },
-        { "id": "0.8.6", "title": "Fix and polish of the whole UI", "done": false },
-        { "id": "0.8.7", "title": "Scale and speed for graphs", "done": false },
+        { "id": "0.8.6", "title": "Fix and polish of the whole UI", "done": true },
+        { "id": "0.8.7", "title": "Network profiles, scale and speed for graphs", "done": false },
         { "id": "0.8.8", "title": "Graph alerts and AI", "done": false },
         { "id": "0.8.9+", "title": "Explore and variables, dashboard tabs, forecast and outliers, MCP server, performance, M6 follow-ups", "done": false }
       ]

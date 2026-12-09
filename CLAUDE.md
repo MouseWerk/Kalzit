@@ -162,11 +162,9 @@ skip or weaken a test.
 
 - M8 "Analysis depth": graph analysis first (0.8.1-0.8.4, TigerGraph patch 0.8.5, UI polish
   0.8.6 (released), network profiles and scale 0.8.7, graph alerts and AI 0.8.8; PLAN section
-  15), then deeper Explore and
-  variables, dashboard tabs, XY
-  and map panels, forecast and outlier steps, MCP server, plus
-  "Performance und Tempo" (measured speed-ups, CI benchmarks) and the Grafana settings parity gaps
-  and feature follow-ups deferred from M6 reviews.
+  15), then deeper Explore and variables, dashboard tabs, XY and map panels, forecast and outlier
+  steps, MCP server, plus "Performance und Tempo" (measured speed-ups, CI benchmarks) and the
+  Grafana settings parity gaps and feature follow-ups deferred from M6 reviews.
 - M9: the community plugin store (registry repo `MouseWerk/kalzit-plugins`, website store pages
   hidden behind `STORE_ENABLED` until then). M10: Kalzit's own animated icon set (pulled forward,
   runs next to M8). M11: multi-model sources (ArangoDB mixed shapes, SurrealDB, PostgreSQL with

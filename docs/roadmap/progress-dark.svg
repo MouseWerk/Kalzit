@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="430" viewBox="0 0 880 430" role="img" aria-labelledby="title desc">
 <title id="title">Kalzit milestone progress</title>
-<desc id="desc">Milestone progress. M0 Foundation: done. M1 Core: done. M2 Documents: done. M3 Graphs: done. M4 Plugins and AI: done. M5 Operations: done. M6 Polish: done. M7 Expansion: done. M8 Analysis depth: in progress, 5 of 9 stages done. M9 Plugin store: planned. M10 Icon set: in progress, 2 of 4 steps done. M11 Multi-model and own data: planned.</desc>
+<desc id="desc">Milestone progress. M0 Foundation: done. M1 Core: done. M2 Documents: done. M3 Graphs: done. M4 Plugins and AI: done. M5 Operations: done. M6 Polish: done. M7 Expansion: done. M8 Analysis depth: in progress, 6 of 9 stages done. M9 Plugin store: planned. M10 Icon set: in progress, 2 of 4 steps done. M11 Multi-model and own data: planned.</desc>
 <defs>
 <linearGradient id="sweep" x1="0" x2="1" y1="0" y2="0">
 <stop offset="0" stop-color="#f1f1f3" stop-opacity="0"/>
@@ -16,7 +16,7 @@ text{font-family:"Instrument Sans","Segoe UI",system-ui,-apple-system,"Helvetica
 .track{fill:#2d2d31}
 .fill{fill:#a4a4a9;transform-box:fill-box;transform-origin:left center;animation:grow 1.2s cubic-bezier(.22,.7,.2,1) backwards}
 @keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-@keyframes sweep-m8{0%{transform:translateX(0)}55%,100%{transform:translateX(420px)}}
+@keyframes sweep-m8{0%{transform:translateX(0)}55%,100%{transform:translateX(480px)}}
 .sweep-m8{animation:sweep-m8 4.8s ease-in-out 1.92s infinite}
 @keyframes sweep-m10{0%{transform:translateX(0)}55%,100%{transform:translateX(390px)}}
 .sweep-m10{animation:sweep-m10 4.8s ease-in-out 2.1s infinite}
@@ -84,10 +84,10 @@ text{font-family:"Instrument Sans","Segoe UI",system-ui,-apple-system,"Helvetica
 <text class="id" x="24" y="312">M8</text>
 <text class="name" x="64" y="312">Analysis depth</text>
 <rect class="track" x="210" y="305" width="540" height="6" rx="3"/>
-<rect class="fill" x="210" y="305" width="300" height="6" rx="3" style="animation-delay:0.72s"/>
-<clipPath id="clip-m8"><rect x="210" y="305" width="300" height="6" rx="3"/></clipPath>
+<rect class="fill" x="210" y="305" width="360" height="6" rx="3" style="animation-delay:0.72s"/>
+<clipPath id="clip-m8"><rect x="210" y="305" width="360" height="6" rx="3"/></clipPath>
 <g clip-path="url(#clip-m8)"><rect class="sweep sweep-m8" x="90" y="305" width="120" height="6" fill="url(#sweep)"/></g>
-<text class="status current" x="856" y="312" text-anchor="end">5 of 9</text>
+<text class="status current" x="856" y="312" text-anchor="end">6 of 9</text>
 </g>
 <g class="row">
 <text class="id" x="24" y="342">M9</text>
