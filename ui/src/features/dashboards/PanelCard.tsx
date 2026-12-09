@@ -519,7 +519,7 @@ export function PanelCard({
     };
     // Escape during a drag puts every panel back; it ends nothing else (edit mode, a drawer).
     const onKey = (press: globalThis.KeyboardEvent) => {
-      if (started && press.key === "Escape") {
+      if (started && press.key === "Escape" && !isComposingKey(press)) {
         press.preventDefault();
         press.stopImmediatePropagation();
         finish(false);
