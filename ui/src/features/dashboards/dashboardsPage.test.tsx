@@ -293,6 +293,10 @@ describe("the dashboards page", () => {
         expect.stringContaining("Move to trash"),
       ]),
     );
+    // Open names its key, as Enter on the row does the same.
+    const open = within(menu).getByRole("menuitem", { name: /^Open(?! in)/ });
+    expect(open.getAttribute("aria-keyshortcuts")).toBe("Enter");
+    expect(open.querySelector(".toolbar-menu__key")?.textContent).toContain("Enter");
     await user.click(within(menu).getByRole("menuitem", { name: /Move to trash/ }));
     await waitFor(() => expect(screen.queryByRole("link", { name: "Orders live" })).toBeNull());
     expect(await screen.findByText("“Orders live” moved to the trash")).toBeTruthy();
@@ -362,6 +366,25 @@ describe("the dashboards page", () => {
     // Where it is now stays listed, so the choice shows it.
     expect(optionLabels(within(dialog).getByRole("combobox", { name: "Folder" }))).toEqual([
       "No folder",
+      "Operations",
+      "Sales",
+    ]);
+  });
+
+  it("offers the top level only with the organization-wide right to write", async () => {
+    // Writing comes from grants alone: on the dashboard and on Sales.
+    const server = setup("editor", {
+      editor: (BUILT_IN_ROLE_PERMISSIONS.editor ?? []).filter(
+        (p) => p !== "folders:write" && p !== "dashboards:write",
+      ),
+    });
+    server.areas.dashboards.grants["d-load"] = { write: true };
+    server.areas.dashboards.grants["f-sales"] = { write: true };
+    const { user } = renderApp("/dashboards");
+    await user.click(await screen.findByRole("button", { name: "Actions for Server load" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Move…/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Move “Server load”" });
+    expect(optionLabels(within(dialog).getByRole("combobox", { name: "Folder" }))).toEqual([
       "Operations",
       "Sales",
     ]);

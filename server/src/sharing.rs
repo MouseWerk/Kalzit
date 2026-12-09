@@ -879,7 +879,7 @@ pub async fn dashboards_with_live_links(
         return Ok(std::collections::HashSet::new());
     }
     let rows: Vec<(String,)> = sqlx::query_as(
-        "SELECT DISTINCT dashboard_id FROM public_links WHERE org_id = $1 AND dashboard_id IS NOT NULL          AND revoked_at IS NULL AND expires_at > $2",
+        "SELECT DISTINCT dashboard_id FROM public_links WHERE org_id = $1 AND revoked_at IS NULL AND expires_at > $2",
     )
     .bind(&ctx.org_id)
     .bind(state.clock.now_ms())

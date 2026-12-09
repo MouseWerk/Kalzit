@@ -794,8 +794,9 @@ async fn list(
     let more = rows.len() > limit;
     let rows = &rows[..rows.len().min(limit)];
     let mut items: Vec<DashboardSummary> = rows.iter().map(|r| DashboardSummary::new(r, &index)).collect();
+    // Only for those who may edit it, as for one dashboard: a reader learns nothing about links.
     for item in &mut items {
-        if blocked.contains(&item.id) {
+        if item.deleted_at.is_none() && item.access.write() && blocked.contains(&item.id) {
             item.public_links_block_save = Some(true);
         }
     }

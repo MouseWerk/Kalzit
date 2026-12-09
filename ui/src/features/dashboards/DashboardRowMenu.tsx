@@ -263,6 +263,8 @@ function MoveDialog({
   // Only folders the person may write into, and the one it is in now.
   const mayWrite = (each: Folder) => each.access?.write ?? permissions.has("dashboards:write");
   const targets = folders.filter((each) => each.id === item.folderId || mayWrite(each));
+  // The top level takes the organization-wide right.
+  const topLevel = item.folderId === null || permissions.has("dashboards:write");
   const move = useMutation({
     mutationFn: async () => {
       const current = await fetchDashboard(orgId, item.id);
@@ -295,7 +297,7 @@ function MoveDialog({
         error={move.isError ? errorMessage(t, move.error) : undefined}
       >
         <Select value={folder ?? ""} onChange={(next) => setFolder(next === "" ? null : next)}>
-          <option value="">{t("dashboards.folders.none")}</option>
+          {topLevel ? <option value="">{t("dashboards.folders.none")}</option> : null}
           {targets.map((each) => (
             <option key={each.id} value={each.id}>
               {each.name}
