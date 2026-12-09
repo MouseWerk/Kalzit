@@ -19,6 +19,10 @@ const choice = (format: string, example: string) =>
   t(`settings.regionalFormat.${format}`, { example });
 const personal = (page: Page) => page.getByLabel(t("shell.preferences.regionalFormat"));
 const sessions = (page: Page) => page.getByRole("list", { name: t("admin.account.sessions") });
+/** The notice of an organization's regional format once its save has answered. */
+const saved = t("admin.settings.saved", {
+  name: t("admin.settings.appearance.regional_format.label"),
+});
 
 test("a person's regional format writes every date, apart from the language", async ({ page }) => {
   await signInOwner(page);
@@ -56,6 +60,8 @@ test("an organization's default applies to everyone without a choice", async ({ 
   await page.goto("/settings/organization");
   const row = page.getByLabel(t("admin.settings.appearance.regional_format.label"));
   await selectOption(row, { label: choice("en-GB", "05/12/2026, 14:30") });
+  // The change applies with its save; a page load before the save has answered may cancel it.
+  await expect(page.getByText(saved)).toBeVisible();
 
   try {
     await page.goto("/account");
@@ -69,5 +75,6 @@ test("an organization's default applies to everyone without a choice", async ({ 
     await selectOption(page.getByLabel(t("admin.settings.appearance.regional_format.label")), {
       label: t("settings.inherit"),
     });
+    await expect(page.getByText(saved)).toBeVisible();
   }
 });
