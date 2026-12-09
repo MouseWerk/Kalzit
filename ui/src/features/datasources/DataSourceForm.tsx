@@ -1119,7 +1119,7 @@ export function SettingsForm({
             {section === "connection" ? (
               <div role="status">
                 {plainUrl(values) ? (
-                  <Notice icon="alert">{t("datasources.tlsTrust.plainWarning")}</Notice>
+                  <Notice tone="warning">{t("datasources.tlsTrust.plainWarning")}</Notice>
                 ) : null}
               </div>
             ) : null}
@@ -1179,7 +1179,7 @@ function SkipVerifyNotes({ on }: { on: boolean }) {
     <>
       <Hint>{t("datasources.tlsTrust.skipHint")}</Hint>
       <div role="status">
-        {on ? <Notice icon="alert">{t("datasources.tlsTrust.skipWarning")}</Notice> : null}
+        {on ? <Notice tone="warning">{t("datasources.tlsTrust.skipWarning")}</Notice> : null}
       </div>
     </>
   );

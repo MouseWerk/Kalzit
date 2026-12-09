@@ -971,9 +971,9 @@ function FrameTable({
                         </span>
                         <span className="vt__sort-mark" aria-hidden="true">
                           {direction === "ascending" ? (
-                            <Icon name="chevronUp" className="icon--inline" />
+                            <Icon name="chevronUp" size="small" className="icon--inline" />
                           ) : direction === "descending" ? (
-                            <Icon name="chevronDown" className="icon--inline" />
+                            <Icon name="chevronDown" size="small" className="icon--inline" />
                           ) : null}
                         </span>
                       </button>

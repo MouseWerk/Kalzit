@@ -182,7 +182,8 @@ export function KindMark({
       data-family={kindFamily(kind)}
       aria-hidden="true"
     >
-      <Icon name={FAMILY_ICONS[kindFamily(kind)]} />
+      {/* Glyph and logo tiles look about equally full side by side: 24 px, 16 px when small. */}
+      <Icon name={FAMILY_ICONS[kindFamily(kind)]} size={small ? undefined : "xl"} />
     </span>
   );
 }
