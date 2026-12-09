@@ -1651,7 +1651,7 @@
   "datasources.settings.jiraDeployment.datacenter": "Data Center / Server",
   "datasources.settings.jiraDeploymentHelp": "Cloud-Adressen enden auf .atlassian.net. Läuft Jira auf euren eigenen Servern, nimm Data Center / Server.",
   "datasources.settings.jiraUrl": "Adresse",
-  "datasources.settings.jiraUrlHelp": "Die Adresse, unter der du Jira öffnest, nur https. Mit Kontextpfad, falls euer Jira einen hat, zum Beispiel https://intern.example/jira.",
+  "datasources.settings.jiraUrlHelp": "Die Adresse, unter der du Jira öffnest (http mit Warnung). Mit Kontextpfad, falls vorhanden, zum Beispiel https://intern.example/jira.",
   "datasources.settings.jiraEmail": "E-Mail des Jira-Kontos",
   "datasources.settings.jiraApiToken": "API-Token",
   "datasources.settings.jiraApiTokenHelp": "Das Token erzeugst du im Atlassian-Konto unter Sicherheit › API-Token; das Passwort geht hier nicht. Kalzit speichert es verschlüsselt und zeigt es nie wieder.",

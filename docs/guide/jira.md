@@ -117,7 +117,7 @@ fires. It has its own access to write: an account that may create, comment on an
 issues in the target project, nothing else. On Jira Cloud that is the account's email and an API
 token, on Data Center a personal access token. For now the contact point needs a classic API
 token of the site; API tokens with scopes work for the data source, not here yet. The address
-starts with `https://`. **Don’t verify certificate** works as for webhooks; changing it needs the
+starts with `https://`; plain `http://` works too, with a warning. **Don’t verify certificate** works as for webhooks; changing it needs the
 token again. The token is stored encrypted and never shown
 again. **From data source** takes only the address, the deployment and the CA certificate of a
 Jira source, never its token.

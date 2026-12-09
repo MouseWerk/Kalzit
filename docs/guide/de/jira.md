@@ -123,7 +123,7 @@ Alert feuert. Er hat einen eigenen Zugang zum Schreiben: ein Konto, das im Zielp
 anlegen, kommentieren und weiterschalten darf, sonst nichts. Auf Jira Cloud sind das die E-Mail
 des Kontos und ein API-Token, auf Data Center ein persönliches Zugriffstoken. Vorerst braucht der
 Kontaktpunkt ein klassisches API-Token der Seite; API-Token mit Bereichen gehen für die
-Datenquelle, hier noch nicht. Die Adresse beginnt mit `https://`. **Zertifikat nicht prüfen**
+Datenquelle, hier noch nicht. Die Adresse beginnt mit `https://`; einfaches `http://` geht auch, mit Warnung. **Zertifikat nicht prüfen**
 gilt wie bei Webhooks; zum Ändern gibst du das Token erneut ein. Das Token wird
 verschlüsselt gespeichert und nie wieder angezeigt. **Aus Datenquelle** übernimmt von einer
 Jira-Quelle nur Adresse, Bereitstellung und CA-Zertifikat, nie ihr Token.
