@@ -5,8 +5,8 @@ import {
   type FieldOptions,
   fieldOptionsFor,
 } from "../fieldConfig/fieldConfig";
+import { MONO_CLASS, seriesColor } from "../fieldConfig/seriesColor";
 import { isNumeric, toNumber } from "../frame";
-import { MONO_CLASS, seriesColor } from "../timeseries/styles";
 
 /** Points the XY chart draws one by one; above this it samples evenly and says so. */
 export const MAX_XY_POINTS = 12_000;

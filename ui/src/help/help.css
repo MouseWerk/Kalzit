@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * The shared help layer: help panels, snippets, the start panel and tips. Calm and neutral:
    * hairline frames and quiet fills, the accent only on links and primary buttons, never a frame
@@ -182,7 +182,7 @@
   }
 }
 
-@layer components {
+@layer features {
   /* The start panel: a card with the actions as a list, each with its query folded away. */
   .help-start {
     display: grid;

@@ -12,6 +12,7 @@
     "build": "npm run licenses && npm run typecheck && vite build",
     "budget": "node scripts/bundle-budget.mjs",
     "kit:baseline": "node scripts/kit-baseline.mjs",
+    "cascade:baseline": "node scripts/cascade-baseline.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "biome lint --error-on-warnings .",
     "format": "biome format --write .",

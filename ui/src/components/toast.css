@@ -3,7 +3,7 @@
  * above dialogs and menus. Every toast has the same width, so the stack stands straight; a
  * neutral raised surface with a fine border, red only for errors, no accent color.
  */
-@layer components {
+@layer kit.composed {
   .toaster {
     position: fixed;
     inset-block-end: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));

@@ -2,13 +2,13 @@ import { useRef } from "react";
 import { isRecord } from "../../api/client";
 import type { Frame } from "../../api/generated/shapes";
 import { useI18n } from "../../i18n/i18n";
+import { FreeColorGroup } from "../fieldConfig/FreeColor";
 import {
   displayNameOf,
   EMPTY_FIELD_CONFIG,
   type FieldConfig,
   type FieldOptions,
   fieldOptionsFor,
-  toneClass,
 } from "../fieldConfig/fieldConfig";
 import { Legend, WithLegend } from "../fieldConfig/Legend";
 import { LegendTooltipEditor } from "../fieldConfig/LegendTooltipEditor";
@@ -18,6 +18,7 @@ import {
   parseTooltip,
   type TooltipOptions,
 } from "../fieldConfig/legendOptions";
+import { colorLook } from "../fieldConfig/seriesColor";
 import { formatUnit, joinFormatted } from "../fieldConfig/units";
 import { toNumber, valueFields } from "../frame";
 import { HistogramPreview } from "../picker/previews";
@@ -182,7 +183,7 @@ function HistogramPanel({
     rows: data.series.map((s, index) => ({
       name: nameOf(s.name),
       value: number.format(s.counts[b] ?? 0),
-      colorClass: toneClass(s.options.color, index),
+      ...colorLook(s.options.color, index),
     })),
   }));
   const legend =
@@ -192,7 +193,7 @@ function HistogramPanel({
         columns={[]}
         items={data.series.map((s, index) => ({
           name: nameOf(s.name),
-          colorClass: toneClass(s.options.color, index),
+          ...colorLook(s.options.color, index),
         }))}
       />
     ) : null;
@@ -242,17 +243,19 @@ function HistogramPanel({
                   {data.series.map((s, index) => {
                     const count = s.counts[b] ?? 0;
                     if (count === 0) return null;
+                    const look = colorLook(s.options.color, index);
                     return (
-                      <rect
-                        // biome-ignore lint/suspicious/noArrayIndexKey: series order is fixed
-                        key={index}
-                        className={`bar__rect ${toneClass(s.options.color, index)}`}
-                        x={AXIS_LEFT + b * group + index * barWidth}
-                        y={y(count)}
-                        width={Math.max(barWidth - 1, 1)}
-                        height={Math.max(y(foot) - y(count), 1)}
-                        onPointerEnter={() => hover(b, index)}
-                      />
+                      // biome-ignore lint/suspicious/noArrayIndexKey: series order is fixed
+                      <FreeColorGroup key={index} freeColor={look.freeColor}>
+                        <rect
+                          className={`bar__rect ${look.colorClass}`}
+                          x={AXIS_LEFT + b * group + index * barWidth}
+                          y={y(count)}
+                          width={Math.max(barWidth - 1, 1)}
+                          height={Math.max(y(foot) - y(count), 1)}
+                          onPointerEnter={() => hover(b, index)}
+                        />
+                      </FreeColorGroup>
                     );
                   })}
                 </g>

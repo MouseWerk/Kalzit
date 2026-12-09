@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* Graph panels: network, hierarchy and path. */
 
   /* Named: the canvas is a container of its own (canvas.css), so these queries name this one. */
@@ -1246,6 +1246,11 @@
     color: inherit;
     font: inherit;
     cursor: pointer;
+  }
+
+  /* Hovered, it shows the button's own hover (button.css). */
+  .path__pick:hover:not(:disabled, [aria-disabled="true"]) {
+    background: revert-layer;
   }
 
   .path__pick:hover {

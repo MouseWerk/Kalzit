@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* The layout menu of a graph panel and what a layout says about its work. */
 
   .graph-layouts {
@@ -135,7 +135,7 @@
   }
 }
 
-@layer components {
+@layer features {
   /* The guides of a layout behind the graph: neutral lines and muted text, never an accent. */
   .graph-guides {
     position: absolute;

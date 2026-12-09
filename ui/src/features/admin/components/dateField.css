@@ -2,7 +2,7 @@
  * The day field of the Audit-Log filters and a token's expiry: loads with the field, not with
  * the first page.
  */
-@layer components {
+@layer features {
   /* A day typed or picked: the field and its calendar button, the calendar under them. */
   .admin-date-field__box {
     position: relative;

@@ -10,15 +10,21 @@ import { expect, signInOwner, test, type World } from "./support/test";
 
 const LOW = "Lagerbestand";
 
-/** A dashboard of the spec's own: a panel, and below it the one whose menu is opened. */
+/**
+ * A dashboard of the spec's own: a panel, and below it the one whose menu is opened. The panel
+ * above is taller than the phone-sized window under the slim top bar, so the lower one starts
+ * below the window's edge and scrolling its button into view leaves it at that edge. (While the
+ * sidebar stood above every page on phones, before the navigation drawer, 8 rows were enough;
+ * under the slim bar the button then already showed, 44 px above the edge, and nothing scrolled.)
+ */
 async function seedDashboard(world: World): Promise<string> {
   const owner = await Api.owner();
   try {
-    const panel = (id: string, title: string, y: number) => ({
+    const panel = (id: string, title: string, y: number, h: number) => ({
       id,
       type: "timeseries",
       title,
-      grid: { x: 0, y, w: 12, h: 8 },
+      grid: { x: 0, y, w: 12, h },
       targets: [{ refId: "A", datasourceId: world.sourceId, query: { sql: SQL.series } }],
     });
     return await owner.createDashboard({
@@ -26,7 +32,7 @@ async function seedDashboard(world: World): Promise<string> {
       title: unique("Zwei Panels untereinander"),
       timeRange: { from: "now-6h", to: "now" },
       variables: [],
-      panels: [panel("p1", "Umsatz", 0), panel("p2", LOW, 8)],
+      panels: [panel("p1", "Umsatz", 0, 12), panel("p2", LOW, 12, 8)],
     });
   } finally {
     await owner.dispose();

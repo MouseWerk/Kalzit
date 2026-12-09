@@ -1,6 +1,10 @@
 /*
  * The cascade layer order, loaded before every other style sheet (index.html links it first).
  * Style chunks of shared modules can load before styles/index.css; whichever sheet names the
- * layers first fixes their order for the page, so it has to be this one.
+ * layers first fixes their order for the page, so it has to be this one. A later layer always
+ * wins, whatever the specificity or the order the sheets load in (board KitCss087, frame 4):
+ * third-party CSS under everything of our own, then the kit's parts and the parts made of
+ * parts, the shell, the areas, single-purpose utilities, and the organization's appearance.
  */
-@layer reset, tokens, base, components, utilities;
+@layer reset, tokens, base, vendor, kit, shell, features, utilities, overrides;
+@layer kit.parts, kit.composed;

@@ -2,7 +2,7 @@
  * Badges (Badge.tsx): a short word or count in a pill, never a colored frame. The one place
  * their look is defined (kit.test.ts, "keeps the kit in its own files").
  */
-@layer components {
+@layer kit.parts {
   /* Badges side by side that wrap (BadgeList). */
   .badge-list {
     display: flex;

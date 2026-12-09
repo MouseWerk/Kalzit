@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * Reports after the board docs/design/blueprint/Reports.dc.html. Lists, steps, states and notes
    * come from alerting's sheet; this adds what only reports have: the recipients as chips, the

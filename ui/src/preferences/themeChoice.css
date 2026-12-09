@@ -4,7 +4,7 @@
  * so it is drawn with that variant's real tokens (tokens.css). The chosen tile carries a quiet
  * neutral fill, weight and a dot, never an accent frame.
  */
-@layer components {
+@layer features {
   .theme-choice {
     display: grid;
     gap: var(--space-4);

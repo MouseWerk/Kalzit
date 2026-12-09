@@ -1,6 +1,6 @@
 import { EditorView } from "@codemirror/view";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { withEditorStyles } from "./editorStyles";
+import { EDITOR_LAYER, withEditorStyles } from "./editorStyles";
 
 // jsdom has no constructed style sheets; this stand-in records the rules put into one.
 class RecordingSheet {
@@ -40,6 +40,13 @@ describe("editor styles under the content security policy", () => {
     const text = () => adopted[0]?.rules.join("\n") ?? "";
     expect(text()).toContain("cm-scroller");
     expect(text()).toContain("var(--text)");
+    // Each rule stands in the layer for third-party CSS, under every sheet of Kalzit's own.
+    const rules = adopted[0]?.rules ?? [];
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) {
+      expect(rule.startsWith(`@layer ${EDITOR_LAYER} { `), rule).toBe(true);
+    }
+    expect(EDITOR_LAYER).toBe("vendor");
 
     // A later editor with a new theme adds its rules to the same sheet.
     const later = EditorView.theme({ "&": { color: "var(--text-muted)" } });

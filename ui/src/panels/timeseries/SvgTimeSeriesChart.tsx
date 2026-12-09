@@ -9,16 +9,15 @@ import {
   type ValueScale,
   valueScale,
 } from "../axisScale";
-import type { ThresholdStep } from "../fieldConfig/fieldConfig";
-import { toneClass } from "../fieldConfig/fieldConfig";
-import { useStyleVars } from "../styleVars";
+import { FreeColorGroup } from "../fieldConfig/FreeColor";
+import { stepColor } from "../fieldConfig/seriesColor";
 import { useElementSize } from "../useElementSize";
 import { chartData } from "./align";
 import type { AxisPlan } from "./axes";
 import { ChartShell, chartAxes, type TimeSeriesChartProps } from "./ChartShell";
 import { PX_PER_TIME_TICK, PX_PER_VALUE_TICK, TIME_LABEL_OVERHANG } from "./layout";
 import { linePath, niceTicks, type Scale, timeTicks } from "./series";
-import { FREE_CLASS, type SeriesStyle } from "./styles";
+import type { SeriesStyle } from "./styles";
 import { shownThresholds, thresholdBands, thresholdLines } from "./thresholdBands";
 import "../panels.css";
 import { dateTimeFormat } from "../../lib/regionalFormat";
@@ -94,23 +93,6 @@ export function areaPath(
   return shapes.join("");
 }
 
-/**
- * A group that carries a free colour as `--free-color` (set through the CSSOM), which the
- * `series-free` class reads; other colours come from their class alone.
- */
-function ColorGroup({ freeColor, children }: { freeColor: string | null; children: ReactNode }) {
-  const ref = useRef<SVGGElement>(null);
-  useStyleVars(ref, freeColor === null ? {} : { "--free-color": freeColor });
-  return <g ref={ref}>{children}</g>;
-}
-
-/** The colour class and free colour of a threshold step. */
-function stepLook(step: ThresholdStep): { colorClass: string; freeColor: string | null } {
-  return step.color === undefined
-    ? { colorClass: toneClass(step.tone), freeColor: null }
-    : { colorClass: FREE_CLASS, freeColor: step.color };
-}
-
 /** The thresholds a series asks for: tinted bands behind the series, dashed lines over them. */
 function ThresholdMarks({
   styles,
@@ -137,10 +119,10 @@ function ThresholdMarks({
   if (layer === "bands") {
     if (display !== "areas" && display !== "linesAndAreas") return null;
     return thresholdBands(thresholds, min, max).map((band, index) => {
-      const look = stepLook(band.step);
+      const look = stepColor(band.step);
       return (
         // biome-ignore lint/suspicious/noArrayIndexKey: bands are in axis order; two steps may share a value
-        <ColorGroup key={index} freeColor={look.freeColor}>
+        <FreeColorGroup key={index} freeColor={look.freeColor}>
           <rect
             className={`ts__threshold-band ${look.colorClass}`}
             x={left}
@@ -148,16 +130,16 @@ function ThresholdMarks({
             width={width}
             height={Math.max(0, scale.y(band.from) - scale.y(band.to))}
           />
-        </ColorGroup>
+        </FreeColorGroup>
       );
     });
   }
   if (display !== "lines" && display !== "linesAndAreas") return null;
   return thresholdLines(thresholds, min, max).map((line, index) => {
-    const look = stepLook(line.step);
+    const look = stepColor(line.step);
     return (
       // biome-ignore lint/suspicious/noArrayIndexKey: lines are in step order; two steps may share a value
-      <ColorGroup key={index} freeColor={look.freeColor}>
+      <FreeColorGroup key={index} freeColor={look.freeColor}>
         <line
           className={`ts__threshold-line ${look.colorClass}`}
           x1={left}
@@ -165,7 +147,7 @@ function ThresholdMarks({
           y1={scale.y(line.value)}
           y2={scale.y(line.value)}
         />
-      </ColorGroup>
+      </FreeColorGroup>
     );
   });
 }
@@ -173,9 +155,9 @@ function ThresholdMarks({
 /** The marks of one series: bars, points or a line with its fill, in the series' colour. */
 function SeriesMarks(props: Parameters<typeof Marks>[0]): ReactNode {
   return (
-    <ColorGroup freeColor={props.look.freeColor}>
+    <FreeColorGroup freeColor={props.look.freeColor}>
       <Marks {...props} />
-    </ColorGroup>
+    </FreeColorGroup>
   );
 }
 
@@ -400,7 +382,7 @@ export function SvgTimeSeriesChart({
         <svg className="ts__svg" width={width} height={height} aria-hidden="true">
           <defs>
             {hatched === undefined ? null : (
-              <ColorGroup freeColor={hatched.freeColor}>
+              <FreeColorGroup freeColor={hatched.freeColor}>
                 <pattern
                   id={ids.hatch}
                   className={hatched.colorClass}
@@ -411,7 +393,7 @@ export function SvgTimeSeriesChart({
                 >
                   <line className="ts__hatch" x1={0} y1={0} x2={0} y2={hatchSpacing} />
                 </pattern>
-              </ColorGroup>
+              </FreeColorGroup>
             )}
             <linearGradient id={`${ids.fade}-ramp`} x1={0} y1={0} x2={0} y2={1}>
               <stop className="ts__fade-from" offset={0} />
