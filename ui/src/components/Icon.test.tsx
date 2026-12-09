@@ -4,6 +4,7 @@ import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
   FACET,
+  hasSmallDrawing,
   ICON_NAMES,
   Icon,
   type IconName,
@@ -13,6 +14,7 @@ import {
   iconOrigin,
   iconPath,
   iconSmallPath,
+  isIconName,
   subpaths,
 } from "./Icon";
 
@@ -338,6 +340,181 @@ describe("the icon set", () => {
   });
 });
 
+interface Polyline {
+  points: Point[];
+  closed: boolean;
+}
+
+/** The subpaths of an outline as their corner points; the set draws straight lines only. */
+function polylines(d: string): Polyline[] {
+  const tokens = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g) ?? [];
+  const lines: Polyline[] = [];
+  let current: Polyline | undefined;
+  let i = 0;
+  let command = "";
+  let x = 0;
+  let y = 0;
+  const num = () => Number(tokens[i++]);
+  while (i < tokens.length) {
+    if (/[a-zA-Z]/.test(tokens[i] ?? "")) {
+      command = tokens[i++] ?? "";
+    }
+    const rel = command === command.toLowerCase();
+    switch (command.toLowerCase()) {
+      case "m":
+        x = num() + (rel ? x : 0);
+        y = num() + (rel ? y : 0);
+        current = { points: [[x, y]], closed: false };
+        lines.push(current);
+        command = rel ? "l" : "L";
+        break;
+      case "l":
+        x = num() + (rel ? x : 0);
+        y = num() + (rel ? y : 0);
+        current?.points.push([x, y]);
+        break;
+      case "h":
+        x = num() + (rel ? x : 0);
+        current?.points.push([x, y]);
+        break;
+      case "v":
+        y = num() + (rel ? y : 0);
+        current?.points.push([x, y]);
+        break;
+      case "z":
+        if (current !== undefined) {
+          current.closed = true;
+          [x, y] = current.points[0] as Point;
+        }
+        break;
+      default:
+        throw new Error(`path command ${command}: the icon set draws straight lines only`);
+    }
+  }
+  return lines;
+}
+
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+
+/** The segments of an outline, the closing one included. */
+function segments(d: string): [Point, Point][] {
+  return polylines(d).flatMap(({ points, closed }) => {
+    const first = points[0] as Point;
+    const last = points.at(-1) as Point;
+    const open = !near(first[0], last[0]) || !near(first[1], last[1]);
+    const seq = closed && open ? [...points, first] : points;
+    return seq.slice(1).map((p, k) => [seq[k] as Point, p] as [Point, Point]);
+  });
+}
+
+const vertical = ([a, b]: [Point, Point]) => near(a[0], b[0]) && !near(a[1], b[1]);
+const horizontal = ([a, b]: [Point, Point]) => near(a[1], b[1]) && !near(a[0], b[0]);
+
+/** 0.75 + 1.5k: at 16 px (1.5 units to the pixel) the middle of a pixel. */
+const onPixel = (v: number) => near((v - 0.75) / 1.5, Math.round((v - 0.75) / 1.5));
+
+/** The brand mark keeps the drawing of the website, stroke for stroke. */
+const BRAND: ReadonlySet<IconName> = new Set<IconName>(["logo"]);
+
+/**
+ * Closed shapes that keep a square corner, each with its reason (board KitCss087.dc.html,
+ * D16: every other closed shape cuts its corners at 45 degrees).
+ */
+const SQUARE_CORNERS: Readonly<Partial<Record<IconName, string>>> = {
+  dashboards: "the tiles of a dashboard's grid: the square is the picture",
+  edit: "the point of the pencil",
+};
+
+/** The corners of closed shapes where a horizontal and a vertical stroke meet. */
+function squareCorners(d: string): Point[] {
+  return polylines(d).flatMap(({ points, closed }) => {
+    if (!closed) return [];
+    const last = points.at(-1) as Point;
+    const first = points[0] as Point;
+    const ring = near(last[0], first[0]) && near(last[1], first[1]) ? points.slice(0, -1) : points;
+    return ring.flatMap((p, k) => {
+      const prev = ring[(k - 1 + ring.length) % ring.length] as Point;
+      const next = ring[(k + 1) % ring.length] as Point;
+      const a: [Point, Point] = [prev, p];
+      const b: [Point, Point] = [p, next];
+      return (horizontal(a) && vertical(b)) || (vertical(a) && horizontal(b)) ? [p] : [];
+    });
+  });
+}
+
+describe("the icon set on the pixel grid (board KitCss087.dc.html, frames 15, 16 and 19)", () => {
+  it("draws straight lines only: no curves, no circles", () => {
+    for (const name of ICON_NAMES) {
+      const drawings = [
+        iconPath(name),
+        iconFacet(name) ?? "",
+        ...iconFills(name),
+        iconSmallPath(name) ?? "",
+      ];
+      for (const d of drawings) expect(() => polylines(d), name).not.toThrow();
+    }
+  });
+
+  it("puts every horizontal and vertical stroke on the middle of a pixel at 16 px", () => {
+    // At 16 px a unit is 2/3 px and the 1.5 unit stroke one pixel: a stroke on 0.75 + 1.5k
+    // covers one pixel, on a whole number it smears over two half grey ones.
+    expect((0.75 * 16) / 24).toBe(0.5);
+    expect((1.5 * 16) / 24).toBe(1);
+    // Only a stroke that marks the very middle of an icon stays there (the bar of `alert`, the
+    // shaft of `minus`); a drawing on pixel centres has its middle on its origin.
+    const blurred = ICON_NAMES.filter((name) => !BRAND.has(name)).flatMap((name) => {
+      const origin = iconOrigin(name);
+      return segments(iconPath(name)).flatMap((segment) => {
+        const at = vertical(segment) ? segment[0][0] : horizontal(segment) ? segment[0][1] : null;
+        return at === null || onPixel(at) || near(at, origin) ? [] : [`${name} at ${at}`];
+      });
+    });
+    expect(blurred).toEqual([]);
+  });
+
+  it("cuts the corners of closed shapes at 45 degrees, except where a square is the picture", () => {
+    const square = ICON_NAMES.flatMap((name) =>
+      SQUARE_CORNERS[name] === undefined && squareCorners(iconPath(name)).length > 0 ? [name] : [],
+    );
+    expect(square).toEqual([]);
+    // The list stays short: each entry still needs its square corner.
+    const stale = Object.keys(SQUARE_CORNERS).filter(
+      (name) => !isIconName(name) || squareCorners(iconPath(name)).length === 0,
+    );
+    expect(stale).toEqual([]);
+  });
+
+  it("tells an error, a warning and a note apart (D15)", () => {
+    // The error is the octagon with "!", the warning a triangle with "!", the note the octagon
+    // with an "i" on a foot: never one drawing mirrored into another.
+    const octagon = polylines(iconPath("alert"))[0];
+    expect(polylines(iconPath("info"))[0]).toEqual(octagon);
+    expect(polylines(iconPath("warning"))[0]?.points).toHaveLength(3);
+    const marks = (name: IconName) => subpaths(iconPath(name)).slice(1).join("");
+    expect(new Set([marks("alert"), marks("info"), marks("warning")]).size).toBe(3);
+    // The "i" has a serif and a foot, so it reads as an "i" and not as an "!" upside down.
+    expect(polylines(marks("info")).some(({ points }) => points.length >= 3)).toBe(true);
+  });
+
+  it("has a 12 px drawing only for arrows, chevrons, plus, minus and close", () => {
+    expect(ICON_NAMES.filter((name) => hasSmallDrawing(name)).sort()).toEqual(
+      [
+        "arrowDown",
+        "arrowLeft",
+        "arrowRight",
+        "arrowUp",
+        "back",
+        "chevron",
+        "chevronDown",
+        "chevronUp",
+        "close",
+        "minus",
+        "plus",
+      ].sort(),
+    );
+  });
+});
+
 describe("icons in motion", () => {
   it("moves whole pieces of the drawing: subpaths of the outline, the facet or filled parts", () => {
     const stray = ICON_NAMES.flatMap((name) =>
@@ -551,5 +728,162 @@ describe("icons in the UI", () => {
       }),
     );
     expect(nameless).toEqual([]);
+  });
+});
+
+/** Files that pass a name in a variable to `size="small"`: their prop is a SmallIconName. */
+const SMALL_BY_TYPE: ReadonlySet<string> = new Set(["components/Badge.tsx"]);
+
+/**
+ * Icons the UI does not show yet, each with its reason: drawn on board Icons.dc.html for a screen
+ * that places them with the new icons of its area (board KitCss087.dc.html, frame 20).
+ */
+const NOT_PLACED_YET: Readonly<Partial<Record<IconName, string>>> = {
+  channel: "a chat contact point (Slack, Teams) in alerting",
+  folderOpen: "an open folder in the folder tree of dashboards",
+  layers: "the layers of the map panel",
+  mapPin: "a point on the map panel",
+};
+
+/** Icon libraries and icon fonts: Kalzit draws its own (board KitCss087.dc.html, D18). */
+const FOREIGN_ICONS =
+  /^(?:lucide|lucide-react|react-icons|react-feather|feather-icons|@heroicons\/|@tabler\/icons|@phosphor-icons\/|phosphor-react|@fortawesome\/|@mui\/icons-material|@iconify\/|@radix-ui\/react-icons|@primer\/octicons|bootstrap-icons|ionicons|material-icons|material-symbols|@material-symbols\/|remixicon|boxicons)/;
+
+/**
+ * Drawings on the icon grid (24 by 24) outside the set, each with its reason. Everything else on
+ * that grid is an icon and belongs in Icon.tsx.
+ */
+const OWN_DRAWINGS: Readonly<Record<string, string>> = {
+  "features/datasources/kindMarks.tsx": "the logos of data sources: brands, not icons",
+  "panels/graph/style/Swatch.tsx": "the node icons of style rules, chosen by people (D19)",
+  "panels/graph/style/IconPicker.tsx": "the picker of those node icons (D19)",
+  "panels/graph/layouts/LayoutGlyph.tsx": "a small picture of each graph layout",
+  "panels/graph/timebar/TimeBar.tsx": "play and pause, until the set has them",
+};
+
+const REPO = resolve(SRC, "..", "..");
+
+/** Files below a folder of the repository, if it exists. */
+function repoFiles(dir: string, pattern: RegExp): string[] {
+  const path = resolve(REPO, dir);
+  try {
+    return statSync(path).isDirectory() ? sources(path, pattern) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The values of every `icon` key in a JSON document. */
+function jsonIcons(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(jsonIcons);
+  if (value === null || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([key, inner]) =>
+    key === "icon" && typeof inner === "string" ? [inner] : jsonIcons(inner),
+  );
+}
+
+describe("the icon set in use (board KitCss087.dc.html, frame 19)", () => {
+  it("draws at 12 px only the icons with a 12 px drawing of their own", () => {
+    // Every other icon is drawn at 16 px or more: scaled down to 12 px its details run together.
+    const tooSmall = files.flatMap(({ path, text }) =>
+      [...text.matchAll(/<Icon\b/g)].flatMap((match) => {
+        const tag = text.slice(match.index, tagEnd(text, match.index) + 1);
+        if (!/\bsize="small"/.test(tag)) return [];
+        const name = /\bname="(\w+)"/.exec(tag)?.[1];
+        if (name === undefined)
+          return SMALL_BY_TYPE.has(path) ? [] : [`${path}: a name in a variable`];
+        return isIconName(name) && hasSmallDrawing(name) ? [] : [`${path}: ${name}`];
+      }),
+    );
+    expect(tooSmall).toEqual([]);
+  });
+
+  it("names only icons of the set, in code and in data files", () => {
+    // Code is held by the type IconName, and no cast may get around it (isIconName checks a
+    // string). Data files are not typed: every `icon` in the UI's JSON, the plugin manifests and
+    // the provisioning files names an icon of the set too.
+    const casts = code.flatMap(({ path, text }) => (/\bas IconName\b/.test(text) ? [path] : []));
+    expect(casts).toEqual([]);
+    const json = [
+      ...sources(SRC, /\.json$/),
+      ...repoFiles("examples", /\.json$/),
+      ...repoFiles("docs/examples", /\.json$/),
+    ].flatMap((path) => {
+      try {
+        return jsonIcons(JSON.parse(readFileSync(path, "utf8"))).map((name) => ({ path, name }));
+      } catch {
+        return [];
+      }
+    });
+    const manifests = [
+      ...repoFiles("examples", /\.(toml|ya?ml)$/),
+      ...repoFiles("docs/examples", /\.(toml|ya?ml)$/),
+      ...repoFiles("deploy", /\.(ya?ml)$/),
+    ].flatMap((path) =>
+      [...readFileSync(path, "utf8").matchAll(/^\s*icon\s*[:=]\s*["']?([\w-]+)/gm)].map(
+        (match) => ({ path, name: match[1] ?? "" }),
+      ),
+    );
+    const unknown = [...json, ...manifests].flatMap(({ path, name }) =>
+      isIconName(name) ? [] : [`${relative(REPO, path).replaceAll("\\", "/")}: ${name}`],
+    );
+    expect(unknown).toEqual([]);
+  });
+
+  it("uses every icon, or names the screen it waits for", () => {
+    const used = code
+      .filter(({ path }) => path !== "components/Icon.tsx")
+      .map(({ text }) => text)
+      .join("\n");
+    const unused = ICON_NAMES.filter(
+      (name) => !used.includes(`"${name}"`) && NOT_PLACED_YET[name] === undefined,
+    );
+    expect(unused).toEqual([]);
+    // The list stays short: an icon leaves it when its screen shows it.
+    const placed = Object.keys(NOT_PLACED_YET).filter(
+      (name) => !isIconName(name) || used.includes(`"${name}"`),
+    );
+    expect(placed).toEqual([]);
+  });
+
+  it("draws icons only from the set: no icon library, no icon font, no stray drawings", () => {
+    const manifest = JSON.parse(readFileSync(resolve(SRC, "..", "package.json"), "utf8")) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    const packages = Object.keys({ ...manifest.dependencies, ...manifest.devDependencies });
+    expect(packages.filter((name) => FOREIGN_ICONS.test(name))).toEqual([]);
+    const imports = code.flatMap(({ path, text }) =>
+      [...text.matchAll(/\bfrom\s+["']([^"']+)["']/g)].flatMap((match) =>
+        FOREIGN_ICONS.test(match[1] ?? "") ? [`${path}: ${match[1]}`] : [],
+      ),
+    );
+    expect(imports).toEqual([]);
+    const fonts = sources(SRC, /\.css$/).flatMap((path) =>
+      /font-family:[^;]*\b(?:icons?|symbols|glyphs)\b/i.test(readFileSync(path, "utf8"))
+        ? [relative(SRC, path).replaceAll("\\", "/")]
+        : [],
+    );
+    expect(fonts).toEqual([]);
+    // Lucide's drawings stay where people pick them for their data: the graph's style rules.
+    const lucide = code.flatMap(({ path, text }) =>
+      /lucide/i.test(text) && !path.startsWith("panels/graph/style/") ? [path] : [],
+    );
+    expect(lucide).toEqual([]);
+    const stray = files.flatMap(({ path, text }) =>
+      [...text.matchAll(/<svg\b/g)].flatMap((match) => {
+        const tag = text.slice(match.index, tagEnd(text, match.index) + 1);
+        const onGrid = /viewBox="0 0 24 24"/.test(tag);
+        return onGrid && path !== "components/Icon.tsx" && OWN_DRAWINGS[path] === undefined
+          ? [`${path}:${lineOf(text, match.index)}`]
+          : [];
+      }),
+    );
+    expect(stray).toEqual([]);
+    // The list stays short: each entry still draws on the grid.
+    const gone = Object.keys(OWN_DRAWINGS).filter(
+      (path) => !files.some((file) => file.path === path && /viewBox="0 0 24 24"/.test(file.text)),
+    );
+    expect(gone).toEqual([]);
   });
 });
