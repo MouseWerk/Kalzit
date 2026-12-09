@@ -63,12 +63,12 @@ export function dialogsWithTwoCloses(
 
 /** As `dialogsWithTwoCloses`, for dialogs already found. */
 function twoCloses(
-  dialogs: Iterable<Element>,
+  candidates: Iterable<Element>,
   closeNames: readonly string[] = CLOSE_NAMES,
 ): { title: string; count: number }[] {
   const names = new Set(closeNames.map((name) => name.toLowerCase()));
   const found: { title: string; count: number }[] = [];
-  for (const dialog of dialogs) {
+  for (const dialog of candidates) {
     const closes = Array.from(dialog.querySelectorAll(CONTROLS)).filter(
       (control) =>
         control.closest("[hidden], [inert]") === null && names.has(nameOf(control).toLowerCase()),
@@ -136,6 +136,8 @@ export function startDialogCloseGuard(): void {
   observer?.disconnect();
   dialogs.clear();
   collect(document.body);
+  // The dialogs already on the page are counted now, not only after the next change.
+  check([]);
   observer = new MutationObserver(check);
   observer.observe(document.body, {
     childList: true,

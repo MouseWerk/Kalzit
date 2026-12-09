@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { setLanguage } from "../i18n/i18n";
@@ -55,28 +55,90 @@ describe("dialog-close guard", () => {
       unmount();
     }
   });
+});
 
-  it("watches the page: a Close added to an open dialog, and a dialog that appears later", () => {
-    // The guard of this test runs since vitest.setup.ts started it; each case ends it and starts
-    // it again, so the test's own end finds the page clean.
-    const page = document.createElement("div");
-    page.innerHTML = `
-      <div role="dialog" aria-label="Details"><button aria-label="Close">x</button></div>
-      <section id="later"><button aria-label="Close">x</button></section>`;
-    document.body.append(page);
-    const footer = document.createElement("button");
-    footer.textContent = "Close";
-    page.querySelector('[role="dialog"]')?.append(footer);
-    expect(() => finishDialogCloseGuard()).toThrow(/Dialog "Details" has 2 controls named Close/);
-    startDialogCloseGuard();
+/**
+ * The watcher on the page keeps the set of dialogs from the changes (dialogClose.ts). The guard of
+ * each test runs since vitest.setup.ts started it; every case ends it with its own page and starts
+ * it again on a clean page, so the test's own end finds nothing.
+ */
+describe("dialog-close watcher", () => {
+  let page: HTMLElement;
 
-    footer.remove();
-    const later = page.querySelector("#later") as HTMLElement;
-    later.append(footer);
-    later.setAttribute("aria-label", "Later");
-    later.setAttribute("role", "dialog");
-    expect(() => finishDialogCloseGuard()).toThrow(/Dialog "Later" has 2 controls named Close/);
-    startDialogCloseGuard();
+  /** The next task: the watcher has been told of every change made so far. */
+  const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+  function close(text = "Close"): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.textContent = text;
+    return button;
+  }
+
+  /** Ends the running guard, expecting it to have failed for `title`, and starts a clean one. */
+  function expectFailure(title: string): void {
+    expect(() => finishDialogCloseGuard()).toThrow(
+      new RegExp(`Dialog "${title}" has 2 controls named Close`),
+    );
     page.remove();
+    startDialogCloseGuard();
+  }
+
+  beforeEach(() => {
+    page = document.createElement("div");
+  });
+
+  afterEach(() => {
+    page.remove();
+  });
+
+  it("finds a Close added later to a dialog it already knows", async () => {
+    page.innerHTML = `<div role="dialog" aria-label="Details"><button aria-label="Close">x</button></div>`;
+    document.body.append(page);
+    finishDialogCloseGuard();
+    startDialogCloseGuard();
+    await nextTask();
+    page.querySelector('[role="dialog"]')?.append(close());
+    await nextTask();
+    expectFailure("Details");
+  });
+
+  it("finds two Closes in a dialog element when it opens", async () => {
+    page.innerHTML = `<dialog aria-label="Closed"><button aria-label="Close">x</button></dialog>`;
+    document.body.append(page);
+    const dialog = page.querySelector("dialog") as HTMLDialogElement;
+    dialog.append(close());
+    await nextTask();
+    // Closed, it is no dialog on the page yet.
+    finishDialogCloseGuard();
+    startDialogCloseGuard();
+    dialog.setAttribute("open", "");
+    await nextTask();
+    expectFailure("Closed");
+  });
+
+  it("finds a dialog with two Closes that was there before the watch started", () => {
+    // Put on the page with no guard running, so only the start can find it.
+    finishDialogCloseGuard();
+    page.innerHTML = `
+      <div role="dialog" aria-label="Before"><button aria-label="Close">x</button><button>Close</button></div>`;
+    document.body.append(page);
+    startDialogCloseGuard();
+    expectFailure("Before");
+  });
+
+  it("forgets a dialog once it left the page", async () => {
+    page.innerHTML = `
+      <div role="dialog" aria-label="Gone"><button aria-label="Close">x</button><div hidden><button>Close</button></div></div>`;
+    document.body.append(page);
+    await nextTask();
+    const dialog = page.querySelector('[role="dialog"]') as HTMLElement;
+    dialog.remove();
+    await nextTask();
+    // Off the page, its second Close shows; a dialog still kept would count it at the next change.
+    dialog.querySelector("[hidden]")?.removeAttribute("hidden");
+    page.append(document.createElement("p"));
+    await nextTask();
+    expect(() => finishDialogCloseGuard()).not.toThrow();
+    startDialogCloseGuard();
   });
 });
