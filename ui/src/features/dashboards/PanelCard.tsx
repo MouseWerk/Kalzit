@@ -553,8 +553,10 @@ export function PanelCard({
       const select = edit.selected ? undefined : edit.onSelect;
       const landing = landingRef.current ?? next;
       landingRef.current = null;
-      if (key(next) === key(start.grid)) {
-        // Back where it started: the other panels go back to their places too.
+      // Back where it started, or dropped where it lands on its own cell again: the drop changes
+      // nothing, so the other panels go back to their places too (a section with old gaps is
+      // compacted only by a change that is kept).
+      if (key(next) === key(start.grid) || key(landing) === key(start.grid)) {
         edit.onPreview?.(null);
         card?.style.removeProperty("translate");
         select?.();

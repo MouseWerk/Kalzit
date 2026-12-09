@@ -298,8 +298,9 @@ function SectionGrid({
     const style = getComputedStyle(grid);
     const gap = Number.parseFloat(style.columnGap) || 0;
     const rowHeight = Number.parseFloat(style.gridAutoRows) || FALLBACK_ROW_HEIGHT;
+    // A grid without a width (not laid out) keeps the fallback, so a drag never divides by zero.
     return {
-      width: (grid.clientWidth + gap) / GRID_COLUMNS,
+      width: grid.clientWidth > 0 ? (grid.clientWidth + gap) / GRID_COLUMNS : 40,
       height: rowHeight + (Number.parseFloat(style.rowGap) || 0),
     };
   }, []);
