@@ -1552,9 +1552,9 @@ async fn get_one(
     let row = load(&state, &ctx, &id, Permission::DashboardsRead).await?;
     let deleted = row.deleted_at.is_some();
     let mut answer = pool_view(&state, &ctx, row).await?;
-    if !deleted
-        && authz::check_resource(&state.db, &ctx, Permission::DashboardsWrite, Resource::Dashboard(&id)).await.is_ok()
-    {
+    // The answer's own access says whether the caller may edit; `check_resource` would record an
+    // org admin's reach into team content as an access for a write nobody made.
+    if !deleted && answer.summary.access.write() {
         answer.public_links_block_save = match crate::sharing::check_live_links(
             &state,
             &ctx,
