@@ -62,7 +62,8 @@ test.describe("a dashboard row's menu", () => {
     const { id } = await seedRows(world);
     await signInOwner(page, "en");
     await page.goto(`/dashboards/${id}`);
-    const details = page.getByRole("button", { name: "Details", exact: true });
+    // A closed row's header names its panel count as well ("Details Panels: 1").
+    const details = page.getByRole("region", { name: "Details" }).getByRole("button").first();
     await expect(details).toBeVisible();
     await expect(page.getByRole("article", { name: "Bestellungen", exact: true })).toHaveCount(0);
 
