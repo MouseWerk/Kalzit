@@ -5,8 +5,10 @@
 //!   Neo4j, Memgraph and TigerGraph share) and writing it as the JSON the client receives, the
 //!   answer streaming will replace;
 //! - `algorithms/*`: the graph algorithm steps as they run on the Kalzit server
-//!   (`algo::apply_owned`, on the graph the query route hands over),
-//!   the costly ones (betweenness, closeness, similarity) on the part their limits allow;
+//!   (`algo::apply_owned`, on the graph the query route hands over; until #590 they measured
+//!   `algo::apply` on a borrowed graph, copy included), the costly ones (betweenness, closeness,
+//!   similarity) on the part their limits allow; `algorithms/pagerank-borrowed/100k` measures
+//!   `algo::apply` on a borrowed graph, as the canvas's quick actions and a library's answer run;
 //! - `summary/*`: the summarizing step that exists today (`mergeNodes` by label).
 //!
 //! `cargo bench -p kalzit --bench graph` runs them (criterion, ten samples each, the median
@@ -130,6 +132,12 @@ fn benches(c: &mut Criterion) {
             )
         });
     }
+    // The way the canvas's quick actions and a source library's answer run a step: on a borrowed
+    // graph (`algo::apply`), so the answer copies the graph once. PageRank answers all of it.
+    let pagerank = step(json!({ "type": "centrality", "measure": "pageRank" }));
+    group.bench_function("pagerank-borrowed/100k", |b| {
+        b.iter_batched(control, |ctl| algo::apply(&pagerank, &full, &ctl), BatchSize::PerIteration)
+    });
     group.finish();
 
     let mut group = c.benchmark_group("summary");

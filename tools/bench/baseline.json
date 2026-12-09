@@ -77,7 +77,7 @@
         "median": 182.59
       },
       "server/summary/merge-by-label/100k": {
-        "median": 470.68
+        "median": 459.61
       },
       "ui/graph/first-draw/20k": {
         "median": 2520.4

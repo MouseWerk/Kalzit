@@ -892,11 +892,7 @@ fn takes(kind: &StepKind, outcome: &Outcome) -> bool {
 /// too, with the graph as it came.
 fn finish_into<'a>(kind: &StepKind, graph: Cow<'a, GraphSet>, topo: &Topo, outcome: Outcome) -> Ran<'a> {
     if !takes(kind, &outcome) {
-        let detail = Detail::new(
-            "steps.algorithm_answer",
-            format!("the algorithm answered in a form the step does not take: {outcome:?}"),
-        );
-        return Err((Box::new(graph), detail));
+        return Err((Box::new(graph), wrong_answer(&outcome)));
     }
     let name = |given: &Option<String>, default: &str| given.clone().unwrap_or_else(|| default.to_string());
     let g = GraphOut::Graph;
@@ -1115,11 +1111,21 @@ fn finish_into<'a>(kind: &StepKind, graph: Cow<'a, GraphSet>, topo: &Topo, outco
             );
             (g(out), s)
         }
-        _ => unreachable!("`takes` checked the form of the answer"),
+        // `takes` let only the forms above through; a form it lets through by mistake is refused
+        // like any other, not a panic.
+        (_, outcome) => return Err((Box::new(graph), wrong_answer(&outcome))),
     })
 }
 
-// Each unordered pair once, with its highest score.
+/// The refusal of an algorithm's answer in a form the step does not take.
+fn wrong_answer(outcome: &Outcome) -> Detail {
+    Detail::new(
+        "steps.algorithm_answer",
+        format!("the algorithm answered in a form the step does not take: {outcome:?}"),
+    )
+}
+
+/// Each unordered pair once, with its highest score.
 fn unordered(pairs: Vec<(usize, usize, f64)>) -> BTreeMap<(usize, usize), f64> {
     let mut best: BTreeMap<(usize, usize), f64> = BTreeMap::new();
     for (a, b, s) in pairs {
