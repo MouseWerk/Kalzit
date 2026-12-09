@@ -127,6 +127,11 @@ pub struct DashboardSummary {
     /// Lists with `layout=true` only: where the panels sit, for a schematic preview.
     #[serde(skip_serializing_if = "Option::is_none")]
     layout: Option<Layout>,
+    /// Lists only, and only when true: it has live public links and the caller lacks
+    /// `dashboards:public`, so a save of it is refused for now (owner decision D1). The list
+    /// greys Edit and Move with the reason (board ContextMenus086, D10).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    public_links_block_save: Option<bool>,
 }
 
 impl DashboardSummary {
@@ -149,6 +154,7 @@ impl DashboardSummary {
             starred: r.starred.map(|s| s != 0),
             opened_at: r.opened_at,
             layout: None,
+            public_links_block_save: None,
         }
     }
 }
@@ -688,6 +694,8 @@ async fn list(
             None => (None, None, None, None),
         },
     };
+    // Read before the list holds its connection.
+    let blocked = crate::sharing::dashboards_with_live_links(&state, &ctx).await?;
     let mut conn = state.db.acquire().await?;
     // Lower case by Unicode rules on both sides: `search_title` and `tag_key` are written by the
     // server, folder names are compared here.
@@ -786,6 +794,11 @@ async fn list(
     let more = rows.len() > limit;
     let rows = &rows[..rows.len().min(limit)];
     let mut items: Vec<DashboardSummary> = rows.iter().map(|r| DashboardSummary::new(r, &index)).collect();
+    for item in &mut items {
+        if blocked.contains(&item.id) {
+            item.public_links_block_save = Some(true);
+        }
+    }
     if with_layout {
         let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
         let mut found = layouts(&mut conn, &ctx.org_id, &ids).await?;

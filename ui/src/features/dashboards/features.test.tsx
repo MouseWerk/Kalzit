@@ -153,7 +153,7 @@ describe("rows", () => {
     const { user } = renderApp("/dashboards/d-main");
     const costs = await screen.findByRole("button", { name: "Costs" });
     expect(fireEvent.contextMenu(costs, { clientX: 10, clientY: 10 })).toBe(false);
-    const menu = await screen.findByRole("menu", { name: "Costs, Row · 1 panels" });
+    const menu = await screen.findByRole("menu", { name: "Costs, Row · 1 panel" });
     expect(labelsOf(menu)).toEqual(["CollapseEnter", "Expand all rows", "Collapse all rows"]);
     // Every row opens at once.
     await user.click(within(menu).getByRole("menuitem", { name: /Expand all rows/ }));

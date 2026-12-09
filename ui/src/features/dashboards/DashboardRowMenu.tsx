@@ -11,6 +11,7 @@ import { writeClipboard } from "../../lib/clipboard";
 import { showErrorToast, showToast } from "../../lib/toasts";
 import { useOrgPermissions } from "../../org/useOrg";
 import { pinsQuery, setPinned } from "../../shell/homeApi";
+import { isLocked, useManagedOf } from "../provisioning/Managed";
 import {
   createDashboard,
   DASHBOARDS_KEY,
@@ -55,6 +56,7 @@ export function useDashboardRowMenu({
   const queryClient = useQueryClient();
   const permissions = useOrgPermissions();
   const pins = useQuery(pinsQuery(orgId));
+  const managed = useManagedOf("dashboard");
   const [dialog, setDialog] = useState<RowDialog | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: [DASHBOARDS_KEY, orgId] });
   const pin = useMutation({
@@ -90,6 +92,7 @@ export function useDashboardRowMenu({
         key: "open",
         label: t("dashboards.panel.group.open"),
         icon: "arrowRight",
+        shortcut: "lists.open",
         onSelect: () =>
           void navigate({
             to: "/dashboards/$dashboardId",
@@ -140,6 +143,13 @@ export function useDashboardRowMenu({
       });
     }
     const canWrite = item.access?.write ?? permissions.has("dashboards:write");
+    // Edit and Move stay, greyed with the word why, while a save of it is refused (frame 9,
+    // D10): it is managed in files, or live public links need a right the person lacks.
+    const blocked = isLocked(managed.get(item.id))
+      ? t("dashboards.panel.managed")
+      : item.publicLinksBlockSave === true
+        ? t("dashboards.panel.publicShared")
+        : undefined;
     const canCopy = permissions.has("dashboards:write") || canWrite;
     const change: MenuEntry[] = [];
     if (canWrite) {
@@ -148,6 +158,8 @@ export function useDashboardRowMenu({
           key: "edit",
           label: t("dashboards.edit"),
           icon: "edit",
+          reason: blocked,
+          note: blocked,
           onSelect: () =>
             void navigate({
               to: "/dashboards/$dashboardId",
@@ -159,6 +171,8 @@ export function useDashboardRowMenu({
           key: "move",
           label: t("analyses.row.move"),
           icon: "folder",
+          reason: blocked,
+          note: blocked,
           onSelect: () => setDialog({ kind: "move", item }),
         },
       );
@@ -244,7 +258,11 @@ function MoveDialog({
   onMoved: () => Promise<void>;
 }) {
   const { t } = useI18n();
+  const permissions = useOrgPermissions();
   const [folder, setFolder] = useState(item.folderId);
+  // Only folders the person may write into, and the one it is in now.
+  const mayWrite = (each: Folder) => each.access?.write ?? permissions.has("dashboards:write");
+  const targets = folders.filter((each) => each.id === item.folderId || mayWrite(each));
   const move = useMutation({
     mutationFn: async () => {
       const current = await fetchDashboard(orgId, item.id);
@@ -278,7 +296,7 @@ function MoveDialog({
       >
         <Select value={folder ?? ""} onChange={(next) => setFolder(next === "" ? null : next)}>
           <option value="">{t("dashboards.folders.none")}</option>
-          {folders.map((each) => (
+          {targets.map((each) => (
             <option key={each.id} value={each.id}>
               {each.name}
             </option>

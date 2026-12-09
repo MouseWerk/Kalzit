@@ -109,5 +109,6 @@
   "contextMenu.kind.node": "Node · {labels}",
   "contextMenu.kind.panel": "Panel · {type}",
   "contextMenu.kind.row": "Row · {count} panels",
+  "contextMenu.kind.rowOne": "Row · 1 panel",
   "contextMenu.kind.dashboard": "Dashboard · {folder}"
 }

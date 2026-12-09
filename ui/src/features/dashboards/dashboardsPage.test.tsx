@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { installFakeServer, TEST_USER } from "../../test/fakeServer";
+import { BUILT_IN_ROLE_PERMISSIONS, installFakeServer, TEST_USER } from "../../test/fakeServer";
 import { renderApp } from "../../test/renderApp";
 import { optionLabels, pickOption, waitForOption } from "../../test/select";
+import { fakeProvisioned } from "../provisioning/test/fakeProvisioning";
 import { emptyModel } from "./model";
 import { addDashboard, addFolder, latest } from "./test/fakeDashboards";
 
@@ -12,9 +13,10 @@ import { addDashboard, addFolder, latest } from "./test/fakeDashboards";
  * tiles, and the dashboards opened last above "All dashboards".
  */
 
-function setup(role = "editor") {
+function setup(role = "editor", rolePermissions?: Record<string, string[]>) {
   const server = installFakeServer({
     signedIn: true,
+    ...(rolePermissions === undefined ? {} : { rolePermissions }),
     user: { ...TEST_USER, isServerAdmin: false, orgs: [{ id: "o1", name: "Org", role }] },
   });
   const { dashboards } = server.areas;
@@ -315,6 +317,54 @@ describe("the dashboards page", () => {
     await user.click(within(keyMenu).getByRole("menuitem", { name: /^Edit/ }));
     await waitFor(() => expect(location().pathname).toBe("/dashboards/d-top"));
     expect(await screen.findByRole("button", { name: "Finish editing" })).toBeTruthy();
+  });
+
+  it("greys Edit and Move with the reason while a save is refused (frame 9, D10)", async () => {
+    const server = setup("editor", {
+      editor: [...(BUILT_IN_ROLE_PERMISSIONS.editor ?? []), "provisioning:read"],
+    });
+    server.areas.provisioning.resources.push(fakeProvisioned({ resourceId: "d-load" }));
+    server.areas.dashboards.publicLinksBlockSave.push("d-orders");
+    const { user } = renderApp("/dashboards");
+    const item = (menu: HTMLElement, name: RegExp) => within(menu).getByRole("menuitem", { name });
+    for (const [title, reason] of [
+      ["Server load", "managed in files"],
+      ["Orders live", "shared publicly"],
+    ] as const) {
+      const link = await screen.findByRole("link", { name: title });
+      fireEvent.contextMenu(link, { clientX: 20, clientY: 20 });
+      const menu = await screen.findByRole("menu", { name: new RegExp(`^${title}, `) });
+      for (const name of [/^Edit/, /^Move…/]) {
+        expect(item(menu, name).getAttribute("aria-disabled")).toBe("true");
+        expect(item(menu, name).textContent).toContain(reason);
+      }
+      // Save as… stays: a copy is not the dashboard.
+      expect(item(menu, /^Save as…/).getAttribute("aria-disabled")).not.toBe("true");
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    }
+    // A dashboard neither managed nor held back keeps them.
+    fireEvent.contextMenu(screen.getByRole("link", { name: "Overview" }));
+    const free = await screen.findByRole("menu", { name: /^Overview, / });
+    expect(item(free, /^Edit/).getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  it("moves only into folders the person may write in", async () => {
+    // No folder right of the role; a grant opens Sales alone.
+    const server = setup("editor", {
+      editor: (BUILT_IN_ROLE_PERMISSIONS.editor ?? []).filter((p) => p !== "folders:write"),
+    });
+    server.areas.dashboards.grants["f-sales"] = { write: true };
+    const { user } = renderApp("/dashboards");
+    await user.click(await screen.findByRole("button", { name: "Actions for Server load" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Move…/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Move “Server load”" });
+    // Where it is now stays listed, so the choice shows it.
+    expect(optionLabels(within(dialog).getByRole("combobox", { name: "Folder" }))).toEqual([
+      "No folder",
+      "Operations",
+      "Sales",
+    ]);
   });
 
   it("offers a viewer only what reading allows in a row's menu", async () => {

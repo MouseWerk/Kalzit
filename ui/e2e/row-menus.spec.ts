@@ -37,7 +37,7 @@ async function seedRows(world: World): Promise<{ id: string; title: string }> {
   }
 }
 
-/** The context menu of a thing, by its name ("Kosten, Row · 1 panels"). */
+/** The context menu of a thing, by its name ("Kosten, Row · 1 panel"). */
 function contextMenu(page: Page, name: string): Locator {
   return page.getByRole("menu", { name: new RegExp(`^${name}, `) });
 }
@@ -69,7 +69,7 @@ test.describe("a dashboard row's menu", () => {
 
     await details.click({ button: "right" });
     const menu = contextMenu(page, "Details");
-    await expect(menu).toHaveAccessibleName(`Details, ${t("contextMenu.kind.row", { count: 1 })}`);
+    await expect(menu).toHaveAccessibleName(`Details, ${t("contextMenu.kind.rowOne")}`);
     await expect(
       menu.getByRole("menuitem", { name: t("dashboardTools.rows.expand"), exact: true }),
     ).toBeFocused();

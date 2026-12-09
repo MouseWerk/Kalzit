@@ -573,7 +573,10 @@ function RowHeader({
   }
   const menu = useContextMenu({
     title,
-    detail: t("contextMenu.kind.row", { count: section.panels.length }),
+    detail:
+      section.panels.length === 1
+        ? t("contextMenu.kind.rowOne")
+        : t("contextMenu.kind.row", { count: section.panels.length }),
     entries,
     returnFocus: () => toggleRef.current,
   });

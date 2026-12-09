@@ -164,6 +164,14 @@ export const BUILTIN_SHORTCUTS = [
     keys: [combo("Enter"), combo("Space")],
     label: "shortcuts.lists.choose",
   },
+  // Enter on a list's row opens what it names: the hint at Open in the row's menu.
+  {
+    id: "lists.open",
+    area: "lists",
+    keys: [combo("Enter")],
+    partOf: "lists.choose",
+    context: "listRow",
+  },
 
   // Command palette
   {

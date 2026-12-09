@@ -102,6 +102,11 @@ export interface DashboardSummary {
   openedAt?: number;
   /** Lists with `layout` only. */
   layout?: DashboardLayout;
+  /**
+   * Live public links refuse the caller's saves for now (they lack `dashboards:public`). Lists
+   * send it only when true; the single dashboard always.
+   */
+  publicLinksBlockSave?: boolean;
   deletedAt: number | null;
   access?: Access;
   /** The current version's tags; absent when it has none. */
@@ -295,6 +300,7 @@ function parseSummary(value: unknown): DashboardSummary | null {
   if ("updatedByName" in value) summary.updatedByName = nullableId(value.updatedByName);
   if (typeof value.starred === "boolean") summary.starred = value.starred;
   if (typeof value.openedAt === "number") summary.openedAt = value.openedAt;
+  if (value.publicLinksBlockSave === true) summary.publicLinksBlockSave = true;
   const layout = parseLayout(value.layout);
   if (layout !== undefined) summary.layout = layout;
   return summary;

@@ -868,6 +868,26 @@ pub async fn check_live_links(
     .param("links", links))
 }
 
+/// The dashboards whose saves `check_live_links` refuses for the caller right now: those with
+/// live public links, when the caller lacks `dashboards:public` (none otherwise). Read once for a
+/// list, so each row can say so before a save is tried.
+pub async fn dashboards_with_live_links(
+    state: &AppState,
+    ctx: &OrgCtx,
+) -> ApiResult<std::collections::HashSet<String>> {
+    if ctx.permissions.contains(&Permission::DashboardsPublic) {
+        return Ok(std::collections::HashSet::new());
+    }
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT DISTINCT dashboard_id FROM public_links WHERE org_id = $1 AND dashboard_id IS NOT NULL          AND revoked_at IS NULL AND expires_at > $2",
+    )
+    .bind(&ctx.org_id)
+    .bind(state.clock.now_ms())
+    .fetch_all(&state.db)
+    .await?;
+    Ok(rows.into_iter().map(|(id,)| id).collect())
+}
+
 /// Saving an exploration with active public links needs `dashboards:public` (rule D1, board
 /// Graph084 frame 14): the change goes live to people without an account. Refused with the
 /// number of links, on `field`.
