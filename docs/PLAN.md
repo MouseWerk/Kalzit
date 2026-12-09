@@ -1451,6 +1451,20 @@ Gefühl bei jeder Bedienung.
 - Benchmarks in der CI (Darstellung, Layout, Server-Algorithmen, Streaming), die bei
   Verschlechterung fehlschlagen.
 
+#### CSS ohne Reihenfolge und der Umzug auf den Baukasten (0.8.7)
+
+Entscheidung des Inhabers vom 09.12.2026: der CSS-Umbau, den das Update auf Vite 8.4.1 braucht,
+bereitet zugleich den vollständigen Umzug der Oberfläche auf den eigenen Baukasten vor (das Paket
+`@kalzit/ui` folgt in M9). Vite bleibt bis dahin auf 8.3.8 (#572): 8.4.1 lädt die Sheets der
+Startseite in anderer Reihenfolge, und `.top-bar__new` gewinnt den Gleichstand gegen `.button`,
+sodass der Knopf „Neu“ einen Rahmen bekommt. Board zur Freigabe:
+`docs/design/blueprint/KitCss087.dc.html` (13 Entscheidungen, D1 bis D13). Vorgeschlagen: eine
+feste Ebenenfolge (`reset, tokens, base, vendor, kit, shell, features, utilities, overrides`),
+ein Besitzer je Klasse mit Varianten statt Umstylen, eine Prüfung gegen Gleichstände und CSS ohne
+Ebene, Vite 8.4.1 als eigener PR mit Bildvergleich ohne Abweichung, die fehlenden Bausteine und
+danach der Umzug Bereich für Bereich (1.495 rohe Baukasten-Klassen in 218 Dateien), bis der
+Wächter überall auf null steht. Gebaut erst nach der Freigabe und nach dem Tag von 0.8.6.
+
 ### 0.8.8 Graph-Alerts und KI
 
 - Alert-Regeln auf Graph-Ergebnissen über den bestehenden Reduzier-Schritt (Abschnitt 13) und die
