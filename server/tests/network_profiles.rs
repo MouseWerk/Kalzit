@@ -928,12 +928,42 @@ async fn a_contact_point_trusts_one_certificate_after_a_failed_test(db: Option<S
     t.finish().await;
 }
 
-/// N3: Kalzit never reads and offers its own certificate. A data source on Kalzit's own port of
-/// this computer gets no offer, and a contact point there is refused when it is saved.
+/// N3: Kalzit never reads and offers its own certificate. A contact point saved while its target
+/// was another port gets no offer once that port is Kalzit's own (its test is refused); a data
+/// source there gets none either, a new contact point there is refused when it is saved, and
+/// `trust::offer` itself reads nothing from Kalzit's own port of this computer.
 async fn the_certificate_of_kalzit_itself_is_never_offered(db: Option<String>) {
-    let (addr, _, _) = tls_target(true).await;
-    let t = test_app_with(db, |config| config.server.http_addr = format!("127.0.0.1:{}", addr.port())).await;
+    let (addr, _, sha) = tls_target(true).await;
+    let mut t = test_app(db).await;
     let url = format!("https://localhost:{}/", addr.port());
+    let base = format!("/orgs/{}/alerting/contact-points", t.org);
+    let hook = json!({ "name": "Lager-Hook", "kind": "webhook", "url": format!("{url}hook") });
+    let r = t.send(Method::POST, &base, Some(hook)).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let saved = r.body["id"].as_str().unwrap().to_string();
+    let r = t.send(Method::POST, &format!("{base}/{saved}/test"), None).await;
+    assert_eq!(r.body["certificate"]["sha256"], sha, "offered while the port is not Kalzit's: {}", r.body);
+
+    // The same server now listens on that port.
+    let mut config = (*t.state.config).clone();
+    config.server.http_addr = format!("127.0.0.1:{}", addr.port());
+    t.state.config = Arc::new(config);
+    let peer: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+    t.app = router(t.state.clone()).layer(MockConnectInfo(peer));
+    let r = t.send(Method::POST, &format!("{base}/{saved}/test"), None).await;
+    assert_eq!((r.body["ok"].as_bool(), r.body["result"].as_str()), (Some(false), Some("blocked")), "{}", r.body);
+    assert!(r.body.get("certificate").is_none(), "{}", r.body);
+
+    let policy = t.state.datasources.policy(&t.state).await.unwrap();
+    let own = kalzit::network::trust::own_ports(&t.state.config);
+    assert_eq!(own, [addr.port()]);
+    let timeout = Duration::from_secs(5);
+    let offer = |own: Vec<u16>| {
+        let policy = policy.clone();
+        async move { kalzit::network::trust::offer(&policy, None, "localhost", addr.port(), &own, None, timeout).await }
+    };
+    assert_eq!(offer(Vec::new()).await.map(|o| o.sha256), Some(sha.clone()), "read from any other port");
+    assert!(offer(own).await.is_none(), "never from Kalzit's own port");
     let r = t
         .send(
             Method::POST,
@@ -945,7 +975,6 @@ async fn the_certificate_of_kalzit_itself_is_never_offered(db: Option<String>) {
     assert_eq!(r.body["ok"], false, "{}", r.body);
     assert!(r.body.get("certificate").is_none(), "{}", r.body);
 
-    let base = format!("/orgs/{}/alerting/contact-points", t.org);
     let hook = json!({ "name": "Eigener Hook", "kind": "webhook", "url": format!("{url}hook") });
     let r = t.send(Method::POST, &base, Some(hook)).await;
     assert_eq!((r.status, r.reason()), (StatusCode::UNPROCESSABLE_ENTITY, "alerts.webhook_url_kalzit"), "{}", r.body);

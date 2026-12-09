@@ -2,8 +2,9 @@
 -- server, direct, the service's environment, or a proxy given by hand (HTTP, HTTPS, SOCKS5).
 -- `direct` and `standard` always exist: this migration inserts them, and `network::snapshot`
 -- serves them even without their rows. `standard` reads the single outbound proxy of earlier
--- versions (`network.proxy_url` and its password) from its settings, so no route changes. A proxy password is a secret of its own in `server_secrets`
--- (owner `network-profile:<id>`), bound to the proxy address it was set for.
+-- versions (`network.proxy_url` and its password) from its settings, so no route changes. A
+-- proxy password is a secret of its own in `server_secrets` (owner `network-profile:<id>`), bound
+-- to the proxy address it was set for.
 CREATE TABLE network_profiles (
     id                    TEXT PRIMARY KEY,
     name                  TEXT NOT NULL,
