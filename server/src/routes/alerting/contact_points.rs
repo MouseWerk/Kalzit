@@ -93,6 +93,9 @@ pub struct ContactPoint {
     insecure: bool,
     /// The receiver's certificate is not checked ("Don't verify certificate").
     tls_skip_verify: bool,
+    /// The one certificate of the receiver that is trusted (SHA-256), with `alerts:contacts` only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tls_pin_sha256: Option<String>,
     /// The network profile messages leave through; `null`: the route of alerting.
     network_profile: Option<String>,
     /// Until when the previous webhook secret still signs after a rotation (`alerts:contacts`).
@@ -126,6 +129,7 @@ fn view(row: Row, details: bool, now: i64) -> ContactPoint {
         host: None,
         url_end: None,
         tls_skip_verify: false,
+        tls_pin_sha256: None,
         network_profile: None,
         jira: None,
     });
@@ -148,6 +152,7 @@ fn view(row: Row, details: bool, now: i64) -> ContactPoint {
         host: url.as_deref().and_then(host_of).or(settings.host),
         insecure: url.as_deref().is_some_and(|u| u.starts_with("http://")),
         tls_skip_verify: settings.tls_skip_verify,
+        tls_pin_sha256: settings.tls_pin_sha256.clone().filter(|_| details),
         network_profile: settings.network_profile.clone(),
         url: url.filter(|_| details),
         url_end: settings.url_end.filter(|_| details),
@@ -217,6 +222,10 @@ pub struct Body {
     /// Teams needs the URL (their secret) again.
     #[serde(default)]
     tls_skip_verify: bool,
+    /// Webhook, Slack, Teams and Jira: trust exactly this certificate of the receiver (SHA-256 in
+    /// hex, from "Trust this certificate" after a failed test); empty or absent: none.
+    #[serde(default)]
+    tls_pin_sha256: Option<String>,
     /// Webhook, Slack, Teams and Jira: the network profile (released for the organization);
     /// none: the route of alerting.
     #[serde(default)]
@@ -326,6 +335,7 @@ async fn check_body(state: &AppState, org_id: &str, body: &Body, stored: Option<
         }
         crate::network::check_item_profile(state, org_id, profile, "networkProfile").await?;
     }
+    let tls_pin = check_pin(body.tls_pin_sha256.as_deref(), &body.kind)?;
     if body.kind != "jira" && (body.jira.is_some() || body.token.is_some()) {
         return Err(invalid("jira", "only a Jira contact point has Jira settings", "alerts.kind_invalid"));
     }
@@ -356,6 +366,7 @@ async fn check_body(state: &AppState, org_id: &str, body: &Body, stored: Option<
                 host: None,
                 url_end: None,
                 tls_skip_verify: false,
+                tls_pin_sha256: None,
                 network_profile: None,
                 jira: None,
             }
@@ -374,6 +385,7 @@ async fn check_body(state: &AppState, org_id: &str, body: &Body, stored: Option<
                 host: None,
                 url_end: None,
                 tls_skip_verify: body.tls_skip_verify,
+                tls_pin_sha256: tls_pin.clone(),
                 network_profile: network_profile.clone(),
                 jira: None,
             }
@@ -392,6 +404,7 @@ async fn check_body(state: &AppState, org_id: &str, body: &Body, stored: Option<
                         host: host_of(&url),
                         url_end: Some(url_end(&url)),
                         tls_skip_verify: body.tls_skip_verify,
+                        tls_pin_sha256: tls_pin.clone(),
                         network_profile: network_profile.clone(),
                         jira: None,
                     };
@@ -406,9 +419,12 @@ async fn check_body(state: &AppState, org_id: &str, body: &Body, stored: Option<
                         "alerts.chat_url_resend",
                     ));
                 }
-                (None, Some(stored)) => {
-                    Settings { language, network_profile: network_profile.clone(), ..stored.clone() }
-                }
+                (None, Some(stored)) => Settings {
+                    language,
+                    network_profile: network_profile.clone(),
+                    tls_pin_sha256: tls_pin.clone(),
+                    ..stored.clone()
+                },
                 (None, None) => {
                     return Err(invalid("url", "a channel needs its incoming webhook url", "alerts.chat_url_invalid"));
                 }
@@ -429,6 +445,7 @@ async fn check_body(state: &AppState, org_id: &str, body: &Body, stored: Option<
                 host: jira::site_url(&checked.url).and_then(|u| u.host_str().map(str::to_string)),
                 url_end: None,
                 tls_skip_verify: body.tls_skip_verify,
+                tls_pin_sha256: tls_pin.clone(),
                 network_profile: network_profile.clone(),
                 jira: Some(checked),
             }
@@ -643,6 +660,32 @@ async fn check_jira(state: &AppState, raw: &JiraSettings, full: bool) -> ApiResu
     Ok(j)
 }
 
+/// A trusted certificate (D12): 64 hex digits, normalized; refused for mail contact points.
+fn check_pin(raw: Option<&str>, kind: &str) -> ApiResult<Option<String>> {
+    let parsed = crate::network::trust::parse(raw).map_err(|_| {
+        invalid("tlsPinSha256", "the trusted certificate is a SHA-256 in hex", "alerts.tls_pin_invalid")
+    })?;
+    if parsed.is_some() && kind == "mail" {
+        return Err(invalid(
+            "tlsPinSha256",
+            "a mail contact point uses the server's mail settings",
+            "alerts.tls_skip_unsupported",
+        ));
+    }
+    Ok(parsed.map(|p| crate::network::tunnel::hex_lower(&p)))
+}
+
+/// The audit entry of a trusted certificate that was set, changed or removed (D12).
+fn pin_audit(id: &str, name: &str, before: Option<&str>, after: Option<&str>) -> Option<(&'static str, Value)> {
+    if before == after {
+        return None;
+    }
+    Some(match after {
+        Some(sha) => ("alert_contact_point.tls_pin_set", json!({ "contactPointId": id, "name": name, "sha256": sha })),
+        None => ("alert_contact_point.tls_pin_removed", json!({ "contactPointId": id, "name": name })),
+    })
+}
+
 /// "Don't verify certificate" needs something encrypted to apply to: an `https://` receiver, and
 /// no `https://` proxy in between that the client's own TLS reaches, whose certificate and
 /// sign-in the switch would leave unverified too (`http::tls_skip_through_https_proxy`).
@@ -748,6 +791,9 @@ pub async fn create(
         let action = "alert_contact_point.tls_verify_off";
         audit(&mut tx, &actor, Some(&ctx.org_id), action, ("alert_contact_point", &id), summary).await?;
     }
+    if let Some((action, summary)) = pin_audit(&id, &name, None, settings.tls_pin_sha256.as_deref()) {
+        audit(&mut tx, &actor, Some(&ctx.org_id), action, ("alert_contact_point", &id), summary).await?;
+    }
     let row = load(&mut *tx, &ctx.org_id, &id).await?;
     crate::db::commit(tx).await?;
     Ok((
@@ -818,6 +864,10 @@ pub async fn update(
             "alert_contact_point.tls_verify_on"
         };
         let summary = json!({ "contactPointId": id, "name": name });
+        audit(&mut tx, &actor, Some(&ctx.org_id), action, ("alert_contact_point", &id), summary).await?;
+    }
+    let pin_before = stored.as_ref().and_then(|s| s.tls_pin_sha256.as_deref());
+    if let Some((action, summary)) = pin_audit(&id, &name, pin_before, settings.tls_pin_sha256.as_deref()) {
         audit(&mut tx, &actor, Some(&ctx.org_id), action, ("alert_contact_point", &id), summary).await?;
     }
     let row = load(&mut *tx, &ctx.org_id, &id).await?;
@@ -948,6 +998,9 @@ pub struct Tested {
     issue_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     issue_url: Option<String>,
+    /// After a failure caused by the receiver's certificate: that certificate to trust (D12).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    certificate: Option<crate::network::trust::CertificateOffer>,
 }
 
 /// The longest a test send waits for its answer (a webhook has 10 seconds of it).
@@ -1046,6 +1099,7 @@ pub async fn test(
         Some(issue) => (Some(issue.issue_key), Some(issue.issue_url)),
         None => (None, None),
     };
+    let certificate = if attempt.ok { None } else { certificate_offer(&state, &ctx.org_id, &id, &settings).await };
     Ok(Json(Tested {
         ok: attempt.ok,
         result: attempt.result,
@@ -1053,7 +1107,36 @@ pub async fn test(
         retry_after_secs: attempt.retry_after_secs,
         issue_key,
         issue_url,
+        certificate,
     }))
+}
+
+/// The receiver's certificate after a failed test, when it is what failed (D12): read through the
+/// contact point's network profile, never offered with "don't verify" on.
+async fn certificate_offer(
+    state: &AppState,
+    org_id: &str,
+    id: &str,
+    settings: &Settings,
+) -> Option<crate::network::trust::CertificateOffer> {
+    if settings.tls_skip_verify {
+        return None;
+    }
+    let url = match &settings.url {
+        Some(url) => Zeroizing::new(url.clone()),
+        None if settings.jira.is_some() => Zeroizing::new(settings.jira.as_ref()?.url.clone()),
+        None if settings.url_end.is_some() => store::chat_url(&state.db, &state.secrets, id).await.ok()?,
+        None => return None,
+    };
+    let (host, port) = crate::network::trust::tls_server_of(&url)?;
+    let proxy = crate::network::proxy_for_item(state, org_id, settings.network_profile.as_deref(), Some("alerting"))
+        .await
+        .ok()?;
+    let policy = state.datasources.policy(state).await.ok()?;
+    let ca = settings.jira.as_ref().and_then(|j| j.ca_cert.as_deref());
+    crate::network::trust::offer(&policy, proxy.as_deref(), &host, port, ca, std::time::Duration::from_secs(10))
+        .await
+        .filter(|offer| settings.tls_pin_sha256.as_deref() != Some(offer.sha256.as_str()))
 }
 
 #[derive(Deserialize)]
@@ -1070,14 +1153,19 @@ pub struct JiraProbe {
     /// The network profile as the form has it.
     #[serde(default)]
     network_profile: Option<String>,
+    /// The trusted certificate as the form has it.
+    #[serde(default)]
+    tls_pin_sha256: Option<String>,
 }
 
 impl JiraProbe {
     fn way<'a>(&'a self, org_id: &'a str) -> crate::alerting::webhook::Way<'a> {
         crate::alerting::webhook::Way {
             org_id,
+            item: None,
             profile: self.network_profile.as_deref().filter(|p| !p.is_empty()),
             skip_verify: self.tls_skip_verify,
+            pin: crate::network::trust::parse(self.tls_pin_sha256.as_deref()).ok().flatten(),
         }
     }
 }

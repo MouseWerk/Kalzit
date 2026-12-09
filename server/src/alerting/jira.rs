@@ -360,7 +360,7 @@ impl Jira {
             tracing::warn!("jira delivery: {}", e.message);
             Failure::new("failed", "network.profile_unavailable", e.message)
         })?;
-        let http = crate::http::client_proxied(
+        let http = crate::http::client_pinned(
             HttpOptions {
                 timeout: TIMEOUT,
                 extra_root_pem: settings.ca_cert.clone(),
@@ -369,7 +369,9 @@ impl Jira {
             },
             super::webhook::local_guard(state, &site),
             proxy,
+            way.pin,
         )
+        .map(|c| c.labelled("alerting", way.item))
         .map_err(|e| {
             let d = e.detail();
             Failure::new("failed", d.reason, d.message)
@@ -1215,7 +1217,7 @@ pub async fn deliver(state: &AppState, out: &Outgoing) -> Attempt {
             return failed("failed");
         }
     };
-    let way = super::webhook::Way::of(&out.org_id, &out.settings);
+    let way = super::webhook::Way::of(&out.org_id, &out.contact_point_id, &out.settings);
     let jira = match Jira::connect(state, settings, &token, way).await {
         Ok(jira) => jira,
         Err(f) => return f.attempt(),

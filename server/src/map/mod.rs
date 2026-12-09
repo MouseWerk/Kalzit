@@ -619,7 +619,8 @@ pub async fn fetch(state: &AppState, source: &TileSource, key: Option<&str>, id:
         local_guard(state, &url),
         proxy,
     )
-    .map_err(|e| failed(&e.to_string()))?;
+    .map_err(|e| failed(&e.to_string()))?
+    .labelled("map", None);
     let scrub = |detail: Detail| match key.filter(|k| !k.is_empty()) {
         Some(key) => detail.scrubbed(|s| s.replace(key, "[key]")),
         None => detail,

@@ -87,6 +87,8 @@ pub struct ProviderConfig {
     /// Set when the base URL's port is one of Kalzit's own listening ports: then no local
     /// address may be connected to (`http::LocalGuard`).
     pub local_guard: Option<crate::http::LocalGuard>,
+    /// The stored provider, for the log line of each request; `None` for a test before saving.
+    pub provider_id: Option<String>,
 }
 
 /// Which field of an OpenAI-compatible request carries `max_tokens`. OpenAI's own API wants
@@ -300,7 +302,8 @@ pub fn provider(
         config.local_guard.clone(),
         proxy,
     )
-    .map_err(AiError::from_http)?;
+    .map_err(AiError::from_http)?
+    .labelled("ai", config.provider_id.as_deref());
     Ok(match config.kind {
         ProviderKind::OpenAi => Box::new(openai::OpenAiProvider::new(config, http)),
         ProviderKind::Anthropic => Box::new(anthropic::AnthropicProvider::new(config, http)),
@@ -645,6 +648,7 @@ mod tests {
             timeout: Duration::from_secs(1),
             token_limit_field: TokenLimitField::Auto,
             local_guard: None,
+            provider_id: None,
         };
         assert!(!format!("{config:?}").contains("sk-geheim"));
     }

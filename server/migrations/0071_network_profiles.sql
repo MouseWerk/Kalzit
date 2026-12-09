@@ -37,9 +37,11 @@ CREATE INDEX network_profile_orgs_org ON network_profile_orgs (org_id);
 
 -- The profile of a Kalzit service (`catalog`, `ai`) or of one of its items (`ai:<provider id>`).
 -- Data sources and contact points carry theirs in their own settings (`networkProfile`).
+-- `profile_id` has no foreign key: a route may name a profile of `kalzit.toml`, which has no row.
+-- A route whose profile is gone fails closed (the service does not go out) until it is changed.
 CREATE TABLE network_routes (
     route       TEXT PRIMARY KEY,
-    profile_id  TEXT NOT NULL REFERENCES network_profiles (id),
+    profile_id  TEXT NOT NULL,
     updated_at  BIGINT NOT NULL
 );
 

@@ -111,22 +111,31 @@ same proxy address). Steps: `system` (what the environment names), `connect`, `t
 refused), and with `target` a `request` to that address through the profile. Answers
 `{ ok, steps: [{ step, ok, ms, detail }], reason, message, proxyCertSha256 }`;
 `proxyCertSha256` is the proxy's certificate for "Trust this certificate", also after a failed
-check. A passed test lets the same connection values be saved for 30 minutes.
+check. Nothing of a test is remembered: a save runs the same steps itself (below). The
+`target` must not be Kalzit itself (`network.target_kalzit`).
 
 ### `POST /admin/network/profiles`, `PUT /admin/network/profiles/{id}`
 
 Body: `name`, `description`, `mode`, `proxyUrl`, `resolveByProxy`, `noProxy`, `username`,
 `password` (left out: the stored one stays), `clearPassword`, `caPem`, `proxyPinSha256`,
-`connectTimeoutSecs`. A save that changes the address, sign-in, certificates, pin, timeout or
-mode of a profile with a proxy needs a passed test of exactly these values
-(`network.test_required`). `standard` writes its address, exceptions and user name to the
+`connectTimeoutSecs`. The server runs the proxy steps of the test (`connect`, `tls`,
+`sign-in`) itself on every create, and on an update that changes the address, name resolution,
+sign-in, certificates, pin, timeout or mode; nothing of an earlier test is remembered, so it
+holds in a cluster and after a restart. Name, description and exceptions save without it. A
+failed step refuses the save with `422 validation`, the step's `proxy.*` reason and `field`
+`password` for a refused sign-in, `proxyUrl` for every other step; `params.proxyCertSha256`
+carries the proxy's certificate when it could be read, for "Trust this certificate". The
+settings of earlier versions that change `standard` (`network.proxy_url`, `network.proxy_username`
+and `PUT /admin/network/proxy-password`) run the same check. `standard` writes its address, exceptions and user name to the
 settings it keeps them in. Audited as `network.profile.created` and `network.profile.updated`
 (never the password).
 
 ### `DELETE /admin/network/profiles/{id}`
 
 Refused while a route, data source or contact point uses the profile (`network.profile_in_use`,
-with the counts), and for `direct` and `standard`. Audited as `network.profile.deleted`.
+with the counts in `params`), and for `direct` and `standard`. Next to `error` the refusal carries
+`current`: `{ routes, datasources: [{ id, name, orgId, orgName }], contactPoints: [...] }`, every
+user by organization and name, so the dialog can link to each to switch it. Audited as `network.profile.deleted`.
 
 ### `PUT /admin/network/profiles/{id}/release`
 
@@ -147,7 +156,8 @@ connecting until they pick another; they never go out another way. Audited as
 
 Any member. The profiles released for the organization, `direct` always among them:
 `{ profiles: [{ id, name, description, mode, host }], alertingDefault, sourceKinds }`.
-`alertingDefault` is the name of the profile contact points without their own take. No secret,
+`alertingDefault` is the id of the profile contact points without their own take (the UI names
+`direct` and `standard` in its language), `alertingDefaultName` its name. No secret,
 user name or certificate leaves.
 
 ## Reasons
@@ -160,7 +170,7 @@ user name or certificate leaves.
 | `network.proxy_url_invalid` | `422 validation` on `proxyUrl` | not `http://`, `https://` or `socks5://` with host and port only, or a metadata address |
 | `network.proxy_url_own` | `422 validation` on `proxyUrl` | the address is one of Kalzit's own listeners or its database server, by name or address |
 | `network.exceptions_too_many` | `422 validation` on `noProxy` | more than 500 exceptions |
-| `network.exception_invalid` | `422 validation` on `noProxy` | not a host name, `.domain`, `*.domain`, address, network or `*` |
+| `network.exception_invalid` | `422 validation` on `noProxy` | not a host name, `.domain`, `*.domain`, address, network, `<local>` (every name without a dot) or `*` |
 | `network.username_invalid` | `422 validation` on `username` | longer than 256 characters or control characters |
 | `network.password_invalid` | `422 validation` on `password` | longer than 1024 characters or control characters |
 | `network.ca_invalid` | `422 validation` on `caPem` | not PEM certificates, or larger than 256 KiB |
@@ -168,8 +178,8 @@ user name or certificate leaves.
 | `network.pin_needs_https` | `422 validation` on `proxyPinSha256` | a pin for a proxy that is not `https://` |
 | `network.timeout_invalid` | `422 validation` on `connectTimeoutSecs` | outside 1 to 60 seconds |
 | `network.target_invalid` | `422 validation` on `target` | the test's address is not a URL |
+| `network.target_kalzit` | in a test's `reason` | the test's address is one of Kalzit's own listeners |
 | `network.system_unreadable` | in a test's `reason` | the environment names a proxy Kalzit cannot read |
-| `network.test_required` | `409 conflict` | the connection values changed without a passed test of exactly them |
 | `network.profile_name_taken` | `409 conflict` on `name` | another profile has the name |
 | `network.profile_builtin` | `409 conflict` | changing `direct`, or deleting `direct` or `standard` |
 | `network.profile_locked` | `409 conflict` | the profile comes from `kalzit.toml` or the environment (`lockedBy`) |

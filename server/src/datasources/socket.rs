@@ -23,6 +23,8 @@ pub struct Tls<'a> {
     pub ca_pem: Option<&'a str>,
     /// Accept any certificate (`tlsSkipVerify`, `datasources::tls`).
     pub skip_verify: bool,
+    /// Accept exactly this certificate (`tlsPinSha256`, `network::trust`); `skip_verify` wins.
+    pub pin: Option<[u8; 32]>,
 }
 
 /// An open connection: the stream, and for plain TCP a second handle on the socket, so a pool
@@ -62,7 +64,7 @@ pub async fn open(
             (None, Some(profile)) => Some(profile.to_string()),
             _ => None,
         };
-        let tls = tls.map(|t| Tls { ca_pem: combined.as_deref().or(t.ca_pem), skip_verify: t.skip_verify });
+        let tls = tls.map(|t| Tls { ca_pem: combined.as_deref().or(t.ca_pem), skip_verify: t.skip_verify, pin: t.pin });
         return finish(stream, None, host, port, timeout, tls, reason).await;
     }
     let (_, tcp) = policy.connect(host, port, timeout).await?;
@@ -90,7 +92,7 @@ async fn finish(
     let Some(tls) = tls else {
         return Ok(Opened { stream: Box::new(stream), probe });
     };
-    let config = super::tls::client_config(tls.ca_pem, tls.skip_verify, reason)?;
+    let config = super::tls::client_config_pinned(tls.ca_pem, tls.skip_verify, tls.pin, reason)?;
     let name = rustls::pki_types::ServerName::try_from(host.trim_matches(['[', ']']).to_string()).map_err(|e| {
         SourceError::failed(reason, format!("TLS failed: {host} cannot be checked: {e}")).with("detail", e)
     })?;

@@ -18,6 +18,7 @@
 
 pub mod bridge;
 pub mod system;
+pub mod trust;
 pub mod tunnel;
 
 use std::collections::{BTreeMap, HashMap};
@@ -37,7 +38,7 @@ pub const DIRECT: &str = "direct";
 /// The built-in profile of Kalzit's own services, with the proxy of earlier versions.
 pub const STANDARD: &str = "standard";
 
-/// Connect timeouts a profile may set, in seconds (D18).
+/// Connect timeouts a profile may set, in seconds (D17).
 pub const TIMEOUT_RANGE: std::ops::RangeInclusive<u64> = 1..=60;
 
 /// How a profile leaves the server.
@@ -200,8 +201,8 @@ pub struct Service {
     pub default: &'static str,
 }
 
-/// Every service a route names (D6). Mail and LDAP are not here: they speak their own protocols
-/// and always go out directly.
+/// Every service a route names, with the default of D6. Mail and LDAP are not here: they speak
+/// their own protocols and always go out directly (D18).
 pub const SERVICES: &[Service] = &[
     Service { key: "catalog", default: STANDARD },
     Service { key: "updates", default: STANDARD },
@@ -547,7 +548,7 @@ async fn file_profiles(state: &AppState, profiles: &mut BTreeMap<String, Profile
                 profile.orgs.push(id.clone());
             }
         }
-        match file_details(file) {
+        match file_details_cached(state, file) {
             Ok((mode, url, ca, timeout, password)) => {
                 profile.mode = mode;
                 profile.proxy_url = url;
@@ -556,10 +557,7 @@ async fn file_profiles(state: &AppState, profiles: &mut BTreeMap<String, Profile
                 profile.has_password = password.is_some();
                 profile.file_password = password;
             }
-            Err(e) => {
-                tracing::error!("network profile {} in kalzit.toml: {e}", file.id);
-                profile.error = Some(e);
-            }
+            Err(e) => profile.error = Some(e),
         }
         profiles.insert(profile.id.clone(), profile);
     }
@@ -567,6 +565,51 @@ async fn file_profiles(state: &AppState, profiles: &mut BTreeMap<String, Profile
 }
 
 type FileDetails = (Mode, String, String, u64, Option<Zeroizing<String>>);
+
+/// What `file_details` found for a profile of `kalzit.toml`, kept while its inputs stay the same:
+/// the snapshot is read every few seconds, but the password and certificate files are read, and a
+/// broken profile is logged, only when the profile, a file's size or time, or the password
+/// variable changed.
+struct FileSeen {
+    stamp: String,
+    result: Result<FileDetails, String>,
+}
+
+static FILE_SEEN: LazyLock<Mutex<HashMap<String, FileSeen>>> = LazyLock::new(Mutex::default);
+
+/// What decides whether a file profile must be read again; no secret, only a hash of the variable.
+fn file_stamp(file: &crate::config::NetworkProfileConfig) -> String {
+    let meta = |path: &std::path::Path| match std::fs::metadata(path) {
+        Ok(m) => format!("{}:{:?}", m.len(), m.modified().ok()),
+        Err(e) => format!("missing:{}", e.kind()),
+    };
+    let mut stamp = format!("{file:?}");
+    for path in file.ca_files.iter().chain(file.password_file.iter()) {
+        stamp.push(' ');
+        stamp.push_str(&meta(path));
+    }
+    if !file.password_env.is_empty() {
+        let value = Zeroizing::new(std::env::var(&file.password_env).unwrap_or_default());
+        stamp.push(' ');
+        stamp.push_str(&tunnel::hex_lower(&tunnel::sha256(value.as_bytes())));
+    }
+    stamp
+}
+
+fn file_details_cached(state: &AppState, file: &crate::config::NetworkProfileConfig) -> Result<FileDetails, String> {
+    let key = format!("{:p} {}", Arc::as_ptr(&state.config), file.id);
+    let stamp = file_stamp(file);
+    let mut seen = FILE_SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(found) = seen.get(&key).filter(|f| f.stamp == stamp) {
+        return found.result.clone();
+    }
+    let result = file_details(file);
+    if let Err(e) = &result {
+        tracing::error!("network profile {} in kalzit.toml cannot be used: {e}", file.id);
+    }
+    seen.insert(key, FileSeen { stamp, result: result.clone() });
+    result
+}
 
 fn file_details(file: &crate::config::NetworkProfileConfig) -> Result<FileDetails, String> {
     if file.id == DIRECT {

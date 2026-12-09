@@ -198,20 +198,16 @@ async fn serve(
     match upstream.open(&target).await {
         Ok(mut tunnel) => {
             reply(&mut socket, 0).await?;
-            tracing::debug!(
-                target: "kalzit::net",
-                "tunnel {} via {}://{} in {} ms",
-                target,
-                upstream.url.scheme(),
-                upstream.url.host_str().unwrap_or_default(),
-                started.elapsed().as_millis()
-            );
+            // The request's own line (`http::HttpClient::sent`) says how it went; this one only
+            // with tracing turned up for the bridge.
+            tracing::trace!(target: "kalzit::net::bridge", "tunnel {target} in {} ms", started.elapsed().as_millis());
             tokio::io::copy_bidirectional(&mut socket, &mut tunnel).await?;
             Ok(())
         }
         Err(e) => {
-            // The client learns only that it failed; the cause goes to the log.
-            tracing::info!(target: "kalzit::net", "tunnel {target} via {} failed: {} ({})", upstream.url.host_str().unwrap_or_default(), e.message, e.code);
+            // The client learns only that it failed; the request's line carries the cause
+            // (`recent_error`).
+            tracing::trace!(target: "kalzit::net::bridge", "tunnel {target} failed: {} ({})", e.message, e.code);
             *errors.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
                 Some((std::time::Instant::now(), e.clone()));
             reply(&mut socket, 1).await?;

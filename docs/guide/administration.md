@@ -327,19 +327,23 @@ nothing on this page is required to work offline.
   when they are empty, the machine's WinHTTP proxy) or **Manual** with one proxy address:
   `http://`, `https://` or `socks5://` with host and port. A second proxy is a second profile.
 
-Each profile has **Exceptions** (hosts, `.domain`, addresses and networks reached directly; `*`
-means the profile never uses its proxy), a **Connect timeout** (1 to 60 s, default 10 s), a user
+Each profile has **Exceptions** (hosts, `.domain`, addresses and networks reached directly;
+`<local>` is every name without a dot, as in Windows' proxy settings; `*` means the profile never
+uses its proxy), a **Connect timeout** (1 to 60 s, default 10 s), a user
 and password for the proxy (stored encrypted, never shown again and used only with the address it
 was set for), **Additional root certificates** for a proxy that inspects TLS and re-signs, and for
 an `https://` proxy a **fingerprint** instead of a CA. With `http://` or `socks5://` the user and
 password travel to the proxy unencrypted (the page says so); use `https://` when you do not trust
 the network in between.
 
-**Test, then save.** The fields of a profile depend on each other, so a profile is saved once,
-after a passed test with exactly the values in the form: connection, TLS to the proxy and the
-sign-in, each step with its time. An optional **Target** fetches one address through the profile;
+**Test and save.** The fields of a profile depend on each other, so a profile is saved once,
+with one **Save**. **Test** shows each step with its time: connection, TLS to the proxy and the
+sign-in. An optional **Target** fetches one address through the profile (never Kalzit itself);
 when only the target fails, you can still save. Without a target the test makes no call to the
-internet. Name and description save without a test. A profile in use cannot be deleted; the
+internet. Every save of new connection values runs the same steps on the server again, so what is
+stored has always just passed; a failed step names its field. Name, description and exceptions
+save without it. When the proxy's certificate is not trusted, **Trust this certificate…** keeps
+its fingerprint. A profile in use cannot be deleted; the
 dialog names what uses it.
 
 **Routing.** One row per Kalzit service picks its profile; a change applies at once, with Undo,

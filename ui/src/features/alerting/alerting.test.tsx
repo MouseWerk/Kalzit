@@ -6,6 +6,7 @@ import { renderApp } from "../../test/renderApp";
 import { emptyModel } from "../dashboards/model";
 import { addDashboard } from "../dashboards/test/fakeDashboards";
 import { PG_ID } from "../datasources/test/fakeDatasources";
+import { profileView } from "../settings/test/fakeNetwork";
 import type { BadgeRule, HistoryEntry, Rule } from "./api";
 import { forgetPanelsRoute } from "./api";
 import { startedFiring } from "./nav";
@@ -721,6 +722,74 @@ describe("Alerting pages", () => {
     ).toBeTruthy();
     expect(tls.getAttribute("aria-invalid")).toBe("true");
     expect(server.areas.alerting.contactPoints).toHaveLength(0);
+  });
+
+  it("trusts the certificate a failed test read, saved at once without the URL", async () => {
+    const sha = "9b".repeat(32);
+    const { user, server } = open("/alerting/contact-points", "admin", (s) => {
+      s.areas.alerting.contactPoints = [
+        {
+          id: "cp1",
+          name: "Kanal Lager",
+          kind: "slack",
+          language: "de",
+          urlEnd: "x9Z1",
+          lastDelivery: null,
+          rules: 0,
+          version: 1,
+          updatedAt: 0,
+        },
+      ];
+      s.areas.alerting.contactTest = {
+        ok: false,
+        result: "tls",
+        durationMs: 40,
+        certificate: {
+          server: "hooks.lager.test:443",
+          sha256: sha,
+          subject: "CN=hooks.lager.test",
+          issuer: "CN=Lager Root CA",
+          notAfterMs: Date.UTC(2031, 2, 31),
+        },
+      };
+    });
+    await user.click(await screen.findByRole("button", { name: /Actions for/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog", { name: "Kanal Lager" });
+    await user.click(within(dialog).getByRole("button", { name: "Send test" }));
+    await user.click(
+      await within(dialog).findByRole("button", { name: "Trust this certificate…" }),
+    );
+    const trust = await screen.findByRole("dialog", { name: "Trust this certificate" });
+    expect(within(trust).getByText(sha)).toBeTruthy();
+    expect(within(trust).getByText("CN=Lager Root CA")).toBeTruthy();
+    expect(within(trust).getByText(/accepts exactly this certificate/)).toBeTruthy();
+    await user.click(within(trust).getByRole("button", { name: "Trust" }));
+    await waitFor(() => expect(server.areas.alerting.contactSaves).toHaveLength(1));
+    const body = server.areas.alerting.contactSaves[0];
+    expect(body).toMatchObject({ tlsPinSha256: sha, version: 1, kind: "slack" });
+    expect(body?.url).toBeUndefined();
+    // The form shows the trusted certificate; its own save goes against the new version.
+    expect(await within(dialog).findByText(`${sha.slice(0, 16)}…`)).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(server.areas.alerting.contactSaves).toHaveLength(2));
+    expect(server.areas.alerting.contactSaves[1]).toMatchObject({ tlsPinSha256: null, version: 2 });
+  });
+
+  it("names alerting's own profile when a contact point follows it", async () => {
+    const { user } = open("/alerting/contact-points", "admin", (s) => {
+      s.areas.network.overview.profiles.push(
+        profileView({ id: "firma", name: "Firma-Gateway", proxyUrl: "https://gw.firma.example" }),
+      );
+      s.areas.network.overview.routes = s.areas.network.overview.routes.map((route) =>
+        route.route === "alerting" ? { ...route, profile: "firma", origin: "stored" } : route,
+      );
+    });
+    await user.click(await screen.findByRole("button", { name: "Contact point" }));
+    const dialog = await screen.findByRole("dialog", { name: "New contact point" });
+    await user.click(within(dialog).getByRole("radio", { name: "Webhook" }));
+    expect(await within(dialog).findByText("Same as Alerting (Firma-Gateway)")).toBeTruthy();
   });
 
   it("sends a Jira contact point's certificate switch with its token", async () => {

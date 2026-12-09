@@ -493,7 +493,16 @@ pub async fn build_from(
 ) -> ApiResult<Box<dyn Provider>> {
     let timeout = Duration::from_secs(setting_u64(state, "ai.request_timeout_secs").await?);
     let local_guard = local_guard(state, &base_url);
-    let config = ProviderConfig { kind, base_url, model, api_key, timeout, token_limit_field, local_guard };
+    let config = ProviderConfig {
+        kind,
+        base_url,
+        model,
+        api_key,
+        timeout,
+        token_limit_field,
+        local_guard,
+        provider_id: provider_id.map(String::from),
+    };
     let policy = state.datasources.policy(state).await?;
     // The provider's own route (`ai:<id>`), else the one of AI.
     let route = provider_id.map_or_else(|| "ai".to_string(), |id| format!("ai:{id}"));

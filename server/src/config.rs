@@ -115,7 +115,6 @@ pub struct ServerConfig {
     pub base_path: String,
 }
 
-/// `/metrics` in the Prometheus text format (`metrics`).
 /// `[network]` of `kalzit.toml`: profiles (`[[network.profile]]`) and routes (`[network.routes]`,
 /// service or item key to profile id). Both are locked in the UI (`network`).
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
@@ -185,6 +184,7 @@ impl CorsConfig {
     }
 }
 
+/// `/metrics` in the Prometheus text format (`metrics`).
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MetricsConfig {
@@ -634,6 +634,28 @@ impl Config {
         crate::settings::check_file_values(self).map_err(|e| anyhow::anyhow!("[cors] in the configuration: {e}"))?;
         if self.server.http_addr.is_empty() && self.server.https_addr.is_empty() {
             bail!("server.http_addr and server.https_addr are both empty; nothing to listen on");
+        }
+        // A route of a service that does not exist would be ignored silently; a typo must not
+        // leave a service on another way out than the admin wrote.
+        for (key, profile) in &self.network.routes {
+            if !crate::network::is_route_key(key) {
+                bail!(
+                    "network.routes: {key} is not a route; routes are {} or ai:<provider id>",
+                    crate::network::SERVICES.iter().map(|s| s.key).collect::<Vec<_>>().join(", ")
+                );
+            }
+            if profile.trim().is_empty() {
+                bail!("network.routes: {key} names no profile");
+            }
+        }
+        let mut ids = std::collections::HashSet::new();
+        for profile in &self.network.profile {
+            if profile.id.trim().is_empty() {
+                bail!("[[network.profile]]: every profile has an id");
+            }
+            if !ids.insert(profile.id.as_str()) {
+                bail!("[[network.profile]]: the id {} is used twice", profile.id);
+            }
         }
         for (key, addr) in [("http_addr", &self.server.http_addr), ("https_addr", &self.server.https_addr)] {
             if !addr.is_empty() {
@@ -1195,6 +1217,27 @@ mod tests {
         let c = Config::from_sources("", env(&[])).unwrap();
         assert_eq!(c.http_addr().unwrap().port(), 3000);
         assert!(c.https_addr().is_none());
+    }
+
+    #[test]
+    fn network_route_keys_are_checked_when_the_configuration_loads() {
+        let ok = Config::from_sources(
+            "[network.routes]\ncatalog = \"direct\"\n\"ai:openai\" = \"standard\"\n",
+            env(&[("KALZIT_NETWORK_ROUTE_MAP", "direct")]),
+        )
+        .unwrap();
+        assert_eq!(ok.network.routes.get("map").map(String::as_str), Some("direct"));
+        assert!(ok.env_keys.contains("network.routes.map"));
+        // A typo in the file or in a variable is an error, never a route that is ignored.
+        let e = Config::from_sources("[network.routes]\ncatlog = \"direct\"\n", env(&[])).unwrap_err();
+        assert!(format!("{e:#}").contains("catlog is not a route"), "{e:#}");
+        let e = Config::from_sources("", env(&[("KALZIT_NETWORK_ROUTE_MAPS", "direct")])).unwrap_err();
+        assert!(format!("{e:#}").contains("maps is not a route"), "{e:#}");
+        let e = Config::from_sources("[network.routes]\nmap = \" \"\n", env(&[])).unwrap_err();
+        assert!(format!("{e:#}").contains("map names no profile"), "{e:#}");
+        let twice = "[[network.profile]]\nid = \"p\"\nname = \"P\"\n[[network.profile]]\nid = \"p\"\nname = \"Q\"\n";
+        let e = Config::from_sources(twice, env(&[])).unwrap_err();
+        assert!(format!("{e:#}").contains("the id p is used twice"), "{e:#}");
     }
 
     #[test]

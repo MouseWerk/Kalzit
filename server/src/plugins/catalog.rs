@@ -347,6 +347,7 @@ impl Catalog {
                 guard,
                 proxy.clone(),
             )
+            .map(|c| c.labelled("catalog", None))
             .map_err(|e| Failure::new("catalog.unreachable", e.to_string()).with("detail", e))
         };
         Ok(Clients { home: build(home_guard)?, public: build(Some(public_only))?, host, port })

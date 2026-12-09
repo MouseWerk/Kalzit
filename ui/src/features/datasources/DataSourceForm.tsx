@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { isApiError } from "../../api/client";
+import type { CertificateOffer } from "../../api/generated/shapes";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
+import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Hint } from "../../components/Hint";
@@ -54,7 +56,8 @@ import {
   settingShown,
   summarize,
 } from "./settingSections";
-import { plainUrl, SKIP_VERIFY_FIELDS } from "./tlsTrust";
+import { TrustCertificateDialog, TrustedCertificateRow } from "./TrustCertificate";
+import { PIN_FIELD, plainUrl, SKIP_VERIFY_FIELDS, skipsVerify } from "./tlsTrust";
 import "./datasources.css";
 import { Checkbox } from "../../components/Checkbox";
 import { Select } from "../../components/Select";
@@ -401,6 +404,7 @@ function NewDataSource({ orgId }: { orgId: string }) {
               onTest={(output) => test.mutate(output)}
               onEdited={test.reset}
               testing={test.isPending}
+              certificate={test.data?.certificate}
               status={
                 <HealthResult
                   health={test.data ?? null}
@@ -703,6 +707,11 @@ interface SettingsFormProps {
   onEdited?: () => void;
   /** Offers "Default data source" (who may change the source); its value goes into the output. */
   offerDefault?: boolean;
+  /**
+   * The certificate the last test failed on, to trust instead (D12): the form offers "Diesem
+   * Zertifikat vertrauen…", and a confirmation puts it into the form for the next save.
+   */
+  certificate?: CertificateOffer | undefined;
 }
 
 /**
@@ -745,6 +754,7 @@ export function SettingsForm({
   onDirtyChange,
   onEdited,
   offerDefault = false,
+  certificate,
 }: SettingsFormProps) {
   const { t } = useI18n();
   const plain = kind.settings.filter((spec) => !spec.secret);
@@ -790,7 +800,22 @@ export function SettingsForm({
   const formRef = useRef<HTMLFormElement>(null);
   // Fields shown only for one value of another (Jira's sign-in per deployment) leave the form,
   // and what is sent, while that field holds another value.
-  const shown = (spec: SettingSpec) => settingShown(spec, values);
+  // The trusted certificate has no field of its own: it shows while one is set or saved.
+  const shown = (spec: SettingSpec) =>
+    spec.name === PIN_FIELD
+      ? values[PIN_FIELD] !== "" || initialValue(spec, initial) !== ""
+      : settingShown(spec, values);
+  const [trusting, setTrusting] = useState<CertificateOffer | null>(null);
+  const offer =
+    certificate !== undefined &&
+    !readOnly &&
+    !targetLocked &&
+    // "Don't verify certificate" wins over a trusted one: nothing to offer while it is on.
+    !skipsVerify(values) &&
+    values[PIN_FIELD] !== certificate.sha256 &&
+    kind.settings.some((spec) => spec.name === PIN_FIELD)
+      ? certificate
+      : undefined;
   const groups = groupSettings(kind.settings.filter(shown));
   const [openSections, setOpenSections] = useState<Partial<Record<Section, boolean>>>(() =>
     Object.fromEntries(groups.map(({ section, specs }) => [section, openAtFirst(section, specs)])),
@@ -1090,7 +1115,21 @@ export function SettingsForm({
             {specs.map((spec) =>
               stringMode &&
               connectionFields(kind.kind).includes(spec.name) &&
-              fieldError(spec.name) === undefined ? null : !spec.secret ? (
+              fieldError(spec.name) === undefined ? null : spec.name === PIN_FIELD ? (
+                <Fragment key={spec.name}>
+                  <TrustedCertificateRow
+                    value={String(values[PIN_FIELD] ?? "")}
+                    stored={String(initialValue(spec, initial))}
+                    disabled={readOnly || targetLocked}
+                    onChange={(value) => change(PIN_FIELD, value)}
+                  />
+                  {fieldError(PIN_FIELD) === undefined ? null : (
+                    <Notice tone="danger" role="alert">
+                      {fieldError(PIN_FIELD)}
+                    </Notice>
+                  )}
+                </Fragment>
+              ) : !spec.secret ? (
                 <Fragment key={spec.name}>
                   <SettingField
                     spec={spec}
@@ -1138,7 +1177,27 @@ export function SettingsForm({
           </FormSection>
         );
       })}
-      {status === undefined ? null : <div className="ds-card__status">{status}</div>}
+      {status === undefined && offer === undefined ? null : (
+        <div className="ds-card__status">
+          {status}
+          {offer === undefined ? null : (
+            <div className="trust-cert-offer">
+              <Button onClick={() => setTrusting(offer)}>{t("datasources.tlsTrust.offer")}</Button>
+            </div>
+          )}
+        </div>
+      )}
+      {trusting === null ? null : (
+        <TrustCertificateDialog
+          offer={trusting}
+          onClose={() => setTrusting(null)}
+          onConfirm={() => {
+            change(PIN_FIELD, trusting.sha256);
+            setOpenSections((current) => ({ ...current, tls: true }));
+            setTrusting(null);
+          }}
+        />
+      )}
       {readOnly ? null : (
         <div className="ds-card__actions">
           {cancel}

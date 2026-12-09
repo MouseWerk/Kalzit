@@ -627,6 +627,8 @@ pub struct Connection {
     closes: Option<Arc<PoolCloses>>,
     /// The proxy of the source's network profile; `None`: directly.
     proxy: Option<Arc<crate::outbound::OutboundProxy>>,
+    /// The one certificate the source trusts (`tls::PIN`); the kind's settings do not carry it.
+    pin: Option<[u8; 32]>,
 }
 
 /// A connection nobody holds anymore closes its SQLite file, also one that was never cached or
@@ -694,7 +696,14 @@ impl Connection {
             graph_schema: tokio::sync::Mutex::new(None),
             closes: None,
             proxy: None,
+            pin: None,
         }
+    }
+
+    /// This connection trusting exactly the certificate of `settings`' pin (`tls::PIN`), if any.
+    pub fn with_pin_of(mut self, settings: &Value) -> Self {
+        self.pin = tls::pin_of(settings);
+        self
     }
 
     /// This connection going out through `proxy` (the source's network profile).
@@ -708,9 +717,16 @@ impl Connection {
         self.proxy.as_ref()
     }
 
-    /// An HTTP client for this source: its target rules, and its network profile.
+    /// An HTTP client for this source: its target rules, its network profile and its trusted
+    /// certificate (`tlsPinSha256`).
     pub fn http(&self, opts: crate::http::HttpOptions) -> Result<crate::http::HttpClient, crate::http::HttpError> {
-        crate::http::client_proxied(opts, None, self.proxy.clone())
+        Ok(crate::http::client_pinned(opts, None, self.proxy.clone(), self.tls_pin())?
+            .labelled("datasource", Some(&self.datasource_id)))
+    }
+
+    /// The one certificate this source trusts, if it holds one (`tls::PIN`, D12).
+    pub fn tls_pin(&self) -> Option<[u8; 32]> {
+        self.pin
     }
 
     /// The graph schema kept with this connection for `graph_schema::TTL`, read with `read` when
@@ -973,6 +989,7 @@ impl SettingField {
 /// cache (`cacheEnabled` defaults per kind, `cache::enabled_by_default`; the kind list shows it).
 pub const COMMON_SETTINGS: &[SettingField] = &[
     SettingField::new(NETWORK_PROFILE, "datasources.settings.networkProfile", SettingType::String),
+    SettingField::new(tls::PIN, "datasources.settings.tlsPinSha256", SettingType::String).target(),
     SettingField::new("queryTimeoutSecs", "datasources.settings.queryTimeoutSecs", SettingType::Number),
     SettingField::new("maxRows", "datasources.settings.maxRows", SettingType::Number),
     SettingField::new("cacheEnabled", "datasources.settings.cacheEnabled", SettingType::Bool),
@@ -1166,6 +1183,24 @@ impl Kind {
             )
             .with("min", 1)
             .with("max", cache::MAX_TTL_SECS));
+        }
+        if let Some(pin) = clean.get(tls::PIN).and_then(Value::as_str).map(str::to_string) {
+            if !supports_network_profile(self.kind()) {
+                return Err(FieldError::new(
+                    tls::PIN,
+                    "settings.tls_pin_unsupported",
+                    format!("{} checks certificates with its own driver; it cannot trust one certificate", self.name),
+                ));
+            }
+            match crate::network::trust::parse(Some(&pin)) {
+                Ok(Some(parsed)) => {
+                    clean.insert(tls::PIN.into(), Value::String(crate::network::tunnel::hex_lower(&parsed)));
+                }
+                Ok(None) => {
+                    clean.remove(tls::PIN);
+                }
+                Err(e) => return Err(FieldError::new(tls::PIN, "settings.tls_pin_invalid", e)),
+            }
         }
         if network_profile_of(&Value::Object(clean.clone())).is_some() && !supports_network_profile(self.kind()) {
             return Err(FieldError::new(
@@ -1794,7 +1829,8 @@ impl DataSources {
         let secrets =
             crate::secrets::load_all(&state.db, &self.keyring, &ds.id).await.map_err(|e| secrets_error(&ds.id, e))?;
         let conn = Connection::new(ds.id.clone(), plugin_settings(&ds.settings), secrets, policy, self.own.clone())
-            .with_proxy(proxy);
+            .with_proxy(proxy)
+            .with_pin_of(&ds.settings);
         Ok(Arc::new(conn.closed_in(self.closes.clone())))
     }
 
@@ -2900,7 +2936,9 @@ pub async fn check_on_save(
         ApiError::new(StatusCode::BAD_GATEWAY, "network_profile_unavailable", e.detail().message)
             .with_field(NETWORK_PROFILE)
     })?;
-    let conn = Connection::new(id, plugin_settings(settings), secrets, policy, registry.own.clone()).with_proxy(proxy);
+    let conn = Connection::new(id, plugin_settings(settings), secrets, policy, registry.own.clone())
+        .with_proxy(proxy)
+        .with_pin_of(settings);
     let check = tokio::time::timeout(MAX_HEALTH_TIMEOUT, kind.plugin.check_on_save(&conn)).await;
     match check {
         Ok(Err((field, e))) => {
@@ -3130,7 +3168,8 @@ pub async fn check_unsaved(
             policy,
             registry.own.clone(),
         )
-        .with_proxy(proxy),
+        .with_proxy(proxy)
+        .with_pin_of(settings),
     );
     let run = async {
         let _slots = registry.slots(state, user_id).await?;

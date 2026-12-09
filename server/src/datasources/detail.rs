@@ -281,6 +281,8 @@ mod tests {
         // Audit actions of the certificate check (`datasources::tls`).
         "datasource.tls_verify_off",
         "datasource.tls_verify_on",
+        "datasource.tls_pin_set",
+        "datasource.tls_pin_removed",
         "datasource.deleted",
         "datasource.purged",
         "datasource.restored",

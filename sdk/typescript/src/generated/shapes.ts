@@ -1419,7 +1419,7 @@ export type NetworkProfileUsage = { routes: Array<string>, datasources: number, 
 
 export type NetworkProfileView = { usage: NetworkProfileUsage, 
 /**
- * The connection values need a passed test before a change to them is saved.
+ * The proxy host and port the list shows next to the name; empty without a proxy.
  */
 host: string, id: string, name: string, description: string, mode: NetworkMode, 
 /**
@@ -1518,10 +1518,33 @@ host: string, };
 
 export type OrgNetworkProfiles = { profiles: Array<OrgNetworkProfile>, 
 /**
- * The profile of alerting, which contact points without their own take (its name only).
+ * The profile of alerting, which contact points without their own take, by id: the UI names
+ * the built-in ones in its language.
  */
 alertingDefault: string, 
+/**
+ * Its name, for a profile the UI has no name of its own for.
+ */
+alertingDefaultName: string, 
 /**
  * The kinds of data sources that can go through a profile.
  */
 sourceKinds: Array<string>, };
+
+export type NetworkProfileUser = { id: string, name: string, orgId: string, orgName: string, };
+
+export type NetworkProfileUsers = { routes: Array<string>, datasources: Array<NetworkProfileUser>, contactPoints: Array<NetworkProfileUser>, };
+
+export type CertificateOffer = { 
+/**
+ * The server the certificate came from, `host:port`.
+ */
+server: string, 
+/**
+ * SHA-256 of the certificate, lowercase hex: what a pin holds.
+ */
+sha256: string, subject: string, issuer: string, 
+/**
+ * The end of its validity, in milliseconds since the epoch.
+ */
+notAfterMs: number | null, };

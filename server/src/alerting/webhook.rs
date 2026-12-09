@@ -103,14 +103,24 @@ pub struct Posted {
 #[derive(Clone, Copy, Debug)]
 pub struct Way<'a> {
     pub org_id: &'a str,
+    /// The contact point, for the log line of each request; `None` for a probe of an unsaved form.
+    pub item: Option<&'a str>,
     pub profile: Option<&'a str>,
     pub skip_verify: bool,
+    /// The one certificate of the receiver that is trusted (`network::trust`).
+    pub pin: Option<[u8; 32]>,
 }
 
 impl<'a> Way<'a> {
     /// The way of a contact point's stored settings.
-    pub fn of(org_id: &'a str, settings: &'a super::contact_points::Settings) -> Self {
-        Self { org_id, profile: settings.network_profile.as_deref(), skip_verify: settings.tls_skip_verify }
+    pub fn of(org_id: &'a str, contact_point_id: &'a str, settings: &'a super::contact_points::Settings) -> Self {
+        Self {
+            org_id,
+            item: Some(contact_point_id),
+            profile: settings.network_profile.as_deref(),
+            skip_verify: settings.tls_skip_verify,
+            pin: crate::network::trust::parse(settings.tls_pin_sha256.as_deref()).ok().flatten(),
+        }
     }
 
     /// The proxy of this way; an error when its profile cannot be used (never a direct request
@@ -155,11 +165,13 @@ pub async fn post(
             return failed("failed");
         }
     };
-    let client = crate::http::client_proxied(
+    let client = crate::http::client_pinned(
         HttpOptions { timeout: TIMEOUT, extra_root_pem: None, skip_tls_verify: way.skip_verify, policy },
         local_guard(state, &url),
         proxy,
-    );
+        way.pin,
+    )
+    .map(|c| c.labelled("alerting", way.item));
     let client = match client {
         Ok(client) => client,
         Err(e) => {

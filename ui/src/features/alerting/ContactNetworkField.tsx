@@ -31,10 +31,13 @@ export function ContactNetworkField({
       : profile.id === STANDARD
         ? t("alerting.contact.networkStandard")
         : profile.name;
+  // Alerting's own profile, by id: the built-in ones in the UI's words, any other by the name the
+  // server sends with it (it need not be released for the organization).
   const fallback = profiles.data?.alertingDefault ?? STANDARD;
-  const fallbackName = name(
-    list.find((p) => p.id === fallback) ?? { id: fallback, name: fallback },
-  );
+  const fallbackName = name({
+    id: fallback,
+    name: profiles.data?.alertingDefaultName || fallback,
+  });
   const known = value === "" || list.some((profile) => profile.id === value);
   return (
     <Field label={t("alerting.contact.network")} hint={t("alerting.contact.networkHint")}>

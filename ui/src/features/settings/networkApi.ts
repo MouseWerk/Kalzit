@@ -1,12 +1,14 @@
 /**
  * Outbound connections (docs/api/network.md, board Network086): the server's network profiles,
- * the route of each Kalzit service and the profiles an organization may pick. Profiles save once
- * after a passed test; routes and releases apply at once, with undo.
+ * the route of each Kalzit service and the profiles an organization may pick. A profile's save
+ * checks the proxy on the server (D13); routes and releases apply at once, with undo.
  */
-import { expectShape, isRecord, request } from "../../api/client";
+import { expectShape, isApiError, isRecord, request } from "../../api/client";
 import type {
   NetworkOverview,
   NetworkProfileBody,
+  NetworkProfileUser,
+  NetworkProfileUsers,
   NetworkProfileView,
   NetworkReleaseBody,
   NetworkRouteChange,
@@ -18,6 +20,8 @@ export type {
   NetworkMode,
   NetworkOverview,
   NetworkProfileBody,
+  NetworkProfileUser,
+  NetworkProfileUsers,
   NetworkProfileView,
   NetworkRoute,
   NetworkShared,
@@ -84,6 +88,31 @@ export async function updateProfile(
 
 export async function deleteProfile(id: string): Promise<void> {
   await request("DELETE", `/api/admin/network/profiles/${encodeURIComponent(id)}`);
+}
+
+const isUser = (value: unknown): value is NetworkProfileUser =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  typeof value.name === "string" &&
+  typeof value.orgId === "string" &&
+  typeof value.orgName === "string";
+
+/**
+ * What still uses a profile, from the refusal to delete it (`network.profile_in_use` sends it as
+ * `current`, D14); undefined for any other error.
+ */
+export function profileUsersOf(error: unknown): NetworkProfileUsers | undefined {
+  if (!isApiError(error, "conflict")) return undefined;
+  const current = error.current;
+  if (!isRecord(current)) return undefined;
+  const list = (value: unknown) => (Array.isArray(value) ? value.filter(isUser) : []);
+  return {
+    routes: Array.isArray(current.routes)
+      ? current.routes.filter((route): route is string => typeof route === "string")
+      : [],
+    datasources: list(current.datasources),
+    contactPoints: list(current.contactPoints),
+  };
 }
 
 export async function releaseProfile(
@@ -192,8 +221,8 @@ export function bodyOf(draft: ProfileDraft): NetworkProfileBody {
 }
 
 /**
- * The values a test covers (everything but name, description and exceptions): a save of a
- * changed connection needs a passed test of exactly these.
+ * The values a test covers (everything but name, description and exceptions): a result for other
+ * values is marked as outdated.
  */
 export function connectionOf(draft: ProfileDraft): string {
   const body = bodyOf(draft);

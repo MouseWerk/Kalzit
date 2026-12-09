@@ -1776,6 +1776,9 @@ mod tests {
             crate::routes::network::RouteChange::decl(&cfg),
             crate::routes::network::OrgProfile::decl(&cfg),
             crate::routes::network::OrgProfiles::decl(&cfg),
+            crate::routes::network::User::decl(&cfg),
+            crate::routes::network::Users::decl(&cfg),
+            crate::network::trust::CertificateOffer::decl(&cfg),
         ];
         let mut out = String::from(
             "// Generated from server/src/shapes.rs by `KALZIT_UPDATE_GENERATED=1 cargo test`. Do not edit.\n\n",

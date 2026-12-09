@@ -83,6 +83,15 @@ async fn save(
                 .with_field("password")
                 .because("settings.proxy_url_missing"));
         }
+        // A new password must pass the proxy test, as a save of the profile "Standard" does.
+        let username = crate::settings::get(&state, outbound::USERNAME_KEY).await?;
+        crate::routes::network::verify_standard_change(
+            &state,
+            &url,
+            username.as_str().unwrap_or_default(),
+            Some(p.clone()),
+        )
+        .await?;
     }
     let now = state.clock.now_ms();
     let mut tx = crate::db::begin(&state.db).await?;

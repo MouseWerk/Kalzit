@@ -351,7 +351,8 @@ pub async fn reach(state: &AppState, target: &Target, secret: Option<Zeroizing<S
                 guard,
                 proxy,
             )
-            .map_err(|e| ApiError::internal("the backup target's HTTP client", e))?;
+            .map_err(|e| ApiError::internal("the backup target's HTTP client", e))?
+            .labelled("backups", None);
             let secret = secret.ok_or_else(|| {
                 field_error(
                     "secretAccessKey",

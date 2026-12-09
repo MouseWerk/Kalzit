@@ -43,6 +43,7 @@ const TARGET_FIELDS = new Set([
   "encrypt",
   "trustServerCertificate",
   "tlsSkipVerify",
+  "tlsPinSha256",
   "path",
   "url",
   "basicAuthUser",
@@ -84,9 +85,11 @@ const setting = (
   ...extra,
 });
 
-// As the server: the limits and the network profile come with every kind (`COMMON_SETTINGS`).
+// As the server: the limits, the network profile and the trusted certificate come with every kind
+// (`COMMON_SETTINGS`).
 const COMMON = [
   setting("networkProfile", "string"),
+  setting("tlsPinSha256", "string"),
   setting("queryTimeoutSecs", "number"),
   setting("maxRows", "number"),
 ];
@@ -378,6 +381,14 @@ export interface WireHealth {
   latencyMs: number;
   code?: string;
   warnings?: { reason: string; params?: Record<string, string>; message: string }[];
+  /** A failed test's certificate to trust (D12). */
+  certificate?: {
+    server: string;
+    sha256: string;
+    subject: string;
+    issuer: string;
+    notAfterMs: number | null;
+  };
 }
 
 export interface FakeDatasourcesState {

@@ -228,8 +228,16 @@ impl Upstream {
             return None;
         }
         let host = self.host();
-        let addr = *self.addresses().await.ok()?.first()?;
-        let tcp = tokio::time::timeout(self.connect_timeout, tokio::net::TcpStream::connect(addr)).await.ok()?.ok()?;
+        let mut tcp = None;
+        for addr in self.addresses().await.ok()? {
+            if let Ok(Ok(stream)) =
+                tokio::time::timeout(self.connect_timeout, tokio::net::TcpStream::connect(addr)).await
+            {
+                tcp = Some(stream);
+                break;
+            }
+        }
+        let tcp = tcp?;
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let capture = Arc::new(Capture { seen: std::sync::Mutex::new(None), provider: provider.clone() });
         let config = rustls::ClientConfig::builder_with_provider(provider)

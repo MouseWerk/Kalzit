@@ -48,7 +48,8 @@ pub struct ApiError {
     pub message: String,
     /// The request field a `validation` error is about (its JSON name), so the UI can mark it.
     pub field: Option<&'static str>,
-    /// For `version_conflict`: the stored resource, sent next to `error` as `current`.
+    /// For `version_conflict`: the stored resource, sent next to `error` as `current`; for a
+    /// refusal because something is in use (`network.profile_in_use`), what uses it.
     pub current: Option<serde_json::Value>,
     /// A finer, stable reason the UI translates (data source errors list theirs in
     /// docs/api/datasources.md), with the values its text needs. Boxed, so every `ApiResult`
@@ -125,6 +126,13 @@ impl ApiError {
         let mut e = Self::new(StatusCode::CONFLICT, "version_conflict", "a newer version was saved in the meantime");
         e.current = Some(current);
         e
+    }
+
+    /// Sends `current` next to `error` (see the field).
+    #[must_use]
+    pub fn with_current(mut self, current: serde_json::Value) -> Self {
+        self.current = Some(current);
+        self
     }
 
     /// Too many attempts; `wait` is what the rate limiter answered (`RateLimiter::try_acquire`).

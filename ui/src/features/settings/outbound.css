@@ -173,6 +173,22 @@
     overflow-wrap: anywhere;
   }
 
+  .outbound-users {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .outbound-users p {
+    margin: 0;
+  }
+
+  .outbound-users__title {
+    margin: 0 0 var(--space-1);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    color: var(--text-muted);
+  }
+
   .outbound-release {
     display: grid;
     gap: var(--space-3);

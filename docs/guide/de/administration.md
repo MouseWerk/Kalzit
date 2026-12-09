@@ -349,7 +349,8 @@ alles, und nichts auf dieser Seite ist nötig, um offline zu arbeiten.
   Proxy ist ein zweites Profil.
 
 Jedes Profil hat **Ausnahmen** (Hosts, `.domain`, Adressen und Netze, die direkt erreicht werden;
-`*` heißt: dieses Profil nutzt nie seinen Proxy), eine Zeit für den **Verbindungsaufbau** (1 bis
+`<local>` ist jeder Name ohne Punkt, wie in den Proxy-Einstellungen von Windows; `*` heißt: dieses
+Profil nutzt nie seinen Proxy), eine Zeit für den **Verbindungsaufbau** (1 bis
 60 s, Vorgabe 10 s), Benutzer und Passwort für den Proxy (verschlüsselt gespeichert, nie wieder
 angezeigt und nur mit der Adresse benutzt, für die es gesetzt wurde), **Zusätzliche
 Stammzertifikate** für einen Proxy, der TLS prüft und neu signiert, und bei einem
@@ -357,11 +358,15 @@ Stammzertifikate** für einen Proxy, der TLS prüft und neu signiert, und bei ei
 Benutzer und Passwort unverschlüsselt zum Proxy (die Seite sagt das); nimm `https://`, wenn du dem
 Netz dazwischen nicht traust.
 
-**Testen, dann speichern.** Die Felder eines Profils hängen zusammen, deshalb speicherst du ein
-Profil einmal, nach einem bestandenen Test mit genau den Werten im Formular: Verbindung, TLS zum
-Proxy und Anmeldung, jeder Schritt mit seiner Zeit. Ein optionales **Ziel** lädt eine Adresse
-über das Profil; scheitert nur das Ziel, kannst du trotzdem speichern. Ohne Ziel ruft der Test
-nichts im Internet auf. Name und Beschreibung speicherst du ohne Test. Ein benutztes Profil lässt
+**Testen und speichern.** Die Felder eines Profils hängen zusammen, deshalb speicherst du ein
+Profil einmal, mit einem **Speichern**. **Testen** zeigt jeden Schritt mit seiner Zeit:
+Verbindung, TLS zum Proxy und Anmeldung. Ein optionales **Ziel** lädt eine Adresse über das
+Profil (nie Kalzit selbst); scheitert nur das Ziel, kannst du trotzdem speichern. Ohne Ziel ruft
+der Test nichts im Internet auf. Jedes Speichern neuer Verbindungswerte führt dieselben Schritte
+auf dem Server erneut aus, sodass gespeichert ist, was gerade bestanden hat; ein gescheiterter
+Schritt nennt sein Feld. Name, Beschreibung und Ausnahmen speicherst du ohne sie. Ist das
+Zertifikat des Proxys nicht vertrauenswürdig, hält **Diesem Zertifikat vertrauen…** seinen
+Fingerabdruck fest. Ein benutztes Profil lässt
 sich nicht löschen; der Dialog nennt, was es nutzt.
 
 **Zuordnung.** Eine Zeile je Kalzit-Dienst wählt sein Profil; eine Änderung gilt sofort, mit

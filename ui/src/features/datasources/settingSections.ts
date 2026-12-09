@@ -64,6 +64,7 @@ const SECTION_OF: Readonly<Record<string, Section>> = {
   tls: "tls",
   trustServerCertificate: "tls",
   tlsSkipVerify: "tls",
+  tlsPinSha256: "tls",
   caCert: "tls",
   maxRows: "limits",
   queryTimeoutSecs: "limits",
@@ -172,6 +173,11 @@ export function summarize(
     }
     const text = String(value ?? "").trim();
     if (text === "") {
+      continue;
+    }
+    if (spec.name === "tlsPinSha256") {
+      // A trusted certificate: the start of its fingerprint says which one.
+      parts.push({ type: "value", text: `${text.slice(0, 16)}…`, mono: true });
       continue;
     }
     if (spec.type === "text") {

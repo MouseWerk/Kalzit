@@ -28,7 +28,7 @@ describe("Verwaltung > Ausgehende Verbindungen", () => {
     expect(screen.getByText(/A fresh installation has only Direct and Standard/)).toBeTruthy();
   });
 
-  it("saves a new profile only after a passed test of its values", async () => {
+  it("saves a new profile without a test first: the save checks the proxy itself", async () => {
     const { user, server } = await open();
     await user.click(await screen.findByRole("button", { name: "Add profile" }));
     const form = await screen.findByRole("form", { name: "New profile" });
@@ -37,15 +37,15 @@ describe("Verwaltung > Ausgehende Verbindungen", () => {
       within(form).getByRole("textbox", { name: "Proxy address" }),
       "socks5://10.20.0.5:1080",
     );
-    const save = within(form).getByRole("button", { name: "Save" });
-    expect(save).toHaveProperty("disabled", true);
-    expect(within(form).getByText("Test the connection, then save.")).toBeTruthy();
+    expect(
+      within(form).getByText("Saving makes the server check the proxy address and sign-in again."),
+    ).toBeTruthy();
     await user.click(within(form).getByRole("button", { name: "Test" }));
     expect(await within(form).findByText("Test passed.")).toBeTruthy();
     expect(within(form).getByText("Connected to the proxy 10.1.4.20:3128")).toBeTruthy();
-    // A changed address needs the test again.
+    // A changed address marks the result as outdated; saving stays possible.
     await user.type(within(form).getByRole("textbox", { name: "Proxy address" }), "0");
-    expect(within(form).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true);
+    expect(within(form).getByText("This result is for earlier values; test again.")).toBeTruthy();
     await user.type(within(form).getByRole("textbox", { name: "Proxy address" }), "{Backspace}");
     await user.click(within(form).getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Profile “Labor” saved")).toBeTruthy();
@@ -57,6 +57,62 @@ describe("Verwaltung > Ausgehende Verbindungen", () => {
       proxyUrl: "socks5://10.20.0.5:1080",
       connectTimeoutSecs: 10,
     });
+  });
+
+  it("shows a refused save at the proxy address and trusts the certificate it read", async () => {
+    const sha = "ab".repeat(32);
+    const { user, server } = await open((network) => {
+      network.testResult = {
+        ok: false,
+        proxyOk: false,
+        steps: [{ step: "connect", ok: true, ms: 8, detail: "10.1.4.20:8443" }],
+        reason: "proxy.tls",
+        message: "unknown issuer",
+        proxyCertSha256: sha,
+      };
+    });
+    await user.click(await screen.findByRole("button", { name: "Add profile" }));
+    const form = await screen.findByRole("form", { name: "New profile" });
+    await user.type(within(form).getByRole("textbox", { name: "Name" }), "Firma");
+    const address = within(form).getByRole("textbox", { name: "Proxy address" });
+    await user.type(address, "https://gw.firma.example:8443");
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(address.getAttribute("aria-invalid")).toBe("true"));
+    expect(within(form).getAllByText(/TLS to the proxy failed/).length).toBeGreaterThan(0);
+    expect(server.areas.network.saves).toHaveLength(0);
+    await user.click(within(form).getByRole("button", { name: "Trust this certificate" }));
+    expect(
+      within(form).getByRole("textbox", { name: "Proxy fingerprint (SHA-256)" }),
+    ).toHaveProperty("value", sha);
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Profile “Firma” saved")).toBeTruthy();
+    expect(server.areas.network.saves[0]).toMatchObject({ proxyPinSha256: sha });
+  });
+
+  it("shows a refused sign-in at the password", async () => {
+    const { user } = await open((network) => {
+      network.testResult = {
+        ok: false,
+        proxyOk: false,
+        steps: [{ step: "sign-in", ok: false, ms: 30, detail: null }],
+        reason: "proxy.auth_refused",
+        message: "407",
+        proxyCertSha256: null,
+      };
+    });
+    await user.click(await screen.findByRole("button", { name: "Add profile" }));
+    const form = await screen.findByRole("form", { name: "New profile" });
+    await user.type(within(form).getByRole("textbox", { name: "Name" }), "Firma");
+    await user.type(
+      within(form).getByRole("textbox", { name: "Proxy address" }),
+      "http://proxy.example:3128",
+    );
+    await user.type(within(form).getByRole("textbox", { name: "User" }), "kalzit");
+    const password = within(form).getByLabelText("Password");
+    await user.type(password, "falsch");
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(password.getAttribute("aria-invalid")).toBe("true"));
+    expect(within(form).queryByRole("button", { name: "Trust this certificate" })).toBeNull();
   });
 
   it("allows a save when only the optional target failed", async () => {
@@ -108,13 +164,61 @@ describe("Verwaltung > Ausgehende Verbindungen", () => {
   });
 
   it("refuses to delete a profile in use and names what uses it", async () => {
+    const { user, location } = await open((network) => {
+      network.overview.profiles.push(
+        profileView({
+          id: "firma",
+          name: "Firma",
+          proxyUrl: "https://gw.firma.example:8443",
+          usage: { routes: ["ai"], datasources: 2, contactPoints: 1 },
+        }),
+      );
+      network.users.firma = {
+        routes: ["ai"],
+        datasources: [
+          { id: "ds-shop", name: "Shop-Metriken", orgId: "o1", orgName: "Analytical Engines" },
+          { id: "ds-two", name: "Lager", orgId: "o2", orgName: "Zweite Org" },
+        ],
+        contactPoints: [
+          { id: "cp-1", name: "Bereitschaft", orgId: "o1", orgName: "Analytical Engines" },
+        ],
+      };
+    });
+    const list = await screen.findByRole("list", { name: "Profiles" });
+    const row = within(list).getAllByRole("listitem")[2] as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete profile “Firma”" });
+    expect(
+      within(dialog).getByText(/still in use \(Services: 1, Data sources: 2, Contact points: 1\)/),
+    ).toBeTruthy();
+    // The server's refusal names every user, each with the way to switch it.
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    const sources = await within(dialog).findByRole("list", { name: "Data sources" });
+    const rows = within(sources).getAllByRole("listitem");
+    expect(rows[0]?.textContent).toContain("Shop-Metriken");
+    expect(within(rows[0] as HTMLElement).getByRole("button", { name: "Change" })).toBeTruthy();
+    expect(rows[1]?.textContent).toContain("Zweite Org");
+    expect(
+      within(rows[1] as HTMLElement).getByRole("button", { name: "Change in Zweite Org" }),
+    ).toBeTruthy();
+    const services = within(dialog).getByRole("list", { name: "Services" });
+    expect(services.textContent).toContain("AI, all providers");
+    const contacts = within(dialog).getByRole("list", { name: "Contact points" });
+    expect(contacts.textContent).toContain("Bereitschaft");
+    expect(within(dialog).queryByRole("button", { name: "Delete" })).toBeNull();
+    // A source of this organization opens at once.
+    await user.click(within(rows[0] as HTMLElement).getByRole("button", { name: "Change" }));
+    await waitFor(() => expect(location().pathname).toBe("/data-sources/ds-shop"));
+  });
+
+  it("leads from a refused delete to the route's row on the page", async () => {
     const { user } = await open((network) => {
       network.overview.profiles.push(
         profileView({
           id: "firma",
           name: "Firma",
           proxyUrl: "https://gw.firma.example:8443",
-          usage: { routes: [], datasources: 2, contactPoints: 0 },
+          usage: { routes: ["map"], datasources: 0, contactPoints: 0 },
         }),
       );
     });
@@ -122,8 +226,11 @@ describe("Verwaltung > Ausgehende Verbindungen", () => {
     const row = within(list).getAllByRole("listitem")[2] as HTMLElement;
     await user.click(within(row).getByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete profile “Firma”" });
-    expect(within(dialog).getByText(/still in use \(Data sources: 2\)/)).toBeTruthy();
-    expect(within(dialog).getByRole("button", { name: "Delete" })).toHaveProperty("disabled", true);
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await user.click(await within(dialog).findByRole("button", { name: "Go to routing" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const map = screen.getByRole("combobox", { name: /Map images/ });
+    await waitFor(() => expect(document.activeElement).toBe(map));
   });
 
   it("keeps a profile from kalzit.toml read-only", async () => {

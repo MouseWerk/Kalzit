@@ -25,10 +25,12 @@
     "Raised with #556 (2026-12-08): the language catalogs to 197 kB (201,728 bytes). The Zabbix source's texts (kind, settings, query form, reasons and its source guide, about 4.3k characters per language) took the German catalog on main from below the limit to 200,632 bytes (195.9 kB) against 199,680; English is 181,505 bytes. The query form and its reasons show in the panel editor and Explore, so they stay in the catalog; splitting the catalogs per area stays M8 work (Performance und Tempo).",
     "Raised with #565 (2026-12-08): the language catalogs to 200.5 kB (205,312 bytes). The Jira source and contact point (#562, #563, #565) took the German catalog to 202.5 kB. Their query and annotation forms and the contact point's form now load with their texts (deferred area jira, 127 keys, 3.3 kB in German), and the longest of the remaining texts were shortened: 204,707 bytes against the old 201,728. What stays is 4,010 bytes in German (133 keys) that shared code shows outside those forms: the Jira reasons (2,309: panel errors, connection tests, the contact point list and history), the source guide in Explore (684), the source kind and its settings (556), the contact point list's test dialog and history links. The 605 bytes left cover the hash noise named with #503. Splitting the catalogs per area stays M8 work (Performance und Tempo).",
     "Raised with #569 (2026-12-08): the language catalogs to 201.5 kB (206,336 bytes). \"Don't verify certificate\" for every data source and contact point (switch, hint, warning, list tag, refusal reasons, audit sentences, start page sentences) took the German catalog to 205,299 bytes against 205,312 after its texts were shortened twice; merged with main's regional format (#566) it is 205,495, and the start page sentences for its two contact point audit actions (the start cards need one for every alerting action) bring it to 205,556. These texts show in the data source and contact point lists, the audit log and the start page, not only in one lazy form, so they stay in the catalog; the 780 bytes left cover the hash noise named with #503. Splitting the catalogs per area stays M8 work (Performance und Tempo).",
+    "Raised with #574 (2026-12-09): the language catalogs to 203.5 kB (208,384 bytes). The outbound connections page loads its own texts (deferred area serverAdmin), but the trusted certificate of data sources and contact points (board Network086, D12: the offer after a failed test, its dialog, the row of a trusted certificate), the new refusal reasons that connection tests and saves show, the four audit actions and the start page sentences of the two contact point actions show in the data source and contact point forms, the audit log and the start page, so they stay in the catalog: the German one is 207,462 bytes against 206,336. The 922 bytes left cover the hash noise named with #503. Splitting the catalogs per area stays M8 work (Performance und Tempo).",
+    "total raised to 3.5 MB with #574 (2026-12-09): one raise for 0.8.7. The outbound connections page (profiles, editor with test steps, routing with undo, release to organizations, the delete refusal with links) and the trust dialog took the whole bundle to 3,411,866 bytes against 3,400,000; network profiles lead 0.8.7. The first page load and every single chunk are unchanged. Making the whole bundle smaller stays M8 work (Performance und Tempo).",
     "Raise a limit only in the pull request that needs it, and say why there."
   ],
   "start": 295000,
-  "language": 206336,
+  "language": 208384,
   "languages": ["en", "de"],
   "lazy": ["RangePopover"],
   "chunk": 117000,
@@ -36,5 +38,5 @@
     "elk-worker.min": 510000,
     "DashboardPage": 119000
   },
-  "total": 3400000
+  "total": 3500000
 }

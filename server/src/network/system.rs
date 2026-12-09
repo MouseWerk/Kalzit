@@ -54,9 +54,8 @@ pub(crate) fn detect_with(
     }
     let Some((proxy, bypass)) = winhttp() else { return Ok(None) };
     let Some(address) = winhttp_address(&proxy) else { return Ok(None) };
-    let mut no_proxy = split_list(&bypass, ';');
-    // `<local>`: names without a dot.
-    no_proxy.retain(|e| e != "<local>");
+    // `<local>` stays: the exceptions match every name without a dot with it, as Windows does.
+    let no_proxy = split_list(&bypass, ';');
     from_address(&address, no_proxy, "WinHTTP").map(Some)
 }
 
@@ -219,7 +218,7 @@ mod tests {
         let parsed = parse_winhttp(&blob).unwrap();
         let found = detect_with(&env(&[]), &|| Some(parsed.clone())).unwrap().unwrap();
         assert_eq!(found.url, "http://tls.example.test:3129");
-        assert_eq!(found.no_proxy, ["*.corp.example"]);
+        assert_eq!(found.no_proxy, ["<local>", "*.corp.example"]);
         assert_eq!(found.from, "WinHTTP");
         // Direct: flags without the proxy bit.
         let direct = [0x28, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];

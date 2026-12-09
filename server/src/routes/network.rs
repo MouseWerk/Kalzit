@@ -3,13 +3,15 @@
 //! administrators change all of it; organizations see the profiles released to them, by name,
 //! never a secret.
 //!
-//! A profile with a proxy is saved only after a passed test of the same connection values (D13):
-//! `POST /admin/network/test` remembers what passed for a while, and a save whose address,
-//! sign-in, certificates or timeout differ from what is stored needs such a test. Routes apply
-//! at once; the answer carries the previous profile, so the UI can undo.
+//! A profile is saved only when its proxy passes (D13): a create, and an update whose address,
+//! sign-in, certificates, pin or timeout differ from what is stored, run the proxy steps of
+//! `POST /admin/network/test` (connection, TLS, sign-in, tunnel) on the server before they write
+//! anything. Nothing about a passed test is remembered, so every server of a cluster, and a server
+//! after a restart, decides the same. Routes apply at once; the answer carries the previous
+//! profile, so the UI can undo.
 
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex, Weak};
+use std::sync::Arc;
 
 use axum::extract::{Path, State};
 use axum::http::{Method, StatusCode};
@@ -22,7 +24,6 @@ use super::table::{RouteDef, route};
 use crate::app::AppState;
 use crate::auth::SessionUser;
 use crate::authz::{Access, OrgCtx};
-use crate::config::Config;
 use crate::error::{ApiError, ApiResult};
 use crate::extract::JsonBody;
 use crate::net::RequestInfo;
@@ -71,7 +72,7 @@ pub struct ProfileView {
     #[serde(flatten)]
     pub profile: Profile,
     pub usage: Usage,
-    /// The connection values need a passed test before a change to them is saved.
+    /// The proxy host and port the list shows next to the name; empty without a proxy.
     pub host: String,
 }
 
@@ -139,6 +140,67 @@ async fn usage(state: &AppState, snap: &network::Snapshot) -> ApiResult<HashMap<
         }
     }
     Ok(out)
+}
+
+/// One data source or contact point that names a profile, with its organization: what the refusal
+/// to delete the profile lists, each with a link to switch it (D14).
+#[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, ts(rename = "NetworkProfileUser"))]
+pub struct User {
+    pub id: String,
+    pub name: String,
+    pub org_id: String,
+    pub org_name: String,
+}
+
+/// Everything that uses a profile, by name (sent as `current` of `network.profile_in_use`).
+#[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, ts(rename = "NetworkProfileUsers"))]
+pub struct Users {
+    pub routes: Vec<String>,
+    pub datasources: Vec<User>,
+    pub contact_points: Vec<User>,
+}
+
+/// The data sources and contact points that name `id`, by organization and name.
+async fn users_of(state: &AppState, id: &str, routes: Vec<String>) -> ApiResult<Users> {
+    type Row = (String, String, String, String, String);
+    let mut datasources = Vec::new();
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT d.id, d.name, d.org_id, o.name, d.settings FROM datasources d JOIN orgs o ON o.id = d.org_id \
+         WHERE d.deleted_at IS NULL AND d.settings LIKE '%\"networkProfile\"%'",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    for (ds_id, name, org_id, org_name, settings) in rows {
+        let settings: Value = serde_json::from_str(&settings).unwrap_or_default();
+        if crate::datasources::network_profile_of(&settings) == Some(id) {
+            datasources.push(User { id: ds_id, name, org_id, org_name });
+        }
+    }
+    let mut contact_points = Vec::new();
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT c.id, c.name, c.org_id, o.name, c.settings FROM alert_contact_points c JOIN orgs o ON o.id = c.org_id \
+         WHERE c.settings LIKE '%\"networkProfile\"%'",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    for (cp_id, name, org_id, org_name, settings) in rows {
+        let settings: Value = serde_json::from_str(&settings).unwrap_or_default();
+        if settings.get("networkProfile").and_then(Value::as_str) == Some(id) {
+            contact_points.push(User { id: cp_id, name, org_id, org_name });
+        }
+    }
+    let order = |a: &User, b: &User| {
+        crate::collation::compare(&a.org_name, &b.org_name).then_with(|| crate::collation::compare(&a.name, &b.name))
+    };
+    datasources.sort_by(order);
+    contact_points.sort_by(order);
+    Ok(Users { routes, datasources, contact_points })
 }
 
 async fn overview(State(state): State<AppState>) -> ApiResult<Json<Overview>> {
@@ -339,51 +401,6 @@ async fn check(state: &AppState, body: &ProfileBody, standard: bool) -> ApiResul
     })
 }
 
-/// What a test proves: the values that decide whether the proxy is reached and accepts Kalzit.
-fn connection_fingerprint(c: &Checked, password: &str) -> String {
-    let text = json!({
-        "mode": c.mode,
-        "proxyUrl": c.proxy_url,
-        "resolveByProxy": c.resolve_by_proxy,
-        "username": c.username,
-        "password": password,
-        "caPem": c.ca_pem,
-        "pin": c.pin,
-        "timeout": c.timeout,
-    })
-    .to_string();
-    tunnel::hex_lower(&tunnel::sha256(text.as_bytes()))
-}
-
-/// The password part of a fingerprint: a new one by its hash, else whether one is stored.
-fn password_mark(c: &Checked, stored: bool) -> String {
-    match (&c.password, c.clear_password || !stored) {
-        (Some(p), _) => tunnel::hex_lower(&tunnel::sha256(p.as_bytes())),
-        (None, true) => "none".into(),
-        (None, false) => "stored".into(),
-    }
-}
-
-/// Tests that passed, by fingerprint, per `AppState` (as `settings::cache`).
-type Passed = Arc<Mutex<HashMap<String, std::time::Instant>>>;
-/// One `Passed` map per running config; entries of dropped states are cleared on use.
-type PassedByState = Vec<(Weak<Config>, Passed)>;
-static PASSED: LazyLock<Mutex<PassedByState>> = LazyLock::new(Mutex::default);
-/// How long a passed test lets the same values be saved.
-const PASSED_TTL: std::time::Duration = std::time::Duration::from_secs(30 * 60);
-
-fn passed(state: &AppState) -> Passed {
-    let mut all = PASSED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    all.retain(|(c, _)| c.strong_count() > 0);
-    let key = Arc::downgrade(&state.config);
-    if let Some((_, p)) = all.iter().find(|(c, _)| c.ptr_eq(&key)) {
-        return p.clone();
-    }
-    let p = Passed::default();
-    all.push((key, p.clone()));
-    p
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TestBody {
@@ -435,12 +452,14 @@ async fn stored_password(state: &AppState, id: Option<&str>, url: &str) -> ApiRe
     }
 }
 
-async fn test(State(state): State<AppState>, JsonBody(body): JsonBody<TestBody>) -> ApiResult<Json<TestResult>> {
-    let standard = body.id.as_deref() == Some(STANDARD);
-    let c = check(&state, &body.profile, standard).await?;
-    let stored =
-        if c.clear_password { None } else { stored_password(&state, body.id.as_deref(), &c.proxy_url).await? };
-    let password = c.password.clone().or(stored.clone());
+/// The proxy steps of a profile (D13): the system's proxy found, then connection, TLS, sign-in and
+/// tunnel. `result.proxy_ok` says whether they passed; the proxy is handed back for the optional
+/// target step. Used by the test and by every save that changes how the proxy is reached.
+async fn proxy_steps(
+    c: &Checked,
+    id: Option<&str>,
+    password: Option<Zeroizing<String>>,
+) -> ApiResult<(TestResult, Option<Arc<outbound::OutboundProxy>>)> {
     let mut result = TestResult {
         ok: false,
         steps: Vec::new(),
@@ -452,9 +471,7 @@ async fn test(State(state): State<AppState>, JsonBody(body): JsonBody<TestBody>)
     let started = std::time::Instant::now();
     let (url, username, password, no_proxy, resolve) = match c.mode {
         Mode::Direct => (String::new(), String::new(), None, Vec::new(), false),
-        Mode::Manual => {
-            (c.proxy_url.clone(), c.username.clone(), password.clone(), c.no_proxy.clone(), c.resolve_by_proxy)
-        }
+        Mode::Manual => (c.proxy_url.clone(), c.username.clone(), password, c.no_proxy.clone(), c.resolve_by_proxy),
         Mode::System => match network::system::detect() {
             Ok(Some(found)) => {
                 result.steps.push(step(
@@ -481,7 +498,7 @@ async fn test(State(state): State<AppState>, JsonBody(body): JsonBody<TestBody>)
                 result.steps.push(step("system", false, started.elapsed(), None));
                 result.reason = Some("network.system_unreadable".into());
                 result.message = Some(e);
-                return Ok(Json(result));
+                return Ok((result, None));
             }
         },
     };
@@ -489,7 +506,7 @@ async fn test(State(state): State<AppState>, JsonBody(body): JsonBody<TestBody>)
         None
     } else {
         let extras = outbound::ProfileExtras {
-            profile: body.id.clone().unwrap_or_else(|| "test".into()),
+            profile: id.unwrap_or("test").to_string(),
             resolve_by_proxy: resolve,
             ca_pem: Some(c.ca_pem.clone()),
             pin_sha256: tunnel::parse_pin(&c.pin),
@@ -523,23 +540,43 @@ async fn test(State(state): State<AppState>, JsonBody(body): JsonBody<TestBody>)
             result.steps.push(step(failed_step, false, std::time::Duration::ZERO, None));
             result.reason = Some(e.code.to_string());
             result.message = Some(e.message);
-            return Ok(Json(result));
+            return Ok((result, None));
         }
     }
-    // The proxy passed: these values may be saved, whatever the optional target answers.
     result.proxy_ok = true;
-    {
-        let mark = password_mark(&c, stored.is_some());
-        let fingerprint = connection_fingerprint(&c, &mark);
-        let store = passed(&state);
-        let mut guard = store.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        guard.retain(|_, at| at.elapsed() < PASSED_TTL);
-        guard.insert(fingerprint, std::time::Instant::now());
+    Ok((result, proxy))
+}
+
+/// The password a test or a save uses: the typed one, else the one stored for this address.
+async fn password_for(state: &AppState, c: &Checked, id: Option<&str>) -> ApiResult<Option<Zeroizing<String>>> {
+    if c.password.is_some() {
+        return Ok(c.password.clone());
+    }
+    if c.clear_password {
+        return Ok(None);
+    }
+    stored_password(state, id, &c.proxy_url).await
+}
+
+async fn test(State(state): State<AppState>, JsonBody(body): JsonBody<TestBody>) -> ApiResult<Json<TestResult>> {
+    let standard = body.id.as_deref() == Some(STANDARD);
+    let c = check(&state, &body.profile, standard).await?;
+    let password = password_for(&state, &c, body.id.as_deref()).await?;
+    let (mut result, proxy) = proxy_steps(&c, body.id.as_deref(), password).await?;
+    if !result.proxy_ok {
+        return Ok(Json(result));
     }
     if let Some(target) = body.target.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
         let target_url = url::Url::parse(target)
             .map_err(|e| invalid("target", "network.target_invalid", format!("not an address: {e}")))?;
         let policy = state.datasources.policy(&state).await?;
+        // The guard of every request an admin aims somewhere (webhooks, contact point tests):
+        // Kalzit's own listeners are refused here as they are there.
+        let guard = crate::alerting::webhook::local_guard(&state, &target_url).map(|mut g| {
+            g.refused =
+                crate::datasources::Detail::new("network.target_kalzit", "the test target is this Kalzit server");
+            g
+        });
         let client = crate::http::client_proxied(
             crate::http::HttpOptions {
                 timeout: std::time::Duration::from_secs(c.timeout.max(5) * 2),
@@ -547,10 +584,11 @@ async fn test(State(state): State<AppState>, JsonBody(body): JsonBody<TestBody>)
                 skip_tls_verify: false,
                 policy,
             },
-            None,
+            guard,
             proxy.clone(),
         )
-        .map_err(|e| ApiError::internal("network test", e))?;
+        .map_err(|e| ApiError::internal("network test", e))?
+        .labelled("network-test", body.id.as_deref());
         let begun = std::time::Instant::now();
         let answer = client.send_once(Method::GET, target_url.clone(), Default::default(), None).await;
         let detail = target_url.host_str().map(String::from);
@@ -572,40 +610,76 @@ async fn test(State(state): State<AppState>, JsonBody(body): JsonBody<TestBody>)
     Ok(Json(result))
 }
 
-/// Refuses a save whose connection values changed without a passed test of exactly them.
-fn require_test(state: &AppState, c: &Checked, stored_password: bool, before: Option<&Profile>) -> ApiResult<()> {
+/// Whether a save changes how the proxy is reached (mode, address, who resolves names, sign-in,
+/// certificates, pin, timeout); the name, the description and the exceptions do not.
+fn connection_changed(c: &Checked, before: &Profile) -> bool {
+    c.mode != before.mode
+        || c.proxy_url != before.proxy_url
+        || c.resolve_by_proxy != before.resolve_by_proxy
+        || c.username != before.username
+        || c.password.is_some()
+        || (c.clear_password && before.has_password)
+        || c.ca_pem != before.ca_pem
+        || c.pin != before.proxy_pin_sha256
+        || c.timeout != before.connect_timeout_secs
+}
+
+/// Runs the proxy steps for a save (D13); a failed step refuses it with the step's reason, on the
+/// field it is about.
+async fn verify_on_save(state: &AppState, c: &Checked, id: Option<&str>) -> ApiResult<()> {
     if c.mode == Mode::Direct || (c.mode == Mode::Manual && c.proxy_url.is_empty()) {
         return Ok(());
     }
-    let mark = password_mark(c, stored_password);
-    let fingerprint = connection_fingerprint(c, &mark);
-    if let Some(before) = before {
-        let unchanged = Checked {
-            name: String::new(),
-            description: String::new(),
-            mode: before.mode,
-            proxy_url: before.proxy_url.clone(),
-            resolve_by_proxy: before.resolve_by_proxy,
-            no_proxy: Vec::new(),
-            username: before.username.clone(),
-            password: None,
-            clear_password: false,
-            ca_pem: before.ca_pem.clone(),
-            pin: before.proxy_pin_sha256.clone(),
-            timeout: before.connect_timeout_secs,
-        };
-        let before_mark = if before.has_password { "stored" } else { "none" };
-        if connection_fingerprint(&unchanged, before_mark) == fingerprint {
-            return Ok(());
-        }
-    }
-    let store = passed(state);
-    let guard = store.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if guard.get(&fingerprint).is_some_and(|at| at.elapsed() < PASSED_TTL) {
+    let password = password_for(state, c, id).await?;
+    let (result, _) = proxy_steps(c, id, password).await?;
+    if result.proxy_ok {
         return Ok(());
     }
-    Err(ApiError::new(StatusCode::CONFLICT, "conflict", "test the connection with these values before saving")
-        .because("network.test_required"))
+    let reason = result.reason.unwrap_or_else(|| "proxy.unreachable".into());
+    let field = match reason.as_str() {
+        "proxy.auth_refused" => "password",
+        _ => "proxyUrl",
+    };
+    let message = result.message.unwrap_or_default();
+    let mut error = ApiError::validation(format!("the proxy did not pass: {message}"))
+        .with_field(field)
+        .with_reason_string(reason, Default::default());
+    if let Some(sha) = result.proxy_cert_sha256 {
+        error = error.param("proxyCertSha256", sha);
+    }
+    Err(error)
+}
+
+/// Checks a change of the settings of the proxy of earlier versions (`network.proxy_url`,
+/// `network.proxy_username`) or of its password the way a save of "Standard" is checked: the
+/// proxy with the new values must pass (D13), so the old paths cannot skip the test.
+pub async fn verify_standard_change(
+    state: &AppState,
+    url: &str,
+    username: &str,
+    password: Option<Zeroizing<String>>,
+) -> ApiResult<()> {
+    let snap = network::snapshot(state).await?;
+    let standard = profile_of(&snap, STANDARD)?;
+    let password = match password {
+        Some(p) => Some(p),
+        None => outbound::load_password(&state.db, &state.secrets, STANDARD, url).await?,
+    };
+    let c = Checked {
+        name: standard.name.clone(),
+        description: String::new(),
+        mode: Mode::Manual,
+        proxy_url: url.to_string(),
+        resolve_by_proxy: standard.resolve_by_proxy,
+        no_proxy: standard.no_proxy.clone(),
+        username: username.to_string(),
+        password,
+        clear_password: false,
+        ca_pem: standard.ca_pem.clone(),
+        pin: standard.proxy_pin_sha256.clone(),
+        timeout: standard.connect_timeout_secs,
+    };
+    verify_on_save(state, &c, Some(STANDARD)).await
 }
 
 /// The audit summary of a profile: never a password, the proxy by scheme, host and port only.
@@ -674,11 +748,11 @@ async fn create(
     JsonBody(body): JsonBody<ProfileBody>,
 ) -> ApiResult<(StatusCode, Json<ProfileView>)> {
     let c = check(&state, &body, false).await?;
-    require_test(&state, &c, false, None)?;
     let snap = network::snapshot(&state).await?;
     if snap.profiles.values().any(|p| crate::collation::compare(&p.name, &c.name).is_eq()) {
         return Err(name_taken());
     }
+    verify_on_save(&state, &c, None).await?;
     let id = uuid::Uuid::now_v7().to_string();
     let now = state.clock.now_ms();
     let mut tx = crate::db::begin(&state.db).await?;
@@ -740,8 +814,9 @@ async fn update(
     if snap.profiles.values().any(|p| p.id != id && crate::collation::compare(&p.name, &c.name).is_eq()) {
         return Err(name_taken());
     }
-    let stored = outbound::load_password(&state.db, &state.secrets, &id, &c.proxy_url).await?.is_some();
-    require_test(&state, &c, stored, Some(&before))?;
+    if connection_changed(&c, &before) {
+        verify_on_save(&state, &c, Some(&id)).await?;
+    }
     let now = state.clock.now_ms().max(before.updated_at + 1);
     let mut tx = crate::db::begin(&state.db).await?;
     sqlx::query(
@@ -817,11 +892,13 @@ async fn delete(
     }
     let used = usage(&state, &snap).await?.remove(&id).unwrap_or_default();
     if used.in_use() {
+        let users = users_of(&state, &id, used.routes.clone()).await?;
         return Err(ApiError::new(StatusCode::CONFLICT, "conflict", "the profile is in use")
             .because("network.profile_in_use")
             .param("routes", used.routes.join(", "))
             .param("datasources", used.datasources)
-            .param("contactPoints", used.contact_points));
+            .param("contactPoints", used.contact_points)
+            .with_current(serde_json::to_value(users).unwrap_or_default()));
     }
     let now = state.clock.now_ms();
     let mut tx = crate::db::begin(&state.db).await?;
@@ -1008,8 +1085,11 @@ pub struct OrgProfile {
 #[cfg_attr(test, ts(rename = "OrgNetworkProfiles"))]
 pub struct OrgProfiles {
     pub profiles: Vec<OrgProfile>,
-    /// The profile of alerting, which contact points without their own take (its name only).
+    /// The profile of alerting, which contact points without their own take, by id: the UI names
+    /// the built-in ones in its language.
     pub alerting_default: String,
+    /// Its name, for a profile the UI has no name of its own for.
+    pub alerting_default_name: String,
     /// The kinds of data sources that can go through a profile.
     pub source_kinds: Vec<String>,
 }
@@ -1032,10 +1112,11 @@ async fn org_profiles(
         })
         .collect();
     let alerting = snap.route("alerting").profile;
-    let alerting_default = snap.profiles.get(&alerting).map(|p| p.name.clone()).unwrap_or(alerting);
+    let alerting_default_name = snap.profiles.get(&alerting).map_or_else(|| alerting.clone(), |p| p.name.clone());
     Ok(Json(OrgProfiles {
         profiles,
-        alerting_default,
+        alerting_default: alerting,
+        alerting_default_name,
         source_kinds: crate::datasources::NETWORK_PROFILE_KINDS.iter().map(|k| k.to_string()).collect(),
     }))
 }

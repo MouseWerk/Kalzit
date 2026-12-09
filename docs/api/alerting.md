@@ -830,6 +830,13 @@ false, … }` (no `url`, for anyone).
   `POST` and to the rotation as `secret`. It is stored encrypted like data source secrets. After a
   rotation the previous secret still signs for 24 hours (`previousSecretUntil`): during that time
   `Kalzit-Signature` carries two `v1` values.
+- `tlsPinSha256` (string or `null`; webhook, Slack, Teams and Jira) trusts exactly one certificate
+  of the receiver, its SHA-256 in hex: what "Trust this certificate" sets after a failed test.
+  Every other certificate is refused; `tlsSkipVerify` wins over it. Views answer it with
+  `alerts:contacts` only. Changing it needs no URL or token again (it only narrows whom Kalzit
+  trusts). Set, changed or removed, it writes `alert_contact_point.tls_pin_set` (with `sha256`) /
+  `alert_contact_point.tls_pin_removed`; not a SHA-256: `alerts.tls_pin_invalid`. A mail contact
+  point refuses it (`alerts.tls_skip_unsupported`). The Jira probes take it too.
 - `tlsSkipVerify` (bool, default false; webhook, Slack and Teams) is "Don't verify certificate":
   sending accepts any certificate of the receiver, so the connection stays encrypted but the
   receiver is not verified. Every view answers it, so the warning shows to everyone. Only
@@ -944,7 +951,10 @@ when the attempt ended, within 10 seconds for a webhook:
 ```
 
 `retryAfterSecs` is the receiver's `Retry-After` of a `429` (Slack, Teams and Jira), else
-`null`. A Jira test creates one real issue with the label `kalzit-test` and example content and
+`null`. After a failure caused by the receiver's certificate the answer carries
+`certificate: { server, sha256, subject, issuer, notAfterMs }` (read once through the contact
+point's network profile, never with "Don't verify certificate" on), for "Trust this
+certificate". A Jira test creates one real issue with the label `kalzit-test` and example content and
 answers its `issueKey` and `issueUrl`; Kalzit does not close it. The UI asks before it sends.
 
 `result` is `ok`, the status of the receiver's answer (`503`; a redirect is not followed and
@@ -1099,6 +1109,7 @@ sources' own.
 | `alerts.kind_invalid` | | a contact point kind that is not `mail`, `webhook`, `slack` or `teams`, or a changed kind |
 | `alerts.chat_url_invalid` | | a Slack or Teams URL that is not `https://`, has credentials or a fragment, or is missing on `POST` |
 | `alerts.chat_url_resend` | | a Slack or Teams `PUT` changes `tlsSkipVerify` without sending `url` again |
+| `alerts.tls_pin_invalid` | | `tlsPinSha256` is not a SHA-256 in hex (64 digits) |
 | `alerts.tls_skip_unsupported` | | `tlsSkipVerify` on a mail contact point |
 | `alerts.network_profile_unsupported` | | `networkProfile` on a mail contact point (mail uses the server's mail settings) |
 | `alerts.tls_skip_needs_https` | | `tlsSkipVerify` on a webhook with an `http://` URL |

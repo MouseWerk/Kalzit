@@ -11,7 +11,7 @@
 //!
 //! The settings `network.proxy_url`, `network.no_proxy` and `network.proxy_username` of earlier
 //! versions, with the password stored for them, are read into the profile "Standard"
-//! (`network::ensure_defaults`); set through `KALZIT_SETTING_NETWORK_PROXY_*` they lock it.
+//! (`network::snapshot`); set through `KALZIT_SETTING_NETWORK_PROXY_*` they lock it.
 
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -44,6 +44,8 @@ enum Bypass {
     Domain(String),
     /// An address or a network (`10.0.0.0/8`), for address literals in URLs.
     Net(IpNet),
+    /// `<local>` (WinHTTP and Windows' own proxy settings): every name without a dot.
+    Local,
 }
 
 fn normalize(host: &str) -> String {
@@ -54,6 +56,9 @@ fn parse_bypass(raw: &str) -> Option<Bypass> {
     let t = raw.trim();
     if t == "*" {
         return Some(Bypass::All);
+    }
+    if t.eq_ignore_ascii_case("<local>") {
+        return Some(Bypass::Local);
     }
     if let Ok(net) = t.parse::<IpNet>() {
         return Some(Bypass::Net(net));
@@ -294,9 +299,9 @@ pub(crate) async fn check_not_own_cached(text: &str, own: &OwnAddresses) -> Resu
 
 /// Checks a `network.no_proxy` entry.
 pub fn check_bypass(text: &str) -> Result<(), String> {
-    parse_bypass(text)
-        .map(|_| ())
-        .ok_or_else(|| format!("{text} is not a host name, .domain, *.domain, address, network (10.0.0.0/8) or *"))
+    parse_bypass(text).map(|_| ()).ok_or_else(|| {
+        format!("{text} is not a host name, .domain, *.domain, address, network (10.0.0.0/8), <local> or *")
+    })
 }
 
 /// The proxy of a profile in force.
@@ -437,19 +442,20 @@ impl OutboundProxy {
         }
     }
 
-    /// Whether a request to `url` goes through the loopback bridge (a tunnel Kalzit opens to the
-    /// checked address) rather than reqwest's own proxy support: every request through a SOCKS5
-    /// proxy, and through an HTTP or HTTPS proxy every https request (with a pinned proxy every
-    /// request). A profile whose proxy resolves names leaves http(s) proxies to reqwest, which
-    /// sends `CONNECT` by name.
+    /// Whether a request to `url` goes through the loopback bridge (a tunnel Kalzit opens)
+    /// rather than reqwest's own proxy support: every request through a SOCKS5 or an `https://`
+    /// proxy or a pinned one, so the TLS to the proxy is always the bridge's, with the profile's
+    /// certificates and pin (also when the proxy resolves names: the bridge then hands it the
+    /// name); through a plain `http://` proxy every https request, to the checked address, unless
+    /// the proxy resolves names, which reqwest's `CONNECT` by name does.
     pub fn uses_bridge(&self, url: &Url) -> bool {
         if self.bypasses(url) {
             return false;
         }
-        if self.url.scheme() == "socks5" {
+        if self.url.scheme() == "socks5" || self.url.scheme() == "https" || self.pin_sha256.is_some() {
             return true;
         }
-        !self.resolve_by_proxy && (url.scheme() == "https" || self.pin_sha256.is_some())
+        !self.resolve_by_proxy && url.scheme() == "https"
     }
 
     /// Whether reqwest opens the TLS connection to this `https://` proxy itself for `url`; then a
@@ -515,6 +521,7 @@ impl OutboundProxy {
             Bypass::Host(h) => *h == host,
             Bypass::Domain(d) => host == *d || host.strip_suffix(d.as_str()).is_some_and(|rest| rest.ends_with('.')),
             Bypass::Net(net) => ip.is_some_and(|ip| net.contains(&crate::datasources::targets::canonical_ip(ip))),
+            Bypass::Local => ip.is_none() && !host.contains('.'),
         })
     }
 
@@ -651,6 +658,17 @@ mod tests {
 
     fn url(s: &str) -> Url {
         Url::parse(s).unwrap()
+    }
+
+    #[test]
+    fn local_keeps_names_without_a_dot_direct() {
+        let p = proxy(&["<local>"]);
+        assert!(p.bypasses(&url("http://intranet/x")));
+        assert!(p.bypasses(&url("http://INTRANET.:8080/x")));
+        assert!(!p.bypasses(&url("http://intranet.corp.example/x")));
+        assert!(!p.bypasses(&url("http://10.0.0.5/x")), "an address is not a name");
+        assert!(!p.bypasses(&url("http://[::1]/x")));
+        assert!(check_bypass("<LOCAL>").is_ok());
     }
 
     #[test]

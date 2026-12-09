@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { type ReactNode, useId, useState } from "react";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
@@ -13,6 +14,7 @@ import { SegmentedControl } from "../../components/SegmentedControl";
 import { Select } from "../../components/Select";
 import { type MessageKey, type Translate, useI18n } from "../../i18n/i18n";
 import { showToast } from "../../lib/toasts";
+import { switchOrg, useCurrentOrg } from "../../org/useOrg";
 import { listOrgs } from "../admin/api";
 import { LoadState } from "../admin/components/Section";
 import { errorText } from "../admin/errors";
@@ -28,12 +30,15 @@ import {
   getNetwork,
   type NetworkMode,
   type NetworkOverview,
+  type NetworkProfileUser,
+  type NetworkProfileUsers,
   type NetworkProfileView,
   type NetworkRoute,
   type NetworkShared,
   type NetworkTestResult,
   networkKey,
   type ProfileDraft,
+  profileUsersOf,
   proxyHost,
   releaseProfile,
   STANDARD,
@@ -44,6 +49,8 @@ import {
 import "./settings.css";
 import "./settings075.css";
 import "./outbound.css";
+
+const appRoute = getRouteApi("/_app");
 
 /** The Kalzit services in the order of the routing table (board Network086, frame 6). */
 const SERVICE_ORDER = ["catalog", "updates", "acme", "ai", "alerting", "map", "backups", "oidc"];
@@ -96,8 +103,8 @@ function lockText(t: Translate, origin: string, lockedBy: string | null): string
 /**
  * Verwaltung > Ausgehende Verbindungen (board Network086, frames 3 to 6 and 10): the server's
  * network profiles, the profile each Kalzit service goes out through, and which organizations may
- * pick a profile for their data sources and contact points. A profile saves once after a passed
- * test (D13); routes and releases apply at once, with undo.
+ * pick a profile for their data sources and contact points. A profile's save checks the proxy on
+ * the server (D13); routes and releases apply at once, with undo.
  */
 export function OutboundSection() {
   const { t } = useI18n();
@@ -219,18 +226,32 @@ function ProfileList({
   );
 }
 
+/**
+ * Deletes a profile once nothing uses it (D14). A refusal names every service, data source and
+ * contact point that still does, each with the way to switch it.
+ */
 function DeleteDialog({ profile, onClose }: { profile: NetworkProfileView; onClose: () => void }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const [problem, setProblem] = useState<string | null>(null);
+  const [users, setUsers] = useState<NetworkProfileUsers | null>(null);
   const remove = useMutation({
     mutationFn: () => deleteProfile(profile.id),
+    onMutate: () => setProblem(null),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: networkKey });
       showToast({ message: t("serverAdmin.outbound.deleted", { name: profile.name }) });
       onClose();
     },
-    onError: (error) => setProblem(failure(t, error)),
+    onError: (error) => {
+      const found = profileUsersOf(error);
+      if (found === undefined) {
+        setProblem(failure(t, error));
+        return;
+      }
+      setUsers(found);
+      void queryClient.invalidateQueries({ queryKey: networkKey });
+    },
   });
   const inUse =
     profile.usage.routes.length > 0 ||
@@ -240,24 +261,118 @@ function DeleteDialog({ profile, onClose }: { profile: NetworkProfileView; onClo
     <Dialog
       title={t("serverAdmin.outbound.deleteTitle", { name: profile.name })}
       onClose={onClose}
-      size="small"
+      size={users === null ? "small" : "medium"}
       footer={
-        <Button
-          variant="danger"
-          disabled={inUse || remove.isPending}
-          onClick={() => remove.mutate()}
-        >
-          {t("serverAdmin.outbound.delete")}
-        </Button>
+        users === null ? (
+          <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
+            {t("serverAdmin.outbound.delete")}
+          </Button>
+        ) : null
       }
     >
-      <p>
-        {inUse
-          ? t("serverAdmin.outbound.deleteInUse", { usage: usageText(t, profile) })
-          : t("serverAdmin.outbound.deleteText")}
-      </p>
+      {users === null ? (
+        <p>
+          {inUse
+            ? t("serverAdmin.outbound.deleteInUse", { usage: usageText(t, profile) })
+            : t("serverAdmin.outbound.deleteText")}
+        </p>
+      ) : (
+        <ProfileUsers users={users} onClose={onClose} />
+      )}
       {problem === null ? null : <p className="s75-danger">{problem}</p>}
     </Dialog>
+  );
+}
+
+/** Where a route's row is on this page, so the refusal can lead to it. */
+const routeSelectId = (key: string) => `outbound-route-${key}`;
+
+/** The services, data sources and contact points that keep a profile from being deleted. */
+function ProfileUsers({ users, onClose }: { users: NetworkProfileUsers; onClose: () => void }) {
+  const { t } = useI18n();
+  const { me } = appRoute.useRouteContext();
+  const navigate = useNavigate();
+  const current = useCurrentOrg();
+  const open = (user: NetworkProfileUser, to: string) => {
+    if (user.orgId === current?.id) {
+      onClose();
+      void navigate({ to });
+      return;
+    }
+    // Another organization: work in it from now on, then open the item there.
+    const member = me.orgs.some((org) => org.id === user.orgId);
+    switchOrg(me, user.orgId, member ? undefined : user.orgName, to);
+  };
+  const toRoute = (key: string) => {
+    onClose();
+    // After the dialog gave focus back, the route's choice takes it.
+    requestAnimationFrame(() => {
+      const select = document.getElementById(routeSelectId(key));
+      select?.scrollIntoView?.({ block: "center" });
+      select?.focus();
+    });
+  };
+  const switchLabel = (user: NetworkProfileUser) =>
+    user.orgId === current?.id
+      ? t("serverAdmin.outbound.users.switch")
+      : t("serverAdmin.outbound.users.switchIn", { org: user.orgName });
+  const group = (title: string, items: ReactNode[]) =>
+    items.length === 0 ? null : (
+      <section className="outbound-users__group" aria-label={title}>
+        <h4 className="outbound-users__title">{title}</h4>
+        <List label={title} flush>
+          {items}
+        </List>
+      </section>
+    );
+  return (
+    <div className="outbound-users">
+      <p>{t("serverAdmin.outbound.users.lead")}</p>
+      {group(
+        t("serverAdmin.outbound.users.routes"),
+        users.routes.map((key) => (
+          <Row
+            key={key}
+            title={serviceLabel(t, key)}
+            actions={
+              <Button variant="ghost" onClick={() => toRoute(key)}>
+                {t("serverAdmin.outbound.users.toRoute")}
+              </Button>
+            }
+          />
+        )),
+      )}
+      {group(
+        t("serverAdmin.outbound.users.sources"),
+        users.datasources.map((user) => (
+          <Row
+            key={user.id}
+            title={user.name}
+            detail={user.orgName}
+            actions={
+              <Button variant="ghost" onClick={() => open(user, `/data-sources/${user.id}`)}>
+                {switchLabel(user)}
+              </Button>
+            }
+          />
+        )),
+      )}
+      {group(
+        t("serverAdmin.outbound.users.contacts"),
+        users.contactPoints.map((user) => (
+          <Row
+            key={user.id}
+            title={user.name}
+            detail={user.orgName}
+            actions={
+              <Button variant="ghost" onClick={() => open(user, "/alerting/contact-points")}>
+                {switchLabel(user)}
+              </Button>
+            }
+          />
+        )),
+      )}
+    </div>
   );
 }
 
@@ -306,7 +421,7 @@ function Routing({ overview }: { overview: NetworkOverview }) {
     nested: boolean,
   ) => {
     const current = route?.profile ?? defaultProfile;
-    const selectId = `outbound-route-${key}`;
+    const selectId = routeSelectId(key);
     return (
       <div
         key={key}
@@ -372,7 +487,10 @@ function Routing({ overview }: { overview: NetworkOverview }) {
   );
 }
 
-/** Frames 4, 5 and 10: one profile, saved once after a passed test. */
+/**
+ * Frames 4, 5 and 10: one profile. The test is there to find out what works; the save checks the
+ * proxy itself and refuses it on the field it is about (D13).
+ */
 function ProfileEditor({
   profile,
   overview,
@@ -388,15 +506,18 @@ function ProfileEditor({
   const [draft, setDraft] = useState<ProfileDraft>(initial);
   const [target, setTarget] = useState("");
   const [tested, setTested] = useState<{ values: string; result: NetworkTestResult } | null>(null);
-  const [problem, setProblem] = useState<{ field: string | undefined; text: string } | null>(null);
+  const [problem, setProblem] = useState<{
+    field: string | undefined;
+    text: string;
+    /** The proxy's certificate a refused save could read, to trust it instead of a CA. */
+    cert?: string | undefined;
+  } | null>(null);
   const [replacing, setReplacing] = useState(false);
   const locked = profile?.locked === true || profile?.origin === "file";
   const standard = profile?.id === STANDARD;
   const values = connectionOf(draft);
-  const connectionChanged = values !== connectionOf(initial);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const passed = tested !== null && tested.values === values && tested.result.proxyOk;
-  const needsTest = draft.mode !== "direct" && (profile === undefined || connectionChanged);
   const change = (patch: Partial<ProfileDraft>) => {
     setDraft((before) => ({ ...before, ...patch }));
     setProblem(null);
@@ -417,9 +538,15 @@ function ProfileEditor({
       showToast({ message: t("serverAdmin.outbound.saved", { name: profileName(t, saved) }) });
       onClose();
     },
-    onError: (error) => setProblem({ field: errorFieldOf(error), text: failure(t, error) }),
+    onError: (error) =>
+      setProblem({
+        field: errorFieldOf(error),
+        text: failure(t, error),
+        cert: errorReason(error)?.params?.proxyCertSha256,
+      }),
   });
   const errorFor = (field: string) => (problem?.field === field ? problem.text : undefined);
+  const savedCert = problem?.cert;
   const manual = draft.mode === "manual";
   const https = draft.proxyUrl.trim().toLowerCase().startsWith("https://");
   const clearText =
@@ -453,7 +580,7 @@ function ProfileEditor({
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            if (dirty && (passed || !needsTest) && !locked) save.mutate();
+            if (dirty && !locked && !save.isPending) save.mutate();
           }}
         >
           <div className="s75-card-head">
@@ -529,6 +656,9 @@ function ProfileEditor({
                     onChange={(e) => change({ proxyUrl: e.currentTarget.value })}
                   />
                 </Field>
+                {savedCert === undefined || savedCert === "" ? null : (
+                  <PinOffer sha256={savedCert} onPin={(pin) => change({ proxyPinSha256: pin })} />
+                )}
                 <Field
                   label={t("serverAdmin.outbound.resolve")}
                   hint={t("serverAdmin.outbound.resolveHint")}
@@ -608,6 +738,7 @@ function ProfileEditor({
                 <Field
                   label={t("serverAdmin.outbound.password")}
                   hint={t("serverAdmin.outbound.passwordHint")}
+                  error={errorFor("password")}
                   readOnlyValue
                 >
                   <span className="outbound-editor__password">
@@ -711,16 +842,16 @@ function ProfileEditor({
                 <p className="s75-danger">{problem.text}</p>
               ) : !dirty ? (
                 <p className="s75-muted">{t("serverAdmin.outbound.noChanges")}</p>
-              ) : needsTest && !passed ? (
-                <p className="s75-muted">{t("serverAdmin.outbound.testFirst")}</p>
               ) : passed ? (
                 <p className="s75-ok">
                   {tested?.result.ok
                     ? t("serverAdmin.outbound.passed")
                     : t("serverAdmin.outbound.passedProxyOnly")}
                 </p>
-              ) : (
+              ) : draft.mode === "direct" ? (
                 <p className="s75-muted">{t("serverAdmin.outbound.ready")}</p>
+              ) : (
+                <p className="s75-muted">{t("serverAdmin.outbound.checkOnSave")}</p>
               )}
             </div>
             <div className="s75-footer__actions">
@@ -749,11 +880,7 @@ function ProfileEditor({
               >
                 {t("serverAdmin.outbound.discard")}
               </Button>
-              <Button
-                variant="primary"
-                type="submit"
-                disabled={!dirty || locked || (needsTest && !passed) || save.isPending}
-              >
+              <Button variant="primary" type="submit" disabled={!dirty || locked || save.isPending}>
                 {save.isPending ? t("serverAdmin.outbound.saving") : t("serverAdmin.outbound.save")}
               </Button>
             </div>
@@ -848,15 +975,26 @@ function TestSteps({
       </ol>
       {reason === null ? null : <p className="s75-danger">{reason}</p>}
       {result.proxyCertSha256 !== null && !result.proxyOk ? (
-        <div className="outbound-steps__pin">
-          <p className="s75-muted">
-            {t("serverAdmin.outbound.certSeen")} <code>{result.proxyCertSha256}</code>
-          </p>
-          <Button variant="ghost" onClick={() => onPin(result.proxyCertSha256 ?? "")}>
-            {t("serverAdmin.outbound.trustCert")}
-          </Button>
-        </div>
+        <PinOffer sha256={result.proxyCertSha256} onPin={onPin} />
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * The proxy's certificate that a test or a refused save could read, with "Diesem Zertifikat
+ * vertrauen": it goes into the fingerprint field and counts with the next save (D12).
+ */
+function PinOffer({ sha256, onPin }: { sha256: string; onPin: (pin: string) => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="outbound-steps__pin">
+      <p className="s75-muted">
+        {t("serverAdmin.outbound.certSeen")} <code>{sha256}</code>
+      </p>
+      <Button variant="ghost" onClick={() => onPin(sha256)}>
+        {t("serverAdmin.outbound.trustCert")}
+      </Button>
     </div>
   );
 }
