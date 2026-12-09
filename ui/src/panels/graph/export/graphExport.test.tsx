@@ -6,6 +6,12 @@ import type { GraphModel } from "../model";
 import type { GraphView, Visibility } from "../view";
 import { GraphExport, type GraphExportProps } from "./GraphExport";
 
+// The dialogs load with the first one opened (`lazy` in GraphExport.tsx), and with them everything
+// that writes a file. Loaded here, before the tests, as renderApp loads the app's lazy pieces
+// (src/test/renderApp.tsx): opened inside a test, the dialog waited on a cold import of that code,
+// and under load that ran past the one second of `findByText`.
+await import("./ExportDialogs");
+
 const props: GraphExportProps = {
   title: "Shop",
   scene: () => null,
