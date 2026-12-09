@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Frame } from "../api/generated/shapes";
-import { barData } from "./bar";
+import { answerKey, barData } from "./bar";
 import { displayValue, type FieldConfig, type Thresholds } from "./fieldConfig/fieldConfig";
 import {
   colorLook,
@@ -134,6 +134,31 @@ describe("a bar chart with several queries", () => {
   });
 });
 
+describe("a bar chart's names and answers", () => {
+  it("keeps the names of one query's labelled fields as they are", () => {
+    const labelled: Frame = {
+      fields: [
+        { name: "host", type: "string", values: ["a", "b"] },
+        { name: "cpu", type: "number", labels: { instance: "a" }, values: [1, 2] },
+        { name: "cpu", type: "number", labels: { instance: "b" }, values: [3, 4] },
+      ],
+    };
+    expect(barData([labelled], "en")?.series.map((s) => s.name)).toEqual([
+      'cpu{instance="a"}',
+      'cpu{instance="b"}',
+    ]);
+  });
+
+  it("gives a new answer key when any query's result changes, the same key for the same results", () => {
+    const a = query("A", [["north", 1]]);
+    const b = query("B", [["north", 2]]);
+    const key = answerKey([a, b]);
+    expect(answerKey([a, b])).toBe(key);
+    expect(answerKey([a, query("B", [["north", 3]])])).not.toBe(key);
+    expect(answerKey([query("A", [["north", 1]]), b])).not.toBe(key);
+  });
+});
+
 function frameRef(frame: Frame, frames: Frame[]): string {
   return ["A", "B", "C"][frames.indexOf(frame)] ?? "?";
 }
@@ -161,6 +186,50 @@ describe("a pie chart with several queries", () => {
       ["east", 3],
       ["west", 4],
     ]);
+  });
+
+  it("tells slices of the same name from several results apart by their query", () => {
+    const slices = pieSlices(
+      [
+        query("A", [
+          ["north", 1],
+          ["south", 2],
+        ]),
+        query("B", [
+          ["north", 3],
+          ["west", 4],
+        ]),
+      ],
+      NONE,
+      "last",
+      "en",
+    );
+    expect(slices.map((s) => s.name)).toEqual(["north (A)", "south", "north (B)", "west"]);
+  });
+
+  it("numbers them by position when the queries are not named", () => {
+    const plain = (rows: [string, number][]): Frame => ({
+      fields: [
+        { name: "region", type: "string", values: rows.map(([name]) => name) },
+        { name: "value", type: "number", values: rows.map(([, value]) => value) },
+      ],
+    });
+    const slices = pieSlices(
+      [
+        plain([
+          ["north", 1],
+          ["south", 2],
+        ]),
+        plain([
+          ["north", 3],
+          ["east", 4],
+        ]),
+      ],
+      NONE,
+      "last",
+      "en",
+    );
+    expect(slices.map((s) => s.name)).toEqual(["north (1)", "south", "north (2)", "east"]);
   });
 });
 

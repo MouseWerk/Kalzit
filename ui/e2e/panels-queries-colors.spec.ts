@@ -1,4 +1,5 @@
 import { Api } from "./support/api";
+import { REGIONS } from "./support/fixture-db";
 import { expect, signInOwner, test } from "./support/test";
 
 /**
@@ -86,7 +87,7 @@ test("a bar chart shows the bars of all its visible queries", async ({ page }) =
   await page.goto(`/dashboards/${dashboardId}`);
   const card = page.locator('[data-panel-id="queries"]');
   // Four regions, three visible queries: three bars per region.
-  await expect(card.locator(".bar__rect")).toHaveCount(12);
+  await expect(card.locator(".bar__rect")).toHaveCount(REGIONS.length * 3);
   await expect(card.locator(".ts__legend-item")).toHaveText(["total", "largest", "orders"]);
   // Each query keeps its own palette colour.
   const fills = await card

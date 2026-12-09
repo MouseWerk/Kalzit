@@ -192,8 +192,12 @@ export function barData(
       },
     };
   });
-  // Fields of the same name from several queries ("value" from A, B and C) are told apart.
-  const names = distinctSeriesNames(named.map((n) => n.named));
+  // Fields of the same name from several queries ("value" from A, B and C) are told apart; the
+  // fields of a single query keep their names as they are.
+  const names =
+    sources.length > 1
+      ? distinctSeriesNames(named.map((n) => n.named))
+      : named.map((n) => n.named.name);
   // One series without a colour of its own is drawn in the monochrome look (feel.md section 8);
   // several keep the palette.
   const series = named.map(({ entry }, index) => ({
@@ -202,6 +206,26 @@ export function barData(
     look: seriesColor(entry.options, index, named.length, named.length === 1),
   }));
   return { categories, series, origins, truncated };
+}
+
+const frameIds = new WeakMap<Frame, number>();
+let nextFrameId = 0;
+
+/**
+ * Which answer the panel shows: one id per result object, so a new result of any query (not only
+ * the first) gives a new key, and the same results give the same key on every render.
+ */
+export function answerKey(frames: readonly Frame[]): string {
+  return frames
+    .map((frame) => {
+      let id = frameIds.get(frame);
+      if (id === undefined) {
+        id = nextFrameId++;
+        frameIds.set(frame, id);
+      }
+      return id;
+    })
+    .join(",");
 }
 
 function BarPanel({
@@ -220,18 +244,18 @@ function BarPanel({
   // Bars chosen to give to other panels (the interplay): each bar is a row of the frame.
   const [chosen, setChosen] = useState<ReadonlySet<number>>(NO_BARS);
   const interplay = useInterplay(() => setChosen(NO_BARS));
-  const source = frames.find((f) => valueFields(f).length > 0);
+  const answer = answerKey(frames);
   const give = interplay.give;
   // What these bars gave is taken back once their rows are gone.
   const takeBack = useEffectEvent(() => {
     if (chosen.size > 0) give?.(null);
   });
-  // A new answer has other bars: what was chosen goes, and so does what it gave.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the frame only triggers the reset
+  // A new answer of any query has other bars: what was chosen goes, and so does what it gave.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the answer only triggers the reset
   useEffect(() => {
     takeBack();
     setChosen(NO_BARS);
-  }, [source]);
+  }, [answer]);
   const onPick =
     give === null || data === null
       ? undefined

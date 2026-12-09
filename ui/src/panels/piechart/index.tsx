@@ -21,7 +21,7 @@ import {
   type TooltipOptions,
 } from "../fieldConfig/legendOptions";
 import { type ColorLook, colorLook, displayColor } from "../fieldConfig/seriesColor";
-import { formatValue, rowCount, toNumber, valueFields } from "../frame";
+import { formatValue, frameName, rowCount, toNumber, valueFields } from "../frame";
 import { labelWidth, useProbeFont } from "../measure";
 import { PiePreview } from "../picker/previews";
 import { Readout } from "../readout";
@@ -97,6 +97,28 @@ function byRows(frame: Frame): boolean {
 }
 
 /**
+ * Slices of the same name from several results ("Nord" of query A and of query B) are told apart
+ * by their query's reference id ("Nord (A)"), or by the result's position when the ids are not
+ * known or repeat, as the bar chart names its series. Names within one result stay as they are.
+ */
+function distinctSliceNames(slices: Slice[], sources: readonly Frame[]): void {
+  const results = [...new Set(sources)];
+  const refIds = results.map((frame) => frameName(frame));
+  const byRef = refIds.every((r) => r !== undefined) && new Set(refIds).size === results.length;
+  const from = new Map<string, Set<Frame>>();
+  sources.forEach((frame, index) => {
+    const name = (slices[index] as Slice).name;
+    from.set(name, (from.get(name) ?? new Set()).add(frame));
+  });
+  sources.forEach((frame, index) => {
+    const slice = slices[index] as Slice;
+    if ((from.get(slice.name)?.size ?? 0) < 2) return;
+    const at = results.indexOf(frame);
+    slice.name = `${slice.name} (${byRef ? refIds[at] : at + 1})`;
+  });
+}
+
+/**
  * The slices, from every result: a result with a text field and several rows gives one slice
  * per row of its first value field (the text names it); every other result one slice per value
  * field, reduced. Negative and missing values have no share of a whole and are left out.
@@ -109,6 +131,8 @@ export function pieSlices(
   dateLocale: DateLocale,
 ): Slice[] {
   const slices: Slice[] = [];
+  // The result each slice of categories comes from.
+  const sources: Frame[] = [];
   const categories = frames.filter(byRows);
   for (const frame of categories) {
     const label = frame.fields.find((field) => field.type === "string");
@@ -127,8 +151,10 @@ export function pieSlices(
         options,
         look: displayColor(display),
       });
+      sources.push(frame);
     }
   }
+  distinctSliceNames(slices, sources);
   const others = frames.filter((frame) => !byRows(frame));
   for (const item of reduceFrames(others, config, reducer, dateLocale)) {
     const value = item.display.numeric;
