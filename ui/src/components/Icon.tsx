@@ -35,7 +35,8 @@ const PATHS = {
     "M14.25 3.75L18.75 8.25V14.25L14.25 18.75H8.25L3.75 14.25V8.25L8.25 3.75zM11.25 7.25V12.25M11.25 15.5V15.75",
   // A warning: a triangle with an exclamation mark (an error is the octagon, alert).
   warning: "M11.25 3.75L18.75 18.75H3.75zM11.25 8.5V13.25M11.25 16V16.25",
-  signOut: "M9.75 18.75H5.25L3.75 17.25V5.25L5.25 3.75H9.75M14.25 15.75L18.75 11.25L14.25 6.75M18.75 11.25H9",
+  signOut:
+    "M9.75 18.75H5.25L3.75 17.25V5.25L5.25 3.75H9.75M14.25 15.75L18.75 11.25L14.25 6.75M18.75 11.25H9",
   lock: "M8.25 9.75H15.75L17.25 11.25V18.75L15.75 20.25H8.25L6.75 18.75V11.25zM8.25 9.75V5.25L9.75 3.75H14.25L15.75 5.25V9.75",
   // A person with a key: a passkey (the second factor).
   passkey:
@@ -73,7 +74,8 @@ const PATHS = {
   members:
     "M9 4L12.75 5.75V9.25L9 11L5.25 9.25V5.75zM3.5 20L4.75 16L7 14.25H11L13.25 16L14.5 20M15.5 4.5L17.25 6V9.5L15.5 11M17.5 14.5L19.5 16L20.25 20",
   activity: "M3.5 12.75H7.5L10 5.25L14 18.75L16.5 12.75H20.5",
-  checklist: "M10.5 6.75H19.5M10.5 12.75H19.5M10.5 18.75H19.5M4.5 6.75L5.75 8L8 5.75M4.5 12.75L5.75 14L8 11.75",
+  checklist:
+    "M10.5 6.75H19.5M10.5 12.75H19.5M10.5 18.75H19.5M4.5 6.75L5.75 8L8 5.75M4.5 12.75L5.75 14L8 11.75",
   folder:
     "M3.75 6.75L5.25 5.25H9L10.5 6.75H18.75L20.25 8.25V17.25L18.75 18.75H5.25L3.75 17.25zM3.75 9.75H20.25",
   // Show and hide a password; the caps-lock warning next to a password field.
@@ -133,7 +135,8 @@ const PATHS = {
   upload: "M11.25 14.25V3.75M6.75 8.25L11.25 3.75L15.75 8.25M4.5 18.75H18",
   refresh:
     "M20.25 15.75L15.75 20.25H8.25L3.75 15.75V8.25L8.25 3.75H15.75L20.25 8.25M15.75 8.25H20.25V3.75",
-  clock: "M14.25 3.75L18.75 8.25V14.25L14.25 18.75H8.25L3.75 14.25V8.25L8.25 3.75zM11.25 7.5V11.25L14 13.25",
+  clock:
+    "M14.25 3.75L18.75 8.25V14.25L14.25 18.75H8.25L3.75 14.25V8.25L8.25 3.75zM11.25 7.5V11.25L14 13.25",
   shieldCheck: "M12 3L18.75 6V12L17 17.25L12 21L7 17.25L5.25 12V6zM9 12L11.25 14.25L15.5 10",
   external: "M6.75 17.25L17.25 6.75M8.25 6.75H17.25V15.75",
   // Forward in a flow (Next, Open), a file, a terminal and a log of lines (where the setup code
@@ -458,7 +461,10 @@ const MOTIONS: Partial<Record<IconName, MotionSpec>> = {
   // The other entries of the navigation, from the same vocabulary: the door lifts, the folded
   // corner of a report lifts, the check on the shield lifts, the front person nods, the spark
   // of "Fragen" tilts.
-  home: { motion: "lift", parts: [[FACET, "M9.75 20.25V15.75L11.25 14.25H12.75L14.25 15.75V20.25"]] },
+  home: {
+    motion: "lift",
+    parts: [[FACET, "M9.75 20.25V15.75L11.25 14.25H12.75L14.25 15.75V20.25"]],
+  },
   file: { motion: "lift", parts: [[FACET, "M14.25 3.75V6.75H17.25"]] },
   shieldCheck: { motion: "lift", parts: [["M9 12L11.25 14.25L15.5 10"]] },
   members: {

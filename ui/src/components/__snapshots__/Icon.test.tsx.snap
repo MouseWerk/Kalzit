@@ -5,38 +5,38 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "activity": {
     "facet": null,
     "fills": [],
-    "path": "M3.5 12h4l2.5-6 4 12 2.5-6h4",
+    "path": "M3.5 12.75H7.5L10 5.25L14 18.75L16.5 12.75H20.5",
     "small": null,
   },
   "alert": {
     "facet": null,
     "fills": [],
-    "path": "M15.75 3.75L20.25 8.25V15.75L15.75 20.25H8.25L3.75 15.75V8.25L8.25 3.75zM12 8V13M12 16.25V16.5",
+    "path": "M14.25 3.75L18.75 8.25V14.25L14.25 18.75H8.25L3.75 14.25V8.25L8.25 3.75zM11.25 7.25V12.25M11.25 15.5V15.75",
     "small": null,
   },
   "arrowDown": {
     "facet": null,
     "fills": [],
-    "path": "M12 5v14M6 13l6 6 6-6",
-    "small": "M12 5v14M6 13l6 6 6-6",
+    "path": "M11.25 4.5V18M5.25 12l6 6 6-6",
+    "small": "M11 5v12M5.5 11.5 11 17l5.5-5.5",
   },
   "arrowLeft": {
     "facet": null,
     "fills": [],
-    "path": "M19 12H5M11 6l-6 6 6 6",
-    "small": "M19 12H5M11 6l-6 6 6 6",
+    "path": "M18 11.25H4.5M10.5 5.25l-6 6 6 6",
+    "small": "M17 11H5M10.5 5.5 5 11l5.5 5.5",
   },
   "arrowRight": {
     "facet": null,
     "fills": [],
-    "path": "M5 12h14M13 6l6 6-6 6",
-    "small": "M5 12h14M13 6l6 6-6 6",
+    "path": "M4.5 11.25H18M12 5.25l6 6-6 6",
+    "small": "M5 11h12M11.5 5.5 17 11l-5.5 5.5",
   },
   "arrowUp": {
     "facet": null,
     "fills": [],
-    "path": "M12 19V5M6 11l6-6 6 6",
-    "small": "M12 19V5M6 11l6-6 6 6",
+    "path": "M11.25 18V4.5M5.25 10.5l6-6 6 6",
+    "small": "M11 17V5M5.5 10.5 11 5l5.5 5.5",
   },
   "ask": {
     "facet": null,
@@ -77,7 +77,7 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "capsLock": {
     "facet": null,
     "fills": [],
-    "path": "M12 4.5L4.5 12H7.5L8.25 12.75V14.25L9.75 15.75H14.25L15.75 14.25V12.75L16.5 12H19.5zM8.25 18.75H15.75",
+    "path": "M12 4.5L5.25 11.25H7.5L8.25 12V14.25L9.75 15.75H14.25L15.75 14.25V12L16.5 11.25H18.75zM8.25 18.75H15.75",
     "small": null,
   },
   "channel": {
@@ -95,7 +95,7 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "checklist": {
     "facet": null,
     "fills": [],
-    "path": "M10 6.75H19.5M10 12H19.5M10 17.25H19.5M4.5 6.75L5.75 8L8 5.75M4.5 12L5.75 13.25L8 11",
+    "path": "M10.5 6.75H19.5M10.5 12.75H19.5M10.5 18.75H19.5M4.5 6.75L5.75 8L8 5.75M4.5 12.75L5.75 14L8 11.75",
     "small": null,
   },
   "chevron": {
@@ -137,7 +137,7 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "clock": {
     "facet": null,
     "fills": [],
-    "path": "M15.75 3.75L20.25 8.25V15.75L15.75 20.25H8.25L3.75 15.75V8.25L8.25 3.75zM12 8V12L15 14",
+    "path": "M14.25 3.75L18.75 8.25V14.25L14.25 18.75H8.25L3.75 14.25V8.25L8.25 3.75zM11.25 7.5V11.25L14 13.25",
     "small": null,
   },
   "close": {
@@ -193,7 +193,7 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "download": {
     "facet": null,
     "fills": [],
-    "path": "M12 4V15M7 10L12 15L17 10M5 20.25H19",
+    "path": "M11.25 3.75V14.25M6.75 9.75L11.25 14.25L15.75 9.75M4.5 18.75H18",
     "small": null,
   },
   "edit": {
@@ -241,7 +241,7 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "fileTable": {
     "facet": "M14.25 3.75L17.25 6.75H14.25z",
     "fills": [],
-    "path": "M8.25 3.75H14.25L17.25 6.75V18.75L15.75 20.25H8.25L6.75 18.75V5.25zM14.25 3.75V6.75H17.25M9 11.25H15L15.75 12V16.5L15 17.25H9L8.25 16.5V12zM8.25 14.25H15.75M12 11.25V17.25",
+    "path": "M6.75 3.75H14.25L17.25 6.75V17.25L15.75 18.75H6.75L5.25 17.25V5.25zM14.25 3.75V6.75H17.25M9 9.75H13.5L14.25 10.5V15L13.5 15.75H9L8.25 15V10.5zM8.25 12.75H14.25M11.25 9.75V15.75",
     "small": null,
   },
   "filter": {
@@ -283,7 +283,7 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "globe": {
     "facet": null,
     "fills": [],
-    "path": "M15.75 3.75L20.25 8.25V15.75L15.75 20.25H8.25L3.75 15.75V8.25L8.25 3.75zM3.75 12H20.25M12 3.75L15.75 8V16L12 20.25L8.25 16V8z",
+    "path": "M14.25 3.75L18.75 8.25V14.25L14.25 18.75H8.25L3.75 14.25V8.25L8.25 3.75zM3.75 11.25H18.75M11.25 3.75L14.25 7.5V15L11.25 18.75L8.25 15V7.5z",
     "small": null,
   },
   "grip": {
@@ -295,31 +295,31 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "help": {
     "facet": null,
     "fills": [],
-    "path": "M15.75 3.75L20.25 8.25V15.75L15.75 20.25H8.25L3.75 15.75V8.25L8.25 3.75zM9.75 10.5V9.75L11.25 8.25H12.75L14.25 9.75V10.5L12 12.75V13.5M12 16.25V16.5",
+    "path": "M14.25 3.75L18.75 8.25V14.25L14.25 18.75H8.25L3.75 14.25V8.25L8.25 3.75zM8.25 9.75V8.25L9.75 6.75H12.75L14.25 8.25V9.75L11.25 12.75V13.5M11.25 15.75V16",
     "small": null,
   },
   "history": {
     "facet": null,
     "fills": [],
-    "path": "M3.75 15.75L8.25 20.25H15.75L20.25 15.75V8.25L15.75 3.75H8.25L3.75 8.25M8.25 8.25H3.75V3.75M12 8V12L14.5 14",
+    "path": "M3.75 14.25L8.25 18.75H14.25L18.75 14.25V8.25L14.25 3.75H8.25L3.75 8.25M8.25 8.25H3.75V3.75M11.25 7.5V11.25L14 13.25",
     "small": null,
   },
   "home": {
-    "facet": "M9.75 14.25H14.25V20.25H9.75z",
+    "facet": "M11.25 14.25H12.75L14.25 15.75V20.25H9.75V15.75z",
     "fills": [],
-    "path": "M3.5 10.5L12 3.5L20.5 10.5M5.25 9V20.25H18.75V9M9.75 20.25V14.25H14.25V20.25",
+    "path": "M3.5 10.5L12 3.5L20.5 10.5M5.25 9V18.75L6.75 20.25H17.25L18.75 18.75V9M9.75 20.25V15.75L11.25 14.25H12.75L14.25 15.75V20.25",
     "small": null,
   },
   "info": {
     "facet": null,
     "fills": [],
-    "path": "M15.75 3.75L20.25 8.25V15.75L15.75 20.25H8.25L3.75 15.75V8.25L8.25 3.75zM11.25 11.25H12.75V17.25M10.5 17.25H15M12.75 7.5V7.75",
+    "path": "M14.25 3.75L18.75 8.25V14.25L14.25 18.75H8.25L3.75 14.25V8.25L8.25 3.75zM9.75 9.75H11.25V15.75M9 15.75H13.5M11.25 6.75V7",
     "small": null,
   },
   "key": {
-    "facet": "M8.5 10.25L10.25 12L8.5 13.75L6.75 12z",
+    "facet": "M9 9.5L10.75 11.25L9 13L7.25 11.25z",
     "fills": [],
-    "path": "M8.5 6.5L14 12L8.5 17.5L3 12zM14 12H20.25M17.25 12V15M20.25 12V14.5",
+    "path": "M9 6L14.25 11.25L9 16.5L3.75 11.25zM14.25 11.25H18.75M15.75 11.25V14.25M18.75 11.25V13.5",
     "small": null,
   },
   "keyboard": {
@@ -361,7 +361,7 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "log": {
     "facet": null,
     "fills": [],
-    "path": "M4.5 6.75H19.5M4.5 12H19.5M4.5 17.25H14.5",
+    "path": "M3.75 6.75H18.75M3.75 11.25H18.75M3.75 15.75H13.5",
     "small": null,
   },
   "logo": {
@@ -397,8 +397,8 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "minus": {
     "facet": null,
     "fills": [],
-    "path": "M5 12h14",
-    "small": "M5 12h14",
+    "path": "M4.5 11.25h13.5",
+    "small": "M5 11h12",
   },
   "moon": {
     "facet": null,
@@ -449,15 +449,15 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
     "small": null,
   },
   "pie": {
-    "facet": "M12 3.75H15.75L20.25 8.25V12H12z",
+    "facet": "M11.25 3.75H14.25L18.75 8.25V11.25H11.25z",
     "fills": [],
-    "path": "M15.75 3.75L20.25 8.25V15.75L15.75 20.25H8.25L3.75 15.75V8.25L8.25 3.75zM12 3.75V12H20.25",
+    "path": "M14.25 3.75L18.75 8.25V14.25L14.25 18.75H8.25L3.75 14.25V8.25L8.25 3.75zM11.25 3.75V11.25H18.75",
     "small": null,
   },
   "pin": {
-    "facet": "M9.75 9.5L7 12.75H17L14.25 9.5z",
+    "facet": "M8.25 9L5.25 12.75H17.25L14.25 9z",
     "fills": [],
-    "path": "M9 3.75H15M9.75 3.75V9.5L7 12.75H17L14.25 9.5V3.75M12 12.75V20",
+    "path": "M7.5 3.75H15M8.25 3.75V9L5.25 12.75H17.25L14.25 9V3.75M11.25 12.75V18.75",
     "small": null,
   },
   "plugin": {
@@ -475,7 +475,7 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "plusSquare": {
     "facet": null,
     "fills": [],
-    "path": "M6.75 5.25H17.25L18.75 6.75V17.25L17.25 18.75H6.75L5.25 17.25V6.75zM12 8.5V15.5M8.5 12H15.5",
+    "path": "M6.75 5.25H15.75L17.25 6.75V15.75L15.75 17.25H6.75L5.25 15.75V6.75zM11.25 8.25V14.25M8.25 11.25H14.25",
     "small": null,
   },
   "pointer": {
@@ -499,13 +499,13 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "report": {
     "facet": "M14.25 3.75L17.25 6.75H14.25z",
     "fills": [],
-    "path": "M8.25 3.75H14.25L17.25 6.75V18.75L15.75 20.25H8.25L6.75 18.75V5.25zM14.25 3.75V6.75H17.25M9.75 17.25V14.25M12 17.25V12M14.25 17.25V15.75",
+    "path": "M6.75 3.75H14.25L17.25 6.75V17.25L15.75 18.75H6.75L5.25 17.25V5.25zM14.25 3.75V6.75H17.25M8.25 15.75V12.75M11.25 15.75V9.75M14.25 15.75V14.25",
     "small": null,
   },
   "robot": {
-    "facet": "M6.75 9.75H17.25L18.75 11.25V12H5.25V11.25z",
+    "facet": "M6.75 9.75H15.75L17.25 11.25V12.75H5.25V11.25z",
     "fills": [],
-    "path": "M6.75 9.75H17.25L18.75 11.25V18.75L17.25 20.25H6.75L5.25 18.75V11.25zM12 4.5V9.75M9.75 14.25H9.76M14.25 14.25H14.26M3.75 14.25V16.5M20.25 14.25V16.5",
+    "path": "M6.75 9.75H15.75L17.25 11.25V17.25L15.75 18.75H6.75L5.25 17.25V11.25zM11.25 3.75V9.75M8.25 14.25H8.26M14.25 14.25H14.26M3.75 13.5V15.75M18.75 13.5V15.75",
     "small": null,
   },
   "rows": {
@@ -515,9 +515,9 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
     "small": null,
   },
   "save": {
-    "facet": "M8.25 3.75H14.25V8.25H8.25z",
+    "facet": "M8.25 3.75H14.25V6.75L12.75 8.25H9.75L8.25 6.75z",
     "fills": [],
-    "path": "M6.75 3.75H15.75L18.75 6.75V18.75L17.25 20.25H6.75L5.25 18.75V5.25zM8.25 3.75V8.25H14.25V3.75M8.25 20.25V14.25H15.75V20.25",
+    "path": "M6.75 3.75H15.75L18.75 6.75V18.75L17.25 20.25H6.75L5.25 18.75V5.25zM8.25 3.75V6.75L9.75 8.25H12.75L14.25 6.75V3.75M8.25 20.25V15.75L9.75 14.25H14.25L15.75 15.75V20.25",
     "small": null,
   },
   "schedule": {
@@ -527,9 +527,9 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
     "small": null,
   },
   "screen": {
-    "facet": "M5.25 5.25H11.25L3.75 12.75V6.75z",
+    "facet": "M5.25 3.75H11.25L3.75 11.25V5.25z",
     "fills": [],
-    "path": "M5.25 5.25H18.75L20.25 6.75V14.25L18.75 15.75H5.25L3.75 14.25V6.75zM8.25 18.75H15.75M12 15.75V18.75",
+    "path": "M5.25 3.75H17.25L18.75 5.25V12.75L17.25 14.25H5.25L3.75 12.75V5.25zM8.25 18.75H14.25M11.25 14.25V18.75",
     "small": null,
   },
   "search": {
@@ -559,11 +559,11 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "settings": {
     "facet": null,
     "fills": [
-      "M15 4.5 17.25 6.75 15 9 12.75 6.75z",
-      "M9 9.75 11.25 12 9 14.25 6.75 12z",
-      "M13 15 15.25 17.25 13 19.5 10.75 17.25z",
+      "M14.25 3 16.5 5.25 14.25 7.5 12 5.25z",
+      "M8.25 9 10.5 11.25 8.25 13.5 6 11.25z",
+      "M12.75 15 15 17.25 12.75 19.5 10.5 17.25z",
     ],
-    "path": "M4 6.75H20M4 12H20M4 17.25H20",
+    "path": "M3.75 5.25H18.75M3.75 11.25H18.75M3.75 17.25H18.75",
     "small": null,
   },
   "share": {
@@ -587,7 +587,7 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "signOut": {
     "facet": null,
     "fills": [],
-    "path": "M9.5 20.25H5.25L3.75 18.75V5.25L5.25 3.75H9.5M15 16.5L19.5 12L15 7.5M19.5 12H9.5",
+    "path": "M9.75 18.75H5.25L3.75 17.25V5.25L5.25 3.75H9.75M14.25 15.75L18.75 11.25L14.25 6.75M18.75 11.25H9",
     "small": null,
   },
   "sparkle": {
@@ -617,13 +617,13 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "sun": {
     "facet": null,
     "fills": [],
-    "path": "M13.5 8.25L15.75 10.5V13.5L13.5 15.75H10.5L8.25 13.5V10.5L10.5 8.25zM12 3.5V5M12 19V20.5M3.5 12H5M19 12H20.5M6 6L7 7M17 17L18 18M18 6L17 7M7 17L6 18",
+    "path": "M12.75 8.25L14.25 9.75V12.75L12.75 14.25H9.75L8.25 12.75V9.75L9.75 8.25zM11.25 3.5V5M11.25 17.5V19M3.5 11.25H5M17.5 11.25H19M5.75 5.75L6.75 6.75M15.75 15.75L16.75 16.75M16.75 5.75L15.75 6.75M6.75 15.75L5.75 16.75",
     "small": null,
   },
   "tab": {
-    "facet": "M5.25 9.75V6.75L6.75 5.25H10.5L12 6.75V9.75z",
+    "facet": "M5.25 9.75V6.75L6.75 5.25H9.75L11.25 6.75V9.75z",
     "fills": [],
-    "path": "M3.5 9.75H20.5M5.25 9.75V17.25L6.75 18.75H17.25L18.75 17.25V9.75M5.25 9.75V6.75L6.75 5.25H10.5L12 6.75V9.75M12.75 9.75V9L13.5 8.25H18L18.75 9V9.75",
+    "path": "M3.5 9.75H20.5M5.25 9.75V17.25L6.75 18.75H17.25L18.75 17.25V9.75M5.25 9.75V6.75L6.75 5.25H9.75L11.25 6.75V9.75M14.25 9.75V9L15 8.25H18L18.75 9V9.75",
     "small": null,
   },
   "table": {
@@ -641,7 +641,7 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "text": {
     "facet": null,
     "fills": [],
-    "path": "M5 8.25H19M5 12H19M5 15.75H14",
+    "path": "M4.5 6.75H18M4.5 11.25H18M4.5 15.75H12.75",
     "small": null,
   },
   "trash": {
@@ -659,7 +659,7 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "upload": {
     "facet": null,
     "fills": [],
-    "path": "M12 15V4M7 9L12 4L17 9M5 20.25H19",
+    "path": "M11.25 14.25V3.75M6.75 8.25L11.25 3.75L15.75 8.25M4.5 18.75H18",
     "small": null,
   },
   "user": {
@@ -671,7 +671,7 @@ exports[`the icon set > draws every icon as reviewed on board Icons.dc.html (out
   "warning": {
     "facet": null,
     "fills": [],
-    "path": "M12 3.75L20.25 20.25H3.75zM12 9V14.25M12 17.25V17.5",
+    "path": "M11.25 3.75L18.75 18.75H3.75zM11.25 8.5V13.25M11.25 16V16.25",
     "small": null,
   },
   "webhook": {

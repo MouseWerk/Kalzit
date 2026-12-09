@@ -447,9 +447,7 @@ function distance(p: Point, [a, b]: [Point, Point]): number {
   const [vx, vy] = [b[0] - a[0], b[1] - a[1]];
   const length = vx * vx + vy * vy;
   const t =
-    length === 0
-      ? 0
-      : Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / length));
+    length === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / length));
   return Math.hypot(a[0] + t * vx - p[0], a[1] + t * vy - p[1]);
 }
 
@@ -1086,7 +1084,8 @@ describe("the icon set in use (board KitCss087.dc.html, frame 19)", () => {
     expect(smallDrawings("<svg viewBox={'0 0 20 20'} />")).toHaveLength(1);
     expect(smallDrawings('<svg viewBox="0 0 1000 10">')).toHaveLength(0);
     // A view box computed from the data (a QR code, a chart) is no icon.
-    expect(smallDrawings("<svg viewBox={`0 0 ${size} ${size}`}>")).toHaveLength(0);
+    const computed = ["0 0 ", "{size} ", "{size}"].join("$");
+    expect(smallDrawings(`<svg viewBox={\`${computed}\`}>`)).toHaveLength(0);
   });
 
   it("sizes icons only in the four sizes: 16, 20 and 24 px, and 12 px with a drawing of its own", () => {
@@ -1118,7 +1117,8 @@ describe("the icon set in use (board KitCss087.dc.html, frame 19)", () => {
           ),
         ].flatMap((declaration) => {
           const value = (declaration[2] ?? "").trim();
-          const small = value === "var(--icon-size-small)" && icons.every((s) => s === ".icon--small");
+          const small =
+            value === "var(--icon-size-small)" && icons.every((s) => s === ".icon--small");
           const hidden = icons.every((s) => ICON_SIZE_EXCEPTIONS[s] !== undefined);
           return ICON_SIZES.has(value) || small || hidden
             ? []
