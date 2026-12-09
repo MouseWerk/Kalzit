@@ -3,7 +3,7 @@
  * the window at a point. Its own sheet, loaded with the menu, so the first page load stays as it
  * was; the menu's items keep their look from menu.css.
  */
-@layer components {
+@layer kit.composed {
   /* 220 to 320 px wide, as high as the window allows; its heading stays while items scroll. */
   .context-menu {
     position: fixed;
@@ -61,7 +61,7 @@
   }
 }
 
-@layer components {
+@layer kit.composed {
   /* A list row whose context menu is open keeps the quiet tint of hover (board frame 6). */
   [data-menu-open],
   tr[data-menu-open] > td {

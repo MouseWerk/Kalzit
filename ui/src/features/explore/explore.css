@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * The page is the container the rail's place is measured by, not the window.
    *
@@ -488,7 +488,7 @@
   }
 }
 
-@layer components {
+@layer features {
   /* The start panel's picker: as wide as a name needs, not the whole card. */
   .explore-guide__pick {
     max-width: var(--size-field);

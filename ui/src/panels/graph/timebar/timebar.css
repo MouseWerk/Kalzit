@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * The time bar of a graph panel (board Graph084, frames 2 to 7, 25 to 27): under the canvas, as
    * wide as it. The range is a quiet neutral tint, the handles neutral lines; nothing is drawn in

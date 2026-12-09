@@ -1,5 +1,6 @@
 /* Layer order first, so a later layer always wins regardless of import or selector order. */
-@layer reset, tokens, base, components, utilities;
+@layer reset, tokens, base, vendor, kit, shell, features, utilities, overrides;
+@layer kit.parts, kit.composed;
 
 @import "./reset.css";
 @import "./tokens.css";

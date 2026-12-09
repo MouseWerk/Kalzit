@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * The AI calls after the board docs/design/blueprint/AI.dc.html (frames 7 to 9): the tools in
    * Explore's query header, the answer card with its states, the first-use notice. Tokens only;

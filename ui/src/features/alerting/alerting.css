@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * Alerting after the board docs/design/blueprint/Alerting.dc.html: lists, the rule editor with
    * its preview, contact points, silences, the history and the panel badge. Tokens only. States

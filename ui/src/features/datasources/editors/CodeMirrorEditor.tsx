@@ -111,47 +111,6 @@ function highlighter(language: CodeLanguage) {
 }
 
 /**
- * The look, from the design tokens. CodeMirror's own styles are not in a cascade layer, so the
- * overrides have to come through its theme rather than from the layered stylesheets.
- */
-const theme = EditorView.theme({
-  "&": {
-    border: "var(--border-width) solid var(--border-strong)",
-    borderRadius: "var(--radius-md)",
-    backgroundColor: "var(--bg-raised)",
-    color: "var(--text)",
-    fontSize: "var(--font-size-sm)",
-  },
-  "&.cm-focused": { outline: "var(--focus-outline)", outlineOffset: "var(--focus-ring-offset)" },
-  ".cm-scroller": {
-    fontFamily: "var(--font-mono)",
-    fontVariantLigatures: "none",
-    lineHeight: "var(--line-height)",
-    minHeight: "var(--size-editor-min)",
-  },
-  ".cm-content": { caretColor: "var(--text)", padding: "var(--space-2) 0" },
-  ".cm-line": { padding: "0 var(--space-3)" },
-  ".cm-cursor": { borderLeftColor: "var(--text)" },
-  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground":
-    { backgroundColor: "var(--bg-active)" },
-  ".cm-tooltip": {
-    // CodeMirror places its tooltips fixed, in the viewport; the layer is Kalzit's tooltip layer
-    // instead of the library's own number.
-    zIndex: "var(--z-tooltip)",
-    border: "var(--border-width) solid var(--border)",
-    borderRadius: "var(--radius-md)",
-    backgroundColor: "var(--bg-raised)",
-    color: "var(--text)",
-    boxShadow: "var(--shadow-menu)",
-  },
-  ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
-    backgroundColor: "var(--bg-active)",
-    color: "var(--text)",
-  },
-  ".cm-completionDetail": { color: "var(--text-muted)" },
-});
-
-/**
  * The query editor in browsers: CodeMirror 6 with completion from `completion.ts`, Ctrl+Enter
  * (Cmd+Enter) to run, Ctrl+Space for suggestions and Escape to close them. Tab is left to the
  * browser, so the editor never traps the keyboard. Same props as the plain editor.
@@ -249,7 +208,6 @@ export function CodeMirrorEditor({
               EditorView.lineWrapping,
               // Typing over a selection never leaves an inline style the CSP refuses.
               replaceSelectionInput,
-              theme,
               attributes.current.of(EditorView.contentAttributes.of({})),
               // Suggestions belong to the caret, so they go when the focus leaves the editor.
               EditorView.domEventHandlers({

@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * Tones: the color a threshold or mapping gives a value. Each sets the mark color (--tone, and
    * --series-color so series classes and tones work alike) and a tinted fill (--tone-bg) that

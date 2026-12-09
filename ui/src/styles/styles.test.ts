@@ -22,6 +22,7 @@ import {
   relativeLuminance,
   VISIONS,
 } from "../test/contrast";
+import { layersOfSheet } from "../test/cssCascade";
 import { listCssFiles, parseCss, type StyleRule, stripComments } from "../test/cssParse";
 
 /**
@@ -34,7 +35,20 @@ import { listCssFiles, parseCss, type StyleRule, stripComments } from "../test/c
 const SRC_DIR = resolve(import.meta.dirname, "..");
 const TOKENS_FILE = "styles/tokens.css";
 const INDEX_FILE = "styles/index.css";
-const LAYER_ORDER = ["reset", "tokens", "base", "components", "utilities"];
+// public/layers.css: the order, then the kit's two sublayers (board KitCss087, frame 2).
+const LAYER_ORDER = [
+  "reset",
+  "tokens",
+  "base",
+  "vendor",
+  "kit",
+  "shell",
+  "features",
+  "utilities",
+  "overrides",
+];
+const KIT_ORDER = ["kit.parts", "kit.composed"];
+const LAYER_STATEMENTS = [`@layer ${LAYER_ORDER.join(", ")}`, `@layer ${KIT_ORDER.join(", ")}`];
 
 const files = listCssFiles(SRC_DIR).map((name) => ({
   name,
@@ -111,8 +125,12 @@ describe("stylesheet integrity", () => {
 
   it("declares the layer order before anything else", () => {
     const index = stripComments(files.find(({ name }) => name === INDEX_FILE)?.source ?? "");
-    const first = index.trim().split(";")[0]?.replace(/\s+/g, " ");
-    expect(first).toBe(`@layer ${LAYER_ORDER.join(", ")}`);
+    const statements = index
+      .trim()
+      .split(";")
+      .slice(0, 2)
+      .map((statement) => statement.trim().replace(/\s+/g, " "));
+    expect(statements).toEqual(LAYER_STATEMENTS);
   });
 
   it("names the layer order in the very first style sheet of the page", () => {
@@ -120,24 +138,28 @@ describe("stylesheet integrity", () => {
     // layer fixes the order, so index.html links public/layers.css before anything else.
     const ui = resolve(SRC_DIR, "..");
     const layers = stripComments(readFileSync(resolve(ui, "public/layers.css"), "utf8"));
-    expect(layers.trim().replace(/\s+/g, " ")).toBe(`@layer ${LAYER_ORDER.join(", ")};`);
+    expect(layers.trim().replace(/\s+/g, " ")).toBe(`${LAYER_STATEMENTS.join("; ")};`);
     const html = readFileSync(resolve(ui, "index.html"), "utf8");
     const first = /<link rel="stylesheet"[^>]*>|<script[^>]*>/.exec(html)?.[0] ?? "";
     expect(first).toBe('<link rel="stylesheet" href="/layers.css" />');
   });
 
-  it("puts every rule of a file into that file's layer, area styles into components", () => {
+  it("puts every rule of a file into a layer of its place (cascade.test.ts has the map)", () => {
     for (const { name, rules } of rulesByFile) {
       if (name === INDEX_FILE) {
         expect(rules).toHaveLength(0);
         continue;
       }
-      const layer = name.startsWith("styles/")
-        ? name.replace(/^styles\//, "").replace(/\.css$/, "")
-        : "components";
-      expect(LAYER_ORDER).toContain(layer);
+      const allowed = layersOfSheet(name);
+      for (const layer of allowed) {
+        expect([...LAYER_ORDER, ...KIT_ORDER]).toContain(layer);
+      }
       for (const rule of rules) {
-        expect(rule.context[0], `${name}: ${rule.selector}`).toBe(`@layer ${layer}`);
+        if (/^@(font-face|property)\b/.test(rule.selector)) continue;
+        expect(
+          allowed.map((layer) => `@layer ${layer}`),
+          `${name}: ${rule.selector}`,
+        ).toContain(rule.context[0]);
       }
     }
   });

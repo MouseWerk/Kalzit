@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * The full-page panel editor (docs/design/feel.md section 5): the preview on top, the queries
    * and steps below it, the options on the right; each pane is a card on the canvas and the
@@ -276,6 +276,11 @@
     border: var(--border-width) dashed var(--border-strong);
     background: transparent;
     color: var(--text-muted);
+  }
+
+  /* Hovered, it shows the button's own hover (button.css). */
+  .target-add.button:hover:not(:disabled, [aria-disabled="true"]) {
+    background: revert-layer;
   }
 
   /* Each query's foot: the shortcut, the last run's rows and time, and Run. */

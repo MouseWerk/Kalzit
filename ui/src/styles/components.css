@@ -1,4 +1,5 @@
-@layer components {
+/* The icons are the kit's (Icon.tsx); the rest of this sheet is the app's shell. */
+@layer kit.parts {
   /* Icons */
 
   /* The stroke comes from the token, over the SVG's own attribute, so every icon shares it. */
@@ -337,7 +338,9 @@
       scale: none;
     }
   }
+}
 
+@layer shell {
   /* Skip link: hidden until it receives keyboard focus. */
 
   .skip-link {

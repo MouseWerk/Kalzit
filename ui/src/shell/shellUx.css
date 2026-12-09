@@ -1,4 +1,4 @@
-@layer components {
+@layer shell {
   /* Notifications (toast.css): next to the sidebar the stack stands over the content's middle. */
   @media screen and (width > 48rem) {
     .shell > .toaster {
@@ -14,192 +14,10 @@
     }
   }
 
-  /* Breadcrumbs */
-
-  .breadcrumbs {
-    margin-block-end: var(--space-3);
-    font-size: var(--font-size-sm);
-  }
-
-  .breadcrumbs__list {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .breadcrumbs__item {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .breadcrumbs__item + .breadcrumbs__item::before {
-    content: "/";
-    color: var(--text-muted);
-  }
-
-  .breadcrumbs__link {
-    color: var(--text-muted);
-    text-decoration: none;
-  }
-
-  .breadcrumbs__link:hover {
-    color: var(--text);
-    text-decoration: underline;
-  }
-
-  .breadcrumbs__current {
-    color: var(--text);
-    font-weight: var(--font-weight-medium);
-  }
-
-  /*
-   * On a narrow screen the trail is the title of the slim top bar (board MobileNav, decision 8):
-   * the page's name on one line, cut with an ellipsis where it is long (whole in its tooltip),
-   * and the level above it small on the line over it, as a link. The levels above that stay on
-   * wider windows; a parent that is no link is left out.
-   */
-  @media (max-width: 48rem) {
-    .breadcrumbs__list {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0;
-      line-height: var(--line-height-tight);
-    }
-
-    .breadcrumbs__item:not(:nth-last-child(-n + 2)),
-    .breadcrumbs__item:nth-last-child(2):not(:has(> .breadcrumbs__link)) {
-      display: none;
-    }
-
-    .breadcrumbs__item + .breadcrumbs__item::before {
-      content: none;
-    }
-
-    .breadcrumbs__item:nth-last-child(2) {
-      font-size: var(--font-size-xs);
-    }
-
-    .breadcrumbs__item:last-child {
-      font-size: var(--font-size-md);
-    }
-
-    .breadcrumbs__link,
-    .breadcrumbs__current {
-      display: block;
-      min-width: 0;
-    }
-  }
-
   /* Star toggle: the filled icon and weight show the state, never a frame. */
 
   .star-button[aria-pressed="true"] {
     font-weight: var(--font-weight-semibold);
-  }
-
-  /* Keys */
-
-  /*
-   * A key cap (board Shortcuts, frame 5): a surface in a hairline, the top right corner cut off
-   * like the corners of the facet icons, a second line below as the key's edge. No accent, no
-   * shadow. The hairline is the cap's own background, the surface a layer inside it.
-   */
-  .kbd {
-    position: relative;
-    isolation: isolate;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: var(--size-kbd);
-    height: var(--size-kbd);
-    padding: 0 var(--space-1) var(--space-px);
-    border-radius: var(--radius-sm);
-    background: var(--border);
-    clip-path: polygon(
-      0 0,
-      calc(100% - var(--kbd-bevel)) 0,
-      100% var(--kbd-bevel),
-      100% 100%,
-      0 100%
-    );
-    color: var(--text-muted);
-    font-family: var(--font-sans);
-    font-size: var(--font-size-xs);
-    font-style: normal;
-    font-weight: var(--font-weight-medium);
-    line-height: 1;
-    white-space: nowrap;
-  }
-
-  .kbd::before {
-    position: absolute;
-    z-index: var(--z-below);
-    inset: var(--space-px) var(--space-px) calc(2 * var(--space-px)) var(--space-px);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    clip-path: polygon(
-      0 0,
-      calc(100% - var(--kbd-bevel) + var(--space-px)) 0,
-      100% calc(var(--kbd-bevel) - var(--space-px)),
-      100% 100%,
-      0 100%
-    );
-    content: "";
-  }
-
-  .kbd__arrow {
-    width: 1em;
-    height: 1em;
-  }
-
-  /* Windows contrast themes: a plain frame in the text color, no cut corner, no tints. */
-  @media (forced-colors: active) {
-    .kbd {
-      border: var(--border-width) solid CanvasText;
-      background: Canvas;
-      clip-path: none;
-      color: CanvasText;
-    }
-
-    .kbd::before {
-      display: none;
-    }
-  }
-
-  /* A shortcut's keys: caps, joined quietly; alternatives with "or", sequences with "then". */
-  .keys,
-  .keys__caps {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-1);
-  }
-
-  .keys__group {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-half);
-    white-space: nowrap;
-  }
-
-  .keys__plus {
-    padding-inline: var(--space-px);
-    color: var(--text-muted);
-    font-size: var(--font-size-xs);
-  }
-
-  .keys__word {
-    padding-inline: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--font-size-xs);
-    white-space: nowrap;
   }
 
   /*
@@ -1199,31 +1017,8 @@
     }
   }
 
-  /* A control after the trail (the dashboard's star) sits on its line, outside the landmark. */
-  .breadcrumbs-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    min-width: 0;
-  }
-
-  .top-bar__new {
-    gap: var(--space-1);
-    border-color: var(--border);
-  }
-
   .top-bar__caret {
     color: var(--text-muted);
-  }
-
-  .breadcrumbs-row .breadcrumbs {
-    min-width: 0;
-  }
-
-  .breadcrumbs-row .breadcrumbs__list {
-    flex-wrap: nowrap;
-    min-width: 0;
-    overflow: hidden;
   }
 
   /*
@@ -1505,9 +1300,9 @@
     font-size: var(--font-size-md);
   }
 
+  /* Its height is the skeleton's (components.css). */
   .stat-tile__skeleton {
     width: var(--space-12);
-    min-height: var(--size-switcher-mark);
   }
 
   .stat-tile__well {
@@ -1854,13 +1649,6 @@
     margin-block-start: var(--space-3);
   }
 
-  /* Preferences on the account page */
-
-  .preferences__select {
-    width: 100%;
-    max-width: var(--size-form);
-  }
-
   /* An app in the rail: its initials in place of an icon. */
   .shell__app-mark {
     display: inline-grid;
@@ -2094,10 +1882,6 @@
     flex-wrap: wrap;
     gap: var(--space-2);
     align-items: center;
-  }
-
-  .server-admin-field {
-    color: var(--text-muted);
   }
 
   /*

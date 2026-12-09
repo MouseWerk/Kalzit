@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * "Fragen" after the boards docs/design/blueprint/DataChat.dc.html and AI.dc.html (frame 11):
    * the conversation with its composer, the side pane, and the history page. Tokens only; the

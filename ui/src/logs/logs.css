@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * The logs view (board Logs.dc.html): the volume by level, the bar, the lines. Levels are a dot
    * and a word in the status colors; rows stay neutral, with no colored edge. The open line gets

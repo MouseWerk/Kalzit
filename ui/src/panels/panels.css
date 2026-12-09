@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* Series colors: the chart palette tokens, distinguishable for every color vision. */
   .series-1 {
     --series-color: var(--chart-1);
