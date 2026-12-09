@@ -96,7 +96,7 @@ function withTypes(kept: Notice, added: Notice): Notice {
  */
 export function buildGraphModel(sets: readonly GraphSet[], options: ModelOptions): GraphModel {
   // Results reach 100,000 nodes and 500,000 edges, of which the panel keeps a part: nodes and
-  // edges are gathered by position (a node's place in `nodeIds`), each id looked up once, and a
+  // edges are gathered by position (a node's place in `nodeIdList`), each id looked up once, and a
   // node's labels and properties are the result's own until a later result adds to them.
   const nodeAt = new Map<string, number>();
   const nodeIdList: string[] = [];
