@@ -98,6 +98,25 @@ impl crate::datasources::DataSourcePlugin for BigGraph {
         _: &crate::datasources::Connection,
         req: crate::datasources::SourceQuery,
     ) -> Result<crate::shapes::QueryResult, crate::datasources::SourceError> {
+        // `{ "documents": d }`: d documents, read as a reader that learns its answer's shape only
+        // while reading does (ArangoDB, Gremlin): up to `read_limits`, then cut to the row limit.
+        if let Some(d) = req.query["documents"].as_u64() {
+            let (read_rows, _) = crate::datasources::graph::read_limits(&req.limits);
+            let read = (d as usize).min(read_rows);
+            let mut docs = crate::datasources::json_documents::DocumentsBuilder::new(
+                req.limits.max_rows,
+                req.limits.budget.clone(),
+            );
+            for i in 0..read.min(req.limits.max_rows) {
+                if !docs.push(json!({ "nummer": i })) {
+                    break;
+                }
+            }
+            if read > req.limits.max_rows {
+                docs.mark_limit(req.limits.max_rows);
+            }
+            return Ok(crate::shapes::QueryResult::Documents { documents: docs.finish() });
+        }
         let n = req.query["nodes"].as_u64().unwrap_or(0) as usize;
         let m = req.query["edges"].as_u64().unwrap_or(0) as usize;
         let pause = req.query["pauseMs"].as_u64().unwrap_or(0);
@@ -630,17 +649,22 @@ async fn a_public_stream_says_nothing_of_hidden_queries_while_it_reads() {
     let t = T::new().await;
     let source = t.source().await;
     t.setting("server", "sharing.public_enabled", json!(true)).await;
+    // The hidden target runs, since a step reads it, and both read for longer than several ticks
+    // and keep-alives; edge types of a graph without edges show nothing of it.
     let model = json!({
         "schemaVersion": crate::dashboards::model::SCHEMA_VERSION, "title": "Handel",
         "timeRange": { "from": "now-6h", "to": "now" }, "variables": [],
         "panels": [{ "id": "g1", "type": "graph", "title": "Wer kauft was", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
                      "targets": [
-                        { "refId": "A", "datasourceId": source, "query": { "nodes": 10, "edges": 5 } },
+                        { "refId": "A", "datasourceId": source,
+                          "query": { "nodes": 3_000, "edges": 5, "pauseMs": 300, "every": 500 } },
                         { "refId": "Geheimziel", "datasourceId": source, "hide": true,
-                          "query": { "nodes": 6_000, "edges": 0, "label": "Geheimlabel", "pauseMs": 150, "every": 1_000 } }
-                     ] }]
+                          "query": { "nodes": 6_000, "edges": 0, "label": "Geheimlabel", "pauseMs": 200, "every": 1_000 } }
+                     ],
+                     "transformations": [{ "id": "z", "type": "countEdgeTypes", "frame": "Geheimziel" }] }]
     });
     let created = t.post("~/dashboards", json!({ "model": model }), &t.owner).await;
+    assert!(created.status.is_success(), "{}", created.text());
     let dashboard = created.json()["id"].as_str().unwrap().to_string();
     let link = t.post(&format!("~/dashboards/{dashboard}/public-links"), json!({}), &t.owner).await;
     let token = link.json()["token"].as_str().unwrap().to_string();
@@ -649,13 +673,21 @@ async fn a_public_stream_says_nothing_of_hidden_queries_while_it_reads() {
         .send(Method::POST, &format!("/api/public/dashboards/{token}/panels/g1/query/stream"), Some(range), None)
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text());
-    let text = r.text();
-    assert!(!text.contains("Geheimziel") && !text.contains("Geheimlabel"), "{text}");
     let lines = r.lines();
-    assert!(of_type(&lines, "progress").iter().all(|p| p.as_object().unwrap().len() == 1), "only keep-alives");
+    let text = r.text();
+    let reading: Vec<&Value> =
+        lines.iter().filter(|l| ["start", "progress", "summary"].contains(&l["type"].as_str().unwrap_or(""))).collect();
+    for l in &reading {
+        let l = l.to_string();
+        assert!(!l.contains("Geheimziel") && !l.contains("Geheimlabel"), "{l}");
+    }
+    let progress = of_type(&lines, "progress");
+    assert!(!progress.is_empty(), "keep-alives while it reads: {text}");
+    assert!(progress.iter().all(|p| p.as_object().unwrap().len() == 1), "only keep-alives: {text}");
+    assert!(of_type(&lines, "start").iter().all(|s| s["refId"] == "A"), "{text}");
     assert!(of_type(&lines, "summary").iter().all(|s| s["partial"] == false));
-    assert_eq!(of_type(&lines, "end").len(), 1, "only the shown query: {text}");
-    assert_eq!(of_type(&lines, "end")[0]["refId"], "A");
+    assert!(of_type(&lines, "end").iter().all(|e| e["refId"] == "A"), "{text}");
+    assert!(!text.contains("Geheimlabel"), "{text}");
     t.finish().await;
 }
 
@@ -706,6 +738,22 @@ async fn a_sources_own_row_limit_still_lowers_a_stream() {
     let source = t.source_with(json!({ "maxRows": 7_000 })).await;
     let r = t.stream(&source, json!({ "nodes": 9_000, "edges": 0 }), &t.owner).await;
     assert_eq!(of_type(&r.lines(), "end")[0]["nodes"], 7_000, "{}", r.text());
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_stream_lifts_the_row_limit_only_for_graphs() {
+    let t = T::new().await;
+    t.state.datasources.test_settings.lock().unwrap().insert("datasources.max_rows".into(), json!(50));
+    let source = t.source().await;
+    let r = t.stream(&source, json!({ "documents": 200 }), &t.owner).await;
+    let lines = r.lines();
+    let result = of_type(&lines, "result");
+    let docs = &result[0]["outcome"]["result"]["documents"];
+    assert_eq!(docs["documents"].as_array().unwrap().len(), 50, "{}", r.text());
+    assert!(docs.to_string().contains("documents.limit"), "{docs}");
+    let graph = t.stream(&source, json!({ "nodes": 6_000, "edges": 0 }), &t.owner).await;
+    assert_eq!(of_type(&graph.lines(), "end")[0]["nodes"], 6_000, "{}", graph.text());
     t.finish().await;
 }
 

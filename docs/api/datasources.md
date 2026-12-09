@@ -2423,7 +2423,8 @@ stays open until the last line; closing it cancels the read.
 Graph sources read up to the held-result limits instead of `maxNodes` (10,000) here:
 `graph.hold_max_nodes` (100,000) and `graph.hold_max_edges` (500,000) by default, up to 1,000,000
 and 5,000,000 when a server admin raises them; a source's own `maxNodes` and `maxEdges` only
-lower them. `POST /query` keeps its limits.
+lower them. Only graphs read past the row limit: a table or documents from the same sources keep
+`datasources.max_rows` and the usual response size limit. `POST /query` keeps its limits.
 
 Query `replaces=<resultId>` releases a held result of the caller before the new read (running a
 query again).
@@ -2456,7 +2457,8 @@ results live only in the memory of the server that read them, never on disk, and
 (`graph.hold_max_result_bytes`, reading stops like at the node limit) and all of a server at
 most 2 GB (`graph.hold_max_server_bytes`, held results and the reads of streams together; when
 full, the request answers `503 busy` with `graph.hold_busy`, and nothing older is released for
-it). Organizations may only lower these values; a source's own `maxNodes`, `maxEdges` and
+it; public links hold at most a quarter of it together, beyond that their large answers answer
+`graph.hold_busy` too). Organizations may only lower these values; a source's own `maxNodes`, `maxEdges` and
 `maxRows` still lower them. Streams neither use nor fill the query cache.
 
 ## Held graph results: `/orgs/{orgId}/graph/results/{resultId}`

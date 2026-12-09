@@ -33,6 +33,14 @@ pub struct Caps {
     pub server_bytes: usize,
 }
 
+/// What the graph builders of one query of a stream may read: rows past the server's row limit,
+/// from the memory for held results (`DatasourceRegistry::graph_read`).
+#[derive(Clone, Debug)]
+pub struct GraphRead {
+    pub max_rows: usize,
+    pub budget: crate::datasources::frame::ResponseBudget,
+}
+
 /// The tap of one streamed request: its caps and one `RefTap` per query (`refId`).
 pub struct StreamTap {
     pub caps: Caps,
@@ -65,6 +73,8 @@ pub struct RefTap {
     labels: Mutex<BTreeMap<String, usize>>,
     /// What unfinished builders read, one entry per builder (`builder_id`).
     salvage: Mutex<Vec<(u64, GraphSet)>>,
+    /// What its graph builders may read; `None` for a query of a kind without graphs.
+    read: Mutex<Option<GraphRead>>,
 }
 
 /// A new id for a graph builder, so its salvage replaces only its own.
@@ -74,6 +84,11 @@ pub fn builder_id() -> u64 {
 }
 
 impl RefTap {
+    /// What the graph builders of this query may read.
+    pub fn graph_read(&self) -> Option<GraphRead> {
+        self.read.lock_or_recover().clone()
+    }
+
     /// A new node with these labels (counted under its first label, as the groups count it).
     pub fn node_added(&self, labels: &[String]) {
         self.nodes.fetch_add(1, Ordering::Relaxed);
@@ -126,10 +141,15 @@ pub async fn run<F: Future>(tap: Arc<StreamTap>, f: F) -> F::Output {
     STREAM.scope(tap, f).await
 }
 
-/// Runs one query of a streamed request with its own `RefTap`; outside a stream just `f`.
-pub async fn for_ref<F: Future>(ref_id: &str, f: F) -> F::Output {
+/// Runs one query of a streamed request with its own `RefTap` and what its graph builders may
+/// read; outside a stream just `f`.
+pub async fn for_ref<F: Future>(ref_id: &str, read: Option<GraphRead>, f: F) -> F::Output {
     match STREAM.try_with(Arc::clone) {
-        Ok(stream) => CURRENT.scope(stream.ref_tap(ref_id), f).await,
+        Ok(stream) => {
+            let tap = stream.ref_tap(ref_id);
+            *tap.read.lock_or_recover() = read;
+            CURRENT.scope(tap, f).await
+        }
         Err(_) => f.await,
     }
 }
@@ -151,17 +171,17 @@ mod tests {
     #[tokio::test]
     async fn only_a_stream_has_a_tap_and_each_query_counts_apart() {
         assert!(active().is_none() && current().is_none());
-        for_ref("A", async { assert!(current().is_none()) }).await;
+        for_ref("A", None, async { assert!(current().is_none()) }).await;
         let caps = Caps { max_nodes: 10, max_edges: 20, max_bytes: 30, server_bytes: 40 };
         let tap = StreamTap::new(caps);
         run(tap.clone(), async {
             assert_eq!(active(), Some(caps));
-            for_ref("A", async {
+            for_ref("A", None, async {
                 current().unwrap().node_added(&["Kunde".into()]);
                 current().unwrap().edge_added();
             })
             .await;
-            for_ref("B", async { current().unwrap().node_added(&[]) }).await;
+            for_ref("B", None, async { current().unwrap().node_added(&[]) }).await;
         })
         .await;
         let refs = tap.refs();

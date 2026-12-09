@@ -289,23 +289,47 @@ pub fn busy() -> ApiError {
     .because("graph.hold_busy")
 }
 
+/// Public links hold at most this part of `graph.hold_max_server_bytes` together (a quarter).
+const PUBLIC_SHARE: usize = 4;
+
 #[derive(Default)]
 struct Inner {
     entries: HashMap<String, Arc<Held>>,
     used: usize,
     next_seq: u64,
     /// `graph.hold_max_server_bytes` as last seen, and the bytes of it still free: held results
-    /// and the reads of streamed graph queries (`reading_budget`) both draw from it.
+    /// and the reads of streamed graph queries (`reading_budget`) both draw from it. One counter
+    /// for the life of the server, since running reads give their bytes back to the one they drew
+    /// from.
     limit: usize,
     free: Arc<AtomicUsize>,
+    /// What a lowered limit still takes from `free` once reads give their bytes back.
+    owed: usize,
 }
 
 impl Inner {
-    /// Follows a changed server limit: what is free is the new limit less what is held.
+    /// Follows a changed server limit by the difference: a raised one frees more, a lowered one
+    /// takes what is free now and the rest as reads and results give their bytes back.
     fn sync(&mut self, limit: usize) {
-        if self.limit != limit {
-            self.limit = limit;
-            self.free = Arc::new(AtomicUsize::new(limit.saturating_sub(self.used)));
+        if limit > self.limit {
+            let more = limit - self.limit;
+            let paid = more.min(self.owed);
+            self.owed -= paid;
+            self.free.fetch_add(more - paid, Ordering::SeqCst);
+        } else {
+            self.owed += self.limit - limit;
+        }
+        self.limit = limit;
+        let mut left = self.free.load(Ordering::SeqCst);
+        while self.owed > 0 && left > 0 {
+            let pay = left.min(self.owed);
+            match self.free.compare_exchange_weak(left, left - pay, Ordering::SeqCst, Ordering::SeqCst) {
+                Ok(_) => {
+                    self.owed -= pay;
+                    left -= pay;
+                }
+                Err(now) => left = now,
+            }
         }
     }
 }
@@ -403,6 +427,19 @@ impl HeldResults {
         };
         // Refused before anything is released: a busy server keeps the person's older results.
         let freed: usize = replaced.iter().filter_map(|id| inner.entries.get(id)).map(|h| h.bytes).sum();
+        // Visitors of public links hold at most a share of the memory together, so people who
+        // sign in always find the rest.
+        if matches!(held.owner, Owner::Link { .. }) {
+            let public: usize = inner
+                .entries
+                .values()
+                .filter(|h| matches!(h.owner, Owner::Link { .. }) && !replaced.contains(&h.id))
+                .map(|h| h.bytes)
+                .sum();
+            if public.saturating_add(held.bytes) > inner.limit / PUBLIC_SHARE {
+                return Err(busy());
+            }
+        }
         if inner.free.load(Ordering::SeqCst).saturating_add(freed) < held.bytes {
             return Err(busy());
         }
@@ -474,6 +511,10 @@ impl HeldResults {
     }
 }
 
+/// Releases `id` and gives its bytes back. A computation on it that is still running
+/// (`routes::graph_results::blocking`) keeps the graph alive through its `Arc` until it ends, so
+/// for that while the memory may hold up to one result more per running computation (at most 8)
+/// than it counts; accepted, since waiting for them would let one slow computation block a release.
 fn remove_locked(inner: &mut Inner, id: &str) -> bool {
     match inner.entries.remove(id) {
         Some(h) => {

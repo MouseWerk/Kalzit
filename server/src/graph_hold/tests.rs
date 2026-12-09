@@ -392,3 +392,43 @@ fn pulled_out_nodes_count_and_stay_within_the_free_places() {
     let cut = groups::open(&h, &OpenRequest { ids, max_nodes: Some(2), partial: true, ..Default::default() }).unwrap();
     assert_eq!((cut.nodes.len(), cut.nodes_of), (2, 3));
 }
+
+#[test]
+fn public_links_hold_at_most_a_quarter_of_the_memory() {
+    let store = HeldResults::new("instance-1");
+    let size = shop().bytes;
+    let limits = HoldLimits { max_server_bytes: size * 8 + size / 2, ..limits() };
+    let link = |l: &str| Owner::Link { org_id: "o".into(), link_id: l.into(), panel_id: "g1".into() };
+    store.insert(held("l1", link("a"), shop().graph.clone()), &limits, 0, 0).unwrap();
+    store.insert(held("l2", link("b"), shop().graph.clone()), &limits, 1, 0).unwrap();
+    let e = store.insert(held("l3", link("c"), shop().graph.clone()), &limits, 2, 0).err().unwrap();
+    assert_eq!(e.reason.unwrap().code, "graph.hold_busy", "a third would pass a quarter");
+    // A link's panel replacing its own result stays within the share.
+    store.insert(held("l1b", link("a"), shop().graph.clone()), &limits, 3, 0).unwrap();
+    assert_eq!(store.get("l1", 4, |_| true).err(), Some(Gone::Gone));
+    // People who sign in still find the rest.
+    for (i, user) in ["u", "v", "w"].iter().enumerate() {
+        store.insert(held(&format!("p{i}"), person(user), shop().graph.clone()), &limits, 5, 0).unwrap();
+    }
+    assert_eq!(store.usage().1, 5);
+}
+
+#[test]
+fn a_changed_memory_limit_keeps_counting_what_running_reads_took() {
+    let store = HeldResults::new("instance-1");
+    let caps = |server: usize| tap::Caps { max_nodes: 10, max_edges: 10, max_bytes: 5_000, server_bytes: server };
+    let first = store.reading_budget(&caps(1_000));
+    assert!(first.take(500));
+    // Raised: the running read's 500 bytes still count.
+    let raised = store.reading_budget(&caps(2_000));
+    assert!(!raised.take(1_501));
+    assert!(raised.take(1_500));
+    raised.give_back(1_500);
+    // Lowered below what is in use: nothing is free until the read gives its bytes back.
+    let lowered = store.reading_budget(&caps(400));
+    assert!(!lowered.take(1));
+    drop(first);
+    let after = store.reading_budget(&caps(400));
+    assert!(!after.take(401), "never more than the lowered limit");
+    assert!(after.take(400));
+}

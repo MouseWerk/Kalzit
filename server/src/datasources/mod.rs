@@ -1614,19 +1614,8 @@ impl DataSources {
     /// The limits for one source: its own settings within the server-wide maxima.
     async fn limits(&self, state: &AppState, ds: &Datasource, budget: ResponseBudget) -> ApiResult<Limits> {
         let server_timeout = self.setting_u64(state, "datasources.query_timeout_secs").await?.max(1);
+        // Also in a stream: only its graph builders read past the row limit (`graph_read`).
         let server_rows = self.setting_u64(state, "datasources.max_rows").await?.max(1);
-        // A streamed graph query reads up to the hold limits (board Graph087, D20), also where
-        // they lie above the row limit: its records are nodes and edges.
-        // Its memory comes from the memory for held results, not from the pool of other answers.
-        // Only the server's default is lifted; a source's own `maxRows` still lowers it.
-        let mut budget = budget;
-        let server_rows = match crate::graph_hold::tap::active() {
-            Some(caps) if self.kind(&ds.kind).is_some_and(|k| k.plugin.shapes().contains(&Shape::Graph)) => {
-                budget = state.graph_results.reading_budget(&caps);
-                server_rows.max(caps.max_nodes.saturating_add(caps.max_edges) as u64)
-            }
-            _ => server_rows,
-        };
         let own = |key: &str| ds.settings.get(key).and_then(Value::as_u64);
         let timeout = own("queryTimeoutSecs").map_or(server_timeout, |t| t.clamp(1, server_timeout));
         let rows = own("maxRows").map_or(server_rows, |r| r.clamp(1, server_rows));
@@ -1637,6 +1626,28 @@ impl DataSources {
             gsql_tuples: true,
         };
         Ok(Limits { timeout: Duration::from_secs(timeout), max_rows: rows as usize, budget, pattern })
+    }
+
+    /// What the graph builders of one query of a stream may read (board Graph087, D20): up to the
+    /// hold limits, also where they lie above the row limit, since their records are nodes and
+    /// edges; their memory comes from the memory for held results, not from the pool of other
+    /// answers. Only the server's row limit is lifted: the source's own `maxRows` and the query's
+    /// `limit` still lower it. Tables and documents of the same query keep `Limits`.
+    async fn graph_read(
+        &self,
+        state: &AppState,
+        ds: &Datasource,
+        caps: &crate::graph_hold::tap::Caps,
+        limit: Option<u64>,
+    ) -> ApiResult<crate::graph_hold::tap::GraphRead> {
+        let server_rows = self.setting_u64(state, "datasources.max_rows").await?.max(1);
+        let lifted = server_rows.max(caps.max_nodes.saturating_add(caps.max_edges) as u64);
+        let own = ds.settings.get("maxRows").and_then(Value::as_u64).map_or(lifted, |r| r.clamp(1, lifted));
+        let rows = limit.map_or(own, |l| own.min(l.max(1)));
+        Ok(crate::graph_hold::tap::GraphRead {
+            max_rows: usize::try_from(rows).unwrap_or(usize::MAX),
+            budget: state.graph_results.reading_budget(caps),
+        })
     }
 
     async fn response_budget(&self, state: &AppState) -> ApiResult<ResponseBudget> {
@@ -2333,8 +2344,18 @@ async fn execute(
         .await;
         Ok::<_, SourceError>((conn, result))
     };
-    // In a stream, the query reports to its own tap, also when its time runs out.
-    let outcome = tokio::time::timeout(timeout, crate::graph_hold::tap::for_ref(&item.ref_id, run)).await;
+    // In a stream, the query reports to its own tap, also when its time runs out, and its graph
+    // builders read up to the hold limits.
+    let graph_read = match crate::graph_hold::tap::active() {
+        Some(caps) if kind.plugin.shapes().contains(&Shape::Graph) => {
+            match registry.graph_read(state, ds, &caps, item.limit.map(u64::from)).await {
+                Ok(read) => Some(read),
+                Err(e) => return QueryOutcome::Err { error: api_error_body(e) },
+            }
+        }
+        _ => None,
+    };
+    let outcome = tokio::time::timeout(timeout, crate::graph_hold::tap::for_ref(&item.ref_id, graph_read, run)).await;
     let ended = match &outcome {
         Err(_) => crate::metrics::QueryOutcome::Timeout,
         Ok(Ok((_, Ok(_)))) => crate::metrics::QueryOutcome::Ok,

@@ -52,7 +52,10 @@ use crate::shapes::{PanelQueryRequest, QueryOutcome, QueryRequest, QueryResponse
 /// How often a running query reports its counts.
 pub const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 /// A query whose counts do not change still reports this often, so proxies keep the request open.
+#[cfg(not(test))]
 const KEEP_ALIVE: Duration = Duration::from_secs(5);
+#[cfg(test)]
+const KEEP_ALIVE: Duration = Duration::from_millis(400);
 const NODES_PER_LINE: usize = 2_000;
 const EDGES_PER_LINE: usize = 5_000;
 /// Lines waiting for a slow client. Progress lines beyond them are dropped; the others wait at

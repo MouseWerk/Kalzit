@@ -47,6 +47,17 @@ pub fn float_value(f: f64) -> Value {
     }
 }
 
+/// What a reader that learns the shape of its answer only while reading may read: in a stream
+/// the rows and memory of the query's `GraphRead` (board Graph087, D20), otherwise the request's
+/// own. Only a graph keeps more than `limits.max_rows`: a table or documents made from what was
+/// read is cut back to it, in its own budget.
+pub fn read_limits(limits: &super::Limits) -> (usize, ResponseBudget) {
+    match crate::graph_hold::tap::current().and_then(|t| t.graph_read()) {
+        Some(read) => (read.max_rows, read.budget),
+        None => (limits.max_rows, limits.budget.clone()),
+    }
+}
+
 /// The graph limits of one query: nodes, edges, and the request's response budget.
 #[derive(Clone, Debug)]
 pub struct GraphLimits {
@@ -58,11 +69,16 @@ pub struct GraphLimits {
 impl GraphLimits {
     /// The source's `maxNodes` and `maxEdges` (defaults above), never above `max_rows`, the
     /// server-wide and per-source row limit. In a streamed query the hold limits take the place of
-    /// the defaults and of the server's row limit (board Graph087, D20): a source's own
-    /// `maxNodes`, `maxEdges` and `maxRows` and a request's `limit` (all in `max_rows`) still
-    /// lower them.
+    /// the defaults, and the query's `GraphRead` (rows past the server's row limit, memory for held
+    /// results) that of `max_rows` and `budget` (board Graph087, D20): a source's own `maxNodes`,
+    /// `maxEdges` and `maxRows` and a request's `limit` (all in the `GraphRead`) still lower them.
+    /// The source's other builders (tables, documents) keep `max_rows` and `budget`.
     pub fn from_settings(settings: &Value, max_rows: usize, budget: ResponseBudget) -> Self {
         if let Some(caps) = crate::graph_hold::tap::active() {
+            let (max_rows, budget) = match crate::graph_hold::tap::current().and_then(|t| t.graph_read()) {
+                Some(read) => (read.max_rows, read.budget),
+                None => (max_rows, budget),
+            };
             let own = |key: &str, cap: usize| {
                 settings
                     .get(key)
