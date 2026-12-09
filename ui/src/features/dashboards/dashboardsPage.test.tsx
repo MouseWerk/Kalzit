@@ -1,8 +1,9 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { installFakeServer, TEST_USER } from "../../test/fakeServer";
+import { BUILT_IN_ROLE_PERMISSIONS, installFakeServer, TEST_USER } from "../../test/fakeServer";
 import { renderApp } from "../../test/renderApp";
 import { optionLabels, pickOption, waitForOption } from "../../test/select";
+import { fakeProvisioned } from "../provisioning/test/fakeProvisioning";
 import { emptyModel } from "./model";
 import { addDashboard, addFolder, latest } from "./test/fakeDashboards";
 
@@ -12,9 +13,10 @@ import { addDashboard, addFolder, latest } from "./test/fakeDashboards";
  * tiles, and the dashboards opened last above "All dashboards".
  */
 
-function setup(role = "editor") {
+function setup(role = "editor", rolePermissions?: Record<string, string[]>) {
   const server = installFakeServer({
     signedIn: true,
+    ...(rolePermissions === undefined ? {} : { rolePermissions }),
     user: { ...TEST_USER, isServerAdmin: false, orgs: [{ id: "o1", name: "Org", role }] },
   });
   const { dashboards } = server.areas;
@@ -268,5 +270,137 @@ describe("the dashboards page", () => {
     setup();
     renderApp("/dashboards?view=starred");
     expect(await screen.findByRole("heading", { name: "No favorites yet" })).toBeTruthy();
+  });
+
+  it("gives every row a menu, on its … and on a right click, for the row under the pointer", async () => {
+    const server = setup();
+    const { user, location } = renderApp("/dashboards");
+    const link = await screen.findByRole("link", { name: "Orders live" });
+    // A right click on the row (the link covers it) opens the row's menu, not the browser's.
+    expect(fireEvent.contextMenu(link, { clientX: 20, clientY: 20 })).toBe(false);
+    const menu = await screen.findByRole("menu", { name: /^Orders live, Dashboard · / });
+    expect(
+      Array.from(menu.querySelectorAll('[role^="menuitem"]'), (item) => item.textContent),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("Open"),
+        expect.stringContaining("Open in a new tab"),
+        expect.stringContaining("Copy link"),
+        expect.stringContaining("Favorite"),
+        expect.stringContaining("Edit"),
+        expect.stringContaining("Move…"),
+        expect.stringContaining("Save as…"),
+        expect.stringContaining("Move to trash"),
+      ]),
+    );
+    // Open names its key, as Enter on the row does the same.
+    const open = within(menu).getByRole("menuitem", { name: /^Open(?! in)/ });
+    expect(open.getAttribute("aria-keyshortcuts")).toBe("Enter");
+    expect(open.querySelector(".toolbar-menu__key")?.textContent).toContain("Enter");
+    await user.click(within(menu).getByRole("menuitem", { name: /Move to trash/ }));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Orders live" })).toBeNull());
+    expect(await screen.findByText("“Orders live” moved to the trash")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("link", { name: "Orders live" })).toBeTruthy();
+
+    // The "…" holds the same; Move… takes the dashboard to another folder.
+    await user.click(screen.getByRole("button", { name: "Actions for Server load" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Move…/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Move “Server load”" });
+    await pickOption(user, within(dialog).getByRole("combobox", { name: "Folder" }), "Sales");
+    await user.click(within(dialog).getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const moved = server.areas.dashboards.dashboards.find((d) => d.id === "d-load");
+    expect(moved?.folderId).toBe("f-sales");
+
+    // Shift+F10 on a row's link opens its menu at the row; Edit opens the dashboard in edit mode.
+    screen.getByRole("link", { name: "Overview" }).focus();
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    const keyMenu = await screen.findByRole("menu", { name: /^Overview, / });
+    expect(keyMenu.getAttribute("data-via")).toBe("keyboard");
+    await user.click(within(keyMenu).getByRole("menuitem", { name: /^Edit/ }));
+    await waitFor(() => expect(location().pathname).toBe("/dashboards/d-top"));
+    expect(await screen.findByRole("button", { name: "Finish editing" })).toBeTruthy();
+  });
+
+  it("greys Edit and Move with the reason while a save is refused (frame 9, D10)", async () => {
+    const server = setup("editor", {
+      editor: [...(BUILT_IN_ROLE_PERMISSIONS.editor ?? []), "provisioning:read"],
+    });
+    server.areas.provisioning.resources.push(fakeProvisioned({ resourceId: "d-load" }));
+    server.areas.dashboards.publicLinksBlockSave.push("d-orders");
+    const { user } = renderApp("/dashboards");
+    const item = (menu: HTMLElement, name: RegExp) => within(menu).getByRole("menuitem", { name });
+    for (const [title, reason] of [
+      ["Server load", "managed in files"],
+      ["Orders live", "shared publicly"],
+    ] as const) {
+      const link = await screen.findByRole("link", { name: title });
+      fireEvent.contextMenu(link, { clientX: 20, clientY: 20 });
+      const menu = await screen.findByRole("menu", { name: new RegExp(`^${title}, `) });
+      for (const name of [/^Edit/, /^Move…/]) {
+        expect(item(menu, name).getAttribute("aria-disabled")).toBe("true");
+        expect(item(menu, name).textContent).toContain(reason);
+      }
+      // Save as… stays: a copy is not the dashboard.
+      expect(item(menu, /^Save as…/).getAttribute("aria-disabled")).not.toBe("true");
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    }
+    // A dashboard neither managed nor held back keeps them.
+    fireEvent.contextMenu(screen.getByRole("link", { name: "Overview" }));
+    const free = await screen.findByRole("menu", { name: /^Overview, / });
+    expect(item(free, /^Edit/).getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  it("moves only into folders the person may write in", async () => {
+    // No folder right of the role; a grant opens Sales alone.
+    const server = setup("editor", {
+      editor: (BUILT_IN_ROLE_PERMISSIONS.editor ?? []).filter((p) => p !== "folders:write"),
+    });
+    server.areas.dashboards.grants["f-sales"] = { write: true };
+    const { user } = renderApp("/dashboards");
+    await user.click(await screen.findByRole("button", { name: "Actions for Server load" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Move…/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Move “Server load”" });
+    // Where it is now stays listed, so the choice shows it.
+    expect(optionLabels(within(dialog).getByRole("combobox", { name: "Folder" }))).toEqual([
+      "No folder",
+      "Operations",
+      "Sales",
+    ]);
+  });
+
+  it("offers the top level only with the organization-wide right to write", async () => {
+    // Writing comes from grants alone: on the dashboard and on Sales.
+    const server = setup("editor", {
+      editor: (BUILT_IN_ROLE_PERMISSIONS.editor ?? []).filter(
+        (p) => p !== "folders:write" && p !== "dashboards:write",
+      ),
+    });
+    server.areas.dashboards.grants["d-load"] = { write: true };
+    server.areas.dashboards.grants["f-sales"] = { write: true };
+    const { user } = renderApp("/dashboards");
+    await user.click(await screen.findByRole("button", { name: "Actions for Server load" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Move…/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Move “Server load”" });
+    expect(optionLabels(within(dialog).getByRole("combobox", { name: "Folder" }))).toEqual([
+      "Operations",
+      "Sales",
+    ]);
+  });
+
+  it("offers a viewer only what reading allows in a row's menu", async () => {
+    setup("viewer");
+    renderApp("/dashboards");
+    const link = await screen.findByRole("link", { name: "Orders live" });
+    fireEvent.contextMenu(link);
+    const menu = await screen.findByRole("menu", { name: /^Orders live, / });
+    const labels = Array.from(
+      menu.querySelectorAll('[role^="menuitem"]'),
+      (item) => item.textContent ?? "",
+    );
+    expect(labels.some((label) => label.includes("Copy link"))).toBe(true);
+    expect(labels.some((label) => /Edit|Move|trash/.test(label))).toBe(false);
   });
 });

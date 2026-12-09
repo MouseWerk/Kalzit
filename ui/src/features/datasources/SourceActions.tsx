@@ -96,95 +96,112 @@ export function useSetDefault(orgId: string) {
   };
 }
 
-/** The row's menu, as on the board: Explore, test, edit, default, share, duplicate, trash. */
-export function RowMenu({
-  source,
-  access,
-  onTest,
-  onShare,
-  onTrash,
-  onDefault,
-}: {
-  source: DatasourceSummary;
-  access: DatasourceAccess;
+/** What a row's menu does beyond leaving for another page. */
+export interface RowMenuActions {
   onTest: () => void;
   onShare: () => void;
   onTrash: () => void;
   /** Makes the source the default (true) or stops it being the default (false). */
   onDefault: (isDefault: boolean) => void;
-}) {
+}
+
+/**
+ * The entries of a row's menu, as on the board: Explore, test, edit, default, share, duplicate,
+ * trash. Its "…" and its context menu (board ContextMenus086, frame 6) show the same.
+ */
+export function useRowMenuEntries() {
   const { t } = useI18n();
   const navigate = useNavigate();
   const permissions = useOrgPermissions();
-  const entries: ToolbarMenuEntry[] = [];
-  if (access.query) {
-    entries.push(
-      {
-        key: "explore",
-        label: t("datasources.menu.explore"),
-        icon: "explore",
-        onSelect: () => {
-          openWithSource(source.id);
-          void navigate({ to: "/explore" });
-        },
-      },
-      { key: "test", label: t("datasources.menu.test"), icon: "refresh", onSelect: onTest },
-    );
-  }
-  if (access.write) {
-    entries.push({
-      key: "edit",
-      label: t("datasources.menu.edit"),
-      icon: "edit",
-      onSelect: () =>
-        void navigate({ to: "/data-sources/$datasourceId", params: { datasourceId: source.id } }),
-    });
-    entries.push(
-      source.isDefault === true
-        ? {
-            key: "default",
-            label: t("datasources.menu.unsetDefault"),
-            icon: "star",
-            onSelect: () => onDefault(false),
-          }
-        : {
-            key: "default",
-            label: t("datasources.menu.setDefault"),
-            icon: "star",
-            onSelect: () => onDefault(true),
+  return (
+    source: DatasourceSummary,
+    access: DatasourceAccess,
+    { onTest, onShare, onTrash, onDefault }: RowMenuActions,
+  ): ToolbarMenuEntry[] => {
+    const entries: ToolbarMenuEntry[] = [];
+    if (access.query) {
+      entries.push(
+        {
+          key: "explore",
+          label: t("datasources.menu.explore"),
+          icon: "explore",
+          onSelect: () => {
+            openWithSource(source.id);
+            void navigate({ to: "/explore" });
           },
-    );
-  }
-  if (access.permissions) {
-    entries.push({
-      key: "share",
-      label: t("datasources.menu.share"),
-      icon: "share",
-      onSelect: onShare,
-    });
-  }
-  // A copy is a new source: it takes the org-wide right to add one.
-  if (permissions.has("datasources:write") && access.read) {
-    entries.push({
-      key: "duplicate",
-      label: t("datasources.menu.duplicate"),
-      icon: "copy",
-      onSelect: () =>
-        void navigate({ to: "/data-sources/new", search: { kind: source.kind, from: source.id } }),
-    });
-  }
-  if (access.write) {
-    entries.push(
-      { kind: "separator", key: "separator" },
-      {
-        key: "trash",
-        label: t("datasources.menu.trash"),
-        icon: "trash",
-        danger: true,
-        onSelect: onTrash,
-      },
-    );
-  }
+        },
+        { key: "test", label: t("datasources.menu.test"), icon: "refresh", onSelect: onTest },
+      );
+    }
+    if (access.write) {
+      entries.push({
+        key: "edit",
+        label: t("datasources.menu.edit"),
+        icon: "edit",
+        onSelect: () =>
+          void navigate({ to: "/data-sources/$datasourceId", params: { datasourceId: source.id } }),
+      });
+      entries.push(
+        source.isDefault === true
+          ? {
+              key: "default",
+              label: t("datasources.menu.unsetDefault"),
+              icon: "star",
+              onSelect: () => onDefault(false),
+            }
+          : {
+              key: "default",
+              label: t("datasources.menu.setDefault"),
+              icon: "star",
+              onSelect: () => onDefault(true),
+            },
+      );
+    }
+    if (access.permissions) {
+      entries.push({
+        key: "share",
+        label: t("datasources.menu.share"),
+        icon: "share",
+        onSelect: onShare,
+      });
+    }
+    // A copy is a new source: it takes the org-wide right to add one.
+    if (permissions.has("datasources:write") && access.read) {
+      entries.push({
+        key: "duplicate",
+        label: t("datasources.menu.duplicate"),
+        icon: "copy",
+        onSelect: () =>
+          void navigate({
+            to: "/data-sources/new",
+            search: { kind: source.kind, from: source.id },
+          }),
+      });
+    }
+    if (access.write) {
+      entries.push(
+        { kind: "separator", key: "separator" },
+        {
+          key: "trash",
+          label: t("datasources.menu.trash"),
+          icon: "trash",
+          danger: true,
+          onSelect: onTrash,
+        },
+      );
+    }
+    return entries;
+  };
+}
+
+/** The row's "…". */
+export function RowMenu({
+  source,
+  access,
+  ...actions
+}: RowMenuActions & { source: DatasourceSummary; access: DatasourceAccess }) {
+  const { t } = useI18n();
+  const entries = useRowMenuEntries()(source, access, actions);
   if (entries.length === 0) {
     return null;
   }

@@ -33,7 +33,7 @@ export function VariableDependencies({
   const { t } = useI18n();
   const report = dependencies(model);
   if (model.variables.length === 0 && report.unknown.length === 0) {
-    return <p className="field__hint">{t("dashboards.dependencies.empty")}</p>;
+    return <p className="field__hint">{t("dependencies.empty")}</p>;
   }
   const placesOf = (uses: readonly VariableUse[]) => usesText(t, uses);
   return (
@@ -43,7 +43,7 @@ export function VariableDependencies({
         <p key={cycle.join(" ")} className="notice notice--danger" role="alert">
           <Icon name="alert" />
           <span>
-            {t("dashboards.dependencies.cycle", {
+            {t("dependencies.cycle", {
               names: [...cycle, cycle[0]].map((n) => `$${n}`).join(" → "),
             })}
           </span>
@@ -53,7 +53,7 @@ export function VariableDependencies({
         <div key={entry.name} className="notice dependencies__unknown">
           <Icon name="info" />
           <span>
-            {t("dashboards.dependencies.unknown", {
+            {t("dependencies.unknown", {
               places: placesOf(entry.usedBy),
               name: `$${entry.name}`,
             })}
@@ -64,19 +64,19 @@ export function VariableDependencies({
               className="button button--secondary button--small"
               onClick={() => onCreate(entry.name)}
             >
-              {t("dashboards.dependencies.create", { name: entry.name })}
+              {t("dependencies.create", { name: entry.name })}
             </button>
           )}
         </div>
       ))}
       <div className="dependencies__wrap">
         <table className="dependencies__table">
-          <caption className="visually-hidden">{t("dashboards.dependencies.caption")}</caption>
+          <caption className="visually-hidden">{t("dependencies.caption")}</caption>
           <thead>
             <tr>
-              <th scope="col">{t("dashboards.dependencies.variable")}</th>
-              <th scope="col">{t("dashboards.dependencies.dependsOn")}</th>
-              <th scope="col">{t("dashboards.dependencies.usedIn")}</th>
+              <th scope="col">{t("dependencies.variable")}</th>
+              <th scope="col">{t("dependencies.dependsOn")}</th>
+              <th scope="col">{t("dependencies.usedIn")}</th>
             </tr>
           </thead>
           <tbody>
@@ -93,9 +93,7 @@ export function VariableDependencies({
                     placesOf(usedBy)
                   ) : (
                     <span className="dependencies__unused">
-                      <span className="dependencies__muted">
-                        {t("dashboards.dependencies.nowhere")}
-                      </span>
+                      <span className="dependencies__muted">{t("dependencies.nowhere")}</span>
                       {onRemove === undefined ? null : (
                         <button
                           type="button"
@@ -124,19 +122,19 @@ export function usesText(t: Translate, uses: readonly VariableUse[]): string {
   const named = uses.map((use) => {
     switch (use.kind) {
       case "panel":
-        return use.name === "" ? t("dashboards.dependencies.untitledPanel") : use.name;
+        return use.name === "" ? t("dependencies.untitledPanel") : use.name;
       case "variable":
         return `$${use.name}`;
       case "row":
-        return t("dashboards.dependencies.row", { name: use.name });
+        return t("dependencies.row", { name: use.name });
       case "annotation":
-        return t("dashboards.dependencies.annotation", { name: use.name });
+        return t("dependencies.annotation", { name: use.name });
       default:
-        return t("dashboards.dependencies.link", { name: use.name });
+        return t("dependencies.link", { name: use.name });
     }
   });
   if (named.length <= LISTED) return named.join(", ");
-  return t("dashboards.dependencies.andMore", {
+  return t("dependencies.andMore", {
     names: named.slice(0, LISTED).join(", "),
     count: named.length - LISTED,
   });
@@ -193,7 +191,7 @@ function DependencyGraph({ report }: { report: DependencyReport }) {
       viewBox={`0 0 ${width} ${height}`}
       width={width}
       role="img"
-      aria-label={t("dashboards.dependencies.graph")}
+      aria-label={t("dependencies.graph")}
     >
       {report.variables.flatMap(({ variable, dependsOn }) => {
         const to = at.get(variable.name);
@@ -230,7 +228,7 @@ function DependencyGraph({ report }: { report: DependencyReport }) {
             </text>
             <text className="dependencies__sub" x={x + 12} y={y + 31}>
               {unused
-                ? t("dashboards.dependencies.unusedNode")
+                ? t("dependencies.unusedNode")
                 : entry === undefined
                   ? ""
                   : t(`dashboards.variables.type.${entry.variable.type}`)}
@@ -249,7 +247,7 @@ function DependencyGraph({ report }: { report: DependencyReport }) {
             rx={8}
           />
           <text className="dependencies__label" x={panelsX + 12} y={panelsY + 24}>
-            {t("dashboards.dependencies.panels", { count: report.panelsUsing })}
+            {t("dependencies.panels", { count: report.panelsUsing })}
           </text>
         </g>
       ) : null}

@@ -142,6 +142,79 @@ describe("rows", () => {
     expect(server.calls.at(-1)?.method).not.toBe("POST");
   });
 
+  /** The labels of a context menu's items. */
+  const labelsOf = (menu: HTMLElement) =>
+    Array.from(menu.querySelectorAll('[role^="menuitem"]'), (item) =>
+      (item.textContent ?? "").trim(),
+    );
+
+  it("gives a viewer a row menu that only opens and closes (board ContextMenus086, frame 4)", async () => {
+    setup("viewer", withRows());
+    const { user } = renderApp("/dashboards/d-main");
+    const costs = await screen.findByRole("button", { name: "Costs" });
+    expect(fireEvent.contextMenu(costs, { clientX: 10, clientY: 10 })).toBe(false);
+    const menu = await screen.findByRole("menu", { name: "Costs, Row · 1 panel" });
+    expect(labelsOf(menu)).toEqual(["CollapseEnter", "Expand all rows", "Collapse all rows"]);
+    // Every row opens at once.
+    await user.click(within(menu).getByRole("menuitem", { name: /Expand all rows/ }));
+    expect(await screen.findByRole("article", { name: "Orders" })).toBeTruthy();
+    expect(screen.getByRole("article", { name: "Spend" })).toBeTruthy();
+    // From the keyboard on the header: Shift+F10, then a letter and Enter.
+    costs.focus();
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    const again = await screen.findByRole("menu", { name: /^Costs, / });
+    expect(again.getAttribute("data-via")).toBe("keyboard");
+    const expandAll = within(again).getByRole("menuitem", { name: /Expand all rows/ });
+    expect(expandAll.getAttribute("aria-disabled")).toBe("true");
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(costs);
+  });
+
+  // Kiosk and TV mark the whole dashboard as a place of the browser's menu.
+  it("leaves a row header's right click to the browser in kiosk mode (D9)", async () => {
+    setup("viewer", withRows());
+    renderApp("/dashboards/d-main?kiosk=kiosk");
+    const costs = await screen.findByRole("button", { name: "Costs" });
+    expect(fireEvent.contextMenu(costs, { clientX: 10, clientY: 10 })).toBe(true);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("adds the header's buttons to a row's menu in edit mode", async () => {
+    const { stored } = setup("editor", withRows());
+    const { user } = renderApp("/dashboards/d-main");
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
+    const details = await screen.findByRole("button", { name: /^Details/ });
+    fireEvent.contextMenu(details);
+    const menu = await screen.findByRole("menu", { name: /^Details, / });
+    const labels = labelsOf(menu);
+    expect(labels[0]).toMatch(/^Expand/);
+    expect(labels).toEqual(
+      expect.arrayContaining([
+        "Edit…",
+        expect.stringMatching(/^Move up.*already at the top/),
+        expect.stringMatching(/^Move down/),
+        "Delete…",
+      ]),
+    );
+    expect(within(menu).getByRole("group", { name: "Move" })).toBeTruthy();
+    expect(
+      within(menu)
+        .getByRole("menuitem", { name: /Move up/ })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+    await user.click(within(menu).getByRole("menuitem", { name: /Move down/ }));
+    expect(await screen.findByText("Row “Details” is now at position 2 of 2.")).toBeTruthy();
+    // Delete… asks first, as the header's button does.
+    fireEvent.contextMenu(screen.getByRole("button", { name: /^Details/ }));
+    await user.click(
+      within(await screen.findByRole("menu", { name: /^Details, / })).getByRole("menuitem", {
+        name: /Delete…/,
+      }),
+    );
+    expect(screen.getByRole("dialog", { name: "Remove row?" })).toBeTruthy();
+    expect(stored.versions).toHaveLength(1);
+  });
+
   it("removes a row and keeps its panels", async () => {
     const { stored } = setup("editor", withRows());
     const { user } = renderApp("/dashboards/d-main");

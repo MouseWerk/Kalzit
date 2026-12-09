@@ -1,0 +1,19 @@
+{
+  "dependencies.empty": "This dashboard has no variables yet.",
+  "dependencies.graph": "Dependencies of the variables",
+  "dependencies.caption": "Which variable depends on which, and where it is used",
+  "dependencies.variable": "Variable",
+  "dependencies.dependsOn": "depends on",
+  "dependencies.usedIn": "used in",
+  "dependencies.nowhere": "nowhere",
+  "dependencies.unusedNode": "not used",
+  "dependencies.panels": "Panels: {count}",
+  "dependencies.untitledPanel": "Untitled panel",
+  "dependencies.row": "row “{name}”",
+  "dependencies.annotation": "annotation “{name}”",
+  "dependencies.link": "link “{name}”",
+  "dependencies.andMore": "{names} and {count} more",
+  "dependencies.cycle": "Cycle: {names}. None of these variables can load first. Take one of them out of the other’s query.",
+  "dependencies.unknown": "Unknown: {places} names {name}, but there is no such variable.",
+  "dependencies.create": "Create variable {name}"
+}

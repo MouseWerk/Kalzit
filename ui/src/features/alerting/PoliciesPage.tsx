@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type DragEvent, type KeyboardEvent, useRef, useState } from "react";
 import { Button, buttonClass } from "../../components/Button";
+import { ContextMenu, useRowContextMenu } from "../../components/ContextMenu";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { PageActions } from "../../components/Page";
@@ -224,6 +225,23 @@ export function PoliciesPage() {
   }
 
   const tabStop = focused ?? root?.policy.id ?? null;
+  // A policy's "…" on a right click, a long press or the menu key in its row (D5).
+  const rowMenu = useRowContextMenu((id) => {
+    const node = rows.find((each) => each.policy.id === id);
+    return node === undefined || !canContacts
+      ? null
+      : {
+          title: node.policy.name,
+          entries: policyEntries(
+            t,
+            (to) => void navigate(to),
+            node,
+            limits.maxDepth,
+            (kind) => doMove(node, kind),
+            () => setDeleting(node),
+          ),
+        };
+  });
 
   return (
     <AlertingLayout
@@ -309,10 +327,12 @@ export function PoliciesPage() {
               </span>
               <span />
             </div>
+            <ContextMenu {...rowMenu.props} />
             <div
               role="tree"
               aria-label={t("alerting.policies.treeLabel")}
               data-shortcuts="policies"
+              {...rowMenu.trigger}
             >
               {rows.map((node, index) => (
                 <PolicyRow
@@ -324,6 +344,7 @@ export function PoliciesPage() {
                   open={!collapsed.has(node.policy.id)}
                   tabbable={tabStop === node.policy.id}
                   dragging={dragging === node.policy.id}
+                  menuRow={rowMenu.row(node.policy.id)}
                   rowRef={(element) => {
                     if (element === null) rowRefs.current.delete(node.policy.id);
                     else rowRefs.current.set(node.policy.id, element);
@@ -397,73 +418,40 @@ export function deleteText(t: Translate, node: PolicyNode): string {
     .join(" ");
 }
 
-function PolicyRow({
-  node,
-  points,
-  canEdit,
-  maxDepth,
-  open,
-  tabbable,
-  dragging,
-  rowRef,
-  onFocus,
-  onKeyDown,
-  onToggle,
-  onMove,
-  onDelete,
-  onDragStart,
-  onDragEnd,
-  onDrop,
-}: {
-  node: PolicyNode;
-  points: readonly ContactPoint[];
-  canEdit: boolean;
-  maxDepth: number;
-  open: boolean;
-  tabbable: boolean;
-  dragging: boolean;
-  rowRef: (element: HTMLDivElement | null) => void;
-  onFocus: () => void;
-  onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
-  onToggle: () => void;
-  onMove: (move: Move) => void;
-  onDelete: () => void;
-  onDragStart: () => void;
-  onDragEnd: () => void;
-  onDrop: (event: DragEvent<HTMLDivElement>) => void;
-}) {
-  const { t } = useI18n();
-  const navigate = useNavigate();
+/** Where a policy's menu entry leads. */
+type PolicyTarget =
+  | { to: "/alerting/policies/$policyId"; params: { policyId: string } }
+  | { to: "/alerting/policies/new"; search: { parent: string; from?: string } };
+
+/**
+ * What a policy's "…" holds, and its context menu on a right click, a long press or the menu key
+ * (board ContextMenus086, D5).
+ */
+function policyEntries(
+  t: Translate,
+  go: (target: PolicyTarget) => void,
+  node: PolicyNode,
+  maxDepth: number,
+  onMove: (move: Move) => void,
+  onDelete: () => void,
+): ToolbarMenuEntry[] {
   const { policy } = node;
   const isRoot = node.parent === null;
-  const siblings = node.parent?.children.length ?? 1;
-  const position = (node.parent?.children.indexOf(node) ?? 0) + 1;
-  const where = isRoot
-    ? t("alerting.policies.rootWhere")
-    : t("alerting.policies.where", {
-        parent: node.parent?.policy.name ?? "",
-        position,
-        count: siblings,
-      });
-  const steps = policy.escalations.length;
-  const open_ = () =>
-    void navigate({ to: "/alerting/policies/$policyId", params: { policyId: policy.id } });
   const can = (move: Move) => moveTarget(node, move, maxDepth) !== null;
-  const entries: ToolbarMenuEntry[] = [
+  return [
     {
       key: "edit",
       label: t("alerting.policies.menu.edit"),
       icon: "edit",
       shortcut: "policies.open",
-      onSelect: open_,
+      onSelect: () => go({ to: "/alerting/policies/$policyId", params: { policyId: policy.id } }),
     },
     {
       key: "child",
       label: t("alerting.policies.menu.child"),
       icon: "plus",
       disabled: !canAddChild(node, maxDepth),
-      onSelect: () =>
-        void navigate({ to: "/alerting/policies/new", search: { parent: policy.id } }),
+      onSelect: () => go({ to: "/alerting/policies/new", search: { parent: policy.id } }),
     },
     ...(isRoot
       ? []
@@ -473,7 +461,7 @@ function PolicyRow({
             label: t("alerting.policies.menu.duplicate"),
             icon: "copy",
             onSelect: () =>
-              void navigate({
+              go({
                 to: "/alerting/policies/new",
                 search: { parent: node.parent?.policy.id ?? "", from: policy.id },
               }),
@@ -521,6 +509,61 @@ function PolicyRow({
           },
         ] satisfies ToolbarMenuEntry[])),
   ];
+}
+
+function PolicyRow({
+  node,
+  points,
+  canEdit,
+  maxDepth,
+  open,
+  tabbable,
+  dragging,
+  menuRow,
+  rowRef,
+  onFocus,
+  onKeyDown,
+  onToggle,
+  onMove,
+  onDelete,
+  onDragStart,
+  onDragEnd,
+  onDrop,
+}: {
+  node: PolicyNode;
+  points: readonly ContactPoint[];
+  canEdit: boolean;
+  maxDepth: number;
+  open: boolean;
+  tabbable: boolean;
+  dragging: boolean;
+  /** The row's place for its context menu (`useRowContextMenu`). */
+  menuRow: ReturnType<ReturnType<typeof useRowContextMenu>["row"]>;
+  rowRef: (element: HTMLDivElement | null) => void;
+  onFocus: () => void;
+  onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+  onToggle: () => void;
+  onMove: (move: Move) => void;
+  onDelete: () => void;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+  onDrop: (event: DragEvent<HTMLDivElement>) => void;
+}) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const { policy } = node;
+  const isRoot = node.parent === null;
+  const siblings = node.parent?.children.length ?? 1;
+  const position = (node.parent?.children.indexOf(node) ?? 0) + 1;
+  const where = isRoot
+    ? t("alerting.policies.rootWhere")
+    : t("alerting.policies.where", {
+        parent: node.parent?.policy.name ?? "",
+        position,
+        count: siblings,
+      });
+  const steps = policy.escalations.length;
+  const entries = policyEntries(t, (to) => void navigate(to), node, maxDepth, onMove, onDelete);
   return (
     <div
       ref={rowRef}
@@ -532,6 +575,7 @@ function PolicyRow({
       aria-label={`${policy.name}, ${where}`}
       tabIndex={tabbable ? 0 : -1}
       className="alert-prow"
+      {...menuRow}
       data-dragging={dragging || undefined}
       onFocus={(event) => event.target === event.currentTarget && onFocus()}
       onKeyDown={onKeyDown}

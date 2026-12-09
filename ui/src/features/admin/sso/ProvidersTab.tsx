@@ -2,8 +2,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, type KeyboardEvent, useState } from "react";
 import { Button } from "../../../components/Button";
 import { Card } from "../../../components/Card";
+import { ContextMenu, useRowContextMenu } from "../../../components/ContextMenu";
 import { Icon } from "../../../components/Icon";
-import { ToolbarMenu } from "../../../components/ToolbarMenu";
+import { ToolbarMenu, type ToolbarMenuEntry } from "../../../components/ToolbarMenu";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { matchesShortcut, shortcutProps, shortcutText } from "../../../shortcuts/registry";
 import { useConfirmedCalls } from "../../security/ConfirmFactorDialog";
@@ -246,8 +247,51 @@ export function ProvidersTab({
     });
   }
 
+  /** A provider's "…", and the same on a right click in its row (board ContextMenus086). */
+  function entriesOf(provider: ProviderSummary): ToolbarMenuEntry[] {
+    const directory = provider.kind === "ldap";
+    return [
+      {
+        key: "enabled",
+        label: t(provider.enabled ? "sso.providers.pause" : "sso.providers.resume"),
+        onSelect: () =>
+          enable.mutate({
+            provider,
+            enabled: !provider.enabled,
+            undo: false,
+          }),
+      },
+      directory
+        ? {
+            key: "sync",
+            label: t("sso.sync.open"),
+            onSelect: () => setEditing({ mode: "sync", provider }),
+          }
+        : {
+            key: "test",
+            label: t("sso.form.test"),
+            onSelect: () => setEditing({ mode: "edit", provider, startTest: true }),
+          },
+      { kind: "separator", key: "separator" },
+      {
+        key: "remove",
+        label: t("sso.providers.remove"),
+        danger: true,
+        onSelect: () => {
+          remove.reset();
+          setRemoving(provider);
+        },
+      },
+    ];
+  }
+  const rowMenu = useRowContextMenu((id) => {
+    const provider = providers.find((each) => each.id === id);
+    return provider === undefined ? null : { title: provider.name, entries: entriesOf(provider) };
+  });
+
   return (
     <>
+      <ContextMenu {...rowMenu.props} />
       {providers.length === 0 ? (
         <Card padded className="sso-empty">
           <h3 className="settings-row__title">{t("sso.providers.emptyTitle")}</h3>
@@ -256,7 +300,7 @@ export function ProvidersTab({
       ) : (
         <Card>
           <div className="sso-table-wrap">
-            <table className="sso-table" data-shortcuts="providers">
+            <table className="sso-table" data-shortcuts="providers" {...rowMenu.trigger}>
               <thead>
                 <tr>
                   <th scope="col">
@@ -286,6 +330,7 @@ export function ProvidersTab({
                   return (
                     <tr
                       key={provider.id}
+                      {...rowMenu.row(provider.id)}
                       className={dragged === provider.id ? "sso-table__row--dragged" : undefined}
                       draggable={!directory}
                       onDragStart={(event) => {
@@ -365,42 +410,7 @@ export function ProvidersTab({
                         <ToolbarMenu
                           label={t("sso.providers.menu", { name: provider.name })}
                           icon="more"
-                          entries={[
-                            {
-                              key: "enabled",
-                              label: t(
-                                provider.enabled ? "sso.providers.pause" : "sso.providers.resume",
-                              ),
-                              onSelect: () =>
-                                enable.mutate({
-                                  provider,
-                                  enabled: !provider.enabled,
-                                  undo: false,
-                                }),
-                            },
-                            directory
-                              ? {
-                                  key: "sync",
-                                  label: t("sso.sync.open"),
-                                  onSelect: () => setEditing({ mode: "sync", provider }),
-                                }
-                              : {
-                                  key: "test",
-                                  label: t("sso.form.test"),
-                                  onSelect: () =>
-                                    setEditing({ mode: "edit", provider, startTest: true }),
-                                },
-                            { kind: "separator", key: "separator" },
-                            {
-                              key: "remove",
-                              label: t("sso.providers.remove"),
-                              danger: true,
-                              onSelect: () => {
-                                remove.reset();
-                                setRemoving(provider);
-                              },
-                            },
-                          ]}
+                          entries={entriesOf(provider)}
                         />
                       </td>
                     </tr>

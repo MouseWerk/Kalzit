@@ -594,3 +594,102 @@ export function menuInGroups(
   }
   return out;
 }
+
+/**
+ * A trigger's handlers together with an element's own ones (a list's arrow keys): where both have
+ * one, the element's runs first, then the trigger's.
+ */
+export function withTrigger<P extends object>(own: P, trigger: ContextTriggerProps) {
+  const out: Record<string, unknown> = { ...(own as Record<string, unknown>) };
+  for (const [name, handler] of Object.entries(trigger)) {
+    const first = out[name];
+    out[name] =
+      typeof first === "function"
+        ? (event: unknown) => {
+            first(event);
+            handler(event);
+          }
+        : handler;
+  }
+  return out as P & ContextTriggerProps;
+}
+
+/** A list row's context menu: what its "…" holds, under its name and kind. */
+export interface RowMenu {
+  title: string;
+  detail?: string | undefined;
+  entries: readonly MenuEntry[];
+}
+
+/** The row's "…" button, else the row's first link: where the focus goes back to. */
+function rowFocusTarget(row: Element): HTMLElement | null {
+  const button = row.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+  if (button !== null) {
+    return button;
+  }
+  return row.querySelector<HTMLElement>("a[href], button") ?? null;
+}
+
+/**
+ * Context menus for the rows of a list (board ContextMenus086, frame 6): the entries of a row's
+ * "…" on a right click, a long press, Shift+F10 or the menu key in that row. Spread `trigger` on
+ * the list (the table, the `ul`), `row(key)` on each row and render
+ * `<ContextMenu {...menu.props} />` once. The menu is for the row under the pointer or with the
+ * focus, never for the selection (D7); outside a row (the header) or for a row without entries
+ * the browser's menu stays. The row keeps the quiet tint of hover while its menu is open.
+ */
+export function useRowContextMenu(
+  menuFor: (key: string) => RowMenu | null,
+  options: ContextTriggerOptions = {},
+) {
+  const [open, setOpen] = useState<{ key: string; opening: MenuOpening } | null>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
+  const trigger = useContextTrigger((next) => {
+    const row = next.target.closest("[data-menu-row]");
+    if (!(row instanceof HTMLElement) || !next.owner.contains(row)) {
+      return false;
+    }
+    const key = row.dataset.menuRow ?? "";
+    const menu = menuFor(key);
+    if (menu === null || menu.entries.length === 0) {
+      return false;
+    }
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    returnTo.current = next.via === "keyboard" ? before : (rowFocusTarget(row) ?? before);
+    // Placed at the row for the keyboard, not at the cell or link with the focus.
+    setOpen({
+      key,
+      opening: {
+        ...next,
+        owner: row,
+        at: next.via === "keyboard" ? next.target.getBoundingClientRect() : next.at,
+      },
+    });
+    return true;
+  }, options);
+  const menu = open === null ? null : menuFor(open.key);
+  const props: ContextMenuProps = {
+    // A row that went away (deleted, filtered out) takes its menu with it.
+    opening: menu === null ? null : (open?.opening ?? null),
+    title: menu?.title ?? "",
+    detail: menu?.detail,
+    entries: menu?.entries ?? [],
+    onClose: (refocus) => {
+      setOpen(null);
+      const back = returnTo.current;
+      returnTo.current = null;
+      if (refocus && back?.isConnected === true) {
+        back.focus();
+      }
+    },
+  };
+  return {
+    trigger,
+    props,
+    /** The attributes of the row with this key. */
+    row: (key: string) => ({
+      "data-menu-row": key,
+      "data-menu-open": open?.key === key && menu !== null ? "" : undefined,
+    }),
+  };
+}

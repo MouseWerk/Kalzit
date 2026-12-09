@@ -9,6 +9,8 @@ import {
   menuInGroups,
   useContextMenu,
   useContextTrigger,
+  useRowContextMenu,
+  withTrigger,
 } from "./ContextMenu";
 import type { MenuEntry } from "./Menu";
 
@@ -419,5 +421,100 @@ describe("menu sections", () => {
       { kind: "separator", key: "remove:separator" },
       two,
     ]);
+  });
+});
+
+/** A list of three rows with a header, the middle one without a menu, and a list key of its own. */
+function RowList({ onListKey = vi.fn() }: { onListKey?: () => void }) {
+  const chosen = (name: string) => () => opened(name);
+  const menu = useRowContextMenu((key) =>
+    key === "b"
+      ? null
+      : {
+          title: `Row ${key}`,
+          entries: [
+            { key: "open", label: "Open", onSelect: chosen(key) },
+            { key: "trash", label: "Trash", danger: true, onSelect: vi.fn() },
+          ],
+        },
+  );
+  return (
+    <>
+      <table aria-label="Rows" {...withTrigger({ onKeyDown: onListKey }, menu.trigger)}>
+        <thead>
+          <tr>
+            <th>Name</th>
+          </tr>
+        </thead>
+        <tbody>
+          {["a", "b", "c"].map((key) => (
+            <tr key={key} aria-label={`Row ${key}`} {...menu.row(key)}>
+              <td>
+                <a href={`/rows/${key}`}>Name {key}</a>
+              </td>
+              <td>
+                <button type="button" aria-haspopup="menu">
+                  More {key}
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ContextMenu {...menu.props} />
+    </>
+  );
+}
+
+const opened = vi.fn();
+const rowMenu = (key: string) => screen.queryByRole("menu", { name: `Row ${key}` });
+
+describe("a list's row menus", () => {
+  it("open for the row under the pointer, tint it and leave the header to the browser", async () => {
+    const user = userEvent.setup();
+    render(<RowList />);
+    const event = fireEvent.contextMenu(screen.getByText("Name c"), { clientX: 10, clientY: 10 });
+    expect(event).toBe(false);
+    expect(rowMenu("c")).not.toBeNull();
+    expect(screen.getByRole("row", { name: "Row c" }).hasAttribute("data-menu-open")).toBe(true);
+    expect(screen.getByRole("row", { name: "Row a" }).hasAttribute("data-menu-open")).toBe(false);
+    await user.keyboard("{Enter}");
+    expect(opened).toHaveBeenCalledWith("c");
+    // After a right click the focus goes to the row's "…".
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "More c" }));
+    expect(screen.getByRole("row", { name: "Row c" }).hasAttribute("data-menu-open")).toBe(false);
+
+    // The header and a row without entries keep the browser's menu.
+    expect(fireEvent.contextMenu(screen.getByText("Name"))).toBe(true);
+    expect(fireEvent.contextMenu(screen.getByText("Name b"))).toBe(true);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("open from Shift+F10 and the menu key on a row's link, with the list's own keys kept", async () => {
+    const user = userEvent.setup();
+    const onListKey = vi.fn();
+    render(<RowList onListKey={onListKey} />);
+    const link = screen.getByRole("link", { name: "Name a" });
+    link.focus();
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    expect(rowMenu("a")?.getAttribute("data-via")).toBe("keyboard");
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(link);
+    fireEvent.keyDown(link, { key: "ContextMenu" });
+    expect(rowMenu("a")).not.toBeNull();
+    await user.keyboard("{Escape}");
+    // The list's arrow keys still run.
+    fireEvent.keyDown(link, { key: "ArrowDown" });
+    expect(onListKey).toHaveBeenCalled();
+  });
+
+  it("open from a long press on a row", () => {
+    vi.useFakeTimers();
+    render(<RowList />);
+    const cell = screen.getByText("Name a");
+    fireEvent.pointerDown(cell, { pointerType: "touch", pointerId: 1, clientX: 5, clientY: 5 });
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    expect(rowMenu("a")?.getAttribute("data-via")).toBe("touch");
+    fireEvent.pointerUp(cell, { pointerType: "touch", pointerId: 1 });
   });
 });

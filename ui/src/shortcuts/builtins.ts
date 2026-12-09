@@ -164,6 +164,14 @@ export const BUILTIN_SHORTCUTS = [
     keys: [combo("Enter"), combo("Space")],
     label: "shortcuts.lists.choose",
   },
+  // Enter on a list's row opens what it names: the hint at Open in the row's menu.
+  {
+    id: "lists.open",
+    area: "lists",
+    keys: [combo("Enter")],
+    partOf: "lists.choose",
+    context: "listRow",
+  },
 
   // Command palette
   {
@@ -253,6 +261,29 @@ export const BUILTIN_SHORTCUTS = [
     keys: [keySet([], ...ARROWS_UD)],
     label: "shortcuts.row.move",
     context: "rowHandle",
+  },
+  // The keys of the move in a row's context menu (board ContextMenus086, frame 4).
+  {
+    id: "row.moveUp",
+    area: "dashboardEdit",
+    keys: [combo("ArrowUp")],
+    partOf: "row.move",
+    context: "rowHandle",
+  },
+  {
+    id: "row.moveDown",
+    area: "dashboardEdit",
+    keys: [combo("ArrowDown")],
+    partOf: "row.move",
+    context: "rowHandle",
+  },
+  // Enter on a row's header opens or closes it, as on every list entry.
+  {
+    id: "row.toggle",
+    area: "dashboard",
+    keys: [combo("Enter")],
+    partOf: "lists.choose",
+    context: "rowHeader",
   },
 
   // Panel editor

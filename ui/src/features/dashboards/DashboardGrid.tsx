@@ -23,7 +23,9 @@ import { PanelCard, type PanelViewActions } from "./PanelCard";
 import { panelRange } from "./panelTime";
 import type { PanelQueryInput } from "./usePanelResults";
 import "./dashboardTools.css";
+import { ContextMenu, useContextMenu } from "../../components/ContextMenu";
 import { Icon } from "../../components/Icon";
+import type { MenuEntry } from "../../components/Menu";
 
 /** Fallback cell height in px when the grid cannot be measured (no layout in tests). */
 const FALLBACK_ROW_HEIGHT = 32;
@@ -149,6 +151,18 @@ export function DashboardGrid({
   const changed = changedPanels(drawn, storedPanels, libraryPanels, analyses);
   const sections = layoutSections(drawn, rows, query.variables, edit === undefined);
   const [focusRow, setFocusRow] = useState<string | null>(null);
+  const toggleRow = (row: RowModel) =>
+    edit === undefined ? onToggleRow(row) : edit.onRowToggle(row.id);
+  // Opens (or closes) every row that is not so yet: the rows' context menus (board frame 4).
+  const allRows = {
+    anyCollapsed: rows.some((row) => collapsed(row)),
+    anyOpen: rows.some((row) => !collapsed(row)),
+    set: (open: boolean) => {
+      for (const row of rows) {
+        if (collapsed(row) === open) toggleRow(row);
+      }
+    },
+  };
 
   function moveRow(index: number, to: number, byKeyboard: boolean) {
     if (edit === undefined || to < 0 || to >= rows.length || to === index) {
@@ -190,10 +204,8 @@ export function DashboardGrid({
                 collapsed={isCollapsed}
                 focus={focusRow === section.row.id && section.first}
                 onFocused={() => setFocusRow(null)}
-                onToggle={() =>
-                  section.row !== null &&
-                  (edit === undefined ? onToggleRow(section.row) : edit.onRowToggle(section.row.id))
-                }
+                onToggle={() => section.row !== null && toggleRow(section.row)}
+                allRows={allRows}
                 edit={edit !== undefined && section.first ? edit : undefined}
                 onMove={(to, byKeyboard) => moveRow(rowIndex, to, byKeyboard)}
               />
@@ -418,6 +430,7 @@ function RowHeader({
   focus,
   onFocused,
   onToggle,
+  allRows,
   edit,
   onMove,
 }: {
@@ -429,11 +442,14 @@ function RowHeader({
   focus: boolean;
   onFocused: () => void;
   onToggle: () => void;
+  /** Whether any row is closed or open, and opening or closing all of them. */
+  allRows: { anyCollapsed: boolean; anyOpen: boolean; set: (open: boolean) => void };
   edit: GridEditActions | undefined;
   onMove: (to: number, byKeyboard: boolean) => void;
 }) {
   const { t } = useI18n();
   const handleRef = useRef<HTMLButtonElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const hintId = useId();
   const title = rowLabel(t, row, section.repeat?.value);
   // A keyboard move puts the row elsewhere in the document; its handle takes focus back.
@@ -475,9 +491,105 @@ function RowHeader({
     target.addEventListener("pointercancel", onUp);
   }
 
+  // The header's context menu (board ContextMenus086, frame 4, D6): its buttons plus opening and
+  // closing. Moving takes the words of the other menus that move things (notification policies,
+  // saved analyses), which the language catalog holds once. A repeated copy of a row (one per variable value) only opens and closes; only the
+  // first one changes, and only in edit mode.
+  const entries: MenuEntry[] = [
+    {
+      key: "toggle",
+      label: collapsed ? t("dashboardTools.rows.expand") : t("dashboardTools.rows.collapse"),
+      icon: collapsed ? "chevron" : "chevronDown",
+      shortcut: "row.toggle",
+      onSelect: onToggle,
+    },
+  ];
+  const repeatCopy = section.repeat !== undefined && !section.first;
+  const all: MenuEntry[] = repeatCopy
+    ? []
+    : [
+        {
+          key: "expand-all",
+          label: t("dashboardTools.rows.expandAll"),
+          disabled: !allRows.anyCollapsed,
+          onSelect: () => allRows.set(true),
+        },
+        {
+          key: "collapse-all",
+          label: t("dashboardTools.rows.collapseAll"),
+          disabled: !allRows.anyOpen,
+          onSelect: () => allRows.set(false),
+        },
+      ];
+  if (edit === undefined) {
+    entries.push(
+      ...(all.length === 0 ? [] : [{ kind: "separator" as const, key: "all-sep" }]),
+      ...all,
+    );
+  } else {
+    entries.push(
+      {
+        key: "edit",
+        label: t("dashboardTools.rows.editMenu"),
+        icon: "edit",
+        onSelect: () => edit.onRowEdit(row.id),
+      },
+      {
+        kind: "group",
+        key: "move",
+        label: t("analyses.move.submit"),
+        entries: [
+          {
+            key: "up",
+            label: t("alerting.policies.menu.up"),
+            icon: "arrowUp",
+            shortcut: index > 0 ? "row.moveUp" : undefined,
+            disabled: index <= 0,
+            note: index <= 0 ? t("dashboardTools.rows.atTop") : undefined,
+            onSelect: () => onMove(index - 1, true),
+          },
+          {
+            key: "down",
+            label: t("alerting.policies.menu.down"),
+            icon: "arrowDown",
+            shortcut: index < count - 1 ? "row.moveDown" : undefined,
+            disabled: index >= count - 1,
+            note: index >= count - 1 ? t("dashboardTools.rows.atBottom") : undefined,
+            onSelect: () => onMove(index + 1, true),
+          },
+        ],
+      },
+      { kind: "separator", key: "all-sep" },
+      ...all,
+      { kind: "separator", key: "remove-sep" },
+      {
+        key: "remove",
+        label: t("dashboards.delete"),
+        icon: "close",
+        danger: true,
+        onSelect: () => edit.onRowRemove(row.id),
+      },
+    );
+  }
+  const menu = useContextMenu({
+    title,
+    detail:
+      section.panels.length === 1
+        ? t("contextMenu.kind.rowOne")
+        : t("contextMenu.kind.row", { count: section.panels.length }),
+    entries,
+    returnFocus: () => toggleRef.current,
+  });
+
   return (
-    <div className="dash-row" data-row-index={section.first ? index : undefined}>
+    <div
+      className={menu.open ? "dash-row dash-row--menu" : "dash-row"}
+      data-row-index={section.first ? index : undefined}
+      {...menu.trigger}
+    >
+      <ContextMenu {...menu.props} />
       <button
+        ref={toggleRef}
         type="button"
         className="dash-row__toggle"
         aria-expanded={!collapsed}

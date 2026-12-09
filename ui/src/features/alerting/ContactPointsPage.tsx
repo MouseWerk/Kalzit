@@ -5,6 +5,7 @@ import { isApiError } from "../../api/client";
 import type { CertificateOffer } from "../../api/generated/shapes";
 import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
+import { ContextMenu, useRowContextMenu } from "../../components/ContextMenu";
 import { Icon } from "../../components/Icon";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { Notice } from "../../components/Notice";
@@ -124,6 +125,45 @@ export function ContactPointsPage() {
   });
 
   const list = points.data ?? [];
+  /** A contact point's "…", and the same on a right click in its row (board ContextMenus086). */
+  const entriesOf = (point: (typeof list)[number]): ToolbarMenuEntry[] => [
+    {
+      key: "edit",
+      label: t("alerting.contact.menu.edit"),
+      icon: "edit",
+      onSelect: () => setEditing({ point }),
+    },
+    {
+      key: "test",
+      label: t("alerting.contact.test"),
+      icon: "upload",
+      onSelect: () => (point.kind === "jira" ? setConfirmTest(point) : test.mutate(point)),
+    },
+    ...(point.kind === "webhook"
+      ? [
+          {
+            key: "rotate",
+            label: t("alerting.contact.rotate"),
+            icon: "refresh" as const,
+            onSelect: () => rotate.mutate(point),
+          },
+        ]
+      : []),
+    { kind: "separator", key: "sep" },
+    {
+      key: "delete",
+      label: t("alerting.contact.menu.delete"),
+      icon: "trash",
+      danger: true,
+      onSelect: () => setDeleting(point),
+    },
+  ];
+  const rowMenu = useRowContextMenu((id) => {
+    const point = list.find((each) => each.id === id);
+    return point === undefined || !canContacts
+      ? null
+      : { title: point.name, entries: entriesOf(point) };
+  });
   const failed = list.filter((point) => point.lastDelivery !== null && !point.lastDelivery.ok);
 
   return (
@@ -171,7 +211,12 @@ export function ContactPointsPage() {
       ) : null}
       {list.length === 0 ? null : (
         <div className="alert-card alert-table-wrap">
-          <table className="alert-table alert-table--stack" {...STACK_ROLES.table}>
+          <ContextMenu {...rowMenu.props} />
+          <table
+            className="alert-table alert-table--stack"
+            {...STACK_ROLES.table}
+            {...rowMenu.trigger}
+          >
             <thead {...STACK_ROLES.rowgroup}>
               <tr {...STACK_ROLES.row}>
                 <th scope="col" {...STACK_ROLES.columnheader}>
@@ -197,41 +242,9 @@ export function ContactPointsPage() {
             </thead>
             <tbody {...STACK_ROLES.rowgroup}>
               {list.map((point) => {
-                const entries: ToolbarMenuEntry[] = [
-                  {
-                    key: "edit",
-                    label: t("alerting.contact.menu.edit"),
-                    icon: "edit",
-                    onSelect: () => setEditing({ point }),
-                  },
-                  {
-                    key: "test",
-                    label: t("alerting.contact.test"),
-                    icon: "upload",
-                    onSelect: () =>
-                      point.kind === "jira" ? setConfirmTest(point) : test.mutate(point),
-                  },
-                  ...(point.kind === "webhook"
-                    ? [
-                        {
-                          key: "rotate",
-                          label: t("alerting.contact.rotate"),
-                          icon: "refresh" as const,
-                          onSelect: () => rotate.mutate(point),
-                        },
-                      ]
-                    : []),
-                  { kind: "separator", key: "sep" },
-                  {
-                    key: "delete",
-                    label: t("alerting.contact.menu.delete"),
-                    icon: "trash",
-                    danger: true,
-                    onSelect: () => setDeleting(point),
-                  },
-                ];
+                const entries = entriesOf(point);
                 return (
-                  <tr key={point.id} {...STACK_ROLES.row}>
+                  <tr key={point.id} {...STACK_ROLES.row} {...rowMenu.row(point.id)}>
                     <td className="alert-table__lead alert-contact__name" {...STACK_ROLES.cell}>
                       <span className="alert-rule-name">{point.name}</span>
                       <span className="alert-sub">{contactSummary(t, point)}</span>

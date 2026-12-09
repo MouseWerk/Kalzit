@@ -18,6 +18,7 @@ import {
 } from "react";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { Checkbox } from "../../components/Checkbox";
+import { ContextMenu, useRowContextMenu } from "../../components/ContextMenu";
 import { CutText } from "../../components/CutText";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
@@ -54,7 +55,14 @@ import {
 import { DataSourceDrawer, type DrawerTab } from "./DataSourceDrawer";
 import { KindLabel, KindMark } from "./kindMarks";
 import { ChangedCell, StatusCell, TeamCell, UsageCell } from "./listCells";
-import { BulkBar, RowMenu, useSetDefault, useTrash } from "./SourceActions";
+import {
+  BulkBar,
+  RowMenu,
+  type RowMenuActions,
+  useRowMenuEntries,
+  useSetDefault,
+  useTrash,
+} from "./SourceActions";
 import {
   filterSources,
   forgetHealth,
@@ -488,6 +496,26 @@ function SourceOverview({
   const chosen = rows.filter((source) => checked.has(source.id));
   const trash = useTrash(orgId);
   const setDefault = useSetDefault(orgId);
+  const rowEntries = useRowMenuEntries();
+  const actionsOf = (source: DatasourceSummary): RowMenuActions => ({
+    onTest: () => void testOne(source),
+    onShare: () => select(source.id, "access"),
+    onDefault: (isDefault) => void setDefault(source, isDefault),
+    onTrash: () => {
+      void trash([source]).then((done) => {
+        if (done && source.id === selected) {
+          setSelected(null);
+        }
+      });
+    },
+  });
+  // A row's "…" on a right click, a long press or the menu key (board ContextMenus086, frame 6).
+  const rowMenu = useRowContextMenu((id) => {
+    const source = rows.find((each) => each.id === id);
+    return source === undefined
+      ? null
+      : { title: source.name, entries: rowEntries(source, accessOf(source), actionsOf(source)) };
+  });
 
   async function testAll(ids: readonly string[] = testable) {
     const signal = leaving.current?.signal;
@@ -707,7 +735,12 @@ function SourceOverview({
             </EmptyState>
           ) : (
             <div className="ds-table-frame">
-              <table className="data-table data-table--stack ds-table" {...STACK_ROLES.table}>
+              <ContextMenu {...rowMenu.props} />
+              <table
+                className="data-table data-table--stack ds-table"
+                {...STACK_ROLES.table}
+                {...rowMenu.trigger}
+              >
                 {/* Fixed widths per column (datasources.css): long names and paths are cut. */}
                 <colgroup>
                   <col className="ds-table__col-check" />
@@ -768,6 +801,7 @@ function SourceOverview({
                       <tr
                         key={source.id}
                         {...STACK_ROLES.row}
+                        {...rowMenu.row(source.id)}
                         aria-selected={isSelected}
                         onClick={(event) => onRowClick(event, source.id)}
                       >
@@ -894,20 +928,7 @@ function SourceOverview({
                             }}
                             onClick={() => (isSelected ? close() : select(source.id))}
                           />
-                          <RowMenu
-                            source={source}
-                            access={access}
-                            onTest={() => void testOne(source)}
-                            onShare={() => select(source.id, "access")}
-                            onDefault={(isDefault) => void setDefault(source, isDefault)}
-                            onTrash={() => {
-                              void trash([source]).then((done) => {
-                                if (done && source.id === selected) {
-                                  setSelected(null);
-                                }
-                              });
-                            }}
-                          />
+                          <RowMenu source={source} access={access} {...actionsOf(source)} />
                         </td>
                       </tr>
                     );

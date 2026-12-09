@@ -8,6 +8,7 @@ import { trimWhitespace } from "../../../auth/validation";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
 import { Card } from "../../../components/Card";
+import { ContextMenu, useRowContextMenu } from "../../../components/ContextMenu";
 import { CutText } from "../../../components/CutText";
 import { Icon } from "../../../components/Icon";
 import { LazyPiece, pieceSource } from "../../../components/LazyPiece";
@@ -15,7 +16,7 @@ import { Notice as KitNotice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
 import { STACK_ROLES } from "../../../components/stackTable";
 import { TextField } from "../../../components/TextField";
-import { ToolbarMenu } from "../../../components/ToolbarMenu";
+import { ToolbarMenu, type ToolbarMenuEntry } from "../../../components/ToolbarMenu";
 import { loadArea, type Translate, useI18n } from "../../../i18n/i18n";
 import { relativeTime } from "../../../shell/startData";
 import { initialsOf } from "../../../shell/UserMenu";
@@ -218,6 +219,66 @@ export function MembersPage() {
     },
   });
 
+  // Nobody changes or removes someone whose role holds more than they do, nor a role an "IdP
+  // decides" group mapping sets. The server says per row what its guards allow (RG-18); an older
+  // answer without it falls back to the role alone.
+  function rightsOf(member: Member) {
+    const canChange =
+      member.canChange ??
+      (canWrite && member.idpManaged !== true && holdsRole(access, member.role, roles.data));
+    const canRemove = member.canRemove ?? canChange;
+    const canReset =
+      canChange &&
+      member.userId !== me.id &&
+      ((member.secondFactor?.methods.length ?? 0) > 0 || member.secondFactor?.lockedUntil != null);
+    return { canChange, canRemove, canReset };
+  }
+
+  /** A member's "…", and the same on a right click in its row (board ContextMenus086, frame 6). */
+  function memberEntries(member: Member): ToolbarMenuEntry[] {
+    const { canChange, canRemove, canReset } = rightsOf(member);
+    return [
+      ...(canChange
+        ? [
+            {
+              key: "password-link",
+              label: t("admin.members.passwordLink"),
+              disabled: passwordLink.isPending,
+              onSelect: () => passwordLink.mutate(member),
+            },
+          ]
+        : []),
+      ...(canReset
+        ? [
+            {
+              key: "reset",
+              label: t("security.admin.reset"),
+              icon: "shieldCheck" as const,
+              onSelect: () => setResetting(member),
+            },
+          ]
+        : []),
+      ...(canRemove
+        ? [
+            ...(canChange ? [{ kind: "separator" as const, key: "sep" }] : []),
+            {
+              key: "remove",
+              label: t("admin.common.removeAsk"),
+              danger: true,
+              onSelect: () => {
+                remove.reset();
+                setRemoving(member);
+              },
+            },
+          ]
+        : []),
+    ];
+  }
+  const rowMenu = useRowContextMenu((id) => {
+    const member = members.find((each) => each.userId === id);
+    return member === undefined ? null : { title: member.name, entries: memberEntries(member) };
+  });
+
   return (
     <Section
       title="admin.members.title"
@@ -272,10 +333,12 @@ export function MembersPage() {
         >
           {/* Only the table scrolls sideways; the title line stays in place. */}
           <div className="admin-members-scroll">
+            <ContextMenu {...rowMenu.props} />
             <table
               className="admin-table admin-members"
               aria-label={t("admin.members.cardTitle")}
               {...STACK_ROLES.table}
+              {...rowMenu.trigger}
             >
               <thead {...STACK_ROLES.rowgroup}>
                 <tr {...STACK_ROLES.row}>
@@ -304,25 +367,15 @@ export function MembersPage() {
               </thead>
               <tbody {...STACK_ROLES.rowgroup} {...keys.listProps}>
                 {members.map((member, index) => {
-                  // Nobody changes or removes someone whose role holds more than they do, nor a
-                  // role an "IdP decides" group mapping sets. The server says per row what its guards
-                  // allow (RG-18); an older answer without it falls back to the role alone.
                   const managed = member.idpManaged === true;
-                  const canChange =
-                    member.canChange ??
-                    (canWrite && !managed && holdsRole(access, member.role, roles.data));
-                  const canRemove = member.canRemove ?? canChange;
-                  const canReset =
-                    canChange &&
-                    member.userId !== me.id &&
-                    ((member.secondFactor?.methods.length ?? 0) > 0 ||
-                      member.secondFactor?.lockedUntil != null);
+                  const { canChange, canRemove } = rightsOf(member);
                   return (
                     <tr
                       key={member.userId}
                       className="admin-table__row"
                       {...STACK_ROLES.row}
                       {...keys.rowProps(index)}
+                      {...rowMenu.row(member.userId)}
                     >
                       <td {...STACK_ROLES.cell}>
                         <div className="admin-person">
@@ -429,44 +482,7 @@ export function MembersPage() {
                           <ToolbarMenu
                             label={t("admin.members.moreFor", { name: member.name })}
                             icon="more"
-                            entries={[
-                              ...(canChange
-                                ? [
-                                    {
-                                      key: "password-link",
-                                      label: t("admin.members.passwordLink"),
-                                      disabled: passwordLink.isPending,
-                                      onSelect: () => passwordLink.mutate(member),
-                                    },
-                                  ]
-                                : []),
-                              ...(canReset
-                                ? [
-                                    {
-                                      key: "reset",
-                                      label: t("security.admin.reset"),
-                                      icon: "shieldCheck" as const,
-                                      onSelect: () => setResetting(member),
-                                    },
-                                  ]
-                                : []),
-                              ...(canRemove
-                                ? [
-                                    ...(canChange
-                                      ? [{ kind: "separator" as const, key: "sep" }]
-                                      : []),
-                                    {
-                                      key: "remove",
-                                      label: t("admin.common.removeAsk"),
-                                      danger: true,
-                                      onSelect: () => {
-                                        remove.reset();
-                                        setRemoving(member);
-                                      },
-                                    },
-                                  ]
-                                : []),
-                            ]}
+                            entries={memberEntries(member)}
                           />
                         ) : null}
                       </td>
