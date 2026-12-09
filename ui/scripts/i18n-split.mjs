@@ -213,13 +213,15 @@ export function readCatalogs(i18n = I18N) {
  */
 export function analyze({ files = readSources(), catalogs = readCatalogs() } = {}) {
   const english = catalogs.en;
-  const areas = new Set(english.area.keys());
-  const allKeys = new Set();
+  const areas = new Set([...english.area.keys(), ...english.start.keys()]);
+  // The area of each key: the file it is in (areas.test.ts holds the files to their prefixes).
+  const areaOf = new Map();
   for (const part of [english.start, english.area]) {
-    for (const texts of part.values()) {
-      for (const key of Object.keys(texts)) allKeys.add(key);
+    for (const [name, texts] of part) {
+      for (const key of Object.keys(texts)) areaOf.set(key, name);
     }
   }
+  const allKeys = new Set(areaOf.keys());
   const graph = moduleGraph(files);
   const match = keyMatcher(allKeys);
   const usage = new Map();
@@ -241,7 +243,7 @@ export function analyze({ files = readSources(), catalogs = readCatalogs() } = {
     for (const name of staticClosure(graph, [target])) {
       if (start.has(name)) continue;
       for (const key of usage.get(name) ?? []) {
-        if (!startKeys.has(key)) needed.add(areaOfKey(key, areas));
+        if (!startKeys.has(key)) needed.add(areaOf.get(key) ?? areaOfKey(key, areas));
       }
     }
     if (needed.size > 0) gates[target] = [...needed].sort();
@@ -251,14 +253,16 @@ export function analyze({ files = readSources(), catalogs = readCatalogs() } = {
 
 /**
  * The files as they should be: per language, area and part (`start` or `area`) the texts in their
- * present order, a key that moves going to the end of its new part. Both languages split alike.
+ * present order; a key moving into the start goes after the start's keys, one moving out before
+ * the area's. Every area keeps its file, a start part only when it has keys. Both languages
+ * split alike.
  */
 export function plan(catalogs, startKeys) {
   const out = {};
   for (const language of LANGUAGES) {
     const { start, area } = catalogs[language];
     const files = { start: new Map(), area: new Map() };
-    for (const name of area.keys()) {
+    for (const name of [...new Set([...area.keys(), ...start.keys()])].sort()) {
       const combined = { ...start.get(name), ...area.get(name) };
       const inStart = {};
       const rest = {};
@@ -331,14 +335,90 @@ function startModule(language, names) {
     "// only the one it shows (i18n.ts); every other text loads with its area (deferred.ts).",
     ...GENERATED,
     ...sorted.map((name) => `import ${name} from "./${language}/start/${name}.json";`),
+    'import { flatten } from "./flatten";',
     "",
     `${list(
       `export const ${language} = { `,
-      sorted.map((name) => `...${name}`),
+      sorted.map((name) => `...flatten(${name})`),
       " };",
     )}`,
     "",
   ].join("\n");
+}
+
+/**
+ * A catalog as a tree of its key segments, for the bundle: `{ admin: { users: { title: ... } } }`
+ * leaves out the repeated prefixes. src/i18n/flatten.ts gives the flat object back in the same
+ * order: a key that is also a prefix keeps its text under "", and a segment met again after
+ * others, or one that is a number (objects list those first), gets a name ending in "|".
+ */
+export function nestCatalog(texts) {
+  const root = {};
+  const state = new Map();
+  const stateOf = (node) => {
+    let one = state.get(node);
+    if (one === undefined) {
+      one = { last: undefined, open: new Map(), uses: new Map() };
+      state.set(node, one);
+    }
+    return one;
+  };
+  // The child of `node` for `segment`: the open one when it was the last written, else a new one.
+  const childName = (node, segment) => {
+    const one = stateOf(node);
+    const open = one.open.get(segment);
+    if (open !== undefined && one.last === open) return { name: open, fresh: false };
+    const uses = one.uses.get(segment) ?? 0;
+    one.uses.set(segment, uses + 1);
+    const name = uses > 0 ? `${segment}|${uses}` : /^\d+$/.test(segment) ? `${segment}|` : segment;
+    one.open.set(segment, name);
+    one.last = name;
+    return { name, fresh: true };
+  };
+  for (const [key, text] of Object.entries(texts)) {
+    if (key.includes("|") || key.split(".").includes("")) {
+      throw new Error(`the key ${key} cannot be stored as a tree`);
+    }
+    const parts = key.split(".");
+    let node = root;
+    for (const segment of parts.slice(0, -1)) {
+      const { name } = childName(node, segment);
+      let child = node[name];
+      if (typeof child === "string") {
+        child = { "": child };
+        node[name] = child;
+      } else if (child === undefined) {
+        child = {};
+        node[name] = child;
+      }
+      node = child;
+    }
+    const { name, fresh } = childName(node, parts[parts.length - 1]);
+    if (!fresh && typeof node[name] === "object") {
+      node[name][""] = text;
+    } else {
+      node[name] = text;
+    }
+  }
+  return root;
+}
+
+// A catalog file: src/i18n/<lang>/<area>.json or src/i18n/<lang>/start/<area>.json.
+const CATALOG_FILE = /[\\/]src[\\/]i18n[\\/](de|en)[\\/](start[\\/])?\w+\.json$/;
+
+/**
+ * The Vite plugin that stores every catalog file as a tree (`nestCatalog`); i18n.ts, de.ts and
+ * en.ts read them through `flatten`.
+ */
+export function i18nCatalogs() {
+  return {
+    name: "kalzit-i18n-catalogs",
+    enforce: "pre",
+    transform(code, id) {
+      if (!CATALOG_FILE.test(id.split("?")[0] ?? id)) return null;
+      return { code: JSON.stringify(nestCatalog(JSON.parse(code))), map: null };
+    },
+  };
 }
 
 /** areas.ts: every area's name and the type of its texts (the English files). */

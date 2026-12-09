@@ -20,23 +20,24 @@ import settings from "./en/start/settings.json";
 import shell from "./en/start/shell.json";
 import shortcuts from "./en/start/shortcuts.json";
 import usage from "./en/start/usage.json";
+import { flatten } from "./flatten";
 
 export const en = {
-  ...access,
-  ...admin,
-  ...ai,
-  ...alerting,
-  ...analyses,
-  ...analysis,
-  ...core,
-  ...dashboards,
-  ...datasources,
-  ...explore,
-  ...graph,
-  ...handbook,
-  ...security,
-  ...settings,
-  ...shell,
-  ...shortcuts,
-  ...usage,
+  ...flatten(access),
+  ...flatten(admin),
+  ...flatten(ai),
+  ...flatten(alerting),
+  ...flatten(analyses),
+  ...flatten(analysis),
+  ...flatten(core),
+  ...flatten(dashboards),
+  ...flatten(datasources),
+  ...flatten(explore),
+  ...flatten(graph),
+  ...flatten(handbook),
+  ...flatten(security),
+  ...flatten(settings),
+  ...flatten(shell),
+  ...flatten(shortcuts),
+  ...flatten(usage),
 };

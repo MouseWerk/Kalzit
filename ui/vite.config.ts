@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import babel from "@rolldown/plugin-babel";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
-import { i18nGates } from "./scripts/i18n-split.mjs";
+import { i18nCatalogs, i18nGates } from "./scripts/i18n-split.mjs";
 import { releaseNotes } from "./src/features/settings/releaseNotes/plugin.ts";
 import { handbook } from "./src/handbook/build/plugin.ts";
 
@@ -55,6 +55,8 @@ export default defineConfig({
     // area's catalog waits for it (src/i18n/gates.json, scripts/i18n-split.mjs). Unit tests load
     // every area up front (vitest.setup.ts).
     ...(process.env.VITEST === undefined ? [i18nGates()] : []),
+    // Each catalog file as a tree of its key segments, about a tenth smaller (src/i18n/flatten.ts).
+    i18nCatalogs(),
   ],
   define: { __KALZIT_VERSION__: JSON.stringify(version) },
   // The help pages before sign-in and the handbook are files of docs/ (src/help, src/handbook).

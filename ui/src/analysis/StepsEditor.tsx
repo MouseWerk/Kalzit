@@ -564,14 +564,18 @@ export function StepsEditor({
     const help = `analysis.help.${type}` as MessageKey;
     const words = `analysis.keywords.${type}` as MessageKey;
     const needsTwo = (type === "join" || type === "stack") && refIds.length < 2;
+    // An algorithm step's words are graphSteps' (graphEntryOf); analysis has none for it.
+    const algo = isAlgoType(type);
     return {
       key: type,
       type,
       label:
         type === "toFrame"
           ? t("analysis.kind.graphToFrame")
-          : t(`analysis.kind.${type}` as MessageKey),
-      about: t(`analysis.about.${type}` as MessageKey),
+          : algo
+            ? type
+            : t(`analysis.kind.${type}` as MessageKey),
+      about: algo ? "" : t(`analysis.about.${type}` as MessageKey),
       ...(hasMessage(help) ? { help: t(help) } : {}),
       keywords: [
         ...(hasMessage(words)

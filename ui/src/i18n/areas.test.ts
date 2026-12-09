@@ -59,9 +59,7 @@ describe("area catalogs", () => {
     (name) => {
       for (const language of LANGUAGES) {
         for (const key of Object.keys(files[language].get(name) ?? {})) {
-          expect(key.startsWith(`${areaOf(name)}.`), `${language}/${name}.json: ${key}`).toBe(
-            true,
-          );
+          expect(key.startsWith(`${areaOf(name)}.`), `${language}/${name}.json: ${key}`).toBe(true);
         }
       }
     },

@@ -54,6 +54,8 @@ export function differences(
   present: ReadonlyMap<string, string>,
 ): string[];
 export function i18nGates(options?: { src?: string }): Plugin;
+export function i18nCatalogs(): Plugin;
+export function nestCatalog(texts: Readonly<Record<string, string>>): object;
 export function gateImports(
   code: string,
   name: string,

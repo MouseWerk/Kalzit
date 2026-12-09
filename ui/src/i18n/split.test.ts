@@ -6,15 +6,17 @@ import {
   expectedFiles,
   gateImports,
   keyMatcher,
+  nestCatalog,
   presentFiles,
   readCatalogs,
   readSources,
 } from "../../scripts/i18n-split.mjs";
-import { AREAS } from "./areas";
-import { AREA_LOADERS } from "./deferred";
-import { de as deStart } from "./de";
-import { en as enStart } from "./en";
 import { expectConsoleOutput } from "../test/console";
+import { AREAS } from "./areas";
+import { de as deStart } from "./de";
+import { AREA_LOADERS } from "./deferred";
+import { en as enStart } from "./en";
+import { flatten } from "./flatten";
 import { translate } from "./i18n";
 
 /**
@@ -101,6 +103,36 @@ describe("the split of the catalogs", () => {
       Object.keys(catalogs.en?.area.get(area) ?? {}).sort(),
     );
     expect(Object.keys(german).sort()).toEqual(Object.keys(english).sort());
+  });
+});
+
+describe("a catalog stored as a tree", () => {
+  it("gives back every file exactly, in its order", () => {
+    for (const language of ["de", "en"] as const) {
+      for (const part of [catalogs[language]?.start, catalogs[language]?.area]) {
+        for (const [name, texts] of part ?? []) {
+          const back = flatten(nestCatalog(texts));
+          expect(Object.entries(back), `${language}/${name}`).toEqual(Object.entries(texts));
+        }
+      }
+    }
+  });
+
+  it("keeps the order where a prefix comes back, a key is a prefix or a segment is a number", () => {
+    const texts = {
+      "a.b.c": "1",
+      "a.x": "2",
+      "a.b.d": "3",
+      "a.b": "4",
+      "a.b.e": "5",
+      "n.10.t": "6",
+      "n.2.t": "7",
+    };
+    expect(Object.entries(flatten(nestCatalog(texts)))).toEqual(Object.entries(texts));
+  });
+
+  it("passes a flat object as it is", () => {
+    expect(flatten({ "a.b": "1", "c.d": "2" })).toEqual({ "a.b": "1", "c.d": "2" });
   });
 });
 

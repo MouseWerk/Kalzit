@@ -5,6 +5,7 @@
 import { de as deStart } from "./de";
 import type { DeferredMessages } from "./deferred";
 import { en as enStart } from "./en";
+import { flatten } from "./flatten";
 
 type Messages = Record<string, string>;
 type AllMessages = typeof enStart & DeferredMessages;
@@ -12,5 +13,5 @@ type AllMessages = typeof enStart & DeferredMessages;
 const GERMAN = import.meta.glob<Messages>("./de/*.json", { eager: true, import: "default" });
 const ENGLISH = import.meta.glob<Messages>("./en/*.json", { eager: true, import: "default" });
 
-export const de = Object.assign({}, deStart, ...Object.values(GERMAN)) as AllMessages;
-export const en = Object.assign({}, enStart, ...Object.values(ENGLISH)) as AllMessages;
+export const de = Object.assign({}, deStart, ...Object.values(GERMAN).map(flatten)) as AllMessages;
+export const en = Object.assign({}, enStart, ...Object.values(ENGLISH).map(flatten)) as AllMessages;

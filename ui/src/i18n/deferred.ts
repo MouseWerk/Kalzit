@@ -6,6 +6,7 @@
 // script), so a lazy page runs only once its texts are in the catalogs. Their keys are part of
 // `MessageKey` like all others; i18n.ts merges an area into the loaded catalogs (`loadArea`).
 import { AREAS, type AreaMessages } from "./areas";
+import { flatten } from "./flatten";
 
 export type DeferredMessages = AreaMessages;
 
@@ -28,7 +29,8 @@ function loader(
   if (load === undefined) {
     throw new Error(`no catalog ${path}`);
   }
-  return load;
+  // The bundle holds the file as a tree of its key segments (flatten.ts).
+  return () => load().then(flatten);
 }
 
 /** One chunk per area and language, fetched when the area is first shown in that language. */
