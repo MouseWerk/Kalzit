@@ -33,23 +33,27 @@ async function seedDashboard(world: World): Promise<string> {
 
 const card = (page: Page, id: string): Locator => page.locator(`[data-panel-id="${id}"]`);
 
-/** Where a card stands, rounded to whole pixels; read until it holds still (a glide ends). */
+/**
+ * Where a card stands, rounded to whole pixels: after its glide (a CSS transition) has finished
+ * and two more frames have been drawn. Assertions on it are polled, since the render that starts
+ * a glide may still be on its way when it is read.
+ */
 async function boxOf(locator: Locator) {
-  const read = async () => {
-    const box = await locator.boundingBox();
-    return { x: Math.round(box?.x ?? 0), y: Math.round(box?.y ?? 0) };
-  };
-  let last = await read();
-  await expect
-    .poll(async () => {
-      const now = await read();
-      const still = now.x === last.x && now.y === last.y;
-      last = now;
-      return still;
-    })
-    .toBe(true);
-  return last;
+  return locator.evaluate(async (element) => {
+    // A glide cut short by the next one rejects its `finished`; that one is over too.
+    await Promise.all(
+      element.getAnimations().map((animation) => animation.finished.catch(() => undefined)),
+    );
+    await new Promise<void>((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => done())),
+    );
+    const box = element.getBoundingClientRect();
+    return { x: Math.round(box.x), y: Math.round(box.y) };
+  });
 }
+
+/** The places of several cards at once. */
+const boxesOf = (page: Page, ids: string[]) => Promise.all(ids.map((id) => boxOf(card(page, id))));
 
 /** The middle of an element, for the mouse. */
 async function middleOf(locator: Locator) {
@@ -102,15 +106,20 @@ test.describe("panels make room while one is moved or resized", { tag: "@smoke" 
     await expect
       .poll(async () => (await boxOf(card(page, "stock"))).y)
       .toBeGreaterThan(stockBefore.y);
-    expect((await boxOf(card(page, "returns"))).y).toBeLessThan(returnsBefore.y);
+    await expect
+      .poll(async () => (await boxOf(card(page, "returns"))).y)
+      .toBeLessThan(returnsBefore.y);
 
     // Escape: every panel is back where it was, and the release drops nothing.
     await page.keyboard.press("Escape");
-    expect(await boxOf(card(page, "stock"))).toEqual(stockBefore);
-    expect(await boxOf(card(page, "returns"))).toEqual(returnsBefore);
+    await expect
+      .poll(() => boxesOf(page, ["stock", "returns"]))
+      .toEqual([stockBefore, returnsBefore]);
     await page.mouse.up();
-    expect(await boxOf(card(page, "stock"))).toEqual(stockBefore);
     await expect(page.getByRole("button", { name: "Save dashboard" })).toBeDisabled();
+    await expect
+      .poll(() => boxesOf(page, ["stock", "returns"]))
+      .toEqual([stockBefore, returnsBefore]);
 
     // The same drag dropped: the layout the preview showed stays. The cancelled drag selected
     // Orders, whose header now shows more actions, so its handle is read again.
@@ -122,13 +131,15 @@ test.describe("panels make room while one is moved or resized", { tag: "@smoke" 
     await expect
       .poll(async () => (await boxOf(card(page, "stock"))).y)
       .toBeGreaterThan(stockBefore.y);
-    const previewed = await Promise.all(["stock", "returns"].map((id) => boxOf(card(page, id))));
+    await expect
+      .poll(async () => (await boxOf(card(page, "returns"))).y)
+      .toBeLessThan(returnsBefore.y);
+    const previewed = await boxesOf(page, ["stock", "returns"]);
     await page.mouse.up();
-    expect(await Promise.all(["stock", "returns"].map((id) => boxOf(card(page, id))))).toEqual(
-      previewed,
-    );
-    expect((await boxOf(card(page, "orders"))).x).toBe(stockBefore.x);
+    // Once the dashboard has the drop, everything stands where the preview showed it.
     await expect(page.getByRole("button", { name: "Save dashboard" })).toBeEnabled();
+    await expect.poll(() => boxesOf(page, ["stock", "returns"])).toEqual(previewed);
+    await expect.poll(async () => (await boxOf(card(page, "orders"))).x).toBe(stockBefore.x);
   });
 
   test("a panel growing downwards pushes the panel below before the release", async ({
@@ -151,7 +162,8 @@ test.describe("panels make room while one is moved or resized", { tag: "@smoke" 
     const pushed = await boxOf(card(page, "returns"));
     await page.mouse.up();
     // The drop keeps it there, and Orders is four rows taller.
-    expect(await boxOf(card(page, "returns"))).toEqual(pushed);
+    await expect(page.getByRole("button", { name: "Save dashboard" })).toBeEnabled();
+    await expect.poll(() => boxOf(card(page, "returns"))).toEqual(pushed);
     await expect
       .poll(async () => Math.round((await card(page, "orders").boundingBox())?.height ?? 0))
       .toBeGreaterThan(Math.round(cell.height * 11));

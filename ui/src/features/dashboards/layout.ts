@@ -194,21 +194,29 @@ export function placeInSection(
 
 /**
  * Moves or resizes a panel as the person arranges it (a drag, the arrange keys, the inspector):
- * its section makes room and compacts (`gridEngine`); panels of other sections stay.
+ * its section makes room and compacts (`gridEngine`); panels of other sections stay. When the
+ * panel would land where it is (the same value entered again, Right in the last column), nothing
+ * changes and the same list comes back, so the section is not compacted for it.
  */
 export function arrangeInSection(
   panels: readonly PanelModel[],
   id: string,
   grid: GridPos,
   rows: readonly RowModel[],
-) {
+): readonly PanelModel[] {
   const moving = panels.find((p) => p.id === id);
   if (moving === undefined) {
-    return [...panels];
+    return panels;
   }
   const rowId =
     moving.rowId !== undefined && rows.some((r) => r.id === moving.rowId) ? moving.rowId : null;
-  const placed = new Map(arrange(panelsOf(panels, rowId, rows), id, grid).map((p) => [p.id, p]));
+  const arranged = arrange(panelsOf(panels, rowId, rows), id, grid);
+  const own = arranged.find((p) => p.id === id)?.grid;
+  const g = moving.grid;
+  if (own === undefined || (own.x === g.x && own.y === g.y && own.w === g.w && own.h === g.h)) {
+    return panels;
+  }
+  const placed = new Map(arranged.map((p) => [p.id, p]));
   return panels.map((p) => placed.get(p.id) ?? p);
 }
 

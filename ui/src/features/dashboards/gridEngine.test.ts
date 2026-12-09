@@ -3,15 +3,17 @@ import {
   arrange,
   clampSize,
   compact,
+  type DragPreview,
   keyboardTarget,
   landing,
   layoutKey,
   moveWithin,
   type Placed,
+  previewFor,
   resizeWithin,
 } from "./gridEngine";
 import { arrangeInSection, layoutSections } from "./layout";
-import { GRID_COLUMNS, type GridPos, MIN_PANEL_WIDTH, type PanelModel } from "./model";
+import { clampGrid, GRID_COLUMNS, type GridPos, MIN_PANEL_WIDTH, type PanelModel } from "./model";
 
 const box = (id: string, x: number, y: number, w: number, h: number): Placed => ({
   id,
@@ -290,6 +292,88 @@ describe("a drag's preview, Escape and repeats", () => {
   });
 });
 
+describe("the preview of a drag", () => {
+  const stored = [box("a", 0, 0, 12, 4), box("b", 12, 0, 12, 4), box("c", 0, 4, 12, 4)];
+
+  it("goes on from the layout the drag started on", () => {
+    const first = previewFor(null, stored, "a", { x: 12, y: 0, w: 12, h: 4 });
+    expect(first.preview?.base).toBe(stored);
+    expect(first.landing).toEqual({ x: 12, y: 0, w: 12, h: 4 });
+    // Another layout stored meanwhile does not change the running drag's start.
+    const second = previewFor(first.preview, [], "a", { x: 12, y: 4, w: 12, h: 4 });
+    expect(second.preview?.base).toBe(stored);
+    expect(second.preview?.baseKey).toBe(first.preview?.baseKey);
+  });
+
+  it("starts a new drag from the layout a drop still settling puts in place", () => {
+    const dropped = previewFor(null, stored, "a", { x: 12, y: 0, w: 12, h: 4 }).preview;
+    const settling = { ...(dropped as DragPreview), settling: true };
+    const settled = arrange(stored, "a", { x: 12, y: 0, w: 12, h: 4 });
+    // The drop is not in the stored layout yet; the next drag of the same panel or another one
+    // starts where the panels stand on screen.
+    for (const id of ["a", "b"]) {
+      const at = settled.find((p) => p.id === id)?.grid as GridPos;
+      const next = previewFor(settling, stored, id, { ...at, x: at.x === 0 ? 1 : at.x - 1 });
+      expect(next.preview?.settling).toBe(false);
+      expect(layoutKey(next.preview?.base ?? [])).toBe(layoutKey(settled));
+      expect(next.preview?.baseKey).toBe(layoutKey(settled));
+    }
+  });
+
+  it("shows the layout from before the drag when the pointer is back on the start cell", () => {
+    // Stored with a gap: a move compacts, the start cell keeps everything as it was.
+    const gappy = [box("a", 0, 0, 12, 4), box("b", 0, 10, 12, 4)];
+    const away = previewFor(null, gappy, "b", { x: 12, y: 10, w: 12, h: 4 });
+    expect(away.landing).toEqual({ x: 12, y: 0, w: 12, h: 4 });
+    const back = previewFor(away.preview, gappy, "b", { x: 0, y: 10, w: 12, h: 4 });
+    expect(back.preview).toBeNull();
+    expect(back.landing).toEqual({ x: 0, y: 10, w: 12, h: 4 });
+    // While a drop settles, the start cell keeps that drop's preview.
+    const settling = { ...(away.preview as DragPreview), settling: true };
+    const again = previewFor(settling, gappy, "b", { x: 12, y: 0, w: 12, h: 4 });
+    expect(again.preview).toBe(settling);
+    expect(previewFor(away.preview, gappy, "b", null)).toEqual({
+      preview: null,
+      landing: undefined,
+    });
+  });
+});
+
+describe("an arrange that leaves the panel where it is", () => {
+  const panel = (id: string, grid: GridPos): PanelModel => ({
+    id,
+    type: "stat",
+    title: id,
+    grid,
+    targets: [],
+    transformations: [],
+    options: {},
+    fieldConfig: {},
+  });
+  // A gap above B, as a loaded dashboard may have: a real change would close it.
+  const panels = [
+    panel("a", { x: 0, y: 0, w: 12, h: 4 }),
+    panel("b", { x: 12, y: 6, w: 12, h: 4 }),
+  ];
+
+  it("changes nothing and does not compact the section", () => {
+    for (const grid of [
+      { x: 0, y: 0, w: 12, h: 4 },
+      { x: -1, y: 0, w: 12, h: 4 },
+      { x: 0, y: 1, w: 12, h: 4 },
+    ]) {
+      expect(arrangeInSection(panels, "a", grid, [])).toBe(panels);
+    }
+    expect(arrangeInSection(panels, "zz", { x: 0, y: 0, w: 2, h: 2 }, [])).toBe(panels);
+  });
+
+  it("compacts the section on a real change", () => {
+    const moved = arrangeInSection(panels, "a", { x: 0, y: 0, w: 10, h: 4 }, []);
+    expect(moved).not.toBe(panels);
+    expect(moved.find((p) => p.id === "b")?.grid.y).toBe(0);
+  });
+});
+
 describe("any sequence of moves and resizes", () => {
   it("never leaves two panels overlapping or a panel outside the grid", () => {
     const random = seeded(20261209);
@@ -303,14 +387,23 @@ describe("any sequence of moves and resizes", () => {
       for (let step = 0; step < 25; step++) {
         const target = items[int(items.length)] as Placed;
         const g = target.grid;
-        items =
-          random() < 0.6
-            ? arrange(items, target.id, {
-                ...g,
-                x: g.x + int(13) - 6,
-                y: g.y + int(13) - 6,
-              })
-            : arrange(items, target.id, { ...g, w: g.w + int(9) - 4, h: g.h + int(9) - 4 });
+        const move = random() < 0.6;
+        const asked = move
+          ? { ...g, x: g.x + int(13) - 6, y: g.y + int(13) - 6 }
+          : { ...g, w: g.w + int(9) - 4, h: g.h + int(9) - 4 };
+        items = arrange(items, target.id, asked);
+        const now = items.find((p) => p.id === target.id)?.grid as GridPos;
+        if (move) {
+          // A move keeps the column and width asked for (within the grid); only y floats.
+          const clamped = clampGrid(asked);
+          expect([now.x, now.w]).toEqual([clamped.x, clamped.w]);
+        } else {
+          // A resize keeps the column and never moves the panel down (the section is compact
+          // after the first step). It may float up: narrower, it can leave the columns of the
+          // panel that held it.
+          expect(now.x).toBe(g.x);
+          if (step > 0) expect(now.y).toBeLessThanOrEqual(g.y);
+        }
         expect(overlapping(items)).toEqual([]);
         expect(inBounds(items)).toBe(true);
         // Compact: no panel can float further up.

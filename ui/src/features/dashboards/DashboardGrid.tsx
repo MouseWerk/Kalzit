@@ -14,7 +14,14 @@ import {
 import { useI18n } from "../../i18n/i18n";
 import { templateParameters } from "../analyses/api";
 import type { LinkedAnalysis, LinkedPanel } from "./api";
-import { arrange, keyboardTarget, landing, layoutKey, type Placed } from "./gridEngine";
+import {
+  arrange,
+  type DragPreview,
+  keyboardTarget,
+  landing,
+  layoutKey,
+  previewFor,
+} from "./gridEngine";
 import { layoutSections, type PlacedPanel, panelValues, type Section } from "./layout";
 import {
   GRID_COLUMNS,
@@ -307,8 +314,8 @@ function SectionGrid({
   // from. The other panels are drawn where the engine puts them for that target, the dragged one
   // stays where it started (it follows the pointer through a transform). After the drop the
   // previewed places stay until the dashboard has them (`settling`).
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const previewRef = useRef<Preview | null>(null);
+  const [preview, setPreview] = useState<DragPreview | null>(null);
+  const previewRef = useRef<DragPreview | null>(null);
   const arranged = preview === null ? null : arrange(preview.base, preview.id, preview.target);
   // Settled: the dashboard has the dropped layout (or the drop changed nothing).
   const settled =
@@ -331,22 +338,15 @@ function SectionGrid({
           return grid === undefined ? p : { ...p, grid };
         });
   const arrangeActions = useMemo<ArrangeActions>(() => {
-    const showPreview = (next: Preview | null) => {
+    const showPreview = (next: DragPreview | null) => {
       previewRef.current = next;
       setPreview(next);
     };
     return {
       preview: (id, target) => {
-        if (target === null) {
-          if (previewRef.current !== null) showPreview(null);
-          return undefined;
-        }
-        const current = previewRef.current;
-        // A new drag starts from the layout as it is now.
-        const base = current !== null && current.id === id ? current.base : storedRef.current;
-        const baseKey = current !== null && current.id === id ? current.baseKey : layoutKey(base);
-        showPreview({ id, target, base, baseKey, settling: false });
-        return landing(base, id, target);
+        const next = previewFor(previewRef.current, storedRef.current, id, target);
+        if (next.preview !== previewRef.current) showPreview(next.preview);
+        return next.landing;
       },
       drop: (id) => {
         const current = previewRef.current;
@@ -391,17 +391,6 @@ function SectionGrid({
       ))}
     </div>
   );
-}
-
-/** A pointer drag's live layout in one section. */
-interface Preview {
-  id: string;
-  target: GridPos;
-  /** The section's layout when the drag started, and that layout as text. */
-  base: readonly Placed[];
-  baseKey: string;
-  /** Dropped: the previewed places stay until the dashboard has them. */
-  settling: boolean;
 }
 
 /** What a card asks its section's layout engine while it is arranged. */
@@ -576,7 +565,12 @@ const GridCard = memo(function GridCard({
                 // An arrange key goes where a drag to the same cell would put the panel.
                 const grid = byKeyboard ? arrangeActions.keyboard(id, asked) : asked;
                 const g = byKeyboard ? arrangeActions.landing(id, grid) : grid;
-                edit.onGrid(id, grid);
+                // A key that leaves the panel where it is (Down with nothing below, Left in the
+                // first column) changes nothing, the rest of the section included.
+                const stays = g.x === x && g.y === y && g.w === w && g.h === h;
+                if (!(byKeyboard && stays)) {
+                  edit.onGrid(id, grid);
+                }
                 if (byKeyboard) {
                   onAnnounce(
                     t("dashboards.panel.placed", {

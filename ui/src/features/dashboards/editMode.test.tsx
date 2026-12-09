@@ -200,6 +200,47 @@ describe("making room while a panel is dragged", () => {
   });
 });
 
+describe("arranging that changes nothing or is cut short", () => {
+  const rowOf = (name: string) =>
+    screen.getByRole("article", { name }).style.getPropertyValue("--row");
+
+  it("puts every panel back when the window loses focus during a drag", async () => {
+    setup();
+    const { card } = await openEditing();
+    const header = card.querySelector(".panel-card__header") as HTMLElement;
+    fireEvent.pointerDown(header, { button: 0, buttons: 1, pointerId: 1, clientX: 10 });
+    fireEvent.pointerMove(window, { buttons: 1, pointerId: 1, clientX: 300 });
+    await waitFor(() => expect(rowOf("Stock")).toBe("9"));
+    // Alt+Tab: the release never reaches the page.
+    fireEvent.blur(window);
+    await waitFor(() => expect(rowOf("Stock")).toBe("1"));
+    // The drag is over: a later move and release change nothing.
+    fireEvent.pointerMove(window, { buttons: 1, pointerId: 1, clientX: 320 });
+    fireEvent.pointerUp(window, { button: 0, pointerId: 1, clientX: 320 });
+    expect(rowOf("Stock")).toBe("1");
+    expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty("disabled", true);
+  });
+
+  it("leaves the dashboard unchanged for a key that cannot move the panel", async () => {
+    setup();
+    const { user } = await openEditing();
+    const stock = screen.getByRole("article", { name: "Stock" });
+    within(stock).getByRole("button", { name: "Arrange “Stock”" }).focus();
+    // Stock stands in the last column with nothing below it.
+    await user.keyboard("{ArrowRight}{ArrowDown}");
+    expect(screen.getByText("Stock: column 13, row 1, 12 columns wide, 8 rows high.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty("disabled", true);
+    // A key that does move it changes the dashboard.
+    await user.keyboard("{ArrowLeft}");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
+  });
+});
+
 describe("panel shortcuts while editing", () => {
   it("duplicates the selected panel with Ctrl+D, and Undo takes the copy back", async () => {
     setup();

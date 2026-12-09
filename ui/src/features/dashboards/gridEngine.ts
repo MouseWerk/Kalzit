@@ -199,6 +199,54 @@ export function landing(items: readonly Placed[], id: string, grid: GridPos): Gr
   return arrange(items, id, grid).find((p) => p.id === id)?.grid ?? clampGrid(grid);
 }
 
+/** A pointer drag's live layout in one section. */
+export interface DragPreview {
+  id: string;
+  target: GridPos;
+  /** The section's layout when the drag started, and that layout as text. */
+  base: readonly Placed[];
+  baseKey: string;
+  /** Dropped: the previewed places stay until the dashboard has them. */
+  settling: boolean;
+}
+
+/**
+ * The preview for a drag's new target cell (`null`: the drag ended without a drop), and where the
+ * dragged panel lands. A drag goes on from the layout it started on. A new drag starts from the
+ * layout as it is now: the stored one, or the one a drop still settling puts in place. A target on
+ * the panel's own start cell shows the layout from before the drag, as a drop there keeps it.
+ */
+export function previewFor(
+  current: DragPreview | null,
+  stored: readonly Placed[],
+  id: string,
+  target: GridPos | null,
+): { preview: DragPreview | null; landing: GridPos | undefined } {
+  if (target === null) {
+    return { preview: null, landing: undefined };
+  }
+  const continuing = current !== null && current.id === id && !current.settling;
+  const base = continuing
+    ? current.base
+    : current?.settling === true
+      ? arrange(current.base, current.id, current.target)
+      : stored;
+  const start = base.find((p) => p.id === id)?.grid;
+  if (start !== undefined && sameGrid(target, start)) {
+    return { preview: current?.settling === true ? current : null, landing: { ...start } };
+  }
+  return {
+    preview: {
+      id,
+      target,
+      base,
+      baseKey: continuing ? current.baseKey : layoutKey(base),
+      settling: false,
+    },
+    landing: landing(base, id, target),
+  };
+}
+
 /**
  * The target of one arrange key. Moving down one row into space the panel would float back out
  * of changes nothing, so the key goes on to the first row where the panel really lands

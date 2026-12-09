@@ -531,6 +531,7 @@ export function PanelCard({
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
       window.removeEventListener("keydown", onKey, { capture: true });
+      window.removeEventListener("blur", cancel);
       if (endPress.current === cancel) {
         endPress.current = null;
       }
@@ -578,6 +579,9 @@ export function PanelCard({
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     window.addEventListener("keydown", onKey, { capture: true });
+    // The window loses focus (Alt+Tab, another window on top): its release may never come, so
+    // the drag ends here as a cancel and every panel goes back.
+    window.addEventListener("blur", cancel);
   }
 
   const imageFailed = t("dashboards.panel.imageFailed");
