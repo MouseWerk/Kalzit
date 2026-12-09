@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * Verwaltung > CORS, Registrierung, Sicherungen and Apps (board Settings075.dc.html): the rows
    * of the settings board, with a side card where the page checks or sums something up. States

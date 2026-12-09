@@ -3,7 +3,7 @@
  * an installation, the offline upload, backups and the history. Tokens only; states use a neutral
  * tint and text weight, status colors only in text and icons.
  */
-@layer components {
+@layer features {
   .updates {
     display: grid;
     gap: var(--space-4);

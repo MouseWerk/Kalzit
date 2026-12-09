@@ -34,6 +34,8 @@ export interface StyleRule {
   declarations: Declaration[];
   /** Enclosing at-rule preludes, outermost first, e.g. ["@layer tokens", "@media (...)"]. */
   context: string[];
+  /** The line the rule's block opens on (1-based). */
+  line: number;
 }
 
 // Keyframes too, so each frame is a rule of its own with the @keyframes in its context.
@@ -74,7 +76,8 @@ function splitDeclarations(body: string): Declaration[] {
 }
 
 export function parseCss(source: string): StyleRule[] {
-  const css = stripComments(source);
+  // Comments give way to their line breaks, so a rule's line is its line in the file.
+  const css = source.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ""));
   const rules: StyleRule[] = [];
   let index = 0;
 
@@ -85,6 +88,7 @@ export function parseCss(source: string): StyleRule[] {
       index++;
       if (char === "{") {
         const head = prelude.trim().replace(/\s+/g, " ");
+        const line = css.slice(0, index).split("\n").length;
         prelude = "";
         if (GROUPING_AT_RULES.test(head)) {
           readBlock([...context, head]);
@@ -99,7 +103,7 @@ export function parseCss(source: string): StyleRule[] {
           if (inner === "}") depth--;
           if (depth > 0) body += inner;
         }
-        rules.push({ selector: head, declarations: splitDeclarations(body), context });
+        rules.push({ selector: head, declarations: splitDeclarations(body), context, line });
       } else if (char === "}") {
         return;
       } else if (char === ";") {

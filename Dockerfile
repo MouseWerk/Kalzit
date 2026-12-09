@@ -66,6 +66,9 @@ COPY docs/screenshots docs/screenshots
 COPY docs/glossary.md docs/glossary.md
 COPY docs/operations/updates.md docs/operations/high-availability.md docs/operations/winget.md docs/operations/
 COPY docs/operations/de/updates.md docs/operations/de/high-availability.md docs/operations/de/winget.md docs/operations/de/
+# The release notes on the About page (ui/src/features/settings/releaseNotes): each release's
+# docs/releases/v<version>.md; .dockerignore keeps out the fragments of the next one.
+COPY docs/releases docs/releases
 RUN --mount=type=cache,id=kalzit-cargo-registry-$TARGETARCH,target=/usr/local/cargo/registry,sharing=locked \
     cargo fetch --locked \
     && cd ui \

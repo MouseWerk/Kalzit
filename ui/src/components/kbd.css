@@ -1,0 +1,95 @@
+@layer kit.parts {
+  /* Key caps and a shortcut's keys (shortcuts/Keys.tsx), in tooltips, menus and the help. */
+
+  /*
+   * A key cap (board Shortcuts, frame 5): a surface in a hairline, the top right corner cut off
+   * like the corners of the facet icons, a second line below as the key's edge. No accent, no
+   * shadow. The hairline is the cap's own background, the surface a layer inside it.
+   */
+  .kbd {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--size-kbd);
+    height: var(--size-kbd);
+    padding: 0 var(--space-1) var(--space-px);
+    border-radius: var(--radius-sm);
+    background: var(--border);
+    clip-path: polygon(
+      0 0,
+      calc(100% - var(--kbd-bevel)) 0,
+      100% var(--kbd-bevel),
+      100% 100%,
+      0 100%
+    );
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-size: var(--font-size-xs);
+    font-style: normal;
+    font-weight: var(--font-weight-medium);
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .kbd::before {
+    position: absolute;
+    z-index: var(--z-below);
+    inset: var(--space-px) var(--space-px) calc(2 * var(--space-px)) var(--space-px);
+    border-radius: var(--radius-sm);
+    background: var(--bg-raised);
+    clip-path: polygon(
+      0 0,
+      calc(100% - var(--kbd-bevel) + var(--space-px)) 0,
+      100% calc(var(--kbd-bevel) - var(--space-px)),
+      100% 100%,
+      0 100%
+    );
+    content: "";
+  }
+
+  /* Windows contrast themes: a plain frame in the text color, no cut corner, no tints. */
+  @media (forced-colors: active) {
+    .kbd {
+      border: var(--border-width) solid CanvasText;
+      background: Canvas;
+      clip-path: none;
+      color: CanvasText;
+    }
+
+    .kbd::before {
+      display: none;
+    }
+  }
+
+  /* A shortcut's keys: caps, joined quietly; alternatives with "or", sequences with "then". */
+  .keys,
+  .keys__caps {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-1);
+  }
+
+  .keys__group {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-half);
+    white-space: nowrap;
+  }
+
+  .keys__plus {
+    padding-inline: var(--space-px);
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .keys__word {
+    padding-inline: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
+  }
+}

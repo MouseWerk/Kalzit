@@ -2,7 +2,7 @@
  * Recovery codes, shown once (docs/design/blueprint/Identity.dc.html, frame 4C): loaded with their
  * panel (RecoveryCodesPanel.tsx), so the pages before the app do not carry them.
  */
-@layer components {
+@layer features {
   .recovery-codes {
     display: grid;
     gap: var(--space-3);

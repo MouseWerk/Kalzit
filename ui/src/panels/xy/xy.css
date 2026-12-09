@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* XY chart: the drawing fills the panel; a note line and the view bar sit above it. */
   .xy {
     display: flex;

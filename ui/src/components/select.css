@@ -1,4 +1,4 @@
-@layer components {
+@layer kit.parts {
   /*
    * The Kalzit select (Select.tsx): the closed control keeps the look of `.select` (frame,
    * chevron); its text is as wide as the longest option, as a native select's, and ends in an

@@ -5,6 +5,7 @@ import { type Calc, percentileOf } from "../calcs";
 import { useStyleVars } from "../styleVars";
 import { useElementSize } from "../useElementSize";
 import type { LegendOptions } from "./legendOptions";
+import { freeColorVars } from "./seriesColor";
 import "../panels.css";
 import "../viz.css";
 import { Button } from "../../components/Button";
@@ -33,10 +34,7 @@ export function Swatch({
   freeColor?: string | null | undefined;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
-  useStyleVars(
-    ref,
-    freeColor === null || freeColor === undefined ? {} : { "--free-color": freeColor },
-  );
+  useStyleVars(ref, freeColorVars(freeColor));
   return <span ref={ref} className={`ts__swatch ${className}`} />;
 }
 

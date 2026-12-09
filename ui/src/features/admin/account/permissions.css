@@ -1,5 +1,5 @@
 /* The rights list in "Deine Rechte": loads with the account page, not with the first page. */
-@layer components {
+@layer features {
   /*
    * A right in the rights list: "Warum?" stays at the row's end on every width, so the buttons
    * form one column instead of wrapping under the text (UIP-39).
