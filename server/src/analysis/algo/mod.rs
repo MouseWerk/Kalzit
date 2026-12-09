@@ -271,11 +271,15 @@ impl Topo {
     /// The topology of `graph`; with `weight`, the weight of each edge from that property, which
     /// must be a number of 0 or more where it is set; with `types`, only edges of those types.
     pub fn build(graph: &GraphSet, weight: Option<&str>, types: &[String]) -> Result<Self, Detail> {
-        let index: HashMap<&str, usize> = graph.nodes.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)).collect();
+        // Looked up twice per edge: a fast hash (random seed per map) instead of SipHash. A later
+        // node with the same id wins, as before.
+        let index: foldhash::HashMap<&str, usize> =
+            graph.nodes.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)).collect();
         let n = graph.nodes.len();
-        let mut edge_at = Vec::new();
-        let mut ends: Vec<(usize, usize)> = Vec::new();
-        let mut weights = Vec::new();
+        let m = graph.edges.len();
+        let mut edge_at = Vec::with_capacity(m);
+        let mut ends: Vec<(usize, usize)> = Vec::with_capacity(m);
+        let mut weights = Vec::with_capacity(m);
         for (at, e) in graph.edges.iter().enumerate() {
             if !types.is_empty() && !types.contains(&e.edge_type) {
                 continue;

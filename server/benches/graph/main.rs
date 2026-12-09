@@ -4,7 +4,8 @@
 //! - `result/*`: building a graph answer from a source's nodes and edges (`GraphBuilder`, what
 //!   Neo4j, Memgraph and TigerGraph share) and writing it as the JSON the client receives, the
 //!   answer streaming will replace;
-//! - `algorithms/*`: the graph algorithm steps as they run on the Kalzit server (`algo::apply`),
+//! - `algorithms/*`: the graph algorithm steps as they run on the Kalzit server
+//!   (`algo::apply_owned`, on the graph the query route hands over),
 //!   the costly ones (betweenness, closeness, similarity) on the part their limits allow;
 //! - `summary/*`: the summarizing step that exists today (`mergeNodes` by label).
 //!
@@ -119,8 +120,14 @@ fn benches(c: &mut Criterion) {
         algo::apply(&kind, graph, &control()).unwrap_or_else(|e| panic!("{name}: {}", e.message));
         let label = format!("{name}/{}k", size / 1_000);
         group.bench_function(label, |b| {
-            // The answer is returned, so criterion drops it outside the measured time.
-            b.iter_batched(control, |ctl| algo::apply(&kind, graph, &ctl), BatchSize::PerIteration)
+            // As the query route runs a step: it hands the step the graph it answers
+            // (`algo::apply_owned`), so the step writes into it. The graph for each sample is
+            // copied, and the answer dropped, outside the measured time.
+            b.iter_batched(
+                || (control(), graph.clone()),
+                |(ctl, graph)| algo::apply_owned(&kind, graph, &ctl),
+                BatchSize::PerIteration,
+            )
         });
     }
     group.finish();
