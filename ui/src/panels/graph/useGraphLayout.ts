@@ -41,6 +41,28 @@ function defaultFactory(): Worker | null {
 
 let createWorker: WorkerFactory = defaultFactory;
 
+/** A layout worker started ahead of the first layout (warmLayoutWorker), until a layout takes it. */
+let warm: Worker | null = null;
+
+/**
+ * Starts a layout worker before a graph is there to place. A worker takes a request only once the
+ * page's main thread has passed it on, after the worker started; a worker started together with
+ * the first layout waited for the whole first drawing that way and placed nothing meanwhile.
+ * Started when the graph panels' code loads, it is ready when their first result is.
+ */
+export function warmLayoutWorker(): void {
+  if (warm === null && createWorker === defaultFactory) warm = defaultFactory();
+}
+
+/** The worker for the next layout: the one started ahead, else a new one. */
+function nextWorker(): Worker | null {
+  const ahead = warm;
+  warm = null;
+  if (ahead !== null && createWorker === defaultFactory) return ahead;
+  ahead?.terminate();
+  return createWorker();
+}
+
 /** For tests: how layout workers are made. Returns a function that restores the default. */
 export function setLayoutWorkerFactory(factory: WorkerFactory): () => void {
   createWorker = factory;
@@ -221,7 +243,7 @@ function runKalzit(
 ): (() => void) | undefined {
   const run = request.run;
   const idle = { reversed: 0, work: null, guides: NO_GUIDES };
-  const worker = createWorker();
+  const worker = nextWorker();
   if (worker !== null) {
     // The request's arrays move to the worker; the panel draws a copy of the start meanwhile:
     // for nodes already placed that is where they were, so the old drawing stays until the new
