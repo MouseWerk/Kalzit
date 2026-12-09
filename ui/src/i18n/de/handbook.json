@@ -76,5 +76,13 @@
   "handbook.search.keys.select": "wählen",
   "handbook.search.keys.open": "öffnen",
   "handbook.search.keys.close": "schließen",
-  "handbook.pageStart": "Seitenanfang"
+  "handbook.pageStart": "Seitenanfang",
+  "handbook.releaseNotes.current": "Diese Version: Kalzit {version}",
+  "handbook.releaseNotes.version": "Kalzit {version}",
+  "handbook.releaseNotes.earlier": "Frühere Versionen",
+  "handbook.releaseNotes.improved": "Verbessert",
+  "handbook.releaseNotes.fixed": "Behoben",
+  "handbook.releaseNotes.english": "Die Release Notes gibt es nur auf Englisch.",
+  "handbook.releaseNotes.loading": "Release Notes werden geladen…",
+  "handbook.releaseNotes.failed": "Die Release Notes von {version} konnten nicht geladen werden."
 }
