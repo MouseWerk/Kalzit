@@ -314,14 +314,18 @@ export async function reverseSheets(page: Page): Promise<string[]> {
 /**
  * The computed styles that changed since reverseSheets turned the sheets around, as
  * "element: property before -> after", at most `limit` of them: the elements whose look depends
- * on the order the sheets load in.
+ * on the order the sheets load in. The causes come first; sizes and positions, which mostly
+ * follow from a cause elsewhere (a gap or a padding makes every box around it taller), come last.
  */
-export async function orderChanges(page: Page, limit = 40): Promise<string[]> {
+export async function orderChanges(page: Page, limit = 60): Promise<string[]> {
   return await page.evaluate((limit) => {
     const styles = (window as unknown as { __kalzitStyles?: Map<Element, string[]> })
       .__kalzitStyles;
     if (styles === undefined) return [];
-    const changes: string[] = [];
+    const DERIVED =
+      /^(block-size|inline-size|height|width|top|bottom|left|right|inset-.*|perspective-origin|transform-origin|grid-template-rows|grid-template-columns)$/;
+    const causes: string[] = [];
+    const derived: string[] = [];
     const name = (element: Element) =>
       [element.tagName.toLowerCase(), ...element.classList].join(".");
     for (const [element, before] of styles) {
@@ -335,12 +339,13 @@ export async function orderChanges(page: Page, limit = 40): Promise<string[]> {
         const now = after.get(prop) ?? "";
         if (was !== now) {
           const parent = element.parentElement === null ? "" : `${name(element.parentElement)} > `;
-          changes.push(`${parent}${name(element)}: ${prop} ${was} -> ${now}`);
-          if (changes.length >= limit) return changes;
+          (DERIVED.test(prop) ? derived : causes).push(
+            `${parent}${name(element)}: ${prop} ${was} -> ${now}`,
+          );
         }
       }
     }
-    return changes;
+    return [...causes, ...derived].slice(0, limit);
   }, limit);
 }
 
