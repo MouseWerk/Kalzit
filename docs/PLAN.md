@@ -1463,6 +1463,9 @@ zuerst.
   Gruppen; Sigma bleibt der Renderer.
 - Benchmarks in der CI (Darstellung, Layout, Server-Algorithmen, Streaming), die bei
   Verschlechterung fehlschlagen.
+- Board: `docs/design/blueprint/Graph087.dc.html` (Entwurf zur Freigabe; 22 offene
+  Entscheidungen D1 bis D22 in Frame 29, jede mit Möglichkeiten und einer Empfehlung). Gebaut wird
+  erst nach der Freigabe durch den Inhaber, nach dem Board.
 
 ### 0.8.8 Graph-Alerts und KI
 
