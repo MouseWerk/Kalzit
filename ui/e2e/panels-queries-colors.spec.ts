@@ -87,7 +87,7 @@ test("a bar chart shows the bars of all its visible queries", async ({ page }) =
   const card = page.locator('[data-panel-id="queries"]');
   // Four regions, three visible queries: three bars per region.
   await expect(card.locator(".bar__rect")).toHaveCount(12);
-  await expect(card.locator(".viz-legend__name")).toHaveText(["total", "largest", "orders"]);
+  await expect(card.locator(".ts__legend-item")).toHaveText(["total", "largest", "orders"]);
   // Each query keeps its own palette colour.
   const fills = await card
     .locator(".bar__rect")
