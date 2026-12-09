@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
+import { Kbd } from "../../components/Kbd";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { Switch } from "../../components/Switch";
 import { TextField } from "../../components/TextField";
@@ -133,7 +134,7 @@ export function PanelInspector({
         {t("dashboardTools.inspector.openEditor")}
         <Icon name="external" />
         <span aria-hidden="true">
-          <kbd className="kbd">E</kbd>
+          <Kbd>E</Kbd>
         </span>
       </button>
 

@@ -222,7 +222,7 @@ function Heading({
     );
   }
   // The guide's levels below the title: sections (h2), subsections (h3), deeper ones as h4.
-  const Tag = level === 2 ? "h2" : level === 3 ? "h3" : "h4";
+  const HeadingTag = level === 2 ? "h2" : level === 3 ? "h3" : "h4";
   const copy = async (event: React.MouseEvent<HTMLAnchorElement>) => {
     const url = new URL(event.currentTarget.href, window.location.href).href;
     if (await writeClipboard(url)) {
@@ -230,13 +230,13 @@ function Heading({
     }
   };
   return (
-    <Tag id={id} className="hb-heading" data-section="">
+    <HeadingTag id={id} className="hb-heading" data-section="">
       {children}
       <a className="hb-heading__anchor" href={`#${encodeURIComponent(id)}`} onClick={copy}>
         <span aria-hidden="true">#</span>
         <span className="visually-hidden">{t("handbook.anchor")}</span>
       </a>
-    </Tag>
+    </HeadingTag>
   );
 }
 

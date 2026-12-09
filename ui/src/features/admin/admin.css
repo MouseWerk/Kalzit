@@ -339,19 +339,6 @@
     min-width: 0;
   }
 
-  .admin-person__avatar {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: var(--space-6);
-    height: var(--space-6);
-    border-radius: var(--radius-pill);
-    background: var(--bg-active);
-    color: var(--text);
-    font-size: var(--font-size-2xs);
-    font-weight: var(--font-weight-semibold);
-  }
-
   .admin-person__text {
     display: grid;
     min-width: 0;
@@ -528,28 +515,7 @@
     display: inline-block;
   }
 
-  /* Fixed to the window, placed by WhyCanI, so a scrolling dialog does not clip it. */
-  .admin-popover {
-    position: fixed;
-    inset-block-start: 0;
-    inset-inline-start: 0;
-    z-index: var(--z-toast);
-    display: grid;
-    width: min(22rem, calc(100vw - var(--space-4)));
-    max-height: calc(100dvh - var(--space-4));
-    overflow-y: auto;
-    gap: var(--space-2);
-    padding: var(--space-4);
-    border: var(--border-width) solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg-raised);
-    box-shadow: var(--shadow-menu);
-  }
-
-  .admin-popover__title {
-    font-size: var(--font-size-md);
-  }
-
+  /* The text in WhyCanI's popover (the kit's Popover). */
   .admin-popover__text {
     color: var(--text-muted);
     font-size: var(--font-size-sm);

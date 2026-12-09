@@ -1,0 +1,21 @@
+/*
+ * Pagination (Pagination.tsx): the previous and next page as quiet icon buttons around where a
+ * long list stands. The one place its look is defined (kit.test.ts, "keeps the kit in its own
+ * files).
+ */
+@layer kit.composed {
+  .pagination {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  /* The position in muted small text, in tabular figures so it does not shift as it counts. */
+  .pagination__status {
+    padding-inline: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}

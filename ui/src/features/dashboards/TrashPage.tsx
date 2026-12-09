@@ -6,7 +6,14 @@ import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
 import { Page } from "../../components/Page";
-import { STACK_ROLES } from "../../components/stackTable";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../../components/Table";
 import { useI18n } from "../../i18n/i18n";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { useCurrentOrg, useOrgPermissions } from "../../org/useOrg";
@@ -163,36 +170,30 @@ function TrashList({ orgId, canFolders }: { orgId: string; canFolders: boolean }
     <div className="versions">
       {back}
       <FormAlert>{failed === null ? null : errorMessage(t, failed)}</FormAlert>
-      <table className="data-table data-table--stack" {...STACK_ROLES.table}>
-        <thead {...STACK_ROLES.rowgroup}>
-          <tr {...STACK_ROLES.row}>
-            <th scope="col" {...STACK_ROLES.columnheader}>
-              {t("dashboards.trash.name")}
-            </th>
-            <th scope="col" {...STACK_ROLES.columnheader}>
-              {t("dashboards.trash.kind")}
-            </th>
-            <th scope="col" {...STACK_ROLES.columnheader}>
-              {t("dashboards.trash.deletedAt")}
-            </th>
-            <th scope="col" {...STACK_ROLES.columnheader}>
+      <Table stack>
+        <TableHead>
+          <TableRow>
+            <TableHeader>{t("dashboards.trash.name")}</TableHeader>
+            <TableHeader>{t("dashboards.trash.kind")}</TableHeader>
+            <TableHeader>{t("dashboards.trash.deletedAt")}</TableHeader>
+            <TableHeader>
               <span className="visually-hidden">{t("dashboards.history.actions")}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody {...STACK_ROLES.rowgroup}>
+            </TableHeader>
+          </TableRow>
+        </TableHead>
+        <TableBody>
           {items.map((item) => (
-            <tr key={`${item.kind}:${item.id}`} {...STACK_ROLES.row}>
-              <td {...STACK_ROLES.cell}>{item.name}</td>
-              <td {...STACK_ROLES.cell} data-label={t("dashboards.trash.kind")}>
+            <TableRow key={`${item.kind}:${item.id}`}>
+              <TableCell>{item.name}</TableCell>
+              <TableCell label={t("dashboards.trash.kind")}>
                 {item.kind === "folder"
                   ? t("dashboards.trash.kindFolder")
                   : t("dashboards.trash.kindDashboard")}
-              </td>
-              <td {...STACK_ROLES.cell} data-label={t("dashboards.trash.deletedAt")}>
+              </TableCell>
+              <TableCell label={t("dashboards.trash.deletedAt")}>
                 {item.deletedAt === null ? "" : format.format(item.deletedAt)}
-              </td>
-              <td {...STACK_ROLES.cell} className="data-table__actions">
+              </TableCell>
+              <TableCell actions>
                 <button
                   type="button"
                   className="button button--secondary button--small"
@@ -210,11 +211,11 @@ function TrashList({ orgId, canFolders }: { orgId: string; canFolders: boolean }
                 >
                   {t("dashboards.trash.purge")}
                 </button>
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
       {dashboards.hasNextPage ? (
         <button
           type="button"

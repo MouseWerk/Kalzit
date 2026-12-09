@@ -1,0 +1,60 @@
+/*
+ * Drawers (Drawer.tsx): a modal panel at the end edge over a dimmed page, with a title line and
+ * its close button and a body that scrolls on its own. It takes the dialog's surfaces (dialog.css)
+ * and the drawer's width (--size-drawer). The one place their look is defined (kit.test.ts, "keeps
+ * the kit in its own files").
+ */
+@layer kit.composed {
+  .drawer-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-dialog);
+    background: var(--shadow-color);
+  }
+
+  .drawer {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: var(--z-dialog);
+    display: flex;
+    flex-direction: column;
+    width: min(var(--size-drawer), 100%);
+    /* A hairline frame; only its edge to the page shows. Never a bar on one side (styles.test.ts). */
+    border: var(--border-width) solid var(--border);
+    background: var(--bg-raised);
+    box-shadow: var(--shadow-menu);
+  }
+
+  .drawer__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5) var(--space-2);
+  }
+
+  .drawer__title {
+    min-width: 0;
+    font-size: var(--font-size-lg);
+    overflow-wrap: anywhere;
+  }
+
+  .drawer__body {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--space-4);
+    padding: var(--space-2) var(--space-5) var(--space-4);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* Windows contrast themes: a solid veil, as behind the navigation drawer (shellUx.css). */
+  @media (forced-colors: active) {
+    .drawer-scrim {
+      background: Canvas;
+    }
+  }
+}
