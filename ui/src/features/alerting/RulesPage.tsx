@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
+import { ContextMenu, useRowContextMenu } from "../../components/ContextMenu";
 import { Icon } from "../../components/Icon";
 import { PageActions } from "../../components/Page";
 import { Select } from "../../components/Select";
@@ -127,6 +128,20 @@ export function RulesPage() {
     ),
   );
   const count = (f: Filter) => all.filter((rule) => matchesFilter(rule, f)).length;
+  const ruleEntries = useRuleMenuEntries();
+  const actionsOf = (rule: Rule): RuleMenuActions => ({
+    canWrite,
+    locked: isLocked(managed.get(rule.id)),
+    onPause: (paused) => pause.mutate({ rule, paused }),
+    onDelete: () => setDeleting(rule),
+  });
+  // A rule's "…" on a right click, a long press or the menu key (board ContextMenus086, frame 6).
+  const rowMenu = useRowContextMenu((id) => {
+    const rule = shown.find((each) => each.id === id);
+    return rule === undefined
+      ? null
+      : { title: rule.name, entries: ruleEntries(rule, actionsOf(rule)) };
+  });
   // Changes of state between two refreshes, said once per refresh (board frame 14).
   const live = (
     <p className="visually-hidden" role="status" aria-live="polite">
@@ -248,7 +263,12 @@ export function RulesPage() {
       )}
       {rules.isError ? <p className="field__error">{alertingErrorText(t, rules.error)}</p> : null}
       <div className="alert-card alert-table-wrap">
-        <table className="alert-table alert-table--stack alert-rules" {...STACK_ROLES.table}>
+        <ContextMenu {...rowMenu.props} />
+        <table
+          className="alert-table alert-table--stack alert-rules"
+          {...STACK_ROLES.table}
+          {...rowMenu.trigger}
+        >
           <thead {...STACK_ROLES.rowgroup}>
             <tr {...STACK_ROLES.row}>
               <th scope="col" {...STACK_ROLES.columnheader}>
@@ -296,7 +316,11 @@ export function RulesPage() {
               const schedule = scheduleText(t, rule.intervalSecs, rule.forSecs);
               return (
                 <Fragment key={rule.id}>
-                  <tr className={expanded ? "alert-table__open" : undefined} {...STACK_ROLES.row}>
+                  <tr
+                    className={expanded ? "alert-table__open" : undefined}
+                    {...STACK_ROLES.row}
+                    {...rowMenu.row(rule.id)}
+                  >
                     <td className="alert-table__tool" {...STACK_ROLES.cell}>
                       <button
                         type="button"
@@ -379,13 +403,7 @@ export function RulesPage() {
                       <Evaluated rule={rule} />
                     </td>
                     <td className="alert-table__tool alert-table__tool--end" {...STACK_ROLES.cell}>
-                      <RuleMenu
-                        rule={rule}
-                        canWrite={canWrite}
-                        locked={isLocked(managed.get(rule.id))}
-                        onPause={(paused) => pause.mutate({ rule, paused })}
-                        onDelete={() => setDeleting(rule)}
-                      />
+                      <RuleMenu rule={rule} {...actionsOf(rule)} />
                     </td>
                   </tr>
                   {expanded ? (
@@ -502,103 +520,111 @@ function Evaluated({ rule }: { rule: Rule }) {
   );
 }
 
-function RuleMenu({
-  rule,
-  canWrite,
-  locked,
-  onPause,
-  onDelete,
-}: {
-  rule: Rule;
+interface RuleMenuActions {
   canWrite: boolean;
   /** Managed by files and not unlocked: it opens read-only; a copy, pausing and silences stay. */
   locked: boolean;
   onPause: (paused: boolean) => void;
   onDelete: () => void;
-}) {
+}
+
+/** The entries of a rule's menu: its "…" and its context menu show the same. */
+function useRuleMenuEntries() {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const entries: ToolbarMenuEntry[] = [];
-  // A rule whose data source the person may neither read nor query cannot be changed, paused or
-  // deleted by them (alerts.datasource_forbidden): only open, silence and history are offered.
-  const changeable = canWrite && !rule.queryHidden;
-  if (changeable) {
-    entries.push(
-      locked
-        ? {
-            key: "open",
-            label: t("alerting.rules.menu.open"),
-            icon: "eye",
-            onSelect: () =>
-              void navigate({ to: "/alerting/rules/$ruleId", params: { ruleId: rule.id } }),
-          }
-        : {
-            key: "edit",
-            label: t("alerting.rules.menu.edit"),
-            icon: "edit",
-            onSelect: () =>
-              void navigate({ to: "/alerting/rules/$ruleId", params: { ruleId: rule.id } }),
-          },
-      {
-        key: "duplicate",
-        label: t("alerting.rules.menu.duplicate"),
-        icon: "copy",
-        onSelect: () => void navigate({ to: "/alerting/rules/new", search: { from: rule.id } }),
-      },
-      {
-        key: "pause",
-        label: t(rule.paused ? "alerting.rules.menu.resume" : "alerting.rules.menu.pause"),
-        onSelect: () => onPause(!rule.paused),
-      },
-    );
-  } else {
+  return (
+    rule: Rule,
+    { canWrite, locked, onPause, onDelete }: RuleMenuActions,
+  ): ToolbarMenuEntry[] => {
+    const entries: ToolbarMenuEntry[] = [];
+    // A rule whose data source the person may neither read nor query cannot be changed, paused or
+    // deleted by them (alerts.datasource_forbidden): only open, silence and history are offered.
+    const changeable = canWrite && !rule.queryHidden;
+    if (changeable) {
+      entries.push(
+        locked
+          ? {
+              key: "open",
+              label: t("alerting.rules.menu.open"),
+              icon: "eye",
+              onSelect: () =>
+                void navigate({ to: "/alerting/rules/$ruleId", params: { ruleId: rule.id } }),
+            }
+          : {
+              key: "edit",
+              label: t("alerting.rules.menu.edit"),
+              icon: "edit",
+              onSelect: () =>
+                void navigate({ to: "/alerting/rules/$ruleId", params: { ruleId: rule.id } }),
+            },
+        {
+          key: "duplicate",
+          label: t("alerting.rules.menu.duplicate"),
+          icon: "copy",
+          onSelect: () => void navigate({ to: "/alerting/rules/new", search: { from: rule.id } }),
+        },
+        {
+          key: "pause",
+          label: t(rule.paused ? "alerting.rules.menu.resume" : "alerting.rules.menu.pause"),
+          onSelect: () => onPause(!rule.paused),
+        },
+      );
+    } else {
+      entries.push({
+        key: "open",
+        label: t("alerting.rules.menu.open"),
+        icon: "eye",
+        onSelect: () =>
+          void navigate({ to: "/alerting/rules/$ruleId", params: { ruleId: rule.id } }),
+      });
+    }
+    if (canWrite) {
+      entries.push({
+        key: "silence",
+        label: t("alerting.rules.menu.silence"),
+        icon: "bellOff",
+        onSelect: () => void navigate({ to: "/alerting/silences", search: { rule: rule.id } }),
+      });
+    }
     entries.push({
-      key: "open",
-      label: t("alerting.rules.menu.open"),
-      icon: "eye",
-      onSelect: () => void navigate({ to: "/alerting/rules/$ruleId", params: { ruleId: rule.id } }),
+      key: "history",
+      label: t("alerting.rules.menu.history"),
+      icon: "history",
+      onSelect: () => void navigate({ to: "/alerting/history", search: { rule: rule.id } }),
     });
-  }
-  if (canWrite) {
-    entries.push({
-      key: "silence",
-      label: t("alerting.rules.menu.silence"),
-      icon: "bellOff",
-      onSelect: () => void navigate({ to: "/alerting/silences", search: { rule: rule.id } }),
-    });
-  }
-  entries.push({
-    key: "history",
-    label: t("alerting.rules.menu.history"),
-    icon: "history",
-    onSelect: () => void navigate({ to: "/alerting/history", search: { rule: rule.id } }),
-  });
-  if (rule.dashboardId !== null) {
-    const dashboardId = rule.dashboardId;
-    entries.push({
-      key: "panel",
-      label: t("alerting.rules.menu.panel"),
-      icon: "dashboards",
-      onSelect: () =>
-        void navigate({
-          to: "/dashboards/$dashboardId",
-          params: { dashboardId },
-          search: rule.panelId === null ? {} : { viewPanel: rule.panelId },
-        }),
-    });
-  }
-  if (changeable && !locked) {
-    entries.push(
-      { kind: "separator", key: "sep" },
-      {
-        key: "delete",
-        label: t("alerting.rules.menu.delete"),
-        icon: "trash",
-        danger: true,
-        onSelect: onDelete,
-      },
-    );
-  }
+    if (rule.dashboardId !== null) {
+      const dashboardId = rule.dashboardId;
+      entries.push({
+        key: "panel",
+        label: t("alerting.rules.menu.panel"),
+        icon: "dashboards",
+        onSelect: () =>
+          void navigate({
+            to: "/dashboards/$dashboardId",
+            params: { dashboardId },
+            search: rule.panelId === null ? {} : { viewPanel: rule.panelId },
+          }),
+      });
+    }
+    if (changeable && !locked) {
+      entries.push(
+        { kind: "separator", key: "sep" },
+        {
+          key: "delete",
+          label: t("alerting.rules.menu.delete"),
+          icon: "trash",
+          danger: true,
+          onSelect: onDelete,
+        },
+      );
+    }
+    return entries;
+  };
+}
+
+function RuleMenu({ rule, ...actions }: RuleMenuActions & { rule: Rule }) {
+  const { t } = useI18n();
+  const entries = useRuleMenuEntries()(rule, actions);
   return (
     <ToolbarMenu
       label={t("alerting.rules.menu.label", { name: rule.name })}

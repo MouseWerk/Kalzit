@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { optionLabels, pickOption } from "../../test/select";
@@ -160,6 +160,18 @@ describe("server users", () => {
     ).toBeTruthy();
     expect(admin.members.some((member) => member.userId === "u2")).toBe(false);
     expect(admin.users.some((account) => account.id === "u2")).toBe(true);
+  });
+
+  it("opens an organization's menu on a right click in its row (board ContextMenus086, D5)", async () => {
+    const { user } = await openAdmin("/admin/server/users/u2", { isServerAdmin: true });
+    const orgs = await screen.findByRole("list", { name: "Organizations" });
+    const name = within(orgs).getByText("Analytical Engines");
+    expect(fireEvent.contextMenu(name, { clientX: 20, clientY: 20 })).toBe(false);
+    const menu = await screen.findByRole("menu", { name: /^Analytical Engines/ });
+    await user.click(within(menu).getByRole("menuitem", { name: "Remove from organization…" }));
+    expect(
+      screen.getByRole("dialog", { name: "Remove Grace Hopper from Analytical Engines?" }),
+    ).toBeTruthy();
   });
 
   it("adds an account to an organization directly", async () => {

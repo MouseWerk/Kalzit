@@ -60,3 +60,11 @@
     display: none;
   }
 }
+
+@layer components {
+  /* A list row whose context menu is open keeps the quiet tint of hover (board frame 6). */
+  [data-menu-open],
+  tr[data-menu-open] > td {
+    background: var(--bg-hover);
+  }
+}

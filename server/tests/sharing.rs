@@ -1136,6 +1136,16 @@ async fn saving_what_a_live_link_shows_needs_the_permission(t: TestApp) {
     assert!(t.get(&format!("~/dashboards/{dashboard}"), &t.owner).await.body.get("publicLinksBlockSave").is_none());
     let (_, viewer) = t.member("Vera", "viewer").await;
     assert!(t.get(&format!("~/dashboards/{dashboard}"), &viewer).await.body.get("publicLinksBlockSave").is_none());
+    // The list says it per row, for the caller: the editor's row has it, the owner's does not.
+    let in_list = |list: &Value| {
+        list["items"].as_array().unwrap().iter().find(|d| d["id"] == dashboard.as_str()).unwrap().clone()
+    };
+    let listed = t.get("~/dashboards", &editor).await;
+    assert_eq!(in_list(&listed.body)["publicLinksBlockSave"], json!(true), "{}", listed.body);
+    assert!(in_list(&t.get("~/dashboards", &t.owner).await.body).get("publicLinksBlockSave").is_none());
+    // Nor does it tell a reader which dashboards are shared publicly.
+    let read_only = t.get("~/dashboards", &viewer).await;
+    assert!(in_list(&read_only.body).get("publicLinksBlockSave").is_none(), "{}", read_only.body);
     let panel = json!({ "id": "lp", "type": "table", "title": "Neu", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
                         "libraryPanelId": library });
     let refused =

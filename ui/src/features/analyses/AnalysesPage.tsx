@@ -17,6 +17,7 @@ import {
 } from "react";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { Button, buttonClass } from "../../components/Button";
+import { ContextMenu, useRowContextMenu, withTrigger } from "../../components/ContextMenu";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
@@ -577,6 +578,11 @@ export function AnalysisList({
   useEffect(() => {
     if (nothingYet && hasNextPage && !isFetchingNextPage) void fetchNextPage();
   }, [nothingYet, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  // A row's "…" on a right click, a long press or the menu key (board ContextMenus086, frame 6).
+  const rowMenu = useRowContextMenu((id) => {
+    const analysis = list.data?.pages.flatMap((page) => page.items).find((item) => item.id === id);
+    return analysis === undefined ? null : { title: analysis.title, entries: entries(analysis) };
+  });
 
   if (list.isPending || (nothingYet && hasNextPage)) {
     return <p className="loading">{t("common.loading")}</p>;
@@ -791,11 +797,12 @@ export function AnalysisList({
   return (
     <>
       <FormAlert>{rowError}</FormAlert>
+      <ContextMenu {...rowMenu.props} />
       <table
         ref={tableRef}
         className="data-table data-table--stack analysis-table"
-        onKeyDown={onKeyDown}
         {...STACK_ROLES.table}
+        {...withTrigger({ onKeyDown }, rowMenu.trigger)}
       >
         <thead {...STACK_ROLES.rowgroup}>
           <tr {...STACK_ROLES.row}>
@@ -832,7 +839,7 @@ export function AnalysisList({
             const counts = explorationCounts(item);
             const updatedBy = nameOf(item.updatedBy, item.updatedByName);
             return (
-              <tr key={item.id} {...STACK_ROLES.row}>
+              <tr key={item.id} {...STACK_ROLES.row} {...rowMenu.row(item.id)}>
                 <td {...STACK_ROLES.cell}>
                   <div className="analysis-row__title">
                     {item.mayQuery ? (

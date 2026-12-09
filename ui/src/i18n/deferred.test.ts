@@ -284,6 +284,8 @@ describe("keys of a deferred area", () => {
     ],
     // The leave and conflict dialogs of a panel edited from the normal view.
     panelSave: ["features/dashboards/PanelSaveDialogs.tsx"],
+    // The variables' dependencies tab.
+    dependencies: ["features/dashboards/VariableDependencies.tsx"],
   };
 
   /**
@@ -324,6 +326,8 @@ describe("keys of a deferred area", () => {
     jira: 3,
     // Both dialogs, behind one loader in the dashboard page.
     panelSave: 1,
+    // The tab in the dashboard's settings.
+    dependencies: 1,
   };
 
   const files = sources(SRC).map((path) => ({

@@ -53,9 +53,11 @@ import {
 } from "./api";
 import "./dashboards.css";
 import { Checkbox } from "../../components/Checkbox";
+import { ContextMenu, useRowContextMenu } from "../../components/ContextMenu";
 import { Select } from "../../components/Select";
 import { dateTimeFormat } from "../../lib/regionalFormat";
 import { zoneOption } from "../../lib/timeSettings";
+import { useDashboardRowMenu } from "./DashboardRowMenu";
 import { DashboardSketch } from "./DashboardSketch";
 import { descendantIds, FolderTree, isRestricted } from "./FolderTree";
 import { ImportDialog } from "./ImportDialog";
@@ -607,6 +609,27 @@ function DashboardList({
       await queryClient.invalidateQueries({ queryKey: [HOME_KEY, orgId] });
     },
   });
+  const titleOf = (item: DashboardSummary) =>
+    item.title === "" ? t("dashboards.untitled") : item.title;
+  const rowMenus = useDashboardRowMenu({
+    orgId,
+    folders,
+    titleOf,
+    onStar: (item) => star.mutate(item),
+  });
+  const menuOf = (item: DashboardSummary) => ({
+    title: titleOf(item),
+    detail: t("contextMenu.kind.dashboard", {
+      folder: folderPath(folders, item.folderId) || t("dashboards.folders.none"),
+    }),
+    entries: rowMenus.entries(item),
+  });
+  // A row's "…" on a right click, a long press or the menu key (board ContextMenus086, frame 6):
+  // for the dashboard under the pointer.
+  const rowMenu = useRowContextMenu((id) => {
+    const item = list.data?.pages.flatMap((page) => page.items).find((each) => each.id === id);
+    return item === undefined ? null : menuOf(item);
+  });
   const dateFormat = dateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
@@ -700,8 +723,6 @@ function DashboardList({
       </EmptyState>
     );
   }
-  const titleOf = (item: DashboardSummary) =>
-    item.title === "" ? t("dashboards.untitled") : item.title;
   const changedBy = (item: DashboardSummary) => {
     if (item.updatedBy === undefined || item.updatedBy === null) return "";
     if (item.updatedBy === meId) return t("dashboards.byYou");
@@ -724,6 +745,14 @@ function DashboardList({
       <Icon name={item.starred === true ? "starFilled" : "star"} />
     </button>
   );
+  const moreButton = (item: DashboardSummary) => (
+    <ToolbarMenu
+      label={t("dashboards.panel.actionsFor", { title: titleOf(item) })}
+      icon="more"
+      className="dashboard-more"
+      entries={menuOf(item).entries}
+    />
+  );
   const teamNote = (item: DashboardSummary) =>
     item.ownerTeam === null ? null : (
       <span className="dashboard-list__team">
@@ -737,13 +766,15 @@ function DashboardList({
   return (
     <>
       <FormAlert>{star.isError ? errorMessage(t, star.error) : null}</FormAlert>
+      <ContextMenu {...rowMenu.props} />
+      {rowMenus.dialogs}
       {tiles ? (
-        <ul className="dashboard-tiles">
+        <ul className="dashboard-tiles" {...rowMenu.trigger}>
           {items.map((item) => {
             const path = folderPath(folders, item.folderId);
             const time = changed(item);
             return (
-              <li key={item.id} className="dashboard-tile">
+              <li key={item.id} className="dashboard-tile" {...rowMenu.row(item.id)}>
                 <DashboardSketch layout={item.layout} />
                 <div className="dashboard-tile__meta">
                   <div className="dashboard-tile__top">
@@ -757,6 +788,7 @@ function DashboardList({
                       {titleOf(item)}
                     </Link>
                     {starButton(item)}
+                    {moreButton(item)}
                   </div>
                   <CutText
                     className="dashboard-tile__detail truncate"
@@ -770,7 +802,11 @@ function DashboardList({
         </ul>
       ) : (
         <div className="dashboard-table-frame">
-          <table className="data-table data-table--stack dashboard-table" {...STACK_ROLES.table}>
+          <table
+            className="data-table data-table--stack dashboard-table"
+            {...STACK_ROLES.table}
+            {...rowMenu.trigger}
+          >
             <thead {...STACK_ROLES.rowgroup}>
               <tr {...STACK_ROLES.row}>
                 <th scope="col" {...STACK_ROLES.columnheader} className="dashboard-table__star">
@@ -796,13 +832,21 @@ function DashboardList({
                 >
                   {t("dashboards.column.changed")}
                 </th>
+                <th scope="col" {...STACK_ROLES.columnheader} className="dashboard-table__actions">
+                  <span className="visually-hidden">{t("dashboards.history.actions")}</span>
+                </th>
               </tr>
             </thead>
             <tbody {...STACK_ROLES.rowgroup}>
               {items.map((item) => {
                 const by = changedBy(item);
                 return (
-                  <tr key={item.id} className="dashboard-row" {...STACK_ROLES.row}>
+                  <tr
+                    key={item.id}
+                    className="dashboard-row"
+                    {...STACK_ROLES.row}
+                    {...rowMenu.row(item.id)}
+                  >
                     <td {...STACK_ROLES.cell} className="dashboard-table__star">
                       {starButton(item)}
                     </td>
@@ -860,6 +904,9 @@ function DashboardList({
                         </time>
                       ) : null}
                       {by === "" ? null : ` · ${by}`}
+                    </td>
+                    <td {...STACK_ROLES.cell} className="dashboard-table__actions">
+                      {moreButton(item)}
                     </td>
                   </tr>
                 );

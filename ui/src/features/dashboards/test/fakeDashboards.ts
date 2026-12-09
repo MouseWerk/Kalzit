@@ -840,6 +840,7 @@ export function dashboardsFake(areas: FakeAreaStates): FakeArea<FakeDashboardsSt
             starred: stars.has(d.id),
             ...(opened === undefined ? {} : { openedAt: opened }),
             ...(search.get("layout") === "true" ? { layout: layoutOf(latest(d).model) } : {}),
+            ...(state.publicLinksBlockSave.includes(d.id) ? { publicLinksBlockSave: true } : {}),
           };
         })
         .sort((a, b) => {

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+  type ComponentProps,
   type KeyboardEvent,
   lazy,
   type ReactNode,
@@ -13,7 +14,7 @@ import {
 import { Breadcrumbs, type Crumb } from "../../components/Breadcrumbs";
 import { Icon } from "../../components/Icon";
 import { TextField } from "../../components/TextField";
-import { type MessageKey, useI18n } from "../../i18n/i18n";
+import { loadArea, type MessageKey, useI18n } from "../../i18n/i18n";
 import { useOrgPermissions } from "../../org/useOrg";
 import { datasourcesQuery, kindsQuery } from "../datasources/api";
 import { QueryEditor } from "../datasources/editors/QueryEditor";
@@ -52,18 +53,26 @@ import {
 } from "./TimeOptionsEditor";
 import { FolderPicker } from "./ToolDialogs";
 import type { TextRange } from "./timeRange";
-import { VariableDependencies } from "./VariableDependencies";
+import type { VariableDependencies } from "./VariableDependencies";
 import { AdhocVariableForm, DatasourceVariableForm, SwitchVariableForm } from "./VariableKindForms";
 import { AllOptionEditor, QueryVariableOptions, VariablePreview } from "./VariableOptionsEditor";
 import { initialVariables } from "./Variables";
 import "./dashboards.css";
 import "./dashboardTools.css";
 import { Checkbox } from "../../components/Checkbox";
+import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { Select } from "../../components/Select";
 
 // The history is its own page as well; it loads only when its section opens.
 const VersionHistory = lazy(() =>
   import("./VersionsPage").then((m) => ({ default: m.VersionHistory })),
+);
+
+// The variables' dependencies load with their texts when their tab opens.
+const DEPENDENCIES = pieceSource<ComponentProps<typeof VariableDependencies>>(() =>
+  loadArea("dependencies")
+    .then(() => import("./VariableDependencies"))
+    .then((m) => ({ default: m.VariableDependencies })),
 );
 
 /** Kinds whose form sets the value they open with itself. */
@@ -476,11 +485,12 @@ export function DashboardSettingsPage({
           </div>
           <div role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-tab-${variablesTab}`}>
             {variablesTab === "dependencies" ? (
-              <VariableDependencies
-                model={{ ...model, variables, links, annotations }}
-                onRemove={
-                  canEdit
-                    ? (name) => {
+              <LazyPiece
+                source={DEPENDENCIES}
+                props={{
+                  model: { ...model, variables, links, annotations },
+                  onRemove: canEdit
+                    ? (name: string) => {
                         const index = variables.findIndex((v) => v.name === name);
                         if (index === -1) return;
                         setVariables((list) => list.filter((_, i) => i !== index));
@@ -488,18 +498,16 @@ export function DashboardSettingsPage({
                         setErrors({});
                         setDirty(true);
                       }
-                    : undefined
-                }
-                onCreate={
-                  canEdit
-                    ? (name) => {
+                    : undefined,
+                  onCreate: canEdit
+                    ? (name: string) => {
                         setVariables((list) => [...list, { name, type: "custom", options: [] }]);
                         setKeys((list) => [...list, crypto.randomUUID()]);
                         setDirty(true);
                         setVariablesTab("list");
                       }
-                    : undefined
-                }
+                    : undefined,
+                }}
               />
             ) : (
               <>

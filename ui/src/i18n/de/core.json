@@ -107,5 +107,8 @@
   "home.welcome": "Willkommen, {name}",
   "contextMenu.label": "{name}, {kind}",
   "contextMenu.kind.node": "Knoten · {labels}",
-  "contextMenu.kind.panel": "Panel · {type}"
+  "contextMenu.kind.panel": "Panel · {type}",
+  "contextMenu.kind.row": "Zeile · {count} Panels",
+  "contextMenu.kind.rowOne": "Zeile · 1 Panel",
+  "contextMenu.kind.dashboard": "Dashboard · {folder}"
 }

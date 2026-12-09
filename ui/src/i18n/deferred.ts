@@ -3,6 +3,7 @@
 // page waits for. Their keys are part of `MessageKey` like all others; i18n.ts merges an area
 // into the loaded catalogs when a page asks for it (`loadArea`).
 import type enApps from "./en/apps.json";
+import type enDependencies from "./en/dependencies.json";
 import type enGraphCanvas from "./en/graphCanvas.json";
 import type enGraphPatterns from "./en/graphPatterns.json";
 import type enGraphSteps from "./en/graphSteps.json";
@@ -32,7 +33,8 @@ export type DeferredMessages = typeof enSharing &
   typeof enGraphPatterns &
   typeof enInterplay &
   typeof enJira &
-  typeof enPanelSave;
+  typeof enPanelSave &
+  typeof enDependencies;
 
 export const DEFERRED_AREAS = [
   "sharing",
@@ -68,6 +70,9 @@ export const DEFERRED_AREAS = [
   // for leaving with a change and for someone else's newer version load with their texts, once
   // such an editor opens.
   "panelSave",
+  // The dependencies of a dashboard's variables, a tab of their settings: the table and the graph
+  // load with their texts when the tab opens.
+  "dependencies",
 ] as const;
 export type DeferredArea = (typeof DEFERRED_AREAS)[number];
 
@@ -136,5 +141,9 @@ export const AREA_LOADERS: Record<DeferredArea, Record<"de" | "en", () => Promis
   panelSave: {
     de: () => import("./de/panelSave.json").then(pick),
     en: () => import("./en/panelSave.json").then(pick),
+  },
+  dependencies: {
+    de: () => import("./de/dependencies.json").then(pick),
+    en: () => import("./en/dependencies.json").then(pick),
   },
 };

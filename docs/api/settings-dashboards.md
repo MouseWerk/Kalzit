@@ -820,6 +820,8 @@ interface DashboardSummary {
   openedAt?: number;              // when the caller last opened it; absent when never (or no
                                   // longer among their recently opened dashboards)
   layout?: DashboardLayout;       // with `layout=true`
+  publicLinksBlockSave?: true;    // the caller's saves are refused for now: live public links
+                                  // and no `dashboards:public` (absent otherwise)
 }
 interface DashboardLayout {
   // Panels and row bands on the 24-column grid, top to bottom (by y, then x), at most 24.

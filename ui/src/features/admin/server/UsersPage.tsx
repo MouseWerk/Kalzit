@@ -14,6 +14,7 @@ import {
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
 import { Checkbox } from "../../../components/Checkbox";
+import { ContextMenu, useRowContextMenu, withTrigger } from "../../../components/ContextMenu";
 import { Field } from "../../../components/Field";
 import { LabelledSelect, ListSearch, ListToolbar } from "../../../components/ListToolbar";
 import { Notice as KitNotice } from "../../../components/Notice";
@@ -277,6 +278,11 @@ export function UsersPage() {
     }
     return entries;
   }
+  // A row's "…" on a right click, a long press or the menu key (board ContextMenus086, frame 6).
+  const rowMenu = useRowContextMenu((id) => {
+    const user = users.find((each) => each.id === id);
+    return user === undefined ? null : { title: user.name, entries: rowEntries(user) };
+  });
 
   return (
     <Section
@@ -290,6 +296,7 @@ export function UsersPage() {
       }
     >
       <Notice notice={notice.notice} onDismiss={notice.clear} />
+      <ContextMenu {...rowMenu.props} />
       <ListToolbar className="admin-users-toolbar">
         <ListSearch label={t("admin.users.search")} value={search} onChange={setSearch} />
         <LabelledSelect
@@ -333,9 +340,18 @@ export function UsersPage() {
       {list.items === undefined ? (
         <LoadState error={list.query.error} onRetry={() => void list.query.refetch()} />
       ) : (
-        <ul className="admin-list" aria-label={t("admin.users.title")} {...keys.listProps}>
+        <ul
+          className="admin-list"
+          aria-label={t("admin.users.title")}
+          {...withTrigger(keys.listProps, rowMenu.trigger)}
+        >
           {users.map((user, index) => (
-            <li key={user.id} className="admin-row" {...keys.rowProps(index)}>
+            <li
+              key={user.id}
+              className="admin-row"
+              {...keys.rowProps(index)}
+              {...rowMenu.row(user.id)}
+            >
               <div className="admin-row__main">
                 <span className="admin-row__title">
                   <Link
