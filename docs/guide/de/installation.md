@@ -32,9 +32,9 @@ Lade das Paket für deinen Prozessor von den
 
 ```sh
 # Debian, Ubuntu
-sudo apt install ./kalzit-0.8.5-linux-x64.deb
+sudo apt install ./kalzit-0.8.6-linux-x64.deb
 # Fedora, RHEL, Rocky, Alma
-sudo dnf install ./kalzit-0.8.5-linux-x64.rpm
+sudo dnf install ./kalzit-0.8.6-linux-x64.rpm
 sudo systemctl enable --now kalzit
 ```
 
@@ -46,9 +46,9 @@ Lesen braucht also root: `sudo cat /var/lib/kalzit/setup-token.txt` geht ebenso;
 [Erste Schritte](getting-started.md)).
 
 Um einen Download mit dem signierten Manifest abzugleichen, vergleiche seine SHA-256 mit dem
-Eintrag unter `installers` im Manifest (`sha256sum kalzit-0.8.5-linux-x64.deb`);
-`kalzit-sign verify --public-key <key> --manifest kalzit-0.8.5-manifest.json --signature
-kalzit-0.8.5-manifest.json.sig --installer kalzit-0.8.5-linux-x64.deb` prüft auch die Signatur
+Eintrag unter `installers` im Manifest (`sha256sum kalzit-0.8.6-linux-x64.deb`);
+`kalzit-sign verify --public-key <key> --manifest kalzit-0.8.6-manifest.json --signature
+kalzit-0.8.6-manifest.json.sig --installer kalzit-0.8.6-linux-x64.deb` prüft auch die Signatur
 des Manifests ([Updates](../../operations/de/updates.md)).
 
 ### Was das Paket installiert
@@ -179,11 +179,11 @@ darin (und als `KALZIT_VERSION` für Compose).
 
 | Tag | Was es ist |
 |---|---|
-| `0.8.5` | Genau dieses Release |
+| `0.8.6` | Genau dieses Release |
 | `0.8` | Das neueste Release von 0.8 |
 | `latest` | Das neueste stabile Release (Vorabversionen wie `0.3.0-rc.1` haben nur ihr eigenes Tag) |
 
-Lege für Server, auf die du dich verlässt, eine Version fest (`0.8.5` oder `0.8`), damit ein Update
+Lege für Server, auf die du dich verlässt, eine Version fest (`0.8.6` oder `0.8`), damit ein Update
 dann passiert, wenn du es entscheidest.
 
 ### Starten
@@ -192,7 +192,7 @@ dann passiert, wenn du es entscheidest.
 docker run -d --name kalzit --restart unless-stopped \
   -p 3000:3000 \
   -v kalzit-data:/var/lib/kalzit \
-  ghcr.io/mousewerk/kalzit:0.8.5
+  ghcr.io/mousewerk/kalzit:0.8.6
 ```
 
 Kalzit lauscht im Container auf Port 3000; veröffentliche ihn auf einem beliebigen Port des Hosts
@@ -253,7 +253,7 @@ docker run -d --name kalzit -p 3000:3000 \
   -v "$PWD/kalzit.toml:/etc/kalzit/kalzit.toml:ro" \
   -e KALZIT_SERVER_PUBLIC_URL=https://kalzit.example.com \
   -e KALZIT_LOG_FORMAT=json \
-  ghcr.io/mousewerk/kalzit:0.8.5
+  ghcr.io/mousewerk/kalzit:0.8.6
 ```
 
 Das Image setzt keine eigene Konfiguration: Es gelten die Standardwerte (`server.http_addr`
@@ -371,7 +371,7 @@ Version (mit Zugriff auf ghcr.io: `docker pull`; sonst lade das Archiv des neuen
 Container neu:
 
 ```sh
-docker pull ghcr.io/mousewerk/kalzit:0.8.5   # needs docker login ghcr.io
+docker pull ghcr.io/mousewerk/kalzit:0.8.6   # needs docker login ghcr.io
 docker rm -f kalzit
 docker run -d --name kalzit ...   # the same command as before
 ```
@@ -606,8 +606,8 @@ Installation (unten). Ein neues Release kann ein paar Tage brauchen, bis es in w
 Jede Einstellung ist eine MSI-Eigenschaft:
 
 ```powershell
-msiexec /i kalzit-0.8.5-windows-x64.msi /qn /l*v kalzit-install.log PORT=8080 FIREWALL=1
-msiexec /i kalzit-0.8.5-windows-x64.msi /qn HTTPS=certificate HTTPSPORT=443 `
+msiexec /i kalzit-0.8.6-windows-x64.msi /qn /l*v kalzit-install.log PORT=8080 FIREWALL=1
+msiexec /i kalzit-0.8.6-windows-x64.msi /qn HTTPS=certificate HTTPSPORT=443 `
   CERTFILE="C:\certs\kalzit.pem" KEYFILE="C:\certs\kalzit.key" DATADIR="D:\Kalzit"
 ```
 

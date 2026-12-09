@@ -16,7 +16,7 @@
   <a href="https://kalzit.dev/">Website</a> ·
   <a href="https://github.com/MouseWerk/Kalzit/releases/latest">Download</a> ·
   <a href="docs/guide/README.md">User guide</a> ·
-  <a href="docs/releases/v0.8.5.md">Release notes</a>
+  <a href="docs/releases/v0.8.6.md">Release notes</a>
 </p>
 
 Kalzit is a self-hosted platform for visualizing and analyzing data: dashboards, Explore,
@@ -31,7 +31,7 @@ Kalzit is for teams that run their own servers and want to look at all of their 
 place: operations and monitoring, but just as well business figures, document stores and graph
 models. It is free software under the AGPL-3.0, self-hosted only; there is no cloud offering.
 
-> **Status: early development.** The current version is 0.8.5;
+> **Status: early development.** The current version is 0.8.6;
 > features, the API and the configuration may still change. See the [roadmap](#roadmap).
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/gallery/dashboard-overview-light.webp"><img src="docs/screenshots/gallery/dashboard-overview-dark.webp" alt="A Kalzit dashboard named Site Basalt overview: four key figures with small charts, line charts of IT power per hall and inlet temperature per row over 24 hours, average power per row as bars, PUE per hall and a table of the racks with the highest power draw"></picture>
@@ -459,7 +459,7 @@ cosign-signed checksum file and loads it with `docker load` or `podman load`, as
 Either way the image is then called `ghcr.io/mousewerk/kalzit:<version>`:
 
 ```sh
-v=0.8.5   # the release you use
+v=0.8.6   # the release you use
 docker run -d --name kalzit -p 3000:3000 -v kalzit-data:/var/lib/kalzit "ghcr.io/mousewerk/kalzit:$v"
 docker exec kalzit kalzit setup-code     # the one-time setup code for the first start
 ```
@@ -689,7 +689,7 @@ counted, and nothing on this list is promised for a date.
 | M5 Operations | OIDC, LDAP and Active Directory, SAML and SCIM, two-factor sign-in, recent sign-ins, mail and invitations, ACME, service accounts, high availability on PostgreSQL, Windows service installer, deb and rpm packages, query cache, usage insights, InfluxDB, Loki, ClickHouse | Done |
 | M6 Polish | No new features: fixing and polishing every area, open review points, UI flaws, flaky tests, performance, accessibility and docs, plus promised work not built yet (graph export, read-only database graph algorithms, shape per label); released as 0.6.0 | Done |
 | M7 Expansion | Alerting with notification policies, Slack and Teams (0.7.0 to 0.7.3); public links and snapshots, provisioning as code with Git and a CLI, scheduled PDF and CSV reports by mail, import of Grafana dashboards, traces as a fourth shape, further sources (Graphite, Redis, Oracle, Tempo, Jaeger, ArangoDB, Gremlin, Couchbase, BigQuery, Snowflake, Databricks), CORS, self-registration, scheduled backups, app plugins and SDKs (0.7.4 and 0.7.5) | Done |
-| M8 Analysis depth | Graph analysis first: canvas, style rules and layouts (0.8.1), algorithms and paths (0.8.2), pattern search and TigerGraph parity (0.8.3), time, filters and explorations (0.8.4), a TigerGraph patch (0.8.5); next a polish release of the whole UI, scale and graph alerts; then deeper Explore and variables, dashboard tabs, forecast and outlier steps, an MCP server, measured performance work with a benchmark suite, and follow-ups deferred from M6 | In progress |
+| M8 Analysis depth | Graph analysis first: canvas, style rules and layouts (0.8.1), algorithms and paths (0.8.2), pattern search and TigerGraph parity (0.8.3), time, filters and explorations (0.8.4), a TigerGraph patch (0.8.5), a polish release of the whole UI with Jira, Zabbix and context menus (0.8.6); next network profiles, scale and graph alerts; then deeper Explore and variables, dashboard tabs, forecast and outlier steps, an MCP server, measured performance work with a benchmark suite, and follow-ups deferred from M6 | In progress |
 | M9 Plugin store | Community store for plugins: a site with every plugin, submissions by community authors, review and signing, revocations; the source of the catalog in Kalzit | Planned |
 | M10 Icon set | Kalzit's own animated icon set, next to M8: every UI icon redrawn and in motion since 0.8.1; start page pictures, empty states and own graph node icons to come | In progress |
 | M11 Multi-model and own data | Multi-model sources in their native shapes (ArangoDB, SurrealDB, PostgreSQL with Apache AGE) and a built-in store for uploaded CSV, JSON, NDJSON and GraphML files, read-only to queries | Planned |

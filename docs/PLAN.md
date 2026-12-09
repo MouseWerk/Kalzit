@@ -674,7 +674,8 @@ Jeder Fix mit Test, der ohne den Fix fehlschlägt; keine übersprungenen Tests; 
    - Graph-Analyse zuerst (Entscheidung des Inhabers vom 20.11.2026, Ziel in Abschnitt 15):
      Stufen 0.8.1 bis 0.8.4, dann 0.8.5 als TigerGraph-Patch (Entscheidung des Inhabers vom
      06.12.2026), 0.8.6 als Feinschliff der ganzen Oberfläche (Entscheidung des Inhabers vom
-     30.11.2026), danach die Graph-Stufen 0.8.7 und 0.8.8; die übrigen Punkte von M8 folgen ab
+     30.11.2026; veröffentlicht), danach 0.8.7 mit den Netzwerkprofilen und der Graph-Stufe
+     Größe und Tempo und 0.8.8 mit Graph-Alerts und KI; die übrigen Punkte von M8 folgen ab
      0.8.9 oder laufen nebenher.
    - KI: ein MCP-Server, über den andere KI-Werkzeuge Kalzit mit den Rechten einer Person nur lesend
      nutzen.
@@ -1429,6 +1430,12 @@ Entscheidung des Inhabers vom 30.11.2026: 0.8.6 ist eine reine Fix-und-Feinschli
 M6, ohne neue Funktionen; die folgenden Stufen rücken eine Version nach hinten. Ziel ist ein gutes
 Gefühl bei jeder Bedienung.
 
+Veröffentlicht: neben dem Feinschliff kamen auf Wunsch des Inhabers Jira (Quelle, Anmerkungen,
+Kontaktpunkt), die kleine Zabbix-Quelle, Zertifikatsprüfung abschaltbar und `http://` für
+Datenquellen, Kontextmenüs überall, Bearbeiten eines Panels aus der Ansicht, regionale
+Datumsformate und die Release Notes auf der Seite „Über Kalzit“ hinzu, dazu der Graph-Explorer und
+die Algorithmus-Schritte auf TigerGraph. Die Netzwerkprofile kommen mit 0.8.7.
+
 - Jeder Bildschirm wird durchgegangen, auch die Graph-Zeichenfläche: jeder Hover, jede
   Schaltfläche, jeder Fokus, leere, ladende, fehlerhafte und rechtelose Zustände, Menüs, Dialoge,
   Tastatur und Bewegung.
@@ -1441,7 +1448,12 @@ Gefühl bei jeder Bedienung.
   (ResizeObserver) und IC-1 (Icons) und die Bereinigung der deutschen Texte.
 - Freigabe, wenn kein Fund der Schwere „major“ oder höher offen ist.
 
-### 0.8.7 Größe und Tempo für Graphen
+### 0.8.7 Netzwerkprofile, Größe und Tempo für Graphen
+
+Entscheidung des Inhabers vom 09.12.2026: zuerst die Netzwerkprofile (siehe „Netzwerkprofile für
+ausgehende Verbindungen“), dann Größe und Tempo für Graphen. Dazu der Umzug der Oberfläche auf
+CSS-Layer und den Baukasten `@kalzit/ui` sowie die Arbeit am Icon-Satz, beide mit einem Board
+zuerst.
 
 - Mit dem Datensatz aus Abschnitt 11 (100.000 Knoten, 500.000 Kanten) bleibt die Ansicht
   bedienbar (Zusammenfassung, Detailstufen); 20.000 sichtbare Knoten in unter einer Sekunde.
@@ -1541,13 +1553,13 @@ Prüfung“.
 - Unverändert: die Zielregeln (private Netze erlaubt, Kalzits eigene Daten und Metadaten-Adressen
   abgelehnt), Umleitungen, keine Geheimnisse in Logs, die Regeln für KI und Schwärzung.
 
-### Netzwerkprofile für ausgehende Verbindungen (0.8.6)
+### Netzwerkprofile für ausgehende Verbindungen (0.8.7)
 
 Wunsch des Inhabers vom 08.12.2026: Proxys und verwandte Netzwerk-Einstellungen so einstellen wie
 in Arcalo. Heute hat Kalzit einen ausgehenden Proxy für seine eigenen Anfragen; Datenquellen nutzen
 nie einen. Die Oberfläche folgt dem Board `docs/design/blueprint/Network086.dc.html`, das der
-Inhaber am 08.12.2026 mit allen Empfehlungen (D1 bis D19) freigegeben hat. Gebaut wird für 0.8.6
-nach dem Merge von #569 (`feat/tls-skip-intranet`), auf dem Branch `feat/network-profiles`.
+Inhaber am 08.12.2026 mit allen Empfehlungen (D1 bis D19) freigegeben hat. Gebaut wird für 0.8.7
+(0.8.6 erschien ohne sie, Entscheidung des Inhabers vom 08.12.2026) nach dem Merge von #569 (`feat/tls-skip-intranet`), auf dem Branch `feat/network-profiles`.
 
 - Eigener Bereich Verwaltung > Server > Ausgehende Verbindungen. Profile mit den Arten Direkt,
   System (Umgebung des Dienstes, unter Windows ersatzweise WinHTTP) und Manuell mit einer
