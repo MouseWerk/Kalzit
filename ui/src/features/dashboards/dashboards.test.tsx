@@ -768,8 +768,10 @@ describe("editing a dashboard", () => {
     expect(document.activeElement).toBe(
       within(panelOf("Orders")).getByRole("button", { name: "Arrange “Orders”" }),
     );
-    // Moving by keyboard is announced.
-    expect(screen.getByText("Orders: column 1, row 3, 13 columns wide, 8 rows high.")).toBeTruthy();
+    // Moving by keyboard is announced. The first Down goes past Mixed, below Orders, which takes
+    // its place (a drag that far does the same); below everything a second Down changes nothing,
+    // as the panel would float back up.
+    expect(screen.getByText("Orders: column 1, row 9, 13 columns wide, 8 rows high.")).toBeTruthy();
     // Moving panels does not change their queries: they stay on the panel route.
     expect(server.areas.datasources.queries.length).toBe(before);
     await user.click(screen.getByRole("button", { name: "Save dashboard" }));
@@ -787,9 +789,21 @@ describe("editing a dashboard", () => {
     const saved = latest(server.areas.dashboards.dashboards[0] as never);
     expect(saved.message).toBe("Bigger orders");
     const orders = saved.model.panels.find((p) => p.id === "p-orders");
-    expect(orders?.grid).toEqual({ x: 0, y: 2, w: 13, h: 8 });
-    // The panel below was pushed down instead of being covered.
-    expect(saved.model.panels.find((p) => p.id === "p-mixed")?.grid.y).toBe(10);
+    expect(orders?.grid).toEqual({ x: 0, y: 8, w: 13, h: 8 });
+    // The panel that was below moved up into the place Orders left, instead of being covered;
+    // Slow, beside Orders, stayed.
+    expect(saved.model.panels.find((p) => p.id === "p-mixed")?.grid).toEqual({
+      x: 0,
+      y: 0,
+      w: 12,
+      h: 8,
+    });
+    expect(saved.model.panels.find((p) => p.id === "p-slow")?.grid).toEqual({
+      x: 12,
+      y: 0,
+      w: 12,
+      h: 8,
+    });
     // Saving keeps edit mode, on the new version.
     expect(await screen.findByRole("button", { name: "Finish editing" })).toBeTruthy();
   });

@@ -822,6 +822,15 @@
     box-shadow: var(--shadow-menu);
   }
 
+  /*
+   * While a panel is moved or resized the others make room live: a card whose cell changed starts
+   * where it stood (`translate`, set without a transition) and glides into its new cell. The
+   * duration token is zero when less motion is asked for; the dragged card follows the pointer.
+   */
+  .dash-grid--arrange > .panel-card:not(.panel-card--dragging, .panel-card--reflow-start) {
+    transition: translate var(--duration-normal) var(--easing);
+  }
+
   .dash-placeholder {
     grid-column: var(--col, 1) / span var(--w, 12);
     grid-row: var(--row, 1) / span var(--h, 8);

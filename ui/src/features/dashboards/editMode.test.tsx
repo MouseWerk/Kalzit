@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { shortcutsOf } from "../../shortcuts/registry";
 import { installFakeServer, TEST_USER } from "../../test/fakeServer";
@@ -146,6 +146,56 @@ describe("edit mode after its board", () => {
     await screen.findByRole("article", { name: "Orders" });
     expect(screen.queryByRole("button", { name: "Add panel or row" })).toBeNull();
     expect(document.querySelector(".dashboard__tag")).toBeNull();
+  });
+});
+
+describe("making room while a panel is dragged", () => {
+  /** A card's row in the grid, as drawn. */
+  const rowOf = (name: string) =>
+    screen.getByRole("article", { name }).style.getPropertyValue("--row");
+
+  /** Presses on the header of Orders and moves right onto Stock's place, not letting go. */
+  async function dragOrdersOntoStock(card: HTMLElement) {
+    const header = card.querySelector(".panel-card__header") as HTMLElement;
+    fireEvent.pointerDown(header, { button: 0, buttons: 1, pointerId: 1, clientX: 10 });
+    fireEvent.pointerMove(window, { buttons: 1, pointerId: 1, clientX: 300 });
+    // Stock gives way below Orders while the button is still down.
+    await waitFor(() => expect(rowOf("Stock")).toBe("9"));
+  }
+
+  it("moves the neighbour before the drop, puts it back on Escape, and keeps it on a drop", async () => {
+    setup();
+    const { card } = await openEditing();
+    expect(rowOf("Stock")).toBe("1");
+    await dragOrdersOntoStock(card);
+    // Nothing is in the dashboard yet: the preview only.
+    expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty("disabled", true);
+
+    // Escape puts every panel back, and the release afterwards drops nothing.
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    window.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    await waitFor(() => expect(rowOf("Stock")).toBe("1"));
+    fireEvent.pointerUp(window, { button: 0, pointerId: 1, clientX: 300 });
+    expect(rowOf("Stock")).toBe("1");
+    expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty("disabled", true);
+    // Still editing: Escape ended the drag, nothing else.
+    expect(screen.getByRole("button", { name: "Finish editing" })).toBeTruthy();
+
+    // The same drag dropped keeps what the preview showed.
+    await dragOrdersOntoStock(screen.getByRole("article", { name: "Orders" }));
+    fireEvent.pointerUp(window, { button: 0, pointerId: 1, clientX: 300 });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
+    expect(rowOf("Stock")).toBe("9");
+    const orders = screen.getByRole("article", { name: "Orders" });
+    expect([orders.style.getPropertyValue("--col"), orders.style.getPropertyValue("--row")]).toEqual(
+      ["13", "1"],
+    );
   });
 });
 

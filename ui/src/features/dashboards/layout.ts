@@ -1,3 +1,4 @@
+import { arrange } from "./gridEngine";
 import {
   GRID_COLUMNS,
   type GridPos,
@@ -188,6 +189,26 @@ export function placeInSection(
     moving.rowId !== undefined && rows.some((r) => r.id === moving.rowId) ? moving.rowId : null;
   const own = panelsOf(panels, rowId, rows);
   const placed = new Map(placePanel(own, id, grid).map((p) => [p.id, p]));
+  return panels.map((p) => placed.get(p.id) ?? p);
+}
+
+/**
+ * Moves or resizes a panel as the person arranges it (a drag, the arrange keys, the inspector):
+ * its section makes room and compacts (`gridEngine`); panels of other sections stay.
+ */
+export function arrangeInSection(
+  panels: readonly PanelModel[],
+  id: string,
+  grid: GridPos,
+  rows: readonly RowModel[],
+) {
+  const moving = panels.find((p) => p.id === id);
+  if (moving === undefined) {
+    return [...panels];
+  }
+  const rowId =
+    moving.rowId !== undefined && rows.some((r) => r.id === moving.rowId) ? moving.rowId : null;
+  const placed = new Map(arrange(panelsOf(panels, rowId, rows), id, grid).map((p) => [p.id, p]));
   return panels.map((p) => placed.get(p.id) ?? p);
 }
 

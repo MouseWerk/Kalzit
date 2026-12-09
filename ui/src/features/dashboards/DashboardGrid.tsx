@@ -2,17 +2,21 @@ import {
   type KeyboardEvent,
   memo,
   type PointerEvent,
+  type RefObject,
+  useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { useI18n } from "../../i18n/i18n";
 import { templateParameters } from "../analyses/api";
 import type { LinkedAnalysis, LinkedPanel } from "./api";
+import { arrange, keyboardTarget, landing, layoutKey, type Placed } from "./gridEngine";
 import { layoutSections, type PlacedPanel, panelValues, type Section } from "./layout";
 import {
-  clampGrid,
   GRID_COLUMNS,
   type GridPos,
   type PanelModel,
@@ -279,7 +283,7 @@ function SectionGrid({
 }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
-  function cellSize() {
+  const cellSize = useCallback(() => {
     const grid = ref.current;
     if (grid === null) {
       return { width: 40, height: FALLBACK_ROW_HEIGHT };
@@ -291,15 +295,79 @@ function SectionGrid({
       width: (grid.clientWidth + gap) / GRID_COLUMNS,
       height: rowHeight + (Number.parseFloat(style.rowGap) || 0),
     };
-  }
+  }, []);
+  const stored = section.panels.map((p) => ({ id: p.panel.id, grid: p.grid }));
+  const storedKey = layoutKey(stored);
+  // The section's panels as stored, for the handlers below (they run after this render).
+  const storedRef = useRef(stored);
+  useLayoutEffect(() => {
+    storedRef.current = stored;
+  });
+  // While a panel is dragged or resized by the pointer: its target cell and the layout it started
+  // from. The other panels are drawn where the engine puts them for that target, the dragged one
+  // stays where it started (it follows the pointer through a transform). After the drop the
+  // previewed places stay until the dashboard has them (`settling`).
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const previewRef = useRef<Preview | null>(null);
+  const arranged = preview === null ? null : arrange(preview.base, preview.id, preview.target);
+  // Settled: the dashboard has the dropped layout (or the drop changed nothing).
+  const settled =
+    preview !== null &&
+    preview.settling &&
+    (storedKey !== preview.baseKey || layoutKey(arranged ?? []) === preview.baseKey);
+  useEffect(() => {
+    if ((settled || edit === undefined) && previewRef.current !== null) {
+      previewRef.current = null;
+      setPreview(null);
+    }
+  });
+  const shown: PlacedPanel[] =
+    preview === null || arranged === null || settled
+      ? section.panels
+      : section.panels.map((p) => {
+          if (p.panel.id === preview.id && !preview.settling) {
+            return p;
+          }
+          const grid = arranged.find((a) => a.id === p.panel.id)?.grid;
+          return grid === undefined ? p : { ...p, grid };
+        });
+  const arrangeActions = useMemo<ArrangeActions>(() => {
+    const showPreview = (next: Preview | null) => {
+      previewRef.current = next;
+      setPreview(next);
+    };
+    return {
+      preview: (id, target) => {
+        if (target === null) {
+          if (previewRef.current !== null) showPreview(null);
+          return undefined;
+        }
+        const current = previewRef.current;
+        // A new drag starts from the layout as it is now.
+        const base = current !== null && current.id === id ? current.base : storedRef.current;
+        const baseKey = current !== null && current.id === id ? current.baseKey : layoutKey(base);
+        showPreview({ id, target, base, baseKey, settling: false });
+        return landing(base, id, target);
+      },
+      drop: (id) => {
+        const current = previewRef.current;
+        if (current !== null && current.id === id) {
+          showPreview({ ...current, settling: true });
+        }
+      },
+      keyboard: (id, target) => keyboardTarget(storedRef.current, id, target),
+      landing: (id, target) => landing(storedRef.current, id, target),
+    };
+  }, []);
+  useReflowMotion(ref, shown, edit !== undefined, preview?.id ?? null);
   if (section.panels.length === 0) {
     return edit === undefined || section.row === null ? null : (
       <p className="dash-section__empty">{t("dashboardTools.rows.empty")}</p>
     );
   }
   return (
-    <div className="dash-grid" ref={ref}>
-      {section.panels.map((placed: PlacedPanel) => (
+    <div className={edit === undefined ? "dash-grid" : "dash-grid dash-grid--arrange"} ref={ref}>
+      {shown.map((placed: PlacedPanel) => (
         <GridCard
           key={placed.key}
           panel={placed.panel}
@@ -317,11 +385,116 @@ function SectionGrid({
           selected={edit?.selectedId === placed.panel.id}
           view={view}
           edit={edit}
+          arrange={arrangeActions}
           cellSize={cellSize}
           onAnnounce={onAnnounce}
         />
       ))}
     </div>
+  );
+}
+
+/** A pointer drag's live layout in one section. */
+interface Preview {
+  id: string;
+  target: GridPos;
+  /** The section's layout when the drag started, and that layout as text. */
+  base: readonly Placed[];
+  baseKey: string;
+  /** Dropped: the previewed places stay until the dashboard has them. */
+  settling: boolean;
+}
+
+/** What a card asks its section's layout engine while it is arranged. */
+interface ArrangeActions {
+  /** A drag's target cell (`null`: back to the layout before the drag); answers the landing. */
+  preview: (id: string, target: GridPos | null) => GridPos | undefined;
+  drop: (id: string) => void;
+  /** The target an arrange key really asks for (see `keyboardTarget`). */
+  keyboard: (id: string, target: GridPos) => GridPos;
+  landing: (id: string, target: GridPos) => GridPos;
+}
+
+/**
+ * Panels whose cell changed glide there from where they stood (a short transform; none when the
+ * person asks for less motion, where the duration token is zero). Only while editing, and never
+ * the panel being dragged: it follows the pointer, and stands in its cell when dropped.
+ */
+function useReflowMotion(
+  ref: RefObject<HTMLDivElement | null>,
+  shown: readonly PlacedPanel[],
+  active: boolean,
+  dragged: string | null,
+) {
+  const last = useRef(new Map<string, { cell: string; left: number; top: number }>());
+  useLayoutEffect(() => {
+    const grid = ref.current;
+    if (!active || grid === null) {
+      last.current.clear();
+      return;
+    }
+    const cells = new Map(
+      shown.map((p) => [p.panel.id, `${p.grid.x},${p.grid.y},${p.grid.w},${p.grid.h}`]),
+    );
+    const cards = Array.from(grid.children).filter(
+      (child): child is HTMLElement => child instanceof HTMLElement && child.dataset.panelId !== undefined,
+    );
+    const next = new Map<string, { cell: string; left: number; top: number }>();
+    const moves: { card: HTMLElement; dx: number; dy: number }[] = [];
+    for (const card of cards) {
+      const id = card.dataset.panelId as string;
+      const cell = cells.get(id);
+      if (cell === undefined) {
+        continue;
+      }
+      // Offsets ignore transforms, so a card still gliding is measured at its cell.
+      const place = { cell, left: card.offsetLeft, top: card.offsetTop };
+      next.set(id, place);
+      const before = last.current.get(id);
+      if (before === undefined || before.cell === cell || id === dragged) {
+        continue;
+      }
+      // Where it is seen now: its old cell plus what is left of a glide still running.
+      const [gx, gy] = gliding.has(card) ? translateOf(getComputedStyle(card).translate) : [0, 0];
+      const dx = before.left - place.left + gx;
+      const dy = before.top - place.top + gy;
+      if (dx !== 0 || dy !== 0) {
+        moves.push({ card, dx, dy });
+      }
+    }
+    last.current = next;
+    if (moves.length === 0 || reducedMotion()) {
+      return;
+    }
+    // Each card jumps back to where it was seen, without a transition, then glides into its
+    // cell (the transition of `.dash-grid--arrange`); one forced layout for all of them.
+    for (const { card, dx, dy } of moves) {
+      card.classList.add("panel-card--reflow-start");
+      card.style.translate = `${dx}px ${dy}px`;
+    }
+    void grid.offsetWidth;
+    for (const { card } of moves) {
+      card.classList.remove("panel-card--reflow-start");
+      card.style.removeProperty("translate");
+      gliding.add(card);
+      card.addEventListener("transitionend", () => gliding.delete(card), { once: true });
+    }
+  });
+}
+
+/** Cards gliding into a new cell. */
+const gliding = new WeakSet<HTMLElement>();
+
+/** The x and y of a computed `translate` ("12px 30px", "12px" or "none"). */
+function translateOf(value: string): [number, number] {
+  const [x = "0", y = "0"] = value === "none" ? [] : value.split(" ");
+  return [Number.parseFloat(x) || 0, Number.parseFloat(y) || 0];
+}
+
+function reducedMotion() {
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
 }
 
@@ -346,10 +519,12 @@ const GridCard = memo(function GridCard({
   selected,
   view,
   edit,
+  arrange: arrangeActions,
   cellSize,
   onAnnounce,
 }: {
   panel: PanelModel;
+  arrange: ArrangeActions;
   selected: boolean;
   x: number;
   y: number;
@@ -397,10 +572,12 @@ const GridCard = memo(function GridCard({
               onDuplicate: () => edit.onDuplicate(id),
               onRemove: () => edit.onRemove(id),
               onCopy: () => edit.onCopy(id),
-              onGrid: (grid, byKeyboard) => {
+              onGrid: (asked, byKeyboard) => {
+                // An arrange key goes where a drag to the same cell would put the panel.
+                const grid = byKeyboard ? arrangeActions.keyboard(id, asked) : asked;
+                const g = byKeyboard ? arrangeActions.landing(id, grid) : grid;
                 edit.onGrid(id, grid);
                 if (byKeyboard) {
-                  const g = clampGrid(grid);
                   onAnnounce(
                     t("dashboards.panel.placed", {
                       title: title === "" ? t("dashboards.panel.untitled") : title,
@@ -412,6 +589,8 @@ const GridCard = memo(function GridCard({
                   );
                 }
               },
+              onPreview: (target) => arrangeActions.preview(id, target),
+              onDrop: () => arrangeActions.drop(id),
               cellSize,
               selected,
               ...(edit.onSelect === undefined ? {} : { onSelect: () => edit.onSelect?.(id) }),

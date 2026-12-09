@@ -102,7 +102,7 @@ import { DashboardToolbar } from "./DashboardToolbar";
 import { readDraft, writeDraft } from "./draftStore";
 import { buildExport, downloadJson, missingAnalyses } from "./exportImport";
 import { createLibraryPanel, LIBRARY_PANELS_KEY, saveLibraryPanel } from "./featuresApi";
-import { moveRow, panelsOf, placeInSection, sectionBottom } from "./layout";
+import { arrangeInSection, moveRow, panelsOf, placeInSection, sectionBottom } from "./layout";
 import { fitAddressValues, variablesFromSearch, withoutVariableParams } from "./links";
 import {
   BROWSER_ZONE,
@@ -1715,7 +1715,7 @@ function DashboardView({
         onGrid: (id: string, grid: { x: number; y: number; w: number; h: number }) =>
           changeDraft((m) => ({
             ...m,
-            panels: placeInSection(m.panels, id, grid, m.rows ?? []),
+            panels: arrangeInSection(m.panels, id, grid, m.rows ?? []),
           })),
         onCopy: (id: string) => {
           const panel = modelRef.current.panels.find((p) => p.id === id);
