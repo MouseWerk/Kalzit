@@ -9,6 +9,7 @@ import {
   type Tone,
   toneClass,
 } from "./fieldConfig";
+import "../panels.css";
 
 /**
  * The colour of a series or a value as every panel draws it: a class (`viz.css`, `panels.css`)

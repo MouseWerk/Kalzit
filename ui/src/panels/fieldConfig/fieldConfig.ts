@@ -13,6 +13,7 @@ import {
   MAX_DECIMALS,
   MAX_UNIT_CHARS,
 } from "./units";
+import "../panels.css";
 import "../viz.css";
 import type { DateLocale } from "../../lib/regionalFormat";
 import { AXIS_KEYS, type AxisOptions, parseAxisOptions } from "./axisOptions";

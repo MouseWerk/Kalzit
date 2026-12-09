@@ -10,6 +10,7 @@ import {
 } from "../fieldConfig/fieldConfig";
 import { colorLook, displayColor } from "../fieldConfig/seriesColor";
 import { distinctSeriesNames, frameName, isTimeType, timeField, toNumber } from "../frame";
+import "../panels.css";
 
 /** Time points a state panel works with at most; longer results are thinned to this. */
 export const MAX_STATE_POINTS = 500;
