@@ -2,7 +2,6 @@ import { useId } from "react";
 import { useI18n } from "../../i18n/i18n";
 import { useOptionShown } from "../optionFilter";
 import { SelectField } from "../shared";
-import { RAMP_CLASSES, RAMPS } from "../timeseries/styles";
 import { ColorField, FreeColorInput } from "./ColorField";
 import {
   COLOR_SCHEMES,
@@ -18,6 +17,7 @@ import {
 } from "./fieldConfig";
 import { LINE_STYLES, type LineStyle } from "./graphStyle";
 import { Swatch } from "./Legend";
+import { RAMP_CLASSES, RAMPS } from "./seriesColor";
 import { toneLabel } from "./toneLabel";
 import "../viz.css";
 import { Input } from "../../components/Field";

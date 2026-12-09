@@ -3,6 +3,7 @@ import { isRecord } from "../../api/client";
 import type { Frame } from "../../api/generated/shapes";
 import { useI18n } from "../../i18n/i18n";
 import type { DateLocale } from "../../lib/regionalFormat";
+import { FreeColorGroup } from "../fieldConfig/FreeColor";
 import {
   displayText,
   displayValue,
@@ -10,9 +11,6 @@ import {
   type FieldConfig,
   type FieldOptions,
   fieldOptionsFor,
-  type Tone,
-  toneClass,
-  toneOf,
 } from "../fieldConfig/fieldConfig";
 import { Legend, WithLegend } from "../fieldConfig/Legend";
 import { LegendTooltipEditor } from "../fieldConfig/LegendTooltipEditor";
@@ -22,6 +20,7 @@ import {
   parseTooltip,
   type TooltipOptions,
 } from "../fieldConfig/legendOptions";
+import { type ColorLook, colorLook, displayColor } from "../fieldConfig/seriesColor";
 import { formatValue, rowCount, toNumber, valueFields } from "../frame";
 import { labelWidth, useProbeFont } from "../measure";
 import { PiePreview } from "../picker/previews";
@@ -84,13 +83,23 @@ export interface Slice {
   other?: boolean;
   value: number;
   options: FieldOptions;
-  tone: Tone | undefined;
+  /** The slice's colour where it has one (mapping, threshold step or the field's own); else none. */
+  look: ColorLook | undefined;
+}
+
+/** A result of categories: a text field, several rows and a value field. */
+function byRows(frame: Frame): boolean {
+  return (
+    rowCount(frame) > 1 &&
+    frame.fields.some((field) => field.type === "string") &&
+    valueFields(frame).length > 0
+  );
 }
 
 /**
- * The slices: with a text field and several rows, one slice per row of the first value field
- * (the text names it); otherwise one slice per value field, reduced. Negative and missing
- * values have no share of a whole and are left out.
+ * The slices, from every result: a result with a text field and several rows gives one slice
+ * per row of its first value field (the text names it); every other result one slice per value
+ * field, reduced. Negative and missing values have no share of a whole and are left out.
  */
 export function pieSlices(
   frames: readonly Frame[],
@@ -99,38 +108,39 @@ export function pieSlices(
   /** `dateLocale` from `useI18n()`: numbers in its language, times in its regional format. */
   dateLocale: DateLocale,
 ): Slice[] {
-  const byRow = frames.find(
-    (f) => f.fields.some((field) => field.type === "string") && valueFields(f).length > 0,
-  );
   const slices: Slice[] = [];
-  if (byRow !== undefined && rowCount(byRow) > 1) {
-    const label = byRow.fields.find((field) => field.type === "string");
-    const field = valueFields(byRow)[0];
-    if (label !== undefined && field !== undefined) {
-      const options = fieldOptionsFor(field, config);
-      for (let row = 0; row < rowCount(byRow); row++) {
-        const value = toNumber(field.values[row]);
-        if (value === null || value <= 0) continue;
-        const display = displayValue(field.values[row], field.type, options, dateLocale);
-        slices.push({
-          name: formatValue(label.type, label.values[row], dateLocale),
-          value,
-          options,
-          tone: display.tone,
-        });
-      }
-    }
-  } else {
-    for (const item of reduceFrames(frames, config, reducer, dateLocale)) {
-      const value = item.display.numeric;
+  const categories = frames.filter(byRows);
+  for (const frame of categories) {
+    const label = frame.fields.find((field) => field.type === "string");
+    const field = valueFields(frame)[0];
+    if (label === undefined || field === undefined) continue;
+    const options = fieldOptionsFor(field, config);
+    for (let row = 0; row < rowCount(frame); row++) {
+      const value = toNumber(field.values[row]);
       if (value === null || value <= 0) continue;
+      const display = displayValue(field.values[row], field.type, options, dateLocale);
+      // The slices of one field take the palette, not the field's one colour: only a mapping or
+      // a threshold step colours a single slice.
       slices.push({
-        name: item.name,
+        name: formatValue(label.type, label.values[row], dateLocale),
         value,
-        options: item.options,
-        tone: item.display.tone ?? toneOf(item.options.color),
+        options,
+        look: displayColor(display),
       });
     }
+  }
+  const others = frames.filter((frame) => !byRows(frame));
+  for (const item of reduceFrames(others, config, reducer, dateLocale)) {
+    const value = item.display.numeric;
+    if (value === null || value <= 0) continue;
+    slices.push({
+      name: item.name,
+      value,
+      options: item.options,
+      look:
+        displayColor(item.display) ??
+        (item.options.color === undefined ? undefined : colorLook(item.options.color)),
+    });
   }
   if (slices.length <= MAX_SLICES) {
     return slices;
@@ -144,7 +154,7 @@ export function pieSlices(
       other: true,
       value: rest.reduce((sum, s) => sum + s.value, 0),
       options: rest[0]?.options ?? {},
-      tone: "neutral",
+      look: colorLook("neutral"),
     },
   ];
 }
@@ -282,7 +292,8 @@ function PiePanel({
   const nameOf = (slice: Slice) => (slice.other === true ? t("panels.pie.other") : slice.name);
   const valueText = (slice: Slice) =>
     displayText(displayValue(slice.value, "number", slice.options, dateLocale));
-  const classOf = (slice: Slice, index: number) => toneClass(slice.tone, index);
+  const lookOf = (slice: Slice, index: number): ColorLook =>
+    slice.look ?? colorLook(undefined, index);
   let angle = 0;
   const arcs = slices.map((slice) => {
     const from = angle;
@@ -324,7 +335,7 @@ function PiePanel({
       {
         name: nameOf(slice),
         value: `${valueText(slice)} (${percent.format(slice.value / total)})`,
-        colorClass: classOf(slice, index),
+        ...lookOf(slice, index),
       },
     ],
   }));
@@ -334,7 +345,7 @@ function PiePanel({
       columns={options.legendValues.map((key) => ({ key, label: t(`panels.pie.${key}`) }))}
       items={slices.map((slice, index) => ({
         name: nameOf(slice),
-        colorClass: classOf(slice, index),
+        ...lookOf(slice, index),
         values: { value: valueText(slice), percent: percent.format(slice.value / total) },
       }))}
     />
@@ -352,19 +363,21 @@ function PiePanel({
                 // The active slice moves out a little along its middle, a quiet highlight.
                 const mid = (arc.from + arc.to) / 2;
                 const shift = active === index ? ACTIVE_SHIFT : 0;
+                const look = lookOf(slice, index);
                 return (
-                  <path
-                    // biome-ignore lint/suspicious/noArrayIndexKey: slices keep their order
-                    key={index}
-                    className={`pie__slice ${classOf(slice, index)}`}
-                    d={slicePath(arc.from, arc.to, inner, radius, cx, cy)}
-                    transform={
-                      shift === 0
-                        ? undefined
-                        : `translate(${(shift * Math.sin(mid)).toFixed(2)} ${(-shift * Math.cos(mid)).toFixed(2)})`
-                    }
-                    onPointerEnter={() => hover(index)}
-                  />
+                  // biome-ignore lint/suspicious/noArrayIndexKey: slices keep their order
+                  <FreeColorGroup key={index} freeColor={look.freeColor}>
+                    <path
+                      className={`pie__slice ${look.colorClass}`}
+                      d={slicePath(arc.from, arc.to, inner, radius, cx, cy)}
+                      transform={
+                        shift === 0
+                          ? undefined
+                          : `translate(${(shift * Math.sin(mid)).toFixed(2)} ${(-shift * Math.cos(mid)).toFixed(2)})`
+                      }
+                      onPointerEnter={() => hover(index)}
+                    />
+                  </FreeColorGroup>
                 );
               })}
               {labels.map((label, index) => {
@@ -376,21 +389,21 @@ function PiePanel({
                 const x = cx + r * Math.sin(mid);
                 const y = cy - r * Math.cos(mid);
                 const anchor = inside || Math.abs(x - cx) < 8 ? "middle" : x > cx ? "start" : "end";
+                const look = lookOf(slices[index] as Slice, index);
                 return (
-                  <text
-                    // biome-ignore lint/suspicious/noArrayIndexKey: slices keep their order
-                    key={index}
-                    className={
-                      inside
-                        ? `pie__label pie__label--inside ${classOf(slices[index] as Slice, index)}`
-                        : "pie__label"
-                    }
-                    x={x.toFixed(2)}
-                    y={y.toFixed(2)}
-                    textAnchor={anchor}
-                  >
-                    {label.text}
-                  </text>
+                  // biome-ignore lint/suspicious/noArrayIndexKey: slices keep their order
+                  <FreeColorGroup key={index} freeColor={inside ? look.freeColor : null}>
+                    <text
+                      className={
+                        inside ? `pie__label pie__label--inside ${look.colorClass}` : "pie__label"
+                      }
+                      x={x.toFixed(2)}
+                      y={y.toFixed(2)}
+                      textAnchor={anchor}
+                    >
+                      {label.text}
+                    </text>
+                  </FreeColorGroup>
                 );
               })}
             </svg>

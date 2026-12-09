@@ -1,13 +1,9 @@
 import { useId } from "react";
 import { isRecord } from "../../api/client";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
-import {
-  displayText,
-  EMPTY_FIELD_CONFIG,
-  type Thresholds,
-  thresholdTone,
-  toneClass,
-} from "../fieldConfig/fieldConfig";
+import { FreeColorGroup } from "../fieldConfig/FreeColor";
+import { displayText, EMPTY_FIELD_CONFIG, type Thresholds } from "../fieldConfig/fieldConfig";
+import { type ColorLook, colorLook, stepColor, valueColor } from "../fieldConfig/seriesColor";
 import { GaugePreview } from "../picker/previews";
 import { Readout, type ReadoutItem } from "../readout";
 import { fraction, type ReducedItem, reduceFrames, toneName } from "../reduce";
@@ -57,11 +53,11 @@ export function arcPath(radius: number, from: number, to: number): string {
   return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${radius} ${radius} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
 }
 
-/** The threshold steps as arcs over the range: [from angle, to angle, tone]. */
+/** The threshold steps as arcs over the range: from angle, to angle and the step's colour. */
 export function thresholdBands(
   thresholds: Thresholds,
   range: { min: number; max: number },
-): { from: number; to: number; tone: Thresholds["steps"][number]["tone"] }[] {
+): { from: number; to: number; look: ColorLook }[] {
   const span = range.max - range.min || 1;
   const angle = (value: number) => START + SWEEP * Math.min(Math.max(value, 0), 1);
   const edges = thresholds.steps.map((step, index) => {
@@ -72,7 +68,7 @@ export function thresholdBands(
     .map((step, index) => ({
       from: angle(edges[index] ?? 0),
       to: angle(edges[index + 1] ?? 1),
-      tone: step.tone,
+      look: stepColor(step),
     }))
     .filter((band) => band.to > band.from);
 }
@@ -88,29 +84,29 @@ function Gauge({
 }) {
   const { display, range, options } = item;
   const share = display.numeric === null ? 0 : fraction(display.numeric, range);
-  const tone =
-    display.tone ??
-    (display.numeric !== null && options.thresholds !== undefined
-      ? thresholdTone(display.numeric, options.thresholds, range)
-      : options.color);
+  // The thresholds' colour for the value (displayValue works it out), else the field's own.
+  const look = itemColor(item);
   const end = START + SWEEP * share;
   return (
     <svg className="gauge__svg" viewBox={VIEW_BOX} aria-hidden="true">
       {!markers || options.thresholds === undefined
         ? null
         : thresholdBands(options.thresholds, range).map((band) => (
-            <path
-              key={`${band.from}-${band.tone}`}
-              className={`gauge__marker ${toneClass(band.tone)}`}
-              d={arcPath(MARKER_RADIUS, band.from, band.to)}
-            />
+            <FreeColorGroup
+              key={`${band.from}-${band.look.colorClass}`}
+              freeColor={band.look.freeColor}
+            >
+              <path
+                className={`gauge__marker ${band.look.colorClass}`}
+                d={arcPath(MARKER_RADIUS, band.from, band.to)}
+              />
+            </FreeColorGroup>
           ))}
       <path className="gauge__track" d={arcPath(RADIUS, START, START + SWEEP)} />
       {share > 0 ? (
-        <path
-          className={`gauge__value-arc ${toneClass(tone, item.index)}`}
-          d={arcPath(RADIUS, START, end)}
-        />
+        <FreeColorGroup freeColor={look.freeColor}>
+          <path className={`gauge__value-arc ${look.colorClass}`} d={arcPath(RADIUS, START, end)} />
+        </FreeColorGroup>
       ) : null}
       <text
         className={active ? "gauge__text gauge__text--active" : "gauge__text"}
@@ -125,6 +121,11 @@ function Gauge({
       </text>
     </svg>
   );
+}
+
+/** A gauge's colour: from a mapping or threshold step, else the field's own, else the palette. */
+export function itemColor(item: ReducedItem): ColorLook {
+  return valueColor(item.display, colorLook(item.options.color, item.index));
 }
 
 /** Rows of the readout for reduced values, with the state named where a tone says one. */
@@ -142,7 +143,7 @@ export function readoutItems(
         {
           name: item.name,
           value: state === undefined ? text : `${text} (${t(state)})`,
-          colorClass: toneClass(item.display.tone ?? item.options.color, item.index),
+          ...itemColor(item),
         },
       ],
     };

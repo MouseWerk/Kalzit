@@ -5,6 +5,7 @@ import { useI18n } from "../../i18n/i18n";
 import type { DateLocale } from "../../lib/regionalFormat";
 import { fitAxisLabels, MAX_AXIS_SHARE } from "../axis";
 import { categoryLabels, clampLabel, LABEL_LINE, TURNED_OFFSET } from "../categoryAxis";
+import { FreeColorGroup } from "../fieldConfig/FreeColor";
 import {
   displayNameOf,
   displayText,
@@ -13,9 +14,6 @@ import {
   type FieldConfig,
   type FieldOptions,
   fieldOptionsFor,
-  type Tone,
-  toneClass,
-  toneOf,
 } from "../fieldConfig/fieldConfig";
 import { Legend, WithLegend } from "../fieldConfig/Legend";
 import { LegendTooltipEditor } from "../fieldConfig/LegendTooltipEditor";
@@ -26,8 +24,16 @@ import {
   parseTooltip,
   type TooltipOptions,
 } from "../fieldConfig/legendOptions";
+import { type ColorLook, seriesColor, valueColor } from "../fieldConfig/seriesColor";
 import { legacyUnit } from "../fieldConfig/upgrade";
-import { formatValue, rowCount, toNumber, valueFields } from "../frame";
+import {
+  distinctSeriesNames,
+  formatValue,
+  frameName,
+  rowCount,
+  toNumber,
+  valueFields,
+} from "../frame";
 import { rowPairs, selectionValues } from "../interplay/model";
 import { useInterplay } from "../interplay/useInterplay";
 import { labelWidth, shortenText, useProbeFont } from "../measure";
@@ -99,16 +105,25 @@ interface BarSeries {
   field: Field;
   options: FieldOptions;
   values: (number | null)[];
+  /** The series' colour: its own, the scheme's, the monochrome look or the palette. */
+  look: ColorLook;
 }
 
 interface BarData {
   categories: string[];
   series: BarSeries[];
+  /** Per category, the row it was made from: the first result that has it, for the interplay. */
+  origins: { frame: Frame; row: number }[];
+  /** Categories beyond MAX_BARS were left out. */
+  truncated: boolean;
 }
 
 /**
- * Categories come from the first text field (or the time field, or the row number); every value
- * field of the first frame with values becomes one bar per category, side by side.
+ * Every result with values takes part, as the time series draws every query: each value field
+ * of each result becomes one bar per category, side by side. Categories come from a result's
+ * first text field (or its time field, or the row number); results with the same category names
+ * share them, so query A's "north" and query B's "north" stand in one group (a name a result has
+ * twice is matched in order), and names only a later result has are added after the others.
  */
 export function barData(
   frames: readonly Frame[],
@@ -117,29 +132,76 @@ export function barData(
   config: FieldConfig = EMPTY_FIELD_CONFIG,
   timeZone: string | null = null,
 ): BarData | null {
-  const frame = frames.find((f) => valueFields(f).length > 0);
-  if (frame === undefined) {
+  const sources = frames.filter((f) => valueFields(f).length > 0);
+  if (sources.length === 0) {
     return null;
   }
-  const label: Field | undefined =
-    frame.fields.find((f) => f.type === "string") ??
-    frame.fields.find((f) => f.type === "time" || f.type === "date");
-  const count = Math.min(rowCount(frame), MAX_BARS);
-  const categories = Array.from({ length: count }, (_, row) =>
-    label === undefined
-      ? String(row + 1)
-      : formatValue(label.type, label.values[row], dateLocale, timeZone),
-  );
-  const series = valueFields(frame).map((field) => {
+  const categories: string[] = [];
+  const origins: { frame: Frame; row: number }[] = [];
+  // Where each category name stands, in order, to match a result's names with the earlier ones.
+  const places = new Map<string, number[]>();
+  let truncated = false;
+  const fields: { frame: Frame; field: Field; slots: number[] }[] = [];
+  for (const frame of sources) {
+    const label: Field | undefined =
+      frame.fields.find((f) => f.type === "string") ??
+      frame.fields.find((f) => f.type === "time" || f.type === "date");
+    const seen = new Map<string, number>();
+    // The category of each row of this result; -1 for a row left out.
+    const slots: number[] = [];
+    for (let row = 0; row < rowCount(frame); row++) {
+      const name =
+        label === undefined
+          ? String(row + 1)
+          : formatValue(label.type, label.values[row], dateLocale, timeZone);
+      const nth = seen.get(name) ?? 0;
+      seen.set(name, nth + 1);
+      const at = places.get(name) ?? [];
+      let slot = at[nth];
+      if (slot === undefined) {
+        if (categories.length >= MAX_BARS) {
+          truncated = true;
+          slots.push(-1);
+          continue;
+        }
+        slot = categories.length;
+        categories.push(name);
+        origins.push({ frame, row });
+        places.set(name, [...at, slot]);
+      }
+      slots.push(slot);
+    }
+    for (const field of valueFields(frame)) {
+      fields.push({ frame, field, slots });
+    }
+  }
+  const named = fields.map(({ frame, field, slots }) => {
     const options = fieldOptionsFor(field, config);
+    const values: (number | null)[] = Array.from({ length: categories.length }, () => null);
+    slots.forEach((slot, row) => {
+      if (slot >= 0) values[slot] = toNumber(field.values[row]);
+    });
+    const refId = frameName(frame);
     return {
-      name: displayNameOf(field, options),
-      field,
-      options,
-      values: field.values.slice(0, count).map(toNumber),
+      entry: { name: displayNameOf(field, options), field, options, values },
+      named: {
+        name: displayNameOf(field, options),
+        field,
+        ...(refId === undefined ? {} : { refId }),
+        fixed: options.displayName !== undefined,
+      },
     };
   });
-  return { categories, series };
+  // Fields of the same name from several queries ("value" from A, B and C) are told apart.
+  const names = distinctSeriesNames(named.map((n) => n.named));
+  // One series without a colour of its own is drawn in the monochrome look (feel.md section 8);
+  // several keep the palette.
+  const series = named.map(({ entry }, index) => ({
+    ...entry,
+    name: names[index] ?? entry.name,
+    look: seriesColor(entry.options, index, named.length, named.length === 1),
+  }));
+  return { categories, series, origins, truncated };
 }
 
 function BarPanel({
@@ -171,7 +233,7 @@ function BarPanel({
     setChosen(NO_BARS);
   }, [source]);
   const onPick =
-    give === null || source === undefined
+    give === null || data === null
       ? undefined
       : (index: number, mode: "only" | "toggle") => {
           const next = new Set(mode === "toggle" ? chosen : []);
@@ -179,8 +241,17 @@ function BarPanel({
           else if (mode === "only" && chosen.size === 1 && chosen.has(index)) next.clear();
           else next.add(index);
           setChosen(next);
+          // Each bar gives the values of the row its category came from, in that result.
+          const rowsOf = new Map<Frame, number[]>();
+          for (const category of next) {
+            const origin = data.origins[category];
+            if (origin === undefined) continue;
+            rowsOf.set(origin.frame, [...(rowsOf.get(origin.frame) ?? []), origin.row]);
+          }
           const { values, capped } = selectionValues(
-            rowPairs(source, next, interplay.settings, interplay.keys),
+            [...rowsOf].flatMap(([frame, rows]) =>
+              rowPairs(frame, rows, interplay.settings, interplay.keys),
+            ),
           );
           give(
             Object.keys(values).length === 0
@@ -243,11 +314,6 @@ function BarPanel({
   // A log axis has no zero: bars stand on its lower end.
   const base = axis.spec.scale === "log" ? yMin : 0;
   const nameTop = top + plotHeight + valuesBelow;
-  const truncated = frames.some((f) => rowCount(f) > MAX_BARS);
-  // One series without a color of its own is drawn in the monochrome look (feel.md section 8);
-  // several keep the palette.
-  const colorOf = (tone: Tone | undefined, index: number) =>
-    tone === undefined && data.series.length === 1 ? "series-mono" : toneClass(tone, index);
   const shown = (s: BarSeries, value: number) =>
     displayValue(value, "number", s.options, dateLocale, {
       min: yMin,
@@ -256,18 +322,18 @@ function BarPanel({
 
   const items: ReadoutItem[] = data.categories.map((category, row) => ({
     label: category,
-    rows: data.series.map((s, index) => {
+    rows: data.series.map((s) => {
       const value = s.values[row];
-      const display = value === null || value === undefined ? null : shown(s, value);
+      const display = value === null || value === undefined ? undefined : shown(s, value);
       return {
         name: s.name,
-        value: display === null ? t("dashboards.panels.noValue") : displayText(display),
-        colorClass: colorOf(display?.tone ?? toneOf(s.options.color), index),
+        value: display === undefined ? t("dashboards.panels.noValue") : displayText(display),
+        ...valueColor(display, s.look),
       };
     }),
   }));
 
-  const legendItems = data.series.map((s, index) => {
+  const legendItems = data.series.map((s) => {
     const { texts, numbers } = legendTexts(
       options.legend.mode === "hidden" ? [] : options.legend.values,
       s.values,
@@ -278,7 +344,7 @@ function BarPanel({
     );
     return {
       name: s.name,
-      colorClass: colorOf(toneOf(s.options.color), index),
+      ...s.look,
       values: texts,
       numbers,
     };
@@ -348,7 +414,7 @@ function BarPanel({
                         const barTop = y(Math.max(value, base));
                         const barBottom = y(Math.min(value, base));
                         const display = shown(s, value);
-                        const tone = display.tone ?? toneOf(s.options.color);
+                        const look = valueColor(display, s.look);
                         const x = x0 + index * slots.step;
                         const text = options.showValues ? displayText(display) : "";
                         // A value is written at its bar's end (above, or below a negative bar) only
@@ -356,9 +422,9 @@ function BarPanel({
                         const fits = text !== "" && labelWidth(text, labelFont) <= slots.step;
                         return (
                           // biome-ignore lint/suspicious/noArrayIndexKey: series order is fixed
-                          <g key={index}>
+                          <FreeColorGroup key={index} freeColor={look.freeColor}>
                             <rect
-                              className={`bar__rect ${colorOf(tone, index)}`}
+                              className={`bar__rect ${look.colorClass}`}
                               x={x}
                               y={barTop}
                               width={slots.width}
@@ -379,7 +445,7 @@ function BarPanel({
                                 {text}
                               </text>
                             ) : null}
-                          </g>
+                          </FreeColorGroup>
                         );
                       })}
                       {names === null || row % names.every !== 0 ? null : (
@@ -401,7 +467,7 @@ function BarPanel({
           )}
         </Readout>
       </WithLegend>
-      {truncated ? (
+      {data.truncated ? (
         <p className="panel-note">{t("dashboards.panels.barsTruncated", { count: MAX_BARS })}</p>
       ) : null}
       {axis.skipped === 0 ? null : (
