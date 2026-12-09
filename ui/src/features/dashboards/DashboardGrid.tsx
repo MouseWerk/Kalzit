@@ -297,11 +297,11 @@ function SectionGrid({
     };
   }, []);
   const stored = section.panels.map((p) => ({ id: p.panel.id, grid: p.grid }));
-  const storedKey = layoutKey(stored);
-  // The section's panels as stored, for the handlers below (they run after this render).
+  // The section's panels as stored, for the handlers below (they run after this render; only
+  // while editing).
   const storedRef = useRef(stored);
   useLayoutEffect(() => {
-    storedRef.current = stored;
+    if (edit !== undefined) storedRef.current = stored;
   });
   // While a panel is dragged or resized by the pointer: its target cell and the layout it started
   // from. The other panels are drawn where the engine puts them for that target, the dragged one
@@ -313,7 +313,7 @@ function SectionGrid({
   // Settled: the dashboard has the dropped layout (or the drop changed nothing).
   const settled =
     preview?.settling === true &&
-    (storedKey !== preview.baseKey || layoutKey(arranged ?? []) === preview.baseKey);
+    (layoutKey(stored) !== preview.baseKey || layoutKey(arranged ?? []) === preview.baseKey);
   useEffect(() => {
     if ((settled || edit === undefined) && previewRef.current !== null) {
       previewRef.current = null;
