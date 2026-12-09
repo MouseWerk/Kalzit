@@ -3,7 +3,7 @@
 - Right-click a row header on a dashboard to open or close it, or to expand or collapse all rows at once; in edit mode the same menu also edits, moves and deletes the row. A long press, Shift+F10 or the menu key open it too.
 - Every list with a "…" menu per row (data sources, alert rules, contact points, reports, shares, analyses, members, roles, teams, users, sign-in providers, notification policies, a user's organizations) now gives the same entries on a right click, a long press, Shift+F10 or the menu key, for the row under the pointer. The row stays highlighted while its menu is open.
 - The dashboards list has a "…" menu per dashboard: open, open in a new tab, copy the link, favorite, pin, edit, move, save as and move to the trash, with undo.
-- You only see the entries you have the right to use.
+- You only see the entries you have the right to use. Edit and Move stay in the menu but greyed, with the reason, while a dashboard is managed in files or has public links only others may change.
 
 ## Checklist for Windows (manual)
 
