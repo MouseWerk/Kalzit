@@ -98,10 +98,11 @@ legs have finished, `bench.sh` runs the graph benchmarks of `tools/bench` (READM
 Windows, then in WSL, so no build or test shares the machine while they measure, and holds them
 to `tools/bench/baseline.json` (a median more than 20 % slower fails). They post their own status
 `local/bench`, which `main` does not require; the summary lists their result, the comparison is
-in `<platform>-bench.json` of the run's logs. `--only bench` runs only them (and posts nothing):
+in `<platform>-bench.json` of the run's logs. `--only bench` runs only them and, like every
+`--only` run, posts no status at all, `local/bench` included; the result is in the summary:
 
 ```sh
-tools/local-ci/run.sh --ref origin/main --only bench     # the benchmarks of main, about 25 minutes
+tools/local-ci/run.sh --ref origin/main --only bench     # the benchmarks of main, no status, about an hour
 tools/local-ci/run.sh 391 --full --bench                 # the full suite of PR 391, then the benchmarks
 ```
 

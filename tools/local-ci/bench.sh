@@ -20,8 +20,8 @@ KALZIT_CI_ONLY=""
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 export CARGO_TERM_COLOR=never RUSTFLAGS="-D warnings" CI=true TZ=UTC CARGO_INCREMENTAL=0
-# The machine is the benchmarks' alone: the build may take more threads than a leg does.
-export CARGO_BUILD_JOBS=${KALZIT_CI_BENCH_JOBS:-8}
+# The legs' build threads unless KALZIT_CI_BENCH_JOBS says otherwise.
+export CARGO_BUILD_JOBS=${KALZIT_CI_BENCH_JOBS:-${KALZIT_CI_JOBS:-5}}
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 if ! command -v sccache > /dev/null && [ -x "$HOME/.cargo/bin/sccache.exe" ]; then
   export PATH="$PATH:$HOME/.cargo/bin"
@@ -42,19 +42,26 @@ bench() {
   rm -rf "$CARGO_TARGET_DIR/criterion"
   cargo bench --locked -p kalzit --bench graph
   ui_install
-  local attempt
+  local attempt deps=()
+  # Linux needs the browser's system libraries too, as linux.sh installs them.
+  [ "$PLATFORM_NAME" = linux ] && deps=(--with-deps)
   for attempt in 1 2 3; do
-    (cd ui && npx playwright install chromium) && break
+    (cd ui && npx playwright install "${deps[@]}" chromium) && break
     echo "installing Chromium failed (attempt $attempt of 3)" >&2
     [ "$attempt" -lt 3 ] || return 1
   done
-  local out
+  local out report=$LEG
+  # The diagnostic rerun keeps the first run's comparison (common.sh sets KALZIT_CI_RERUN_PASS).
+  [ "${KALZIT_CI_RERUN_PASS:-0}" = 1 ] && report=$LEG-rerun
   out="$(mktemp -d)"
+  # The job runs in a subshell of its own (common.sh, run_attempt): gone when it ends, also on a
+  # failure. Expanded now: the trap runs after this function returned, when its locals are gone.
+  trap "rm -rf '$out'" EXIT
   (cd ui && KALZIT_E2E_OUTPUT="$(native "$out")" npx playwright test -c e2e/bench.config.ts graph.bench.ts)
   node tools/bench/compare.mjs --platform "$PLATFORM_NAME" \
     --criterion "$(native "$CARGO_TARGET_DIR/criterion")" \
     --ui "$(native "$out/bench/graph.json")" \
-    --report "$(native "$LOGS/$LEG.json")"
+    --report "$(native "$LOGS/$report.json")"
 }
 
 job bench always -- bench
