@@ -1,9 +1,16 @@
 import type { Edge, GraphSet, Node } from "../../../api/generated/shapes";
 
 /**
- * A deterministic graph generator for tests and budgets (docs/PLAN.md, section 11): the same
- * arguments always give the same graph. Nodes get one of a few labels, a name and a score;
- * edges connect mostly within groups (so communities exist), with a timestamp and a weight.
+ * The dataset of docs/PLAN.md, section 11: `generateGraph(SECTION_11.nodes, SECTION_11.edges,
+ * SECTION_11.seed)`. The server's benchmarks build the same graph (server/benches/graph/dataset.rs);
+ * `graphFingerprint` and the value generate.test.ts pins keep the two generators equal.
+ */
+export const SECTION_11 = { nodes: 100_000, edges: 500_000, seed: 1 } as const;
+
+/**
+ * A deterministic graph generator for tests, budgets and benchmarks (docs/PLAN.md, section 11):
+ * the same arguments always give the same graph. Nodes get one of a few labels, a name and a
+ * score; edges connect mostly within groups (so communities exist), with a timestamp and a weight.
  */
 export function generateGraph(nodeCount: number, edgeCount: number, seed = 1): GraphSet {
   let state = seed >>> 0;
@@ -47,6 +54,31 @@ export function generateGraph(nodeCount: number, edgeCount: number, seed = 1): G
       propertyKeys: Object.fromEntries(labels.map((label) => [label, ["name", "score"]])),
     },
   };
+}
+
+/**
+ * FNV-1a (32 bit) over one line per node (`id|label|score`) and per edge
+ * (`id|type|from|to|since|weight`): equal fingerprints, equal graphs. The server's dataset
+ * (server/benches/graph/dataset.rs) computes it the same way.
+ */
+export function graphFingerprint(set: GraphSet): number {
+  let hash = 0x811c9dc5;
+  const encoder = new TextEncoder();
+  const feed = (line: string) => {
+    for (const byte of encoder.encode(`${line}\n`)) {
+      hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
+    }
+  };
+  const text = (value: unknown) => (value === undefined ? "" : JSON.stringify(value));
+  for (const n of set.nodes) {
+    feed(`${n.id}|${n.labels.join(":")}|${text(n.properties.score)}`);
+  }
+  for (const e of set.edges) {
+    feed(
+      `${e.id}|${e.type}|${e.from}|${e.to}|${text(e.properties.since)}|${text(e.properties.weight)}`,
+    );
+  }
+  return hash;
 }
 
 /** The best of a few runs in ms: the cost of the work, not of whatever else the machine does. */

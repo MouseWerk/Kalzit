@@ -176,4 +176,12 @@ ts-rs = { version = "12.0.1", features = ["serde-json-impl"] }
 icu_locale_core = "2.4.0"
 # Reads the reports' PDF files back in the tests: pages and the text on them.
 lopdf = { version = "0.47.0", default-features = false }
+# The graph benchmarks (benches/graph, tools/bench): samples and their median, without plots or
+# threads of its own.
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+
+# Speed of the graph work on the dataset of docs/PLAN.md, section 11 (tools/bench/README.md).
+[[bench]]
+name = "graph"
+harness = false
 

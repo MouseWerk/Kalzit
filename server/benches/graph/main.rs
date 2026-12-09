@@ -1,0 +1,136 @@
+//! Speed of the graph work on the server (docs/PLAN.md, 0.8.7 "Größe und Tempo für Graphen"), on
+//! the dataset of section 11 (`dataset`: 100,000 nodes, 500,000 edges) or a part of it:
+//!
+//! - `result/*`: building a graph answer from a source's nodes and edges (`GraphBuilder`, what
+//!   Neo4j, Memgraph and TigerGraph share) and writing it as the JSON the client receives, the
+//!   answer streaming will replace;
+//! - `algorithms/*`: the graph algorithm steps as they run on the Kalzit server (`algo::apply`),
+//!   the costly ones (betweenness, closeness, similarity) on the part their limits allow;
+//! - `summary/*`: the summarizing step that exists today (`mergeNodes` by label).
+//!
+//! `cargo bench -p kalzit --bench graph` runs them (criterion, ten samples each, the median
+//! counts); `tools/bench/compare.mjs` holds the medians to `tools/bench/baseline.json`.
+//! `-- <filter>` runs some, `-- --test` each once (a quick check that they work).
+
+mod dataset;
+
+use std::hint::black_box;
+use std::time::Duration;
+
+use criterion::{BatchSize, Criterion, SamplingMode, criterion_group, criterion_main};
+use kalzit::analysis::StepKind;
+use kalzit::analysis::algo::{self, AlgoLimits};
+use kalzit::analysis::steps::Control;
+use kalzit::datasources::frame::ResponseBudget;
+use kalzit::datasources::graph::{GraphBuilder, GraphLimits};
+use kalzit::shapes::{GraphSet, QueryResult};
+use serde_json::{Value, json};
+
+/// Steps read the whole dataset: no node, memory or time limit gets in the way of a measurement.
+fn control() -> Control {
+    Control::unbounded()
+        .with_algorithm_limits(AlgoLimits {
+            timeout_secs: 3_600,
+            max_nodes: 10_000_000,
+            max_memory_bytes: usize::MAX,
+            ..AlgoLimits::default()
+        })
+        .with_algorithm_slot(true)
+}
+
+fn step(value: Value) -> StepKind {
+    let mut value = value;
+    value["frame"] = json!("A");
+    serde_json::from_value(value).expect("a valid step")
+}
+
+/// Builds a graph answer the way a source reads one: every node, then every edge with its ends.
+fn build(graph: &GraphSet) -> GraphSet {
+    let n = graph.nodes.len();
+    let m = graph.edges.len();
+    let mut builder =
+        GraphBuilder::new(GraphLimits { max_nodes: n, max_edges: m, budget: ResponseBudget::new(usize::MAX / 2) });
+    for node in &graph.nodes {
+        builder.add_node(node.clone());
+    }
+    for edge in &graph.edges {
+        builder.add_edge(edge.clone(), &[], &[]);
+    }
+    builder.finish()
+}
+
+fn benches(c: &mut Criterion) {
+    let full = dataset::generate(dataset::NODES, dataset::EDGES, dataset::SEED);
+    assert_eq!(
+        dataset::fingerprint(&full),
+        dataset::FINGERPRINT,
+        "the dataset is no longer the one of the UI's generator (ui/src/panels/graph/test/generate.ts)"
+    );
+    let parts = [10_000, 20_000, 5_000].map(|n| (n, dataset::subset(&full, n)));
+    let part = |n: usize| &parts.iter().find(|(size, _)| *size == n).expect("a prepared part").1;
+
+    let mut group = c.benchmark_group("result");
+    group.sample_size(10).sampling_mode(SamplingMode::Flat).measurement_time(Duration::from_secs(5));
+    for (name, graph) in [("10k", part(10_000)), ("100k", &full)] {
+        group.bench_function(format!("build/{name}"), |b| b.iter(|| black_box(build(black_box(graph)))));
+    }
+    let answer = QueryResult::Graph { graph: full.clone() };
+    group.bench_function("json/100k", |b| {
+        b.iter(|| black_box(serde_json::to_vec(black_box(&answer)).expect("JSON").len()))
+    });
+    group.finish();
+
+    let algorithms: Vec<(&str, usize, Value)> = vec![
+        ("pagerank", 100_000, json!({ "type": "centrality", "measure": "pageRank" })),
+        ("eigenvector", 100_000, json!({ "type": "centrality", "measure": "eigenvector" })),
+        ("betweenness", 5_000, json!({ "type": "centrality", "measure": "betweenness" })),
+        ("closeness", 5_000, json!({ "type": "centrality", "measure": "closeness" })),
+        ("louvain", 100_000, json!({ "type": "communities", "algorithm": "louvain" })),
+        ("leiden", 100_000, json!({ "type": "communities", "algorithm": "leiden" })),
+        ("label-propagation", 100_000, json!({ "type": "communities", "algorithm": "labelPropagation" })),
+        ("weakly-connected", 100_000, json!({ "type": "communities", "algorithm": "weaklyConnected" })),
+        ("strongly-connected", 100_000, json!({ "type": "communities", "algorithm": "stronglyConnected" })),
+        ("k-core", 100_000, json!({ "type": "kCore" })),
+        ("triangles", 100_000, json!({ "type": "triangles" })),
+        ("bridges", 100_000, json!({ "type": "bridges" })),
+        ("articulation-points", 100_000, json!({ "type": "articulationPoints" })),
+        ("cycles", 100_000, json!({ "type": "cycles", "maxLength": 4 })),
+        ("reachable", 100_000, json!({ "type": "reachable", "from": ["n0"], "maxHops": 3 })),
+        ("shortest-path", 100_000, json!({ "type": "paths", "mode": "shortest", "from": "n0", "to": "n99999" })),
+        (
+            "weighted-path",
+            100_000,
+            json!({ "type": "paths", "mode": "weighted", "from": "n0", "to": "n99999", "weight": "weight" }),
+        ),
+        ("similarity", 20_000, json!({ "type": "similarity", "measure": "jaccard", "topK": 10 })),
+        ("link-prediction", 20_000, json!({ "type": "linkPrediction", "measure": "adamicAdar", "topK": 50 })),
+    ];
+    let mut group = c.benchmark_group("algorithms");
+    group.sample_size(10).sampling_mode(SamplingMode::Flat).measurement_time(Duration::from_secs(5));
+    for (name, size, value) in algorithms {
+        let kind = step(value);
+        let graph = if size >= full.nodes.len() { &full } else { part(size) };
+        // A step that fails here would measure its refusal, not its work.
+        algo::apply(&kind, graph, &control()).unwrap_or_else(|e| panic!("{name}: {}", e.message));
+        let label = format!("{name}/{}k", size / 1_000);
+        group.bench_function(label, |b| {
+            b.iter_batched(control, |ctl| black_box(algo::apply(&kind, graph, &ctl).is_ok()), BatchSize::PerIteration)
+        });
+    }
+    group.finish();
+
+    let mut group = c.benchmark_group("summary");
+    group.sample_size(10).sampling_mode(SamplingMode::Flat).measurement_time(Duration::from_secs(5));
+    let merge = step(json!({
+        "type": "mergeNodes", "by": "label",
+        "aggregates": [{ "op": "count", "name": "members" }, { "op": "mean", "property": "score", "name": "score" }],
+        "edgeAggregates": [{ "op": "count", "name": "edges" }],
+    }));
+    group.bench_function("merge-by-label/100k", |b| {
+        b.iter_batched(control, |ctl| black_box(algo::apply(&merge, &full, &ctl).is_ok()), BatchSize::PerIteration)
+    });
+    group.finish();
+}
+
+criterion_group!(graph, benches);
+criterion_main!(graph);

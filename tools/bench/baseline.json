@@ -1,0 +1,102 @@
+{
+  "threshold": 0.2,
+  "floorMs": {
+    "server/": 3,
+    "ui/": 34,
+    "ui/graph/force-iteration/": 3
+  },
+  "targets": {
+    "ui/graph/first-draw/20k": 1000
+  },
+  "platforms": {
+    "windows": {
+      "server/algorithms/articulation-points/100k": {
+        "median": 1218.16
+      },
+      "server/algorithms/betweenness/5k": {
+        "median": 1272.54
+      },
+      "server/algorithms/bridges/100k": {
+        "median": 1264.98
+      },
+      "server/algorithms/closeness/5k": {
+        "median": 570.5
+      },
+      "server/algorithms/cycles/100k": {
+        "median": 1015.95
+      },
+      "server/algorithms/eigenvector/100k": {
+        "median": 3642.27
+      },
+      "server/algorithms/k-core/100k": {
+        "median": 1180.53
+      },
+      "server/algorithms/label-propagation/100k": {
+        "median": 1840.55
+      },
+      "server/algorithms/leiden/100k": {
+        "median": 2321.85
+      },
+      "server/algorithms/link-prediction/20k": {
+        "median": 173.36
+      },
+      "server/algorithms/louvain/100k": {
+        "median": 1947.63
+      },
+      "server/algorithms/pagerank/100k": {
+        "median": 1251.63
+      },
+      "server/algorithms/reachable/100k": {
+        "median": 1074.18
+      },
+      "server/algorithms/shortest-path/100k": {
+        "median": 1112.63
+      },
+      "server/algorithms/similarity/20k": {
+        "median": 314.35
+      },
+      "server/algorithms/strongly-connected/100k": {
+        "median": 1177.26
+      },
+      "server/algorithms/triangles/100k": {
+        "median": 2162.17
+      },
+      "server/algorithms/weakly-connected/100k": {
+        "median": 983.4
+      },
+      "server/algorithms/weighted-path/100k": {
+        "median": 1355.3
+      },
+      "server/result/build/100k": {
+        "median": 1258.87
+      },
+      "server/result/build/10k": {
+        "median": 90.09
+      },
+      "server/result/json/100k": {
+        "median": 182.59
+      },
+      "server/summary/merge-by-label/100k": {
+        "median": 459.61
+      },
+      "ui/graph/first-draw/20k": {
+        "median": 2520.4
+      },
+      "ui/graph/first-draw/5k": {
+        "median": 1948.1
+      },
+      "ui/graph/force-iteration/20k": {
+        "median": 118.94
+      },
+      "ui/graph/force-iteration/5k": {
+        "median": 21.83
+      },
+      "ui/graph/settled/20k": {
+        "median": 31984.2
+      },
+      "ui/graph/settled/5k": {
+        "median": 4160.3
+      }
+    }
+  }
+}

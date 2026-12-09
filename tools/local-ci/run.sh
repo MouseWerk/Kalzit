@@ -33,6 +33,10 @@
 #   --runner-from-pr
 #                runs the leg scripts (tools/local-ci) of the pull request instead of main's; for
 #                a reviewed pull request that changes them, or while main has none yet
+#   --bench      after both legs, the graph benchmarks (bench.sh, tools/bench/README.md): on
+#                Windows, then in WSL, each alone on the machine, held to
+#                tools/bench/baseline.json. Their own status local/bench, which main does not
+#                require; never part of a run unless asked for. `--only bench` runs only them
 #
 # A failed job runs once more, only to diagnose: the status stays failure. When the second run
 # passes, the run's summary and KALZIT_CI_HOME/flaky.log record "failed, then passed on rerun:
@@ -70,6 +74,7 @@ only=""
 tests_file=""
 note=""
 rerun=1
+bench=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --ref) ref=${2:?--ref needs a value}; shift ;;
@@ -81,6 +86,7 @@ while [ $# -gt 0 ]; do
     --no-rerun) rerun=0 ;;
     --note) note=${2:?--note needs a text}; shift ;;
     --runner-from-pr) runner_from_pr=true ;;
+    --bench) bench=1 ;;
     [0-9]*)
       case " ${prs[*]-} " in *" $1 "*) echo "PR $1 is named twice" >&2; exit 2 ;; esac
       prs+=("$1"); pr=${prs[0]} ;;
@@ -89,9 +95,11 @@ while [ $# -gt 0 ]; do
   shift
 done
 if [ -z "$pr" ] && [ -z "$ref" ]; then
-  echo "usage: run.sh PR [PR...] [--full] [--msi] [--no-status] [--only JOBS] [--no-rerun] | run.sh --ref REF [same options]" >&2
+  echo "usage: run.sh PR [PR...] [--full] [--msi] [--bench] [--no-status] [--only JOBS] [--no-rerun] | run.sh --ref REF [same options]" >&2
   exit 2
 fi
+# `--only bench`: the benchmarks alone (the legs then have no job of their own to run).
+case ",$only," in *,bench,*) bench=1 ;; esac
 stage=gate
 [ "$full" = true ] && stage=full
 if [ -n "$tests_file" ] && [ -z "$only" ]; then
@@ -321,11 +329,36 @@ overall=0
 report windows "$windows_ok" || overall=1
 report linux "$linux_ok" || overall=1
 
+# The benchmarks (--bench), after both legs and one platform after the other, so nothing else
+# builds or tests on the machine while they measure. Their own status, local/bench.
+bench_failed=()
+if [ "$bench" = 1 ]; then
+  status pending local/bench "running $base${note:+; $note}"
+  bench_start=$SECONDS
+  echo "[$(date -u +%H:%M:%S)] benchmarks: Windows, then Linux"
+  (
+    LOGS="$logs" AREAS="$areas" SRC="$src" CARGO_TARGET_DIR="$WIN_TARGET" \
+      KALZIT_CI_CACHE="$CI_HOME/cache" KALZIT_CI_RERUN="$rerun" bash "$runner/bench.sh" windows
+  ) > "$logs/windows-bench.out" 2>&1 || bench_failed+=(windows)
+  (
+    MSYS_NO_PATHCONV=1 wsl.exe -d "$DISTRO" -u ci -- bash "$(to_wsl "$runner")/wsl-leg.sh" \
+      "$wsl_repo" "$wsl_logs" "$wsl_lock" "$(to_wsl "$runner")" bench.sh
+  ) > "$logs/linux-bench.out" 2>&1 || bench_failed+=(linux)
+  bench_took=$(( (SECONDS - bench_start + 30) / 60 ))
+  if [ ${#bench_failed[@]} -eq 0 ]; then
+    status success local/bench "passed $base in $bench_took min${note:+; $note}"
+  else
+    status failure local/bench "failed $base: ${bench_failed[*]}${note:+; $note}"
+    overall=1
+  fi
+fi
+
 # The diagnostic reruns: into the flaky log (one line per test), and the tests that needed a
 # rerun to pass more than twice in 7 days into the summary. Neither changes a status.
 flaky_log="$CI_HOME/flaky.log"
 now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-reruns="$(cat "$logs/windows.reruns" "$logs/linux.reruns" 2> /dev/null | tr -d '\r' || true)"
+reruns="$(cat "$logs/windows.reruns" "$logs/linux.reruns" "$logs/windows-bench.reruns" \
+  "$logs/linux-bench.reruns" 2> /dev/null | tr -d '\r' || true)"
 if [ -n "$reruns" ]; then
   printf '%s\n' "$reruns" | while IFS=$'\t' read -r where what test; do
     printf '%s run %s %s (%s): %s: %s\n' "$now" "$run_id" "$where" "${tree:0:12}" "$what" "$test"
@@ -339,6 +372,13 @@ repeated="$(awk -v since="$since" '$1 >= since && index($0, ": failed, then pass
 {
   echo "== Windows"; cat "$logs/windows.result" 2> /dev/null || tail -n 20 "$logs/windows.out"
   echo "== Linux"; cat "$logs/linux.result" 2> /dev/null || tail -n 20 "$logs/linux.out"
+  if [ "$bench" = 1 ]; then
+    for leg in windows linux; do
+      echo "== Benchmarks on $leg (comparison in $leg-bench.json)"
+      cat "$logs/$leg-bench.result" 2> /dev/null || tail -n 20 "$logs/$leg-bench.out"
+      grep -hE '(SLOWER|MISSING|^FAILED|^passed|without a baseline)' "$logs/$leg-bench-bench.log" 2> /dev/null || true
+    done
+  fi
   if [ -n "$reruns" ]; then
     echo
     echo "== Diagnostic reruns (the jobs stay failed; find and fix the cause)"
