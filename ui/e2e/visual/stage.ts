@@ -265,6 +265,40 @@ export async function settle(page: Page): Promise<void> {
   await page.mouse.move(0, 0);
 }
 
+/**
+ * Hangs the page's style sheets in again in reverse order, the ones loaded later with a lazy
+ * chunk included, and returns their hrefs as they were before (board KitCss087, frame 11). The
+ * cascade depends only on the order in the document, so this checks what two builds with the
+ * chunks swapped would check, without a second build. `layers.css` stays first: it is the one
+ * sheet index.html links before every chunk, and it names the layer order for the page. Sheets a
+ * script adopts (CodeMirror's style-mod) come after every sheet of the document anyway.
+ */
+export async function reverseSheets(page: Page): Promise<string[]> {
+  const before = await page.evaluate(async () => {
+    const sheets = [...document.querySelectorAll('link[rel~="stylesheet"], style')].filter(
+      (sheet) => !(sheet instanceof HTMLLinkElement && /\/layers\.css$/.test(sheet.href)),
+    );
+    for (const sheet of [...sheets].reverse()) {
+      // Moved, not copied: a link hung in again loads its sheet again (from the cache).
+      document.head.append(sheet);
+    }
+    const links = sheets.filter((sheet) => sheet instanceof HTMLLinkElement);
+    // Counted in steps, not by the clock: the page's clock stands still (stagePage).
+    for (let step = 0; links.some((link) => link.sheet === null); step += 1) {
+      if (step > 500) {
+        throw new Error("the style sheets hung in again did not load within 10 s");
+      }
+      await new Promise((done) => setTimeout(done, 20));
+    }
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return sheets.map((sheet) =>
+      sheet instanceof HTMLLinkElement ? new URL(sheet.href).pathname : "<style>",
+    );
+  });
+  await settle(page);
+  return before;
+}
+
 /*
  * The places that show such text, as KALZIT_VISUAL_DISCOVER=1 listed them (steadyRules). Text of
  * the same form elsewhere stays: the trace durations and the addresses of the Tempo source and
