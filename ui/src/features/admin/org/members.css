@@ -54,7 +54,8 @@
       width: auto;
     }
 
-    .admin-members .admin-person {
+    /* Over the column width in admin.css whatever the sheet order. */
+    .admin-table.admin-members .admin-person {
       width: auto;
     }
 

@@ -142,7 +142,6 @@
     "features | features/admin/admin.css .admin-filters > .field .input { width } | features/dashboards/toolbar.css .dash-filters .variables__item > .variables__input { width }",
     "features | features/admin/admin.css .admin-filters > .field .input { width } | features/datasources/editors/sourceEditors.css .trace-query__tag .input:first-child { width }",
     "features | features/admin/admin.css .admin-filters > .field .select { width } | features/datasources/editors/sourceEditors.css .trace-query__tag .input:first-child { width }",
-    "features | features/admin/admin.css .admin-members .admin-person { width } | features/admin/org/members.css @container admin-members (max-width: 40rem) .admin-members .admin-person { width }",
     "features | features/admin/admin.css .admin-members-card .card__head .select { max-width } | features/dashboards/toolbar.css .dash-filters .variables__item > .select { max-width }",
     "features | features/admin/admin.css .admin-members-card .card__head .select { min-width } | features/dashboards/toolbar.css .dash-filters .variables__item > .select { min-width }",
     "features | features/admin/admin.css .admin-row__chevron { color } | features/dashboards/ui/shared.css .icon--success { color }",
