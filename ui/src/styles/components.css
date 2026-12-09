@@ -22,6 +22,12 @@
     stroke-width: var(--icon-stroke-small);
   }
 
+  /* 24 px: the glyph in a data source kind's tile, as full as a logo there. */
+  .icon--xl {
+    width: var(--icon-size-xl);
+    height: var(--icon-size-xl);
+  }
+
   /* The lit facet: one face tinted with the text color; never the only carrier of a meaning. */
   .icon__facet {
     fill-opacity: var(--icon-facet-opacity);

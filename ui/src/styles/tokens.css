@@ -235,7 +235,7 @@
     /* The bar of the boot state under the mark (index.html). */
     --size-boot-bar: 6rem;
     /* A logo in a kind's tile; a family glyph there is a 24 px icon (16 px in the small tile),
-       about as full (datasources.css). */
+       about as full (kindMarks.tsx, Icon size="xl"). */
     --size-kind-logo: 70%;
     /*
      * Data source logos are content: the marks keep their brand colors (from Simple Icons) on a

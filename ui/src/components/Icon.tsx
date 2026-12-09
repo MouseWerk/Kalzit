@@ -496,7 +496,8 @@ export function subpaths(d: string): string[] {
  * One style for every icon: the 24 px grid, the stroke of `--icon-stroke` (components.css; the
  * attribute holds the same value for drawings without the stylesheet), round caps, mitered joins
  * that turn into bevels at sharp angles, the current text color, and the drawing inside 3 to 21
- * and centered on 12,12 (Icon.test.tsx). 16 and 20 px use the same drawing; `size="small"` (12
+ * and centered on 12,12 (Icon.test.tsx). 16, 20 and 24 px (`size="xl"`, the glyph in a data source
+ * kind's tile) use the same drawing; `size="small"` (12
  * px) is only for the icons with a simpler drawing of their own (SmallIconName): the others are
  * never drawn below 16 px.
  *
@@ -515,11 +516,10 @@ export function Icon({
 }: {
   className?: string;
   play?: boolean;
-} & ({ name: IconName; size?: undefined } | { name: SmallIconName; size: "small" })) {
+} & ({ name: IconName; size?: "xl" | undefined } | { name: SmallIconName; size: "small" })) {
   const small = size === "small";
-  const classes = ["icon", small ? "icon--small" : null, className ?? null]
-    .filter(Boolean)
-    .join(" ");
+  const sized = small ? "icon--small" : size === "xl" ? "icon--xl" : null;
+  const classes = ["icon", sized, className ?? null].filter(Boolean).join(" ");
   const smallPath = small ? iconSmallPath(name) : undefined;
   const outline = smallPath ?? PATHS[name];
   const fills = FILLS[name] ?? [];

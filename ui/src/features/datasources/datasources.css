@@ -659,7 +659,6 @@
   }
 
   .kind-mark--small {
-    --kind-mark-glyph: var(--icon-size);
     width: var(--size-kind-mark-small);
     height: var(--size-kind-mark-small);
     border-radius: var(--radius-sm);
@@ -673,13 +672,6 @@
 
   .kind-mark:not(.kind-mark--small) .kind-mark__letters {
     font-size: var(--font-size-sm);
-  }
-
-  /* Glyph and logo tiles look about equally full side by side (tokens.css): a 24 px glyph, 16 px
-     in the small tile (--kind-mark-glyph there). */
-  .kind-mark .icon {
-    width: var(--kind-mark-glyph, var(--icon-size-xl));
-    height: var(--kind-mark-glyph, var(--icon-size-xl));
   }
 
   .ds-kinds__link .kind-mark {
