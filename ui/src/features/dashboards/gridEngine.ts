@@ -145,7 +145,11 @@ export function compact<T extends Placed>(items: readonly T[]): T[] {
 }
 
 /** Moves panel `id` to `target` (its size included), clears its cells and compacts the section. */
-export function moveWithin<T extends Placed>(items: readonly T[], id: string, target: GridPos): T[] {
+export function moveWithin<T extends Placed>(
+  items: readonly T[],
+  id: string,
+  target: GridPos,
+): T[] {
   const boxes = boxesOf(items);
   const mover = boxes.find((b) => b.id === id);
   if (mover === undefined) {

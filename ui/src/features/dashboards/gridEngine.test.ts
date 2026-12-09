@@ -122,12 +122,12 @@ describe("moving a panel", () => {
 
   it("stops at the last column on the right and the first on the left", () => {
     const items = [box("a", 0, 0, 6, 4), box("b", 6, 0, 6, 4)];
-    expect(moveWithin(items, "a", { x: 30, y: 0, w: 6, h: 4 }).find((p) => p.id === "a")?.grid.x).toBe(
-      GRID_COLUMNS - 6,
-    );
-    expect(moveWithin(items, "b", { x: -5, y: 0, w: 6, h: 4 }).find((p) => p.id === "b")?.grid.x).toBe(
-      0,
-    );
+    expect(
+      moveWithin(items, "a", { x: 30, y: 0, w: 6, h: 4 }).find((p) => p.id === "a")?.grid.x,
+    ).toBe(GRID_COLUMNS - 6);
+    expect(
+      moveWithin(items, "b", { x: -5, y: 0, w: 6, h: 4 }).find((p) => p.id === "b")?.grid.x,
+    ).toBe(0);
   });
 
   it("keeps every panel that does not move as the same object", () => {
@@ -266,9 +266,13 @@ describe("a drag's preview, Escape and repeats", () => {
     });
     const rows = [{ id: "r", title: "R", collapsed: false }];
     const panels = [
-      panel("rep", { x: 0, y: 0, w: 8, h: 4 }, {
-        repeat: { variable: "host", direction: "horizontal" },
-      }),
+      panel(
+        "rep",
+        { x: 0, y: 0, w: 8, h: 4 },
+        {
+          repeat: { variable: "host", direction: "horizontal" },
+        },
+      ),
       panel("b", { x: 8, y: 0, w: 8, h: 4 }),
       panel("in-row", { x: 0, y: 0, w: 8, h: 4 }, { rowId: "r" }),
     ];
@@ -320,7 +324,9 @@ describe("any sequence of moves and resizes", () => {
     const int = (n: number) => Math.floor(random() * n);
     for (let round = 0; round < 40; round++) {
       const items = compact(
-        Array.from({ length: 3 + int(8) }, (_, i) => box(`p${i}`, int(16), int(30), 2 + int(8), 2 + int(6))),
+        Array.from({ length: 3 + int(8) }, (_, i) =>
+          box(`p${i}`, int(16), int(30), 2 + int(8), 2 + int(6)),
+        ),
       );
       const id = `p${int(items.length)}`;
       const target = { x: int(20), y: int(30), w: 2 + int(10), h: 2 + int(6) };

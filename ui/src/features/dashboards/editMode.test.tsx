@@ -172,9 +172,9 @@ describe("making room while a panel is dragged", () => {
     expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty("disabled", true);
 
     // Escape puts every panel back, and the release afterwards drops nothing.
-    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    window.dispatchEvent(escape);
-    expect(escape.defaultPrevented).toBe(true);
+    const press = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    window.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
     await waitFor(() => expect(rowOf("Stock")).toBe("1"));
     fireEvent.pointerUp(window, { button: 0, pointerId: 1, clientX: 300 });
     expect(rowOf("Stock")).toBe("1");
@@ -193,9 +193,10 @@ describe("making room while a panel is dragged", () => {
     );
     expect(rowOf("Stock")).toBe("9");
     const orders = screen.getByRole("article", { name: "Orders" });
-    expect([orders.style.getPropertyValue("--col"), orders.style.getPropertyValue("--row")]).toEqual(
-      ["13", "1"],
-    );
+    expect([
+      orders.style.getPropertyValue("--col"),
+      orders.style.getPropertyValue("--row"),
+    ]).toEqual(["13", "1"]);
   });
 });
 

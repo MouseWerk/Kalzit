@@ -312,8 +312,7 @@ function SectionGrid({
   const arranged = preview === null ? null : arrange(preview.base, preview.id, preview.target);
   // Settled: the dashboard has the dropped layout (or the drop changed nothing).
   const settled =
-    preview !== null &&
-    preview.settling &&
+    preview?.settling === true &&
     (storedKey !== preview.baseKey || layoutKey(arranged ?? []) === preview.baseKey);
   useEffect(() => {
     if ((settled || edit === undefined) && previewRef.current !== null) {
@@ -437,7 +436,8 @@ function useReflowMotion(
       shown.map((p) => [p.panel.id, `${p.grid.x},${p.grid.y},${p.grid.w},${p.grid.h}`]),
     );
     const cards = Array.from(grid.children).filter(
-      (child): child is HTMLElement => child instanceof HTMLElement && child.dataset.panelId !== undefined,
+      (child): child is HTMLElement =>
+        child instanceof HTMLElement && child.dataset.panelId !== undefined,
     );
     const next = new Map<string, { cell: string; left: number; top: number }>();
     const moves: { card: HTMLElement; dx: number; dy: number }[] = [];

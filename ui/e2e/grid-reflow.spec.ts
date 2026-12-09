@@ -99,9 +99,9 @@ test.describe("panels make room while one is moved or resized", { tag: "@smoke" 
     await page.mouse.down();
     await page.mouse.move(from.x + cell.width * 6, from.y, { steps: 5 });
     await page.mouse.move(from.x + cell.width * 12, from.y, { steps: 5 });
-    await expect.poll(async () => (await boxOf(card(page, "stock"))).y).toBeGreaterThan(
-      stockBefore.y,
-    );
+    await expect
+      .poll(async () => (await boxOf(card(page, "stock"))).y)
+      .toBeGreaterThan(stockBefore.y);
     expect((await boxOf(card(page, "returns"))).y).toBeLessThan(returnsBefore.y);
 
     // Escape: every panel is back where it was, and the release drops nothing.
@@ -117,16 +117,14 @@ test.describe("panels make room while one is moved or resized", { tag: "@smoke" 
     await page.mouse.down();
     await page.mouse.move(from.x + cell.width * 6, from.y, { steps: 5 });
     await page.mouse.move(from.x + cell.width * 12, from.y, { steps: 5 });
-    await expect.poll(async () => (await boxOf(card(page, "stock"))).y).toBeGreaterThan(
-      stockBefore.y,
-    );
-    const previewed = await Promise.all(
-      ["stock", "returns"].map((id) => boxOf(card(page, id))),
-    );
+    await expect
+      .poll(async () => (await boxOf(card(page, "stock"))).y)
+      .toBeGreaterThan(stockBefore.y);
+    const previewed = await Promise.all(["stock", "returns"].map((id) => boxOf(card(page, id))));
     await page.mouse.up();
-    expect(
-      await Promise.all(["stock", "returns"].map((id) => boxOf(card(page, id)))),
-    ).toEqual(previewed);
+    expect(await Promise.all(["stock", "returns"].map((id) => boxOf(card(page, id))))).toEqual(
+      previewed,
+    );
     expect((await boxOf(card(page, "orders"))).x).toBe(stockBefore.x);
     await expect(page.getByRole("button", { name: "Save dashboard" })).toBeEnabled();
   });
