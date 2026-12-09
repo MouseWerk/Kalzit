@@ -1,0 +1,101 @@
+@layer kit.parts {
+  /* Breadcrumbs (Breadcrumbs.tsx); the shell places them in its header (shellUx.css). */
+  .breadcrumbs {
+    margin-block-end: var(--space-3);
+    font-size: var(--font-size-sm);
+  }
+
+  .breadcrumbs__list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .breadcrumbs__item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .breadcrumbs__item + .breadcrumbs__item::before {
+    content: "/";
+    color: var(--text-muted);
+  }
+
+  .breadcrumbs__link {
+    color: var(--text-muted);
+    text-decoration: none;
+  }
+
+  .breadcrumbs__link:hover {
+    color: var(--text);
+    text-decoration: underline;
+  }
+
+  .breadcrumbs__current {
+    color: var(--text);
+    font-weight: var(--font-weight-medium);
+  }
+
+  /*
+   * On a narrow screen the trail is the title of the slim top bar (board MobileNav, decision 8):
+   * the page's name on one line, cut with an ellipsis where it is long (whole in its tooltip),
+   * and the level above it small on the line over it, as a link. The levels above that stay on
+   * wider windows; a parent that is no link is left out.
+   */
+  @media (max-width: 48rem) {
+    .breadcrumbs__list {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+      line-height: var(--line-height-tight);
+    }
+
+    .breadcrumbs__item:not(:nth-last-child(-n + 2)),
+    .breadcrumbs__item:nth-last-child(2):not(:has(> .breadcrumbs__link)) {
+      display: none;
+    }
+
+    .breadcrumbs__item + .breadcrumbs__item::before {
+      content: none;
+    }
+
+    .breadcrumbs__item:nth-last-child(2) {
+      font-size: var(--font-size-xs);
+    }
+
+    .breadcrumbs__item:last-child {
+      font-size: var(--font-size-md);
+    }
+
+    .breadcrumbs__link,
+    .breadcrumbs__current {
+      display: block;
+      min-width: 0;
+    }
+  }
+
+  /* A control after the trail (the dashboard's star) sits on its line, outside the landmark. */
+  .breadcrumbs-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .breadcrumbs-row .breadcrumbs {
+    min-width: 0;
+  }
+
+  .breadcrumbs-row .breadcrumbs__list {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow: hidden;
+  }
+}

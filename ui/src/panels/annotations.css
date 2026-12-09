@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * Annotations on a time axis: a thin dashed line or a light band over the plot area only
    * (--ann-top and --ann-h, from the code), in the annotation's own color, with a small marker

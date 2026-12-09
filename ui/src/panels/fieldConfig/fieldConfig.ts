@@ -13,6 +13,7 @@ import {
   MAX_DECIMALS,
   MAX_UNIT_CHARS,
 } from "./units";
+import "../panels.css";
 import "../viz.css";
 import type { DateLocale } from "../../lib/regionalFormat";
 import { AXIS_KEYS, type AxisOptions, parseAxisOptions } from "./axisOptions";
@@ -78,11 +79,6 @@ export const COLOR_SCHEMES = [
   "grays",
 ] as const;
 export type ColorScheme = (typeof COLOR_SCHEMES)[number];
-
-/** The tone of a stored colour; a free colour has none (panels that only know tones). */
-export function toneOf(color: ColorValue | undefined): Tone | undefined {
-  return isHexColor(color) ? undefined : color;
-}
 
 /** Whether the time series draws its thresholds, and how. */
 export const THRESHOLD_DISPLAYS = ["off", "lines", "areas", "linesAndAreas"] as const;
@@ -495,6 +491,8 @@ export interface DisplayValue {
   suffix: string;
   /** From a mapping, else from the thresholds; undefined when neither applies. */
   tone: Tone | undefined;
+  /** The free colour of the threshold step the value falls in, where the tone comes from it. */
+  color?: HexColor;
   /** The value as a number, for drawing; null when it has none. */
   numeric: number | null;
   /** Whether the value is missing (null). */
@@ -527,13 +525,24 @@ export function displayValue(
   if (missing) {
     return { text: options.noValue ?? "", suffix: "", tone: undefined, numeric: null, missing };
   }
-  const tone =
+  const step =
     numeric !== null && options.thresholds !== undefined
-      ? thresholdTone(numeric, options.thresholds, rangeOf(options, range))
+      ? thresholdStep(numeric, options.thresholds, rangeOf(options, range))
       : undefined;
+  const tone = step?.tone;
   const mapping = findMapping(raw, options.mappings);
+  // A mapping's tone wins over the step, the step's free colour included.
+  const color = mapping?.tone === undefined ? step?.color : undefined;
+  const stepColor = color === undefined ? {} : { color };
   if (mapping !== undefined && mapping.text !== undefined && mapping.text !== "") {
-    return { text: mapping.text, suffix: "", tone: mapping.tone ?? tone, numeric, missing };
+    return {
+      text: mapping.text,
+      suffix: "",
+      tone: mapping.tone ?? tone,
+      ...stepColor,
+      numeric,
+      missing,
+    };
   }
   // A catalog unit or fixed decimals format the number; a custom suffix alone keeps the value's
   // own form (every int64 digit) and only adds the suffix.
@@ -547,7 +556,7 @@ export function displayValue(
           text: formatValue(type, raw, language, zone),
           suffix: unit === undefined || numeric === null ? "" : customSuffix(unit),
         };
-  return { ...formatted, tone: mapping?.tone ?? tone, numeric, missing };
+  return { ...formatted, tone: mapping?.tone ?? tone, ...stepColor, numeric, missing };
 }
 
 /** Min and max for percentages and gauges: the options' own, else the given data range. */
@@ -573,8 +582,8 @@ export function fieldExtent(field: Field): { min: number; max: number } | null {
 
 /**
  * CSS class of a tone (viz.css), or of the palette entry for the series index. A free colour
- * takes the palette entry here: only the time series draws free colours so far
- * (`timeseries/styles.ts`), the other panels keep their palette.
+ * takes the palette entry here; panels draw free colours through `colorLook` and `seriesColor`
+ * (`seriesColor.ts`), which give the `series-free` class and the colour.
  */
 export function toneClass(tone: ColorValue | undefined, index = 0): string {
   return tone === undefined || isHexColor(tone) ? `series-${(index % 8) + 1}` : `tone--${tone}`;

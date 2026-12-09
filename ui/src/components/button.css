@@ -5,7 +5,7 @@
  * Each state is written once, after the look it changes, so the order inside this file decides
  * and no other file can tip it.
  */
-@layer components {
+@layer kit.parts {
   .button {
     display: inline-flex;
     align-items: center;

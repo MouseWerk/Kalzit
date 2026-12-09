@@ -8,7 +8,6 @@ import { FloatingTooltip } from "./FloatingTooltip";
 import { Icon, type IconName } from "./Icon";
 import { useTip } from "./useTip";
 import "./iconButton.css";
-import "../shell/shellUx.css";
 
 /**
  * On an element around controls: their tooltips open before them (to the left, into the page)

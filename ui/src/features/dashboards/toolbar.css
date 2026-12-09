@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * The dashboard's toolbar row under the top bar: the star on the left, the tools aligned to
    * the right in one row of control height. On a phone the tools take the whole width and the
@@ -81,6 +81,10 @@
 
   .time-picker__button[aria-expanded="true"] {
     background: var(--bg-active);
+  }
+
+  .time-picker__button[aria-expanded="true"]:hover:not(:disabled, [aria-disabled="true"]) {
+    background: revert-layer;
   }
 
   .time-picker__label {
@@ -197,6 +201,13 @@
   .dash-toolbar :where(.time-controls, .split-control) .button {
     border-radius: 0;
     background: var(--bg-surface);
+  }
+
+  /* Hovered, they show the button's own hover (button.css). */
+  .dash-toolbar
+    :where(.time-controls, .split-control)
+    .button:hover:not(:disabled, [aria-disabled="true"]) {
+    background: revert-layer;
   }
 
   .dash-toolbar :where(.time-controls, .split-control) > :where(:first-child) .button,

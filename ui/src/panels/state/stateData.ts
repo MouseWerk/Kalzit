@@ -6,9 +6,11 @@ import {
   displayValue,
   type FieldConfig,
   fieldOptionsFor,
-  toneClass,
+  type HexColor,
 } from "../fieldConfig/fieldConfig";
+import { colorLook, displayColor } from "../fieldConfig/seriesColor";
 import { distinctSeriesNames, frameName, isTimeType, timeField, toNumber } from "../frame";
+import "../panels.css";
 
 /** Time points a state panel works with at most; longer results are thinned to this. */
 export const MAX_STATE_POINTS = 500;
@@ -19,6 +21,8 @@ export const MAX_LEGEND_VALUES = 24;
 export interface StateValue {
   text: string;
   colorClass: string;
+  /** A free colour (`#rrggbb`) for `series-free`, where the value has one. */
+  freeColor?: HexColor;
 }
 
 export interface StateRow {
@@ -145,19 +149,21 @@ export function stateData(
           }
           const display = displayValue(raw, field.type, options, dateLocale);
           const text = displayText(display);
-          let colorClass: string;
           const known = stateWords && options.color === undefined ? stateTone(text) : undefined;
-          if (display.tone !== undefined) {
-            colorClass = toneClass(display.tone);
-          } else if (known !== undefined) {
-            colorClass = toneClass(known);
-          } else {
-            if (!palette.has(text)) palette.set(text, palette.size);
-            colorClass = toneClass(options.color, palette.get(text));
+          let look = displayColor(display);
+          if (look === undefined && known !== undefined) {
+            look = colorLook(known);
           }
-          const value = { text, colorClass };
-          if (legend.size < MAX_LEGEND_VALUES && !legend.has(`${text}|${colorClass}`)) {
-            legend.set(`${text}|${colorClass}`, value);
+          if (look === undefined) {
+            if (!palette.has(text)) palette.set(text, palette.size);
+            look = colorLook(options.color, palette.get(text));
+          }
+          const { colorClass, freeColor } = look;
+          const value: StateValue =
+            freeColor === null ? { text, colorClass } : { text, colorClass, freeColor };
+          const key = `${text}|${colorClass}|${freeColor ?? ""}`;
+          if (legend.size < MAX_LEGEND_VALUES && !legend.has(key)) {
+            legend.set(key, value);
           }
           return value;
         });
@@ -200,7 +206,8 @@ export function segments(row: StateRow, times: readonly number[], end: number): 
       current !== null &&
       value !== null &&
       value.text === current.value.text &&
-      value.colorClass === current.value.colorClass;
+      value.colorClass === current.value.colorClass &&
+      value.freeColor === current.value.freeColor;
     if (current !== null && !same) {
       current.to = at;
       result.push(current);
