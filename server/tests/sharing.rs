@@ -1129,6 +1129,21 @@ async fn saving_what_a_live_link_shows_needs_the_permission(t: TestApp) {
     );
     assert_eq!(refused.body["error"]["field"], "model");
     assert_eq!(refused.body["error"]["params"]["links"], "1");
+    // The dashboard says so to the editor before they edit, and a panel saved from the view is
+    // refused the same way; the owner, who may save, and a viewer are not told.
+    let read = t.get(&format!("~/dashboards/{dashboard}"), &editor).await;
+    assert_eq!(read.body["publicLinksBlockSave"], json!(true), "{}", read.body);
+    assert!(t.get(&format!("~/dashboards/{dashboard}"), &t.owner).await.body.get("publicLinksBlockSave").is_none());
+    let (_, viewer) = t.member("Vera", "viewer").await;
+    assert!(t.get(&format!("~/dashboards/{dashboard}"), &viewer).await.body.get("publicLinksBlockSave").is_none());
+    let panel = json!({ "id": "lp", "type": "table", "title": "Neu", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                        "libraryPanelId": library });
+    let refused =
+        t.put(&format!("~/dashboards/{dashboard}/panels/lp"), json!({ "panel": panel, "version": 2 }), &editor).await;
+    assert_eq!(
+        (refused.reason(), refused.body["error"]["field"].as_str()),
+        ("sharing.public_links_active", Some("panel"))
+    );
     // The library panel the dashboard shows is guarded too.
     let lib_body = json!({ "version": 1, "name": "Umsatz je Region", "model": {
         "schemaVersion": SCHEMA_VERSION, "type": "table", "title": "Anders",

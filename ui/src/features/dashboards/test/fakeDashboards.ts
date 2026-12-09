@@ -8,7 +8,7 @@ import {
 } from "../../../test/fakeServer";
 import { answerQuery, PANEL_QUERY_REQUEST_FIELDS } from "../../datasources/test/fakeDatasources";
 import type { VariableOption } from "../api";
-import type { DashboardModel } from "../model";
+import type { DashboardModel, PanelModel } from "../model";
 
 /**
  * Fake folder and dashboard routes, written from docs/api/settings-dashboards.md (stream B), not
@@ -76,6 +76,10 @@ export interface FakeDashboardsState {
   grants: Record<string, { write?: boolean; delete?: boolean }>;
   /** Data sources the caller may see but not query (a grant taken away). */
   unqueryable: string[];
+  /** Dashboards whose live public links refuse the caller's saves (`publicLinksBlockSave`). */
+  publicLinksBlockSave: string[];
+  /** Every panel save (`PUT .../panels/{panelId}`), with its body. */
+  panelSaves: { dashboardId: string; panelId: string; body: Record<string, unknown> }[];
   /** Variables whose options answer says more exist than were sent. */
   truncatedOptions: string[];
   /** Variables whose options query fails, as a data source error with this message. */
@@ -452,6 +456,8 @@ export function dashboardsFake(areas: FakeAreaStates): FakeArea<FakeDashboardsSt
     variableOptions: {},
     grants: {},
     unqueryable: [],
+    publicLinksBlockSave: [],
+    panelSaves: [],
     truncatedOptions: [],
     failingOptions: {},
     holdOptions: false,
@@ -570,7 +576,11 @@ export function dashboardsFake(areas: FakeAreaStates): FakeArea<FakeDashboardsSt
       }
       return null;
     };
-    const dashboardAnswer = (d: StoredDashboard) => ({ ...detail(d, areas), access: accessOf(d) });
+    const dashboardAnswer = (d: StoredDashboard) => ({
+      ...detail(d, areas),
+      access: accessOf(d),
+      ...(state.publicLinksBlockSave.includes(d.id) ? { publicLinksBlockSave: true } : {}),
+    });
     const team = (id: string | null) => state.teams.find((t) => t.id === id);
     const folderAnswer = (f: StoredFolder) => ({
       ...folderView(f),
@@ -982,6 +992,67 @@ export function dashboardsFake(areas: FakeAreaStates): FakeArea<FakeDashboardsSt
         model: version.model,
       });
       return json(200, dashboardAnswer(dashboard));
+    }
+    // One panel from the editor opened in the view (docs/api/settings-dashboards.md): a newer
+    // version that left the panel alone is built on, one that changed it is a conflict.
+    if (parts[2] === "panels" && parts.length === 4 && method === "PUT") {
+      const denied = allowed(dashboard, "write");
+      if (denied !== null) return denied;
+      const panelId = decodeURIComponent(parts[3] ?? "");
+      state.panelSaves.push({ dashboardId: dashboard.id, panelId, body });
+      const extra = unknownField(body, ["panel", "version", "message", "onTop", "exact"]);
+      if (extra !== undefined) return validation(extra);
+      if (dashboard.deletedAt !== null) return error(409, "conflict");
+      if (state.publicLinksBlockSave.includes(dashboard.id)) return error(403, "forbidden");
+      const panel = body.panel as PanelModel;
+      if (panel?.id !== panelId) return validation("panel");
+      const current = latest(dashboard);
+      const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+      const find = (model: DashboardModel | undefined) =>
+        model?.panels.find((p) => p.id === panelId);
+      const rebased = body.version !== current.version;
+      if (rebased) {
+        const opened = dashboard.versions.find((v) => v.version === body.version)?.model;
+        const untouched = find(opened) !== undefined && same(find(opened), find(current.model));
+        if (body.exact === true || (!untouched && body.onTop !== true)) {
+          return json(409, {
+            error: { code: "version_conflict", message: "a newer version exists" },
+            current: dashboardAnswer(dashboard),
+          });
+        }
+      }
+      const slot = find(current.model);
+      let panels: PanelModel[];
+      if (slot !== undefined) {
+        const placed: PanelModel = { ...panel, grid: slot.grid };
+        delete placed.rowId;
+        if (slot.rowId !== undefined) placed.rowId = slot.rowId;
+        panels = current.model.panels.map((p) => (p.id === panelId ? placed : p));
+      } else if (rebased && body.onTop === true) {
+        const bottom = Math.max(
+          0,
+          ...current.model.panels
+            .filter((p) => p.rowId === undefined)
+            .map((p) => p.grid.y + p.grid.h),
+        );
+        const { rowId: _row, ...outside } = panel;
+        panels = [...current.model.panels, { ...outside, grid: { ...panel.grid, y: bottom } }];
+      } else {
+        return error(404, "not_found");
+      }
+      dashboard.versions.push({
+        version: current.version + 1,
+        message: typeof body.message === "string" ? body.message : "",
+        authorId: AUTHOR.id,
+        authorName: AUTHOR.name,
+        restoredFrom: null,
+        createdAt: Date.now(),
+        model: { ...current.model, panels },
+      });
+      return json(200, {
+        dashboard: dashboardAnswer(dashboard),
+        rebasedOn: rebased ? { version: current.version, byName: current.authorName } : null,
+      });
     }
     if (parts.length === 2 && method === "PUT") {
       const denied = allowed(dashboard, "write");

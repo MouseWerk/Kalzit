@@ -10,6 +10,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
+  type ComponentProps,
   type ReactNode,
   useEffect,
   useEffectEvent,
@@ -76,10 +77,13 @@ import {
   type LinkedPanel,
   restoreDashboard,
   saveDashboard,
+  savePanel,
   storedModel,
 } from "./api";
 import { PanelInspector } from "./PanelInspector";
+import type { LeavePanelDialog, PanelConflictDialog } from "./PanelSaveDialogs";
 import { OwnerDialog } from "./TeamDialogs";
+import { resultTime } from "./ui/panelProblems";
 import "./dashboards.css";
 import "./dashboardTools.css";
 import { useHeldResults } from "../../api/resultCache";
@@ -187,6 +191,16 @@ const IMPORT_NOTICE = pieceSource<{ dashboardId: string }>(() =>
     .then((module) => ({ default: module.ImportNoticeBar })),
 );
 
+// The two questions of the panel editor opened from the view load with their texts when that
+// editor opens: most views of a dashboard never ask them.
+const saveDialogs = () => loadArea("panelSave").then(() => import("./PanelSaveDialogs"));
+const LEAVE_PANEL_DIALOG = pieceSource<ComponentProps<typeof LeavePanelDialog>>(() =>
+  saveDialogs().then((module) => ({ default: module.LeavePanelDialog })),
+);
+const PANEL_CONFLICT_DIALOG = pieceSource<ComponentProps<typeof PanelConflictDialog>>(() =>
+  saveDialogs().then((module) => ({ default: module.PanelConflictDialog })),
+);
+
 const dashboardRoute = getRouteApi("/_app/dashboards/$dashboardId");
 const appRoute = getRouteApi("/_app");
 
@@ -210,6 +224,11 @@ export interface DisplayState {
   editPanel?: string | undefined;
   /** Opening the editor replaces the current history entry instead of adding one. */
   replace?: boolean | undefined;
+  /**
+   * The editor was opened from the normal view (`?origin=view`): Save stores the panel at once
+   * and leads back to the view, without edit mode (board ContextMenus086, D11).
+   */
+  fromView?: boolean | undefined;
 }
 
 /** No annotations: one array, so the panels' props stay the same while they are hidden. */
@@ -289,12 +308,17 @@ export function DashboardPage() {
         mode: search.kiosk ?? "normal",
         viewPanel: search.viewPanel,
         editPanel: panelId ?? (adding ? NEW_PANEL : undefined),
+        fromView: search.origin === "view",
       }}
       onDisplay={(patch) => {
         if ("editPanel" in patch) {
           // Into the editor and back are entries in the history; the browser's back button
           // leaves the editor as Discard does, after asking when something changed.
-          const keep = (prev: DashboardSearch) => ({ ...prev, edit: undefined });
+          const origin =
+            patch.editPanel !== undefined && patch.fromView === true
+              ? ("view" as const)
+              : undefined;
+          const keep = (prev: DashboardSearch) => ({ ...prev, edit: undefined, origin });
           const replace = patch.replace === true;
           void (patch.editPanel === undefined
             ? navigate({ to: "/dashboards/$dashboardId", params: { dashboardId }, search: keep })
@@ -361,6 +385,9 @@ export function DashboardScreen({
   // Per dashboard, the version saved from edit mode: the view of the next version goes on
   // editing (as after a save in the toolbar), so the toolbar does not change under the pointer.
   const editAfterSave = useRef(new Map<string, number>());
+  // Per dashboard, the panel saved from the editor opened in the view: the view of the new
+  // version puts the focus on its menu, where the editor was opened from.
+  const focusAfterSave = useRef(new Map<string, string>());
   // The address values the view has taken: each new address applies once, also over earlier
   // picks (a link back to a dashboard seen before, a link to the same dashboard), but not again
   // when a save starts a new view.
@@ -410,6 +437,7 @@ export function DashboardScreen({
       dashboard={dashboard.data}
       picked={picked.current}
       editAfterSave={editAfterSave.current}
+      focusAfterSave={focusAfterSave.current}
       addressValues={pending}
       onAddressValuesTaken={setApplied}
       display={display}
@@ -514,6 +542,16 @@ export function linkedPlace(panel: PanelModel): PanelModel {
   return slot;
 }
 
+/**
+ * The panel as the draft and the server keep it: a panel linking a saved analysis keeps no
+ * queries or steps of its own, and a search template's parameters (drawn from the template) are
+ * never part of it.
+ */
+function storedPanel(panel: PanelModel): PanelModel {
+  const { templateParameters: _parameters, ...slot } = panel;
+  return slot.analysisId === undefined ? slot : { ...slot, targets: [], transformations: [] };
+}
+
 /** Whether a library panel's content changed in the editor (place and title aside). */
 function contentChanged(panel: PanelModel, linked: LinkedPanel): boolean {
   const content = (p: PanelModel) => {
@@ -528,6 +566,7 @@ function DashboardView({
   dashboard,
   picked,
   editAfterSave,
+  focusAfterSave,
   addressValues,
   onAddressValuesTaken,
   display,
@@ -539,6 +578,8 @@ function DashboardView({
   picked: Map<string, VariableValues>;
   /** The version saved from edit mode, per dashboard: a newer one starts in edit mode. */
   editAfterSave: Map<string, number>;
+  /** The panel saved from the editor opened in the view, per dashboard: its menu gets focus. */
+  focusAfterSave: Map<string, string>;
   /** Values from a new address (`var-name`), taken over the picks; absent once taken. */
   addressValues: VariableValues | undefined;
   onAddressValuesTaken: (values: VariableValues) => void;
@@ -546,7 +587,7 @@ function DashboardView({
   onDisplay: (patch: Partial<DisplayState>) => void;
   controls?: ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const permissions = useOrgPermissions();
   const wideLayout = useWideLayout();
   // For the breadcrumbs; without folders:read the trail starts at the list.
@@ -723,9 +764,35 @@ function DashboardView({
   const [dialog, setDialog] = useState<DialogState>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // The panel whose menu takes focus when the editor closes.
-  const [focusAfter, setFocusAfter] = useState<string | null>(null);
+  const [focusAfter, setFocusAfter] = useState<string | null>(
+    () => focusAfterSave.get(dashboard.id) ?? null,
+  );
+  useEffect(() => {
+    focusAfterSave.delete(dashboard.id);
+  }, [focusAfterSave, dashboard.id]);
   const editing = display.editPanel;
   const isNewPanel = editing === NEW_PANEL;
+  // The panel editor opened from the normal view: no draft, Save stores the panel at once
+  // (board ContextMenus086, D11). With a draft of this tab, the editor is edit mode's as today.
+  const viewEditing =
+    editing !== undefined && !isNewPanel && display.fromView === true && draft === null;
+  // The newer version the view editor took over after a conflict (D12), with its model: the next
+  // save builds on it and Undo puts back its panel. It belongs to one opening of the editor and
+  // is dropped as soon as the editor closes or shows another panel, so a later opening never
+  // sends a version it did not open on.
+  const [viewBase, setViewBase] = useState<Dashboard | null>(null);
+  const [viewBaseFor, setViewBaseFor] = useState(editing);
+  if (viewBaseFor !== editing) {
+    setViewBaseFor(editing);
+    setViewBase(null);
+  }
+  // Its questions load while the editor is open, so they show at once when asked.
+  useEffect(() => {
+    if (viewEditing) {
+      void LEAVE_PANEL_DIALOG.load().catch(() => undefined);
+      void PANEL_CONFLICT_DIALOG.load().catch(() => undefined);
+    }
+  }, [viewEditing]);
   // While the panel editor or the settings stand in the grid's place, its panels' answers stay:
   // back on the dashboard only the edited panel asks again.
   useHeldResults(editing !== undefined || onSettings, [PANEL_DATA_KEY, orgId, dashboard.id]);
@@ -738,9 +805,11 @@ function DashboardView({
   const [fresh, setFresh] = useState<PanelModel | null>(null);
   const draftRef = useRef(draft);
   const editingRef = useRef(editing);
+  const viewEditingRef = useRef(viewEditing);
   useEffect(() => {
     draftRef.current = draft;
     editingRef.current = editing;
+    viewEditingRef.current = viewEditing;
   });
   // The model as last drawn, for actions that look a panel or row up: reading it from a ref
   // keeps those actions the same objects while the draft changes, so cards are not drawn again.
@@ -756,7 +825,10 @@ function DashboardView({
       return;
     }
     if (canEdit) {
-      setDraft((current) => current ?? kept.model);
+      // The view editor's change is no draft: only the editor takes it again.
+      if (kept.fromView !== true) {
+        setDraft((current) => current ?? kept.model);
+      }
     } else {
       setKeptEditor(undefined);
       writeDraft(owner, dashboard.id, null);
@@ -769,12 +841,25 @@ function DashboardView({
     if (editing === undefined || !permissions.loaded) {
       return;
     }
-    if (!canEdit) {
+    const fromView = display.fromView === true && !isNewPanel;
+    // From the view, a save that the server would refuse (live public links) is not started.
+    if (!canEdit || (fromView && dashboard.publicLinksBlockSave && draftRef.current === null)) {
       onDisplay({ editPanel: undefined });
       return;
     }
-    setDraft((current) => current ?? dashboard.model);
-  }, [editing, permissions.loaded, canEdit, dashboard.model, onDisplay]);
+    if (!fromView) {
+      setDraft((current) => current ?? dashboard.model);
+    }
+  }, [
+    editing,
+    permissions.loaded,
+    canEdit,
+    dashboard.model,
+    dashboard.publicLinksBlockSave,
+    display.fromView,
+    isNewPanel,
+    onDisplay,
+  ]);
   useEffect(() => {
     if (editing !== undefined && !isNewPanel && draft !== null && opened.current?.id !== editing) {
       opened.current = {
@@ -790,21 +875,22 @@ function DashboardView({
     const current = draftRef.current;
     const state = snapshot.current;
     const key = editingRef.current;
+    const editor = state === null || key === undefined ? undefined : { key, panel: state.panel() };
     writeDraft(
       owner,
       dashboard.id,
       current === null
-        ? null
-        : {
-            version: dashboard.version,
-            model: current,
-            editor: state === null || key === undefined ? undefined : { key, panel: state.panel() },
-          },
+        ? // The view editor keeps only its panel, on the saved dashboard.
+          viewEditingRef.current && editor !== undefined
+          ? { version: dashboard.version, model: dashboard.model, editor, fromView: true }
+          : null
+        : { version: dashboard.version, model: current, editor },
     );
   }
   useEffect(() => {
-    // Nothing is written before a kept draft had its chance to come back.
-    if (draft === null && kept !== null && !permissions.loaded) {
+    // Nothing is written before a kept draft had its chance to come back; the view editor
+    // keeps its own change (keepDraft).
+    if (draft === null && ((kept !== null && !permissions.loaded) || viewEditing)) {
       return;
     }
     writeDraft(
@@ -812,7 +898,7 @@ function DashboardView({
       dashboard.id,
       draft === null ? null : { version: dashboard.version, model: draft },
     );
-  }, [owner, dashboard.id, dashboard.version, draft, kept, permissions.loaded]);
+  }, [owner, dashboard.id, dashboard.version, draft, kept, permissions.loaded, viewEditing]);
   const keepTimer = useRef(0);
   // Leaving the page (a reload, closing the tab) keeps the editor's latest change at once,
   // without waiting for the pause after typing.
@@ -1069,6 +1155,145 @@ function DashboardView({
   const changeDraft = (change: (current: DashboardModel) => DashboardModel) =>
     setDraft((current) => (current === null ? current : change(current)));
 
+  // Saving one panel from the editor opened in the view (board ContextMenus086, frames 10-12).
+  const [viewSaveError, setViewSaveError] = useState<string | null>(null);
+  const [panelConflict, setPanelConflict] = useState<{
+    current: Dashboard;
+    mine: PanelModel;
+  } | null>(null);
+  // Where a navigation the leave question held goes once the panel is saved.
+  const afterSave = useRef<(() => void) | null>(null);
+  const viewSave = useMutation({
+    mutationFn: async ({ panel, onTop }: { panel: PanelModel; onTop?: boolean }) => {
+      const linked = panel.libraryPanelId === undefined ? undefined : library[panel.libraryPanelId];
+      const opened = dashboard.model.panels.find((p) => p.id === panel.id);
+      if (linked !== undefined && contentChanged(panel, linked)) {
+        // A library panel: its content goes to the library, for every dashboard that uses it.
+        const saved = await saveLibraryPanel(orgId, linked.id, {
+          name: linked.name,
+          panel,
+          version: linked.version,
+        });
+        setExtraLibrary((current) => ({
+          ...current,
+          [saved.id]: {
+            id: saved.id,
+            name: saved.name,
+            version: saved.version,
+            model: saved.panel,
+          },
+        }));
+        void queryClient.invalidateQueries({ queryKey: [LIBRARY_PANELS_KEY, orgId] });
+        const slot = linkedPlace(panel);
+        if (opened !== undefined && JSON.stringify(linkedPlace(opened)) === JSON.stringify(slot)) {
+          return { panel, saved: null, library: true, before: undefined };
+        }
+      }
+      const stored = storedPanel(linked === undefined ? panel : linkedPlace(panel));
+      const saved = await savePanel(orgId, dashboard.id, {
+        panel: stored,
+        version: viewBase?.version ?? dashboard.version,
+        message: t("dashboards.editor.message", { title: panelTitle(panel) }),
+        onTop,
+      });
+      // What Undo puts back: the panel as it stood in the version this one went onto.
+      const replaced =
+        onTop === true
+          ? panelConflict?.current.model.panels
+          : (viewBase?.model ?? dashboard.model).panels;
+      const before = replaced?.find((p) => p.id === panel.id);
+      return {
+        panel,
+        saved,
+        library: linked !== undefined,
+        before: before === undefined ? undefined : storedPanel(before),
+      };
+    },
+    onSuccess: async ({ panel, saved, library: isLibrary, before }) => {
+      setPanelConflict(null);
+      leaveMode.current = "keep";
+      focusAfterSave.set(dashboard.id, panel.id);
+      const proceed = afterSave.current;
+      afterSave.current = null;
+      writeDraft(owner, dashboard.id, null);
+      if (proceed !== null) {
+        proceed();
+      } else {
+        await navigate({
+          to: "/dashboards/$dashboardId",
+          params: { dashboardId: dashboard.id },
+          search: (prev: DashboardSearch) => ({ ...prev, edit: undefined, origin: undefined }),
+        });
+      }
+      const title = panelTitle(panel);
+      const version = saved?.dashboard.version;
+      showToast({
+        message:
+          saved === null || version === undefined
+            ? t("dashboards.editor.savedLibrary", { title })
+            : saved.rebasedOn !== null
+              ? t("dashboards.editor.savedOnTop", {
+                  version: String(saved.rebasedOn.version),
+                  name: saved.rebasedOn.byName ?? t("dashboards.panelConflict.someone"),
+                })
+              : t("dashboards.editor.savedPanel", { title, version: String(version) }),
+        // Undo stores the panel as it was, as a new version, only while nobody saved after.
+        undo:
+          isLibrary || before === undefined || version === undefined
+            ? undefined
+            : () =>
+                void savePanel(orgId, dashboard.id, {
+                  panel: before,
+                  version,
+                  message: t("dashboards.editor.undoMessage", { title }),
+                  exact: true,
+                })
+                  .then(() => queryClient.invalidateQueries({ queryKey: [DASHBOARDS_KEY, orgId] }))
+                  .catch(() => showErrorToast(t("dashboards.editor.undoGone"))),
+      });
+      await queryClient.invalidateQueries({ queryKey: [DASHBOARDS_KEY, orgId] });
+    },
+    onError: async (error, { panel }) => {
+      if (isApiError(error, "version_conflict")) {
+        const current =
+          dashboardFromBody(error.current) ??
+          (await fetchDashboard(orgId, dashboard.id).catch(() => null));
+        if (current !== null) {
+          setPanelConflict({ current, mine: panel });
+          return;
+        }
+      }
+      // A navigation held by the leave question stays here, with the reason in the editor.
+      afterSave.current = null;
+      if (blockerRef.current?.status === "blocked") {
+        blockerRef.current.reset();
+      }
+      setViewSaveError(
+        isApiError(error, "version_conflict")
+          ? t("libraryPanels.changed")
+          : saveErrorText(t, error),
+      );
+    },
+  });
+
+  /** From the view editor into edit mode: the change goes into a draft (Mehr, D11). */
+  function continueInEdit(panel: PanelModel) {
+    leaveMode.current = "keep";
+    setDraft(dashboard.model);
+    onPanelApply(panel, false);
+    onDisplay({ editPanel: undefined });
+  }
+
+  /** The panel as edited, as JSON on the clipboard: kept when a save cannot go through. */
+  async function copyPanelJson(panel: PanelModel) {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(storedPanel(panel), null, 2));
+      showToast({ message: t("dashboards.editor.changeCopied") });
+    } catch {
+      showErrorToast(t("dashboards.editor.copyFailed"));
+    }
+  }
+
   // Also in edit mode the range only changes the view: the save dialog asks whether it becomes
   // the dashboard's default.
   function onRangeChange(range: TextRange) {
@@ -1131,12 +1356,9 @@ function DashboardView({
   }
 
   function applyPanel(applied: PanelModel, isNew: boolean) {
-    // A panel linking a saved analysis keeps no queries or steps of its own in the model, and a
-    // search template's parameters (drawn from the template) are never part of the draft, so
-    // duplicates, copies, the kept draft and the JSON model never carry them.
-    const { templateParameters: _parameters, ...slot } = applied;
-    const panel: PanelModel =
-      slot.analysisId === undefined ? slot : { ...slot, targets: [], transformations: [] };
+    // Duplicates, copies, the kept draft and the JSON model never carry what the panel draws
+    // from a saved analysis or a template.
+    const panel = storedPanel(applied);
     changeDraft((m) => {
       let panels = isNew
         ? [...m.panels, panel]
@@ -1290,6 +1512,14 @@ function DashboardView({
       if ((action === "BACK" || action === "FORWARD") && hasBackGuard()) {
         return false;
       }
+      // The view editor asks wherever the way goes (D13): Back, Esc, the trail, a link.
+      if (viewEditingRef.current) {
+        return (
+          current.pathname.startsWith(`${here}/panels/`) &&
+          leaveMode.current === null &&
+          editorChanged()
+        );
+      }
       // Leaving the settings page with changes made there asks, wherever it goes. Moving between
       // its sections stays on the page.
       if (
@@ -1305,17 +1535,33 @@ function DashboardView({
       }
       return unsaved();
     },
-    enableBeforeUnload: unsaved,
+    // A reload keeps the view editor's change in the tab; it needs no question.
+    enableBeforeUnload: () => !viewEditingRef.current && unsaved(),
     withResolver: true,
     // One guard for the dashboard and its settings page, so leaving asks once.
-    disabled: draft === null && !onSettings,
+    disabled: draft === null && !onSettings && !viewEditing,
   });
+  const blockerRef = useRef(blocker);
+  useEffect(() => {
+    blockerRef.current = blocker;
+  });
+  // A change kept from a reload comes back into the view editor, and says so once.
+  const toldRestored = useRef(false);
+  useEffect(() => {
+    if (viewEditing && keptEditor?.key === editing && !toldRestored.current) {
+      toldRestored.current = true;
+      showToast({ message: t("dashboards.editor.restored") });
+    }
+  }, [viewEditing, keptEditor, editing, t]);
   const leavingSettings =
     blocker.status === "blocked" &&
     blocker.current.pathname === settingsPath &&
     staysHere(blocker.next.pathname);
   const droppingPanel =
-    blocker.status === "blocked" && !leavingSettings && staysHere(blocker.next.pathname);
+    blocker.status === "blocked" &&
+    !viewEditing &&
+    !leavingSettings &&
+    staysHere(blocker.next.pathname);
   const inEditMode = draft !== null;
   // The panel the inspector shows while editing; gone with edit mode or with the panel.
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -1689,9 +1935,33 @@ function DashboardView({
       onAnnotate: canAnnotate
         ? (panelId: string, time: number) => setDialog({ kind: "annotate", time, panelId })
         : undefined,
-      onEditPanel: canEdit ? (panelId: string) => onDisplay({ editPanel: panelId }) : undefined,
+      // Kiosk and TV keep the browser's menu and offer no editing (D9).
+      menus: display.mode === "normal",
+      // From the view the editor saves the panel alone (D11); in edit mode it is edit mode's.
+      onEditPanel:
+        mayEdit && display.mode === "normal"
+          ? (panelId: string) =>
+              onDisplay({ editPanel: panelId, fromView: draftRef.current === null })
+          : undefined,
+      editBlocked: !mayEdit
+        ? undefined
+        : locked
+          ? t("dashboards.panel.managed")
+          : dashboard.publicLinksBlockSave
+            ? t("dashboards.panel.publicShared")
+            : undefined,
     }),
-    [onDisplay, marks, canAnnotate, canEdit, setDialog],
+    [
+      onDisplay,
+      marks,
+      canAnnotate,
+      mayEdit,
+      display.mode,
+      locked,
+      dashboard.publicLinksBlockSave,
+      t,
+      setDialog,
+    ],
   );
 
   const alone =
@@ -1715,14 +1985,18 @@ function DashboardView({
     },
   ];
   const edited =
-    editing === undefined || draft === null
+    editing === undefined
       ? undefined
-      : isNewPanel
-        ? (fresh ?? undefined)
-        : draft.panels.find((p) => p.id === editing);
+      : viewEditing
+        ? dashboard.model.panels.find((p) => p.id === editing)
+        : draft === null
+          ? undefined
+          : isNewPanel
+            ? (fresh ?? undefined)
+            : draft.panels.find((p) => p.id === editing);
   const editorTitle = isNewPanel ? t("dashboards.editor.newTitle") : t("dashboards.editor.title");
   const editorView =
-    editing === undefined ? null : draft === null ||
+    editing === undefined ? null : (draft === null && !viewEditing) ||
       !resolved.ok ||
       (isNewPanel && fresh === null) ? (
       <p className="loading">{t("common.loading")}</p>
@@ -1823,7 +2097,27 @@ function DashboardView({
             .filter((p) => p.id !== edited.id)
             .map((p) => resolvePanel(p, library, analyses))}
           dashboardTeam={dashboard.ownerTeam}
-          onApply={() => leaveEditor("apply")}
+          fromView={
+            viewEditing
+              ? {
+                  dashboardTitle,
+                  saveLabel:
+                    edited.libraryPanelId === undefined
+                      ? t("dashboards.editor.saveFromView")
+                      : t("dashboards.editor.saveLibrary"),
+                  saving: viewSave.isPending,
+                  error: viewSaveError,
+                  onSave: (panel) => {
+                    setViewSaveError(null);
+                    viewSave.mutate({ panel });
+                  },
+                  onContinueInEdit: continueInEdit,
+                  onCopy: (panel) => void copyPanelJson(panel),
+                }
+              : undefined
+          }
+          // From the view, Back and Esc leave; the guard asks when something changed (D13).
+          onApply={() => (viewEditing ? onDisplay({ editPanel: undefined }) : leaveEditor("apply"))}
           onDiscard={() => {
             if (snapshot.current?.changed() === true) {
               setDialog({ kind: "discardPanel", fresh: isNewPanel });
@@ -2332,6 +2626,71 @@ function DashboardView({
           ) : null}
         </>
       )}
+      {blocker.status === "blocked" && viewEditing && panelConflict === null ? (
+        <LazyPiece
+          source={LEAVE_PANEL_DIALOG}
+          props={{
+            title: edited === undefined ? "" : panelTitle(snapshot.current?.panel() ?? edited),
+            busy: viewSave.isPending,
+            error: viewSaveError,
+            onStay: () => blocker.reset(),
+            onDiscard: () => {
+              leaveMode.current = "discard";
+              blocker.proceed();
+            },
+            onSave: () => {
+              const state = snapshot.current;
+              if (state === null) {
+                blocker.reset();
+                return;
+              }
+              afterSave.current = () => blocker.proceed();
+              viewSave.mutate({ panel: state.panel() });
+            },
+          }}
+        />
+      ) : null}
+      {panelConflict !== null && edited !== undefined ? (
+        <LazyPiece
+          source={PANEL_CONFLICT_DIALOG}
+          props={{
+            title: panelTitle(panelConflict.mine),
+            byName: panelConflict.current.updatedByName ?? null,
+            version: panelConflict.current.version,
+            time: resultTime(language, panelConflict.current.updatedAt),
+            opened: storedPanel(edited),
+            mine: storedPanel(panelConflict.mine),
+            theirs: (() => {
+              const theirs = panelConflict.current.model.panels.find((p) => p.id === edited.id);
+              return theirs === undefined ? undefined : storedPanel(theirs);
+            })(),
+            busy: viewSave.isPending,
+            error: viewSaveError,
+            onStay: () => {
+              // Back in the editor, on top of the newer version.
+              setViewBase(panelConflict.current);
+              setPanelConflict(null);
+              afterSave.current = null;
+              if (blocker.status === "blocked") {
+                blocker.reset();
+              }
+            },
+            onDiscardMine: () => {
+              setPanelConflict(null);
+              leaveMode.current = "discard";
+              const proceed = afterSave.current;
+              afterSave.current = null;
+              if (proceed !== null) {
+                proceed();
+              } else {
+                onDisplay({ editPanel: undefined });
+              }
+              void queryClient.invalidateQueries({ queryKey: [DASHBOARDS_KEY, orgId] });
+            },
+            onSaveMine: () => viewSave.mutate({ panel: panelConflict.mine, onTop: true }),
+          }}
+        />
+      ) : null}
       {dialog?.kind === "discardPanel" ? (
         <ConfirmDialog
           title={t("dashboards.editor.discardTitle")}
@@ -2373,7 +2732,7 @@ function DashboardView({
           {t("dashboards.settingsPage.leaveText")}
         </ConfirmDialog>
       ) : null}
-      {blocker.status === "blocked" && !droppingPanel && !leavingSettings ? (
+      {blocker.status === "blocked" && !droppingPanel && !leavingSettings && !viewEditing ? (
         <ConfirmDialog
           title={t("dashboards.leave.title")}
           confirmLabel={t("dashboards.leave.confirm")}

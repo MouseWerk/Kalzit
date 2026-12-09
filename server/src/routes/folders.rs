@@ -202,6 +202,11 @@ pub struct ResourceAccess {
 }
 
 impl ResourceAccess {
+    /// Whether the caller may change it.
+    pub fn write(&self) -> bool {
+        self.write
+    }
+
     pub fn folder(held: Option<BTreeSet<Permission>>) -> Self {
         let held = held.unwrap_or_default();
         Self {

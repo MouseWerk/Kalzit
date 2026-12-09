@@ -168,5 +168,7 @@
   "shortcuts.context.menu": "Open the context menu",
   "shortcuts.context.browserMenu": "Shift + right-click: browser menu",
   "shortcuts.panel.view": "View the panel, or leave the view",
-  "shortcuts.panel.inspect": "Inspect the panel"
+  "shortcuts.panel.inspect": "Inspect the panel",
+  "shortcuts.panelEditor.save": "Save the panel",
+  "shortcuts.panelEditor.saveNote": "opened from the view"
 }

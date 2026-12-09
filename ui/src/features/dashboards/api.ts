@@ -135,6 +135,11 @@ export interface Dashboard extends DashboardSummary {
   libraryPanels: Record<string, LinkedPanel>;
   /** The saved analyses the model links, by id; a purged one is missing. */
   analyses: Record<string, LinkedAnalysis>;
+  /**
+   * Saving it is refused to the caller for now: it has live public links and they lack
+   * `dashboards:public` (owner decision D1). Only the single dashboard answer says so.
+   */
+  publicLinksBlockSave: boolean;
 }
 
 function parseLinkedAnalyses(value: unknown): Record<string, LinkedAnalysis> {
@@ -324,6 +329,7 @@ function parseDashboard(value: unknown): Dashboard {
     model: parseModel(value.model, summary.title),
     libraryPanels: parseLinkedPanels(value.libraryPanels),
     analyses: parseLinkedAnalyses(value.analyses),
+    publicLinksBlockSave: value.publicLinksBlockSave === true,
   };
 }
 
@@ -559,6 +565,54 @@ export async function saveDashboard(
   if (input.message !== "") body.message = input.message;
   if (input.folderId !== undefined) body.folderId = input.folderId;
   await send("PUT", orgPath(orgId, "dashboards", id), body);
+}
+
+/** What saving one panel answers: the new version, and the newer one it went onto, if any. */
+export interface PanelSaved {
+  dashboard: Dashboard;
+  rebasedOn: { version: number; byName: string | null } | null;
+}
+
+/**
+ * Saves one panel as a new version of the dashboard (the panel editor opened from the view,
+ * board ContextMenus086, D11). `version` is the version the editor opened on: a newer one that
+ * left this panel alone is built on, one that changed it answers `version_conflict`, unless
+ * `onTop`. `exact` never goes onto a newer version (Undo).
+ */
+export async function savePanel(
+  orgId: string,
+  dashboardId: string,
+  input: {
+    panel: PanelModel;
+    version: number;
+    message: string;
+    onTop?: boolean | undefined;
+    exact?: boolean | undefined;
+  },
+): Promise<PanelSaved> {
+  const body: Record<string, unknown> = { panel: input.panel, version: input.version };
+  if (input.message !== "") body.message = input.message;
+  if (input.onTop === true) body.onTop = true;
+  if (input.exact === true) body.exact = true;
+  const answer = await send(
+    "PUT",
+    orgPath(orgId, "dashboards", dashboardId, "panels", input.panel.id),
+    body,
+  );
+  if (!isRecord(answer)) {
+    return invalid("panel save");
+  }
+  const rebased = isRecord(answer.rebasedOn) ? answer.rebasedOn : null;
+  return {
+    dashboard: parseDashboard(answer.dashboard),
+    rebasedOn:
+      rebased === null
+        ? null
+        : {
+            version: num(rebased.version),
+            byName: typeof rebased.byName === "string" ? rebased.byName : null,
+          },
+  };
 }
 
 export async function deleteDashboard(orgId: string, id: string): Promise<void> {

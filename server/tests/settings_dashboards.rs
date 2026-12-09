@@ -283,6 +283,7 @@ on_both_databases! {
     folders_nest_move_without_cycles_and_go_through_the_trash: |_| {};
     restricted_folders_do_not_exist_for_members_without_access: |_| {};
     dashboards_save_versions_and_refuse_stale_writes: |_| {};
+    dashboard_panels_save_alone_from_the_view: |_| {};
     datasource_edits_refuse_stale_writes: |_| {};
     dashboards_go_through_the_trash: |_| {};
     dashboard_lists_search_move_and_page: |_| {};
@@ -1428,6 +1429,123 @@ async fn dashboards_save_versions_and_refuse_stale_writes(t: TestApp) {
     for odd in ["+1", "01"] {
         assert_eq!(t.get(&format!("~/dashboards/{id}/versions/{odd}"), &t.owner).await.code(), "not_found", "{odd}");
     }
+}
+
+/// Two panels, so a save of one can leave the other as another person saved it.
+fn two_panels(title: &str) -> Value {
+    let mut m = model(title);
+    m["panels"].as_array_mut().unwrap().push(json!(
+        { "id": "p2", "type": "stat", "title": "Retouren", "grid": { "x": 12, "y": 0, "w": 12, "h": 8 },
+          "targets": [ { "refId": "A", "datasourceId": "ds-1", "query": { "sql": "SELECT 2" } } ] }
+    ));
+    m
+}
+
+/// The panel with `id` in a dashboard answer.
+fn panel_of<'a>(dashboard: &'a Value, id: &str) -> &'a Value {
+    dashboard["model"]["panels"].as_array().unwrap().iter().find(|p| p["id"] == id).unwrap_or(&Value::Null)
+}
+
+async fn dashboard_panels_save_alone_from_the_view(t: TestApp) {
+    let created = t.post("~/dashboards", json!({ "model": two_panels("Lieferkette") }), &t.owner).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let id = created.body["id"].as_str().unwrap().to_string();
+    let path = |panel: &str| format!("~/dashboards/{id}/panels/{panel}");
+    let mut edited = panel_of(&created.body, "p1").clone();
+    edited["title"] = json!("Bestellungen heute");
+    // The editor does not move panels: a place sent along is not taken.
+    edited["grid"] = json!({ "x": 0, "y": 30, "w": 6, "h": 4 });
+
+    let saved =
+        t.put(&path("p1"), json!({ "panel": edited, "version": 1, "message": "Panel geändert" }), &t.owner).await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    assert_eq!((&saved.body["dashboard"]["version"], &saved.body["rebasedOn"]), (&json!(2), &Value::Null));
+    let p1 = panel_of(&saved.body["dashboard"], "p1");
+    assert_eq!(
+        (&p1["title"], &p1["grid"]["y"], &p1["grid"]["w"]),
+        (&json!("Bestellungen heute"), &json!(0), &json!(12))
+    );
+    assert_eq!(panel_of(&saved.body["dashboard"], "p2")["title"], "Retouren");
+    let versions = t.get(&format!("~/dashboards/{id}/versions?limit=1"), &t.owner).await;
+    assert_eq!(versions.body["items"][0]["message"], "Panel geändert");
+
+    // Someone else saves the other panel: a save of p1 opened on version 2 goes onto version 3
+    // and keeps their change.
+    let mut other = saved.body["dashboard"]["model"].clone();
+    other["panels"][1]["title"] = json!("Retouren je Woche");
+    let theirs = t.put(&format!("~/dashboards/{id}"), json!({ "model": other, "version": 2 }), &t.owner).await;
+    assert_eq!(theirs.body["version"], json!(3), "{}", theirs.body);
+    edited["title"] = json!("Bestellungen je Tag");
+    let rebased = t.put(&path("p1"), json!({ "panel": edited, "version": 2 }), &t.owner).await;
+    assert_eq!(rebased.status, StatusCode::OK, "{}", rebased.body);
+    assert_eq!(rebased.body["dashboard"]["version"], json!(4));
+    assert_eq!(rebased.body["rebasedOn"], json!({ "version": 3, "byName": "Jörg Müller" }));
+    assert_eq!(panel_of(&rebased.body["dashboard"], "p1")["title"], "Bestellungen je Tag");
+    assert_eq!(panel_of(&rebased.body["dashboard"], "p2")["title"], "Retouren je Woche");
+
+    // A newer version that changed this panel is a conflict with the stored dashboard; "save
+    // mine" (`onTop`) puts it on top of that version.
+    edited["title"] = json!("Meine Fassung");
+    let conflict = t.put(&path("p1"), json!({ "panel": edited, "version": 3 }), &t.owner).await;
+    assert_eq!((conflict.status, conflict.code()), (StatusCode::CONFLICT, "version_conflict"), "{}", conflict.body);
+    assert_eq!(conflict.body["current"]["version"], json!(4));
+    let mine = t.put(&path("p1"), json!({ "panel": edited, "version": 3, "onTop": true }), &t.owner).await;
+    assert_eq!((&mine.body["dashboard"]["version"], &mine.body["rebasedOn"]["version"]), (&json!(5), &json!(4)));
+    assert_eq!(panel_of(&mine.body["dashboard"], "p1")["title"], "Meine Fassung");
+
+    // Undo (`exact`) never goes onto a version saved since.
+    let undo = t.put(&path("p1"), json!({ "panel": edited, "version": 4, "exact": true }), &t.owner).await;
+    assert_eq!(undo.code(), "version_conflict", "{}", undo.body);
+    let undo = t.put(&path("p1"), json!({ "panel": edited, "version": 5, "exact": true }), &t.owner).await;
+    assert_eq!(undo.body["dashboard"]["version"], json!(6), "{}", undo.body);
+
+    // A panel removed in a newer version: a conflict, and "save mine" adds it again below the
+    // panels outside every row.
+    let mut without = undo.body["dashboard"]["model"].clone();
+    without["panels"].as_array_mut().unwrap().retain(|p| p["id"] != "p1");
+    let removed = t.put(&format!("~/dashboards/{id}"), json!({ "model": without, "version": 6 }), &t.owner).await;
+    assert_eq!(removed.body["version"], json!(7), "{}", removed.body);
+    let gone = t.put(&path("p1"), json!({ "panel": edited, "version": 6 }), &t.owner).await;
+    assert_eq!(gone.code(), "version_conflict");
+    let back = t.put(&path("p1"), json!({ "panel": edited, "version": 6, "onTop": true }), &t.owner).await;
+    assert_eq!(back.status, StatusCode::OK, "{}", back.body);
+    let p1 = panel_of(&back.body["dashboard"], "p1");
+    assert_eq!((&p1["title"], &p1["grid"]["y"]), (&json!("Meine Fassung"), &json!(8)));
+    // On the current version, a panel the dashboard does not have is not there to save.
+    let mut stranger = edited.clone();
+    stranger["id"] = json!("p9");
+    assert_eq!(t.put(&path("p9"), json!({ "panel": stranger, "version": 8 }), &t.owner).await.code(), "not_found");
+
+    // The panel in the path is the one in the body; the model rules apply to the result.
+    let mismatch = t.put(&path("p2"), json!({ "panel": edited, "version": 8 }), &t.owner).await;
+    assert_eq!((mismatch.code(), mismatch.field()), ("validation", "panel"), "{}", mismatch.body);
+    let mut bad = edited.clone();
+    bad["targets"] = json!("SELECT 1");
+    let invalid = t.put(&path("p1"), json!({ "panel": bad, "version": 8 }), &t.owner).await;
+    assert_eq!((invalid.code(), invalid.field()), ("validation", "panel"), "{}", invalid.body);
+
+    let actions = t.actions().await;
+    assert!(actions.iter().filter(|a| *a == "dashboard.saved").count() >= 6, "{actions:?}");
+
+    // Viewers do not write panels either.
+    let viewer = t.member("Vera", "viewer").await;
+    assert_eq!(t.put(&path("p1"), json!({ "panel": edited, "version": 8 }), &viewer).await.code(), "forbidden");
+
+    // With an edit grant a viewer may change what the panel shows, but not its query: a viewer
+    // may not query the data source, so a changed query is refused, as on a full save.
+    t.grant("Vera", "dashboard", &id, "edit").await;
+    let current = t.get(&format!("~/dashboards/{id}"), &t.owner).await.body;
+    let version = current["version"].clone();
+    let mut retitled = panel_of(&current, "p1").clone();
+    retitled["title"] = json!("Von Vera");
+    let ok = t.put(&path("p1"), json!({ "panel": retitled, "version": version }), &viewer).await;
+    assert_eq!(ok.status, StatusCode::OK, "{}", ok.body);
+    let mut requery = panel_of(&ok.body["dashboard"], "p1").clone();
+    requery["targets"][0]["query"] = json!({ "sql": "SELECT 42" });
+    let refused =
+        t.put(&path("p1"), json!({ "panel": requery, "version": ok.body["dashboard"]["version"] }), &viewer).await;
+    assert_eq!(refused.code(), "forbidden", "{}", refused.body);
+    assert!(refused.body["error"]["message"].as_str().unwrap().contains("may not query"), "{}", refused.body);
 }
 
 async fn dashboards_go_through_the_trash(t: TestApp) {

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { lazy } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PieceLoadError } from "../../components/LazyPiece";
 import { leavePage } from "../../lib/leavePage";
 import { expectConsoleOutput } from "../../test/console";
@@ -349,7 +349,16 @@ describe("account: sign-in and security", () => {
 });
 
 describe("recent sign-ins", () => {
-  const now = Date.now();
+  // A fixed midday on the local clock: the newest sign-in reads "Today" whenever the suite runs,
+  // also right after midnight, when a sign-in a minute earlier would fall on yesterday.
+  const now = new Date(2026, 5, 15, 12, 0, 0).getTime();
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   const signIns: SignIn[] = [
     {
       id: "e3",

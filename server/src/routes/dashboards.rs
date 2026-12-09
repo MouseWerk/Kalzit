@@ -49,6 +49,8 @@ pub fn routes() -> Vec<RouteDef> {
         route(Method::GET, "/orgs/{orgId}/dashboards/by-uid/{uid}", OrgMember, by_uid),
         route(Method::GET, "/orgs/{orgId}/dashboards/{dashboardId}", OrgMember, get_one),
         route(Method::PUT, "/orgs/{orgId}/dashboards/{dashboardId}", OrgMember, save),
+        // One panel, saved from the editor opened in the normal view (board ContextMenus086, D11).
+        route(Method::PUT, "/orgs/{orgId}/dashboards/{dashboardId}/panels/{panelId}", OrgMember, save_panel),
         route(Method::DELETE, "/orgs/{orgId}/dashboards/{dashboardId}", OrgMember, trash).changes_rights(),
         route(Method::POST, "/orgs/{orgId}/dashboards/{dashboardId}/restore", OrgMember, restore).changes_rights(),
         route(Method::DELETE, "/orgs/{orgId}/dashboards/{dashboardId}/purge", OrgMember, purge).changes_rights(),
@@ -262,6 +264,11 @@ pub struct Dashboard {
     library_panels: std::collections::BTreeMap<String, library::LinkedPanel>,
     /// The saved analyses the model links (`analysisId`), by id; a purged one is missing.
     analyses: std::collections::BTreeMap<String, saved_analyses::LinkedAnalysis>,
+    /// `GET` of one dashboard only: the caller may edit it, but a save is refused for now because
+    /// it has live public links and they lack `dashboards:public` (owner decision D1), so the UI
+    /// can say so before anyone edits.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    public_links_block_save: bool,
 }
 
 /// The folder as the caller sees it: `None` when it is hidden from them.
@@ -382,6 +389,7 @@ async fn view(conn: &mut sqlx::AnyConnection, ctx: &OrgCtx, row: DashboardRow) -
         created_by: row.created_by,
         library_panels,
         analyses,
+        public_links_block_save: false,
     })
 }
 
@@ -425,6 +433,8 @@ struct NewVersion<'a> {
     message: &'a str,
     /// The version this one brings back, for a restore.
     restored_from: Option<i64>,
+    /// The one panel this version changes, for a save from the panel editor in the view.
+    panel_id: Option<&'a str>,
     /// Library panels this version references and the stored one did not; checked again under
     /// the organization's lock, so a library panel deleted meanwhile is not referenced.
     added_library: std::collections::BTreeSet<&'a str>,
@@ -990,6 +1000,7 @@ async fn create_dashboard(
         model: &model,
         message: &message,
         restored_from: None,
+        panel_id: None,
         added_library: added_library(&model, None),
         added_analyses: added_analyses(&model, None),
     };
@@ -1370,6 +1381,7 @@ async fn replace_import(
         model: &model,
         message: &message,
         restored_from: None,
+        panel_id: None,
         added_library: added_library(&model, Some(&stored)),
         added_analyses: added_analyses(&model, Some(&stored)),
     };
@@ -1525,7 +1537,29 @@ async fn get_one(
     Path((_, id)): Path<(String, String)>,
 ) -> ApiResult<Json<Dashboard>> {
     let row = load(&state, &ctx, &id, Permission::DashboardsRead).await?;
-    Ok(Json(pool_view(&state, &ctx, row).await?))
+    let deleted = row.deleted_at.is_some();
+    let mut answer = pool_view(&state, &ctx, row).await?;
+    // The answer's own access says whether the caller may edit; `check_resource` would record an
+    // org admin's reach into team content as an access for a write nobody made.
+    if !deleted && answer.summary.access.write() {
+        answer.public_links_block_save = match crate::sharing::check_live_links(
+            &state,
+            &ctx,
+            std::slice::from_ref(&id),
+            "model",
+        )
+        .await
+        {
+            Ok(()) => false,
+            Err(e) if e.code == "forbidden" => true,
+            // Reading the dashboard never fails over this hint; a save checks again.
+            Err(e) => {
+                tracing::warn!(dashboard = %id, "checking the live public links for the edit hint failed: {}", e.message);
+                false
+            }
+        };
+    }
+    Ok(Json(answer))
 }
 
 #[derive(Deserialize)]
@@ -1618,6 +1652,9 @@ async fn write_version(
         Some(from) => ("dashboard.version_restored", json!({ "version": next, "restoredFrom": from })),
         None => ("dashboard.saved", json!({ "version": next, "moved": moved })),
     };
+    if let Some(panel) = new.panel_id {
+        summary["panelId"] = json!(panel);
+    }
     if let Some(imported) = imported {
         summary["importedFrom"] = json!(imported.source);
         sqlx::query(
@@ -1707,6 +1744,7 @@ async fn save(
         model: &model,
         message: &message,
         restored_from: None,
+        panel_id: None,
         added_library: added_library(&model, Some(&stored)),
         added_analyses: added_analyses(&model, Some(&stored)),
     };
@@ -1715,6 +1753,152 @@ async fn save(
     let _bump =
         (folder_id != row.folder_id).then(|| state.datasources.query_cache().bump_on_drop(Some(ctx.org_id.clone())));
     Ok(Json(write_version(&state, &ctx, &info, &row, folder_id.as_deref(), new, None).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SavePanel {
+    /// The panel as edited; its `id` is the one in the path. Its place (`grid`, `rowId`) is not
+    /// taken: the editor does not move panels.
+    panel: Value,
+    /// The version the editor opened on.
+    version: i64,
+    #[serde(default)]
+    message: Option<String>,
+    /// Saves the panel although a newer version changed or removed it (the conflict dialog's
+    /// "save mine"); a removed panel comes back below the panels outside every row.
+    #[serde(default)]
+    on_top: bool,
+    /// Only on `version` itself, never onto a newer one (Undo after a save).
+    #[serde(default)]
+    exact: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PanelSaved {
+    dashboard: Dashboard,
+    /// Set when the panel went onto a newer version than the editor opened on.
+    rebased_on: Option<RebasedOn>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RebasedOn {
+    version: i64,
+    /// Who saved that version, as the account is named now; `null` once it is gone.
+    by_name: Option<String>,
+}
+
+/// The panel with `id` in a stored model, as JSON.
+fn panel_in<'a>(model: &'a Value, id: &str) -> Option<&'a Value> {
+    model["panels"].as_array()?.iter().find(|p| p["id"].as_str() == Some(id))
+}
+
+/// Puts `panel` into `model` in place of the panel with its id, keeping that panel's place. A
+/// panel the model no longer has is added below the panels outside every row when `re_add`.
+/// Answers whether the panel was placed.
+fn place_panel(model: &mut Value, mut panel: Value, re_add: bool) -> bool {
+    if !model["panels"].is_array() {
+        model["panels"] = json!([]);
+    }
+    let Some(panels) = model["panels"].as_array_mut() else { return false };
+    let id = panel["id"].clone();
+    if let Some(slot) = panels.iter_mut().find(|p| p["id"] == id) {
+        let Some(fields) = panel.as_object_mut() else { return false };
+        fields.insert("grid".into(), slot["grid"].clone());
+        match slot.get("rowId") {
+            Some(row) => fields.insert("rowId".into(), row.clone()),
+            None => fields.remove("rowId"),
+        };
+        *slot = panel;
+        return true;
+    }
+    if !re_add {
+        return false;
+    }
+    let bottom = panels
+        .iter()
+        .filter(|p| p.get("rowId").is_none_or(Value::is_null))
+        .map(|p| p["grid"]["y"].as_i64().unwrap_or(0) + p["grid"]["h"].as_i64().unwrap_or(0))
+        .max()
+        .unwrap_or(0);
+    let Some(fields) = panel.as_object_mut() else { return false };
+    fields.remove("rowId");
+    if fields.get("grid").is_some_and(Value::is_object) {
+        fields["grid"]["y"] = json!(bottom);
+    }
+    panels.push(panel);
+    true
+}
+
+/// Saves one panel as a new version, from the panel editor opened in the normal view (board
+/// ContextMenus086, D11 and D12). A newer version that left this panel as the editor found it is
+/// built on: the panel goes onto it and everything else saved there stays. A newer version that
+/// changed or removed the panel answers `version_conflict`, unless `onTop` asks to save anyway.
+async fn save_panel(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<OrgCtx>,
+    Extension(info): Extension<RequestInfo>,
+    Path((_, id, panel_id)): Path<(String, String, String)>,
+    JsonBody(body): JsonBody<SavePanel>,
+) -> ApiResult<Json<PanelSaved>> {
+    let row = load(&state, &ctx, &id, Permission::DashboardsWrite).await?;
+    provisioning::ensure_editable(&state.db, &ctx.org_id, ResourceKind::Dashboard, &id).await?;
+    if row.deleted_at.is_some() {
+        return Err(conflict("the dashboard is in the trash; restore it first"));
+    }
+    // Live public links show the change at once (owner decision D1).
+    crate::sharing::check_live_links(&state, &ctx, std::slice::from_ref(&id), "panel").await?;
+    let message = clean_message(body.message.as_deref())?;
+    if body.panel["id"].as_str() != Some(panel_id.as_str()) {
+        return Err(ApiError::validation("panel.id must name the panel in the path").with_field("panel"));
+    }
+    let (opened_raw, current_raw) = {
+        let mut conn = state.db.acquire().await?;
+        let opened = model_at(&mut conn, &id, body.version).await?;
+        let current = model_at(&mut conn, &id, row.version).await?;
+        (opened, current)
+    };
+    let mut next = stored_model(&current_raw.ok_or_else(|| {
+        ApiError::internal("dashboards", format!("dashboard {id} lacks its version {}", row.version))
+    })?)?;
+    let stored = model::parse(next.clone()).map_err(|e| ApiError::internal("dashboards", e))?;
+    let rebased = body.version != row.version;
+    if rebased {
+        // The version the editor opened on, if it is still kept: its panel tells whether the
+        // newer version changed this panel.
+        let opened = opened_raw.as_deref().map(stored_model).transpose()?;
+        let untouched = opened
+            .as_ref()
+            .and_then(|m| panel_in(m, &panel_id))
+            .is_some_and(|before| panel_in(&next, &panel_id) == Some(before));
+        if body.exact || body.version > row.version || (!untouched && !body.on_top) {
+            return Err(ApiError::version_conflict(json!(pool_view(&state, &ctx, row).await?)));
+        }
+    }
+    if !place_panel(&mut next, body.panel, rebased && body.on_top) {
+        return Err(ApiError::not_found());
+    }
+    let model = model::parse(next).map_err(|e| ApiError::validation(e).with_field("panel"))?;
+    check_panels(&state, &model, Some(&stored))?;
+    graph_filters::check_dashboard(&model, Some(&stored), graph_filters::Limits::load(&state, &ctx.org_id).await?)?;
+    check_dashboard_sources(&state.db, &ctx, &model, Some(&stored)).await?;
+    library::check_references(&state.db, &ctx, &model, Some(&stored)).await?;
+    saved_analyses::check_references(&state.db, &ctx, &model, Some(&stored)).await?;
+    let max_values = crate::datasources::pattern_max_values(&state).await?;
+    saved_analyses::check_template_inputs(&state.db, &ctx.org_id, &model, Some(&stored), max_values).await?;
+    let new = NewVersion {
+        model: &model,
+        message: &message,
+        restored_from: None,
+        panel_id: Some(&panel_id),
+        added_library: added_library(&model, Some(&stored)),
+        added_analyses: added_analyses(&model, Some(&stored)),
+    };
+    let rebased_on = rebased.then(|| RebasedOn { version: row.version, by_name: row.updated_by_name.clone() });
+    let dashboard = write_version(&state, &ctx, &info, &row, row.folder_id.as_deref(), new, None).await?;
+    Ok(Json(PanelSaved { dashboard, rebased_on }))
 }
 
 /// A move across team spaces of a dashboard or saved analysis in `from_folder` that `owner` owns,
@@ -2096,6 +2280,7 @@ async fn restore_version(
         model: &model,
         message: "",
         restored_from: Some(summary.version),
+        panel_id: None,
         added_library: added_library(&model, Some(&current)),
         added_analyses: added_analyses(&model, Some(&current)),
     };
