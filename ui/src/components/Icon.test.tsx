@@ -442,6 +442,59 @@ function squareCorners(d: string): Point[] {
   });
 }
 
+/** The distance of a point from a segment. */
+function distance(p: Point, [a, b]: [Point, Point]): number {
+  const [vx, vy] = [b[0] - a[0], b[1] - a[1]];
+  const length = vx * vx + vy * vy;
+  const t =
+    length === 0
+      ? 0
+      : Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / length));
+  return Math.hypot(a[0] + t * vx - p[0], a[1] + t * vy - p[1]);
+}
+
+/**
+ * The corners of open strokes that close a shape all the same: both ends rest on other strokes
+ * of the icon (the body of `home` under its roof, the door on the ground line).
+ */
+function closingCorners(d: string): Point[] {
+  const lines = polylines(d);
+  return lines.flatMap(({ points, closed }, index) => {
+    if (closed || points.length < 3) return [];
+    const others = lines
+      .filter((_, other) => other !== index)
+      .flatMap((line) => segments(serialize(line)));
+    const rests = (p: Point) => others.some((segment) => distance(p, segment) < 0.35);
+    const first = points[0] as Point;
+    const last = points.at(-1) as Point;
+    const meet = near(first[0], last[0]) && near(first[1], last[1]);
+    if (!meet && !(rests(first) && rests(last))) return [];
+    return points.slice(1, -1).flatMap((p, k) => {
+      const a: [Point, Point] = [points[k] as Point, p];
+      const b: [Point, Point] = [p, points[k + 2] as Point];
+      return (horizontal(a) && vertical(b)) || (vertical(a) && horizontal(b)) ? [p] : [];
+    });
+  });
+}
+
+/** One polyline as path data again. */
+function serialize({ points, closed }: { points: Point[]; closed: boolean }): string {
+  const [first, ...rest] = points;
+  if (first === undefined) return "";
+  return `M${first[0]} ${first[1]}${rest.map(([x, y]) => `L${x} ${y}`).join("")}${closed ? "z" : ""}`;
+}
+
+/**
+ * Open strokes that keep a square corner where they meet the shape they close, each with its
+ * reason: a crease or a slice is drawn by that corner.
+ */
+const SQUARE_CREASES: Readonly<Partial<Record<IconName, string>>> = {
+  file: "the crease of the folded corner",
+  fileTable: "the crease of the folded corner",
+  report: "the crease of the folded corner",
+  pie: "the point of the slice in the middle",
+};
+
 describe("the icon set on the pixel grid (board KitCss087.dc.html, frames 15, 16 and 19)", () => {
   it("draws straight lines only: no curves, no circles", () => {
     for (const name of ICON_NAMES) {
@@ -460,16 +513,21 @@ describe("the icon set on the pixel grid (board KitCss087.dc.html, frames 15, 16
     // covers one pixel, on a whole number it smears over two half grey ones.
     expect((0.75 * 16) / 24).toBe(0.5);
     expect((1.5 * 16) / 24).toBe(1);
-    // Only a stroke that marks the very middle of an icon stays there (the bar of `alert`, the
-    // shaft of `minus`); a drawing on pixel centres has its middle on its origin.
-    const blurred = ICON_NAMES.filter((name) => !BRAND.has(name)).flatMap((name) => {
-      const origin = iconOrigin(name);
-      return segments(iconPath(name)).flatMap((segment) => {
+    // No exception for a mark on the middle (the bar of `alert`, the shaft of `minus`): such an
+    // icon is drawn about a pixel's middle instead of 12 (PIXEL_ORIGINS, frame 19).
+    const blurred = ICON_NAMES.filter((name) => !BRAND.has(name)).flatMap((name) =>
+      segments(iconPath(name)).flatMap((segment) => {
         const at = vertical(segment) ? segment[0][0] : horizontal(segment) ? segment[0][1] : null;
-        return at === null || onPixel(at) || near(at, origin) ? [] : [`${name} at ${at}`];
-      });
-    });
+        return at === null || onPixel(at) ? [] : [`${name} at ${at}`];
+      }),
+    );
     expect(blurred).toEqual([]);
+    // Every origin other than the grid's centre is itself the middle of a pixel.
+    const offOrigins = ICON_NAMES.filter((name) => {
+      const origin = iconOrigin(name);
+      return origin !== 12 && !onPixel(origin);
+    });
+    expect(offOrigins).toEqual([]);
   });
 
   it("cuts the corners of closed shapes at 45 degrees, except where a square is the picture", () => {
@@ -480,6 +538,20 @@ describe("the icon set on the pixel grid (board KitCss087.dc.html, frames 15, 16
     // The list stays short: each entry still needs its square corner.
     const stale = Object.keys(SQUARE_CORNERS).filter(
       (name) => !isIconName(name) || squareCorners(iconPath(name)).length === 0,
+    );
+    expect(stale).toEqual([]);
+  });
+
+  it("cuts the corners of open strokes that close a shape too (the body of home)", () => {
+    const square = ICON_NAMES.flatMap((name) =>
+      BRAND.has(name) || SQUARE_CREASES[name] !== undefined
+        ? []
+        : closingCorners(iconPath(name)).map(([x, y]) => `${name} at ${x},${y}`),
+    );
+    expect(square).toEqual([]);
+    expect(closingCorners("M5.25 9V20.25H18.75V9M3.5 10.5L12 3.5L20.5 10.5")).toHaveLength(2);
+    const stale = Object.keys(SQUARE_CREASES).filter(
+      (name) => !isIconName(name) || closingCorners(iconPath(name)).length === 0,
     );
     expect(stale).toEqual([]);
   });
@@ -743,6 +815,13 @@ const NOT_PLACED_YET: Readonly<Partial<Record<IconName, string>>> = {
   folderOpen: "an open folder in the folder tree of dashboards",
   layers: "the layers of the map panel",
   mapPin: "a point on the map panel",
+  mail: "a mail contact point in alerting and the mail settings",
+  webhook: "a webhook contact point in alerting",
+  cloud: "a cloud deployment (Jira Cloud) next to a data centre one",
+  server: "the server-wide sections of Verwaltung",
+  report: "reports in the main navigation and their list",
+  schedule: "the schedule of a report",
+  tab: "the tabs of a dashboard",
 };
 
 /** Icon libraries and icon fonts: Kalzit draws its own (board KitCss087.dc.html, D18). */
@@ -759,6 +838,42 @@ const OWN_DRAWINGS: Readonly<Record<string, string>> = {
   "panels/graph/style/IconPicker.tsx": "the picker of those node icons (D19)",
   "panels/graph/layouts/LayoutGlyph.tsx": "a small picture of each graph layout",
   "panels/graph/timebar/TimeBar.tsx": "play and pause, until the set has them",
+  "features/dashboards/PanelCard.tsx": "the grip to resize a panel: three ridges in a corner",
+  "panels/graph/Legend.tsx": "a node's shape in the graph's legend, in its palette color",
+};
+
+/**
+ * Where code draws a small square picture of its own (an SVG with a view box of 0 0 n n, n up
+ * to 48): the size of an icon. The view box may be written as text, in braces or as a template.
+ */
+function smallDrawings(text: string): number[] {
+  return [...text.matchAll(/<svg\b/g)].flatMap((match) => {
+    const tag = text.slice(match.index, tagEnd(text, match.index) + 1);
+    const box = /\bviewBox=(?:"([^"]*)"|\{\s*["'`]([^"'`]*)["'`]\s*\})/.exec(tag);
+    const parts = (box?.[1] ?? box?.[2] ?? "").trim().split(/[\s,]+/);
+    const [x, y, width, height] = parts;
+    const square =
+      parts.length === 4 &&
+      x === "0" &&
+      y === "0" &&
+      width === height &&
+      /^\d+(\.\d+)?$/.test(width ?? "") &&
+      Number(width) <= 48;
+    return square ? [match.index] : [];
+  });
+}
+
+/** The sizes an icon takes (tokens.css): 16, 20 and 24 px (D20). */
+const ICON_SIZES: ReadonlySet<string> = new Set([
+  "var(--icon-size)",
+  "var(--icon-size-lg)",
+  "var(--icon-size-xl)",
+]);
+
+/** Rules that size an icon otherwise, each with its reason. */
+const ICON_SIZE_EXCEPTIONS: Readonly<Record<string, string>> = {
+  '.shell[data-sidebar="collapsed"] .org-switcher__chevron':
+    "hidden with the org switcher's text in the collapsed sidebar (1 px, clipped)",
 };
 
 const REPO = resolve(SRC, "..", "..");
@@ -782,6 +897,66 @@ function jsonIcons(value: unknown): string[] {
   );
 }
 
+/** The index of the bracket that closes the one at `start`. */
+function closingBracket(text: string, start: number): number {
+  const open = text[start];
+  const close = open === "{" ? "}" : open === "[" ? "]" : ")";
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === open) depth++;
+    else if (text[i] === close && --depth === 0) return i;
+  }
+  return text.length;
+}
+
+const literals = (text: string) => [...text.matchAll(/"(\w+)"/g)].map((match) => match[1] ?? "");
+
+/**
+ * The icons a piece of code names: `name` on an Icon element (as text or the literals of its
+ * expression), an `icon` prop or key (`icon="x"`, `iconEnd={...}`, `icon: "x"`, `icon?: "a" |
+ * "b"`), the values of a declaration typed with IconName and what a function typed to return
+ * IconName returns. Any other text that matches an icon's name does not count.
+ */
+function named(text: string): string[] {
+  const found: string[] = [];
+  for (const match of text.matchAll(/<Icon\b/g)) {
+    const tag = text.slice(match.index, tagEnd(text, match.index) + 1);
+    found.push(...(/\bname="(\w+)"/.exec(tag)?.slice(1) ?? []));
+    const expression = /\bname=\{/.exec(tag);
+    if (expression !== null) {
+      const start = expression.index + expression[0].length - 1;
+      found.push(...literals(tag.slice(start, closingBracket(tag, start))));
+    }
+  }
+  for (const match of text.matchAll(/\bicon\w*="(\w+)"/gi)) found.push(match[1] ?? "");
+  for (const match of text.matchAll(/\bicon\w*=\{/gi)) {
+    const start = match.index + match[0].length - 1;
+    found.push(...literals(text.slice(start, closingBracket(text, start))));
+  }
+  for (const match of text.matchAll(/\bicon\w*\??:\s*("\w+"(?:\s*\|\s*"\w+")*)/gi)) {
+    found.push(...literals(match[1] ?? ""));
+  }
+  for (const match of text.matchAll(
+    /:\s*[^=;{}]*?\b(?:Small)?IconName\b[^=;{}]*?(?<![=!<>])=(?![=>])\s*/g,
+  )) {
+    const start = match.index + match[0].length;
+    const open = text[start];
+    if (open === "{" || open === "[") {
+      found.push(...literals(text.slice(start, closingBracket(text, start))));
+    } else {
+      found.push(...(/^"(\w+)"/.exec(text.slice(start))?.slice(1) ?? []));
+    }
+  }
+  for (const match of text.matchAll(
+    /\)\s*:\s*(?:[\w.]+\s*\|\s*)*(?:Small)?IconName(?:\s*\|\s*[\w.]+)*\s*(?:=>\s*)?\{/g,
+  )) {
+    const start = match.index + match[0].length - 1;
+    const body = text.slice(start, closingBracket(text, start));
+    for (const ret of body.matchAll(/\breturn\b([^;]*);/g)) found.push(...literals(ret[1] ?? ""));
+  }
+  return found.filter((name) => isIconName(name));
+}
+
 describe("the icon set in use (board KitCss087.dc.html, frame 19)", () => {
   it("draws at 12 px only the icons with a 12 px drawing of their own", () => {
     // Every other icon is drawn at 16 px or more: scaled down to 12 px its details run together.
@@ -789,10 +964,18 @@ describe("the icon set in use (board KitCss087.dc.html, frame 19)", () => {
       [...text.matchAll(/<Icon\b/g)].flatMap((match) => {
         const tag = text.slice(match.index, tagEnd(text, match.index) + 1);
         if (!/\bsize="small"/.test(tag)) return [];
-        const name = /\bname="(\w+)"/.exec(tag)?.[1];
-        if (name === undefined)
+        // A name given as text, or each name an expression picks (`expanded ? "a" : "b"`).
+        const names = [
+          ...(/\bname="(\w+)"/.exec(tag)?.slice(1) ?? []),
+          ...[...(/\bname=\{([^}]*)\}/.exec(tag)?.[1] ?? "").matchAll(/"(\w+)"/g)].map(
+            (match) => match[1] ?? "",
+          ),
+        ];
+        if (names.length === 0)
           return SMALL_BY_TYPE.has(path) ? [] : [`${path}: a name in a variable`];
-        return isIconName(name) && hasSmallDrawing(name) ? [] : [`${path}: ${name}`];
+        return names.flatMap((name) =>
+          isIconName(name) && hasSmallDrawing(name) ? [] : [`${path}: ${name}`],
+        );
       }),
     );
     expect(tooSmall).toEqual([]);
@@ -802,8 +985,11 @@ describe("the icon set in use (board KitCss087.dc.html, frame 19)", () => {
     // Code is held by the type IconName, and no cast may get around it (isIconName checks a
     // string). Data files are not typed: every `icon` in the UI's JSON, the plugin manifests and
     // the provisioning files names an icon of the set too.
-    const casts = code.flatMap(({ path, text }) => (/\bas IconName\b/.test(text) ? [path] : []));
+    const casts = code.flatMap(({ path, text }) =>
+      /\bas\s+(?:Small)?IconName\b/.test(text) ? [path] : [],
+    );
     expect(casts).toEqual([]);
+    const broken: string[] = [];
     const json = [
       ...sources(SRC, /\.json$/),
       ...repoFiles("examples", /\.json$/),
@@ -812,9 +998,12 @@ describe("the icon set in use (board KitCss087.dc.html, frame 19)", () => {
       try {
         return jsonIcons(JSON.parse(readFileSync(path, "utf8"))).map((name) => ({ path, name }));
       } catch {
+        // A file that does not parse could hide any icon name: it fails here.
+        broken.push(relative(REPO, path).replaceAll("\\", "/"));
         return [];
       }
     });
+    expect(broken).toEqual([]);
     const manifests = [
       ...repoFiles("examples", /\.(toml|ya?ml)$/),
       ...repoFiles("docs/examples", /\.(toml|ya?ml)$/),
@@ -831,19 +1020,27 @@ describe("the icon set in use (board KitCss087.dc.html, frame 19)", () => {
   });
 
   it("uses every icon, or names the screen it waits for", () => {
-    const used = code
-      .filter(({ path }) => path !== "components/Icon.tsx")
-      .map(({ text }) => text)
-      .join("\n");
+    const used = new Set(
+      code.filter(({ path }) => path !== "components/Icon.tsx").flatMap(({ text }) => named(text)),
+    );
     const unused = ICON_NAMES.filter(
-      (name) => !used.includes(`"${name}"`) && NOT_PLACED_YET[name] === undefined,
+      (name) => !used.has(name) && NOT_PLACED_YET[name] === undefined,
     );
     expect(unused).toEqual([]);
     // The list stays short: an icon leaves it when its screen shows it.
     const placed = Object.keys(NOT_PLACED_YET).filter(
-      (name) => !isIconName(name) || used.includes(`"${name}"`),
+      (name) => !isIconName(name) || used.has(name),
     );
     expect(placed).toEqual([]);
+    // Only places that name an icon count, not any text that happens to match one.
+    expect(named('role="tab" scope="server" const x = "mail";')).toEqual([]);
+    expect(
+      named(
+        'icon="mail" <Icon name={open ? "folderOpen" : "folder"} /> icon: "cloud" | "server"\n' +
+          'const A: Record<string, IconName> = { a: "report" };\n' +
+          'function f(): IconName {\n  return "tab";\n}',
+      ).sort(),
+    ).toEqual(["cloud", "folder", "folderOpen", "mail", "report", "server", "tab"]);
   });
 
   it("draws icons only from the set: no icon library, no icon font, no stray drawings", () => {
@@ -870,20 +1067,65 @@ describe("the icon set in use (board KitCss087.dc.html, frame 19)", () => {
       /lucide/i.test(text) && !path.startsWith("panels/graph/style/") ? [path] : [],
     );
     expect(lucide).toEqual([]);
-    const stray = files.flatMap(({ path, text }) =>
-      [...text.matchAll(/<svg\b/g)].flatMap((match) => {
-        const tag = text.slice(match.index, tagEnd(text, match.index) + 1);
-        const onGrid = /viewBox="0 0 24 24"/.test(tag);
-        return onGrid && path !== "components/Icon.tsx" && OWN_DRAWINGS[path] === undefined
-          ? [`${path}:${lineOf(text, match.index)}`]
-          : [];
-      }),
+    const stray = code.flatMap(({ path, text }) =>
+      smallDrawings(text).flatMap((index) =>
+        path !== "components/Icon.tsx" && OWN_DRAWINGS[path] === undefined
+          ? [`${path}:${lineOf(text, index)}`]
+          : [],
+      ),
     );
     expect(stray).toEqual([]);
-    // The list stays short: each entry still draws on the grid.
+    // The list stays short: each entry still draws such a picture.
     const gone = Object.keys(OWN_DRAWINGS).filter(
-      (path) => !files.some((file) => file.path === path && /viewBox="0 0 24 24"/.test(file.text)),
+      (path) => !code.some((file) => file.path === path && smallDrawings(file.text).length > 0),
     );
     expect(gone).toEqual([]);
+    // However the view box is written: as text, in braces, as a template, with commas.
+    expect(smallDrawings('<svg viewBox="0 0 24 24">')).toHaveLength(1);
+    expect(smallDrawings("<svg\n  viewBox={`0, 0, 16, 16`}>")).toHaveLength(1);
+    expect(smallDrawings("<svg viewBox={'0 0 20 20'} />")).toHaveLength(1);
+    expect(smallDrawings('<svg viewBox="0 0 1000 10">')).toHaveLength(0);
+    // A view box computed from the data (a QR code, a chart) is no icon.
+    expect(smallDrawings("<svg viewBox={`0 0 ${size} ${size}`}>")).toHaveLength(0);
+  });
+
+  it("sizes icons only in the four sizes: 16, 20 and 24 px, and 12 px with a drawing of its own", () => {
+    // Board KitCss087.dc.html, D20: no free sizes. A rule that sizes an icon (`.icon`, a
+    // modifier `.icon--x`, or a class given to <Icon className>) takes a size token; the 12 px
+    // one only on `.icon--small`, which only icons with a 12 px drawing get (size="small").
+    const classes = new Set(
+      files.flatMap(({ text }) =>
+        [...text.matchAll(/<Icon\b/g)].flatMap((match) => {
+          const tag = text.slice(match.index, tagEnd(text, match.index) + 1);
+          return (/\bclassName="([^"]+)"/.exec(tag)?.[1] ?? "").split(/\s+/).filter(Boolean);
+        }),
+      ),
+    );
+    const wrong = sources(SRC, /\.css$/).flatMap((path) => {
+      const file = relative(SRC, path).replaceAll("\\", "/");
+      const css = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap((rule) => {
+        const selectors = (rule[1] ?? "").split(",").map((s) => s.trim().replace(/\s+/g, " "));
+        const icons = selectors.filter((selector) => {
+          const last = selector.split(/[\s>+~]+/).at(-1) ?? "";
+          const names = [...last.matchAll(/\.([\w-]+)/g)].map((match) => match[1] ?? "");
+          return names.some((name) => /^icon(--[\w-]+)?$/.test(name) || classes.has(name));
+        });
+        if (icons.length === 0) return [];
+        return [
+          ...(rule[2] ?? "").matchAll(
+            /(?:^|[;\s])((?:min-|max-)?(?:width|height)|(?:min-|max-)?(?:inline|block)-size)\s*:\s*([^;]+)/g,
+          ),
+        ].flatMap((declaration) => {
+          const value = (declaration[2] ?? "").trim();
+          const small = value === "var(--icon-size-small)" && icons.every((s) => s === ".icon--small");
+          const hidden = icons.every((s) => ICON_SIZE_EXCEPTIONS[s] !== undefined);
+          return ICON_SIZES.has(value) || small || hidden
+            ? []
+            : [`${file} ${icons.join(", ")}: ${declaration[1]}: ${value}`];
+        });
+      });
+    });
+    expect(wrong).toEqual([]);
   });
 });

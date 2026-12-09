@@ -153,11 +153,6 @@
     content: "";
   }
 
-  .kbd__arrow {
-    width: 1em;
-    height: 1em;
-  }
-
   /* Windows contrast themes: a plain frame in the text color, no cut corner, no tints. */
   @media (forced-colors: active) {
     .kbd {
@@ -1122,8 +1117,8 @@
   }
 
   .setup__mark .icon {
-    width: var(--space-3);
-    height: var(--space-3);
+    width: var(--icon-size);
+    height: var(--icon-size);
   }
 
   .setup__action {

@@ -9,9 +9,8 @@
     stroke-width: var(--icon-stroke);
   }
 
+  /* An icon in a line of text (sort marks, tree toggles): a 12 px drawing, on the text's middle. */
   .icon--inline {
-    width: var(--icon-size-inline);
-    height: var(--icon-size-inline);
     vertical-align: middle;
   }
 

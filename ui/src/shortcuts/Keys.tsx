@@ -1,11 +1,11 @@
 import { Fragment } from "react";
-import { Icon, type IconName } from "../components/Icon";
+import { Icon, type SmallIconName } from "../components/Icon";
 import { useI18n } from "../i18n/i18n";
 import { type Binding, isArrow, isModifier, keyName, orderKeys, type Platform } from "./keyNames";
 import { bindingsOf, currentPlatform, type ShortcutId, shortcutSpoken } from "./registry";
 import "../shell/shellUx.css";
 
-const ARROW_ICON: Record<string, IconName> = {
+const ARROW_ICON: Record<string, SmallIconName> = {
   ArrowLeft: "arrowLeft",
   ArrowRight: "arrowRight",
   ArrowUp: "arrowUp",
@@ -102,7 +102,7 @@ function Cap({ name, platform }: { name: string; platform: Platform }) {
   if (isArrow(name)) {
     return (
       <kbd className="kbd">
-        <Icon name={ARROW_ICON[name] ?? "arrowRight"} className="kbd__arrow" />
+        <Icon name={ARROW_ICON[name] ?? "arrowRight"} size="small" />
       </kbd>
     );
   }

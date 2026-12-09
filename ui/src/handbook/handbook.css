@@ -258,8 +258,8 @@
 
   .hb-external .icon {
     align-self: center;
-    width: var(--icon-size-inline);
-    height: var(--icon-size-inline);
+    width: var(--icon-size);
+    height: var(--icon-size);
   }
 
   .hb-app {

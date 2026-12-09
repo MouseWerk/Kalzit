@@ -234,9 +234,8 @@
     --size-kind-mark-small: 1.5rem;
     /* The bar of the boot state under the mark (index.html). */
     --size-boot-bar: 6rem;
-    /* A family glyph in a kind's tile: its drawing fills about 70 % of the icon box, so at 80 % it
-       covers as much of the tile as a logo does (--size-kind-logo). */
-    --size-kind-glyph: 80%;
+    /* A logo in a kind's tile; a family glyph there is a 24 px icon (16 px in the small tile),
+       about as full (datasources.css). */
     --size-kind-logo: 70%;
     /*
      * Data source logos are content: the marks keep their brand colors (from Simple Icons) on a
@@ -286,11 +285,14 @@
     --size-kbd: calc(var(--space-5) + var(--space-half));
     --kbd-bevel: calc(var(--space-1) + var(--border-width));
     --icon-size: 1rem;
-    /* An icon inside a line of smaller text (a sort mark, a tree toggle): sized with the text. */
+    /* A picture inside a line of text (a graph node's icon, a tree toggle's slot): sized with the
+       text. The icons of the set keep the four sizes below (board KitCss087.dc.html, D20). */
     --icon-size-inline: 1.125em;
-    /* The 12 px icons (arrows and close in chips) and the 20 px ones (large navigation, empty states). */
+    /* 12 px only for icons with a drawing of their own (arrows, chevrons, plus, minus, close);
+       20 px for large navigation and empty states, 24 px for the glyph in a kind's tile. */
     --icon-size-small: 0.75rem;
     --icon-size-lg: 1.25rem;
+    --icon-size-xl: 1.5rem;
     --avatar-size: 1.5rem;
 
     --duration-fast: 120ms;
