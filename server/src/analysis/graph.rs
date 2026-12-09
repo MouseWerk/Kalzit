@@ -76,6 +76,24 @@ pub fn apply_summarized(
     Ok((apply_plain(kind, graph, control)?, None))
 }
 
+/// `apply_summarized` on a graph the caller gives away: an algorithm step writes what it found
+/// into it instead of copying the whole graph (`algo::apply_owned`). When the step fails, the
+/// graph comes back as it was.
+pub fn apply_summarized_owned(
+    kind: &StepKind,
+    graph: GraphSet,
+    control: &Control,
+) -> Result<(GraphOut, Option<crate::shapes::StepSummary>), (GraphSet, Detail)> {
+    if kind.is_algorithm() {
+        let (out, summary) = super::algo::apply_owned(kind, graph, control)?;
+        return Ok((out, Some(summary)));
+    }
+    match apply_plain(kind, &graph, control) {
+        Ok(out) => Ok((out, None)),
+        Err(detail) => Err((graph, detail)),
+    }
+}
+
 fn apply_plain(kind: &StepKind, graph: &GraphSet, control: &Control) -> Result<GraphOut, Detail> {
     Ok(match kind {
         StepKind::CountLabels { .. } => GraphOut::Frame(count_labels(graph)),
@@ -209,22 +227,33 @@ fn degree_distribution(graph: &GraphSet, direction: Direction) -> Frame {
 
 /// The labels, edge types and property keys of a graph, as the graph builder lists them.
 pub fn schema_of(nodes: &[Node], edges: &[Edge]) -> GraphSchema {
-    let mut labels = BTreeSet::new();
-    let mut edge_types = BTreeSet::new();
-    let mut keys: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    // Borrowed names while it reads, so a large graph costs no copy per node or edge; the few
+    // distinct ones are copied at the end. `&str` sorts as `String` does.
+    let mut edge_types: BTreeSet<&str> = BTreeSet::new();
+    let mut keys: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for n in nodes {
         for l in &n.labels {
-            labels.insert(l.clone());
-            keys.entry(l.clone()).or_default().extend(n.properties.keys().cloned());
+            let of_label = keys.entry(l.as_str()).or_default();
+            for k in n.properties.keys() {
+                of_label.insert(k.as_str());
+            }
         }
     }
+    let mut last: Option<&str> = None;
     for e in edges {
-        edge_types.insert(e.edge_type.clone());
+        // Edges of one type often come together.
+        if last != Some(e.edge_type.as_str()) {
+            edge_types.insert(e.edge_type.as_str());
+            last = Some(e.edge_type.as_str());
+        }
     }
     GraphSchema {
-        labels: labels.into_iter().collect(),
-        edge_types: edge_types.into_iter().collect(),
-        property_keys: keys.into_iter().map(|(k, v)| (k, v.into_iter().collect())).collect(),
+        labels: keys.keys().map(|l| l.to_string()).collect(),
+        edge_types: edge_types.into_iter().map(str::to_string).collect(),
+        property_keys: keys
+            .into_iter()
+            .map(|(l, set)| (l.to_string(), set.into_iter().map(str::to_string).collect()))
+            .collect(),
     }
 }
 

@@ -312,9 +312,16 @@ pub fn run_outputs(
                 let detail = detail("steps.not_graph", format!("the result {name} is no graph")).with("frame", name);
                 return Err(StepFailure { index, detail });
             };
-            match super::graph::apply(&step.kind, &graphs[at].1, control)
-                .map_err(|detail| StepFailure { index, detail })?
-            {
+            // The step's answer takes the graph's place, so the step may write into it.
+            let graph = std::mem::take(&mut graphs[at].1);
+            let out = match super::graph::apply_summarized_owned(&step.kind, graph, control) {
+                Ok((out, _)) => out,
+                Err((graph, detail)) => {
+                    graphs[at].1 = graph;
+                    return Err(StepFailure { index, detail });
+                }
+            };
+            match out {
                 super::graph::GraphOut::Graph(graph) => graphs[at].1 = graph,
                 super::graph::GraphOut::Frame(frame) => {
                     let (name, _) = graphs.remove(at);
