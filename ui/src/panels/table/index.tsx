@@ -12,7 +12,7 @@ import {
 import { isRecord } from "../../api/client";
 import type { Field, Frame } from "../../api/generated/shapes";
 import { Checkbox } from "../../components/Checkbox";
-import { loadArea, type Translate, useI18n } from "../../i18n/i18n";
+import { type Translate, useI18n } from "../../i18n/i18n";
 import { type DateLocale, languageOf } from "../../lib/regionalFormat";
 import {
   cellLink,
@@ -120,15 +120,13 @@ function useTableStyleModule(wanted: boolean): TableStyleModule | null {
   useEffect(() => {
     if (!wanted || loaded !== null) return;
     let current = true;
-    loadArea("graphStyle")
-      .then(() => import("../graph/style/tableStyle"))
-      .then(
-        (module) => {
-          tableStyleModule = module;
-          if (current) setLoaded(module);
-        },
-        () => {},
-      );
+    import("../graph/style/tableStyle").then(
+      (module) => {
+        tableStyleModule = module;
+        if (current) setLoaded(module);
+      },
+      () => {},
+    );
     return () => {
       current = false;
     };
@@ -137,9 +135,7 @@ function useTableStyleModule(wanted: boolean): TableStyleModule | null {
 }
 
 const LazyStyleSection = lazy(() =>
-  loadArea("graphStyle")
-    .then(() => import("../graph/style/StyleSection"))
-    .then((module) => ({ default: module.StyleSection })),
+  import("../graph/style/StyleSection").then((module) => ({ default: module.StyleSection })),
 );
 
 /**

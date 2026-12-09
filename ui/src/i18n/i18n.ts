@@ -17,13 +17,14 @@ export type Language = (typeof LANGUAGES)[number];
 
 export type MessageKey = keyof typeof en | keyof DeferredMessages;
 export type MessageParams = Readonly<Record<string, string | number>>;
-/** A language's texts: all of the language chunk, and the deferred areas loaded so far. */
+/** A language's texts: its start catalog, and the areas loaded so far. */
 export type Catalog = Record<keyof typeof en, string> &
   Partial<Record<keyof DeferredMessages, string>>;
 
-// Each language is a chunk of its own, loaded when it is first shown: the page fetches only the
-// language it starts in (main.tsx waits for it before the first render), and the other one when
-// someone switches. Typed against the English keys, so a key missing in German fails the
+// Each language's start catalog (de.ts, en.ts: the texts of the first page load) is a chunk of its
+// own, loaded when the language is first shown: the page fetches only the language it starts in
+// (main.tsx waits for it before the first render), and the other one when someone switches. The
+// rest of the texts load per area (deferred.ts). Typed against the English keys, so a key missing in German fails the
 // typecheck as well as the parity test.
 const LOADERS: Record<Language, () => Promise<Catalog>> = {
   de: () => import("./de").then((module): Catalog => module.de),
@@ -360,7 +361,10 @@ export function translate(language: Language, key: MessageKey, params?: MessageP
   // The shown language is loaded before anything renders; a language asked for by name that is
   // still on its way falls back to whichever catalog is there, and the key as the last resort.
   const message =
-    catalogs[language]?.[key] ?? catalogs[getLanguage()]?.[key] ?? anyCatalog()?.[key] ?? key;
+    catalogs[language]?.[key] ?? catalogs[getLanguage()]?.[key] ?? anyCatalog()?.[key];
+  if (message === undefined) {
+    return missing(key);
+  }
   if (params === undefined) {
     return message;
   }
@@ -368,6 +372,22 @@ export function translate(language: Language, key: MessageKey, params?: MessageP
     const value = params[name];
     return value === undefined ? placeholder : String(value);
   });
+}
+
+const reported = new Set<string>();
+
+/**
+ * A key no loaded catalog has shows as itself, and says so once in the console: an area whose
+ * texts were not loaded before its module ran (gates.json), or a key the catalogs lack. Every
+ * e2e flow fails on console errors, so a raw key on any page fails it.
+ */
+function missing(key: string): string {
+  if (!reported.has(key)) {
+    reported.add(key);
+    // biome-ignore lint/suspicious/noConsole: a raw key on screen is a bug the tests must see.
+    console.error(`No text for the message key ${key}`);
+  }
+  return key;
 }
 
 function anyCatalog(): Catalog | undefined {

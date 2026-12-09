@@ -1,0 +1,14 @@
+{
+  "access.top.language": "Sprache: {language}",
+  "access.top.theme": "Darstellung: {theme}",
+  "access.top.help": "Hilfe",
+  "access.fineprint": "{product} · selbst gehostet · Open Source unter AGPL-3.0",
+  "access.panel.title": "Tabellen, Dokumente und Graphen, jeweils in ihrer eigenen Form.",
+  "access.panel.text": "Dashboards, Explore und Alerting auf deinem eigenen Server.",
+  "access.panel.noticeLabel": "Hinweis zur Anmeldung",
+  "access.panel.aboutLabel": "Über {product}",
+  "access.setup.stepDone": ", erledigt",
+  "access.ssoTest.title": "Testanmeldung abgeschlossen",
+  "access.ssoTest.text": "Testanmeldung abgeschlossen. Du kannst dieses Fenster schließen.",
+  "access.top.skip": "Zum Inhalt"
+}

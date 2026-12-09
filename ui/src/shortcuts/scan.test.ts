@@ -57,8 +57,12 @@ describe("shortcuts outside the registry", () => {
     // follow the language and the platform.
     const keys = /(?:Strg|Ctrl|Cmd|Alt|Umschalt|Shift)\+|[⌘⌥⇧⌃]|\bEsc(?:ape)?\b/;
     const found: string[] = [];
-    for (const language of ["de", "en"]) {
-      const dir = resolve(SRC, "i18n", language);
+    // Each area's file and its start part (`<lang>/start/`).
+    for (const dir of ["de", "en"].flatMap((language) => [
+      resolve(SRC, "i18n", language),
+      resolve(SRC, "i18n", language, "start"),
+    ])) {
+      const language = relative(resolve(SRC, "i18n"), dir).replaceAll("\\", "/");
       for (const name of readdirSync(dir).filter((n) => n.endsWith(".json"))) {
         if (name === "shortcuts.json") {
           continue;

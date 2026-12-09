@@ -27,7 +27,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
-import { loadArea, type Translate, useI18n } from "../../i18n/i18n";
+import { type Translate, useI18n } from "../../i18n/i18n";
 import { useEscapeLayer } from "../../lib/layers";
 import { readPreference } from "../../lib/storage";
 import {
@@ -181,19 +181,15 @@ function saveErrorText(t: Translate, error: unknown): string {
 // shown: most views of a dashboard need neither. Each has a boundary of its own, so a chunk that
 // fails to load never takes the dashboard with it.
 const SHARE_DIALOG = pieceSource<ShareDialogProps>(() =>
-  loadArea("sharing")
-    .then(() => import("../sharing/ShareDialog"))
-    .then((module) => ({ default: module.ShareDialog })),
+  import("../sharing/ShareDialog").then((module) => ({ default: module.ShareDialog })),
 );
 const IMPORT_NOTICE = pieceSource<{ dashboardId: string }>(() =>
-  loadArea("provisioning")
-    .then(() => import("../provisioning/ImportReport"))
-    .then((module) => ({ default: module.ImportNoticeBar })),
+  import("../provisioning/ImportReport").then((module) => ({ default: module.ImportNoticeBar })),
 );
 
 // The two questions of the panel editor opened from the view load with their texts when that
 // editor opens: most views of a dashboard never ask them.
-const saveDialogs = () => loadArea("panelSave").then(() => import("./PanelSaveDialogs"));
+const saveDialogs = () => import("./PanelSaveDialogs");
 const LEAVE_PANEL_DIALOG = pieceSource<ComponentProps<typeof LeavePanelDialog>>(() =>
   saveDialogs().then((module) => ({ default: module.LeavePanelDialog })),
 );

@@ -1,68 +1,42 @@
-// The English catalog: one file per area (see catalogs.ts). Its own module, so the bundle keeps
-// each language in a chunk of its own and the page loads only the one it shows (i18n.ts).
-import enAccess from "./en/access.json";
-import enAdmin from "./en/admin.json";
-import enAi from "./en/ai.json";
-import enAlerting from "./en/alerting.json";
-import enAnalyses from "./en/analyses.json";
-import enAnalysis from "./en/analysis.json";
-import enAnnotations from "./en/annotations.json";
-import enCore from "./en/core.json";
-import enDashboards from "./en/dashboards.json";
-import enDashboardTools from "./en/dashboardTools.json";
-import enDatasources from "./en/datasources.json";
-import enDocuments from "./en/documents.json";
-import enExplore from "./en/explore.json";
-import enGraph from "./en/graph.json";
-import enHelp from "./en/help.json";
-import enLibraryPanels from "./en/libraryPanels.json";
-import enLive from "./en/live.json";
-import enLogs from "./en/logs.json";
-import enPanelPlugins from "./en/panelPlugins.json";
-import enPanels from "./en/panels.json";
-import enPlaylists from "./en/playlists.json";
-import enPlugins from "./en/plugins.json";
-import enSecurity from "./en/security.json";
-import enSettings from "./en/settings.json";
-import enShell from "./en/shell.json";
-import enShortcuts from "./en/shortcuts.json";
-import enSso from "./en/sso.json";
-import enToolbar from "./en/toolbar.json";
-import enUsage from "./en/usage.json";
-
-// ux/dashboards: annotations, playlists, library panels and the dashboard tools.
-const enDashboardFeatures = {
-  ...enAnnotations,
-  ...enDashboardTools,
-  ...enLibraryPanels,
-  ...enPlaylists,
-};
+// The English start catalog: the texts the modules of the first page load use.
+// Its own module, so the bundle keeps each language in a chunk of its own and the page loads
+// only the one it shows (i18n.ts); every other text loads with its area (deferred.ts).
+// Written by scripts/i18n-split.mjs (npm run i18n:split), which moves each key between
+// <lang>/start/<area>.json and <lang>/<area>.json by where it is used. Do not edit by hand.
+import access from "./en/start/access.json";
+import admin from "./en/start/admin.json";
+import ai from "./en/start/ai.json";
+import alerting from "./en/start/alerting.json";
+import analyses from "./en/start/analyses.json";
+import analysis from "./en/start/analysis.json";
+import core from "./en/start/core.json";
+import dashboards from "./en/start/dashboards.json";
+import datasources from "./en/start/datasources.json";
+import explore from "./en/start/explore.json";
+import graph from "./en/start/graph.json";
+import handbook from "./en/start/handbook.json";
+import security from "./en/start/security.json";
+import settings from "./en/start/settings.json";
+import shell from "./en/start/shell.json";
+import shortcuts from "./en/start/shortcuts.json";
+import usage from "./en/start/usage.json";
 
 export const en = {
-  ...enCore,
-  ...enAdmin,
-  ...enDatasources,
-  ...enDashboards,
-  ...enExplore,
-  ...enDocuments,
-  ...enAnalysis,
-  ...enAnalyses,
-  ...enPanels,
-  ...enGraph,
-  ...enShell,
-  ...enShortcuts,
-  ...enSettings,
-  ...enDashboardFeatures,
-  ...enToolbar,
-  ...enLive,
-  ...enAccess,
-  ...enAi,
-  ...enAlerting,
-  ...enPlugins,
-  ...enPanelPlugins,
-  ...enSecurity,
-  ...enUsage,
-  ...enLogs,
-  ...enSso,
-  ...enHelp,
+  ...access,
+  ...admin,
+  ...ai,
+  ...alerting,
+  ...analyses,
+  ...analysis,
+  ...core,
+  ...dashboards,
+  ...datasources,
+  ...explore,
+  ...graph,
+  ...handbook,
+  ...security,
+  ...settings,
+  ...shell,
+  ...shortcuts,
+  ...usage,
 };
