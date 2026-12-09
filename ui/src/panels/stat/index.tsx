@@ -2,7 +2,9 @@ import { useId, useRef } from "react";
 import { isRecord } from "../../api/client";
 import type { Field, Frame } from "../../api/generated/shapes";
 import { useI18n } from "../../i18n/i18n";
-import { EMPTY_FIELD_CONFIG, type Tone, toneClass, toneOf } from "../fieldConfig/fieldConfig";
+import { FreeColorGroup, FreeColorItem } from "../fieldConfig/FreeColor";
+import { EMPTY_FIELD_CONFIG } from "../fieldConfig/fieldConfig";
+import { type ColorLook, colorLook, displayColor } from "../fieldConfig/seriesColor";
 import { legacyUnit } from "../fieldConfig/upgrade";
 import { timeField, toNumber } from "../frame";
 import { StatPreview } from "../picker/previews";
@@ -53,15 +55,7 @@ function parseOptions(stored: unknown): StatOptions {
 const SPARK_WIDTH = 200;
 const SPARK_HEIGHT = 40;
 
-function Sparkline({
-  frame,
-  field,
-  colorClass,
-}: {
-  frame: Frame;
-  field: Field;
-  colorClass: string;
-}) {
+function Sparkline({ frame, field, look }: { frame: Frame; field: Field; look: ColorLook }) {
   const time = timeField(frame);
   if (time === undefined) {
     return null;
@@ -88,13 +82,15 @@ function Sparkline({
   const area = d.includes("M", 1) ? "" : `${d}L${SPARK_WIDTH} ${SPARK_HEIGHT}L0 ${SPARK_HEIGHT}Z`;
   return (
     <svg
-      className={`stat__sparkline ${colorClass}`}
+      className="stat__sparkline"
       viewBox={`0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}`}
       preserveAspectRatio="none"
       aria-hidden="true"
     >
-      {area === "" ? null : <path className="stat__area" d={area} />}
-      <path className="stat__spark" d={d} />
+      <FreeColorGroup className={look.colorClass} freeColor={look.freeColor}>
+        {area === "" ? null : <path className="stat__area" d={area} />}
+        <path className="stat__spark" d={d} />
+      </FreeColorGroup>
     </svg>
   );
 }
@@ -189,18 +185,24 @@ function StatPanel({ frames, options, fieldConfig = EMPTY_FIELD_CONFIG }: PanelP
         .join(" ")}
     >
       {items.map((item) => {
-        const tone: Tone | undefined = item.display.tone ?? toneOf(item.options.color);
-        const colored = options.colorMode !== "none" && tone !== undefined;
+        // The field's own colour, a free one included; a mapping or threshold step wins over it.
+        const own = item.options.color === undefined ? undefined : colorLook(item.options.color);
+        const look = displayColor(item.display) ?? own;
+        const colored = options.colorMode !== "none" && look !== undefined;
         const classes = [
           "stat__item",
-          colored ? toneClass(tone) : "",
+          colored ? look.colorClass : "",
           colored && options.colorMode === "background" ? "stat__item--background" : "",
           colored && options.colorMode === "value" ? "stat__item--value" : "",
         ].join(" ");
         const text = item.display.text === "" ? "–" : item.display.text;
         const state = toneName(item.display.tone);
         return (
-          <li key={item.index} className={classes}>
+          <FreeColorItem
+            key={item.index}
+            className={classes}
+            freeColor={colored ? look.freeColor : null}
+          >
             {showName ? (
               <span
                 className={layout.nameless && showValue ? "visually-hidden" : "stat__name truncate"}
@@ -227,13 +229,10 @@ function StatPanel({ frames, options, fieldConfig = EMPTY_FIELD_CONFIG }: PanelP
               <Sparkline
                 frame={item.frame}
                 field={item.field}
-                colorClass={toneClass(
-                  toneOf(item.options.color) ?? (colored ? tone : undefined),
-                  item.index,
-                )}
+                look={own ?? (colored ? look : colorLook(undefined, item.index))}
               />
             ) : null}
-          </li>
+          </FreeColorItem>
         );
       })}
     </ul>
