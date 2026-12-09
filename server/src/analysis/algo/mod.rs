@@ -908,7 +908,7 @@ fn finish_into<'a>(kind: &StepKind, graph: Cow<'a, GraphSet>, topo: &Topo, outco
                 values["allSame"] = json!(same);
             }
             let mut out = graph.into_owned();
-            set_node_values(&mut out, &[(&name(n, measure_name(*measure)), &|i| Some(number(scores[i])))]);
+            set_node_values(&mut out, &[(&name(n, measure_name(*measure)), &|i: usize| Some(number(scores[i])))]);
             (g(out), summary("analysis.summary.centrality", values))
         }
         (StepKind::Communities { algorithm, name: n, .. }, Outcome::Partition(partition)) => {
@@ -938,7 +938,7 @@ fn finish_into<'a>(kind: &StepKind, graph: Cow<'a, GraphSet>, topo: &Topo, outco
                 )
             };
             let mut out = graph.into_owned();
-            set_node_values(&mut out, &[(&key, &|i| Some(json!(partition[i])))]);
+            set_node_values(&mut out, &[(&key, &|i: usize| Some(json!(partition[i])))]);
             (g(out), s)
         }
         (StepKind::KCore { name: n, k, .. }, Outcome::Cores(cores)) => {
@@ -974,8 +974,8 @@ fn finish_into<'a>(kind: &StepKind, graph: Cow<'a, GraphSet>, topo: &Topo, outco
             set_node_values(
                 &mut out,
                 &[
-                    (&name(n, "triangles"), &|i| Some(json!(t[i]))),
-                    (&name(clustering, "clustering"), &|i| Some(number(c[i]))),
+                    (&name(n, "triangles"), &|i: usize| Some(json!(t[i]))),
+                    (&name(clustering, "clustering"), &|i: usize| Some(number(c[i]))),
                 ],
             );
             (g(out), s)
@@ -1084,7 +1084,7 @@ fn finish_into<'a>(kind: &StepKind, graph: Cow<'a, GraphSet>, topo: &Topo, outco
                 values["first"] = json!(display(&graph, v));
             }
             let mut out = graph.into_owned();
-            set_node_values(&mut out, &[(&name(n, "articulation"), &|i| Some(json!(flags[i])))]);
+            set_node_values(&mut out, &[(&name(n, "articulation"), &|i: usize| Some(json!(flags[i])))]);
             (g(out), summary("analysis.summary.articulationPoints", values))
         }
         (StepKind::Cycles { name: n, max_count, max_length, .. }, Outcome::Cycles { cycles, cut }) => {
@@ -1098,7 +1098,7 @@ fn finish_into<'a>(kind: &StepKind, graph: Cow<'a, GraphSet>, topo: &Topo, outco
             let max_length = max_length.unwrap_or(DEFAULT_CYCLE_LENGTH);
             let listed = cycles.iter().map(|(nodes, edges)| path_of(&graph, topo, nodes, edges)).collect();
             let mut out = graph.into_owned();
-            set_node_values(&mut out, &[(&name(n, "in_cycle"), &|i| Some(json!(on[i])))]);
+            set_node_values(&mut out, &[(&name(n, "in_cycle"), &|i: usize| Some(json!(on[i])))]);
             out.paths = Some(listed);
             if cut {
                 out.notices.get_or_insert_with(Vec::new).push(notice(
@@ -1457,6 +1457,107 @@ mod tests {
             let _ = apply(&step(&case["step"]), &g, &Control::unbounded());
             assert_eq!(g, before, "{}", case["name"]);
         }
+    }
+
+    /// A step on a graph it may keep (`apply_owned`, what the query route does) answers exactly
+    /// what it answers on a borrowed one, and a failed step gives the graph back unchanged.
+    #[test]
+    fn owned_and_borrowed_graphs_answer_the_same() {
+        for case in cases()["algorithms"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let kind = step(&case["step"]);
+            let g = graph(case["graph"].as_str().unwrap());
+            let borrowed = apply(&kind, &g, &Control::unbounded());
+            match (borrowed, apply_owned(&kind, g.clone(), &Control::unbounded())) {
+                (Ok(a), Ok(b)) => assert_eq!(a, b, "{name}"),
+                (Err(a), Err((back, b))) => {
+                    assert_eq!((a.reason, a.params), (b.reason, b.params), "{name}");
+                    assert_eq!(back, g, "{name}: the graph comes back as it was");
+                }
+                (a, b) => panic!("{name}: {a:?} / {b:?}"),
+            }
+        }
+    }
+
+    /// A step whose answer has the name of a property its summary reads (`name`) writes it only
+    /// after the summary read the graph as it came, owned or borrowed; a step that keeps part of
+    /// the graph keeps the same part either way.
+    #[test]
+    fn summaries_read_the_graph_as_it_came() {
+        let mut g = graph("diamond");
+        for n in &mut g.nodes {
+            n.properties.insert("name".into(), json!(format!("Node {}", n.id)));
+        }
+        let names: Vec<String> = (0..g.nodes.len()).map(|v| display(&g, v)).collect();
+        let mut read = 0;
+        let cases = [
+            json!({ "type": "centrality", "measure": "pageRank", "name": "name" }),
+            json!({ "type": "articulationPoints", "name": "name" }),
+            json!({ "type": "reachable", "from": [g.nodes[0].id], "maxHops": 1, "name": "name" }),
+            json!({ "type": "paths", "mode": "shortest", "from": g.nodes[0].id, "to": g.nodes[g.nodes.len() - 1].id, "name": "name" }),
+            json!({ "type": "kCore", "k": 2, "name": "name" }),
+        ];
+        for v in cases {
+            let kind = step(&v);
+            let (out, s) = apply(&kind, &g, &Control::unbounded()).unwrap();
+            assert_eq!((out.clone(), s.clone()), apply_owned(&kind, g.clone(), &Control::unbounded()).unwrap(), "{v}");
+            for key in ["top", "first", "from", "to"] {
+                if let Some(text) = s.values.get(key).and_then(Value::as_str) {
+                    assert!(names.iter().any(|n| n == text), "{v}: {key} {text} is a name of the graph as it came");
+                    read += 1;
+                }
+            }
+        }
+        assert!(read >= 4, "the summaries name nodes: {read}");
+    }
+
+    /// The schema of an answer: labels, edge types and the property keys per label, each once and
+    /// sorted, however the nodes and edges come.
+    #[test]
+    fn schema_lists_each_name_once_in_order() {
+        let g: GraphSet = serde_json::from_value(json!({
+            "nodes": [{ "id": "1", "labels": ["P", "C"], "properties": { "z": 1, "a": 2 } },
+                      { "id": "2", "labels": ["C"], "properties": { "m": 1 } },
+                      { "id": "3", "labels": [], "properties": { "q": 1 } }],
+            "edges": [{ "id": "e1", "type": "B", "from": "1", "to": "2", "properties": {} },
+                      { "id": "e2", "type": "A", "from": "1", "to": "2", "properties": {} },
+                      { "id": "e3", "type": "B", "from": "2", "to": "1", "properties": {} },
+                      { "id": "e4", "type": "B", "from": "2", "to": "1", "properties": {} }],
+            "schema": { "labels": [], "edgeTypes": [], "propertyKeys": {} }
+        }))
+        .unwrap();
+        let schema = schema_of(&g.nodes, &g.edges);
+        assert_eq!(schema.labels, ["C", "P"]);
+        assert_eq!(schema.edge_types, ["A", "B"]);
+        assert_eq!(schema.property_keys["C"], ["a", "m", "z"]);
+        assert_eq!(schema.property_keys["P"], ["a", "z"]);
+        assert_eq!(schema.property_keys.len(), 2);
+    }
+
+    /// The topology lists each node's neighbours in the order of the edges, along and against
+    /// them, with nodes without edges and edges to unknown nodes left out.
+    #[test]
+    fn topology_keeps_the_order_of_the_edges() {
+        let g: GraphSet = serde_json::from_value(json!({
+            "nodes": [{ "id": "a", "labels": [], "properties": {} }, { "id": "b", "labels": [], "properties": {} },
+                      { "id": "c", "labels": [], "properties": {} }, { "id": "d", "labels": [], "properties": {} }],
+            "edges": [{ "id": "e1", "type": "T", "from": "b", "to": "a", "properties": {} },
+                      { "id": "e2", "type": "T", "from": "a", "to": "c", "properties": {} },
+                      { "id": "e3", "type": "T", "from": "a", "to": "x", "properties": {} },
+                      { "id": "e4", "type": "T", "from": "a", "to": "b", "properties": {} },
+                      { "id": "e5", "type": "T", "from": "c", "to": "c", "properties": {} }],
+            "schema": { "labels": [], "edgeTypes": [], "propertyKeys": {} }
+        }))
+        .unwrap();
+        let topo = Topo::build(&g, None, &[]).unwrap();
+        assert_eq!(topo.edge_at, [0, 1, 3, 4]);
+        assert_eq!(&topo.out[0], &[(2, 1), (1, 2)]);
+        assert_eq!(&topo.inn[0], &[(1, 0)]);
+        assert_eq!(&topo.out[1], &[(0, 0)]);
+        assert_eq!(&topo.inn[2], &[(0, 1), (2, 3)]);
+        assert!(topo.out[3].is_empty() && topo.inn[3].is_empty());
+        let both: Vec<_> = topo.around(2, Direction::Both).collect();
+        assert_eq!(both, [(2, 3), (0, 1), (2, 3)], "a loop twice for both directions");
     }
 
     /// A chain of light edges and one heavy shortcut: within fewer edges the shortcut is the
