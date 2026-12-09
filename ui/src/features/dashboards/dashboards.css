@@ -537,6 +537,11 @@
     background: var(--bg-hover);
   }
 
+  /* With its context menu open it keeps the hover tint of the kit (contextMenu.css). */
+  .dashboard-tile[data-menu-open] {
+    background: revert-layer;
+  }
+
   .dashboard-sketch {
     aspect-ratio: 2;
     padding: var(--space-2);

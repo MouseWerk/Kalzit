@@ -761,10 +761,6 @@
     background: var(--bg-active);
   }
 
-  .ask-source--closed {
-    color: var(--text-muted);
-  }
-
   .ask-source__name {
     flex: 1 1 auto;
     min-width: 0;

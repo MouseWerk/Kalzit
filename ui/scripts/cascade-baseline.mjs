@@ -6,7 +6,10 @@
 //
 // When something new turned up, nothing is written: the script lists it and fails. `--new-scan`
 // takes the current findings as they are; it is only for a change of the check itself
-// (src/test/cssCascade.ts), and a pull request that uses it says so in its description.
+// (src/test/cssCascade.ts), and a pull request that uses it says so in its description. What a
+// new scan finds that the old one did not is a finding to fix (give the look to one sheet) or
+// to drop as a false match of the check, never a new entry to keep: the pull request names each
+// such entry and why it stays.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";

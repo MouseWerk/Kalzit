@@ -17,5 +17,10 @@
 @import "../components/checkbox.css";
 @import "../components/switch.css";
 @import "../components/toast.css";
+@import "../components/skeleton.css";
+@import "../components/tabs.css";
+@import "../components/splitter.css";
+@import "../components/emptyState.css";
+@import "../components/queryPreview.css";
 @import "./components.css";
 @import "./utilities.css";

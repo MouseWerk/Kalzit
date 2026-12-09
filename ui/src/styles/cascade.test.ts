@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -75,6 +75,30 @@ describe("the cascade layers", () => {
     expect(layersOfSheet("styles/utilities.css")).toEqual(["utilities"]);
   });
 
+  it("loads only its own sheets from code, so third-party CSS comes through the layer vendor", () => {
+    // A package's sheet imported from code would stand outside every layer and above all of
+    // them; it goes through a sheet of ours with `@import ... layer(vendor)` (uplot.css).
+    const outside = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+      .map((path) => path.replaceAll("\\", "/"))
+      .filter((path) => /\.tsx?$/.test(path))
+      .flatMap((path) =>
+        [
+          ...readFileSync(join(SRC, path), "utf8").matchAll(
+            /^(?:import|export)\s+(?:[^"';]*?\sfrom\s+)?"([^"]+\.css)";/gm,
+          ),
+        ]
+          .map(([, spec]) => spec ?? "")
+          .filter((spec) => !spec.startsWith("./") && !spec.startsWith("../"))
+          .map((spec) => `${path}: ${spec}`),
+      );
+    expect(outside).toEqual([]);
+    // The entry sheet brings only sheets of ours; the order of the layers is its own first line.
+    const entry = readFileSync(join(SRC, "styles/index.css"), "utf8");
+    const imports = [...entry.matchAll(/@import\s+"([^"]+)"/g)].map(([, spec]) => spec ?? "");
+    expect(imports.length).toBeGreaterThan(0);
+    expect(imports.filter((spec) => !/^\.\.?\/[\w/]+\.css$/.test(spec))).toEqual([]);
+  });
+
   it("knows where every kit component puts its className", () => {
     const missing = kitComponentsWithClassName(SRC).filter((name) => !(name in KIT_ROOTS));
     expect(missing, "Add the component's root classes to KIT_ROOTS in test/cssCascade.ts").toEqual(
@@ -99,7 +123,12 @@ describe("the cascade check itself", () => {
       tag: null,
       classes: ["button"],
       state: ":hover",
+      states: [":hover"],
     });
+    expect(subjectOf('.tab[aria-selected="true"]:hover').states).toEqual([
+      ":hover",
+      '[aria-selected="true"]',
+    ]);
     expect(subjectOf("a.menu__item[aria-current]").tag).toBe("a");
   });
 
@@ -142,6 +171,36 @@ describe("the cascade check itself", () => {
     });
     fixtures.push(root);
     expect(findTies(root)).toEqual([]);
+  });
+
+  it("meets a rule in a state or a condition the other holds, not on another pseudo-element", () => {
+    const root = fixture({
+      "a/one.css": [
+        "@layer features {",
+        "  .p .y { color: red; }",
+        "  @media (min-width: 1px) {",
+        "    .p .q { color: red; }",
+        "  }",
+        "  .p .z::before { color: red; }",
+        "}",
+        "",
+      ].join("\n"),
+      "b/two.css": [
+        "@layer features {",
+        "  .y:hover { color: blue; }",
+        "  .r .q { color: blue; }",
+        "  .z:hover::after { color: blue; }",
+        "}",
+        "",
+      ].join("\n"),
+    });
+    fixtures.push(root);
+    expect(findTies(root).map(tieKey).sort()).toEqual(
+      [
+        "features | a/one.css .p .y { color } | b/two.css .y:hover { color }",
+        "features | a/one.css @media (min-width: 1px) .p .q { color } | b/two.css .r .q { color }",
+      ].sort(),
+    );
   });
 
   it("finds an area that sets the look of a kit element, and lets it place one", () => {

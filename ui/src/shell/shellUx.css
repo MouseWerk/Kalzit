@@ -1036,8 +1036,8 @@
         calc(var(--space-half) + env(safe-area-inset-left, 0px));
     }
 
-    .top-bar__menu,
-    .top-bar .user-button {
+    /* The account button beside it has the same look, next to its own rules (components.css). */
+    .top-bar__menu {
       display: grid;
       flex: none;
       width: var(--size-touch-target);
@@ -1051,15 +1051,12 @@
     }
 
     .top-bar__menu:hover,
-    .top-bar__menu[aria-expanded="true"],
-    .top-bar .user-button:hover,
-    .top-bar .user-button[aria-expanded="true"] {
+    .top-bar__menu[aria-expanded="true"] {
       background: var(--bg-hover);
       color: var(--text);
     }
 
-    .top-bar__menu:focus-visible,
-    .top-bar .user-button:focus-visible {
+    .top-bar__menu:focus-visible {
       outline-offset: calc(var(--focus-ring-width) * -1);
     }
 
@@ -1895,6 +1892,13 @@
   }
 
   @media (max-width: 48rem) {
+    /* Open, the drawer (components.css) is in view; after the peek above, so it wins in focus
+       mode too. */
+    .shell[data-drawer="open"] > .shell__sidebar {
+      visibility: visible;
+      translate: 0 0;
+    }
+
     .shell__scrim {
       position: fixed;
       z-index: var(--z-dialog);
@@ -1994,15 +1998,13 @@
     }
   }
 
-  /* Windows contrast themes: a solid veil, a line at the drawer's edge, no shadow. */
+  /*
+   * Windows contrast themes: a solid veil. The drawer's edge is its own border (components.css),
+   * which the system draws in its text color, and the system drops the shadow.
+   */
   @media (max-width: 48rem) and (forced-colors: active) {
     .shell__scrim {
       background: Canvas;
-    }
-
-    .shell__sidebar {
-      border-inline-end: var(--border-width-strong) solid CanvasText;
-      box-shadow: none;
     }
 
     /* The current page stands out in the system's own selection colors (frame 5). */

@@ -82,8 +82,10 @@ export function layerOfSheet(file: string): string {
 export const KIT_COMPOSED_SHEETS: ReadonlySet<string> = new Set([
   "components/contextMenu.css",
   "components/dialog.css",
+  "components/emptyState.css",
   "components/iconButton.css",
   "components/listToolbar.css",
+  "components/queryPreview.css",
   "components/toast.css",
 ]);
 
@@ -146,6 +148,8 @@ export function kitComponentsWithClassName(root: string): string[] {
 export interface Located {
   file: string;
   line: number;
+  /** The @media and @supports around the rule, outermost first, "" for none. */
+  conditions: string;
   selector: string;
   property: string;
   value: string;
@@ -157,13 +161,17 @@ export interface Tie {
   b: Located;
 }
 
+/** Where a rule applies: its conditions, if any, then its selector. */
+const scoped = ({ conditions, selector }: Located) =>
+  conditions === "" ? selector : `${conditions} ${selector}`;
+
 /** A tie without line numbers, stable while the sheets around it change. */
 export function tieKey({ layer, a, b }: Tie): string {
-  return `${layer} | ${a.file} ${a.selector} { ${a.property} } | ${b.file} ${b.selector} { ${b.property} }`;
+  return `${layer} | ${a.file} ${scoped(a)} { ${a.property} } | ${b.file} ${scoped(b)} { ${b.property} }`;
 }
 
 export function restyleKey(found: Located): string {
-  return `${found.file} ${found.selector} { ${found.property} }`;
+  return `${found.file} ${scoped(found)} { ${found.property} }`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -301,6 +309,8 @@ export interface Subject {
   classes: string[];
   /** Pseudo-classes, attributes and the pseudo-element of the subject, sorted. */
   state: string;
+  /** The same, one entry each. */
+  states: string[];
 }
 
 /** The subject: the last compound, its classes, its element and its state. */
@@ -338,7 +348,8 @@ export function subjectOf(selector: string): Subject {
       index += 1;
     }
   }
-  return { tag, classes: [...new Set(classes)].sort(), state: state.sort().join("") };
+  const states = [...new Set(state)].sort();
+  return { tag, classes: [...new Set(classes)].sort(), state: states.join(""), states };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -727,6 +738,7 @@ export interface Entry {
   file: string;
   layer: string;
   conditions: string;
+  conditionList: string[];
   selector: string;
   line: number;
   specificity: string;
@@ -742,7 +754,8 @@ export function entries(root: string): Entry[] {
     for (const rule of rules) {
       const layer = layerOf(rule);
       if (layer === null || rule.context.some((at) => at.startsWith("@keyframes"))) continue;
-      const conditions = rule.context.slice(1).join(" ");
+      const conditionList = rule.context.slice(1);
+      const conditions = conditionList.join(" ");
       for (const selector of splitList(rule.selector)) {
         const subject = subjectOf(selector);
         if (subject.classes.length === 0) continue;
@@ -752,6 +765,7 @@ export function entries(root: string): Entry[] {
             file,
             layer,
             conditions,
+            conditionList,
             selector,
             line: rule.line,
             specificity: spec,
@@ -770,6 +784,7 @@ export function entries(root: string): Entry[] {
 const located = (entry: Entry): Located => ({
   file: entry.file,
   line: entry.line,
+  conditions: entry.conditions,
   selector: entry.selector,
   property: entry.property,
   value: entry.value,
@@ -818,10 +833,26 @@ export function indexGroups(groups: readonly (readonly string[])[]): Map<string,
   return index;
 }
 
+/** Whether every item of the shorter list is in the longer one. */
+const nested = (x: readonly string[], y: readonly string[]) => {
+  const [small, large] = x.length <= y.length ? [x, y] : [y, x];
+  return small.every((item) => large.includes(item));
+};
+
+const pseudoElements = (states: readonly string[]) =>
+  states.filter((state) => state.startsWith("::")).join("");
+
+/** States that can hold at once on one box: the same pseudo-element, one set within the other. */
+const sameParts = (x: readonly string[], y: readonly string[]) =>
+  pseudoElements(x) === pseudoElements(y) && nested(x, y);
+
 /**
- * Ties between rules of two sheets in the same layer: same conditions (@media, @supports),
- * same specificity, same state of the subject, a possible common element and an overlapping
- * property with another value. Which one wins depends on the order the sheets load in.
+ * Ties between rules of two sheets in the same layer: conditions (@media, @supports) of which
+ * one holds the other's, the same specificity, states of the subject of which one holds the
+ * other's (a hover rule meets a rule without a state on a hovered element), a possible common
+ * element and an overlapping property with another value. Which one wins depends on the order
+ * the sheets load in. Subjects without a class (`.area td`, `[data-menu-open]`) are left out:
+ * taken in, they met about 11,000 rules, nearly all on other elements.
  */
 export function findTies(root: string): Tie[] {
   const all = entries(root);
@@ -852,19 +883,21 @@ export function findTies(root: string): Tie[] {
         for (const b of byClass.get(near) ?? []) candidates.add(b);
     }
     for (const b of candidates) {
-      if (b.file <= a.file) continue;
+      if (b.file === a.file) continue;
       if (
         b.layer !== a.layer ||
-        b.conditions !== a.conditions ||
         b.specificity !== a.specificity ||
-        b.subject.state !== a.subject.state ||
+        !nested(a.conditionList, b.conditionList) ||
+        !sameParts(a.subject.states, b.subject.states) ||
         !b.atoms.some((atom) => a.atoms.includes(atom)) ||
         !differ(located(a), located(b)) ||
         !together(a.subject, b.subject, groupsOf, groups)
       ) {
         continue;
       }
-      const tie = { layer: a.layer, a: located(a), b: located(b) };
+      // One order per pair: the sheet whose name sorts first is `a`.
+      const [first, second] = a.file < b.file ? [a, b] : [b, a];
+      const tie = { layer: a.layer, a: located(first), b: located(second) };
       const key = tieKey(tie);
       if (!seen.has(key)) {
         seen.add(key);
@@ -920,7 +953,7 @@ export const PLACEMENT = new Set([
  */
 export function findRestyles(root: string): Located[] {
   const sheets = readSheets(root);
-  const kitClasses = new Set<string>();
+  const kitClasses = new Set<string>(Object.values(KIT_ROOTS).flat());
   for (const { rules } of sheets) {
     for (const rule of rules) {
       if (!layerOf(rule)?.startsWith("kit.")) continue;
@@ -948,7 +981,8 @@ export function findRestyles(root: string): Located[] {
           if (PLACEMENT.has(property) || property.startsWith("--") || value === "revert-layer") {
             continue;
           }
-          found.push({ file, line: rule.line, selector, property, value });
+          const conditions = rule.context.slice(1).join(" ");
+          found.push({ file, line: rule.line, conditions, selector, property, value });
         }
       }
     }

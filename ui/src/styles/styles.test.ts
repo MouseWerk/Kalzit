@@ -595,7 +595,11 @@ describe("scrollbars", () => {
 });
 
 describe("small screens", () => {
-  const rules = rulesByFile.find(({ name }) => name === "styles/components.css")?.rules ?? [];
+  // The shell's two sheets: the open drawer stands in shellUx.css, after the peek it must win
+  // over (both in the layer shell, so the file order decides).
+  const rules = rulesByFile
+    .filter(({ name }) => name === "styles/components.css" || name === "shell/shellUx.css")
+    .flatMap(({ rules: inFile }) => inFile);
   const inMedia = (media: string, selector: string) =>
     rules.find((rule) => rule.selector === selector && rule.context.includes(media))
       ?.declarations ?? [];
