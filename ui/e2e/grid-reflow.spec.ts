@@ -14,7 +14,7 @@ async function seedDashboard(world: World): Promise<string> {
       type: "stat",
       title,
       grid: { x, y, w: 12, h: 8 },
-      targets: [{ refId: "A", datasourceId: world.sourceId, query: { sql: SQL.byRegion } }],
+      targets: [{ refId: "A", datasourceId: world.sourceId, query: { sql: SQL.series } }],
     });
     return await owner.createDashboard({
       schemaVersion: 1,
@@ -112,11 +112,13 @@ test.describe("panels make room while one is moved or resized", { tag: "@smoke" 
     expect(await boxOf(card(page, "stock"))).toEqual(stockBefore);
     await expect(page.getByRole("button", { name: "Save dashboard" })).toBeDisabled();
 
-    // The same drag dropped: the layout the preview showed stays.
-    await page.mouse.move(from.x, from.y);
+    // The same drag dropped: the layout the preview showed stays. The cancelled drag selected
+    // Orders, whose header now shows more actions, so its handle is read again.
+    const again = await middleOf(handle);
+    await page.mouse.move(again.x, again.y);
     await page.mouse.down();
-    await page.mouse.move(from.x + cell.width * 6, from.y, { steps: 5 });
-    await page.mouse.move(from.x + cell.width * 12, from.y, { steps: 5 });
+    await page.mouse.move(again.x + cell.width * 6, again.y, { steps: 5 });
+    await page.mouse.move(again.x + cell.width * 12, again.y, { steps: 5 });
     await expect
       .poll(async () => (await boxOf(card(page, "stock"))).y)
       .toBeGreaterThan(stockBefore.y);
