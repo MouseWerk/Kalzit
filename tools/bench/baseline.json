@@ -43,6 +43,9 @@
       "server/algorithms/louvain/100k": {
         "median": 1370.02
       },
+      "server/algorithms/pagerank-borrowed/100k": {
+        "median": 774.85
+      },
       "server/algorithms/pagerank/100k": {
         "median": 339.36
       },
