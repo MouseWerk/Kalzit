@@ -31,9 +31,9 @@ Download the package for your processor from the
 
 ```sh
 # Debian, Ubuntu
-sudo apt install ./kalzit-0.8.5-linux-x64.deb
+sudo apt install ./kalzit-0.8.6-linux-x64.deb
 # Fedora, RHEL, Rocky, Alma
-sudo dnf install ./kalzit-0.8.5-linux-x64.rpm
+sudo dnf install ./kalzit-0.8.6-linux-x64.rpm
 sudo systemctl enable --now kalzit
 ```
 
@@ -44,9 +44,9 @@ leaves new services off, so it is started with `systemctl enable --now kalzit`. 
 `sudo cat /var/lib/kalzit/setup-token.txt` works as well; [Getting started](getting-started.md)).
 
 To check a download against the signed manifest, compare its SHA-256 with the `installers` entry
-of the manifest (`sha256sum kalzit-0.8.5-linux-x64.deb`); `kalzit-sign verify --public-key <key>
---manifest kalzit-0.8.5-manifest.json --signature kalzit-0.8.5-manifest.json.sig --installer
-kalzit-0.8.5-linux-x64.deb` checks the manifest's signature too
+of the manifest (`sha256sum kalzit-0.8.6-linux-x64.deb`); `kalzit-sign verify --public-key <key>
+--manifest kalzit-0.8.6-manifest.json --signature kalzit-0.8.6-manifest.json.sig --installer
+kalzit-0.8.6-linux-x64.deb` checks the manifest's signature too
 ([updates](../operations/updates.md)).
 
 ### What the package installs
@@ -172,11 +172,11 @@ version as tag (`0.7.4`, not `0.7` or `latest`), so use that version in them (an
 
 | Tag | What it is |
 |---|---|
-| `0.8.5` | Exactly this release |
+| `0.8.6` | Exactly this release |
 | `0.8` | The newest release of 0.8 |
 | `latest` | The newest stable release (pre-releases such as `0.3.0-rc.1` only have their own tag) |
 
-Pin a version (`0.8.5` or `0.8`) for servers you depend on, so an update happens when you decide.
+Pin a version (`0.8.6` or `0.8`) for servers you depend on, so an update happens when you decide.
 
 ### Run
 
@@ -184,7 +184,7 @@ Pin a version (`0.8.5` or `0.8`) for servers you depend on, so an update happens
 docker run -d --name kalzit --restart unless-stopped \
   -p 3000:3000 \
   -v kalzit-data:/var/lib/kalzit \
-  ghcr.io/mousewerk/kalzit:0.8.5
+  ghcr.io/mousewerk/kalzit:0.8.6
 ```
 
 Kalzit listens on port 3000 in the container; publish it on any port of the host
@@ -241,7 +241,7 @@ docker run -d --name kalzit -p 3000:3000 \
   -v "$PWD/kalzit.toml:/etc/kalzit/kalzit.toml:ro" \
   -e KALZIT_SERVER_PUBLIC_URL=https://kalzit.example.com \
   -e KALZIT_LOG_FORMAT=json \
-  ghcr.io/mousewerk/kalzit:0.8.5
+  ghcr.io/mousewerk/kalzit:0.8.6
 ```
 
 The image sets no configuration of its own: the defaults apply (`server.http_addr`
@@ -357,7 +357,7 @@ access to ghcr.io: `docker pull`; otherwise load the new release's archive as de
 container:
 
 ```sh
-docker pull ghcr.io/mousewerk/kalzit:0.8.5   # needs docker login ghcr.io
+docker pull ghcr.io/mousewerk/kalzit:0.8.6   # needs docker login ghcr.io
 docker rm -f kalzit
 docker run -d --name kalzit ...   # the same command as before
 ```
@@ -581,8 +581,8 @@ instead. A new release can take a few days to appear in winget.
 Every setting is an MSI property:
 
 ```powershell
-msiexec /i kalzit-0.8.5-windows-x64.msi /qn /l*v kalzit-install.log PORT=8080 FIREWALL=1
-msiexec /i kalzit-0.8.5-windows-x64.msi /qn HTTPS=certificate HTTPSPORT=443 `
+msiexec /i kalzit-0.8.6-windows-x64.msi /qn /l*v kalzit-install.log PORT=8080 FIREWALL=1
+msiexec /i kalzit-0.8.6-windows-x64.msi /qn HTTPS=certificate HTTPSPORT=443 `
   CERTFILE="C:\certs\kalzit.pem" KEYFILE="C:\certs\kalzit.key" DATADIR="D:\Kalzit"
 ```
 
