@@ -571,20 +571,20 @@ pub fn apply(kind: &StepKind, graph: &GraphSet, control: &Control) -> Result<(Gr
 
 /// `apply` on a graph the caller gives away: the step writes what it found into it instead of
 /// copying every node and edge. When the step fails, the graph comes back as it was.
-pub fn apply_owned(
-    kind: &StepKind,
-    graph: GraphSet,
-    control: &Control,
-) -> Result<(GraphOut, StepSummary), (GraphSet, Detail)> {
-    run(kind, Cow::Owned(graph), control).map_err(|(graph, detail)| (graph.into_owned(), detail))
+pub fn apply_owned(kind: &StepKind, graph: GraphSet, control: &Control) -> Result<(GraphOut, StepSummary), Refused> {
+    run(kind, Cow::Owned(graph), control).map_err(|(graph, detail)| (Box::new(graph.into_owned()), detail))
 }
 
-type Ran<'a> = Result<(GraphOut, StepSummary), (Cow<'a, GraphSet>, Detail)>;
+/// A step that failed: the graph it was given, as it was (boxed: it is large), and why.
+pub type Refused = (Box<GraphSet>, Detail);
+
+/// A step's answer, or why it failed with the graph it was given (boxed: it is large).
+type Ran<'a> = Result<(GraphOut, StepSummary), (Box<Cow<'a, GraphSet>>, Detail)>;
 
 fn run<'a>(kind: &StepKind, graph: Cow<'a, GraphSet>, control: &Control) -> Ran<'a> {
     let limits = control.algorithm_limits();
     if let Err(detail) = check_size(kind, &graph, &limits) {
-        return Err((graph, detail));
+        return Err((Box::new(graph), detail));
     }
     let budget = Budget::new(control);
     let _slot = if control.algorithm_slot() {
@@ -592,13 +592,13 @@ fn run<'a>(kind: &StepKind, graph: Cow<'a, GraphSet>, control: &Control) -> Ran<
     } else {
         match gate(&budget, limits.max_parallel) {
             Ok(slot) => Some(slot),
-            Err(detail) => return Err((graph, detail)),
+            Err(detail) => return Err((Box::new(graph), detail)),
         }
     };
     match compute(kind, &graph, &limits, &budget) {
         Ok(Computed::Done(out, summary)) => Ok((out, summary)),
         Ok(Computed::Found(topo, outcome)) => finish_into(kind, graph, &topo, outcome),
-        Err(detail) => Err((graph, detail)),
+        Err(detail) => Err((Box::new(graph), detail)),
     }
 }
 
@@ -616,41 +616,36 @@ fn compute(kind: &StepKind, graph: &GraphSet, limits: &AlgoLimits, budget: &Budg
     let topo = Topo::of(graph, kind)?;
     let direction = direction_of(kind);
     let b = bounds(kind, limits)?;
-    let outcome =
-        match kind {
-            StepKind::Centrality { measure, damping, max_iterations, tolerance, .. } => Outcome::Scores(
-                centrality::run(&topo, *measure, direction, *damping, *max_iterations, *tolerance, &budget)?,
-            ),
-            StepKind::Communities { algorithm, max_iterations, resolution, .. } => Outcome::Partition(community::run(
-                &topo,
-                *algorithm,
-                *max_iterations,
-                resolution.unwrap_or(1.0),
-                &budget,
-            )?),
-            StepKind::KCore { .. } => Outcome::Cores(structure::cores(&topo, &budget)?),
-            StepKind::Triangles { .. } => {
-                let (t, c) = structure::triangles(&topo, &budget)?;
-                Outcome::Triangles(t, c)
-            }
-            StepKind::Similarity { .. } => Outcome::Pairs(similarity::similar(graph, &topo, kind, &budget)?),
-            StepKind::LinkPrediction { .. } => Outcome::Pairs(similarity::predict(graph, &topo, kind, &budget)?),
-            StepKind::Paths { .. } => paths::run(graph, &topo, kind, &b, &budget)?,
-            StepKind::Reachable { from, max_hops, .. } => Outcome::Reached(paths::reachable(
-                &topo,
-                &starts(graph, from)?,
-                max_hops.unwrap_or(DEFAULT_HOPS),
-                direction,
-                &budget,
-            )?),
-            StepKind::Bridges { .. } => Outcome::EdgeFlags(structure::bridges(&topo, &budget)?),
-            StepKind::ArticulationPoints { .. } => Outcome::NodeFlags(structure::articulation(&topo, &budget)?),
-            StepKind::Cycles { .. } => {
-                let (cycles, cut) = structure::cycles(&topo, direction, b.max_length, b.max_count, &budget)?;
-                Outcome::Cycles { cycles, cut }
-            }
-            _ => unreachable!("only algorithm steps run here"),
-        };
+    let outcome = match kind {
+        StepKind::Centrality { measure, damping, max_iterations, tolerance, .. } => {
+            Outcome::Scores(centrality::run(&topo, *measure, direction, *damping, *max_iterations, *tolerance, budget)?)
+        }
+        StepKind::Communities { algorithm, max_iterations, resolution, .. } => {
+            Outcome::Partition(community::run(&topo, *algorithm, *max_iterations, resolution.unwrap_or(1.0), budget)?)
+        }
+        StepKind::KCore { .. } => Outcome::Cores(structure::cores(&topo, budget)?),
+        StepKind::Triangles { .. } => {
+            let (t, c) = structure::triangles(&topo, budget)?;
+            Outcome::Triangles(t, c)
+        }
+        StepKind::Similarity { .. } => Outcome::Pairs(similarity::similar(graph, &topo, kind, budget)?),
+        StepKind::LinkPrediction { .. } => Outcome::Pairs(similarity::predict(graph, &topo, kind, budget)?),
+        StepKind::Paths { .. } => paths::run(graph, &topo, kind, &b, budget)?,
+        StepKind::Reachable { from, max_hops, .. } => Outcome::Reached(paths::reachable(
+            &topo,
+            &starts(graph, from)?,
+            max_hops.unwrap_or(DEFAULT_HOPS),
+            direction,
+            budget,
+        )?),
+        StepKind::Bridges { .. } => Outcome::EdgeFlags(structure::bridges(&topo, budget)?),
+        StepKind::ArticulationPoints { .. } => Outcome::NodeFlags(structure::articulation(&topo, budget)?),
+        StepKind::Cycles { .. } => {
+            let (cycles, cut) = structure::cycles(&topo, direction, b.max_length, b.max_count, budget)?;
+            Outcome::Cycles { cycles, cut }
+        }
+        _ => unreachable!("only algorithm steps run here"),
+    };
     Ok(Computed::Found(topo, outcome))
 }
 
@@ -698,9 +693,12 @@ pub(crate) fn with_node_values(graph: &GraphSet, name: &str, values: impl Fn(usi
     out
 }
 
+/// A node property a step sets: its name and the value per node (none: removed).
+pub(crate) type Column<'a> = (&'a str, &'a dyn Fn(usize) -> Option<Value>);
+
 /// Sets each property `(name, values)` on every node of `graph` in place, in the order given, to
 /// its value (none: removed), and the schema after them.
-pub(crate) fn set_node_values(graph: &mut GraphSet, columns: &[(&str, &dyn Fn(usize) -> Option<Value>)]) {
+pub(crate) fn set_node_values(graph: &mut GraphSet, columns: &[Column<'_>]) {
     for (i, n) in graph.nodes.iter_mut().enumerate() {
         for (name, values) in columns {
             set_property(&mut n.properties, name, values(i));
@@ -898,7 +896,7 @@ fn finish_into<'a>(kind: &StepKind, graph: Cow<'a, GraphSet>, topo: &Topo, outco
             "steps.algorithm_answer",
             format!("the algorithm answered in a form the step does not take: {outcome:?}"),
         );
-        return Err((graph, detail));
+        return Err((Box::new(graph), detail));
     }
     let name = |given: &Option<String>, default: &str| given.clone().unwrap_or_else(|| default.to_string());
     let g = GraphOut::Graph;
@@ -1013,7 +1011,7 @@ fn finish_into<'a>(kind: &StepKind, graph: Cow<'a, GraphSet>, topo: &Topo, outco
             let limits = AlgoLimits { max_results: u32::MAX, max_length: u32::MAX, ..AlgoLimits::default() };
             let max = match bounds(kind, &limits) {
                 Ok(b) => b.max_length,
-                Err(detail) => return Err((graph, detail)),
+                Err(detail) => return Err((Box::new(graph), detail)),
             };
             let (mut out, _) = paths::finish(graph, topo, &name(n, "path_order"), *keep_all, Vec::new(), None);
             out.notices.get_or_insert_with(Vec::new).push(notice(
@@ -1476,7 +1474,7 @@ mod tests {
                 (Ok(a), Ok(b)) => assert_eq!(a, b, "{name}"),
                 (Err(a), Err((back, b))) => {
                     assert_eq!((a.reason, a.params), (b.reason, b.params), "{name}");
-                    assert_eq!(back, g, "{name}: the graph comes back as it was");
+                    assert_eq!(*back, g, "{name}: the graph comes back as it was");
                 }
                 (a, b) => panic!("{name}: {a:?} / {b:?}"),
             }

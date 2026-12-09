@@ -317,7 +317,7 @@ pub fn run_outputs(
             let out = match super::graph::apply_summarized_owned(&step.kind, graph, control) {
                 Ok((out, _)) => out,
                 Err((graph, detail)) => {
-                    graphs[at].1 = graph;
+                    graphs[at].1 = *graph;
                     return Err(StepFailure { index, detail });
                 }
             };

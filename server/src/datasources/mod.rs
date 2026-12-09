@@ -2606,7 +2606,7 @@ fn server_step(
             return match crate::analysis::graph::apply_summarized_owned(kind, graph, control) {
                 Ok((GraphOut::Graph(graph), s)) => (QueryResult::Graph { graph }, Ok(s)),
                 Ok((GraphOut::Frame(frame), s)) => (QueryResult::Frame { frame }, Ok(s)),
-                Err((graph, detail)) => (QueryResult::Graph { graph }, Err(detail)),
+                Err((graph, detail)) => (QueryResult::Graph { graph: *graph }, Err(detail)),
             };
         }
         other => other,

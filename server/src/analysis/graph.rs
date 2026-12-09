@@ -83,14 +83,14 @@ pub fn apply_summarized_owned(
     kind: &StepKind,
     graph: GraphSet,
     control: &Control,
-) -> Result<(GraphOut, Option<crate::shapes::StepSummary>), (GraphSet, Detail)> {
+) -> Result<(GraphOut, Option<crate::shapes::StepSummary>), super::algo::Refused> {
     if kind.is_algorithm() {
         let (out, summary) = super::algo::apply_owned(kind, graph, control)?;
         return Ok((out, Some(summary)));
     }
     match apply_plain(kind, &graph, control) {
         Ok(out) => Ok((out, None)),
-        Err(detail) => Err((graph, detail)),
+        Err(detail) => Err((Box::new(graph), detail)),
     }
 }
 
