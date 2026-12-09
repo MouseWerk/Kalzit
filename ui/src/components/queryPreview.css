@@ -1,0 +1,21 @@
+/* A query shown in full and read-only before a dialog saves it (QueryPreview.tsx). */
+@layer kit.composed {
+  /* A query a dialog is about to save, shown in full and read-only (QueryPreview). */
+  .query-preview__frame {
+    margin: 0;
+  }
+
+  .query-preview {
+    margin: 0;
+    max-block-size: var(--size-preview);
+    overflow: auto;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    font-variant-ligatures: none;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}

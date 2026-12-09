@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * Traces (board Traces.dc.html): the list of traces, the waterfall of one trace and the span
    * detail. No colour per service: bars are neutral, red only says "error", and the word stands

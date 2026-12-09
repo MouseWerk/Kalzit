@@ -3,7 +3,7 @@
  * the sign-in, the forced setup, the account's methods and the admin's reset. Selected tiles are a
  * neutral tint with weight and a check, never a colored frame; errors are a tinted fill.
  */
-@layer components {
+@layer features {
   .factor {
     display: flex;
     flex-direction: column;

@@ -1,4 +1,4 @@
-@layer components {
+@layer kit.parts {
   /*
    * The one switch of the app (Switch.tsx; `settings-switch` by where it began, so the switches
    * still written by hand get the same look). On or off as a pill with a knob, not the system's

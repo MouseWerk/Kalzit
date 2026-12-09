@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* Graph patterns, schema and plans (docs/design/blueprint/Graph083.dc.html). Selection is a
      quiet tint and heavier text, never a coloured outline; colours in drawings stand for labels. */
 

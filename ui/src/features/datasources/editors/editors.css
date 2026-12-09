@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* Query editors */
 
   .query-editor {
@@ -171,6 +171,69 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /*
+   * The CodeMirror editor (CodeMirrorEditor.tsx), from the design tokens. CodeMirror's own rules
+   * stand in the layer vendor (editorStyles.ts), under this one, so these win as they are.
+   */
+  .code-editor--cm .cm-editor {
+    border: var(--border-width) solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-raised);
+    color: var(--text);
+    font-size: var(--font-size-sm);
+  }
+
+  .code-editor--cm .cm-editor.cm-focused {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  .code-editor--cm .cm-scroller {
+    min-height: var(--size-editor-min);
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
+    line-height: var(--line-height);
+  }
+
+  .code-editor--cm .cm-content {
+    padding: var(--space-2) 0;
+    caret-color: var(--text);
+  }
+
+  .code-editor--cm .cm-line {
+    padding: 0 var(--space-3);
+  }
+
+  /* The caret is CodeMirror's one-sided border; it takes the text color. */
+  .code-editor--cm .cm-cursor {
+    border-color: var(--text);
+  }
+
+  /* Focused or not: CodeMirror's stronger focused selector stands in the lower layer. */
+  .code-editor--cm .cm-selectionBackground {
+    background-color: var(--bg-active);
+  }
+
+  /* CodeMirror places its tooltips fixed, in the viewport; the layer is Kalzit's tooltip layer
+     instead of the library's own number. */
+  .code-editor--cm .cm-tooltip {
+    z-index: var(--z-tooltip);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-raised);
+    box-shadow: var(--shadow-menu);
+    color: var(--text);
+  }
+
+  .code-editor--cm .cm-tooltip-autocomplete > ul > li[aria-selected] {
+    background-color: var(--bg-active);
+    color: var(--text);
+  }
+
+  .code-editor--cm .cm-completionDetail {
+    color: var(--text-muted);
   }
 
   /* A graph source's two forms of query (Graph083 board, decision 1): "Muster" and the text. */
