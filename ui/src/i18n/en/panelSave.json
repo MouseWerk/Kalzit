@@ -1,0 +1,13 @@
+{
+  "panelSave.leave.title": "Save the change to “{title}”?",
+  "panelSave.leave.text": "You changed this panel. Without saving, the change is lost.",
+  "panelSave.conflict.title": "{name} changed this panel in the meantime",
+  "panelSave.conflict.removed": "{name} removed this panel",
+  "panelSave.conflict.text": "Version {version} was saved at {time} while you were editing “{title}”. Decide which one stays.",
+  "panelSave.conflict.mine": "Your change",
+  "panelSave.conflict.theirs": "By {name}",
+  "panelSave.conflict.gone": "Panel removed",
+  "panelSave.conflict.discardMine": "Discard mine",
+  "panelSave.conflict.saveMine": "Save mine",
+  "panelSave.conflict.addBack": "Add back and save"
+}

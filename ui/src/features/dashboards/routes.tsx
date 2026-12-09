@@ -30,6 +30,11 @@ export interface DashboardSearch {
   viewPanel?: string | undefined;
   /** The section of the settings page (`/dashboards/{id}/settings`); General when left out. */
   section?: string | undefined;
+  /**
+   * `view`: the panel editor was opened from the normal view; Save stores the panel at once and
+   * leads back there (board ContextMenus086, D11). `from` already names the time range.
+   */
+  origin?: "view" | undefined;
 }
 
 const text = (value: unknown) => (typeof value === "string" && value !== "" ? value : undefined);
@@ -78,6 +83,7 @@ const dashboardRoute = createRoute({
     // `panel` is how alert notifications link to the panel of a rule (docs/api/alerting.md).
     viewPanel: text(search.viewPanel) ?? text(search.panel),
     section: text(search.section),
+    origin: search.origin === "view" ? "view" : undefined,
   }),
   component: lazyRouteComponent(() => import("./DashboardPage"), "DashboardPage"),
 });

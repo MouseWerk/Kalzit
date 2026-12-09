@@ -207,7 +207,7 @@ export const BUILTIN_SHORTCUTS = [
   },
 
   // Edit dashboard
-  { id: "panel.edit", area: "dashboardEdit", keys: [combo("E")], label: "shortcuts.panel.edit" },
+  { id: "panel.edit", area: "dashboard", keys: [combo("E")], label: "shortcuts.panel.edit" },
   {
     id: "panel.duplicate",
     area: "dashboardEdit",
@@ -270,6 +270,13 @@ export const BUILTIN_SHORTCUTS = [
     label: "shortcuts.panelEditor.back",
     note: "shortcuts.panelEditor.backNote",
     overrides: "layer.close",
+  },
+  {
+    id: "panelEditor.save",
+    area: "panelEditor",
+    keys: [combo("Mod", "S")],
+    label: "shortcuts.panelEditor.save",
+    note: "shortcuts.panelEditor.saveNote",
   },
 
   // Explore

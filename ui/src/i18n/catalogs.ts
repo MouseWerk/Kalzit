@@ -13,6 +13,7 @@ import deHandbook from "./de/handbook.json";
 import deInterplay from "./de/interplay.json";
 import deJira from "./de/jira.json";
 import deMap from "./de/map.json";
+import dePanelSave from "./de/panelSave.json";
 import deProvisioning from "./de/provisioning.json";
 import deReports from "./de/reports.json";
 import deServerAdmin from "./de/serverAdmin.json";
@@ -28,6 +29,7 @@ import enHandbook from "./en/handbook.json";
 import enInterplay from "./en/interplay.json";
 import enJira from "./en/jira.json";
 import enMap from "./en/map.json";
+import enPanelSave from "./en/panelSave.json";
 import enProvisioning from "./en/provisioning.json";
 import enReports from "./en/reports.json";
 import enServerAdmin from "./en/serverAdmin.json";
@@ -50,6 +52,7 @@ export const de = {
   ...deGraphPatterns,
   ...deInterplay,
   ...deJira,
+  ...dePanelSave,
 };
 export const en = {
   ...enStart,
@@ -67,4 +70,5 @@ export const en = {
   ...enGraphPatterns,
   ...enInterplay,
   ...enJira,
+  ...enPanelSave,
 };

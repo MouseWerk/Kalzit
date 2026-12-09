@@ -168,5 +168,7 @@
   "shortcuts.context.menu": "Kontextmenü öffnen",
   "shortcuts.context.browserMenu": "Umschalt + Rechtsklick: Menü des Browsers",
   "shortcuts.panel.view": "Panel ansehen oder die Ansicht verlassen",
-  "shortcuts.panel.inspect": "Panel untersuchen"
+  "shortcuts.panel.inspect": "Panel untersuchen",
+  "shortcuts.panelEditor.save": "Panel speichern",
+  "shortcuts.panelEditor.saveNote": "aus der Ansicht geöffnet"
 }

@@ -11,6 +11,7 @@ import type enHandbook from "./en/handbook.json";
 import type enInterplay from "./en/interplay.json";
 import type enJira from "./en/jira.json";
 import type enMap from "./en/map.json";
+import type enPanelSave from "./en/panelSave.json";
 import type enProvisioning from "./en/provisioning.json";
 import type enReports from "./en/reports.json";
 import type enServerAdmin from "./en/serverAdmin.json";
@@ -30,7 +31,8 @@ export type DeferredMessages = typeof enSharing &
   typeof enMap &
   typeof enGraphPatterns &
   typeof enInterplay &
-  typeof enJira;
+  typeof enJira &
+  typeof enPanelSave;
 
 export const DEFERRED_AREAS = [
   "sharing",
@@ -62,6 +64,10 @@ export const DEFERRED_AREAS = [
   // Jira (board Jira): the query and annotation forms and the contact point's form load with
   // their texts. Jira's reasons stay in the language catalogs, as shared code shows them.
   "jira",
+  // Saving a panel edited from the normal view (board ContextMenus086, D12, D13): the dialogs
+  // for leaving with a change and for someone else's newer version load with their texts, once
+  // such an editor opens.
+  "panelSave",
 ] as const;
 export type DeferredArea = (typeof DEFERRED_AREAS)[number];
 
@@ -126,5 +132,9 @@ export const AREA_LOADERS: Record<DeferredArea, Record<"de" | "en", () => Promis
   jira: {
     de: () => import("./de/jira.json").then(pick),
     en: () => import("./en/jira.json").then(pick),
+  },
+  panelSave: {
+    de: () => import("./de/panelSave.json").then(pick),
+    en: () => import("./en/panelSave.json").then(pick),
   },
 };

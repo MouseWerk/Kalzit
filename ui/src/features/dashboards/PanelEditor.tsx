@@ -12,6 +12,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import type { ResultUse } from "../../analysis/AlgoOutcome";
@@ -24,8 +25,10 @@ import { Breadcrumbs, type Crumb } from "../../components/Breadcrumbs";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { LazyPiece, type PieceSource, pieceSource } from "../../components/LazyPiece";
+import { Notice } from "../../components/Notice";
 import { Splitter } from "../../components/Splitter";
 import { Switch } from "../../components/Switch";
+import { ToolbarMenu } from "../../components/ToolbarMenu";
 import { useEllipsisTitle } from "../../components/useEllipsisTitle";
 import { ProjectionEditor } from "../../documents/ProjectionEditor";
 import {
@@ -72,7 +75,7 @@ import { useStyleVars } from "../../panels/styleVars";
 import type { PanelField, TableColumn } from "../../panels/types";
 import { useElementSize } from "../../panels/useElementSize";
 import { KEYS_SLOT, KeysInText } from "../../shortcuts/Keys";
-import { shortcutAria, shortcutText } from "../../shortcuts/registry";
+import { matchesShortcut, shortcutAria, shortcutText } from "../../shortcuts/registry";
 import { errorText } from "../admin/errors";
 import { AnalysisPicker, type ApplyMode } from "../analyses/AnalysisPicker";
 import { type Analysis, templateParameters } from "../analyses/api";
@@ -120,6 +123,25 @@ export interface EditorSnapshot {
   changed: () => boolean;
 }
 
+/**
+ * The editor opened from the dashboard's normal view (board ContextMenus086, frames 10 and 11):
+ * its bar leads back to the dashboard and Save stores the panel at once as a new version; there
+ * is no Apply and no draft. Continue in edit mode (in More) puts the change into a draft instead.
+ */
+export interface ViewEditing {
+  /** The dashboard's name, for the way back ("← Lieferkette"). */
+  dashboardTitle: string;
+  /** "Speichern", or "Bibliothekspanel speichern" for a library panel. */
+  saveLabel: string;
+  saving: boolean;
+  /** Why the last save failed, at the top of the editor; nothing typed is lost. */
+  error?: string | null | undefined;
+  onSave: (panel: PanelModel) => void;
+  onContinueInEdit: (panel: PanelModel) => void;
+  /** Copies the panel as edited (JSON), offered with a save that cannot go through. */
+  onCopy?: ((panel: PanelModel) => void) | undefined;
+}
+
 interface PanelEditorProps {
   orgId: string;
   dashboardId: string;
@@ -156,6 +178,8 @@ interface PanelEditorProps {
   onDiscard: () => void;
   /** Puts the change into the draft and asks for the save message. */
   onSave: (panel: PanelModel) => void;
+  /** Opened from the normal view: Save stores the panel at once (`ViewEditing`). */
+  fromView?: ViewEditing | undefined;
   /** The dashboard's rows and variables, for the panel's place and repeat. */
   rows?: readonly RowModel[];
   dashboardVariables?: readonly VariableModel[];
@@ -174,6 +198,20 @@ interface PanelEditorProps {
 }
 
 /** The panel without the link to a saved analysis (and a template's inputs with it). */
+const PHONE = "(max-width: 48rem)";
+
+/** True on a phone-width window: the editor from the view keeps only Save beside More there. */
+function usePhone(): boolean {
+  return useSyncExternalStore(
+    (notify) => {
+      const query = window.matchMedia?.(PHONE);
+      query?.addEventListener("change", notify);
+      return () => query?.removeEventListener("change", notify);
+    },
+    () => window.matchMedia?.(PHONE).matches ?? false,
+  );
+}
+
 function unlinked(panel: PanelModel): PanelModel {
   const {
     analysisId: _analysisId,
@@ -297,6 +335,7 @@ export function PanelEditor({
   onApply,
   onDiscard,
   onSave,
+  fromView,
   rows = [],
   dashboardVariables = [],
   libraryName,
@@ -364,21 +403,21 @@ export function PanelEditor({
     [look, targets, steps],
   );
   const latest = useRef(compose);
+  const isChanged = useCallback(
+    () =>
+      JSON.stringify(compose()) !==
+      JSON.stringify({
+        ...baseline,
+        transformations: storableTransformations(baseline.transformations),
+      }),
+    [compose, baseline],
+  );
   useEffect(() => {
     targetsRef.current = targets;
     previewRef.current = preview.targets;
     latest.current = compose;
-    onSnapshot({
-      id: opened.id,
-      panel: compose,
-      changed: () =>
-        JSON.stringify(compose()) !==
-        JSON.stringify({
-          ...baseline,
-          transformations: storableTransformations(baseline.transformations),
-        }),
-    });
-  }, [onSnapshot, opened, baseline, compose, targets, preview.targets]);
+    onSnapshot({ id: opened.id, panel: compose, changed: isChanged });
+  }, [onSnapshot, opened, isChanged, compose, targets, preview.targets]);
 
   const datasources = useQuery(datasourcesQuery(orgId));
   const kinds = useQuery(kindsQuery(orgId));
@@ -914,6 +953,27 @@ export function PanelEditor({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  // Ctrl+S saves the panel when the editor came from the view (board ContextMenus086, frame 11).
+  const saveFromView = useRef<(() => void) | null>(null);
+  const viewMode = fromView !== undefined;
+  const phone = usePhone();
+  useEffect(() => {
+    if (!viewMode) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!matchesShortcut("panelEditor.save", event)) {
+        return;
+      }
+      event.preventDefault();
+      if (!event.repeat && openLayerCount() === 0) {
+        saveFromView.current?.();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [viewMode]);
+
   const stepCount = asSteps(steps).length;
   const lower = (
     <LowerPane
@@ -1096,6 +1156,15 @@ export function PanelEditor({
 
   const editorTitle = isNew ? t("dashboards.editor.newTitle") : t("dashboards.editor.title");
   const cannotApply = blocked || panelExtrasProblem(look) !== null;
+  const untouched = !isNew && !isChanged();
+  const viewSaveDisabled = fromView === undefined || cannotApply || untouched;
+  const saveNow =
+    fromView === undefined || viewSaveDisabled || fromView.saving
+      ? null
+      : () => fromView.onSave(compose());
+  useEffect(() => {
+    saveFromView.current = saveNow;
+  });
   return (
     <section className="panel-editor" aria-label={editorTitle}>
       <Breadcrumbs crumbs={[...crumbs, { label: editorTitle }]} />
@@ -1104,10 +1173,16 @@ export function PanelEditor({
           type="button"
           className="button button--secondary panel-editor__back"
           onClick={back}
-          title={t("dashboards.editor.backHint", { keys: shortcutText("panelEditor.back") })}
+          title={
+            fromView === undefined
+              ? t("dashboards.editor.backHint", { keys: shortcutText("panelEditor.back") })
+              : t("dashboards.editor.backTo", { dashboard: fromView.dashboardTitle })
+          }
         >
           <Icon name="chevron" className="panel-editor__back-icon" />
-          <span className="panel-editor__back-label">{t("dashboards.editor.back")}</span>
+          <span className="panel-editor__back-label">
+            {fromView === undefined ? t("dashboards.editor.back") : fromView.dashboardTitle}
+          </span>
         </button>
         <h1 className="panel-editor__title" id={titleId} ref={headingRef} tabIndex={-1}>
           <span className="panel-editor__label">{editorTitle}</span>
@@ -1117,26 +1192,102 @@ export function PanelEditor({
             where the row is too narrow they move below the heading together. */}
         <div className="panel-editor__end">
           <div className="panel-editor__tools">{toolbar}</div>
-          <div className="panel-editor__actions">
-            <Button variant="ghost" onClick={onDiscard}>
-              {t("dashboards.editor.discard")}
-            </Button>
-            <Button onClick={back} disabled={cannotApply} title={t("dashboards.editor.applyHint")}>
-              {t("dashboards.editor.apply")}
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => onSave(compose())}
-              disabled={cannotApply}
-              aria-describedby={blocked ? `${titleId}-blocked` : undefined}
-            >
-              {t("dashboards.editor.saveDashboard")}
-            </Button>
-          </div>
+          {fromView === undefined ? (
+            <div className="panel-editor__actions">
+              <Button variant="ghost" onClick={onDiscard}>
+                {t("dashboards.editor.discard")}
+              </Button>
+              <Button
+                onClick={back}
+                disabled={cannotApply}
+                title={t("dashboards.editor.applyHint")}
+              >
+                {t("dashboards.editor.apply")}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => onSave(compose())}
+                disabled={cannotApply}
+                aria-describedby={blocked ? `${titleId}-blocked` : undefined}
+              >
+                {t("dashboards.editor.saveDashboard")}
+              </Button>
+            </div>
+          ) : (
+            <div className="panel-editor__actions">
+              {phone ? null : (
+                <Button variant="ghost" onClick={onDiscard}>
+                  {t("dashboards.editor.discard")}
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                onClick={() => fromView.onSave(compose())}
+                disabled={viewSaveDisabled}
+                loading={fromView.saving}
+                title={
+                  untouched
+                    ? t("dashboards.editor.nothingChanged")
+                    : t("dashboards.editor.saveFromViewHint", {
+                        keys: shortcutText("panelEditor.save"),
+                      })
+                }
+                aria-describedby={blocked ? `${titleId}-blocked` : undefined}
+              >
+                {fromView.saveLabel}
+              </Button>
+              <ToolbarMenu
+                label={t("dashboards.editor.more")}
+                icon="more"
+                entries={[
+                  // On a phone, Discard joins the menu (board ContextMenus086, frame 13).
+                  ...(phone
+                    ? [
+                        {
+                          key: "discard",
+                          label: t("dashboards.editor.discard"),
+                          onSelect: onDiscard,
+                        },
+                      ]
+                    : []),
+                  {
+                    key: "continueInEdit",
+                    label: t("dashboards.editor.continueInEdit"),
+                    description: t("dashboards.editor.continueInEditHint"),
+                    onSelect: () => fromView.onContinueInEdit(compose()),
+                    reason: cannotApply ? t("dashboards.editor.problem") : undefined,
+                  },
+                ]}
+              />
+            </div>
+          )}
         </div>
       </div>
       {variablesBar === undefined || variablesBar === null ? null : (
         <div className="panel-editor__variables">{variablesBar}</div>
+      )}
+      {fromView === undefined ? null : (
+        // Stays mounted, so a failed save is announced.
+        <div role="alert">
+          {fromView.error === undefined || fromView.error === null ? null : (
+            <Notice
+              tone="danger"
+              actions={
+                fromView.onCopy === undefined ? undefined : (
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    onClick={() => fromView.onCopy?.(compose())}
+                  >
+                    {t("dashboards.editor.copyChange")}
+                  </Button>
+                )
+              }
+            >
+              {fromView.error}
+            </Notice>
+          )}
+        </div>
       )}
       {blocked ? (
         <p className="field__error" id={`${titleId}-blocked`}>

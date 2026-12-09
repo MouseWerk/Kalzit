@@ -60,4 +60,20 @@ describe("placing a context menu at a point", () => {
       12,
     );
   });
+
+  it("takes the larger side of a finger when the menu fits on neither, never under the finger", () => {
+    const tall = { width: 240, height: 600 };
+    // 400 px above the finger, 500 below in a 900 px window: below, as high as the room there.
+    expect(placeAtPoint({ x: 100, y: 400 }, tall, view, "touch")).toEqual({
+      left: 100,
+      top: 412,
+      maxHeight: 476,
+    });
+    // Lower in the window: above it, from the top edge to 12 px over the finger.
+    expect(placeAtPoint({ x: 100, y: 550 }, tall, view, "touch")).toEqual({
+      left: 100,
+      top: 12,
+      maxHeight: 526,
+    });
+  });
 });

@@ -904,7 +904,8 @@ permission); data source check (see above).
 
 Any member; needs `dashboards:read` on the dashboard. Answers the `Dashboard`, also while it is in
 the trash (`deletedAt` set). `404 not_found` for ids of other organizations and dashboards the
-caller cannot see.
+caller cannot see. `publicLinksBlockSave: true` tells someone who may edit it that a save is
+refused for now: it has live public links and they lack `dashboards:public`.
 
 ### `PUT /orgs/{orgId}/dashboards/{dashboardId}`
 
@@ -918,6 +919,30 @@ Versions beyond `dashboards.version_retention` are deleted, oldest first.
 
 Errors: `404 not_found`; `409 conflict` (in the trash); invalid model or message; folder errors as
 on create; `409 version_conflict` with `current: Dashboard`; data source check.
+
+### `PUT /orgs/{orgId}/dashboards/{dashboardId}/panels/{panelId}`
+
+Saves one panel as a new version, from the panel editor opened in the dashboard's normal view
+(board ContextMenus086, D11 and D12). Any member; needs `dashboards:write` on the dashboard, and
+`dashboards:public` while it has live public links (owner decision D1, field `panel`). Body
+`{"panel": Panel, "version": number, "message"?: string, "onTop"?: boolean, "exact"?: boolean}`.
+`panel.id` is the panel in the path; its place (`grid`, `rowId`) is not taken, the stored
+panel keeps its own. `version` is the version the editor opened on.
+
+- On the current version: the panel replaces the stored one.
+- On an older version whose panel is the same as in the current version: the panel goes onto the
+  current version; everything else saved since stays. The answer names that version.
+- On an older version whose panel was changed or removed since: `409 version_conflict` with
+  `current: Dashboard`, unless `onTop` is set: then the panel replaces the current one, and a
+  removed panel comes back below the panels outside every row.
+- `exact` never goes onto a newer version (`409 version_conflict`), for Undo.
+
+Answers `{"dashboard": Dashboard, "rebasedOn": {"version": number, "byName": string | null} | null}`.
+The audit event is `dashboard.saved` with `panelId`.
+
+Errors: `404 not_found` (also for a panel the current version does not have, without `onTop`);
+`409 conflict` (in the trash); `422 validation` on `panel` (invalid panel, id not the one in the
+path) or `message`; `409 version_conflict`; data source check.
 
 ### `DELETE /orgs/{orgId}/dashboards/{dashboardId}`
 

@@ -208,7 +208,7 @@ export function SaveDialog({
   );
 }
 
-const PART_KEYS: Record<PanelPart, MessageKey> = {
+export const PART_KEYS: Record<PanelPart, MessageKey> = {
   title: "dashboards.diff.part.title",
   type: "dashboards.diff.part.type",
   queries: "dashboards.diff.part.queries",
