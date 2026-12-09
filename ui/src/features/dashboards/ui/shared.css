@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * Pieces the data areas share (dialogs, tables, check boxes). Every module that
    * renders them imports this sheet, so they are styled on any page that loads first; they move

@@ -9,11 +9,26 @@ import { StyleModule } from "style-mod";
  * adopts into the document, which the policy allows, and never writes a `<style>` element. The
  * policy stays as strict as it is. Where a browser has no constructed sheets (and in jsdom), the
  * document goes through unchanged.
+ *
+ * Every rule of that sheet goes into the cascade layer `vendor` (public/layers.css): third-party
+ * CSS stands under everything of Kalzit's own, and the editor's look comes from an ordinary sheet
+ * (editors.css) instead of a CodeMirror theme (board KitCss087, D3).
  */
 
-/** A document as `style-mod` sees it: no `head`, its adopted sheets passed through. */
+/** The cascade layer CodeMirror's rules go into. */
+export const EDITOR_LAYER = "vendor";
+
+/** A window as `style-mod` sees it: only its constructed style sheets. */
+interface SheetWindow {
+  readonly CSSStyleSheet: typeof CSSStyleSheet;
+}
+
+/**
+ * A document as `style-mod` sees it: no `head`, its adopted sheets passed through, and a window
+ * whose constructed sheets put each rule into the layer.
+ */
 interface AdoptingRoot {
-  readonly ownerDocument: Document;
+  readonly ownerDocument: { readonly defaultView: SheetWindow };
   adoptedStyleSheets: CSSStyleSheet[];
 }
 
@@ -25,12 +40,22 @@ function canAdopt(doc: Document): boolean {
   );
 }
 
+/** Constructed sheets of `win` whose rules each land in the layer, one top-level rule each. */
+function layeredSheets(win: Window & typeof globalThis): typeof CSSStyleSheet {
+  return class LayeredSheet extends win.CSSStyleSheet {
+    override insertRule(rule: string, index?: number): number {
+      return super.insertRule(`@layer ${EDITOR_LAYER} { ${rule} }`, index);
+    }
+  };
+}
+
 /** One root per document: `style-mod` keeps its sheet on it and adds rules to that sheet. */
 function adoptingRoot(doc: Document): AdoptingRoot {
   let root = roots.get(doc);
   if (root === undefined) {
+    const win = doc.defaultView as Window & typeof globalThis;
     root = {
-      ownerDocument: doc,
+      ownerDocument: { defaultView: { CSSStyleSheet: layeredSheets(win) } },
       get adoptedStyleSheets() {
         return doc.adoptedStyleSheets;
       },
@@ -65,7 +90,7 @@ function routeToConstructedSheets(): void {
 
 /**
  * Runs `mount`, which creates a CodeMirror editor, with CodeMirror's styles going into a
- * constructed style sheet of the document instead of a `<style>` element.
+ * constructed style sheet of the document, in the layer `vendor`, instead of a `<style>` element.
  */
 export function withEditorStyles<T>(mount: () => T): T {
   routeToConstructedSheets();

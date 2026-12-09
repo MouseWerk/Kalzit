@@ -1,0 +1,48 @@
+/* The separator between two panes (Splitter.tsx). */
+@layer kit.parts {
+  /*
+   * A separator between two panes that can be dragged or moved with the arrow keys. The grab
+   * area is wider than the hairline it shows; hover and keyboard focus show the line stronger,
+   * in the neutral border color.
+   */
+  .splitter {
+    position: relative;
+    flex: none;
+    touch-action: none;
+  }
+
+  .splitter--vertical {
+    width: var(--size-splitter);
+    cursor: col-resize;
+  }
+
+  .splitter--horizontal {
+    height: var(--size-splitter);
+    cursor: row-resize;
+  }
+
+  .splitter::after {
+    position: absolute;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    content: "";
+    transition: background-color var(--duration-fast) var(--easing);
+  }
+
+  .splitter--vertical::after {
+    inset: 30% calc(50% - var(--border-width));
+  }
+
+  .splitter--horizontal::after {
+    inset: calc(50% - var(--border-width)) 30%;
+  }
+
+  .splitter:hover::after,
+  .splitter:focus-visible::after {
+    background: var(--border-strong);
+  }
+
+  .splitter:focus-visible {
+    outline-offset: calc(var(--focus-ring-width) * -1);
+  }
+}

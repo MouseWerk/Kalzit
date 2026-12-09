@@ -1363,6 +1363,10 @@
     --tone-warn-on: light-dark(oklch(0% 0 0), oklch(0% 0 0));
     --tone-critical-on: light-dark(oklch(100% 0 0), oklch(0% 0 0));
     --tone-neutral-on: light-dark(oklch(0% 0 0), oklch(0% 0 0));
+    /* On a free colour the user picked, which is the same in every theme: white on a dark one,
+       black on a light one (chosen per colour in `fieldConfig/seriesColor.ts`). */
+    --free-on-dark: oklch(100% 0 0);
+    --free-on-light: oklch(0% 0 0);
 
     --chart-1-text: light-dark(oklch(46% 0.1 241), var(--chart-1));
     --chart-2-text: var(--chart-2);

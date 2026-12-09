@@ -11,6 +11,7 @@ import { GRAPH_GROUPS, type GraphGroup } from "./algoSteps";
 import type { StepType } from "./steps";
 import "../features/dashboards/ui/shared.css";
 import "../components/iconButton.css";
+import "../components/kbd.css";
 import "../shell/shellUx.css";
 import "./analysis.css";
 

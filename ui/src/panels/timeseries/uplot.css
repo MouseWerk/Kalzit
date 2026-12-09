@@ -1,0 +1,5 @@
+/*
+ * uPlot's own styles, in the layer for third-party CSS: under everything of Kalzit's own, so the
+ * panels' sheets win without a higher specificity (board KitCss087, D3).
+ */
+@import "uplot/dist/uPlot.min.css" layer(vendor);

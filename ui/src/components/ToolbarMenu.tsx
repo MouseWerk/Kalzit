@@ -6,7 +6,6 @@ import { buttonClass } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { type ShortcutKeys, WithTooltip } from "./IconButton";
 import { Menu, MenuEntries, type MenuEntry } from "./Menu";
-import "../shell/shellUx.css";
 import "./iconButton.css";
 
 /** One entry of a toolbar menu: the kit's menu entry, shared with the context menu. */

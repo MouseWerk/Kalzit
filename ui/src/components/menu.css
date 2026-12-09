@@ -4,7 +4,7 @@
  * next to a toolbar button, the sidebar's width) comes from the selector of the place it opens
  * in (kit.test.ts, "keeps the kit in its own files").
  */
-@layer components {
+@layer kit.parts {
   .menu-anchor {
     position: relative;
   }

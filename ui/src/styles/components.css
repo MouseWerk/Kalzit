@@ -1,4 +1,5 @@
-@layer components {
+/* The icons are the kit's (Icon.tsx); the rest of this sheet is the app's shell. */
+@layer kit.parts {
   /* Icons */
 
   /* The stroke comes from the token, over the SVG's own attribute, so every icon shares it. */
@@ -336,7 +337,9 @@
       scale: none;
     }
   }
+}
 
+@layer shell {
   /* Skip link: hidden until it receives keyboard focus. */
 
   .skip-link {
@@ -377,25 +380,6 @@
 
   .value-pick:hover {
     background: var(--bg-hover);
-  }
-
-  /* A query a dialog is about to save, shown in full and read-only (QueryPreview). */
-  .query-preview__frame {
-    margin: 0;
-  }
-
-  .query-preview {
-    margin: 0;
-    max-block-size: var(--size-preview);
-    overflow: auto;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-md);
-    background: var(--bg-surface);
-    font-family: var(--font-mono);
-    font-size: var(--font-size-sm);
-    font-variant-ligatures: none;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
   }
 
   /* The sign-in and setup pages live in auth/auth.css. */
@@ -799,11 +783,6 @@
       translate: -100% 0;
     }
 
-    .shell[data-drawer="open"] > .shell__sidebar {
-      visibility: visible;
-      translate: 0 0;
-    }
-
     /* The device's safe area on the left (a phone held sideways) stays clear of the rows. */
     .shell__top {
       padding: var(--space-2) var(--space-2) 0 calc(var(--space-2) + env(safe-area-inset-left, 0px));
@@ -927,50 +906,6 @@
     color: var(--text-muted);
   }
 
-  /* Empty states */
-
-  /* A quiet sunken field, as the website's panels: no dashed frame. */
-  /* Extra height (a tall dashboard canvas) centers the content instead of stretching the rows,
-     which would spread the gaps and stretch the action buttons. */
-  .empty-state {
-    display: grid;
-    justify-items: center;
-    align-content: center;
-    gap: var(--space-3);
-    padding: var(--space-10) var(--space-6);
-    border-radius: var(--radius-lg);
-    background: var(--bg-surface);
-    text-align: center;
-  }
-
-  .empty-state__icon {
-    display: grid;
-    width: var(--space-10);
-    height: var(--space-10);
-    place-items: center;
-    border: var(--border-width) solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--bg-raised);
-    color: var(--text-muted);
-  }
-
-  .empty-state__title {
-    font-size: var(--font-size-md);
-  }
-
-  .empty-state__text {
-    max-width: 34rem;
-    color: var(--text-muted);
-  }
-
-  .empty-state__actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: var(--space-3);
-    padding-block-start: var(--space-2);
-  }
-
   /* User menu */
 
   .user-button {
@@ -1046,10 +981,36 @@
     }
   }
 
-  /* In the narrow top bar the account button is the avatar alone (board MobileNav). */
+  /*
+   * In the narrow top bar the account button is the avatar alone, a tap target like the menu
+   * button beside it (board MobileNav; shellUx.css).
+   */
   @media (max-width: 48rem) {
     .user-button__text {
       display: none;
+    }
+
+    .top-bar .user-button {
+      display: grid;
+      flex: none;
+      width: var(--size-touch-target);
+      height: var(--size-touch-target);
+      place-items: center;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-lg);
+      background: transparent;
+      color: var(--text-muted);
+    }
+
+    .top-bar .user-button:hover,
+    .top-bar .user-button[aria-expanded="true"] {
+      background: var(--bg-hover);
+      color: var(--text);
+    }
+
+    .top-bar .user-button:focus-visible {
+      outline-offset: calc(var(--focus-ring-width) * -1);
     }
   }
 
@@ -1107,188 +1068,6 @@
   .loading {
     color: var(--text-muted);
     font-size: var(--font-size-sm);
-  }
-
-  /*
-   * Skeleton loaders (components/Skeleton.tsx): neutral blocks in the shape of the content to
-   * come, with a quiet shimmer of a lighter surface tint passing over them. Only the background
-   * moves, never the size; reduced motion keeps them still in the base tint.
-   */
-  .skeleton {
-    display: block;
-    min-height: var(--font-size-md);
-    border-radius: var(--radius-sm);
-    background-color: var(--bg-hover);
-    background-image: linear-gradient(
-      90deg,
-      transparent 0%,
-      var(--bg-active) 50%,
-      transparent 100%
-    );
-    background-repeat: no-repeat;
-    background-size: 50% 100%;
-    background-position: -100% 0;
-    animation: skeleton-shimmer var(--duration-pulse) var(--easing) infinite;
-  }
-
-  .skeleton--block {
-    min-height: var(--control-height);
-    border-radius: var(--radius-md);
-  }
-
-  @keyframes skeleton-shimmer {
-    to {
-      background-position: 200% 0;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .skeleton {
-      background-image: none;
-      animation: none;
-    }
-  }
-
-  /* A loading region of skeleton bars: text lines of varying length, or a panel's chart area. */
-  .skeleton-group {
-    display: grid;
-    align-content: start;
-    gap: var(--space-2);
-    min-width: 0;
-  }
-
-  .skeleton-group__line:nth-child(3n + 2) {
-    width: 85%;
-  }
-
-  .skeleton-group__line:nth-child(3n + 3) {
-    width: 60%;
-  }
-
-  .skeleton-group--panel {
-    grid-template-rows: auto minmax(0, 1fr);
-    height: 100%;
-    min-height: var(--size-card-min);
-  }
-
-  .skeleton-group__bar {
-    width: 40%;
-  }
-
-  .skeleton-group__area {
-    min-height: 0;
-    border-radius: var(--radius-md);
-  }
-
-  /* Tabs (Explore's result, the panel editor's queries and steps) */
-
-  .tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-  }
-
-  .tabs__tab {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-1) var(--space-3);
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .tabs__tab:hover {
-    background: var(--bg-hover);
-  }
-
-  /* Selected tab: neutral tint and weight, no underline in the accent color. */
-  .tabs__tab[aria-selected="true"] {
-    background: var(--bg-active);
-    font-weight: var(--font-weight-semibold);
-  }
-
-  /*
-   * Phones: one row that scrolls sideways instead of wrapping onto a second line. The tabs stay
-   * reachable with the keyboard (the arrow keys move, and the focused tab scrolls into view);
-   * the ring is drawn inside the tab, since the row clips what stands out of it. A scrolling row
-   * loses its automatic least height as a flex item, so a column with little height (the span
-   * detail, a dialog's body) would squeeze it below its tabs and clip them: it keeps the height
-   * of its content (min-height) without giving up shrinking sideways.
-   */
-  @media (max-width: 48rem) {
-    .tabs {
-      flex-wrap: nowrap;
-      min-height: fit-content;
-      overflow-x: auto;
-      overscroll-behavior-x: contain;
-    }
-
-    .tabs__tab {
-      flex: none;
-      white-space: nowrap;
-    }
-
-    .tabs__tab:focus-visible {
-      outline-offset: calc(var(--focus-ring-width) * -1);
-    }
-  }
-
-  /* A count in a tab: muted digits, no colored badge. */
-  .tabs__count {
-    color: var(--text-muted);
-    font-size: var(--font-size-xs);
-    font-variant-numeric: tabular-nums;
-    font-weight: var(--font-weight-regular);
-  }
-
-  /*
-   * A separator between two panes that can be dragged or moved with the arrow keys. The grab
-   * area is wider than the hairline it shows; hover and keyboard focus show the line stronger,
-   * in the neutral border color.
-   */
-  .splitter {
-    position: relative;
-    flex: none;
-    touch-action: none;
-  }
-
-  .splitter--vertical {
-    width: var(--size-splitter);
-    cursor: col-resize;
-  }
-
-  .splitter--horizontal {
-    height: var(--size-splitter);
-    cursor: row-resize;
-  }
-
-  .splitter::after {
-    position: absolute;
-    border-radius: var(--radius-pill);
-    background: transparent;
-    content: "";
-    transition: background-color var(--duration-fast) var(--easing);
-  }
-
-  .splitter--vertical::after {
-    inset: 30% calc(50% - var(--border-width));
-  }
-
-  .splitter--horizontal::after {
-    inset: calc(50% - var(--border-width)) 30%;
-  }
-
-  .splitter:hover::after,
-  .splitter:focus-visible::after {
-    background: var(--border-strong);
-  }
-
-  .splitter:focus-visible {
-    outline-offset: calc(var(--focus-ring-width) * -1);
   }
 
   /*

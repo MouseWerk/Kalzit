@@ -73,6 +73,16 @@ where it is more specific.
   Algorithms run in the database's library where there is one (read-only, on the result's
   subgraph), otherwise in Kalzit, with equivalent results; large graphs stay on Sigma with server
   aggregation, streaming and level of detail; no write-back.
+- 0.8.7 graph scale (board `Graph087.dc.html`, approved 2026-12-09, D1-D22): large graph results
+  are held in the memory of the server that read them (per person, 15 min after last access, never
+  on disk), stream as NDJSON with cancel, are grouped ("Gruppieren") by label when too large to
+  draw; drawing limit 20k nodes / 100k edges (5k / 25k on phones), graph sources read up to 100k
+  nodes / 500k edges; CI benchmarks with fixed budgets.
+- 0.8.7 CSS and kit (board `KitCss087.dc.html`, approved 2026-12-09, D1-D21): all UI CSS lives in
+  cascade layers (reset, tokens, base, vendor, kit.parts, kit.composed, shell, features,
+  utilities, overrides), so load order never decides a style; the whole UI moves to the kit
+  components, the look only through props and variants; the icon set grows by 84 icons with
+  guards; the 0.8.7 release does not wait for every area.
 - Built-in AI comes in M4: providers behind one interface (OpenAI and OpenAI-compatible APIs,
   LiteLLM, local models such as Ollama), plain calls and agent-based flows with tools. AI is off
   by default; one server setting turns all AI on or off, and without a connected provider the UI

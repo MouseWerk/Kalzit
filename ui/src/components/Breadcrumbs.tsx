@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "../i18n/i18n";
 import { useCrumbSlot } from "../shell/shellContext";
-import "../shell/shellUx.css";
+import "./breadcrumbs.css";
 
 export interface Crumb {
   label: string;
