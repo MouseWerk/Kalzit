@@ -3,7 +3,7 @@
 // baseline (tools/bench/baseline.json) and fails when one got slower. See tools/bench/README.md.
 //
 //   node tools/bench/compare.mjs [--criterion DIR] [--ui FILE]... [--platform windows|linux]
-//                                [--baseline FILE] [--report FILE] [--partial] [--update]
+//                                [--baseline FILE] [--report FILE] [--partial] [--update [--drop]]
 //
 //   --criterion DIR  criterion's results (<CARGO_TARGET_DIR>/criterion): the median of each
 //                    benchmark's samples, as `server/<group>/<name>`
@@ -12,8 +12,10 @@
 //                    numbers per platform, measured on the machine the local CI runs on
 //   --report FILE    writes the comparison as JSON
 //   --partial        a run of some benchmarks only: the missing ones do not fail
-//   --update         writes the measured medians into the baseline for this platform instead of
-//                    comparing (after a deliberate change of speed, in the same pull request)
+//   --update         writes the measured medians into the baseline of --platform (which it
+//                    needs) instead of comparing (after a deliberate change of speed, in the same
+//                    pull request). A benchmark of that baseline the results lack stops it, unless
+//                    --partial (it keeps its old value) or --drop (it is removed) says so
 //
 // A benchmark fails when its median is more than `threshold` (a share) above its baseline and
 // more than its noise floor (`floorMs`, by id prefix) in milliseconds: a few slow samples do not
@@ -26,7 +28,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join } from "node:path";
 
 const args = process.argv.slice(2);
-const options = { ui: [], partial: false, update: false };
+const options = { ui: [], partial: false, update: false, drop: false };
 for (let i = 0; i < args.length; i++) {
   const arg = args[i];
   const value = () => {
@@ -55,6 +57,9 @@ for (let i = 0; i < args.length; i++) {
       break;
     case "--update":
       options.update = true;
+      break;
+    case "--drop":
+      options.drop = true;
       break;
     default:
       console.error(`unknown argument: ${arg}`);
@@ -105,7 +110,19 @@ const baseline = JSON.parse(readFileSync(baselineFile, "utf8"));
 baseline.platforms ??= {};
 
 if (options.update) {
-  const own = { ...(options.partial ? baseline.platforms[platform] : {}) };
+  if (options.platform === undefined) {
+    console.error("--update needs --platform: the baseline of the machine the results come from");
+    process.exit(2);
+  }
+  const before = baseline.platforms[platform] ?? {};
+  const lacking = Object.keys(before).filter((id) => measured[id] === undefined);
+  if (lacking.length > 0 && !options.partial && !options.drop) {
+    console.error(
+      `the results lack ${lacking.join(", ")}; --partial keeps their baseline, --drop removes them`,
+    );
+    process.exit(2);
+  }
+  const own = { ...(options.partial ? before : {}) };
   for (const [id, m] of Object.entries(measured)) own[id] = { median: m.median };
   baseline.platforms[platform] = Object.fromEntries(Object.entries(own).sort(([a], [b]) => a.localeCompare(b)));
   writeFileSync(baselineFile, `${JSON.stringify(baseline, null, 2)}\n`);
