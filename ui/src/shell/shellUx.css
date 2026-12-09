@@ -940,8 +940,8 @@
   }
 
   .setup__mark .icon {
-    width: var(--space-3);
-    height: var(--space-3);
+    width: var(--icon-size);
+    height: var(--icon-size);
   }
 
   .setup__action {

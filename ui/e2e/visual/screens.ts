@@ -96,6 +96,24 @@ async function graphAnswers(page: Page): Promise<void> {
 
 const SHOP = "MATCH (c:Customer)-[b:BOUGHT]->(p:Product) RETURN c, b, p";
 
+/** Every panel's query fails at the data source, as when its server cannot be reached. */
+async function failingPanels(page: Page): Promise<void> {
+  await page.route(/\/panels\/[^/]+\/query(\?|$)/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { results?: Record<string, unknown> };
+    const error = {
+      code: "datasource_error",
+      reason: "source.connect_refused",
+      message: "connection refused",
+      params: { address: "127.0.0.1:5432" },
+    };
+    const results = Object.fromEntries(
+      Object.keys(body.results ?? {}).map((refId) => [refId, { error }]),
+    );
+    await route.fulfill({ response, json: { ...body, results } });
+  });
+}
+
 const EXTRA: Screen[] = [
   {
     name: "explore documents",
@@ -121,6 +139,46 @@ const EXTRA: Screen[] = [
       await expect(
         page.getByRole("region", { name: t("explore.result", {}, language) }).locator("canvas"),
       ).not.toHaveCount(0);
+    },
+  },
+  // The warning notices (board KitCss087.dc.html, D15): plain http and the certificate check off.
+  {
+    name: "data source warnings",
+    path: () => "/data-sources/new?kind=prometheus",
+    signedOut: false,
+    ready: async (page, _seed, language) => {
+      const url = page.getByRole("textbox", {
+        name: t("datasources.settings.url", {}, language),
+        exact: true,
+      });
+      await expect(url).toBeVisible();
+      await url.fill("http://prometheus.lager:9090");
+      await page
+        .getByRole("button", { name: new RegExp(`^${t("datasources.section.tls", {}, language)}`) })
+        .click();
+      await page
+        .getByRole("checkbox", { name: t("datasources.settings.tlsSkipVerify", {}, language) })
+        .check();
+      for (const key of ["datasources.tlsTrust.plainWarning", "datasources.tlsTrust.skipWarning"]) {
+        await expect(page.getByText(t(key, {}, language))).toBeVisible();
+      }
+    },
+  },
+  // A panel that failed: the marker in its header and its details, the icons at 16 px (D20).
+  {
+    name: "dashboard failed panels",
+    path: (seed) => `/dashboards/${seed.world.dashboardId}`,
+    signedOut: false,
+    prepare: failingPanels,
+    ready: async (page, _seed, language) => {
+      const marker = page.locator(".panel-problem__marker").first();
+      await expect(marker).toBeVisible();
+      await marker.click();
+      await expect(
+        page.getByRole("dialog").getByRole("button", {
+          name: t("dashboards.panelError.copy", {}, language),
+        }),
+      ).toBeVisible();
     },
   },
 ];

@@ -425,8 +425,8 @@
 
   .graph-style-palette__check {
     position: absolute;
-    width: var(--icon-size-inline);
-    height: var(--icon-size-inline);
+    width: var(--icon-size);
+    height: var(--icon-size);
     color: var(--bg-raised);
   }
 

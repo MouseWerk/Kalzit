@@ -256,7 +256,7 @@ export function PanelProblemMarker({
           }
         }}
       >
-        <Icon name="alert" size="small" />
+        <Icon name="alert" />
         {label === null ? null : (
           <span className="panel-problem__label truncate" title={label}>
             {label}
@@ -348,7 +348,7 @@ export function PanelProblemMarker({
                     className="button button--ghost button--small"
                     onClick={() => void copy()}
                   >
-                    <Icon name="copy" size="small" />
+                    <Icon name="copy" />
                     {t("dashboards.panelError.copy")}
                   </button>
                 ) : null}

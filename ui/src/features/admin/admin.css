@@ -361,8 +361,8 @@
   }
 
   .admin-row__lock .icon {
-    width: var(--font-size-md);
-    height: var(--font-size-md);
+    width: var(--icon-size);
+    height: var(--icon-size);
   }
 
   .admin-checks {

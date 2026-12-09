@@ -27,7 +27,7 @@ const ICONS: Readonly<Record<string, IconName>> = {
 };
 
 export function panelIcon(type: string): IconName {
-  return Object.hasOwn(ICONS, type) ? (ICONS[type] as IconName) : "stat";
+  return (Object.hasOwn(ICONS, type) ? ICONS[type] : undefined) ?? "stat";
 }
 
 /** The visualizations the inspector offers to switch between, as on the blueprint. */
