@@ -1,4 +1,4 @@
-@layer components {
+@layer overrides {
   /*
    * The tile a logo stands on (sidebar card, sign-in page, shared pages, the settings row). Its
    * one cell is exactly the tile's inside, so a logo's own size never sizes the tile: without

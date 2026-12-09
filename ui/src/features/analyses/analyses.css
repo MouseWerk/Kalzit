@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* Saved analyses (docs/design/blueprint/SavedAnalyses.dc.html). */
 
   /* Save dialog */
@@ -131,6 +131,11 @@
     border-start-start-radius: 0;
     border-end-start-radius: 0;
     background: var(--bg-active);
+  }
+
+  /* Hovered, it shows the button's own hover (button.css). */
+  .explore-save .explore-save__more:hover:not(:disabled, [aria-disabled="true"]) {
+    background: revert-layer;
   }
 
   .analysis-conflict-notice {

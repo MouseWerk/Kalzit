@@ -7,7 +7,7 @@
  * any row. A tint runs from edge to edge and rounds with the list's inner corners, so no sliver
  * of the list shows between the tint and the border.
  */
-@layer components {
+@layer kit.parts {
   .list {
     display: grid;
     padding: 0;

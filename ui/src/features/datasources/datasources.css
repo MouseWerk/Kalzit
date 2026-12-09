@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* The list uses the whole width; the form keeps the reading width. */
   .ds-list,
   .ds-edit {

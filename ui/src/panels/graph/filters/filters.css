@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* The filter bar of a graph panel (board Graph084, frames 8 to 10, 25 to 27). */
 
   .graph-filterbar {

@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { isRecord } from "../../api/client";
 import { useI18n } from "../../i18n/i18n";
 import { zoneOption } from "../../lib/timeSettings";
+import { FreeColorGroup } from "../fieldConfig/FreeColor";
 import { EMPTY_FIELD_CONFIG } from "../fieldConfig/fieldConfig";
 import { Legend, WithLegend } from "../fieldConfig/Legend";
 import { LegendTooltipEditor } from "../fieldConfig/LegendTooltipEditor";
@@ -77,7 +78,11 @@ function StateLegend({ data, options }: { data: StateData; options: LegendOption
     <Legend
       options={options}
       columns={[]}
-      items={data.legend.map((value) => ({ name: value.text, colorClass: value.colorClass }))}
+      items={data.legend.map((value) => ({
+        name: value.text,
+        colorClass: value.colorClass,
+        freeColor: value.freeColor,
+      }))}
     />
   );
 }
@@ -116,7 +121,14 @@ function StateTimelinePanel({
     for (const run of runs) {
       items.push({
         label: `${dateTime.format(run.from)} – ${dateTime.format(run.to)}`,
-        rows: [{ name: row.name, value: run.value.text, colorClass: run.value.colorClass }],
+        rows: [
+          {
+            name: row.name,
+            value: run.value.text,
+            colorClass: run.value.colorClass,
+            freeColor: run.value.freeColor ?? null,
+          },
+        ],
       });
     }
   }
@@ -138,15 +150,16 @@ function StateTimelinePanel({
                   {runs.map((run, i) => {
                     const index = (offsets[r] ?? 0) + i;
                     return (
-                      <rect
-                        key={run.from}
-                        className={`state__cell ${run.value.colorClass}${active === index ? " state__cell--active" : ""}`}
-                        x={percent((run.from - from) / span)}
-                        y="0"
-                        width={percent((run.to - run.from) / span)}
-                        height="100%"
-                        onPointerEnter={() => hover(index)}
-                      />
+                      <FreeColorGroup key={run.from} freeColor={run.value.freeColor}>
+                        <rect
+                          className={`state__cell ${run.value.colorClass}${active === index ? " state__cell--active" : ""}`}
+                          x={percent((run.from - from) / span)}
+                          y="0"
+                          width={percent((run.to - run.from) / span)}
+                          height="100%"
+                          onPointerEnter={() => hover(index)}
+                        />
+                      </FreeColorGroup>
                     );
                   })}
                 </svg>
@@ -189,7 +202,9 @@ function StatusHistoryPanel({
           {
             name: row.name,
             value: value?.text ?? "–",
-            ...(value === null || value === undefined ? {} : { colorClass: value.colorClass }),
+            ...(value === null || value === undefined
+              ? {}
+              : { colorClass: value.colorClass, freeColor: value.freeColor ?? null }),
           },
         ],
       });
@@ -217,15 +232,16 @@ function StatusHistoryPanel({
                     if (value === null || value === undefined) return null;
                     const index = r * picked.length + c;
                     return (
-                      <rect
-                        key={column}
-                        className={`state__cell state__cell--status ${value.colorClass}${active === index ? " state__cell--active" : ""}`}
-                        x={percent(c * width)}
-                        y="4%"
-                        width={percent(width * 0.88)}
-                        height="92%"
-                        onPointerEnter={() => hover(index)}
-                      />
+                      <FreeColorGroup key={column} freeColor={value.freeColor}>
+                        <rect
+                          className={`state__cell state__cell--status ${value.colorClass}${active === index ? " state__cell--active" : ""}`}
+                          x={percent(c * width)}
+                          y="4%"
+                          width={percent(width * 0.88)}
+                          height="92%"
+                          onPointerEnter={() => hover(index)}
+                        />
+                      </FreeColorGroup>
                     );
                   })}
                 </svg>

@@ -7,8 +7,9 @@ import {
   type Thresholds,
   thresholdStep,
 } from "../fieldConfig/fieldConfig";
+import { FREE_CLASS, rampClass, seriesColor } from "../fieldConfig/seriesColor";
 import type { Series } from "./series";
-import { FREE_CLASS, isMonochrome, rampClass, resolveStyles, seriesColor } from "./styles";
+import { isMonochrome, resolveStyles } from "./styles";
 import { shownThresholds, thresholdBands, thresholdLines } from "./thresholdBands";
 
 const series = (options: FieldOptions = {}): Series => ({

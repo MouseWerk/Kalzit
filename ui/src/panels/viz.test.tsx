@@ -537,7 +537,11 @@ describe("pie chart", () => {
     };
     const slices = pieSlices([frame], NONE, "last", "en");
     expect(slices).toHaveLength(20);
-    expect(slices.at(-1)).toMatchObject({ value: 66, tone: "neutral", other: true });
+    expect(slices.at(-1)).toMatchObject({
+      value: 66,
+      look: { colorClass: "tone--neutral", freeColor: null },
+      other: true,
+    });
     // A real category may be named "" without becoming "Other".
     expect(slices.filter((s) => s.other === true)).toHaveLength(1);
     renderPanel("piechart", [frame], { legend: { mode: "table", placement: "right" } });

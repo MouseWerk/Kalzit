@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * The exploration's parts (board Graph084, frames 11 to 17): notices over the canvas, the notes
    * in the node sheet, the key table of the save dialog and the difference to a snapshot. Quiet

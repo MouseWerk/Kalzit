@@ -3,7 +3,7 @@
  * server cell with its badges. Tokens only; the leader and this server are neutral badges, a gone
  * server is muted text, never a colored bar.
  */
-@layer components {
+@layer features {
   .instances__head {
     display: flex;
     flex-wrap: wrap;

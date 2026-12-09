@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* The outbound proxy's password: the field and its buttons in one line that wraps. */
   .settings-proxy-password {
     display: flex;
@@ -553,6 +553,11 @@
   .settings-custom-color[aria-checked="true"] {
     background: var(--bg-active);
     font-weight: var(--font-weight-medium);
+  }
+
+  /* Hovered, it shows the button's own hover (button.css). */
+  .settings-custom-color[aria-checked="true"]:hover:not(:disabled, [aria-disabled="true"]) {
+    background: revert-layer;
   }
 
   .settings-custom-color__chip {

@@ -3,18 +3,17 @@ import { isRecord } from "../../api/client";
 import type { Frame } from "../../api/generated/shapes";
 import { useI18n } from "../../i18n/i18n";
 import type { DateLocale } from "../../lib/regionalFormat";
+import { FreeColorGroup, FreeColorItem } from "../fieldConfig/FreeColor";
 import {
   displayValue,
   EMPTY_FIELD_CONFIG,
   type FieldConfig,
   fieldOptionsFor,
-  type Tone,
-  thresholdTone,
-  toneClass,
-  toneOf,
+  thresholdStep,
 } from "../fieldConfig/fieldConfig";
+import { type ColorLook, colorLook, stepColor } from "../fieldConfig/seriesColor";
 import { formatValue, rowCount, valueFields } from "../frame";
-import { readoutItems } from "../gauge";
+import { itemColor, readoutItems } from "../gauge";
 import { labelWidth } from "../measure";
 import { BarGaugePreview } from "../picker/previews";
 import { Readout } from "../readout";
@@ -175,7 +174,7 @@ function onOneScale(
  * The cells of an LCD bar: lit up to the value, each lit cell in the tone the thresholds give
  * the value at the cell's middle, so the bar shows where the thresholds lie.
  */
-export function lcdCells(item: ReducedItem): { lit: boolean; tone: Tone | undefined }[] {
+export function lcdCells(item: ReducedItem): { lit: boolean; look: ColorLook }[] {
   const share = item.display.numeric === null ? 0 : fraction(item.display.numeric, item.range);
   const { thresholds, color } = item.options;
   return Array.from({ length: LCD_CELLS }, (_, i) => {
@@ -183,7 +182,10 @@ export function lcdCells(item: ReducedItem): { lit: boolean; tone: Tone | undefi
     const value = item.range.min + middle * (item.range.max - item.range.min);
     return {
       lit: middle <= share || (i === 0 && share > 0),
-      tone: thresholds === undefined ? toneOf(color) : thresholdTone(value, thresholds, item.range),
+      look:
+        thresholds === undefined
+          ? colorLook(color, item.index)
+          : stepColor(thresholdStep(value, thresholds, item.range)),
     };
   });
 }
@@ -316,31 +318,33 @@ function Bar({ item, options }: { item: ReducedItem; options: BarGaugeOptions })
         {cells.map((cell, i) => {
           const offset = vertical ? 1 - (i + 1) * size : i * size;
           return (
-            <rect
-              // biome-ignore lint/suspicious/noArrayIndexKey: cells are fixed positions
-              key={i}
-              className={
-                cell.lit
-                  ? `bargauge__cell ${toneClass(cell.tone, item.index)}`
-                  : "bargauge__cell bargauge__cell--off"
-              }
-              x={vertical ? "0" : percent(offset + size * 0.08)}
-              y={vertical ? percent(offset + size * 0.08) : "0"}
-              width={vertical ? "100%" : percent(size * 0.84)}
-              height={vertical ? percent(size * 0.84) : "100%"}
-            />
+            // biome-ignore lint/suspicious/noArrayIndexKey: cells are fixed positions
+            <FreeColorGroup key={i} freeColor={cell.lit ? cell.look.freeColor : null}>
+              <rect
+                className={
+                  cell.lit
+                    ? `bargauge__cell ${cell.look.colorClass}`
+                    : "bargauge__cell bargauge__cell--off"
+                }
+                x={vertical ? "0" : percent(offset + size * 0.08)}
+                y={vertical ? percent(offset + size * 0.08) : "0"}
+                width={vertical ? "100%" : percent(size * 0.84)}
+                height={vertical ? percent(size * 0.84) : "100%"}
+              />
+            </FreeColorGroup>
           );
         })}
       </svg>
     );
   }
-  const tone = item.display.tone ?? toneOf(item.options.color);
+  // The free colour comes from the item around the bar (FreeColorItem).
+  const look = itemColor(item);
   return (
     <svg className="bargauge__svg" preserveAspectRatio="none" aria-hidden="true">
       <rect className="bargauge__track" x="0" y="0" width="100%" height="100%" />
       {share > 0 ? (
         <rect
-          className={`bargauge__fill ${toneClass(tone, item.index)}`}
+          className={`bargauge__fill ${look.colorClass}`}
           x="0"
           y={vertical ? percent(1 - share) : "0"}
           width={vertical ? "100%" : percent(share)}
@@ -505,7 +509,7 @@ function GaugeBody({
         <div className="bargauge__box" data-value-size={nextSize}>
           <ul className="bargauge__list" ref={listRef}>
             {items.map((item, index) => {
-              const tone = item.display.tone ?? toneOf(item.options.color);
+              const look = itemColor(item);
               const share =
                 item.display.numeric === null ? 0 : fraction(item.display.numeric, item.range);
               const value =
@@ -513,7 +517,7 @@ function GaugeBody({
                   <span
                     className={
                       options.valueDisplay === "color"
-                        ? `bargauge__value bargauge__value--color ${toneClass(tone, item.index)}`
+                        ? `bargauge__value bargauge__value--color ${look.colorClass}`
                         : "bargauge__value"
                     }
                   >
@@ -524,8 +528,9 @@ function GaugeBody({
                   </span>
                 );
               return (
-                <li
+                <FreeColorItem
                   key={item.index}
+                  freeColor={look.freeColor}
                   className={
                     active === index ? "bargauge__item bargauge__item--active" : "bargauge__item"
                   }
@@ -539,10 +544,7 @@ function GaugeBody({
                   {lane ? (
                     <div className="bargauge__lane">
                       {share > 0 ? (
-                        <LaneFill
-                          share={share}
-                          className={`bargauge__fill ${toneClass(tone, item.index)}`}
-                        />
+                        <LaneFill share={share} className={`bargauge__fill ${look.colorClass}`} />
                       ) : null}
                       {value}
                     </div>
@@ -552,7 +554,7 @@ function GaugeBody({
                       {value}
                     </>
                   )}
-                </li>
+                </FreeColorItem>
               );
             })}
           </ul>

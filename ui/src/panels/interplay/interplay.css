@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* The dashboard's shared selection (Graph084 board, frame 18): a quiet chip, no accent. */
 
   .interplay-chip__region:empty {

@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * Sharing after the board docs/design/blueprint/Sharing.dc.html: the Share dialog, the pages
    * for visitors, the lists under Verwaltung and Konto. Tokens only. The chosen tab and choice

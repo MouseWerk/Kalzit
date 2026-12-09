@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import uPlot from "uplot";
-import "uplot/dist/uPlot.min.css";
+import "./uplot.css";
 import { useI18n } from "../../i18n/i18n";
 import { zoneOption } from "../../lib/timeSettings";
 import {
@@ -14,6 +14,12 @@ import {
   valueScale,
 } from "../axisScale";
 import { TONES, type Tone } from "../fieldConfig/fieldConfig";
+import {
+  FREE_CLASS,
+  MONO_CLASS,
+  MONO_COMPARE_CLASS,
+  RAMP_CLASSES,
+} from "../fieldConfig/seriesColor";
 import { useStyleVars } from "../styleVars";
 import { useElementSize } from "../useElementSize";
 import { useThemeVersion } from "../useThemeVersion";
@@ -33,14 +39,7 @@ import {
   VALUE_AXIS_SIZE,
   valueAxisSize,
 } from "./layout";
-import {
-  FREE_CLASS,
-  MONO_CLASS,
-  MONO_COMPARE_CLASS,
-  RAMP_CLASSES,
-  type StackedData,
-  styleKey,
-} from "./styles";
+import { type StackedData, styleKey } from "./styles";
 import { type Paint, thresholdHooks, uplotSeries } from "./uplotSeries";
 import "../panels.css";
 import { dateTimeFormat } from "../../lib/regionalFormat";

@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * Panels of panel plugins: the sandboxed frame that fills the panel (taller when the panel asks
    * for more height, then the panel scrolls), its error state, the question before a link opens

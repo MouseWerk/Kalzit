@@ -1,5 +1,6 @@
 /* Layer order first, so a later layer always wins regardless of import or selector order. */
-@layer reset, tokens, base, components, utilities;
+@layer reset, tokens, base, vendor, kit, shell, features, utilities, overrides;
+@layer kit.parts, kit.composed;
 
 @import "./reset.css";
 @import "./tokens.css";
@@ -16,5 +17,10 @@
 @import "../components/checkbox.css";
 @import "../components/switch.css";
 @import "../components/toast.css";
+@import "../components/skeleton.css";
+@import "../components/tabs.css";
+@import "../components/splitter.css";
+@import "../components/emptyState.css";
+@import "../components/queryPreview.css";
 @import "./components.css";
 @import "./utilities.css";

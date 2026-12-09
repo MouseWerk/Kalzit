@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* Query editors of the search, file and HTTP JSON sources */
 
   .source-query {
