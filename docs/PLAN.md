@@ -1463,9 +1463,26 @@ zuerst.
   Gruppen; Sigma bleibt der Renderer.
 - Benchmarks in der CI (Darstellung, Layout, Server-Algorithmen, Streaming), die bei
   Verschlechterung fehlschlagen.
-- Board: `docs/design/blueprint/Graph087.dc.html` (Entwurf zur Freigabe; 22 offene
-  Entscheidungen D1 bis D22 in Frame 29, jede mit Möglichkeiten und einer Empfehlung). Gebaut wird
-  erst nach der Freigabe durch den Inhaber, nach dem Board.
+- Board: `docs/design/blueprint/Graph087.dc.html` (vom Inhaber am 09.12.2026 mit allen
+  22 Empfehlungen freigegeben, D1 bis D22 in Frame 29). Gebaut wird nach dem Board.
+
+#### CSS ohne Reihenfolge und der Umzug auf den Baukasten (0.8.7)
+
+Entscheidung des Inhabers vom 09.12.2026: der CSS-Umbau, den das Update auf Vite 8.4.1 braucht,
+bereitet zugleich den vollständigen Umzug der Oberfläche auf den eigenen Baukasten vor (das Paket
+`@kalzit/ui` folgt in M9). Vite bleibt bis dahin auf 8.3.8 (#572): 8.4.1 lädt die Sheets der
+Startseite in anderer Reihenfolge, und `.top-bar__new` gewinnt den Gleichstand gegen `.button`,
+sodass der Knopf „Neu“ einen Rahmen bekommt. Board:
+`docs/design/blueprint/KitCss087.dc.html`, vom Inhaber am 09.12.2026 mit allen Empfehlungen
+freigegeben (D1 bis D21). Entschieden: eine
+feste Ebenenfolge (`reset, tokens, base, vendor, kit, shell, features, utilities, overrides`),
+ein Besitzer je Klasse mit Varianten statt Umstylen, eine Prüfung gegen Gleichstände und CSS ohne
+Ebene, Vite 8.4.1 als eigener PR mit Bildvergleich ohne Abweichung, die fehlenden Bausteine und
+danach der Umzug Bereich für Bereich (1.495 rohe Baukasten-Klassen in 218 Dateien), bis der
+Wächter überall auf null steht. Dazu (Wunsch des Inhabers vom 09.12.2026) der eigene Icon-Satz als
+Teil des Baukastens: die heutigen 113 Icons auf das 16-px-Pixelraster und die Facetten-Regel
+korrigiert, je Bedeutung ein Icon, 84 neue Icons je Bereich, Graph-Knoten-Icons aus Lucide mit
+Strich 1,5, eingeführt in eigenen Icon-PRs vor dem Umzug des jeweiligen Bereichs. Gebaut nach dem Tag von 0.8.6.
 
 ### 0.8.8 Graph-Alerts und KI
 

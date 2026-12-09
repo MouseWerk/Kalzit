@@ -386,12 +386,20 @@
       "x": 56240,
       "y": 0
     },
+    "KitCss087.dc.html": {
+      "expand": "fill",
+      "h": 18600,
+      "title": "CSS without load order, the move to the kit and the icons (0.8.7, approved)",
+      "w": 1440,
+      "x": 57760,
+      "y": 0
+    },
     "Graph087.dc.html": {
       "expand": "fill",
       "h": 21400,
-      "title": "Graph: scale and speed (M8, 0.8.7, draft)",
+      "title": "Graph: scale and speed (M8, 0.8.7, approved)",
       "w": 1440,
-      "x": 57760,
+      "x": 59280,
       "y": 0
     }
   },
@@ -462,6 +470,7 @@
     "Toast.dc.html",
     "Network086.dc.html",
     "PluginPlatform.dc.html",
+    "KitCss087.dc.html",
     "Graph087.dc.html"
   ],
   "pages": [],
