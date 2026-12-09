@@ -1,0 +1,319 @@
+//! The store and the groups of held results; the routes are tested in `routes/graph_tests.rs`.
+
+use std::collections::BTreeMap;
+
+use serde_json::{Value, json};
+
+use super::groups::{self, GroupKind, Level, OpenRequest, SearchRequest, SummaryRequest, TimeUnit};
+use super::*;
+use crate::shapes::{Edge, GraphSchema, GraphSet, Node};
+
+fn node(id: &str, label: &str, props: Value) -> Node {
+    let properties: BTreeMap<String, Value> = serde_json::from_value(props).unwrap();
+    Node { id: id.into(), labels: vec![label.into()], properties }
+}
+
+fn edge(id: &str, kind: &str, from: &str, to: &str) -> Edge {
+    Edge { id: id.into(), edge_type: kind.into(), from: from.into(), to: to.into(), properties: BTreeMap::new() }
+}
+
+fn graph(nodes: Vec<Node>, edges: Vec<Edge>) -> GraphSet {
+    GraphSet { nodes, edges, schema: GraphSchema::default(), ..GraphSet::default() }
+}
+
+fn person(user: &str) -> Owner {
+    Owner::Person { org_id: "o".into(), user_id: user.into() }
+}
+
+fn held(id: &str, owner: Owner, g: GraphSet) -> Held {
+    Held::new(id.into(), "A".into(), owner, Origin::Free { sources: vec!["s".into()] }, g, true, 5)
+}
+
+/// A shop: 6 customers (country DE or AT, one without), 3 products, purchases and one supplier.
+fn shop() -> Held {
+    let mut nodes = Vec::new();
+    for (i, land) in ["DE", "DE", "DE", "AT", "AT"].iter().enumerate() {
+        nodes.push(node(&format!("k{i}"), "Kunde", json!({ "name": format!("Kunde {i}"), "land": land, "alter": 20 + i * 10, "seit": format!("202{i}-03-01") })));
+    }
+    nodes.push(node("k5", "Kunde", json!({ "name": "Ohne Land" })));
+    for i in 0..3 {
+        nodes.push(node(&format!("p{i}"), "Produkt", json!({ "name": format!("Fahrrad {i}") })));
+    }
+    nodes.push(node("l0", "Lieferant", json!({ "name": "Rad AG" })));
+    let mut edges = Vec::new();
+    for i in 0..6 {
+        edges.push(edge(&format!("b{i}"), "KAUFT", &format!("k{i}"), &format!("p{}", i % 3)));
+    }
+    edges.push(edge("e0", "EMPFAHL", "k0", "k1"));
+    for i in 0..3 {
+        edges.push(edge(&format!("s{i}"), "LIEFERT", "l0", &format!("p{i}")));
+    }
+    held("r_x_1", person("u"), graph(nodes, edges))
+}
+
+fn limits() -> HoldLimits {
+    HoldLimits { max_per_person: 2, max_server_bytes: 1 << 30, idle_ms: 1_000, ..HoldLimits::default() }
+}
+
+#[test]
+fn a_person_keeps_their_newest_results_and_the_oldest_makes_room() {
+    let store = HeldResults::new("instance-1");
+    let id = |n: u8| format!("{}{n}", store.new_id());
+    let (a, b, c) = (id(1), id(2), id(3));
+    store.insert(held(&a, person("u"), shop().graph.clone()), &limits(), 0, 0).unwrap();
+    store.insert(held(&b, person("u"), shop().graph.clone()), &limits(), 1, 0).unwrap();
+    store.insert(held("other", person("v"), shop().graph.clone()), &limits(), 1, 0).unwrap();
+    store.insert(held(&c, person("u"), shop().graph.clone()), &limits(), 2, 0).unwrap();
+    assert_eq!(store.get(&a, 3).err(), Some(Gone::Gone), "the oldest made room");
+    assert!(store.get(&b, 3).is_ok() && store.get(&c, 3).is_ok() && store.get("other", 3).is_ok());
+    assert_eq!(store.usage().1, 3);
+}
+
+#[test]
+fn results_expire_after_the_idle_time_and_access_keeps_them() {
+    let store = HeldResults::new("instance-1");
+    let id = store.new_id();
+    let h = store.insert(held(&id, person("u"), shop().graph.clone()), &limits(), 0, 42).unwrap();
+    assert_eq!(h.read_at_ms, 42);
+    assert_eq!(h.expires_in_ms(400), 600);
+    assert!(store.get(&id, 900).is_ok(), "an access moves the expiry");
+    assert!(store.get(&id, 1_800).is_ok());
+    store.sweep(2_799);
+    assert_eq!(store.usage().1, 1);
+    store.sweep(2_800);
+    assert_eq!(store.usage(), (0, 0), "its memory comes back");
+    assert_eq!(store.get(&id, 2_801).err(), Some(Gone::Gone));
+}
+
+#[test]
+fn the_server_memory_limit_refuses_and_says_so() {
+    let store = HeldResults::new("instance-1");
+    let one = held("a", person("u"), shop().graph.clone());
+    let size = one.bytes;
+    let small = HoldLimits { max_server_bytes: size + size / 2, ..limits() };
+    store.insert(one, &small, 0, 0).unwrap();
+    assert!(!store.has_room(&HoldLimits { max_server_bytes: size, ..small }, 0));
+    assert!(store.has_room(&small, 0));
+    let e = store.insert(held("b", person("v"), shop().graph.clone()), &small, 0, 0).err().unwrap();
+    assert_eq!((e.status.as_u16(), e.reason.unwrap().code.as_str()), (503, "graph.hold_busy"));
+    assert!(store.remove("a"));
+    assert_eq!(store.usage(), (0, 0));
+}
+
+#[test]
+fn a_public_link_holds_one_result_per_panel_for_all_visitors() {
+    let store = HeldResults::new("instance-1");
+    let link = |panel: &str| Owner::Link { org_id: "o".into(), link_id: "l".into(), panel_id: panel.into() };
+    let with_key = |id: &str, panel: &str, key: &str| {
+        Held::new(id.into(), "A".into(), link(panel), Origin::Link { key: key.into() }, shop().graph.clone(), true, 1)
+    };
+    store.insert(with_key("a", "p1", "k1"), &limits(), 0, 0).unwrap();
+    store.insert(with_key("b", "p2", "k1"), &limits(), 0, 0).unwrap();
+    store.insert(with_key("c", "p1", "k2"), &limits(), 0, 0).unwrap();
+    assert!(store.get("a", 0).is_err(), "the panel's newer result replaced it");
+    assert!(store.for_link("l", "p1", "k1", 0).is_none());
+    assert_eq!(store.for_link("l", "p1", "k2", 0).unwrap().id, "c");
+    assert_eq!(store.for_link("l", "p2", "k1", 0).unwrap().id, "b");
+}
+
+#[test]
+fn ids_of_another_server_say_so() {
+    let here = HeldResults::new("instance-1");
+    let there = HeldResults::new("instance-2");
+    let id = there.new_id();
+    assert!(id.starts_with("r_") && id.len() > 30);
+    assert_ne!(here.new_id()[..11], id[..11], "each server tags its ids");
+    assert_eq!(here.get(&id, 0).err(), Some(Gone::Elsewhere));
+    assert_eq!(here.get(&here.new_id(), 0).err(), Some(Gone::Gone));
+    assert_eq!(here.get("whatever", 0).err(), Some(Gone::Gone));
+    let e = Gone::Elsewhere.error();
+    assert_eq!(e.status.as_u16(), 404);
+    let reason = e.reason.unwrap();
+    assert_eq!((reason.code.as_str(), reason.params["cause"].as_str()), ("graph.result_gone", "elsewhere"));
+}
+
+#[test]
+fn memory_is_counted_for_nodes_edges_and_the_index() {
+    let h = shop();
+    assert!(h.bytes > graph_size(&h.graph), "the index counts too");
+    assert_eq!(h.index.degree[h.index.by_id["p0"] as usize], 3, "two purchases and a delivery");
+}
+
+#[test]
+fn groups_by_label_with_bundles_per_direction() {
+    let h = shop();
+    let s = groups::summary(&h, &SummaryRequest::default()).unwrap();
+    let ids: Vec<(&str, usize, usize)> = s.groups.iter().map(|g| (g.id.as_str(), g.nodes, g.inner_edges)).collect();
+    assert_eq!(ids, [("g:Kunde", 6, 1), ("g:Produkt", 3, 0), ("g:Lieferant", 1, 0)]);
+    assert!(s.groups.iter().all(|g| g.kind == GroupKind::Label && g.depth == 0 && !g.has_next));
+    let b: Vec<(&str, &str, usize)> = s.bundles.iter().map(|b| (b.from.as_str(), b.to.as_str(), b.edges)).collect();
+    assert_eq!(b, [("g:Kunde", "g:Produkt", 6), ("g:Lieferant", "g:Produkt", 3)]);
+    assert_eq!(s.bundles[0].types["KAUFT"], 6);
+    assert_eq!((s.totals.nodes, s.totals.edges, s.totals.inner_edges, s.totals.groups), (10, 10, 1, 3));
+    assert!(s.complete);
+}
+
+#[test]
+fn a_property_divides_into_values_and_opens_in_place() {
+    let h = shop();
+    let levels = vec![Level::Label, Level::Property { key: "land".into(), label: Some("Kunde".into()), unit: None }];
+    let s = groups::summary(&h, &SummaryRequest { levels: levels.clone(), ..Default::default() }).unwrap();
+    let kunde = s.groups.iter().find(|g| g.id == "g:Kunde").unwrap();
+    assert!(kunde.has_next);
+    assert!(!s.groups.iter().find(|g| g.id == "g:Produkt").unwrap().has_next);
+    let s =
+        groups::summary(&h, &SummaryRequest { levels, expand: vec!["g:Kunde".into()], ..Default::default() }).unwrap();
+    let mut shown: Vec<(&str, usize, GroupKind)> = s.groups.iter().map(|g| (g.id.as_str(), g.nodes, g.kind)).collect();
+    shown.sort_by(|a, b| a.0.cmp(b.0));
+    assert_eq!(
+        shown,
+        [
+            ("g:Kunde/land=AT", 2, GroupKind::Value),
+            ("g:Kunde/land=DE", 3, GroupKind::Value),
+            ("g:Kunde/land=~none", 1, GroupKind::None),
+            ("g:Lieferant", 1, GroupKind::Label),
+            ("g:Produkt", 3, GroupKind::Label),
+        ]
+    );
+    let de = s.groups.iter().find(|g| g.id == "g:Kunde/land=DE").unwrap();
+    assert_eq!(
+        (de.parent.as_deref(), de.caption.as_str(), de.key.as_deref(), de.inner_edges),
+        (Some("g:Kunde"), "DE", Some("land"), 1)
+    );
+}
+
+#[test]
+fn numbers_divide_into_classes_and_times_into_periods() {
+    let h = shop();
+    let number = vec![Level::Label, Level::Property { key: "alter".into(), label: Some("Kunde".into()), unit: None }];
+    let s =
+        groups::summary(&h, &SummaryRequest { levels: number, expand: vec!["g:Kunde".into()], ..Default::default() })
+            .unwrap();
+    let ranges: Vec<&groups::GroupOut> = s.groups.iter().filter(|g| g.kind == GroupKind::Range).collect();
+    assert_eq!(ranges.iter().map(|g| g.nodes).sum::<usize>(), 5);
+    assert!(ranges.len() >= 4 && ranges.iter().all(|g| g.min.is_some() && g.max.is_some()));
+    let time = vec![
+        Level::Label,
+        Level::Property { key: "seit".into(), label: Some("Kunde".into()), unit: Some(TimeUnit::Year) },
+    ];
+    let s = groups::summary(&h, &SummaryRequest { levels: time, expand: vec!["g:Kunde".into()], ..Default::default() })
+        .unwrap();
+    let years: Vec<&str> =
+        s.groups.iter().filter(|g| g.kind == GroupKind::Period).map(|g| g.caption.as_str()).collect();
+    assert_eq!(years.len(), 5);
+    assert!(years.contains(&"2020") && years.contains(&"2024"));
+    let quarter = vec![Level::Property { key: "seit".into(), label: None, unit: Some(TimeUnit::Quarter) }];
+    let s = groups::summary(&h, &SummaryRequest { levels: quarter, ..Default::default() }).unwrap();
+    assert!(s.groups.iter().any(|g| g.caption == "2021-Q1"));
+    assert_eq!(s.groups.iter().find(|g| g.kind == GroupKind::None).unwrap().nodes, 5, "nodes without the property");
+}
+
+#[test]
+fn text_keeps_the_most_frequent_values_and_refuses_unique_ones() {
+    let mut nodes = Vec::new();
+    for i in 0..60 {
+        nodes.push(node(
+            &format!("n{i}"),
+            "Ort",
+            json!({ "stadt": format!("Stadt {}", i % 20), "code": format!("c{i}") }),
+        ));
+    }
+    let h = held("r", person("u"), graph(nodes, vec![]));
+    let level = |key: &str| vec![Level::Property { key: key.into(), label: None, unit: None }];
+    let s = groups::summary(&h, &SummaryRequest { levels: level("stadt"), ..Default::default() }).unwrap();
+    assert_eq!(s.groups.len(), groups::MAX_VALUES + 1);
+    let other = s.groups.iter().find(|g| g.kind == GroupKind::Other).unwrap();
+    assert_eq!((other.id.as_str(), other.values, other.nodes), ("g:stadt=~other", Some(8), 24));
+    let e = groups::summary(&h, &SummaryRequest { levels: level("code"), ..Default::default() }).unwrap_err();
+    assert_eq!(e.reason.unwrap().code, "graph.property_unsuitable");
+    let one_label_first = vec![Level::Property { key: "stadt".into(), label: Some("Ort".into()), unit: None }];
+    let e = groups::summary(&h, &SummaryRequest { levels: one_label_first, ..Default::default() }).unwrap_err();
+    assert_eq!(e.reason.unwrap().code, "graph.level_invalid");
+    let four = vec![Level::Label; 4];
+    assert!(groups::summary(&h, &SummaryRequest { levels: four, ..Default::default() }).is_err());
+}
+
+#[test]
+fn ids_escape_what_would_break_the_path() {
+    let h = held("r", person("u"), graph(vec![node("a", "A/B", json!({ "x": "1=2%" }))], vec![]));
+    let levels = vec![Level::Label, Level::Property { key: "x".into(), label: None, unit: None }];
+    let s =
+        groups::summary(&h, &SummaryRequest { levels, expand: vec!["g:A%2FB".into()], ..Default::default() }).unwrap();
+    assert_eq!(s.groups[0].id, "g:A%2FB/x=1%3D2%25");
+    assert_eq!(s.groups[0].caption, "1=2%");
+}
+
+#[test]
+fn filters_leave_nodes_out_of_groups_bundles_and_search() {
+    let h = shop();
+    let filters = serde_json::from_value(json!({ "mode": "hide", "filters": [
+        { "id": "f", "target": { "kind": "node", "label": "Kunde" }, "property": "land",
+          "keepMissing": false, "condition": { "kind": "values", "values": ["DE"] } }
+    ] }))
+    .unwrap();
+    let s = groups::summary(&h, &SummaryRequest { filters: Some(filters), ..Default::default() }).unwrap();
+    let kunde = s.groups.iter().find(|g| g.id == "g:Kunde").unwrap();
+    assert_eq!(kunde.nodes, 3);
+    assert_eq!(s.bundles.iter().find(|b| b.from == "g:Kunde").unwrap().edges, 3);
+    let degree = serde_json::from_value(json!({ "filters": [
+        { "id": "f", "target": { "kind": "node" }, "property": "@degree", "condition": { "kind": "range", "max": 1 } }
+    ] }))
+    .unwrap();
+    let found =
+        groups::search(&h, &SearchRequest { text: "kunde".into(), filters: Some(degree), ..Default::default() })
+            .unwrap();
+    assert_eq!(found.total, 4, "k0 and k1 have two edges each");
+    let edges = serde_json::from_value(json!({ "filters": [
+        { "id": "f", "target": { "kind": "edge" }, "property": "x", "condition": { "kind": "range", "min": 3 } }
+    ] }))
+    .unwrap();
+    let e = groups::summary(&h, &SummaryRequest { filters: Some(edges), ..Default::default() }).unwrap_err();
+    assert_eq!(e.reason.unwrap().code, "graph.filter_unsupported");
+}
+
+#[test]
+fn opening_fits_the_free_places_or_says_what_it_would_take() {
+    let h = shop();
+    let open = |req: OpenRequest| groups::open(&h, &req);
+    let all = open(OpenRequest { group: Some("g:Kunde".into()), ..Default::default() }).unwrap();
+    assert_eq!((all.nodes.len(), all.nodes_of, all.edges.len()), (6, 6, 1));
+    let e = open(OpenRequest { group: Some("g:Kunde".into()), max_nodes: Some(4), ..Default::default() }).unwrap_err();
+    assert_eq!(e.status.as_u16(), 409);
+    let reason = e.reason.unwrap();
+    assert_eq!(
+        (reason.code.as_str(), reason.params["nodes"].as_str(), reason.params["max"].as_str()),
+        ("graph.draw_budget", "6", "4")
+    );
+    let best = open(OpenRequest { max_nodes: Some(2), partial: true, ..Default::default() }).unwrap();
+    assert_eq!(best.nodes_of, 10);
+    let ids: Vec<&str> = best.nodes.iter().map(|n| n.id.as_str()).collect();
+    assert_eq!(ids, ["p0", "p1"], "the best connected first (three edges each), then in result order");
+    let pulled = open(OpenRequest { ids: vec!["p2".into(), "nope".into()], ..Default::default() }).unwrap();
+    assert_eq!((pulled.nodes.len(), pulled.missing), (1, 1));
+    let e = open(OpenRequest { group: Some("g:Nichts".into()), ..Default::default() }).unwrap_err();
+    assert_eq!(e.reason.unwrap().code, "graph.group_unknown");
+}
+
+#[test]
+fn search_finds_labels_and_values_with_their_group_path() {
+    let h = shop();
+    let levels = vec![Level::Label, Level::Property { key: "land".into(), label: Some("Kunde".into()), unit: None }];
+    let found = groups::search(&h, &SearchRequest { text: "KUNDE 3".into(), levels, ..Default::default() }).unwrap();
+    assert_eq!(found.total, 1);
+    assert_eq!(found.hits[0].node.id, "k3");
+    assert_eq!(found.hits[0].path, ["g:Kunde", "g:Kunde/land=AT"]);
+    let by_label =
+        groups::search(&h, &SearchRequest { text: "liefer".into(), limit: Some(1), ..Default::default() }).unwrap();
+    assert_eq!((by_label.total, by_label.hits.len()), (1, 1));
+    assert!(groups::search(&h, &SearchRequest { text: " ".into(), ..Default::default() }).is_err());
+}
+
+#[test]
+fn the_groups_of_a_result_being_read_grow_by_label() {
+    let labels = BTreeMap::from([("Kunde".to_string(), 30), (groups::NO_LABEL.to_string(), 2)]);
+    let s = groups::reading_summary(&labels);
+    assert_eq!(s.groups[0].id, "g:Kunde");
+    assert_eq!(s.groups[1].kind, GroupKind::None);
+    assert_eq!(s.totals.nodes, 32);
+    assert!(!s.complete);
+}

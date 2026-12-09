@@ -29,6 +29,7 @@ import { handleSharingPublicRoute, sharingFake } from "../features/sharing/test/
 import { handleUsageAdminRoute, usageFake } from "../features/usage/test/fakeUsage";
 import { shellFake } from "../shell/test/fakeShell";
 import { handleMailRoute, mailFake } from "./fakeMail";
+import { queryLines } from "./fakeQueryStream";
 
 /**
  * An in-memory stand-in for the Kalzit server's auth routes, installed as the global fetch.
@@ -658,9 +659,11 @@ export function installFakeServer(options: FakeServerOptions = {}): FakeServer {
       if (route.endsWith("/appearance") && route.split("/").length === 5 && method === "GET") {
         return json(200, state.appearance);
       }
+      // A streamed graph query is answered as its `…/query` route answers, written as lines.
+      const streamed = method === "POST" && route.endsWith("/query/stream");
       const request: FakeRequest = {
         method,
-        route,
+        route: streamed ? route.slice(0, -"/stream".length) : route,
         search: new URLSearchParams(query),
         body: input,
         permissions: new Set(permissionsOf(membership.role)),
@@ -668,7 +671,7 @@ export function installFakeServer(options: FakeServerOptions = {}): FakeServer {
       for (const area of areas) {
         const response = await area.handle(request);
         if (response !== undefined) {
-          return response;
+          return streamed ? queryLines(response) : response;
         }
       }
     }

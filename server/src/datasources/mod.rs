@@ -1615,6 +1615,14 @@ impl DataSources {
     async fn limits(&self, state: &AppState, ds: &Datasource, budget: ResponseBudget) -> ApiResult<Limits> {
         let server_timeout = self.setting_u64(state, "datasources.query_timeout_secs").await?.max(1);
         let server_rows = self.setting_u64(state, "datasources.max_rows").await?.max(1);
+        // A streamed graph query reads up to the hold limits (board Graph087, D20), also where
+        // they lie above the row limit: its records are nodes and edges.
+        let server_rows = match crate::graph_hold::tap::active() {
+            Some(caps) if self.kind(&ds.kind).is_some_and(|k| k.plugin.shapes().contains(&Shape::Graph)) => {
+                server_rows.max(caps.max_nodes.saturating_add(caps.max_edges) as u64)
+            }
+            _ => server_rows,
+        };
         let own = |key: &str| ds.settings.get(key).and_then(Value::as_u64);
         let timeout = own("queryTimeoutSecs").map_or(server_timeout, |t| t.clamp(1, server_timeout));
         let rows = own("maxRows").map_or(server_rows, |r| r.clamp(1, server_rows));
@@ -1629,6 +1637,8 @@ impl DataSources {
 
     async fn response_budget(&self, state: &AppState) -> ApiResult<ResponseBudget> {
         let max = self.setting_u64(state, "datasources.max_response_bytes").await? as usize;
+        // A streamed graph query may read a result of up to the hold limit's size.
+        let max = crate::graph_hold::tap::active().map_or(max, |caps| max.max(caps.max_bytes));
         let limit = self.setting_u64(state, "datasources.max_inflight_bytes").await? as usize;
         let pool = {
             let mut inflight = self.inflight_bytes.lock_or_recover();
@@ -2318,7 +2328,8 @@ async fn execute(
         .await;
         Ok::<_, SourceError>((conn, result))
     };
-    let outcome = tokio::time::timeout(timeout, run).await;
+    // In a stream, the query reports to its own tap, also when its time runs out.
+    let outcome = tokio::time::timeout(timeout, crate::graph_hold::tap::for_ref(&item.ref_id, run)).await;
     let ended = match &outcome {
         Err(_) => crate::metrics::QueryOutcome::Timeout,
         Ok(Ok((_, Ok(_)))) => crate::metrics::QueryOutcome::Ok,

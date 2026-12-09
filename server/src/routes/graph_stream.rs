@@ -1,0 +1,499 @@
+//! Graph queries as a stream (board Graph087, frame 18; decisions D3, D4, D6, D20): the same
+//! requests as `POST /query` and a panel's `POST .../query`, answered as NDJSON lines in the
+//! response of the normal request. Documented in docs/api/datasources.md, "Streamed graph
+//! queries".
+//!
+//! - `start` names a query (`refId`) once it starts reading, with the id its result is held under
+//!   if it is held; `progress` lines follow every `PROGRESS_EVERY` while the counts change (and
+//!   every `KEEP_ALIVE` when they do not), with growing label groups once the result is too large
+//!   to go to the browser whole.
+//! - A graph result of up to `HOLD_FROM_NODES` nodes and `HOLD_FROM_EDGES` edges comes whole, in
+//!   `nodes` and `edges` lines; a larger one is held on this server (`graph_hold`) and comes as
+//!   `held` and its `summary` by label. Either way `end` closes the query with its counts, schema
+//!   and whether it is complete; an error comes as `error` instead. Other shapes come whole in one
+//!   `result` line (they do not stream yet). `done` ends the answer.
+//! - Closing the request cancels the run: the queries in the data sources end, and what a graph
+//!   query read so far is held under the id its `start` line named, marked incomplete (D6). A
+//!   source's timeout keeps what was read the same way. Errors discard it.
+//!
+//! The rights are the same as for the routes they stream; they are checked before the first line.
+
+use std::collections::{BTreeMap, HashMap};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use axum::Extension;
+use axum::body::{Body, Bytes};
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::response::Response;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+
+use super::support::QueryParams;
+use super::table::{RouteDef, route};
+use crate::app::AppState;
+use crate::authz::{Access, OrgCtx};
+use crate::error::{ApiError, ApiResult};
+use crate::extract::JsonBody;
+use crate::graph_hold::tap::{RefTap, StreamTap};
+use crate::graph_hold::{self, HOLD_FROM_EDGES, HOLD_FROM_NODES, Held, HoldLimits, Origin, Owner, groups};
+use crate::routes::query::{self, AllRights, readable_model, wants_refresh};
+use crate::shapes::{PanelQueryRequest, QueryOutcome, QueryRequest, QueryResponse, QueryResult};
+
+/// How often a running query reports its counts.
+pub const PROGRESS_EVERY: Duration = Duration::from_millis(250);
+/// A query whose counts do not change still reports this often, so proxies keep the request open.
+const KEEP_ALIVE: Duration = Duration::from_secs(5);
+const NODES_PER_LINE: usize = 2_000;
+const EDGES_PER_LINE: usize = 5_000;
+/// Lines waiting for a slow client before the run waits for it.
+const QUEUED_LINES: usize = 64;
+pub const NDJSON: &str = "application/x-ndjson";
+
+pub fn routes() -> Vec<RouteDef> {
+    vec![
+        // `datasources:query` per data source (role or grant), as `POST /query`.
+        route(Method::POST, "/orgs/{orgId}/query/stream", Access::OrgMember, free).long_running(),
+        // `dashboards:read` on the dashboard, as the panel's `POST .../query`.
+        route(
+            Method::POST,
+            "/orgs/{orgId}/dashboards/{dashboardId}/panels/{panelId}/query/stream",
+            Access::OrgMember,
+            panel,
+        )
+        .long_running(),
+    ]
+}
+
+/// `?replaces=<resultId>`: the caller's earlier result of the same view, released before the new
+/// read starts (board frame 17, "Tab geschlossen": running a query again frees the old result).
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StreamParams {
+    #[serde(default)]
+    pub replaces: Option<String>,
+}
+
+/// Where each query's held result comes from, for the checks of every later request.
+pub(crate) enum Origins {
+    /// Free queries: each `refId`'s data source.
+    Free(BTreeMap<String, String>),
+    Panel {
+        dashboard_id: String,
+        panel_id: String,
+    },
+    Link {
+        key: String,
+    },
+}
+
+impl Origins {
+    fn of(&self, ref_id: &str) -> Origin {
+        match self {
+            Origins::Free(sources) => Origin::Free {
+                sources: match sources.get(ref_id) {
+                    Some(id) => vec![id.clone()],
+                    // Every source of the request, so no right is skipped.
+                    None => sources.values().cloned().collect(),
+                },
+            },
+            Origins::Panel { dashboard_id, panel_id } => {
+                Origin::Panel { dashboard_id: dashboard_id.clone(), panel_id: panel_id.clone() }
+            }
+            Origins::Link { key } => Origin::Link { key: key.clone() },
+        }
+    }
+}
+
+/// Who a streamed run holds its large results for, and how.
+pub(crate) struct Hold {
+    pub owner: Owner,
+    pub origins: Origins,
+    pub limits: HoldLimits,
+    /// Whether what was read before a cancel or a timeout is kept (not for public links, whose
+    /// answers are trimmed for visitors only once they are complete).
+    pub keep_partial: bool,
+}
+
+/// The run behind a stream: it answers like the route it streams.
+pub(crate) type Job = Pin<Box<dyn Future<Output = ApiResult<QueryResponse>> + Send>>;
+
+/// Releases the result `replaces` names when `owner` holds it.
+pub(crate) fn release_replaced(state: &AppState, owner: &Owner, replaces: Option<&str>) {
+    let Some(id) = replaces else { return };
+    if let Ok(held) = state.graph_results.get(id, state.clock.monotonic_ms())
+        && held.owner == *owner
+    {
+        state.graph_results.remove(id);
+    }
+}
+
+/// Refuses a new read while the server's memory for held results is full (frame 20).
+pub(crate) fn check_room(state: &AppState, limits: &HoldLimits) -> ApiResult<()> {
+    if state.graph_results.has_room(limits, state.clock.monotonic_ms()) { Ok(()) } else { Err(graph_hold::busy()) }
+}
+
+async fn free(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<OrgCtx>,
+    QueryParams(params): QueryParams<StreamParams>,
+    headers: HeaderMap,
+    JsonBody(req): JsonBody<QueryRequest>,
+) -> ApiResult<Response> {
+    query::check_free(&state, &req).await?;
+    let limits = HoldLimits::load(&state, &ctx.org_id).await?;
+    let owner = Owner::Person { org_id: ctx.org_id.clone(), user_id: ctx.user.id.clone() };
+    release_replaced(&state, &owner, params.replaces.as_deref());
+    check_room(&state, &limits)?;
+    let refresh = wants_refresh(&headers, req.refresh);
+    let sources = req.queries.iter().map(|i| (i.ref_id.clone(), i.datasource_id.clone())).collect();
+    let job: Job = {
+        let state = state.clone();
+        Box::pin(async move { query::run_free(&state, &ctx, refresh, req).await })
+    };
+    let hold = Hold { owner, origins: Origins::Free(sources), limits, keep_partial: true };
+    Ok(respond(state, hold, job))
+}
+
+async fn panel(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<OrgCtx>,
+    Path((_, dashboard_id, panel_id)): Path<(String, String, String)>,
+    QueryParams(params): QueryParams<StreamParams>,
+    headers: HeaderMap,
+    JsonBody(mut req): JsonBody<PanelQueryRequest>,
+) -> ApiResult<Response> {
+    let model = readable_model(&state, &ctx, &dashboard_id).await?;
+    let stored = model.panels.iter().find(|p| p.id == panel_id).cloned().ok_or_else(ApiError::not_found)?;
+    // A library panel's queries are its own; the dashboard showing it authorizes them.
+    let linked = crate::dashboards::linked_content(&state.db, &ctx.org_id, &stored).await?;
+    let shown = linked.unwrap_or(stored);
+    req.refresh = Some(wants_refresh(&headers, req.refresh));
+    let limits = HoldLimits::load(&state, &ctx.org_id).await?;
+    let owner = Owner::Person { org_id: ctx.org_id.clone(), user_id: ctx.user.id.clone() };
+    release_replaced(&state, &owner, params.replaces.as_deref());
+    check_room(&state, &limits)?;
+    let origins = Origins::Panel { dashboard_id: dashboard_id.clone(), panel_id: panel_id.clone() };
+    let job: Job = {
+        let state = state.clone();
+        Box::pin(async move {
+            let started = Instant::now();
+            let ran = query::run_stored_panel_sourced(&state, &ctx, &model, &shown, req, AllRights::Reader).await;
+            if let Ok((response, _)) = &ran {
+                let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
+                let run = crate::usage::PanelRun::of(response, ms);
+                crate::usage::record_panel(&state, &ctx.org_id, &dashboard_id, &panel_id, run).await;
+            }
+            query::for_reader(&state, &ctx, &model, ran).await
+        })
+    };
+    let hold = Hold { owner, origins, limits, keep_partial: true };
+    Ok(respond(state, hold, job))
+}
+
+/// One NDJSON line.
+pub(crate) fn line(value: &impl Serialize) -> Bytes {
+    let mut out = serde_json::to_vec(value).unwrap_or_else(|_| b"{\"type\":\"error\"}".to_vec());
+    out.push(b'\n');
+    Bytes::from(out)
+}
+
+/// The streamed answer of `job`.
+pub(crate) fn respond(state: AppState, hold: Hold, job: Job) -> Response {
+    let (tx, rx) = mpsc::channel::<Bytes>(QUEUED_LINES);
+    tokio::spawn(crate::audit::carry(drive(state, hold, job, tx)));
+    body_of(rx)
+}
+
+/// A response that hands over the lines put into `rx`.
+pub(crate) fn body_of(rx: mpsc::Receiver<Bytes>) -> Response {
+    let lines = futures_util::stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|b| (Ok::<_, std::convert::Infallible>(b), rx))
+    });
+    ndjson(Body::from_stream(lines))
+}
+
+/// An NDJSON answer with headers that keep proxies from holding it back or caching it.
+pub(crate) fn ndjson(body: Body) -> Response {
+    let mut response = Response::new(body);
+    *response.status_mut() = StatusCode::OK;
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(NDJSON));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(header::HeaderName::from_static("x-accel-buffering"), HeaderValue::from_static("no"));
+    response
+}
+
+/// What the client was told about one query.
+struct Announced {
+    result_id: String,
+    counts: (usize, usize),
+    at: Instant,
+}
+
+struct Driver {
+    state: AppState,
+    hold: Hold,
+    tx: mpsc::Sender<Bytes>,
+    started: Instant,
+    announced: HashMap<String, Announced>,
+}
+
+impl Driver {
+    fn ms(&self) -> u64 {
+        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    /// Sends a line; false once the client is gone.
+    async fn send(&self, value: &impl Serialize) -> bool {
+        self.tx.send(line(value)).await.is_ok()
+    }
+
+    /// The id a query's result would be held under; its `start` line on first sight.
+    async fn announce(&mut self, ref_id: &str) -> String {
+        if let Some(a) = self.announced.get(ref_id) {
+            return a.result_id.clone();
+        }
+        let result_id = self.state.graph_results.new_id();
+        let limits = self.hold.limits;
+        self.send(&json!({
+            "type": "start",
+            "refId": ref_id,
+            "resultId": result_id,
+            "limits": { "nodes": limits.max_nodes, "edges": limits.max_edges },
+        }))
+        .await;
+        self.announced
+            .insert(ref_id.to_string(), Announced { result_id: result_id.clone(), counts: (0, 0), at: Instant::now() });
+        result_id
+    }
+
+    /// Progress lines for the queries that are reading.
+    async fn progress(&mut self, tap: &StreamTap) {
+        for (ref_id, rt) in tap.refs() {
+            self.announce(&ref_id).await;
+            let counts = rt.counts();
+            let Some(a) = self.announced.get_mut(&ref_id) else { continue };
+            if counts == a.counts && a.at.elapsed() < KEEP_ALIVE {
+                continue;
+            }
+            a.counts = counts;
+            a.at = Instant::now();
+            let ms = self.ms();
+            self.send(&json!({ "type": "progress", "refId": ref_id, "nodes": counts.0, "edges": counts.1, "ms": ms }))
+                .await;
+            if counts.0 > HOLD_FROM_NODES || counts.1 > HOLD_FROM_EDGES {
+                let summary = groups::reading_summary(&rt.labels());
+                self.send(&summary_line(&ref_id, true, &summary)).await;
+            }
+        }
+    }
+
+    fn hold_graph(
+        &self,
+        ref_id: &str,
+        id: String,
+        graph: crate::shapes::GraphSet,
+        complete: bool,
+    ) -> ApiResult<Arc<Held>> {
+        let origin = self.hold.origins.of(ref_id);
+        let held = Held::new(id, ref_id.to_string(), self.hold.owner.clone(), origin, graph, complete, self.ms());
+        let clock = &self.state.clock;
+        self.state.graph_results.insert(held, &self.hold.limits, clock.monotonic_ms(), clock.now_ms())
+    }
+
+    /// The lines of one query's answer.
+    async fn emit(&mut self, ref_id: &str, outcome: QueryOutcome, rt: Option<Arc<RefTap>>) {
+        let result_id = self.announce(ref_id).await;
+        // A source whose time ran out keeps what it read (D6).
+        let outcome = match outcome {
+            QueryOutcome::Err { error } if error.code == "query_timeout" && self.hold.keep_partial => {
+                match rt.and_then(|r| r.take_salvage()) {
+                    Some(graph) => QueryOutcome::Ok {
+                        result: QueryResult::Graph { graph },
+                        steps: None,
+                        cache: None,
+                        elapsed_ms: Some(self.ms()),
+                    },
+                    None => QueryOutcome::Err { error },
+                }
+            }
+            other => other,
+        };
+        let (mut graph, steps, cache, elapsed_ms) = match outcome {
+            QueryOutcome::Err { error } => {
+                self.send(&json!({ "type": "error", "refId": ref_id, "error": error })).await;
+                return;
+            }
+            QueryOutcome::Ok { result: QueryResult::Graph { graph }, steps, cache, elapsed_ms } => {
+                (graph, steps, cache, elapsed_ms)
+            }
+            other => {
+                self.send(&json!({ "type": "result", "refId": ref_id, "outcome": other })).await;
+                return;
+            }
+        };
+        let notices = graph.notices.clone().unwrap_or_default();
+        let complete = !notices.iter().any(|n| n.code == "graph.incomplete");
+        let mut end = json!({
+            "type": "end",
+            "refId": ref_id,
+            "nodes": graph.nodes.len(),
+            "edges": graph.edges.len(),
+            "ms": self.ms(),
+            "complete": complete,
+            "schema": graph.schema,
+        });
+        let put = |end: &mut Value, key: &str, value: Option<Value>| {
+            if let Some(v) = value {
+                end[key] = v;
+            }
+        };
+        put(&mut end, "truncated", graph.truncated.as_ref().and_then(|t| serde_json::to_value(t).ok()));
+        put(&mut end, "steps", steps.as_ref().and_then(|s| serde_json::to_value(s).ok()));
+        put(&mut end, "cache", cache.as_ref().and_then(|c| serde_json::to_value(c).ok()));
+        put(&mut end, "elapsedMs", elapsed_ms.map(Value::from));
+        if graph.nodes.len() <= HOLD_FROM_NODES && graph.edges.len() <= HOLD_FROM_EDGES {
+            for chunk in graph.nodes.chunks(NODES_PER_LINE) {
+                self.send(&json!({ "type": "nodes", "refId": ref_id, "items": chunk })).await;
+            }
+            for chunk in graph.edges.chunks(EDGES_PER_LINE) {
+                self.send(&json!({ "type": "edges", "refId": ref_id, "items": chunk })).await;
+            }
+            if let Some(paths) = graph.paths.take() {
+                self.send(&json!({ "type": "paths", "refId": ref_id, "items": paths })).await;
+            }
+            if let Some(suggested) = graph.suggested.take() {
+                self.send(&json!({ "type": "suggested", "refId": ref_id, "items": suggested })).await;
+            }
+            self.notices(ref_id, &notices).await;
+            end["held"] = Value::Bool(false);
+            self.send(&end).await;
+            return;
+        }
+        let held = match self.hold_graph(ref_id, result_id, graph, complete) {
+            Ok(held) => held,
+            Err(e) => {
+                let error = crate::datasources::api_error_body(e);
+                self.send(&json!({ "type": "error", "refId": ref_id, "error": error })).await;
+                return;
+            }
+        };
+        let expires = held.expires_in_ms(self.state.clock.monotonic_ms()) / 1000;
+        self.send(&json!({ "type": "held", "refId": ref_id, "resultId": held.id, "expiresInS": expires })).await;
+        let summing = held.clone();
+        let summary = tokio::task::spawn_blocking(move || groups::summary(&summing, &Default::default())).await;
+        match summary {
+            Ok(Ok(summary)) => {
+                self.send(&summary_line(ref_id, false, &summary)).await;
+            }
+            Ok(Err(e)) => tracing::warn!("the summary of a held graph result: {}", e.message),
+            Err(e) => tracing::warn!("the summary of a held graph result: {e}"),
+        }
+        self.notices(ref_id, &notices).await;
+        end["held"] = Value::Bool(true);
+        end["resultId"] = Value::String(held.id.clone());
+        self.send(&end).await;
+    }
+
+    async fn notices(&self, ref_id: &str, notices: &[crate::shapes::Notice]) {
+        for notice in notices {
+            let mut v = serde_json::to_value(notice).unwrap_or(Value::Null);
+            if let Some(o) = v.as_object_mut() {
+                o.insert("type".into(), "notice".into());
+                o.insert("refId".into(), ref_id.into());
+            }
+            self.send(&v).await;
+        }
+    }
+}
+
+/// A `summary` line: the groups of a query's result, `partial` while it is still being read.
+pub(crate) fn summary_line(ref_id: &str, partial: bool, summary: &groups::GraphSummary) -> Value {
+    let mut v = serde_json::to_value(summary).unwrap_or(Value::Null);
+    if let Some(o) = v.as_object_mut() {
+        o.insert("type".into(), "summary".into());
+        o.insert("refId".into(), ref_id.into());
+        o.insert("partial".into(), partial.into());
+    }
+    v
+}
+
+/// The answer for a result a public link's panel already holds (D18): its lines without a read.
+pub(crate) async fn replay(state: &AppState, held: Arc<Held>) -> Response {
+    let ref_id = held.ref_id.clone();
+    let expires = held.expires_in_ms(state.clock.monotonic_ms()) / 1000;
+    let mut lines = vec![
+        line(&json!({ "type": "start", "refId": ref_id, "resultId": held.id })),
+        line(&json!({ "type": "held", "refId": ref_id, "resultId": held.id, "expiresInS": expires })),
+    ];
+    let mut end = json!({
+        "type": "end",
+        "refId": ref_id,
+        "nodes": held.graph.nodes.len(),
+        "edges": held.graph.edges.len(),
+        "ms": held.read_ms,
+        "complete": held.complete,
+        "schema": held.graph.schema,
+        "held": true,
+        "resultId": held.id,
+    });
+    if let Some(t) = held.graph.truncated.as_ref().and_then(|t| serde_json::to_value(t).ok()) {
+        end["truncated"] = t;
+    }
+    let summing = held.clone();
+    if let Ok(Ok(summary)) = tokio::task::spawn_blocking(move || groups::summary(&summing, &Default::default())).await {
+        lines.push(line(&summary_line(&ref_id, false, &summary)));
+    }
+    lines.push(line(&end));
+    lines.push(line(&json!({ "type": "done" })));
+    let stream = futures_util::stream::iter(lines.into_iter().map(Ok::<_, std::convert::Infallible>));
+    ndjson(Body::from_stream(stream))
+}
+
+async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
+    let tap = StreamTap::new(hold.limits.caps());
+    let mut driver = Driver { state, hold, tx: tx.clone(), started: Instant::now(), announced: HashMap::new() };
+    let mut job = Box::pin(crate::graph_hold::tap::run(tap.clone(), job));
+    let mut tick = tokio::time::interval(PROGRESS_EVERY);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let out = loop {
+        tokio::select! {
+            out = &mut job => break Some(out),
+            () = tx.closed() => break None,
+            _ = tick.tick() => driver.progress(&tap).await,
+        }
+    };
+    let Some(out) = out else {
+        // The client closed the request: the queries end in their sources, and their builders
+        // hand over what they read. It is held under the id the client was told (D6).
+        drop(job);
+        if driver.hold.keep_partial {
+            for (ref_id, rt) in tap.refs() {
+                let (Some(graph), Some(a)) = (rt.take_salvage(), driver.announced.get(&ref_id)) else { continue };
+                if let Err(e) = driver.hold_graph(&ref_id, a.result_id.clone(), graph, false) {
+                    tracing::debug!("keeping a cancelled graph result: {}", e.message);
+                }
+            }
+        }
+        return;
+    };
+    match out {
+        Ok(response) => {
+            let taps: HashMap<String, Arc<RefTap>> = tap.refs().into_iter().collect();
+            for (ref_id, outcome) in response.results {
+                let rt = taps.get(&ref_id).cloned();
+                driver.emit(&ref_id, outcome, rt).await;
+            }
+        }
+        Err(e) => {
+            let error = crate::datasources::api_error_body(e);
+            driver.send(&json!({ "type": "error", "error": error })).await;
+        }
+    }
+    driver.send(&json!({ "type": "done" })).await;
+}

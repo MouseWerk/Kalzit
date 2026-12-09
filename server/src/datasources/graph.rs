@@ -6,6 +6,10 @@
 //! An edge whose end node is not part of the answer still needs both ends to be drawn, so such a
 //! node is added with its id only (and the labels the source knows) and replaced by the full node
 //! when that arrives later.
+//!
+//! In a streamed query (`graph_hold::tap`) the builder reads up to the hold limits instead of the
+//! source's answer limits, reports each node and edge to the stream's tap, and when it is dropped
+//! unfinished (the request was closed, the source's time ran out) hands what it read to the tap.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -53,8 +57,23 @@ pub struct GraphLimits {
 
 impl GraphLimits {
     /// The source's `maxNodes` and `maxEdges` (defaults above), never above `max_rows`, the
-    /// server-wide and per-source row limit.
+    /// server-wide and per-source row limit. In a streamed query the hold limits take the place of
+    /// the defaults and the row limit (board Graph087, D20): a source's own `maxNodes` and
+    /// `maxEdges` still lower them.
     pub fn from_settings(settings: &Value, max_rows: usize, budget: ResponseBudget) -> Self {
+        if let Some(caps) = crate::graph_hold::tap::active() {
+            let own = |key: &str, cap: usize| {
+                settings
+                    .get(key)
+                    .and_then(Value::as_u64)
+                    .map_or(cap, |v| usize::try_from(v.max(1)).unwrap_or(cap).min(cap))
+            };
+            return Self {
+                max_nodes: own("maxNodes", caps.max_nodes),
+                max_edges: own("maxEdges", caps.max_edges),
+                budget,
+            };
+        }
         let own = |key: &str, default: usize| {
             settings.get(key).and_then(Value::as_u64).map_or(default, |v| v.max(1) as usize).min(max_rows.max(1))
         };
@@ -76,11 +95,24 @@ pub struct GraphBuilder {
     notices: Vec<Notice>,
     /// Bytes taken from the budget; given back if the builder is dropped unfinished.
     taken: usize,
+    /// The tap of the streamed query this builder reads for (`graph_hold::tap`).
+    tap: Option<std::sync::Arc<crate::graph_hold::tap::RefTap>>,
+    finished: bool,
 }
 
 impl Drop for GraphBuilder {
     fn drop(&mut self) {
         self.limits.budget.give_back(self.taken);
+        // Dropped before `finish`: in a stream, what was read so far stays (decision D6).
+        if !self.finished
+            && !self.is_empty()
+            && let Some(tap) = self.tap.take()
+        {
+            let mut graph = self.assemble();
+            let incomplete = Detail::new("graph.incomplete", "the read ended early; the graph is incomplete");
+            graph.notices.get_or_insert_with(Vec::new).push(incomplete.notice(NoticeSeverity::Warning));
+            tap.put_salvage(graph);
+        }
     }
 }
 
@@ -89,7 +121,7 @@ const INDEX_ENTRY: usize = 8;
 
 /// The bytes a node holds: the node, its id (twice: also as the index key), labels and
 /// properties.
-fn node_size(n: &Node) -> usize {
+pub(crate) fn node_size(n: &Node) -> usize {
     std::mem::size_of::<Node>()
         + 2 * string_size(&n.id)
         + INDEX_ENTRY
@@ -98,7 +130,7 @@ fn node_size(n: &Node) -> usize {
 }
 
 /// The bytes an edge holds, counted like a node's.
-fn edge_size(e: &Edge) -> usize {
+pub(crate) fn edge_size(e: &Edge) -> usize {
     std::mem::size_of::<Edge>()
         + 2 * string_size(&e.id)
         + INDEX_ENTRY
@@ -122,6 +154,8 @@ impl GraphBuilder {
             truncated: None,
             notices: Vec::new(),
             taken: 0,
+            tap: crate::graph_hold::tap::current(),
+            finished: false,
         }
     }
 
@@ -192,6 +226,9 @@ impl GraphBuilder {
         if !self.take(size) {
             return false;
         }
+        if let Some(tap) = &self.tap {
+            tap.node_added(&node.labels);
+        }
         self.node_index.insert(node.id.clone(), self.nodes.len());
         self.nodes.push(node);
         true
@@ -231,6 +268,9 @@ impl GraphBuilder {
         if !self.take(size) {
             return false;
         }
+        if let Some(tap) = &self.tap {
+            tap.edge_added();
+        }
         self.edge_index.insert(edge.id.clone());
         self.edges.push(edge);
         true
@@ -257,6 +297,14 @@ impl GraphBuilder {
     }
 
     pub fn finish(mut self) -> GraphSet {
+        self.finished = true;
+        // The bytes stay taken for the answer, which the request's budget accounts for.
+        self.taken = 0;
+        self.assemble()
+    }
+
+    /// The graph read so far, with its schema; leaves the builder empty.
+    fn assemble(&mut self) -> GraphSet {
         let mut labels = BTreeSet::new();
         let mut edge_types = BTreeSet::new();
         let mut keys: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -274,8 +322,6 @@ impl GraphBuilder {
             edge_types: edge_types.into_iter().collect(),
             property_keys: keys.into_iter().map(|(k, v)| (k, v.into_iter().collect())).collect(),
         };
-        // The bytes stay taken for the answer, which the request's budget accounts for.
-        self.taken = 0;
         GraphSet {
             nodes: std::mem::take(&mut self.nodes),
             edges: std::mem::take(&mut self.edges),

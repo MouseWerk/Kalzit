@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { FAKE_GRAPH_SCHEMA, graphOutcome } from "../../src/features/datasources/test/fakeGraph";
+import { outcomeLines } from "../../src/test/fakeQueryStream";
 import { type Language, t } from "../support/i18n";
 import { expect } from "../support/test";
 import { fillQuery } from "../support/ui";
@@ -76,7 +77,8 @@ const AFTER: Readonly<Record<string, (page: Page) => Promise<void>>> = {
 
 /** The Neo4j source's answers: the fake graph of the UI tests, and its schema. */
 async function graphAnswers(page: Page): Promise<void> {
-  await page.route(/\/api\/orgs\/[^/]+\/query$/, async (route) => {
+  // Graph queries answer as a stream (docs/api/datasources.md, "Streamed graph queries").
+  await page.route(/\/api\/orgs\/[^/]+\/query(\/stream)?$/, async (route) => {
     const body = route.request().postDataJSON() as {
       queries: { refId: string; query: Record<string, unknown> }[];
       variables?: Record<string, unknown>;
@@ -85,9 +87,15 @@ async function graphAnswers(page: Page): Promise<void> {
     if (item === undefined || typeof item.query.cypher !== "string") {
       return route.fallback();
     }
-    return route.fulfill({
-      json: { results: { [item.refId]: graphOutcome(item.query.cypher, body.variables ?? {}) } },
-    });
+    const outcome = graphOutcome(item.query.cypher, body.variables ?? {});
+    if (route.request().url().endsWith("/stream")) {
+      const lines = [...outcomeLines(item.refId, outcome), { type: "done" }];
+      return route.fulfill({
+        contentType: "application/x-ndjson",
+        body: lines.map((line) => `${JSON.stringify(line)}\n`).join(""),
+      });
+    }
+    return route.fulfill({ json: { results: { [item.refId]: outcome } } });
   });
   await page.route(/\/api\/orgs\/[^/]+\/datasources\/[^/]+\/schema(\?|$)/, (route) =>
     route.fulfill({ json: FAKE_GRAPH_SCHEMA }),
