@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { setLanguage } from "../i18n/i18n";
-import { dialogsWithTwoCloses } from "./dialogClose";
+import { dialogsWithTwoCloses, finishDialogCloseGuard, startDialogCloseGuard } from "./dialogClose";
 
 /**
  * The guard that every test runs (vitest.setup.ts): a dialog may have one Close only, the X in
@@ -54,5 +54,29 @@ describe("dialog-close guard", () => {
       expect(dialogsWithTwoCloses(document), language).toEqual([]);
       unmount();
     }
+  });
+
+  it("watches the page: a Close added to an open dialog, and a dialog that appears later", () => {
+    // The guard of this test runs since vitest.setup.ts started it; each case ends it and starts
+    // it again, so the test's own end finds the page clean.
+    const page = document.createElement("div");
+    page.innerHTML = `
+      <div role="dialog" aria-label="Details"><button aria-label="Close">x</button></div>
+      <section id="later"><button aria-label="Close">x</button></section>`;
+    document.body.append(page);
+    const footer = document.createElement("button");
+    footer.textContent = "Close";
+    page.querySelector('[role="dialog"]')?.append(footer);
+    expect(() => finishDialogCloseGuard()).toThrow(/Dialog "Details" has 2 controls named Close/);
+    startDialogCloseGuard();
+
+    footer.remove();
+    const later = page.querySelector("#later") as HTMLElement;
+    later.append(footer);
+    later.setAttribute("aria-label", "Later");
+    later.setAttribute("role", "dialog");
+    expect(() => finishDialogCloseGuard()).toThrow(/Dialog "Later" has 2 controls named Close/);
+    startDialogCloseGuard();
+    page.remove();
   });
 });
