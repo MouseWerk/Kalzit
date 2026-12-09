@@ -37,6 +37,7 @@
 #                Windows, then in WSL, each alone on the machine, held to
 #                tools/bench/baseline.json. Their own status local/bench, which main does not
 #                require; never part of a run unless asked for. `--only bench` runs only them
+#                and, like every --only run, posts no status (local/bench included)
 #
 # A failed job runs once more, only to diagnose: the status stays failure. When the second run
 # passes, the run's summary and KALZIT_CI_HOME/flaky.log record "failed, then passed on rerun:
@@ -98,8 +99,9 @@ if [ -z "$pr" ] && [ -z "$ref" ]; then
   echo "usage: run.sh PR [PR...] [--full] [--msi] [--bench] [--no-status] [--only JOBS] [--no-rerun] | run.sh --ref REF [same options]" >&2
   exit 2
 fi
-# `--only bench`: the benchmarks alone (the legs then have no job of their own to run).
-case ",$only," in *,bench,*) bench=1 ;; esac
+# `--only bench`: the benchmarks alone (the legs then have no job of their own to run). Names
+# separated by commas or spaces, as common.sh reads them.
+case " $(printf '%s' "$only" | tr ',' ' ') " in *" bench "*) bench=1 ;; esac
 stage=gate
 [ "$full" = true ] && stage=full
 if [ -n "$tests_file" ] && [ -z "$only" ]; then

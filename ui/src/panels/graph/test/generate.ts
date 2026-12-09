@@ -3,7 +3,8 @@ import type { Edge, GraphSet, Node } from "../../../api/generated/shapes";
 /**
  * The dataset of docs/PLAN.md, section 11: `generateGraph(SECTION_11.nodes, SECTION_11.edges,
  * SECTION_11.seed)`. The server's benchmarks build the same graph (server/benches/graph/dataset.rs);
- * `graphFingerprint` and the value generate.test.ts pins keep the two generators equal.
+ * `graphFingerprint` and the value generate.test.ts pins (of a tenth of the dataset; the server's
+ * benchmark checks it and the whole dataset's) keep the two generators equal.
  */
 export const SECTION_11 = { nodes: 100_000, edges: 500_000, seed: 1 } as const;
 
@@ -63,11 +64,12 @@ export function generateGraph(nodeCount: number, edgeCount: number, seed = 1): G
  */
 export function graphFingerprint(set: GraphSet): number {
   let hash = 0x811c9dc5;
-  const encoder = new TextEncoder();
+  // The lines are ASCII (ids, labels and numbers), so each character is one byte.
   const feed = (line: string) => {
-    for (const byte of encoder.encode(`${line}\n`)) {
-      hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
+    for (let i = 0; i < line.length; i++) {
+      hash = Math.imul(hash ^ line.charCodeAt(i), 0x01000193) >>> 0;
     }
+    hash = Math.imul(hash ^ 10, 0x01000193) >>> 0;
   };
   const text = (value: unknown) => (value === undefined ? "" : JSON.stringify(value));
   for (const n of set.nodes) {

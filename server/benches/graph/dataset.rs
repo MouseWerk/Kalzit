@@ -18,8 +18,10 @@ pub const NODES: usize = 100_000;
 pub const EDGES: usize = 500_000;
 pub const SEED: u32 = 1;
 
-/// `fingerprint(&generate(NODES, EDGES, SEED))`; the UI's `generate.test.ts` pins the same value.
+/// `fingerprint(&generate(NODES, EDGES, SEED))`.
 pub const FINGERPRINT: u32 = 0x0156_26ef;
+/// `fingerprint(&generate(10_000, 50_000, SEED))`; the UI's `generate.test.ts` pins the same value.
+pub const FINGERPRINT_10K: u32 = 0x1ea8_7ae8;
 
 const LABELS: [&str; 4] = ["Customer", "Product", "Order", "Supplier"];
 const GROUP: usize = 50;

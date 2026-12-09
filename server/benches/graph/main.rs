@@ -23,7 +23,7 @@ use kalzit::analysis::algo::{self, AlgoLimits};
 use kalzit::analysis::steps::Control;
 use kalzit::datasources::frame::ResponseBudget;
 use kalzit::datasources::graph::{GraphBuilder, GraphLimits};
-use kalzit::shapes::{GraphSet, QueryResult};
+use kalzit::shapes::{Edge, GraphSet, Node, QueryResult};
 use serde_json::{Value, json};
 
 /// Steps read the whole dataset: no node, memory or time limit gets in the way of a measurement.
@@ -45,26 +45,29 @@ fn step(value: Value) -> StepKind {
 }
 
 /// Builds a graph answer the way a source reads one: every node, then every edge with its ends.
-fn build(graph: &GraphSet) -> GraphSet {
-    let n = graph.nodes.len();
-    let m = graph.edges.len();
-    let mut builder =
-        GraphBuilder::new(GraphLimits { max_nodes: n, max_edges: m, budget: ResponseBudget::new(usize::MAX / 2) });
-    for node in &graph.nodes {
-        builder.add_node(node.clone());
+/// The nodes and edges arrive as a source hands them over, owned; the answer is returned, so its
+/// drop is not measured.
+fn build((nodes, edges): (Vec<Node>, Vec<Edge>)) -> GraphSet {
+    let limits =
+        GraphLimits { max_nodes: nodes.len(), max_edges: edges.len(), budget: ResponseBudget::new(usize::MAX / 2) };
+    let mut builder = GraphBuilder::new(limits);
+    for node in nodes {
+        builder.add_node(node);
     }
-    for edge in &graph.edges {
-        builder.add_edge(edge.clone(), &[], &[]);
+    for edge in edges {
+        builder.add_edge(edge, &[], &[]);
     }
     builder.finish()
 }
 
 fn benches(c: &mut Criterion) {
     let full = dataset::generate(dataset::NODES, dataset::EDGES, dataset::SEED);
+    let changed = "the dataset is no longer the one of the UI's generator (ui/src/panels/graph/test/generate.ts)";
+    assert_eq!(dataset::fingerprint(&full), dataset::FINGERPRINT, "{changed}");
     assert_eq!(
-        dataset::fingerprint(&full),
-        dataset::FINGERPRINT,
-        "the dataset is no longer the one of the UI's generator (ui/src/panels/graph/test/generate.ts)"
+        dataset::fingerprint(&dataset::generate(10_000, 50_000, dataset::SEED)),
+        dataset::FINGERPRINT_10K,
+        "{changed}"
     );
     let parts = [10_000, 20_000, 5_000].map(|n| (n, dataset::subset(&full, n)));
     let part = |n: usize| &parts.iter().find(|(size, _)| *size == n).expect("a prepared part").1;
@@ -72,11 +75,13 @@ fn benches(c: &mut Criterion) {
     let mut group = c.benchmark_group("result");
     group.sample_size(10).sampling_mode(SamplingMode::Flat).measurement_time(Duration::from_secs(5));
     for (name, graph) in [("10k", part(10_000)), ("100k", &full)] {
-        group.bench_function(format!("build/{name}"), |b| b.iter(|| black_box(build(black_box(graph)))));
+        group.bench_function(format!("build/{name}"), |b| {
+            b.iter_batched(|| (graph.nodes.clone(), graph.edges.clone()), build, BatchSize::PerIteration)
+        });
     }
     let answer = QueryResult::Graph { graph: full.clone() };
     group.bench_function("json/100k", |b| {
-        b.iter(|| black_box(serde_json::to_vec(black_box(&answer)).expect("JSON").len()))
+        b.iter_with_large_drop(|| serde_json::to_vec(black_box(&answer)).expect("JSON"))
     });
     group.finish();
 
@@ -114,7 +119,8 @@ fn benches(c: &mut Criterion) {
         algo::apply(&kind, graph, &control()).unwrap_or_else(|e| panic!("{name}: {}", e.message));
         let label = format!("{name}/{}k", size / 1_000);
         group.bench_function(label, |b| {
-            b.iter_batched(control, |ctl| black_box(algo::apply(&kind, graph, &ctl).is_ok()), BatchSize::PerIteration)
+            // The answer is returned, so criterion drops it outside the measured time.
+            b.iter_batched(control, |ctl| algo::apply(&kind, graph, &ctl), BatchSize::PerIteration)
         });
     }
     group.finish();
@@ -127,7 +133,7 @@ fn benches(c: &mut Criterion) {
         "edgeAggregates": [{ "op": "count", "name": "edges" }],
     }));
     group.bench_function("merge-by-label/100k", |b| {
-        b.iter_batched(control, |ctl| black_box(algo::apply(&merge, &full, &ctl).is_ok()), BatchSize::PerIteration)
+        b.iter_batched(control, |ctl| algo::apply(&merge, &full, &ctl), BatchSize::PerIteration)
     });
     group.finish();
 }

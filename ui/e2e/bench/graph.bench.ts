@@ -72,10 +72,14 @@ for (const limit of LIMITS) {
       try {
         const page = await context.newPage();
         await page.goto(`/graph/index.html?limit=${limit}`);
-        await page.waitForFunction(() => window.graphBench?.forceIteration !== null, undefined, {
-          timeout: 180_000,
-          polling: 250,
-        });
+        await page.waitForFunction(
+          () => typeof window.graphBench?.forceIteration === "number",
+          undefined,
+          {
+            timeout: 180_000,
+            polling: 250,
+          },
+        );
         samples.push(await page.evaluate(() => window.graphBench as Sample));
       } finally {
         await context.close();

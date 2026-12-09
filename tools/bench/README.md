@@ -38,9 +38,9 @@ cargo bench -p kalzit --bench graph                 # all; `-- pagerank` some, `
 cd ui && npx playwright test -c e2e/bench.config.ts graph.bench.ts
 # Compare with the baseline (exits 1 on a regression)
 node tools/bench/compare.mjs --criterion "$CARGO_TARGET_DIR/criterion" --ui ui/e2e/.output/bench/graph.json
-# In the local CI: after the legs, alone on the machine, status local/bench
-tools/local-ci/run.sh --ref origin/main --only bench      # only the benchmarks
-tools/local-ci/run.sh --ref origin/main --full --bench    # the full suite and the benchmarks
+# In the local CI: after the legs, alone on the machine
+tools/local-ci/run.sh --ref origin/main --only bench      # only the benchmarks; no status (--only)
+tools/local-ci/run.sh --ref origin/main --full --bench    # the full suite, then the benchmarks (status local/bench)
 ```
 
 ## Regressions and the baseline
