@@ -780,7 +780,12 @@ describe("Alerting pages", () => {
   it("names alerting's own profile when a contact point follows it", async () => {
     const { user } = open("/alerting/contact-points", "admin", (s) => {
       s.areas.network.overview.profiles.push(
-        profileView({ id: "firma", name: "Firma-Gateway", proxyUrl: "https://gw.firma.example" }),
+        profileView({
+          id: "firma",
+          name: "Firma-Gateway",
+          proxyUrl: "https://gw.firma.example",
+          shared: "all",
+        }),
       );
       s.areas.network.overview.routes = s.areas.network.overview.routes.map((route) =>
         route.route === "alerting" ? { ...route, profile: "firma", origin: "stored" } : route,
@@ -790,6 +795,22 @@ describe("Alerting pages", () => {
     const dialog = await screen.findByRole("dialog", { name: "New contact point" });
     await user.click(within(dialog).getByRole("radio", { name: "Webhook" }));
     expect(await within(dialog).findByText("Same as Alerting (Firma-Gateway)")).toBeTruthy();
+  });
+
+  it("names alerting's profile neutrally when it is not released for the organization", async () => {
+    const { user } = open("/alerting/contact-points", "admin", (s) => {
+      s.areas.network.overview.profiles.push(
+        profileView({ id: "firma", name: "Firma-Gateway", proxyUrl: "https://gw.firma.example" }),
+      );
+      s.areas.network.overview.routes = s.areas.network.overview.routes.map((route) =>
+        route.route === "alerting" ? { ...route, profile: "firma", origin: "stored" } : route,
+      );
+    });
+    await user.click(await screen.findByRole("button", { name: "Contact point" }));
+    const dialog = await screen.findByRole("dialog", { name: "New contact point" });
+    await user.click(within(dialog).getByRole("radio", { name: "Webhook" }));
+    expect(await within(dialog).findByText("Same as Alerting (Server default)")).toBeTruthy();
+    expect(within(dialog).queryByText(/Firma-Gateway/)).toBeNull();
   });
 
   it("sends a Jira contact point's certificate switch with its token", async () => {

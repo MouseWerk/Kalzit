@@ -458,12 +458,6 @@ impl OutboundProxy {
         !self.resolve_by_proxy && url.scheme() == "https"
     }
 
-    /// Whether reqwest opens the TLS connection to this `https://` proxy itself for `url`; then a
-    /// client's "don't verify certificate" would reach the proxy too.
-    pub fn reqwest_tls_reaches_proxy(&self, url: &Url) -> bool {
-        self.url.scheme() == "https" && !self.bypasses(url) && !self.uses_bridge(url)
-    }
-
     /// The bridge identity: two proxies with the same key share one bridge.
     fn bridge_key(&self) -> String {
         let hash = |text: Option<&str>| {

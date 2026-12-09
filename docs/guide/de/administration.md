@@ -389,8 +389,11 @@ Metadatenadresse, nie Kalzit selbst oder seine Datenbank, die erlaubten Ziele de
 und schickt den Proxy dann zur **geprüften Adresse**: `CONNECT 203.0.113.7:443` oder SOCKS5 mit
 der Adresse, bei reinem http die Adresse in der Anfragezeile und der Name im `Host`. TLS wird
 danach gegen den Namen geprüft. Ein Name, dessen Antwort sich zwischen Prüfung und Verbindung
-ändert (DNS-Rebinding), erreicht so keine andere Adresse. Der Proxy selbst darf im privaten Netz
-stehen, aber nie Kalzits eigener Listener oder der Server seiner eigenen Datenbank sein.
+ändert (DNS-Rebinding), erreicht so keine andere Adresse. Über einen `https://`- oder gepinnten
+Proxy geht auch ein reines http-Ziel durch einen Tunnel (`CONNECT 203.0.113.7:80`); ein Proxy, der
+`CONNECT` nur zu SSL-Ports erlaubt (Squids Standard), lehnt es ab. Der Proxy selbst darf im
+privaten Netz stehen, aber nie Kalzits eigener Listener oder der Server seiner eigenen Datenbank
+sein.
 
 **Namen auflösen: Proxy.** Für Netze ohne eigenes DNS, in denen nur der Proxy Namen auflöst,
 kann ein Profil den Proxy auflösen lassen. Kalzit prüft dann nur den Namen (Adressliterale,

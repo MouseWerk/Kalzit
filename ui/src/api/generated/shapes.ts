@@ -1523,9 +1523,11 @@ export type OrgNetworkProfiles = { profiles: Array<OrgNetworkProfile>,
  */
 alertingDefault: string, 
 /**
- * Its name, for a profile the UI has no name of its own for.
+ * Its name, for a profile the UI has no name of its own for; only when the profile is
+ * released for the organization, so no other server profile's name leaves (the UI then says
+ * "Server-Standard").
  */
-alertingDefaultName: string, 
+alertingDefaultName?: string, 
 /**
  * The kinds of data sources that can go through a profile.
  */

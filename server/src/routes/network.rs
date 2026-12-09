@@ -1088,8 +1088,12 @@ pub struct OrgProfiles {
     /// The profile of alerting, which contact points without their own take, by id: the UI names
     /// the built-in ones in its language.
     pub alerting_default: String,
-    /// Its name, for a profile the UI has no name of its own for.
-    pub alerting_default_name: String,
+    /// Its name, for a profile the UI has no name of its own for; only when the profile is
+    /// released for the organization, so no other server profile's name leaves (the UI then says
+    /// "Server-Standard").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub alerting_default_name: Option<String>,
     /// The kinds of data sources that can go through a profile.
     pub source_kinds: Vec<String>,
 }
@@ -1112,7 +1116,8 @@ async fn org_profiles(
         })
         .collect();
     let alerting = snap.route("alerting").profile;
-    let alerting_default_name = snap.profiles.get(&alerting).map_or_else(|| alerting.clone(), |p| p.name.clone());
+    let alerting_default_name =
+        snap.profiles.get(&alerting).filter(|p| p.shared_with(&ctx.org_id)).map(|p| p.name.clone());
     Ok(Json(OrgProfiles {
         profiles,
         alerting_default: alerting,

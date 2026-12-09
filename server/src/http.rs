@@ -138,20 +138,10 @@ pub struct HttpClient {
     guard: Option<LocalGuard>,
     /// The outbound proxy, for the requests it does not bypass.
     proxy: Option<Arc<crate::outbound::OutboundProxy>>,
-    /// Any certificate is accepted (`HttpOptions::skip_tls_verify`).
-    skip_tls_verify: bool,
     /// The service and the item (a data source, a contact point) the requests are for, for the
     /// one log line each request leaves (`labelled`).
     service: &'static str,
     item: Option<String>,
-}
-
-/// Whether a request to `url` with the certificate check off would have the client's own TLS
-/// reach an `https://` proxy. The client's switch covers every TLS connection it opens, the
-/// proxy's own included, so the proxy and its sign-in would not be verified either: such a request
-/// is refused. A tunnel through the bridge is not affected: the bridge verifies the proxy itself.
-pub fn tls_skip_through_https_proxy(proxy: &crate::outbound::OutboundProxy, url: &Url) -> bool {
-    proxy.reqwest_tls_reaches_proxy(url)
 }
 
 /// Refuses every address of this computer: loopback, unspecified, and any address one of its
@@ -360,15 +350,7 @@ pub fn client_pinned(
         builder = builder.tls_backend_preconfigured(crate::network::trust::pinned_config(pin, &[b"http/1.1"]));
     }
     let client = builder.build().map_err(|e| HttpError::Other(format!("building the HTTP client: {e}")))?;
-    Ok(HttpClient {
-        client,
-        policy: opts.policy,
-        guard,
-        proxy,
-        skip_tls_verify: opts.skip_tls_verify,
-        service: "",
-        item: None,
-    })
+    Ok(HttpClient { client, policy: opts.policy, guard, proxy, service: "", item: None })
 }
 
 impl HttpClient {
@@ -551,12 +533,6 @@ impl HttpClient {
             )
             .with("scheme", url.scheme());
             return Err(Blocked(detail).into());
-        }
-        if self.skip_tls_verify && self.proxy.as_deref().is_some_and(|p| tls_skip_through_https_proxy(p, url)) {
-            return Err(HttpError::Refused(crate::datasources::Detail::new(
-                "target.tls_skip_https_proxy",
-                "the certificate check cannot be turned off for a request through an https:// proxy",
-            )));
         }
         // Credentials in a URL (a redirect's above all) would be sent as basic auth to wherever
         // it points; sources carry theirs in their own fields.

@@ -848,7 +848,6 @@
   "datasources.kinds.http_json.summary": "Lies JSON-Dokumente per GET-Anfrage aus einer HTTP-API.",
   "datasources.reason.documents.schema_cut": "Die Feldliste zeigt nur die Pfade, die in das Größenlimit der Antwort passen.",
   "datasources.reason.target.url_credentials": "Die Adresse enthält einen Benutzernamen oder ein Passwort. So sendet Kalzit keine Zugangsdaten.",
-  "datasources.reason.target.tls_skip_https_proxy": "Ohne Zertifikatsprüfung geht nichts über einen https://-Proxy.",
   "datasources.editor.kind.nodeLabel": "Label",
   "datasources.editor.kind.edgeType": "Kantentyp",
   "datasources.editor.kind.property": "Property",

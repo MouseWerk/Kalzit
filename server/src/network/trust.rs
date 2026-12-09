@@ -55,18 +55,32 @@ pub fn pinned_config(pin: [u8; 32], alpn: &[&[u8]]) -> rustls::ClientConfig {
     config
 }
 
+/// Kalzit's own listening ports, which `offer` never reads a certificate from on this computer.
+pub fn own_ports(config: &crate::config::Config) -> Vec<u16> {
+    [config.http_addr(), config.https_addr()].iter().flatten().map(std::net::SocketAddr::port).collect()
+}
+
 /// The certificate of `host:port` when it is what a failed connection stumbled on: read through
 /// `proxy` (unless its exceptions name the host) and checked against the platform's certificates,
-/// the item's `ca_pem` and the profile's. `None` when it cannot be read or would be accepted.
+/// the item's `ca_pem` and the profile's. `None` when it cannot be read or would be accepted, and
+/// when `port` is one of `own_ports` and the host is this computer: Kalzit never offers its own
+/// certificate (a name that cannot be resolved here is not read then either).
 pub async fn offer(
     policy: &TargetPolicy,
     proxy: Option<&OutboundProxy>,
     host: &str,
     port: u16,
+    own_ports: &[u16],
     ca_pem: Option<&str>,
     timeout: Duration,
 ) -> Option<CertificateOffer> {
     let host = host.trim_matches(['[', ']']);
+    if own_ports.contains(&port) {
+        let addrs = policy.resolve_all(host, port).await.ok()?;
+        if addrs.iter().any(|a| crate::http::LocalGuard::is_local(a.ip())) {
+            return None;
+        }
+    }
     let stream: Box<dyn tunnel::Stream> = match proxy.filter(|p| !p.bypasses_host(host)) {
         Some(proxy) => {
             let target = if proxy.resolves_names() && crate::datasources::targets::parse_ip_literal(host).is_none() {

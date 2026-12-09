@@ -1131,7 +1131,12 @@ async fn test_unsaved(
         &patch,
     )
     .await?;
-    let certificate = if report.ok { None } else { certificate_offer(&state, &ctx.org_id, &kind, &settings).await };
+    // A refused target (metadata, Kalzit's own database or address) is never read.
+    let certificate = if report.ok || report.code == Some("datasource_target_blocked") {
+        None
+    } else {
+        certificate_offer(&state, &ctx.org_id, &kind, &settings).await
+    };
     Ok(Json(TestAnswer { report, certificate }))
 }
 
@@ -1182,7 +1187,8 @@ async fn certificate_offer(
     let policy = state.datasources.policy(state).await.ok()?;
     let ca = settings.get("caCert").and_then(Value::as_str);
     let pinned = datasources::tls::pin_of(settings).map(|p| crate::network::tunnel::hex_lower(&p));
-    crate::network::trust::offer(&policy, proxy.as_deref(), &host, port, ca, std::time::Duration::from_secs(10))
+    let own = crate::network::trust::own_ports(&state.config);
+    crate::network::trust::offer(&policy, proxy.as_deref(), &host, port, &own, ca, std::time::Duration::from_secs(10))
         .await
         .filter(|offer| pinned.as_deref() != Some(offer.sha256.as_str()))
 }

@@ -145,8 +145,7 @@ export function networkFake(): FakeArea<FakeNetworkState> {
         return json(200, {
           profiles,
           alertingDefault: alerting,
-          alertingDefaultName:
-            state.overview.profiles.find((profile) => profile.id === alerting)?.name ?? alerting,
+          alertingDefaultName: profiles.find((profile) => profile.id === alerting)?.name,
           sourceKinds: state.sourceKinds,
         });
       }

@@ -463,7 +463,7 @@ async fn check_body(state: &AppState, org_id: &str, body: &Body, stored: Option<
             .or(settings.url.as_deref())
             .or(settings.jira.as_ref().map(|j| j.url.as_str()))
     {
-        check_tls_skip(state, org_id, settings.network_profile.as_deref(), url).await?;
+        check_tls_skip(url)?;
     }
     Ok(Checked { name, settings, chat_url, token })
 }
@@ -686,25 +686,16 @@ fn pin_audit(id: &str, name: &str, before: Option<&str>, after: Option<&str>) ->
     })
 }
 
-/// "Don't verify certificate" needs something encrypted to apply to: an `https://` receiver, and
-/// no `https://` proxy in between that the client's own TLS reaches, whose certificate and
-/// sign-in the switch would leave unverified too (`http::tls_skip_through_https_proxy`).
-async fn check_tls_skip(state: &AppState, org_id: &str, profile: Option<&str>, url: &str) -> ApiResult<()> {
+/// "Don't verify certificate" needs something encrypted to apply to: an `https://` receiver. An
+/// `https://` or pinned proxy on the way stays verified, since the TLS to it is always the
+/// bridge's (`OutboundProxy::uses_bridge`), never the client's.
+fn check_tls_skip(url: &str) -> ApiResult<()> {
     let Ok(url) = url::Url::parse(url) else { return Ok(()) };
     if url.scheme() != "https" {
         return Err(invalid(
             "tlsSkipVerify",
             "the certificate check can only be turned off for an https:// url",
             "alerts.tls_skip_needs_https",
-        ));
-    }
-    if let Some(proxy) = crate::network::proxy_for_item(state, org_id, profile, Some("alerting")).await?
-        && crate::http::tls_skip_through_https_proxy(&proxy, &url)
-    {
-        return Err(invalid(
-            "tlsSkipVerify",
-            "the certificate check cannot be turned off while the outbound proxy is https://",
-            "alerts.tls_skip_https_proxy",
         ));
     }
     Ok(())
@@ -1099,7 +1090,12 @@ pub async fn test(
         Some(issue) => (Some(issue.issue_key), Some(issue.issue_url)),
         None => (None, None),
     };
-    let certificate = if attempt.ok { None } else { certificate_offer(&state, &ctx.org_id, &id, &settings).await };
+    // A refused receiver (Kalzit itself, a metadata address) is never read.
+    let certificate = if attempt.ok || attempt.result == "blocked" {
+        None
+    } else {
+        certificate_offer(&state, &ctx.org_id, &id, &settings).await
+    };
     Ok(Json(Tested {
         ok: attempt.ok,
         result: attempt.result,
@@ -1134,7 +1130,8 @@ async fn certificate_offer(
         .ok()?;
     let policy = state.datasources.policy(state).await.ok()?;
     let ca = settings.jira.as_ref().and_then(|j| j.ca_cert.as_deref());
-    crate::network::trust::offer(&policy, proxy.as_deref(), &host, port, ca, std::time::Duration::from_secs(10))
+    let own = crate::network::trust::own_ports(&state.config);
+    crate::network::trust::offer(&policy, proxy.as_deref(), &host, port, &own, ca, std::time::Duration::from_secs(10))
         .await
         .filter(|offer| settings.tls_pin_sha256.as_deref() != Some(offer.sha256.as_str()))
 }
@@ -1182,8 +1179,7 @@ async fn probe_access(
         crate::network::check_item_profile(state, &ctx.org_id, profile, "networkProfile").await?;
     }
     if probe.tls_skip_verify {
-        check_tls_skip(state, &ctx.org_id, probe.network_profile.as_deref().filter(|p| !p.is_empty()), &settings.url)
-            .await?;
+        check_tls_skip(&settings.url)?;
     }
     let stored = match &probe.contact_point_id {
         Some(id) => {

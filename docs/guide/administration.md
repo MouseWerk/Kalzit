@@ -364,8 +364,10 @@ address, never Kalzit itself or its database, the allowed targets of data source
 the proxy to the **checked address**: `CONNECT 203.0.113.7:443` or SOCKS5 with the address, and
 for plain http the address in the request line with the name in `Host`. TLS is then checked
 against the name. A name whose answer changes between the check and the connection (DNS
-rebinding) cannot reach another address this way. The proxy itself may stand in a private network,
-but never be Kalzit's own listener or the server of its own database.
+rebinding) cannot reach another address this way. Through an `https://` or pinned proxy a plain
+http target is tunnelled too (`CONNECT 203.0.113.7:80`), so a proxy that allows `CONNECT` only to
+SSL ports (Squid's default) refuses it. The proxy itself may stand in a private network, but never
+be Kalzit's own listener or the server of its own database.
 
 **Resolve names: Proxy.** For networks without their own DNS, where only the proxy resolves
 names, a profile can let the proxy resolve them. Kalzit then checks only the name (address

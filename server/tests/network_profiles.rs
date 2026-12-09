@@ -416,6 +416,7 @@ on_both_databases! {
     sign_in_to_openid_connect_goes_through_its_route,
     a_data_source_trusts_one_certificate_after_a_failed_test,
     a_contact_point_trusts_one_certificate_after_a_failed_test,
+    the_certificate_of_kalzit_itself_is_never_offered,
     no_password_leaves_in_the_overview_or_the_audit,
 }
 
@@ -709,6 +710,12 @@ async fn organizations_pick_only_released_profiles_and_driver_kinds_go_directly(
         listed.body["profiles"].as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
     assert_eq!(ids, ["direct"], "not released yet: {}", listed.body);
     assert_eq!(listed.body["alertingDefault"], "standard", "{}", listed.body);
+    // N5: alerting's profile is named only to organizations it is released for.
+    assert_eq!(t.route("alerting", &id).await.status, StatusCode::OK);
+    let listed = t.send(Method::GET, &format!("/orgs/{}/network/profiles", t.org), None).await;
+    assert_eq!(listed.body["alertingDefault"], id, "{}", listed.body);
+    assert!(listed.body.get("alertingDefaultName").is_none(), "{}", listed.body);
+    assert!(!listed.body.to_string().contains("Proxy"), "{}", listed.body);
     let source = |profile: &str| {
         json!({ "name": format!("Prometheus {profile}"), "kind": "prometheus",
                 "settings": { "url": "http://localhost:9090", "networkProfile": profile } })
@@ -732,6 +739,7 @@ async fn organizations_pick_only_released_profiles_and_driver_kinds_go_directly(
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     let listed = t.send(Method::GET, &format!("/orgs/{}/network/profiles", t.org), None).await;
     assert!(listed.body["profiles"].as_array().unwrap().iter().any(|p| p["id"] == id), "{}", listed.body);
+    assert_eq!(listed.body["alertingDefaultName"], "Proxy", "{}", listed.body);
     assert!(listed.body["profiles"][0].get("username").is_none(), "no sign-in leaves");
     let r = t.send(Method::POST, &format!("/orgs/{}/datasources", t.org), Some(source(&id))).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
@@ -917,6 +925,30 @@ async fn a_contact_point_trusts_one_certificate_after_a_failed_test(db: Option<S
     bad["version"] = json!(2);
     let r = t.send(Method::PUT, &format!("{base}/{id}"), Some(bad)).await;
     assert_eq!((r.status, r.reason()), (StatusCode::UNPROCESSABLE_ENTITY, "alerts.tls_pin_invalid"), "{}", r.body);
+    t.finish().await;
+}
+
+/// N3: Kalzit never reads and offers its own certificate. A data source on Kalzit's own port of
+/// this computer gets no offer, and a contact point there is refused when it is saved.
+async fn the_certificate_of_kalzit_itself_is_never_offered(db: Option<String>) {
+    let (addr, _, _) = tls_target(true).await;
+    let t = test_app_with(db, |config| config.server.http_addr = format!("127.0.0.1:{}", addr.port())).await;
+    let url = format!("https://localhost:{}/", addr.port());
+    let r = t
+        .send(
+            Method::POST,
+            &format!("/orgs/{}/datasources/test", t.org),
+            Some(json!({ "kind": "http_json", "settings": { "url": url } })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["ok"], false, "{}", r.body);
+    assert!(r.body.get("certificate").is_none(), "{}", r.body);
+
+    let base = format!("/orgs/{}/alerting/contact-points", t.org);
+    let hook = json!({ "name": "Eigener Hook", "kind": "webhook", "url": format!("{url}hook") });
+    let r = t.send(Method::POST, &base, Some(hook)).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::UNPROCESSABLE_ENTITY, "alerts.webhook_url_kalzit"), "{}", r.body);
     t.finish().await;
 }
 

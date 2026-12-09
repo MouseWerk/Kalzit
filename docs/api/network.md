@@ -26,11 +26,13 @@ way out. Set through `KALZIT_SETTING_NETWORK_PROXY_*` or `kalzit.toml`, those se
 
 Every target is resolved and checked by Kalzit first, through a proxy or not, with the rules of
 data sources (no metadata address, the allow-list, not Kalzit itself). The proxy is then given
-the checked address, never the name: plain `http://` requests through an HTTP or HTTPS proxy
-carry the address in the request line and the name in `Host`; every other request opens a tunnel
-(`CONNECT <address>` or SOCKS5 with the address) through a bridge on `127.0.0.1` that only Kalzit
-can use, while the certificate is still checked against the name. A name whose answer changes in
-between (DNS rebinding) therefore cannot lead the proxy elsewhere.
+the checked address, never the name: plain `http://` requests through an `http://` proxy without
+a pin carry the address in the request line and the name in `Host`; every other request opens a
+tunnel (`CONNECT <address>` or SOCKS5 with the address) through a bridge on `127.0.0.1` that only
+Kalzit can use, while the certificate is still checked against the name. A name whose answer
+changes in between (DNS rebinding) therefore cannot lead the proxy elsewhere. A plain `http://`
+target through an `https://` or pinned proxy is tunnelled too (`CONNECT <address>:80`), so a proxy
+that allows `CONNECT` only to SSL ports (Squid's default) refuses it.
 
 `resolveByProxy` hands the proxy the name instead, for networks where only the proxy resolves
 names. Then Kalzit checks only what needs no lookup (address literals, the allow-list by name, the
@@ -40,16 +42,17 @@ itself. Turning it on or off is audited on its own (`network.profile.resolve_by_
 The profile's certificates are trusted for the proxy (`https://`) and for every target reached
 through it, for a proxy that inspects TLS. A profile has no "Don't verify certificate"; a pin
 (`proxyPinSha256`) accepts exactly one proxy certificate instead. A data source's or contact
-point's own "Don't verify certificate" never reaches the proxy: the bridge verifies the proxy
-itself. Only where the client's own TLS reaches an `https://` proxy (with `resolveByProxy`) is
-that switch refused (`target.tls_skip_https_proxy`, `alerts.tls_skip_https_proxy`).
+point's own "Don't verify certificate" never reaches the proxy: the TLS to an `https://` or
+pinned proxy is always the bridge's, which verifies the proxy itself, so the switch applies only
+to the target.
 
 A profile that cannot be used (unknown, not released for the organization, a proxy address of
 Kalzit itself, an error in `kalzit.toml`) fails the request; nothing goes out directly instead.
 
-Each request leaves one debug line with the target `kalzit::net`: the profile, scheme and host,
-the way (`direct`, `direct (exception)`, `proxy`, `tunnel`), the result and the time. No path,
-query or credentials.
+Each request leaves one debug line with the target `kalzit::net`: the service (`service`, such as
+`datasource`, `alerting`, `ai`, `catalog`), the item (`item`: the data source, contact point or AI
+provider id, empty for a service of its own), the profile, scheme and host, the way (`direct`,
+`direct (exception)`, `proxy`, `tunnel`), the result and the time. No path, query or credentials.
 
 ## Routes
 

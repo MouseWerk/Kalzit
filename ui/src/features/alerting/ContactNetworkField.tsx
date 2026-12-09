@@ -32,11 +32,12 @@ export function ContactNetworkField({
         ? t("alerting.contact.networkStandard")
         : profile.name;
   // Alerting's own profile, by id: the built-in ones in the UI's words, any other by the name the
-  // server sends with it (it need not be released for the organization).
+  // server sends with it, which it sends only for a profile released for the organization;
+  // otherwise a neutral "Server-Standard".
   const fallback = profiles.data?.alertingDefault ?? STANDARD;
   const fallbackName = name({
     id: fallback,
-    name: profiles.data?.alertingDefaultName || fallback,
+    name: profiles.data?.alertingDefaultName || t("alerting.contact.networkServerDefault"),
   });
   const known = value === "" || list.some((profile) => profile.id === value);
   return (
