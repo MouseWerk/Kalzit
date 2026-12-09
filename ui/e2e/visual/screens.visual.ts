@@ -8,6 +8,7 @@ import { readSeed, type Seed } from "./seed";
 import {
   loaded,
   noteUnplaced,
+  orderChanges,
   reverseSheets,
   STATE_FILE,
   settle,
@@ -89,11 +90,21 @@ async function shoot(screen: Screen, page: Page, seed: Seed) {
     // are written: the reversed picture never becomes a baseline.
     if (test.info().config.updateSnapshots === "none") {
       const sheets = await reverseSheets(tab);
+      const failed = test.info().errors.length;
       await test.step(`reversed sheets: ${sheets.join(", ")}`, async () => {
         await expect.soft(tab).toHaveScreenshot(shotName(width, screen.name, theme), {
           mask: screen.masks?.(tab) ?? [],
         });
       });
+      if (test.info().errors.length > failed) {
+        // What changed with the order, for the report and the log of the run.
+        const changes = (await orderChanges(tab)).join("\n");
+        const title = `order dependent: ${shotName(width, screen.name, theme).join("/")}`;
+        await test.info().attach(title, { body: `${sheets.join("\n")}\n\n${changes}` });
+        process.stdout.write(
+          `${title}\n  sheets: ${sheets.join(", ")}\n  ${changes.replaceAll("\n", "\n  ")}\n`,
+        );
+      }
     }
   }
 }

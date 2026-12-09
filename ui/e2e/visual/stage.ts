@@ -272,9 +272,21 @@ export async function settle(page: Page): Promise<void> {
  * chunks swapped would check, without a second build. `layers.css` stays first: it is the one
  * sheet index.html links before every chunk, and it names the layer order for the page. Sheets a
  * script adopts (CodeMirror's style-mod) come after every sheet of the document anyway.
+ *
+ * Every element's computed style is kept from before, so a reversed picture that differs can name
+ * the elements and properties that depend on the order (orderChanges).
  */
 export async function reverseSheets(page: Page): Promise<string[]> {
   const before = await page.evaluate(async () => {
+    const styles = new Map<Element, string[]>();
+    for (const element of document.querySelectorAll("body *")) {
+      const style = getComputedStyle(element);
+      styles.set(
+        element,
+        Array.from(style, (name) => `${name}: ${style.getPropertyValue(name)}`),
+      );
+    }
+    (window as unknown as { __kalzitStyles: Map<Element, string[]> }).__kalzitStyles = styles;
     const sheets = [...document.querySelectorAll('link[rel~="stylesheet"], style')].filter(
       (sheet) => !(sheet instanceof HTMLLinkElement && /\/layers\.css$/.test(sheet.href)),
     );
@@ -297,6 +309,39 @@ export async function reverseSheets(page: Page): Promise<string[]> {
   });
   await settle(page);
   return before;
+}
+
+/**
+ * The computed styles that changed since reverseSheets turned the sheets around, as
+ * "element: property before -> after", at most `limit` of them: the elements whose look depends
+ * on the order the sheets load in.
+ */
+export async function orderChanges(page: Page, limit = 40): Promise<string[]> {
+  return await page.evaluate((limit) => {
+    const styles = (window as unknown as { __kalzitStyles?: Map<Element, string[]> })
+      .__kalzitStyles;
+    if (styles === undefined) return [];
+    const changes: string[] = [];
+    const name = (element: Element) =>
+      [element.tagName.toLowerCase(), ...element.classList].join(".");
+    for (const [element, before] of styles) {
+      if (!element.isConnected) continue;
+      const style = getComputedStyle(element);
+      const after = new Map(Array.from(style, (prop) => [prop, style.getPropertyValue(prop)]));
+      for (const line of before) {
+        const at = line.indexOf(": ");
+        const prop = line.slice(0, at);
+        const was = line.slice(at + 2);
+        const now = after.get(prop) ?? "";
+        if (was !== now) {
+          const parent = element.parentElement === null ? "" : `${name(element.parentElement)} > `;
+          changes.push(`${parent}${name(element)}: ${prop} ${was} -> ${now}`);
+          if (changes.length >= limit) return changes;
+        }
+      }
+    }
+    return changes;
+  }, limit);
 }
 
 /*
