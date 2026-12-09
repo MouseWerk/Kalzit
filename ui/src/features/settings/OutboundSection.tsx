@@ -95,7 +95,12 @@ function usageText(t: Translate, profile: NetworkProfileView): string {
   return parts.length === 0 ? t("serverAdmin.outbound.usage.none") : parts.join(", ");
 }
 
-function lockText(t: Translate, origin: string, lockedBy: string | null): string {
+/**
+ * Where a locked profile or route is set, or null for a built-in profile: "Direkt" is fixed by
+ * Kalzit itself and shows only its "fest" badge (board Network086, frame 3).
+ */
+export function lockText(t: Translate, origin: string, lockedBy: string | null): string | null {
+  if (origin === "builtin") return null;
   if (origin === "file") return t("serverAdmin.outbound.locked.file");
   return t("serverAdmin.outbound.locked.env", { name: lockedBy ?? "" });
 }
@@ -174,12 +179,14 @@ function ProfileList({
             meta={
               <span className="outbound__meta">
                 {profile.id === DIRECT ? (
-                  <Badge tone="quiet">{t("serverAdmin.outbound.fixed")}</Badge>
+                  <Badge tone="quiet" icon="lock">
+                    {t("serverAdmin.outbound.fixed")}
+                  </Badge>
                 ) : null}
                 {profile.resolveByProxy ? (
                   <Badge tone="quiet">{t("serverAdmin.outbound.resolvesNames")}</Badge>
                 ) : null}
-                {profile.locked ? (
+                {profile.locked && lockText(t, profile.origin, profile.lockedBy) !== null ? (
                   <Badge tone="quiet" icon="lock">
                     {lockText(t, profile.origin, profile.lockedBy)}
                   </Badge>
@@ -429,7 +436,7 @@ function Routing({ overview }: { overview: NetworkOverview }) {
       >
         <label className="outbound-route__name" htmlFor={selectId}>
           {serviceLabel(t, key)}
-          {route?.locked ? (
+          {route?.locked && lockText(t, route.origin, route.lockedBy) !== null ? (
             <span className="settings-lock">
               <Icon name="lock" />
               {lockText(t, route.origin, route.lockedBy)}
@@ -461,7 +468,7 @@ function Routing({ overview }: { overview: NetworkOverview }) {
           {t("serverAdmin.outbound.routing")}
         </h3>
       </div>
-      <p className="s75-muted outbound__note">{t("serverAdmin.outbound.routingLead")}</p>
+      <p className="s75-muted outbound__lead">{t("serverAdmin.outbound.routingLead")}</p>
       <div className="outbound-routes">
         {services.map((service) => (
           <div key={service.key}>
@@ -514,6 +521,8 @@ function ProfileEditor({
   } | null>(null);
   const [replacing, setReplacing] = useState(false);
   const locked = profile?.locked === true || profile?.origin === "file";
+  const lockNote =
+    locked && profile !== undefined ? lockText(t, profile.origin, profile.lockedBy) : null;
   const standard = profile?.id === STANDARD;
   const values = connectionOf(draft);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
@@ -586,13 +595,13 @@ function ProfileEditor({
           <div className="s75-card-head">
             <h3 className="s75-title">{title}</h3>
           </div>
-          {locked && profile !== undefined ? (
+          {lockNote !== null ? (
             <p className="outbound__lock">
               <Icon name="lock" />
-              {lockText(t, profile.origin, profile.lockedBy)}
+              {lockNote}
             </p>
           ) : (
-            <p className="s75-muted outbound__note">{t("serverAdmin.outbound.editorLead")}</p>
+            <p className="s75-muted outbound__lead">{t("serverAdmin.outbound.editorLead")}</p>
           )}
           <fieldset className="outbound-editor__group" disabled={locked}>
             <legend>{t("serverAdmin.outbound.group.general")}</legend>
@@ -1030,7 +1039,7 @@ function Release({ profile }: { profile: NetworkProfileView }) {
           {t("serverAdmin.outbound.release")}
         </h3>
       </div>
-      <p className="s75-muted outbound__note">{t("serverAdmin.outbound.releaseLead")}</p>
+      <p className="s75-muted outbound__lead">{t("serverAdmin.outbound.releaseLead")}</p>
       <div className="outbound-release">
         <div className="outbound__segment">
           <SegmentedControl

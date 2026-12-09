@@ -10,15 +10,24 @@
   }
 
   /*
+   * A card's lead right under its head: the same inset as the card's rows, so the text keeps
+   * the rows' distance from the head's line (board Network086, frames 3 to 6).
+   */
+  .outbound__lead {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  /*
    * The editor's lead when a profile is locked: the look of `.settings-lock` (muted, a lock, no
-   * color) in this sheet alone, inset like the other notes of the card.
+   * color) in this sheet alone, inset like the card's lead.
    */
   .outbound__lock {
     display: flex;
     align-items: center;
     gap: var(--space-1);
     margin: 0;
-    padding: 0 var(--space-4) var(--space-3);
+    padding: var(--space-3) var(--space-4);
     color: var(--text-muted);
     font-size: var(--font-size-xs);
   }

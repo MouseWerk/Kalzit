@@ -77,6 +77,8 @@ function initial(): NetworkOverview {
         name: "Direkt",
         mode: "direct",
         origin: "builtin",
+        // The server sends Direct locked: Kalzit fixes it, no file or variable does.
+        locked: true,
         shared: "all",
       }),
       profileView({

@@ -1,7 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { translate } from "../../i18n/i18n";
 import { pickOption } from "../../test/select";
 import { openAdmin } from "../admin/test/openAdmin";
+import { lockText } from "./OutboundSection";
 import { buildIndex, search } from "./search";
 import { SECTIONS } from "./sections";
 import { type FakeNetworkState, profileView } from "./test/fakeNetwork";
@@ -19,6 +21,8 @@ describe("Verwaltung > Ausgehende Verbindungen", () => {
     const rows = within(list).getAllByRole("listitem");
     expect(rows[0]?.textContent).toContain("Direct");
     expect(rows[0]?.textContent).toContain("fixed");
+    // Direct is built in: only its "fixed" badge, no "from the environment" (board frame 3).
+    expect(rows[0]?.textContent).not.toContain("from the environment");
     expect(rows[1]?.textContent).toContain("Manual · https://proxy.shop.example:3128");
     expect(rows[1]?.textContent).toContain("Services: 7");
     // Direct has no actions; Standard is edited but never deleted.
@@ -266,5 +270,24 @@ describe("Verwaltung > Ausgehende Verbindungen", () => {
     const index = buildIndex(SECTIONS, access);
     expect(search(index, "socks")[0]?.sectionId).toBe("outbound");
     expect(search(index, "network.no_proxy")[0]?.sectionId).toBe("outbound");
+  });
+});
+
+describe("lockText", () => {
+  const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+    translate("en", key, params);
+
+  it("names no place for a built-in profile", () => {
+    expect(lockText(t, "builtin", null)).toBeNull();
+  });
+
+  it("names kalzit.toml for a profile or route from the file", () => {
+    expect(lockText(t, "file", "kalzit.toml")).toBe("from kalzit.toml");
+  });
+
+  it("names the variable for a value from the environment", () => {
+    expect(lockText(t, "env", "KALZIT_NETWORK_ROUTE_UPDATES")).toBe(
+      "from the environment (KALZIT_NETWORK_ROUTE_UPDATES)",
+    );
   });
 });
