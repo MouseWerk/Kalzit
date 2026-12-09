@@ -240,6 +240,21 @@ describe("the icon set", () => {
     expect(container.querySelector("svg")?.getAttribute("data-origin")).toBe("pixel");
   });
 
+  it('draws 24 px (size="xl") with the 16 px drawing, sized by the kit (components.css)', () => {
+    const css = readFileSync(resolve(import.meta.dirname, "../styles/components.css"), "utf8");
+    expect(css).toContain(
+      ".icon--xl {\n    width: var(--icon-size-xl);\n    height: var(--icon-size-xl);\n  }",
+    );
+    const drawing = (container: HTMLElement) =>
+      [...container.querySelectorAll("path")].map((path) => path.getAttribute("d"));
+    const regular = render(<Icon name="dataSources" />).container;
+    const xl = render(<Icon name="dataSources" size="xl" />).container;
+    expect(xl.querySelector("svg")?.getAttribute("class")).toBe("icon icon--xl");
+    expect(regular.querySelector("svg")?.getAttribute("class")).toBe("icon");
+    expect(drawing(xl)).toEqual(drawing(regular));
+    expect(drawing(xl).length).toBeGreaterThan(0);
+  });
+
   it("draws each picture once (the filled star is the outlined one, filled)", () => {
     const seen = new Map<string, string>();
     const duplicates: string[] = [];

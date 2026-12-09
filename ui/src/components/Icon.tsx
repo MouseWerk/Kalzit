@@ -496,10 +496,10 @@ export function subpaths(d: string): string[] {
  * One style for every icon: the 24 px grid, the stroke of `--icon-stroke` (components.css; the
  * attribute holds the same value for drawings without the stylesheet), round caps, mitered joins
  * that turn into bevels at sharp angles, the current text color, and the drawing inside 3 to 21
- * and centered on 12,12 (Icon.test.tsx). 16, 20 and 24 px (`size="xl"`, the glyph in a data source
- * kind's tile) use the same drawing; `size="small"` (12
- * px) is only for the icons with a simpler drawing of their own (SmallIconName): the others are
- * never drawn below 16 px.
+ * and centered on 12,12 (Icon.test.tsx). 16 px (the default), 20 px (sized by a class) and 24 px
+ * (`size="xl"`, the glyph in a data source kind's tile) use the same drawing; `size="small"` (12 px)
+ * is only for the icons with a simpler drawing of their own (SmallIconName): the others are never
+ * drawn below 16 px.
  *
  * The drawing sits in one group (`icon__body`, which a press scales) and its moving parts in
  * groups of their own (`icon__part`); `data-motion` names the motion. The stylesheet decides
