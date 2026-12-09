@@ -2,7 +2,7 @@
  * Cards (Card.tsx): a raised, framed box for a group of settings, rows or facts. The one place
  * their look is defined (kit.test.ts, "keeps the kit in its own files").
  */
-@layer components {
+@layer kit.parts {
   .card {
     display: grid;
     /* One column as wide as the card: a row's widest content wraps instead of widening it. */

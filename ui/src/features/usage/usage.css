@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * Verwaltung > Nutzung: tiles of the totals, then cards of tables, as the start page's tiles and
    * the AI usage card (docs/design/blueprint/Start.dc.html, AI.dc.html). Tokens only; nothing is

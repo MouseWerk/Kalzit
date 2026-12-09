@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * "Diesem Zertifikat vertrauen" (board Network086, D12): the certificate's facts in the dialog,
    * and the calm row of a trusted certificate in the forms of sources and contact points. Neutral

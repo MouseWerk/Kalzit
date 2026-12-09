@@ -1,4 +1,4 @@
-@layer components {
+@layer kit.parts {
   /*
    * Figure tiles (FigureTile.tsx): the stat tile of Start without its drawing. A raised card with
    * the card's hairline, a muted sentence-case label, the number at --font-size-xl and a muted

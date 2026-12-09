@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * The settings page after the design blueprint: a navigation column (search, groups, export at
    * the bottom) a step below the canvas, the section on the right as cards of rows, and on the
@@ -545,6 +545,11 @@
   .settings-custom-color[aria-checked="true"] {
     background: var(--bg-active);
     font-weight: var(--font-weight-medium);
+  }
+
+  /* Hovered, it shows the button's own hover (button.css). */
+  .settings-custom-color[aria-checked="true"]:hover:not(:disabled, [aria-disabled="true"]) {
+    background: revert-layer;
   }
 
   .settings-custom-color__chip {

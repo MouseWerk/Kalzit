@@ -587,7 +587,7 @@ function ProfileEditor({
             <h3 className="s75-title">{title}</h3>
           </div>
           {locked && profile !== undefined ? (
-            <p className="settings-lock outbound__note">
+            <p className="outbound__lock">
               <Icon name="lock" />
               {lockText(t, profile.origin, profile.lockedBy)}
             </p>
@@ -678,9 +678,7 @@ function ProfileEditor({
                   </div>
                 </Field>
                 {draft.resolveByProxy ? (
-                  <Notice className="outbound__note">
-                    {t("serverAdmin.outbound.resolveWarning")}
-                  </Notice>
+                  <Notice>{t("serverAdmin.outbound.resolveWarning")}</Notice>
                 ) : null}
               </>
             ) : null}
@@ -773,9 +771,7 @@ function ProfileEditor({
                   />
                 </Field>
               )}
-              {clearText ? (
-                <Notice className="outbound__note">{t("serverAdmin.outbound.clearText")}</Notice>
-              ) : null}
+              {clearText ? <Notice>{t("serverAdmin.outbound.clearText")}</Notice> : null}
             </fieldset>
           ) : null}
           {draft.mode === "direct" ? null : (

@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * The canvas of a graph panel with its tools (Graph 0.8.1 board, frames 1 to 7): the drawing,
    * the tool strip top left, the hidden list, the selection bar and the minimap at the bottom.
@@ -454,6 +454,11 @@
     background: var(--bg-surface);
   }
 
+  /* Hovered, it shows the button's own hover (button.css). */
+  .graph-hidden__open:hover:not(:disabled, [aria-disabled="true"]) {
+    background: revert-layer;
+  }
+
   .graph-hidden__list {
     display: grid;
     gap: var(--space-1);
@@ -528,6 +533,16 @@
   .graph-minimap__show {
     border: var(--border-width) solid var(--border);
     background: var(--bg-surface);
+  }
+
+  /* Hovered, open or pressed, both buttons show the button's own state (button.css,
+     iconButton.css). */
+  :is(.graph-minimap__fold, .graph-minimap__show):is(
+    :hover:not(:disabled, [aria-disabled="true"]),
+    [aria-expanded="true"],
+    [aria-pressed="true"]
+  ) {
+    background: revert-layer;
   }
 
   /* The info card of a hovered node or edge. */

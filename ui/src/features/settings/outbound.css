@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * Verwaltung > Ausgehende Verbindungen (board Network086, frames 3 to 6, 10 and 14): the
    * profiles, the routing of the services and one profile's editor. States are text, quiet
@@ -7,6 +7,20 @@
   .outbound__note {
     margin: 0;
     padding: 0 var(--space-4) var(--space-3);
+  }
+
+  /*
+   * The editor's lead when a profile is locked: the look of `.settings-lock` (muted, a lock, no
+   * color) in this sheet alone, inset like the other notes of the card.
+   */
+  .outbound__lock {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0 var(--space-4) var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
   }
 
   /* The segmented control's own cell, so its width check sees the room it has. */

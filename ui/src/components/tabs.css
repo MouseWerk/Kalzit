@@ -1,0 +1,67 @@
+/* Tabs (Tabs.tsx). */
+@layer kit.parts {
+  /* Tabs (Explore's result, the panel editor's queries and steps) */
+
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+
+  .tabs__tab {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .tabs__tab:hover {
+    background: var(--bg-hover);
+  }
+
+  /* Selected tab: neutral tint and weight, no underline in the accent color. */
+  .tabs__tab[aria-selected="true"] {
+    background: var(--bg-active);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  /*
+   * Phones: one row that scrolls sideways instead of wrapping onto a second line. The tabs stay
+   * reachable with the keyboard (the arrow keys move, and the focused tab scrolls into view);
+   * the ring is drawn inside the tab, since the row clips what stands out of it. A scrolling row
+   * loses its automatic least height as a flex item, so a column with little height (the span
+   * detail, a dialog's body) would squeeze it below its tabs and clip them: it keeps the height
+   * of its content (min-height) without giving up shrinking sideways.
+   */
+  @media (max-width: 48rem) {
+    .tabs {
+      flex-wrap: nowrap;
+      min-height: fit-content;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+    }
+
+    .tabs__tab {
+      flex: none;
+      white-space: nowrap;
+    }
+
+    .tabs__tab:focus-visible {
+      outline-offset: calc(var(--focus-ring-width) * -1);
+    }
+  }
+
+  /* A count in a tab: muted digits, no colored badge. */
+  .tabs__count {
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--font-weight-regular);
+  }
+}

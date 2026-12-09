@@ -1,11 +1,8 @@
-import {
-  type ColorScheme,
-  type FieldOptions,
-  type HexColor,
-  isHexColor,
-  type ThresholdDisplay,
-  type Thresholds,
-  toneClass,
+import type {
+  FieldOptions,
+  HexColor,
+  ThresholdDisplay,
+  Thresholds,
 } from "../fieldConfig/fieldConfig";
 import type {
   ConnectGaps,
@@ -17,6 +14,7 @@ import type {
   ShowPoints,
   Stacking,
 } from "../fieldConfig/graphStyle";
+import { seriesColor } from "../fieldConfig/seriesColor";
 import type { Series } from "./series";
 import "../panels.css";
 
@@ -71,66 +69,6 @@ export interface SeriesStyle {
   comparison: boolean;
   /** For the `scheme` gradient. */
   thresholds: Thresholds | undefined;
-}
-
-export const MONO_CLASS = "series-mono";
-export const MONO_COMPARE_CLASS = "series-mono-compare";
-export const FREE_CLASS = "series-free";
-
-/** The ramps of the colour schemes, each in five steps (`--ramp-<name>-1` to `-5`). */
-export const RAMPS = { greenYellowRed: "gyr", blues: "blues", grays: "grays" } as const;
-export const RAMP_STEPS = 5;
-
-/** The ramp step classes, for the canvas probes. */
-export const RAMP_CLASSES = Object.values(RAMPS).flatMap((name) =>
-  Array.from({ length: RAMP_STEPS }, (_, i) => `ramp-${name}-${i + 1}`),
-);
-
-/** Series `index` of `count` spread evenly along a ramp, first and last at its ends. */
-export function rampClass(scheme: keyof typeof RAMPS, index: number, count: number): string {
-  const step = count <= 1 ? 1 : Math.round((index * (RAMP_STEPS - 1)) / (count - 1)) + 1;
-  return `ramp-${RAMPS[scheme]}-${step}`;
-}
-
-function isRamp(scheme: ColorScheme | undefined): scheme is keyof typeof RAMPS {
-  return scheme !== undefined && Object.hasOwn(RAMPS, scheme);
-}
-
-/**
- * The colour of one series, the one place it is decided: a colour of the series' own wins
- * (a tone or a free colour), then the scheme: the threshold scheme takes the base step's colour
- * (and the line follows the steps), one colour, a ramp step; then the monochrome look or the
- * palette. The editor clears the panel's colour when it picks a scheme that does not use it, so
- * a colour set here is the series' own or the one colour of the "single" scheme.
- */
-export function seriesColor(
-  options: FieldOptions,
-  index: number,
-  count: number,
-  mono: boolean,
-): { colorClass: string; freeColor: HexColor | null } {
-  if (options.color !== undefined) {
-    return isHexColor(options.color)
-      ? { colorClass: FREE_CLASS, freeColor: options.color }
-      : { colorClass: toneClass(options.color), freeColor: null };
-  }
-  const scheme = options.colorScheme;
-  const base = scheme === "thresholds" ? options.thresholds?.steps[0] : undefined;
-  if (base !== undefined) {
-    return base.color === undefined
-      ? { colorClass: toneClass(base.tone), freeColor: null }
-      : { colorClass: FREE_CLASS, freeColor: base.color };
-  }
-  if (scheme === "single") {
-    return { colorClass: toneClass("chart-1"), freeColor: null };
-  }
-  if (isRamp(scheme)) {
-    return { colorClass: rampClass(scheme, index, count), freeColor: null };
-  }
-  if (options.comparison === true) {
-    return { colorClass: MONO_COMPARE_CLASS, freeColor: null };
-  }
-  return { colorClass: mono ? MONO_CLASS : toneClass(undefined, index), freeColor: null };
 }
 
 /** Fill strength in percent when none is set, by what is filled. */

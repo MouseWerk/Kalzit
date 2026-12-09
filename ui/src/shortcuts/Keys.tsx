@@ -3,7 +3,7 @@ import { Icon, type IconName } from "../components/Icon";
 import { useI18n } from "../i18n/i18n";
 import { type Binding, isArrow, isModifier, keyName, orderKeys, type Platform } from "./keyNames";
 import { bindingsOf, currentPlatform, type ShortcutId, shortcutSpoken } from "./registry";
-import "../shell/shellUx.css";
+import "../components/kbd.css";
 
 const ARROW_ICON: Record<string, IconName> = {
   ArrowLeft: "arrowLeft",

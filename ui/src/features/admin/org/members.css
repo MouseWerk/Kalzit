@@ -1,5 +1,5 @@
 /* Mitglieder on phones: loads with the members list, not with the first page. */
-@layer components {
+@layer features {
   /*
    * Phones (the list narrower than 40rem): each person becomes a stacked block instead of a table
    * that runs off the screen (UIP-4). Name and address with the "…" menu in the head, the role
