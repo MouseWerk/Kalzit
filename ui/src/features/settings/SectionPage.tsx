@@ -60,9 +60,7 @@ const ACCOUNT_RULES_SECTION = pieceSource<NoProps>(() =>
   import("./AccountRulesSection").then((m) => ({ default: m.AccountRulesSection })),
 );
 const OUTBOUND_SECTION = pieceSource<NoProps>(() =>
-  loadArea("serverAdmin")
-    .then(() => import("./OutboundSection"))
-    .then((m) => ({ default: m.OutboundSection })),
+  import("./OutboundSection").then((m) => ({ default: m.OutboundSection })),
 );
 const MAP_SECTION = pieceSource<NoProps>(() =>
   import("./MapSection").then((m) => ({ default: m.MapSection })),
