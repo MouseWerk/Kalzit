@@ -85,8 +85,10 @@ pub fn routes() -> Vec<RouteDef> {
     ]
 }
 
-/// `?replaces=<resultId>`: the caller's earlier result of the same view, released before the new
-/// read starts (board frame 17, "Tab geschlossen": running a query again frees the old result).
+/// `?replaces=<resultId>`: the caller's earlier result of the same view (board frame 17, "Tab
+/// geschlossen": running a query again frees the old result). Its memory counts as free for the
+/// new read; it is released once the new read holds a result or ends well, and kept when the
+/// new read fails or is stopped, since the view still shows it.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StreamParams {
@@ -137,22 +139,27 @@ pub(crate) struct Hold {
     /// partial `summary` from the raw reads, which may belong to queries visitors do not see;
     /// only a neutral keep-alive. Every other line comes from the trimmed answer.
     pub quiet: bool,
+    /// The owner's earlier result this run stands in for (`?replaces=`), checked to be theirs.
+    pub replaces: Option<String>,
 }
 
 /// The run behind a stream: it answers like the route it streams.
 pub(crate) type Job = Pin<Box<dyn Future<Output = ApiResult<QueryResponse>> + Send>>;
 
-/// Releases the result `replaces` names when `owner` holds it.
-pub(crate) fn release_replaced(state: &AppState, owner: &Owner, replaces: Option<&str>) {
-    let Some(id) = replaces else { return };
-    if state.graph_results.get(id, state.clock.monotonic_ms(), |o| o == owner).is_ok() {
-        state.graph_results.remove(id);
-    }
+/// The result `replaces` names when `owner` holds it; any other id is left alone.
+pub(crate) fn replaced(state: &AppState, owner: &Owner, replaces: Option<&str>) -> Option<String> {
+    let id = replaces?;
+    state.graph_results.get(id, state.clock.monotonic_ms(), |o| o == owner).ok().map(|_| id.to_string())
 }
 
-/// Refuses a new read while the server's memory for held results is full (frame 20).
-pub(crate) fn check_room(state: &AppState, limits: &HoldLimits) -> ApiResult<()> {
-    if state.graph_results.has_room(limits, state.clock.monotonic_ms()) { Ok(()) } else { Err(graph_hold::busy()) }
+/// Refuses a new read while the server's memory for held results is full (frame 20); what the
+/// read replaces counts as free.
+pub(crate) fn check_room(state: &AppState, limits: &HoldLimits, replaces: Option<&str>) -> ApiResult<()> {
+    if state.graph_results.has_room_replacing(limits, state.clock.monotonic_ms(), replaces) {
+        Ok(())
+    } else {
+        Err(graph_hold::busy())
+    }
 }
 
 async fn free(
@@ -165,8 +172,8 @@ async fn free(
     query::check_free(&state, &req).await?;
     let limits = HoldLimits::load(&state, &ctx.org_id).await?;
     let owner = Owner::Person { org_id: ctx.org_id.clone(), user_id: ctx.user.id.clone() };
-    release_replaced(&state, &owner, params.replaces.as_deref());
-    check_room(&state, &limits)?;
+    let replaces = replaced(&state, &owner, params.replaces.as_deref());
+    check_room(&state, &limits, replaces.as_deref())?;
     let refresh = wants_refresh(&headers, req.refresh);
     let sources = req.queries.iter().map(|i| (i.ref_id.clone(), i.datasource_id.clone())).collect();
     // A query with steps is answered only after its steps ran over the complete graph.
@@ -175,7 +182,7 @@ async fn free(
         let state = state.clone();
         Box::pin(async move { query::run_free(&state, &ctx, refresh, req).await })
     };
-    let hold = Hold { owner, origins: Origins::Free(sources), limits, keep_partial, quiet: false };
+    let hold = Hold { owner, origins: Origins::Free(sources), limits, keep_partial, quiet: false, replaces };
     Ok(respond(state, hold, job))
 }
 
@@ -195,8 +202,8 @@ async fn panel(
     req.refresh = Some(wants_refresh(&headers, req.refresh));
     let limits = HoldLimits::load(&state, &ctx.org_id).await?;
     let owner = Owner::Person { org_id: ctx.org_id.clone(), user_id: ctx.user.id.clone() };
-    release_replaced(&state, &owner, params.replaces.as_deref());
-    check_room(&state, &limits)?;
+    let replaces = replaced(&state, &owner, params.replaces.as_deref());
+    check_room(&state, &limits, replaces.as_deref())?;
     let origins = Origins::Panel { dashboard_id: dashboard_id.clone(), panel_id: panel_id.clone() };
     let job: Job = {
         let state = state.clone();
@@ -212,7 +219,7 @@ async fn panel(
         })
     };
     // The panel's steps and its trimming for readers run on complete answers only (M4).
-    let hold = Hold { owner, origins, limits, keep_partial: false, quiet: false };
+    let hold = Hold { owner, origins, limits, keep_partial: false, quiet: false, replaces };
     Ok(respond(state, hold, job))
 }
 
@@ -352,7 +359,14 @@ impl Driver {
         let origin = self.hold.origins.of(ref_id);
         let held = Held::new(id, ref_id.to_string(), self.hold.owner.clone(), origin, graph, complete, self.ms());
         let clock = &self.state.clock;
-        self.state.graph_results.insert(held, &self.hold.limits, clock.monotonic_ms(), clock.now_ms())
+        let replaces = self.hold.replaces.as_deref();
+        self.state.graph_results.insert_replacing(
+            held,
+            &self.hold.limits,
+            clock.monotonic_ms(),
+            clock.now_ms(),
+            replaces,
+        )
     }
 
     /// The lines of one query's answer.
@@ -572,6 +586,10 @@ async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
                 }
                 let rt = taps.get(&ref_id).cloned();
                 driver.emit(&ref_id, outcome, rt).await;
+            }
+            // The new answer is the view's now: what it replaces goes, held or not.
+            if let (false, Some(id)) = (driver.gone, &driver.hold.replaces) {
+                driver.state.graph_results.remove(id);
             }
         }
         Err(e) => {

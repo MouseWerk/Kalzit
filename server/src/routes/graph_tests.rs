@@ -459,6 +459,73 @@ async fn limits_come_from_the_settings_and_organizations_may_only_lower_them() {
 }
 
 #[tokio::test]
+async fn a_replaced_result_goes_only_when_the_new_read_ends_well() {
+    let t = T::new().await;
+    let source = t.source().await;
+    let big = json!({ "nodes": 6_000, "edges": 0 });
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        ids.push(result_id(&t.stream(&source, big.clone(), &t.owner).await.lines()));
+    }
+    let found = async |id: &str| t.get(&format!("~/graph/results/{id}"), &t.owner).await.status;
+
+    // A stopped read keeps it: the view still shows it, and a step on the canvas meanwhile works.
+    let model = json!({
+        "schemaVersion": crate::dashboards::model::SCHEMA_VERSION, "title": "Handel",
+        "timeRange": { "from": "now-6h", "to": "now" }, "variables": [],
+        "panels": [{ "id": "g1", "type": "graph", "title": "Wer kauft was", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                     "targets": [{ "refId": "A", "datasourceId": source,
+                                   "query": { "nodes": 100_000, "edges": 0, "pauseMs": 20, "every": 500 } }] }]
+    });
+    let created = t.post("~/dashboards", json!({ "model": model }), &t.owner).await;
+    assert!(created.status.is_success(), "{}", created.text());
+    let dashboard = created.json()["id"].as_str().unwrap().to_string();
+    let path = format!("~/dashboards/{dashboard}/panels/g1/query/stream?replaces={}", ids[2]);
+    let range = json!({ "timeRange": { "from": NOW - 3_600_000, "to": NOW }, "cursors": {} });
+    let res = t.app.clone().oneshot(t.request(Method::POST, &path, Some(range), Some(&t.owner))).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let mut body = res.into_body();
+    let mut seen = Vec::new();
+    while let Some(frame) = body.frame().await {
+        seen.extend_from_slice(&frame.unwrap().into_data().unwrap_or_default());
+        if lines_of(&seen[..seen.iter().rposition(|b| *b == b'\n').map_or(0, |p| p + 1)])
+            .iter()
+            .any(|l| l["type"] == "progress" && l["nodes"].as_u64().unwrap_or(0) > 0)
+        {
+            break;
+        }
+    }
+    let opened = t.post(&format!("~/graph/results/{}/open", ids[2]), json!({ "group": "g:Kunde" }), &t.owner).await;
+    assert_eq!(opened.status, StatusCode::OK, "{}", opened.text());
+    drop(body);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    for id in &ids {
+        assert_eq!(found(id).await, StatusCode::OK, "a stopped read releases nothing");
+    }
+
+    // A read that ends well releases it, and it makes room before the person's oldest result.
+    let r = t.post(&format!("~/query/stream?replaces={}", ids[2]), free(&source, big.clone()), &t.owner).await;
+    let newer = result_id(&r.lines());
+    assert_eq!(found(&ids[2]).await, StatusCode::NOT_FOUND);
+    assert_eq!(found(&ids[0]).await, StatusCode::OK, "the oldest stays: the replaced one made room");
+    assert_eq!(found(&ids[1]).await, StatusCode::OK);
+    assert_eq!(found(&newer).await, StatusCode::OK);
+
+    // A small answer is not held, and what it replaces goes at its end all the same.
+    let r = t.post(&format!("~/query/stream?replaces={newer}"), free(&source, json!({ "nodes": 10 })), &t.owner).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(found(&newer).await, StatusCode::NOT_FOUND);
+
+    // Someone else's id is left alone.
+    let (_, editor) = t.member("Emil", "editor").await;
+    let r =
+        t.post(&format!("~/query/stream?replaces={}", ids[0]), free(&source, json!({ "nodes": 10 })), &editor).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(found(&ids[0]).await, StatusCode::OK);
+    t.finish().await;
+}
+
+#[tokio::test]
 async fn held_results_expire_and_another_server_reads_again() {
     let t = T::new().await;
     let source = t.source().await;

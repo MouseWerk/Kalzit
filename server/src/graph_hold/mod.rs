@@ -11,8 +11,9 @@
 //!   it be read: `datasources:query` on its sources for a free query, reading the dashboard for a
 //!   panel's stored query, the link's creator's current rights for a public link;
 //! - is dropped `graph.hold_idle_minutes` after its last access, when its owner holds more than
-//!   `graph.hold_max_per_person` (the oldest goes), when its owner releases it or reads again, or
-//!   when the right to read it is gone;
+//!   `graph.hold_max_per_person` (the oldest goes), when its owner releases it or a new read
+//!   that replaces it ends well (a failed or stopped one keeps it), or when the right to read it
+//!   is gone;
 //! - counts its memory against `graph.hold_max_server_bytes`; a full server refuses the next read
 //!   instead of waiting (`graph.hold_busy`).
 //!
@@ -374,10 +375,17 @@ impl HeldResults {
     /// Whether another result may be read now: the server's memory for held and reading results
     /// is not full.
     pub fn has_room(&self, limits: &HoldLimits, now: i64) -> bool {
+        self.has_room_replacing(limits, now, None)
+    }
+
+    /// Like `has_room`, with the memory of `replaces` (the result the new read stands in for,
+    /// released once the new one is held) counted as free.
+    pub fn has_room_replacing(&self, limits: &HoldLimits, now: i64, replaces: Option<&str>) -> bool {
         let mut inner = self.inner.lock_or_recover();
         inner.sync(limits.max_server_bytes);
         sweep(&mut inner, now);
-        inner.free.load(Ordering::SeqCst) > 0
+        let freed = replaces.and_then(|id| inner.entries.get(id)).map_or(0, |h| h.bytes);
+        inner.free.load(Ordering::SeqCst).saturating_add(freed) > 0
     }
 
     /// The budget of one graph query of a stream: up to `caps.max_bytes`, drawn from the memory
@@ -393,7 +401,20 @@ impl HeldResults {
     /// Holds `held` from `now` (the monotonic clock; `read_at_ms` the wall clock). A person's
     /// oldest results make room for the new one beyond `max_per_person`; a public link's panel
     /// keeps one. `busy` when the server's memory for held results is full.
-    pub fn insert(&self, mut held: Held, limits: &HoldLimits, now: i64, read_at_ms: i64) -> ApiResult<Arc<Held>> {
+    pub fn insert(&self, held: Held, limits: &HoldLimits, now: i64, read_at_ms: i64) -> ApiResult<Arc<Held>> {
+        self.insert_replacing(held, limits, now, read_at_ms, None)
+    }
+
+    /// Like `insert`, and `replaces` (an earlier result of the same person the new one stands in
+    /// for) goes first: it makes room before any older result does, and it goes with the new one.
+    pub fn insert_replacing(
+        &self,
+        mut held: Held,
+        limits: &HoldLimits,
+        now: i64,
+        read_at_ms: i64,
+        replaces: Option<&str>,
+    ) -> ApiResult<Arc<Held>> {
         held.created = now;
         held.idle_ms = limits.idle_ms;
         held.read_at_ms = read_at_ms;
@@ -408,15 +429,19 @@ impl HeldResults {
         // organization), or what a public link's panel held before.
         let replaced: Vec<String> = match &held.owner {
             Owner::Person { org_id, user_id } => {
+                let mine = |owner: &Owner| {
+                    matches!(owner, Owner::Person { org_id: o, user_id: u } if o == org_id && u == user_id)
+                };
+                let first = replaces.and_then(|id| inner.entries.get(id)).filter(|h| mine(&h.owner)).map(|h| h.id.clone());
                 let mut own: Vec<((i64, u64), String)> = inner
                     .entries
                     .values()
-                    .filter(|h| matches!(&h.owner, Owner::Person { org_id: o, user_id: u } if o == org_id && u == user_id))
+                    .filter(|h| mine(&h.owner) && first.as_deref() != Some(h.id.as_str()))
                     .map(|h| ((h.created, h.seq), h.id.clone()))
                     .collect();
                 own.sort();
                 let over = (own.len() + 1).saturating_sub(limits.max_per_person.max(1));
-                own.into_iter().take(over).map(|(_, id)| id).collect()
+                first.into_iter().chain(own.into_iter().take(over).map(|(_, id)| id)).collect()
             }
             Owner::Link { link_id, panel_id, .. } => inner
                 .entries
