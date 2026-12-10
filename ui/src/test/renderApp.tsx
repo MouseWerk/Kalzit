@@ -86,6 +86,9 @@ async function warmUp(): Promise<void> {
     // Generous: this runs before any test, and only to have the code warm when they do.
     await screen.findByRole("heading", { level: 1, name: "Warm-up" }, { timeout: 30_000 });
     await waitFor(() => expect(app.queryClient.isFetching()).toBe(0), { timeout: 30_000 });
+    // The chunks the page starts to fetch in the background (the time picker's popover) arrive
+    // here too: left in flight they were imported during the file's first test instead.
+    await vi.dynamicImportSettled();
   } finally {
     // Unmounts and removes the page's container, as after every test.
     cleanup();

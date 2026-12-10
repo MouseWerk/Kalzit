@@ -8,6 +8,8 @@ import { readSeed, type Seed } from "./seed";
 import {
   loaded,
   noteUnplaced,
+  orderChanges,
+  reverseSheets,
   STATE_FILE,
   settle,
   setupShot,
@@ -30,7 +32,8 @@ import {
 /**
  * Every screen in light and dark at the width of the project (visual.config.ts), compared with
  * its approved baseline (baselines.ts: the commit of MouseWerk/kalzit-visual named in
- * baselines.lock). A difference fails; `npm run visual:update` writes new
+ * baselines.lock), once as loaded and once with its style sheets in reverse order (reverseSheets
+ * in stage.ts). A difference fails; `npm run visual:update` writes new
  * baselines, which a reviewer looks at in the pull request (docs/process.md, "Visual
  * comparison").
  */
@@ -81,6 +84,28 @@ async function shoot(screen: Screen, page: Page, seed: Seed) {
     await expect.soft(tab).toHaveScreenshot(shotName(width, screen.name, theme), {
       mask: screen.masks?.(tab) ?? [],
     });
+    // The same picture with the style sheets in reverse order (board KitCss087, frame 11): the
+    // look must not depend on the order the bundle or the routes load its sheets in. Compared
+    // with the same baseline, so the two pictures are equal pixel for pixel. Not while baselines
+    // are written: the reversed picture never becomes a baseline.
+    if (test.info().config.updateSnapshots === "none") {
+      const sheets = await reverseSheets(tab);
+      const failed = test.info().errors.length;
+      await test.step(`reversed sheets: ${sheets.join(", ")}`, async () => {
+        await expect.soft(tab).toHaveScreenshot(shotName(width, screen.name, theme), {
+          mask: screen.masks?.(tab) ?? [],
+        });
+      });
+      if (test.info().errors.length > failed) {
+        // What changed with the order, for the report and the log of the run.
+        const changes = (await orderChanges(tab)).join("\n");
+        const title = `order dependent: ${shotName(width, screen.name, theme).join("/")}`;
+        await test.info().attach(title, { body: `${sheets.join("\n")}\n\n${changes}` });
+        process.stdout.write(
+          `${title}\n  sheets: ${sheets.join(", ")}\n  ${changes.replaceAll("\n", "\n  ")}\n`,
+        );
+      }
+    }
   }
 }
 
