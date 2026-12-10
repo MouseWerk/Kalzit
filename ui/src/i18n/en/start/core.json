@@ -84,5 +84,6 @@
   "notFound.text": "This address does not exist. It may have moved or been mistyped.",
   "notFound.home": "Go to Home",
   "home.title": "Home",
-  "home.welcome": "Welcome, {name}"
+  "home.welcome": "Welcome, {name}",
+  "errors.network_profile_unavailable": "The network profile cannot be used right now. Ask the server administrator."
 }

@@ -236,6 +236,13 @@ pub(crate) fn setting_audit(
             json!({ "field": field }),
         ));
     }
+    // A trusted certificate set, changed or removed (D12), with its SHA-256 (no secret).
+    if changed.iter().any(|c| *c == format!("settings.{}", datasources::tls::PIN)) {
+        match settings.get(datasources::tls::PIN).and_then(Value::as_str) {
+            Some(sha) => out.push(("datasource.tls_pin_set", json!({ "sha256": sha }))),
+            None => out.push(("datasource.tls_pin_removed", json!({}))),
+        }
+    }
     if changed.iter().any(|c| c == "settings.installUser" || c == "secrets.installPassword") {
         out.push((
             "datasource.install_access_stored",
@@ -608,7 +615,7 @@ async fn create(
     let secrets: SecretPatch = body.secrets.into_iter().filter(|(_, v)| v.is_some()).collect();
     kind.validate_secrets(&secrets).map_err(field_error)?;
     precheck_targets(&state, &kind, &settings).await?;
-    datasources::check_on_save(&state, &kind, None, &settings, &secrets).await?;
+    datasources::check_on_save(&state, &ctx.org_id, &kind, None, &settings, &secrets).await?;
     if name_taken(&state, &ctx.org_id, &name, "").await? {
         return Err(name_conflict());
     }
@@ -693,7 +700,7 @@ async fn create_sample(
     let settings = kind.validate_settings(&json!({ "path": path.to_string_lossy() })).map_err(field_error)?;
     let secrets = SecretPatch::default();
     precheck_targets(&state, &kind, &settings).await?;
-    datasources::check_on_save(&state, &kind, None, &settings, &secrets).await?;
+    datasources::check_on_save(&state, &ctx.org_id, &kind, None, &settings, &secrets).await?;
 
     let now = state.clock.now_ms();
     let mut tx = crate::db::begin(&state.db).await?;
@@ -902,7 +909,7 @@ async fn update(
         return Ok(Json(view(&state, &ctx, ds).await?));
     }
     if changed.iter().any(|c| c.starts_with("settings.") || c.starts_with("secrets.")) {
-        datasources::check_on_save(&state, &kind, Some(&ds.id), &settings, &body.secrets).await?;
+        datasources::check_on_save(&state, &ctx.org_id, &kind, Some(&ds.id), &settings, &body.secrets).await?;
     }
     // Strictly increasing, so the connection cache sees the change even within one millisecond.
     let now = state.clock.now_ms().max(ds.updated_at + 1);
@@ -1046,7 +1053,7 @@ async fn test_unsaved(
     Extension(ctx): Extension<OrgCtx>,
     Extension(info): Extension<RequestInfo>,
     JsonBody(raw): JsonBody<Value>,
-) -> ApiResult<Json<HealthReport>> {
+) -> ApiResult<Json<TestAnswer>> {
     let body: TestBody = serde_json::from_value(raw).map_err(|_| {
         ApiError::validation("the body is not a valid test request; see docs/api/datasources.md")
             .because("request.body_invalid")
@@ -1116,6 +1123,7 @@ async fn test_unsaved(
     );
     let report = datasources::check_unsaved(
         &state,
+        &ctx.org_id,
         &ctx.user.id,
         &kind,
         stored.as_ref().map(|d| d.id.as_str()),
@@ -1123,18 +1131,82 @@ async fn test_unsaved(
         &patch,
     )
     .await?;
-    log_failed_test(&kind, &report);
-    Ok(Json(report))
+    log_failed_test(&kind, &settings, &report);
+    // A refused target (metadata, Kalzit's own database or address) is never read.
+    let certificate = if report.ok || report.code == Some("datasource_target_blocked") {
+        None
+    } else {
+        certificate_offer(&state, &ctx.org_id, &kind, &settings).await
+    };
+    Ok(Json(TestAnswer { report, certificate }))
+}
+
+/// The answer of "Test connection": the report, and after a failure caused by the server's
+/// certificate, that certificate to trust (D12).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TestAnswer {
+    #[serde(flatten)]
+    report: HealthReport,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    certificate: Option<crate::network::trust::CertificateOffer>,
+}
+
+/// The server whose certificate a source of a kind that can trust one checks: an https URL, or a
+/// host with TLS on.
+fn tls_server(kind: &str, settings: &Value) -> Option<(String, u16)> {
+    let text = |key: &str| settings.get(key).and_then(Value::as_str).filter(|v| !v.trim().is_empty());
+    for key in ["url", "restppUrl"] {
+        if let Some(url) = text(key) {
+            return crate::network::trust::tls_server_of(url);
+        }
+    }
+    let host = text("host")?;
+    if settings.get("tls").and_then(Value::as_bool) != Some(true) {
+        return None;
+    }
+    let default = match kind {
+        "redis" => 6379,
+        "clickhouse_native" => 9440,
+        _ => return None,
+    };
+    let port = settings.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).unwrap_or(default);
+    Some((host.to_string(), port))
+}
+
+async fn certificate_offer(
+    state: &AppState,
+    org_id: &str,
+    kind: &datasources::Kind,
+    settings: &Value,
+) -> Option<crate::network::trust::CertificateOffer> {
+    if !datasources::supports_network_profile(kind.kind()) || datasources::tls::skips_verify(settings) {
+        return None;
+    }
+    let (host, port) = tls_server(kind.kind(), settings)?;
+    let proxy = datasources::source_proxy(state, org_id, kind.kind(), settings).await.ok()?;
+    let policy = state.datasources.policy(state).await.ok()?;
+    let ca = settings.get("caCert").and_then(Value::as_str);
+    let pinned = datasources::tls::pin_of(settings).map(|p| crate::network::tunnel::hex_lower(&p));
+    let own = crate::network::trust::own_ports(&state.config);
+    crate::network::trust::offer(&policy, proxy.as_deref(), &host, port, &own, ca, std::time::Duration::from_secs(10))
+        .await
+        .filter(|offer| pinned.as_deref() != Some(offer.sha256.as_str()))
 }
 
 /// A failed test of settings is an answer, not a fault of the server: one WARN with the reason
 /// code (`query.timeout`, `source.connect_refused`, `source.tls_failed`, ...), the error code and
 /// how long it took, so an admin sees why. Never the message or its params, which may repeat
-/// what the upstream said.
-fn log_failed_test(kind: &datasources::Kind, report: &HealthReport) {
+/// what the upstream said. `via` is the network profile the test went through (its name), or
+/// `direct`, so a proxy problem can be told from one of the target.
+fn log_failed_test(kind: &datasources::Kind, settings: &Value, report: &HealthReport) {
     if !report.ok {
+        let via = datasources::network_profile_of(settings)
+            .filter(|_| datasources::supports_network_profile(kind.kind()))
+            .unwrap_or("direct");
         tracing::warn!(
             kind = kind.kind(),
+            via,
             reason = report.reason,
             code = report.code.unwrap_or("datasource_error"),
             latency_ms = report.latency_ms,

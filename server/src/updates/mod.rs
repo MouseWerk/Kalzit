@@ -511,9 +511,9 @@ impl Updates {
         self.handover_requested.notify_waiters();
     }
 
-    /// A fetcher of the release source, through the outbound proxy when one is set.
+    /// A fetcher of the release source, through the network profile of updates.
     async fn fetcher(&self, state: &AppState, timeout: Duration) -> Result<source::Fetcher, UpdateError> {
-        let proxy = crate::outbound::current_or_refuse(state, "the update check")
+        let proxy = crate::network::proxy_or_refuse(state, "updates", "the update check")
             .await
             .map_err(UpdateError::SourceUnreachable)?;
         source::Fetcher::new(&self.data_dir, &self.db_url, read(&self.source).clone(), timeout, proxy)

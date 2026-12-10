@@ -400,6 +400,14 @@ export class Api {
     );
     return dashboard.id;
   }
+
+  /** Moves a dashboard to the trash, as Delete in its menu does. */
+  async trashDashboard(id: string): Promise<void> {
+    const response = await this.context.delete(this.org(`/dashboards/${id}`));
+    if (!response.ok()) {
+      throw new Error(`trash dashboard: ${response.status()} ${await response.text()}`);
+    }
+  }
 }
 
 /** The fixture queries, written as a person would in the editor. */

@@ -84,5 +84,6 @@
   "notFound.text": "Diese Adresse gibt es nicht. Vielleicht wurde sie verschoben oder falsch eingegeben.",
   "notFound.home": "Zu Start",
   "home.title": "Start",
-  "home.welcome": "Willkommen, {name}"
+  "home.welcome": "Willkommen, {name}",
+  "errors.network_profile_unavailable": "Das Netzwerkprofil lässt sich gerade nicht nutzen. Frag den Server-Admin."
 }

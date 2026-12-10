@@ -99,6 +99,14 @@ describe("catalogs", () => {
       // The heading of a panel menu's alert entries (board ContextMenus086, frame 3).
       "Alerts",
       "Team",
+      // The name of the network profile carried over from the former proxy settings.
+      "Standard",
+      // A service in the routing of outbound connections, by its name.
+      "Let’s Encrypt (ACME)",
+      // Who resolves names for a proxy: the proxy itself.
+      "Proxy",
+      // A duration in milliseconds.
+      "{ms} ms",
       "Person",
       "Kalzit",
       "HSTS",

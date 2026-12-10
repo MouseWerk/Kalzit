@@ -329,6 +329,7 @@
     "settings",
     "toolbar"
   ],
+  "features/settings/OutboundSection.tsx": ["admin", "core", "serverAdmin"],
   "features/settings/RegistrationSection.tsx": [
     "access",
     "admin",

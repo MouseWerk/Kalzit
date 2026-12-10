@@ -21,15 +21,23 @@ use crate::http::{HttpClient, HttpError, HttpOptions};
 /// its own client: when its port is one of Kalzit's own, that client refuses every address of this
 /// computer (`http::LocalGuard`), so no endpoint can point a request back at Kalzit. Redirects are
 /// checked hop by hop: one to a port of Kalzit's from a client without that guard is refused.
+/// Every client goes out through the network profile of the route `oidc` (default Direct); a
+/// profile that cannot be used fails the request, never sends it out directly.
 pub struct Fetcher {
     policy: std::sync::Arc<TargetPolicy>,
     own_ports: Vec<u16>,
     timeout: std::time::Duration,
+    state: crate::app::AppState,
 }
 
 impl Fetcher {
-    pub fn new(policy: std::sync::Arc<TargetPolicy>, own_ports: Vec<u16>, timeout: std::time::Duration) -> Self {
-        Self { policy, own_ports, timeout }
+    pub fn new(
+        state: crate::app::AppState,
+        policy: std::sync::Arc<TargetPolicy>,
+        own_ports: Vec<u16>,
+        timeout: std::time::Duration,
+    ) -> Self {
+        Self { policy, own_ports, timeout, state }
     }
 
     fn own_port(&self, url: &Url) -> bool {
@@ -40,7 +48,10 @@ impl Fetcher {
         crate::datasources::Detail::new("sso.issuer_is_kalzit", "the address is this Kalzit server")
     }
 
-    fn client(&self, url: &Url) -> Result<(HttpClient, bool), HttpError> {
+    async fn client(&self, url: &Url) -> Result<(HttpClient, bool), HttpError> {
+        let proxy = crate::network::proxy_for(&self.state, "oidc").await.map_err(|e| {
+            HttpError::Connection(crate::datasources::Detail::new("network.profile_unavailable", e.message))
+        })?;
         let guarded = self.own_port(url);
         let guard = guarded.then(|| crate::http::LocalGuard { refused: Self::refused(), private: None });
         let opts = HttpOptions {
@@ -49,12 +60,12 @@ impl Fetcher {
             skip_tls_verify: false,
             policy: self.policy.clone(),
         };
-        Ok((crate::http::client_guarded(opts, guard)?, guarded))
+        Ok((crate::http::client_proxied(opts, guard, proxy)?.labelled("oidc", None), guarded))
     }
 
     /// A GET that follows redirects, each hop checked.
     pub async fn get(&self, url: Url, headers: HeaderMap) -> Result<reqwest::Response, HttpError> {
-        let (http, guarded) = self.client(&url)?;
+        let (http, guarded) = self.client(&url).await?;
         let hop = |_: &Method, next: &Url| {
             if !guarded && self.own_port(next) { Err(Self::refused()) } else { Ok(()) }
         };
@@ -63,7 +74,7 @@ impl Fetcher {
 
     /// One POST that does not follow redirects (a token request carries the client secret).
     pub async fn post_once(&self, url: Url, headers: HeaderMap, body: Vec<u8>) -> Result<reqwest::Response, HttpError> {
-        let (http, _) = self.client(&url)?;
+        let (http, _) = self.client(&url).await?;
         http.send_once(Method::POST, url, headers, Some(body)).await
     }
 }

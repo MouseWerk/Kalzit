@@ -5,6 +5,7 @@ import { meQuery } from "../../../api/auth";
 import { isApiError } from "../../../api/client";
 import { orgQuery } from "../../../api/orgs";
 import { trimWhitespace } from "../../../auth/validation";
+import { Avatar } from "../../../components/Avatar";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
 import { Card } from "../../../components/Card";
@@ -19,7 +20,6 @@ import { TextField } from "../../../components/TextField";
 import { ToolbarMenu, type ToolbarMenuEntry } from "../../../components/ToolbarMenu";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { relativeTime } from "../../../shell/startData";
-import { initialsOf } from "../../../shell/UserMenu";
 import { errorReason, reasonText } from "../../datasources/reasons";
 import { resetMemberSecondFactor } from "../../security/api";
 import { ResetSecondFactorDialog, SecondFactorBadge } from "../../security/ResetDialog";
@@ -377,9 +377,7 @@ export function MembersPage() {
                     >
                       <td {...STACK_ROLES.cell}>
                         <div className="admin-person">
-                          <span className="admin-person__avatar" aria-hidden="true">
-                            {initialsOf(member.name)}
-                          </span>
+                          <Avatar name={member.name} />
                           <div className="admin-person__text">
                             <span className="admin-person__name">
                               {member.name}
@@ -495,9 +493,7 @@ export function MembersPage() {
                   >
                     <td {...STACK_ROLES.cell}>
                       <div className="admin-person">
-                        <span className="admin-person__avatar" aria-hidden="true">
-                          {initialsOf(person.name)}
-                        </span>
+                        <Avatar name={person.name} />
                         <div className="admin-person__text">
                           <span className="admin-person__name">{person.name}</span>
                           <CutText className="admin-table__mono truncate" text={person.email} />

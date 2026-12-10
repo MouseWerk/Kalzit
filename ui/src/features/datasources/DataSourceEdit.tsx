@@ -422,6 +422,7 @@ function EditDataSource({ orgId }: { orgId: string }) {
               testForm.reset();
             }}
             testing={test.isPending || testForm.isPending}
+            certificate={(draft ?? health)?.certificate}
             saved={save.isSuccess}
             status={
               <>

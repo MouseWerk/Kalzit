@@ -115,6 +115,19 @@ settings change where the source connects (host, port, user, TLS), a stored secr
 there: name a variable for it, as the interface asks to type it again. `alerting` is the alerting
 opt-in; without it the source is not opted in.
 
+**Connect via** is `settings.networkProfile`: the id of a network profile a server administrator
+shared with the organization (Administration > Outbound connections); left out, the source
+connects directly. A profile that is not shared with the organization fails the plan and the apply
+(`network.profile_not_shared`), and kinds with their own driver refuse it. A trusted certificate
+("Trust this certificate") is `settings.tlsPinSha256`, the SHA-256 in hex; like the host it is a
+target field.
+
+```yaml
+settings:
+  url: https://prometheus.lager.intern
+  networkProfile: firmen-proxy
+```
+
 ### Role
 
 ```yaml

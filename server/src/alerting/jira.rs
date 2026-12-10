@@ -332,13 +332,13 @@ pub struct Issue {
 
 impl Jira {
     /// A client for `settings` with `token`; refuses an address that is Kalzit itself or that the
-    /// target rules refuse when it connects. With `skip_verify` (the contact point's "Don't verify
-    /// certificate") any certificate is accepted.
+    /// target rules refuse when it connects. It goes the contact point's `way` (network profile,
+    /// "Don't verify certificate").
     pub async fn connect(
         state: &AppState,
         settings: &JiraSettings,
         token: &str,
-        skip_verify: bool,
+        way: super::webhook::Way<'_>,
     ) -> Result<Self, Failure> {
         let site = site_url(&settings.url)
             .ok_or_else(|| Failure::new("failed", "jira.url_invalid", "the address is invalid"))?;
@@ -355,21 +355,23 @@ impl Jira {
             tracing::warn!("jira delivery: the target rules cannot be read: {}", e.message);
             Failure::new("failed", "internal", "the target rules cannot be read")
         })?;
-        // Fails closed: when the proxy setting cannot be read, nothing goes out directly instead.
-        let proxy = crate::outbound::current(state).await.map_err(|e| {
-            tracing::warn!("jira delivery: the outbound proxy setting cannot be read: {}", e.message);
-            Failure::new("failed", "internal", "the outbound proxy setting cannot be read")
+        // Fails closed: when the network profile cannot be used, nothing goes out directly instead.
+        let proxy = way.proxy(state).await.map_err(|e| {
+            tracing::warn!("jira delivery: {}", e.message);
+            Failure::new("failed", "network.profile_unavailable", e.message)
         })?;
-        let http = crate::http::client_proxied(
+        let http = crate::http::client_pinned(
             HttpOptions {
                 timeout: TIMEOUT,
                 extra_root_pem: settings.ca_cert.clone(),
-                skip_tls_verify: skip_verify,
+                skip_tls_verify: way.skip_verify,
                 policy,
             },
             super::webhook::local_guard(state, &site),
             proxy,
+            way.pin,
         )
+        .map(|c| c.labelled("alerting", way.item))
         .map_err(|e| {
             let d = e.detail();
             Failure::new("failed", d.reason, d.message)
@@ -1215,7 +1217,8 @@ pub async fn deliver(state: &AppState, out: &Outgoing) -> Attempt {
             return failed("failed");
         }
     };
-    let jira = match Jira::connect(state, settings, &token, out.settings.tls_skip_verify).await {
+    let way = super::webhook::Way::of(&out.org_id, &out.contact_point_id, &out.settings);
+    let jira = match Jira::connect(state, settings, &token, way).await {
         Ok(jira) => jira,
         Err(f) => return f.attempt(),
     };
@@ -1513,11 +1516,11 @@ pub struct Checked {
 
 /// Checks project, issue type, the account's permissions, the status of a transition and the
 /// required fields. Reads only.
-pub async fn check(state: &AppState, settings: &JiraSettings, token: &str, skip_verify: bool) -> Checked {
+pub async fn check(state: &AppState, settings: &JiraSettings, token: &str, way: super::webhook::Way<'_>) -> Checked {
     let mut problems = Vec::new();
     let mut required_fields = Vec::new();
     let done = |problems: Vec<Problem>, required_fields| Checked { ok: problems.is_empty(), problems, required_fields };
-    let jira = match Jira::connect(state, settings, token, skip_verify).await {
+    let jira = match Jira::connect(state, settings, token, way).await {
         Ok(jira) => jira,
         Err(f) => return done(vec![f.into()], required_fields),
     };
@@ -1605,9 +1608,9 @@ pub async fn lookup(
     state: &AppState,
     settings: &JiraSettings,
     token: &str,
-    skip_verify: bool,
+    way: super::webhook::Way<'_>,
 ) -> Result<Lookup, Problem> {
-    let jira = Jira::connect(state, settings, token, skip_verify).await?;
+    let jira = Jira::connect(state, settings, token, way).await?;
     let mut out =
         Lookup { projects: jira.projects().await?, priorities: jira.priorities().await?, ..Lookup::default() };
     if !settings.project.is_empty() {

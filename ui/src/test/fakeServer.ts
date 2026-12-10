@@ -25,6 +25,7 @@ import {
 import { fake075, handle075Route } from "../features/settings/test/fake075";
 import { acmeFake, handleAcmeRoute } from "../features/settings/test/fakeAcme";
 import { handleMapRoute, mapFake } from "../features/settings/test/fakeMap";
+import { handleNetworkRoute, networkFake } from "../features/settings/test/fakeNetwork";
 import { handleSharingPublicRoute, sharingFake } from "../features/sharing/test/fakeSharing";
 import { handleUsageAdminRoute, usageFake } from "../features/usage/test/fakeUsage";
 import { shellFake } from "../shell/test/fakeShell";
@@ -160,6 +161,8 @@ const AREA_FAKES = {
   server075: fake075,
   // Map images: Verwaltung > Karte and what a map asks (server routes only).
   map: mapFake,
+  // Outbound connections: the admin routes below, the organization's profiles here.
+  network: networkFake,
   sso: ssoFake,
   serviceAccounts: serviceAccountsFake,
 };
@@ -675,6 +678,7 @@ export function installFakeServer(options: FakeServerOptions = {}): FakeServer {
     return (
       handle075Route(areaStates.server075, path, method, input) ??
       handleMapRoute(areaStates.map, path, method, input) ??
+      handleNetworkRoute(areaStates.network, path, method, input) ??
       handleSharingPublicRoute(areaStates.sharing, path.split("?")[0] ?? path, method, input) ??
       handleCatalogRoute(areaStates.pluginCatalog, path, method, input) ??
       handleAcmeRoute(areaStates.acme, path, method, input) ??
