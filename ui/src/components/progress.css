@@ -1,0 +1,29 @@
+/*
+ * Progress (Progress.tsx): a thin neutral bar in a pill, the done part in the muted text color.
+ * The one place its look is defined (kit.test.ts, "keeps the kit in its own files").
+ */
+@layer kit.parts {
+  .progress {
+    appearance: none;
+    inline-size: 100%;
+    block-size: var(--size-progress);
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
+    overflow: hidden;
+  }
+
+  .progress::-webkit-progress-bar {
+    background: var(--bg-hover);
+  }
+
+  .progress::-webkit-progress-value {
+    border-radius: var(--radius-pill);
+    background: var(--text-muted);
+  }
+
+  .progress::-moz-progress-bar {
+    border-radius: var(--radius-pill);
+    background: var(--text-muted);
+  }
+}

@@ -1,0 +1,205 @@
+/*
+ * Tables (Table.tsx): a list as a card, sortable columns, a compact size, and rows that stack
+ * into small cards on a phone. The one place their look is defined; other stylesheets place a
+ * table, never restyle these classes (kit.test.ts, "keeps the kit in its own files").
+ */
+@layer kit.parts {
+  /*
+   * Lists as a card: one hairline frame with soft corners on the raised surface, a quiet header
+   * row on the sunken one, rows at the row height with hairlines between them and a neutral tint
+   * on hover.
+   */
+  .table {
+    width: 100%;
+    border: var(--border-width) solid var(--border);
+    border-collapse: separate;
+    border-spacing: 0;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    background: var(--bg-raised);
+    font-size: var(--font-size-sm);
+  }
+
+  .table th,
+  .table td {
+    height: var(--size-row);
+    padding: var(--space-1) var(--space-3);
+    border-bottom: var(--border-width) solid var(--border);
+    text-align: start;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+  }
+
+  /* Compact: rows at the control height, closer cells (tables in panels and dialogs). */
+  .table--compact th,
+  .table--compact td {
+    height: var(--control-height);
+    padding: var(--space-half) var(--space-2);
+  }
+
+  .table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .table tbody tr:hover td {
+    background: var(--bg-hover);
+  }
+
+  /*
+   * A heading keeps its words whole: `anywhere` lets the table squeeze a column below its
+   * heading's longest word ("Geänder|t"); `break-word` only breaks a word that fits nowhere, and
+   * a long word is hyphenated by the page's language instead (<html lang> follows the UI).
+   */
+  .table th {
+    background: var(--bg-surface);
+    color: var(--text-muted);
+    font-weight: var(--font-weight-medium);
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
+
+  .table__muted {
+    color: var(--text-muted);
+  }
+
+  .table__actions {
+    white-space: nowrap;
+    text-align: end;
+  }
+
+  /*
+   * The name that opens a row: text color and weight, underlined on hover. A column of underlined
+   * names read as a page of links rather than a list.
+   */
+  .table a {
+    color: var(--text);
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+  }
+
+  .table a:hover {
+    text-decoration: underline;
+  }
+
+  /*
+   * A sortable column's header: the name as a quiet button, the arrow after it shows the order;
+   * the text color on hover. No frame and no accent; the focus ring is the page's neutral one
+   * (base.css), only from the keyboard.
+   */
+  .table__sort {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    cursor: pointer;
+  }
+
+  .table__sort:hover {
+    color: var(--text);
+  }
+
+  /*
+   * On phones a stacking table shows each row as a small card of lines (name, then the other
+   * cells), instead of columns so narrow that words break letter by letter.
+   */
+  @media (max-width: 40rem) {
+    .table--stack,
+    .table--stack tbody {
+      display: block;
+    }
+
+    .table--stack thead {
+      display: block;
+    }
+
+    .table--stack tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-1);
+      padding: var(--space-2) var(--space-3);
+      border-bottom: var(--border-width) solid var(--border);
+    }
+
+    .table--stack thead tr {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-1) var(--space-3);
+    }
+
+    .table--stack th {
+      height: auto;
+      padding: 0;
+      border-bottom: 0;
+      background: transparent;
+    }
+
+    /*
+     * The header row is hidden, as each line names its column; but where columns can be sorted
+     * it stays as one quiet line of sort buttons above the cards, the other headers hidden, so
+     * no button that Tab reaches is out of sight.
+     */
+    .table--stack thead:not(:has(.table__sort)),
+    .table--stack th:not(:has(.table__sort)) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .table--stack tbody tr:last-child {
+      border-bottom: 0;
+    }
+
+    .table--stack tbody tr:hover {
+      background: var(--bg-hover);
+    }
+
+    .table--stack td {
+      height: auto;
+      padding: 0;
+      border-bottom: 0;
+      overflow-wrap: break-word;
+    }
+
+    /*
+     * Each line names its column, since the header row is hidden. The label is the header's
+     * text, so it is left out of the accessible text: the cell's column header already says it.
+     * A hanging indent: a value that wraps continues under itself, not under the label.
+     */
+    .table--stack td[data-label] {
+      padding-inline-start: var(--space-stack-label);
+      text-indent: calc(-1 * var(--space-stack-label));
+    }
+
+    .table--stack td[data-label] > * {
+      text-indent: 0;
+    }
+
+    .table--stack td[data-label]::before {
+      content: attr(data-label) / "";
+      display: inline-block;
+      min-width: var(--size-label);
+      margin-inline-end: var(--space-2);
+      color: var(--text-muted);
+      font-size: var(--font-size-xs);
+      text-indent: 0;
+    }
+
+    /* An optional value (a dashboard outside any folder) leaves no empty line. */
+    .table--stack .table__optional:empty {
+      display: none;
+    }
+
+    .table--stack .table__actions {
+      white-space: normal;
+      text-align: start;
+    }
+  }
+}

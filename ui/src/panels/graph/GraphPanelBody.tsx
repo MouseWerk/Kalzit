@@ -177,6 +177,7 @@ import { allVisible, nodeIdOfKey, visibleAt } from "./view";
 import { MAX_VIEW_IDS, usePanelViewState } from "./viewState";
 import "./graph.css";
 import "../panels.css";
+import { Kbd } from "../../components/Kbd";
 import { isInsideSelectPopup } from "../../components/Select";
 import { DrawnGraph, Probes, TimeSlider, useGraph, useSameList } from "./GraphPanelParts";
 
@@ -3010,7 +3011,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
                   : t("graphCanvas.announce.edgesSelected", {
                       edges: countText(t, language, "edge", selectedEdges.size),
                     })}{" "}
-            <kbd className="kbd">Esc</kbd> {t("graph.summary.clears")}
+            <Kbd>Esc</Kbd> {t("graph.summary.clears")}
           </span>
         )}
       </p>

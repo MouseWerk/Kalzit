@@ -1,5 +1,10 @@
 {
   "app.name": "Kalzit",
+  "common.pagination.label": "Pages",
+  "common.pagination.previous": "Previous page",
+  "common.pagination.next": "Next page",
+  "common.pagination.page": "Page {page}",
+  "common.pagination.pageOf": "Page {page} of {count}",
   "common.select.search": "Search options",
   "common.select.noMatches": "No matching options",
   "password.show": "Show password",

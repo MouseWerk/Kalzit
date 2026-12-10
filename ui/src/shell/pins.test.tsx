@@ -1,13 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Me } from "../api/auth";
+import { initialsOf } from "../components/initials";
 import { emptyModel } from "../features/dashboards/model";
 import { addDashboard, addFolder } from "../features/dashboards/test/fakeDashboards";
 import { currentOrgOf } from "../org/useOrg";
 import { markEntered } from "../preferences/startDashboard";
 import { installFakeServer, TEST_USER } from "../test/fakeServer";
 import { renderApp } from "../test/renderApp";
-import { initialsOf } from "./UserMenu";
 
 function setup(role = "editor", orgs = [{ id: "o1", name: "Org", role }]) {
   const server = installFakeServer({
