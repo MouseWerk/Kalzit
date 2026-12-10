@@ -817,6 +817,25 @@ fn answer() -> Detail {
     Detail::new("steps.algorithm_answer", "the library answered in a form Kalzit does not read")
 }
 
+/// The community of every node of `graph` from a library's answer to a communities job (rows of
+/// node id and community), read as `merge` reads it: a node the library did not answer for is
+/// alone. For the community levels of a held result (`graph_hold::groups`), which need only the
+/// partition, not a graph with it.
+pub fn partition_of(graph: &GraphSet, answers: &[Vec<Vec<Value>>]) -> Result<Vec<usize>, Detail> {
+    let place: HashMap<&str, usize> = graph.nodes.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)).collect();
+    let mut given: Vec<Option<usize>> = vec![None; graph.nodes.len()];
+    let rows = answers.first().map(Vec::as_slice).unwrap_or(&[]);
+    for row in rows {
+        let at = row.first().and_then(id_text).and_then(|id| place.get(id.as_str()).copied());
+        let community = row.get(1).and_then(Value::as_f64);
+        match (at, community) {
+            (Some(v), Some(c)) => given[v] = Some(c.max(0.0) as usize),
+            _ => return Err(answer()),
+        }
+    }
+    Ok(given.iter().enumerate().map(|(i, c)| c.unwrap_or(usize::MAX - i)).collect())
+}
+
 /// The library's answers (rows of each run) as the step's result: the graph with what it found,
 /// and the summary, as the server would build them.
 pub fn merge(

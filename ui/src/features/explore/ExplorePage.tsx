@@ -2024,6 +2024,7 @@ function Explore({
                           value={{
                             orgId,
                             userId: meId,
+                            exportsHeld: permissions.has("data:export"),
                             ...(traceHost === undefined ? {} : { traces: traceHost }),
                             ...(EXPLORABLE.has(datasource.kind)
                               ? {

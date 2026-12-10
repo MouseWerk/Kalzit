@@ -250,4 +250,93 @@
     flex-direction: column;
     min-block-size: 0;
   }
+
+  /* Filters, time and files of a held result (frames 13 and 16). */
+  .graph-held__card {
+    inline-size: min(100%, var(--size-graph-levels-card));
+  }
+
+  .graph-held__card .card__body,
+  .graph-held__filter-new {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .graph-held__matched,
+  .graph-held__filter-name {
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .graph-held__place {
+    color: var(--text-muted);
+  }
+
+  .graph-held__filter-list,
+  .graph-held__value-list {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .graph-held__value-list {
+    max-block-size: var(--size-graph-hits);
+    overflow-y: auto;
+  }
+
+  .graph-held__filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1);
+  }
+
+  .graph-held__bars,
+  .graph-held__time {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-half);
+    block-size: var(--size-graph-time-histogram);
+  }
+
+  .graph-held__bars-bar {
+    flex: 1 1 0;
+    border-radius: var(--radius-sm);
+    background: var(--bg-hover);
+  }
+
+  .graph-held__time-bar {
+    display: flex;
+    flex: 1 1 0;
+    align-items: flex-end;
+    block-size: 100%;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .graph-held__time-bar:hover {
+    background: var(--bg-hover);
+  }
+
+  .graph-held__time-bar:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  .graph-held__time-fill {
+    inline-size: 100%;
+    border-radius: var(--radius-sm);
+    background: var(--bg-hover);
+  }
+
+  /* In the range: a stronger neutral fill, never the accent. */
+  .graph-held__time-bar[data-inside] .graph-held__time-fill {
+    background: var(--text-muted);
+  }
 }

@@ -637,6 +637,15 @@ const GRAPHML_PLACES: &str = r#"  <key id="x" for="node" attr.name="kalzit:x" at
 
 /// What a file says when its result was cut at a limit, or `None` for a whole result.
 fn truncated_note(graph: &GraphSet) -> Option<String> {
+    // A read that ended early (cancelled, or the source's time ran out; board Graph087, D6) says
+    // so as a cut one does.
+    if graph.notices.iter().flatten().any(|n| n.code == "graph.incomplete") {
+        return Some(format!(
+            "Incomplete: the read ended before the result was complete. In this file: nodes {}, edges {}.",
+            graph.nodes.len(),
+            graph.edges.len()
+        ));
+    }
     let cut = graph.truncated.as_ref()?;
     let reason = cut.reason.as_deref().map(|r| format!(" ({r})")).unwrap_or_default();
     Some(format!(

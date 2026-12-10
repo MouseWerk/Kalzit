@@ -99,8 +99,16 @@ export interface GroupWords {
   none: (key: string | undefined) => string;
   /** "3 bis 9" */
   range: (min: number, max: number) => string;
-  /** "Kunde (78.400)", with what is open or pulled out of it. */
-  caption: (name: string, nodes: number, state: { open: boolean; pulled: number }) => string;
+  /** "Kunde (78.400)", with what is open or pulled out of it, or "31.360 von 78.400" match. */
+  caption: (
+    name: string,
+    nodes: number,
+    state: { open: boolean; pulled: number; matched?: number | undefined },
+  ) => string;
+  /** "Community 3": a community by its place in size. */
+  community: (place: string) => string;
+  /** "Komponente 3": what hangs together, by its place in size. */
+  component: (place: string) => string;
 }
 
 /** The name of a group as its disc and the path show it. */
@@ -114,6 +122,10 @@ export function groupName(group: HeldGroup, words: GroupWords): string {
       return group.min === undefined || group.max === undefined
         ? group.caption
         : words.range(group.min, group.max);
+    case "community":
+      return words.community(group.caption);
+    case "component":
+      return words.component(group.caption);
     default:
       return group.caption;
   }
@@ -202,7 +214,11 @@ export function compose(
     groups.set(id, {
       group: group.id,
       members: group.nodes,
-      caption: words.caption(groupName(group, words), group.nodes, { open: isOpen, pulled }),
+      caption: words.caption(groupName(group, words), group.nodes, {
+        open: isOpen,
+        pulled,
+        matched: group.matched,
+      }),
       open: isOpen,
     });
     nodes.push({ id, labels: label === null ? [] : [label], properties: {} });
@@ -222,7 +238,12 @@ export function compose(
   }
   const seen = new Set<string>();
   const seenEdges = new Set<string>();
+  // With dimming filters: what does not match is drawn faded (board Graph084, decision 9).
+  const fadedNodes = new Set<string>();
+  const fadedEdges = new Set<string>();
   for (const part of opened) {
+    for (const id of part.fadedNodes) fadedNodes.add(id);
+    for (const id of part.fadedEdges) fadedEdges.add(id);
     for (const node of part.nodes) {
       if (seen.has(node.id)) continue;
       seen.add(node.id);
@@ -240,7 +261,11 @@ export function compose(
     schema: base.schema,
     ...(base.notices === undefined || base.notices.length === 0 ? {} : { notices: base.notices }),
   };
-  return { graph, view: { groups, bundles }, nodes: seen.size };
+  const faded =
+    fadedNodes.size === 0 && fadedEdges.size === 0
+      ? {}
+      : { faded: { nodes: fadedNodes, edges: fadedEdges } };
+  return { graph, view: { groups, bundles, ...faded }, nodes: seen.size };
 }
 
 /** The edge types of a bundle, the most frequent first. */

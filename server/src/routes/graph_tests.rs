@@ -895,3 +895,81 @@ async fn a_public_result_goes_with_a_changed_dashboard() {
     assert_eq!(t.state.graph_results.usage().1, 0, "released");
     t.finish().await;
 }
+
+#[tokio::test]
+async fn held_results_group_by_communities_filter_and_export_on_the_server() {
+    let t = T::new().await;
+    let source = t.source().await;
+    let (_, viewer) = t.member("Vera", "viewer").await;
+    let (_, editor) = t.member("Emil", "editor").await;
+    let id = result_id(&t.stream(&source, json!({ "nodes": 6_000, "edges": 3_000 }), &editor).await.lines());
+    let path = |rest: &str| format!("~/graph/results/{id}{rest}");
+
+    // Communities and components: worked out on the server (the test source has no library),
+    // named by size, and the summary says where.
+    let levels = json!({ "levels": [{ "by": "community" }] });
+    let s = t.post(&path("/summary"), levels.clone(), &editor).await;
+    assert_eq!(s.status, StatusCode::OK, "{}", s.text());
+    let summary = s.json();
+    assert_eq!(summary["places"][0]["ranIn"], "server");
+    assert_eq!(summary["places"][0]["reason"], "algorithm.no_library");
+    assert!(summary["groups"].as_array().unwrap().iter().any(|g| g["id"] == "g:c=1" && g["kind"] == "community"));
+    let total: u64 = summary["groups"].as_array().unwrap().iter().map(|g| g["nodes"].as_u64().unwrap()).sum();
+    assert_eq!(total, 6_000);
+    let again = t.post(&path("/summary"), levels, &editor).await;
+    assert_eq!(again.json()["groups"], summary["groups"], "kept with the result, the same groups again");
+    let s = t.post(&path("/summary"), json!({ "levels": [{ "by": "component" }] }), &editor).await;
+    assert_eq!(s.status, StatusCode::OK, "{}", s.text());
+    assert_eq!(s.json()["groups"][0]["kind"], "component");
+    let bad = t.post(&path("/summary"), json!({ "levels": [{ "by": "community", "label": "Kunde" }] }), &editor).await;
+    assert!(bad.status.is_client_error(), "{}", bad.text());
+    assert_eq!(bad.reason().0, "graph.level_invalid");
+
+    // Filters and their numbers on the whole result.
+    let catalog = t.post(&path("/distribution"), json!({}), &editor).await;
+    assert_eq!(catalog.status, StatusCode::OK, "{}", catalog.text());
+    assert!(catalog.json()["catalog"].as_array().unwrap().iter().any(|e| e["property"] == "land"));
+    let land =
+        t.post(&path("/distribution"), json!({ "target": { "kind": "node" }, "property": "land" }), &editor).await;
+    assert_eq!(land.json()["values"].as_array().unwrap().len(), 3, "{}", land.text());
+    let de = json!({ "mode": "dim", "filters": [{ "id": "f", "target": { "kind": "node" }, "property": "land",
+                     "keepMissing": false, "condition": { "kind": "values", "values": ["DE"] } }] });
+    let s = t.post(&path("/summary"), json!({ "filters": de }), &editor).await;
+    let totals = &s.json()["totals"];
+    assert_eq!((totals["matchedNodes"].clone(), totals["allNodes"].clone()), (json!(2_000), json!(6_000)));
+    let opened = t
+        .post(&path("/open"), json!({ "group": "g:Kunde", "maxNodes": 50, "partial": true, "filters": de }), &editor)
+        .await;
+    let end = of_type(&opened.lines(), "end")[0].clone();
+    assert!(!end["fadedNodes"].as_array().unwrap().is_empty(), "{end}");
+
+    // Files: `data:export`, the whole result or what is drawn, groups as a table.
+    let file = t.post(&path("/export"), json!({ "format": "graphml" }), &editor).await;
+    assert_eq!(file.status, StatusCode::OK, "{}", file.text());
+    assert!(file.text().contains("<graphml"));
+    let drawn = t.post(&path("/export"), json!({ "format": "csvNodes", "nodes": ["n0", "n1"] }), &editor).await;
+    assert_eq!(drawn.status, StatusCode::OK, "{}", drawn.text());
+    assert_eq!(drawn.text().trim_end().lines().count(), 3, "a header and the two drawn nodes: {}", drawn.text());
+    let body = json!({ "format": "csvGroups", "levels": [{ "by": "label" }], "language": "en" });
+    let groups = t.post(&path("/export"), body, &editor).await;
+    assert_eq!(groups.status, StatusCode::OK, "{}", groups.text());
+    assert!(groups.text().contains("group,") && groups.text().contains("g:Kunde"), "{}", groups.text());
+    let (exported,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM audit_events WHERE action = 'data.exported'")
+        .fetch_one(&t.state.db)
+        .await
+        .unwrap();
+    assert_eq!(exported, 3);
+
+    // Someone else's result answers as unknown, also with `data:export`; without it, no file.
+    let r = t.post(&path("/export"), json!({ "format": "graphml" }), &t.owner).await;
+    assert_eq!((r.status, r.reason().0.as_str()), (StatusCode::NOT_FOUND, "graph.result_gone"));
+    let r = t.post(&path("/distribution"), json!({}), &t.owner).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = t.post(&path("/export"), json!({ "format": "graphml" }), &viewer).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text());
+    let r = t.post(&path("/export"), json!({ "format": "xlsx" }), &editor).await;
+    assert!(r.status.is_client_error(), "only the formats of a graph and its groups: {}", r.text());
+    let r = t.post(&path("/export"), json!({ "format": "csvNodes", "nodes": vec!["n0"; 50_001] }), &editor).await;
+    assert!(r.status.is_client_error(), "{}", r.text());
+    t.finish().await;
+}

@@ -91,6 +91,8 @@ export interface HeldViewInput {
   groups: ReadonlyMap<string, { group: string; members: number; caption: string; open: boolean }>;
   /** By edge id: the edges a bundle stands for. */
   bundles: ReadonlyMap<string, number>;
+  /** With dimming filters: drawn nodes and edges (by id) that do not match, drawn faded. */
+  faded?: { nodes: ReadonlySet<string>; edges: ReadonlySet<string> };
 }
 
 /** The group of a ramp step (0 to 4): below -1, so it is neither a palette index nor neutral. */

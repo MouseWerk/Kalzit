@@ -412,7 +412,8 @@ export function GraphPanelBody({
   const restoreTimeBar = timeBarState.restore;
   // The bar shows once a source is set up, or as the person opened or closed it (T).
   const [timeBarOpen, setTimeBarOpen] = useState<boolean | null>(null);
-  // A held result has no filters, time bar or data export yet (they work on loaded nodes).
+  // A held result's filters and time bar are its own, worked out on the server (held/HeldFilters):
+  // these bars work on loaded nodes.
   const timeBarShown = held === null && (timeBarOpen ?? timeBarState.bar.sources.length > 0);
   const [timeFocus, setTimeFocus] = useState(0);
   // A range under way (dragging, playing): drawn at once, kept when it ends.
@@ -707,8 +708,22 @@ export function GraphPanelBody({
     // Filters that hide take out what does not match; dimming filters draw it faded (decision 9).
     return filtersHide && filterMatched !== null ? keepMatched(atTimes, filterMatched) : atTimes;
   }, [view, unhidden, hidden, only, selected, filtersHide, filterMatched, diffCodes, onlyChanges]);
+  // A held result's dimming filters name what does not match among the drawn nodes and edges.
+  const heldFaded = held?.view.faded;
   const faded = useMemo(() => {
-    const ofFilters = filterMatched !== null && !filtersHide ? fadedOf(filterMatched) : null;
+    const ofFilters =
+      heldFaded !== undefined
+        ? {
+            nodes: Uint8Array.from(view.nodes, (n) =>
+              n.node >= 0 && heldFaded.nodes.has(model.nodes[n.node]?.id ?? "") ? 1 : 0,
+            ),
+            edges: Uint8Array.from(view.edges, (e) =>
+              e.edge >= 0 && heldFaded.edges.has(model.edges[e.edge]?.id ?? "") ? 1 : 0,
+            ),
+          }
+        : filterMatched !== null && !filtersHide
+          ? fadedOf(filterMatched)
+          : null;
     if (diffCodes === null) return ofFilters;
     // What is gone at B is drawn faded beneath its dashed outline.
     const gone = diffFaded(diffCodes);
@@ -717,7 +732,7 @@ export function GraphPanelBody({
       nodes: gone.nodes.map((v, i) => v | (ofFilters.nodes[i] ?? 0)),
       edges: gone.edges.map((v, i) => v | (ofFilters.edges[i] ?? 0)),
     };
-  }, [filterMatched, filtersHide, diffCodes]);
+  }, [filterMatched, filtersHide, diffCodes, heldFaded, view, model]);
   // The table and "Visible nodes" of the export take what matches, in either mode.
   const matchedVisibility = useMemo(
     () => (filterMatched === null ? visibility : keepMatched(visibility, filterMatched)),

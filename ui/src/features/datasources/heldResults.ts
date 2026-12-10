@@ -1,4 +1,11 @@
-import { ApiError, isRecord, requestLines } from "../../api/client";
+import {
+  ApiError,
+  type DownloadedFile,
+  isRecord,
+  requestFile,
+  requestLines,
+} from "../../api/client";
+import type { GraphFilterSet } from "../../panels/graph/filters/model";
 import type { Edge, GraphSet, Node } from "../../api/generated/shapes";
 import { orgPath, send } from "./api";
 import { errorReason } from "./reasons";
@@ -38,12 +45,26 @@ export function heldOf(graph: GraphSet): HeldRef | undefined {
     : undefined;
 }
 
-/** One level of grouping: by label, or by a property (for all nodes or one label's). */
+/**
+ * One level of grouping: by label, by a property, by community (the step of 0.8.2, Louvain or
+ * Leiden) or by what hangs together (weakly connected components); all but the label for all
+ * nodes or one label's.
+ */
 export type GroupLevel =
   | { by: "label" }
-  | { by: "property"; key: string; label?: string; unit?: "year" | "quarter" | "month" };
+  | { by: "property"; key: string; label?: string; unit?: "year" | "quarter" | "month" }
+  | { by: "community"; algorithm?: "louvain" | "leiden"; label?: string }
+  | { by: "component"; label?: string };
 
-export type GroupKind = "label" | "value" | "range" | "period" | "other" | "none";
+export type GroupKind =
+  | "label"
+  | "value"
+  | "range"
+  | "period"
+  | "community"
+  | "component"
+  | "other"
+  | "none";
 
 export interface HeldGroup {
   id: string;
@@ -60,6 +81,8 @@ export interface HeldGroup {
   nodes: number;
   innerEdges: number;
   hasNext: boolean;
+  /** With dimming filters: how many of its nodes match. */
+  matched?: number;
 }
 
 export interface HeldBundle {
@@ -67,14 +90,44 @@ export interface HeldBundle {
   to: string;
   edges: number;
   types: Record<string, number>;
+  /** With dimming filters: how many of its edges match. */
+  matched?: number;
+}
+
+/** Where a community or component level was worked out (board Graph087, frame 5). */
+export interface LevelPlace {
+  /** The level's place, from 0. */
+  level: number;
+  ranIn: "database" | "server";
+  /** Why not in the source's library, when it could have been (`algorithm.*`). */
+  reason?: string;
+  communities: number;
 }
 
 export interface HeldSummary {
   levels: GroupLevel[];
   groups: HeldGroup[];
   bundles: HeldBundle[];
-  totals: { nodes: number; edges: number; groups: number; bundles: number; innerEdges: number };
+  totals: {
+    nodes: number;
+    edges: number;
+    groups: number;
+    bundles: number;
+    innerEdges: number;
+    /** With filters: what matches of all in the result ("N von M passen"). */
+    matchedNodes?: number;
+    matchedEdges?: number;
+    allNodes?: number;
+    allEdges?: number;
+  };
   complete: boolean;
+  places?: LevelPlace[];
+}
+
+/** The view a request works with: levels and the filters on the whole result. */
+export interface HeldViewBody {
+  levels: readonly GroupLevel[];
+  filters?: GraphFilterSet;
 }
 
 export interface HeldHit {
@@ -91,6 +144,9 @@ export interface HeldOpened {
   edgesOf: number;
   /** Pulled-out ids the result does not have (any more, with these filters). */
   missing: number;
+  /** With dimming filters: the drawn nodes and edges that do not match. */
+  fadedNodes: string[];
+  fadedEdges: string[];
 }
 
 function resultPath(held: HeldRef, ...rest: string[]): string {
@@ -114,7 +170,7 @@ function invalid(what: string): ApiError {
 /** The groups and bundles of a held result for these levels, with `expand` divided further. */
 export async function fetchSummary(
   held: HeldRef,
-  body: { levels: readonly GroupLevel[]; expand: readonly string[] },
+  body: HeldViewBody & { expand: readonly string[] },
   signal?: AbortSignal,
 ): Promise<HeldSummary> {
   const answer = await send("POST", resultPath(held, "summary"), body, signal);
@@ -129,8 +185,7 @@ export async function fetchSummary(
  */
 export async function openHeld(
   held: HeldRef,
-  body: {
-    levels: readonly GroupLevel[];
+  body: HeldViewBody & {
     group?: string;
     ids?: readonly string[];
     maxNodes: number;
@@ -161,19 +216,25 @@ export async function openHeld(
   }
   const count = (key: string, fallback: number) =>
     typeof last[key] === "number" ? (last[key] as number) : fallback;
+  const ids = (key: string) =>
+    Array.isArray(last[key])
+      ? (last[key] as unknown[]).filter((id): id is string => typeof id === "string")
+      : [];
   return {
     nodes,
     edges,
     nodesOf: count("nodesOf", nodes.length),
     edgesOf: count("edgesOf", edges.length),
     missing: count("missing", 0),
+    fadedNodes: ids("fadedNodes"),
+    fadedEdges: ids("fadedEdges"),
   };
 }
 
 /** Nodes of the whole held result whose label or a value holds `text`, with their groups. */
 export async function searchHeld(
   held: HeldRef,
-  body: { levels: readonly GroupLevel[]; text: string; limit?: number },
+  body: HeldViewBody & { text: string; limit?: number },
   signal?: AbortSignal,
 ): Promise<{ hits: HeldHit[]; total: number }> {
   const answer = await send("POST", resultPath(held, "search"), body, signal);
@@ -210,4 +271,105 @@ export function drawBudgetOf(error: unknown): { nodes: number; max: number; next
     max: Number(params.max) || 0,
     next: params.next === "true",
   };
+}
+
+/** The state of a held result (frame 17, "Inspect"). */
+export interface HeldStatus {
+  id: string;
+  nodes: number;
+  edges: number;
+  /** Its memory on the server. */
+  bytes: number;
+  complete: boolean;
+  /** When it was read (Unix ms) and how long that took. */
+  readAt: number;
+  readMs: number;
+  expiresInS: number;
+}
+
+export async function fetchHeldStatus(held: HeldRef, signal?: AbortSignal): Promise<HeldStatus> {
+  const answer = await send("GET", resultPath(held), undefined, signal);
+  if (!isRecord(answer) || typeof answer.nodes !== "number" || typeof answer.bytes !== "number") {
+    throw invalid("status");
+  }
+  return answer as unknown as HeldStatus;
+}
+
+/** Lets the result go on the server ("Freigeben"). */
+export async function releaseHeld(held: HeldRef): Promise<void> {
+  await send("DELETE", resultPath(held));
+}
+
+/** What the filter bar knows of one property of the whole result. */
+export interface HeldCatalogEntry {
+  target: { kind: "node"; label?: string } | { kind: "edge"; type?: string };
+  property: string;
+  kind: "number" | "text" | "time";
+  inScope: number;
+  withValue: number;
+  min?: number;
+  max?: number;
+  distinct: number;
+}
+
+export interface HeldDistribution {
+  kind: "number" | "text" | "time";
+  inScope: number;
+  withValue: number;
+  bins?: { from: number; to: number; count: number }[];
+  values?: { value: string; count: number }[];
+  distinct: number;
+}
+
+/** Every filterable property of the whole held result. */
+export async function fetchHeldCatalog(
+  held: HeldRef,
+  signal?: AbortSignal,
+): Promise<HeldCatalogEntry[]> {
+  const answer = await send("POST", resultPath(held, "distribution"), {}, signal);
+  if (!isRecord(answer) || !Array.isArray(answer.catalog)) throw invalid("distribution");
+  return answer.catalog as HeldCatalogEntry[];
+}
+
+/** One property's histogram (numbers, times) or values (text) over the whole held result. */
+export async function fetchHeldDistribution(
+  held: HeldRef,
+  body: { target: HeldCatalogEntry["target"]; property: string },
+  signal?: AbortSignal,
+): Promise<HeldDistribution> {
+  const answer = await send("POST", resultPath(held, "distribution"), body, signal);
+  if (!isRecord(answer) || typeof answer.kind !== "string") throw invalid("distribution");
+  return answer as unknown as HeldDistribution;
+}
+
+export type HeldExportFormat =
+  | "graphml"
+  | "json"
+  | "csvNodes"
+  | "csvEdges"
+  | "csvGroups"
+  | "csvBundles";
+
+/** The path a held result's file comes from (`POST`, needs `data:export`). */
+export function heldExportPath(held: HeldRef): string {
+  return resultPath(held, "export");
+}
+
+/**
+ * A held result as a file (frame 16): the whole result or only what is drawn (`nodes`) as
+ * GraphML, JSON or CSV of nodes or edges, or the view's groups or bundles as CSV. The server
+ * writes it from what it holds; the data source is not asked again.
+ */
+export function exportHeld(
+  held: HeldRef,
+  body: HeldViewBody & {
+    format: HeldExportFormat;
+    language: "de" | "en";
+    expand?: readonly string[];
+    nodes?: readonly string[];
+    title?: string;
+  },
+  signal?: AbortSignal,
+): Promise<DownloadedFile> {
+  return requestFile(heldExportPath(held), body, { signal });
 }

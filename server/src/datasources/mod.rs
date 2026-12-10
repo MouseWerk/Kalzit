@@ -2608,6 +2608,75 @@ async fn graph_steps_after(
     Ok((result, places))
 }
 
+/// A community or component level of a held result in its source's library (board Graph087,
+/// D10; `routes::graph_results`): the step `kind` on `graph`, the part of the result the level
+/// works on, as `graph_steps_after` runs a step there, with the same memos of what the library
+/// lacks or was too slow for. Answers each node's community, or why the server works it out.
+pub(crate) async fn library_partition(
+    state: &AppState,
+    org_id: &str,
+    user_id: &str,
+    datasource_id: &str,
+    kind: &crate::analysis::StepKind,
+    graph: Arc<crate::shapes::GraphSet>,
+    algorithms: crate::analysis::algo::AlgoLimits,
+) -> Result<Vec<usize>, &'static str> {
+    use crate::analysis::algo::library::{self, reason};
+    let Ok(ds) = resolve_in_org(&state.db, org_id, datasource_id).await else { return Err(reason::LIBRARY_FAILED) };
+    let Some(source_kind) = state.datasources.kind_in_org(&ds.org_id, &ds.kind) else {
+        return Err(reason::NO_LIBRARY);
+    };
+    let Some(lib) = source_kind.plugin.algorithm_library() else { return Err(reason::NO_LIBRARY) };
+    let routed = {
+        let (kind, graph) = (kind.clone(), graph.clone());
+        tokio::task::spawn_blocking(move || library::route(Some(lib), &kind, &graph, &algorithms))
+            .await
+            .map_err(|_| reason::LIBRARY_FAILED)?
+    };
+    let job = match routed {
+        Ok(Ok(job)) => job,
+        Ok(Err(why)) => return Err(why),
+        // Too large or otherwise refused: the server says why with its own check.
+        Err(_) => return Err(reason::LIBRARY_FAILED),
+    };
+    let _slots = state.datasources.slots(state, user_id).await.map_err(|_| reason::BUSY)?;
+    let Ok(conn) = state.datasources.connection(state, &ds).await else { return Err(reason::LIBRARY_FAILED) };
+    if let Some(missing) = remembered_missing(&conn, &job) {
+        return Err(missing);
+    }
+    if conn.pushdown.refused(&job.memo_key()) || job.slow_keys().any(|key| conn.pushdown.refused(&key)) {
+        return Err(reason::LIBRARY_FAILED);
+    }
+    let time = Duration::from_secs(algorithms.timeout_secs.max(1));
+    match tokio::time::timeout(time, source_kind.plugin.run_algorithm(&conn, &job, time)).await {
+        Ok(Ok(answers)) => {
+            tokio::task::spawn_blocking(move || library::partition_of(&graph, &answers))
+                .await
+                .map_err(|_| reason::LIBRARY_FAILED)?
+                .map_err(|_| reason::ANSWER_UNREADABLE)
+        }
+        Ok(Err(e)) => {
+            let detail = e.detail();
+            match detail.reason {
+                "algorithm.unsupported" => conn.pushdown.remember(&job.memo_key()),
+                "algorithm.timeout" => conn.pushdown.remember(&job.slow_key()),
+                reason::NOT_INSTALLED | reason::NOT_VERIFIED | reason::CHANGED_IN_DATABASE => {
+                    conn.pushdown.remember(&missing_key(&job, detail.reason));
+                    return Err(detail.reason);
+                }
+                reason::SUBGRAPH_DIFFERS | reason::BUSY => return Err(detail.reason),
+                _ => {}
+            }
+            tracing::debug!("a community level not run in the source: {}", scrub(&detail.message, std::iter::empty()));
+            Err(reason::LIBRARY_FAILED)
+        }
+        Err(_) => {
+            conn.pushdown.remember(&job.slow_key());
+            Err(reason::LIBRARY_FAILED)
+        }
+    }
+}
+
 /// What the source remembers when a library lacks the job's query (`algorithm.not_installed`) or
 /// cannot show it only reads (`algorithm.not_verified`), with that reason.
 fn missing_key(job: &crate::analysis::algo::library::Job, reason: &str) -> Value {

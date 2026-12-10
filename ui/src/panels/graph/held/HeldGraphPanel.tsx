@@ -8,6 +8,7 @@ import { Input } from "../../../components/Field";
 import { Notice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
 import { Skeleton } from "../../../components/Skeleton";
+import type { StepKind } from "../../../api/generated/shapes";
 import {
   drawBudgetOf,
   fetchSummary,
@@ -23,8 +24,10 @@ import {
 import { errorReason, reasonText } from "../../../features/datasources/reasons";
 import { useI18n } from "../../../i18n/i18n";
 import { isComposingKey } from "../../../lib/ime";
+import { usePanelHost } from "../../host";
 import "../../panels.css";
 import type { PanelGraph } from "../../types";
+import { EMPTY_FILTERS, type GraphFilterSet, writeFilterSet } from "../filters/model";
 import { nodeCaption } from "../adapter";
 import { MAX_NODE_LIMIT } from "../options";
 import { countText } from "../plural";
@@ -44,6 +47,9 @@ import {
   prune,
   rootLabel,
 } from "./heldView";
+import { publishHeldInspect } from "./heldInspect";
+import { filterSteps, heldFilters, levelSteps } from "./heldSteps";
+import { HeldExportCard, HeldFilterCard, HeldTimeCard, TIME_FILTER_ID } from "./HeldTools";
 import "./held.css";
 
 /** At most this many levels (D8). */
@@ -93,6 +99,7 @@ type Message =
   | { kind: "expired" }
   | { kind: "rights" }
   | { kind: "narrowed" }
+  | { kind: "note"; text: string }
   | { kind: "error"; text: string };
 
 /** Asks the views that read `resultId` to read again (an expired or released result, frame 17). */
@@ -126,6 +133,8 @@ export interface HeldPanelProps {
   nodeLimit: number;
   /** The property node captions come from (the panel's option). */
   caption: string;
+  /** The panel's stored filters: the view starts with them (worked out on the server). */
+  filters?: GraphFilterSet | undefined;
   /** Draws the canvas with the composed graphs and the handles for the held result's groups. */
   children: (graphs: readonly PanelGraph[], held: HeldCanvas) => React.ReactNode;
 }
@@ -136,9 +145,17 @@ export interface HeldPanelProps {
  * search over the whole result, the grouping levels, and the states of frames 9 and 17. The
  * canvas itself is the graph panel's; this asks the server and composes what it draws.
  */
-export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }: HeldPanelProps) {
+export function HeldGraphPanel({
+  graphs,
+  heldAt,
+  nodeLimit,
+  caption,
+  filters: storedFilters,
+  children,
+}: HeldPanelProps) {
   const { t, language } = useI18n();
   const client = useQueryClient();
+  const host = usePanelHost();
   const panelGraph = graphs[heldAt] as PanelGraph;
   const held = heldOf(panelGraph.graph) as HeldRef;
   // One held result is drawn per panel (the first); the others are said, and released with the
@@ -147,7 +164,20 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
   const [state, setState] = useState<HeldState>(initialHeld);
   const [message, setMessage] = useState<Message | null>(null);
   const [announcement, setAnnouncement] = useState("");
-  const [levelsOpen, setLevelsOpen] = useState(false);
+  // The card open over the canvas: groups, filters, time or the file.
+  const [card, setCard] = useState<"levels" | "filters" | "time" | "export" | null>(null);
+  const levelsOpen = card === "levels";
+  const setLevelsOpen = (open: boolean) => setCard(open ? "levels" : null);
+  const toggle = (which: "levels" | "filters" | "time" | "export") =>
+    setCard((c) => (c === which ? null : which));
+  // The filters of this view, from the panel's own; the server works out those it reads (all
+  // but lifetimes and values read as times), on the whole result.
+  const [filterSet, setFilterSet] = useState<GraphFilterSet>(storedFilters ?? EMPTY_FILTERS);
+  const sentFilters = useMemo(() => heldFilters(filterSet).set, [filterSet]);
+  const filtersBody = useMemo(
+    () => (sentFilters.filters.length === 0 ? {} : { filters: writeFilterSet(sentFilters) }),
+    [sentFilters],
+  );
   // Phones draw less (D13): 5,000 nodes and 25,000 edges.
   const phone = usePhone();
   const limit = Math.max(1, Math.min(nodeLimit, MAX_NODE_LIMIT, phone ? PHONE_NODES : Infinity));
@@ -162,16 +192,24 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
         key === undefined ? t("graphCanvas.held.noLabel") : t("graphCanvas.held.without", { key }),
       range: (min, max) =>
         t("graphCanvas.held.range", { min: number.format(min), max: number.format(max) }),
-      caption: (name, nodes, { open, pulled }) =>
+      caption: (name, nodes, { open, pulled, matched }) =>
         open
           ? t("graphCanvas.held.captionOpen", { name, count: number.format(nodes) })
-          : pulled > 0
+          : matched !== undefined
+            ? t("graphCanvas.held.captionMatched", {
+                name,
+                matched: number.format(matched),
+                count: number.format(nodes),
+              })
+            : pulled > 0
             ? t("graphCanvas.held.captionPulled", {
                 name,
                 count: number.format(nodes - pulled),
                 pulled: number.format(pulled),
               })
             : t("graphCanvas.held.caption", { name, count: number.format(nodes) }),
+      community: (place) => t("graphCanvas.held.community", { n: place }),
+      component: (place) => t("graphCanvas.held.component", { n: place }),
     }),
     [t, number],
   );
@@ -182,11 +220,13 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
 
   // The stream ended with the overview by label: the first look needs no request of its own.
   const streamedSummary =
-    state.expand.length === 0 && isDefaultLevels(state.levels) ? held.summary : undefined;
+    state.expand.length === 0 && isDefaultLevels(state.levels) && sentFilters.filters.length === 0
+      ? held.summary
+      : undefined;
   const summary = useQuery({
-    queryKey: [SUMMARY_KEY, held.orgId, held.resultId, state.levels, state.expand],
+    queryKey: [SUMMARY_KEY, held.orgId, held.resultId, state.levels, state.expand, filtersBody],
     queryFn: ({ signal }) =>
-      fetchSummary(held, { levels: state.levels, expand: state.expand }, signal),
+      fetchSummary(held, { levels: state.levels, expand: state.expand, ...filtersBody }, signal),
     ...(streamedSummary === undefined ? {} : { initialData: streamedSummary }),
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
@@ -199,12 +239,13 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
   // each holds up to the draw limit.
   const pulledIds = state.pulled.slice(0, MAX_PULLED).map((p) => p.id);
   const openQueries = state.open.map((o) => ({
-    queryKey: [OPEN_KEY, held.orgId, held.resultId, state.levels, o],
+    queryKey: [OPEN_KEY, held.orgId, held.resultId, state.levels, filtersBody, o],
     queryFn: ({ signal }: { signal: AbortSignal }) =>
       openHeld(
         held,
         {
           levels: state.levels,
+          ...filtersBody,
           group: o.group,
           maxNodes: o.max,
           ...(o.edges === undefined ? {} : { maxEdges: o.edges }),
@@ -237,6 +278,7 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
       held.orgId,
       held.resultId,
       state.levels,
+      filtersBody,
       null,
       pulledIds,
       besidePulled,
@@ -247,6 +289,7 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
         held,
         {
           levels: state.levels,
+          ...filtersBody,
           ids: [...pulledIds, ...besidePulled],
           maxNodes: pulledIds.length + besidePulled.length,
           // The edges free when the last node was pulled out (whole draw limit, D13).
@@ -478,6 +521,42 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
     setState({ ...initialHeld(levels), pulled: state.pulled });
   }
 
+  // Other filters change the groups: what was open is opened again as far as it still fits.
+  function setFilters(next: GraphFilterSet) {
+    setMessage(null);
+    setFilterSet(next);
+    setState((s) => ({ ...s, expand: [], open: [], trail: null }));
+  }
+
+  // "Als Schritt übernehmen" (frame 2): the first level, or the filters, as visible steps of the
+  // query; what a step would do differently is said instead.
+  const frame = panelGraph.refId ?? "A";
+  const addStep = host.addStep;
+  function adoptLevel() {
+    if (addStep === undefined) return;
+    const level = state.levels[0] ?? { by: "label" };
+    const numeric = (data?.groups ?? []).some((g) => g.depth === 0 && g.kind === "range");
+    const made = levelSteps(level, numeric, frame);
+    if ("refused" in made) {
+      setAnnouncement(t(`graphCanvas.held.adopt.${made.refused}`));
+      setMessage({ kind: "note", text: t(`graphCanvas.held.adopt.${made.refused}`) });
+      return;
+    }
+    for (const step of made.steps) addStep(step as unknown as StepKind);
+    setMessage({ kind: "note", text: t("graphCanvas.held.adopt.added") });
+  }
+  function adoptFilters() {
+    if (addStep === undefined) return;
+    const made = filterSteps(filterSet, frame);
+    for (const step of made.steps) addStep(step as unknown as StepKind);
+    const text =
+      made.refused.length === 0
+        ? t("graphCanvas.held.adopt.added")
+        : t("graphCanvas.held.adopt.filtersLeft", { count: number.format(made.refused.length) });
+    setAnnouncement(text);
+    setMessage({ kind: "note", text });
+  }
+
   const canvas: HeldCanvas | null =
     composed === null
       ? null
@@ -500,19 +579,48 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
 
   const trail = state.trail === null ? [] : ancestry(state.trail);
   const levelsText = state.levels
-    .map((level) =>
-      level.by === "label"
-        ? t("graphCanvas.held.level.label")
-        : level.label === undefined
+    .map((level) => {
+      if (level.by === "label") return t("graphCanvas.held.level.label");
+      const key =
+        level.by === "property"
           ? level.key
-          : t("graphCanvas.held.levelFor", { key: level.key, label: level.label }),
-    )
+          : level.by === "community"
+            ? t(`graphCanvas.held.level.${level.algorithm ?? "louvain"}`)
+            : t("graphCanvas.held.level.component");
+      return level.label === undefined
+        ? key
+        : t("graphCanvas.held.levelFor", { key, label: level.label });
+    })
     .join(" › ");
+  const matchedText =
+    data?.totals.matchedNodes === undefined
+      ? null
+      : t("graphCanvas.held.matched", {
+          matched: number.format(data.totals.matchedNodes),
+          all: number.format(data.totals.allNodes ?? held.nodes),
+        });
+  const asideFilters = filterSet.filters.length - sentFilters.filters.length;
+  const timeSet = filterSet.filters.some((f) => f.id === TIME_FILTER_ID);
   const groupCount = data?.groups.length ?? 0;
   const groupsText =
     new Intl.PluralRules(language).select(groupCount) === "one"
       ? t("graphCanvas.held.count.group.one", { count: number.format(groupCount) })
       : t("graphCanvas.held.count.group.other", { count: number.format(groupCount) });
+  const drawnIds = useMemo(
+    () =>
+      composed === null
+        ? []
+        : composed.graph.nodes.filter((n) => !composed.view.groups.has(n.id)).map((n) => n.id),
+    [composed],
+  );
+  // What Inspect says of this view (frame 17): how it is grouped and what is drawn.
+  const drawnText = t("graphCanvas.held.inspect.drawnValue", {
+    groups: groupsText,
+    nodes: countText(t, language, "node", composed?.nodes ?? 0),
+  });
+  useEffect(() => {
+    publishHeldInspect(held.resultId, { grouped: levelsText, drawn: drawnText });
+  }, [held.resultId, levelsText, drawnText]);
 
   return (
     <div className="graph-held">
@@ -532,8 +640,38 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
           </span>
           {held.complete ? null : (
             <span className="graph-held__incomplete">{t("graphCanvas.held.incomplete")}</span>
-          )}{" "}
-          <span className="graph-held__hint">{t("graphCanvas.held.notYet")}</span>
+          )}
+          {matchedText === null ? null : (
+            <>
+              {" "}
+              <span className="graph-held__matched">{matchedText}</span>
+            </>
+          )}
+          {asideFilters === 0 ? null : (
+            <>
+              {" "}
+              <span className="graph-held__hint">
+                {t("graphCanvas.held.filters.aside", { count: number.format(asideFilters) })}
+              </span>
+            </>
+          )}
+          {(data?.places ?? []).map((place) => (
+            <span key={place.level} className="graph-held__place">
+              {" "}
+              {t(
+                place.ranIn === "database"
+                  ? "graphCanvas.held.place.database"
+                  : "graphCanvas.held.place.server",
+                {
+                  n: place.level + 1,
+                  count: number.format(place.communities),
+                },
+              )}
+              {place.reason === undefined
+                ? null
+                : ` (${reasonText(t, { reason: place.reason }) ?? t("graphCanvas.held.place.why")})`}
+            </span>
+          ))}
           {moreHeld === 0 ? null : (
             <>
               {" "}
@@ -544,9 +682,29 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
           )}
         </p>
         <div className="graph-held__tools">
-          <Button size="small" aria-expanded={levelsOpen} onClick={() => setLevelsOpen((v) => !v)}>
+          <Button size="small" aria-expanded={levelsOpen} onClick={() => toggle("levels")}>
             {t("graphCanvas.held.groups")}
           </Button>
+          <Button size="small" aria-expanded={card === "filters"} onClick={() => toggle("filters")}>
+            {sentFilters.filters.length === 0
+              ? t("graphCanvas.held.filters.open")
+              : t("graphCanvas.held.filters.openCount", {
+                  count: number.format(sentFilters.filters.length),
+                })}
+          </Button>
+          <Button
+            size="small"
+            aria-expanded={card === "time"}
+            aria-pressed={timeSet}
+            onClick={() => toggle("time")}
+          >
+            {t("graphCanvas.held.time.open")}
+          </Button>
+          {host.exportData?.allowed === true || host.exportsHeld === true ? (
+            <Button size="small" aria-expanded={card === "export"} onClick={() => toggle("export")}>
+              {t("graphCanvas.held.export.open")}
+            </Button>
+          ) : null}
           {state.open.length > 0 || state.expand.length > 0 || state.pulled.length > 0 ? (
             <Button size="small" variant="ghost" onClick={closeAll}>
               {t("graphCanvas.held.closeAll")}
@@ -556,6 +714,7 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
         <HeldSearch
           held={held}
           levels={state.levels}
+          filters={filtersBody.filters}
           caption={caption}
           words={words}
           onShow={pull}
@@ -595,7 +754,29 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
           levels={state.levels}
           schema={panelGraph.graph.schema}
           onChange={setLevels}
+          onAdopt={addStep === undefined ? undefined : adoptLevel}
           onClose={() => setLevelsOpen(false)}
+        />
+      ) : null}
+      {card === "filters" ? (
+        <HeldFilterCard
+          held={held}
+          set={filterSet}
+          onChange={setFilters}
+          onAdopt={addStep === undefined ? undefined : adoptFilters}
+          onClose={() => setCard(null)}
+        />
+      ) : null}
+      {card === "time" ? (
+        <HeldTimeCard held={held} set={filterSet} onChange={setFilters} onClose={() => setCard(null)} />
+      ) : null}
+      {card === "export" ? (
+        <HeldExportCard
+          held={held}
+          view={{ levels: state.levels, ...filtersBody, expand: state.expand }}
+          drawn={drawnIds}
+          title={host.title ?? null}
+          onClose={() => setCard(null)}
         />
       ) : null}
       {message === null ? null : (
@@ -641,6 +822,8 @@ function stepName(id: string, words: GroupWords): string {
   }
   if (value === "~other") return words.rest();
   if (value === "~none") return words.none(decode(key ?? ""));
+  if (key === "c") return words.community(value);
+  if (key === "k") return words.component(value);
   return decode(value);
 }
 
@@ -720,6 +903,8 @@ function HeldMessage({
           {t("graphCanvas.held.narrowed", { limit: number.format(limit) })}
         </Notice>
       );
+    case "note":
+      return <Notice className="graph-held__message">{message.text}</Notice>;
     case "rights":
       return (
         <Notice className="graph-held__message" tone="danger">
@@ -747,6 +932,7 @@ function HeldMessage({
 function HeldSearch({
   held,
   levels,
+  filters,
   caption,
   words,
   onShow,
@@ -754,6 +940,7 @@ function HeldSearch({
 }: {
   held: HeldRef;
   levels: readonly GroupLevel[];
+  filters: GraphFilterSet | undefined;
   caption: string;
   words: GroupWords;
   onShow: (hit: HeldHit) => void;
@@ -768,9 +955,13 @@ function HeldSearch({
     return () => window.clearTimeout(timer);
   }, [text]);
   const search = useQuery({
-    queryKey: [SEARCH_KEY, held.orgId, held.resultId, levels, settled],
+    queryKey: [SEARCH_KEY, held.orgId, held.resultId, levels, filters, settled],
     queryFn: ({ signal }) =>
-      searchHeld(held, { levels, text: settled, limit: SEARCH_LIMIT }, signal),
+      searchHeld(
+        held,
+        { levels, ...(filters === undefined ? {} : { filters }), text: settled, limit: SEARCH_LIMIT },
+        signal,
+      ),
     enabled: settled !== "",
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
@@ -847,16 +1038,48 @@ function HeldSearch({
   );
 }
 
-/** "Gruppen": up to three levels, from outside in (frame 5, D8 and D9). */
+/** The value of a level in its choice: `label`, `p:<key>`, `c:louvain`, `c:leiden` or `k`. */
+function levelValue(level: GroupLevel): string {
+  switch (level.by) {
+    case "label":
+      return "label";
+    case "property":
+      return `p:${level.key}`;
+    case "community":
+      return `c:${level.algorithm ?? "louvain"}`;
+    case "component":
+      return "k";
+  }
+}
+
+/** The level a choice stands for, keeping the label it is limited to. */
+function levelOf(value: string, scope: string | undefined): GroupLevel {
+  const only = scope === undefined ? {} : { label: scope };
+  if (value === "label") return { by: "label" };
+  if (value === "k") return { by: "component", ...only };
+  if (value === "c:louvain" || value === "c:leiden") {
+    return { by: "community", algorithm: value === "c:leiden" ? "leiden" : "louvain", ...only };
+  }
+  return { by: "property", key: value.slice(2), ...only };
+}
+
+/**
+ * "Gruppen": up to three levels, from outside in (frame 5, D8 and D9): label, property,
+ * community (Louvain or Leiden) or what hangs together. Communities are worked out on the server
+ * the first time a level needs them, in the source's library where it has one.
+ */
 function LevelsCard({
   levels,
   schema,
   onChange,
+  onAdopt,
   onClose,
 }: {
   levels: readonly GroupLevel[];
   schema: GraphSet["schema"];
   onChange: (levels: GroupLevel[]) => void;
+  /** "Als Schritt übernehmen", where the panel takes steps. */
+  onAdopt?: (() => void) | undefined;
   onClose: () => void;
 }) {
   const { t } = useI18n();
@@ -884,7 +1107,7 @@ function LevelsCard({
         <p className="graph-held__hint">{t("graphCanvas.held.levels.hint")}</p>
         <ol className="graph-held__level-list">
           {levels.map((level, at) => {
-            const scope = level.by === "property" ? level.label : undefined;
+            const scope = level.by === "label" ? undefined : level.label;
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: a level is its place
               <li key={at} className="graph-held__level">
@@ -893,30 +1116,22 @@ function LevelsCard({
                 </span>
                 <Select
                   aria-label={t("graphCanvas.held.levels.by", { n: at + 1 })}
-                  value={level.by === "label" ? "label" : `p:${level.key}`}
-                  onChange={(value) =>
-                    set(
-                      at,
-                      value === "label"
-                        ? { by: "label" }
-                        : {
-                            by: "property",
-                            key: value.slice(2),
-                            ...(scope === undefined ? {} : { label: scope }),
-                          },
-                    )
-                  }
+                  value={levelValue(level)}
+                  onChange={(value) => set(at, levelOf(value, scope))}
                 >
                   {at === 0 || levels.slice(0, at).every((l) => l.by !== "label") ? (
                     <option value="label">{t("graphCanvas.held.level.label")}</option>
                   ) : null}
+                  <option value="c:louvain">{t("graphCanvas.held.level.louvain")}</option>
+                  <option value="c:leiden">{t("graphCanvas.held.level.leiden")}</option>
+                  <option value="k">{t("graphCanvas.held.level.component")}</option>
                   {keysOf(scope).map((key) => (
                     <option key={key} value={`p:${key}`}>
                       {key}
                     </option>
                   ))}
                 </Select>
-                {at === 0 || level.by !== "property" ? null : (
+                {at === 0 || level.by === "label" ? null : (
                   <Select
                     aria-label={t("graphCanvas.held.levels.only", { n: at + 1 })}
                     value={scope ?? ""}
@@ -953,6 +1168,9 @@ function LevelsCard({
                     <option value="month">{t("graphCanvas.held.levels.month")}</option>
                   </Select>
                 )}
+                {level.by === "community" || level.by === "component" ? (
+                  <span className="graph-held__hint">{t("graphCanvas.held.levels.computes")}</span>
+                ) : null}
                 {at === 0 ? null : (
                   <Button
                     size="small"
@@ -969,18 +1187,27 @@ function LevelsCard({
         <div className="graph-held__actions">
           <Button
             size="small"
-            disabled={levels.length >= MAX_LEVELS || allKeys.length === 0}
+            disabled={levels.length >= MAX_LEVELS}
             onClick={() => {
               const key = allKeys[0];
-              if (key !== undefined) onChange([...levels, { by: "property", key }]);
+              onChange([
+                ...levels,
+                key === undefined ? { by: "community" } : { by: "property", key },
+              ]);
             }}
           >
             {t("graphCanvas.held.levels.add")}
           </Button>
+          {onAdopt === undefined ? null : (
+            <Button size="small" onClick={onAdopt}>
+              {t("graphCanvas.held.adopt.action")}
+            </Button>
+          )}
           <Button size="small" variant="ghost" onClick={onClose}>
             {t("graphCanvas.held.levels.done")}
           </Button>
         </div>
+        <p className="graph-held__hint">{t("graphCanvas.held.levels.view")}</p>
         {levels.length >= MAX_LEVELS ? (
           <p className="graph-held__hint">{t("graphCanvas.held.levels.max")}</p>
         ) : null}

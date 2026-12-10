@@ -2476,31 +2476,62 @@ asks a data source.
   `expiresInS`, `schema`, `truncated`, `notices`. Every request moves the expiry.
 - `DELETE` releases it (`204`).
 - `POST …/summary` `{"levels", "filters", "expand"}`: the groups. `levels` (at most 3, default
-  `[{"by": "label"}]`) are `{"by": "label"}` or `{"by": "property", "key", "label", "unit"}`;
-  the first level applies to every node (no `label`), later ones may name the label they divide.
+  `[{"by": "label"}]`) are `{"by": "label"}`, `{"by": "property", "key", "label", "unit"}`,
+  `{"by": "community", "algorithm", "label"}` (`algorithm` `louvain`, the default, or `leiden`)
+  or `{"by": "component", "label"}` (weakly connected components); the first level applies to
+  every node (no `label`), later ones may name the label they divide. Communities and components
+  are numbered by size (`c=1` the largest community, `k=1` the largest component; the 12 largest
+  plus one group of the rest). They are worked out the first time a request needs them, on the
+  nodes the level applies to and the edges between them, and kept with the result: communities in
+  the source's library where it has one (the step `communities`, read-only, as in the step
+  catalog), otherwise and for components in Kalzit with the step's own code, under the limits of
+  graph steps (`steps.algorithm_too_large`, `steps.algorithm_memory`, `steps.timeout`). The answer's
+  `places` say per such level where it ran: `level`, `ranIn` (`database` or `server`), `reason`
+  (`algorithm.*`, why not in the library) and `communities`.
   Numbers divide into 5 classes, dates (`unit` `year`, `quarter` or `month`) into periods, text
   into its 12 most frequent values plus one group of the rest; text with mostly distinct values
   is refused (`graph.property_unsuitable`). `expand` lists group ids to show divided by the next
   level (at most 500). Answer: `levels`, `groups` (`id`, `parent`, `depth`, `kind` `label`,
-  `value`, `range`, `period`, `other` or `none`, `caption`, `key`, `min`, `max`, `values`,
-  `nodes`, `innerEdges`, `hasNext`), `bundles` (`from`, `to`, `edges`, `types`: the edges between
-  two shown groups per direction), `totals`, `complete`. Group ids are paths such as
+  `value`, `range`, `period`, `community`, `component`, `other` or `none`, `caption`, `key`,
+  `min`, `max`, `values`, `nodes`, `innerEdges`, `hasNext`, `matched`), `bundles` (`from`, `to`,
+  `edges`, `types`, `matched`: the edges between two shown groups per direction), `totals`
+  (with filters also `matchedNodes`, `matchedEdges`, `allNodes`, `allEdges`), `complete`,
+  `places`. Group ids are paths such as
   `g:Kunde/land=DE` with `%`, `/`, `=` and `~` percent-encoded (`~none` and `~other` name the
   groups without a value and of the rest).
 - `POST …/open` `{"levels", "filters", "group", "ids", "maxNodes", "maxEdges", "partial"}`: the
   nodes of a group (or the whole result without `group`) or of up to 1,000 `ids`, with the edges
   among them, as NDJSON lines `nodes`, `edges` and `end` (`nodes`, `nodesOf`, `edges`,
-  `edgesOf`, `missing`). More than `maxNodes` (default and at most 20,000) answer `409 conflict`
+  `edgesOf`, `missing`, and with dimming filters `fadedNodes` and `fadedEdges`: the ids sent that
+  do not match). More than `maxNodes` (default and at most 20,000) answer `409 conflict`
   with `graph.draw_budget` (`nodes`, `max`, `next`); with `partial` the best connected nodes that
   fit are sent instead. Edges beyond `maxEdges` (default and at most 100,000) are left out;
   `edgesOf` says how many there are. The UI sends the places and edges still free on its canvas
   (on phones at most 5,000 nodes and 25,000 edges).
 - `POST …/search` `{"levels", "filters", "text", "limit"}`: nodes whose label or a property
   value contains `text` (ignoring case), at most `limit` (default 50, at most 200); each hit with its `path` of group
-  ids. Answer `hits`, `total`.
+  ids. Answer `hits`, `total`. Only nodes that match the filters are found, whether they hide or
+  dim.
+- `POST …/distribution` `{"target", "property"}`: the numbers of the filter bar and the time bar
+  on the whole result. Without `property` the catalog: `catalog` lists every filterable property
+  per node label and edge type (`target`, `property`, `kind` `number`, `text` or `time`,
+  `inScope`, `withValue`, `min`, `max`, `distinct`; at most 500), then `@label`, `@degree` and
+  `@type`. With `property` (and `target`, default all nodes): `kind`, `inScope`, `withValue`,
+  `bins` (`from`, `to`, `count`; at most 24 equal steps) for numbers and times, or `values`
+  (`value`, `count`; the 200 most frequent) and `distinct` for text.
+- `POST …/export` `{"format", "language", "levels", "filters", "expand", "nodes", "title"}`
+  (needs `data:export`): the result as a file, made on the server from what it holds, with the
+  export limits, slots and audit entry of every export (`data.exported`, without ids or values).
+  `format` `graphml`, `json`, `csvNodes` or `csvEdges` writes the whole result, or with `nodes`
+  (at most 50,000 ids) only those nodes and the edges between them ("Nur Gezeichnetes"); groups
+  never stand in it as nodes. `csvGroups` and `csvBundles` write the groups or bundles of the
+  view (`levels`, `filters`, `expand`) as a table. A result whose read ended early says
+  "Incomplete" in a GraphML file's header. A public link's result is never exported.
 
-`filters` are the panel's graph filters (`docs/api/dashboards.md`); edge filters and time
-filters with a format are not supported here yet (`graph.filter_unsupported`).
+`filters` are the panel's graph filters (`docs/api/dashboards.md`), node and edge filters alike;
+lifetimes (`until`) and values read as times (`format`) are worked out only in the browser and
+refused here (`graph.filter_unsupported` with the filter's id). Hiding filters leave out what
+does not match; dimming ones keep it and count what matches (`matched`).
 
 Public links: `POST /public/dashboards/{token}/panels/{panelId}/query/stream` streams a graph
 panel; a large answer is held once per link and panel for every visitor until the dashboard, the

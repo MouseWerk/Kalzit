@@ -428,6 +428,73 @@ async fn make_panel(
     Ok(Made { file: stream, title, summary })
 }
 
+/// What a held graph result's file holds (board Graph087, frame 16).
+pub(crate) enum HeldContent {
+    /// The graph: whole, or the nodes with these ids and the edges between them ("Nur
+    /// Gezeichnetes"). Groups never stand in it as nodes.
+    Graph(Option<Vec<String>>),
+    /// A table of its groups or bundles.
+    Table(crate::shapes::Frame),
+}
+
+/// A held result's file as any export is made: `data:export` (the route's access), the export
+/// slots, the spool folder, the time limit of the query timeout and the audit entry. No query
+/// runs: the file comes from what the server holds. `summary` names what the audit entry says
+/// besides the counts; never ids or values.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn export_held(
+    state: &AppState,
+    ctx: &OrgCtx,
+    info: &RequestInfo,
+    held: Arc<crate::graph_hold::Held>,
+    content: HeldContent,
+    (format, language): (ExportFormat, ExportLanguage),
+    title: String,
+    summary: serde_json::Map<String, Value>,
+) -> ApiResult<Response> {
+    let made = make_held(state, ctx, held, content, format, language).await.map(|file| Made {
+        file,
+        title,
+        summary: summary.clone(),
+    });
+    finish(state, ctx, info, None, summary, made).await
+}
+
+async fn make_held(
+    state: &AppState,
+    ctx: &OrgCtx,
+    held: Arc<crate::graph_hold::Held>,
+    content: HeldContent,
+    format: ExportFormat,
+    language: ExportLanguage,
+) -> ApiResult<Spooled> {
+    let slots = acquire(state, ctx)?;
+    let timeout = crate::settings::get(state, "datasources.query_timeout_secs")
+        .await
+        .ok()
+        .and_then(|v| v.as_u64())
+        .unwrap_or(DEFAULT_TIMEOUT_SECS);
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let _cancel = CancelOnDrop(cancelled.clone());
+    let control = Control::new(cancelled, timeout);
+    let spool = state.config.paths.data_dir.join(SPOOL_DIR);
+    let limits = *state.export_limits.read_or_recover();
+    let Slots { permit, user } = slots;
+    let work = move || -> Result<Spooled, ApiError> {
+        let part;
+        let content = match &content {
+            HeldContent::Graph(None) => export::Content::Graph(&held.graph),
+            HeldContent::Graph(Some(ids)) => {
+                part = export::graph_part(&held.graph, ids);
+                export::Content::Graph(&part)
+            }
+            HeldContent::Table(frame) => export::Content::Frame(frame),
+        };
+        spool_file(content, "A", None, false, (format, language), &control, &spool, limits, permit, user)
+    };
+    tokio::task::spawn_blocking(work).await.map_err(|e| ApiError::internal("export", e))?
+}
+
 fn too_busy() -> ApiError {
     ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "busy", "too many exports run at the moment; try again shortly")
         .because("export.busy")
@@ -524,59 +591,73 @@ async fn produce(
             _ => None,
         };
         let content = part.as_ref().map_or(content, export::Content::Graph);
-        let io = |e: std::io::Error| ApiError::internal("export", format!("the spool file: {e}"));
-        std::fs::create_dir_all(&spool).map_err(io)?;
-        // The file may be as large as its content suggests, up to the limit; the disk keeps what
-        // the data directory's other users (the databases) need.
-        let size = content.estimate().min(limits.file_bytes as u64);
-        // An Excel file takes three copies at once: the sheet, the workbook and the spool file.
-        let estimate = if format == ExportFormat::Xlsx { size.saturating_mul(3) } else { size };
-        let free = crate::updates::platform::free_space(&spool);
-        if free.is_none() {
-            tracing::warn!(
-                "the free disk space of {} is unknown; the export is made without checking it",
-                spool.display()
-            );
-        }
-        if let Some(free) = free
-            && free < limits.keep_free.saturating_add(estimate)
-        {
-            return Err(ApiError::new(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "busy",
-                "the server has too little free disk space to make this file",
-            )
-            .because("export.disk_space")
-            .param("free", free)
-            .param("needed", limits.keep_free.saturating_add(estimate)));
-        }
-        let (file, path) =
-            tempfile::Builder::new().prefix("export-").suffix(".part").tempfile_in(&spool).map_err(io)?.into_parts();
-        let mut out = std::io::BufWriter::with_capacity(CHUNK, file);
-        let mut write = |chunk: Vec<u8>| {
-            out.write_all(&chunk)
-                .map_err(|e| Detail::new("export.failed", format!("the file could not be written: {e}")))
-        };
-        let caps = export::Caps { file_bytes: limits.file_bytes };
-        let encoded = match (content, scope.as_ref()) {
-            (export::Content::Graph(graph), Some(scope)) => {
-                let places = scope.positions.as_ref();
-                export::encode_graph_to(graph, places, format, language, &control, caps, true, &mut write)
-            }
-            _ => export::encode_content_to(content, name, format, language, &control, caps, &spool, true, &mut write),
-        };
-        encoded
-            .map_err(|d| if d.reason.starts_with("steps.") { step_error(d.message.clone(), d) } else { refused(d) })?;
-        let file = out.into_inner().map_err(|e| io(e.into_error()))?;
-        let len = file.metadata().map_err(io)?.len();
-        drop(file);
-        // Complete: the server's slot is free for the next export while this one is sent.
-        drop(permit);
-        let mut counts: Vec<(&'static str, Value)> = content.counts().into_iter().map(|(k, n)| (k, json!(n))).collect();
-        counts.push(("shape", json!(export::shape_name(content.shape()))));
-        Ok(Spooled { path, len, counts, kind: export::kind(format), user })
+        let places = scope.as_ref().and_then(|s| s.positions.as_ref());
+        spool_file(content, name, places, scope.is_some(), (format, language), &control, &spool, limits, permit, user)
     };
     tokio::task::spawn_blocking(work).await.map_err(|e| ApiError::internal("export", e))?
+}
+
+/// Writes `content` as a file of `format` into the spool folder and gives the server's slot back
+/// once it is complete. `graph_scope` says whether a graph is written with its drawn `positions`
+/// (`GraphExportScope`); the control's deadline covers the writing.
+#[allow(clippy::too_many_arguments)]
+fn spool_file(
+    content: export::Content<'_>,
+    name: &str,
+    positions: Option<&export::Positions>,
+    graph_scope: bool,
+    (format, language): (ExportFormat, ExportLanguage),
+    control: &Control,
+    spool: &FsPath,
+    limits: Limits,
+    permit: tokio::sync::OwnedSemaphorePermit,
+    user: UserSlot,
+) -> Result<Spooled, ApiError> {
+    let io = |e: std::io::Error| ApiError::internal("export", format!("the spool file: {e}"));
+    std::fs::create_dir_all(spool).map_err(io)?;
+    // The file may be as large as its content suggests, up to the limit; the disk keeps what
+    // the data directory's other users (the databases) need.
+    let size = content.estimate().min(limits.file_bytes as u64);
+    // An Excel file takes three copies at once: the sheet, the workbook and the spool file.
+    let estimate = if format == ExportFormat::Xlsx { size.saturating_mul(3) } else { size };
+    let free = crate::updates::platform::free_space(spool);
+    if free.is_none() {
+        tracing::warn!("the free disk space of {} is unknown; the export is made without checking it", spool.display());
+    }
+    if let Some(free) = free
+        && free < limits.keep_free.saturating_add(estimate)
+    {
+        return Err(ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "busy",
+            "the server has too little free disk space to make this file",
+        )
+        .because("export.disk_space")
+        .param("free", free)
+        .param("needed", limits.keep_free.saturating_add(estimate)));
+    }
+    let (file, path) =
+        tempfile::Builder::new().prefix("export-").suffix(".part").tempfile_in(spool).map_err(io)?.into_parts();
+    let mut out = std::io::BufWriter::with_capacity(CHUNK, file);
+    let mut write = |chunk: Vec<u8>| {
+        out.write_all(&chunk).map_err(|e| Detail::new("export.failed", format!("the file could not be written: {e}")))
+    };
+    let caps = export::Caps { file_bytes: limits.file_bytes };
+    let encoded = match content {
+        export::Content::Graph(graph) if graph_scope => {
+            export::encode_graph_to(graph, positions, format, language, control, caps, true, &mut write)
+        }
+        _ => export::encode_content_to(content, name, format, language, control, caps, spool, true, &mut write),
+    };
+    encoded.map_err(|d| if d.reason.starts_with("steps.") { step_error(d.message.clone(), d) } else { refused(d) })?;
+    let file = out.into_inner().map_err(|e| io(e.into_error()))?;
+    let len = file.metadata().map_err(io)?.len();
+    drop(file);
+    // Complete: the server's slot is free for the next export while this one is sent.
+    drop(permit);
+    let mut counts: Vec<(&'static str, Value)> = content.counts().into_iter().map(|(k, n)| (k, json!(n))).collect();
+    counts.push(("shape", json!(export::shape_name(content.shape()))));
+    Ok(Spooled { path, len, counts, kind: export::kind(format), user })
 }
 
 /// The result the file holds, with its name. A named result is looked for among the frames, the

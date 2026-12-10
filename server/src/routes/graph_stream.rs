@@ -101,6 +101,8 @@ pub(crate) enum Origins {
     Panel {
         dashboard_id: String,
         panel_id: String,
+        /// Each `refId`'s data source, as the run resolved it (variables included).
+        sources: Arc<std::sync::Mutex<BTreeMap<String, String>>>,
     },
     Link {
         key: String,
@@ -108,6 +110,17 @@ pub(crate) enum Origins {
 }
 
 impl Origins {
+    /// The data source the query `ref_id` read, where community levels may run in its library;
+    /// none for a public link (its levels run on the server).
+    fn source(&self, ref_id: &str) -> Option<String> {
+        use crate::locks::MutexExt;
+        match self {
+            Origins::Free(sources) => sources.get(ref_id).cloned(),
+            Origins::Panel { sources, .. } => sources.lock_or_recover().get(ref_id).cloned(),
+            Origins::Link { .. } => None,
+        }
+    }
+
     fn of(&self, ref_id: &str) -> Origin {
         match self {
             Origins::Free(sources) => Origin::Free {
@@ -117,7 +130,7 @@ impl Origins {
                     None => sources.values().cloned().collect(),
                 },
             },
-            Origins::Panel { dashboard_id, panel_id } => {
+            Origins::Panel { dashboard_id, panel_id, .. } => {
                 Origin::Panel { dashboard_id: dashboard_id.clone(), panel_id: panel_id.clone() }
             }
             Origins::Link { key } => Origin::Link { key: key.clone() },
@@ -197,12 +210,18 @@ async fn panel(
     let owner = Owner::Person { org_id: ctx.org_id.clone(), user_id: ctx.user.id.clone() };
     release_replaced(&state, &owner, params.replaces.as_deref());
     check_room(&state, &limits)?;
-    let origins = Origins::Panel { dashboard_id: dashboard_id.clone(), panel_id: panel_id.clone() };
+    let sources: Arc<std::sync::Mutex<BTreeMap<String, String>>> = Arc::default();
+    let origins =
+        Origins::Panel { dashboard_id: dashboard_id.clone(), panel_id: panel_id.clone(), sources: sources.clone() };
     let job: Job = {
         let state = state.clone();
         Box::pin(async move {
+            use crate::locks::MutexExt;
             let started = Instant::now();
             let ran = query::run_stored_panel_sourced(&state, &ctx, &model, &shown, req, AllRights::Reader).await;
+            if let Ok((_, ran_sources)) = &ran {
+                *sources.lock_or_recover() = ran_sources.clone();
+            }
             if let Ok((response, _)) = &ran {
                 let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
                 let run = crate::usage::PanelRun::of(response, ms);
@@ -350,7 +369,8 @@ impl Driver {
         complete: bool,
     ) -> ApiResult<Arc<Held>> {
         let origin = self.hold.origins.of(ref_id);
-        let held = Held::new(id, ref_id.to_string(), self.hold.owner.clone(), origin, graph, complete, self.ms());
+        let held = Held::new(id, ref_id.to_string(), self.hold.owner.clone(), origin, graph, complete, self.ms())
+            .with_source(self.hold.origins.source(ref_id));
         let clock = &self.state.clock;
         self.state.graph_results.insert(held, &self.hold.limits, clock.monotonic_ms(), clock.now_ms())
     }

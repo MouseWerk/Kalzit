@@ -267,12 +267,168 @@ fn filters_leave_nodes_out_of_groups_bundles_and_search() {
         groups::search(&h, &SearchRequest { text: "kunde".into(), filters: Some(degree), ..Default::default() })
             .unwrap();
     assert_eq!(found.total, 4, "k0 and k1 have two edges each");
-    let edges = serde_json::from_value(json!({ "filters": [
-        { "id": "f", "target": { "kind": "edge" }, "property": "x", "condition": { "kind": "range", "min": 3 } }
+    // Edge filters work on the server too: only purchases, the rest hidden.
+    let edges = serde_json::from_value(json!({ "mode": "hide", "filters": [
+        { "id": "f", "target": { "kind": "edge" }, "property": "@type", "condition": { "kind": "values", "values": ["KAUFT"] } }
     ] }))
     .unwrap();
-    let e = groups::summary(&h, &SummaryRequest { filters: Some(edges), ..Default::default() }).unwrap_err();
-    assert_eq!(e.reason.unwrap().code, "graph.filter_unsupported");
+    let s = groups::summary(&h, &SummaryRequest { filters: Some(edges), ..Default::default() }).unwrap();
+    assert_eq!(s.totals.edges, 6);
+    assert!(s.bundles.iter().all(|b| b.types.keys().all(|t| t == "KAUFT")));
+    // A lifetime is the browser's alone; the server says so instead of reading it differently.
+    let lifetime = serde_json::from_value(json!({ "filters": [
+        { "id": "life", "target": { "kind": "node" }, "property": "seit",
+          "condition": { "kind": "time", "from": 0, "until": "bis" } }
+    ] }))
+    .unwrap();
+    let e = groups::summary(&h, &SummaryRequest { filters: Some(lifetime), ..Default::default() }).unwrap_err();
+    let reason = e.reason.unwrap();
+    assert_eq!((reason.code.as_str(), reason.params["filter"].as_str()), ("graph.filter_unsupported", "life"));
+}
+
+#[test]
+fn dimming_filters_count_what_matches_and_fade_the_rest() {
+    let h = shop();
+    let filters: crate::dashboards::graph_filters::GraphFilters = serde_json::from_value(json!({ "mode": "dim", "filters": [
+        { "id": "f", "target": { "kind": "node", "label": "Kunde" }, "property": "land",
+          "keepMissing": false, "condition": { "kind": "values", "values": ["DE"] } }
+    ] }))
+    .unwrap();
+    let s = groups::summary(&h, &SummaryRequest { filters: Some(filters.clone()), ..Default::default() }).unwrap();
+    let kunde = s.groups.iter().find(|g| g.id == "g:Kunde").unwrap();
+    assert_eq!((kunde.nodes, kunde.matched), (6, Some(3)), "all stay, three match");
+    assert_eq!(s.groups.iter().find(|g| g.id == "g:Produkt").unwrap().matched, Some(3), "other labels pass");
+    assert_eq!((s.totals.matched_nodes, s.totals.all_nodes), (Some(7), Some(10)));
+    let opened = groups::open(&h, &OpenRequest { filters: Some(filters.clone()), ..Default::default() }).unwrap();
+    let mut faded = opened.faded_nodes.clone();
+    faded.sort_unstable();
+    assert_eq!(faded, ["k3", "k4", "k5"]);
+    assert!(opened.faded_edges.contains(&"b3"), "an edge with an end that does not match fades");
+    assert!(!opened.faded_edges.contains(&"b0"));
+    let found =
+        groups::search(&h, &SearchRequest { text: "kunde".into(), filters: Some(filters), ..Default::default() })
+            .unwrap();
+    assert_eq!(found.total, 3, "search finds only what matches, also when dimming");
+}
+
+/// Two triangles joined by one edge, a pair and a lone node.
+fn islands() -> Held {
+    let nodes = ["a", "b", "c", "d", "e", "f", "x", "y", "z"].map(|id| node(id, "N", json!({}))).to_vec();
+    let edges = [("a", "b"), ("b", "c"), ("c", "a"), ("d", "e"), ("e", "f"), ("f", "d"), ("c", "d"), ("x", "y")]
+        .iter()
+        .enumerate()
+        .map(|(i, (a, b))| edge(&format!("e{i}"), "R", a, b))
+        .collect();
+    held("r_x_2", person("u"), graph(nodes, edges))
+}
+
+fn control() -> crate::analysis::steps::Control {
+    crate::analysis::steps::Control::new(std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)), 30)
+        .with_algorithm_limits(crate::analysis::algo::AlgoLimits::default())
+        .with_algorithm_slot(true)
+}
+
+fn partition_of(h: &Held, level: &Level) -> groups::Partitions {
+    let (rank, count) = groups::partition_on_server(h, level, &control()).unwrap();
+    let part = groups::Partition { rank, count, ran_in: crate::shapes::RanIn::Server, reason: None };
+    groups::Partitions::from([(0, std::sync::Arc::new(part))])
+}
+
+#[test]
+fn component_levels_group_what_hangs_together_largest_first() {
+    let h = islands();
+    let level = Level::Component { label: None };
+    let parts = partition_of(&h, &level);
+    assert_eq!(parts[&0].count, 3);
+    let s = groups::summary_with(&h, &SummaryRequest { levels: vec![level], ..Default::default() }, &parts).unwrap();
+    let sizes: Vec<(&str, usize, GroupKind)> = s.groups.iter().map(|g| (g.id.as_str(), g.nodes, g.kind)).collect();
+    assert_eq!(
+        sizes,
+        [("g:k=1", 6, GroupKind::Component), ("g:k=2", 2, GroupKind::Component), ("g:k=3", 1, GroupKind::Component)]
+    );
+    assert!(s.bundles.is_empty(), "nothing connects two components");
+    assert_eq!(s.places.len(), 1);
+    assert_eq!(s.places[0].communities, 3);
+}
+
+#[test]
+fn community_levels_find_the_two_triangles_with_the_steps_code() {
+    let h = islands();
+    let level = Level::Community { algorithm: groups::Detection::Louvain, label: None };
+    let parts = partition_of(&h, &level);
+    let rank = &parts[&0].rank;
+    assert_eq!(rank[0], rank[1]);
+    assert_eq!(rank[1], rank[2]);
+    assert_eq!(rank[3], rank[4]);
+    assert_ne!(rank[0], rank[3], "the two triangles are two communities");
+    let s = groups::summary_with(&h, &SummaryRequest { levels: vec![level.clone()], ..Default::default() }, &parts)
+        .unwrap();
+    assert!(s.groups.iter().all(|g| g.kind == GroupKind::Community));
+    assert_eq!(s.groups.iter().map(|g| g.nodes).sum::<usize>(), 9);
+    // The same level asked again names the same groups (the ranking is stable).
+    let again = partition_of(&h, &level);
+    assert_eq!(again[&0].rank, parts[&0].rank);
+}
+
+#[test]
+fn a_partition_level_without_its_partition_or_scoped_first_is_refused() {
+    let h = islands();
+    let e = groups::summary(&h, &SummaryRequest { levels: vec![Level::Component { label: None }], ..Default::default() })
+        .unwrap_err();
+    assert_eq!(e.status.as_u16(), 500, "the route works the partition out first");
+    let e = groups::checked_levels(&[Level::Community { algorithm: groups::Detection::Leiden, label: Some("N".into()) }])
+        .unwrap_err();
+    assert_eq!(e.reason.unwrap().code, "graph.level_invalid");
+    let tiny = crate::analysis::algo::AlgoLimits { max_nodes: 3, ..crate::analysis::algo::AlgoLimits::default() };
+    let control = control().with_algorithm_limits(tiny);
+    let e = groups::partition_on_server(&h, &Level::Component { label: None }, &control).unwrap_err();
+    assert_eq!(e.reason, "steps.algorithm_too_large");
+}
+
+#[test]
+fn distribution_counts_the_whole_result() {
+    let h = shop();
+    let groups::DistributionAnswer::Catalog { catalog } = groups::distribution(&h, &Default::default()).unwrap() else {
+        panic!("a catalog without a property");
+    };
+    let land = catalog.iter().find(|e| e.property == "land").unwrap();
+    assert_eq!((land.kind, land.in_scope, land.with_value, land.distinct), (groups::ValueKind::Text, 5, 5, 2));
+    assert!(catalog.iter().any(|e| e.property == "@degree"));
+    assert!(catalog.iter().any(|e| e.property == "@type"));
+    let one = |target: Value, property: &str| {
+        let req = serde_json::from_value(json!({ "target": target, "property": property })).unwrap();
+        match groups::distribution(&h, &req).unwrap() {
+            groups::DistributionAnswer::One(d) => d,
+            _ => panic!("one property"),
+        }
+    };
+    let alter = one(json!({ "kind": "node", "label": "Kunde" }), "alter");
+    assert_eq!((alter.kind, alter.with_value), (groups::ValueKind::Number, 5));
+    assert_eq!(alter.bins.iter().map(|b| b.count).sum::<usize>(), 5);
+    assert_eq!((alter.bins.first().unwrap().from, alter.bins.last().unwrap().to), (20.0, 60.0));
+    let labels = one(json!({ "kind": "node" }), "@label");
+    assert_eq!(labels.values[0].value, "Kunde");
+    assert_eq!(labels.values[0].count, 6);
+    let types = one(json!({ "kind": "edge" }), "@type");
+    assert_eq!(types.distinct, 3);
+    let req = serde_json::from_value(json!({ "property": "" })).unwrap();
+    assert_eq!(groups::distribution(&h, &req).unwrap_err().reason.unwrap().code, "graph.filter_invalid");
+}
+
+#[test]
+fn partitions_are_kept_with_the_result_up_to_a_few() {
+    let h = islands();
+    let part = |count| std::sync::Arc::new(groups::Partition {
+        rank: vec![0; 9],
+        count,
+        ran_in: crate::shapes::RanIn::Server,
+        reason: None,
+    });
+    for i in 0..=MAX_PARTITIONS {
+        h.keep_partition(format!("k{i}"), part(i));
+    }
+    assert!(h.partition("k0").is_none(), "the oldest went");
+    assert_eq!(h.partition(&format!("k{MAX_PARTITIONS}")).unwrap().count, MAX_PARTITIONS);
 }
 
 #[test]
