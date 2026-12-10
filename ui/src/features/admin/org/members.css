@@ -1,5 +1,5 @@
 /* Mitglieder on phones: loads with the members list, not with the first page. */
-@layer components {
+@layer features {
   /*
    * Phones (the list narrower than 40rem): each person becomes a stacked block instead of a table
    * that runs off the screen (UIP-4). Name and address with the "…" menu in the head, the role
@@ -34,7 +34,8 @@
       border-block-end: 0;
     }
 
-    .admin-members td {
+    /* Over the cells of .admin-table (admin.css) whatever the sheet order: the table is both. */
+    .admin-table.admin-members td {
       grid-column: 1 / -1;
       min-width: 0;
       padding: 0;
@@ -53,11 +54,13 @@
       width: auto;
     }
 
-    .admin-members .admin-person {
+    /* Over the column width in admin.css whatever the sheet order. */
+    .admin-table.admin-members .admin-person {
       width: auto;
     }
 
-    .admin-members__role,
+    /* The role cell over its rule in admin.css whatever the sheet order. */
+    .admin-members .admin-members__role,
     .admin-members__role .select {
       width: 100%;
       min-width: 0;

@@ -1,5 +1,4 @@
 {
-  "explore.nav": "Explore",
   "explore.title": "Explore",
   "explore.lead": "Ask your data questions without building a dashboard first.",
   "explore.forbidden.title": "Explore is not available to your role",
@@ -9,8 +8,6 @@
   "explore.noDatasources.textAdmin": "Explore needs a data source. Add one, then query it here.",
   "explore.noDatasources.add": "Add a data source",
   "explore.datasource": "Data source",
-  "explore.run": "Run query",
-  "explore.running": "Running…",
   "explore.hint": "Write a query and run it with {keys}. The result appears here in a matching visualization.",
   "explore.result": "Result",
   "explore.tab.logs": "Logs",

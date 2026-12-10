@@ -117,6 +117,18 @@ test.describe("kit pieces on a phone", () => {
           : { shape: "frame", frame: searchFrame() };
       return route.fulfill({ json: { results: { [item.refId]: { result } } } });
     });
+    // No Tempo stands behind the source: its tags for the search fields come from here too, or
+    // the server's 502 for the unreachable address shows in the console (at once on Linux, where
+    // a closed port refuses at once; on Windows only after the test, when loopback refuses late).
+    await page.route(new RegExp(`/api/orgs/[^/]+/datasources/${sourceId}/schema$`), (route) =>
+      route.fulfill({
+        json: {
+          kind: "labels",
+          labels: ["resource.service.name", "name"],
+          values: { "resource.service.name": ["frontend", "checkout"], name: ["GET /checkout"] },
+        },
+      }),
+    );
     await signInOwner(page, "de");
     await page.goto(`/explore?source=${sourceId}`);
     await page

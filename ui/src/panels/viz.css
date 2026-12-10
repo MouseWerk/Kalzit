@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * Tones: the color a threshold or mapping gives a value. Each sets the mark color (--tone, and
    * --series-color so series classes and tones work alike) and a tinted fill (--tone-bg) that
@@ -1577,9 +1577,8 @@
   }
 
   .color-field__mark .icon {
-    width: var(--space-4);
-    height: var(--space-4);
-    padding: var(--space-half);
+    width: var(--icon-size);
+    height: var(--icon-size);
     border-radius: var(--radius-pill);
     background: var(--bg-raised);
   }

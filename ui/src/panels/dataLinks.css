@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* Data links of a document field or a graph node: quiet ghost buttons in a row that wraps. */
   .data-links {
     display: flex;

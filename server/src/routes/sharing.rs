@@ -73,8 +73,206 @@ pub fn routes() -> Vec<RouteDef> {
         route(Method::GET, "/public/dashboards/{token}", Public, public_link),
         route(Method::POST, "/public/dashboards/{token}/panels/{panelId}/query", Public, public_panel_query)
             .long_running(),
+        // A graph panel's stored query as a stream, and the result its link holds for all visitors
+        // (board Graph087, D18): groups, opening and search, with the creator's rights each time.
+        route(Method::POST, "/public/dashboards/{token}/panels/{panelId}/query/stream", Public, public_panel_stream)
+            .long_running(),
+        route(Method::GET, "/public/dashboards/{token}/graph/results/{resultId}", Public, public_result_status),
+        route(
+            Method::POST,
+            "/public/dashboards/{token}/graph/results/{resultId}/summary",
+            Public,
+            public_result_summary,
+        )
+        .long_running(),
+        route(Method::POST, "/public/dashboards/{token}/graph/results/{resultId}/open", Public, public_result_open)
+            .long_running(),
+        route(Method::POST, "/public/dashboards/{token}/graph/results/{resultId}/search", Public, public_result_search)
+            .long_running(),
         route(Method::GET, "/public/snapshots/{token}", Public, public_snapshot),
     ]
+}
+
+async fn public_panel_stream(
+    State(state): State<AppState>,
+    Extension(info): Extension<RequestInfo>,
+    Path((token, panel_id)): Path<(String, String)>,
+    body: Result<JsonBody<PublicPanelQuery>, ApiError>,
+) -> Response {
+    public(match body {
+        Ok(JsonBody(body)) => panel_stream(&state, &info, &token, &panel_id, body).await,
+        Err(e) => Err(e),
+    })
+}
+
+/// A public panel's answer as a stream (`graph_stream`). Its large graph results are held once
+/// per link and panel for every visitor: the same stored content, values and range is served from
+/// the held result without a read. What a visitor sees is trimmed as for `panel_answer`.
+async fn panel_stream(
+    state: &AppState,
+    info: &RequestInfo,
+    token: &str,
+    panel_id: &str,
+    body: PublicPanelQuery,
+) -> ApiResult<Response> {
+    use crate::graph_hold::{HoldLimits, Owner};
+    use crate::routes::graph_stream::{self, Hold, Job, Origins};
+    let (row, link) = open_link(state, info, token).await?;
+    let at = link.panels.iter().position(|p| p.panel.id == panel_id).ok_or_else(unavailable)?;
+    sharing::check_window(body.time_range, row.max_window_ms, state.clock.now_ms())?;
+    let range = sharing::round_range(body.time_range);
+    let variables = current_variables(&link.model, &row.variables()?);
+    let key = format!("{}:{}:{}", content_hash(&link, at, &variables)?, range.from, range.to);
+    if let Some(held) = state.graph_results.for_link(&row.id, panel_id, &key, state.clock.monotonic_ms()) {
+        return Ok(graph_stream::replay(state, held).await);
+    }
+    let limits = HoldLimits::load(state, &row.org_id).await?;
+    graph_stream::check_room(state, &limits)?;
+    state.sharing.admit_range(state, &row.id, range)?;
+    let slot = state.sharing.public_run(&row.org_id).await?;
+    let owner = Owner::Link { org_id: row.org_id.clone(), link_id: row.id.clone(), panel_id: panel_id.to_string() };
+    let req = PanelQueryRequest {
+        time_range: range,
+        cursors: BTreeMap::new(),
+        limit: None,
+        interval_ms: None,
+        max_data_points: None,
+        variables,
+        refresh: None,
+    };
+    let job: Job = {
+        let state = state.clone();
+        let (org_id, dashboard_id, panel_id) = (row.org_id.clone(), row.dashboard_id.clone(), panel_id.to_string());
+        Box::pin(async move {
+            let _slot = slot;
+            let panel = &link.panels[at].panel;
+            let started = std::time::Instant::now();
+            let run = run_stored_panel(&state, &link.ctx, &link.model, panel, req, AllRights::Query);
+            let run = crate::audit::as_server_admin_if(link.ctx.via_server_admin(), run);
+            let response = match crate::datasources::with_slot_owner(format!("public:{org_id}"), run).await {
+                Ok(response) => response,
+                Err(e) if e.code == "busy" => return Err(e),
+                Err(_) => return Err(unavailable()),
+            };
+            let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
+            let run = crate::usage::PanelRun::of(&response, ms);
+            crate::usage::record_panel(&state, &org_id, &dashboard_id, &panel_id, run).await;
+            let (answer, _) = sharing::shown_response(&state, panel, response).await?;
+            Ok(public_response(answer))
+        })
+    };
+    let hold = Hold { owner, origins: Origins::Link { key }, limits, keep_partial: false, quiet: true };
+    Ok(graph_stream::respond(state.clone(), hold, job))
+}
+
+/// The result `id` when the link of `token` works now and holds it for one of its panels.
+async fn link_result(
+    state: &AppState,
+    info: &RequestInfo,
+    token: &str,
+    id: &str,
+) -> ApiResult<std::sync::Arc<crate::graph_hold::Held>> {
+    use crate::graph_hold::{Gone, Origin, Owner};
+    let (row, link) = open_link(state, info, token).await?;
+    let now = state.clock.monotonic_ms();
+    let held = state
+        .graph_results
+        .get(id, now, |o| matches!(o, Owner::Link { link_id, .. } if *link_id == row.id))
+        .map_err(Gone::error)?;
+    // It must still be what the panel shows: the same stored content and values (M7). A changed
+    // dashboard, panel or variable releases it; the next visitor reads again.
+    let current = match &held.owner {
+        Owner::Link { panel_id, .. } => match link.panels.iter().position(|p| p.panel.id == *panel_id) {
+            Some(at) => Some(content_hash(&link, at, &current_variables(&link.model, &row.variables()?))?),
+            None => None,
+        },
+        Owner::Person { .. } => None,
+    };
+    let same =
+        matches!((&held.origin, current), (Origin::Link { key }, Some(hash)) if key.starts_with(&format!("{hash}:")));
+    if !same {
+        state.graph_results.remove(id);
+        return Err(Gone::Gone.error());
+    }
+    Ok(held)
+}
+
+/// A hash of what a public link's panel `at` shows: the stored dashboard, the panel and the
+/// values of its variables. Part of the key its held result is kept under.
+fn content_hash(link: &OpenLink, at: usize, variables: &BTreeMap<String, Value>) -> ApiResult<String> {
+    let content = serde_json::to_vec(&(&link.model, &link.panels[at].panel, variables)).map_err(internal)?;
+    Ok(hex::encode(sha2::Sha256::digest(&content)))
+}
+
+/// Visitors see the groups as the panel shows them: by label (D18, "Gruppieren ändern: nein").
+fn visitor_levels(levels: &[crate::graph_hold::groups::Level]) -> ApiResult<()> {
+    use crate::graph_hold::groups::Level;
+    if levels.iter().all(|l| *l == Level::Label) && levels.len() <= 1 {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden("visitors of a public link see the groups as the panel shows them"))
+    }
+}
+
+async fn public_result_status(
+    State(state): State<AppState>,
+    Extension(info): Extension<RequestInfo>,
+    Path((token, id)): Path<(String, String)>,
+) -> Response {
+    let answer = async {
+        let held = link_result(&state, &info, &token, &id).await?;
+        Ok::<_, ApiError>(Json(super::graph_results::status_of(&state, &held)))
+    };
+    public(answer.await)
+}
+
+async fn public_result_summary(
+    State(state): State<AppState>,
+    Extension(info): Extension<RequestInfo>,
+    Path((token, id)): Path<(String, String)>,
+    body: Result<JsonBody<crate::graph_hold::groups::SummaryRequest>, ApiError>,
+) -> Response {
+    let answer = async {
+        let JsonBody(req) = body?;
+        visitor_levels(&req.levels)?;
+        let held = link_result(&state, &info, &token, &id).await?;
+        let summary =
+            super::graph_results::blocking(held, move |h| crate::graph_hold::groups::summary(h, &req)).await?;
+        Ok::<_, ApiError>(Json(summary))
+    };
+    public(answer.await)
+}
+
+async fn public_result_open(
+    State(state): State<AppState>,
+    Extension(info): Extension<RequestInfo>,
+    Path((token, id)): Path<(String, String)>,
+    body: Result<JsonBody<crate::graph_hold::groups::OpenRequest>, ApiError>,
+) -> Response {
+    let answer = async {
+        let JsonBody(req) = body?;
+        visitor_levels(&req.levels)?;
+        let held = link_result(&state, &info, &token, &id).await?;
+        let lines = super::graph_results::blocking(held, move |h| super::graph_results::opened_body(h, &req)).await?;
+        Ok::<_, ApiError>(super::graph_results::lines_response(lines))
+    };
+    public(answer.await)
+}
+
+async fn public_result_search(
+    State(state): State<AppState>,
+    Extension(info): Extension<RequestInfo>,
+    Path((token, id)): Path<(String, String)>,
+    body: Result<JsonBody<crate::graph_hold::groups::SearchRequest>, ApiError>,
+) -> Response {
+    let answer = async {
+        let JsonBody(req) = body?;
+        visitor_levels(&req.levels)?;
+        let held = link_result(&state, &info, &token, &id).await?;
+        let found = super::graph_results::blocking(held, move |h| crate::graph_hold::groups::search(h, &req)).await?;
+        Ok::<_, ApiError>(Json(found))
+    };
+    public(answer.await)
 }
 
 /// Where a link or snapshot stands. `expired` and `revoked` ones are deleted 30 days later.

@@ -2,7 +2,7 @@
  * Administration and account: overview, lists of rows, dialogs, notices and the
  * settings and permission editors. Tokens only; states use a neutral tint and text weight.
  */
-@layer components {
+@layer features {
   /* Overview */
 
   .admin-overview {
@@ -374,8 +374,8 @@
   }
 
   .admin-row__lock .icon {
-    width: var(--font-size-md);
-    height: var(--font-size-md);
+    width: var(--icon-size);
+    height: var(--icon-size);
   }
 
   .admin-checks {

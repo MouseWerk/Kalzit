@@ -1,9 +1,9 @@
-@layer components {
+@layer kit.composed {
   /* Quiet icon buttons: square, no fill until hovered, the icon in the text color. */
 
+  /* The padding is the button's (button.css). */
   .icon-button {
     min-width: var(--control-height);
-    padding-inline: var(--space-2);
   }
 
   .icon-button__text {
@@ -16,6 +16,14 @@
     background: var(--bg-active);
   }
 
+  /* Under the pointer an open or pressed button shows the button's own hover (button.css). */
+  .icon-button:is([aria-expanded="true"], [aria-pressed="true"]):hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+    background: revert-layer;
+  }
+
   /* Split controls: a main button and the menu beside it, close together as one control. */
 
   .split-control {
@@ -26,13 +34,15 @@
 
   .split-control__menu {
     min-width: auto;
-    padding-inline: var(--space-1);
   }
 
-  /* Menus of a toolbar or the sidebar: drawn in the window next to their button (placeMenu). */
-
+  /*
+   * Menus of a toolbar or the sidebar: drawn in the window next to their button (placeMenu). The
+   * anchor around the button is a menu anchor like every other (menu.css); areas place it by its
+   * class.
+   */
   .toolbar-menu {
-    position: static;
+    position: relative;
   }
 
   .toolbar-menu__list,
@@ -44,9 +54,8 @@
     max-width: var(--size-menu-max);
   }
 
-  /* A menu named in words: the text, then a quiet chevron. */
+  /* A menu named in words: the text, then a quiet chevron (the gap is the button's). */
   .toolbar-menu__button {
-    gap: var(--space-1);
     white-space: nowrap;
   }
 

@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* The colors a style rule sets, on the theme's tokens (schema.ts): the data palette, two
      neutral tones and the three status tones. Never the accent. "basis" is a rule that sets no
      color: its drawing takes the muted text color. */
@@ -425,8 +425,8 @@
 
   .graph-style-palette__check {
     position: absolute;
-    width: var(--icon-size-inline);
-    height: var(--icon-size-inline);
+    width: var(--icon-size);
+    height: var(--icon-size);
     color: var(--bg-raised);
   }
 

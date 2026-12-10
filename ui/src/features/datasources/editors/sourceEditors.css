@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* Query editors of the search, file and HTTP JSON sources */
 
   .source-query {
@@ -152,8 +152,11 @@
     }
   }
 
-  /* Trace sources (board Traces, frames 1 and 10): the search form and the TraceQL it stands for. */
-  .trace-query {
+  /*
+   * Trace sources (board Traces, frames 1 and 10): the search form and the TraceQL it stands for.
+   * A variant of the query editor (editors.css), so its wider gap wins whatever the sheet order.
+   */
+  .query-editor.trace-query {
     display: grid;
     gap: var(--space-3);
     min-width: 0;

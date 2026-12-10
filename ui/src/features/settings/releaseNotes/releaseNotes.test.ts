@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { CURRENT, RELEASES } from "virtual:kalzit-release-notes";
 import { describe, expect, it } from "vitest";
+import { dockerContext } from "../../../handbook/build/dockerContext";
 import type { Block, Inline } from "../../../handbook/markdown";
 import { readHandbookHref } from "./link";
 import {
@@ -247,6 +248,21 @@ describe("the build", () => {
     for (const notes of built.releases) {
       expect(notes.sections.length, `v${notes.version}.md`).toBeGreaterThan(0);
     }
+  });
+
+  it("reaches the container image's build: every file of notes passes .dockerignore and a COPY", () => {
+    const { inContext, inCopy } = dockerContext(resolve(DOCS, ".."));
+    const files = readdirSync(join(DOCS, "releases")).filter(
+      (name) => versionOfFile(name) !== null,
+    );
+    expect(files.length).toBeGreaterThan(0);
+    for (const name of files) {
+      const path = `docs/releases/${name}`;
+      expect(inContext(path), `${path} in .dockerignore`).toBe(true);
+      expect(inCopy(path), `${path} in a COPY of the Dockerfile`).toBe(true);
+    }
+    // The fragments of the next release are not built into the UI.
+    expect(inContext("docs/releases/unreleased/1-topic.md")).toBe(false);
   });
 });
 

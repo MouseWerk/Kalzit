@@ -10,7 +10,7 @@
  * main action of a page. Errors are a tinted fill, selected and current states a neutral tint and
  * weight.
  */
-@layer components {
+@layer features {
   .access {
     position: relative;
     isolation: isolate;
@@ -122,7 +122,6 @@
   }
 
   .access__tool {
-    color: var(--text-muted);
     font-size: var(--font-size-sm);
     text-decoration: none;
   }
@@ -510,11 +509,8 @@
     margin-block-start: var(--space-half);
   }
 
-  /* Buttons: the block submit of sign-in, the steps' Next and Back, waiting and busy. */
-  .access__submit {
-    min-height: var(--size-access-field);
-  }
-
+  /* Buttons: the block submit of sign-in, the steps' Next and Back, waiting and busy; their
+     height is the kit button's. */
   /* Sign-in through a provider: the buttons in their order, the first one as the main button
      unless the password form stands open below them. */
   .access__sso {
@@ -547,11 +543,6 @@
     flex: 1;
     border-block-start: var(--border-width) solid var(--border);
     content: "";
-  }
-
-  .access__next,
-  .access__back {
-    min-height: var(--size-access-field);
   }
 
   /* Waiting out a rate limit: quiet, neither the accent nor its busy tint. */
@@ -732,7 +723,6 @@
 
   .code-well__copy {
     flex: none;
-    color: var(--text-muted);
   }
 
   /* Setup defaults: language as a segmented choice (kit), theme as tiles, the time zone. */
@@ -760,10 +750,6 @@
   /* The language choice's own cell: the kit control measures it to stack on a narrow page. */
   .setup-choice__segmented {
     min-width: 0;
-  }
-
-  .setup-choice__select {
-    width: 100%;
   }
 
   .theme-tile:has(:focus-visible) {
@@ -1054,10 +1040,6 @@
     display: grid;
   }
 
-  .password__input {
-    padding-inline-end: var(--space-10);
-  }
-
   /* Room for a password manager's icon next to "Show password". */
   .access .password__input {
     padding-inline-end: var(--space-access-reveal);
@@ -1145,8 +1127,8 @@
 
   .password-rules__rule .icon {
     flex: none;
-    width: var(--font-size-md);
-    height: var(--font-size-md);
+    width: var(--icon-size);
+    height: var(--icon-size);
     color: var(--success-text);
   }
 
@@ -1464,10 +1446,10 @@
       inset-inline-end: var(--space-3);
     }
 
-    /* Tap targets of at least 44 px; 16 px text in fields, so iOS does not zoom in. */
+    /* Tap targets at least 44 px wide (the height is the kit button's); 16 px text in fields, so
+       iOS does not zoom in. */
     .access__tool {
       min-width: var(--size-access-target);
-      min-height: var(--size-access-target);
     }
 
     .access .input {

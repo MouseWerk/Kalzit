@@ -4,7 +4,7 @@
  * through a selector of their own, never restyle these classes on their own (kit.test.ts,
  * "keeps the kit in its own files").
  */
-@layer components {
+@layer kit.parts {
   .form {
     display: grid;
     gap: var(--space-4);
@@ -49,8 +49,8 @@
   }
 
   .field__error .icon {
-    width: var(--font-size-md);
-    height: var(--font-size-md);
+    width: var(--icon-size);
+    height: var(--icon-size);
     margin-block-start: var(--space-px);
   }
 

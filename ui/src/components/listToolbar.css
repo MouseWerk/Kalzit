@@ -1,4 +1,4 @@
-@layer components {
+@layer kit.composed {
   /*
    * The row above a list (ListToolbar.tsx), after the data source list: search first, then the
    * selects with their label inside the frame, then the list's own actions at the end. One row

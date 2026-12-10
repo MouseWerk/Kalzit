@@ -2,7 +2,7 @@
  * Notices (Notice.tsx, FormAlert.tsx): a tinted fill plus icon, never a colored frame or left
  * bar. The one place their look is defined (kit.test.ts, "keeps the kit in its own files").
  */
-@layer components {
+@layer kit.parts {
   .notice {
     display: flex;
     align-items: flex-start;
@@ -12,6 +12,14 @@
     background: var(--bg-hover);
     color: var(--text);
     font-size: var(--font-size-sm);
+  }
+
+  .notice--warning {
+    background: var(--warning-bg);
+  }
+
+  .notice--warning .icon {
+    color: var(--warning-text);
   }
 
   .notice--danger {

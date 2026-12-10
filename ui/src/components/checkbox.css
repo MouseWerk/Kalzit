@@ -3,7 +3,7 @@
  * the pointer target, an optional description under the label. The one place their look is
  * defined; other stylesheets place a check box through a selector of their own (kit.test.ts).
  */
-@layer components {
+@layer kit.parts {
   /*
    * The box stands at the first line of its label, also when the label wraps; a one-line label
    * sits in the middle of the 24 px target.

@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * The built-in handbook (docs/design/blueprint/Handbook.dc.html): contents on the left, the
    * article in the middle, "On this page" on the right; contents and "On this page" stay while the
@@ -258,8 +258,8 @@
 
   .hb-external .icon {
     align-self: center;
-    width: var(--icon-size-inline);
-    height: var(--icon-size-inline);
+    width: var(--icon-size);
+    height: var(--icon-size);
   }
 
   .hb-app {

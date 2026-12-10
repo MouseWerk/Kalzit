@@ -1,4 +1,4 @@
-@layer components {
+@layer kit.parts {
   /*
    * Hover tooltips (FloatingTooltip): at the end of the body, fixed and on the tooltip layer, so
    * no panel, scroll box, sticky heading or bar clips or covers them. Their place comes from

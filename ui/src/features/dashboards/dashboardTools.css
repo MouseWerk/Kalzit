@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* Sections and rows */
 
   .dash-sections {
@@ -371,6 +371,13 @@
 
   .panel-extras {
     display: grid;
+  }
+
+  /*
+   * Without the option group around it. In the group, the fieldset is also .panel-editor__options
+   * (dashboards.css), whose gap applies, whatever the order the two sheets load in.
+   */
+  .panel-extras--bare {
     gap: var(--space-3);
   }
 

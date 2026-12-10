@@ -1,4 +1,4 @@
-@layer components {
+@layer kit.parts {
   /*
    * A segmented choice (SegmentedControl.tsx): the parts stand on the border color with a
    * hairline gap, so no part needs a side border. The chosen part carries a quiet fill and weight,

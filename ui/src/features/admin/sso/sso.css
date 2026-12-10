@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * Verwaltung > Anmeldung after the board docs/design/blueprint/Identity.dc.html, frames 5A to
    * 5G: tabs, a status strip, tables of providers and mappings inside settings cards, the provider
@@ -199,8 +199,8 @@
   }
 
   .sso-decides .icon {
-    width: var(--font-size-md);
-    height: var(--font-size-md);
+    width: var(--icon-size);
+    height: var(--icon-size);
     color: var(--text-muted);
   }
 

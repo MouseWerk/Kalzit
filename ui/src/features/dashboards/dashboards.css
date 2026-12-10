@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* Dashboard browser */
 
   .browser {
@@ -537,6 +537,11 @@
     background: var(--bg-hover);
   }
 
+  /* With its context menu open it keeps the hover tint of the kit (contextMenu.css). */
+  .dashboard-tile[data-menu-open] {
+    background: revert-layer;
+  }
+
   .dashboard-sketch {
     aspect-ratio: 2;
     padding: var(--space-2);
@@ -820,6 +825,15 @@
 
   .panel-card--resizing {
     box-shadow: var(--shadow-menu);
+  }
+
+  /*
+   * While a panel is moved or resized the others make room live: a card whose cell changed starts
+   * where it stood (`translate`, set without a transition) and glides into its new cell. The
+   * duration token is zero when less motion is asked for; the dragged card follows the pointer.
+   */
+  .dash-grid--arrange > .panel-card:not(.panel-card--dragging, .panel-card--reflow-start) {
+    transition: translate var(--duration-normal) var(--easing);
   }
 
   .dash-placeholder {

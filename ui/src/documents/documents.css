@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /* Document panels share one frame: a bar of controls, then the content filling the rest. */
 
   .doc-panel {

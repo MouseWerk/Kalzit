@@ -364,3 +364,15 @@ async fn properties_of_reference_elements_are_fetched() {
     assert!(fetched.contains(&json!(["V", int(1), int(2)])), "{fetched:?}");
     assert!(fetched.contains(&json!(["E", int(7)])), "{fetched:?}");
 }
+
+#[test]
+fn documents_keep_the_row_limit_when_more_was_read_for_a_graph() {
+    // In a stream the reader reads up to the graph's rows (`read_limits`); documents are cut back.
+    let items: Vec<Gv> = (0..5).map(|i| Gv::Plain(json!(i))).collect();
+    let r = req("g.V().count()", json!({}), 2);
+    let QueryResult::Documents { documents } = to_result(items, Cut::None, &r, &json!({}), "g.V().count()") else {
+        panic!("documents expected");
+    };
+    assert_eq!(documents.documents.len(), 2);
+    assert!(serde_json::to_string(&documents).unwrap().contains("documents.limit"));
+}

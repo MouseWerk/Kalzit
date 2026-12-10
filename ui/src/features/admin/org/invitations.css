@@ -1,4 +1,4 @@
-@layer components {
+@layer features {
   /*
    * Open invitations above the members (docs/design/blueprint/Identity.dc.html, frame 7) and the
    * invite and link dialogs. How a mail went is text with an icon; a refusal tints only its icon
@@ -136,7 +136,8 @@
       display: block;
     }
 
-    .signups td {
+    /* Over the cells of .admin-table (admin.css) whatever the sheet order: the table is both. */
+    .admin-table.signups td {
       padding-block: var(--space-1);
       border: 0;
     }

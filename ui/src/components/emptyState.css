@@ -1,0 +1,46 @@
+/* Empty states (EmptyState.tsx). */
+@layer kit.composed {
+  /* Empty states */
+
+  /* A quiet sunken field, as the website's panels: no dashed frame. */
+  /* Extra height (a tall dashboard canvas) centers the content instead of stretching the rows,
+     which would spread the gaps and stretch the action buttons. */
+  .empty-state {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: var(--space-3);
+    padding: var(--space-10) var(--space-6);
+    border-radius: var(--radius-lg);
+    background: var(--bg-surface);
+    text-align: center;
+  }
+
+  .empty-state__icon {
+    display: grid;
+    width: var(--space-10);
+    height: var(--space-10);
+    place-items: center;
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-raised);
+    color: var(--text-muted);
+  }
+
+  .empty-state__title {
+    font-size: var(--font-size-md);
+  }
+
+  .empty-state__text {
+    max-width: 34rem;
+    color: var(--text-muted);
+  }
+
+  .empty-state__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-3);
+    padding-block-start: var(--space-2);
+  }
+}

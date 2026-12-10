@@ -26,6 +26,10 @@ pub mod export;
 pub mod folders;
 pub mod grants;
 pub mod graph_actions;
+pub mod graph_results;
+pub mod graph_stream;
+#[cfg(test)]
+mod graph_tests;
 pub mod health;
 pub mod home;
 pub mod instances;
@@ -100,6 +104,9 @@ pub fn all() -> Vec<table::RouteDef> {
         playlists::routes(),
         datasources::routes(),
         query::routes(),
+        // Graph queries as a stream and the results held on the server (board Graph087).
+        graph_stream::routes(),
+        graph_results::routes(),
         query_cache::routes(),
         instances::routes(),
         explore_history::routes(),
@@ -480,6 +487,13 @@ mod access_guard {
         // and every token that does not work answers alike.
         "GET /public/dashboards/{token}",
         "POST /public/dashboards/{token}/panels/{panelId}/query",
+        // A graph panel's answer as a stream and the result the link holds for all its visitors
+        // (`routes::sharing`, board Graph087 D18), under the same checks.
+        "POST /public/dashboards/{token}/panels/{panelId}/query/stream",
+        "GET /public/dashboards/{token}/graph/results/{resultId}",
+        "POST /public/dashboards/{token}/graph/results/{resultId}/summary",
+        "POST /public/dashboards/{token}/graph/results/{resultId}/open",
+        "POST /public/dashboards/{token}/graph/results/{resultId}/search",
         // Map images for a public link that shows a map (`routes::map`).
         "GET /public/dashboards/{token}/map",
         "GET /public/dashboards/{token}/map/tiles/{z}/{x}/{y}",
