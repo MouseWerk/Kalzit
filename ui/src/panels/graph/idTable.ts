@@ -8,7 +8,8 @@
  * element ids end in one ("4:<database>:42"). Ids that are one shared prefix and a number in
  * its plain form (digits, no leading zero) are kept in an array by that number, which reading a
  * few characters finds without hashing. Every other id is kept by its text, in a table without
- * a prototype (a little faster than a Map for such ids). An id finds the same position either
+ * a prototype (a little faster than a Map for such ids); that table compares ids as text, as a
+ * Map of strings does. An id finds the same position either
  * way: the plain form of a number is unique, so two ids of that form are equal exactly when
  * their numbers are. `get` and `set` choose the place by the same rule, so an id is always looked
  * for where it was kept.

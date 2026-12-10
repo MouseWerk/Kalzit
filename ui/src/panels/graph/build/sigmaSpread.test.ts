@@ -68,9 +68,9 @@ describe("Sigma's object spread", () => {
     // where nothing else holds that argument.
     for (const file of readdirSync(DIST).filter((f) => f.endsWith(".esm.js"))) {
       const code = readFileSync(join(DIST, file), "utf8");
-      for (const call of code.matchAll(/_objectSpread2\(([^)]{0,16})/g)) {
+      // Every call; the definition, `function _objectSpread2(e)`, is not one.
+      for (const call of code.matchAll(/(?<!function )_objectSpread2\(([^)]{0,16})/g)) {
         const first = call[1] as string;
-        if (first === "e") continue; // the definition, `function _objectSpread2(e)`
         // An object literal (`{}` or `{ key: ... }`) or another spread's result.
         expect(first.startsWith("{") || first.startsWith("_objectSpread2("), first).toBe(true);
       }

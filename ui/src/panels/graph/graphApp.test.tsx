@@ -92,6 +92,15 @@ describe("graph panels on a dashboard", () => {
     expect(within(nodes(panel)).queryByRole("button", { name: "Oak & Co" })).toBeNull();
   });
 
+  it("counts the query's whole result in the steps, also when the node limit cuts it", async () => {
+    setup("editor", { explorer: true, nodeLimit: 2 });
+    renderApp("/dashboards/d-shop");
+    const panel = await screen.findByRole("article", { name: "Purchases" });
+    const steps = await within(panel).findByRole("region", { name: "Steps" });
+    expect(within(steps).getByRole("button", { name: "Query result, 4 nodes" })).toBeTruthy();
+    expect(within(panel).getByRole("table", { name: /^Nodes of .*: 2$/ })).toBeTruthy();
+  });
+
   it("keeps a pinned node when its step is taken back, and keeps pins for the viewer", async () => {
     const server = setup("editor", { explorer: true });
     const { user } = renderApp("/dashboards/d-shop");

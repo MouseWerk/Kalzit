@@ -2321,12 +2321,12 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
     [model, labelGroup, labelShape],
   );
 
-  // Nodes the steps added beyond the query's own result; counted only where there are steps,
-  // the only place it shows.
-  const stepCount = steps.length;
+  // The query's own node count (before the node limit) and the nodes the steps added beyond it;
+  // counted only while the explorer bar or the step note can show them.
+  const needsBase = explorerOn || steps.length > 0;
   const baseCount = useMemo(
-    () => (stepCount === 0 ? model.nodes.length : nodeIds(graphs.map((g) => g.graph)).size),
-    [graphs, stepCount, model],
+    () => (needsBase ? nodeIds(graphs.map((g) => g.graph)).size : model.nodes.length),
+    [graphs, needsBase, model],
   );
   const fromSteps = Math.max(0, model.nodes.length - baseCount);
 
