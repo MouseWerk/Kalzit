@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { LazyPiece, pieceSource } from "../../../components/LazyPiece";
-import { loadArea, type MessageKey, useI18n } from "../../../i18n/i18n";
+import { type MessageKey, useI18n } from "../../../i18n/i18n";
 import { graphSchemaQuery } from "../../graphPatterns/api";
 import { schemaQuery } from "../api";
 import {
@@ -41,16 +41,12 @@ import { editorHintKeys } from "./editorKeys";
 
 // Jira's query form loads with the Jira texts (area jira).
 const JIRA_EDITOR = pieceSource<QueryEditorProps>(() =>
-  loadArea("jira")
-    .then(() => import("./JiraQueryEditor"))
-    .then((module) => ({ default: module.JiraQueryEditor })),
+  import("./JiraQueryEditor").then((module) => ({ default: module.JiraQueryEditor })),
 );
 
 // The search form of the trace sources loads with the texts of the trace screens.
 const TRACE_EDITOR = pieceSource<QueryEditorProps>(() =>
-  loadArea("traces")
-    .then(() => import("./TraceQueryEditor"))
-    .then((module) => ({ default: module.TraceQueryEditor })),
+  import("./TraceQueryEditor").then((module) => ({ default: module.TraceQueryEditor })),
 );
 
 export interface QueryEditorProps {

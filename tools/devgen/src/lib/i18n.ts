@@ -20,13 +20,25 @@ export type Catalogs = Record<Language, AreaCatalog[]>;
 export function readCatalogs(root: string): Catalogs {
   const out = { de: [], en: [] } as Catalogs;
   for (const language of LANGUAGES) {
-    const dir = join(root, I18N_DIR, language);
-    for (const name of readdirSync(dir).sort()) {
-      if (!name.endsWith(".json")) {
+    // An area's start part (`<language>/start/<area>.json`, the texts of the first page load)
+    // reads as the area `start/<area>`; `npm run i18n:split` in ui/ moves keys between the two.
+    for (const [dir, prefix] of [
+      [join(root, I18N_DIR, language), ""],
+      [join(root, I18N_DIR, language, "start"), "start/"],
+    ] as const) {
+      if (!existsSync(dir)) {
         continue;
       }
-      const parsed = JSON.parse(readText(join(dir, name))) as Record<string, string>;
-      out[language].push({ area: name.replace(/\.json$/, ""), entries: Object.entries(parsed) });
+      for (const name of readdirSync(dir).sort()) {
+        if (!name.endsWith(".json")) {
+          continue;
+        }
+        const parsed = JSON.parse(readText(join(dir, name))) as Record<string, string>;
+        out[language].push({
+          area: `${prefix}${name.replace(/\.json$/, "")}`,
+          entries: Object.entries(parsed),
+        });
+      }
     }
   }
   return out;

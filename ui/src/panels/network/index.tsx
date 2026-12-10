@@ -1,4 +1,3 @@
-import { loadAreas } from "../../i18n/i18n";
 import { type GraphPanelOptions, parseGraphOptions } from "../graph/options";
 import { lazyPanel } from "../lazy";
 import { NetworkPreview } from "../picker/previews";
@@ -11,15 +10,7 @@ export const networkPanel: PanelPlugin<GraphPanelOptions> = {
   description: "panels.describe.network",
   shapes: ["graph"],
   options: parseGraphOptions,
-  Panel: lazyPanel(() =>
-    loadAreas("graphStyle", "graphCanvas")
-      .then(() => import("../graph/GraphPanels"))
-      .then((m) => m.NetworkPanel),
-  ),
-  Editor: lazyPanel(() =>
-    loadAreas("graphStyle", "graphCanvas")
-      .then(() => import("../graph/GraphPanels"))
-      .then((m) => m.NetworkEditor),
-  ),
+  Panel: lazyPanel(() => import("../graph/GraphPanels").then((m) => m.NetworkPanel)),
+  Editor: lazyPanel(() => import("../graph/GraphPanels").then((m) => m.NetworkEditor)),
   Preview: NetworkPreview,
 };

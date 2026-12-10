@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 import type { PatternParameter } from "../../api/generated/shapes";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
-import { loadArea, useI18n } from "../../i18n/i18n";
+import { useI18n } from "../../i18n/i18n";
 import type { PanelModel, VariableModel } from "../dashboards/model";
 import { datasourcesQuery } from "../datasources/api";
 import { KindMark, kindSummary } from "../datasources/kindMarks";
@@ -16,9 +16,9 @@ import "./analyses.css";
 // "Aus Suchvorlage" (board Graph083 frame 13): a linked search template's inputs load with the
 // texts of graph patterns.
 const TEMPLATE_INPUTS = pieceSource<ComponentProps<typeof TemplatePanelInputs>>(() =>
-  loadArea("graphPatterns")
-    .then(() => import("../graphPatterns/SavedTemplates"))
-    .then((module) => ({ default: module.TemplatePanelInputs })),
+  import("../graphPatterns/SavedTemplates").then((module) => ({
+    default: module.TemplatePanelInputs,
+  })),
 );
 
 /** The queries tab of a linked panel, with a linked search template's inputs under it. */

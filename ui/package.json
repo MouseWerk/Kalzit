@@ -9,8 +9,9 @@
   "scripts": {
     "dev": "vite",
     "licenses": "node scripts/licenses.mjs",
-    "build": "npm run licenses && npm run typecheck && vite build && node scripts/built-layers.mjs",
+    "build": "npm run licenses && node scripts/i18n-split.mjs --check && npm run typecheck && vite build && node scripts/built-layers.mjs",
     "budget": "node scripts/bundle-budget.mjs",
+    "i18n:split": "node scripts/i18n-split.mjs",
     "kit:baseline": "node scripts/kit-baseline.mjs",
     "cascade:baseline": "node scripts/cascade-baseline.mjs",
     "typecheck": "tsc -p tsconfig.json",

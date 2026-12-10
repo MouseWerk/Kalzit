@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Provisioned, ResourceKind } from "../../api/generated/shapes";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
-import { loadArea } from "../../i18n/i18n";
 import { useAdminAccess } from "../admin/sections";
 import { provisionedQuery } from "./api";
 
@@ -53,9 +52,7 @@ export function isLocked(record: Provisioned | undefined): boolean {
 // Its own boundary: when the badge's code or texts fail to load, the page stays and shows no
 // badge; the server still refuses changes with the reason.
 const BADGE = pieceSource<{ record: Provisioned; name: string; compact: boolean }>(() =>
-  loadArea("provisioning")
-    .then(() => import("./ManagedBadge"))
-    .then((module) => ({ default: module.ManagedBadge })),
+  import("./ManagedBadge").then((module) => ({ default: module.ManagedBadge })),
 );
 
 /**
