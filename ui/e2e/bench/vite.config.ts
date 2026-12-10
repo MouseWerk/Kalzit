@@ -7,8 +7,8 @@ import { sigmaSpread } from "../../src/panels/graph/build/sigmaSpread.ts";
 
 /**
  * The pages the benchmarks open (`map/` and others): built for production with the same React
- * Compiler as the app, so they measure what people run, and served by `vite preview`
- * (bench.config.ts). They need no Kalzit server.
+ * Compiler and Sigma's build step (sigmaSpread) as the app, so they measure what people run, and
+ * served by `vite preview` (bench.config.ts). They need no Kalzit server.
  */
 const serverManifest = readFileSync(new URL("../../../server/Cargo.toml", import.meta.url), "utf8");
 const version = /^version = "([^"]+)"$/m.exec(serverManifest)?.[1] ?? "0.0.0";
