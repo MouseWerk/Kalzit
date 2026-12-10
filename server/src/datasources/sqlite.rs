@@ -8,9 +8,9 @@ use std::time::Instant;
 
 use futures_util::TryStreamExt;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions, SqliteRow};
-use sqlx::{Column as _, Executor, Row, SqlSafeStr, Statement, TypeInfo, ValueRef};
+use sqlx::{Column as _, Decode, Executor, Row, SqlSafeStr, Statement, TypeInfo, ValueRef};
 
 use super::Detail;
 use super::frame::{Column, FrameBuilder};
@@ -330,12 +330,12 @@ fn row_values(
             out.push(Value::Null);
             continue;
         }
-        // The storage class of this one value, read without copying its name (once per cell).
-        let storage = raw.type_info();
-        let natural = match storage.name() {
-            "INTEGER" => row.try_get_unchecked::<i64, _>(i).map(Natural::Int).ok(),
-            "REAL" => row.try_get_unchecked::<f64, _>(i).map(Natural::Real).ok(),
-            "TEXT" => row.try_get_unchecked::<String, _>(i).map(Natural::Text).ok(),
+        // The storage class of this one value, read without copying its name, and the value
+        // decoded from the reference already in hand (once per cell, so no second lookup).
+        let natural = match raw.type_info().name() {
+            "INTEGER" => <i64 as Decode<sqlx::Sqlite>>::decode(raw).map(Natural::Int).ok(),
+            "REAL" => <f64 as Decode<sqlx::Sqlite>>::decode(raw).map(Natural::Real).ok(),
+            "TEXT" => <String as Decode<sqlx::Sqlite>>::decode(raw).map(Natural::Text).ok(),
             _ => None,
         };
         let Some(natural) = natural else {
@@ -400,7 +400,7 @@ fn exact_as_double(s: &str) -> bool {
 
 /// An int64 value (a decimal string) as a number, for a column that turned out to hold decimals.
 fn widen_to_number(value: &Value) -> Value {
-    value.as_str().and_then(|s| s.parse::<f64>().ok()).map_or(Value::Null, |f| json!(f))
+    value.as_str().and_then(|s| s.parse::<f64>().ok()).map_or(Value::Null, Value::from)
 }
 
 enum Natural {
@@ -425,37 +425,41 @@ fn epoch_ms(n: f64) -> Option<i64> {
 }
 
 fn time_value(ms: Option<i64>) -> Value {
-    ms.filter(|ms| (super::MIN_TIME_MS..=super::MAX_TIME_MS).contains(ms)).map_or(Value::Null, |ms| json!(ms))
+    ms.filter(|ms| (super::MIN_TIME_MS..=super::MAX_TIME_MS).contains(ms)).map_or(Value::Null, Value::from)
 }
 
+/// Values are built directly, not with `json!`: that goes through serde's serializer and copies
+/// every text once more, for each cell of an answer.
 fn convert(natural: Natural, field_type: FieldType) -> Value {
     match (field_type, natural) {
-        (FieldType::Int64, Natural::Int(i)) => json!(i.to_string()),
+        (FieldType::Int64, Natural::Int(i)) => Value::String(i.to_string()),
         // A whole number stored as REAL fits; anything else would lose its fraction.
         (FieldType::Int64, Natural::Real(f)) => {
             if f.fract() == 0.0 && (-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&f) {
-                json!((f as i64).to_string())
+                Value::String((f as i64).to_string())
             } else {
                 Value::Null
             }
         }
-        (FieldType::Number, Natural::Int(i)) => json!(i as f64),
+        (FieldType::Number, Natural::Int(i)) => Value::from(i as f64),
         (FieldType::Number, Natural::Real(f)) => serde_json::Number::from_f64(f).map_or(Value::Null, Value::Number),
-        (FieldType::Bool, Natural::Int(i)) => json!(i != 0),
+        (FieldType::Bool, Natural::Int(i)) => Value::Bool(i != 0),
         (FieldType::Time, Natural::Int(i)) => {
             time_value(if i.unsigned_abs() > EPOCH_MS_ABOVE as u64 { Some(i) } else { i.checked_mul(1000) })
         }
         (FieldType::Time, Natural::Real(f)) if f.is_finite() => time_value(epoch_ms(f)),
         (FieldType::Time, Natural::Text(t)) => time_value(parse_time_text(&t)),
-        (FieldType::String, Natural::Text(t)) => json!(t),
-        (FieldType::String, Natural::Int(i)) => json!(i.to_string()),
-        (FieldType::String, Natural::Real(f)) => json!(f.to_string()),
+        (FieldType::String, Natural::Text(t)) => Value::String(t),
+        (FieldType::String, Natural::Int(i)) => Value::String(i.to_string()),
+        (FieldType::String, Natural::Real(f)) => Value::String(f.to_string()),
         _ => Value::Null,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]

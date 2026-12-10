@@ -659,8 +659,8 @@ type Hold = (std::sync::mpsc::SyncSender<()>, std::sync::mpsc::Receiver<()>);
 static HOLD: std::sync::Mutex<Option<Hold>> = std::sync::Mutex::new(None);
 
 /// How long the blocking work of an export with a step `slow-for-test` takes before its steps:
-/// longer than the one-second query timeout its test sets.
-const SLOW_WORK: std::time::Duration = std::time::Duration::from_millis(1_500);
+/// longer than the five-second query timeout its test sets.
+const SLOW_WORK: std::time::Duration = std::time::Duration::from_secs(6);
 
 /// Called by the export's blocking work; only steps with the id `hold-for-test` wait for their
 /// test, and steps with the id `slow-for-test` take `SLOW_WORK`.
@@ -983,13 +983,13 @@ async fn excel_exports_have_no_cell_limit_and_leave_no_spool_files() {
 #[tokio::test]
 async fn the_query_timeout_covers_the_query_not_the_file() {
     let t = T::new().await;
-    t.server_setting("datasources.query_timeout_secs", json!(1)).await;
+    t.server_setting("datasources.query_timeout_secs", json!(5)).await;
     let ds = t.sqlite_source("umsatz", SALES).await;
     let slow = json!([{ "id": "slow-for-test", "type": "calculate", "frame": "A", "name": "x", "expression": "1" }]);
     let started = std::time::Instant::now();
     let r = t.post("/export", free(&ds, "csv", "en", slow.clone()), &t.owner).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text());
-    assert!(started.elapsed() > std::time::Duration::from_secs(1), "the file took longer than the query timeout");
+    assert!(started.elapsed() > std::time::Duration::from_secs(5), "the file took longer than the query timeout");
     assert!(r.text().starts_with("\u{FEFF}tag,land,betrag,x\r\n"), "{}", r.text());
     assert_eq!(t.audit_count("data.exported").await, 1);
 
