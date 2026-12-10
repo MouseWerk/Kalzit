@@ -60,7 +60,8 @@ export function levelSteps(level: GroupLevel, numeric: boolean, frame: string): 
     case "community":
     case "component": {
       const name = level.by === "community" ? COMMUNITY_PROPERTY : COMPONENT_PROPERTY;
-      const algorithm = level.by === "community" ? (level.algorithm ?? "louvain") : "weaklyConnected";
+      const algorithm =
+        level.by === "community" ? (level.algorithm ?? "louvain") : "weaklyConnected";
       return {
         steps: [
           { type: "communities", frame, algorithm, name },

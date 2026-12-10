@@ -11,7 +11,7 @@ import { useI18n } from "../../../i18n/i18n";
 import { dateTimeFormat } from "../../../lib/regionalFormat";
 import { countText } from "../plural";
 import { rereadHeld } from "./HeldGraphPanel";
-import { useHeldInspect } from "./heldInspect";
+import { useHeldInspect } from "./inspectStore";
 
 const STATUS_KEY = "graph-held-status";
 
@@ -47,7 +47,8 @@ export function HeldInspect({ held }: { held: HeldRef }) {
   });
   const release = useMutation({
     mutationFn: () => releaseHeld(held),
-    onSettled: () => client.invalidateQueries({ queryKey: [STATUS_KEY, held.orgId, held.resultId] }),
+    onSettled: () =>
+      client.invalidateQueries({ queryKey: [STATUS_KEY, held.orgId, held.resultId] }),
   });
   const number = new Intl.NumberFormat(language);
   const time = dateTimeFormat(dateLocale, { timeStyle: "medium" });

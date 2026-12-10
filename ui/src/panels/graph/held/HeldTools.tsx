@@ -19,7 +19,13 @@ import {
 import { errorReason, reasonText } from "../../../features/datasources/reasons";
 import { useI18n } from "../../../i18n/i18n";
 import { isComposingKey } from "../../../lib/ime";
-import { conditionText, filterFormat, filterName, propertyName, targetName } from "../filters/describe";
+import {
+  conditionText,
+  filterFormat,
+  filterName,
+  propertyName,
+  targetName,
+} from "../filters/describe";
 import {
   type FilterCondition,
   type FilterMode,
@@ -56,7 +62,10 @@ function useDistribution(held: HeldRef, entry: HeldCatalogEntry | undefined) {
     queryFn: ({ signal }) =>
       fetchHeldDistribution(
         held,
-        { target: (entry as HeldCatalogEntry).target, property: (entry as HeldCatalogEntry).property },
+        {
+          target: (entry as HeldCatalogEntry).target,
+          property: (entry as HeldCatalogEntry).property,
+        },
         signal,
       ),
     enabled: entry !== undefined,
@@ -73,9 +82,13 @@ function entryKey(entry: HeldCatalogEntry): string {
 
 function filterTarget(entry: HeldCatalogEntry): FilterTarget {
   if (entry.target.kind === "node") {
-    return entry.target.label === undefined ? { kind: "node" } : { kind: "node", label: entry.target.label };
+    return entry.target.label === undefined
+      ? { kind: "node" }
+      : { kind: "node", label: entry.target.label };
   }
-  return entry.target.type === undefined ? { kind: "edge" } : { kind: "edge", type: entry.target.type };
+  return entry.target.type === undefined
+    ? { kind: "edge" }
+    : { kind: "edge", type: entry.target.type };
 }
 
 function failureText(t: ReturnType<typeof useI18n>["t"], error: unknown, fallback: string): string {
@@ -283,7 +296,9 @@ export function HeldFilterCard({
                     type="number"
                     aria-label={t("graphCanvas.held.filters.min")}
                     placeholder={
-                      entry.min === undefined ? t("graphCanvas.held.filters.min") : format.number(entry.min)
+                      entry.min === undefined
+                        ? t("graphCanvas.held.filters.min")
+                        : format.number(entry.min)
                     }
                     value={min}
                     onChange={(event) => setMin(event.target.value)}
@@ -292,7 +307,9 @@ export function HeldFilterCard({
                     type="number"
                     aria-label={t("graphCanvas.held.filters.max")}
                     placeholder={
-                      entry.max === undefined ? t("graphCanvas.held.filters.max") : format.number(entry.max)
+                      entry.max === undefined
+                        ? t("graphCanvas.held.filters.max")
+                        : format.number(entry.max)
                     }
                     value={max}
                     onChange={(event) => setMax(event.target.value)}
@@ -361,7 +378,9 @@ export function HeldTimeCard({
   const bars = useRef<(HTMLButtonElement | null)[]>([]);
   const [focus, setFocus] = useState(0);
   const range =
-    current?.condition.kind === "time" ? { from: current.condition.from, to: current.condition.to } : null;
+    current?.condition.kind === "time"
+      ? { from: current.condition.from, to: current.condition.to }
+      : null;
 
   function setRange(from: number, to: number) {
     if (entry === undefined) return;
@@ -441,7 +460,8 @@ export function HeldTimeCard({
                   : t("graphCanvas.held.filters.counting")}
               </p>
             ) : (
-              <div className="graph-held__time" role="group" aria-label={t("graphCanvas.held.time.bars")}>
+              <fieldset className="graph-held__time">
+                <legend className="visually-hidden">{t("graphCanvas.held.time.bars")}</legend>
                 {bins.map((bin, at) => {
                   const inside =
                     range !== null &&
@@ -469,17 +489,23 @@ export function HeldTimeCard({
                     >
                       <span
                         className="graph-held__time-fill"
-                        style={{ blockSize: `${Math.max(2, Math.round((bin.count / top) * 100))}%` }}
+                        style={{
+                          blockSize: `${Math.max(2, Math.round((bin.count / top) * 100))}%`,
+                        }}
                       />
                     </button>
                   );
                 })}
-              </div>
+              </fieldset>
             )}
             <p className="graph-held__hint" aria-live="polite">
               {range === null
                 ? t("graphCanvas.held.time.all")
-                : conditionText(t, format, { kind: "time", ...range })}
+                : conditionText(t, format, {
+                    kind: "time",
+                    ...(range.from === undefined ? {} : { from: range.from }),
+                    ...(range.to === undefined ? {} : { to: range.to }),
+                  })}
             </p>
           </>
         )}
@@ -607,9 +633,7 @@ export function HeldExportCard({
           />
         ) : null}
         <p className="graph-held__hint">
-          {graphFile
-            ? t("graphCanvas.held.export.noGroups")
-            : t("graphCanvas.held.export.view")}
+          {graphFile ? t("graphCanvas.held.export.noGroups") : t("graphCanvas.held.export.view")}
         </p>
         {running === null ? null : (
           <p className="graph-held__hint" role="status">

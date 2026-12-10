@@ -301,6 +301,13 @@
     block-size: var(--size-graph-time-histogram);
   }
 
+  .graph-held__time {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
   .graph-held__bars-bar {
     flex: 1 1 0;
     border-radius: var(--radius-sm);

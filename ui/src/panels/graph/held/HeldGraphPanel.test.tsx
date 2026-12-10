@@ -68,13 +68,7 @@ function screenOf(graphs: PanelGraph[], nodeLimit = 20_000, filters?: GraphFilte
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = (
     <QueryClientProvider client={client}>
-      <HeldGraphPanel
-        graphs={graphs}
-        heldAt={0}
-        nodeLimit={nodeLimit}
-        caption=""
-        filters={filters}
-      >
+      <HeldGraphPanel graphs={graphs} heldAt={0} nodeLimit={nodeLimit} caption="" filters={filters}>
         {(g, held) => {
           drawn = g;
           canvas = held;
@@ -130,9 +124,7 @@ describe("a held result on the canvas", () => {
     expect(screen.getByText(/graphCanvas.held.filters.aside/)).toBeTruthy();
     // Without the page's data export there is no file to offer.
     expect(screen.queryByRole("button", { name: "graphCanvas.held.export.open" })).toBeNull();
-    expect(
-      screen.getByRole("button", { name: /graphCanvas.held.filters.openCount/ }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /graphCanvas.held.filters.openCount/ })).toBeTruthy();
   });
 
   it("draws its groups, opens one that fits and divides one that does not", async () => {

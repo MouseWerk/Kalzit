@@ -17,7 +17,8 @@ const listeners = new Set<() => void>();
 
 export function publishHeldInspect(resultId: string, view: HeldInspectView): void {
   const before = views.get(resultId);
-  if (before !== undefined && before.grouped === view.grouped && before.drawn === view.drawn) return;
+  if (before !== undefined && before.grouped === view.grouped && before.drawn === view.drawn)
+    return;
   views.delete(resultId);
   views.set(resultId, view);
   while (views.size > MAX_VIEWS) {

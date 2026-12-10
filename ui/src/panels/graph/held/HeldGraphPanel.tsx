@@ -1,5 +1,6 @@
 import { type QueryClient, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useId, useMemo, useState, useSyncExternalStore } from "react";
+import type { StepKind } from "../../../analysis/steps";
 import { isRecord } from "../../../api/client";
 import type { GraphSet } from "../../../api/generated/shapes";
 import { Button } from "../../../components/Button";
@@ -8,7 +9,6 @@ import { Input } from "../../../components/Field";
 import { Notice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
 import { Skeleton } from "../../../components/Skeleton";
-import type { StepKind } from "../../../api/generated/shapes";
 import {
   drawBudgetOf,
   fetchSummary,
@@ -27,10 +27,12 @@ import { isComposingKey } from "../../../lib/ime";
 import { usePanelHost } from "../../host";
 import "../../panels.css";
 import type { PanelGraph } from "../../types";
-import { EMPTY_FILTERS, type GraphFilterSet, writeFilterSet } from "../filters/model";
 import { nodeCaption } from "../adapter";
+import { EMPTY_FILTERS, type GraphFilterSet, writeFilterSet } from "../filters/model";
 import { MAX_NODE_LIMIT } from "../options";
 import { countText } from "../plural";
+import { HeldExportCard, HeldFilterCard, HeldTimeCard, TIME_FILTER_ID } from "./HeldTools";
+import { filterSteps, heldFilters, levelSteps } from "./heldSteps";
 import {
   ancestry,
   closeBelow,
@@ -47,9 +49,7 @@ import {
   prune,
   rootLabel,
 } from "./heldView";
-import { publishHeldInspect } from "./heldInspect";
-import { filterSteps, heldFilters, levelSteps } from "./heldSteps";
-import { HeldExportCard, HeldFilterCard, HeldTimeCard, TIME_FILTER_ID } from "./HeldTools";
+import { publishHeldInspect } from "./inspectStore";
 import "./held.css";
 
 /** At most this many levels (D8). */
@@ -202,12 +202,12 @@ export function HeldGraphPanel({
                 count: number.format(nodes),
               })
             : pulled > 0
-            ? t("graphCanvas.held.captionPulled", {
-                name,
-                count: number.format(nodes - pulled),
-                pulled: number.format(pulled),
-              })
-            : t("graphCanvas.held.caption", { name, count: number.format(nodes) }),
+              ? t("graphCanvas.held.captionPulled", {
+                  name,
+                  count: number.format(nodes - pulled),
+                  pulled: number.format(pulled),
+                })
+              : t("graphCanvas.held.caption", { name, count: number.format(nodes) }),
       community: (place) => t("graphCanvas.held.community", { n: place }),
       component: (place) => t("graphCanvas.held.component", { n: place }),
     }),
@@ -768,14 +768,19 @@ export function HeldGraphPanel({
         />
       ) : null}
       {card === "time" ? (
-        <HeldTimeCard held={held} set={filterSet} onChange={setFilters} onClose={() => setCard(null)} />
+        <HeldTimeCard
+          held={held}
+          set={filterSet}
+          onChange={setFilters}
+          onClose={() => setCard(null)}
+        />
       ) : null}
       {card === "export" ? (
         <HeldExportCard
           held={held}
           view={{ levels: state.levels, ...filtersBody, expand: state.expand }}
           drawn={drawnIds}
-          title={host.title ?? null}
+          title={null}
           onClose={() => setCard(null)}
         />
       ) : null}
@@ -959,7 +964,12 @@ function HeldSearch({
     queryFn: ({ signal }) =>
       searchHeld(
         held,
-        { levels, ...(filters === undefined ? {} : { filters }), text: settled, limit: SEARCH_LIMIT },
+        {
+          levels,
+          ...(filters === undefined ? {} : { filters }),
+          text: settled,
+          limit: SEARCH_LIMIT,
+        },
         signal,
       ),
     enabled: settled !== "",

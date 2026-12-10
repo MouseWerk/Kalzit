@@ -5,8 +5,8 @@ import {
   requestFile,
   requestLines,
 } from "../../api/client";
-import type { GraphFilterSet } from "../../panels/graph/filters/model";
 import type { Edge, GraphSet, Node } from "../../api/generated/shapes";
+import type { GraphFilterSet } from "../../panels/graph/filters/model";
 import { orgPath, send } from "./api";
 import { errorReason } from "./reasons";
 

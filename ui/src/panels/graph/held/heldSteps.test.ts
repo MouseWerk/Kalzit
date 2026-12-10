@@ -56,7 +56,11 @@ describe("held results' filters and steps", () => {
       property: "@label",
       condition: { kind: "values", values: ["Kunde", "Produkt"] },
     });
-    const range = filter({ id: "b", property: "alter", condition: { kind: "range", min: 18, max: 65 } });
+    const range = filter({
+      id: "b",
+      property: "alter",
+      condition: { kind: "range", min: 18, max: 65 },
+    });
     const one = filter({ id: "c" });
     const keeps = filter({ id: "d", keepMissing: true });
     const scoped = filter({ id: "e", target: { kind: "node", label: "Kunde" } });
