@@ -165,8 +165,9 @@ test.describe("Large graph results on the canvas", () => {
     await hits.getByRole("button", { name: t("graphCanvas.held.search.show") }).click();
     await expect
       .poll(() => asked.find((a) => a.path.endsWith("/open"))?.body, { timeout: STEP_MS })
-      // The pulled-out node takes one place; all edges are still free on the canvas.
-      .toEqual({ levels: [{ by: "label" }], ids: ["c7"], maxNodes: 1, maxEdges: 100_000 });
+      // The pulled-out node takes one place, and the edges still free: the bundle between the
+      // two groups is drawn as one.
+      .toEqual({ levels: [{ by: "label" }], ids: ["c7"], maxNodes: 1, maxEdges: 99_999 });
 
     // "Gruppen" offers the levels, up to three (frame 5).
     await result.getByRole("button", { name: t("graphCanvas.held.groups"), exact: true }).click();
@@ -349,5 +350,75 @@ test.describe("Large graph results on the canvas", () => {
         maxNodes: 120,
         partial: true,
       });
+  });
+
+  test("keeps a panel's held result for View and Back, without reading it again", async ({
+    page,
+  }) => {
+    const title = "Who buys what";
+    const owner = await Api.owner();
+    let dashboardId = "";
+    try {
+      dashboardId = await owner.createDashboard({
+        schemaVersion: 1,
+        title: unique("Held panel"),
+        timeRange: { from: "now-6h", to: "now" },
+        panels: [
+          {
+            id: "g1",
+            type: "network",
+            title,
+            grid: { x: 0, y: 0, w: 24, h: 12 },
+            targets: [{ refId: "A", datasourceId: sourceId, query: { cypher: QUERY } }],
+          },
+        ],
+      });
+    } finally {
+      await owner.dispose();
+    }
+    await signInOwner(page);
+    let reads = 0;
+    const released: string[] = [];
+    await page.route(/\/panels\/g1\/query\/stream(\?.*)?$/, (route) => {
+      reads += 1;
+      return fulfillLines(route, heldLines("r_e2e_panel"));
+    });
+    await page.route(/\/api\/orgs\/[^/]+\/graph\/results\/r_e2e_panel(\/\w+)?$/, (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (request.method() === "DELETE") {
+        released.push(path);
+        return route.fulfill({ status: 204 });
+      }
+      if (path.endsWith("/summary")) return route.fulfill({ json: SUMMARY });
+      if (path.endsWith("/search")) {
+        return route.fulfill({ json: { hits: [{ node: MIA, path: ["g:Customer"] }], total: 1 } });
+      }
+      return route.fulfill({ status: 204 });
+    });
+    await page.goto(`/dashboards/${dashboardId}`, { timeout: STEP_MS });
+    const panel = page.getByRole("article", { name: title, exact: true });
+    const groups = panel.getByRole("button", { name: t("graphCanvas.held.groups"), exact: true });
+    await expect(groups).toBeVisible({ timeout: STEP_MS });
+
+    // V shows the panel alone, V again goes back: both show the same held result.
+    await panel.hover();
+    await page.keyboard.press("v");
+    await expect(page.getByRole("button", { name: t("dashboardTools.view.back") })).toBeVisible({
+      timeout: STEP_MS,
+    });
+    await expect(
+      page.getByRole("button", { name: t("graphCanvas.held.groups"), exact: true }).first(),
+    ).toBeVisible({ timeout: STEP_MS });
+    await page.keyboard.press("v");
+    await expect(page).not.toHaveURL(/viewPanel=/);
+
+    // Working in it after a while still reaches the same result: nothing was released.
+    const back = page.getByRole("article", { name: title, exact: true });
+    await back.getByRole("searchbox", { name: t("graphCanvas.held.search.label") }).fill("mia");
+    const hits = back.getByRole("region", { name: t("graphCanvas.held.search.hits") });
+    await expect(hits.getByText("Mia Schulz", { exact: true })).toBeVisible({ timeout: STEP_MS });
+    expect(reads).toBe(1);
+    expect(released).toEqual([]);
   });
 });

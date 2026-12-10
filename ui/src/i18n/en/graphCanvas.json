@@ -798,6 +798,7 @@
   "graphCanvas.held.showBest": "Show the {count} best connected",
   "graphCanvas.held.expired": "The result had expired. Kalzit reads it again; your view stays as it is.",
   "graphCanvas.held.rights": "You may no longer read this data source. The held result was released.",
+  "graphCanvas.held.narrowed": "On this screen Kalzit draws at most {limit} nodes. Open groups that no longer fit were closed again.",
   "graphCanvas.held.noDataExport": "A result the server holds cannot be exported as a file yet. Pictures work.",
   "graphCanvas.held.notYet": "Filters and the time bar are not available for held results yet.",
   "graphCanvas.held.moreHeld": "Kalzit does not draw this panel’s other large results ({count}) here, only the first.",

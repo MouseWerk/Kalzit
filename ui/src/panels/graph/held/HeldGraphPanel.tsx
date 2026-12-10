@@ -92,6 +92,7 @@ type Message =
   | { kind: "full"; group: string; name: string; nodes: number; free: number }
   | { kind: "expired" }
   | { kind: "rights" }
+  | { kind: "narrowed" }
   | { kind: "error"; text: string };
 
 /** Asks the views that read `resultId` to read again (an expired or released result, frame 17). */
@@ -231,7 +232,16 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
     return others.filter((id) => !pulled.has(id)).slice(0, MAX_PULLED - pulledIds.length);
   }, [pulledIds, groupsOpened.data]);
   const pulledQuery = useQuery({
-    queryKey: [OPEN_KEY, held.orgId, held.resultId, state.levels, null, pulledIds, besidePulled],
+    queryKey: [
+      OPEN_KEY,
+      held.orgId,
+      held.resultId,
+      state.levels,
+      null,
+      pulledIds,
+      besidePulled,
+      state.pulledEdges,
+    ],
     queryFn: ({ signal }) =>
       openHeld(
         held,
@@ -239,7 +249,8 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
           levels: state.levels,
           ids: [...pulledIds, ...besidePulled],
           maxNodes: pulledIds.length + besidePulled.length,
-          maxEdges: edgeLimit,
+          // The edges free when the last node was pulled out (whole draw limit, D13).
+          maxEdges: state.pulledEdges ?? edgeLimit,
         },
         signal,
       ),
@@ -339,6 +350,24 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
   );
   const taken = placesTaken(data ?? null, (composed?.nodes ?? 0) + pending.nodes);
   const freeEdges = Math.max(0, edgeLimit - (composed?.graph.edges.length ?? 0) - pending.edges);
+  // A smaller limit (the window narrowed to a phone's): open groups close, the latest first,
+  // then the pulled-out nodes, until what is drawn fits; a note says so.
+  const over =
+    data !== undefined && taken > limit && (state.open.length > 0 || pulledIds.length > 0);
+  const onOver = useEffectEvent(() => {
+    setState((s) =>
+      s.open.length > 0
+        ? closeGroup(s, (s.open.at(-1) as { group: string }).group)
+        : { ...s, pulled: [] },
+    );
+    setMessage({ kind: "narrowed" });
+    setAnnouncement(t("graphCanvas.held.narrowed", { limit: number.format(limit) }));
+  });
+  // One group per step: the next step sees the places the closed one gave back.
+  const overStep = over ? state.open.length + pulledIds.length : -1;
+  useEffect(() => {
+    if (overStep >= 0) onOver();
+  }, [overStep]);
 
   function groupOf(id: string): HeldGroup | undefined {
     return data?.groups.find((g) => g.id === id);
@@ -433,7 +462,13 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
         );
         return;
       }
-      setState((s) => ({ ...s, pulled: [...s.pulled, { id: hit.node.id, path: hit.path }] }));
+      // The pulled request answers all pulled nodes again: its own last edges are free for it.
+      const pulledEdges = freeEdges + (pulledQuery.data?.edges.length ?? 0);
+      setState((s) => ({
+        ...s,
+        pulled: [...s.pulled, { id: hit.node.id, path: hit.path }],
+        pulledEdges,
+      }));
     }
     setAnnouncement(t("graphCanvas.held.announce.pulled", { name }));
   }
@@ -490,7 +525,8 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
           })}{" "}
           <span className="graph-held__places">
             {t("graphCanvas.held.places", {
-              taken: number.format(taken),
+              // Never more than the limit, also for the moment before groups close.
+              taken: number.format(Math.min(taken, limit)),
               limit: number.format(limit),
             })}
           </span>
@@ -678,6 +714,12 @@ function HeldMessage({
       );
     case "expired":
       return <Notice className="graph-held__message">{t("graphCanvas.held.expired")}</Notice>;
+    case "narrowed":
+      return (
+        <Notice className="graph-held__message">
+          {t("graphCanvas.held.narrowed", { limit: number.format(limit) })}
+        </Notice>
+      );
     case "rights":
       return (
         <Notice className="graph-held__message" tone="danger">

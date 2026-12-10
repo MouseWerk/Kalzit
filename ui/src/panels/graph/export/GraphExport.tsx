@@ -96,7 +96,8 @@ export function GraphExport(props: GraphExportProps) {
     image("pdf", t("graph.export.pdf")),
   ];
   const exportData = host.exportData;
-  if (dataNote !== undefined && exportData !== undefined) {
+  // Without the right that is what to say; the held result's note only to those who have it.
+  if (dataNote !== undefined && exportData?.allowed === true) {
     entries.push(
       { kind: "separator", key: "data-rule" },
       {
