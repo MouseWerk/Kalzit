@@ -324,8 +324,54 @@ fn with_layers(routes: Router<AppState>, state: AppState) -> Router {
         .layer(from_fn_with_state(state.clone(), net::security_headers))
         .layer(from_fn_with_state(state.clone(), net::request_info))
         .layer(from_fn_with_state(state.clone(), crate::metrics::track))
-        .layer(TraceLayer::new_for_http().make_span_with(request_span))
+        .layer(
+            TraceLayer::new_for_http().make_span_with(request_span).on_response(log_response).on_failure(log_failure),
+        )
         .with_state(state)
+}
+
+/// The log line of a finished request. A `502`, `503` or `504` says that something outside
+/// Kalzit failed or did not answer in time (a data source, a mail or AI provider, Jira) or that
+/// Kalzit is busy: a WARN with the error's code and reason, so an admin sees why. Every other
+/// server error is an ERROR (its cause is logged where it happened); the rest stays at DEBUG,
+/// as tower-http writes it.
+fn log_response(res: &axum::http::Response<axum::body::Body>, latency: std::time::Duration, _: &tracing::Span) {
+    let status = res.status();
+    let latency_ms = latency.as_millis() as u64;
+    let answered = res.extensions().get::<crate::error::Answered>();
+    let code = answered.map_or("", |a| a.code);
+    let reason = answered.and_then(|a| a.reason.as_deref()).unwrap_or("");
+    match response_level(status) {
+        tracing::Level::ERROR => {
+            tracing::error!(status = status.as_u16(), latency_ms, code, reason, "request failed")
+        }
+        tracing::Level::WARN => tracing::warn!(
+            status = status.as_u16(),
+            latency_ms,
+            code,
+            reason,
+            "request answered with an upstream error or busy"
+        ),
+        _ => tracing::debug!(status = status.as_u16(), latency_ms, "finished processing request"),
+    }
+}
+
+/// The level of a request's log line by its status (`log_response`).
+pub(crate) fn response_level(status: axum::http::StatusCode) -> tracing::Level {
+    use axum::http::StatusCode as S;
+    match status {
+        S::BAD_GATEWAY | S::SERVICE_UNAVAILABLE | S::GATEWAY_TIMEOUT => tracing::Level::WARN,
+        s if s.is_server_error() => tracing::Level::ERROR,
+        _ => tracing::Level::DEBUG,
+    }
+}
+
+/// Failures tower-http finds besides the status (`log_response` covers that): a response body
+/// that broke off while it was sent.
+fn log_failure(class: tower_http::classify::ServerErrorsFailureClass, latency: std::time::Duration, _: &tracing::Span) {
+    if let tower_http::classify::ServerErrorsFailureClass::Error(error) = class {
+        tracing::error!(latency_ms = latency.as_millis() as u64, "response failed: {error}");
+    }
 }
 
 /// The span of a request in the trace log, as tower-http makes it, except that the query of a
@@ -364,6 +410,50 @@ mod tests {
     use axum::http::{Request, StatusCode};
     use http_body_util::BodyExt;
     use tower::ServiceExt;
+
+    /// An upstream failure (a data source's connection test or query that timed out) is a WARN
+    /// with its codes, not an ERROR; a real server error stays an ERROR.
+    #[test]
+    fn upstream_errors_are_warnings_with_their_reason() {
+        use crate::error::ApiError;
+        use axum::response::IntoResponse;
+        assert_eq!(response_level(StatusCode::BAD_GATEWAY), tracing::Level::WARN);
+        assert_eq!(response_level(StatusCode::GATEWAY_TIMEOUT), tracing::Level::WARN);
+        assert_eq!(response_level(StatusCode::SERVICE_UNAVAILABLE), tracing::Level::WARN);
+        assert_eq!(response_level(StatusCode::INTERNAL_SERVER_ERROR), tracing::Level::ERROR);
+        assert_eq!(response_level(StatusCode::OK), tracing::Level::DEBUG);
+        assert_eq!(response_level(StatusCode::UNPROCESSABLE_ENTITY), tracing::Level::DEBUG);
+
+        #[derive(Clone, Default)]
+        struct Capture(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+        impl std::io::Write for Capture {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let capture = Capture::default();
+        let writer = capture.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::new("info"))
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        let res = ApiError::new(StatusCode::BAD_GATEWAY, "datasource_error", "secret upstream words")
+            .with_reason("source.connect_timeout", Default::default())
+            .into_response();
+        tracing::subscriber::with_default(subscriber, || {
+            log_response(&res, std::time::Duration::from_millis(10_017), &tracing::Span::none());
+        });
+        let text = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
+        assert!(text.contains(" WARN ") && !text.contains("ERROR"), "{text}");
+        assert!(text.contains("status=502") && text.contains("latency_ms=10017"), "{text}");
+        assert!(text.contains("datasource_error") && text.contains("source.connect_timeout"), "{text}");
+        assert!(!text.contains("secret upstream words"), "{text}");
+    }
 
     #[test]
     fn public_tokens_stay_out_of_the_request_log() {

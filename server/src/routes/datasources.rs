@@ -1131,6 +1131,7 @@ async fn test_unsaved(
         &patch,
     )
     .await?;
+    log_failed_test(&kind, &settings, &report);
     // A refused target (metadata, Kalzit's own database or address) is never read.
     let certificate = if report.ok || report.code == Some("datasource_target_blocked") {
         None
@@ -1191,6 +1192,27 @@ async fn certificate_offer(
     crate::network::trust::offer(&policy, proxy.as_deref(), &host, port, &own, ca, std::time::Duration::from_secs(10))
         .await
         .filter(|offer| pinned.as_deref() != Some(offer.sha256.as_str()))
+}
+
+/// A failed test of settings is an answer, not a fault of the server: one WARN with the reason
+/// code (`query.timeout`, `source.connect_refused`, `source.tls_failed`, ...), the error code and
+/// how long it took, so an admin sees why. Never the message or its params, which may repeat
+/// what the upstream said. `via` is the network profile the test went through (its name), or
+/// `direct`, so a proxy problem can be told from one of the target.
+fn log_failed_test(kind: &datasources::Kind, settings: &Value, report: &HealthReport) {
+    if !report.ok {
+        let via = datasources::network_profile_of(settings)
+            .filter(|_| datasources::supports_network_profile(kind.kind()))
+            .unwrap_or("direct");
+        tracing::warn!(
+            kind = kind.kind(),
+            via,
+            reason = report.reason,
+            code = report.code.unwrap_or("datasource_error"),
+            latency_ms = report.latency_ms,
+            "connection test of data source settings that are not saved failed"
+        );
+    }
 }
 
 async fn delete(

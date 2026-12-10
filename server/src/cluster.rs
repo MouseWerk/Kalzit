@@ -185,6 +185,8 @@ pub struct Cluster {
     peers_known: AtomicBool,
     /// The NOTIFY connection is up.
     listening: AtomicBool,
+    /// The database's process id of the NOTIFY connection, 0 before the first (tests end it).
+    listen_backend: AtomicI64,
     /// Changes waiting to be written (`publish`), flushed by `stop`.
     pending: Mutex<Vec<Change>>,
     pending_ready: Notify,
@@ -416,6 +418,7 @@ impl Cluster {
             has_peers: AtomicBool::new(false),
             peers_known: AtomicBool::new(false),
             listening: AtomicBool::new(false),
+            listen_backend: AtomicI64::new(0),
             pending: Mutex::default(),
             pending_ready: Notify::new(),
             wake: Notify::new(),
@@ -431,6 +434,28 @@ impl Cluster {
     /// This server's id, new at every start.
     pub fn id(&self) -> &str {
         &self.id
+    }
+
+    /// Changes of the other servers arrive by NOTIFY now (PostgreSQL).
+    pub fn is_listening(&self) -> bool {
+        self.listening.load(Ordering::SeqCst)
+    }
+
+    /// The database's process id of the NOTIFY connection (`pg_backend_pid`), 0 before it
+    /// connected; for tests that end it.
+    pub fn listen_backend(&self) -> i64 {
+        self.listen_backend.load(Ordering::SeqCst)
+    }
+
+    /// Notes the process id of the listener's connection. Bounded by `NOTE_LISTENER_WAIT`, so a
+    /// connection that stalls here cannot hold up a stop; it then counts as unknown (0).
+    async fn note_listener(&self, listener: &mut sqlx::postgres::PgListener) {
+        let asked = sqlx::query_as::<_, (i32,)>("SELECT pg_backend_pid()").fetch_one(&mut *listener);
+        let pid = match tokio::time::timeout(NOTE_LISTENER_WAIT, asked).await {
+            Ok(Ok((pid,))) => i64::from(pid),
+            _ => 0,
+        };
+        self.listen_backend.store(pid, Ordering::SeqCst);
     }
 
     /// The node id kept in the data directory (`node_id`); empty before `boot`.
@@ -872,17 +897,36 @@ async fn write_events(db: &AnyPool, origin: &str, changes: &[Change]) -> Result<
 }
 
 /// Listens for notifications and wakes the reader; reconnects after a lost connection. While it
-/// is down the reader polls every second.
+/// is down the reader polls every second, and after every reconnect it reads what came in
+/// meanwhile, so no change is missed.
+///
+/// The connection is mostly idle, so a firewall or NAT that drops idle connections ends it first;
+/// the database's TCP keepalive (`db::PgLink`) prevents that where it can. A connection that ends
+/// and comes back is one INFO line; only an outage (`LISTEN_WARN_AFTER` failed connects in a row)
+/// warns, and then says once more when it is over.
 fn spawn_listener(state: AppState) {
     let stopping = state.background.stopping();
     let background = state.background.clone();
     background.spawn(async move {
         let cluster = state.cluster.clone();
         let url = state.config.database_url();
-        let mut wait = Duration::from_secs(1);
+        let link = crate::db::PgLink::from_config(&state.config.database);
+        // Failed connects in a row (a connection that ended at once counts as one).
+        let mut failures: u32 = 0;
+        // Why the last connection ended, for the line once a new one works.
+        let mut ended: Option<String> = None;
         loop {
+            // A pool of its own per connection: closed before the listener is dropped, a dead
+            // connection is let go instead of being tested on its way back ("on-release").
+            let pool = match crate::db::listen_pool(&url, link) {
+                Ok(pool) => pool,
+                Err(e) => {
+                    tracing::warn!("cannot listen for changes of the other servers ({e}); reading them every second");
+                    return;
+                }
+            };
             let connected = async {
-                let mut listener = sqlx::postgres::PgListener::connect(&url).await?;
+                let mut listener = sqlx::postgres::PgListener::connect_with(&pool).await?;
                 listener.listen(CHANNEL).await?;
                 Ok::<_, sqlx::Error>(listener)
             };
@@ -892,33 +936,122 @@ fn spawn_listener(state: AppState) {
             };
             match listener {
                 Ok(mut listener) => {
-                    wait = Duration::from_secs(1);
+                    // When the current connection opened (sqlx's own reconnects included).
+                    let mut since = Instant::now();
+                    match (failures >= LISTEN_WARN_AFTER, ended.take()) {
+                        (true, _) => {
+                            tracing::info!(
+                                "listening for changes of the other servers again after {failures} failed tries"
+                            )
+                        }
+                        (false, Some(why)) => tracing::info!(
+                            "the notification connection to the database was closed ({why}); connected again"
+                        ),
+                        (false, None) => {}
+                    }
+                    cluster.note_listener(&mut listener).await;
                     cluster.listening.store(true, Ordering::SeqCst);
                     // What happened while nobody listened.
                     cluster.wake.notify_one();
-                    loop {
-                        tokio::select! {
-                            () = stopping.cancelled() => return,
-                            note = listener.recv() => match note {
-                                Ok(_) => cluster.wake.notify_one(),
-                                Err(e) => {
-                                    tracing::warn!("the notification connection to the database ended: {e}");
-                                    break;
+                    let error = loop {
+                        let note = tokio::select! {
+                            () = stopping.cancelled() => {
+                                close_now(&pool);
+                                return;
+                            }
+                            note = listener.try_recv() => note,
+                        };
+                        match note {
+                            Ok(Some(_)) => cluster.wake.notify_one(),
+                            // The driver found the connection closed (end of stream, broken pipe)
+                            // and has already connected and listened again. Closed again right
+                            // after that: handled as a failed try below, with its wait.
+                            Ok(None) => {
+                                if since.elapsed() < LISTEN_STABLE {
+                                    break sqlx::Error::Protocol(
+                                        "the connection was closed again right after it opened".into(),
+                                    );
                                 }
-                            },
+                                since = Instant::now();
+                                tracing::info!(
+                                    "the notification connection to the database was closed; connected again"
+                                );
+                                cluster.note_listener(&mut listener).await;
+                                cluster.wake.notify_one();
+                            }
+                            Err(e) => break e,
                         }
-                    }
+                    };
                     cluster.listening.store(false, Ordering::SeqCst);
+                    close_now(&pool);
+                    drop(listener);
+                    tracing::debug!("the notification connection to the database ended: {error}");
+                    // A connection that worked for a while is replaced at once; one that ends
+                    // right after it opened counts as a failed try, so this never spins.
+                    let again_now;
+                    (failures, again_now) = after_end(since.elapsed(), failures);
+                    if again_now {
+                        ended = Some(error.to_string());
+                        continue;
+                    }
+                    if failures >= LISTEN_WARN_AFTER {
+                        tracing::warn!(
+                            "the notification connection to the database ended right after it opened, {failures} \
+                             times in a row: {error}; reading changes every second meanwhile"
+                        );
+                    } else {
+                        ended = Some(error.to_string());
+                    }
                 }
-                Err(e) => tracing::warn!("listening for changes of the other servers: {e}; polling meanwhile"),
+                Err(e) => {
+                    close_now(&pool);
+                    failures += 1;
+                    if failures >= LISTEN_WARN_AFTER {
+                        tracing::warn!(
+                            "listening for changes of the other servers failed {failures} times in a row: {e}; \
+                             reading them every second meanwhile"
+                        );
+                    } else {
+                        tracing::debug!("listening for changes of the other servers: {e}; trying again");
+                    }
+                }
             }
             tokio::select! {
                 () = stopping.cancelled() => return,
-                () = tokio::time::sleep(wait) => {}
+                () = tokio::time::sleep(listen_backoff(failures)) => {}
             }
-            wait = (wait * 2).min(Duration::from_secs(30));
         }
     });
+}
+
+/// Marks the listener's pool closed, so the connection it holds is let go when the listener is
+/// dropped, not tested on a socket that may be dead. The returned future only waits for that.
+fn close_now(pool: &sqlx::PgPool) {
+    use futures_util::FutureExt;
+    let _ = pool.close().now_or_never();
+}
+
+/// Failed connects of the notification connection in a row before the log warns.
+const LISTEN_WARN_AFTER: u32 = 3;
+/// A notification connection that lasted this long worked; it is replaced at once when it ends.
+const LISTEN_STABLE: Duration = Duration::from_secs(5);
+
+/// How long noting the listener's process id may take (`Cluster::note_listener`), below the
+/// time a stop waits for background tasks.
+const NOTE_LISTENER_WAIT: Duration = Duration::from_secs(2);
+
+/// After a notification connection that lasted `lived` ended, with `failures` failed tries
+/// before it: the failed tries from now on, and whether to connect again at once. One that
+/// worked (`LISTEN_STABLE`) is replaced at once; one that ended right after it opened is a
+/// failed try and waits `listen_backoff`, so a link that keeps dying never spins.
+fn after_end(lived: Duration, failures: u32) -> (u32, bool) {
+    if lived >= LISTEN_STABLE { (0, true) } else { (failures + 1, false) }
+}
+
+/// The wait before the next connect after `failures` failed ones in a row: 1 second, doubling
+/// up to 30.
+fn listen_backoff(failures: u32) -> Duration {
+    Duration::from_secs(1u64 << failures.saturating_sub(1).min(5)).min(Duration::from_secs(30))
 }
 
 #[derive(sqlx::FromRow)]
@@ -1488,6 +1621,25 @@ pub async fn view(state: &AppState) -> Result<ClusterView, sqlx::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A notification connection that worked is replaced at once; one that ends right after it
+    /// opened (also by the driver's own reconnect) waits longer each time, up to 30 seconds.
+    #[test]
+    fn a_link_that_keeps_dying_backs_off() {
+        assert_eq!(after_end(LISTEN_STABLE, 4), (0, true));
+        assert_eq!(after_end(Duration::from_secs(600), 0), (0, true));
+        assert_eq!(after_end(Duration::from_millis(10), 0), (1, false));
+        let mut failures = 0;
+        let mut waits = Vec::new();
+        for _ in 0..8 {
+            let again_now;
+            (failures, again_now) = after_end(Duration::from_millis(10), failures);
+            assert!(!again_now);
+            waits.push(listen_backoff(failures).as_secs());
+        }
+        assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30, 30]);
+        assert!(failures >= LISTEN_WARN_AFTER);
+    }
 
     #[test]
     fn changes_survive_their_row() {

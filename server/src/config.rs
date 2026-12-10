@@ -254,6 +254,13 @@ pub struct DatabaseConfig {
     /// `sqlite://...` or `postgres://...`. Default: SQLite file in the data directory.
     pub url: Option<String>,
     pub max_connections: u32,
+    /// PostgreSQL: after this many idle seconds the database sends TCP keepalive probes on each of
+    /// Kalzit's connections (`tcp_keepalives_idle`), so a firewall, NAT or load balancer that
+    /// drops idle connections keeps them. 0 leaves the database's own setting. Ignored on SQLite.
+    pub keepalive_secs: u64,
+    /// PostgreSQL: an unused connection of the pool is closed after this many seconds, below the
+    /// idle limit of common firewalls. Ignored on SQLite.
+    pub idle_timeout_secs: u64,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -341,7 +348,7 @@ impl Default for SessionConfig {
 
 impl Default for DatabaseConfig {
     fn default() -> Self {
-        Self { url: None, max_connections: 10 }
+        Self { url: None, max_connections: 10, keepalive_secs: 60, idle_timeout_secs: 180 }
     }
 }
 
@@ -379,6 +386,58 @@ fn windows_program_data_folder(program_data: Option<std::ffi::OsString>) -> Opti
 #[cfg(windows)]
 fn windows_data_dir(program_data: Option<std::ffi::OsString>) -> Option<PathBuf> {
     windows_program_data_folder(program_data).map(|folder| folder.join("data"))
+}
+
+/// Libraries that write routine details at INFO for every connection or statement: the SOCKS5
+/// client of the MongoDB driver (five lines per connection, with the target's address) and the
+/// notices PostgreSQL sends with a statement (a data source's query included). With a global
+/// level of info, debug or trace they log from WARN on, unless `log.level` names them, or a
+/// module above them, itself.
+pub const QUIET_BY_DEFAULT: &[&str] = &["fast_socks5", "sqlx::postgres::notice"];
+
+impl LogConfig {
+    /// The filter of the server log: `level`, plus WARN for the `QUIET_BY_DEFAULT` targets that
+    /// `level` does not name, when its global level is info, debug or trace (`log_directives`).
+    /// A global level ("debug") does not count as naming them.
+    pub fn filter(&self) -> Result<tracing_subscriber::EnvFilter> {
+        tracing_subscriber::EnvFilter::try_new(log_directives(&self.level))
+            .with_context(|| format!("log.level \"{}\" is not a filter like \"info\"", self.level))
+    }
+}
+
+/// `level` with `<target>=warn` added for each quiet target it leaves to the global level.
+fn log_directives(level: &str) -> String {
+    const LEVELS: [&str; 6] = ["off", "error", "warn", "info", "debug", "trace"];
+    // Only a filter that lets these libraries log below WARN needs the cap: an empty one (the
+    // libraries' defaults apply) or one whose global level is info, debug or trace. A stricter
+    // global level ("error", "off"), or none ("kalzit=debug" alone), already keeps them quieter.
+    let global = level.split(',').map(|d| d.trim().to_ascii_lowercase()).rfind(|d| LEVELS.contains(&d.as_str()));
+    let louder = match global.as_deref() {
+        Some(g) => ["info", "debug", "trace"].contains(&g),
+        None => level.trim().is_empty(),
+    };
+    if !louder {
+        return level.trim().to_string();
+    }
+    let named: Vec<&str> = level
+        .split(',')
+        .map(str::trim)
+        // A directive without `=` is a global level ("debug") or a target alone ("sqlx").
+        .filter(|d| d.contains(['=', '[']) || !LEVELS.contains(&d.to_ascii_lowercase().as_str()))
+        .map(|d| d.split(['=', '[']).next().unwrap_or_default().trim())
+        .filter(|t| !t.is_empty())
+        .collect();
+    let mut directives = level.trim().to_string();
+    for quiet in QUIET_BY_DEFAULT {
+        let covered = named.iter().any(|t| quiet == t || quiet.strip_prefix(t).is_some_and(|r| r.starts_with("::")));
+        if !covered {
+            if !directives.is_empty() {
+                directives.push(',');
+            }
+            directives.push_str(&format!("{quiet}=warn"));
+        }
+    }
+    directives
 }
 
 impl Default for LogConfig {
@@ -722,6 +781,12 @@ impl Config {
         if self.database.max_connections == 0 {
             bail!("database.max_connections must be at least 1");
         }
+        if self.database.keepalive_secs != 0 && !(10..=7200).contains(&self.database.keepalive_secs) {
+            bail!("database.keepalive_secs must be 0 (the database's own setting) or 10 to 7200");
+        }
+        if !(10..=86_400).contains(&self.database.idle_timeout_secs) {
+            bail!("database.idle_timeout_secs must be 10 to 86400");
+        }
         // Without `scheme://` there is no host part, the password cannot be told apart, and
         // the value is never echoed here.
         if let Some(url) = &self.database.url
@@ -749,8 +814,7 @@ impl Config {
             }
         }
         crate::mail::settings::check_config(&self.smtp)?;
-        tracing_subscriber::EnvFilter::try_new(&self.log.level)
-            .with_context(|| format!("log.level \"{}\" is not a filter like \"info\"", self.log.level))?;
+        self.log.filter()?;
         Ok(())
     }
 
@@ -1422,9 +1486,37 @@ mod tests {
             "[sessions]\nlifetime_hours = 9999999999\n",
             "[log]\nlevel = \"kalzit=nonsense[\"\n",
             "[log]\nevent_log = \"info\"\n",
+            "[database]\nkeepalive_secs = 5\n",
+            "[database]\nkeepalive_secs = 7201\n",
+            "[database]\nidle_timeout_secs = 0\n",
+            "[database]\nidle_timeout_secs = 9\n",
+            "[database]\nidle_timeout_secs = 86401\n",
         ] {
             assert!(Config::from_sources(toml, env(&[])).is_err(), "{toml}");
         }
+    }
+
+    #[test]
+    fn database_keepalive_and_idle_time_are_read() {
+        let c = Config::from_sources("", env(&[])).unwrap();
+        assert_eq!((c.database.keepalive_secs, c.database.idle_timeout_secs), (60, 180));
+        let off = Config::from_sources("[database]\nkeepalive_secs = 0\nidle_timeout_secs = 10\n", env(&[])).unwrap();
+        assert_eq!((off.database.keepalive_secs, off.database.idle_timeout_secs), (0, 10));
+        let from_env = Config::from_sources(
+            "",
+            env(&[("KALZIT_DATABASE_KEEPALIVE_SECS", "30"), ("KALZIT_DATABASE_IDLE_TIMEOUT_SECS", "86400")]),
+        )
+        .unwrap();
+        assert_eq!((from_env.database.keepalive_secs, from_env.database.idle_timeout_secs), (30, 86_400));
+        let link = crate::db::PgLink::from_config(&off.database);
+        assert_eq!(link.keepalive, None);
+        assert_eq!(link.keepalive_statement(), None);
+        let link = crate::db::PgLink::from_config(&from_env.database);
+        let sql = link.keepalive_statement().unwrap();
+        assert!(
+            sql.contains("'tcp_keepalives_idle', '30'") && sql.contains("'tcp_keepalives_interval', '10'"),
+            "{sql}"
+        );
     }
 
     #[test]
@@ -1726,5 +1818,77 @@ mod tests {
             assert_eq!(without_verbatim(PathBuf::from(r"\\?\Volume{1}\x")), PathBuf::from(r"\\?\Volume{1}\x"));
         }
         assert_eq!(without_verbatim(PathBuf::from("/var/lib/kalzit")), PathBuf::from("/var/lib/kalzit"));
+    }
+
+    #[test]
+    fn quiet_libraries_log_from_warn_unless_named() {
+        assert_eq!(log_directives("info"), "info,fast_socks5=warn,sqlx::postgres::notice=warn");
+        assert_eq!(log_directives("debug"), "debug,fast_socks5=warn,sqlx::postgres::notice=warn");
+        // Named itself, or a module above it: the person's directive counts.
+        assert_eq!(log_directives("info,fast_socks5=info"), "info,fast_socks5=info,sqlx::postgres::notice=warn");
+        assert_eq!(log_directives("info,sqlx=debug"), "info,sqlx=debug,fast_socks5=warn");
+        assert_eq!(log_directives("trace,sqlx,fast_socks5[x]=debug"), "trace,sqlx,fast_socks5[x]=debug");
+        // Not a module above it: `sqlx::post` is not `sqlx::postgres`.
+        assert_eq!(
+            log_directives("info,sqlx::post=info"),
+            "info,sqlx::post=info,fast_socks5=warn,sqlx::postgres::notice=warn"
+        );
+        // A stricter global level, or none, stays as it is: the cap would only let more through.
+        assert_eq!(log_directives("error"), "error");
+        assert_eq!(log_directives("off"), "off");
+        assert_eq!(log_directives("warn"), "warn");
+        assert_eq!(log_directives("kalzit=debug"), "kalzit=debug");
+        assert_eq!(log_directives("info,error"), "info,error");
+        assert_eq!(log_directives(""), "fast_socks5=warn,sqlx::postgres::notice=warn");
+        let c = Config::from_sources(
+            "[log]
+level = \"kalzit=debug,info\"
+",
+            env(&[]),
+        )
+        .unwrap();
+        assert!(c.log.filter().is_ok());
+    }
+
+    /// What the server log writes with the default level: the SOCKS5 client's lines per
+    /// connection and PostgreSQL's notices are gone, their warnings and Kalzit's own lines stay.
+    #[test]
+    fn the_default_log_leaves_out_routine_library_lines() {
+        #[derive(Clone, Default)]
+        struct Capture(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+        impl std::io::Write for Capture {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let logged = |level: &str| {
+            let capture = Capture::default();
+            let writer = capture.clone();
+            let config = LogConfig { level: level.into(), ..LogConfig::default() };
+            let subscriber = tracing_subscriber::fmt()
+                .with_env_filter(config.filter().unwrap())
+                .with_ansi(false)
+                .with_writer(move || writer.clone())
+                .finish();
+            tracing::subscriber::with_default(subscriber, || {
+                tracing::info!(target: "fast_socks5::client", "Connected @ 192.0.2.1:27017");
+                tracing::info!(target: "sqlx::postgres::notice", "relation already exists, skipping");
+                tracing::warn!(target: "fast_socks5::client", "socks warning stays");
+                tracing::info!(target: "kalzit::server", "kalzit line stays");
+            });
+            String::from_utf8(capture.0.lock().unwrap().clone()).unwrap()
+        };
+        let text = logged(&LogConfig::default().level);
+        assert!(!text.contains("192.0.2.1") && !text.contains("already exists"), "{text}");
+        assert!(text.contains("socks warning stays") && text.contains("kalzit line stays"), "{text}");
+        // A stricter level is not made louder by the cap.
+        for level in ["error", "off", "kalzit=debug"] {
+            let text = logged(level);
+            assert!(!text.contains("socks warning stays") && !text.contains("192.0.2.1"), "{level}: {text}");
+        }
     }
 }
