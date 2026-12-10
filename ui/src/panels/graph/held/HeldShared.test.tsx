@@ -7,10 +7,10 @@ import type {
   HeldSource,
   HeldSummary,
 } from "../../../features/datasources/heldResults";
+import { heldViewOf } from "../../../features/datasources/heldViews";
 import type { PanelGraph } from "../../types";
 import { HeldGraphPanel } from "./HeldGraphPanel";
 import { groupNodeId, type HeldCanvas } from "./heldView";
-import { heldViewOf } from "./heldViews";
 
 /*
  * A held result on shared pages (board Graph087, D18 and D19): visitors of a public link keep

@@ -2,9 +2,9 @@ import { QueryClient } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GraphSet, QueryResponse } from "../../api/generated/shapes";
-import { useRememberedView } from "../../panels/graph/held/heldViews";
 import { PANEL_DATA_KEY } from "../dashboards/usePanelResults";
 import { fetchSummary, type HeldGraphSet, heldOf, openHeld } from "../datasources/heldResults";
+import { useRememberedView } from "../datasources/heldViews";
 import {
   graphViewsOf,
   queryPublicPanelStreamed,

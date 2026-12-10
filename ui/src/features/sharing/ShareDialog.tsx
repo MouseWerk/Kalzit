@@ -19,6 +19,7 @@ import {
 import type { TimeRange } from "../../api/generated/shapes";
 import { Button, buttonClass } from "../../components/Button";
 import { Icon } from "../../components/Icon";
+import { Notice } from "../../components/Notice";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { Select } from "../../components/Select";
 import { Switch } from "../../components/Switch";
@@ -960,31 +961,34 @@ function SnapshotRefusal({
   const byGroup = tooLargeByGroup(error);
   if (byGroup === null) {
     return (
-      <p className="notice notice--danger" role="alert">
+      <Notice tone="danger" role="alert">
         {sharingErrorText(t, error, language)}
-      </p>
+      </Notice>
     );
   }
   const name = byGroup.caption === "" ? t("sharing.snapshot.aGroup") : byGroup.caption;
   return (
-    <div className="notice notice--danger" role="alert">
-      <p>
-        {t("sharing.snapshot.tooLargeGroup", {
-          size: bytesText(byGroup.size, language),
-          max: bytesText(byGroup.max, language),
-          name,
-          groupSize: bytesText(byGroup.groupBytes, language),
-        })}
-      </p>
-      <div className="share__inline-actions">
-        <Button size="small" onClick={() => onCloseGroup(byGroup.panelId, byGroup.group)}>
-          {t("sharing.snapshot.closeAndSave", { name })}
-        </Button>
-        <Button size="small" variant="ghost" onClick={onCancel}>
-          {t("dashboards.dialog.cancel")}
-        </Button>
-      </div>
-    </div>
+    <Notice
+      tone="danger"
+      role="alert"
+      actions={
+        <div className="share__inline-actions">
+          <Button size="small" onClick={() => onCloseGroup(byGroup.panelId, byGroup.group)}>
+            {t("sharing.snapshot.closeAndSave", { name })}
+          </Button>
+          <Button size="small" variant="ghost" onClick={onCancel}>
+            {t("dashboards.dialog.cancel")}
+          </Button>
+        </div>
+      }
+    >
+      {t("sharing.snapshot.tooLargeGroup", {
+        size: bytesText(byGroup.size, language),
+        max: bytesText(byGroup.max, language),
+        name,
+        groupSize: bytesText(byGroup.groupBytes, language),
+      })}
+    </Notice>
   );
 }
 

@@ -23,6 +23,7 @@ import { errorReason, reasonText } from "../../../features/datasources/reasons";
 import { useI18n } from "../../../i18n/i18n";
 import { isComposingKey } from "../../../lib/ime";
 import "../../panels.css";
+import { useRememberedView } from "../../../features/datasources/heldViews";
 import type { PanelGraph } from "../../types";
 import { nodeCaption } from "../adapter";
 import { MAX_NODE_LIMIT } from "../options";
@@ -42,7 +43,6 @@ import {
   prune,
   rootLabel,
 } from "./heldView";
-import { useRememberedView } from "./heldViews";
 import "./held.css";
 
 /** At most this many levels (D8). */

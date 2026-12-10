@@ -1,7 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { ApiError, isRecord, requestLines } from "../../api/client";
 import type { Edge, GraphSet, Node, QueryResponse, TimeRange } from "../../api/generated/shapes";
-import { heldViewOf } from "../../panels/graph/held/heldViews";
 import { PANEL_DATA_KEY } from "../dashboards/usePanelResults";
 import { GraphStream } from "../datasources/graphStream";
 import {
@@ -16,6 +15,7 @@ import {
   searchAt,
   summaryAt,
 } from "../datasources/heldResults";
+import { heldViewOf } from "../datasources/heldViews";
 import { errorReason } from "../datasources/reasons";
 
 /*

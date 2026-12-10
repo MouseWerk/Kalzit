@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import type { FrozenHeld } from "../../../features/datasources/heldResults";
+import type { FrozenHeld } from "./heldResults";
 
 /**
  * What the canvases of held results draw now, by result id: a snapshot keeps that view of each
