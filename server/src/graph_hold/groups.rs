@@ -37,9 +37,7 @@ use super::Held;
 use crate::analysis::algo::{Budget, Topo, community};
 use crate::analysis::steps::Control;
 use crate::analysis::{CommunityAlgorithm, StepKind};
-use crate::dashboards::graph_filters::{
-    FilterCondition, FilterMode, FilterTarget, GraphFilter, GraphFilters, Limits,
-};
+use crate::dashboards::graph_filters::{FilterCondition, FilterMode, FilterTarget, GraphFilter, GraphFilters, Limits};
 use crate::datasources::detail::Detail;
 use crate::error::{ApiError, ApiResult};
 use crate::shapes::{Edge, Node, RanIn};
@@ -603,14 +601,18 @@ impl Passes {
             .graph
             .edges
             .iter()
-            .map(|e| working.iter().all(|filter| matches_values(filter, edge_values(&filter.target, &filter.property, e))))
+            .map(|e| {
+                working.iter().all(|filter| matches_values(filter, edge_values(&filter.target, &filter.property, e)))
+            })
             .collect();
         Self { nodes, edges, active: true, hide }
     }
 
     /// Whether the edge at `k` with its ends at `a` and `b` matches: itself and both ends.
     fn edge_matches(&self, k: usize, a: u32, b: u32) -> bool {
-        self.edges[k] && self.nodes.get(a as usize).copied().unwrap_or(false) && self.nodes.get(b as usize).copied().unwrap_or(false)
+        self.edges[k]
+            && self.nodes.get(a as usize).copied().unwrap_or(false)
+            && self.nodes.get(b as usize).copied().unwrap_or(false)
     }
 
     /// Whether the dimming counts ("N of M") are asked for.
@@ -665,12 +667,32 @@ struct Step {
 
 /// One level, ready to divide nodes.
 enum Divider {
-    Label { keep: HashSet<String> },
-    Text { key: String, label: Option<String>, keep: HashSet<String>, others: usize },
-    Number { key: String, label: Option<String>, bounds: Vec<f64> },
-    Time { key: String, label: Option<String>, unit: TimeUnit },
+    Label {
+        keep: HashSet<String>,
+    },
+    Text {
+        key: String,
+        label: Option<String>,
+        keep: HashSet<String>,
+        others: usize,
+    },
+    Number {
+        key: String,
+        label: Option<String>,
+        bounds: Vec<f64>,
+    },
+    Time {
+        key: String,
+        label: Option<String>,
+        unit: TimeUnit,
+    },
     /// Communities (`c=`) or components (`k=`) by their place in size.
-    Partition { key: &'static str, kind: GroupKind, part: Arc<Partition>, others: usize },
+    Partition {
+        key: &'static str,
+        kind: GroupKind,
+        part: Arc<Partition>,
+        others: usize,
+    },
 }
 
 fn first_label(node: &Node) -> &str {
@@ -869,7 +891,11 @@ fn levels_of(view: View<'_>) -> ApiResult<Vec<Level>> {
     if view.levels.first().is_some_and(|l| l.only().is_some()) {
         return Err(invalid("levels", "graph.level_invalid", "the first level applies to all nodes"));
     }
-    if let Some(Level::Property { key, .. }) = view.levels.iter().find(|l| matches!(l, Level::Property { key, .. } if key.is_empty() || key.chars().count() > MAX_KEY_CHARS)) {
+    if let Some(Level::Property { key, .. }) = view
+        .levels
+        .iter()
+        .find(|l| matches!(l, Level::Property { key, .. } if key.is_empty() || key.chars().count() > MAX_KEY_CHARS))
+    {
         return Err(invalid("levels", "graph.level_invalid", "a property level needs a key").param("key", key));
     }
     if view.levels.iter().filter_map(Level::only).any(|l| l.chars().count() > MAX_KEY_CHARS) {
@@ -904,7 +930,7 @@ impl Grouped {
         let levels = levels_of(view)?;
         let passes = Passes::of(held, view.filters);
         let keep: Vec<bool> = (0..held.graph.nodes.len()).map(|i| !passes.left_out(i)).collect();
-        let partitions = view.partitions.unwrap_or_else(no_partitions);
+        let partitions: &Partitions = view.partitions.unwrap_or(no_partitions());
         let dividers = levels
             .iter()
             .enumerate()
@@ -1042,11 +1068,7 @@ pub fn summary_with(held: &Held, req: &SummaryRequest, partitions: &Partitions) 
     totals.bundles = bundles.len();
     if g.passes.active {
         totals.matched_nodes = Some(g.passes.nodes.iter().filter(|m| **m).count());
-        totals.matched_edges = Some(if dims {
-            matched_edges
-        } else {
-            totals.edges
-        });
+        totals.matched_edges = Some(if dims { matched_edges } else { totals.edges });
         totals.all_nodes = Some(held.graph.nodes.len());
         totals.all_edges = Some(held.graph.edges.len());
     }
@@ -1175,7 +1197,11 @@ pub fn open_with<'a>(held: &'a Held, req: &OpenRequest, partitions: &Partitions)
         }
     }
     let faded_nodes = if dims {
-        order.iter().filter(|i| !g.passes.nodes[**i as usize]).map(|i| held.graph.nodes[*i as usize].id.as_str()).collect()
+        order
+            .iter()
+            .filter(|i| !g.passes.nodes[**i as usize])
+            .map(|i| held.graph.nodes[*i as usize].id.as_str())
+            .collect()
     } else {
         Vec::new()
     };
@@ -1265,8 +1291,14 @@ pub fn members_topo(held: &Held, members: &[bool]) -> (Topo, Vec<u32>) {
         }
     }
     let n = global.len();
-    let mut topo =
-        Topo { n, edge_at: Vec::new(), ends: Vec::new(), weight: Vec::new(), out: vec![Vec::new(); n], inn: vec![Vec::new(); n] };
+    let mut topo = Topo {
+        n,
+        edge_at: Vec::new(),
+        ends: Vec::new(),
+        weight: Vec::new(),
+        out: vec![Vec::new(); n],
+        inn: vec![Vec::new(); n],
+    };
     for (at, &(a, b)) in held.index.ends.iter().enumerate() {
         let (Some(&la), Some(&lb)) = (local.get(a as usize), local.get(b as usize)) else { continue };
         if la == u32::MAX || lb == u32::MAX {
@@ -1463,7 +1495,9 @@ impl Tally {
     /// text on a tie.
     fn kind(&self) -> Option<ValueKind> {
         let mut best: Option<(ValueKind, usize)> = None;
-        for (kind, count) in [(ValueKind::Number, self.numbers), (ValueKind::Time, self.times), (ValueKind::Text, self.texts)] {
+        for (kind, count) in
+            [(ValueKind::Number, self.numbers), (ValueKind::Time, self.times), (ValueKind::Text, self.texts)]
+        {
             if count > 0 && best.is_none_or(|(_, c)| count > c) {
                 best = Some((kind, count));
             }
@@ -1533,7 +1567,8 @@ pub fn catalog(held: &Held) -> Vec<CatalogEntry> {
         (FilterTarget::Node { label: None }, DEGREE_PROPERTY),
         (FilterTarget::Edge { edge_type: None }, TYPE_PROPERTY),
     ] {
-        if let Ok(d) = distribution(held, &DistributionRequest { target: Some(target.clone()), property: Some(property.into()) })
+        if let Ok(d) =
+            distribution(held, &DistributionRequest { target: Some(target.clone()), property: Some(property.into()) })
             && let DistributionAnswer::One(d) = d
             && d.with_value > 0
         {
@@ -1554,8 +1589,7 @@ pub fn catalog(held: &Held) -> Vec<CatalogEntry> {
 
 /// Equal steps between the smallest and the largest value, as the filter bar's histogram.
 fn histogram(values: &[f64]) -> Vec<Bin> {
-    let (Some(min), Some(max)) =
-        (values.iter().copied().reduce(f64::min), values.iter().copied().reduce(f64::max))
+    let (Some(min), Some(max)) = (values.iter().copied().reduce(f64::min), values.iter().copied().reduce(f64::max))
     else {
         return Vec::new();
     };

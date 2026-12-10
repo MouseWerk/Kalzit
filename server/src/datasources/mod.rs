@@ -2649,12 +2649,10 @@ pub(crate) async fn library_partition(
     }
     let time = Duration::from_secs(algorithms.timeout_secs.max(1));
     match tokio::time::timeout(time, source_kind.plugin.run_algorithm(&conn, &job, time)).await {
-        Ok(Ok(answers)) => {
-            tokio::task::spawn_blocking(move || library::partition_of(&graph, &answers))
-                .await
-                .map_err(|_| reason::LIBRARY_FAILED)?
-                .map_err(|_| reason::ANSWER_UNREADABLE)
-        }
+        Ok(Ok(answers)) => tokio::task::spawn_blocking(move || library::partition_of(&graph, &answers))
+            .await
+            .map_err(|_| reason::LIBRARY_FAILED)?
+            .map_err(|_| reason::ANSWER_UNREADABLE),
         Ok(Err(e)) => {
             let detail = e.detail();
             match detail.reason {

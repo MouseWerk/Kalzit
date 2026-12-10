@@ -25,17 +25,17 @@ use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::export::HeldContent;
 use super::graph_stream::{line, ndjson};
 use super::table::{RouteDef, route};
-use crate::app::AppState;
-use crate::authz::{Access, DatasourceAccess, OrgCtx, Permission};
-use crate::error::{ApiError, ApiResult};
-use crate::extract::JsonBody;
-use super::export::HeldContent;
 use crate::analysis::algo::{self, AlgoLimits};
 use crate::analysis::steps::Control;
+use crate::app::AppState;
+use crate::authz::{Access, DatasourceAccess, OrgCtx, Permission};
 use crate::dashboards::graph_filters::GraphFilters;
 use crate::datasources::detail::Detail;
+use crate::error::{ApiError, ApiResult};
+use crate::extract::JsonBody;
 use crate::graph_hold::groups::{
     self, Bundle, DistributionAnswer, DistributionRequest, GraphSummary, GroupOut, Level, OpenRequest, Partition,
     Partitions, SearchAnswer, SearchRequest, SummaryRequest,
@@ -60,8 +60,13 @@ pub fn routes() -> Vec<RouteDef> {
             .long_running(),
         // A file of what the server holds: `data:export` as every export; a public link's result
         // is never the caller's.
-        route(Method::POST, "/orgs/{orgId}/graph/results/{resultId}/export", Access::Org(Permission::DataExport), export)
-            .long_running(),
+        route(
+            Method::POST,
+            "/orgs/{orgId}/graph/results/{resultId}/export",
+            Access::Org(Permission::DataExport),
+            export,
+        )
+        .long_running(),
     ]
 }
 
@@ -451,7 +456,9 @@ async fn export(
     }
     let title = req.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "graph".into());
     if title.chars().count() > MAX_TITLE_CHARS {
-        return Err(ApiError::validation(format!("a title of at most {MAX_TITLE_CHARS} characters")).with_field("title"));
+        return Err(
+            ApiError::validation(format!("a title of at most {MAX_TITLE_CHARS} characters")).with_field("title")
+        );
     }
     let held = owned(&state, &ctx, &id).await?;
     let (format, content, scope) = match req.format {

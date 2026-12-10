@@ -256,7 +256,7 @@
     inline-size: min(100%, var(--size-graph-levels-card));
   }
 
-  .graph-held__card .card__body,
+  .graph-held__stack,
   .graph-held__filter-new {
     display: grid;
     gap: var(--space-2);
@@ -308,8 +308,10 @@
     border: 0;
   }
 
+  /* Heights come from the counts, set on each bar as --graph-held-share. */
   .graph-held__bars-bar {
     flex: 1 1 0;
+    block-size: var(--graph-held-share, 2%);
     border-radius: var(--radius-sm);
     background: var(--bg-hover);
   }
@@ -338,6 +340,7 @@
 
   .graph-held__time-fill {
     inline-size: 100%;
+    block-size: var(--graph-held-share, 2%);
     border-radius: var(--radius-sm);
     background: var(--bg-hover);
   }

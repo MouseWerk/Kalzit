@@ -12,6 +12,8 @@ import { dateTimeFormat } from "../../../lib/regionalFormat";
 import { countText } from "../plural";
 import { rereadHeld } from "./HeldGraphPanel";
 import { useHeldInspect } from "./inspectStore";
+// Its facts stand in Inspect's own layout.
+import "../../../features/dashboards/dashboards.css";
 
 const STATUS_KEY = "graph-held-status";
 

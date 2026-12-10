@@ -35,6 +35,7 @@ import {
   newFilterId,
 } from "../filters/model";
 import { unsupported } from "./heldSteps";
+import "./held.css";
 
 /**
  * The filter bar, the time bar and the files of a held result (board Graph087, frames 13 and
@@ -96,6 +97,11 @@ function failureText(t: ReturnType<typeof useI18n>["t"], error: unknown, fallbac
   return (reason === undefined ? undefined : reasonText(t, reason)) ?? fallback;
 }
 
+/** A bar's height as a share of the tallest, at least a sliver so an empty count still shows. */
+function shareOf(count: number, top: number): string {
+  return `${Math.max(2, Math.round((count / top) * 100))}%`;
+}
+
 /** Bars of a histogram, drawn only: the numbers stand beside them for screen readers. */
 function Bars({ counts }: { counts: readonly number[] }) {
   const top = Math.max(1, ...counts);
@@ -106,7 +112,7 @@ function Bars({ counts }: { counts: readonly number[] }) {
           // biome-ignore lint/suspicious/noArrayIndexKey: a bar is its place
           key={i}
           className="graph-held__bars-bar"
-          style={{ blockSize: `${Math.max(2, Math.round((count / top) * 100))}%` }}
+          ref={(element) => element?.style.setProperty("--graph-held-share", shareOf(count, top))}
         />
       ))}
     </div>
@@ -188,156 +194,158 @@ export function HeldFilterCard({
       }}
     >
       <CardBody>
-        <h3 id={titleId} className="graph-held__levels-title">
-          {t("graphCanvas.held.filters.title")}
-        </h3>
-        <p className="graph-held__hint">{t("graphCanvas.held.filters.hint")}</p>
-        <SegmentedControl<FilterMode>
-          label={t("graphCanvas.held.filters.mode")}
-          value={set.mode}
-          options={[
-            { value: "dim", label: t("graphCanvas.held.filters.dim") },
-            { value: "hide", label: t("graphCanvas.held.filters.hide") },
-          ]}
-          onChange={(mode) => onChange({ ...set, mode })}
-        />
-        {shown.length === 0 ? null : (
-          <ul className="graph-held__filter-list">
-            {shown.map((filter) => (
-              <li key={filter.id} className="graph-held__filter">
-                <span>
-                  <span className="graph-held__filter-name">{filterName(t, filter)}</span>{" "}
-                  <span className="graph-held__hint">
-                    {unsupported(filter)
-                      ? t("graphCanvas.held.filters.notHere")
-                      : conditionText(t, format, filter.condition)}
+        <div className="graph-held__stack">
+          <h3 id={titleId} className="graph-held__levels-title">
+            {t("graphCanvas.held.filters.title")}
+          </h3>
+          <p className="graph-held__hint">{t("graphCanvas.held.filters.hint")}</p>
+          <SegmentedControl<FilterMode>
+            label={t("graphCanvas.held.filters.mode")}
+            value={set.mode}
+            options={[
+              { value: "dim", label: t("graphCanvas.held.filters.dim") },
+              { value: "hide", label: t("graphCanvas.held.filters.hide") },
+            ]}
+            onChange={(mode) => onChange({ ...set, mode })}
+          />
+          {shown.length === 0 ? null : (
+            <ul className="graph-held__filter-list">
+              {shown.map((filter) => (
+                <li key={filter.id} className="graph-held__filter">
+                  <span>
+                    <span className="graph-held__filter-name">{filterName(t, filter)}</span>{" "}
+                    <span className="graph-held__hint">
+                      {unsupported(filter)
+                        ? t("graphCanvas.held.filters.notHere")
+                        : conditionText(t, format, filter.condition)}
+                    </span>
                   </span>
-                </span>
-                <Button
-                  size="small"
-                  variant="ghost"
-                  onClick={() =>
-                    onChange({ ...set, filters: set.filters.filter((f) => f.id !== filter.id) })
-                  }
-                >
-                  {t("graphCanvas.held.filters.remove", { name: filterName(t, filter) })}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {aside === 0 ? null : (
-          <p className="graph-held__hint">
-            {t("graphCanvas.held.filters.aside", { count: number.format(aside) })}
-          </p>
-        )}
-        {catalog.isError ? (
-          <p className="graph-held__hint">
-            {failureText(t, catalog.error, t("graphCanvas.held.filters.failed"))}
-          </p>
-        ) : (
-          <Select
-            aria-label={t("graphCanvas.held.filters.add")}
-            value={chosen}
-            disabled={catalog.data === undefined}
-            onChange={choose}
-          >
-            <option value="">{t("graphCanvas.held.filters.add")}</option>
-            {entries.map((e) => (
-              <option key={entryKey(e)} value={entryKey(e)}>
-                {t("graphCanvas.filter.name", {
-                  target: targetName(t, filterTarget(e)),
-                  property: propertyName(t, e.property),
-                })}
-              </option>
-            ))}
-          </Select>
-        )}
-        {entry === undefined ? null : distribution.data === undefined ? (
-          <p className="graph-held__hint">
-            {distribution.isError
-              ? failureText(t, distribution.error, t("graphCanvas.held.filters.failed"))
-              : t("graphCanvas.held.filters.counting")}
-          </p>
-        ) : (
-          <div className="graph-held__filter-new">
+                  <Button
+                    size="small"
+                    variant="ghost"
+                    onClick={() =>
+                      onChange({ ...set, filters: set.filters.filter((f) => f.id !== filter.id) })
+                    }
+                  >
+                    {t("graphCanvas.held.filters.remove", { name: filterName(t, filter) })}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {aside === 0 ? null : (
             <p className="graph-held__hint">
-              {t("graphCanvas.held.filters.withValue", {
-                count: number.format(distribution.data.withValue),
-                of: number.format(distribution.data.inScope),
-              })}
+              {t("graphCanvas.held.filters.aside", { count: number.format(aside) })}
             </p>
-            {entry.kind === "text" ? (
-              <ul className="graph-held__value-list">
-                {(distribution.data.values ?? []).map((v) => (
-                  <li key={v.value}>
-                    <Checkbox
-                      checked={values.includes(v.value)}
-                      onChange={(event) =>
-                        setValues((all) =>
-                          event.target.checked
-                            ? [...all, v.value]
-                            : all.filter((x) => x !== v.value),
-                        )
+          )}
+          {catalog.isError ? (
+            <p className="graph-held__hint">
+              {failureText(t, catalog.error, t("graphCanvas.held.filters.failed"))}
+            </p>
+          ) : (
+            <Select
+              aria-label={t("graphCanvas.held.filters.add")}
+              value={chosen}
+              disabled={catalog.data === undefined}
+              onChange={choose}
+            >
+              <option value="">{t("graphCanvas.held.filters.add")}</option>
+              {entries.map((e) => (
+                <option key={entryKey(e)} value={entryKey(e)}>
+                  {t("graphCanvas.filter.name", {
+                    target: targetName(t, filterTarget(e)),
+                    property: propertyName(t, e.property),
+                  })}
+                </option>
+              ))}
+            </Select>
+          )}
+          {entry === undefined ? null : distribution.data === undefined ? (
+            <p className="graph-held__hint">
+              {distribution.isError
+                ? failureText(t, distribution.error, t("graphCanvas.held.filters.failed"))
+                : t("graphCanvas.held.filters.counting")}
+            </p>
+          ) : (
+            <div className="graph-held__filter-new">
+              <p className="graph-held__hint">
+                {t("graphCanvas.held.filters.withValue", {
+                  count: number.format(distribution.data.withValue),
+                  of: number.format(distribution.data.inScope),
+                })}
+              </p>
+              {entry.kind === "text" ? (
+                <ul className="graph-held__value-list">
+                  {(distribution.data.values ?? []).map((v) => (
+                    <li key={v.value}>
+                      <Checkbox
+                        checked={values.includes(v.value)}
+                        onChange={(event) =>
+                          setValues((all) =>
+                            event.target.checked
+                              ? [...all, v.value]
+                              : all.filter((x) => x !== v.value),
+                          )
+                        }
+                        label={t("graphCanvas.held.filters.valueCount", {
+                          value: v.value,
+                          count: number.format(v.count),
+                        })}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <>
+                  <Bars counts={(distribution.data.bins ?? []).map((b) => b.count)} />
+                  <div className="graph-held__actions">
+                    <Input
+                      type="number"
+                      aria-label={t("graphCanvas.held.filters.min")}
+                      placeholder={
+                        entry.min === undefined
+                          ? t("graphCanvas.held.filters.min")
+                          : format.number(entry.min)
                       }
-                      label={t("graphCanvas.held.filters.valueCount", {
-                        value: v.value,
-                        count: number.format(v.count),
-                      })}
+                      value={min}
+                      onChange={(event) => setMin(event.target.value)}
                     />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <>
-                <Bars counts={(distribution.data.bins ?? []).map((b) => b.count)} />
-                <div className="graph-held__actions">
-                  <Input
-                    type="number"
-                    aria-label={t("graphCanvas.held.filters.min")}
-                    placeholder={
-                      entry.min === undefined
-                        ? t("graphCanvas.held.filters.min")
-                        : format.number(entry.min)
-                    }
-                    value={min}
-                    onChange={(event) => setMin(event.target.value)}
-                  />
-                  <Input
-                    type="number"
-                    aria-label={t("graphCanvas.held.filters.max")}
-                    placeholder={
-                      entry.max === undefined
-                        ? t("graphCanvas.held.filters.max")
-                        : format.number(entry.max)
-                    }
-                    value={max}
-                    onChange={(event) => setMax(event.target.value)}
-                  />
-                </div>
-              </>
+                    <Input
+                      type="number"
+                      aria-label={t("graphCanvas.held.filters.max")}
+                      placeholder={
+                        entry.max === undefined
+                          ? t("graphCanvas.held.filters.max")
+                          : format.number(entry.max)
+                      }
+                      value={max}
+                      onChange={(event) => setMax(event.target.value)}
+                    />
+                  </div>
+                </>
+              )}
+              <Checkbox
+                checked={keepMissing}
+                onChange={(event) => setKeepMissing(event.target.checked)}
+                label={t("graphCanvas.held.filters.keepMissing")}
+              />
+            </div>
+          )}
+          <div className="graph-held__actions">
+            {entry === undefined ? null : (
+              <Button size="small" variant="primary" onClick={add}>
+                {t("graphCanvas.held.filters.apply")}
+              </Button>
             )}
-            <Checkbox
-              checked={keepMissing}
-              onChange={(event) => setKeepMissing(event.target.checked)}
-              label={t("graphCanvas.held.filters.keepMissing")}
-            />
+            {onAdopt === undefined || set.filters.length === 0 ? null : (
+              <Button size="small" onClick={onAdopt}>
+                {t("graphCanvas.held.adopt.action")}
+              </Button>
+            )}
+            <Button size="small" variant="ghost" onClick={onClose}>
+              {t("graphCanvas.held.levels.done")}
+            </Button>
           </div>
-        )}
-        <div className="graph-held__actions">
-          {entry === undefined ? null : (
-            <Button size="small" variant="primary" onClick={add}>
-              {t("graphCanvas.held.filters.apply")}
-            </Button>
-          )}
-          {onAdopt === undefined || set.filters.length === 0 ? null : (
-            <Button size="small" onClick={onAdopt}>
-              {t("graphCanvas.held.adopt.action")}
-            </Button>
-          )}
-          <Button size="small" variant="ghost" onClick={onClose}>
-            {t("graphCanvas.held.levels.done")}
-          </Button>
         </div>
       </CardBody>
     </Card>
@@ -427,103 +435,108 @@ export function HeldTimeCard({
       }}
     >
       <CardBody>
-        <h3 id={titleId} className="graph-held__levels-title">
-          {t("graphCanvas.held.time.title")}
-        </h3>
-        {catalog.data !== undefined && times.length === 0 ? (
-          <p className="graph-held__hint">{t("graphCanvas.held.time.none")}</p>
-        ) : (
-          <>
-            <Select
-              aria-label={t("graphCanvas.held.time.property")}
-              value={entry === undefined ? "" : entryKey(entry)}
-              disabled={catalog.data === undefined}
-              onChange={(key) => {
-                setChosen(key);
-                anchor.current = null;
-              }}
-            >
-              {times.map((e) => (
-                <option key={entryKey(e)} value={entryKey(e)}>
-                  {t("graphCanvas.filter.name", {
-                    target: targetName(t, filterTarget(e)),
-                    property: propertyName(t, e.property),
-                  })}
-                </option>
-              ))}
-            </Select>
-            <p className="graph-held__hint">{t("graphCanvas.held.time.hint")}</p>
-            {bins.length === 0 ? (
-              <p className="graph-held__hint">
-                {distribution.isError
-                  ? failureText(t, distribution.error, t("graphCanvas.held.filters.failed"))
-                  : t("graphCanvas.held.filters.counting")}
-              </p>
-            ) : (
-              <fieldset className="graph-held__time">
-                <legend className="visually-hidden">{t("graphCanvas.held.time.bars")}</legend>
-                {bins.map((bin, at) => {
-                  const inside =
-                    range !== null &&
-                    (range.from === undefined || bin.to >= range.from) &&
-                    (range.to === undefined || bin.from <= range.to);
-                  return (
-                    <button
-                      // biome-ignore lint/suspicious/noArrayIndexKey: a bar is its place
-                      key={at}
-                      ref={(el) => {
-                        bars.current[at] = el;
-                      }}
-                      type="button"
-                      className="graph-held__time-bar"
-                      data-inside={inside ? "true" : undefined}
-                      tabIndex={at === focus ? 0 : -1}
-                      aria-pressed={inside}
-                      aria-label={t("graphCanvas.held.time.bar", {
-                        from: format.time(bin.from),
-                        to: format.time(bin.to),
-                        count: number.format(bin.count),
-                      })}
-                      onClick={(event) => pick(at, event.shiftKey)}
-                      onKeyDown={(event) => onBarKey(event, at)}
-                    >
-                      <span
-                        className="graph-held__time-fill"
-                        style={{
-                          blockSize: `${Math.max(2, Math.round((bin.count / top) * 100))}%`,
+        <div className="graph-held__stack">
+          <h3 id={titleId} className="graph-held__levels-title">
+            {t("graphCanvas.held.time.title")}
+          </h3>
+          {catalog.data !== undefined && times.length === 0 ? (
+            <p className="graph-held__hint">{t("graphCanvas.held.time.none")}</p>
+          ) : (
+            <>
+              <Select
+                aria-label={t("graphCanvas.held.time.property")}
+                value={entry === undefined ? "" : entryKey(entry)}
+                disabled={catalog.data === undefined}
+                onChange={(key) => {
+                  setChosen(key);
+                  anchor.current = null;
+                }}
+              >
+                {times.map((e) => (
+                  <option key={entryKey(e)} value={entryKey(e)}>
+                    {t("graphCanvas.filter.name", {
+                      target: targetName(t, filterTarget(e)),
+                      property: propertyName(t, e.property),
+                    })}
+                  </option>
+                ))}
+              </Select>
+              <p className="graph-held__hint">{t("graphCanvas.held.time.hint")}</p>
+              {bins.length === 0 ? (
+                <p className="graph-held__hint">
+                  {distribution.isError
+                    ? failureText(t, distribution.error, t("graphCanvas.held.filters.failed"))
+                    : t("graphCanvas.held.filters.counting")}
+                </p>
+              ) : (
+                <fieldset className="graph-held__time">
+                  <legend className="visually-hidden">{t("graphCanvas.held.time.bars")}</legend>
+                  {bins.map((bin, at) => {
+                    const inside =
+                      range !== null &&
+                      (range.from === undefined || bin.to >= range.from) &&
+                      (range.to === undefined || bin.from <= range.to);
+                    return (
+                      <button
+                        // biome-ignore lint/suspicious/noArrayIndexKey: a bar is its place
+                        key={at}
+                        ref={(el) => {
+                          bars.current[at] = el;
                         }}
-                      />
-                    </button>
-                  );
-                })}
-              </fieldset>
-            )}
-            <p className="graph-held__hint" aria-live="polite">
-              {range === null
-                ? t("graphCanvas.held.time.all")
-                : conditionText(t, format, {
-                    kind: "time",
-                    ...(range.from === undefined ? {} : { from: range.from }),
-                    ...(range.to === undefined ? {} : { to: range.to }),
+                        type="button"
+                        className="graph-held__time-bar"
+                        data-inside={inside ? "true" : undefined}
+                        tabIndex={at === focus ? 0 : -1}
+                        aria-pressed={inside}
+                        aria-label={t("graphCanvas.held.time.bar", {
+                          from: format.time(bin.from),
+                          to: format.time(bin.to),
+                          count: number.format(bin.count),
+                        })}
+                        onClick={(event) => pick(at, event.shiftKey)}
+                        onKeyDown={(event) => onBarKey(event, at)}
+                      >
+                        <span
+                          className="graph-held__time-fill"
+                          ref={(element) =>
+                            element?.style.setProperty(
+                              "--graph-held-share",
+                              shareOf(bin.count, top),
+                            )
+                          }
+                        />
+                      </button>
+                    );
                   })}
-            </p>
-          </>
-        )}
-        <div className="graph-held__actions">
-          {current === undefined ? null : (
-            <Button
-              size="small"
-              onClick={() => {
-                anchor.current = null;
-                onChange({ ...set, filters: set.filters.filter((f) => f.id !== TIME_FILTER_ID) });
-              }}
-            >
-              {t("graphCanvas.held.time.clear")}
-            </Button>
+                </fieldset>
+              )}
+              <p className="graph-held__hint" aria-live="polite">
+                {range === null
+                  ? t("graphCanvas.held.time.all")
+                  : conditionText(t, format, {
+                      kind: "time",
+                      ...(range.from === undefined ? {} : { from: range.from }),
+                      ...(range.to === undefined ? {} : { to: range.to }),
+                    })}
+              </p>
+            </>
           )}
-          <Button size="small" variant="ghost" onClick={onClose}>
-            {t("graphCanvas.held.levels.done")}
-          </Button>
+          <div className="graph-held__actions">
+            {current === undefined ? null : (
+              <Button
+                size="small"
+                onClick={() => {
+                  anchor.current = null;
+                  onChange({ ...set, filters: set.filters.filter((f) => f.id !== TIME_FILTER_ID) });
+                }}
+              >
+                {t("graphCanvas.held.time.clear")}
+              </Button>
+            )}
+            <Button size="small" variant="ghost" onClick={onClose}>
+              {t("graphCanvas.held.levels.done")}
+            </Button>
+          </div>
         </div>
       </CardBody>
     </Card>
@@ -602,67 +615,69 @@ export function HeldExportCard({
       }}
     >
       <CardBody>
-        <h3 id={titleId} className="graph-held__levels-title">
-          {t("graphCanvas.held.export.title")}
-        </h3>
-        <Select
-          aria-label={t("graphCanvas.held.export.format")}
-          value={format}
-          onChange={(value) => setFormat(value as HeldExportFormat)}
-        >
-          <option value="graphml">{t("graphCanvas.held.export.graphml")}</option>
-          <option value="json">{t("graphCanvas.held.export.json")}</option>
-          <option value="csvNodes">{t("graphCanvas.held.export.csvNodes")}</option>
-          <option value="csvEdges">{t("graphCanvas.held.export.csvEdges")}</option>
-          <option value="csvGroups">{t("graphCanvas.held.export.csvGroups")}</option>
-          <option value="csvBundles">{t("graphCanvas.held.export.csvBundles")}</option>
-        </Select>
-        {graphFile ? (
-          <SegmentedControl<"whole" | "drawn">
-            label={t("graphCanvas.held.export.scope")}
-            value={scope}
-            options={[
-              { value: "whole", label: t("graphCanvas.held.export.whole") },
-              {
-                value: "drawn",
-                label: t("graphCanvas.held.export.drawn"),
-                disabled: drawn.length === 0,
-              },
-            ]}
-            onChange={setScope}
-          />
-        ) : null}
-        <p className="graph-held__hint">
-          {graphFile ? t("graphCanvas.held.export.noGroups") : t("graphCanvas.held.export.view")}
-        </p>
-        {running === null ? null : (
-          <p className="graph-held__hint" role="status">
-            {t("graphCanvas.held.export.running")}
+        <div className="graph-held__stack">
+          <h3 id={titleId} className="graph-held__levels-title">
+            {t("graphCanvas.held.export.title")}
+          </h3>
+          <Select
+            aria-label={t("graphCanvas.held.export.format")}
+            value={format}
+            onChange={(value) => setFormat(value as HeldExportFormat)}
+          >
+            <option value="graphml">{t("graphCanvas.held.export.graphml")}</option>
+            <option value="json">{t("graphCanvas.held.export.json")}</option>
+            <option value="csvNodes">{t("graphCanvas.held.export.csvNodes")}</option>
+            <option value="csvEdges">{t("graphCanvas.held.export.csvEdges")}</option>
+            <option value="csvGroups">{t("graphCanvas.held.export.csvGroups")}</option>
+            <option value="csvBundles">{t("graphCanvas.held.export.csvBundles")}</option>
+          </Select>
+          {graphFile ? (
+            <SegmentedControl<"whole" | "drawn">
+              label={t("graphCanvas.held.export.scope")}
+              value={scope}
+              options={[
+                { value: "whole", label: t("graphCanvas.held.export.whole") },
+                {
+                  value: "drawn",
+                  label: t("graphCanvas.held.export.drawn"),
+                  disabled: drawn.length === 0,
+                },
+              ]}
+              onChange={setScope}
+            />
+          ) : null}
+          <p className="graph-held__hint">
+            {graphFile ? t("graphCanvas.held.export.noGroups") : t("graphCanvas.held.export.view")}
           </p>
-        )}
-        {failure === null ? null : (
-          <p className="graph-held__hint" role="alert">
-            {failure}
-          </p>
-        )}
-        {done === null ? null : (
-          <p className="graph-held__hint" role="status">
-            {t("graphCanvas.held.export.done", { name: done })}
-          </p>
-        )}
-        <div className="graph-held__actions">
-          {running === null ? (
-            <Button size="small" variant="primary" onClick={() => void run()}>
-              {t("graphCanvas.held.export.action")}
-            </Button>
-          ) : (
-            <Button size="small" onClick={() => running.abort()}>
-              {t("graphCanvas.held.export.cancel")}
-            </Button>
+          {running === null ? null : (
+            <p className="graph-held__hint" role="status">
+              {t("graphCanvas.held.export.running")}
+            </p>
           )}
-          <Button size="small" variant="ghost" onClick={onClose}>
-            {t("graphCanvas.held.levels.done")}
-          </Button>
+          {failure === null ? null : (
+            <p className="graph-held__hint" role="alert">
+              {failure}
+            </p>
+          )}
+          {done === null ? null : (
+            <p className="graph-held__hint" role="status">
+              {t("graphCanvas.held.export.done", { name: done })}
+            </p>
+          )}
+          <div className="graph-held__actions">
+            {running === null ? (
+              <Button size="small" variant="primary" onClick={() => void run()}>
+                {t("graphCanvas.held.export.action")}
+              </Button>
+            ) : (
+              <Button size="small" onClick={() => running.abort()}>
+                {t("graphCanvas.held.export.cancel")}
+              </Button>
+            )}
+            <Button size="small" variant="ghost" onClick={onClose}>
+              {t("graphCanvas.held.levels.done")}
+            </Button>
+          </div>
         </div>
       </CardBody>
     </Card>

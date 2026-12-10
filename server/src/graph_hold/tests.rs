@@ -289,11 +289,12 @@ fn filters_leave_nodes_out_of_groups_bundles_and_search() {
 #[test]
 fn dimming_filters_count_what_matches_and_fade_the_rest() {
     let h = shop();
-    let filters: crate::dashboards::graph_filters::GraphFilters = serde_json::from_value(json!({ "mode": "dim", "filters": [
+    let filters: crate::dashboards::graph_filters::GraphFilters =
+        serde_json::from_value(json!({ "mode": "dim", "filters": [
         { "id": "f", "target": { "kind": "node", "label": "Kunde" }, "property": "land",
           "keepMissing": false, "condition": { "kind": "values", "values": ["DE"] } }
     ] }))
-    .unwrap();
+        .unwrap();
     let s = groups::summary(&h, &SummaryRequest { filters: Some(filters.clone()), ..Default::default() }).unwrap();
     let kunde = s.groups.iter().find(|g| g.id == "g:Kunde").unwrap();
     assert_eq!((kunde.nodes, kunde.matched), (6, Some(3)), "all stay, three match");
@@ -373,11 +374,13 @@ fn community_levels_find_the_two_triangles_with_the_steps_code() {
 #[test]
 fn a_partition_level_without_its_partition_or_scoped_first_is_refused() {
     let h = islands();
-    let e = groups::summary(&h, &SummaryRequest { levels: vec![Level::Component { label: None }], ..Default::default() })
-        .unwrap_err();
+    let e =
+        groups::summary(&h, &SummaryRequest { levels: vec![Level::Component { label: None }], ..Default::default() })
+            .unwrap_err();
     assert_eq!(e.status.as_u16(), 500, "the route works the partition out first");
-    let e = groups::checked_levels(&[Level::Community { algorithm: groups::Detection::Leiden, label: Some("N".into()) }])
-        .unwrap_err();
+    let e =
+        groups::checked_levels(&[Level::Community { algorithm: groups::Detection::Leiden, label: Some("N".into()) }])
+            .unwrap_err();
     assert_eq!(e.reason.unwrap().code, "graph.level_invalid");
     let tiny = crate::analysis::algo::AlgoLimits { max_nodes: 3, ..crate::analysis::algo::AlgoLimits::default() };
     let control = control().with_algorithm_limits(tiny);
@@ -418,12 +421,14 @@ fn distribution_counts_the_whole_result() {
 #[test]
 fn partitions_are_kept_with_the_result_up_to_a_few() {
     let h = islands();
-    let part = |count| std::sync::Arc::new(groups::Partition {
-        rank: vec![0; 9],
-        count,
-        ran_in: crate::shapes::RanIn::Server,
-        reason: None,
-    });
+    let part = |count| {
+        std::sync::Arc::new(groups::Partition {
+            rank: vec![0; 9],
+            count,
+            ran_in: crate::shapes::RanIn::Server,
+            reason: None,
+        })
+    };
     for i in 0..=MAX_PARTITIONS {
         h.keep_partition(format!("k{i}"), part(i));
     }

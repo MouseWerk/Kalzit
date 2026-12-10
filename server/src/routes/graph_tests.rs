@@ -920,7 +920,12 @@ async fn held_results_group_by_communities_filter_and_export_on_the_server() {
     assert_eq!(again.json()["groups"], summary["groups"], "kept with the result, the same groups again");
     let s = t.post(&path("/summary"), json!({ "levels": [{ "by": "component" }] }), &editor).await;
     assert_eq!(s.status, StatusCode::OK, "{}", s.text());
-    assert_eq!(s.json()["groups"][0]["kind"], "component");
+    // Groups come by size: the many small components share one "other" group, which may lead.
+    let components = s.json();
+    let kinds: Vec<&str> =
+        components["groups"].as_array().unwrap().iter().map(|g| g["kind"].as_str().unwrap()).collect();
+    assert!(kinds.contains(&"component"), "{kinds:?}");
+    assert!(kinds.iter().all(|k| *k == "component" || *k == "other"), "{kinds:?}");
     let bad = t.post(&path("/summary"), json!({ "levels": [{ "by": "community", "label": "Kunde" }] }), &editor).await;
     assert!(bad.status.is_client_error(), "{}", bad.text());
     assert_eq!(bad.reason().0, "graph.level_invalid");

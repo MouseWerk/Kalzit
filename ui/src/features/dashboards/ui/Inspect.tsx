@@ -1,21 +1,15 @@
-import { lazy, Suspense } from "react";
 import type { CacheInfo, Notice } from "../../../api/generated/shapes";
 import { Icon } from "../../../components/Icon";
-import { loadArea, type Translate, useI18n } from "../../../i18n/i18n";
+import { LazyPiece } from "../../../components/LazyPiece";
+import { type Translate, useI18n } from "../../../i18n/i18n";
 import { rowCount } from "../../../panels/frame";
+import { HELD_INSPECT } from "../../../panels/graph/held/pieces";
 import { type HeldRef, heldOf } from "../../datasources/heldResults";
 import type { TargetOutcome } from "../results";
 import "../dashboards.css";
 import { noticeText } from "../../datasources/reasons";
 import { errorBodyMessage } from "./errors";
 import type { PanelProblem } from "./panelProblems";
-
-// A held result's section names its facts with the graph canvas's texts, which load with it.
-const HeldInspect = lazy(() =>
-  loadArea("graphCanvas").then(() =>
-    import("../../../panels/graph/held/HeldInspect").then((m) => ({ default: m.HeldInspect })),
-  ),
-);
 
 /**
  * What each query did: the statement as executed (macros expanded), notices from the source,
@@ -115,9 +109,11 @@ export function Inspect({
               <Executed query={outcome.result.documents.executedQuery} />
             </>
           ) : outcome.result.shape === "graph" && heldOf(outcome.result.graph) !== undefined ? (
-            <Suspense fallback={<p className="inspect__meta">{t("common.loading")}</p>}>
-              <HeldInspect held={heldOf(outcome.result.graph) as HeldRef} />
-            </Suspense>
+            <LazyPiece
+              source={HELD_INSPECT}
+              props={{ held: heldOf(outcome.result.graph) as HeldRef }}
+              pending={<p className="inspect__meta">{t("common.loading")}</p>}
+            />
           ) : (
             <p className="inspect__meta">
               {t("dashboards.inspect.shape", { shape: outcome.result.shape })}
