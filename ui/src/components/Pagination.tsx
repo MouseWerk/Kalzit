@@ -22,7 +22,9 @@ export interface PaginationProps {
 /**
  * Page by page through a long list (board KitCss087, frame 8: `‹ Seite 2 von 14 ›`): the
  * previous and next page as quiet icon buttons around where the list stands. A navigation
- * landmark with its own name; the position is announced when it changes.
+ * landmark with its own name; the position is announced when it changes. At the first or last
+ * page (and while a page loads) a button is only marked unavailable (`aria-disabled`), not
+ * disabled: the button just pressed keeps the focus, so the keyboard does not fall to the page.
  */
 export function Pagination({
   page,
@@ -36,6 +38,8 @@ export function Pagination({
 }: PaginationProps) {
   const { t } = useI18n();
   const next = hasNext ?? (pageCount !== undefined && page < pageCount);
+  const noPrevious = disabled || page <= 1;
+  const noNext = disabled || !next;
   return (
     <nav
       className={className === undefined ? "pagination" : `pagination ${className}`}
@@ -44,8 +48,8 @@ export function Pagination({
       <IconButton
         icon="back"
         label={t("common.pagination.previous")}
-        disabled={disabled || page <= 1}
-        onClick={onPrevious}
+        aria-disabled={noPrevious}
+        onClick={noPrevious ? undefined : onPrevious}
         tipAlign="start"
       />
       <span className="pagination__status" aria-live="polite">
@@ -56,8 +60,8 @@ export function Pagination({
       <IconButton
         icon="chevron"
         label={t("common.pagination.next")}
-        disabled={disabled || !next}
-        onClick={onNext}
+        aria-disabled={noNext}
+        onClick={noNext ? undefined : onNext}
       />
     </nav>
   );

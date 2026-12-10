@@ -8,6 +8,7 @@ import {
   useRef,
 } from "react";
 import { useEscapeLayer } from "../lib/layers";
+import "./popover.css";
 
 // Space kept between the popover and the window's edge, and half of it to its button.
 const EDGE = 8;
@@ -24,6 +25,8 @@ export interface PopoverProps {
   anchorRef: RefObject<HTMLElement | null>;
   /** The heading that names it; it takes focus when the popover opens. */
   title: ReactNode;
+  /** The level of that heading in the page's outline; 3 by default (inside a section). */
+  headingLevel?: 2 | 3 | 4 | 5 | 6;
   /** Its id, for the button's `aria-controls`; generated when left out. */
   id?: string | undefined;
   children: ReactNode;
@@ -34,15 +37,27 @@ export interface PopoverProps {
  * 8): a non-modal dialog fixed to the window, so a scrolling dialog or panel does not clip it.
  * It opens below its button and above it where the window has no room below, and stays inside
  * the window. Focus moves to its heading; Escape closes it and returns focus to the button
- * (only when it is the topmost layer); a click outside or Tab out of it closes it too.
+ * itself (only when it is the topmost layer); a click outside or Tab out of it closes it too.
  */
-export function Popover({ open, onClose, anchorRef, title, id, children }: PopoverProps) {
+export function Popover({
+  open,
+  onClose,
+  anchorRef,
+  title,
+  headingLevel = 3,
+  id,
+  children,
+}: PopoverProps) {
   const generated = useId();
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
-  useEscapeLayer(open, () => onClose(true));
+  useEscapeLayer(open, () => {
+    onClose(true);
+    anchorRef.current?.focus();
+  });
+  const Heading = `h${headingLevel}` as const;
 
   useEffect(() => {
     if (open) {
@@ -123,9 +138,9 @@ export function Popover({ open, onClose, anchorRef, title, id, children }: Popov
         }
       }}
     >
-      <h2 className="popover__title" id={titleId} ref={titleRef} tabIndex={-1}>
+      <Heading className="popover__title" id={titleId} ref={titleRef} tabIndex={-1}>
         {title}
-      </h2>
+      </Heading>
       {children}
     </div>
   );

@@ -1,4 +1,4 @@
-import { baseUrl, OWNER_CONTRAST } from "./support/api";
+import { Api, baseUrl, OWNER_CONTRAST, regionDashboard, unique } from "./support/api";
 import { seriousViolations } from "./support/axe";
 import { t } from "./support/i18n";
 import { MAIN_PAGES, openMainPage } from "./support/pages";
@@ -73,5 +73,30 @@ test.describe("stacked list on a phone", () => {
     const label = await kindCell.evaluate((cell) => getComputedStyle(cell, "::before").content);
     expect(label).toContain(t("datasources.column.kind"));
     expect(await seriousViolations(page)).toEqual([]);
+  });
+
+  test("the dashboard trash stacks its rows as a kit table and stays accessible", async ({
+    page,
+    world,
+  }) => {
+    const owner = await Api.owner();
+    const title = unique("Im Papierkorb");
+    try {
+      await owner.trashDashboard(
+        await owner.createDashboard(regionDashboard(title, world.sourceId)),
+      );
+      await signInOwner(page, "en");
+      await page.goto("/dashboards/trash");
+      const table = page.getByRole("table");
+      const row = table.getByRole("row").filter({ hasText: title });
+      await expect(row).toBeVisible();
+      // Stacked: one column wide, the header row out of sight but still the table's headers.
+      const display = await table.evaluate((element) => getComputedStyle(element).display);
+      expect(display).toBe("block");
+      await expect(table.getByRole("columnheader").first()).toBeAttached();
+      expect(await seriousViolations(page)).toEqual([]);
+    } finally {
+      await owner.dispose();
+    }
   });
 });

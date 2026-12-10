@@ -1,5 +1,6 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { Icon } from "./Icon";
+import "./tag.css";
 
 interface TagBase extends Omit<HTMLAttributes<HTMLSpanElement>, "className"> {
   /** Code, labels and keys (`severity = critical`): the monospaced font, without ligatures. */

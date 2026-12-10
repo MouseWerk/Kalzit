@@ -1,3 +1,5 @@
+import "./progress.css";
+
 export interface ProgressProps {
   /** How far, from 0 to `max`; left out while it is not known yet (the bar then has no value). */
   value?: number | undefined;

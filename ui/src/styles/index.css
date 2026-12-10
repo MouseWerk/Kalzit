@@ -22,11 +22,5 @@
 @import "../components/splitter.css";
 @import "../components/emptyState.css";
 @import "../components/queryPreview.css";
-@import "../components/table.css";
-@import "../components/tag.css";
-@import "../components/disclosure.css";
-@import "../components/popover.css";
-@import "../components/progress.css";
-@import "../components/avatar.css";
 @import "./components.css";
 @import "./utilities.css";

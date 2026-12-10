@@ -17,6 +17,8 @@ export interface DisclosureProps {
  * browser's own `<details>`, so the keyboard (Enter, Space) and screen readers (expanded,
  * collapsed) work as everywhere, with a quiet chevron that turns when open instead of the
  * browser's filled triangle. The content stays in the page and is found by the browser's search.
+ * The summary has no class: the page's rule for text disclosures (`summary:not([class])` in
+ * styles/components.css) draws it, so it looks like every other disclosure in the app.
  */
 export function Disclosure({
   summary,
@@ -35,7 +37,7 @@ export function Disclosure({
           : (event: SyntheticEvent<HTMLDetailsElement>) => onToggle(event.currentTarget.open)
       }
     >
-      <summary className="disclosure-block__summary">{summary}</summary>
+      <summary>{summary}</summary>
       {children}
     </details>
   );

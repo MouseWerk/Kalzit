@@ -1,4 +1,5 @@
 import { initialsOf } from "./initials";
+import "./avatar.css";
 
 /** 1.375rem inside a dense row, 1.5rem by default (lists of people), 1.75rem on a card's head. */
 export type AvatarSize = "small" | "medium" | "large";

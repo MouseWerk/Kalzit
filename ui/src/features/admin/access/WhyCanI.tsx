@@ -71,11 +71,9 @@ export function WhyCanI({ permission, resource, orgId, held = true }: WhyCanIPro
     enabled: open && org !== undefined,
   });
 
-  function close(returnFocus: boolean) {
+  // The popover gives focus back to the button itself after Escape.
+  function close() {
     setOpen(false);
-    if (returnFocus) {
-      buttonRef.current?.focus();
-    }
   }
 
   if (org === undefined) {
@@ -93,7 +91,7 @@ export function WhyCanI({ permission, resource, orgId, held = true }: WhyCanIPro
         aria-label={t(held ? "admin.why.buttonLabel" : "admin.why.notButtonLabel", {
           permission: t(PERMISSION_TEXT[permission]),
         })}
-        onClick={() => (open ? close(false) : setOpen(true))}
+        onClick={() => (open ? close() : setOpen(true))}
       >
         {t(held ? "admin.why.button" : "admin.why.notButton")}
       </Button>

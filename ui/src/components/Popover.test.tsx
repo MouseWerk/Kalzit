@@ -10,7 +10,6 @@ function Why({ onClose }: { onClose?: (returnFocus: boolean) => void }) {
   function close(returnFocus: boolean) {
     onClose?.(returnFocus);
     setOpen(false);
-    if (returnFocus) buttonRef.current?.focus();
   }
   return (
     <>
@@ -32,6 +31,20 @@ function Why({ onClose }: { onClose?: (returnFocus: boolean) => void }) {
   );
 }
 
+function Level() {
+  const ref = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button ref={ref} type="button">
+        Anker
+      </button>
+      <Popover open onClose={() => {}} anchorRef={ref} title="Oben" headingLevel={2}>
+        <p>Text</p>
+      </Popover>
+    </>
+  );
+}
+
 describe("Popover", () => {
   it("opens as a dialog named by its heading, which takes focus", async () => {
     const user = userEvent.setup();
@@ -45,6 +58,16 @@ describe("Popover", () => {
       within(popover).getByRole("heading", { name: "Woher das kommt" }),
     );
     expect(within(popover).getByText("Deine Rolle: Bearbeiter")).toBeTruthy();
+  });
+
+  it("names itself with an h3 by default and with the level it is given", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<Why />);
+    await user.click(screen.getByRole("button", { name: "Warum?" }));
+    expect(screen.getByRole("heading", { name: "Woher das kommt", level: 3 })).toBeTruthy();
+    unmount();
+    render(<Level />);
+    expect(screen.getByRole("heading", { name: "Oben", level: 2 })).toBeTruthy();
   });
 
   it("closes with Escape and gives focus back to its button", async () => {

@@ -1,7 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { Disclosure } from "./Disclosure";
 import { Drawer } from "./Drawer";
 
 function Details({ onClose }: { onClose?: () => void }) {
@@ -72,5 +73,39 @@ describe("Drawer", () => {
       await user.click(scrim);
     }
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes with the browser's Back button instead of leaving the page", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(<Details onClose={onClose} />);
+    await user.click(screen.getByRole("button", { name: "Details" }));
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("counts a disclosure's summary as the last stop before Tab goes round", async () => {
+    const user = userEvent.setup();
+    render(
+      <Drawer title="Shop-DB" onClose={() => {}}>
+        <label>
+          Name <input />
+        </label>
+        <Disclosure summary="Erweitert">
+          <p>Zeitüberschreitung</p>
+        </Disclosure>
+      </Drawer>,
+    );
+    const drawer = screen.getByRole("dialog", { name: "Shop-DB" });
+    expect(document.activeElement).toBe(within(drawer).getByRole("textbox", { name: "Name" }));
+    await user.tab();
+    expect(document.activeElement).toBe(within(drawer).getByText("Erweitert"));
+    await user.tab();
+    expect(document.activeElement).toBe(within(drawer).getByRole("button", { name: "Close" }));
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(within(drawer).getByText("Erweitert"));
   });
 });

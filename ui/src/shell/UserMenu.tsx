@@ -25,9 +25,6 @@ import { apiErrorText } from "./shellErrors";
 import { useHelpEntries } from "./TopBar";
 import { useMenuButton } from "./useMenuButton";
 
-// The kit's Avatar owns the rule for initials; the user button and its callers use the same.
-export { initialsOf };
-
 /**
  * Account menu with the theme mode, language and sign out (the light and dark variants live only
  * in the account settings, board Themes, frame 7), following the WAI-ARIA menu button pattern:

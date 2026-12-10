@@ -21,6 +21,7 @@ import { ContextMenu, useRowContextMenu, withTrigger } from "../../components/Co
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
+import { initialsOf } from "../../components/initials";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { LabelledSelect, ListSearch, ListToolbar } from "../../components/ListToolbar";
 import { Page, PageActions } from "../../components/Page";
@@ -35,7 +36,6 @@ import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { useTeamContext } from "../../org/teamContext";
 import { useCurrentOrg, useOrgPermissions } from "../../org/useOrg";
 import { relativeTime } from "../../shell/startData";
-import { initialsOf } from "../../shell/UserMenu";
 import { matchesShortcut } from "../../shortcuts/registry";
 import { type Folder, foldersQuery } from "../dashboards/api";
 import { FolderTree } from "../dashboards/FolderTree";

@@ -8,6 +8,7 @@ import {
 } from "react";
 import { Icon } from "./Icon";
 import { STACK_ROLES } from "./stackTable";
+import "./table.css";
 
 /** How a table sits on a phone: its rows stack into small cards of lines. */
 interface TableLook {

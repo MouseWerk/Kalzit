@@ -14,7 +14,8 @@ describe("Disclosure", () => {
     );
     const summary = screen.getByText("Erweiterte Optionen");
     expect(summary.tagName).toBe("SUMMARY");
-    expect(summary.className).toBe("disclosure-block__summary");
+    // No class: the shared rule for text disclosures draws its chevron.
+    expect(summary.className).toBe("");
     const details = summary.closest("details");
     expect(details?.className).toBe("disclosure-block");
     expect(details?.open).toBe(false);

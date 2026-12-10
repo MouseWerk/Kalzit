@@ -2,6 +2,7 @@ import { type KeyboardEvent, type ReactNode, useId, useLayoutEffect, useRef } fr
 import { createPortal } from "react-dom";
 import { useI18n } from "../i18n/i18n";
 import { useEscapeLayer } from "../lib/layers";
+import { useBackGuard } from "../lib/useBackGuard";
 import { focusables } from "./focus";
 import { IconButton } from "./IconButton";
 import "./drawer.css";
@@ -20,8 +21,8 @@ export interface DrawerProps {
  * A modal panel that comes in from the end edge over a dimmed page (board KitCss087, frame 8),
  * for details next to the page that do not need a whole dialog. A title line with the one close
  * button (the X), then the body, which scrolls on its own. Escape closes it (only when it is the
- * topmost layer), a click on the dimmed page too; Tab stays inside, and focus returns to where it
- * was when it opened.
+ * topmost layer), a click on the dimmed page and the browser's Back button too, which then leaves
+ * the page behind where it is; Tab stays inside, and focus returns to where it was when it opened.
  */
 export function Drawer({ title, onClose, open = true, className, children }: DrawerProps) {
   const { t } = useI18n();
@@ -29,6 +30,8 @@ export function Drawer({ title, onClose, open = true, className, children }: Dra
   const ref = useRef<HTMLDivElement>(null);
 
   useEscapeLayer(open, onClose);
+  // Back closes the drawer, as Escape does, rather than leaving the page behind it.
+  useBackGuard(open, { onClose, hasInput: () => false, onKept: () => {} });
 
   useLayoutEffect(() => {
     if (!open) {

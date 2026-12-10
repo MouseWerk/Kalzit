@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { parseCss } from "../test/cssParse";
 import {
   Table,
   TableBody,
@@ -106,5 +109,69 @@ describe("Table", () => {
     expect(header.querySelector(".icon")).toBeNull();
     // Without a handler a header is plain text.
     expect(screen.getByRole("columnheader", { name: "Rolle" }).querySelector("button")).toBeNull();
+  });
+
+  /*
+   * On phones a stacking table hides its header row (each line names its column). A sort button
+   * in it would stay in the Tab order out of sight, so the rules that hide a header on phones
+   * must leave a sortable one and its row alone; jsdom has no layout, so the test asks which of
+   * those rules match.
+   */
+  it("keeps the sort buttons of a stacked table in sight on phones", () => {
+    const rules = parseCss(readFileSync(resolve(import.meta.dirname, "table.css"), "utf8"));
+    const hiding = rules.filter(
+      (rule) =>
+        rule.context.some((at) => at.includes("max-width: 40rem")) &&
+        rule.declarations.some(
+          (d) =>
+            (d.property === "clip-path" && d.value === "inset(50%)") ||
+            (d.property === "display" && d.value === "none"),
+        ),
+    );
+    expect(hiding.length).toBeGreaterThan(0);
+    const hidden = (element: Element) =>
+      hiding.some((rule) =>
+        rule.selector.split(/,\s*/).some((selector) => element.matches(selector)),
+      );
+    const { container } = render(
+      <Table stack>
+        <TableHead>
+          <TableRow>
+            <TableHeader sort="ascending" onSort={() => {}}>
+              Name
+            </TableHeader>
+            <TableHeader>Ordner</TableHeader>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          <TableRow>
+            <TableCell>Umsatz</TableCell>
+            <TableCell label="Ordner">Vertrieb</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    );
+    const button = screen.getByRole("button", { name: /Name/ });
+    for (let at: Element | null = button; at !== null && at !== container; at = at.parentElement) {
+      expect(hidden(at), at.tagName).toBe(false);
+    }
+    // The header that sorts nothing is hidden, as is the whole row where nothing sorts.
+    expect(hidden(screen.getByRole("columnheader", { name: "Ordner" }))).toBe(true);
+    const { container: plain } = render(
+      <Table stack>
+        <TableHead>
+          <TableRow>
+            <TableHeader>Name</TableHeader>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          <TableRow>
+            <TableCell>Umsatz</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    );
+    const head = plain.querySelector("thead");
+    expect(head !== null && hidden(head)).toBe(true);
   });
 });
