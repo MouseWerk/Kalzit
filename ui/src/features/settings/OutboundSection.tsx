@@ -179,22 +179,16 @@ function ProfileList({
             meta={
               <span className="outbound__meta">
                 {profile.id === DIRECT ? (
-                  <Badge tone="quiet" icon="lock">
-                    {t("serverAdmin.outbound.fixed")}
-                  </Badge>
+                  <Badge tone="quiet">{t("serverAdmin.outbound.fixed")}</Badge>
                 ) : null}
                 {profile.resolveByProxy ? (
                   <Badge tone="quiet">{t("serverAdmin.outbound.resolvesNames")}</Badge>
                 ) : null}
                 {profile.locked && lockText(t, profile.origin, profile.lockedBy) !== null ? (
-                  <Badge tone="quiet" icon="lock">
-                    {lockText(t, profile.origin, profile.lockedBy)}
-                  </Badge>
+                  <Badge tone="quiet">{lockText(t, profile.origin, profile.lockedBy)}</Badge>
                 ) : null}
                 {profile.error === null ? null : (
-                  <Badge tone="outlined" icon="alert">
-                    {t("serverAdmin.outbound.unusable")}
-                  </Badge>
+                  <Badge tone="outlined">{t("serverAdmin.outbound.unusable")}</Badge>
                 )}
                 {profile.shared !== "server" && profile.id !== DIRECT ? (
                   <Badge tone="quiet">
