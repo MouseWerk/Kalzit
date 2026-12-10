@@ -141,9 +141,7 @@ impl Lane {
     #[cfg(test)]
     pub(crate) fn size(self) -> usize {
         match self {
-            Lane::Members => {
-                std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get).clamp(2, 8)
-            }
+            Lane::Members => std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get).clamp(2, 8),
             Lane::Visitors => {
                 (std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get) / 2).clamp(1, 4)
             }
@@ -320,10 +318,8 @@ mod lane_tests {
         let all = u32::try_from(lane.size()).unwrap();
         // Every turn taken (as by visitors whose work runs long).
         let taken = lane.turns().clone().acquire_many_owned(all).await.unwrap();
-        let refused = blocking_within(lane, Duration::from_millis(50), crate::sharing::busy, || Ok(()))
-            .await
-            .err()
-            .unwrap();
+        let refused =
+            blocking_within(lane, Duration::from_millis(50), crate::sharing::busy, || Ok(())).await.err().unwrap();
         assert_eq!(refused.status, axum::http::StatusCode::TOO_MANY_REQUESTS);
         drop(taken);
         assert!(blocking_within(lane, Duration::from_millis(50), crate::sharing::busy, || Ok(())).await.is_ok());
