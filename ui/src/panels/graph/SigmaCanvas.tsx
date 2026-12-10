@@ -40,7 +40,13 @@ import { readScene } from "./export/readScene";
 import type { Scene } from "./export/scene";
 import { handOver } from "./handover";
 import { installLabelPickingFix } from "./labelPicking";
-import { drawnFrame, installLabelRoom, type LabelFrame, shownLabelsStamp } from "./labelRoom";
+import {
+  displayDataOf,
+  drawnFrame,
+  installLabelRoom,
+  type LabelFrame,
+  shownLabelsStamp,
+} from "./labelRoom";
 import { edgeLabelsOn } from "./options";
 import { refreshVisibility } from "./refresh";
 import { boundingShape, SHAPE_SCALE } from "./shapes";
@@ -1202,9 +1208,11 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
       const count = p.view.nodes.length;
       const stride = Math.max(1, Math.ceil(count / OVERVIEW_POINTS));
       const points: number[] = [];
+      // Read in place: the overview follows every frame (labelRoom.ts, displayDataOf).
+      const displayData = displayDataOf(renderer);
       for (let i = 0; i < count; i += stride) {
         if (p.visibility.nodes[i] !== 1) continue;
-        const data = renderer.getNodeDisplayData(String(i));
+        const data = displayData(String(i));
         if (data !== undefined) points.push(data.x, data.y);
       }
       const { width, height } = renderer.getDimensions();
