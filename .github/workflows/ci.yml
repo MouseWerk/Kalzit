@@ -1001,8 +1001,11 @@ jobs:
       - run: npm ci
         working-directory: ui
       # Strict (CI is set): the license lists of the bundle need cargo, which is installed above.
+      # With the kit gallery (ui/scripts/kit-gallery.mjs) for the visual and a11y checks of the kit.
       - run: npm run build
         working-directory: ui
+        env:
+          KALZIT_KIT_GALLERY: "1"
       - run: cargo build --profile e2e --locked -p kalzit -p kalzit-test-plugin
       # The browsers belong to the Playwright version, so other dependency updates keep the cache.
       - name: Playwright version

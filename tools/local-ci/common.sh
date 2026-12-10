@@ -272,7 +272,9 @@ ui() {
   npm run typecheck
   npm test -- "$TEST_WORKERS"
   if [ "$LEG" = linux ]; then TZ=America/New_York npm test -- "$TEST_WORKERS"; fi
-  npm run build
+  # With the kit gallery (ui/scripts/kit-gallery.mjs), which the e2e and visual runs need; the
+  # app's own bundle, and so the budget below, is the same bytes with it.
+  KALZIT_KIT_GALLERY=1 npm run build
   mark_once ui-build
   npm run budget
 }
@@ -282,7 +284,7 @@ ui() {
 e2e_build() {
   done_once e2e-build && return 0
   ui_install
-  done_once ui-build || (cd "$SRC/ui" && npm run build)
+  done_once ui-build || (cd "$SRC/ui" && KALZIT_KIT_GALLERY=1 npm run build)
   mark_once ui-build
   (cd "$SRC" && cargo build --profile e2e --locked -p kalzit -p kalzit-test-plugin)
   mark_once e2e-build
@@ -293,7 +295,7 @@ e2e_build() {
 # replaces the e2e build's binary, so a later e2e_build builds again.
 package_build() {
   ui_install
-  done_once ui-build || (cd "$SRC/ui" && npm run build)
+  done_once ui-build || (cd "$SRC/ui" && KALZIT_KIT_GALLERY=1 npm run build)
   mark_once ui-build
   (cd "$SRC" && cargo build --profile e2e --locked -p kalzit --bin kalzit)
   rm -f "$STATE_DIR/once-e2e-build"

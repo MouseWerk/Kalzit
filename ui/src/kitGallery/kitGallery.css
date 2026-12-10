@@ -1,0 +1,74 @@
+@layer features {
+  /*
+   * The kit gallery (board KitCss087, frame 13): a plain page that shows the kit's components,
+   * one group after the other. Layout only; every look is the components' own. Tokens only.
+   */
+  .kit-gallery {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    max-width: 80rem;
+    min-width: 0;
+    margin: 0 auto;
+    padding: var(--space-6);
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  .kit-gallery__heading {
+    margin: 0;
+    font-size: var(--font-size-xl);
+  }
+
+  .kit-gallery__group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+    padding: var(--space-4);
+    background: var(--bg);
+  }
+
+  .kit-gallery__title {
+    margin: 0;
+    font-size: var(--font-size-lg);
+  }
+
+  .kit-gallery__case {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .kit-gallery__caption {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .kit-gallery__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  /* A part that takes the row's width: a table, a list, a notice. */
+  .kit-gallery__fill {
+    flex: 1 1 100%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .kit-gallery__cell {
+    min-width: 0;
+  }
+
+  .kit-gallery__narrow {
+    width: 10rem;
+  }
+}

@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "licenses": "node scripts/licenses.mjs",
-    "build": "npm run licenses && npm run typecheck && vite build && node scripts/built-layers.mjs",
+    "build": "npm run licenses && npm run typecheck && vite build && node scripts/built-layers.mjs && node scripts/kit-gallery.mjs",
     "budget": "node scripts/bundle-budget.mjs",
     "kit:baseline": "node scripts/kit-baseline.mjs",
     "cascade:baseline": "node scripts/cascade-baseline.mjs",

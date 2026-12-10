@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Kit gallery</title>
+    <meta name="robots" content="noindex" />
+    <link rel="stylesheet" href="/layers.css" />
+    <script src="/theme-boot.js"></script>
+    <script type="module" src="./main.tsx"></script>
+  </head>
+  <body>
+    <!--
+      The kit gallery (docs/design/blueprint/KitCss087.dc.html, frame 13): every component of the UI
+      kit in every state, for the visual comparison. It is not part of the app's bundle: the
+      development server serves it at /src/kitGallery/index.html, and a build with
+      KALZIT_KIT_GALLERY=1 makes it a second small build next to the app's (vite.kit.config.ts,
+      scripts/kit-gallery.mjs), served as /__kit/index.html. A release build has none of it.
+    -->
+    <div id="root"></div>
+  </body>
+</html>
