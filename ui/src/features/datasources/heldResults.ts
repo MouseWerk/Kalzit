@@ -64,7 +64,7 @@ export interface HeldSource {
 export interface FrozenHeld {
   levels: GroupLevel[];
   expand: string[];
-  open: { group: string; max: number; partial: boolean }[];
+  open: { group: string; max: number; edges?: number; partial: boolean }[];
   pulled: { id: string; path: string[] }[];
   /** Where the dashboard is, for readers who may open it; absent on public pages. */
   dashboardHref?: string | undefined;

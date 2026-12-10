@@ -52,6 +52,9 @@ pub struct OpenView {
     /// Its best connected nodes, not all.
     #[serde(default)]
     pub partial: bool,
+    /// The edges still free when it was opened; what is beyond is left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edges: Option<usize>,
 }
 
 /// A node pulled out of a closed group. The browser sends its path too; the server does not
@@ -222,9 +225,9 @@ fn freeze_held(
             levels: view.levels.clone(),
             filters: None,
             group: Some(o.group.clone()),
-            ids: pulled.clone(),
-            max_nodes: Some(o.max.saturating_add(pulled.len())),
-            max_edges: None,
+            ids: Vec::new(),
+            max_nodes: Some(o.max),
+            max_edges: o.edges,
             partial: o.partial,
         };
         let opened = match groups::open_in(held, g, &req) {
@@ -243,15 +246,28 @@ fn freeze_held(
         sizes.push((o.group.clone(), caption.to_string(), out.bytes - before));
         answers.push(answer);
     }
+    // The pulled-out nodes with the open groups' nodes beside them, so the edges between them are
+    // drawn too (as the canvas asks: `besidePulled` in `HeldGraphPanel.tsx`).
     if !pulled.is_empty() {
+        let mine: HashSet<&str> = pulled.iter().map(String::as_str).collect();
+        let mut ids = pulled.clone();
+        let mut beside = HashSet::new();
+        for node in &out.nodes {
+            if ids.len() >= MAX_PULLED {
+                break;
+            }
+            if !mine.contains(node.id.as_str()) && beside.insert(node.id.as_str()) {
+                ids.push(node.id.clone());
+            }
+        }
         let req = OpenRequest {
             levels: view.levels.clone(),
             filters: None,
             group: None,
-            ids: pulled.clone(),
-            max_nodes: Some(pulled.len()),
+            max_nodes: Some(ids.len()),
+            ids,
             max_edges: None,
-            partial: true,
+            partial: false,
         };
         stop.check()?;
         let opened = groups::open_in(held, g, &req)?;
@@ -378,7 +394,7 @@ mod tests {
     #[test]
     fn open_groups_and_pulled_nodes_are_kept_with_the_edges_their_openings_drew() {
         let view = FrozenView {
-            open: vec![OpenView { group: "g:Produkt".into(), max: 100, partial: false }],
+            open: vec![OpenView { group: "g:Produkt".into(), max: 100, partial: false, edges: None }],
             pulled: vec![PulledView { id: "n3".into(), path: vec!["g:Kunde".into()] }],
             ..FrozenView::default()
         };
@@ -391,10 +407,13 @@ mod tests {
         let answers = frozen.graph["frozen"]["answers"].as_array().unwrap();
         assert_eq!(answers.len(), 2);
         assert_eq!(answers[0]["group"], "g:Produkt");
-        assert_eq!(answers[0]["nodes"].as_array().unwrap().len(), 41);
-        // The chain (39) and Kunde 3's purchase.
-        assert_eq!(answers[0]["edges"].as_array().unwrap().len(), 40);
+        // The group alone: its 40 nodes and the chain between them.
+        assert_eq!(answers[0]["nodes"].as_array().unwrap().len(), 40);
+        assert_eq!(answers[0]["edges"].as_array().unwrap().len(), 39);
+        // Kunde 3 with the open group's nodes beside it: the chain and Kunde 3's purchase.
         assert!(answers[1].get("group").is_none());
+        assert_eq!(answers[1]["nodes"].as_array().unwrap().len(), 41);
+        assert_eq!(answers[1]["edges"].as_array().unwrap().len(), 40);
         assert_eq!(frozen.groups.len(), 1);
         assert_eq!(frozen.groups[0].0, "g:Produkt");
         assert_eq!(frozen.groups[0].1, "Produkt");
@@ -405,8 +424,8 @@ mod tests {
     fn groups_the_overview_does_not_draw_are_left_out_and_a_grown_group_keeps_its_best() {
         let view = FrozenView {
             open: vec![
-                OpenView { group: "g:Lieferant".into(), max: 10, partial: false },
-                OpenView { group: "g:Kunde".into(), max: 10, partial: false },
+                OpenView { group: "g:Lieferant".into(), max: 10, partial: false, edges: None },
+                OpenView { group: "g:Kunde".into(), max: 10, partial: false, edges: None },
             ],
             ..FrozenView::default()
         };
@@ -421,7 +440,7 @@ mod tests {
     fn levels_the_result_cannot_divide_by_fall_back_to_labels() {
         let view = FrozenView {
             levels: vec![Level::Property { key: "name".into(), label: Some("Kunde".into()), unit: None }],
-            open: vec![OpenView { group: "g:Kunde".into(), max: 100, partial: false }],
+            open: vec![OpenView { group: "g:Kunde".into(), max: 100, partial: false, edges: None }],
             ..FrozenView::default()
         };
         let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
@@ -455,7 +474,7 @@ mod tests {
     #[test]
     fn a_freeze_stops_when_its_request_went_away() {
         let view = FrozenView {
-            open: vec![OpenView { group: "g:Produkt".into(), max: 100, partial: false }],
+            open: vec![OpenView { group: "g:Produkt".into(), max: 100, partial: false, edges: None }],
             ..FrozenView::default()
         };
         let stop = Stop::new(60, Arc::new(AtomicBool::new(true)));
@@ -466,7 +485,7 @@ mod tests {
     #[test]
     fn a_view_draws_at_most_the_panels_places_and_a_public_one_groups_by_label() {
         let view = FrozenView {
-            open: vec![OpenView { group: "g:Produkt".into(), max: 90, partial: false }],
+            open: vec![OpenView { group: "g:Produkt".into(), max: 90, partial: false, edges: None }],
             pulled: (0..11).map(|i| PulledView { id: format!("n{i}"), path: Vec::new() }).collect(),
             ..FrozenView::default()
         };

@@ -120,7 +120,7 @@ describe("a held result on a public link", () => {
     );
     // A visitor's view is known to the page, as a member's is (a snapshot never takes it).
     expect(heldViewOf("r_pub_1")?.open).toEqual([
-      { group: "g:Produkt", max: expect.any(Number), partial: false },
+      { group: "g:Produkt", max: expect.any(Number), edges: expect.any(Number), partial: false },
     ]);
   });
 });

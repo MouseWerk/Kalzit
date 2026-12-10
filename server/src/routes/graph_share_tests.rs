@@ -394,7 +394,7 @@ async fn a_member_without_public_rights_freezes_views_only_into_internal_snapsho
     let (_, editor) = t.member("Grace", "editor").await;
     let body = |public: bool| {
         json!({ "timeRange": range()["timeRange"], "public": public,
-                "graphViews": { "g1": { "open": [{ "group": "g:Produkt", "max": 3_000 }] } } })
+                "graphViews": { "g1": { "open": [{ "group": "g:Produkt", "max": 3_000, "edges": 50_000 }] } } })
     };
     let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), body(false), &editor).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());

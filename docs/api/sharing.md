@@ -278,7 +278,7 @@ what the panel's canvas draws, given per panel id in `graphViews`:
     "g1": {
       "levels": [{ "by": "label" }],
       "expand": [],
-      "open": [{ "group": "g:Produkt", "max": 19200, "partial": false }],
+      "open": [{ "group": "g:Produkt", "max": 19200, "edges": 100000, "partial": false }],
       "pulled": [{ "id": "c7", "path": ["g:Kunde"] }]
     }
   }
@@ -292,6 +292,8 @@ otherwise). Its open groups' `max` and its pulled-out nodes together draw at mos
 alone, as visitors do: other levels would show the values of a property the panel may not show
 (`422 graph.level_invalid`, field `graphViews`). The `path` of a pulled-out node is not kept as
 sent: the server works it out from the result and leaves out a node the result does not hold.
+An open group's `edges` is the edge budget it was opened with; the pulled-out nodes are frozen
+with the open groups' nodes beside them, as the canvas asks for them.
 Freezing runs off the request threads within `datasources.query_timeout_secs` (`504
 query_timeout`) and stops when the request goes away. The view applies to the first such graph of the panel; a panel without one, and any
 further large graph, keeps its overview by label with nothing open. Levels the result cannot
