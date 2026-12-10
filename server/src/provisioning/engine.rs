@@ -1725,9 +1725,9 @@ pub async fn plan(
         let stored = current.contains_key(&(s.kind, s.id.clone())).then_some(s.id.as_str());
         let checked = match kind.plugin.check_settings_remote(&datasources::plugin_settings(settings)).await {
             Err(e) => Err(field_text(e)),
-            Ok(()) => {
-                datasources::check_on_save(state, kind, stored, settings, patch).await.map_err(|e| problem_text(&e))
-            }
+            Ok(()) => datasources::check_on_save(state, p.org_id, kind, stored, settings, patch)
+                .await
+                .map_err(|e| problem_text(&e)),
         };
         if let Err(message) = checked {
             problems.push(FileProblem::new(&s.path, message));

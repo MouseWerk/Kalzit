@@ -1,5 +1,4 @@
 {
-  "explore.nav": "Explore",
   "explore.title": "Explore",
   "explore.lead": "Stell deinen Daten Fragen, ohne zuerst ein Dashboard zu bauen.",
   "explore.forbidden.title": "Explore ist für deine Rolle nicht verfügbar",
@@ -9,8 +8,6 @@
   "explore.noDatasources.textAdmin": "Explore braucht eine Datenquelle. Füge eine hinzu und frag sie dann hier ab.",
   "explore.noDatasources.add": "Datenquelle hinzufügen",
   "explore.datasource": "Datenquelle",
-  "explore.run": "Abfrage ausführen",
-  "explore.running": "Wird ausgeführt…",
   "explore.hint": "Schreib eine Abfrage und führe sie mit {keys} aus. Das Ergebnis erscheint hier in einer passenden Visualisierung.",
   "explore.result": "Ergebnis",
   "explore.tab.logs": "Logs",

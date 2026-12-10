@@ -123,6 +123,8 @@ pub struct AppState {
     pub sharing: Arc<crate::sharing::Sharing>,
     /// Map images: their cache, the limits of fetching them and the state of their source (`map`).
     pub map: Arc<crate::map::Map>,
+    /// Large graph results held in this process's memory for the people who read them (`graph_hold`).
+    pub graph_results: Arc<crate::graph_hold::HeldResults>,
 }
 
 impl AppState {
@@ -229,6 +231,7 @@ impl AppState {
             plugins,
             acme,
             mail: Arc::default(),
+            graph_results: Arc::new(crate::graph_hold::HeldResults::new(cluster.id())),
             cluster,
             usage: Arc::default(),
             sso,

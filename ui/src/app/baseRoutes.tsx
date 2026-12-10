@@ -15,7 +15,6 @@ import { safeRedirect } from "../auth/redirect";
 import { SsoTestDonePage } from "../auth/SsoTestDonePage";
 import { SSO_OUTCOMES, type SsoOutcome } from "../auth/ssoOutcome";
 import { HELP_PAGES } from "../help/helpPages";
-import { loadArea } from "../i18n/i18n";
 import { ErrorPage, NotFoundPage } from "../pages/StatusPages";
 import { AppShell } from "../shell/AppShell";
 import { primeShell } from "../shell/primeShell";
@@ -201,10 +200,7 @@ export const registerRoute = createRoute({
       throw redirect({ to: "/setup", replace: true });
     }
   },
-  component: lazyRouteComponent(
-    () => loadArea("serverAdmin").then(() => import("../auth/RegisterPage")),
-    "RegisterPage",
-  ),
+  component: lazyRouteComponent(() => import("../auth/RegisterPage"), "RegisterPage"),
 });
 
 export const confirmEmailRoute = createRoute({
@@ -237,7 +233,7 @@ export const publicDashboardRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/public/dashboards/$token",
   component: lazyRouteComponent(
-    () => loadArea("sharing").then(() => import("../features/sharing/PublicPages")),
+    () => import("../features/sharing/PublicPages"),
     "PublicDashboardPage",
   ),
 });
@@ -246,7 +242,7 @@ export const publicSnapshotRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/public/snapshots/$token",
   component: lazyRouteComponent(
-    () => loadArea("sharing").then(() => import("../features/sharing/PublicPages")),
+    () => import("../features/sharing/PublicPages"),
     "PublicSnapshotPage",
   ),
 });
@@ -256,7 +252,7 @@ export const publicExplorationRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/public/explorations/$token",
   component: lazyRouteComponent(
-    () => loadArea("sharing").then(() => import("../features/sharing/PublicExploration")),
+    () => import("../features/sharing/PublicExploration"),
     "PublicExplorationLinkPage",
   ),
 });
@@ -265,7 +261,7 @@ export const publicExplorationSnapshotRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/public/exploration-snapshots/$token",
   component: lazyRouteComponent(
-    () => loadArea("sharing").then(() => import("../features/sharing/PublicExploration")),
+    () => import("../features/sharing/PublicExploration"),
     "PublicExplorationSnapshotPage",
   ),
 });
@@ -277,10 +273,7 @@ export const publicExplorationSnapshotRoute = createRoute({
 export const publicOtherRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/public/$",
-  component: lazyRouteComponent(
-    () => loadArea("sharing").then(() => import("../features/sharing/PublicPages")),
-    "Unavailable",
-  ),
+  component: lazyRouteComponent(() => import("../features/sharing/PublicPages"), "Unavailable"),
 });
 
 /** Everything behind sign-in. The guard hands the signed-in user to every page below it. */

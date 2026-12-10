@@ -374,6 +374,84 @@ pub const REGISTRY: &[SettingDef] = &[
         ui_editable: true,
         description: "Shorter notes than the server allows, or inherit.",
     },
+    // Large graph results held in the server's memory (board Graph087, frame 20; `graph_hold`).
+    SettingDef {
+        key: "graph.hold_max_nodes",
+        scope: Scope::Server,
+        default: || json!(crate::graph_hold::DEFAULT_MAX_NODES),
+        ui_editable: true,
+        description: "Most nodes a streamed graph query reads and the server holds; graph sources read up to this unless one sets a lower limit.",
+    },
+    SettingDef {
+        key: "graph.hold_max_edges",
+        scope: Scope::Server,
+        default: || json!(crate::graph_hold::DEFAULT_MAX_EDGES),
+        ui_editable: true,
+        description: "Most edges a streamed graph query reads and the server holds.",
+    },
+    SettingDef {
+        key: "graph.hold_max_result_bytes",
+        scope: Scope::Server,
+        default: || json!(crate::graph_hold::DEFAULT_MAX_RESULT_BYTES),
+        ui_editable: true,
+        description: "Memory one held graph result may take; a larger one ends like at the node limit.",
+    },
+    SettingDef {
+        key: "graph.hold_max_server_bytes",
+        scope: Scope::Server,
+        default: || json!(crate::graph_hold::DEFAULT_MAX_SERVER_BYTES),
+        ui_editable: true,
+        description: "Memory all held graph results of this server may take together; when it is full, the next large read is refused.",
+    },
+    SettingDef {
+        key: "graph.hold_max_per_person",
+        scope: Scope::Server,
+        default: || json!(crate::graph_hold::DEFAULT_MAX_PER_PERSON),
+        ui_editable: true,
+        description: "Held graph results per person; another one replaces the oldest.",
+    },
+    SettingDef {
+        key: "graph.hold_idle_minutes",
+        scope: Scope::Server,
+        default: || json!(crate::graph_hold::DEFAULT_IDLE_MINUTES),
+        ui_editable: true,
+        description: "Minutes a held graph result stays without access before the server releases it.",
+    },
+    SettingDef {
+        key: "graph.hold_max_nodes",
+        scope: Scope::Org,
+        default: || json!(INHERIT),
+        ui_editable: true,
+        description: "Fewer nodes per held graph result than the server allows, or inherit.",
+    },
+    SettingDef {
+        key: "graph.hold_max_edges",
+        scope: Scope::Org,
+        default: || json!(INHERIT),
+        ui_editable: true,
+        description: "Fewer edges per held graph result than the server allows, or inherit.",
+    },
+    SettingDef {
+        key: "graph.hold_max_result_bytes",
+        scope: Scope::Org,
+        default: || json!(INHERIT),
+        ui_editable: true,
+        description: "Less memory per held graph result than the server allows, or inherit.",
+    },
+    SettingDef {
+        key: "graph.hold_max_per_person",
+        scope: Scope::Org,
+        default: || json!(INHERIT),
+        ui_editable: true,
+        description: "Fewer held graph results per person than the server allows, or inherit.",
+    },
+    SettingDef {
+        key: "graph.hold_idle_minutes",
+        scope: Scope::Org,
+        default: || json!(INHERIT),
+        ui_editable: true,
+        description: "A shorter time without access before a held graph result is released, or inherit.",
+    },
     SettingDef {
         key: "ai.enabled",
         scope: Scope::Server,
@@ -991,28 +1069,28 @@ pub const REGISTRY: &[SettingDef] = &[
         scope: Scope::Server,
         default: || json!(true),
         ui_editable: true,
-        description: "Load the catalog and its packages through the outbound proxy (network.proxy_url) when one is set. Off, they go out directly.",
+        description: "Off: the catalog goes out directly (profile Direkt) while Outbound connections sets no route of its own for it. Kept for clients of earlier versions; the route is the place to choose now.",
     },
     SettingDef {
         key: "network.proxy_url",
         scope: Scope::Server,
         default: || json!(""),
         ui_editable: true,
-        description: "HTTP or HTTPS proxy for Kalzit's own requests to the internet: plugin catalog, updates, ACME and AI providers. Empty: they go out directly. Data sources never use it.",
+        description: "The proxy of the network profile Standard (Outbound connections): HTTP, HTTPS or SOCKS5. Set here through the environment or kalzit.toml, it locks that profile.",
     },
     SettingDef {
         key: "network.no_proxy",
         scope: Scope::Server,
         default: || json!([]),
         ui_editable: true,
-        description: "Hosts, domains (.example.com), addresses and networks those requests reach directly, past the proxy; * for all.",
+        description: "The exceptions of the network profile Standard: hosts, domains (.example.com), addresses and networks reached directly; * for all.",
     },
     SettingDef {
         key: "network.proxy_username",
         scope: Scope::Server,
         default: || json!(""),
         ui_editable: true,
-        description: "User name for the proxy, if it asks for one; the password is stored encrypted on its own.",
+        description: "The user name of the network profile Standard, if its proxy asks for one; the password is stored encrypted on its own.",
     },
     SettingDef {
         key: "dashboards.default_time_range",
@@ -1774,6 +1852,16 @@ fn rule(key: &str) -> Option<Rule> {
         "graph.max_exploration_bytes" => Rule::Int { min: 10_000, max: crate::explorations::MAX_BYTES_CEILING as i64 },
         "graph.max_notes" => Rule::Int { min: 1, max: crate::explorations::MAX_NOTES_CEILING as i64 },
         "graph.max_note_chars" => Rule::Int { min: 1, max: crate::explorations::MAX_NOTE_CHARS_CEILING as i64 },
+        "graph.hold_max_nodes" => Rule::Int { min: 1_000, max: crate::graph_hold::MAX_NODES_CEILING as i64 },
+        "graph.hold_max_edges" => Rule::Int { min: 1_000, max: crate::graph_hold::MAX_EDGES_CEILING as i64 },
+        "graph.hold_max_result_bytes" => {
+            Rule::Int { min: 1_000_000, max: crate::graph_hold::MAX_RESULT_BYTES_CEILING as i64 }
+        }
+        "graph.hold_max_server_bytes" => {
+            Rule::Int { min: 16_000_000, max: crate::graph_hold::MAX_SERVER_BYTES_CEILING as i64 }
+        }
+        "graph.hold_max_per_person" => Rule::Int { min: 1, max: crate::graph_hold::MAX_PER_PERSON_CEILING as i64 },
+        "graph.hold_idle_minutes" => Rule::Int { min: 1, max: crate::graph_hold::IDLE_MINUTES_CEILING as i64 },
         "ai.enabled" | "ai.org_enabled" | "ai.allow_org_providers" => Rule::Bool,
         "ai.request_timeout_secs" => Rule::Int { min: 5, max: 900 },
         "ai.user_requests_per_day" => Rule::Int { min: 0, max: 10_000_000 },
@@ -1962,7 +2050,7 @@ fn check_rule(key: &str, rule: &Rule, value: &Value, kept: bool) -> Result<(), S
             None => Err(format!("{key} must be a text")),
         },
         Rule::NoProxy => {
-            check_basic(key, &Rule::Strings { max_items: 100, max_chars: 253 }, value)?;
+            check_basic(key, &Rule::Strings { max_items: 500, max_chars: 253 }, value)?;
             for entry in value.as_array().into_iter().flatten().filter_map(Value::as_str) {
                 crate::outbound::check_bypass(entry).map_err(|e| format!("{key}: {e}"))?;
             }

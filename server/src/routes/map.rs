@@ -157,7 +157,7 @@ pub struct AdminView {
 async fn load_view(state: &AppState) -> ApiResult<AdminView> {
     let (source, version) = map::load_stored(&state.db).await?;
     let has_key = map::load_key(&state.db, &state.secrets).await?.is_some();
-    let proxy = crate::outbound::current(state).await?.map(|p| {
+    let proxy = crate::network::proxy_for(state, "map").await?.map(|p| {
         let url = p.url();
         match url.port_or_known_default() {
             Some(port) => format!("{}:{port}", p.host()),

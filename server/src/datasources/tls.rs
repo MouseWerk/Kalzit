@@ -24,6 +24,15 @@ pub const SKIP_VERIFY: &str = "tlsSkipVerify";
 /// sources and provisioning files keep working).
 pub const SKIP_VERIFY_FIELDS: [&str; 2] = [SKIP_VERIFY, "trustServerCertificate"];
 
+/// The setting that trusts exactly one certificate (`network::trust`, D12): its SHA-256 in hex.
+/// A target field like `tlsSkipVerify`, audited when it changes; "don't verify" wins over it.
+pub const PIN: &str = "tlsPinSha256";
+
+/// The pin `settings` hold, if any (a stored pin is always valid; a broken one counts as none).
+pub fn pin_of(settings: &Value) -> Option<[u8; 32]> {
+    crate::network::trust::parse(settings.get(PIN).and_then(Value::as_str)).ok().flatten()
+}
+
 /// `tlsSkipVerify` for a kind's settings form, right after its `caCert`.
 pub const SKIP_VERIFY_FIELD: SettingField =
     SettingField::new(SKIP_VERIFY, "datasources.settings.tlsSkipVerify", SettingType::Bool)
@@ -93,6 +102,19 @@ pub fn client_config(
     skip_verify: bool,
     reason: &'static str,
 ) -> Result<rustls::ClientConfig, SourceError> {
+    client_config_pinned(ca_pem, skip_verify, None, reason)
+}
+
+/// `client_config` with a pin (`PIN`): exactly that certificate, unless the check is off.
+pub fn client_config_pinned(
+    ca_pem: Option<&str>,
+    skip_verify: bool,
+    pin: Option<[u8; 32]>,
+    reason: &'static str,
+) -> Result<rustls::ClientConfig, SourceError> {
+    if let Some(pin) = pin.filter(|_| !skip_verify) {
+        return Ok(crate::network::trust::pinned_config(pin, &[]));
+    }
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let builder = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()

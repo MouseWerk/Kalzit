@@ -311,9 +311,11 @@ fn to_result(items: Vec<Gv>, cut: Cut, req: &SourceQuery, settings: &Value, exec
         }
         return QueryResult::Graph { graph: g.finish() };
     }
+    // In a stream more may have been read for a graph (`read_limits`); documents keep the row limit.
+    let cut = if cut == Cut::None && items.len() > req.limits.max_rows { Cut::Rows } else { cut };
     let mut docs = DocumentsBuilder::new(req.limits.max_rows, req.limits.budget.clone());
     docs.executed_query(executed);
-    for item in &items {
+    for item in items.iter().take(req.limits.max_rows) {
         let value = match item {
             Gv::Map(_) => graphson::to_plain(item),
             other => json!({ "value": graphson::to_plain(other) }),
@@ -574,14 +576,15 @@ impl DataSourcePlugin for Gremlin {
         let t = traversal::parse(&q.gremlin).map_err(SourceError::Rejected)?;
         let vars = variables(&t.variables, &req)?;
         let steps = traversal::bind_steps(&t.steps, &vars).map_err(SourceError::Rejected)?;
-        let max_rows = req.limits.max_rows.max(1);
+        let (max_rows, budget) = super::graph::read_limits(&req.limits);
+        let max_rows = max_rows.max(1);
         // The raw messages are charged before they are parsed, the decoded results while they
         // are held.
-        let mut raw = req.limits.budget.charge();
-        let mut held = req.limits.budget.charge();
+        let mut raw = budget.charge();
+        let mut held = budget.charge();
         let mut items = Vec::new();
         let mut cut = Cut::None;
-        let max_message = req.limits.budget.remaining();
+        let max_message = budget.remaining();
         let ended = run(conn, &steps, req.limits.timeout, max_rows + 1, &mut raw, max_message, |v| {
             if items.len() >= max_rows {
                 cut = Cut::Rows;

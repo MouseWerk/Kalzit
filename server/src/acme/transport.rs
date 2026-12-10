@@ -39,7 +39,7 @@ impl Transport {
             skip_tls_verify: false,
             policy: Arc::new(policy),
         };
-        let client = http::client_proxied(options, None, proxy)?;
+        let client = http::client_proxied(options, None, proxy)?.labelled("acme", None);
         Ok(Self { client: Arc::new(client) })
     }
 

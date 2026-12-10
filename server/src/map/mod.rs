@@ -611,15 +611,16 @@ pub async fn fetch(state: &AppState, source: &TileSource, key: Option<&str>, id:
         return Err(Detail::new("map.url_kalzit", "the address points at this Kalzit server"));
     }
     let policy = state.datasources.policy(state).await.map_err(|e| failed(&e.message))?;
-    // Fails closed: when the proxy setting cannot be read, nothing goes out directly instead.
-    let proxy = crate::outbound::current(state).await.map_err(|e| failed(&e.message))?;
+    // Fails closed: when the network profile cannot be used, nothing goes out directly instead.
+    let proxy = crate::network::proxy_for(state, "map").await.map_err(|e| failed(&e.message))?;
     let via_proxy = proxy.as_ref().is_some_and(|p| !p.bypasses(&url));
     let client = crate::http::client_proxied(
         HttpOptions { timeout: FETCH_TIMEOUT, extra_root_pem: None, skip_tls_verify: false, policy },
         local_guard(state, &url),
         proxy,
     )
-    .map_err(|e| failed(&e.to_string()))?;
+    .map_err(|e| failed(&e.to_string()))?
+    .labelled("map", None);
     let scrub = |detail: Detail| match key.filter(|k| !k.is_empty()) {
         Some(key) => detail.scrubbed(|s| s.replace(key, "[key]")),
         None => detail,

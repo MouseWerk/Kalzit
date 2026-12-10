@@ -81,6 +81,13 @@ one, there are two ways:
   and Memgraph call it **Don’t verify certificate (trust the server certificate)**. It is off by
   default, and only a data source admin can turn it on.
 
+When a test fails because of the server's certificate, sources over HTTP, Redis and ClickHouse
+(native) offer **Trust this certificate…**: the dialog shows the server, name, issuer, end of
+validity and SHA-256 of the certificate. Trusting it keeps exactly this certificate; any other,
+even one with a valid CA, then fails with "the certificate has changed", and you trust the new one
+after checking it. It is safer than **Don’t verify certificate**, which still wins over it. Like
+the switch, it counts as a new host and is recorded in the audit log.
+
 While the check is off, the form shows a warning and the list marks the source with **Certificate
 not verified**. Turning the check off or on again is like a new host: you enter the stored
 secrets again, and the audit log records it (**Certificate check of a data source turned off**,

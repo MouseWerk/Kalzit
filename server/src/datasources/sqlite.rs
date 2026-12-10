@@ -8,9 +8,9 @@ use std::time::Instant;
 
 use futures_util::TryStreamExt;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions, SqliteRow};
-use sqlx::{Column as _, Executor, Row, SqlSafeStr, Statement, TypeInfo, ValueRef};
+use sqlx::{Column as _, Decode, Executor, Row, SqlSafeStr, Statement, TypeInfo, ValueRef};
 
 use super::Detail;
 use super::frame::{Column, FrameBuilder};
@@ -233,39 +233,52 @@ impl DataSourcePlugin for Sqlite {
                 Bind::Interval(ms) => query.bind(sql::format_interval(ms)),
             };
         }
-        let mut mismatches = vec![0_u64; frame.columns_mut().len()];
-        // Whole numbers beyond 2^53 a widened column holds only as the nearest double.
-        let mut rounded = vec![0_u64; frame.columns_mut().len()];
-        let mut rows = query.fetch(&mut *c);
-        while let Some(row) = rows.try_next().await.map_err(&stopped)? {
-            let (values, cells) = row_values(&row, &mut frame, &inferred, &mut rounded);
-            if !frame.push_row(values) {
-                break;
-            }
-            // Only rows that are shown count; a row the limit cut is not in the answer.
-            for i in cells.mismatched {
-                mismatches[i] += 1;
-            }
-            for i in cells.rounded {
-                rounded[i] += 1;
-            }
-        }
-        drop(rows);
-        let names: Vec<String> = frame.columns_mut().iter().map(|c| c.name.clone()).collect();
-        for (name, count) in names.iter().zip(mismatches).filter(|(_, n)| *n > 0) {
-            let message = format!("{name} holds {count} values that do not fit its type; they are shown empty");
-            let detail = Detail::new("frame.value_mismatch", message).with("column", name).with("count", count);
-            frame.notice(NoticeSeverity::Warning, detail);
-        }
-        for (name, count) in names.iter().zip(rounded).filter(|(_, n)| *n > 0) {
-            let message = format!(
-                "{name} holds decimals, so {count} whole numbers beyond 2^53 in it are shown rounded to the nearest number"
-            );
-            let detail = Detail::new("frame.value_rounded", message).with("column", name).with("count", count);
-            frame.notice(NoticeSeverity::Warning, detail);
-        }
+        read_rows(query.fetch(&mut *c), &mut frame, &inferred, &stopped).await?;
         Ok(QueryResult::Frame { frame: frame.finish() })
     }
+}
+
+/// Reads the rows of a query into its frame and adds the notices on values that did not fit
+/// their column or were rounded.
+async fn read_rows<S>(
+    mut rows: S,
+    frame: &mut FrameBuilder,
+    inferred: &[bool],
+    stopped: impl Fn(sqlx::Error) -> SourceError,
+) -> Result<(), SourceError>
+where
+    S: futures_util::Stream<Item = Result<SqliteRow, sqlx::Error>> + Unpin,
+{
+    let mut mismatches = vec![0_u64; frame.columns_mut().len()];
+    // Whole numbers beyond 2^53 a widened column holds only as the nearest double.
+    let mut rounded = vec![0_u64; frame.columns_mut().len()];
+    while let Some(row) = rows.try_next().await.map_err(&stopped)? {
+        let (values, cells) = row_values(&row, frame, inferred, &mut rounded);
+        if !frame.push_row(values) {
+            break;
+        }
+        // Only rows that are shown count; a row the limit cut is not in the answer.
+        for i in cells.mismatched {
+            mismatches[i] += 1;
+        }
+        for i in cells.rounded {
+            rounded[i] += 1;
+        }
+    }
+    let names: Vec<String> = frame.columns_mut().iter().map(|c| c.name.clone()).collect();
+    for (name, count) in names.iter().zip(mismatches).filter(|(_, n)| *n > 0) {
+        let message = format!("{name} holds {count} values that do not fit its type; they are shown empty");
+        let detail = Detail::new("frame.value_mismatch", message).with("column", name).with("count", count);
+        frame.notice(NoticeSeverity::Warning, detail);
+    }
+    for (name, count) in names.iter().zip(rounded).filter(|(_, n)| *n > 0) {
+        let message = format!(
+            "{name} holds decimals, so {count} whole numbers beyond 2^53 in it are shown rounded to the nearest number"
+        );
+        let detail = Detail::new("frame.value_rounded", message).with("column", name).with("count", count);
+        frame.notice(NoticeSeverity::Warning, detail);
+    }
+    Ok(())
 }
 
 /// The field type a column's declared type implies, so a table without rows still answers its
@@ -330,11 +343,12 @@ fn row_values(
             out.push(Value::Null);
             continue;
         }
-        let storage = raw.type_info().name().to_string();
-        let natural = match storage.as_str() {
-            "INTEGER" => row.try_get_unchecked::<i64, _>(i).map(Natural::Int).ok(),
-            "REAL" => row.try_get_unchecked::<f64, _>(i).map(Natural::Real).ok(),
-            "TEXT" => row.try_get_unchecked::<String, _>(i).map(Natural::Text).ok(),
+        // The storage class of this one value, read without copying its name, and the value
+        // decoded from the reference already in hand (once per cell, so no second lookup).
+        let natural = match raw.type_info().name() {
+            "INTEGER" => <i64 as Decode<sqlx::Sqlite>>::decode(raw).map(Natural::Int).ok(),
+            "REAL" => <f64 as Decode<sqlx::Sqlite>>::decode(raw).map(Natural::Real).ok(),
+            "TEXT" => <String as Decode<sqlx::Sqlite>>::decode(raw).map(Natural::Text).ok(),
             _ => None,
         };
         let Some(natural) = natural else {
@@ -399,7 +413,7 @@ fn exact_as_double(s: &str) -> bool {
 
 /// An int64 value (a decimal string) as a number, for a column that turned out to hold decimals.
 fn widen_to_number(value: &Value) -> Value {
-    value.as_str().and_then(|s| s.parse::<f64>().ok()).map_or(Value::Null, |f| json!(f))
+    value.as_str().and_then(|s| s.parse::<f64>().ok()).map_or(Value::Null, Value::from)
 }
 
 enum Natural {
@@ -424,37 +438,41 @@ fn epoch_ms(n: f64) -> Option<i64> {
 }
 
 fn time_value(ms: Option<i64>) -> Value {
-    ms.filter(|ms| (super::MIN_TIME_MS..=super::MAX_TIME_MS).contains(ms)).map_or(Value::Null, |ms| json!(ms))
+    ms.filter(|ms| (super::MIN_TIME_MS..=super::MAX_TIME_MS).contains(ms)).map_or(Value::Null, Value::from)
 }
 
+/// Values are built directly, not with `json!`: that goes through serde's serializer and copies
+/// every text once more, for each cell of an answer.
 fn convert(natural: Natural, field_type: FieldType) -> Value {
     match (field_type, natural) {
-        (FieldType::Int64, Natural::Int(i)) => json!(i.to_string()),
+        (FieldType::Int64, Natural::Int(i)) => Value::String(i.to_string()),
         // A whole number stored as REAL fits; anything else would lose its fraction.
         (FieldType::Int64, Natural::Real(f)) => {
             if f.fract() == 0.0 && (-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&f) {
-                json!((f as i64).to_string())
+                Value::String((f as i64).to_string())
             } else {
                 Value::Null
             }
         }
-        (FieldType::Number, Natural::Int(i)) => json!(i as f64),
+        (FieldType::Number, Natural::Int(i)) => Value::from(i as f64),
         (FieldType::Number, Natural::Real(f)) => serde_json::Number::from_f64(f).map_or(Value::Null, Value::Number),
-        (FieldType::Bool, Natural::Int(i)) => json!(i != 0),
+        (FieldType::Bool, Natural::Int(i)) => Value::Bool(i != 0),
         (FieldType::Time, Natural::Int(i)) => {
             time_value(if i.unsigned_abs() > EPOCH_MS_ABOVE as u64 { Some(i) } else { i.checked_mul(1000) })
         }
         (FieldType::Time, Natural::Real(f)) if f.is_finite() => time_value(epoch_ms(f)),
         (FieldType::Time, Natural::Text(t)) => time_value(parse_time_text(&t)),
-        (FieldType::String, Natural::Text(t)) => json!(t),
-        (FieldType::String, Natural::Int(i)) => json!(i.to_string()),
-        (FieldType::String, Natural::Real(f)) => json!(f.to_string()),
+        (FieldType::String, Natural::Text(t)) => Value::String(t),
+        (FieldType::String, Natural::Int(i)) => Value::String(i.to_string()),
+        (FieldType::String, Natural::Real(f)) => Value::String(f.to_string()),
         _ => Value::Null,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]
@@ -490,6 +508,88 @@ mod tests {
 
     /// The time filter's plain ranges let SQLite search an index on the column instead of
     /// reading every row.
+    /// Reads `sql` the way `query` does: columns from the prepared statement, rows through
+    /// `read_rows`.
+    async fn read(c: &mut sqlx::SqliteConnection, sql: &str) -> crate::shapes::Frame {
+        let statement = (&mut *c).prepare(sqlx::AssertSqlSafe(sql.to_string()).into_sql_str()).await.unwrap();
+        let columns: Vec<Column> = statement
+            .columns()
+            .iter()
+            .map(|col| Column::new(col.name(), declared_type(col.type_info().name())))
+            .collect();
+        let inferred: Vec<bool> = columns.iter().map(|c| c.field_type.is_none()).collect();
+        let mut frame = FrameBuilder::new(columns, 100, super::super::frame::ResponseBudget::new(1 << 20));
+        read_rows(statement.query().fetch(&mut *c), &mut frame, &inferred, failed).await.unwrap();
+        frame.finish()
+    }
+
+    /// The notices of a frame as (code, column, count).
+    fn notices(frame: &crate::shapes::Frame) -> Vec<(String, String, String)> {
+        let param =
+            |n: &crate::shapes::Notice, k: &str| n.params.as_ref().and_then(|p| p.get(k)).cloned().unwrap_or_default();
+        let mut out: Vec<_> = frame
+            .meta()
+            .map(|m| m.notices.iter().map(|n| (n.code.clone(), param(n, "column"), param(n, "count"))).collect())
+            .unwrap_or_default();
+        out.sort();
+        out
+    }
+
+    /// Every storage class and its edges as an answer holds them: int64 as exact decimal
+    /// strings (its minimum and maximum too), reals as numbers, infinities empty with a notice,
+    /// text as it is, text that is not UTF-8 and blobs hidden with a notice; and a column whose
+    /// values change their class widened to numbers, with text in it empty and whole numbers
+    /// beyond 2^53 rounded, each with a notice.
+    #[tokio::test]
+    async fn answers_keep_every_storage_class_and_its_edges() {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        let mut c = pool.acquire().await.unwrap();
+        let frame = read(
+            &mut c,
+            "SELECT NULL AS n, 9223372036854775807 AS max, -9223372036854775807 - 1 AS min, 1.5 AS r,              9e999 AS inf, -9e999 AS ninf, 'Grüße 😀' AS t, CAST(X'FF' AS TEXT) AS bad, X'00' AS b",
+        )
+        .await;
+        let got: Vec<(&str, FieldType, Vec<Value>)> =
+            frame.fields().iter().map(|f| (f.name.as_str(), f.field_type, f.values.clone())).collect();
+        assert_eq!(
+            got,
+            vec![
+                ("n", FieldType::String, vec![Value::Null]),
+                ("max", FieldType::Int64, vec![json!("9223372036854775807")]),
+                ("min", FieldType::Int64, vec![json!("-9223372036854775808")]),
+                ("r", FieldType::Number, vec![json!(1.5)]),
+                ("inf", FieldType::Number, vec![Value::Null]),
+                ("ninf", FieldType::Number, vec![Value::Null]),
+                ("t", FieldType::String, vec![json!("Grüße 😀")]),
+                ("bad", FieldType::String, vec![Value::Null]),
+                ("b", FieldType::String, vec![Value::Null]),
+            ]
+        );
+        let s = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
+        assert_eq!(
+            notices(&frame),
+            vec![
+                s("frame.binary_hidden", "b", ""),
+                s("frame.binary_hidden", "bad", ""),
+                s("frame.value_mismatch", "inf", "1"),
+                s("frame.value_mismatch", "ninf", "1"),
+            ]
+        );
+
+        let frame = read(
+            &mut c,
+            "SELECT 1 AS m UNION ALL SELECT 2.5 UNION ALL SELECT 'x' UNION ALL SELECT NULL              UNION ALL SELECT 9007199254740993",
+        )
+        .await;
+        let field = &frame.fields()[0];
+        assert_eq!(field.field_type, FieldType::Number);
+        assert_eq!(
+            field.values,
+            vec![json!(1.0), json!(2.5), Value::Null, Value::Null, json!(9_007_199_254_740_992.0)]
+        );
+        assert_eq!(notices(&frame), vec![s("frame.value_mismatch", "m", "1"), s("frame.value_rounded", "m", "1")]);
+    }
+
     #[tokio::test]
     async fn the_time_filter_can_use_an_index() {
         let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();

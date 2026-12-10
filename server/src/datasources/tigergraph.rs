@@ -373,13 +373,14 @@ async fn client(conn: &Connection) -> Result<Arc<Client>, SourceError> {
             Some(u) => with_slash(parse_url(u).map_err(SourceError::Failed)?),
             None => gsql.join("restpp/").map_err(|e| SourceError::failed("internal", e.to_string()))?,
         };
-        let http = crate::http::client(HttpOptions {
-            timeout: CLIENT_TIMEOUT,
-            extra_root_pem: s.ca_cert.clone(),
-            skip_tls_verify: s.tls_skip_verify.unwrap_or(false),
-            policy: Arc::new(conn.policy().clone()),
-        })
-        .map_err(|e| SourceError::Failed(e.detail()))?;
+        let http = conn
+            .http(HttpOptions {
+                timeout: CLIENT_TIMEOUT,
+                extra_root_pem: s.ca_cert.clone(),
+                skip_tls_verify: s.tls_skip_verify.unwrap_or(false),
+                policy: Arc::new(conn.policy().clone()),
+            })
+            .map_err(|e| SourceError::Failed(e.detail()))?;
         let mut scrubber = Scrubber::new(conn);
         let basic = Auth::Basic { user: &s.user, password: conn.secret("password").unwrap_or("") }
             .header("tigergraph.credentials_invalid", &mut scrubber)?;
@@ -1746,9 +1747,12 @@ impl DataSourcePlugin for TigerGraph {
             q.params = compiled.parameters.clone().into_iter().collect();
             from_pattern = Some((pattern, compiled));
         }
-        let max_bytes = req.limits.budget.remaining();
+        // The raw answer of a stream may hold a graph past the request's own budget
+        // (`read_limits`); a table made from it keeps the row limit and its own budget.
+        let (_, raw_budget) = super::graph::read_limits(&req.limits);
+        let max_bytes = raw_budget.remaining();
         let timeout_ms = req.limits.timeout.as_millis().to_string();
-        let mut charge = req.limits.budget.charge();
+        let mut charge = raw_budget.charge();
         // An explorer form becomes an interpreted query made from the schema; it runs as one.
         let mut generated = None;
         let (gsql_text, installed, params) = match (q.gsql, q.installed, q.explore) {

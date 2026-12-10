@@ -27,7 +27,7 @@ import { LabelledSelect, ListSearch, ListToolbar } from "../../components/ListTo
 import { Page, PageActions } from "../../components/Page";
 import { STACK_ROLES } from "../../components/stackTable";
 import { ToolbarMenu, type ToolbarMenuEntry } from "../../components/ToolbarMenu";
-import { loadArea, useI18n } from "../../i18n/i18n";
+import { useI18n } from "../../i18n/i18n";
 import { writeClipboard } from "../../lib/clipboard";
 import { openLayerCount } from "../../lib/layers";
 import { stillOnRoute } from "../../lib/stillOnRoute";
@@ -70,14 +70,12 @@ const listRoute = getRouteApi("/_app/explore/saved");
 
 // Search templates in the list (board Graph083, frame 13) load with the texts of graph patterns.
 const KIND_FILTER = pieceSource<ComponentProps<typeof TemplateKindFilter>>(() =>
-  loadArea("graphPatterns")
-    .then(() => import("../graphPatterns/SavedTemplates"))
-    .then((module) => ({ default: module.TemplateKindFilter })),
+  import("../graphPatterns/SavedTemplates").then((module) => ({
+    default: module.TemplateKindFilter,
+  })),
 );
 const TEMPLATE_MARK = pieceSource<ComponentProps<typeof TemplateMark>>(() =>
-  loadArea("graphPatterns")
-    .then(() => import("../graphPatterns/SavedTemplates"))
-    .then((module) => ({ default: module.TemplateMark })),
+  import("../graphPatterns/SavedTemplates").then((module) => ({ default: module.TemplateMark })),
 );
 const appRoute = getRouteApi("/_app");
 

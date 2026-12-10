@@ -5,6 +5,7 @@ const BUDGET: Budget = {
   start: 300,
   language: 200,
   languages: ["en", "de"],
+  catalogs: { "i18n-de-admin": 60, "i18n-en-admin": 50 },
   lazy: ["RangePopover"],
   chunk: 100,
   chunks: { "elk.bundled": 500 },
@@ -32,6 +33,8 @@ const FITS = {
   "assets/de-e8CQFtV5.js": 190,
   "assets/RangePopover-CfJHiv4p.js": 20,
   "assets/elk.bundled-C16U6ZTx.js": 450,
+  "assets/i18n-de-admin-B1c2D3e4.js": 60,
+  "assets/i18n-en-admin-F5g6H7i8.js": 40,
 };
 
 describe("bundle budget", () => {
@@ -83,6 +86,28 @@ describe("bundle budget", () => {
     const { "assets/de-e8CQFtV5.js": _, ...withoutGerman } = FITS;
     expect(check(BUDGET, sizes(withoutGerman), startFiles(HTML)).problems).toEqual([
       expect.stringContaining("no chunk de"),
+    ]);
+  });
+
+  it("holds each area's catalog to its own limit, never on start, never without a limit", () => {
+    expect(
+      check(
+        BUDGET,
+        sizes({
+          ...FITS,
+          "assets/i18n-de-admin-B1c2D3e4.js": 61,
+          "assets/i18n-de-alerting-J9k0L1m2.js": 10,
+        }),
+        [...startFiles(HTML), "assets/i18n-en-admin-F5g6H7i8.js"],
+      ).problems,
+    ).toEqual([
+      expect.stringContaining("i18n-de-admin is 0.1 kB"),
+      expect.stringContaining("i18n-en-admin is loaded on start"),
+      expect.stringContaining("i18n-de-alerting has no limit"),
+    ]);
+    const { "assets/i18n-en-admin-F5g6H7i8.js": _, ...withoutEnglish } = FITS;
+    expect(check(BUDGET, sizes(withoutEnglish), startFiles(HTML)).problems).toEqual([
+      expect.stringContaining("no chunk i18n-en-admin"),
     ]);
   });
 

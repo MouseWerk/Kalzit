@@ -1,6 +1,6 @@
 // Generated from server/src/shapes.rs by `KALZIT_UPDATE_GENERATED=1 cargo test`. Do not edit.
 
-export type ErrorCode = "validation" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "payload_too_large" | "conflict" | "version_conflict" | "rate_limited" | "cross_origin" | "invalid_credentials" | "invalid_code" | "confirmation_required" | "org_second_factor_required" | "org_provider_sign_in_required" | "server_admin_second_factor_required" | "server_admin_confirm_required" | "setup_done" | "invalid_setup_token" | "setup_token_expired" | "datasource_error" | "datasource_target_blocked" | "query_timeout" | "query_rejected" | "ai_unavailable" | "ai_provider_error" | "busy" | "internal";
+export type ErrorCode = "validation" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "payload_too_large" | "conflict" | "version_conflict" | "rate_limited" | "cross_origin" | "invalid_credentials" | "invalid_code" | "confirmation_required" | "org_second_factor_required" | "org_provider_sign_in_required" | "server_admin_second_factor_required" | "server_admin_confirm_required" | "setup_done" | "invalid_setup_token" | "setup_token_expired" | "datasource_error" | "datasource_target_blocked" | "query_timeout" | "query_rejected" | "ai_unavailable" | "ai_provider_error" | "network_profile_unavailable" | "busy" | "internal";
 
 export type Permission = "dashboards:read" | "dashboards:write" | "dashboards:delete" | "dashboards:share" | "dashboards:public" | "folders:read" | "folders:write" | "folders:permissions" | "datasources:query" | "datasources:read" | "datasources:write" | "datasources:permissions" | "analyses:read" | "analyses:write" | "data:export" | "annotations:write" | "alerts:read" | "alerts:write" | "alerts:contacts" | "reports:read" | "reports:write" | "teams:read" | "teams:write" | "teams:members" | "users:read" | "users:invite" | "users:write" | "roles:read" | "roles:write" | "serviceaccounts:write" | "audit:read" | "plugins:configure" | "settings:read" | "settings:write" | "provisioning:read" | "provisioning:write" | "rights:automate" | "org:write" | "org:delete";
 
@@ -12,7 +12,7 @@ export type BuiltInEditorPermission = "dashboards:read" | "dashboards:write" | "
 
 export type BuiltInViewerPermission = "dashboards:read" | "folders:read" | "analyses:read" | "alerts:read" | "teams:read";
 
-export type SettingKey = "datasources.sqlite_dirs" | "datasources.file_dirs" | "datasources.allowed_targets" | "datasources.query_timeout_secs" | "datasources.max_rows" | "datasources.max_response_bytes" | "datasources.max_parallel_queries" | "datasources.max_inflight_bytes" | "datasources.cache_enabled" | "datasources.cache_max_bytes" | "datasources.trash_retention_days" | "datasources.algorithm_timeout_secs" | "datasources.algorithm_max_nodes" | "datasources.algorithm_max_memory_bytes" | "datasources.algorithm_max_parallel" | "datasources.algorithm_max_results" | "datasources.algorithm_max_length" | "datasources.algorithm_max_top_k" | "datasources.algorithm_max_suggestions" | "datasources.pattern_max_values" | "datasources.pattern_max_hops" | "graph.max_filters" | "graph.max_filter_values" | "graph.max_time_bins" | "graph.min_play_step_ms" | "graph.max_explorations" | "graph.max_exploration_steps" | "graph.max_exploration_bytes" | "graph.max_notes" | "graph.max_note_chars" | "ai.enabled" | "ai.request_timeout_secs" | "ai.user_requests_per_day" | "ai.user_tokens_per_day" | "ai.org_tokens_per_month" | "ai.max_rows_to_model" | "ai.max_tool_calls" | "ai.provider_explain" | "ai.provider_summarize" | "ai.provider_chat" | "ai.allow_org_providers" | "ai.max_concurrent" | "ai.max_concurrent_per_user" | "ai.max_concurrent_per_org" | "ai.chat_retention_days" | "ai.notice_text" | "ai.org_enabled" | "alerting.enabled" | "alerting.min_interval_secs" | "alerting.evaluation_timeout_secs" | "alerting.max_concurrent" | "alerting.max_concurrent_per_org" | "alerting.max_concurrent_per_datasource" | "alerting.max_rules_per_org" | "alerting.max_instances_per_rule" | "alerting.max_contact_points_per_rule" | "alerting.max_silences_per_org" | "alerting.max_contact_points_per_org" | "alerting.max_messages_per_org_hour" | "alerting.webhook_max_bytes" | "alerting.history_retention_days" | "alerting.max_policies_per_org" | "alerting.max_policy_depth" | "alerting.max_active_groups_per_org" | "alerting.org_enabled" | "reports.enabled" | "reports.max_reports_per_org" | "reports.max_runs_per_org_hour" | "reports.max_recipients" | "reports.max_attachment_bytes" | "reports.history_retention_days" | "reports.org_enabled" | "reports.allow_external_recipients" | "reports.external_domains" | "sharing.public_enabled" | "sharing.max_expiry_days" | "sharing.snapshot_max_bytes" | "sharing.snapshots_per_org" | "sharing.snapshot_bytes_per_org" | "sharing.org_public_enabled" | "paths.plugins_dir" | "audit.retention_days" | "usage.enabled" | "usage.retention_days" | "appearance.default_language" | "appearance.default_theme" | "appearance.default_theme_light" | "appearance.default_theme_dark" | "sessions.lifetime_hours" | "sessions.idle_timeout_hours" | "dashboards.version_retention" | "updates.channel" | "updates.check_daily" | "updates.window" | "updates.keep_versions" | "updates.health_timeout_secs" | "plugins.catalog_enabled" | "plugins.catalog_url" | "plugins.catalog_refresh_hours" | "plugins.catalog_use_proxy" | "network.proxy_url" | "network.no_proxy" | "network.proxy_username" | "dashboards.default_time_range" | "dashboards.new_in_team_space" | "appearance.product_name" | "appearance.accent" | "appearance.density" | "appearance.font_size" | "appearance.start_page" | "appearance.time_zone" | "appearance.week_start" | "appearance.regional_format" | "mail.mark_image" | "signin.local_password" | "signin.password_form" | "signin.break_glass_user" | "signin.unmapped" | "signin.default_org" | "signin.default_role" | "security.two_factor_required" | "security.two_factor_methods" | "signin.welcome" | "signin.notice" | "appearance.handbook" | "signin.organization" | "signin.server_name" | "signin.product_line" | "signin.backdrop" | "server.http_addr" | "server.https_addr" | "server.public_url" | "server.redirect_http_to_https" | "server.base_path" | "tls.cert_file" | "tls.min_version" | "tls.reload_interval_secs" | "security.trusted_proxies" | "security.forwarded_headers" | "security.hsts" | "security.hsts_max_age_secs" | "security.login_max_failures" | "security.login_window_secs" | "security.setup_max_failures" | "security.setup_window_secs" | "log.level" | "log.format" | "log.event_log" | "metrics.enabled" | "metrics.allowed_networks" | "cors.enabled" | "cors.allowed_origins" | "cors.allowed_methods" | "cors.allowed_headers" | "cors.allow_credentials" | "cors.max_age_secs" | "registration.enabled" | "registration.allowed_domains" | "orgs.trash_retention_days" | "accounts.default_org" | "accounts.default_role" | "quotas.members" | "quotas.dashboards" | "quotas.datasources" | "quotas.service_accounts" | "quotas.tokens" | "registration.default_org" | "registration.default_role" | "registration.require_approval" | "registration.max_per_ip_hour" | "registration.max_per_email_day" | "registration.max_per_server_day" | "backups.schedule_enabled" | "backups.interval_hours" | "backups.keep_count" | "backups.encrypt" | "backups.allowed_dirs";
+export type SettingKey = "datasources.sqlite_dirs" | "datasources.file_dirs" | "datasources.allowed_targets" | "datasources.query_timeout_secs" | "datasources.max_rows" | "datasources.max_response_bytes" | "datasources.max_parallel_queries" | "datasources.max_inflight_bytes" | "datasources.cache_enabled" | "datasources.cache_max_bytes" | "datasources.trash_retention_days" | "datasources.algorithm_timeout_secs" | "datasources.algorithm_max_nodes" | "datasources.algorithm_max_memory_bytes" | "datasources.algorithm_max_parallel" | "datasources.algorithm_max_results" | "datasources.algorithm_max_length" | "datasources.algorithm_max_top_k" | "datasources.algorithm_max_suggestions" | "datasources.pattern_max_values" | "datasources.pattern_max_hops" | "graph.max_filters" | "graph.max_filter_values" | "graph.max_time_bins" | "graph.min_play_step_ms" | "graph.max_explorations" | "graph.max_exploration_steps" | "graph.max_exploration_bytes" | "graph.max_notes" | "graph.max_note_chars" | "graph.hold_max_nodes" | "graph.hold_max_edges" | "graph.hold_max_result_bytes" | "graph.hold_max_server_bytes" | "graph.hold_max_per_person" | "graph.hold_idle_minutes" | "ai.enabled" | "ai.request_timeout_secs" | "ai.user_requests_per_day" | "ai.user_tokens_per_day" | "ai.org_tokens_per_month" | "ai.max_rows_to_model" | "ai.max_tool_calls" | "ai.provider_explain" | "ai.provider_summarize" | "ai.provider_chat" | "ai.allow_org_providers" | "ai.max_concurrent" | "ai.max_concurrent_per_user" | "ai.max_concurrent_per_org" | "ai.chat_retention_days" | "ai.notice_text" | "ai.org_enabled" | "alerting.enabled" | "alerting.min_interval_secs" | "alerting.evaluation_timeout_secs" | "alerting.max_concurrent" | "alerting.max_concurrent_per_org" | "alerting.max_concurrent_per_datasource" | "alerting.max_rules_per_org" | "alerting.max_instances_per_rule" | "alerting.max_contact_points_per_rule" | "alerting.max_silences_per_org" | "alerting.max_contact_points_per_org" | "alerting.max_messages_per_org_hour" | "alerting.webhook_max_bytes" | "alerting.history_retention_days" | "alerting.max_policies_per_org" | "alerting.max_policy_depth" | "alerting.max_active_groups_per_org" | "alerting.org_enabled" | "reports.enabled" | "reports.max_reports_per_org" | "reports.max_runs_per_org_hour" | "reports.max_recipients" | "reports.max_attachment_bytes" | "reports.history_retention_days" | "reports.org_enabled" | "reports.allow_external_recipients" | "reports.external_domains" | "sharing.public_enabled" | "sharing.max_expiry_days" | "sharing.snapshot_max_bytes" | "sharing.snapshots_per_org" | "sharing.snapshot_bytes_per_org" | "sharing.org_public_enabled" | "paths.plugins_dir" | "audit.retention_days" | "usage.enabled" | "usage.retention_days" | "appearance.default_language" | "appearance.default_theme" | "appearance.default_theme_light" | "appearance.default_theme_dark" | "sessions.lifetime_hours" | "sessions.idle_timeout_hours" | "dashboards.version_retention" | "updates.channel" | "updates.check_daily" | "updates.window" | "updates.keep_versions" | "updates.health_timeout_secs" | "plugins.catalog_enabled" | "plugins.catalog_url" | "plugins.catalog_refresh_hours" | "plugins.catalog_use_proxy" | "network.proxy_url" | "network.no_proxy" | "network.proxy_username" | "dashboards.default_time_range" | "dashboards.new_in_team_space" | "appearance.product_name" | "appearance.accent" | "appearance.density" | "appearance.font_size" | "appearance.start_page" | "appearance.time_zone" | "appearance.week_start" | "appearance.regional_format" | "mail.mark_image" | "signin.local_password" | "signin.password_form" | "signin.break_glass_user" | "signin.unmapped" | "signin.default_org" | "signin.default_role" | "security.two_factor_required" | "security.two_factor_methods" | "signin.welcome" | "signin.notice" | "appearance.handbook" | "signin.organization" | "signin.server_name" | "signin.product_line" | "signin.backdrop" | "server.http_addr" | "server.https_addr" | "server.public_url" | "server.redirect_http_to_https" | "server.base_path" | "tls.cert_file" | "tls.min_version" | "tls.reload_interval_secs" | "security.trusted_proxies" | "security.forwarded_headers" | "security.hsts" | "security.hsts_max_age_secs" | "security.login_max_failures" | "security.login_window_secs" | "security.setup_max_failures" | "security.setup_window_secs" | "log.level" | "log.format" | "log.event_log" | "metrics.enabled" | "metrics.allowed_networks" | "cors.enabled" | "cors.allowed_origins" | "cors.allowed_methods" | "cors.allowed_headers" | "cors.allow_credentials" | "cors.max_age_secs" | "registration.enabled" | "registration.allowed_domains" | "orgs.trash_retention_days" | "accounts.default_org" | "accounts.default_role" | "quotas.members" | "quotas.dashboards" | "quotas.datasources" | "quotas.service_accounts" | "quotas.tokens" | "registration.default_org" | "registration.default_role" | "registration.require_approval" | "registration.max_per_ip_hour" | "registration.max_per_email_day" | "registration.max_per_server_day" | "backups.schedule_enabled" | "backups.interval_hours" | "backups.keep_count" | "backups.encrypt" | "backups.allowed_dirs";
 
 export type Shape = "frame" | "documents" | "graph" | "trace";
 
@@ -1372,3 +1372,181 @@ text: string,
  * those literals.
  */
 parameters?: Record<string, unknown>, };
+
+export type NetworkMode = "direct" | "system" | "manual";
+
+export type NetworkShared = "server" | "all" | "some";
+
+export type NetworkOrigin = "builtin" | "stored" | "file" | "env" | "default";
+
+export type NetworkProfile = { id: string, name: string, description: string, mode: NetworkMode, 
+/**
+ * The proxy address (Manuell), scheme, host and port only.
+ */
+proxyUrl: string, resolveByProxy: boolean, noProxy: Array<string>, username: string, 
+/**
+ * A password is stored for the current proxy address; the password itself never leaves.
+ */
+hasPassword: boolean, 
+/**
+ * A password is stored, but for another proxy address, so it is not sent.
+ */
+passwordStale: boolean, caPem: string, proxyPinSha256: string, connectTimeoutSecs: number, shared: NetworkShared, 
+/**
+ * Organization ids (`shared` = some).
+ */
+orgs: Array<string>, origin: NetworkOrigin, 
+/**
+ * Set in `kalzit.toml` or the environment: not changeable here.
+ */
+locked: boolean, 
+/**
+ * What locks it, for the UI (`kalzit.toml`, `KALZIT_SETTING_NETWORK_PROXY_URL`).
+ */
+lockedBy: string | null, 
+/**
+ * Why a profile from the file cannot be used, if so.
+ */
+error: string | null, };
+
+export type NetworkRoute = { route: string, profile: string, origin: NetworkOrigin, locked: boolean, 
+/**
+ * Who sets it when locked (`kalzit.toml`, `KALZIT_NETWORK_ROUTE_AI`).
+ */
+lockedBy: string | null, };
+
+export type NetworkProfileUsage = { routes: Array<string>, datasources: number, contactPoints: number, };
+
+export type NetworkProfileView = { usage: NetworkProfileUsage, 
+/**
+ * The proxy host and port the list shows next to the name; empty without a proxy.
+ */
+host: string, id: string, name: string, description: string, mode: NetworkMode, 
+/**
+ * The proxy address (Manuell), scheme, host and port only.
+ */
+proxyUrl: string, resolveByProxy: boolean, noProxy: Array<string>, username: string, 
+/**
+ * A password is stored for the current proxy address; the password itself never leaves.
+ */
+hasPassword: boolean, 
+/**
+ * A password is stored, but for another proxy address, so it is not sent.
+ */
+passwordStale: boolean, caPem: string, proxyPinSha256: string, connectTimeoutSecs: number, shared: NetworkShared, 
+/**
+ * Organization ids (`shared` = some).
+ */
+orgs: Array<string>, origin: NetworkOrigin, 
+/**
+ * Set in `kalzit.toml` or the environment: not changeable here.
+ */
+locked: boolean, 
+/**
+ * What locks it, for the UI (`kalzit.toml`, `KALZIT_SETTING_NETWORK_PROXY_URL`).
+ */
+lockedBy: string | null, 
+/**
+ * Why a profile from the file cannot be used, if so.
+ */
+error: string | null, };
+
+export type NetworkService = { key: string, defaultProfile: string, };
+
+export type NetworkSystemProxy = { proxyUrl: string, noProxy: Array<string>, 
+/**
+ * The variable it came from, or `WinHTTP`.
+ */
+from: string, error: string | null, };
+
+export type NetworkOverview = { profiles: Array<NetworkProfileView>, routes: Array<NetworkRoute>, services: Array<NetworkService>, 
+/**
+ * What the environment of this server names for the mode "System", if anything.
+ */
+system: NetworkSystemProxy | null, 
+/**
+ * The kinds of data sources that can go through a profile.
+ */
+sourceKinds: Array<string>, };
+
+export type NetworkProfileBody = { name: string, description?: string, mode: NetworkMode, proxyUrl?: string, resolveByProxy?: boolean, noProxy?: Array<string>, username?: string, 
+/**
+ * A new password; left out, the stored one stays (for the same proxy address).
+ */
+password?: string, 
+/**
+ * Removes the stored password.
+ */
+clearPassword?: boolean, caPem?: string, proxyPinSha256?: string, connectTimeoutSecs: number, };
+
+export type NetworkTestStep = { 
+/**
+ * `system`, `connect`, `tls`, `sign-in`, `tunnel` or `request`.
+ */
+step: string, ok: boolean, ms: number, 
+/**
+ * What it reached (an address, the system's proxy), never a secret.
+ */
+detail: string | null, };
+
+export type NetworkTestResult = { ok: boolean, steps: Array<NetworkTestStep>, reason: string | null, message: string | null, 
+/**
+ * The proxy passed (connection, TLS, sign-in): the profile may be saved even when the
+ * optional target then failed (D13).
+ */
+proxyOk: boolean, 
+/**
+ * SHA-256 of the proxy's certificate, for "trust this certificate" (a pin).
+ */
+proxyCertSha256: string | null, };
+
+export type NetworkReleaseBody = { shared: NetworkShared, orgs?: Array<string>, };
+
+export type NetworkRouteBody = { profile: string, };
+
+export type NetworkRouteChange = { route: NetworkRoute, 
+/**
+ * The profile before, and whether the route had its own (for undo).
+ */
+previousProfile: string, previousStored: boolean, };
+
+export type OrgNetworkProfile = { id: string, name: string, description: string, mode: NetworkMode, 
+/**
+ * The proxy's host and port; empty without a proxy.
+ */
+host: string, };
+
+export type OrgNetworkProfiles = { profiles: Array<OrgNetworkProfile>, 
+/**
+ * The profile of alerting, which contact points without their own take, by id: the UI names
+ * the built-in ones in its language.
+ */
+alertingDefault: string, 
+/**
+ * Its name, for a profile the UI has no name of its own for; only when the profile is
+ * released for the organization, so no other server profile's name leaves (the UI then says
+ * "Server-Standard").
+ */
+alertingDefaultName?: string, 
+/**
+ * The kinds of data sources that can go through a profile.
+ */
+sourceKinds: Array<string>, };
+
+export type NetworkProfileUser = { id: string, name: string, orgId: string, orgName: string, };
+
+export type NetworkProfileUsers = { routes: Array<string>, datasources: Array<NetworkProfileUser>, contactPoints: Array<NetworkProfileUser>, };
+
+export type CertificateOffer = { 
+/**
+ * The server the certificate came from, `host:port`.
+ */
+server: string, 
+/**
+ * SHA-256 of the certificate, lowercase hex: what a pin holds.
+ */
+sha256: string, subject: string, issuer: string, 
+/**
+ * The end of its validity, in milliseconds since the epoch.
+ */
+notAfterMs: number | null, };

@@ -230,6 +230,14 @@ export async function proof(argv: string[]): Promise<number> {
       }
       steps.push(
         {
+          // New keys go into their area's file; the split moves those the first page load uses
+          // into the start catalog, as `npm run i18n:split` does after adding texts.
+          name: "i18n split",
+          cmd: process.execPath,
+          args: [join(ui, "scripts", "i18n-split.mjs")],
+          cwd: ui,
+        },
+        {
           name: "biome",
           cmd: process.execPath,
           args: [

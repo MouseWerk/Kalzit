@@ -164,10 +164,18 @@ mod tests {
         "provisioning",
         // Explorations and their notes (docs/api/explorations.md).
         "exploration",
+        // Outbound connections: network profiles and the proxies they name (docs/api/network.md).
+        "network",
+        "proxy",
     ];
 
     /// Literals in these namespaces that are not reasons: audit actions and secret store files.
     const NOT_REASONS: &[&str] = &[
+        // The settings of the profile Standard and the audit key of its password.
+        "network.no_proxy",
+        "network.proxy_password",
+        "network.proxy_url",
+        "network.proxy_username",
         // Settings keys of the graph filter bar.
         "graph.max_filter_values",
         "graph.max_filters",
@@ -179,6 +187,13 @@ mod tests {
         "graph.max_exploration_bytes",
         "graph.max_notes",
         "graph.max_note_chars",
+        // Settings keys of held graph results.
+        "graph.hold_max_nodes",
+        "graph.hold_max_edges",
+        "graph.hold_max_result_bytes",
+        "graph.hold_max_per_person",
+        "graph.hold_idle_minutes",
+        "graph.hold_max_server_bytes",
         "exploration.note_created",
         "exploration.note_deleted",
         "exploration.note_updated",
@@ -273,6 +288,8 @@ mod tests {
         // Audit actions of the certificate check (`datasources::tls`).
         "datasource.tls_verify_off",
         "datasource.tls_verify_on",
+        "datasource.tls_pin_set",
+        "datasource.tls_pin_removed",
         "datasource.deleted",
         "datasource.purged",
         "datasource.restored",
@@ -497,6 +514,7 @@ mod tests {
             "sharing.md",
             "map.md",
             "explorations.md",
+            "network.md",
         ] {
             let doc = std::fs::read_to_string(root.join("../docs/api").join(file)).unwrap().replace("\r\n", "\n");
             docs.extend(reasons_in_docs(&doc));

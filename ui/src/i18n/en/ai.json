@@ -237,8 +237,6 @@
   "ai.reason.ai.chat_tool_arguments": "The assistant called a tool with missing or malformed arguments.",
   "ai.reason.ai.chat_tool_limit": "This answer used its {max} tool calls.",
   "ai.notice.sends.chat": "For “Ask”, your questions, the schema of the sources open to AI and up to {rows} rows of each query the assistant runs with your rights go to {provider} ({host}).",
-  "ai.chat.nav": "Ask",
-  "ai.chat.beta": "Beta",
   "ai.chat.title": "Ask",
   "ai.chat.newChat": "New chat",
   "ai.chat.conversation": "Conversation",

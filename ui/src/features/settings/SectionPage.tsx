@@ -6,7 +6,7 @@ import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { LazyPiece, type PieceSource, pieceSource } from "../../components/LazyPiece";
-import { loadArea, useI18n } from "../../i18n/i18n";
+import { useI18n } from "../../i18n/i18n";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { useCurrentOrg } from "../../org/useOrg";
 import { PREFERENCES_KEY } from "../../preferences/preferences";
@@ -38,7 +38,6 @@ import { AppearanceSection } from "./AppearanceSection";
 import { resetSetting } from "./api";
 import { MailSection } from "./MailSection";
 import { usePasswordOffWarning } from "./PasswordOffWarning";
-import { ProxyPasswordCard } from "./ProxyPasswordCard";
 import { QueryCacheCard } from "./QueryCacheCard";
 import { type Changes, SettingRow } from "./rows";
 import { SectionActionsSlot } from "./SectionActions";
@@ -52,34 +51,25 @@ import "./settings.css";
 // already there, and a chunk that does not arrive leaves the page with a way to try again.
 type NoProps = Record<never, never>;
 const CORS_SECTION = pieceSource<NoProps>(() =>
-  loadArea("serverAdmin")
-    .then(() => import("./CorsSection"))
-    .then((m) => ({ default: m.CorsSection })),
+  import("./CorsSection").then((m) => ({ default: m.CorsSection })),
 );
 const REGISTRATION_SECTION = pieceSource<NoProps>(() =>
-  loadArea("serverAdmin")
-    .then(() => import("./RegistrationSection"))
-    .then((m) => ({ default: m.RegistrationSection })),
+  import("./RegistrationSection").then((m) => ({ default: m.RegistrationSection })),
 );
 const ACCOUNT_RULES_SECTION = pieceSource<NoProps>(() =>
-  loadArea("serverAdmin")
-    .then(() => import("./AccountRulesSection"))
-    .then((m) => ({ default: m.AccountRulesSection })),
+  import("./AccountRulesSection").then((m) => ({ default: m.AccountRulesSection })),
+);
+const OUTBOUND_SECTION = pieceSource<NoProps>(() =>
+  import("./OutboundSection").then((m) => ({ default: m.OutboundSection })),
 );
 const MAP_SECTION = pieceSource<NoProps>(() =>
-  loadArea("map")
-    .then(() => import("./MapSection"))
-    .then((m) => ({ default: m.MapSection })),
+  import("./MapSection").then((m) => ({ default: m.MapSection })),
 );
 const BACKUPS_SECTION = pieceSource<NoProps>(() =>
-  loadArea("serverAdmin")
-    .then(() => import("./BackupsSection"))
-    .then((m) => ({ default: m.BackupsSection })),
+  import("./BackupsSection").then((m) => ({ default: m.BackupsSection })),
 );
 const ORG_APPS_SECTION = pieceSource<NoProps>(() =>
-  loadArea("apps")
-    .then(() => import("../plugins/apps/OrgAppsSection"))
-    .then((m) => ({ default: m.OrgAppsSection })),
+  import("../plugins/apps/OrgAppsSection").then((m) => ({ default: m.OrgAppsSection })),
 );
 
 /** A settings section that loads on first use; exported for its test. */
@@ -195,9 +185,7 @@ const appRoute = getRouteApi("/_app");
 
 // Loaded with its texts when the section is opened: most people never share in public.
 const MY_SHARES = pieceSource<Record<never, never>>(() =>
-  loadArea("sharing")
-    .then(() => import("../sharing/SharesPage"))
-    .then((module) => ({ default: module.MySharesSection })),
+  import("../sharing/SharesPage").then((module) => ({ default: module.MySharesSection })),
 );
 
 /** The organization's quotas and, for its owners, its deletion (board Access084). */
@@ -242,10 +230,12 @@ function SectionBody({ section }: { section: SectionDef }) {
       return (
         <>
           <ServerSettings section={section} />
-          <ProxyPasswordCard />
+          <OutboundLink />
           <AcmeSection />
         </>
       );
+    case "outbound":
+      return <LazySection source={OUTBOUND_SECTION} />;
     case "signin":
       return (
         <SignInSection
@@ -343,6 +333,31 @@ function UpdatesPlaceholder() {
           <h3 className="settings-row__title">{t("settings.updates.text")}</h3>
           <Link to="/admin/server/updates" className="settings-planned__link">
             {t("settings.updates.open")}
+          </Link>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * The way from Netzwerk und HTTPS to Ausgehende Verbindungen, where the outbound proxy now lives
+ * as network profiles (board Network086, D1).
+ */
+function OutboundLink() {
+  const { t } = useI18n();
+  return (
+    <Card padded>
+      <div className="settings-planned">
+        <Icon name="network" />
+        <div>
+          <h3 className="settings-row__title">{t("settings.outbound.text")}</h3>
+          <Link
+            to="/settings/$section"
+            params={{ section: "outbound" }}
+            className="settings-planned__link"
+          >
+            {t("settings.outbound.open")}
           </Link>
         </div>
       </div>

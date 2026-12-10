@@ -6,11 +6,13 @@ export type Language = "de" | "en";
 
 const I18N_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "src", "i18n");
 
+// Each area's file and its start part (`<lang>/start/`, the texts of the first page load).
 function load(language: Language): Record<string, string> {
-  const dir = join(I18N_DIR, language);
   const merged: Record<string, string> = {};
-  for (const file of readdirSync(dir).filter((name) => name.endsWith(".json"))) {
-    Object.assign(merged, JSON.parse(readFileSync(join(dir, file), "utf8")));
+  for (const dir of [join(I18N_DIR, language), join(I18N_DIR, language, "start")]) {
+    for (const file of readdirSync(dir).filter((name) => name.endsWith(".json"))) {
+      Object.assign(merged, JSON.parse(readFileSync(join(dir, file), "utf8")));
+    }
   }
   return merged;
 }
