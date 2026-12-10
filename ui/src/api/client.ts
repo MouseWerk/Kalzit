@@ -574,16 +574,73 @@ export async function requestStream(
   }
 }
 
+/** Splits `buffer` into complete JSON lines and the rest that is still arriving. */
+export function parseJsonLines(buffer: string): { lines: unknown[]; rest: string } {
+  const parts = buffer.split("\n");
+  const rest = parts.pop() ?? "";
+  const lines: unknown[] = [];
+  for (const part of parts) {
+    const text = part.trim();
+    if (text === "") {
+      continue;
+    }
+    try {
+      lines.push(JSON.parse(text));
+    } catch {
+      throw new ApiError("invalid_response", 200, "a line of the answer is not JSON");
+    }
+  }
+  return { lines, rest };
+}
+
+/**
+ * POSTs a JSON body and reads the answer as JSON lines (`application/x-ndjson`, the streamed
+ * graph queries), handing each one to `onLine` as it arrives. Refusals and cancelling work as
+ * with `requestStream`: aborting `options.signal` closes the request, which ends the read on the
+ * server.
+ */
+export async function requestLines(
+  path: string,
+  body: unknown,
+  onLine: (line: unknown) => void,
+  options?: RequestOptions,
+): Promise<void> {
+  const { signal, release } = requestSignal(options);
+  try {
+    await sendStreamRequest(path, body, onLine, signal, "lines");
+  } finally {
+    release();
+  }
+}
+
 async function sendStreamRequest(
   path: string,
   body: unknown,
   onEvent: (event: StreamEvent) => void,
   signal: AbortSignal | undefined,
+): Promise<void>;
+async function sendStreamRequest(
+  path: string,
+  body: unknown,
+  onEvent: (line: unknown) => void,
+  signal: AbortSignal | undefined,
+  format: "lines",
+): Promise<void>;
+async function sendStreamRequest(
+  path: string,
+  body: unknown,
+  // biome-ignore lint/suspicious/noExplicitAny: one reader for both formats, typed by the overloads
+  onEvent: (item: any) => void,
+  signal: AbortSignal | undefined,
+  format: "events" | "lines" = "events",
 ): Promise<void> {
   const init: RequestInit = {
     method: "POST",
     credentials: "same-origin",
-    headers: { Accept: "text/event-stream", "Content-Type": "application/json" },
+    headers: {
+      Accept: format === "lines" ? "application/x-ndjson" : "text/event-stream",
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify(body),
   };
   if (signal !== undefined) {
@@ -611,6 +668,14 @@ async function sendStreamRequest(
   const decoder = new TextDecoder();
   let buffer = "";
   const flush = (final: boolean) => {
+    if (format === "lines") {
+      const { lines, rest } = parseJsonLines(final ? `${buffer}\n` : buffer);
+      buffer = final ? "" : rest;
+      for (const line of lines) {
+        onEvent(line);
+      }
+      return;
+    }
     const { events, rest } = parseEventStream(final ? `${buffer}\n\n` : buffer);
     buffer = final ? "" : rest;
     for (const event of events) {
@@ -633,7 +698,7 @@ async function sendStreamRequest(
       buffer += decoder.decode();
     }
   } catch (cause) {
-    if (cancelled(cause)) {
+    if (cancelled(cause) || cause instanceof ApiError) {
       throw cause;
     }
     throw new ApiError(

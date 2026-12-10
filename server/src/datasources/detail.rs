@@ -187,6 +187,13 @@ mod tests {
         "graph.max_exploration_bytes",
         "graph.max_notes",
         "graph.max_note_chars",
+        // Settings keys of held graph results.
+        "graph.hold_max_nodes",
+        "graph.hold_max_edges",
+        "graph.hold_max_result_bytes",
+        "graph.hold_max_per_person",
+        "graph.hold_idle_minutes",
+        "graph.hold_max_server_bytes",
         "exploration.note_created",
         "exploration.note_deleted",
         "exploration.note_updated",

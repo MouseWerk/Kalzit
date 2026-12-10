@@ -547,8 +547,9 @@
       padding-block-end: var(--space-4);
     }
 
+    /* .dashboard.dashboard--editor: over .dashboard (dashboards.css) whatever the sheet order. */
     .shell__content:has(.panel-editor),
-    .dashboard--editor,
+    .dashboard.dashboard--editor,
     .dashboard--editor > .panel-editor {
       display: flex;
       flex: 1;

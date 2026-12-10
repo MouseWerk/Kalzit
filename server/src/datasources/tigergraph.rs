@@ -1747,9 +1747,12 @@ impl DataSourcePlugin for TigerGraph {
             q.params = compiled.parameters.clone().into_iter().collect();
             from_pattern = Some((pattern, compiled));
         }
-        let max_bytes = req.limits.budget.remaining();
+        // The raw answer of a stream may hold a graph past the request's own budget
+        // (`read_limits`); a table made from it keeps the row limit and its own budget.
+        let (_, raw_budget) = super::graph::read_limits(&req.limits);
+        let max_bytes = raw_budget.remaining();
         let timeout_ms = req.limits.timeout.as_millis().to_string();
-        let mut charge = req.limits.budget.charge();
+        let mut charge = raw_budget.charge();
         // An explorer form becomes an interpreted query made from the schema; it runs as one.
         let mut generated = None;
         let (gsql_text, installed, params) = match (q.gsql, q.installed, q.explore) {
