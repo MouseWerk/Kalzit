@@ -1,4 +1,4 @@
-import { ApiError, errorFromResponse, isRecord, requestLines } from "../../api/client";
+import { ApiError, errorFromResponse, isRecord, request, requestLines } from "../../api/client";
 import type {
   Edge,
   ErrorBody,
@@ -13,7 +13,7 @@ import type {
 } from "../../api/generated/shapes";
 import { BUSY_RETRY } from "../../api/retry";
 import { orgPath, send } from "./api";
-import type { HeldGraphSet, HeldRef } from "./heldResults";
+import type { HeldGraphSet, HeldRef, HeldSummary } from "./heldResults";
 import { startReading } from "./reading";
 import { errorReason } from "./reasons";
 
@@ -55,6 +55,8 @@ export interface StreamOptions {
   onProgress?: ((progress: ReadProgress) => void) | undefined;
   /** An earlier held result of the same view, released before the new read starts. */
   replaces?: string | undefined;
+  /** Whether the server keeps what a stopped read read (a free query without steps). */
+  keeps?: boolean | undefined;
 }
 
 interface Building {
@@ -67,6 +69,8 @@ interface Building {
   /** The id a large answer is held under, from `start`. */
   resultId?: string;
   held?: { nodes: number; edges: number; complete: boolean };
+  /** The stream's last, complete overview of a held answer (by label). */
+  summary?: HeldSummary;
   ended: boolean;
 }
 
@@ -151,6 +155,11 @@ export class GraphStream {
         return true;
       }
       case "summary":
+        // The last one of a held answer is its overview by label, as `/summary` would answer.
+        if (line.partial === false && Array.isArray(line.groups) && Array.isArray(line.levels)) {
+          const { type: _type, refId: _ref, partial: _partial, ...summary } = line;
+          part.summary = summary as unknown as HeldSummary;
+        }
         if (Array.isArray(line.groups)) {
           this.groups = line.groups
             .filter(isRecord)
@@ -217,6 +226,11 @@ export class GraphStream {
     }
   }
 
+  /** Whether no query of the answer has begun yet. */
+  get empty(): boolean {
+    return this.parts.size === 0;
+  }
+
   /** The held results of the answer, by refId. */
   heldIds(): string[] {
     return [...this.parts.values()].flatMap((part) =>
@@ -225,16 +239,32 @@ export class GraphStream {
   }
 
   /**
+   * The ids the server may hold for an answer nobody takes: every query that had not ended
+   * (`start` announced it) and every held one.
+   */
+  openIds(): string[] {
+    return [...this.parts.values()].flatMap((part) =>
+      (!part.ended || part.held !== undefined) && part.resultId !== undefined
+        ? [part.resultId]
+        : [],
+    );
+  }
+
+  /**
    * After a stop: what the server kept of each query that had not ended (D6). A free query
    * without steps keeps what it read under the id its `start` named, marked incomplete; any
    * other query keeps nothing and answers `graph.cancelled`.
    */
-  async salvage(signal: AbortSignal | undefined): Promise<void> {
+  async salvage(signal: AbortSignal | undefined, keeps: boolean): Promise<void> {
     for (const part of this.parts.values()) {
       if (part.ended) continue;
       part.ended = true;
+      // Where the server keeps nothing (a panel's queries, queries with steps) there is nothing
+      // to ask for.
       const kept =
-        part.resultId === undefined ? null : await keptResult(this.orgId, part.resultId, signal);
+        !keeps || part.resultId === undefined
+          ? null
+          : await keptResult(this.orgId, part.resultId, signal);
       if (kept === null) {
         part.outcome = { error: cancelled() };
         continue;
@@ -271,7 +301,12 @@ export class GraphStream {
         ...(part.notices.length === 0 ? {} : { notices: part.notices }),
       };
       if (part.held !== undefined && part.resultId !== undefined) {
-        const held: HeldRef = { resultId: part.resultId, orgId: this.orgId, ...part.held };
+        const held: HeldRef = {
+          resultId: part.resultId,
+          orgId: this.orgId,
+          ...part.held,
+          ...(part.summary === undefined ? {} : { summary: part.summary }),
+        };
         (graph as HeldGraphSet).held = held;
       }
       results[refId] = { result: { shape: "graph", graph }, ...part.extra };
@@ -285,28 +320,70 @@ function cancelled(): ErrorBody {
   return { code: "query_rejected", message: "the read was stopped", reason: "graph.cancelled" };
 }
 
-/** What the server kept of a stopped read, or null when it kept nothing. */
+/** Tries of the state of a stopped read: the server holds it only once it saw the close. */
+const KEPT_TRIES = 5;
+const KEPT_WAIT_MS = 200;
+
+const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/**
+ * What the server kept of a stopped read, or null when it kept nothing. The server holds what
+ * was read only after it saw the request close, so a `404` right after the stop is asked again a
+ * few times within about a second before it counts.
+ */
 async function keptResult(
   orgId: string,
   resultId: string,
   signal: AbortSignal | undefined,
 ): Promise<{ nodes: number; edges: number; schema: GraphSchema } | null> {
-  try {
-    const state = await send(
-      "GET",
-      orgPath(orgId, "graph", "results", resultId),
-      undefined,
-      signal,
-    );
-    if (!isRecord(state) || typeof state.nodes !== "number") return null;
-    return {
-      nodes: state.nodes,
-      edges: Number(state.edges) || 0,
-      schema: isRecord(state.schema) ? (state.schema as GraphSchema) : EMPTY_SCHEMA,
-    };
-  } catch (error) {
-    if (error instanceof ApiError && error.code === "not_found") return null;
-    throw error;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const state = await send(
+        "GET",
+        orgPath(orgId, "graph", "results", resultId),
+        undefined,
+        signal,
+      );
+      if (!isRecord(state) || typeof state.nodes !== "number") return null;
+      return {
+        nodes: state.nodes,
+        edges: Number(state.edges) || 0,
+        schema: isRecord(state.schema) ? (state.schema as GraphSchema) : EMPTY_SCHEMA,
+      };
+    } catch (error) {
+      if (!(error instanceof ApiError && error.code === "not_found")) throw error;
+      if (attempt >= KEPT_TRIES) return null;
+      await wait(KEPT_WAIT_MS);
+    }
+  }
+}
+
+/** Releasing an id the server may still be about to hold: a few more tries within about 1 s. */
+const RELEASE_TRIES = 4;
+const RELEASE_WAIT_MS = 300;
+
+/**
+ * Releases held results (`DELETE`), also while the page goes away (`keepalive`). An id the server
+ * does not hold yet (a read whose close it has not seen) is tried again a few times.
+ */
+export function releaseHeld(orgId: string, ids: readonly string[], tries = RELEASE_TRIES): void {
+  for (const id of ids) {
+    void releaseOne(orgId, id, tries);
+  }
+}
+
+async function releaseOne(orgId: string, id: string, tries: number): Promise<void> {
+  for (let attempt = 1; attempt <= tries; attempt++) {
+    try {
+      await request("DELETE", orgPath(orgId, "graph", "results", id), undefined, {
+        keepalive: true,
+      });
+      return;
+    } catch (error) {
+      // Only an id the server does not hold (yet) is tried again; anything else is let go.
+      if (!(error instanceof ApiError && error.code === "not_found")) return;
+    }
+    if (attempt < tries) await wait(RELEASE_WAIT_MS);
   }
 }
 
@@ -317,7 +394,7 @@ async function streamed(
   options: StreamOptions,
 ): Promise<QueryResponse> {
   const stream = new GraphStream(orgId);
-  const { signal, stop, onProgress, replaces } = options;
+  const { signal, stop, onProgress, replaces, keeps = false } = options;
   // Stopping closes the request like cancelling does, but the answer resolves with what was kept.
   const reading = new AbortController();
   const forward = () => reading.abort(signal?.reason);
@@ -336,15 +413,27 @@ async function streamed(
       { signal: reading.signal },
     );
   } catch (error) {
-    if (stop?.aborted !== true || signal?.aborted === true) throw error;
+    if (stop?.aborted !== true || signal?.aborted === true) {
+      // Cancelled or failed while reading: what the server keeps of a free query nobody will
+      // look at is released at once (board frame 17).
+      if (keeps) releaseHeld(orgId, stream.openIds());
+      throw error;
+    }
   } finally {
     signal?.removeEventListener("abort", forward);
     stop?.removeEventListener("abort", halt);
   }
   if (stop?.aborted === true && !stream.done) {
-    await stream.salvage(signal);
+    // Stopped before any query began: the whole read answers as stopped.
+    if (stream.empty) {
+      throw new ApiError("query_rejected", 422, "the read was stopped", undefined, {
+        error: cancelled(),
+      });
+    }
+    await stream.salvage(signal, keeps);
   }
   if (!stream.done) {
+    if (keeps) releaseHeld(orgId, stream.openIds());
     throw cutShort();
   }
   return stream.response();
@@ -356,10 +445,13 @@ export function runQueryStreamed(
   body: QueryRequest,
   options: StreamOptions = {},
 ): Promise<QueryResponse> {
-  return streamed(orgId, orgPath(orgId, "query", "stream"), body, options);
+  // A free query without steps keeps what it read when it ends early; one with steps keeps
+  // nothing (docs/api/datasources.md, "Streamed graph queries").
+  const keeps = body.queries.every((q) => q.steps === undefined || q.steps.length === 0);
+  return streamed(orgId, orgPath(orgId, "query", "stream"), body, { ...options, keeps });
 }
 
-/** A panel's stored graph queries, read as a stream to its end. */
+/** A panel's stored graph queries, read as a stream to its end; a stopped one keeps nothing. */
 export function runPanelQueryStreamed(
   orgId: string,
   dashboardId: string,
@@ -368,7 +460,7 @@ export function runPanelQueryStreamed(
   options: StreamOptions = {},
 ): Promise<QueryResponse> {
   const path = orgPath(orgId, "dashboards", dashboardId, "panels", panelId, "query", "stream");
-  return streamed(orgId, path, body, options);
+  return streamed(orgId, path, body, { ...options, keeps: false });
 }
 
 /**
@@ -381,36 +473,66 @@ export const STREAM_RETRY = {
   retryDelay: BUSY_RETRY.retryDelay,
 };
 
-/** The held result each view read last, released by its next read (`replaces`). */
-const lastHeld = new Map<string, string>();
+/**
+ * The held results each view instance read last, by its owner id (one mounted panel, one
+ * Explore page): its next read releases them, and so do leaving the view and closing the page.
+ * Only an instance's own results are released, never those of a repeated copy of its panel.
+ */
+const lastHeld = new Map<string, { orgId: string; ids: string[] }>();
+
+/** Releases what an owner holds (a view that goes away). */
+export function releaseOwner(owner: string): void {
+  const held = lastHeld.get(owner);
+  if (held === undefined) return;
+  lastHeld.delete(owner);
+  releaseHeld(held.orgId, held.ids, 1);
+}
+
+let pageHideBound = false;
+
+/** Closing or leaving the page releases every held result it read (board frame 17). */
+function bindPageHide(): void {
+  if (pageHideBound || typeof window === "undefined") return;
+  pageHideBound = true;
+  window.addEventListener("pagehide", () => {
+    for (const owner of [...lastHeld.keys()]) releaseOwner(owner);
+  });
+}
 
 /**
- * Reads a view's graph queries as a stream with its reading card: the counts go to the card, the
- * card's Abbrechen stops the read, and the view's earlier held result goes with the new read.
+ * Reads a view's graph queries as a stream with its reading card: the counts go to the card
+ * (`key`), the card's Abbrechen stops the read, and the results this owner held before go with
+ * the new read: the first as `replaces`, any other released.
  */
 export async function readGraphs(
   key: string,
+  owner: string,
+  orgId: string,
   run: (options: StreamOptions) => Promise<QueryResponse>,
   signal: AbortSignal | undefined,
 ): Promise<QueryResponse> {
+  bindPageHide();
   const reading = startReading(key);
+  const before = lastHeld.get(owner);
+  lastHeld.delete(owner);
+  const [replaces, ...others] = before?.ids ?? [];
+  if (before !== undefined && others.length > 0) releaseHeld(before.orgId, others, 1);
   try {
     const response = await run({
       signal,
       stop: reading.stop,
       onProgress: reading.update,
-      replaces: lastHeld.get(key),
+      replaces,
     });
-    const [held] = heldIdsOf(response);
-    if (held === undefined) lastHeld.delete(key);
-    else lastHeld.set(key, held);
+    const held = heldIdsOf(response);
+    if (held.length > 0) lastHeld.set(owner, { orgId, ids: held });
     return response;
   } finally {
     reading.finish();
   }
 }
 
-/** The held result ids a response's graphs stand for, so the next run can release the first. */
+/** The held result ids a response's graphs stand for, one per query, in refId order. */
 export function heldIdsOf(response: QueryResponse): string[] {
   return Object.values(response.results).flatMap((outcome) =>
     outcome !== undefined &&

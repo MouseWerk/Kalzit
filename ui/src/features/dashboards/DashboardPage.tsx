@@ -102,7 +102,7 @@ import { DashboardToolbar } from "./DashboardToolbar";
 import { readDraft, writeDraft } from "./draftStore";
 import { buildExport, downloadJson, missingAnalyses } from "./exportImport";
 import { createLibraryPanel, LIBRARY_PANELS_KEY, saveLibraryPanel } from "./featuresApi";
-import { moveRow, panelsOf, placeInSection, sectionBottom } from "./layout";
+import { arrangeInSection, moveRow, panelsOf, placeInSection, sectionBottom } from "./layout";
 import { fitAddressValues, variablesFromSearch, withoutVariableParams } from "./links";
 import {
   BROWSER_ZONE,
@@ -1713,10 +1713,11 @@ function DashboardView({
         onDuplicate: (id: string) => duplicatePanel(id),
         onRemove: (id: string) => removePanel(id),
         onGrid: (id: string, grid: { x: number; y: number; w: number; h: number }) =>
-          changeDraft((m) => ({
-            ...m,
-            panels: placeInSection(m.panels, id, grid, m.rows ?? []),
-          })),
+          changeDraft((m) => {
+            const panels = arrangeInSection(m.panels, id, grid, m.rows ?? []);
+            // An arrange that leaves the panel where it is changes nothing.
+            return panels === m.panels ? m : { ...m, panels: [...panels] };
+          }),
         onCopy: (id: string) => {
           const panel = modelRef.current.panels.find((p) => p.id === id);
           if (panel !== undefined) setDialog({ kind: "copy", panel });

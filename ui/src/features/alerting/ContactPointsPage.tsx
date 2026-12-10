@@ -783,7 +783,7 @@ function ContactPointDialog({
             )}
             <div role="status">
               {tlsSkipVerify ? (
-                <Notice icon="alert">{t("alerting.contact.tlsSkipWarning")}</Notice>
+                <Notice tone="warning">{t("alerting.contact.tlsSkipWarning")}</Notice>
               ) : null}
             </div>
           </div>

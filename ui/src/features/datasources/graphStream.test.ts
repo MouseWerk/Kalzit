@@ -1,8 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, parseJsonLines } from "../../api/client";
-import { GraphStream, heldIdsOf, runQueryStreamed, STREAM_RETRY } from "./graphStream";
+import {
+  GraphStream,
+  heldIdsOf,
+  readGraphs,
+  releaseOwner,
+  runPanelQueryStreamed,
+  runQueryStreamed,
+  STREAM_RETRY,
+} from "./graphStream";
 import { heldOf } from "./heldResults";
 import { readingOf, startReading } from "./reading";
+import { errorReason } from "./reasons";
 
 const schema = { labels: ["Kunde"], edgeTypes: ["KAUFT"], propertyKeys: {} };
 const node = (id: string) => ({ id, labels: ["Kunde"], properties: {} });
@@ -265,5 +274,214 @@ describe("streamed graph queries", () => {
         variables: {},
       }),
     ).rejects.toThrow(ApiError);
+  });
+});
+
+/** A stream that sends `head` and then waits until the request is closed. */
+function openStream(head: unknown[], init?: RequestInit): Response {
+  const signal = init?.signal ?? undefined;
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode(head.map((l) => `${JSON.stringify(l)}\n`).join("")),
+        );
+        signal?.addEventListener("abort", () =>
+          controller.error(new DOMException("stopped", "AbortError")),
+        );
+      },
+    }),
+    { status: 200, headers: { "Content-Type": "application/x-ndjson" } },
+  );
+}
+
+const gone = () =>
+  Response.json(
+    { error: { code: "not_found", message: "gone", reason: "graph.result_gone" } },
+    { status: 404 },
+  );
+
+/** A held answer of one query per refId, each under its own id. */
+function heldLines(ids: Record<string, string>): Response {
+  return lines([
+    ...Object.entries(ids).flatMap(([refId, resultId]) => [
+      { type: "start", refId, resultId },
+      { type: "held", refId, resultId, expiresInS: 900 },
+      {
+        type: "end",
+        refId,
+        nodes: 6_000,
+        edges: 9_000,
+        complete: true,
+        schema,
+        held: true,
+        resultId,
+      },
+    ]),
+    { type: "done" },
+  ]);
+}
+
+const flush = () => new Promise((done) => setTimeout(done, 0));
+
+describe("held results of stopped, cancelled and repeated reads", () => {
+  it("asks again for what a stop kept while the server has not seen the close yet", async () => {
+    const stop = new AbortController();
+    let asked = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith("/query/stream")) {
+          return openStream(
+            [
+              { type: "start", refId: "A", resultId: "r_race" },
+              { type: "progress", refId: "A", nodes: 1, edges: 0, ms: 1 },
+            ],
+            init,
+          );
+        }
+        asked += 1;
+        // The first look comes before the server held it.
+        return asked === 1 ? gone() : Response.json({ nodes: 7_000, edges: 9, schema });
+      }),
+    );
+    const response = await runQueryStreamed("o1", body, {
+      stop: stop.signal,
+      onProgress: () => stop.abort(),
+    });
+    expect(asked).toBe(2);
+    const outcome = response.results.A;
+    if (outcome === undefined || !("result" in outcome) || outcome.result.shape !== "graph") {
+      throw new Error("no graph");
+    }
+    expect(heldOf(outcome.result.graph)?.nodes).toBe(7_000);
+  });
+
+  it("answers a read stopped before any query began as stopped", async () => {
+    const stop = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => openStream([], init)),
+    );
+    const read = runQueryStreamed("o1", body, { stop: stop.signal });
+    await flush();
+    stop.abort();
+    await expect(read).rejects.toMatchObject({ code: "query_rejected" });
+    await read.catch((error: unknown) => {
+      expect(errorReason(error)?.reason).toBe("graph.cancelled");
+    });
+  });
+
+  it("asks nothing after a stopped panel read: the server keeps none of it", async () => {
+    const stop = new AbortController();
+    const fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+      openStream(
+        [
+          { type: "start", refId: "A", resultId: "r_panel" },
+          { type: "progress", refId: "A", nodes: 1, edges: 0, ms: 1 },
+        ],
+        init,
+      ),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const response = await runPanelQueryStreamed(
+      "o1",
+      "d1",
+      "p1",
+      { timeRange: { from: 0, to: 1 }, variables: {}, cursors: {} },
+      { stop: stop.signal, onProgress: () => stop.abort() },
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(response.results.A).toMatchObject({ error: { reason: "graph.cancelled" } });
+  });
+
+  it("releases what a cancelled free read may hold, while the page may go away", async () => {
+    const cancel = new AbortController();
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith("/query/stream")) {
+        return openStream([{ type: "start", refId: "A", resultId: "r_left" }], init);
+      }
+      return new Response(null, { status: 204 });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const read = runQueryStreamed("o1", body, { signal: cancel.signal });
+    await flush();
+    cancel.abort();
+    await expect(read).rejects.toThrow();
+    await flush();
+    const release = fetch.mock.calls.find(([, init]) => init?.method === "DELETE");
+    expect(String(release?.[0])).toBe("/api/orgs/o1/graph/results/r_left");
+    expect(release?.[1]?.keepalive).toBe(true);
+  });
+
+  it("replaces only an owner's own results, the first by the next read, the others released", async () => {
+    const requests: { path: string; method: string }[] = [];
+    let answer: Record<string, string> = { A: "r_a1", B: "r_b1" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push({ path: String(input), method: init?.method ?? "GET" });
+        if (init?.method === "DELETE") return new Response(null, { status: 204 });
+        return heldLines(answer);
+      }),
+    );
+    const run = (options: Parameters<typeof runQueryStreamed>[2]) =>
+      runQueryStreamed("o1", body, options);
+    const first = await readGraphs("card-1", "copy-1", "o1", run, undefined);
+    expect(heldIdsOf(first)).toEqual(["r_a1", "r_b1"]);
+    // A repeated copy of the same panel reads its own result and leaves the first copy's alone.
+    answer = { A: "r_a2" };
+    await readGraphs("card-2", "copy-2", "o1", run, undefined);
+    expect(requests.at(-1)?.path).toBe("/api/orgs/o1/query/stream");
+    // The first copy's next read replaces its first result and releases its second.
+    answer = { A: "r_a3" };
+    await readGraphs("card-1", "copy-1", "o1", run, undefined);
+    await flush();
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toContain(
+      "POST /api/orgs/o1/query/stream?replaces=r_a1",
+    );
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toContain(
+      "DELETE /api/orgs/o1/graph/results/r_b1",
+    );
+    // Leaving the view releases what it holds; the other copy keeps its own.
+    releaseOwner("copy-1");
+    await flush();
+    const deleted = requests.filter((r) => r.method === "DELETE").map((r) => r.path);
+    expect(deleted).toEqual(["/api/orgs/o1/graph/results/r_b1", "/api/orgs/o1/graph/results/r_a3"]);
+  });
+
+  it("keeps the overview a held answer ended with, so the canvas need not ask again", () => {
+    const stream = new GraphStream("o1");
+    const overview = {
+      levels: [{ by: "label" }],
+      groups: [{ id: "g:Kunde", caption: "Kunde", nodes: 6_000 }],
+      bundles: [],
+      totals: { nodes: 6_000, edges: 9_000, groups: 1, bundles: 0, innerEdges: 0 },
+      complete: true,
+    };
+    for (const line of [
+      { type: "start", refId: "A", resultId: "r_s" },
+      { type: "summary", refId: "A", partial: true, groups: [] },
+      { type: "summary", refId: "A", partial: false, ...overview },
+      { type: "held", refId: "A", resultId: "r_s", expiresInS: 900 },
+      {
+        type: "end",
+        refId: "A",
+        nodes: 6_000,
+        edges: 9_000,
+        schema,
+        held: true,
+        complete: true,
+        resultId: "r_s",
+      },
+      { type: "done" },
+    ]) {
+      stream.add(line);
+    }
+    const outcome = stream.response().results.A;
+    if (outcome === undefined || !("result" in outcome) || outcome.result.shape !== "graph") {
+      throw new Error("no graph");
+    }
+    expect(heldOf(outcome.result.graph)?.summary).toEqual(overview);
   });
 });

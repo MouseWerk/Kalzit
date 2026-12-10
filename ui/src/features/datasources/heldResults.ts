@@ -24,6 +24,8 @@ export interface HeldRef {
    * public link's routes for its visitors, or a snapshot's frozen view (board Graph087, D18, D19).
    */
   source?: HeldSource | undefined;
+  /** The overview by label the stream ended with, so the canvas need not ask for it again. */
+  summary?: HeldSummary;
 }
 
 export interface SummaryBody {
@@ -36,6 +38,8 @@ export interface OpenBody {
   group?: string;
   ids?: readonly string[];
   maxNodes: number;
+  /** The edges still free on the canvas; more answer `409 graph.draw_budget`. */
+  maxEdges?: number;
   partial?: boolean;
 }
 
@@ -251,6 +255,18 @@ export async function searchAt(
 /** Whether an error says the held result is not there any more (expired, released, elsewhere). */
 export function isResultGone(error: unknown): boolean {
   return errorReason(error)?.reason === "graph.result_gone";
+}
+
+/**
+ * Why a held result is gone (`graph.result_gone`): expired or released (`gone`), the right it was
+ * read with lost (`rights`), or held by another Kalzit server (`elsewhere`); null for any other
+ * error.
+ */
+export function goneCauseOf(error: unknown): "gone" | "rights" | "elsewhere" | null {
+  const reason = errorReason(error);
+  if (reason?.reason !== "graph.result_gone") return null;
+  const cause = reason.params?.cause;
+  return cause === "rights" || cause === "elsewhere" ? cause : "gone";
 }
 
 /** Whether an error says the group does not fit into the free places (`graph.draw_budget`). */

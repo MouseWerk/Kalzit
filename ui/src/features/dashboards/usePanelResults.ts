@@ -14,6 +14,7 @@ import {
   runQueryStreamed,
   STREAM_RETRY,
 } from "../datasources/graphStream";
+import { useHeldOwner } from "../datasources/heldOwner";
 import { hasQuery, normalizeQuery } from "../datasources/queryKinds";
 import { GRAPH_STREAM_PANELS } from "../datasources/reading";
 import { useSourceKinds } from "../datasources/useSourceKinds";
@@ -92,6 +93,9 @@ export function usePanelResults(input: PanelQueryInput) {
     panelRequest(input, kindOf);
   const waiting = holdOf(panelUses(panel), input.held) !== null;
   const streamed = GRAPH_STREAM_PANELS.has(panel.type);
+  // Each mounted copy of the panel owns the results it read; copies of a repeated panel differ
+  // by their variables, so their reads, cards and held results never stand in for each other.
+  const owner = useHeldOwner(`panel\u0000${panel.id}`);
   return useQuery<TargetOutcome[]>({
     queryKey,
     enabled: targets.length > 0 && !waiting,
@@ -140,7 +144,9 @@ export function usePanelResults(input: PanelQueryInput) {
             ? await runPanelQuery(orgId, dashboardId, panel.id, { ...common, cursors: {} }, signal)
             : await runQuery(orgId, free, signal)
           : await readGraphs(
-              panelReadingKey(input),
+              panelReadingKey(queryKey),
+              owner,
+              orgId,
               (options) =>
                 source === "stored"
                   ? runPanelQueryStreamed(
@@ -159,11 +165,18 @@ export function usePanelResults(input: PanelQueryInput) {
   });
 }
 
-/** The key of a graph panel's read in the reading store (its card in the panel's body). */
-export function panelReadingKey(
-  input: Pick<PanelQueryInput, "orgId" | "dashboardId" | "source"> & { panel: { id: string } },
-): string {
-  return ["panel", input.orgId, input.dashboardId, input.panel.id, input.source].join("\u0000");
+/**
+ * The key of a graph panel's read in the reading store (its card in the panel's body): the whole
+ * query key, so copies of a repeated panel and other variables have cards of their own.
+ */
+export function panelReadingKey(queryKey: readonly unknown[]): string {
+  return JSON.stringify(queryKey);
+}
+
+/** The reading key of a panel, as `usePanelResults` reads it. */
+export function usePanelReadingKey(input: PanelQueryInput): string {
+  const kindOf = useSourceKinds(input.orgId);
+  return panelReadingKey(panelRequest(input, kindOf).queryKey);
 }
 
 /**

@@ -72,6 +72,7 @@ import {
 } from "../alerting/PanelAlerts";
 import { formatNumber } from "../alerting/ruleModel";
 import { reasonText } from "../datasources/reasons";
+import { clampSize } from "./gridEngine";
 import { linkHref } from "./links";
 import {
   clampGrid,
@@ -116,8 +117,8 @@ import {
   firstLoad,
   type PanelQueryInput,
   panelDistribution,
-  panelReadingKey,
   type TargetDistribution,
+  usePanelReadingKey,
   usePanelResults,
 } from "./usePanelResults";
 
@@ -153,6 +154,13 @@ export interface PanelEditActions {
   onCopy?: () => void;
   /** A new position or size; the grid pushes overlapped panels down. */
   onGrid: (grid: GridPos, byKeyboard: boolean) => void;
+  /**
+   * A pointer drag's new target cell, once per cell: the other panels make room right away and
+   * the answer is where this one would land. `null` puts every panel back where it was.
+   */
+  onPreview?: (target: GridPos | null) => GridPos | undefined;
+  /** The drag was dropped: the previewed places stay until the dashboard has them. */
+  onDrop?: () => void;
   /** Size of one grid cell in px, for turning a pointer drag into cells. */
   cellSize: () => { width: number; height: number };
   /** The panel is the one the inspector shows. */
@@ -272,6 +280,8 @@ export function PanelCard({
   // shows the cell it will land in; both are styled through the CSSOM, without a render per move.
   const [dragging, setDragging] = useState<"move" | "resize" | null>(null);
   const placeholderRef = useRef<HTMLDivElement>(null);
+  // Where the dragged panel would land now, as the grid answered for the last target cell.
+  const landingRef = useRef<GridPos | null>(null);
   // Ends the press being tracked (its window listeners), without dropping: run before a new
   // press and when the card goes, so no listener outlives the drag.
   const endPress = useRef<(() => void) | null>(null);
@@ -286,6 +296,7 @@ export function PanelCard({
     keepHandleFocus.current = false;
   });
   const results = usePanelResults({ ...query, panel });
+  const readingKey = usePanelReadingKey({ ...query, panel });
   // Pages loaded after the answer through its document sets' cursors.
   const paged = usePanelPages({ ...query, panel }, results);
   // Retry after a data source error: the same request again. Stable, so the body is not drawn
@@ -385,7 +396,7 @@ export function PanelCard({
   // The placeholder starts where the panel is.
   useLayoutEffect(() => {
     if (dragging !== null) {
-      placeAt(placeholderRef.current, panel.grid);
+      placeAt(placeholderRef.current, landingRef.current ?? panel.grid);
     }
   }, [dragging, panel.grid]);
   function onHandleKey(event: KeyboardEvent<HTMLButtonElement>) {
@@ -449,6 +460,7 @@ export function PanelCard({
     let started = false;
     const begin = () => {
       started = true;
+      landingRef.current = null;
       try {
         target.setPointerCapture(pointerId);
       } catch {
@@ -465,18 +477,23 @@ export function PanelCard({
       const dx = Math.round(dxPx / cell.width);
       const dy = Math.round(dyPx / cell.height);
       const g = start.grid;
-      next = clampGrid(
-        mode === "move" ? { ...g, x: g.x + dx, y: g.y + dy } : { ...g, w: g.w + dx, h: g.h + dy },
-      );
+      // A resize keeps the panel's corner: the width ends at the last column.
+      next =
+        mode === "move"
+          ? clampGrid({ ...g, x: g.x + dx, y: g.y + dy })
+          : clampSize({ ...g, w: g.w + dx, h: g.h + dy });
       // The translate property, not a custom property: those inherit, and setting one would
       // restyle everything inside the card on every frame.
       if (mode === "move") {
         card?.style.setProperty("translate", `${dxPx}px ${dyPx}px`);
       }
-      // The grid lays out again only when the target cell changes, not on every move.
+      // The grid lays out again only when the target cell changes, not on every move: the other
+      // panels make room, and the placeholder shows where this one lands.
       if (key(next) !== placed) {
         placed = key(next);
-        placeAt(placeholderRef.current, next);
+        const landing = edit.onPreview?.(next) ?? next;
+        landingRef.current = landing;
+        placeAt(placeholderRef.current, landing);
       }
     };
     const onMove = (move: globalThis.PointerEvent) => {
@@ -505,11 +522,21 @@ export function PanelCard({
         finish(up.type === "pointerup");
       }
     };
+    // Escape during a drag puts every panel back; it ends nothing else (edit mode, a drawer).
+    const onKey = (press: globalThis.KeyboardEvent) => {
+      if (started && press.key === "Escape" && !isComposingKey(press)) {
+        press.preventDefault();
+        press.stopImmediatePropagation();
+        finish(false);
+      }
+    };
     /** Ends the press: a drop where the pointer is (`drop`), else back where it started. */
     const finish = (drop: boolean) => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("keydown", onKey, { capture: true });
+      window.removeEventListener("blur", cancel);
       if (endPress.current === cancel) {
         endPress.current = null;
       }
@@ -529,16 +556,23 @@ export function PanelCard({
       // pending, so React drew the whole dashboard for it at once (one long task per drop,
       // 52 to 68 ms at 4x CPU throttling).
       const select = edit.selected ? undefined : edit.onSelect;
-      if (key(next) === key(start.grid)) {
+      const landing = landingRef.current ?? next;
+      landingRef.current = null;
+      // Back where it started, or dropped where it lands on its own cell again: the drop changes
+      // nothing, so the other panels go back to their places too (a section with old gaps is
+      // compacted only by a change that is kept).
+      if (key(next) === key(start.grid) || key(landing) === key(start.grid)) {
+        edit.onPreview?.(null);
         card?.style.removeProperty("translate");
         select?.();
         return;
       }
-      // The card stands in its new cell in this frame (the drop's offset goes with it); the
-      // dashboard follows as a transition, in slices that leave the main thread free, so it
-      // makes no long task and the panels it pushes move right after.
-      placeAt(card, next);
+      // The card stands in its new cell in this frame (the drop's offset goes with it) and the
+      // other panels already stand where the drop puts them; the dashboard follows as a
+      // transition, in slices that leave the main thread free, so it makes no long task.
+      placeAt(card, landing);
       card?.style.removeProperty("translate");
+      edit.onDrop?.();
       startTransition(() => {
         edit.onGrid(next, false);
         select?.();
@@ -551,6 +585,10 @@ export function PanelCard({
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
+    window.addEventListener("keydown", onKey, { capture: true });
+    // The window loses focus (Alt+Tab, another window on top): its release may never come, so
+    // the drag ends here as a cancel and every panel goes back.
+    window.addEventListener("blur", cancel);
   }
 
   const imageFailed = t("dashboards.panel.imageFailed");
@@ -623,9 +661,7 @@ export function PanelCard({
       title={title}
       range={range}
       pending={stale === null && firstLoad(results)}
-      reading={
-        GRAPH_STREAM_PANELS.has(panel.type) ? panelReadingKey({ ...query, panel }) : undefined
-      }
+      reading={GRAPH_STREAM_PANELS.has(panel.type) ? readingKey : undefined}
       error={stale === null ? results.error : null}
       outcomes={outcomes}
       revision={
@@ -1012,7 +1048,7 @@ export function PanelCard({
         </header>
         {filtersNotApplied(outcomes) ? (
           <p className="panel-card__filters-note" title={t("dashboards.filters.notAppliedLong")}>
-            <Icon name="filter" size="small" />
+            <Icon name="filter" />
             <span>{t("dashboards.filters.notApplied")}</span>
           </p>
         ) : null}

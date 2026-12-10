@@ -21,10 +21,24 @@ const SIGMA_WEBGL_NOTICES = [
   /^warning: \[\.WebGL-0x[0-9a-f]+\]GL Driver Message \(OpenGL, Performance, GL_CLOSE_PATH_NV, High\): GPU stall due to ReadPixels/,
 ];
 
-test.beforeEach(({ consoleGuard }) => {
+/** The source's schema as a graph, which the query editor asks for (completion by label). */
+const GRAPH_SCHEMA = {
+  source: "procedures",
+  labels: [
+    { name: "Customer", count: 78_400, properties: [{ name: "name", types: ["string"] }] },
+    { name: "Product", count: 19_200, properties: [{ name: "name", types: ["string"] }] },
+  ],
+  edgeTypes: [{ name: "BOUGHT", count: 431_600, properties: [] }],
+  links: [{ from: "Customer", type: "BOUGHT", to: "Product" }],
+  truncated: false,
+  readAt: 1_800_000_000_000,
+};
+
+test.beforeEach(async ({ consoleGuard, page }) => {
   for (const notice of SIGMA_WEBGL_NOTICES) consoleGuard.allow(notice);
-  // The query editor asks the source for its graph schema; nothing listens behind this one.
-  consoleGuard.allow(/status of 502 .*\/datasources\/[0-9a-f-]+\/graph-schema/);
+  await page.route(/\/api\/orgs\/[^/]+\/datasources\/[^/]+\/graph-schema(\?.*)?$/, (route) =>
+    route.fulfill({ json: GRAPH_SCHEMA }),
+  );
 });
 const QUERY = "MATCH (c:Customer)-[b:BOUGHT]->(p:Product) RETURN c, b, p";
 const SCHEMA = {
@@ -144,7 +158,6 @@ test.describe("Large graph results on the canvas", () => {
       path: expect.stringMatching(/\/graph\/results\/r_e2e_held\/summary$/),
       body: { levels: [{ by: "label" }], expand: [] },
     });
-
     // The search knows the whole result, not only what is drawn (frame 12).
     await result.getByRole("searchbox", { name: t("graphCanvas.held.search.label") }).fill("mia");
     const hits = result.getByRole("region", { name: t("graphCanvas.held.search.hits") });
@@ -152,7 +165,8 @@ test.describe("Large graph results on the canvas", () => {
     await hits.getByRole("button", { name: t("graphCanvas.held.search.show") }).click();
     await expect
       .poll(() => asked.find((a) => a.path.endsWith("/open"))?.body, { timeout: STEP_MS })
-      .toEqual({ levels: [{ by: "label" }], ids: ["c7"], maxNodes: 1 });
+      // The pulled-out node takes one place; all edges are still free on the canvas.
+      .toEqual({ levels: [{ by: "label" }], ids: ["c7"], maxNodes: 1, maxEdges: 100_000 });
 
     // "Gruppen" offers the levels, up to three (frame 5).
     await result.getByRole("button", { name: t("graphCanvas.held.groups"), exact: true }).click();
@@ -230,5 +244,110 @@ test.describe("Large graph results on the canvas", () => {
     await expect(
       result.getByRole("button", { name: t("graphCanvas.held.groups"), exact: true }),
     ).toBeVisible();
+  });
+
+  test("shows the reading card while a read runs and stops it with Abbrechen", async ({ page }) => {
+    await signInOwner(page);
+    // The read never answers on its own: the card stays until Abbrechen closes the request.
+    await page.route(/\/api\/orgs\/[^/]+\/query\/stream(\?.*)?$/, () => {});
+    await run(page, sourceId);
+    const result = page.getByRole("region", { name: t("explore.result") });
+    const card = result.getByRole("region", { name: t("graphCanvas.reading.label") });
+    await expect(card.getByText(t("graphCanvas.reading.title"))).toBeVisible({ timeout: STEP_MS });
+    await card.getByRole("button", { name: t("graphCanvas.reading.stop") }).click();
+    // Nothing was read yet, so nothing is kept: the read says it was stopped.
+    await expect(result.getByText(t("datasources.reason.graph.cancelled")).first()).toBeVisible({
+      timeout: STEP_MS,
+    });
+    await expect(card).toBeHidden();
+  });
+
+  test("opens a group in place, and asks when the server finds it too large for the canvas", async ({
+    page,
+    consoleGuard,
+  }) => {
+    // The refusal itself, which the browser logs as a failed resource.
+    consoleGuard.allow(/status of 409 .*\/graph\/results\/r_e2e_open\/open/);
+    await signInOwner(page);
+    const opens: Record<string, unknown>[] = [];
+    await page.route(/\/api\/orgs\/[^/]+\/query\/stream(\?.*)?$/, (route) =>
+      fulfillLines(route, heldLines("r_e2e_open")),
+    );
+    await page.route(/\/api\/orgs\/[^/]+\/graph\/results\/r_e2e_open(\/\w+)?$/, (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/summary")) {
+        return route.fulfill({
+          json: {
+            ...SUMMARY,
+            groups: [
+              group("g:Customer", "Customer", 78_400, true),
+              group("g:Product", "Product", 300),
+            ],
+          },
+        });
+      }
+      if (path.endsWith("/open")) {
+        const body = route.request().postDataJSON() as Record<string, unknown>;
+        opens.push(body);
+        // The server counts what the canvas holds and finds the group too large (409).
+        if (body.partial !== true) {
+          return route.fulfill({
+            status: 409,
+            json: {
+              error: {
+                code: "conflict",
+                message: "the group does not fit into the free places on the canvas",
+                reason: "graph.draw_budget",
+                params: { nodes: "300", max: "120", next: "false" },
+              },
+            },
+          });
+        }
+        return fulfillLines(route, [
+          {
+            type: "nodes",
+            items: [{ id: "p1", labels: ["Product"], properties: { name: "Lamp" } }],
+          },
+          { type: "end", nodesOf: 300, edgesOf: 0, missing: 0 },
+        ]);
+      }
+      return route.fulfill({ status: 204 });
+    });
+    await run(page, sourceId);
+    const result = page.getByRole("region", { name: t("explore.result") });
+    const drawing = result.getByRole("application").first();
+    await expect(drawing).toBeVisible({ timeout: STEP_MS });
+
+    // The canvas search finds the group's disc; Enter opens it (frame 6).
+    await drawing.focus();
+    await page.keyboard.press("f");
+    const field = result.getByRole("textbox", { name: t("graphCanvas.search.label"), exact: true });
+    await field.fill("Product");
+    await field.press("Enter");
+    await expect
+      .poll(() => opens[0], { timeout: STEP_MS })
+      .toMatchObject({
+        group: "g:Product",
+        partial: false,
+        // The bundle between the two groups is drawn as one edge.
+        maxEdges: 99_999,
+      });
+    // The question of frame 9, with the server's numbers; the best connected open instead.
+    const best = result.getByRole("button", {
+      name: t("graphCanvas.held.showBest", { count: "120" }),
+    });
+    await expect(
+      result
+        .getByText(t("graphCanvas.held.tooLarge", { name: "Product", nodes: "300", free: "120" }))
+        .first(),
+    ).toBeVisible({ timeout: STEP_MS });
+    await best.click();
+    await expect
+      .poll(() => opens[1], { timeout: STEP_MS })
+      .toMatchObject({
+        group: "g:Product",
+        maxNodes: 120,
+        partial: true,
+      });
   });
 });

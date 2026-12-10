@@ -60,6 +60,8 @@ export interface GraphExportProps extends ExportSource {
   /** The dialog that is open, kept by the panel so its context menus can open one too. */
   open: ExportOpen;
   onOpen: (open: ExportOpen) => void;
+  /** Why the data formats are not offered (a result the server holds), instead of them. */
+  dataNote?: string | undefined;
 }
 
 const LazyDialogs = lazy(() => import("./ExportDialogs"));
@@ -72,7 +74,7 @@ export type ExportOpen =
 export function GraphExport(props: GraphExportProps) {
   const { t } = useI18n();
   const host = usePanelHost();
-  const { open, onOpen: setOpen, ...dialogProps } = props;
+  const { open, onOpen: setOpen, dataNote, ...dialogProps } = props;
   const drawn = props.scene !== null && props.palette !== null;
   const image = (format: ImageFormat, label: string): ToolbarMenuEntry => ({
     key: format,
@@ -94,7 +96,18 @@ export function GraphExport(props: GraphExportProps) {
     image("pdf", t("graph.export.pdf")),
   ];
   const exportData = host.exportData;
-  if (exportData?.allowed === true) {
+  if (dataNote !== undefined && exportData !== undefined) {
+    entries.push(
+      { kind: "separator", key: "data-rule" },
+      {
+        key: "data-held",
+        label: t("graph.export.dataLocked"),
+        note: dataNote,
+        disabled: true,
+        onSelect: () => {},
+      },
+    );
+  } else if (exportData?.allowed === true) {
     entries.push(
       { kind: "separator", key: "graph-rule" },
       { kind: "heading", key: "graph-heading", label: t("graph.export.group.graph") },

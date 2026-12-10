@@ -1,12 +1,18 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
 
-export type NoticeTone = "info" | "danger";
+export type NoticeTone = "info" | "warning" | "danger";
 
 export interface NoticeProps extends Omit<HTMLAttributes<HTMLDivElement>, "className"> {
-  /** `danger` for an error or a risk: the danger tint and its icon in the danger tone. */
+  /**
+   * `warning` for something to heed that still works (a check that is turned off): the warning
+   * tint and the triangle; `danger` for an error or a risk: the danger tint and the octagon.
+   */
   tone?: NoticeTone;
-  /** The icon before the text: `info` or, for `danger`, `alert` unless given; `null` for none. */
+  /**
+   * The icon before the text: `info`, for `warning` the triangle (`warning`), for `danger` the
+   * octagon (`alert`) unless given; `null` for none.
+   */
   icon?: IconName | null;
   /** The icon plays its motion once (a check after a change the person made). */
   playIcon?: boolean;
@@ -15,6 +21,12 @@ export interface NoticeProps extends Omit<HTMLAttributes<HTMLDivElement>, "class
   className?: string | undefined;
   children: ReactNode;
 }
+
+const TONE_ICONS: Readonly<Record<NoticeTone, IconName>> = {
+  info: "info",
+  warning: "warning",
+  danger: "alert",
+};
 
 /**
  * A notice: a tinted fill with an icon, never a colored frame or a bar. It is no live region by
@@ -31,10 +43,10 @@ export function Notice({
   children,
   ...rest
 }: NoticeProps) {
-  const shown = icon === undefined ? (tone === "danger" ? "alert" : "info") : icon;
+  const shown = icon === undefined ? TONE_ICONS[tone] : icon;
   const classes = [
     "notice",
-    tone === "danger" ? "notice--danger" : null,
+    tone === "info" ? null : `notice--${tone}`,
     actions === undefined ? null : "notice--actions",
     className ?? null,
   ]

@@ -2490,9 +2490,11 @@ asks a data source.
 - `POST …/open` `{"levels", "filters", "group", "ids", "maxNodes", "maxEdges", "partial"}`: the
   nodes of a group (or the whole result without `group`) or of up to 1,000 `ids`, with the edges
   among them, as NDJSON lines `nodes`, `edges` and `end` (`nodes`, `nodesOf`, `edges`,
-  `edgesOf`, `missing`). More than `maxNodes` (default and at most 20,000) or `maxEdges` (100,000)
-  answer `409 conflict` with `graph.draw_budget` (`nodes`, `max`, `next`); with `partial` the
-  best connected nodes that fit are sent instead.
+  `edgesOf`, `missing`). More than `maxNodes` (default and at most 20,000) answer `409 conflict`
+  with `graph.draw_budget` (`nodes`, `max`, `next`); with `partial` the best connected nodes that
+  fit are sent instead. Edges beyond `maxEdges` (default and at most 100,000) are left out;
+  `edgesOf` says how many there are. The UI sends the places and edges still free on its canvas
+  (on phones at most 5,000 nodes and 25,000 edges).
 - `POST …/search` `{"levels", "filters", "text", "limit"}`: nodes whose label or a property
   value contains `text` (ignoring case), at most `limit` (default 50, at most 200); each hit with its `path` of group
   ids. Answer `hits`, `total`.

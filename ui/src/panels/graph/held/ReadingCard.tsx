@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { Button } from "../../../components/Button";
+import { Card, CardBody } from "../../../components/Card";
 import { Skeleton } from "../../../components/Skeleton";
 import { type Reading, useReading } from "../../../features/datasources/reading";
 import { useI18n } from "../../../i18n/i18n";
@@ -9,8 +10,11 @@ import "./held.css";
 
 /** Nothing shows in the first 400 ms: small results appear as before, without a card (frame 3). */
 export const CARD_DELAY_MS = 400;
-/** Without a line for this long a proxy is holding the answer back (frame 4, "Ohne Zwischenstand"). */
-export const QUIET_MS = 3_000;
+/**
+ * Without a line for this long a proxy is holding the answer back (frame 4, "Ohne Zwischenstand"):
+ * longer than the server's keep-alive of 5 s, so a quiet but working read never shows it.
+ */
+export const QUIET_MS = 6_000;
 /** The live region says the counts this often, not with every number (frame 25). */
 export const ANNOUNCE_EVERY_MS = 10_000;
 /** The card's clock ticks this often while it is shown. */
@@ -57,8 +61,13 @@ export function ReadingCardBody({ reading, now }: { reading: Reading; now: numbe
   // What the live region says: that the read began, then the counts at each 10 s step, so a
   // screen reader hears the progress without hearing every number.
   const step = Math.floor(elapsed / ANNOUNCE_EVERY_MS);
-  const [announced, setAnnounced] = useState({ step: 0, text: t("graphCanvas.reading.started") });
+  // The region is there empty first, so the start is announced as a change.
+  const [announced, setAnnounced] = useState({ step: -1, text: "" });
   useEffect(() => {
+    if (announced.step === -1) {
+      setAnnounced({ step: 0, text: t("graphCanvas.reading.started") });
+      return;
+    }
     if (step === announced.step || progress === null) return;
     setAnnounced({
       step,
@@ -76,41 +85,48 @@ export function ReadingCardBody({ reading, now }: { reading: Reading; now: numbe
     }
   };
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Esc from the focused Abbrechen inside
+    // biome-ignore lint/a11y/noStaticElementInteractions: Esc from the focused card or Abbrechen
     <div className="graph-reading" onKeyDown={onKeyDown}>
-      <section className="graph-reading__card" aria-label={t("graphCanvas.reading.label")}>
-        <p className="graph-reading__title">{t("graphCanvas.reading.title")}</p>
-        <p className="graph-reading__counts">
-          {t("graphCanvas.reading.counts", {
-            nodes: number.format(progress?.nodes ?? 0),
-            edges: number.format(progress?.edges ?? 0),
-            seconds: seconds.format(Math.max(progress?.ms ?? 0, elapsed) / 1000),
-          })}
-        </p>
-        <span className="graph-reading__bar" aria-hidden="true">
-          <span className="graph-reading__runner" />
-        </span>
-        {progress !== null && progress.groups.length > 0 ? (
-          <ul className="graph-reading__groups">
-            {progress.groups.slice(0, SHOWN_GROUPS).map((group) => (
-              <li key={group.caption}>
-                <span className="graph-reading__group">
-                  {group.caption === "" ? t("graphCanvas.held.noLabel") : group.caption}
-                </span>{" "}
-                <span className="graph-reading__group-count">{number.format(group.nodes)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {quiet && !reading.stopped ? (
-          <p className="graph-reading__quiet">{t("graphCanvas.reading.quiet")}</p>
-        ) : null}
-        <div className="graph-reading__actions">
-          <Button size="small" onClick={reading.stop} disabled={reading.stopped}>
-            {reading.stopped ? t("graphCanvas.reading.stopping") : t("graphCanvas.reading.stop")}
-          </Button>
-        </div>
-      </section>
+      {/* The card takes the focus too (a click or Tab), so Esc stops the read from there. */}
+      <Card
+        className="graph-reading__card"
+        aria-label={t("graphCanvas.reading.label")}
+        tabIndex={0}
+      >
+        <CardBody>
+          <p className="graph-reading__title">{t("graphCanvas.reading.title")}</p>
+          <p className="graph-reading__counts">
+            {t("graphCanvas.reading.counts", {
+              nodes: number.format(progress?.nodes ?? 0),
+              edges: number.format(progress?.edges ?? 0),
+              seconds: seconds.format(Math.max(progress?.ms ?? 0, elapsed) / 1000),
+            })}
+          </p>
+          <span className="graph-reading__bar" aria-hidden="true">
+            <span className="graph-reading__runner" />
+          </span>
+          {progress !== null && progress.groups.length > 0 ? (
+            <ul className="graph-reading__groups">
+              {progress.groups.slice(0, SHOWN_GROUPS).map((group) => (
+                <li key={group.caption}>
+                  <span className="graph-reading__group">
+                    {group.caption === "" ? t("graphCanvas.held.noLabel") : group.caption}
+                  </span>{" "}
+                  <span className="graph-reading__group-count">{number.format(group.nodes)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {quiet && !reading.stopped ? (
+            <p className="graph-reading__quiet">{t("graphCanvas.reading.quiet")}</p>
+          ) : null}
+          <div className="graph-reading__actions">
+            <Button size="small" onClick={reading.stop} disabled={reading.stopped}>
+              {reading.stopped ? t("graphCanvas.reading.stopping") : t("graphCanvas.reading.stop")}
+            </Button>
+          </div>
+        </CardBody>
+      </Card>
       <p className="visually-hidden" role="status">
         {announced.text}
       </p>

@@ -37,6 +37,8 @@ export interface OpenGroup {
   group: string;
   max: number;
   partial: boolean;
+  /** The edges still free when it was opened; the server leaves out what is beyond. */
+  edges?: number;
 }
 
 export interface PulledNode {
@@ -118,6 +120,28 @@ export function groupName(group: HeldGroup, words: GroupWords): string {
 /** Places taken on the canvas: one per drawn group, one per drawn node. */
 export function placesTaken(summary: HeldSummary | null, nodes: number): number {
   return (summary?.groups.length ?? 0) + nodes;
+}
+
+/**
+ * What opens still on their way take (the whole draw limit, D13): a group's nodes within its
+ * places and its inner edges within its edges, and the pulled-out nodes, counted before they
+ * arrive so a quick second open cannot pass the limit.
+ */
+export function pendingDraw(
+  summary: HeldSummary | null,
+  open: readonly OpenGroup[],
+  loaded: readonly boolean[],
+  pulled: number,
+): { nodes: number; edges: number } {
+  let nodes = pulled;
+  let edges = 0;
+  open.forEach((o, i) => {
+    if (loaded[i] === true) return;
+    const group = summary?.groups.find((g) => g.id === o.group);
+    nodes += Math.min(group?.nodes ?? o.max, o.max);
+    edges += Math.min(group?.innerEdges ?? 0, o.edges ?? Number.POSITIVE_INFINITY);
+  });
+  return { nodes, edges };
 }
 
 /** What opening a group does with the free places (frames 6, 7 and 9). */
