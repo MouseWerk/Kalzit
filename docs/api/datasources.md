@@ -177,6 +177,15 @@ out gets `auto`, and a change that leaves it out keeps `auto` when the source st
 stored without `sslMode` (created over the API before 0.6.0) keeps the earlier fallback, TLS
 preferred, until a mode is set; sources keep any mode they store.
 
+`tlsPinSha256` (string, a target field) trusts exactly one certificate of the server: its SHA-256
+in hex (64 digits; colons and spaces are dropped, stored lowercase). Every other certificate is
+refused, also one a CA would vouch for ("the certificate has changed"), and `caCert` does not widen
+it; `tlsSkipVerify` still wins over it. It is what "Trust this certificate" sets after a failed
+test (`certificate` in the answer of a test). Only the kinds that can use a network profile have
+it (every kind over HTTP, Redis and ClickHouse native); kinds with their own driver refuse it
+(`settings.tls_pin_unsupported`). Setting, changing or removing it writes
+`datasource.tls_pin_set` (with `sha256`) / `datasource.tls_pin_removed`.
+
 `tlsSkipVerify` (bool, default false, a target field) turns the certificate check off: every kind
 above with `caCert` has it, and so do `bigquery`, `snowflake` and `databricks` (for a custom API or
 workspace URL behind an intranet gateway), except `mssql`, `neo4j` and `memgraph`, where
@@ -595,6 +604,10 @@ org-wide `datasources:write`, as adding a source. Body:
 - Like a saved source's test, the answer and its latency tell whether a host and port answer.
   That is accepted: the route needs `datasources:write`, and private networks are allowed targets.
 - `datasource.kind_changed` (`422`): `datasourceId` is of another kind than `kind`.
+- After a failed test of a kind that can trust one certificate (`tlsPinSha256`, below), the
+  answer carries `certificate: { server, sha256, subject, issuer, notAfterMs }` when the server's
+  certificate is what failed: read once through the source's way out (its network profile), and
+  only when neither the computer's certificates nor `caCert` accept it. Reading it trusts nothing.
 
 ## Schema: `GET /orgs/{orgId}/datasources/{datasourceId}/schema`
 
@@ -3069,12 +3082,15 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `settings.proxy_password_invalid` | `maxChars` | the outbound proxy password is longer than `maxChars` characters or has control characters |
 | `settings.proxy_url_missing` | | a proxy password was sent while `network.proxy_url` is empty; the password belongs to the address |
 | `settings.out_of_range` | `min`, `max` (when bounded) | `queryTimeoutSecs` 1 to 3600, `maxRows` at least 1, `cacheTtlSecs` 1 to 86,400 |
+| `settings.network_profile_unsupported` | | `networkProfile` on a kind that connects with its own driver (PostgreSQL, MySQL, SQL Server, Oracle, MongoDB, Neo4j, Gremlin, SQLite, files); those always go out directly ([network.md](network.md)) |
 | `settings.host_credentials` | | the host contains credentials |
 | `settings.host_invalid` | | the host is not a host name or IP address |
 | `settings.port_invalid` | | the port is outside 1 to 65535 |
 | `settings.user_invalid` | | Redis: the user name contains spaces |
 | `settings.service_name_invalid` | | Oracle: the service name holds other characters than letters, digits and `_ - . $ #` (a connect descriptor, say) |
 | `settings.pem_invalid` | | `caCert` holds no PEM certificate |
+| `settings.tls_pin_invalid` | | `tlsPinSha256` is not a SHA-256 in hex (64 digits) |
+| `settings.tls_pin_unsupported` | | `tlsPinSha256` on a kind that checks certificates with its own driver |
 | `settings.tls_skip_needs_tls` | | `tlsSkipVerify` or `trustServerCertificate` is on for a connection without TLS (`sslMode` `disable`, `tls` or `encrypt` off, an `http://` or `ws://` URL) |
 | `settings.path_relative` | | the SQLite path is not absolute |
 | `settings.url_invalid` | `detail` | the URL cannot be parsed |
@@ -3113,7 +3129,6 @@ Every reason here has the param `field` (the setting's name, or `settings`/`secr
 | `target.sqlite_path_refused` | | the SQLite file is outside the allowed directories, in Kalzit's data folder (except its `samples` directory), Kalzit's own database or one of its own files (configuration, TLS certificate and key, `$CREDENTIALS_DIRECTORY`), a hard link, missing, or a network path (one reason for all, so it does not tell whether a file exists) |
 | `target.sqlite_path_relative` | | the SQLite path is not absolute |
 | `target.url_credentials` | | an HTTP request or redirect URL contains a user name or password |
-| `target.tls_skip_https_proxy` | | a request with the certificate check off would go through an `https://` outbound proxy, whose certificate and sign-in the switch would leave unverified too |
 | `target.file_path_refused` | | the CSV or JSON file is outside `datasources.file_dirs`, in Kalzit's data folder, Kalzit's own database or one of its own files (configuration, TLS certificate and key, `$CREDENTIALS_DIRECTORY`), a hard link, missing, or a network path (one reason for all) |
 | `target.file_path_relative` | | the file path is not absolute |
 | `target.metadata_address` | `address` or `host` | a link-local or cloud metadata address (also when a name resolves to one) |

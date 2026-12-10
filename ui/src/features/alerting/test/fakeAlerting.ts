@@ -47,6 +47,10 @@ export interface FakeAlertingState {
   hiddenGroups: number;
   /** The requests to the policy routes, for checking what was sent. */
   policyRequests: { method: string; route: string; body: Record<string, unknown> }[];
+  /** What a contact point's test answers. */
+  contactTest: Record<string, unknown>;
+  /** The bodies of contact point saves (`PUT`), for checking what was sent. */
+  contactSaves: Record<string, unknown>[];
 }
 
 /** The root "Standard" as the update to 0.7.2 makes it. */
@@ -178,6 +182,8 @@ export function alertingFake(_areas: FakeAreaStates): FakeArea<FakeAlertingState
     groups: [],
     hiddenGroups: 0,
     policyRequests: [],
+    contactTest: { ok: true, result: "ok", durationMs: 12 },
+    contactSaves: [],
   };
 
   const parsedPolicies = () =>
@@ -371,12 +377,19 @@ export function alertingFake(_areas: FakeAreaStates): FakeArea<FakeAlertingState
         const point = state.contactPoints[index];
         if (point === undefined) return refusal(404, "not_found");
         if (action === "test" && method === "POST") {
-          return json(200, { ok: true, result: "ok", durationMs: 12 });
+          return json(200, state.contactTest);
         }
         if (action === "secret" && method === "POST") {
           return json(200, { secret: "cd".repeat(32), previousSecretUntil: 1 });
         }
         if (action === undefined && method === "PUT") {
+          state.contactSaves.push(body);
+          if (body.version !== point.version) {
+            return json(409, {
+              error: { code: "version_conflict", message: "older version" },
+              current: contactView(point, true),
+            });
+          }
           const saved = { ...point, ...body, version: Number(point.version) + 1 };
           state.contactPoints[index] = saved;
           return json(200, contactView(saved, true));

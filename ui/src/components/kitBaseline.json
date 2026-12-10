@@ -163,7 +163,6 @@
   "features/settings/CorsSection.tsx": 5,
   "features/settings/MailSection.tsx": 14,
   "features/settings/MapSection.tsx": 13,
-  "features/settings/ProxyPasswordCard.tsx": 1,
   "features/settings/QueryCacheCard.tsx": 2,
   "features/settings/rows.tsx": 12,
   "features/settings/serverRows.tsx": 2,

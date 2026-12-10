@@ -61,6 +61,10 @@ export interface JiraContactFormProps {
   tlsSkipVerify: boolean;
   /** The switch differs from the stored one: the stored token cannot be used, it goes again. */
   tlsChanged: boolean;
+  /** The network profile the dialog has; empty follows Alerting. */
+  networkProfile: string;
+  /** The trusted certificate the dialog has (D12); empty for none. */
+  tlsPinSha256?: string;
 }
 
 export function JiraContactForm({
@@ -73,6 +77,8 @@ export function JiraContactForm({
   tokenStored,
   tlsSkipVerify,
   tlsChanged,
+  networkProfile,
+  tlsPinSha256 = "",
 }: JiraContactFormProps) {
   const { t } = useI18n();
   const [replacing, setReplacing] = useState(!tokenStored);
@@ -90,6 +96,8 @@ export function JiraContactForm({
     ...(token.trim() === "" ? {} : { token: token.trim() }),
     ...(pointId === null ? {} : { contactPointId: pointId }),
     ...(tlsSkipVerify ? { tlsSkipVerify } : {}),
+    ...(networkProfile === "" ? {} : { networkProfile }),
+    ...(tlsPinSha256 === "" ? {} : { tlsPinSha256 }),
   });
   const load = useMutation({
     gcTime: 0,

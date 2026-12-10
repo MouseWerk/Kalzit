@@ -126,7 +126,8 @@ impl Fetcher {
             None,
             proxy,
         )
-        .map_err(|e| UpdateError::SourceUnreachable(e.to_string()))?;
+        .map_err(|e| UpdateError::SourceUnreachable(e.to_string()))?
+        .labelled("updates", None);
         Ok(Self { client, source })
     }
 
