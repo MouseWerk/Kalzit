@@ -1,7 +1,4 @@
 {
-  "alerting.nav": "Alerting",
-  "alerting.nav.firing": "{count} rules firing",
-  "alerting.nav.firingOne": "1 rule firing",
   "alerting.title": "Alerting",
   "alerting.tabs": "Alerting pages",
   "alerting.tab.rules": "Rules",

@@ -1,7 +1,5 @@
 {
   "settings.title": "Settings",
-  "settings.nav": "Settings",
-  "settings.navLabel": "Settings sections",
   "settings.sectionSelect": "Section",
   "settings.group.server": "Server",
   "settings.group.org": "Organization",

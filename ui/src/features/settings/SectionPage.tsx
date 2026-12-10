@@ -6,7 +6,7 @@ import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { LazyPiece, type PieceSource, pieceSource } from "../../components/LazyPiece";
-import { loadArea, useI18n } from "../../i18n/i18n";
+import { useI18n } from "../../i18n/i18n";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { useCurrentOrg } from "../../org/useOrg";
 import { PREFERENCES_KEY } from "../../preferences/preferences";
@@ -51,19 +51,13 @@ import "./settings.css";
 // already there, and a chunk that does not arrive leaves the page with a way to try again.
 type NoProps = Record<never, never>;
 const CORS_SECTION = pieceSource<NoProps>(() =>
-  loadArea("serverAdmin")
-    .then(() => import("./CorsSection"))
-    .then((m) => ({ default: m.CorsSection })),
+  import("./CorsSection").then((m) => ({ default: m.CorsSection })),
 );
 const REGISTRATION_SECTION = pieceSource<NoProps>(() =>
-  loadArea("serverAdmin")
-    .then(() => import("./RegistrationSection"))
-    .then((m) => ({ default: m.RegistrationSection })),
+  import("./RegistrationSection").then((m) => ({ default: m.RegistrationSection })),
 );
 const ACCOUNT_RULES_SECTION = pieceSource<NoProps>(() =>
-  loadArea("serverAdmin")
-    .then(() => import("./AccountRulesSection"))
-    .then((m) => ({ default: m.AccountRulesSection })),
+  import("./AccountRulesSection").then((m) => ({ default: m.AccountRulesSection })),
 );
 const OUTBOUND_SECTION = pieceSource<NoProps>(() =>
   loadArea("serverAdmin")
@@ -71,19 +65,13 @@ const OUTBOUND_SECTION = pieceSource<NoProps>(() =>
     .then((m) => ({ default: m.OutboundSection })),
 );
 const MAP_SECTION = pieceSource<NoProps>(() =>
-  loadArea("map")
-    .then(() => import("./MapSection"))
-    .then((m) => ({ default: m.MapSection })),
+  import("./MapSection").then((m) => ({ default: m.MapSection })),
 );
 const BACKUPS_SECTION = pieceSource<NoProps>(() =>
-  loadArea("serverAdmin")
-    .then(() => import("./BackupsSection"))
-    .then((m) => ({ default: m.BackupsSection })),
+  import("./BackupsSection").then((m) => ({ default: m.BackupsSection })),
 );
 const ORG_APPS_SECTION = pieceSource<NoProps>(() =>
-  loadArea("apps")
-    .then(() => import("../plugins/apps/OrgAppsSection"))
-    .then((m) => ({ default: m.OrgAppsSection })),
+  import("../plugins/apps/OrgAppsSection").then((m) => ({ default: m.OrgAppsSection })),
 );
 
 /** A settings section that loads on first use; exported for its test. */
@@ -199,9 +187,7 @@ const appRoute = getRouteApi("/_app");
 
 // Loaded with its texts when the section is opened: most people never share in public.
 const MY_SHARES = pieceSource<Record<never, never>>(() =>
-  loadArea("sharing")
-    .then(() => import("../sharing/SharesPage"))
-    .then((module) => ({ default: module.MySharesSection })),
+  import("../sharing/SharesPage").then((module) => ({ default: module.MySharesSection })),
 );
 
 /** The organization's quotas and, for its owners, its deletion (board Access084). */

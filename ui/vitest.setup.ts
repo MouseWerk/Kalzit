@@ -1,7 +1,13 @@
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
 import { DEFERRED_AREAS } from "./src/i18n/deferred";
-import { getLanguage, loadAllLanguages, loadArea, setLanguage } from "./src/i18n/i18n";
+import {
+  getLanguage,
+  loadAllLanguages,
+  loadArea,
+  setLanguage,
+  whenAreasLoaded,
+} from "./src/i18n/i18n";
 import { setDefaultRegionalFormat, setRegionalFormat } from "./src/lib/regionalFormat";
 import { setTimeZone, setWeekStart } from "./src/lib/timeSettings";
 import { dismissToast } from "./src/lib/toasts";
@@ -29,6 +35,7 @@ Object.defineProperty(window.navigator, "languages", {
 await loadAllLanguages();
 // The areas that load with their pages (deferred.ts) too.
 await Promise.all(DEFERRED_AREAS.map(loadArea));
+await whenAreasLoaded();
 
 beforeEach(() => {
   startConsoleGuard();

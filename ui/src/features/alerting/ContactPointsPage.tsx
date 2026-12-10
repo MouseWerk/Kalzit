@@ -13,7 +13,7 @@ import { PageActions } from "../../components/Page";
 import { Select } from "../../components/Select";
 import { STACK_ROLES } from "../../components/stackTable";
 import { ToolbarMenu, type ToolbarMenuEntry } from "../../components/ToolbarMenu";
-import { loadArea, useI18n } from "../../i18n/i18n";
+import { useI18n } from "../../i18n/i18n";
 import { writeClipboard } from "../../lib/clipboard";
 import { showToast } from "../../lib/toasts";
 import { useCurrentOrg } from "../../org/useOrg";
@@ -45,9 +45,7 @@ import { AlertingLayout, Segmented, useAlerting, useAlertTime } from "./shared";
 
 // The Jira part of the form loads with the Jira texts (area jira).
 const JIRA_FORM = pieceSource<JiraContactFormProps>(() =>
-  loadArea("jira")
-    .then(() => import("./JiraContactForm"))
-    .then((module) => ({ default: module.JiraContactForm })),
+  import("./JiraContactForm").then((module) => ({ default: module.JiraContactForm })),
 );
 
 const MAX_RECIPIENTS = 20;
