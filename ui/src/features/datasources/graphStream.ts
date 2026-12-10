@@ -487,7 +487,8 @@ export const STREAM_RETRY = {
  * The held results each cached answer stands for, by the hash of its query cache entry (one
  * panel instance's key with its variables, one Explore run). They live as long as the entry: a
  * refetch of the entry replaces them (`replaces`: the server releases the old one once the new
- * read holds a result or ends well, and keeps it when the read fails or is stopped), the entry's
+ * read holds a result or ends well, and keeps it when the read fails; a stopped read's answer
+ * takes its place and it is released here), the entry's
  * removal from the cache releases them, and so does leaving the page. Every view that shows the
  * entry (the grid panel and its View panel, a page left and come back to within the cache time)
  * works on the same result.
@@ -641,8 +642,10 @@ export function heldOwnerOf(client: QueryClient, queryKey: QueryKey): string {
  * (`key`), the card's Abbrechen stops the read, and the results its cache entry (`owner`, the
  * entry's hash) held before go with the new read: the first as `replaces` (the server releases
  * it once the new read holds a result or ends well), any other released once the new answer is
- * there. A read that fails or is stopped keeps them: the entry still shows them. An answer that
- * comes after its read was cancelled or its entry left the cache belongs to nobody: released.
+ * there. A read that fails keeps them: the entry still shows them. A stopped read answers with
+ * what it kept (or nothing held), which the entry shows from then on: the first is released here
+ * too, since the server keeps it after a stop. An answer that comes after its read was cancelled
+ * or its entry left the cache belongs to nobody: released.
  */
 export async function readGraphs(
   key: string,
@@ -662,9 +665,13 @@ export async function readGraphs(
       onProgress: reading.update,
       replaces,
     });
-    // The server released the first with the new read; the others go now.
-    if (before !== undefined && others.length > 0) releaseHeld(before.orgId, others, 1);
     const held = heldIdsOf(response);
+    // A read that ended released the first on the server. A stopped one did not: the server keeps
+    // it beside what the stop kept (a free query) or answers without anything held (a panel), so
+    // it goes here, since the new answer is what the view shows now. The others go in any case.
+    const stopped = reading.stop.aborted && replaces !== undefined && !held.includes(replaces);
+    const gone = stopped ? [replaces, ...others] : others;
+    if (before !== undefined && gone.length > 0) releaseHeld(before.orgId, gone, 1);
     const unowned =
       signal?.aborted === true ||
       (client !== undefined && client.getQueryCache().get(owner) === undefined);

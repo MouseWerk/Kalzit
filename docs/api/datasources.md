@@ -2429,10 +2429,12 @@ may go up to the same read limit here instead of `datasources.max_rows`. `POST /
 limits.
 
 Query `replaces=<resultId>` names a held result of the caller that the new read stands in for
-(running a query again): its memory counts as free for the new read, and it goes first when the
-caller holds too many. It is released once the new read holds a result or ends with `done`; a
-read that fails or is stopped before either keeps it, so a view still showing it can work on.
-Another person's id is left alone.
+(running a query again): its memory counts as free for the new read (the read may use it once
+the rest is taken, at most its size, until it is released), and it goes first when the caller
+holds too many. It is released once the new read holds a result or ends with `done`; a read that
+fails or is stopped before either keeps it, so a view still showing it can work on. What a closed
+free read kept is held beside it, and the client releases the one it no longer shows. Another
+person's id is left alone.
 
 Lines, each with `type` and the `refId` of its query:
 

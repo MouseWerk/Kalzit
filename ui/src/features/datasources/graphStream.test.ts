@@ -452,6 +452,85 @@ describe("held results of stopped, cancelled and repeated reads", () => {
     expect(deleted).toEqual(["/api/orgs/o1/graph/results/r_b1", "/api/orgs/o1/graph/results/r_a3"]);
   });
 
+  it("releases the replaced result after a stop, since what the stop kept takes its place", async () => {
+    const requests: string[] = [];
+    let next: "held" | "open" = "held";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input);
+        requests.push(`${init?.method ?? "GET"} ${path}`);
+        if (init?.method === "DELETE") return new Response(null, { status: 204 });
+        if (path.includes("/graph/results/")) {
+          // The server kept what the stopped read had read, beside the result it was to replace.
+          return Response.json({ nodes: 7_000, edges: 9, schema, complete: false });
+        }
+        if (next === "held") return heldLines({ A: "r_old" });
+        return openStream(
+          [
+            { type: "start", refId: "A", resultId: "r_partial" },
+            { type: "progress", refId: "A", nodes: 7_000, edges: 9, ms: 1 },
+          ],
+          init,
+        );
+      }),
+    );
+    const run = (options: Parameters<typeof runQueryStreamed>[2]) =>
+      runQueryStreamed("o1", body, options);
+    await readGraphs("card-stop", "entry-stop", "o1", run, undefined);
+    // The rerun is stopped with the card's Abbrechen once it read something.
+    next = "open";
+    const rerun = readGraphs("card-stop", "entry-stop", "o1", run, undefined);
+    await vi.waitFor(() => expect(readingOf("card-stop")?.progress).not.toBeNull());
+    readingOf("card-stop")?.stop();
+    const response = await rerun;
+    await flush();
+    expect(heldIdsOf(response)).toEqual(["r_partial"]);
+    expect(requests).toContain("POST /api/orgs/o1/query/stream?replaces=r_old");
+    expect(requests).toContain("DELETE /api/orgs/o1/graph/results/r_old");
+    expect(requests).not.toContain("DELETE /api/orgs/o1/graph/results/r_partial");
+    // The next read stands in for what the stop kept.
+    next = "held";
+    await readGraphs("card-stop", "entry-stop", "o1", run, undefined);
+    expect(requests).toContain("POST /api/orgs/o1/query/stream?replaces=r_partial");
+  });
+
+  it("releases the replaced result after a stopped panel read, which keeps nothing", async () => {
+    const requests: string[] = [];
+    let next: "held" | "open" = "held";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push(`${init?.method ?? "GET"} ${String(input)}`);
+        if (init?.method === "DELETE") return new Response(null, { status: 204 });
+        if (next === "held") return heldLines({ A: "r_panel_old" });
+        return openStream(
+          [
+            { type: "start", refId: "A", resultId: "r_panel_new" },
+            { type: "progress", refId: "A", nodes: 7_000, edges: 9, ms: 1 },
+          ],
+          init,
+        );
+      }),
+    );
+    const request = { timeRange: { from: 0, to: 1 }, variables: {}, cursors: {} };
+    const run = (options: Parameters<typeof runPanelQueryStreamed>[4]) =>
+      runPanelQueryStreamed("o1", "d1", "p1", request, options);
+    await readGraphs("card-panel", "entry-panel", "o1", run, undefined);
+    next = "open";
+    const rerun = readGraphs("card-panel", "entry-panel", "o1", run, undefined);
+    await vi.waitFor(() => expect(readingOf("card-panel")?.progress).not.toBeNull());
+    readingOf("card-panel")?.stop();
+    const response = await rerun;
+    await flush();
+    expect(response.results.A).toMatchObject({ error: { reason: "graph.cancelled" } });
+    expect(requests).toContain("DELETE /api/orgs/o1/graph/results/r_panel_old");
+    // Nothing is held for the entry now: the next read replaces nothing.
+    next = "held";
+    await readGraphs("card-panel", "entry-panel", "o1", run, undefined);
+    expect(requests.at(-1)).toBe("POST /api/orgs/o1/dashboards/d1/panels/p1/query/stream");
+  });
+
   it("keeps the overview a held answer ended with, so the canvas need not ask again", () => {
     const stream = new GraphStream("o1");
     const overview = {

@@ -349,6 +349,9 @@ impl Driver {
         }
     }
 
+    /// Holds what a query read. A complete answer the client receives replaces the result the
+    /// run stands in for; what a closed request read (`complete` false) is kept beside it, since
+    /// the view still shows that one: it goes only when the client says so.
     fn hold_graph(
         &self,
         ref_id: &str,
@@ -358,15 +361,14 @@ impl Driver {
     ) -> ApiResult<Arc<Held>> {
         let origin = self.hold.origins.of(ref_id);
         let held = Held::new(id, ref_id.to_string(), self.hold.owner.clone(), origin, graph, complete, self.ms());
-        let clock = &self.state.clock;
+        let (now, read_at) = (self.state.clock.monotonic_ms(), self.state.clock.now_ms());
         let replaces = self.hold.replaces.as_deref();
-        self.state.graph_results.insert_replacing(
-            held,
-            &self.hold.limits,
-            clock.monotonic_ms(),
-            clock.now_ms(),
-            replaces,
-        )
+        let results = &self.state.graph_results;
+        if self.gone {
+            results.insert_sparing(held, &self.hold.limits, now, read_at, replaces)
+        } else {
+            results.insert_replacing(held, &self.hold.limits, now, read_at, replaces)
+        }
     }
 
     /// The lines of one query's answer.
@@ -537,7 +539,10 @@ pub(crate) async fn replay(state: &AppState, held: Arc<Held>) -> Response {
 }
 
 async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
-    let tap = StreamTap::new(hold.limits.caps());
+    // A run that replaces a held result may read into that result's memory (its room was counted
+    // so in `check_room`), until the result is released.
+    let loan = hold.replaces.as_deref().and_then(|id| state.graph_results.lend(id));
+    let tap = StreamTap::lent(hold.limits.caps(), loan);
     let mut driver = Driver {
         state,
         hold,
@@ -566,6 +571,7 @@ async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
         // The client closed the request: the queries end in their sources, and their builders
         // hand over what they read. It is held under the id the client was told (D6).
         drop(job);
+        driver.gone = true;
         if driver.hold.keep_partial {
             for (ref_id, rt) in tap.refs() {
                 let (Some(graph), Some(a)) = (rt.take_salvage(), driver.announced.get(&ref_id)) else { continue };

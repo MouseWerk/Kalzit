@@ -647,6 +647,50 @@ async fn a_closed_request_keeps_what_was_read_as_incomplete() {
 }
 
 #[tokio::test]
+async fn a_closed_free_reread_keeps_what_it_read_beside_the_result_it_was_to_replace() {
+    let t = T::new().await;
+    let source = t.source().await;
+    let big = json!({ "nodes": 6_000, "edges": 0 });
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        ids.push(result_id(&t.stream(&source, big.clone(), &t.owner).await.lines()));
+    }
+    let query = json!({ "nodes": 100_000, "edges": 0, "pauseMs": 20, "every": 500 });
+    let path = format!("~/query/stream?replaces={}", ids[2]);
+    let req = t.request(Method::POST, &path, Some(free(&source, query)), Some(&t.owner));
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let mut body = res.into_body();
+    let mut seen = Vec::new();
+    let mut id = String::new();
+    while let Some(frame) = body.frame().await {
+        seen.extend_from_slice(&frame.unwrap().into_data().unwrap_or_default());
+        let lines = lines_of(&seen[..seen.iter().rposition(|b| *b == b'\n').map_or(0, |p| p + 1)]);
+        if let Some(start) = of_type(&lines, "start").first() {
+            id = start["resultId"].as_str().unwrap().to_string();
+        }
+        if of_type(&lines, "progress").iter().any(|p| p["nodes"].as_u64().unwrap_or(0) > 5_000) {
+            break;
+        }
+    }
+    assert!(!id.is_empty());
+    drop(body);
+    let mut kept = false;
+    for _ in 0..100 {
+        if t.get(&format!("~/graph/results/{id}"), &t.owner).await.status == StatusCode::OK {
+            kept = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(kept, "what was read is held under the announced id");
+    // The view still shows the result the read was to replace: it stays until the client says so.
+    let old = t.get(&format!("~/graph/results/{}", ids[2]), &t.owner).await;
+    assert_eq!(old.status, StatusCode::OK, "{}", old.text());
+    t.finish().await;
+}
+
+#[tokio::test]
 async fn a_source_that_runs_out_of_time_keeps_what_it_read() {
     let t = T::new().await;
     let source = t.source().await;
