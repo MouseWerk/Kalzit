@@ -305,7 +305,7 @@ pub async fn start(config: Config, setup_code: Option<String>) -> Result<Running
     }
     // Before the database opens: a second server on the same SQLite file stops here.
     let instance_lock = db::InstanceLock::acquire(&config.database_url(), &config.paths.data_dir)?;
-    let pool = db::connect(&config.database_url(), config.database.max_connections).await?;
+    let pool = db::connect_configured(&config.database_url(), &config.database).await?;
     tracing::info!(
         "data directory {}, database {} ready",
         config.paths.data_dir.display(),
