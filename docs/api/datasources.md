@@ -3867,10 +3867,6 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `jira.people_hidden` | | notice: worklogs without names, per issue and day |
 | `jira.worklog_limit` | `max` | notice: only the first `max` worklog entries are read |
 
-The browser also uses `graph.cancelled` for its own answer to a streamed query the person stopped
-and the server kept nothing of (a panel's queries, queries with steps); the server never sends
-it. Read again for the result.
-
 ### Live updates (docs/api/live.md)
 
 In `error` and `closing` messages of a live connection, and in `status` messages (`reason`).
