@@ -196,7 +196,7 @@
   "datasources.reason.export.failed": "Die Datei ließ sich nicht schreiben: {detail}",
   "datasources.reason.steps.too_many_cells": "Der Schritt ergäbe mehr als {max} Zellen. Gruppiere oder filtere zuerst in der Abfrage.",
   "datasources.reason.steps.too_much_text": "Die Schritte ergäben mehr als {max} Zeichen Text.",
-  "datasources.reason.steps.timeout": "Die Datei zu erstellen dauerte länger als {seconds} s und wurde abgebrochen.",
+  "datasources.reason.steps.timeout": "Die Schritte dauerten länger als {seconds} s und wurden abgebrochen.",
   "datasources.reason.steps.cancelled": "Der Export wurde abgebrochen.",
   "datasources.reason.expression.text_too_long": "Der Text wäre länger als {max} Zeichen.",
   "datasources.reason.export.too_large": "Die Datei wäre größer als {max} Bytes. Filtere oder gruppiere in der Abfrage, um weniger Zeilen zu exportieren.",

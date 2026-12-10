@@ -2935,9 +2935,13 @@ An Excel export needs three times its estimate free (sheet, workbook and spool f
 
 Resources: a server makes at most 3 export files at once (`503 busy`, reason `export.busy`, for
 more), and a user has one export at a time, from making the file to the last byte sent (`503 busy`,
-reason `export.user_busy`). The steps and the encoder stop when the client goes away and when the
-query time limit (`datasources.query_timeout_secs`) has passed (`504 query_timeout`, reason
-`steps.timeout`); the time limit covers the queries, the steps and the encoder, not the download.
+reason `export.user_busy`). Each query has the query time limit
+(`datasources.query_timeout_secs`, `504 query_timeout`, reason `query.timeout`) as when it runs in
+Explore; that limit is the source's and ends with its answer. The steps and the encoder that make
+the file from the answers have the export's own limit of 5 minutes (`503 busy`, reason
+`export.too_slow`), so a source that answered in time does not lose its export because writing a
+large file on a busy server takes longer than the query time limit. They also stop when the client
+goes away. Neither limit covers the download.
 An export needs free disk space: the file's estimate plus 1 GiB must be free in the data
 directory's disk (`503 busy`, reason `export.disk_space`). The steps' bounds hold here as in
 the browser (at most 5,000,000 cells per step and 67,108,864 UTF-16 units of made text per run),
@@ -3569,7 +3573,7 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `steps.too_many_columns` | `max` | the pivot would make more than `max` fields |
 | `steps.too_many_cells` | `max` | the step would make more than `max` cells (rows times fields); checked before it builds them |
 | `steps.too_much_text` | `max` | the steps of one run would make more than `max` UTF-16 units of text (calculated text and the copies a join makes) |
-| `steps.timeout` | `seconds` | `504 query_timeout`: an export's steps and file took longer than the query time limit |
+| `steps.timeout` | `seconds` | the steps took longer than their time limit (in an export: `503 busy`, reason `export.too_slow`) |
 | `steps.cancelled` | | the client went away while its export was made (nobody receives this answer) |
 | `expression.empty` | | the expression is empty |
 | `expression.too_long` | `max` | longer than `max` characters |
@@ -3605,7 +3609,7 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `export.too_many_events` | `max` | an audit log export would hold more than `max` events (docs/api/settings-dashboards.md) |
 | `export.failed` | `detail` | the file could not be written |
 | `export.too_large` | `max` | the file would be larger than `max` bytes |
-| `export.too_slow` | | `503 busy`: an audit log export took longer than 5 minutes to make its file |
+| `export.too_slow` | | `503 busy`: an export (of data or of the audit log) took longer than 5 minutes to make its file; for a data export the time counts from the queries' answers |
 | `request.filter_too_long` | `max` | an audit log filter is longer than `max` characters (`field` names it) |
 | `export.busy` | | `503 busy`: as many exports as the server makes at once are running; try again shortly |
 | `export.user_busy` | | `503 busy`: the user has an export running (making or sending its file) |
